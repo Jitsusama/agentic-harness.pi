@@ -99,6 +99,7 @@ import {
 	treesHeldByNow,
 } from "../../lib/internal/work-records.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
+import { codesShown, oneLine } from "../../lib/mesh/one-line.ts";
 
 /** How long an ended run may take to wind down before the carry gives up. */
 const WIND_DOWN_MS = 30_000;
@@ -316,23 +317,63 @@ async function carriedOut(
 	// Only skipped trees can stay now: on no branch, gone from here, or a
 	// snapshot whose checkout is gone. A carry could take nothing of any.
 	const stayed = carried.trees.flatMap((one) =>
-		one.kind === "skipped" ? [`${one.path}: ${one.why}`] : [],
+		one.kind === "skipped" ? [{ path: one.path, why: one.why }] : [],
 	);
-	// Its done file is written, so it has carried: a stale screen that
-	// throws here would report a carry that went as refused, and let a
-	// second carry write its work again.
-	try {
-		if (stayed.length > 0) {
-			const left = `Carried to ${to}, but these trees stay here:\n${stayed.join("\n")}`;
-			// With no screen, standard error: a host's journal, which
-			// outlasts the session, so what stayed is said somewhere.
-			if (ctx.hasUI) ctx.ui.notify(left, "warning");
-			else process.stderr.write(`${WHO}: ${id}: ${left}\n`);
-		}
-	} catch {
-		// The screen is gone with its context; the carry went either way.
+	if (stayed.length > 0 && !saidOnScreen(ctx, to, stayed)) {
+		saidUnseen(id, to, stayed);
 	}
 	return carried.file;
+}
+
+/** A tree a carry left here, and why. */
+interface Stayed {
+	readonly path: string;
+	readonly why: string;
+}
+
+/**
+ * Tells the session's screen which trees its carry to `to` left here,
+ * answering whether it took them: not where it has none, nor where it
+ * throws. Its done file is written by now, so the carry went: a stale
+ * screen that threw past here would report it as refused, and let a
+ * second carry write its work again.
+ */
+function saidOnScreen(
+	ctx: CarriedContext,
+	to: string,
+	stayed: readonly Stayed[],
+): boolean {
+	try {
+		if (!ctx.hasUI) return false;
+		ctx.ui.notify(
+			`Carried to ${to}, but these trees stay here:\n${stayed.map((one) => `${one.path}: ${one.why}`).join("\n")}`,
+			"warning",
+		);
+		return true;
+	} catch {
+		// The screen is gone with its context, so it took nothing.
+		return false;
+	}
+}
+
+/**
+ * Says on standard error which trees `id`'s carry to `to` left here,
+ * where no screen took them: a host's journal, which outlasts the
+ * session, so a tree left behind is said somewhere. A line a tree,
+ * each naming the carry and the session, since a journal is searched
+ * by the line; a path is written with its breaks as codes, so one
+ * named with a line break forges no line of another session's.
+ */
+function saidUnseen(id: string, to: string, stayed: readonly Stayed[]): void {
+	for (const one of stayed) {
+		try {
+			process.stderr.write(
+				`${WHO}: ${id}: Carried to ${oneLine(to)}, but this tree stays here: ${codesShown(one.path)}: ${one.why}\n`,
+			);
+		} catch {
+			// Standard error is closed; the carry went either way.
+		}
+	}
 }
 
 /**

@@ -177,7 +177,14 @@ judging: one whose record names the quest and that the README
 doesn't list, and one that moved on to another quest. Their
 trees are settled on arrival too. A quest kept home says this
 line as any other: the path of a tree, never its README's
-words.
+words. A README is a file a share brings and any session of
+the quest edits, so a path it lists is named only whole, from
+the root, and where something is seen to stand at it; the line
+still tells its reader that such a path stands. And the line
+stands only while the quest's README reads: one that can't be
+read at a refresh drops what was said of the quest's trees
+until it reads again, and nothing is said of them before the
+process has first read the records.
 
 ## The Presence Folder
 

@@ -8,7 +8,7 @@
  */
 
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { readPlain } from "../../core/work/plain-file.ts";
 import { messageOf } from "./message.ts";
@@ -73,20 +73,31 @@ export async function headOf(
 const POINTER_LIMIT = 64 * 1024;
 
 /**
- * Whether the folder at `path` is a worktree whose checkout is gone:
- * its `.git` is a plain file naming the git folder it was cut under,
- * and nothing is there. That is read from the disk, not from how git
- * ended, since git ends the same way for a config it can't parse, a
- * folder it doesn't trust or a volume not mounted just now, none of
- * which says the checkout is gone. A git folder that can't be told
- * apart from one gone, or a `.git` that is a folder, a link or
- * anything else, is not one.
+ * The checkout the worktree at `path` was cut from, where that
+ * checkout is gone; nothing where it stands, can't be told, or `path`
+ * is no worktree. A worktree's `.git` is a plain file naming its entry,
+ * `worktrees/<name>`, in the git folder of its checkout: that folder's
+ * parent where it is named `.git`, else the folder itself, as a bare
+ * store is. Only that checkout's own folder being gone counts. An
+ * entry gone from a checkout that stands was pruned, and the checkout
+ * may still hold a branch the worktree was put on; a pointer of any
+ * other shape (a submodule's, or one written by hand) names no
+ * checkout at all. It is read from the disk, not from how git ended,
+ * since git ends the same way for a config it can't parse or a folder
+ * it doesn't trust. A checkout whose volume is not mounted, or that
+ * was renamed, reads as gone, which the disk can't tell apart: so the
+ * answer is the path, for whoever is told to see which folder is
+ * meant.
  */
-export function checkoutGone(path: string): boolean {
+export function goneCheckoutOf(path: string): string | undefined {
 	const pointer = readPlain(resolve(path, ".git"), POINTER_LIMIT);
 	const named = pointer?.match(/^gitdir: (.+)$/m)?.[1]?.trim();
-	if (named === undefined || named === "") return false;
-	return standing(resolve(path, named)).kind === "gone";
+	if (named === undefined || named === "") return undefined;
+	const entry = resolve(path, named);
+	if (basename(dirname(entry)) !== "worktrees") return undefined;
+	const store = dirname(dirname(entry));
+	const checkout = basename(store) === ".git" ? dirname(store) : store;
+	return standing(checkout).kind === "gone" ? checkout : undefined;
 }
 
 /** Whether nothing is at `path`, so a carry has nothing of it to take. */

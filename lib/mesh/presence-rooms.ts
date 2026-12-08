@@ -39,10 +39,12 @@
  * trees the refusal at the ask stays the answer.
  */
 
+import { isAbsolute } from "node:path";
 import {
 	type LeavingFrom,
 	refusesRooms,
 } from "../internal/carry/room-takes.ts";
+import { standing } from "../internal/carry/stays-here.ts";
 import { sessionsRead } from "../internal/quest/sessions/seat-sessions.ts";
 import {
 	checkoutFolder,
@@ -95,12 +97,20 @@ function listedBy(quest: QuestRead | undefined): string {
  * may be among them: they are said first, as its own. The records are
  * read from the listing the process keeps alone (`keptTrees`), never
  * from the folder on the thread.
+ *
+ * A README is a file a share brings from other machines and any
+ * session of the quest edits, where the records are this machine's
+ * own. So a path it lists is named only whole, from the root, and
+ * where something is seen to stand at it: never one read from wherever
+ * this process runs, nor one that can't be told, which the line would
+ * else say as written. It still says of a path that stands that it
+ * does, to whoever reads the line.
  */
 function questsTrees(quest: QuestRead | undefined, dir: string): string[] {
 	if (quest === undefined) return [];
-	const listed = treesHere(quest.frontMatter.trees ?? []).map((tree) =>
-		checkoutFolder(tree.path),
-	);
+	const listed = treesHere(quest.frontMatter.trees ?? [])
+		.map((tree) => checkoutFolder(tree.path))
+		.filter((path) => isAbsolute(path) && standing(path).kind === "there");
 	const sessions = new Set(
 		sessionsRead(quest.dir, quest.frontMatter.sessions).map((one) => one.id),
 	);

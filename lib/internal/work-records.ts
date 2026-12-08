@@ -675,17 +675,22 @@ export function keptTrees(dir: string = treeRecordDir()): RecordedTree[] {
  * it: one this answer misses is refused as any other tree, as it was
  * before. Every record of a folder must say so, in the listing as it
  * was read and in this process's writes since alike: laid over, a
- * write stands in for every listed record of its folder, so a snapshot
- * record written after a worktree's was listed would else speak alone.
- * A record another process filed since the listing was read is not
+ * write stands in for every listed record of its folder and for each
+ * earlier write to it, so a snapshot record written after a
+ * worktree's, listed or written since, would else speak alone. A
+ * record another process filed since the listing was read is not
  * weighed until the next reading.
  */
 export function keptSnapshots(dir: string = treeRecordDir()): string[] {
 	const kept = listings.get(recordDirKey(dir));
 	if (kept === undefined) return [];
+	const stoodOver = [
+		...recordWritesSince(dir, kept.listing.through).values(),
+	].flatMap((write) => (write.beside ?? []).map(recordedOf));
 	return snapshotsAmong([
 		...kept.listing.trees,
 		...laidOver(dir, kept.listing),
+		...stoodOver,
 	]);
 }
 

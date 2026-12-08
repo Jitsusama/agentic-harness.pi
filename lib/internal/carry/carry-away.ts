@@ -40,6 +40,7 @@ import {
 	copyFileSync,
 	createReadStream,
 	createWriteStream,
+	readdirSync,
 	realpathSync,
 	rmSync,
 	statSync,
@@ -49,10 +50,12 @@ import { pipeline } from "node:stream/promises";
 import { constants, createGzip } from "node:zlib";
 import type { Exec } from "../../core/exec/index.ts";
 import { bundleTree, neededFrom } from "../../core/work/carry.ts";
+import { codesShown } from "../../mesh/one-line.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import { patchChanges } from "./changes.ts";
 import {
 	doneFileOf,
+	doneNames,
 	type HandedTree,
 	type Handover,
 	readHandover,
@@ -65,7 +68,7 @@ import {
 import type { CarriedNote } from "./notes.ts";
 import { sparseOf } from "./sparse.ts";
 import { handoverMade, type Stage, staged } from "./stage.ts";
-import { checkoutGone, headOf, standing } from "./stays-here.ts";
+import { goneCheckoutOf, headOf, standing } from "./stays-here.ts";
 import { type Stopwatch, stopwatch } from "./timings.ts";
 
 /** What is carried, and where. */
@@ -88,8 +91,9 @@ export interface Carrying {
 	readonly trees: readonly string[];
 	/**
 	 * Those of them the work tool pinned as snapshots, as its records say
-	 * (work-records.ts's `snapshotsAmong`): one git reads no tree in
-	 * stays here, said with why, where any other tree would be refused.
+	 * (work-records.ts's `snapshotsAmong`): one git reads no tree in,
+	 * its checkout gone, stays here, said with why, where any other tree
+	 * would be refused.
 	 */
 	readonly pinned?: readonly string[];
 	/** The fence its commands ran under; unknown for sessions no pi runs. */
@@ -193,7 +197,7 @@ async function carryAll(
 		session.id,
 		largest,
 		watch,
-		leavable(carrying.pinned ?? [], into, home, session.id),
+		pinnedIn(carrying.pinned ?? [], into, home),
 	);
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
@@ -269,26 +273,52 @@ function earlierOf(into: string, home: string, owner: string): string[] {
 	];
 }
 
+/** A snapshot the work tool pinned, as a carry weighs leaving it here. */
+interface Pinned {
+	/** The done file in the handover naming work of it, where one does. */
+	readonly earlier?: string;
+}
+
 /**
- * Those of `pinned` a carry by `owner` into `into` may leave here: not
- * one its earlier done file there names with a bundle or a patch. The
- * carry takes that done file out with what it names, and where the
- * snapshot's checkout has gone since, that bundle is the last copy of
- * its commits on this machine: such a one is refused as any tree is,
- * so the earlier carry stays as it was.
+ * Each of `pinned` as a carry into `into` weighs it: with the done
+ * file there that names it with a bundle or a patch, where one does,
+ * whoever's carry wrote it. A carry takes its owner's earlier done file
+ * out with what it names, and the next carry of a tree may go under
+ * another name, as when a session the quest carried for rests by then
+ * and carries its own. Where the snapshot's checkout has gone since,
+ * that bundle may be the last copy of its work on this machine: such a
+ * one is refused, saying so, never left as having nothing to carry.
  */
-function leavable(
+function pinnedIn(
 	pinned: readonly string[],
 	into: string,
 	home: string,
-	owner: string,
-): Set<string> {
-	const carried = new Set(
-		(readHandover(doneFileOf(into, owner))?.trees ?? [])
-			.filter((tree) => tree.bundle !== undefined || tree.patch !== undefined)
-			.map((tree) => underHome(tree.path, home)),
+): Map<string, Pinned> {
+	const earlier = new Map<string, string>();
+	for (const name of doneNames(listed(into)).sort()) {
+		const done = doneFileOf(into, name);
+		for (const tree of readHandover(done)?.trees ?? []) {
+			if (tree.bundle === undefined && tree.patch === undefined) continue;
+			const path = underHome(tree.path, home);
+			if (!earlier.has(path)) earlier.set(path, basename(done));
+		}
+	}
+	return new Map(
+		pinned.map((path) => {
+			const done = earlier.get(path);
+			return [path, done === undefined ? {} : { earlier: done }];
+		}),
 	);
-	return new Set(pinned.filter((path) => !carried.has(path)));
+}
+
+/** The names in the handover folder `into`; none where it isn't there. */
+function listed(into: string): string[] {
+	try {
+		return readdirSync(into);
+	} catch {
+		// No handover yet, so no earlier carry names anything.
+		return [];
+	}
 }
 
 /** Whether `name` is a plain file name, holding no folder. */
@@ -369,8 +399,8 @@ function writtenAt(notBefore?: Date): string {
  * stays here, skipped with why, where the checkout it was cut from is
  * gone, since nothing of it could go and one such snapshot kept every
  * other tree of a quest here on 8 December ({@link carryTreeAway});
- * unless the earlier done file carries a bundle of it
- * ({@link leavable}).
+ * unless a done file in the handover names a bundle or a patch of it
+ * ({@link pinnedIn}).
  * `watch` times each tree and the done file, as a session's carry
  * does; where no done file is written, it times taking the earlier one
  * out as a place step of its own.
@@ -395,7 +425,7 @@ export async function carryQuestTrees(
 			quest,
 			largest,
 			watch,
-			leavable(pinned, into, home, quest),
+			pinnedIn(pinned, into, home),
 			true,
 		);
 		const refused = trees.find((one) => one.kind === "refused");
@@ -446,14 +476,14 @@ async function stageTrees(
 	owner: string,
 	largest: number,
 	watch: Stopwatch,
-	pinned: ReadonlySet<string>,
+	pinned: ReadonlyMap<string, Pinned>,
 	untilRefused = false,
 ): Promise<TreeCarried[]> {
 	const trees: TreeCarried[] = [];
 	for (const path of paths) {
 		const within = await watch.step("tree", async () =>
 			withinShare(
-				await carryTreeAway(exec, path, stage, home, owner, pinned.has(path)),
+				await carryTreeAway(exec, path, stage, home, owner, pinned.get(path)),
 				stage,
 				largest,
 			),
@@ -504,14 +534,17 @@ const GIT_GAVE_UP = 128;
  * tree in it, so nothing of it could be carried by anyone, and refused
  * it kept a session, or every other tree of its quest, here (8
  * December: one such snapshot, six trees held back with it). That the
- * checkout is gone is read from the disk (`checkoutGone`), since git
+ * checkout is gone is read from the disk (`goneCheckoutOf`), since git
  * gives up the same way for a config it can't parse or a folder it
- * doesn't trust, where the snapshot may hold work. And git must have
- * run and given up: one that was stopped or never started ends
- * otherwise, and is refused whatever the tree, so a carry stopped
+ * doesn't trust, where the snapshot may hold work; the why names the
+ * checkout, since one renamed or not mounted reads the same. And git
+ * must have run and given up: one that was stopped or never started
+ * ends otherwise, and is refused whatever the tree, so a carry stopped
  * part-way never reads as whole. A snapshot git can read is carried or
  * refused as any tree, since one put on a branch may hold commits
- * nothing else has.
+ * nothing else has; and one a done file in the handover names work of
+ * is refused, saying which, since leaving it would let that carry's
+ * bundle go with nothing said.
  */
 async function carryTreeAway(
 	exec: Exec,
@@ -519,7 +552,7 @@ async function carryTreeAway(
 	into: string,
 	home: string,
 	owner: string,
-	pinned: boolean,
+	pinned: Pinned | undefined,
 ): Promise<TreeCarried> {
 	const ask = async (...args: string[]) => {
 		const said = await exec("git", ["-C", path, ...args]);
@@ -543,14 +576,22 @@ async function carryTreeAway(
 	// that tree; and a git that never started answers nothing at all.
 	const asked = await exec("git", ["-C", path, "rev-parse", "--show-toplevel"]);
 	if (asked.code !== 0) {
-		if (pinned && asked.code === GIT_GAVE_UP && checkoutGone(path)) {
-			return {
-				kind: "skipped",
-				path,
-				why: "The work tool pinned it as a snapshot and the checkout it was cut from is gone, so git reads no tree in it and there is nothing of it to carry: one is cut again there when it is wanted.",
-			};
+		const gone =
+			pinned !== undefined && asked.code === GIT_GAVE_UP
+				? goneCheckoutOf(path)
+				: undefined;
+		if (gone === undefined) return no("git couldn't read it as a tree.");
+		const checkout = codesShown(gone);
+		if (pinned?.earlier !== undefined) {
+			return no(
+				`git couldn't read it as a tree: the checkout it was cut from, ${checkout}, is gone. It is refused rather than left here, since ${codesShown(pinned.earlier)} in the handover names work of it from an earlier carry, which may be the last copy on this machine.`,
+			);
 		}
-		return no("git couldn't read it as a tree.");
+		return {
+			kind: "skipped",
+			path,
+			why: `The work tool pinned it as a snapshot and the checkout it was cut from, ${checkout}, is gone, so git reads no tree in it and there is nothing of it to carry: its folder stays here as it is, and one is cut again there when it is wanted.`,
+		};
 	}
 	const top = asked.stdout.trim();
 	if (realpathSync(top) !== realpathSync(path)) {

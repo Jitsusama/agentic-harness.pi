@@ -749,17 +749,23 @@ absent when it was clean. A tree on no branch, or one gone from
 the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
 A tree every record of its folder names a snapshot pinned at a
-commit, whose `.git` names a checkout that is gone and that git
-therefore reads no tree in, is passed over with why: nothing of
-it could go, and one such snapshot kept every other tree of its
-quest from going on 8 December. That the checkout is gone is
-read from the disk, since git gives up the same way for a
-config it can't parse or a folder it doesn't trust; and a git
-that was stopped or never started still refuses the tree. A
-snapshot git can read is carried or refused as any tree: one
-put on a branch may hold commits nothing else has. One the
-earlier done file carries a bundle or a patch of is refused
-too, since the carry would take that bundle out. A session
+commit, whose `.git` names its entry in a checkout that is gone
+and that git therefore reads no tree in, is passed over with
+why: nothing of it could go, and one such snapshot kept every
+other tree of its quest from going on 8 December. That the
+checkout is gone is read from the disk, since git gives up the
+same way for a config it can't parse or a folder it doesn't
+trust; and a git that was stopped or never started still
+refuses the tree. Only the checkout's own folder being gone
+counts: an entry pruned from a checkout that stands is refused
+as before, since that checkout may hold a branch the snapshot
+was put on. A checkout that was renamed, or whose volume is not
+mounted, reads as gone, so the why names the checkout it looked
+for. A snapshot git can read is carried or refused as any tree:
+one put on a branch may hold commits nothing else has. One that
+any done file in the handover names a bundle or a patch of is
+refused too, naming that done file, since leaving it would let
+that bundle go unsaid. A session
 carrying itself learns which are snapshots from the listing its
 process already keeps: one whose record that listing doesn't
 hold yet, as one cut by another process a moment before or
@@ -768,7 +774,9 @@ worktree record another process filed for the folder since is
 not weighed. To a room the ask comes first, and judges where
 the tree lies: a dead snapshot outside the places a room takes
 is refused there for its place, before any of this is reached.
-With no screen, what stayed is said on standard error.
+Where no screen takes it, having none or throwing as it is
+told, what stayed is said on standard error: a line a tree,
+each naming the carry and its session.
 `fence` is how the session's commands were fenced (its
 `PI_SANDBOX`), and `notes` are its quest's remembered facts,
 which live in each machine's own memory store; older harnesses
