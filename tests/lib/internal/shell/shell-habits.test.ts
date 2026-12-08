@@ -15,6 +15,7 @@ import { SANDBOX_VARIABLE } from "../../../../lib/internal/sandbox/sandbox.ts";
 import {
 	mixedTurnRefusal,
 	shellEditRefusal,
+	shellEditSaid,
 	sleepRefusal,
 	spinningPauseRefusal,
 	stashRefusal,
@@ -247,6 +248,12 @@ describe("a tracked file rewritten from the shell", () => {
 		const reason = shellEditRefusal(["/r/a.ts", "/r/b.ts"]);
 		expect(reason).toContain("`/r/a.ts`, `/r/b.ts`");
 		expect(reason).toContain("Use the edit tool");
+	});
+
+	it("says each file a command wrote, on the result of one that ran", () => {
+		expect(shellEditSaid(["/r/a.ts", "/r/b.ts"])).toMatch(
+			/^This command writes `\/r\/a\.ts`, `\/r\/b\.ts` from the shell, which git tracks\. /,
+		);
 	});
 });
 

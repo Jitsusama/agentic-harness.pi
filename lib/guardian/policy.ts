@@ -29,7 +29,9 @@ import { isRecord } from "../internal/record.ts";
  *   again unchanged goes through as a recorded override; an approval
  *   goes ahead and shows the person what it saw. The agent hears the
  *   refusal in its own tool result, which is how it learns, and a guard
- *   that is wrong cannot corner it.
+ *   that is wrong cannot corner it. A guard that can make the call
+ *   safe itself does, and one with only something to say lets the call
+ *   run; each says what it did on the call's result.
  * - off: the call goes ahead and the person is shown what the guard
  *   saw. Nothing a guard sees is ever silent.
  *

@@ -7,6 +7,7 @@ import { restoreSessionModes } from "../../lib/guardian/policy.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import {
 	shellEditRefusal,
+	shellEditSaid,
 	sleepRefusal,
 } from "../../lib/internal/shell/shell-habits.ts";
 import {
@@ -110,6 +111,31 @@ describe("reading a tool's answer", () => {
 		]);
 		expect(signalsFromEntry(report("waved"))).toEqual([]);
 		expect(signalsFromEntry({ customType: "other", data: {} })).toEqual([]);
+	});
+
+	it("counts a call a guard let run and spoke to, from the report it left", () => {
+		// A shell rewrite is no longer refused, so no tool result opens
+		// with its refusal: the count that says whether the habit is
+		// fading reads the report instead.
+		const body = shellEditSaid(["/r/lib/x.ts"]);
+
+		expect(
+			signalsFromEntry({
+				customType: "guard-report",
+				data: {
+					guard: "shell-edit",
+					kind: "said",
+					title: "A shell rewrite of a tracked file",
+					body,
+				},
+			}),
+		).toEqual([
+			{
+				kind: "guard",
+				key: "shell-edit: A shell rewrite of a tracked file",
+				sample: body.slice(0, 300),
+			},
+		]);
 	});
 
 	it("counts a compaction a run overtook, from the entry the trigger left", () => {

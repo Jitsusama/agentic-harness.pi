@@ -34,6 +34,7 @@ const KIND_VERB: Record<GuardReport["kind"], string> = {
 	waved: "let through",
 	overridden: "overridden by the agent",
 	fixed: "fixed",
+	said: "let run, and said",
 	held: "held for your return",
 	unanswered: "refused, nobody answering",
 	refused: "refused",
@@ -149,6 +150,7 @@ const MODE_COLOUR = {
 const COUNT_WORD = {
 	refused: "refused",
 	fixed: "fixed",
+	said: "said",
 	overridden: "overridden",
 	waved: "let through",
 	shown: "shown",
