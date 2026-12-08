@@ -54,8 +54,9 @@ is: the person typed it, so it isn't refused, and what it may cost is
 said where it is read. The variable names one session, so a value
 left in a shell opens no other.
 
-A start that is turned away takes no prompt, and any run another
-extension starts on it is stopped as it begins. The process keeps
+A start that is turned away takes no prompt, a command typed with `!`
+is refused before it runs, and any run another extension starts on it
+is stopped as it begins. The process keeps
 which sessions it turned away
 (`lib/internal/session/turned-away.ts`), so a reload changes none of
 this, and the mesh makes no peer of one: it would catch up on what the
@@ -65,7 +66,31 @@ A host's conversation has no terminal of its own, so its host closes
 it instead, the reason in the host's journal. One that is on another
 machine first leaves a carried note, so each window viewing it joins
 it there. Where the close fails, the conversation stays open and
-turned away, and says why at each prompt it swallows.
+turned away, and says why at each prompt somebody gave it. What an
+extension sent comes to nothing without a word, since nobody typed it
+and a job's result is sent again every half minute.
+
+A session carrying itself is turned away the same way by its own
+carry (mesh-workflow's `carrying.ts`), and stays open, so it too says
+why at each prompt somebody gave it, on standard error where it has
+no screen:
+
+- **While the carry is under way**, from the time its run is ended.
+  The mark lasts as long as the carry's hold on the session, a quarter
+  hour at most, so a carry that hangs never leaves a session that
+  hasn't left taking nothing for good. A carry that fails puts back
+  what the session was marked with before it, which is nothing for one
+  that never left. A host's conversation closed part-way and opened
+  again is marked anew as it starts, since its host freed the mark
+  with the close, and is a peer as it was.
+- **Once it has carried**, for as long as it stays open: its done file
+  is written whatever becomes of its close.
+
+A talk sent to it from outside its window says it failed and why,
+rather than standing at delivered, and an answer given from away is
+said as lost rather than taken. What that keeps: no message is written
+here later than the carry, which would be in no copy that left and
+would have its next start read the session as living here.
 
 ## Where It Doesn't Apply
 
@@ -85,9 +110,19 @@ turned away, and says why at each prompt it swallows.
   says a word home, and for a carry to a machine the node can't see
   that says none, the session is known only as away, so its start is
   turned away with the way through.
-- A prompt typed into a session in the moments its carry closes it is
-  a message later than the carry, so its next start opens here. So is
-  a run a peer's message starts in those moments.
+- A resting session that `pi-carry` carries, which no pi runs, can be
+  started by id while its bundle is written. What it then takes is a
+  message later than the carry, so its next start opens here.
+- A session being carried is a peer until its close lands. What a peer
+  sends it in those moments is handed to it as a note of the harness's,
+  which is no message: it is written here, in no copy that left, and
+  starts no run that lasts.
+- A carry that hangs past its hold and then ends after all may have
+  written its bundle before what the session took once the hold
+  lapsed, which is then in no copy that left. Its done file is written
+  later still, so the session's next start is turned away.
+- A command an extension registered, typed with `/`, isn't a prompt
+  and is run. A reload is held off by the carry itself.
 - The node's row for a session may be one a machine it passed through
   left behind. A row that says it runs is taken first, then a machine
   that said its arrival came whole, then one that said an arrival is

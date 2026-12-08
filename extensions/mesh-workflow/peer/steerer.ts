@@ -8,6 +8,7 @@ import { sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { userTextOf } from "../../../lib/internal/session/driven.ts";
 import { isMoveTarget } from "../../../lib/internal/session/move.ts";
+import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
 import { answerSteerWaiting, saySteered } from "../../../lib/jobs/steer.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import {
@@ -155,6 +156,16 @@ export function createSteerer(m: MeshState) {
 		if (one.id) markAnswer(inbox, one.id, m.peer?.session ?? "", taken);
 	};
 
+	/**
+	 * What this session says of itself where it takes nothing here, as
+	 * one being carried does (carrying.ts): words handed to it as a
+	 * user's message would come to nothing unsaid.
+	 */
+	const takesNothing = (): string | undefined => {
+		const session = m.peer?.session;
+		return session ? turnedAway(session) : undefined;
+	};
+
 	/** Give the answer to what it answers, saying whether it was taken. */
 	const answerTaken = (one: Steer): boolean => {
 		const at = m.ctx;
@@ -162,6 +173,13 @@ export function createSteerer(m: MeshState) {
 		const tell = (text: string) => {
 			if (at.hasUI) at.ui.notify(text, "info");
 		};
+		// Taken by nothing, so the person's list says the answer was lost
+		// rather than taken, and the window says why.
+		const away = takesNothing();
+		if (away !== undefined) {
+			tell(away);
+			return false;
+		}
 		if (one.look === undefined) {
 			return answerSteered(one, sessionKeyOf(at), tell);
 		}
@@ -289,6 +307,14 @@ export function createSteerer(m: MeshState) {
 					busy: steerDelivery(one, idle) === "steer",
 				});
 				m.talks.opened(one, inbox, said);
+				// A session that takes nothing: its talk says why no reply is
+				// coming rather than standing at delivered, and its words stay
+				// out of a log the session is leaving.
+				const away = takesNothing();
+				if (away !== undefined) {
+					m.talks.turned(one.id, away);
+					return;
+				}
 				// Still paused after them: another's words, to a session its
 				// person holds. Handed over with no turn, to read once resumed,
 				// so the pause holds without a run started to be ended. In a run
