@@ -405,6 +405,32 @@ describe("carrying a session's work away", () => {
 		]);
 	});
 
+	// A branch git couldn't read is not a tree on no branch: passed over,
+	// its work would stay behind unsaid.
+	it("refuses a tree whose branch git couldn't read, rather than carrying or passing it over", async () => {
+		const { home, tree, into } = await homeWithTree();
+
+		const carried = await carryAway({
+			exec: (command, args) =>
+				args.includes("symbolic-ref")
+					? Promise.resolve({ code: 128, stdout: "", stderr: "fatal: boom\n" })
+					: exec(command, args),
+			into,
+			home,
+			quest: QUEST,
+			session: { id: "s-unread", cwd: home },
+			trees: [tree],
+		});
+
+		expect(carried.trees).toEqual([
+			{
+				kind: "refused",
+				path: tree,
+				why: "git couldn't read its branch: fatal: boom",
+			},
+		]);
+	});
+
 	// git -C walks up, so a folder in a tree would be carried as that tree.
 	it("refuses a folder inside another tree, rather than carrying that tree", async () => {
 		const { home, tree, into } = await homeWithTree();
