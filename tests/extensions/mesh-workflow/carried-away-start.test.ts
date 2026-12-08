@@ -87,9 +87,10 @@ describe("a start on a session carried from this machine", () => {
 	});
 
 	// A reload is of a session this pi holds, and the start that turns
-	// sessions away passes it by: one opened here before its carry stays
-	// a peer until its close lands, and the carry holds it meanwhile.
-	it("stays a peer through a reload, though its carry has since left a done file", async () => {
+	// sessions away passes it by: one a carry from outside it left a done
+	// file for (pi-carry, of a session taken as resting) marked nothing in
+	// this process, so it stays a peer.
+	it("stays a peer through a reload, though a carry from outside it has since left a done file", async () => {
 		const { sent, reload } = await startSession(here());
 		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
 		carriedFromHere();
@@ -115,6 +116,35 @@ describe("a start on a session carried from this machine", () => {
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(sent).toEqual([]);
 		expect(present()).toEqual([]);
+	});
+
+	// Its own carry marks it as it carries (carrying.ts), and holds a
+	// reload off until its hold lapses.
+	it("is no peer through a reload once its own carry has carried, its close not landed", async () => {
+		const { sent, reload } = await startSession(here());
+		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
+		turnAway(session, "It was carried to penelope.", "open");
+
+		await reload();
+		const after = sent.length;
+		fromElsewhere({ text: "for everyone" });
+
+		// A real pause: the test is that it hears nothing in it.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(sent.slice(after)).toEqual([]);
+	});
+
+	// A host's conversation closed part-way through its carry and opened
+	// again is the session being carried, as it was a peer before: were
+	// it none, a carry that then failed would leave it open and unheard.
+	it("is a peer still where its own carry is under way yet", async () => {
+		turnAway(session, "It is being carried to penelope.", {
+			while: () => true,
+		});
+
+		await startSession(here());
+
+		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
 	});
 
 	it("is a peer where the person's variable opens its log here all the same", async () => {

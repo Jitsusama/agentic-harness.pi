@@ -2,18 +2,25 @@
  * A session being carried takes nothing here: from the time its carry
  * ends its run it is marked as a start turned away is, so a prompt or a
  * run begun on it writes nothing into a log the session is leaving, and
- * a carry that fails takes the mark back.
+ * a carry that fails puts back what the session was marked with before.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { carriedAwayWorkflow } from "../../../extensions/carried-away-workflow/index.ts";
 import {
 	type CarriedContext,
 	carryThisSession,
 } from "../../../extensions/mesh-workflow/carrying.ts";
+import { createOrderedCarrying } from "../../../extensions/mesh-workflow/ordered-carry.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
-import { closeLanded } from "../../../lib/internal/carry/under-way.ts";
+import {
+	CARRY_HOLDS_MOST_MS,
+	type CarryHold,
+	closeLanded,
+	holdForCarry,
+} from "../../../lib/internal/carry/under-way.ts";
 import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
 import {
 	letIn,
@@ -27,7 +34,21 @@ import {
 } from "../../lib/internal/carry/support/machines.ts";
 
 const QUEST = "QEST-20261208-TAKES0";
-const IDS = ["s-leaving", "s-stuck", "s-questless", "s-twice", "s-untaken"];
+const IDS = [
+	"s-leaving",
+	"s-stuck",
+	"s-questless",
+	"s-twice",
+	"s-untaken",
+	"s-again",
+	"s-hung",
+	"s-typed",
+	"s-ordered",
+];
+
+/** What a session is turned away with while its carry to penelope is under way. */
+const LEAVING =
+	"This session is being carried to penelope, so it takes nothing here until that ends, a quarter hour at most: what it took now would stay in a log it is leaving.";
 
 /** What a session was turned away with at one look, and whether as staying open. */
 interface Seen {
@@ -36,7 +57,10 @@ interface Seen {
 }
 
 const made: string[] = [];
+/** Holds a test took itself, let go after it. */
+const held: CarryHold[] = [];
 afterEach(() => {
+	for (const hold of held.splice(0)) hold.release();
 	for (const id of IDS) {
 		closeLanded(id);
 		letIn(id);
@@ -70,6 +94,20 @@ function session(id: string, busyFor: number, seen: Seen[]) {
 	return { ctx, home };
 }
 
+/** Whether a prompt typed into `ctx`'s session is taken, as the start that turns sessions away answers it. */
+function takesPrompt(ctx: CarriedContext): boolean {
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+	carriedAwayWorkflow()({
+		on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) =>
+			handlers.set(name, handler),
+	} as never);
+	const answer = handlers.get("input")?.(
+		{ text: "hello", source: "interactive" },
+		ctx,
+	);
+	return answer === undefined;
+}
+
 /** The quest workflow's record of `id` working on the quest. */
 function loaded(id: string): void {
 	mkdirSync(sessionRegistryDir(), { recursive: true });
@@ -95,9 +133,7 @@ describe("a session being carried", () => {
 
 		expect(seen.length, "looks while its run wound down").toBeGreaterThan(0);
 		for (const { line, open } of seen) {
-			expect(line, "what a prompt was answered meanwhile").toBe(
-				"This session is being carried to penelope, so it takes nothing here until that ends: what it took now would stay in a log it is leaving.",
-			);
+			expect(line, "what a prompt was answered meanwhile").toBe(LEAVING);
 			expect(open, "whoever prompted it meanwhile was told").toBe(true);
 		}
 		expect(turnedAway("s-leaving")).toBe(
@@ -107,24 +143,115 @@ describe("a session being carried", () => {
 	});
 
 	it("takes prompts again where its run never wound down", async () => {
-		const { ctx, home } = session("s-stuck", Number.POSITIVE_INFINITY, []);
+		const seen: Seen[] = [];
+		const { ctx, home } = session("s-stuck", Number.POSITIVE_INFINITY, seen);
 		loaded("s-stuck");
 
 		await expect(
 			carryThisSession(ctx, "penelope", { home, windDownMs: 1 }),
 		).rejects.toThrow();
 
+		expect(seen[0]?.line, "it took nothing while it waited").toBe(LEAVING);
 		expect(turnedAway("s-stuck")).toBeUndefined();
 	});
 
 	it("takes prompts again where it has no quest to carry into", async () => {
-		const { ctx, home } = session("s-questless", 0, []);
+		const seen: Seen[] = [];
+		const { ctx, home } = session("s-questless", 0, seen);
 
 		await expect(carryThisSession(ctx, "penelope", { home })).rejects.toThrow(
 			/no quest is loaded/,
 		);
 
+		expect(seen[0]?.line, "it took nothing while it waited").toBe(LEAVING);
 		expect(turnedAway("s-questless")).toBeUndefined();
+	});
+
+	// The start that turns sessions away answers a prompt by the same
+	// mark, so what the carry marks is what a typed prompt meets.
+	it("has a typed prompt come to nothing while it is carried and once it has", async () => {
+		const { ctx, home } = session("s-typed", 1, []);
+		loaded("s-typed");
+		const before = takesPrompt(ctx);
+		const during: boolean[] = [];
+		const looking: CarriedContext = {
+			...ctx,
+			isIdle: () => {
+				during.push(takesPrompt(ctx));
+				return ctx.isIdle();
+			},
+		};
+
+		await carryThisSession(looking, "penelope", { home });
+
+		expect(before, "before its carry").toBe(true);
+		expect(during, "at each look while its run wound down").toEqual([
+			false,
+			false,
+		]);
+		expect(takesPrompt(ctx), "once it has carried").toBe(false);
+	});
+
+	// A hold lapses at its time so a hung carry never strands a session
+	// that hasn't left; what it marked lapses with it.
+	it("takes prompts again once its carry outlasts its hold, until it has carried", async () => {
+		let now = 0;
+		const hold = holdForCarry("s-hung", "penelope", { now: () => now });
+		held.push(hold);
+		const seen: Seen[] = [];
+		const { ctx, home } = session("s-hung", 2, seen);
+		loaded("s-hung");
+		const hanging: CarriedContext = {
+			...ctx,
+			isIdle: () => {
+				const idle = ctx.isIdle();
+				now += CARRY_HOLDS_MOST_MS;
+				return idle;
+			},
+		};
+
+		await carryThisSession(hanging, "penelope", { home, hold });
+
+		expect(seen.map((one) => one.line)).toEqual([
+			LEAVING,
+			undefined,
+			undefined,
+		]);
+		expect(turnedAway("s-hung"), "once it has carried").toMatch(
+			/was carried to penelope/,
+		);
+	});
+
+	// An order that ended a run to go, then couldn't, tells the session
+	// to carry on, which it must take.
+	it("takes what its ordered carry tells it once that couldn't go", async () => {
+		const { ctx, home } = session("s-ordered", 0, []);
+		let hold: CarryHold | undefined;
+		const toldAs: Array<string | undefined> = [];
+		const ordering = createOrderedCarrying({
+			idle: () => true,
+			abort: () => undefined,
+			holds: async () => undefined,
+			hold: (to) => {
+				hold = holdForCarry("s-ordered", to);
+				return hold;
+			},
+			carry: async (to) => {
+				// A run that started as it went, which the order ends.
+				ordering.started();
+				await carryThisSession(ctx, to, { home, ...(hold ? { hold } : {}) });
+			},
+			refuse: async () => undefined,
+			tell: () => undefined,
+			close: () => undefined,
+			carryOn: () => toldAs.push(turnedAway("s-ordered")),
+		});
+
+		await ordering.order({ to: "penelope", why: "a test", by: "WCJQSG" });
+
+		expect(toldAs, "what a prompt met as it was told to carry on").toEqual([
+			undefined,
+		]);
 	});
 
 	// Looked at before its run is touched, so a carry that can't go ends
@@ -163,5 +290,21 @@ describe("a session being carried", () => {
 		);
 
 		expect(turnedAway("s-twice")).toMatch(/was carried to penelope/);
+	});
+
+	// Its close never landed and its hold lapsed, so a second carry may
+	// go: one that fails leaves a session whose done file is written.
+	it("still takes nothing once a later carry of it fails", async () => {
+		const { ctx, home } = session("s-again", 0, []);
+		loaded("s-again");
+		await carryThisSession(ctx, "penelope", { home, timing: { mostMs: 0 } });
+		rmSync(join(sessionRegistryDir(), "s-again.json"));
+
+		await expect(carryThisSession(ctx, "laptop", { home })).rejects.toThrow(
+			/no quest is loaded/,
+		);
+
+		expect(turnedAway("s-again")).toMatch(/was carried to penelope/);
+		expect(staysOpen("s-again"), "whoever prompts it is told").toBe(true);
 	});
 });
