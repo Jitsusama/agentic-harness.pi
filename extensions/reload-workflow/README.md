@@ -174,6 +174,13 @@ loads the install and the install is `main`.
     room that doesn't would start it on an empty conversation, so
     there the seat keeps the code it runs and says why once, in a
     `reload-waiting` entry.
+  - It asks only where its record lies directly in pi's sessions
+    folder, which is the one folder a room's start made again reads.
+    A session a carry brought lies in a folder of its own beneath,
+    so that start would find no conversation and nothing would come
+    back: such a seat keeps the code it runs, and its entry says
+    where its record lies and which folder a start reads. Where
+    neither can be told it keeps its code too.
   - It goes at a moment that loses nothing: with no run under way, no
     message waiting, no background job out, no prompt open, nothing
     typed, no reload waiting and no carry or move of its work under
