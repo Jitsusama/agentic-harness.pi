@@ -186,27 +186,37 @@ describe("a shell gh pr that asks nobody", () => {
 			expect(await gate()(command)).toBeUndefined();
 		});
 	}
+});
 
-	it("runs a read of pull requests in a shape the gate can't read", async () => {
-		for (const command of [
-			"for n in 12 13; do gh pr view $n; done",
-			"n=$(gh pr list --json number -q '.[0].number')",
-			"if gh pr checks 1797; then echo green; fi",
-			"(gh pr diff 1797 | wc -l)",
-			"{ gh pr status; }",
-			"for n in 12 13; do gh -R o/r pr view $n --json title; done",
-			"for n in 12 13; do gh pr view $n --jq '.title'; done",
-			"(gh issue create --title 'T' --body 'B')",
-			"for n in 12 13; do gh pr view $n --json title | jq '.title'; done",
-			"for n in 12 13; do gh pr view $n --json title | jq -r '.title'; done",
-			"(gh pr list --json number | grep -c 'number')",
-			"for n in 12 13; do grep 'ready' notes-$n; gh pr view $n; done",
-			"(gh pr view 'my-branch')",
-			"(gh --repo='o/r' pr view 1797)",
-		]) {
-			expect(await gate()(command), command).toBeUndefined();
-		}
-	});
+describe("a shape the gate can't read that asks nobody", () => {
+	const reads = [
+		"for n in 12 13; do gh pr view $n; done",
+		"n=$(gh pr list --json number -q '.[0].number')",
+		"if gh pr checks 1797; then echo green; fi",
+		"(gh pr diff 1797 | wc -l)",
+		"{ gh pr status; }",
+		"for n in 12 13; do gh -R o/r pr view $n --json title; done",
+		"for n in 12 13; do gh pr view $n --jq '.title'; done",
+		"(gh issue create --title 'T' --body 'B')",
+		"for n in 12 13; do gh pr view $n --json title | jq '.title'; done",
+		"for n in 12 13; do gh pr view $n --json title | jq -r '.title'; done",
+		"(gh pr list --json number | grep -c 'number')",
+		"for n in 12 13; do grep 'ready' notes-$n; gh pr view $n; done",
+		"(gh pr view 'my-branch')",
+		"(gh --repo='o/r' pr view 1797)",
+		// A double-quoted word that holds no substitution is only data.
+		'for n in 12 13; do gh pr view "$n" --json title; done',
+		"for n in 12 13\ndo\n  gh pr view $n\ndone",
+		"while read n; do gh pr view $n 2>&1 | head -3; done < numbers.txt",
+		"(gh pr view 1797 --json title -q .title | tr a-z A-Z | cut -c1-40)",
+		"title=$(gh pr view 1797 --json title -q .title); echo $title",
+	];
+
+	for (const command of reads) {
+		it(`runs: ${command}`, async () => {
+			expect(await gate()(command)).toBeUndefined();
+		});
+	}
 });
 
 describe("a shape the gate can't read that may ask people", () => {
@@ -218,7 +228,8 @@ describe("a shape the gate can't read that may ask people", () => {
 		"n=$(gh pr view 1 --json number -q .number); gh pr comment $n -b hi",
 		"(gh pr viewer 1797)",
 		// A double-quoted word may hold a substitution the gate can't see.
-		'for n in 12 13; do gh pr view "$n"; done',
+		'for n in 12 13; do gh pr view "$(gh pr ready 2)"; done',
+		'for n in 12 13; do gh pr view "`gh pr ready 2`"; done',
 		"(gh 'pr' ready 1797)",
 		"(gh pr view 1 && gh 'pr' ready 2)",
 		"gh pr view `gh 'pr' ready 2`",
@@ -228,6 +239,17 @@ describe("a shape the gate can't read that may ask people", () => {
 		"(gh pr view 1 && sh -c 'gh pr ready 2')",
 		"(gh pr list --json number -q '.[].number' | xargs -I '{}' gh 'pr' ready)",
 		"(gh pr view 1; x='pr'; gh $x ready 2)",
+		// A read's output, or a quoted word, handed on to what runs it.
+		"(gh pr view 1 --json title -q '.title' | sh)",
+		"(gh pr list --json number -q '.[].number' | xargs gh pr ready)",
+		"for n in 12; do eval gh pr view $n '; gh pr ready 2'; done",
+		"(bash -c 'gh pr ready 2' gh pr view 1)",
+		"(gh -Ro/r 'pr' ready 2)",
+		// A second command on the loop's next line.
+		"for n in 12; do gh pr view $n\ngh pr ready $n; done",
+		"for n in 12; do PATH=/tmp/x gh pr view $n; done",
+		"for n in 12; do gh pr view $n; g\\h pr ready $n; done",
+		"(gh pr view 1 | sort --compress-program='sh')",
 	];
 
 	for (const command of unread) {
@@ -239,6 +261,22 @@ describe("a shape the gate can't read that may ask people", () => {
 			expect(result?.reason, "what the refusal gives the person").toContain(
 				"so that nothing a guard here holds runs unread inside it.",
 			);
+		});
+	}
+});
+
+describe("a line the gate can read whose pr is quoted", () => {
+	const named = [
+		"X=pr view=1 gh 'pr' ready 1",
+		"gh 'pr' ready 1 # gh pr view 2",
+	];
+
+	for (const command of named) {
+		it(`is refused by name: ${command}`, async () => {
+			const result = await gate()(command);
+
+			expect(result?.block, command).toBe(true);
+			expect(result?.reason).toContain("review_offer ready");
 		});
 	}
 });
