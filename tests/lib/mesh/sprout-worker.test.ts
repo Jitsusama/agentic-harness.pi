@@ -276,7 +276,19 @@ describe("a worker's sprouting", () => {
 
 	// The node says an ask it sent on that went unanswered as a refusal,
 	// though the lane may have begun there.
-	it.each([0, 1])(
+	it("keeps what mycelium said beside the node's word that its ask went unanswered", async () => {
+		const { run } = answering({
+			code: 0,
+			stdout: `${SENT_ON}\n`,
+			stderr: "mycelium: skiff was slow to take it\n",
+		});
+		const answer = await sprout({ words: "tea", worker: true }, "/", run);
+		expect(!answer.ok && answer.reason).toBe(
+			"the link to skiff dropped before it answered (mycelium: skiff was slow to take it), so look for it on the mesh before asking again, since another ask begins a second lane",
+		);
+	});
+
+	it.each([0, 1, null])(
 		"says what to do when the node sent the ask on and heard nothing, at exit %s",
 		async (code) => {
 			const named = answering({ code, stdout: `${SENT_ON}\n`, stderr: "" });

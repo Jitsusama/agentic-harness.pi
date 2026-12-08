@@ -62,10 +62,30 @@ export interface Lane {
 	readonly held: string;
 }
 
+/** A start that didn't begin, or may have, and why. */
+type Unstarted = Extract<StartAnswer, { readonly ok: false }>;
+
 /** What a sprout comes to: a start's answer, or the lane a worker's began. */
 export type SproutAnswer =
-	| StartAnswer
-	| { readonly ok: true; readonly sprouted: Lane };
+	| Extract<StartAnswer, { readonly ok: true }>
+	| { readonly ok: true; readonly sprouted: Lane }
+	| (Unstarted & {
+			/**
+			 * The name it was asked under, where mycelium took one and ran:
+			 * whatever it came to, its ask may have reached the node, and
+			 * only an ask under this name is sure to begin no second lane.
+			 */
+			readonly under?: string;
+	  });
+
+/**
+ * Whether `text` has the shape of a name: a start's, a hold's or a
+ * machine's. A far machine's words and a model's are said on to
+ * mycelium and into a conversation only in this shape.
+ */
+export function shapedAsName(text: string): boolean {
+	return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(text);
+}
 
 /** What running a program came to. */
 export interface Ran {
@@ -145,9 +165,21 @@ function nameOf(sprouting: Sprouting): string | undefined {
 	return beside(sprouting) ? sprouting.once?.trim() || undefined : undefined;
 }
 
-/** What a sprout of `sprouting` that may have started says to do. */
-function lookFirst(sprouting: Sprouting): string {
+/**
+ * What a named start whose answer can't be read says to do: asked again
+ * under its name it would join the same lane and be answered the same,
+ * so it is sent to look, not round again.
+ */
+const LOOK_NOT_AGAIN =
+	"look for it on the mesh before asking again, since an ask under the same name would be answered the same";
+
+/**
+ * What a sprout of `sprouting` that may have started says to do, or one
+ * whose answer came and is `unread`.
+ */
+function lookFirst(sprouting: Sprouting, unread = false): string {
 	const name = nameOf(sprouting);
+	if (name && unread) return LOOK_NOT_AGAIN;
 	if (name) {
 		return `ask again under its name, ${name}, which joins the lane if it began and begins no second`;
 	}
@@ -195,47 +227,71 @@ export async function sprout(
 	run: RunProgram = runProgram,
 	signal?: AbortSignal,
 ): Promise<SproutAnswer> {
-	if (!sprouting.words.trim()) {
-		return {
-			ok: false,
-			reason: "a sprout needs words or a link to start from",
-		};
-	}
-	if (
-		sprouting.on?.trim() &&
-		/^~(?:\/|$)/u.test(sprouting.folder?.trim() ?? "")
-	) {
-		// ~ here is this machine's home, which another's may not be.
-		return {
-			ok: false,
-			reason: `name the folder in full as it is on ${sprouting.on.trim()}, since ~ is read as this machine's home`,
-		};
-	}
+	const unasked = refusedUnasked(sprouting);
+	if (unasked) return { ok: false, reason: unasked };
 	const patience = patienceFor(sprouting);
-	const look = lookFirst(sprouting);
 	const ran = await run("mycelium", sproutArguments(sprouting), {
 		cwd,
 		timeoutMs: patience,
 		...(signal ? { signal } : {}),
 	});
+	const never = neverRan(ran, cwd);
+	if (never) return { ok: false, reason: never };
+	const answer = answered(ran, sprouting, patience);
+	// It ran, so its ask may be with the node whatever it came to: the
+	// name goes back with every ending, since a fresh one on the next
+	// ask would begin a second lane beside one this ask did begin.
+	const name = nameOf(sprouting);
+	return answer.ok || !name ? answer : { ...answer, under: name };
+}
+
+/** Why `sprouting` is refused here before mycelium is asked, if it is. */
+function refusedUnasked(sprouting: Sprouting): string | undefined {
+	if (!sprouting.words.trim()) {
+		return "a sprout needs words or a link to start from";
+	}
+	const on = sprouting.on?.trim();
+	if (!(on && /^~(?:\/|$)/u.test(sprouting.folder?.trim() ?? ""))) {
+		return undefined;
+	}
+	// ~ here is this machine's home, which another's may not be; and a
+	// machine beside a worker's takes a folder only within its checkout.
+	return sprouting.worker
+		? `name the folder as a path within the repository on ${on}, since a machine beside this one takes no ~ and no path from its root`
+		: `name the folder in full as it is on ${on}, since ~ is read as this machine's home`;
+}
+
+/** Why mycelium never ran from `cwd`, where `ran` says it didn't. */
+function neverRan(ran: Ran, cwd: string): string | undefined {
 	if (ran.noFolder) {
-		return {
-			ok: false,
-			reason: `this session's folder, ${cwd}, is gone, so mycelium can't run from it`,
-		};
+		return `this session's folder, ${cwd}, is gone, so mycelium can't run from it`;
 	}
 	if (ran.missing) {
-		return {
-			ok: false,
-			reason: "mycelium isn't installed here, so nothing can be sprouted",
-		};
+		return "mycelium isn't installed here, so nothing can be sprouted";
 	}
 	if (ran.neverRan) {
-		return {
-			ok: false,
-			reason: `mycelium sprout couldn't be started here (${ran.neverRan}), so nothing was sprouted`,
-		};
+		return `mycelium sprout couldn't be started here (${ran.neverRan}), so nothing was sprouted`;
 	}
+	return undefined;
+}
+
+/**
+ * A node's own `answer`, with what to do next added where it says the
+ * ask was sent on and went unanswered, so the lane may have begun.
+ */
+function told(answer: SproutAnswer, then: string): SproutAnswer {
+	return answer.ok || !answer.mayLand
+		? answer
+		: { ...answer, reason: `${answer.reason}${then}` };
+}
+
+/** What a run of `mycelium sprout` for `sprouting` that `ran` came to. */
+function answered(
+	ran: Ran,
+	sprouting: Sprouting,
+	patience: number,
+): SproutAnswer {
+	const look = lookFirst(sprouting);
 	const said = shownLines(ran.stderr, MOST_SAID);
 	// What it said before it was cut off is kept: asked under no name,
 	// mycelium names the start itself and says so before it waits, the
@@ -258,14 +314,22 @@ export async function sprout(
 	const line = replyIn(ran.stdout);
 	// A failed run whose last line isn't the node's JSON says why on
 	// stderr, which beats saying its stdout can't be read.
+	const then = `${aside}, so ${look}`;
 	if (ran.code === 0) {
-		return startedOrMayLand(line, ran.stdout, `${aside}, so ${look}`);
+		return startedOrMayLand(
+			line,
+			ran.stdout,
+			then,
+			`${aside}, so ${lookFirst(sprouting, true)}`,
+		);
 	}
 	if (ran.code === null) {
 		// What it wrote before the signal counts only when it says started
 		// or refused; anything else is a run cut short.
 		const answer = line ? answeredBy(line) : undefined;
-		if (answer && (answer.ok || (line && refusedByNode(line)))) return answer;
+		if (answer && (answer.ok || (line && refusedByNode(line)))) {
+			return told(answer, then);
+		}
 		// Ended by a signal nobody here sent, as the OOM killer's: its ask
 		// may already be with the node.
 		return {
@@ -278,7 +342,7 @@ export async function sprout(
 	// a bare number say, beats nothing stderr says of why it failed.
 	const answer = line ? answeredBy(line) : undefined;
 	if (answer && (answer.ok || (line && refusedByNode(line)) || !said)) {
-		return answer;
+		return told(answer, then);
 	}
 	// Quoted as written, since unreadAnswer cleans it, and cleaned twice
 	// its lines would read as one, cut where its last should show.
@@ -294,15 +358,17 @@ export async function sprout(
 /**
  * What a sprout that ended well answered: started, or the node's own
  * refusal, else a reply this harness can't read, which may still have
- * started a cell, so the model is told `then`: what mycelium said
- * beside it and what to do before asking again. With no `line`, every
- * line of its `stdout` that shows is quoted (shownLines), or it says
- * whether it wrote nothing, or nothing shown.
+ * started a cell, so the model is told `unread`: what mycelium said
+ * beside it and what to do before asking again. A refusal saying the
+ * ask was sent on and went unanswered is told `then` likewise. With no
+ * `line`, every line of its `stdout` that shows is quoted (shownLines),
+ * or it says whether it wrote nothing, or nothing shown.
  */
 function startedOrMayLand(
 	line: string | undefined,
 	stdout: string,
 	then: string,
+	unread: string,
 ): SproutAnswer {
 	const answer = line
 		? answeredBy(line)
@@ -312,10 +378,10 @@ function startedOrMayLand(
 					ok: false as const,
 					reason: `mycelium sprout ended with 0 and said ${stdout.trim() ? NOTHING_SHOWN : "nothing"}`,
 				};
-	if (answer.ok || (line && refusedByNode(line))) return answer;
+	if (answer.ok || (line && refusedByNode(line))) return told(answer, then);
 	return {
 		ok: false,
-		reason: `${answer.reason}${then}`,
+		reason: `${answer.reason}${unread}`,
 		mayLand: true,
 	};
 }
@@ -323,7 +389,8 @@ function startedOrMayLand(
 /**
  * A sprout's answer read: the lane a worker's sprout began, which the
  * node answers as `Ok.Sprouted` with its hold and its machine and no
- * more, else what a start's answer reads as (node.ts).
+ * more, each taken only in a name's shape, else what a start's answer
+ * reads as (node.ts).
  */
 function answeredBy(line: string): SproutAnswer {
 	let reply: unknown;
@@ -337,7 +404,9 @@ function answeredBy(line: string): SproutAnswer {
 	if (
 		isRecord(lane) &&
 		typeof lane.machine === "string" &&
-		typeof lane.held === "string"
+		typeof lane.held === "string" &&
+		shapedAsName(lane.machine) &&
+		shapedAsName(lane.held)
 	) {
 		return { ok: true, sprouted: { machine: lane.machine, held: lane.held } };
 	}

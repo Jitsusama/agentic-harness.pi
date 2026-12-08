@@ -9,10 +9,14 @@
  */
 
 import { randomBytes } from "node:crypto";
+import type { NodeStarted } from "../../../lib/mesh/node.ts";
 import {
+	type Lane,
 	type RunProgram,
 	runProgram,
+	type SproutAnswer,
 	type Sprouting,
+	shapedAsName,
 	sprout,
 } from "../../../lib/mesh/sprout.ts";
 import { type Answer, answer } from "./local.ts";
@@ -51,6 +55,8 @@ function freshName(): string {
  * to reach it, or why nothing started. From a worker's `seat` a start
  * on a machine beside it is asked under a name, the call's or a fresh
  * one, which the answer gives back wherever asking again may be wanted.
+ * A call that brings a name where none is taken, or one out of shape,
+ * starts nothing.
  */
 export async function sproutFrom(
 	params: SproutParams,
@@ -61,11 +67,13 @@ export async function sproutFrom(
 	seat: Seat = AT_THE_NODE,
 ): Promise<Answer> {
 	// Mycelium takes a name only for a worker's start beside its own
-	// machine (lib/mesh/sprout.ts), so no other start is given one.
-	const name =
-		seat.worker && params.machine?.trim()
-			? params.name?.trim() || (seat.name ?? freshName)()
-			: undefined;
+	// machine (lib/mesh/sprout.ts), and drops one given anywhere else
+	// without a word, so no other start is given one.
+	const takesName = seat.worker && Boolean(params.machine?.trim());
+	const given = params.name?.trim();
+	const refused = nameRefused(given, takesName);
+	if (refused) return answer(`⊘ Nothing was sprouted: ${refused}`, {});
+	const name = takesName ? given || (seat.name ?? freshName)() : undefined;
 	const sprouting: Sprouting = {
 		words: params.words,
 		...(params.folder !== undefined ? { folder: params.folder } : {}),
@@ -74,32 +82,81 @@ export async function sproutFrom(
 		...(name ? { once: name } : {}),
 		...(seat.worker ? { worker: true } : {}),
 	};
-	const named = name ? { name } : {};
 	const answered = await sprout(sprouting, cwd, run, signal);
-	if (!answered.ok) {
-		const again = name
-			? ` To ask again, call mesh_sprout with the same words, folder and machine, and name: "${name}".`
-			: "";
-		return answered.mayLand
-			? answer(`The sprout may have started; ${answered.reason}.${again}`, {
-					mayLand: true,
-					...named,
-				})
-			: answer(`⊘ Nothing was sprouted: ${answered.reason}`, {});
+	if (!answered.ok) return unstarted(answered);
+	if ("sprouted" in answered) return began(answered.sprouted, name);
+	// A worker's ask names no cell to tie to, and its seat has no launcher.
+	return started(answered.started, seat.worker ? undefined : address, seat);
+}
+
+/**
+ * Why a call that brings the name `given` starts nothing, if it does:
+ * begun unnamed, a start would read as safe to ask again under a name
+ * mycelium never had, and a name is a model's words, said on to
+ * mycelium and back into the conversation.
+ */
+function nameRefused(
+	given: string | undefined,
+	takesName: boolean,
+): string | undefined {
+	if (!given) return undefined;
+	if (!takesName) {
+		return "this start takes no name, which only one on a machine beside a worker's session's own does, so leave name out";
 	}
-	if ("sprouted" in answered) {
-		const { machine, held } = answered.sprouted;
-		return answer(
-			`Sprouted on ${machine}, held there as ${held}: a lane of its own starts on the work, begun from this session's cell as its node has it. It runs in no window, and nothing here opens it: it is reached over the mesh once it joins, like any peer.`,
-			{ sprouted: answered.sprouted, ...named },
-		);
+	return shapedAsName(given)
+		? undefined
+		: "a name is the one an earlier answer gave, of letters, digits, dots and dashes alone, so give it as it was written";
+}
+
+/**
+ * What a sprout that didn't begin, or may have, says: why, and the name
+ * it was asked under wherever mycelium ran under one, since only an ask
+ * under that name is sure to begin no second lane.
+ */
+function unstarted(answered: Extract<SproutAnswer, { ok: false }>): Answer {
+	const under = "under" in answered ? answered.under : undefined;
+	const named = under ? { name: under } : {};
+	const how = `call mesh_sprout with the same words, folder and machine, and name: "${under}"`;
+	if (answered.mayLand) {
+		const again = under ? ` To ask again, ${how}.` : "";
+		return answer(`The sprout may have started; ${answered.reason}.${again}`, {
+			mayLand: true,
+			...named,
+		});
 	}
-	const { machine, folder, attach } = answered.started;
+	const retry = under
+		? `. If you ask again, ${how}, so a lane this ask did begin is joined and none begun twice.`
+		: "";
+	return answer(`⊘ Nothing was sprouted: ${answered.reason}${retry}`, named);
+}
+
+/** What the `lane` a worker's sprout began says, asked under `name`. */
+function began(lane: Lane, name: string | undefined): Answer {
+	return answer(
+		`Sprouted on ${lane.machine}, held there as ${lane.held}: a lane of its own starts on the work, begun from this session's cell as its node has it. It runs in no window, and nothing here opens it: it is reached over the mesh once it joins, like any peer.`,
+		{ sprouted: lane, ...(name ? { name } : {}) },
+	);
+}
+
+/**
+ * What a session the node `cell` started says: where, the cell at
+ * `address` it asks to tie to when one was named, and how to reach it,
+ * through the launcher only from a seat that has one.
+ */
+function started(
+	cell: NodeStarted,
+	address: string | undefined,
+	seat: Seat,
+): Answer {
+	const { machine, folder, attach } = cell;
 	const tied = address
 		? ` A quest it makes, it asks to tie to this cell, ${address}, on the map as it starts; one it joins, this start doesn't tie. Until the map shows the tie, it isn't there.`
 		: "";
+	const reach = seat.worker
+		? "join it"
+		: "Go To on it in the launcher's Agents opens it, or join it";
 	return answer(
-		`Sprouted on ${machine} in ${folder}: a session of its own makes its quest, or joins a live one already holding the work, and starts on it.${tied} It runs in no window; Go To on it in the launcher's Agents opens it, or join it from a terminal with: ${attach.join(" ")}`,
-		{ started: answered.started },
+		`Sprouted on ${machine} in ${folder}: a session of its own makes its quest, or joins a live one already holding the work, and starts on it.${tied} It runs in no window; ${reach} from a terminal with: ${attach.join(" ")}`,
+		{ started: cell },
 	);
 }

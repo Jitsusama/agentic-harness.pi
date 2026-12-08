@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	runProgram,
+	shapedAsName,
 	sprout,
 	sproutArguments,
 } from "../../../lib/mesh/sprout.ts";
@@ -455,6 +456,31 @@ describe("sprouting", () => {
 		const answer = await sprout({ words: "  " }, "/", run);
 		expect(answer).toMatchObject({ ok: false });
 		expect(asked).toEqual([]);
+	});
+});
+
+describe("a name's shape", () => {
+	it.each([
+		"sprout-17-4bca",
+		"221afaaf",
+		"01JHELD",
+		"skiff.reef_2",
+		"a".repeat(64),
+	])("takes %j, as a start, a hold or a machine is named", (text) => {
+		expect(shapedAsName(text)).toBe(true);
+	});
+
+	it.each([
+		"",
+		"two words",
+		"one,two",
+		"one;two",
+		"one\ntwo",
+		"-o",
+		".hidden",
+		"a".repeat(65),
+	])("takes no %j, which says more than a name does", (text) => {
+		expect(shapedAsName(text)).toBe(false);
 	});
 });
 
