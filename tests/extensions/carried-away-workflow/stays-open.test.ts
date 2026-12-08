@@ -26,13 +26,15 @@ afterEach(putBack);
 const LINE = "This session is being carried to penelope.";
 
 describe("a prompt given to a session turned away while it stays open here", () => {
-	it("comes to nothing, and is answered with what the session was turned away with", () => {
+	it("comes to nothing, and is answered on its screen alone with what the session was turned away with", () => {
+		const wrote = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 		const handlers = loaded();
 		const { ctx, said } = context("tui");
 		turnAway(SESSION, LINE, "open");
 
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
 		expect(said).toEqual([{ line: LINE, kind: "error" }]);
+		expect(wrote.mock.calls, "written under its screen").toEqual([]);
 	});
 
 	// With no screen, standard error, as a start the person's variable

@@ -13,6 +13,7 @@ import { createSteerer } from "../../../extensions/mesh-workflow/peer/steerer.ts
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { letIn, turnAway } from "../../../lib/internal/session/turned-away.ts";
 import { giveSteer, inboxOf } from "../../../lib/mesh/steer.ts";
+import { talkEvents } from "../../../lib/mesh/talk.ts";
 
 const ADDRESS = "A1B2C3";
 const SESSION = "s-steered-away";
@@ -110,7 +111,7 @@ describe("a talk sent to a session that takes nothing here", () => {
 });
 
 describe("an answer given from away to a session that takes nothing here", () => {
-	it("is taken by nothing, and the window says why", () => {
+	it("is taken by nothing, said so under its talk, and the window says why", () => {
 		const one = sessionTaking();
 		const root = mkdtempSync(join(tmpdir(), "steerer-away-"));
 		roots.push(root);
@@ -124,11 +125,16 @@ describe("an answer given from away to a session that takes nothing here", () =>
 				look: "L1",
 				given: { value: "Posted" },
 				file: "f",
+				id: "a1",
 			},
 			inboxOf(root, ADDRESS),
 		);
 
 		expect(one.told).toEqual([LINE]);
 		expect(one.sent).toEqual([]);
+		expect(
+			talkEvents(inboxOf(root, ADDRESS), "a1").map(({ stage }) => stage),
+			"what the person's list reads of the answer",
+		).toEqual(["failed"]);
 	});
 });

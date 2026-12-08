@@ -204,6 +204,21 @@ describe("a session being carried", () => {
 		expect(turnedAway("s-questless")).toBeUndefined();
 	});
 
+	// Whoever took the hold for it may keep it a while yet, as an order
+	// does until it has told the session to carry on.
+	it("takes prompts again as soon as its carry fails, though its hold is kept", async () => {
+		const { ctx, home } = session("s-questless", 0, []);
+		const hold = holdForCarry("s-questless", "penelope");
+		held.push(hold);
+
+		await expect(
+			carryThisSession(ctx, "penelope", { home, hold }),
+		).rejects.toThrow(/no quest is loaded/);
+
+		expect(hold.holds(), "its hold is kept by whoever took it").toBe(true);
+		expect(turnedAway("s-questless")).toBeUndefined();
+	});
+
 	// The start that turns sessions away answers a prompt by the same
 	// mark, so what the carry marks is what a typed prompt meets.
 	it("has a typed prompt come to nothing while it is carried and once it has", async () => {
