@@ -11,11 +11,21 @@ import { describe, expect, it } from "vitest";
 import { startSession } from "./support/mesh.ts";
 
 describe("mesh_wait", () => {
-	it("says a draft saved for the person to send is not something that waits on them", async () => {
+	it("says a message saved as a draft for the person to send is no row", async () => {
+		const started = await startSession();
+
+		expect(started.tools.get("mesh_wait")?.description).toMatch(
+			/Not for a message saved as a draft for them to send \(a Slack draft, say\): say once in the reply where it is and carry on\.$/,
+		);
+	});
+
+	// A council, 8 December: put after the first sentence, the words
+	// made "It shows in the launcher's Needs You" read as the draft.
+	it("keeps what it says of the item together", async () => {
 		const started = await startSession();
 
 		expect(started.tools.get("mesh_wait")?.description).toContain(
-			"Not for a draft saved for them to send, which waits on nothing: say once in the reply where it is.",
+			"or that it no longer waits. It shows in the launcher's Needs You",
 		);
 	});
 });
