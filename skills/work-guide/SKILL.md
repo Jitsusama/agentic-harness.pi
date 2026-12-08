@@ -164,6 +164,15 @@ A push that changed nothing says so. Do not read that as a
 failure, and do not read it as success either: the commit you
 expected to publish may never have been made.
 
+A push of a branch to its work remote needs nobody's word, away
+or not: push it, and say what went where. Never hold one for the
+person, and never end on `Needs you:` or `Blocked:` for one,
+close on a question about one, or lay a `mesh_wait` row or a
+look for one. What stays theirs is a merge of work they did not
+ask for, a post in their name they did not ask for, and a go to
+production. A push that replaces what another pushed is still a
+lease, and a push to trunk is a merge, so neither is this.
+
 ## Carrying Work Home
 
 A machine lent for a while, such as a cloud sandbox, is destroyed
