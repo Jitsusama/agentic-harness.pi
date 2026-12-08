@@ -137,11 +137,83 @@ describe("whether a session was carried from this machine and hasn't come back",
 	});
 });
 
+describe("whether a session carried from this machine has run here since", () => {
+	/** One line of a session's log, of `type`, stamped `at`. */
+	const line = (type: string, at: number | string, more = {}) =>
+		JSON.stringify({
+			type,
+			timestamp: typeof at === "number" ? new Date(at).toISOString() : at,
+			...more,
+		});
+
+	/** The session's log here, holding `lines`, and whether it is still away. */
+	function awayWith(lines: readonly string[]) {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		const log = join(folder(made, "logs"), `${SESSION}.jsonl`);
+		writeFileSync(log, lines.map((one) => `${one}\n`).join(""));
+		return carriedAway({ workspaces, session: SESSION, here: HERE, log });
+	}
+
+	it("says nothing of one whose log here holds a message later than it left", () => {
+		expect(
+			awayWith([
+				line("session", LEFT - 5000),
+				line("message", LEFT - 1000),
+				line("message", LEFT + 1),
+				line("custom", LEFT + 2),
+			]),
+		).toBeUndefined();
+	});
+
+	// A start that was turned away may still write an entry, and a carry
+	// writes its note; neither is the session running.
+	it("is still away where its messages are from before it left, whatever else its log took since", () => {
+		expect(
+			awayWith([
+				line("message", LEFT),
+				line("custom", LEFT + 60_000),
+				line("custom_message", LEFT + 60_000),
+				"not json",
+				line("message", "no time"),
+				JSON.stringify({ type: "message" }),
+				JSON.stringify(["message"]),
+			])?.at,
+		).toBe(LEFT);
+	});
+
+	it("finds the message at the end of a log longer than it reads", () => {
+		const old = line("message", LEFT - 1000, { text: "x".repeat(4000) });
+		const long = Array.from({ length: 400 }, () => old);
+
+		expect(awayWith([...long, line("message", LEFT + 1)])).toBeUndefined();
+		expect(awayWith([line("message", LEFT + 1), ...long])?.at).toBe(LEFT);
+	});
+
+	it("is still away where it has no log here, or one that can't be read", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		const asked = { workspaces, session: SESSION, here: HERE };
+
+		expect(carriedAway({ ...asked, log: join(workspaces, "none") })?.at).toBe(
+			LEFT,
+		);
+		expect(carriedAway({ ...asked, log: workspaces })?.at, "a folder").toBe(
+			LEFT,
+		);
+	});
+});
+
 describe("where a session carried from this machine went", () => {
-	const row = (machine: string | undefined, id = SESSION): NodeSession => ({
+	const row = (
+		machine: string | undefined,
+		id = SESSION,
+		attach?: readonly string[],
+	): NodeSession => ({
 		id,
 		state: "idle",
 		...(machine === undefined ? {} : { machine }),
+		...(attach === undefined ? {} : { attach }),
 	});
 
 	/** What the worker `worker` said home of the session's arrival, taken into `quest`. */
@@ -183,6 +255,32 @@ describe("where a session carried from this machine went", () => {
 		expect(
 			where(workspaces, [row("penelope", "another"), row("penelope")]),
 		).toEqual({ kind: "there", to: "penelope" });
+	});
+
+	// A row left behind on a machine it passed through has no words; the
+	// one that holds it says how a window joins it.
+	it("is the machine whose row says how to join it, over one whose row doesn't", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+
+		expect(
+			where(workspaces, [
+				row("laptop"),
+				row("penelope", SESSION, ["ssh", "penelope"]),
+				row("v2s-gcp-provider-lane-1", SESSION, []),
+			]),
+		).toEqual({ kind: "there", to: "penelope" });
+	});
+
+	it("is a worker that said it came whole, over a machine whose row has no words", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(workspaces, "v2s-gcp-provider-lane-1", { whole: true });
+
+		expect(where(workspaces, [row("laptop")])).toEqual({
+			kind: "there",
+			to: "v2s-gcp-provider-lane-1",
+		});
 	});
 
 	it("takes no row on this machine, with no machine, or with a name no window could join", () => {
