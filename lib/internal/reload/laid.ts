@@ -25,6 +25,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 /** The link a room's node lays its harness under, read as a session starts. */
 export const LAID_HARNESS = "/nix/var/nix/profiles/node-harness";
@@ -101,27 +102,40 @@ export const START_UNREAD =
 	"where its conversation lies, or where a start made again on its room would read it, can't be told";
 
 /**
+ * The folder a start made again on a room reads a conversation from:
+ * pi's sessions folder itself, which a room's launcher names for every
+ * start but a carry's arrival.
+ */
+export function roomStartReads(): string {
+	return join(getAgentDir(), "sessions");
+}
+
+/**
  * Why a start made again on a room wouldn't find the conversation in
  * `sessionFile`, or nothing where it would.
  *
  * A room's launcher starts a seat again as `pi --session ID` and
- * nothing more: read from the one folder it names, `startReads`, pi's
- * sessions folder itself, and begun in its hold's folder. pi reads
- * only the records lying directly in the folder it is named. A session
- * a carry brought lies in a folder of its own beneath, named for where
- * it arrived, and its record names that folder as where it runs: the
- * start finds no record, or, the record once laid where it reads, sits
- * at pi's question whether to fork it into another folder. On 8
- * December a hub carried to a room quit for a laid harness, nothing
- * came back, and it was out for seventeen minutes until a hand found
- * it. So a seat asks for a start, or parks, only where its record lies
- * directly in that folder.
+ * nothing more: read from the one folder it names, `startReads`, and
+ * begun in its hold's folder. pi reads only the records lying directly
+ * in the folder it is named. A session a carry brought lies in a
+ * folder of its own beneath, named for where it arrived, so the start
+ * finds no record. On 8 December a hub carried to a room quit for a
+ * laid harness, nothing came back, and it was out for seventeen
+ * minutes until a hand found it. So a seat asks for a start, or parks,
+ * only where its record lies directly in that folder, and never where
+ * no record is named or either folder can't be read: an exit nothing
+ * undoes is refused on what can't be told.
+ *
+ * A record a hand lays in that folder afterwards passes, though it
+ * still names the folder it arrived in as where it runs, and pi asks
+ * of such a start whether to fork it. Only a hand's copy has that
+ * shape, and whoever lays it sets the folder it names.
  */
 export function startMisses(
 	sessionFile: string | undefined,
-	startReads = "",
+	startReads = roomStartReads(),
 ): string | undefined {
-	if (sessionFile === undefined) return undefined;
+	if (sessionFile === undefined) return START_UNREAD;
 	let reads: string;
 	let lies: string;
 	try {
@@ -129,7 +143,7 @@ export function startMisses(
 		lies = realpathSync(dirname(sessionFile));
 	} catch {
 		// A folder that isn't there holds no record a start could read.
-		return START_MISSES;
+		return START_UNREAD;
 	}
 	return lies === reads ? undefined : START_MISSES;
 }

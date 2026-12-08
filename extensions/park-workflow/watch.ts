@@ -7,11 +7,9 @@
  */
 
 import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import {
-	type ExtensionAPI,
-	type ExtensionContext,
-	getAgentDir,
+import type {
+	ExtensionAPI,
+	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { isHeavy } from "../../host/engine/heavy.ts";
 import {
@@ -924,14 +922,9 @@ export function watch(
 		if (room && env[KEEPS_SESSIONS_ENV] !== "1") return ROOM_KEEPS_NONE;
 		// One a carry brought: its node would wake it as a bare id, which
 		// finds no conversation where its record lies (laid.ts).
-		const lies = room ? ctx.sessionManager.getSessionFile() : undefined;
-		const misses =
-			lies === undefined
-				? undefined
-				: startMisses(
-						lies,
-						options.startReads ?? join(getAgentDir(), "sessions"),
-					);
+		const misses = room
+			? startMisses(ctx.sessionManager.getSessionFile(), options.startReads)
+			: undefined;
 		if (misses !== undefined) return misses;
 		// A drain or a roll waits on this park to restart its host, so a
 		// failure holds only the clock's own tries.

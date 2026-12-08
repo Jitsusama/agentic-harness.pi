@@ -24,11 +24,9 @@
  * or it would start again every look.
  */
 
-import { join } from "node:path";
-import {
-	type ExtensionAPI,
-	type ExtensionContext,
-	getAgentDir,
+import type {
+	ExtensionAPI,
+	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionCell } from "../../lib/core/session/index.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
@@ -46,6 +44,7 @@ import {
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
 	laidElsewhere,
+	roomStartReads,
 	startMisses,
 	takeBackAgain,
 } from "../../lib/internal/reload/laid.ts";
@@ -156,7 +155,7 @@ export function followLaid(
 	{
 		env = process.env,
 		link = LAID_HARNESS,
-		startReads = join(getAgentDir(), "sessions"),
+		startReads = roomStartReads(),
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
 		heldMs = HELD_MS,
@@ -356,15 +355,14 @@ export function followLaid(
 		try {
 			// One a carry brought, whose start made again would find no
 			// conversation: it would quit and nothing would come back.
-			const sessionFile = ctx.sessionManager.getSessionFile();
+			// One with no record named yet is held below, for its log.
+			const lies = ctx.sessionManager.getSessionFile();
 			const misses =
-				sessionFile === undefined
-					? undefined
-					: startMisses(sessionFile, startReads);
+				lies === undefined ? undefined : startMisses(lies, startReads);
 			if (misses !== undefined) {
 				sayWhy(
 					`another harness is laid, and ${misses}, so it keeps the code it runs`,
-					{ laid },
+					{ laid, lies, reads: startReads },
 				);
 				return;
 			}
