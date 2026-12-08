@@ -32,15 +32,15 @@ export interface DestructivePattern {
 	rewrite?: (command: string) => string;
 	/**
 	 * What a host can set aside before the command runs so that nothing
-	 * is lost to it: the uncommitted work in tracked files, or the tips
-	 * of the branches it deletes. Absent where what goes can't be kept
-	 * that way, as the untracked files a forced clean removes.
+	 * is lost to it: the uncommitted work in tracked files, the tips
+	 * of the branches it deletes, or the untracked files it removes.
+	 * Absent where the command has a safe form to run in its place.
 	 */
 	keeps?: Kept;
 }
 
 /** What can be set aside ahead of a command that throws it away. */
-export type Kept = "work" | "branches";
+export type Kept = "work" | "branches" | "untracked";
 
 /**
  * Known destructive git patterns, ordered from most specific to
@@ -77,11 +77,12 @@ export const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
 		keeps: "work",
 	},
 	{
-		pattern: /\bgit\s+clean\s+-[a-z]*f/,
+		pattern: /\bgit\s+clean\b[^|;&]*?\s(?:-[a-zA-Z]*f|--force\b)/,
 		severity: "irrecoverable",
 		description: "Permanently deletes untracked files.",
 		remedy:
 			"Run `git clean -n` with the same flags to list what would go, then remove only those paths, or move them into $TMPDIR to set them aside.",
+		keeps: "untracked",
 	},
 	{
 		pattern: /\bgit\s+push\b[^|;]*(?:--force\b|-f\b)/,

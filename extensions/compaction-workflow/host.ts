@@ -187,6 +187,18 @@ export interface CompactionHost {
 	 * its output cap is asked for half the size, until the count resets.
 	 */
 	failedAhead(): number;
+	/**
+	 * Fails the summary that is ready where the conversation, now
+	 * `contextTokens`, has outgrown it, and answers whether it did. The
+	 * failure is counted as a try ahead, so the next is written ahead
+	 * and not on the spot, and as one that stopped at its cap, since it
+	 * took too long to write and half the size is written in half the
+	 * time. One asked at half the size already is left as it is: there
+	 * is no shorter to give way to, so the compaction takes it and
+	 * writes on the spot, and a session that keeps outgrowing is still
+	 * compacted.
+	 */
+	failOutgrown(ctx: ExtensionContext, contextTokens: number): boolean;
 	/** Called when a summary written ahead is ready to apply. */
 	whenReady(listener: (ctx: ExtensionContext) => void): void;
 	/**
@@ -533,6 +545,21 @@ export function registerCompactionHost(
 			return reason;
 		},
 		failedAhead: () => failed.tries,
+		failOutgrown(ctx, contextTokens) {
+			if (!ahead?.result?.written.ok) return false;
+			const { request, result } = ahead;
+			if (request.afterCap === true) return false;
+			const reason = outgrown(request.contextTokens, contextTokens);
+			if (reason === undefined) return false;
+			failed = {
+				tries: failed.tries + 1,
+				capped: true,
+				coveredLeafId: request.coveredLeafId,
+			};
+			ahead.result = { written: { ok: false, reason }, ms: result.ms };
+			unused(ctx, reason, { tries: failed.tries, halved: false });
+			return true;
+		},
 		whenReady(listener) {
 			readyListeners.push(listener);
 		},
@@ -714,6 +741,10 @@ async function applicable(
 	event: SessionBeforeCompactEvent,
 	ctx: ExtensionContext,
 ): Promise<Applicable> {
+	// One that failed before the compaction came was recorded then.
+	if (taken.result?.written.ok === false) {
+		return { ok: false, reason: taken.result.written.reason, unused: false };
+	}
 	if (event.customInstructions?.trim()) {
 		taken.controller.abort();
 		return {
