@@ -440,7 +440,7 @@ describe("a file's first judging, where the other readings spent their sum", () 
 	});
 
 	it("names none where main's sum ran out on a later file that names no program", () => {
-		expect(judged("bash harmless.sh; bash pad.sh", 700)).toBeNull();
+		expect(judged("bash harmless.sh; bash pad.sh", 700)?.projects).toEqual([]);
 	});
 
 	it("reads no words of a file main's sum ran out on from a sum that has more", () => {
@@ -593,7 +593,7 @@ describe("what main's reading as bash found, where the other readings spent thei
 		// so the first's evals spend what the second would be read from.
 		const found = judged("bash part5.sh", 5_500);
 
-		expect(found).toBeNull();
+		expect(found?.projects).toEqual([]);
 	});
 
 	it("reads a text as bash where files only a trap's words run spent main's sum as reckoned here", () => {

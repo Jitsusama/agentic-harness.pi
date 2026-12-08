@@ -554,7 +554,7 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 	it.each(paid)(
 		"is judged from no less than they were: %s",
 		(_, command, kept, sum) => {
-			expect(found(command, kept, sum - 1)).toBeUndefined();
+			expect(found(command, kept, sum - 1) ?? []).toEqual([]);
 		},
 	);
 

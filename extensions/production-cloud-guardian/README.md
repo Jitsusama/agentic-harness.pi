@@ -154,6 +154,16 @@ back ask first, and records the rest without stopping the work.
   as a call, are what this guard asks about at a prompt. The panel
   and the refusal name the files read, those that hold what is
   asked about first, and the panel those left unread past a limit.
+  Where files went unread and nothing read reaches production, the
+  command runs and the guard's report names those files, saying
+  that a change they make runs unjudged and unrecorded: it holds
+  nothing, since reading files is for a slip and a run of many
+  files is ordinary work. No more than eight unread files are
+  named, and a list that long says more may have gone unread. A
+  report of files unread that can't be written fails nothing:
+  the command runs all the same. The report goes to the person's
+  transcript alone, so a run with nobody reading it is told
+  nothing.
   A command that holds more than twenty grave calls is refused
   without asking, since a yes would cover calls nobody was
   shown; it is kept in the guard's reports. A file read with
@@ -849,8 +859,9 @@ gets past. It also misses:
   `ssh host bash FILE`; a file over 256 KB; a script first met
   past four deep or sixteen files, or the thousand and
   twenty-fifth path
-  looked for, which passes unsaid where nothing else in the
-  command is found: sixteen harmless files run first leave the
+  looked for, which goes unread and is named so in the report
+  where nothing else in the command is found, the command
+  running all the same: sixteen harmless files run first leave the
   seventeenth unread, as do sixteen named in text no shell
   runs that the first reading took for commands, a
   here-document's lines under a name quoted in part; a file
