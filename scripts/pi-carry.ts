@@ -111,7 +111,7 @@ import {
 import { logInUseAmong } from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
-import { tellLeft } from "../lib/internal/carry/older-logs.ts";
+import { tellLeft, UNTIL_RENAMED } from "../lib/internal/carry/older-logs.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
 import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
@@ -146,6 +146,7 @@ import { isParked } from "../lib/internal/session/park.ts";
 import { treeRecordDir } from "../lib/internal/work-records.ts";
 import { logHeld } from "../lib/memory/held-log.ts";
 import { memoryDbPath, openMemoryStore } from "../lib/memory/index.ts";
+import { oneLine } from "../lib/mesh/one-line.ts";
 import { steerRoot } from "../lib/mesh/steer-root.ts";
 import { nodeMachine } from "../lib/mesh/steer-who.ts";
 
@@ -381,7 +382,7 @@ if (arriving) {
 		for (const left of line.notAside ?? []) {
 			leftWhere.push(left);
 			process.stderr.write(
-				`pi-carry: an older log of ${session} is left where it was: ${left}. Until it is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
+				`pi-carry: an older log of ${session} is left where it was: ${oneLine(left)}. ${UNTIL_RENAMED}\n`,
 			);
 		}
 	}

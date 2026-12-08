@@ -46,10 +46,12 @@
 import { lstatSync, readdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sessionAddress } from "../../mesh/address.ts";
+import { oneLine } from "../../mesh/one-line.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { FROM_MACHINE } from "../../mesh/steer-who.ts";
 import { headerId } from "../quest/reopening/carried.ts";
 import { messageOf } from "./message.ts";
+import { PI_CARRY } from "./ordered.ts";
 
 /** What a session file pi lists is named with. */
 const SESSION_LOG = ".jsonl";
@@ -79,7 +81,8 @@ export interface PuttingAside {
  * after its name, and answers what became of each. One that can't be
  * renamed is left and said; the rest are put aside all the same. The
  * placed log is known by the file it is, under whatever name or
- * spelling of its path it is found.
+ * spelling of its path it is found. It throws nothing: each log's
+ * fault is caught and said with that log.
  */
 export function olderLogsAside(
 	id: string,
@@ -98,7 +101,9 @@ export function olderLogsAside(
 			);
 			continue;
 		}
-		if (fileAt(older) === came) continue;
+		// By its name first: two looks at one path can differ where the
+		// placed log is written again between them.
+		if (older === placed || fileAt(older) === came) continue;
 		if (held !== undefined) {
 			kept.push(`${older}: ${held}`);
 			continue;
@@ -117,14 +122,17 @@ export function olderLogsAside(
 }
 
 /** What a log left where it was costs, and what puts it right. */
-const UNTIL_RENAMED =
+export const UNTIL_RENAMED =
 	"Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.";
 
 /**
  * Tells the arriving `session`, through its own steer inbox under
  * `root`, of each older log `left` where it was and why, as the
  * machine's pi-carry rather than the person; answers the steer's file
- * name, or nothing where none was left and nothing is told.
+ * name, or nothing where none was left and nothing is told. Each is
+ * said on one line, and past the first {@link MOST_TOLD} only counted:
+ * a log's path holds a folder's name as its maker wrote it, which the
+ * session reads here as the machine's words.
  */
 export function tellLeft(
 	root: string,
@@ -136,16 +144,20 @@ export function tellLeft(
 		left.length === 1
 			? "1 older log of it on this machine was left where it was"
 			: `${left.length} older logs of it on this machine were left where they were`;
+	const named = left.slice(0, MOST_TOLD).map(oneLine);
+	const more = left.length - named.length;
+	const rest =
+		more > 0 ? `; and ${more} more, which its arrival's own lines name` : "";
 	return giveSteer(root, sessionAddress(session), {
-		text: `This session arrived here, and ${how}: ${left.join("; ")}. ${UNTIL_RENAMED} Carry on where you left off, and say so to the person where it matters to what they do next.`,
+		text: `This session arrived here, and ${how}: ${named.join("; ")}${rest}. ${UNTIL_RENAMED} Carry on where you left off, and say so to the person where it matters to what they do next.`,
 		from: FROM_MACHINE,
 		by: PI_CARRY,
 		at: new Date().toISOString(),
 	});
 }
 
-/** The program a machine steer names as its writer here. */
-const PI_CARRY = "pi-carry";
+/** How many logs left where they were a steer names; the rest it counts. */
+const MOST_TOLD = 5;
 
 /**
  * Which file lies at `path`, as the disk tells files apart, or nothing

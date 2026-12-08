@@ -151,12 +151,17 @@ would have its next start read the session as living here.
   name. An arrival that isn't whole leaves the older log where it was
   and names none. So does a whole one that can't tell that no pi here
   writes that log and no holder starts it by its path: the session is
-  parked or on a host's roster, or a roster here can't be read, or a
-  record of it here, in whichever realm keeps one, is unreadable, or
+  parked or on a host's roster, or a roster here or the park markers
+  can't be read, or a record of it here, in whichever realm keeps one, is unreadable, or
   closed by another than its own pi, or names a process that runs, or
   one that can't be asked after. A pi that recorded its own end is
   believed unless that process still runs, as one told to end does
-  for a moment. A process of another boot is gone. One of this boot is
+  for a moment; where its pid was counted in another pid namespace
+  than the one asked from, that process can't be seen, so its word is
+  believed in those moments too. A process of another boot is gone,
+  where its record names this machine by the name it has now; one
+  that names another is said as one that can't be asked after, with
+  both names. One of this boot is
   believed gone only where its record says its pid was counted in the
   pid namespace asked from, and that one can be read: a room's pi is
   counted in one of its own, and a record written before that was kept

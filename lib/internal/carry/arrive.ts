@@ -358,25 +358,15 @@ function olderAside(
 	// A stop told while the log was placed puts none aside: its arrival
 	// fails, and is tried again.
 	if (arriving.signal?.aborted) return NONE_OLDER;
-	try {
-		return olderLogsAside(
-			handover.session,
-			placed,
-			arriving.sessions,
-			arriving.clock.now(),
-			held === undefined ? {} : { held },
-		);
-	} catch (error) {
-		// The session arrived and its log is placed: a fault here is said
-		// in its line, and pi starts, rather than failing the arrival. What
-		// was renamed before the fault went with it, and is said as unnamed.
-		return {
-			aside: [],
-			kept: [
-				`${arriving.sessions}: putting this session's older logs aside failed part-way (${messageOf(error)}), so some may be left where they were, and any put aside before it aren't named here`,
-			],
-		};
-	}
+	// Each log's fault is caught and said with that log, so nothing is
+	// thrown from here once the session's log is placed.
+	return olderLogsAside(
+		handover.session,
+		placed,
+		arriving.sessions,
+		arriving.clock.now(),
+		held === undefined ? {} : { held },
+	);
 }
 
 /**

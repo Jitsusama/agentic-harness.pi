@@ -21,7 +21,13 @@
  *
  * A pi writes that it ended before it stops, so its word is believed
  * unless the process it names still runs: one told to end has moments
- * left in which it may add to its log.
+ * left in which it may add to its log. That is seen only from the
+ * namespace its pid was counted in; from another, its word stands.
+ *
+ * A record names the machine by the name it had as its pi started, and
+ * a process under another name than this machine has now can't be
+ * asked after here, whatever boot it names: the record may be another
+ * machine's. Its why says both names.
  *
  * Anything short of knowing reads as in use, since a log left where it
  * was is said and costs only what the arrival found, and one renamed
@@ -35,8 +41,10 @@
  * in the moments its arrival runs.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
+import { oneLine } from "../../mesh/one-line.ts";
 import { currentBootToken } from "../boot-token.ts";
 import { isGone } from "../files/errno.ts";
 import { pidNamespaceHere } from "../process/pid-namespace.ts";
@@ -51,19 +59,25 @@ import {
 	type SessionRecord,
 } from "../quest/sessions/session-registry.ts";
 import { type RostersRead, rostersRead } from "../session/host-holds.ts";
-import { isParked } from "../session/park.ts";
+import { isParked, parkedPath } from "../session/park.ts";
 import { messageOf } from "./message.ts";
 
 /** How a session's standing here is asked after; a test says otherwise. */
 export interface AskingHere {
 	/** What this machine says of the process a record names. */
 	readonly probe?: (process: ProcessIdentity) => ProcessProbe;
-	/** Whether the session is held parked here. */
-	readonly parked?: (session: string) => boolean;
-	/** Whether a pi host here keeps the session on its roster. */
-	readonly hosted?: (session: string) => boolean;
-	/** The host rosters here that are there and couldn't be read, by name. */
-	readonly unread?: () => readonly string[];
+	/**
+	 * Whether the session is held parked here, or why that couldn't be
+	 * looked at.
+	 */
+	readonly parked?: (session: string) => boolean | string;
+	/**
+	 * What the pi hosts here keep on their rosters and which rosters
+	 * couldn't be read, from one reading of them.
+	 */
+	readonly rosters?: () => RostersRead;
+	/** This machine's name, as a record names the machine its pi ran on. */
+	readonly host?: () => string;
 	/** The pid namespace asked from, as Linux names it, or none where none is read. */
 	readonly space?: () => string | undefined;
 	/** Whether this machine counts its processes in pid namespaces, as Linux does. */
@@ -92,49 +106,47 @@ const STILL_ENDING =
 const UNTOLD = "so whether a pi here runs this session isn't known";
 
 /**
- * Why the logs `session` left on this machine can't be renamed, or
- * nothing where it is known that no pi here writes them and no holder
- * starts them: none holds it parked or on a roster, every roster here
- * was read, and it has no record in `registry`, so no pi of that realm
- * loaded it, or its own pi recorded that it ended, or its record names
- * a process this machine says is gone. Each realm here keeps a
- * registry of its own: `logInUseAmong` asks of each.
- */
-export function logInUse(
-	session: string,
-	registry: string,
-	asking: AskingHere = {},
-): string | undefined {
-	return heldHere(session, asking) ?? recordSays(session, registry, asking);
-}
-
-/**
  * Why the logs of `session` can't be renamed for what this machine
  * holds of it whatever realm ran it: a park marker, or a place on a
  * host's roster. Parks and rosters are the machine's, so this is asked
  * once however many registries are, and the rosters are read once for
- * both what they keep and which couldn't be read.
+ * both what they keep and which couldn't be read: asked apart, a
+ * roster replaced between the two readings could keep a conversation
+ * to neither.
  */
 function heldHere(
 	session: string,
-	{ parked = (one) => isParked(one), hosted, unread }: AskingHere,
+	{ parked = parkedHere, rosters = rostersRead }: AskingHere,
 ): string | undefined {
-	let read: RostersRead | undefined;
-	const rosters = () => {
-		read ??= rostersRead();
-		return read;
-	};
-	if (parked(session)) return PARKED_HERE;
-	// Its host's even while that host is down, whatever pid its record names.
-	if (hosted ? hosted(session) : rosters().holds.has(session)) {
-		return HOSTED_HERE;
+	const held = parked(session);
+	if (held === true) return PARKED_HERE;
+	if (typeof held === "string") {
+		return `whether it is held parked here couldn't be looked at (${held}), so whether a holder starts it again by its log's path isn't known`;
 	}
-	// One that couldn't be read keeps nothing to `hosted`, and may keep it.
-	const missed = unread ? unread() : rosters().unread;
-	if (missed.length > 0) {
-		return `a host's roster here couldn't be read (${missed.join(", ")}), so whether a host keeps this session isn't known`;
+	const { holds, unread } = rosters();
+	// Its host's even while that host is down, whatever pid its record names.
+	if (holds.has(session)) return HOSTED_HERE;
+	// One that couldn't be read keeps nothing to `holds`, and may keep it.
+	if (unread.length > 0) {
+		return `a host's roster here couldn't be read (${unread.join(", ")}), so whether a host keeps this session isn't known`;
 	}
 	return undefined;
+}
+
+/**
+ * Whether `session` is held parked here, as its marker from this boot
+ * says, or why its marker couldn't be looked at: one that is there and
+ * can't be read may be a park, where one that isn't there is none.
+ */
+function parkedHere(session: string): boolean | string {
+	if (isParked(session)) return true;
+	try {
+		statSync(parkedPath(session));
+	} catch (error) {
+		return isGone(error) ? false : messageOf(error);
+	}
+	// There, and written before this boot: no holder of this boot's.
+	return false;
 }
 
 /**
@@ -150,6 +162,7 @@ function recordSays(
 		space = pidNamespaceHere,
 		keepsSpaces = process.platform === "linux",
 		boot = currentBootToken,
+		host = hostname,
 	}: AskingHere,
 ): string | undefined {
 	let written: string;
@@ -179,7 +192,11 @@ function recordSays(
 	// Its own word that it ended stands wherever nothing shows it running.
 	if (ended) return undefined;
 	if (found === "unknown") {
-		return `this machine couldn't say whether the process its record names still runs, ${UNTOLD}`;
+		const named = record.process.hostId;
+		const here = host();
+		return named === here
+			? `this machine couldn't say whether the process its record names still runs, ${UNTOLD}`
+			: `its record here names a process on ${oneLine(named)} and this machine is ${oneLine(here)}, so that process can't be asked after here and whether a pi here runs this session isn't known`;
 	}
 	if (ofAnotherBoot(record.process, boot())) return undefined;
 	// Gone, as counted here: believed only of a pid counted here too.
@@ -211,9 +228,13 @@ function ofAnotherBoot(
 }
 
 /**
- * Why the logs `session` left here can't be renamed, asked of each of
- * `registries` in turn, the first why winning, or nothing where none
- * says one. pi's store is the machine's and each realm keeps a
+ * Why the logs `session` left here can't be renamed, or nothing where
+ * it is known that no pi here writes them and no holder starts them:
+ * none holds it parked or on a roster, every roster here was read, and
+ * in each of `registries`, asked in turn with the first why winning,
+ * it has no record, so no pi of that realm loaded it, or its own pi
+ * recorded that it ended, or its record names a process this machine
+ * says is gone. pi's store is the machine's and each realm keeps a
  * registry of its own, so a log may be open in a pi of another realm
  * than the one asking. `unlisted` is why the realms here couldn't all
  * be named, where they couldn't: a realm unseen may hold its record.

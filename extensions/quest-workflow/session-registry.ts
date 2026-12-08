@@ -253,7 +253,9 @@ function startedAs(
 	const { env: _was, ...rest } = record;
 	return {
 		...rest,
-		...(running ? { process: running } : {}),
+		// The same process by every fact both say, so what either reading
+		// holds is kept: one that misses its boot takes none away.
+		...(running ? { process: { ...record.process, ...running } } : {}),
 		...(env ? { env } : {}),
 	};
 }
