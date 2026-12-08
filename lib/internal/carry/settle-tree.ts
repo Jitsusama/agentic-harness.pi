@@ -43,6 +43,18 @@ export async function standOnBranch(
 	tree: HandedTree,
 	from: string,
 ): Promise<string | undefined> {
+	return (await heldBack(git, tree)) ?? (await checkOut(git, tree, from));
+}
+
+/**
+ * Why the tree's branch isn't moved to the carried head: here it holds
+ * commits the carried one lacks. Nothing in the tree is written to
+ * say so.
+ */
+export async function heldBack(
+	git: ViewGit,
+	tree: HandedTree,
+): Promise<string | undefined> {
 	const local = await git.said(
 		"rev-parse",
 		"--verify",
@@ -55,6 +67,20 @@ export async function standOnBranch(
 	) {
 		return `Its branch ${tree.branch} here has commits the carried one lacks.`;
 	}
+	return undefined;
+}
+
+/**
+ * Checks the tree out on its branch at its head and gives it its
+ * changes, once {@link heldBack} lets its branch move; answers why
+ * not. A tree it fails in may hold carried files all the same: git
+ * writes a checkout's files before it moves the head.
+ */
+export async function checkOut(
+	git: ViewGit,
+	tree: HandedTree,
+	from: string,
+): Promise<string | undefined> {
 	const checkedOut = await git.run(
 		"checkout",
 		"-q",

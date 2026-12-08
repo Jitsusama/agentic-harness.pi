@@ -158,7 +158,14 @@ still holds one of those files is answered no, and is told which
 files the carry brought; the arrival's own line for the tree says
 the same. Where the comparison can't be made, the tree is marked
 whole and the line says why. A tree the arrival refused once its
-checkout had run is marked as well, since it holds the carried code.
+checkout was tried is marked as well, where it still stands, since
+git writes a checkout's files before it moves the head. A file git
+ignores counts in a tree the arrival made, where nothing else put
+one; in a checkout that stood, such a file may be the person's own,
+and only the carried changes say which the carry wrote. A file
+those changes took out isn't marked. On a room, a tree the
+sessions share is read with its own settings put aside, so that no
+program a fenced command named there starts outside the fence.
 
 A mark only grows at an arrival: what an earlier carry brought may
 still stand on another branch. Starting pi in a folder with
@@ -168,7 +175,10 @@ plain starts load the folder as pi's trust store says. The rest of
 the tree stays marked, and so does a mark an arrival left after that
 pi began. A reload, or a session opened later in the same pi, lifts
 nothing. An arrival that again brings such code marks it again,
-approved before or not: the mark keeps names, never contents. What
+approved before or not: the mark keeps names, never contents, and
+one that drops its names for their number counts every folder
+again. The mark of a tree that isn't there is kept for thirty days
+after its last carry, since a disk that is away reads as gone. What
 it gives the person: code a session on another machine wrote into
 `.pi` isn't run on this one, outside the fence, before they have
 said so, and a checkout whose `.pi` is only the repository's own
@@ -181,7 +191,10 @@ a tree cloned from an origin only the carry's done file names, whose
 trunk is then that origin's to say; a brought file the arrived
 session renames afterwards; and an arrival stopped between placing
 a tree and marking it, or a mark that can't be written, where the
-tree arrives and its line says so.
+tree arrives and both its line and `pi-carry`'s stderr say so; a
+file git ignores that is swapped into a checkout that stood, out of
+the carried changes; and an arrival and an `--approve` that write
+the same mark within the same moment.
 
 That is the start alone, and three things stay open. A folder
 answered yes, or one holding nothing pi asks trust for, is trusted

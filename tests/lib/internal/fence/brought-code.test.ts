@@ -383,7 +383,7 @@ describe("the .pi code a carry brought to a tree", () => {
 
 		expect(await codeBrought(gitOf(tree))).toEqual({
 			whole: expect.stringMatching(
-				/^its origin wouldn't say which branch is its trunk: .+/u,
+				/^its origin wouldn't say which branch is its trunk \("fatal: .+"\), which /u,
 			),
 		});
 	});

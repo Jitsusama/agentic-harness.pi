@@ -328,7 +328,17 @@ if (arriving) {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
-		brought: (tree, brought) => markArrived(tree, brought),
+		brought: (tree, brought) => {
+			try {
+				return markArrived(tree, brought);
+			} catch (error) {
+				// The tree's line says it too, but only to the arriving session.
+				process.stderr.write(
+					`pi-carry: what the carry brought to ${tree} of its .pi code couldn't be marked (${messageOf(error)}), so a plain pi started there loads its .pi as pi's trust store says.\n`,
+				);
+				throw error;
+			}
+		},
 		say: sayKept,
 		signal,
 		timed: (timed) =>

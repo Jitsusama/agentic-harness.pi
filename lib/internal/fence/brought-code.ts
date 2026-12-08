@@ -122,17 +122,27 @@ function isPiCode(file: string): boolean {
 /** The longest a failed git's words run in a reason. */
 const MOST_SAID = 200;
 
+/** A line of git's that is a server's own words, or git's advice. */
+const NOT_GITS_OWN = /^\s*(remote|hint):/u;
+
 /**
- * What a failed git said, on one line, without what a screen would act
- * on: its words may quote a file the carry wrote.
+ * What a failed git said, on one line and in quotes, without what a
+ * screen would act on: its words may quote a file the carry wrote, and
+ * they are read beside the ask to approve. What origin's server said
+ * and git's hints are left out, since whoever holds origin writes the
+ * first.
  */
 function saidBy(git: GitSaid): string {
 	const words = git.stderr
+		.split("\n")
+		.filter((line) => !NOT_GITS_OWN.test(line))
+		.join(" ")
 		.replace(/[^\x20-\x7e]+/gu, " ")
+		.replace(/["\\]/gu, "'")
 		.replace(/ +/gu, " ")
 		.trim();
 	if (words === "") return `it ended ${git.code}`;
-	return words.length > MOST_SAID ? `${words.slice(0, MOST_SAID)}...` : words;
+	return `"${words.length > MOST_SAID ? `${words.slice(0, MOST_SAID)}...` : words}"`;
 }
 
 /** A trunk read: the commit it is at and how it is said, or why not. */
@@ -168,7 +178,8 @@ async function commitAt(
 
 /**
  * The branch the `ref: <target>\tHEAD` line of an `ls-remote --symref`
- * names, if any. Only HEAD's own line counts.
+ * names, if any. Only HEAD's own line counts. The carry's own reading
+ * of that line is not used here: the fence reaches into no carry.
  */
 function headIn(said: string): string | undefined {
 	for (const line of said.split("\n")) {
@@ -200,7 +211,7 @@ async function trunkOf(git: BroughtGit, asks: BroughtGit): Promise<Trunk> {
 	const asked = await asks("ls-remote", "--symref", "origin", "HEAD");
 	if (asked.code !== 0) {
 		return {
-			whole: `its origin wouldn't say which branch is its trunk: ${saidBy(asked)}`,
+			whole: `its origin wouldn't say which branch is its trunk (${saidBy(asked)}), which \`git remote set-head origin -a\` in the checkout names for good`,
 		};
 	}
 	const branch = headIn(asked.stdout);
@@ -212,6 +223,14 @@ async function trunkOf(git: BroughtGit, asks: BroughtGit): Promise<Trunk> {
 	return at === undefined
 		? { whole: `its origin's trunk (${plain(branch)}) isn't fetched here` }
 		: { commit: at, name: `origin/${branch}` };
+}
+
+/** How the tree stands that is read for what a carry brought. */
+interface Standing {
+	/** Whether the file at this place in the tree is there; all by default. */
+	readonly stands?: (file: string) => boolean;
+	/** Whether the arrival made the tree, so nothing else put a file there. */
+	readonly made?: boolean;
 }
 
 /** The names in git's NUL-ended listing `said`. */
@@ -228,11 +247,18 @@ function namesIn(said: string): string[] {
  * well as the tree, since a file git ignores shows in no listing.
  * Origin is asked through `asks`, and only where the checkout doesn't
  * name its trunk.
+ *
+ * A file the changes name counts only where it `stands`: one they took
+ * out is its trunk's own once restored. In a tree the arrival `made`
+ * nothing else ever put a file, so one git ignores is the carry's
+ * whatever the changes name now; in a tree that stood, such a file may
+ * be the person's own, and only the changes say which the carry wrote.
  */
 export async function codeBrought(
 	git: BroughtGit,
 	patch?: string,
 	asks: BroughtGit = git,
+	{ stands = () => true, made = false }: Standing = {},
 ): Promise<Brought> {
 	const trunk = await trunkOf(git, asks);
 	if ("whole" in trunk) return trunk;
@@ -271,7 +297,7 @@ export async function codeBrought(
 	const untracked = await git(
 		"ls-files",
 		"--others",
-		"--exclude-standard",
+		...(made ? [] : ["--exclude-standard"]),
 		"-z",
 		"--",
 		...IN_A_PI,
@@ -291,7 +317,8 @@ export async function codeBrought(
 		}
 		// Each is "added, removed, name", and a rename is said by its new name.
 		for (const row of namesIn(read.stdout)) {
-			found.push(row.split("\t").slice(2).join("\t"));
+			const file = row.split("\t").slice(2).join("\t");
+			if (stands(file)) found.push(file);
 		}
 	}
 	const files = [...new Set(found.filter(isPiCode))].sort();
@@ -347,12 +374,12 @@ interface Mark {
 /** Why a mark that can't be read counts whole. */
 const UNREAD = "the mark its arrival left of what was brought can't be read";
 
-/** `said` where it is a list of strings, else none. */
-function strings(said: unknown): string[] {
+/** `said` where it is a list of strings, else nothing. */
+function strings(said: unknown): string[] | undefined {
 	return Array.isArray(said) &&
 		said.every((one): one is string => typeof one === "string")
 		? said
-		: [];
+		: undefined;
 }
 
 /**
@@ -364,14 +391,21 @@ function readMark(file: string, tree: string): Mark {
 	try {
 		const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
 		if (!isRecord(parsed) || typeof parsed.tree !== "string") return unread;
-		if (parsed.whole === undefined && !Array.isArray(parsed.files)) {
-			return unread;
-		}
+		const { whole } = parsed;
+		// A tree marked whole need name no file, and none need be lifted.
+		const files =
+			parsed.files === undefined && whole !== undefined
+				? []
+				: strings(parsed.files);
+		const lifted = parsed.lifted === undefined ? [] : strings(parsed.lifted);
+		// One part out of shape leaves nothing to trust the rest by.
+		if (files === undefined || lifted === undefined) return unread;
+		if (whole !== undefined && typeof whole !== "string") return unread;
 		return {
 			tree: parsed.tree,
-			files: strings(parsed.files),
-			...(typeof parsed.whole === "string" ? { whole: parsed.whole } : {}),
-			lifted: strings(parsed.lifted),
+			files,
+			...(whole === undefined ? {} : { whole }),
+			lifted,
 			at: typeof parsed.at === "number" ? parsed.at : 0,
 		};
 	} catch {
@@ -406,9 +440,16 @@ const WRITING = ".writing";
 const WRITING_MS = 60_000;
 
 /**
- * Drops the marks in `dir` of trees that have gone, and marks left
- * half written long ago. Nothing it fails at is this arrival's to
- * answer for.
+ * How long after its last carry came a tree that isn't there counts as
+ * gone for good: one on a disk that isn't there just now reads as gone
+ * too, and its mark is all that says its code was brought.
+ */
+export const GONE_FOR_GOOD_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Drops the marks in `dir` of trees long gone, and marks left half
+ * written long ago. Nothing it fails at is this arrival's to answer
+ * for.
  */
 function tidy(dir: string, now: number): void {
 	try {
@@ -422,7 +463,8 @@ function tidy(dir: string, now: number): void {
 				continue;
 			}
 			const read = readMark(other, "");
-			if (read.tree !== "" && !there(read.tree)) {
+			const long = now - read.at > GONE_FOR_GOOD_MS;
+			if (read.tree !== "" && long && !there(read.tree)) {
 				rmSync(other, { force: true });
 			}
 		}
@@ -436,8 +478,8 @@ function tidy(dir: string, now: number): void {
  * `now`, beside what earlier carries brought there: a mark is never
  * made smaller by an arrival, since what an earlier one brought may
  * still stand. A carry that brought nothing leaves the mark as it was,
- * and none where none stood. The marks of trees that have since gone
- * are dropped once this one is written.
+ * and none where none stood. The marks of trees long gone are dropped
+ * once this one is written.
  */
 export function markBrought(
 	tree: string,
@@ -465,11 +507,9 @@ export function markBrought(
 					? `its carries brought ${files.length} files of .pi code, more than the ${MOST_BROUGHT} kept by name`
 					: undefined));
 	// A folder approved while the tree counted whole counts again once a
-	// carry is marked whole after: its word was on what stood then.
-	const lifted =
-		"whole" in brought || (many && earlier?.whole === undefined)
-			? []
-			: (earlier?.lifted ?? []);
+	// carry is marked whole after, or its names are dropped: its word was
+	// on what stood then, and nothing kept says what came since.
+	const lifted = "whole" in brought || many ? [] : (earlier?.lifted ?? []);
 	writeMark(file, {
 		tree: named,
 		files: many ? [] : files,
@@ -504,10 +544,11 @@ const LONGEST_NAME = 120;
 /**
  * `name` as a line says it: as it is where it holds only what a path
  * usually does, and otherwise cut, quoted and escaped, since a carry
- * chose it and a line is read by a person at a screen.
+ * chose it and a line is read by a person at a screen. One holding a
+ * space is quoted, or the words after it would read as the line's own.
  */
 function plain(name: string): string {
-	if (name.length <= LONGEST_NAME && /^[\w./@+ -]+$/u.test(name)) return name;
+	if (name.length <= LONGEST_NAME && /^[\w./@+-]+$/u.test(name)) return name;
 	const cut =
 		name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME)}...` : name;
 	return JSON.stringify(cut).replace(
