@@ -1,7 +1,13 @@
 /**
  * A lease on what a peer changes or answers: an edit or a git rewrite
- * stopped beside another peer's work, a group's question claimed by the
- * peer answering it, and the leases listed.
+ * beside another peer's work, said on its result, a group's question
+ * claimed by the peer answering it, and the leases listed.
+ *
+ * An edit or a rewrite beside another peer was stopped once and went
+ * through when sent again. On 7 December the person said a guard may
+ * not hold their work for a second word, and a stop the same call
+ * passes gives nothing its result can't say. So it runs at once, the
+ * other peer is told, and the result carries who is there.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -28,6 +34,22 @@ const editing = (path: string) =>
 		{ cwd: fixture.root },
 	] as const;
 
+/** What a call's result reads once the mesh has added to it, or nothing added. */
+async function resultOf(
+	fire: (...event: never[]) => unknown,
+	toolCallId: string,
+) {
+	const answered = (await (fire as (...event: unknown[]) => unknown)(
+		"tool_result",
+		{
+			type: "tool_result",
+			toolCallId,
+			content: [{ type: "text", text: "done" }],
+		},
+	)) as { content?: { text?: string }[] } | undefined;
+	return answered?.content?.map(({ text }) => text);
+}
+
 /**
  * A question to the group, taken up by P9R1KI answering it, as this
  * peer, idle, glances at it.
@@ -53,22 +75,24 @@ async function answeredByP9R1KI() {
 }
 
 describe("a lease", () => {
-	it("stops an edit once when another peer is changing the file, and tells it", async () => {
+	it("lets an edit through beside another peer changing the file, says so on its result, and tells that peer", async () => {
 		peer("session-w", ["WCJQSG"], []);
 		leased("session-w", {});
 		const { fire } = await startSession();
 
-		const first = (await fire(...editing("a.ts"))) as {
-			block?: boolean;
-			reason?: string;
-		};
+		const first = await fire(...editing("a.ts"));
+		const said = await resultOf(fire, "t1");
 		const again = await fire(...editing("a.ts"));
 
-		expect(first).toMatchObject({ block: true });
-		expect(first.reason).toMatch(
-			/^Not changed yet: WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts\./,
-		);
+		expect(first).toBeUndefined();
+		expect(said).toEqual([
+			"done",
+			expect.stringMatching(
+				/^WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts too, and has been told\. Two peers changing one file risk a conflict, so read what is there now, or /,
+			),
+		]);
 		expect(again).toBeUndefined();
+		expect(await resultOf(fire, "t1")).toBeUndefined();
 		expect(ownBoard().map(({ kind }) => kind)).toEqual(["change"]);
 		const told = sentOut();
 		expect(told).toHaveLength(1);
@@ -83,17 +107,16 @@ describe("a lease", () => {
 		peer("session-w", ["WCJQSG"], []);
 		leased("session-w", {});
 		const first = await startSession();
-		expect(await first.fire(...editing("a.ts"))).toMatchObject({
-			block: true,
-		});
+		expect(await resultOf(first.fire, "t1")).toBeUndefined();
+		await first.fire(...editing("a.ts"));
+		expect(await resultOf(first.fire, "t1")).toHaveLength(2);
 		await first.fire("agent_end");
 
 		leased("session-w", { since: new Date(Date.now() - 1000).toISOString() });
 		const next = await startSession();
 
-		expect(await next.fire(...editing("a.ts"))).toMatchObject({
-			block: true,
-		});
+		await next.fire(...editing("a.ts"));
+		expect(await resultOf(next.fire, "t1")).toHaveLength(2);
 		expect(sentOut()).toHaveLength(1);
 	});
 
@@ -148,16 +171,18 @@ describe("a lease", () => {
 		expect(sentOut()).toEqual([]);
 	});
 
-	it("still stops an edit when the other peer's lease names no checkout, as an older harness's does", async () => {
+	it("tells the other peer when its lease names no checkout, as an older harness's does", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);
 		leased("session-w", { subject: `${basename(fixture.root)}:a.ts` });
 		const { fire } = await startSession();
 
-		expect(await fire(...editing("a.ts"))).toMatchObject({ block: true });
+		expect(await fire(...editing("a.ts"))).toBeUndefined();
+		expect((await resultOf(fire, "t1"))?.[1]).toContain("has been told");
+		expect(sentOut()).toHaveLength(1);
 	});
 
-	it("stops a git command once that rewrites a checkout another peer changes files in", async () => {
+	it("runs a git command that rewrites a checkout another peer changes files in, and says so on its result", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);
 		leased("session-w", { checkout: fixture.root });
@@ -175,14 +200,17 @@ describe("a lease", () => {
 			) as Promise<{ block?: boolean; reason?: string } | undefined>;
 
 		expect(await run("git status")).toBeUndefined();
+		expect(await resultOf(fire, "b")).toBeUndefined();
 		const first = await run("git reset --hard");
+		const said = await resultOf(fire, "b");
 		const again = await run("git reset --hard");
 
-		expect(first).toMatchObject({ block: true });
-		expect(first?.reason).toMatch(
-			/^Not run yet: `git reset --hard` rewrites the files of .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts\. /,
+		expect(first).toBeUndefined();
+		expect(said?.[1]).toMatch(
+			/^`git reset --hard` rewrote the files of .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. /,
 		);
 		expect(again).toBeUndefined();
+		expect(await resultOf(fire, "b")).toBeUndefined();
 		expect(ownBoard()).toMatchObject([
 			{
 				kind: "change",
@@ -195,7 +223,7 @@ describe("a lease", () => {
 		expect(told).toHaveLength(1);
 		expect(told[0]).toMatchObject({ to: ["@WCJQSG"], intent: "fyi" });
 		expect(told[0]?.text).toMatch(
-			/is about to run `git reset --hard` in .*, which rewrites its files while this peer is changing /,
+			/is running `git reset --hard` in .*, which rewrites its files while this peer is changing /,
 		);
 	});
 
@@ -303,15 +331,16 @@ describe("a lease", () => {
 		});
 		const { fire } = await startSession();
 
-		const first = (await fire(...editing("a.ts"))) as { reason?: string };
+		await fire(...editing("a.ts"));
+		const said = (await resultOf(fire, "t1"))?.[1];
 
-		expect(first.reason).toContain(
+		expect(said).toContain(
 			`is working on what \`${"a".repeat(119)}\u{1F344}...\` left in ${fixture.root},`,
 		);
-		expect(first.reason).not.toContain("b".repeat(10));
+		expect(said).not.toContain("b".repeat(10));
 	});
 
-	// A paused presence may name no address, and its lease still stops.
+	// A paused presence may name no address, and its lease is still said.
 	it("says a rewrite's holder that names no address as a peer", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", [], []);
@@ -322,15 +351,16 @@ describe("a lease", () => {
 		});
 		const { fire } = await startSession();
 
-		const first = (await fire(...editing("a.ts"))) as { reason?: string };
+		await fire(...editing("a.ts"));
+		const said = (await resultOf(fire, "t1"))?.[1];
 
-		expect(first.reason).toMatch(
-			/^Not changed yet: A peer naming no address \(since [^)]*\) is working on what `git checkout main` left in /,
+		expect(said).toMatch(
+			/^A peer naming no address \(since [^)]*\) is working on what `git checkout main` left in /,
 		);
-		expect(first.reason).not.toContain("undefined");
+		expect(said).not.toContain("undefined");
 	});
 
-	it("stops an edit once in a checkout another peer rewrote", async () => {
+	it("lets an edit through in a checkout another peer rewrote, and says so on its result", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);
 		leased("session-w", {
@@ -340,17 +370,16 @@ describe("a lease", () => {
 		});
 		const { fire } = await startSession();
 
-		const first = (await fire(...editing("a.ts"))) as {
-			block?: boolean;
-			reason?: string;
-		};
+		const first = await fire(...editing("a.ts"));
+		const said = (await resultOf(fire, "t1"))?.[1];
 		const again = await fire(...editing("a.ts"));
 
-		expect(first).toMatchObject({ block: true });
-		expect(first.reason).toContain(
+		expect(first).toBeUndefined();
+		expect(said).toContain(
 			`is working on what \`git checkout main\` left in ${fixture.root}, so what is there may not be what this peer read`,
 		);
 		expect(again).toBeUndefined();
+		expect(await resultOf(fire, "t1")).toBeUndefined();
 		expect(ownBoard()).toMatchObject([
 			{
 				kind: "change",
