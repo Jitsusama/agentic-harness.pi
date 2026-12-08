@@ -25,8 +25,8 @@ import {
 	othersOn,
 	ownLeases,
 	RUN_KINDS,
-	rewriteIn,
 } from "../../../lib/mesh/lease.ts";
+import { rewriteIn } from "../../../lib/mesh/rewrite.ts";
 import { senderOf } from "../../../lib/mesh/transport.ts";
 
 let root: string;
@@ -407,12 +407,14 @@ describe("a command that rewrites a checkout", () => {
 			command: "git checkout main",
 			catchesUp: false,
 			discards: false,
+			keptFirst: false,
 		});
 		expect(rewriteIn(`cd ${other} && git reset --hard HEAD~1`, main)).toEqual({
 			checkout: other,
 			command: "git reset --hard HEAD~1",
 			catchesUp: false,
 			discards: true,
+			keptFirst: false,
 		});
 		expect(rewriteIn(`git -C ${other} stash`, main)?.checkout).toBe(other);
 		expect(rewriteIn("git pull -q --ff-only origin main", main)).toEqual({
@@ -420,6 +422,7 @@ describe("a command that rewrites a checkout", () => {
 			command: "git pull -q --ff-only origin main",
 			catchesUp: true,
 			discards: false,
+			keptFirst: false,
 		});
 		for (const run of [
 			"switch fix",
@@ -435,6 +438,54 @@ describe("a command that rewrites a checkout", () => {
 		}
 	});
 
+	it("says where the history guard's step goes before one, keeping that work first", () => {
+		const main = checkout("main");
+		const step = "bash '/pkg/extensions/history-guardian/aside.sh'";
+		const kept = (command: string) => rewriteIn(command, main)?.keptFirst;
+
+		expect(
+			kept(`${step} git restore a.ts && git restore a.ts`),
+			"the step for these words",
+		).toBe(true);
+		expect(
+			kept(`${step} git reset --hard 'HEAD~1' && git reset --hard 'HEAD~1'`),
+			"words in quotes",
+		).toBe(true);
+		for (const after of ["2>&1", "> out.txt", "&> out.txt", "# as asked"]) {
+			expect(
+				kept(`${step} git restore a.ts && git restore a.ts ${after}`),
+				`the command followed by ${after}`,
+			).toBe(true);
+		}
+		expect(
+			kept(`${step} git restore a.ts && git restore a.ts b.ts`),
+			"a step that names fewer words",
+		).toBe(false);
+		expect(
+			kept(`${step} git restore a.ts && git restore a.tsx`),
+			"a step for a word this one only starts with",
+		).toBe(false);
+		expect(
+			kept(
+				"bash '/pkg/extensions/history-guardian/aside.sh.bak' git restore a.ts && git restore a.ts",
+			),
+			"a script named past the guard's",
+		).toBe(false);
+		expect(kept("git restore a.ts"), "no step").toBe(false);
+		expect(
+			kept(`${step} git restore b.ts && git restore a.ts`),
+			"a step for another command",
+		).toBe(false);
+		expect(
+			kept("bash '/tmp/other.sh' git restore a.ts && git restore a.ts"),
+			"a script that is not the guard's",
+		).toBe(false);
+		expect(
+			kept(`${step} git restore a.ts; git restore a.ts`),
+			"run whether or not the step ended well",
+		).toBe(false);
+	});
+
 	it("says which of them throw away work nobody committed", () => {
 		const main = checkout("main");
 		writeFileSync(join(main, "a.ts"), "");
@@ -444,10 +495,15 @@ describe("a command that rewrites a checkout", () => {
 			"restore a.ts",
 			"restore --staged --worktree a.ts",
 			"checkout -- a.ts",
+			// A file removed from the folder, which the checkout writes again.
+			"checkout -- gone.ts",
 			"checkout a.ts",
 			"checkout main a.ts",
 			"checkout .",
 			"checkout -f main",
+			"checkout 'a b.ts'",
+			"checkout $FILE",
+			"checkout *.ts",
 			"switch -f main",
 			"switch --discard-changes main",
 			"reset --merge",

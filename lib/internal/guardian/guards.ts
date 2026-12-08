@@ -59,7 +59,7 @@ export const GUARDS = {
 		name: "history-destructive",
 		class: "safety",
 		description:
-			"Sets aside what reset --hard, checkout -- . and branch -D throw away, then lets them run; refuses clean -f; leases a bare force push",
+			"Sets aside what reset --hard, checkout -- ., branch -D and clean -f throw away, then lets them run, and what a restore or a forced switch does; leases a bare force push",
 		defaultMode: "redirect",
 		groups: ["git"],
 	}),
