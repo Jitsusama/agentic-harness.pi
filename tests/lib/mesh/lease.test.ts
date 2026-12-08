@@ -407,12 +407,14 @@ describe("a command that rewrites a checkout", () => {
 			command: "git checkout main",
 			catchesUp: false,
 			discards: false,
+			keptFirst: false,
 		});
 		expect(rewriteIn(`cd ${other} && git reset --hard HEAD~1`, main)).toEqual({
 			checkout: other,
 			command: "git reset --hard HEAD~1",
 			catchesUp: false,
 			discards: true,
+			keptFirst: false,
 		});
 		expect(rewriteIn(`git -C ${other} stash`, main)?.checkout).toBe(other);
 		expect(rewriteIn("git pull -q --ff-only origin main", main)).toEqual({
@@ -420,6 +422,7 @@ describe("a command that rewrites a checkout", () => {
 			command: "git pull -q --ff-only origin main",
 			catchesUp: true,
 			discards: false,
+			keptFirst: false,
 		});
 		for (const run of [
 			"switch fix",
@@ -433,6 +436,30 @@ describe("a command that rewrites a checkout", () => {
 		]) {
 			expect(rewriteIn(`git ${run}`, main)?.checkout).toBe(main);
 		}
+	});
+
+	it("says where the history guard's step goes before one, keeping that work first", () => {
+		const main = checkout("main");
+		const step = "bash '/pkg/extensions/history-guardian/aside.sh'";
+		const kept = (command: string) => rewriteIn(command, main)?.keptFirst;
+
+		expect(kept(`${step} git restore a.ts && git restore a.ts`)).toBe(true);
+		expect(
+			kept(`${step} git reset --hard 'HEAD~1' && git reset --hard 'HEAD~1'`),
+		).toBe(true);
+		expect(kept("git restore a.ts"), "no step").toBe(false);
+		expect(
+			kept(`${step} git restore b.ts && git restore a.ts`),
+			"a step for another command",
+		).toBe(false);
+		expect(
+			kept("bash '/tmp/other.sh' git restore a.ts && git restore a.ts"),
+			"a script that is not the guard's",
+		).toBe(false);
+		expect(
+			kept(`${step} git restore a.ts; git restore a.ts`),
+			"run whether or not the step ended well",
+		).toBe(false);
 	});
 
 	it("says which of them throw away work nobody committed", () => {

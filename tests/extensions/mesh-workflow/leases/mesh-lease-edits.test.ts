@@ -209,6 +209,39 @@ describe("a lease", () => {
 		expect(ownBoard().map(({ why }) => why)).toEqual(["git restore a.ts"]);
 	});
 
+	// With the copy kept there is nothing left for the stop to give,
+	// so the command runs and both sessions are told where the copy is.
+	it("lets one run that sets the work aside first, and tells both where the copy is", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		leased("session-w", { checkout: fixture.root });
+		const { fire } = await startSession();
+		const command =
+			"bash '/pkg/extensions/history-guardian/aside.sh' git restore a.ts && git restore a.ts";
+
+		const first = await fire(
+			"tool_call",
+			{
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "b",
+				input: { command },
+			},
+			{ cwd: fixture.root },
+		);
+
+		expect(first, "not stopped").toBeUndefined();
+		expect((await resultOf(fire, "b"))?.[1]).toMatch(
+			/^`git restore a\.ts` throws away uncommitted work in .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. A copy was kept first: the output names the command that brings it back, and `git for-each-ref refs\/kept-aside` lists every copy\./,
+		);
+		const told = sentOut();
+		expect(told).toHaveLength(1);
+		expect(told[0]?.text).toMatch(
+			/is running `git restore a\.ts` in .*, which throws away uncommitted work there while this peer is changing .*\. A copy was kept first: `git for-each-ref refs\/kept-aside` there lists it\./,
+		);
+		expect(ownBoard().map(({ why }) => why)).toEqual(["git restore a.ts"]);
+	});
+
 	it("says of two peers in a checkout a command rewrites that both have been told", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);

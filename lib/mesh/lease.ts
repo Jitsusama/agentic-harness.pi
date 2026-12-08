@@ -217,6 +217,11 @@ export interface Rewrite {
 	 * switch, rebase, merge or pull, and a stash keeps it.
 	 */
 	readonly discards: boolean;
+	/**
+	 * Whether the history guard's step goes before it, which keeps a
+	 * copy of that work before the command throws it away.
+	 */
+	readonly keptFirst: boolean;
 }
 
 /** Where a shell command's parts end, so each is read on its own. */
@@ -267,6 +272,7 @@ export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
 				command: part.trim(),
 				catchesUp: words[at] === "pull",
 				discards: discardsWork(words[at] ?? "", words.slice(at + 1), runsIn),
+				keptFirst: false,
 			};
 		}
 	}
