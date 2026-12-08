@@ -17,6 +17,8 @@ import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import { handoverOf } from "../../../../lib/internal/carry/handover.ts";
 import {
 	carriedAway,
+	OPEN_HERE_ENV,
+	startTurnedAway,
 	whereItWent,
 } from "../../../../lib/internal/carry/went.ts";
 import type { NodeSession } from "../../../../lib/mesh/node.ts";
@@ -145,6 +147,16 @@ describe("whether a session was carried from this machine and hasn't come back",
 			LEFT + 1,
 			"not json",
 		);
+
+		expect(away(workspaces)).toBeUndefined();
+	});
+
+	// Only a record that says the arrival didn't come whole speaks
+	// against it.
+	it("says nothing where the record of an arrival since has no word of whether it came whole", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		arrived(workspaces, LEFT + 1, QUEST, { session: SESSION });
 
 		expect(away(workspaces)).toBeUndefined();
 	});
@@ -281,16 +293,50 @@ describe("whether a session was carried from this machine and hasn't come back",
 	it("looks up no session whose id could lead out of a folder", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
-		// What each such id would reach, were it joined to the folder.
+		// What each such id would reach, were it joined to the folder: a
+		// handover of that very id, which only the id's shape turns away.
 		const handover = join(workspaces, QUEST, "handover");
-		writtenAt(join(handover, "x.done.json"), LEFT);
-		writtenAt(join(handover, HERE, "a", "b.done.json"), LEFT);
-		writtenAt(join(handover, HERE, ".done.json"), LEFT);
-		writtenAt(join(handover, HERE, "a b.done.json"), LEFT);
+		const of = (session: string) =>
+			JSON.stringify({ session, quest: QUEST, cwd: "~", trees: [] });
+		writtenAt(join(handover, "x.done.json"), LEFT, of("../x"));
+		writtenAt(join(handover, HERE, "a", "b.done.json"), LEFT, of("a/b"));
+		writtenAt(join(handover, HERE, ".done.json"), LEFT, of(""));
+		writtenAt(join(handover, HERE, "a b.done.json"), LEFT, of("a b"));
 
 		for (const id of ["", ".", "..", "a/b", "../x", "a b"]) {
 			expect(away(workspaces, id), JSON.stringify(id)).toBeUndefined();
 		}
+	});
+});
+
+describe("whether a start on a session carried from this machine is turned away", () => {
+	const turned = (env: NodeJS.ProcessEnv, log = true) => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		return startTurnedAway({
+			workspaces,
+			session: SESSION,
+			here: HERE,
+			now: NOW,
+			env,
+			...(log ? { log: logWritten(LEFT - 1) } : {}),
+		});
+	};
+
+	it("is, for the carry it hasn't come back from, where its log lies here", () => {
+		expect(turned({})?.at).toBe(LEFT);
+	});
+
+	// A start with no log here makes a new session of that id, which
+	// has nothing to run beside its copy.
+	it("isn't where it has no log here", () => {
+		expect(turned({}, false)).toBeUndefined();
+	});
+
+	it("isn't where the person's variable names this session, and still is where it names another", () => {
+		expect(turned({ [OPEN_HERE_ENV]: SESSION })).toBeUndefined();
+		expect(turned({ [OPEN_HERE_ENV]: "01a19111-other" })?.at).toBe(LEFT);
+		expect(turned({ [OPEN_HERE_ENV]: "" })?.at, "set to nothing").toBe(LEFT);
 	});
 });
 
