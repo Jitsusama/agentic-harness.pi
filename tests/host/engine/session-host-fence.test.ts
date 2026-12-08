@@ -428,14 +428,47 @@ it.skipIf(asRoot)(
 			});
 			expect(
 				host.fenced("a", "none", "files"),
-				"a looser fence went unrefused",
-			).toBe(false);
+				"a tool was refused though the record names no fence",
+			).toBe(true);
+			expect(fences(host), "the record named a fence unwritten").toEqual({
+				a: undefined,
+			});
 		} finally {
 			chmodSync(folder, 0o755);
 		}
-		expect(host.fenced("a", "none", "files"), "the write failed again").toBe(
+		expect(host.fenced("a", "none", "shell"), "the write failed again").toBe(
 			true,
 		);
+		expect(fences(host), "the fence wasn't written once it could be").toEqual({
+			a: "none",
+		});
+	},
+);
+
+it.skipIf(asRoot)(
+	"writes a looser fence, told while its record named none, with the next write that lands",
+	() => {
+		const state = closedState();
+		const host = start(state);
+		host.register(registration("a"));
+		told(host, "a", "strict");
+		const folder = join(state, "agentic-harness.pi/hosts");
+		chmodSync(folder, 0o555);
+		try {
+			expect(
+				host.fenced("a", "none", "shell"),
+				"a tool was refused though the record names no fence",
+			).toBe(true);
+			expect(fences(host), "the record kept a tighter fence").toEqual({
+				a: undefined,
+			});
+		} finally {
+			chmodSync(folder, 0o755);
+		}
+		host.state("a", "busy");
+		expect(fences(host), "the record reads tighter than what ran").toEqual({
+			a: "none",
+		});
 	},
 );
 

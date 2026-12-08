@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import type { FenceTeller, Host } from "../../../../lib/core/session/host.ts";
 import {
+	FENCE_UNSAID,
 	fenceOf,
 	tellHostFence,
 	tellHostLeft,
@@ -66,6 +67,17 @@ describe("fenceOf", () => {
 				] as const
 			).map(fenceOf),
 		).toEqual(["strict", "fence"]);
+	});
+});
+
+describe("the refusal where a host could neither write nor clear its record", () => {
+	it("says what it gives and what ends it", () => {
+		expect(FENCE_UNSAID).toContain("What this gives:");
+		expect(FENCE_UNSAID).toContain("It ends once");
+	});
+
+	it("no longer says every tool is refused whenever a write fails", () => {
+		expect(FENCE_UNSAID).toContain("nor clear");
 	});
 });
 
