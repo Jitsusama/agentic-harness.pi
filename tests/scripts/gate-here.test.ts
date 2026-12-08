@@ -432,7 +432,7 @@ describe("host-gate.sh on a cloud room", () => {
 
 			expect(answered.code, answered.said).toBe(0);
 			expect(kept(on, sha, "test-host")).toMatch(
-				new RegExp(` with \\S+/${which}\\S*/bin/mycelium, 3 at once`),
+				new RegExp(` with \\S+-${which}-\\S+/bin/mycelium, 3 at once`),
 			);
 		},
 	);

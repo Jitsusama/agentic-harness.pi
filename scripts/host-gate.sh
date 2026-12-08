@@ -234,6 +234,20 @@ if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
     echo "host-gate: this room has no mycelium on its PATH, which test:host's attach cases run, so it can't run here at $sha." >&2
     exit 1
   fi
+  # A room's own may be a wrapper script that picks the build to run.
+  # The attach cases read their client's bytes for what it can do, and
+  # a script holds none of it, so they're handed the build behind it,
+  # as the wrapper picks: the one the node published, then the image's.
+  if [[ $(head -c 2 "$attach" 2> /dev/null) == "#!" ]]; then
+    published=$(cat "${HOST_GATE_PUBLISHED:-/run/mycelium-taken/build}" 2> /dev/null) || published=
+    image=$(sed -n 's/^own=//p' "$attach" 2> /dev/null | head -n 1)
+    for each in "${published:+$published/bin/mycelium}" "$image"; do
+      if [[ -n $each && -x $each && $(head -c 2 "$each" 2> /dev/null) != "#!" ]]; then
+        attach=$each
+        break
+      fi
+    done
+  fi
   # As host-run.sh runs it on a lender: a file for each two cores, which
   # vitest.config.ts caps.
   cores=$(nproc 2> /dev/null || echo 2)
