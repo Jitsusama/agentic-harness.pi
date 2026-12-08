@@ -288,9 +288,10 @@ export class SessionHost implements Host {
 	 * only once its present runner's shell and file guard have both said
 	 * one. Only the tools know: the shell draws its fence once as it
 	 * loads, and pi's file tools judge each call by the environment as it
-	 * is then. False when the record couldn't be written, which is tried
-	 * again at the next ask, so the tool refuses what would run looser
-	 * than the record.
+	 * is then. False only when the record could be neither written nor
+	 * cleared of its fences, so the tool refuses what would run looser
+	 * than the record; a write that failed is tried again at the next
+	 * ask either way.
 	 */
 	fenced(id: string, fence: FenceKind, by: FenceTeller): boolean {
 		const conversation = this.require(id);
@@ -667,8 +668,13 @@ export class SessionHost implements Host {
 	 * Write the record, or failing that leave none of its fences on disk,
 	 * so the file never names one the host no longer holds: a runner
 	 * without the shell runs pi's own bash unfenced and tells nothing, so
-	 * no tool would refuse in its place. False when it wasn't written,
-	 * which is tried again at the next change or ask.
+	 * no tool would refuse in its place. False only when it could be
+	 * neither written nor cleared, so it may still name a fence tighter
+	 * than what runs; a cleared record names none, which reads no tighter
+	 * than anything, so the tools run on. An emptied one lets no plain pi
+	 * open what this host holds, since its service's roster still names
+	 * each conversation (writer-hold.ts). The write is tried again at the
+	 * next change or ask.
 	 */
 	private publishOrUnsay(): boolean {
 		try {
@@ -687,7 +693,7 @@ export class SessionHost implements Host {
 					`pi-host: couldn't write ${this.registryPath}, ${UNSAID[unsaid]}: ${why}\n`,
 				);
 			}
-			return false;
+			return unsaid !== "left";
 		}
 	}
 
