@@ -77,7 +77,7 @@ export const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
 		keeps: "work",
 	},
 	{
-		pattern: /\bgit\s+clean\s+-[a-z]*f/,
+		pattern: /\bgit\s+clean\b[^|;&]*?\s(?:-[a-zA-Z]*f|--force\b)/,
 		severity: "irrecoverable",
 		description: "Permanently deletes untracked files.",
 		remedy:

@@ -56,7 +56,13 @@ So the command is rewritten with a step before it, joined by
   repository inside this one are judged by git. Every name is
   read before any is moved. A clean that is a dry run moves
   nothing. A worktree's files go to the folder of the
-  repository it belongs to, which outlasts the worktree.
+  repository it belongs to, which outlasts the worktree, or to
+  the worktree's own entry where that folder can't be written,
+  as inside a fence, and the step says so. Only its owner can
+  read the folder, and it is named before the first move. An
+  untracked `.gitignore` is copied and left for the clean to
+  remove: moved, it would stop ignoring, and the clean would
+  remove what it ignored with no copy kept.
 
 It prints what it kept and the command that brings it back,
 and the result of the call names
@@ -84,10 +90,17 @@ take it beside a force push with no lease to give is not run.
 
 A forced clean is not run, and nothing is moved, where git
 writes a name it would remove in quotes (one holding a tab, a
-quote or a byte outside ASCII's printable range), since such a
-name can't be read back for certain, or where a path lies
-above the folder the clean runs in. The step says which, and
-what to do.
+quote or a backslash), since such a name can't be read back
+for certain, where a path lies above the folder the clean runs
+in, or where git is pointed at a tree that folder is not in.
+The step says which, and what to do.
+
+A clean with a pattern the shell reads among its words
+(`git clean -f *.o`) is refused: the shell would read it once
+for the step and again for git, after the step had moved what
+it matched, and the second reading can hand git the pattern
+itself, which reaches into folders. In quotes git reads it
+both times, and it runs.
 
 Not kept: untracked files a reset or a forced checkout
 overwrites, and what a stash does not hold, such as a

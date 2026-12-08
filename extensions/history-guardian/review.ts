@@ -189,7 +189,7 @@ const KEPT_SAID =
 
 /** What a refusal gives, said where the guard could have kept a copy. */
 const REFUSAL_GIVES =
-	"What this gives: work no commit holds is not thrown away with no copy kept. A `git reset --hard`, `git checkout -- .`, `git branch -D` or `git clean -f` has its copy kept first and runs when it is a plain step: first on the line or after `&&`, `;` or a newline, with nothing set before it, nothing substituted into it and no group or loop around it.";
+	"What this gives: work no commit holds is not thrown away with no copy kept. A `git reset --hard`, `git checkout -- .`, `git branch -D` or `git clean -f` has its copy kept first and runs when it is a plain step: first on the line or after `&&`, `;` or a newline, with nothing set before it, nothing substituted into it and no group or loop around it. A pattern among a clean's words goes in quotes, so git reads it and not the shell.";
 
 /** The calls a set-aside step was put before. */
 const keptAhead = new WeakSet<HistoryFindings>();

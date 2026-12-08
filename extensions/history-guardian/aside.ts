@@ -53,6 +53,19 @@ const PLAIN_JOINS = new Set([";", "&&", "\n"]);
 const READ_ANEW =
 	/\$\(|`|[<>]\(|\$\{?(?:RANDOM|SRANDOM|SECONDS|EPOCHSECONDS|EPOCHREALTIME|LINENO|\?|_(?![A-Za-z0-9_]))/;
 
+/**
+ * A pattern the shell matches against the folder's files. The step
+ * before a clean moves files, so the shell reads such a word once for
+ * the step and, the matches gone, hands git the pattern itself the
+ * second time, which reaches into folders the first reading never
+ * did. In quotes git reads it both times.
+ */
+const SHELL_PATTERN = /[*?[]/;
+
+/** Whether `text`, a command as written, holds a pattern the shell reads. */
+const holdsPattern = (text: string) =>
+	SHELL_PATTERN.test(stripShellData(text).replace(/\\./g, ""));
+
 /** `path` as one shell word, read as it is whatever it holds. */
 const asWritten = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
 
@@ -87,6 +100,7 @@ export function setAsideFirst(
 		if (found.keeps === undefined) return null;
 		if (joins.some(({ op }) => !PLAIN_JOINS.has(op))) return null;
 		if (!takesStep(one, first, last) || READ_ANEW.test(text)) return null;
+		if (found.keeps === "untracked" && holdsPattern(text)) return null;
 		edits.push({
 			span: { start: first.span.start, end: first.span.start },
 			text: `bash ${asWritten(STEP)} ${text} && `,
