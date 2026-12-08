@@ -61,8 +61,20 @@ const HEX = /^[0-9a-fA-F]+/;
  * bash's string does. An escape bash doesn't know stays as written.
  */
 export function ansiDecoded(body: string): string {
+	return ansiDecodedFrom(body, 0).text;
+}
+
+/**
+ * `body` from `from` on as {@link ansiDecoded} reads it, and where
+ * the NUL that ended it stands, past its escape: the body's length
+ * where none did.
+ */
+export function ansiDecodedFrom(
+	body: string,
+	from: number,
+): { text: string; ends: number } {
 	let out = "";
-	let at = 0;
+	let at = from;
 	while (at < body.length) {
 		const char = body.charAt(at);
 		if (char !== "\\" || at + 1 >= body.length) {
@@ -71,11 +83,11 @@ export function ansiDecoded(body: string): string {
 			continue;
 		}
 		const { text, takes } = escapeAt(body, at + 1);
-		if (text === "\0") return out;
+		if (text === "\0") return { text: out, ends: at + 1 + takes };
 		out += text;
 		at += 1 + takes;
 	}
-	return out;
+	return { text: out, ends: body.length };
 }
 
 /** What the escape after a backslash at `at` makes, and its length. */
