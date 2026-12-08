@@ -17,7 +17,9 @@
  * the moment, so a long run never spends the hold before it ends.
  *
  * A message that resumes a run cut short, as a compaction's does, is
- * not one to hold: nothing would say it again after the reload.
+ * not one to hold. A reload at its wait takes the compaction's still
+ * moment instead, so no resume is sent, and the runtime it starts
+ * resumes the run from the log (../session/still.ts).
  *
  * A delivery the new runtime would say without a turn, as mesh's
  * catch-up does, is said now instead, without its turn, and the turn is
