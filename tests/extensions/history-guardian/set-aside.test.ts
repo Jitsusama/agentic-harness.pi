@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+// The step the rewrite runs, so a change to it picks this file.
+import "../../../extensions/history-guardian/aside.sh";
 import historyGuardianExtension from "../../../extensions/history-guardian/index.ts";
 import {
 	destructiveHistoryGuardian,
@@ -317,6 +319,44 @@ describe("a destructive git command under the shipped policy", () => {
 		);
 	});
 
+	it("keeps nothing in a repository that holds nothing yet", async () => {
+		const bare = join(repo, "new");
+		mkdirSync(bare);
+		await git(bare, "init", "-q", "-b", "main");
+
+		const ran = await run(
+			`${await rewritten("git reset --hard")}; git for-each-ref`,
+			bare,
+		);
+
+		expect(ran.out).not.toMatch(/kept-aside/);
+	});
+
+	it("keeps nothing where an unmerged index holds what the last commit does", async () => {
+		await git(repo, "checkout", "-qb", "theirs");
+		write("README.md", "their line\n");
+		await git(repo, "commit", "-qam", "theirs");
+		await git(repo, "checkout", "-q", "main");
+		write("README.md", "our line\n");
+		await git(repo, "commit", "-qam", "ours");
+		await run("git merge theirs");
+		write("README.md", "our line\n");
+
+		const ran = await run(await rewritten("git reset --hard"));
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(await kept()).toEqual([]);
+		expect(ran.out).not.toMatch(/Set aside/);
+	});
+
+	it("keeps no tip for a name that is no branch here, and git says so itself", async () => {
+		const ran = await run(await rewritten("git branch -D -r origin/gone"));
+
+		expect(ran.code, ran.out).not.toBe(0);
+		expect(ran.out).not.toMatch(/Set aside|Not run: /);
+		expect(await kept()).toEqual([]);
+	});
+
 	it("keeps work where git knows nobody to name as its keeper", async () => {
 		await git(repo, "config", "user.useConfigOnly", "true");
 		await git(repo, "config", "--unset", "user.email");
@@ -372,6 +412,11 @@ describe("a destructive git command under the shipped policy", () => {
 		["inside a group", "{ git reset --hard; }"],
 		["behind another command", "time git reset --hard"],
 		["fed a heredoc", "git reset --hard <<EOF\nwords\nEOF"],
+		["with a redirect among its words", "git reset --hard > log.txt HEAD~1"],
+		[
+			"beside one the step can go before",
+			"git reset --hard && make check || git reset --hard HEAD~1",
+		],
 	])(
 		"refuses one %s every time, saying what the refusal gives",
 		async (_shape, command) => {
