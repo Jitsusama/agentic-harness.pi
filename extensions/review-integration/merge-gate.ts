@@ -7,11 +7,12 @@
  * asked whether the head being merged was the one that passed. So a repo
  * can name a gate in `review.merge.gates`, keyed by its repo key (on a
  * forge that reads names without case, whatever the key's case), and
- * review_offer merge runs it with the head's full sha before it merges:
+ * review_offer merge runs it with the head's full sha before it merges.
+ * `review` is the package config's section of that name:
  *
- *   "review": { "merge": { "gates": {
+ *   "sections": { "review": { "merge": { "gates": {
  *     "github:Jitsusama/core.nix": "merge-net ready"
- *   } } }
+ *   } } } }
  *
  * The command runs through the shell, with the sha as its last word, in
  * a local checkout of the repo. Exit 0 lets the merge go on; any other
@@ -56,6 +57,7 @@
  */
 
 import { stat } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import {
 	callSignal,
 	EXIT_ABORTED,
@@ -122,9 +124,11 @@ export interface Gate {
 /**
  * The gate `review` names for one repo key. Settings out of shape are
  * malformed, never read as naming no gate: a section that is no object,
- * a key beside `gates` that nothing reads, and two keys that name the
- * one repo each refuse the merge, since each would otherwise let it
- * through unread with nothing said.
+ * `merge` in another case or `gates` one level up, a key beside `gates`
+ * that nothing reads, a gate's key that can name no repo, and two keys
+ * that name the one repo with gates that differ each refuse the merge,
+ * since each would otherwise let it through unread with nothing said.
+ * The section's other keys are their own readers' to judge.
  */
 export function gateFor(review: unknown, repo: string): GateFor {
 	if (review === undefined) return { kind: "none" };
@@ -133,6 +137,17 @@ export function gateFor(review: unknown, repo: string): GateFor {
 			kind: "malformed",
 			problem:
 				"review should be an object, so a section out of shape isn't read as one that names no merge gate.",
+		};
+	}
+	const misplaced = Object.keys(review).filter(
+		(key) =>
+			(key !== "merge" && key.toLowerCase() === "merge") ||
+			key.toLowerCase() === "gates",
+	);
+	if (misplaced.length > 0) {
+		return {
+			kind: "malformed",
+			problem: `review holds ${keysSaid(misplaced)}, which nothing reads: a repo's gate is written as review.merge.gates, so a key spelt or placed another way doesn't leave every merge unread by its gate.`,
 		};
 	}
 	if (review.merge === undefined) return { kind: "none" };
@@ -150,19 +165,30 @@ export function gateFor(review: unknown, repo: string): GateFor {
 	if (unread.length > 0) {
 		return {
 			kind: "malformed",
-			problem: `review.merge holds ${unread.map((key) => `"${key}"`).join(", ")}, which nothing reads: only "gates" is, so a misspelt key doesn't leave every merge unread by its gate.`,
+			problem: `review.merge holds ${keysSaid(unread)}, which nothing reads: only "gates" is, so a misspelt key doesn't leave every merge unread by its gate.`,
 		};
 	}
 	const gates = isRecord(merge.gates) ? merge.gates : {};
-	const [key, ...others] = keysNaming(gates, repo);
-	if (key === undefined) return { kind: "none" };
-	if (others.length > 0) {
+	const nameless = Object.keys(gates).filter(
+		(key) => key !== repo && (!key.includes(":") || key !== key.trim()),
+	);
+	if (nameless.length > 0) {
 		return {
 			kind: "malformed",
-			problem: `review.merge.gates names ${repo} twice, as ${[key, ...others].map((one) => `"${one}"`).join(" and ")}, and ${forgeOf(repo)} reads a repo's name without case, so which gate is its can't be told.`,
+			problem: `review.merge.gates holds ${nameless.map((key) => JSON.stringify(key)).join(", ")}, which names no repo: a repo's key is written as "${repo}" is, its forge first and no space around it, so a gate written another way isn't one that never runs.`,
 		};
 	}
+	const [key, ...others] = keysNaming(gates, repo);
+	if (key === undefined) return { kind: "none" };
 	const named = gates[key];
+	// Two keys saying the one gate is how a repo named in two cases was
+	// gated while keys were read letter for letter, and leaves no doubt.
+	if (others.some((other) => !isDeepStrictEqual(gates[other], named))) {
+		return {
+			kind: "malformed",
+			problem: `review.merge.gates names ${repo} twice, as ${[key, ...others].map((one) => `"${one}"`).join(" and ")}, with gates that differ, and ${forgeOf(repo)} reads a repo's name without case, so which gate is its can't be told: keep one.`,
+		};
+	}
 	const stray = isRecord(named)
 		? Object.keys(named).filter((key) => !GATE_KEYS.has(key))
 		: [];
@@ -174,7 +200,7 @@ export function gateFor(review: unknown, repo: string): GateFor {
 	) {
 		const unknown =
 			stray.length > 0
-				? ` It holds ${stray.map((key) => `"${key}"`).join(", ")}, which a gate doesn't read, so a misspelt time isn't taken as the default.`
+				? ` It holds ${keysSaid(stray)}, which a gate doesn't read, so a misspelt time isn't taken as the default.`
 				: "";
 		return {
 			kind: "malformed",
@@ -204,6 +230,11 @@ export function gateFor(review: unknown, repo: string): GateFor {
 		};
 	}
 	return { kind: "gate", command: command.trim(), minutes, ...queued };
+}
+
+/** Keys as a message names them: each in quotes, with commas between. */
+function keysSaid(keys: readonly string[]): string {
+	return keys.map((key) => `"${key}"`).join(", ");
 }
 
 /** The forge a repo key names: its part before the colon. */

@@ -198,7 +198,7 @@ describe("a change that merged where its attachment can't be let go", () => {
 			"its landing is said once on the bus all the same",
 		).toEqual([
 			expect.objectContaining({
-				ref: "shop/world#438",
+				ref: "world#438",
 				commit: "deadbeefcafe",
 			}),
 		]);
