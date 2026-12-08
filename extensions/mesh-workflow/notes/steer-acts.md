@@ -76,6 +76,8 @@ In place of words ([Steer](steer.md)), a steer may carry an
   its own carry once that word stands
   ([`carrying.ts`](../carrying.ts)): it takes prompts again,
   its runs are no longer stopped and a later order is taken.
+  A carry steered in looks at that mark before it is weighed,
+  so its node's next order finds the word with no prompt first.
   A close that
   fails takes the join back and the window draws again; a pi no
   holder runs itself closes as before. A host's conversation

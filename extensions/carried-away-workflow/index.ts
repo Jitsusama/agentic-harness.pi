@@ -137,7 +137,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				// It runs here again, so a carry that failed is none of its.
 				if (log === undefined) return;
 				for (const file of dropFailedCarries(asked)) {
-					process.stderr.write(`${stoodOf(session, file)}\n`);
+					const stood = stoodOf(session, file);
+					// A screen draws over standard error; a host's is its journal.
+					if (ctx.hasUI) ctx.ui.notify(stood, "warning");
+					if (!ctx.hasUI || hosted()) process.stderr.write(`${stood}\n`);
 				}
 				return;
 			}

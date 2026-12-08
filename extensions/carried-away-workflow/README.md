@@ -112,7 +112,8 @@ would have its next start read the session as living here.
   session starts here as one never carried, and that start sets the
   done file aside as `<session>.carry-dropped.json`, so a later carry
   of its quest doesn't push it again; where it can't be moved, the
-  start says so on standard error, naming the file. Set aside, it is
+  start says so on its screen, or on standard error where it has
+  none, naming the file. Set aside, it is
   still what the word answers, so a window that looks after that
   start still ends, and still what a machine's later word home is
   weighed against, so a word that was wrong stops letting starts in
@@ -127,11 +128,15 @@ would have its next start read the session as living here.
   go, so the node's next carry of it isn't refused as a second one,
   and tells whichever asked for the carry, a person's Carry or an
   order, that the session is no longer closing, so its runs are no
-  longer stopped and a later order is taken.
+  longer stopped and a later order is taken. A carry steered in, its
+  node's next order or a person's Carry, looks at the mark before it
+  is weighed, so neither waits on a prompt to find the word.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
-  as it began doesn't count.
+  as it began doesn't count. Nor does anything it took on a word that
+  was wrong: a carry its node said failed, which a machine then said
+  a word home of, turns its starts away whatever its log holds.
 - A reload, which is of a session this pi already opened or already
   turned away, and a session with no log.
 
@@ -156,7 +161,13 @@ would have its next start read the session as living here.
 - A word that was wrong, for a carry that did start something
   elsewhere, lets the session in here until that machine says a word
   home. A session let in while it stays open is not turned away again
-  by that word: only its next start is.
+  by that word: only its next start is, and what it took here
+  meanwhile is in no copy there. A start so turned away names the
+  machine only where the node's row does: a done file set aside is
+  not read for where it went.
+- A session reloaded while its mark stood, whose word comes after,
+  takes prompts again but is no peer until it is reloaded once more:
+  what is steered to it meanwhile waits in its inbox.
 - Any word home in the quest's outboxes since the carry, whichever
   machine wrote it, keeps a failed carry's session shut, with the way
   through.
@@ -196,7 +207,10 @@ would have its next start read the session as living here.
   finds. The word that a carry failed lies in the same folder, so
   such a command can also have a session that did leave start here
   beside its copy, as it could by removing the done file. The word
-  starts nothing by itself: no window acts on it but to end.
+  starts nothing by itself: no window acts on it but to end, and one
+  written with a newer done file under another quest ends the window
+  that waits on a carry of the session, which then says its node
+  starts it here though nothing does.
 - While a carry back to this machine is arriving, a start that was
   turned away and wrote to the old log makes it read as placed, so the
   next start in those minutes would open it.

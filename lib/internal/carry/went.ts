@@ -30,7 +30,9 @@
  * still what the word answers, for a window that looks after that
  * start, and still what a machine's later word home is weighed
  * against: removed, a word that was wrong let every later start in
- * beside the copy that had started there.
+ * beside the copy that had started there. Such a carry is weighed
+ * whatever the session took here once let in, which would otherwise
+ * read as its having run here since.
  *
  * It came back where, since the newest of them, an arrival here was
  * recorded that doesn't say it failed to come whole
@@ -284,6 +286,12 @@ interface Carry {
 	readonly at: number;
 	/** The step its node says it failed at, before anything started. */
 	readonly failed: FailedStep | undefined;
+	/**
+	 * Its node said it failed before anything started, and a machine
+	 * said home of it since: the word was wrong, and so is whatever the
+	 * session took here on its say.
+	 */
+	readonly wrong?: true;
 }
 
 /**
@@ -309,12 +317,16 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		// The word says nothing started; a machine that said anything home
 		// of the session's arrival since says something did.
 		const said = saidHomeSince(join(workspaces, quest), session, at, now);
-		const failed = said
-			? undefined
-			: carryFailedOf(handover, session, done.stamp);
-		if (standing !== undefined) return [{ quest, file, at, failed }];
+		const word = carryFailedOf(handover, session, done.stamp);
+		const failed = said ? undefined : word;
+		// Only a carry with a word was ever set aside.
+		const wrong =
+			said && (word !== undefined || standing === undefined)
+				? { wrong: true as const }
+				: {};
+		if (standing !== undefined) return [{ quest, file, at, failed, ...wrong }];
 		return said || failed !== undefined
-			? [{ quest, file: dropped, at, failed, aside: true }]
+			? [{ quest, file: dropped, at, failed, aside: true, ...wrong }]
 			: [];
 	});
 }
@@ -351,7 +363,12 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 	);
 	if (carries.length === 0) return undefined;
 	const left = Math.max(...carries.map((carry) => carry.at));
-	if (asked.log !== undefined && ranSince(asked.log, left)) return undefined;
+	// What a session took once let in on a word that was wrong doesn't
+	// say it lives here: a machine said that carry reached it.
+	const wrong = carries.some((carry) => carry.wrong && carry.at === left);
+	if (!wrong && asked.log !== undefined && ranSince(asked.log, left)) {
+		return undefined;
+	}
 	const placed = asked.log === undefined ? undefined : writtenAt(asked.log);
 	const back = every.some((quest) => {
 		const scratch = join(workspaces, quest);
