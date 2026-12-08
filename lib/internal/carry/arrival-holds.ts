@@ -17,7 +17,17 @@
  * process reads as held, until the session's pi names itself on it as
  * it lists its trees.
  *
- * A tree with a record here keeps it, with its key and who cut it.
+ * Only a tree this arrival made is written down. The records are what
+ * a fence grants a session its trees by, and a done file lies where a
+ * fenced command can write one, so a tree that stood here before the
+ * arrival, which a done file can name whoever's it is, gains no
+ * session by it: its line says so ({@link STOOD_ALREADY}), unless the
+ * records name the session on it already, as they do where it arrives
+ * again. Nor is a record of another tree written over, where one is
+ * filed under the name this tree would take.
+ *
+ * A tree the arrival made that has a record here, as one whose folder
+ * went and came back, keeps it, with its key and who cut it.
  * One with none is filed under its folder's name where it lies among
  * the broker's trees, as the broker files one there, and under a name
  * made of its place anywhere else. Who cut it is read from the tree. A
@@ -35,6 +45,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { type ProcessFacts, systemFacts } from "../../core/process/index.ts";
@@ -45,6 +56,10 @@ import { messageOf } from "./message.ts";
 
 /** Who cut a tree the carry made, as its record says: no broker's provider. */
 export const CARRIED = "carried";
+
+/** What a tree's line says where it stood here before its arrival. */
+const STOOD_ALREADY =
+	"It stood here before this arrival and the work tool's records don't name this session on it, so a carry onward from here leaves it behind.";
 
 /** Who cut a worktree of a checkout, as the broker's git provider names itself. */
 const GIT_WORKTREE = "git-worktree";
@@ -111,29 +126,55 @@ async function cutBy(exec: Exec, path: string, trees: string): Promise<string> {
 		: CARRIED;
 }
 
+/** The folder `path` leads to, or `path` where it can't be followed. */
+function followed(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		// It is compared as written.
+		return path;
+	}
+}
+
 /**
- * Writes the tree at `path` down as held by the arriving session, or
- * adds the session to the record the tree has. Answers nothing once it
- * is written, and otherwise why it couldn't be, never throwing: a tree
- * that arrived stays arrived, and its line says what the missing
- * record costs.
+ * Writes the tree at `path` down as held by the arriving session,
+ * where the arrival `made` it. Answers nothing once it is written, or
+ * where the records name the session on it already, however they
+ * spell its folder; and otherwise why it wasn't written, never
+ * throwing: a tree that arrived stays arrived, and its line says what
+ * the missing record costs.
  */
 export async function holdArrived(
 	holding: Holding,
 	path: string,
+	made: boolean,
 ): Promise<string | undefined> {
 	const { exec, records, trees, home, session } = holding;
 	try {
 		const memory = createTreeMemory(records, { sessions: () => [session] });
-		const found = memory.recall().find((tree) => tree.path === path);
+		const all = memory.recall();
+		const real = followed(path);
+		const found = all.find(
+			(tree) => tree.path === path || followed(tree.path) === real,
+		);
+		if (found?.sessions?.includes(session)) return undefined;
+		if (!made) return STOOD_ALREADY;
+		const key = keyOf(path, trees, home);
+		const other =
+			found === undefined
+				? all.find((tree) => tree.identity.key === key)
+				: undefined;
+		if (other !== undefined) {
+			return `The work tool's records hold another tree, ${other.path}, under the name this one is filed under, ${key}, so it wasn't written over and a carry onward from here leaves this tree behind.`;
+		}
 		const held: HeldTree = found ?? {
-			identity: { key: keyOf(path, trees, home), shareable: false },
+			identity: { key, shareable: false },
 			path,
 			providerId: await cutBy(exec, path, trees),
 		};
 		await memory.rememberHeldByUs(held, NO_PROCESS);
 		return undefined;
 	} catch (error) {
-		return `The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind until they can: ${messageOf(error)}`;
+		return `The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: ${messageOf(error)}`;
 	}
 }

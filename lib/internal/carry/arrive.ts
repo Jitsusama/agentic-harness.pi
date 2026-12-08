@@ -183,9 +183,13 @@ async function arriveTimed(
 	const trees = arriving.trees ?? cutTreeDir();
 	const brought: HandedTree[] = [];
 	// Trees carried under the quest's own id are ones no session held:
-	// its README names them, and no session's record does.
+	// its README names them, and no session's record does. And a done
+	// file lies where a fenced command can write one, so the session it
+	// names is written down only where it is the one asked to arrive.
+	const sessions = handover.session !== handover.quest;
+	const asked = handover.session === arriving.session;
 	const holding =
-		handover.session === handover.quest
+		!sessions || !asked
 			? undefined
 			: {
 					exec: arriving.exec,
@@ -207,8 +211,20 @@ async function arriveTimed(
 						: (named, at) =>
 								notOwnEarlier(holding, named, at, arriving.working),
 			});
-			if (came.did === "refused" || holding === undefined) return came;
-			const unheld = await holdArrived(holding, came.path);
+			if (came.did === "refused") return came;
+			if (holding === undefined) {
+				return sessions
+					? {
+							...came,
+							unheld: `Its done file names session ${handover.session}, not ${arriving.session}, the one asked to arrive, so the work tool's records were left as they are and a carry onward from here leaves it behind.`,
+						}
+					: came;
+			}
+			const unheld = await holdArrived(
+				holding,
+				came.path,
+				came.did !== "fetched",
+			);
 			return unheld === undefined ? came : { ...came, unheld };
 		});
 		say(line);
