@@ -64,8 +64,7 @@ export const GUARDS = {
 	commitShape: declare({
 		name: "commit-shape",
 		class: "form",
-		description:
-			"Refuses an amend and an unquoted commit heredoc, naming the form to retry",
+		description: "Refuses an unquoted commit heredoc, naming the form to retry",
 		defaultMode: "block",
 		groups: ["git"],
 	}),

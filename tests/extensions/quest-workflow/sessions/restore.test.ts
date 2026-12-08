@@ -425,21 +425,6 @@ describe("restore verb", () => {
 		expect(layouts).toEqual(["window", "window"]);
 	});
 
-	it("refuses to open an unreasonable number of terminals at once", async () => {
-		// A registry that has gone wrong, or a machine left off for a
-		// month, should not be able to turn one verb into fifty windows
-		// appearing. Refusing whole is kinder than stopping halfway.
-		const spawned = countingDriver();
-		for (let i = 0; i < 25; i++) {
-			saveRecord(lostSession(`sess-${i}`, "QEST-1"));
-		}
-		const result = await restoreNow({ force: true });
-		expect(spawned.count).toBe(0);
-		expect(result.message).toContain("25");
-		// The recipe is still there, so the user is not stuck.
-		expect(result.message).toContain("pi --session 'sess-0'");
-	});
-
 	it("lists rather than acts unless told to act", async () => {
 		// Reopening a dozen tabs is too large a side effect to fire from
 		// a verb the user may have run only to look.

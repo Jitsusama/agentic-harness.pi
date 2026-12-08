@@ -470,7 +470,7 @@ describe("a peer's hand", () => {
 		});
 	});
 
-	it("is held back once from rewriting a checkout another peer changes files in", async () => {
+	it("rewrites a checkout another peer changes files in at once, and claims it", async () => {
 		mkdirSync(join(root, ".git"));
 		board().hold({
 			session: "other",
@@ -484,14 +484,49 @@ describe("a peer's hand", () => {
 				{ cwd: root },
 			);
 
-		expect(await stash()).toMatchObject({ block: true });
 		expect(await stash()).toBeUndefined();
+		expect(
+			await fire("tool_result", {
+				toolCallId: "s",
+				content: [{ type: "text", text: "saved" }],
+			}),
+		).toMatchObject({
+			content: [
+				{ text: "saved" },
+				{ text: expect.stringContaining("has been told") },
+			],
+		});
 		expect(handLeases()?.leases).toMatchObject([
 			{ kind: "change", subject: root },
 		]);
 	});
 
-	it("is held back once from a file another peer is changing, then claims it", async () => {
+	it("stops a command that throws away uncommitted work beside another peer, once", async () => {
+		mkdirSync(join(root, ".git"));
+		board().hold({
+			session: "other",
+			leases: [{ ...othersLease("change", "x:a.ts"), checkout: root }],
+		});
+		const { fire } = await startHand();
+		const restore = () =>
+			fire(
+				"tool_call",
+				{
+					toolName: "bash",
+					toolCallId: "r",
+					input: { command: "git restore a.ts" },
+				},
+				{ cwd: root },
+			);
+
+		expect(await restore()).toMatchObject({
+			block: true,
+			reason: expect.stringMatching(/^Not run yet: /),
+		});
+		expect(await restore(), "the same call again").toBeUndefined();
+	});
+
+	it("changes a file another peer is changing at once, and claims it", async () => {
 		const path = join(root, "a.ts");
 		othersLease("change", changeSubject(path, root));
 		const { fire } = await startHand();
@@ -502,8 +537,18 @@ describe("a peer's hand", () => {
 				{ cwd: root },
 			);
 
-		expect(await edit()).toMatchObject({ block: true });
 		expect(await edit()).toBeUndefined();
+		expect(
+			await fire("tool_result", {
+				toolCallId: "e",
+				content: [{ type: "text", text: "edited" }],
+			}),
+		).toMatchObject({
+			content: [
+				{ text: "edited" },
+				{ text: expect.stringContaining("is changing") },
+			],
+		});
 		expect(handLeases()?.leases).toMatchObject([{ kind: "change" }]);
 
 		await fire("agent_end");

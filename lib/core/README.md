@@ -37,7 +37,7 @@ What comes next, by the fold's plan (PLAN-20261025-QR647O):
 - `exec/`: running a command as a dependency rather than an
   import: the `Exec` type, its result and a spawning runner.
 - `git-cli/`: the git commands blocked before a guardian sees
-  them: an amend, an unquoted heredoc, a compound command.
+  them: an unquoted heredoc, a compound command.
 - `github-cli/`: the `gh pr` and `gh issue` commands that break
   the github-cli-convention skill's form for bodies and metadata.
 - `governance/`: the store of captured rules, distilling them from

@@ -1,0 +1,108 @@
+# Carried Away Workflow
+
+Keeps a session's log from opening on the machine it was carried from,
+so the log never runs beside its copy on the machine the session went
+to.
+
+## Why
+
+A carry writes its done file and closes the session, but the log stays
+where it was. `pi --session ID`, `pi -r`, a launcher's row and a
+holder's wake all start a session by its id, and nothing asked whether
+that session still lived here. Once sessions are carried while they
+rest, such a start would run the old log beside the copy that runs
+elsewhere: each takes lines the other never sees, and the next carry
+writes one over the other, which is how lines and a session are lost.
+
+## What It Does
+
+At each session start it reads what the session's carries left on this
+machine (`lib/internal/carry/went.ts`). A session no carry from here
+names costs a few file times and nothing more. One that left and
+hasn't come back is looked for in the machine's node, and then:
+
+- **It is on another machine.** A row of the node says it runs there,
+  or that machine said its arrival came whole, or said one is under
+  way, no longer ago than an arrival may take, since the join waits
+  for one. A pi its holder runs itself names the carried join for that
+  machine (`scripts/carried-join.ts`) as what its holder starts next,
+  goes quiet and ends as a park, so the window shows the session where
+  it lives. Any other pi says what is known of it there, no more than
+  that, and the command that joins it, and ends with exit code 78, the
+  code a start on a conversation a host holds ends with. It says so
+  too where a prompt was given at start-up, which the join couldn't
+  take on, or where its holder's files can't be written, adding why.
+- **A machine was only last said to hold it.** The node lists it
+  there, but as ended, out of reach, or with no words to join it by.
+  The pi opens nothing and ends the same way, saying where it was
+  last, the way through and the command that joins it there.
+- **Its arrival said it didn't come whole.** No pi started there
+  then, but the same carry's arrival is tried again, and one that
+  then came whole would run beside a log opened here meanwhile. The
+  pi opens nothing, saying what that machine said and the way
+  through.
+- **No machine says it holds it.** The pi opens nothing and ends the
+  same way. Its line says what that keeps, that `mycelium sessions`
+  says where each session runs, and the way through. For as long
+  after its carry as an arrival may take, it says the arrival may
+  still be under way.
+
+The way through is `PI_CARRIED_OPEN_HERE=ID pi --session ID`, for a
+session that runs nowhere. It opens the log here, with a line saying
+that the variable opened it and what was known of where the session
+is: the person typed it, so it isn't refused, and what it may cost is
+said where it is read. The variable names one session, so a value
+left in a shell opens no other.
+
+A start that is turned away takes no prompt, and any run another
+extension starts on it is stopped as it begins. The process keeps
+which sessions it turned away
+(`lib/internal/session/turned-away.ts`), so a reload changes none of
+this, and the mesh makes no peer of one: it would catch up on what the
+session's copy is owed and answer it on the old log.
+
+A host's conversation has no terminal of its own, so its host closes
+it instead, the reason in the host's journal. One that is on another
+machine first leaves a carried note, so each window viewing it joins
+it there. Where the close fails, the conversation stays open and
+turned away, and says why at each prompt it swallows.
+
+## Where It Doesn't Apply
+
+- A session that came back: an arrival here was recorded since it
+  left that doesn't say it failed to come whole, or another machine's
+  done file for it lies here and its log here was written since.
+- A session whose log here holds a message later than its carry. It
+  has run here since, as sessions carried before this extension did,
+  so it lives here whatever a done file says. A run that was stopped
+  as it began doesn't count.
+- A reload, which is of a session this pi already opened or already
+  turned away, and a session with no log.
+
+## What It Can't Tell
+
+- A done file names no machine. Until the machine a session went to
+  says a word home, and for a carry to a machine the node can't see
+  that says none, the session is known only as away, so its start is
+  turned away with the way through.
+- A prompt typed into a session in the moments its carry closes it is
+  a message later than the carry, so its next start opens here. So is
+  a run a peer's message starts in those moments.
+- The node's row for a session may be one a machine it passed through
+  left behind. A row that says it runs is taken first, then a machine
+  that said its arrival came whole, then one that said an arrival is
+  under way; any other row only lists it.
+- The way through sticks only where a person starts pi with it. A
+  holder's wake, a launcher's row and a host can't be given it.
+- A quest's scratch takes files from commands run under a fence. A
+  done file is believed only where it reads as a handover of the
+  session and isn't stamped ahead of this clock, but a command that
+  writes one that does, or removes one, decides what a start here
+  finds.
+- While a carry back to this machine is arriving, a start that was
+  turned away and wrote to the old log makes it read as placed, so the
+  next start in those minutes would open it.
+- A log's last message is looked for in its last 64 MiB. Past that it
+  reads as not run since.
+- Under a holder, the window of a start that is turned away may close
+  before its line is read. The line is in the system log.

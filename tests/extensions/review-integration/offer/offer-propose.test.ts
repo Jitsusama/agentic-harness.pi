@@ -30,7 +30,7 @@ import {
 import { composePrBody } from "../../../../lib/core/sections/index.ts";
 import { packageConfigPath } from "../../../../lib/internal/paths.ts";
 import { SESSION_PROPOSED_CHANGES } from "../../../../lib/internal/session/landings.ts";
-import { stubProvider } from "../../../support/stub-provider.ts";
+import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
 	activate,
 	HEADLESS,
@@ -390,6 +390,29 @@ describe("proposing before our own council has read it", () => {
 		}
 
 		expect(asked.map((request) => request.draft)).toEqual([false]);
+	});
+
+	// A session of ours, 8 December: its proposal with no reviewers, in a
+	// repository whose owner was the account signed in, waited for a
+	// council. Who is signed in was asked of the change's conversation,
+	// and a proposal has no change yet, so the host was never asked.
+	it("opens it unread in a repository whose owner the host says is signed in", async () => {
+		const { provider, asked } = recordingProvider();
+		registerReviewProvider({ ...provider, conversation: signedInAs("Shop") });
+
+		await offerJudged({ ...proposal, draft: false }, false);
+
+		expect(asked.map((request) => request.draft)).toEqual([false]);
+	});
+
+	it("holds it where the host says another account is signed in", async () => {
+		const { provider, asked } = recordingProvider();
+		registerReviewProvider({ ...provider, conversation: signedInAs("robin") });
+
+		const held = await offerJudged({ ...proposal, draft: false }, false);
+
+		expect(asked).toHaveLength(0);
+		expect(JSON.stringify(held)).toContain("No council of ours has read");
 	});
 
 	it("holds it where the list keeps the repository to some paths, which only a change put up can be read against", async () => {

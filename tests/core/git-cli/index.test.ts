@@ -1,22 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-	detectAmendViolation,
 	detectCompoundViolation,
 	detectUnquotedCommitHeredoc,
 } from "../../../lib/core/git-cli/index.ts";
-
-describe("detectAmendViolation", () => {
-	it("blocks git commit --amend", () => {
-		expect(detectAmendViolation("git commit --amend -m x")).toMatch(
-			/--amend is not allowed/,
-		);
-	});
-
-	it("allows a plain commit and an unrelated amend-ish word", () => {
-		expect(detectAmendViolation("git commit -m x")).toBeNull();
-		expect(detectAmendViolation("git log --amend-nothing")).toBeNull();
-	});
-});
 
 describe("detectUnquotedCommitHeredoc", () => {
 	it("blocks a commit with an unquoted heredoc delimiter", () => {

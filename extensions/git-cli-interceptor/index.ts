@@ -3,10 +3,11 @@
  *
  * Two guards, because the rules here protect different things.
  *
- * `commit-shape` refuses an amend and a commit heredoc with an
- * unquoted delimiter. Both are redirects: there is a right form to
- * retry with (a new commit, a quoted delimiter), so they block by
- * default whatever the approvals do.
+ * `commit-shape` refuses a commit heredoc with an unquoted delimiter.
+ * It is a redirect: there is a right form to retry with (a quoted
+ * delimiter), so it blocks by default whatever the approvals do. It
+ * refused an amend too, until 8 December: an amend is something the
+ * person asks for, and the refusal had no way past.
  *
  * `git-cli` enforces the commit-format skill's "one concern per bash
  * call" rule, which exists so each review panel sees one command. It
@@ -24,7 +25,6 @@ import {
 	type ToolCallEventResult,
 } from "@earendil-works/pi-coding-agent";
 import {
-	detectAmendViolation,
 	detectCompoundViolation,
 	detectUnquotedCommitHeredoc,
 } from "../../lib/core/git-cli/index.ts";
@@ -47,12 +47,9 @@ export default function gitCliInterceptor(pi: ExtensionAPI) {
 
 			const command = event.input.command;
 			const stripped = stripShellData(stripHeredocBodies(command));
-			const shape =
-				detectAmendViolation(stripped) ??
-				detectUnquotedCommitHeredoc(stripped, command);
 			const shaped = refusalUnder(
 				GUARDS.commitShape.name,
-				refusal(shape),
+				refusal(detectUnquotedCommitHeredoc(stripped, command)),
 				"Commit shape",
 			);
 			if (shaped) return shaped;
