@@ -370,11 +370,13 @@ const opened = (text: string) => text.split(/\$\(|`/).length;
  * kind, or one that runs nothing it is given. Read by each command's
  * own words, so a quoted word is data wherever it stands, and anything
  * that could run one (a shell, eval, xargs, a variable where a word
- * should be) still has to be asked for in a simple form. A quoted word
- * holding a substitution, and an escape outside quotes, are not read.
+ * should be) still has to be asked for in a simple form. Not read: a
+ * quoted word holding a substitution, and a dollar-quoted word, whose
+ * escapes the stripping doesn't follow. An escape outside quotes needs
+ * no rule: the word holding it is on none of the lists.
  */
 export function asksNobodyUnread(stripped: string, command: string): boolean {
-	if (stripped.includes("\\") || opened(command) !== opened(stripped))
+	if (command.includes("$'") || opened(command) !== opened(stripped))
 		return false;
 	return stripped
 		.replace(/\d*>&\d+/g, " ")
