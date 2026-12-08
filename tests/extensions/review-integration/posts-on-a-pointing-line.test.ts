@@ -238,7 +238,11 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		expect(declined).toMatch(REFUSED);
 		expect(declined).not.toContain("publish again");
 		expect(await publishes(281)).toContain(ASKED);
-		expect(posts()).toBe(1);
+		hears(`and take another look at ${message}`);
+		expect(await reviews(281), "named again, so in reach again").toContain(
+			ASKED,
+		);
+		expect(posts()).toBe(2);
 	});
 
 	it("posts nothing on a change whose host says no head, and says no read would", async () => {
