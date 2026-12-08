@@ -1,0 +1,136 @@
+/**
+ * The older logs of a session put aside once its carried copy is
+ * placed, so `pi --session <id>` opens no log but the one that came.
+ */
+
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { olderLogsAside } from "../../../../lib/internal/carry/older-logs.ts";
+import { folder, removeAll } from "./support/machines.ts";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+const SESSION = "01a19111-older";
+const NAME = `2026-11-07_${SESSION}.jsonl`;
+const NOW = Date.parse("2026-12-08T13:21:00.431Z");
+/** What a log put aside at `NOW` is named with, after its own name. */
+const ASIDE = ".aside-20261208T132100431Z";
+
+/** A log of `session` named `name` in the store's folder `under`, saying `said`. */
+function logIn(
+	store: string,
+	under: string,
+	name = NAME,
+	session = SESSION,
+	said = "old",
+): string {
+	mkdirSync(join(store, under), { recursive: true });
+	const path = join(store, under, name);
+	writeFileSync(
+		path,
+		`${JSON.stringify({ type: "session", id: session })}\n${said}\n`,
+	);
+	return path;
+}
+
+describe("the older logs of a session put aside once its carried copy is placed", () => {
+	it("renames each other log of the session beside itself, under a name pi doesn't list, leaving the placed one", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+		const left = logIn(store, "--home-src-app--");
+		const visited = logIn(
+			store,
+			"--home-other--",
+			`2026-10-01_${SESSION}.jsonl`,
+		);
+
+		const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW);
+
+		expect(aside).toEqual([`${visited}${ASIDE}`, `${left}${ASIDE}`]);
+		expect(kept).toEqual([]);
+		expect(readdirSync(join(store, "--home-src-app--"))).toEqual([
+			`${NAME}${ASIDE}`,
+		]);
+		expect(
+			readFileSync(`${left}${ASIDE}`, "utf8"),
+			"nothing of it is lost",
+		).toContain("\nold\n");
+		expect(readFileSync(placed, "utf8"), "the placed one stands").toContain(
+			"\ncame\n",
+		);
+	});
+
+	it("takes only plain files that pi would open as this session's log", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--");
+		const others = [
+			logIn(store, "--a--", `2026-11-07_${SESSION}x.jsonl`, `${SESSION}x`),
+			logIn(store, "--a--", "2026-11-07_other.jsonl", "other"),
+			logIn(store, "--a--", `${NAME}.bak`),
+			logIn(store, "--a--", `named-${SESSION}.jsonl`, "another"),
+		];
+		mkdirSync(join(store, "--b--", NAME), { recursive: true });
+		symlinkSync(placed, join(store, "--b--", `link_${SESSION}.jsonl`));
+		symlinkSync(join(store, "--a--"), join(store, "--linked--"));
+		writeFileSync(join(store, "a-file"), "");
+
+		expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
+			aside: [],
+			kept: [],
+		});
+		for (const other of others) {
+			expect(existsSync(other), `${other} is left`).toBe(true);
+		}
+	});
+
+	it("names apart a log put aside where one put aside in the same tick lies", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--");
+		const left = logIn(store, "--home--");
+		writeFileSync(`${left}${ASIDE}`, "an earlier one\n");
+		writeFileSync(`${left}${ASIDE}-2`, "and another\n");
+
+		const { aside } = olderLogsAside(SESSION, placed, store, NOW);
+
+		expect(aside).toEqual([`${left}${ASIDE}-3`]);
+		expect(readFileSync(`${left}${ASIDE}`, "utf8")).toBe("an earlier one\n");
+	});
+
+	it("says which log it couldn't put aside and why, and puts the others aside all the same", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--");
+		const stuck = logIn(store, "--a--");
+		const moved = logIn(store, "--b--");
+
+		const { aside, kept } = olderLogsAside(
+			SESSION,
+			placed,
+			store,
+			NOW,
+			(from, to) => {
+				if (from === stuck) throw new Error("the disk said no");
+				writeFileSync(to, readFileSync(from));
+			},
+		);
+
+		expect(kept).toEqual([`${stuck}: the disk said no`]);
+		expect(aside).toEqual([`${moved}${ASIDE}`]);
+	});
+
+	it("finds none where the store can't be listed", () => {
+		const store = join(folder(made, "store"), "none");
+
+		expect(olderLogsAside(SESSION, join(store, "x", NAME), store, NOW)).toEqual(
+			{ aside: [], kept: [] },
+		);
+	});
+});

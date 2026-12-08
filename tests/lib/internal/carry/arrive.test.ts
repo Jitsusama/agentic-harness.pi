@@ -466,6 +466,39 @@ describe("arriving with a carried session", () => {
 		]);
 	});
 
+	// pi opens an id's log in the folder it runs in before any other, so
+	// the log it left there would open in place of the one that came.
+	it("puts aside the log it left here in the folder it ran in, when it arrives in its scratch, and says so", async () => {
+		const { from } = await carried("checkout/src");
+		const home = folder(made, "arriving");
+		const store = folder(made, "store");
+		const ranIn = sessionFolderOf(store, join(home, "checkout", "src"));
+		const left = join(ranIn, `2026-11-07_${SESSION}.jsonl`);
+		mkdirSync(ranIn, { recursive: true });
+		writeFileSync(
+			left,
+			`${JSON.stringify({ type: "session", id: SESSION })}\nfrom before it left\n`,
+		);
+		const scratch = scratchOf(from);
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		const aside = `${left}.aside-19700101T000000000Z`;
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+			aside: [aside],
+		});
+		expect(readdirSync(ranIn), "no log pi lists is left there").toEqual([
+			`2026-11-07_${SESSION}.jsonl.aside-19700101T000000000Z`,
+		]);
+		expect(readFileSync(aside, "utf8")).toContain("from before it left");
+		expect(placedCwd(store, scratch), "the one that came stands").toBe(scratch);
+	});
+
 	it("arrives in its scratch, making nothing, when its folder only shares a tree's name as a prefix", async () => {
 		const { from } = await carried("src/app-notes");
 		const home = folder(made, "arriving");

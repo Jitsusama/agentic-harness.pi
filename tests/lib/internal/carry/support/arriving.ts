@@ -167,19 +167,21 @@ export function arrivals(made: string[]) {
 	/**
 	 * Arrives on a machine whose home is `home`, keeping every line said
 	 * and how long each step took, running its commands through `through`,
-	 * with the unzip limit or stop signal `given` names.
+	 * with the unzip limit, stop signal or session store `given` names.
 	 */
 	async function arriveAt(
 		home: string,
 		from: string,
 		clock: Clock = fakeClock(),
 		taken: CarriedNote[][] = [],
-		given: Pick<Arriving, "largestUnzipped" | "signal"> = {},
+		given: Partial<
+			Pick<Arriving, "largestUnzipped" | "signal" | "sessions">
+		> = {},
 		through: Exec = exec,
 	) {
 		const said: ArrivalLine[] = [];
 		const timings: Timed[] = [];
-		const store = folder(made, "store");
+		const store = given.sessions ?? folder(made, "store");
 		const whole = await arrive({
 			takeNotes: async (quest, notes) => {
 				expect(quest, "notes are taken up for the carried quest").toBe(QUEST);
@@ -191,13 +193,13 @@ export function arrivals(made: string[]) {
 			session: SESSION,
 			home,
 			scratch: scratchOf(from),
-			sessions: store,
 			clock,
 			say: (line) => said.push(line),
 			timed: (timed) => {
 				timings.push(timed);
 			},
 			...given,
+			sessions: store,
 		});
 		return { whole, said, store, timings };
 	}
