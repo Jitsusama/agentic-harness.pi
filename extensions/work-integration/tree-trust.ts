@@ -80,8 +80,8 @@ export function registerTreeTrust(
 	});
 
 	pi.on("session_start", (_event, ctx) => {
-		if (facts.hosted()) return;
-		const cell = sessionCell<LeftOut>(LEFT_OUT);
+		// A hosted conversation's cell is its own, and nothing is put there.
+		const cell = sessionCell<LeftOut>(LEFT_OUT, ctx);
 		const left = cell.get();
 		if (left === undefined || left.cwd !== ctx.cwd || !ctx.hasUI) return;
 		cell.clear();

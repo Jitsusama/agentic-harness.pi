@@ -97,10 +97,11 @@ function settingsCode(file: string): string | undefined {
 }
 
 /**
- * The text of the file at `path`; nothing where none is there, and
- * "unread" for what isn't a file or is past the size read. Opened
- * without waiting and judged through the open file, so a pipe put
- * there can't hold a pi's start up.
+ * The text of the file at `path`, no further than the size it had when
+ * opened; nothing where none is there, and "unread" for one past the
+ * size read. Opened without waiting, so a pipe put there can't hold a
+ * pi's start up: a pipe, a device or a folder has no text that reads
+ * as settings, and counts whole for that.
  */
 function smallFile(
 	path: string,
@@ -114,7 +115,7 @@ function smallFile(
 	}
 	try {
 		const seen = fstatSync(fd);
-		if (!seen.isFile() || seen.size > MOST_SETTINGS) return "unread";
+		if (seen.size > MOST_SETTINGS) return "unread";
 		const text = Buffer.alloc(seen.size);
 		const got = readSync(fd, text, 0, seen.size, 0);
 		return { text: text.subarray(0, got).toString("utf8") };
