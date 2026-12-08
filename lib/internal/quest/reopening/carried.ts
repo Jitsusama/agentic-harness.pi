@@ -329,7 +329,7 @@ function isCarriedSession(value: unknown): value is CarriedSession {
  * The id a session file's header names, or undefined when it names none.
  * Only its start is read: this runs every minute, and a file can be large.
  */
-function headerId(file: string): string | undefined {
+export function headerId(file: string): string | undefined {
 	let start: string;
 	try {
 		const fd = openSync(file, "r");

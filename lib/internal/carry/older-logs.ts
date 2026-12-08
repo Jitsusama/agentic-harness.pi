@@ -1,0 +1,120 @@
+/**
+ * Putting aside the older logs of a session once the copy a carry
+ * brought is placed here ([`arrive.ts`](arrive.ts)).
+ *
+ * A session whose folder lies in no tree it brought arrives in its
+ * quest's scratch, so its log is placed for that folder, and the log it
+ * left in the folder it ran in stays where it was. pi opens an id's log
+ * in the folder it runs in before any other, so `pi --session <id>`
+ * typed where the session always ran opened the old one and said
+ * nothing, and a turn taken there went to a copy no carry takes. So
+ * once the newer copy is placed, each other log of that session in pi's
+ * store is renamed beside itself under a name pi doesn't list. Nothing
+ * is removed: what a start here added to one since is still there to
+ * read, and renaming it back undoes this.
+ *
+ * A log is this session's where pi would open it as such: a plain file
+ * whose name ends as a log's does and whose header names the id. Only
+ * those whose name holds the id are opened to read their header, as
+ * every log pi writes does, so a store of thousands costs a listing and
+ * not a read of each.
+ */
+
+import { lstatSync, readdirSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { headerId } from "../quest/reopening/carried.ts";
+import { messageOf } from "./message.ts";
+
+/** What a session file pi lists is named with. */
+const SESSION_LOG = ".jsonl";
+
+/** What became of a session's older logs. */
+export interface OlderLogs {
+	/** Each put aside, by the name it has now. */
+	readonly aside: readonly string[];
+	/** Each that couldn't be, and why: `pi --session` in its folder still opens it. */
+	readonly kept: readonly string[];
+}
+
+/**
+ * Puts aside every log of the session `id` in pi's store `sessions` but
+ * the one at `placed`, each renamed beside itself with the time `now`
+ * after its name, and answers what became of each. One that can't be
+ * renamed is left and said; the rest are put aside all the same. `move`
+ * renames; a test says otherwise.
+ */
+export function olderLogsAside(
+	id: string,
+	placed: string,
+	sessions: string,
+	now: number,
+	move: (from: string, to: string) => void = renameSync,
+): OlderLogs {
+	const aside: string[] = [];
+	const kept: string[] = [];
+	for (const older of logsOf(id, sessions)) {
+		if (older === placed) continue;
+		try {
+			const to = freeName(`${older}.aside-${stampOf(now)}`);
+			move(older, to);
+			aside.push(to);
+		} catch (error) {
+			kept.push(`${older}: ${messageOf(error)}`);
+		}
+	}
+	return { aside, kept };
+}
+
+/** `now` as a file's name takes it: its ISO time, digits and letters only. */
+function stampOf(now: number): string {
+	return new Date(now).toISOString().replace(/[-:.]/gu, "");
+}
+
+/** `name` where nothing lies there, else the first of `name-2`, `name-3` on that is free. */
+function freeName(name: string): string {
+	if (!standsAt(name)) return name;
+	for (let n = 2; ; n += 1) {
+		if (!standsAt(`${name}-${n}`)) return `${name}-${n}`;
+	}
+}
+
+/** Whether anything lies at `path`, a link that leads nowhere included. */
+function standsAt(path: string): boolean {
+	return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+}
+
+/** Every log of the session `id` in pi's store `sessions`, in order. */
+function logsOf(id: string, sessions: string): string[] {
+	const found: string[] = [];
+	for (const folder of namesIn(sessions)) {
+		const under = join(sessions, folder);
+		if (!is(under, "folder")) continue;
+		for (const name of namesIn(under)) {
+			if (!name.endsWith(SESSION_LOG) || !name.includes(id)) continue;
+			const path = join(under, name);
+			if (is(path, "file") && headerId(path) === id) found.push(path);
+		}
+	}
+	return found;
+}
+
+/** The names in the folder at `path`, in order, or none where it can't be listed. */
+function namesIn(path: string): string[] {
+	try {
+		return readdirSync(path).sort();
+	} catch {
+		// No such folder, or one that can't be read: it holds no log to open.
+		return [];
+	}
+}
+
+/** Whether what lies at `path` is itself a folder, or a plain file, and no link to one. */
+function is(path: string, kind: "folder" | "file"): boolean {
+	try {
+		const stats = lstatSync(path);
+		return kind === "folder" ? stats.isDirectory() : stats.isFile();
+	} catch {
+		// Gone since it was listed.
+		return false;
+	}
+}

@@ -40,6 +40,7 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
+import { olderLogsAside } from "./older-logs.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import type { Room } from "./room-tree.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
@@ -102,6 +103,17 @@ export type ArrivalLine =
 			 * again; absent when an older harness carried it.
 			 */
 			readonly fence?: FenceKind;
+			/**
+			 * The session's older logs in pi's store, each by the name it was
+			 * put aside under, so `pi --session` opens only the one placed
+			 * (older-logs.ts); absent where it had none.
+			 */
+			readonly aside?: readonly string[];
+			/**
+			 * Each older log that couldn't be put aside, and why: `pi --session`
+			 * in its folder still opens it in place of the one placed.
+			 */
+			readonly notAside?: readonly string[];
 	  };
 
 /** What arriving needs; its scratch, sessions and unzip bound place the session. */
@@ -284,12 +296,22 @@ async function placeArrived(
 		say({ kind: "sessions", sessions: [] });
 		return false;
 	}
+	// A log it left here in another folder is older than the one placed,
+	// and pi would open it there before this one.
+	const older = olderLogsAside(
+		handover.session,
+		placed,
+		arriving.sessions,
+		arriving.clock.now(),
+	);
 	// The node starts pi itself, so it, not this environment, sets the
 	// fence the session arrives under (KP0L6A [35567865]).
 	say({
 		kind: "sessions",
 		sessions: [{ id: handover.session, cwd }],
 		...(handover.fence === undefined ? {} : { fence: handover.fence }),
+		...(older.aside.length === 0 ? {} : { aside: older.aside }),
+		...(older.kept.length === 0 ? {} : { notAside: older.kept }),
 	});
 	return true;
 }

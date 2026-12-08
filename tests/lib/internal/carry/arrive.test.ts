@@ -499,6 +499,36 @@ describe("arriving with a carried session", () => {
 		expect(placedCwd(store, scratch), "the one that came stands").toBe(scratch);
 	});
 
+	it("arrives whole all the same where a log it left here can't be put aside, saying which and why", async () => {
+		const { from } = await carried("checkout/src");
+		const home = folder(made, "arriving");
+		const store = folder(made, "store");
+		const ranIn = sessionFolderOf(store, join(home, "checkout", "src"));
+		// A name with no room left for what a log put aside is named with.
+		const left = join(ranIn, `${"x".repeat(215)}_${SESSION}.jsonl`);
+		mkdirSync(ranIn, { recursive: true });
+		writeFileSync(
+			left,
+			`${JSON.stringify({ type: "session", id: SESSION })}\n`,
+		);
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		expect(whole, "it arrived whole").toBe(true);
+		const last = said.at(-1);
+		expect(last).toMatchObject({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratchOf(from) }],
+		});
+		expect(last, "none was put aside").not.toHaveProperty("aside");
+		expect(last?.kind === "sessions" ? last.notAside : []).toEqual([
+			expect.stringMatching(new RegExp(`^${left}: .*ENAMETOOLONG`)),
+		]);
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
 	it("arrives in its scratch, making nothing, when its folder only shares a tree's name as a prefix", async () => {
 		const { from } = await carried("src/app-notes");
 		const home = folder(made, "arriving");
