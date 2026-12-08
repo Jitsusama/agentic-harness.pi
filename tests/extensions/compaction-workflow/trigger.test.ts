@@ -1030,6 +1030,39 @@ describe("the compaction trigger", () => {
 		state.compactions[0]?.onComplete?.();
 		expect(resumed).toHaveLength(0);
 	});
+
+	// Written on the spot, it would hold whatever reached the session
+	// next for as long as the first took to write.
+	it("leaves one the conversation outgrew as it finished for the next turn, the session idle", async () => {
+		let finish: (value: unknown) => void = () => {};
+		completeSimple.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const written = {
+			stopReason: "stop",
+			content: [{ type: "text", text: "## Goal" }],
+			usage: {},
+		};
+		completeSimple.mockResolvedValue(written);
+		const { fire, state, ctx } = await toTheEdge(true);
+		await endTurn(fire, ranTools, ctx);
+		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalled());
+
+		state.tokens = 420_000;
+		state.idle = true;
+		finish(written);
+		await new Promise((r) => setTimeout(r, 0));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(state.compactions, "compacted on the spot").toHaveLength(0);
+
+		state.idle = false;
+		await endTurn(fire, ranTools, ctx);
+		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(2));
+		expect(state.compactions, "compacted on the spot").toHaveLength(0);
+	});
 });
 
 /**
