@@ -156,6 +156,20 @@ export interface NeedRecord extends Omit<NeedAsked, "fromText" | "selves"> {
 	 * need was lost with no live cell found, or held by its asker.
 	 */
 	readonly by?: readonly string[];
+	/**
+	 * `worker` where it was routed at the door a worker machine's node
+	 * serves its sessions, which lists the realm's cells and hubs whole
+	 * and only the ties its own machine's messages make: a need lost
+	 * there may be lost for want of a far tie. Left out at a node's own
+	 * socket.
+	 */
+	readonly door?: "worker";
+	/**
+	 * Set where a worker machine's need was never looked for, neither
+	 * its door nor its node's own socket listing cells and ties: kept so
+	 * the measure sees it, and told apart from one looked for and lost.
+	 */
+	readonly unlisted?: true;
 }
 
 /** What a need is routed over. */
@@ -1344,7 +1358,11 @@ export const NEED_AGAIN_MS = 10 * 60 * 1000;
 export async function needAt(
 	socket: string | undefined,
 	asked: NeedAsked,
-	how: Required<Pick<Reach, "live" | "stopped">> & { readonly keep: string },
+	how: Required<Pick<Reach, "live" | "stopped">> & {
+		readonly keep: string;
+		/** A worker machine's door for its sessions, asked first. */
+		readonly worker?: string;
+	},
 ): Promise<NeedRecord | undefined> {
 	const [cells, ties, hubs] = await Promise.all([
 		listAt(socket, "cell", CELL_FIELDS, LIST_PATIENCE_MS),

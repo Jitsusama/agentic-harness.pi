@@ -747,6 +747,18 @@ export async function tiesAt(
 }
 
 /**
+ * The ties of the cell going by any of `cells` from the first of
+ * `sockets` whose node lists its ties.
+ */
+export async function tiesAmong(
+	sockets: readonly (string | undefined)[],
+	cells: readonly string[],
+	now: number = Date.now(),
+): Promise<Tie[] | undefined> {
+	return await tiesAt(sockets[0], cells, now);
+}
+
+/**
  * The ties in a node's list of its `tie` kind that hold one of `cells`
  * at an end, each faded to `now` by 2^-((now - heard) / 2 h) and
  * strongest first; nothing for an answer that lists no records, such
