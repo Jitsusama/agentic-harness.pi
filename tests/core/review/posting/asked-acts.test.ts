@@ -456,3 +456,38 @@ describe("a line that says the act in the words he would type", () => {
 		});
 	});
 });
+
+// Each of these was a change to the reading that no case caught, found
+// by making the change and running the cases on 8 December.
+describe("a line whose reading no other case holds in place", () => {
+	it.each([
+		["merge", "I already merged it"],
+		["close", "we closed it."],
+		["say", "I replied to the thread"],
+		["merge", "merged"],
+		["merge", "ok, merged"],
+		["close", "closed, thanks"],
+		["say", "posted"],
+	] as const)("asks for no %s by what is done: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toBeUndefined();
+	});
+
+	it("takes back what a line above it in the same words asked", () => {
+		const typed = "merge it\nno, wait";
+
+		expect(actAskedFor([typed], "merge", CHANGE)).toEqual({ not: typed });
+	});
+
+	it.each([
+		["a run of another mark", "```\nthe log\n~~~\nmerge it\n```"],
+		["a run with words beside it", "```\n```js\nmerge it\n```"],
+	])("is not asked inside a fence that %s does not close", (_what, typed) => {
+		expect(actAskedFor([typed], "merge", CHANGE)).toBeUndefined();
+	});
+
+	it("is asked under a line whose fence opens and closes on it", () => {
+		const typed = "```pnpm check``` passes\nmerge it";
+
+		expect(actAskedFor([typed], "merge", CHANGE)).toEqual({ line: typed });
+	});
+});
