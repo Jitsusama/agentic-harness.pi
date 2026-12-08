@@ -63,7 +63,7 @@ describe("an absence", () => {
 		goAway("said here", new Date(), true);
 
 		expect(taken, "a goal taken carries no mark").toBeUndefined();
-		expect(snapshot().goalSaid).toBe(true);
+		expect(snapshot().goalSaid, "the goal said here is marked").toBe(true);
 	});
 
 	it("marks a goal that was only taken once the same words are said here", () => {
@@ -71,7 +71,7 @@ describe("an absence", () => {
 
 		goAway("the same words", new Date(), true);
 
-		expect(snapshot().goalSaid).toBe(true);
+		expect(snapshot().goalSaid, "the goal said here is marked").toBe(true);
 	});
 
 	it("takes the mark off where a goal taken replaces one said here", () => {
@@ -88,7 +88,20 @@ describe("an absence", () => {
 
 		goAway("said here");
 
-		expect(snapshot().goalSaid).toBe(true);
+		expect(snapshot().goalSaid, "the goal said here is marked").toBe(true);
+	});
+
+	it("tells nobody of a goal said here again that was marked already", () => {
+		goAway("said here", new Date(), true);
+		let told = 0;
+		const stop = onAwayChange(() => {
+			told += 1;
+		});
+
+		goAway("said here", new Date(), true);
+		stop();
+
+		expect(told).toBe(0);
 	});
 
 	it("marks no absence that has no goal, and none once it has ended", () => {
@@ -96,9 +109,11 @@ describe("an absence", () => {
 		const none = snapshot().goalSaid;
 		goAway("said here", new Date(), true);
 		comeBack();
+		const ended = snapshot().goalSaid;
 		goAway();
 
 		expect(none, "no goal, no mark").toBeUndefined();
+		expect(ended, "an ended absence keeps no mark").toBeUndefined();
 		expect(
 			snapshot().goalSaid,
 			"the next absence starts unmarked",
@@ -128,7 +143,7 @@ describe("an absence", () => {
 			decided: [],
 		});
 
-		expect(marked).toBe(true);
+		expect(marked, "the mark comes back with its goal").toBe(true);
 		expect(unmarked).toBeUndefined();
 		expect(
 			snapshot().goalSaid,
