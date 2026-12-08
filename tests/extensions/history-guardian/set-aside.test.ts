@@ -1,17 +1,20 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import historyGuardianExtension from "../../../extensions/history-guardian/index.ts";
 import {
 	destructiveHistoryGuardian,
 	type HistoryFindings,
 } from "../../../extensions/history-guardian/review.ts";
+import { restoreSessionModes } from "../../../lib/guardian/policy.ts";
 import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
+import { fakePi } from "../../support/fake-pi.ts";
 import {
 	disposeRepo,
 	freshRepo,
@@ -31,7 +34,37 @@ beforeEach(async () => {
 	setGuardReportSink((r) => reports.push(r));
 	repo = await freshRepo("set-aside");
 });
-afterEach(() => disposeRepo(repo));
+afterEach(() => {
+	disposeRepo(repo);
+	restoreSessionModes({});
+});
+
+type Verdict = { block?: boolean; reason?: string } | undefined;
+type ToolCall = (event: unknown, ctx: unknown) => Promise<Verdict>;
+
+/**
+ * What the extension as pi loads it makes of a bash call, headless:
+ * the first refusal any of its handlers gives, and the command the
+ * call is left holding.
+ */
+async function asLoaded(
+	command: string,
+): Promise<{ readonly verdict: Verdict; readonly command: string }> {
+	const pi = fakePi();
+	historyGuardianExtension(pi);
+	const event = {
+		type: "tool_call",
+		toolCallId: "t1",
+		toolName: "bash",
+		input: { command },
+	};
+	const handlers = (pi.recorded.handlers.get("tool_call") ?? []) as ToolCall[];
+	for (const handler of handlers) {
+		const verdict = await handler(event, { hasUI: false });
+		if (verdict?.block) return { verdict, command: event.input.command };
+	}
+	return { verdict: undefined, command: event.input.command };
+}
 
 function parsed(command: string): HistoryFindings {
 	const found = destructiveHistoryGuardian.parse(command);
@@ -266,6 +299,24 @@ describe("a destructive git command under the shipped policy", () => {
 		expect(read("README.md")).toBe(conflicted);
 	});
 
+	it("keeps what is staged where there is no commit yet", async () => {
+		const bare = join(repo, "new");
+		mkdirSync(bare);
+		await git(bare, "init", "-q", "-b", "main");
+		writeFileSync(join(bare, "first.txt"), "never committed\n");
+		await git(bare, "add", "first.txt");
+
+		const ran = await run(await rewritten("git reset --hard"), bare);
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(existsSync(join(bare, "first.txt")), ran.out).toBe(false);
+		const back = await run(bringsBack(ran.out), bare);
+		expect(back.code, back.out).toBe(0);
+		expect(readFileSync(join(bare, "first.txt"), "utf8")).toBe(
+			"never committed\n",
+		);
+	});
+
 	it("keeps work where git knows nobody to name as its keeper", async () => {
 		await git(repo, "config", "user.useConfigOnly", "true");
 		await git(repo, "config", "--unset", "user.email");
@@ -333,6 +384,24 @@ describe("a destructive git command under the shipped policy", () => {
 			expect(reports.map((r) => r.kind)).toEqual(["refused", "refused"]);
 		},
 	);
+
+	it("leaves the call holding the rewritten command, as pi loads it", async () => {
+		const { verdict, command } = await asLoaded("git reset --hard HEAD~1");
+
+		expect(verdict).toBeUndefined();
+		expect(command).toMatch(
+			/^bash '[^']+' git reset --hard HEAD~1 && git reset --hard HEAD~1$/,
+		);
+	});
+
+	it("refuses a reset in a loop as pi loads it, rather than running it unread", async () => {
+		const { verdict, command } = await asLoaded(
+			"for n in 1 2; do git reset --hard; done",
+		);
+
+		expect(verdict?.reason).toMatch(/What this gives: /);
+		expect(command).toBe("for n in 1 2; do git reset --hard; done");
+	});
 
 	it("still refuses a forced clean every time", async () => {
 		const first = await refused("git clean -fd");
