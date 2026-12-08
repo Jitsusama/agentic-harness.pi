@@ -31,6 +31,7 @@ import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
+import { takeTurn } from "../../../lib/internal/reload/turn.ts";
 import {
 	holdForMove,
 	letMoveGo,
@@ -58,6 +59,8 @@ afterEach(async () => {
 	slot.request = undefined;
 	slot.dispatched = false;
 	slot.dispatchedAt = undefined;
+	slot.awaitingTurn = undefined;
+	slot.turnOwed = undefined;
 	slot.performing = undefined;
 	slot.rolling = undefined;
 	for (const repo of repos.splice(0)) disposeRepo(repo);
@@ -670,6 +673,57 @@ describe("following the install", () => {
 						reason: expect.stringContaining(
 							"no log to start on, so it reloads",
 						),
+						verdicts: { "the-proxy": "same" },
+					},
+				},
+			]);
+		} finally {
+			links.restore();
+		}
+	});
+
+	it("says it waits its turn over a link made again onto the same tree, which a reload can follow", async () => {
+		const links = remadeSame();
+		try {
+			takeTurn("another");
+			const { follower } = await behind({
+				extensions: links.extensions,
+				startedAt: links.startedAt,
+			});
+			links.remake();
+
+			follower?.consider(true);
+
+			expect(reloadSlot()).toMatchObject({ awaitingTurn: true });
+		} finally {
+			links.restore();
+		}
+	});
+
+	it("reloads, asking nothing of its holder, over a link made again the same while a turn put off is owed", async () => {
+		const links = remadeSame();
+		try {
+			const { follower, prompted, entries, asks } = await behind({
+				extensions: links.extensions,
+				startedAt: links.startedAt,
+				answer: (ask) => {
+					ask.restarting = true;
+				},
+			});
+			links.remake();
+			reloadSlot().turnOwed = true;
+
+			follower?.consider();
+
+			await until("the reload is asked for", () => prompted.length > 0);
+			expect(prompted).toEqual(["/harness reload"]);
+			expect(asks, "a start again would lose the turn owed").toEqual([]);
+			expect(entries, "the log says why it reloads").toMatchObject([
+				{
+					type: WAITING_ENTRY,
+					data: {
+						reason: expect.stringContaining("a turn put off waits on it"),
+						links: ["the-proxy"],
 						verdicts: { "the-proxy": "same" },
 					},
 				},

@@ -173,6 +173,19 @@ describe("a delivery held while the session's reload waits its turn in the machi
 		expect(held).toBe((HOLD_FOR_TURN_MS + HOLD_FOR_RELOAD_MS) / 1_000 - 36);
 	});
 
+	it("holds no longer than one hold where the clock is set back as it holds", () => {
+		reloadSlot().request = { reason: "the install moved", by: "self" };
+		const { hold, later } = clocked();
+		hold();
+
+		// An hour back, as a clock corrected under a machine that slept.
+		expect(later(-3_600_000), "just after the clock went back").toBe(true);
+		let held = 0;
+		while (later(1_000) && held < 100) held += 1;
+
+		expect(held).toBe(HOLD_FOR_RELOAD_MS / 1_000 - 1);
+	});
+
 	it("goes at once where the session waits for no turn", () => {
 		reloadSlot().awaitingTurn = undefined;
 
@@ -191,6 +204,7 @@ function puttingOff() {
 	let at = began;
 	let idle = true;
 	let stale = false;
+	let refuses = false;
 	const timers: { at: number; due: () => void; off: boolean }[] = [];
 	const started: number[] = [];
 	let armed = 0;
@@ -201,6 +215,7 @@ function puttingOff() {
 			return idle;
 		},
 		start: () => {
+			if (refuses) throw new Error("this pi is stale");
 			started.push(at - began);
 		},
 		after: (ms, due) => {
@@ -220,8 +235,15 @@ function puttingOff() {
 		busy: () => {
 			idle = false;
 		},
+		rests: () => {
+			idle = true;
+		},
 		replaced: () => {
 			stale = true;
+		},
+		/** pi refuses the turn's start, as a stale one does. */
+		refusesStart: () => {
+			refuses = true;
 		},
 		/** Move the clock on, a second at a time, running what comes due. */
 		pass(ms: number) {
@@ -393,16 +415,65 @@ describe("a turn put off for a waiting reload", () => {
 		expect(started).toEqual([9_000 + HOLD_FOR_RELOAD_MS]);
 	});
 
-	it("starts nothing while a run is under way as the hold passes, and owes none", () => {
+	it("waits out what leaves pi unrested with no run begun, as a compaction does, and starts the turn once it rests", () => {
 		reloadSlot().request = { reason: "the install moved", by: "self" };
-		const { putOff, started, busy, pass } = puttingOff();
+		const { putOff, started, busy, rests, pass } = puttingOff();
 		putOff.put();
 
+		// No run began, or it would have called this clock off.
 		busy();
+		pass(60_000);
+		expect(started, "while pi is not at rest").toEqual([]);
+		expect(reloadSlot()).toMatchObject({ turnOwed: true });
+
+		rests();
+		pass(HOLD_FOR_RELOAD_MS);
+		expect(started, "once pi rests").toHaveLength(1);
+		expect(reloadSlot().turnOwed, "the turn it started").toBeUndefined();
+	});
+
+	it("puts nothing off for a delivery that reaches a run under way, which reads it", () => {
+		const slot = reloadSlot();
+		slot.awaitingTurn = true;
+		const { putOff, armed, busy } = puttingOff();
+
+		busy();
+
+		expect(putOff.put(), "a delivery steered into a run").toBe(false);
+		expect(slot.turnOwed, "a turn owed for it").toBeUndefined();
+		expect(armed(), "clocks armed for it").toBe(0);
+	});
+
+	it("puts nothing off from a runtime a reload replaced, whose own delivery it is", () => {
+		reloadSlot().awaitingTurn = true;
+		const { putOff, replaced } = puttingOff();
+
+		replaced();
+
+		expect(putOff.put(), "a delivery from a stale runtime").toBe(false);
+		expect(reloadSlot().turnOwed, "a turn owed for it").toBeUndefined();
+	});
+
+	it("leaves the turn owed to the landing where pi refuses its start, as a stale one does", () => {
+		reloadSlot().awaitingTurn = true;
+		const { putOff, started, refusesStart, pass } = puttingOff();
+		putOff.put();
+
+		refusesStart();
 		pass(60_000);
 
 		expect(started).toEqual([]);
-		expect(reloadSlot().turnOwed, "the run under way reads it").toBeUndefined();
+		expect(reloadSlot()).toMatchObject({ turnOwed: true });
+	});
+
+	it("holds a delivery afresh once a hold has passed and started its turn, the reload still in the line", () => {
+		reloadSlot().awaitingTurn = true;
+		const { putOff, started, pass } = puttingOff();
+		putOff.put();
+		pass(HOLD_FOR_TURN_MS);
+		expect(started, "the turn the passed hold started").toHaveLength(1);
+
+		expect(putOff.put(), "the next delivery").toBe(true);
 	});
 
 	it("leaves the turn to the landing while the reload is under way", () => {

@@ -45,6 +45,7 @@ afterEach(async () => {
 	slot.dispatched = false;
 	slot.dispatchedAt = undefined;
 	slot.awaitingTurn = undefined;
+	slot.turnOwed = undefined;
 	rmSync(turnsFolder(), { recursive: true, force: true });
 	for (const dir of dirs.splice(0))
 		rmSync(dir, { recursive: true, force: true });
@@ -90,6 +91,7 @@ async function behind({
 	swapped,
 	settleMs,
 	turnRetryMs,
+	owedRetryMs,
 }: {
 	sessionId?: string;
 	idle?: boolean;
@@ -102,6 +104,7 @@ async function behind({
 	swapped?: () => boolean;
 	settleMs?: number;
 	turnRetryMs?: number;
+	owedRetryMs?: number;
 } = {}) {
 	const install = mkdtempSync(join(tmpdir(), "install-"));
 	dirs.push(install);
@@ -149,6 +152,7 @@ async function behind({
 			startedAt,
 			...(settleMs === undefined ? {} : { settleMs }),
 			...(turnRetryMs === undefined ? {} : { turnRetryMs }),
+			...(owedRetryMs === undefined ? {} : { owedRetryMs }),
 		},
 	);
 	return {
@@ -201,6 +205,23 @@ describe("a reload after the install moved", () => {
 	it("asks again by itself once idle, without waiting for a run to end", async () => {
 		takeTurn("another");
 		const { follower, prompted } = await behind({ turnRetryMs: 20 });
+		follower?.consider();
+		await quietFor(QUIET_MS, 4);
+		expect(prompted, "while the turn is held").toEqual([]);
+
+		giveTurnBack("another");
+
+		await until("the reload is asked for", () => prompted.length > 0);
+		expect(prompted).toEqual(RELOAD);
+	});
+
+	it("asks again much sooner while a turn put off waits on its reload, so the hold is likely to pay", async () => {
+		takeTurn("another");
+		reloadSlot().turnOwed = true;
+		const { follower, prompted } = await behind({
+			turnRetryMs: 60 * 60_000,
+			owedRetryMs: 20,
+		});
 		follower?.consider();
 		await quietFor(QUIET_MS, 4);
 		expect(prompted, "while the turn is held").toEqual([]);
@@ -425,6 +446,25 @@ describe("a reload after the install moved", () => {
 		await quietFor(QUIET_MS, 4);
 
 		expect(asked, "restarts asked of its holder").toBe(0);
+	});
+
+	it("asks its holder for no start over a moved link while a turn put off is owed, which a start would lose", async () => {
+		let asked = 0;
+		const { follower, prompted } = await behind({
+			...movedLinks(),
+			answer: (ask) => {
+				asked += 1;
+				ask.restarting = true;
+			},
+		});
+		reloadSlot().turnOwed = true;
+
+		follower?.consider(true);
+		await quietFor(QUIET_MS, 4);
+
+		expect(asked, "restarts asked of its holder").toBe(0);
+		expect(prompted, "reloads asked of its prompt").toEqual([]);
+		expect(takeTurn("a third"), "its turn came back").toBe(true);
 	});
 
 	it("gives its turn back when its holder can't start it again", async () => {
