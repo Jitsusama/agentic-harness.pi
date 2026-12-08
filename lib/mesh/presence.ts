@@ -364,8 +364,9 @@ export interface Presence {
 	/**
 	 * What code it runs and whether it follows its install, as its
 	 * harness says: the version, then `following`, `waiting` or
-	 * `cannot` with why and since when (presence-code.ts), so who runs
-	 * what is counted from presences rather than read out of each log.
+	 * `cannot` with why and since when, and when that code was loaded
+	 * (presence-code.ts), so who runs what, and each reload, is counted
+	 * from presences rather than read out of each log.
 	 * Said as of its last publish: a parked session runs nothing until
 	 * it is woken. Missing once it has ended, and from a peer whose
 	 * harness doesn't say.
