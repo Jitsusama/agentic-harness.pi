@@ -20,6 +20,11 @@
  * system message added and a later one removed was put down on
  * purpose, and stays down. A start that names its tools itself, by a
  * flag, is left as it asked.
+ *
+ * One thing it cannot tell: pi writes a tool lost to the break as
+ * removed, exactly as it writes one an earlier start's flag took away.
+ * Where the log lost the tool's adding the two read alike, and the
+ * tool comes back.
  */
 
 import type {
@@ -30,17 +35,63 @@ import type {
 /** The custom entry a log gets when its tools are given back. */
 export const TOOLS_GIVEN_BACK = "tools-given-back";
 
+/** A log entry, as far as this reads one. */
+interface Linked {
+	readonly type?: unknown;
+	readonly parentId?: unknown;
+	readonly message?: {
+		readonly role?: unknown;
+		readonly toolsAdded?: ReadonlyArray<{ readonly name?: unknown }>;
+	};
+}
+
 /**
  * The parent a branch's first entry names though the log holds no such
  * entry, or undefined for a branch that reaches its log's first entry.
+ * pi's walk back from the leaf stops at the first parent it can't find,
+ * so only a broken branch begins with an entry that names one.
  */
-export function missingParent(_branch: readonly unknown[]): string | undefined {
-	return undefined;
+export function missingParent(branch: readonly unknown[]): string | undefined {
+	const parent = (branch[0] as Linked | undefined)?.parentId;
+	return typeof parent === "string" && parent !== "" ? parent : undefined;
 }
 
+/** pi's flags by which a start names its tools itself. */
+const TOOL_FLAGS: ReadonlySet<string> = new Set([
+	"--tools",
+	"-t",
+	"--no-tools",
+	"-nt",
+	"--no-builtin-tools",
+	"-nbt",
+	"--exclude-tools",
+	"-xt",
+]);
+
 /** Whether a start names its tools itself, by one of pi's flags. */
-export function namesItsTools(_argv: readonly string[]): boolean {
-	return false;
+export function namesItsTools(argv: readonly string[]): boolean {
+	return argv.some((arg) => TOOL_FLAGS.has(arg));
+}
+
+/**
+ * The tools pi registers by itself and declares only when a start asks
+ * for them, so a fresh session has none of them to lose.
+ */
+const ONLY_WHEN_ASKED: ReadonlySet<string> = new Set(["grep", "find", "ls"]);
+
+/** The prefix of a tool a server brought, which its own start declares. */
+const SERVER_TOOL = "mcp__";
+
+/** The tools the system messages a branch reaches ever added. */
+function addedOn(branch: readonly unknown[]): Set<string> {
+	const added = new Set<string>();
+	for (const entry of branch as readonly Linked[]) {
+		if (entry?.type !== "message" || entry.message?.role !== "system") continue;
+		for (const tool of entry.message.toolsAdded ?? []) {
+			if (typeof tool?.name === "string") added.add(tool.name);
+		}
+	}
+	return added;
 }
 
 /**
@@ -48,12 +99,39 @@ export function namesItsTools(_argv: readonly string[]): boolean {
  * read, saying so in its window and its log. Returns their names.
  */
 export function restoreToolsOfBrokenChain(
-	_pi: Pick<
+	pi: Pick<
 		ExtensionAPI,
 		"getActiveTools" | "getAllTools" | "setActiveTools" | "appendEntry"
 	>,
-	_ctx: Pick<ExtensionContext, "sessionManager" | "hasUI" | "ui">,
-	_argv: readonly string[] = process.argv,
+	ctx: Pick<ExtensionContext, "sessionManager" | "hasUI" | "ui">,
+	argv: readonly string[] = process.argv,
 ): string[] {
-	return [];
+	if (namesItsTools(argv)) return [];
+	// Most logs are whole, and their branch's first entry says so.
+	const branch = ctx.sessionManager.getBranch();
+	const missing = missingParent(branch);
+	if (missing === undefined) return [];
+	const active = new Set(pi.getActiveTools());
+	const added = addedOn(branch);
+	const lost = pi
+		.getAllTools()
+		.filter(
+			(tool) =>
+				tool.exposure === "direct" &&
+				!active.has(tool.name) &&
+				!added.has(tool.name) &&
+				!ONLY_WHEN_ASKED.has(tool.name) &&
+				!tool.name.startsWith(SERVER_TOOL),
+		)
+		.map((tool) => tool.name);
+	if (lost.length === 0) return [];
+	pi.setActiveTools([...active, ...lost]);
+	pi.appendEntry(TOOLS_GIVEN_BACK, { tools: lost, missingParent: missing });
+	if (ctx.hasUI) {
+		ctx.ui.notify(
+			`Gave back ${lost.join(", ")}: this session's log has lost an entry, so its start could not read which tools it had.`,
+			"info",
+		);
+	}
+	return lost;
 }

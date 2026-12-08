@@ -61,18 +61,19 @@ afterEach(() => {
 	rmSync(agentDir, { recursive: true, force: true });
 });
 
-/** Two extension tools, one of which the session puts away. */
+/** Two extension tools, one of which is loaded on demand. */
 const extension: InlineExtension = {
 	name: "broken-chain-tools",
 	hidden: true,
 	factory: (pi) => {
 		pi.registerProvider(faux.provider);
-		for (const name of ["kept_tool", "put_away"]) {
+		for (const name of ["kept_tool", "on_demand"]) {
 			pi.registerTool({
 				name,
 				label: name,
 				description: `The ${name} tool.`,
 				parameters: Type.Object({}),
+				exposure: name === "on_demand" ? "deferred" : "direct",
 				execute: async () => ({ content: [], details: undefined }),
 			});
 		}
@@ -118,18 +119,19 @@ async function turn(session: AgentSession, text: string): Promise<void> {
 }
 
 /**
- * A session that declared its tools, ran on, put one tool away and ran
- * on again, written to disk by pi. Returns its log's path.
+ * A session that declared its tools, ran on, loaded one tool, put it
+ * down and ran on again, written to disk by pi. Returns its log's path.
  */
 async function written(): Promise<string> {
 	const sessions = SessionManager.create(dir, dir);
 	const session = await open(sessions);
 	await turn(session, "first");
 	await turn(session, "second");
-	session.setActiveToolsByName(
-		session.getActiveToolNames().filter((name) => name !== "put_away"),
-	);
+	session.setActiveToolsByName([...session.getActiveToolNames(), "on_demand"]);
 	await turn(session, "third");
+	session.setActiveToolsByName(
+		session.getActiveToolNames().filter((name) => name !== "on_demand"),
+	);
 	await turn(session, "fourth");
 	session.dispose();
 	return sessions.getSessionFile() ?? "";
@@ -182,17 +184,17 @@ describe("a log that lost an entry, resumed by pi", () => {
 		restarted.dispose();
 	});
 
-	// The tool was put away after the break, so the log still says so.
-	it("leaves down a tool put away where the log can still be read", async () => {
+	// It was loaded and put down after the break, so the log says both.
+	it("leaves down a tool loaded and put down where the log can still be read", async () => {
 		const path = await written();
 		const lines = readFileSync(path, "utf8").trimEnd().split("\n");
 		const session = await open(torn(path), { start: true });
 
 		expect(
-			lines.some((line) => line.includes("put_away")),
-			"the log names the tool put away",
-		).toBe(true);
-		expect(session.getActiveToolNames()).not.toContain("put_away");
+			lines.filter((line) => line.includes('"name":"on_demand"')).length,
+			"the log says the tool was loaded and put down",
+		).toBe(2);
+		expect(session.getActiveToolNames()).not.toContain("on_demand");
 		session.dispose();
 	});
 
@@ -328,6 +330,16 @@ describe("giving back the tools of a broken branch", () => {
 
 		expect(restoreToolsOfBrokenChain(pi, ctx, ["pi"])).toEqual([]);
 		expect(declared()).toEqual(["read", "bash"]);
+	});
+
+	// pi writes a tool lost to the break as removed, just as it writes
+	// one a start's flag took away, so where the adding is gone the two
+	// read alike and the tool comes back.
+	it("cannot tell a tool an earlier start put down from one the break lost", () => {
+		const branch = [system("b", "gone", [], ["work"])];
+		const { pi, ctx } = standIn(REGISTERED, ["read", "bash"], branch);
+
+		expect(restoreToolsOfBrokenChain(pi, ctx, ["pi"])).toEqual(["work"]);
 	});
 
 	it("says once in the window what it gave back and why", () => {

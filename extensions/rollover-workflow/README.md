@@ -156,6 +156,34 @@ pi's built-in tools that its first compaction still declared and that
 no system message has declared since, and says which. It touches only
 those tools: an extension's tool comes back through pi itself.
 
+## A Log That Lost an Entry
+
+pi finds a session's branch by walking back from its last entry
+through each entry's parent, and sets a resumed session's tools from
+the system messages on that branch. Where one entry is gone the walk
+ends there. Only a session's first system message names the tools pi
+declares by itself, so such a session starts without `read`, `bash`,
+`edit` and `write`, and its first run writes their removal into the
+log for every later start to replay. On 8 December a cloud session
+came back from a restart that way: three days before, two writes had
+run together into one line of its log and swallowed an entry, and it
+had run on with its tools in memory until that start.
+
+When a session starts, or reloads, on a branch whose first entry
+names a parent the log does not hold, the workflow gives back each
+tool a fresh session would declare that no system message it can
+still read ever added, says which in the window, and writes a
+`tools-given-back` entry naming them and the missing parent. A tool
+the readable log added and later removed stays down, as do tools
+loaded on demand, a server's tools and the three pi declares only
+when asked. A start that names its tools by one of pi's flags is left
+as it asked.
+
+One thing it cannot tell: pi writes a tool lost to the break as
+removed, exactly as it writes one an earlier start's flag took away.
+Where the log lost the tool's adding, the two read alike, and the
+tool comes back.
+
 ## The Log Left Behind
 
 The workflow marks the session it rolls away from as left, for the
@@ -210,6 +238,8 @@ put back for one conversation never reaches another.
 ## Files
 
 - `index.ts`: when to roll over, and the `/rollover` command.
+- `broken-chain.ts`: the tools given back to a session whose log
+  lost an entry.
 - `lib/internal/session/rollover.ts`: what the fresh log holds, the
   record, and reading the parents back.
 - `lib/internal/session/carried-model.ts`: the model carried across

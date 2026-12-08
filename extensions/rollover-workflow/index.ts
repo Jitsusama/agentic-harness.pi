@@ -93,6 +93,7 @@ import {
 	STILL_RETURNED,
 } from "../../lib/internal/session/still.ts";
 import { cutWhole, oneLine } from "../../lib/mesh/one-line.ts";
+import { restoreToolsOfBrokenChain } from "./broken-chain.ts";
 
 /** The command that rolls the session over. */
 export const COMMAND = "rollover";
@@ -663,6 +664,7 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 		due = event.reason === "reload" && compacted(ctx) && wantsRoll(ctx);
 		dueFor = ctx.sessionManager.getSessionId();
 		restoreLostBuiltIns(pi, ctx);
+		restoreToolsOfBrokenChain(pi, ctx);
 		await restoreCarriedModel(pi, ctx, event.reason);
 	});
 
