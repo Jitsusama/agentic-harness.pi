@@ -949,8 +949,32 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 		const said = moment();
 
 		expect(said.taken).toBe(TAKEN_BY_RELOAD);
+		expect(now.entries, "the log says what holds the run").toContainEqual({
+			type: "reload-took-still",
+			data: expect.objectContaining({ session: SESSION_ID }),
+		});
 		await cut(now);
 		await command;
+	});
+
+	it("takes it for a reload the person typed, which the run's stop doesn't call off", async () => {
+		const now = await startedOnTheInstall();
+		await now.fire("agent_start");
+		let landed = 0;
+		const said = now.notices.length;
+		const command = now.command("reload", {
+			start: async () => {
+				landed += 1;
+			},
+		});
+		await cut(now);
+
+		const taken = moment().taken;
+		await command;
+
+		expect(taken).toBe(TAKEN_BY_RELOAD);
+		expect(landed, "the reload the person typed went").toBe(1);
+		expect(now.notices.slice(said).join("\n")).not.toContain("called off");
 	});
 
 	it("leaves the moment of another session", async () => {
@@ -963,15 +987,22 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 		await command;
 	});
 
-	it("leaves a moment something else took first", async () => {
-		const { now, command, returned } = await waiting();
+	it("leaves a moment something else took first, and gives none back", async () => {
+		// Under a carry its reload loads nothing, so a moment it had
+		// wrongly kept would go back.
+		const hold = holdForCarry(SESSION_ID, "penelope");
+		try {
+			const { now, command, returned } = await waiting();
 
-		const said = moment(SESSION_ID, "a rollover");
-		await cut(now);
-		await command;
+			const said = moment(SESSION_ID, "a rollover");
+			await cut(now);
+			await command;
 
-		expect(said.taken).toBe("a rollover");
-		expect(returned, "none was its to give back").toEqual([]);
+			expect(said.taken).toBe("a rollover");
+			expect(returned, "none was its to give back").toEqual([]);
+		} finally {
+			hold.release();
+		}
 	});
 
 	it("leaves the moment where no reload waits", async () => {
@@ -1061,6 +1092,45 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 
 		await expect(command).rejects.toThrow("the reload failed");
 
+		expect(returned).toEqual([{ session: SESSION_ID }]);
+	});
+
+	it("gives the moment back when a move takes its reload back", async () => {
+		const { now, command, returned } = await waiting();
+		holdForMove(SESSION_ID, "background");
+		try {
+			moment();
+			await cut(now);
+			await command;
+
+			expect(returned).toEqual([{ session: SESSION_ID }]);
+		} finally {
+			letMoveGo(SESSION_ID);
+		}
+	});
+
+	it("gives the moment back when a link that moved takes its reload back", async () => {
+		const { now, command, returned } = await waiting();
+		const extensions = join(agentDir, "extensions");
+		mkdirSync(join(dir, "elsewhere"), { recursive: true });
+		mkdirSync(extensions, { recursive: true });
+		symlinkSync(join(dir, "elsewhere"), join(extensions, "the-proxy"));
+		moment();
+		await cut(now);
+		await command;
+
+		expect(returned).toEqual([{ session: SESSION_ID }]);
+	});
+
+	it("gives the moment back when the settings can't be pointed at its tree", async () => {
+		const { now, command, returned } = await waiting();
+		reloadSlot().request = { reason: "a tree", by: "agent", tree: dir };
+		settingsName([]);
+		moment();
+		await cut(now);
+		await command;
+
+		expect(now.notices.join("\n")).toContain("Did not reload");
 		expect(returned).toEqual([{ session: SESSION_ID }]);
 	});
 
