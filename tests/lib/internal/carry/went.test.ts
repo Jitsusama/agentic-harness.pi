@@ -1,0 +1,284 @@
+/**
+ * Whether a session was carried from this machine and hasn't come
+ * back, and where it went, as what its carries left here says.
+ */
+
+import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	carriedAway,
+	whereItWent,
+} from "../../../../lib/internal/carry/went.ts";
+import type { NodeSession } from "../../../../lib/mesh/node.ts";
+import { folder, removeAll } from "./support/machines.ts";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+const SESSION = "01a19111-went";
+const QUEST = "QEST-20261107-CARRY4";
+const HERE = "desk";
+const LEFT = Date.parse("2026-12-07T07:00:00.000Z");
+const NOW = LEFT + 10 * 60_000;
+
+/** A file at `path` last written at `at`. */
+function writtenAt(path: string, at: number, text = "{}"): string {
+	mkdirSync(join(path, ".."), { recursive: true });
+	writeFileSync(path, text);
+	utimesSync(path, at / 1000, at / 1000);
+	return path;
+}
+
+/** The done file a carry of the session from `machine` wrote at `at`. */
+function done(
+	workspaces: string,
+	machine: string,
+	at: number,
+	quest = QUEST,
+): string {
+	return writtenAt(
+		join(workspaces, quest, "handover", machine, `${SESSION}.done.json`),
+		at,
+	);
+}
+
+/** The record an arrival of the session here left at `at`. */
+function arrived(workspaces: string, at: number, quest = QUEST): string {
+	return writtenAt(join(workspaces, quest, "arrivals", `${SESSION}.json`), at);
+}
+
+describe("whether a session was carried from this machine and hasn't come back", () => {
+	const away = (workspaces: string, session = SESSION) =>
+		carriedAway({ workspaces, session, here: HERE });
+
+	it("says nothing of a session no done file here names", () => {
+		const workspaces = folder(made, "workspaces");
+		mkdirSync(join(workspaces, QUEST, "handover", HERE), { recursive: true });
+
+		expect(away(workspaces)).toBeUndefined();
+		expect(away(join(workspaces, "none")), "no such folder").toBeUndefined();
+	});
+
+	it("says when it last left, by the newest done file its carries wrote, under any quest", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT - 60_000);
+		done(workspaces, HERE, LEFT, "QEST-20261107-OTHER1");
+
+		expect(away(workspaces)).toEqual({
+			at: LEFT,
+			quests: ["QEST-20261107-CARRY4", "QEST-20261107-OTHER1"],
+		});
+	});
+
+	it("says nothing once an arrival here was recorded since it left, under any quest", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		arrived(workspaces, LEFT + 1, "QEST-20261107-OTHER1");
+
+		expect(away(workspaces)).toBeUndefined();
+	});
+
+	it("is still away where the arrival recorded here is the one before it left", () => {
+		const workspaces = folder(made, "workspaces");
+		arrived(workspaces, LEFT - 1);
+		done(workspaces, HERE, LEFT);
+
+		expect(away(workspaces)?.at).toBe(LEFT);
+	});
+
+	// An arrival starts pi though its record couldn't be written, and the
+	// done file it read lies here either way.
+	it("says nothing once another machine's done file for it lies here, written since it left", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		done(workspaces, "penelope", LEFT + 1, "QEST-20261107-OTHER1");
+
+		expect(away(workspaces)).toBeUndefined();
+	});
+
+	it("is still away where the other machine's done file is the one it first came by", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, "penelope", LEFT - 1);
+		done(workspaces, HERE, LEFT);
+
+		expect(away(workspaces)?.at).toBe(LEFT);
+	});
+
+	it("takes this machine's folder under a longer name for no other machine's", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		done(workspaces, "Desk.local", LEFT + 1);
+
+		expect(away(workspaces)?.at).toBe(LEFT);
+	});
+
+	it("reads no link as a done file or a record, and no folder as one", () => {
+		const workspaces = folder(made, "workspaces");
+		const real = done(workspaces, HERE, LEFT);
+		const record = join(workspaces, QUEST, "arrivals", `${SESSION}.json`);
+		mkdirSync(join(record, ".."), { recursive: true });
+		symlinkSync(real, record);
+		mkdirSync(
+			join(workspaces, QUEST, "handover", "penelope", `${SESSION}.done.json`),
+			{ recursive: true },
+		);
+
+		expect(away(workspaces)?.at).toBe(LEFT);
+	});
+
+	it("looks up no session whose id could lead out of a folder", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+
+		for (const id of ["", ".", "..", "a/b", "../x", "a b"]) {
+			expect(away(workspaces, id), JSON.stringify(id)).toBeUndefined();
+		}
+	});
+});
+
+describe("where a session carried from this machine went", () => {
+	const row = (machine: string | undefined, id = SESSION): NodeSession => ({
+		id,
+		state: "idle",
+		...(machine === undefined ? {} : { machine }),
+	});
+
+	/** What the worker `worker` said home of the session's arrival, taken into `quest`. */
+	function said(
+		workspaces: string,
+		worker: string,
+		word: Record<string, unknown>,
+		quest = QUEST,
+	): void {
+		writtenAt(
+			join(
+				workspaces,
+				quest,
+				`outbox.from-${worker}`,
+				`${SESSION}.arrival.json`,
+			),
+			NOW,
+			JSON.stringify({
+				session: SESSION,
+				at: new Date(LEFT + 60_000).toISOString(),
+				...word,
+			}),
+		);
+	}
+
+	const where = (
+		workspaces: string,
+		rows: readonly NodeSession[] | undefined,
+	) =>
+		whereItWent(
+			{ at: LEFT, quests: [QUEST] },
+			{ workspaces, session: SESSION, here: HERE, now: NOW, rows },
+		);
+
+	it("is the machine the node holds it on, where that is another than this one", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+
+		expect(
+			where(workspaces, [row("penelope", "another"), row("penelope")]),
+		).toEqual({ kind: "there", to: "penelope" });
+	});
+
+	it("takes no row on this machine, with no machine, or with a name no window could join", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+
+		for (const machine of [HERE, "Desk.local", undefined, "a b", "-x"]) {
+			expect(where(workspaces, [row(machine)]), String(machine)).toEqual({
+				kind: "unknown",
+			});
+		}
+	});
+
+	it("is the worker that said home it arrived whole, where the node holds no row of it or didn't answer", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(workspaces, "v2s-gcp-provider-lane-1", { whole: true });
+
+		for (const rows of [[], undefined]) {
+			expect(where(workspaces, rows)).toEqual({
+				kind: "there",
+				to: "v2s-gcp-provider-lane-1",
+			});
+		}
+	});
+
+	// pi starts only after an arrival that came whole, so it never ran
+	// there, and the log here is the only one.
+	it("never started where the worker said its arrival didn't come whole, saying its why", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(workspaces, "v2s-gcp-provider-lane-1", {
+			whole: false,
+			why: "No file came in 25 minutes.",
+			lacking: [],
+		});
+
+		expect(where(workspaces, [])).toEqual({
+			kind: "unstarted",
+			to: "v2s-gcp-provider-lane-1",
+			why: "No file came in 25 minutes.",
+		});
+	});
+
+	it("is where the node holds it, whatever a worker said of an arrival that didn't come whole", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(workspaces, "v2s-gcp-provider-lane-1", {
+			whole: false,
+			why: "No file came in 25 minutes.",
+			lacking: [],
+		});
+
+		expect(where(workspaces, [row("v2s-gcp-provider-lane-1")])).toEqual({
+			kind: "there",
+			to: "v2s-gcp-provider-lane-1",
+		});
+	});
+
+	it("is a worker that said it came whole over one that said it didn't", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(workspaces, "v2s-gcp-provider-lane-1", {
+			whole: false,
+			why: "No file came in 25 minutes.",
+			lacking: [],
+		});
+		said(workspaces, "v2s-gcp-provider-lane-2", { whole: true });
+
+		expect(where(workspaces, [])).toEqual({
+			kind: "there",
+			to: "v2s-gcp-provider-lane-2",
+		});
+	});
+
+	it("isn't known where no machine holds it and no worker said how it arrived, or one said only that it is under way", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+
+		expect(where(workspaces, []), "no word").toEqual({ kind: "unknown" });
+		said(workspaces, "v2s-gcp-provider-lane-1", { arriving: true });
+		expect(where(workspaces, undefined), "under way").toEqual({
+			kind: "unknown",
+		});
+	});
+
+	it("reads a worker's word only in the quests its carries were for", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(
+			workspaces,
+			"v2s-gcp-provider-lane-1",
+			{ whole: true },
+			"QEST-20261107-OTHER1",
+		);
+
+		expect(where(workspaces, [])).toEqual({ kind: "unknown" });
+	});
+});
