@@ -63,4 +63,12 @@ export interface CommandGuardian<T> {
 		ctx: ExtensionContext,
 		mode?: GuardMode,
 	): Promise<GuardianResult>;
+	/**
+	 * What the result of a call the review let run is to say, or
+	 * nothing. Asked once, after the review allowed or rewrote the
+	 * call, so a call the review refused is never spoken of as one
+	 * that ran. A guard whose worth is what it tells the session says
+	 * it here rather than refusing the call to be heard.
+	 */
+	said?(parsed: T): string | undefined;
 }

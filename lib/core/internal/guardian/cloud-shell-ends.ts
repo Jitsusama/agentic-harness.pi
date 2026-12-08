@@ -247,6 +247,49 @@ export function pastJoins(s: string, at: number): number {
 }
 
 /**
+ * What `word` is, hard before a redirection or a here-document
+ * whose mark opens with `op`: `gone` where it names the descriptor
+ * the mark moves and is no word of its command in any shell, as
+ * the `2` of `2>&1` is; `kept` where it is a word in every one;
+ * and `either` where shells part, so the command is read both
+ * with it and without. Bash gives the descriptor it opens to a
+ * `{name}` or a `{name[element]}` and hands on a number too wide
+ * for one; a shell without that hands the braces on, and dash a
+ * number of two digits, as zsh does; zsh takes braces around
+ * digits or a letter past ASCII too. So `kubectl {fd}>log delete`
+ * deletes in bash, and is read so beside the reading that takes
+ * `{fd}` for what kubectl is asked, whatever else either shell
+ * does with the text: a `$'...'` is bash's in a shell that has no
+ * `{fd}`.
+ *
+ * Before `&>` and `&>>` bash names no descriptor, so a number or
+ * braces there are its command's word; busybox's ash takes a
+ * number there for one, and zsh one digit or braces, so each is
+ * read both ways, one digit too. `quoted` says only that
+ * some letter of the word was, and an element may hold quotes,
+ * as `{a["0"]}` and `{a[""]}` do: braces with an element are
+ * read both ways though bash keeps some, as `{a[0][1]}` and
+ * `"{a[0]}"`, and a bare name in quotes, or an element of
+ * nothing outside them, is a word, as bash has it.
+ */
+export function descriptor(
+	word: string,
+	quoted: boolean,
+	op: string,
+): "gone" | "kept" | "either" {
+	if (/^\d+$/.test(word)) {
+		if (quoted) return "kept";
+		return word.length === 1 && op !== "&" ? "gone" : "either";
+	}
+	const named = /^\{[\p{L}\p{N}_]+(\[.*\])?\}$/su.exec(word);
+	if (!named) return "kept";
+	const [, element] = named;
+	const bare = element === undefined;
+	const taken = bare ? !quoted : element !== "[]" || quoted;
+	return taken ? "either" : "kept";
+}
+
+/**
  * The character before `at` of `s`, back past each line a lone
  * backslash ends there, which bash joins to the next.
  */

@@ -18,6 +18,7 @@ import type {
 	CommandGuardian,
 	GuardianResult,
 } from "../../lib/guardian/types.ts";
+import { bodyReader } from "../../lib/internal/github/body-files.ts";
 import { GUARDS } from "../../lib/internal/guardian/guards.ts";
 import {
 	type EntityReviewConfig,
@@ -57,8 +58,9 @@ export function createPrGuardian(pi: ExtensionAPI): CommandGuardian<PrCommand> {
 			return isPrCommand(command);
 		},
 
-		parse(command) {
-			return parsePrCommand(command);
+		parse(command, ctx) {
+			// A body in a file is read too, so the gates see it.
+			return parsePrCommand(command, ctx && bodyReader(ctx));
 		},
 
 		async review(
