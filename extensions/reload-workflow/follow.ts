@@ -768,7 +768,24 @@ export async function follow(
 		key === undefined ? fn() : withSession(key, fn);
 	const consider = (settled = false) => within(() => considerNow(settled));
 
-	const unwatch = await watchHeads(
+	// In place before the watch is, which takes a moment to start: a
+	// runtime that replaces this one meanwhile finds it and stops it, and
+	// the watch that then starts is closed below rather than left open
+	// with nothing to close it, keeping this runtime's code alive and
+	// answering moves for a session that has left it.
+	let unwatch: Unwatch | undefined;
+	let look: NodeJS.Timeout | undefined;
+	stopper = () => {
+		stopped = true;
+		awaitsTurn(false);
+		quiet();
+		unwatch?.();
+		clearInterval(look);
+		if (recheck) clearTimeout(recheck);
+	};
+	const cell = sessionCell<Unwatch>(FOLLOWER_CELL, ctx);
+	cell.set(stopper);
+	unwatch = await watchHeads(
 		roots,
 		(one) =>
 			within(() => {
@@ -783,17 +800,12 @@ export async function follow(
 			}),
 		quietMs,
 	);
-	// Read the link itself every so often, whether or not the watch hears.
-	const look = setInterval(() => consider(), RECHECK_MS);
-	look.unref?.();
-	stopper = () => {
-		stopped = true;
-		awaitsTurn(false);
-		quiet();
+	if (stopped) {
 		unwatch();
-		clearInterval(look);
-		if (recheck) clearTimeout(recheck);
-	};
-	sessionCell<Unwatch>(FOLLOWER_CELL, ctx).set(stopper);
+		return undefined;
+	}
+	// Read the link itself every so often, whether or not the watch hears.
+	look = setInterval(() => consider(), RECHECK_MS);
+	look.unref?.();
 	return { consider };
 }
