@@ -31,7 +31,7 @@ import {
 	isCurlUnread,
 	isHttpGrave,
 	isHttpieRead,
-	saidBeside,
+	namedBy,
 } from "./cloud-http.ts";
 import {
 	isKubeGrave,
@@ -39,7 +39,7 @@ import {
 	kubeHidden,
 	kubeResource,
 } from "./cloud-kubectl.ts";
-import { namedProjects } from "./cloud-named.ts";
+import { namedAsWritten, namedProjects } from "./cloud-named.ts";
 import {
 	aside,
 	readAsBash,
@@ -91,6 +91,8 @@ export interface CloudJudgement {
 	 * with no variable followed: for a file whose fuller reading ran out.
 	 */
 	readonly asMain?: boolean;
+	/** Read as written: the caller makes a server's readings itself. */
+	readonly asWritten?: boolean;
 }
 
 /**
@@ -231,7 +233,7 @@ export function takesNoValue(program: string, flag: string): boolean {
 	return BARE_FLAGS[program]?.has(flag) ?? false;
 }
 
-export { namedProjects };
+export { namedAsWritten, namedProjects };
 
 /** What the gate found in a command that reaches production. */
 export interface ProductionFindings {
@@ -269,11 +271,9 @@ export function judgeProductionCloud(
 	if (judgement.projects.length === 0) return null;
 	const calls = cloudCalls(command, judgement.budget, judgement.asMain);
 	if (calls.length === 0) return null;
-	// A call may name what the command as written doesn't (`saidBeside`).
-	const said = [command, ...calls.flatMap(saidBeside)].join("\n");
-	const named = [
-		...new Set([...beside, ...namedProjects(said, judgement.projects)]),
-	];
+	// A call may name what the command as written doesn't (`namedBy`).
+	const found = namedBy(command, calls, judgement);
+	const named = [...new Set([...beside, ...found])];
 	const pointedText = calls.flatMap((call) =>
 		pointedAt(call, judgement.ambient),
 	);

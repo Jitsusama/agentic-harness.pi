@@ -9,6 +9,7 @@
  */
 
 import { curlReading, type Doubt, type Filled } from "./cloud-curl.ts";
+import { namedAsWritten, namedProjects } from "./cloud-named.ts";
 import { positionals } from "./cloud-shell.ts";
 
 /**
@@ -335,13 +336,43 @@ export function curlAddresses(words: readonly string[]): string[] {
  * December 2026 the command was read as written and curl's
  * addresses beside it, so `--project acme-"prod"` named no project.
  */
-export function saidBeside(call: {
-	readonly program: string;
-	readonly words: readonly string[];
-}): string[] {
+function saidBeside(call: Called): string[] {
 	if (call.program !== "curl") return [...call.words];
 	const { bodies } = curlReading(call.words);
 	return [...call.words, ...curlAddresses(call.words), ...bodies];
+}
+
+/** A call by its program and the words after it. */
+interface Called {
+	readonly program: string;
+	readonly words: readonly string[];
+}
+
+/**
+ * The production projects `command` names, or its `calls` do beside
+ * it (`saidBeside`), read as a server reads them (`namedProjects`).
+ * A caller that makes a server's readings itself and refuses on
+ * what is found, as a room's ask does, says `asWritten`: each
+ * reading it hands over is read as it stands, with curl's addresses
+ * beside it and nothing more, since a reading of a reading names a
+ * project no server would and turns away work that names none.
+ */
+export function namedBy(
+	command: string,
+	calls: readonly Called[],
+	judgement: {
+		readonly projects: Parameters<typeof namedProjects>[1];
+		readonly asWritten?: boolean;
+	},
+): string[] {
+	if (!judgement.asWritten) {
+		const said = [command, ...calls.flatMap(saidBeside)];
+		return namedProjects(said.join("\n"), judgement.projects);
+	}
+	const spread = calls.flatMap((call) =>
+		call.program === "curl" ? curlAddresses(call.words) : [],
+	);
+	return namedAsWritten([command, ...spread].join("\n"), judgement.projects);
 }
 
 /** Whether a word made by curl is an address, or an option holding one. */

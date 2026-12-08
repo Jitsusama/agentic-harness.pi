@@ -15,23 +15,43 @@
  * an ask.
  */
 
+/** A project as a text may name it. */
+type Named = { readonly id: string; readonly number?: string };
+
 /** The production projects `text` names, by id, each once. */
 export function namedProjects(
 	text: string,
-	projects: readonly { readonly id: string; readonly number?: string }[],
+	projects: readonly Named[],
 ): string[] {
 	const once = decoded(text);
 	const read = [text, once, decoded(once)];
-	const named: string[] = [];
-	for (const project of projects) {
-		const number = project.number;
-		const names = (one: string) =>
-			namesWord(one, project.id) ||
-			namesRunOn(one, project.id) ||
-			(number !== undefined && namesWord(one, number, "\\d"));
-		if (read.some(names)) named.push(project.id);
-	}
-	return named;
+	return projects
+		.filter((project) => read.some((one) => names(one, project)))
+		.map((project) => project.id);
+}
+
+/**
+ * The production projects `text` names as it is written and no
+ * other way, for a caller that makes a server's readings itself and
+ * refuses on what it finds, as a room's ask does: there a reading no
+ * server makes would turn away work that names no project.
+ */
+export function namedAsWritten(
+	text: string,
+	projects: readonly Named[],
+): string[] {
+	return projects
+		.filter((project) => names(text, project))
+		.map((project) => project.id);
+}
+
+/** Whether `text` as it stands names `project`, by id or by number. */
+function names(text: string, { id, number }: Named): boolean {
+	return (
+		namesWord(text, id) ||
+		namesRunOn(text, id) ||
+		(number !== undefined && namesWord(text, number, "\\d"))
+	);
 }
 
 /** A `%XX`, or a `\uXXXX` as JSON writes one. */

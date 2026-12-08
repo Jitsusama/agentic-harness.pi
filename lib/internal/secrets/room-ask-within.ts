@@ -49,7 +49,11 @@ export function changeWithin(
 	beside: readonly string[] = [],
 ): boolean | undefined {
 	const read = readWithin(MOST_OWN_READING, (budget) =>
-		judgeProductionCloud(command, { ...judged, budget }, beside),
+		judgeProductionCloud(
+			command,
+			{ ...judged, budget, asWritten: true },
+			beside,
+		),
 	);
 	return "unread" in read ? undefined : read.found !== null;
 }
