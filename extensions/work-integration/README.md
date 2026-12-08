@@ -794,6 +794,87 @@ index so the tree's own index and files are never touched, and is
 absent when it was clean. A tree on no branch, or one gone from
 the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
+A tree every record of its folder names a snapshot pinned at a
+commit, whose `.git` names its entry in a checkout that is gone
+and that git therefore reads no tree in, is passed over with
+why: nothing of it could go, and one such snapshot kept every
+other tree of its quest from going on 8 December. That the
+checkout is gone is read from the disk, since git gives up the
+same way for a config it can't parse or a folder it doesn't
+trust; and a git that was stopped or never started still
+refuses the tree. Only the checkout's own folder being gone
+counts: an entry pruned from a checkout that stands is refused
+as before, since that checkout may hold a branch the snapshot
+was put on. A checkout that was renamed, or whose volume is not
+mounted, reads as gone, so the why names the checkout it looked
+for. A snapshot git can read is carried or refused as any tree:
+one put on a branch may hold commits nothing else has. One its
+owner's earlier done file names a bundle or a patch of is
+refused too, naming that done file and what ends it: a carry
+takes its owner's earlier done file out with what it names, and
+that may be the last copy of the snapshot's work on the machine.
+For the same reason no carry places anything while its owner's
+earlier done file names work of a pinned snapshot git reads no
+tree in, whichever carry tried the tree or none: a session's own
+carry is then refused whole, and the quest's holds its trees
+back, each before anything is staged where no tree it carries is
+the snapshot; one that carries the snapshot stages first. Git is
+what says so, asked of each such snapshot whether the carry
+takes it or not, since the tree's `.git` is read here less
+exactly than git reads it and a disk that can't say whether the
+checkout stands says nothing of the work: one git reads holds
+no carry, whatever its `.git` reads as here. Only a tree read
+at the snapshot itself counts: git walks up from a folder that
+holds none, and a tree above it is no tree of the snapshot's. A
+git that was stopped, or never started, read nothing, so the
+hold stands and its why says only to carry again. Every such
+snapshot is named in the one refusal, once, however often the
+done file names it. The why names the done file and the
+way on, in two parts. A checkout that only moved, or isn't
+mounted, is put back where it was, which loses nothing: git
+reads the snapshot again. Otherwise, once the earlier carry has
+arrived or its work is fetched from beside that file, a person
+removes the snapshot's folder by hand, since the work tool's
+release runs git in the tree and so never lets such a snapshot
+go; that drops anything changed in the folder since that carry,
+and the why says it is a person's to do, since an ordered carry
+hands its refusal to the session as a turn. Nothing here tells
+that the earlier carry arrived, so the hold stands until one of
+the two is done. A folder made again at the checkout's path, as
+by a fresh clone, is not the checkout: git still reads no tree
+in the snapshot, so the hold stands, as it does where the disk
+can't say whether the checkout is there, and the why then says
+the checkout isn't known to be gone and to mend what keeps git
+from reading the snapshot, or else that a person removes its
+folder. The checkout's path, and the path of a tree git reads
+above the snapshot, are each said in quotes, bounded, with any
+quote in them made plain: the snapshot's own files choose both.
+Another
+owner's carry leaves the snapshot, since it takes nothing of
+that done file out. A done file that can't be read names no
+work, read once for the carry: one that can't be read at that
+moment and can as the carry places is taken out with what it
+names. A done file lies where a fenced command can write one, so
+such a command can have a carry held and its why name a snapshot
+of its choosing as the folder for a person to remove; the why
+names the done file that says so. A snapshot whose folder is gone, or that the records
+no longer pin, is weighed no more, so the next carry of its
+owner takes its earlier bundle out as it does any tree's it no
+longer holds. That holds as far as the carry knows its
+snapshots: a session that let one go and whose process doesn't
+list it as pinned places as it did before this. A session
+carrying itself learns which are snapshots from the listing its
+process already keeps: one whose record that listing doesn't
+hold yet, as one cut by another process a moment before or
+listed by code from before this, is still refused, and a
+worktree record another process filed for the folder since is
+not weighed. To a room the ask comes first, and judges where
+the tree lies: a dead snapshot outside the places a room takes
+is refused there for its place, before any of this is reached.
+Where no screen takes it, having none or throwing as it is
+told, and always in a host, whose screen may have nobody at it,
+what stayed is said on standard error: a line a tree, each
+naming the carry and its session.
 `fence` is how the session's commands were fenced (its
 `PI_SANDBOX`), and `notes` are its quest's remembered facts,
 which live in each machine's own memory store; older harnesses

@@ -10,6 +10,10 @@
  * file whose session file the share refuses as too large, as an earlier
  * harness left one, counts as not written, so that session goes again.
  *
+ * A tree the broker's records name a snapshot stays here, said with
+ * why, where git reads no tree in it (carry-away.ts's `pinned`), so it
+ * keeps neither its session nor the quest's other trees back.
+ *
  * Each done file's carry is timed step by step and handed back under the
  * done file's name, the session's id or the quest's, so a line in
  * mycelium's timings log pairs with the arrival that takes it up.
@@ -18,6 +22,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
+import { snapshotsAmong } from "../work-records.ts";
 import {
 	carryAway,
 	carryQuestTrees,
@@ -99,7 +104,9 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 	);
 	const files: string[] = [];
 	const refused: string[] = [];
-	// Each tree is said once, and tried once, whatever became of it.
+	// Each tree is said once, and tried once, whatever became of it: but
+	// a snapshot a session's carry left here whose work the quest's
+	// earlier carry holds, which the quest's carry is refused for too.
 	const tell = (under: string, trees: readonly TreeCarried[]) => {
 		for (const tree of trees) {
 			if (tree.kind === "refused") refused.push(`${tree.path}: ${tree.why}`);
@@ -114,6 +121,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 		}
 	};
 	const unhandled = (path: string) => !handled.has(withinHome(path, home));
+	const pinned = snapshotsAmong(here.held);
 	for (const session of here.resting) {
 		if (already.includes(session.id)) continue;
 		const trees = here.held
@@ -130,6 +138,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					quest: here.quest,
 					session,
 					trees,
+					pinned,
 					above: here.above,
 					largestFile: largest,
 					watch,
@@ -160,7 +169,16 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 			carrying,
 			here.quest,
 			(watch: Stopwatch) =>
-				carryQuestTrees(exec, left, into, home, here.quest, largest, watch),
+				carryQuestTrees(
+					exec,
+					left,
+					into,
+					home,
+					here.quest,
+					largest,
+					watch,
+					pinned,
+				),
 			(carried) => carried.file !== undefined,
 		);
 		tell(here.quest, quest.trees);
