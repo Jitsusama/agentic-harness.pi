@@ -277,6 +277,8 @@ export async function codeBrought(
 		"diff",
 		"--name-only",
 		"-z",
+		// Each file under the name it now has, whatever the person's git
+		// is set to pair up.
 		"--no-renames",
 		"--no-ext-diff",
 		"--diff-filter=d",
@@ -392,13 +394,10 @@ function readMark(file: string, tree: string): Mark {
 		const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
 		if (!isRecord(parsed) || typeof parsed.tree !== "string") return unread;
 		const { whole } = parsed;
-		// A tree marked whole need name no file, and none need be lifted.
-		const files =
-			parsed.files === undefined && whole !== undefined
-				? []
-				: strings(parsed.files);
-		const lifted = parsed.lifted === undefined ? [] : strings(parsed.lifted);
-		// One part out of shape leaves nothing to trust the rest by.
+		const files = strings(parsed.files);
+		const lifted = strings(parsed.lifted);
+		// One part out of shape, or left out, leaves nothing to trust the
+		// rest by: an arrival writes every part.
 		if (files === undefined || lifted === undefined) return unread;
 		if (whole !== undefined && typeof whole !== "string") return unread;
 		return {
