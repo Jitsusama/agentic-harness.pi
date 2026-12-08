@@ -40,5 +40,6 @@ export function titleGateDecision(
 		(v) => formatTitleBlock(v, config.entityLabel, config.skill),
 		relentPrefix,
 		title,
+		"so that the person's titles read the same way in every list.",
 	);
 }
