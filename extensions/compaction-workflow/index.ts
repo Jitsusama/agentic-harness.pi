@@ -82,6 +82,13 @@
  * later. An idle compaction asks with no run going on, so it resumes
  * only a run begun after its ask, which its abort cut.
  *
+ * A landed compaction is the one still moment a session nobody is at
+ * has, so it is offered on the bus (`STILL_MOMENT`) before a run is
+ * resumed, and as pi rests where none was cut. What takes it replaces
+ * the runtime, a rollover for one; the resume is then left unsettled
+ * in the log for the runtime that comes next, or sent here after all
+ * if the moment comes back or is never used (still.ts).
+ *
  * Completed turns only: a turn whose request failed is where pi
  * retries, and compacting there aborts the run it was about to retry.
  * One that was stopped is somebody pressing Escape. Neither triggers a
@@ -145,7 +152,10 @@ import {
 } from "../../lib/internal/errors/stale.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { contextUsageOf } from "../../lib/internal/session/context-usage.ts";
-import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
+import {
+	ROLLOVER_CARRY,
+	rolledFrom,
+} from "../../lib/internal/session/rollover.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { ceilingTokens } from "./context-ceiling.ts";
 import { conversationProvider } from "./conversation.ts";
@@ -159,6 +169,7 @@ import {
 } from "./notice.ts";
 import { piSummaryProvider } from "./pi-summary.ts";
 import { registerCompactionStatus } from "./status.ts";
+import { registerStillMoments } from "./still.ts";
 import { registerThinkingTrim } from "./trim.ts";
 import { registerIdleWarming } from "./warm.ts";
 
@@ -350,6 +361,25 @@ function say(line: string): void {
 /** The starts after which a compaction's owed run is still this session's. */
 const OWING_STARTS: ReadonlySet<string> = new Set(["startup", "reload"]);
 
+/**
+ * Whether a start is a rollover's switch into its fresh log, in its own
+ * process: pi calls it a resume, as it does a log a person chose, but
+ * this one comes from the log the rollover's record names as the one
+ * it rolled, and the run a compaction cut there is still this
+ * session's. The header's parent is not asked: a fork names one too.
+ * A person who steps from a rolled log into its fresh one is read the
+ * same way, and where nothing has run there since, the run is theirs
+ * to have resumed.
+ */
+function rolledInto(
+	event: { reason: string; previousSessionFile?: string },
+	ctx: ExtensionContext,
+): boolean {
+	if (event.reason !== "resume" || !event.previousSessionFile) return false;
+	const record = rolledFrom(ctx.sessionManager.getBranch());
+	return record?.parentSession === event.previousSessionFile;
+}
+
 function enabled(): boolean {
 	return process.env.PI_COMPACTION_POLICY !== "off";
 }
@@ -460,6 +490,14 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	pi.events.on(ROLLOVER_CARRY, (data) =>
 		carryFirstPrompt(data, firstTurnTokens),
 	);
+
+	// The still moment a landed compaction makes. What took one and
+	// replaced nothing leaves the run it kept waiting to be resumed here
+	// after all, as its asker would have.
+	const still = registerStillMoments(pi, (by) => {
+		settleAsk(pi, true, by);
+		resumeRun(pi, RESUME_TEXT);
+	});
 
 	// Declared before warming, whose end hands the idle session to it.
 	const idle = idleTimer(
@@ -572,12 +610,21 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 			onComplete: whileCurrent(() => {
 				askOpen = false;
 				if (owed()) {
+					// Taken, the ask stays unsettled in the log, which the
+					// runtime that comes next resumes from. A prompt begun
+					// since the ask has a run of its own coming, which a
+					// runtime replaced now would never start.
+					if (runPromptAt < ask.at && still.offer(ctx)) return;
 					settleAsk(pi, true, "asker");
 					resumeRun(pi, RESUME_TEXT);
 				} else {
 					// Settled once the waiting run is decided, so a reload before
 					// then leaves the landing for its successor to answer.
-					waitingRun(ctx, WAITING_TEXT, ask.at, "asker");
+					// With no run cut and none to start, nothing waits on this
+					// moment: given back, the log owes no run to resume.
+					waitingRun(ctx, WAITING_TEXT, ask.at, "asker", () => {
+						still.offer(ctx);
+					});
 				}
 			}),
 			onError: whileCurrent((error: Error) => {
@@ -617,12 +664,15 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	 * a run is idle until its input handlers and its auth check are done,
 	 * so one begun since the ask (`since`) counts as that run. pi busy past
 	 * the wait is a run going, which delivers them, so it is not said.
+	 * `rests` is called instead where pi rests with nothing waiting and
+	 * no prompt begun since.
 	 */
 	function waitingRun(
 		ctx: ExtensionContext,
 		text: string,
 		since: number,
 		by?: SettledBy,
+		rests?: () => void,
 	): void {
 		const settle = () => {
 			if (by) settleAsk(pi, false, by);
@@ -630,9 +680,11 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		whenIdle(
 			ctx,
 			() => {
-				const waiting = ctx.hasPendingMessages() && runPromptAt < since;
+				const unprompted = runPromptAt < since;
+				const waiting = ctx.hasPendingMessages() && unprompted;
 				settle();
 				if (waiting) resumeRun(pi, text);
+				else if (unprompted) rests?.();
 			},
 			{ firstLookMs: WAITING_SETTLES_MS, busy: settle },
 		);
@@ -683,9 +735,10 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		idle.cancel();
 		// A fork, a /resume or a new session is somebody choosing a log, not
 		// a runtime coming back to its own: none of them owes a run.
-		startOwing = OWING_STARTS.has(event.reason)
-			? { ctx, reason: event.reason }
-			: undefined;
+		startOwing =
+			OWING_STARTS.has(event.reason) || rolledInto(event, ctx)
+				? { ctx, reason: event.reason }
+				: undefined;
 		// Seeded from the session's own log, not from this process: a resumed
 		// session's first turn here is its whole resumed context, which read
 		// as the fixed prompt made nothing look droppable.
@@ -803,6 +856,8 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 
 	pi.on("session_shutdown", async () => {
 		idle.cancel();
+		// Whatever comes next reads the log, as any start does.
+		still.stop();
 	});
 
 	pi.on("session_compact", async (event, ctx) => {

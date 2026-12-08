@@ -18,9 +18,8 @@
  * for its text and a `$"..."` without its `$`, so a command that holds
  * one is read once more with each as bash has it.
  *
- * It is a reader for one judgement, not a shell: where it can't tell,
- * it finds more commands rather than fewer, since a command it finds and
- * shouldn't only asks.
+ * It is a reader for one judgement, not a shell: where it can't tell, it
+ * finds more commands rather than fewer: one it shouldn't find only asks.
  */
 
 import { type ReadBudget, spend } from "./cloud-read-budget.ts";
@@ -496,9 +495,10 @@ class Reader {
 	/**
 	 * Reads the commands of the `${ command; }` or `${| command; }`
 	 * at `at` of `text`, which bash 5.3 runs, as far as `until`, and
-	 * says how far that got: `at` where it is none. Paid for by what
-	 * it read. Its end is the braced reader's guess, so it is read
-	 * beside what `text` is read for, never in its place.
+	 * says how far that got: `at` where it is none. Past the deepest
+	 * read its inside is read flat, whole, so that got to `until` and
+	 * no brace on to there is read again. Paid for by what it read.
+	 * Its end is a guess, so it is read beside `text`'s own.
 	 */
 	private braces(
 		text: string,
@@ -509,16 +509,17 @@ class Reader {
 		const open = pastJoins(text, at + 1);
 		const first = pastJoins(text, open + 1);
 		if (text[open] !== "{" || !" \t\n|".includes(text[first] ?? "x")) return at;
-		if (this.depth >= DEEPEST || past.alone) return at;
+		if (past.alone) return at;
 		const { depth, budget, reading } = this;
 		const inside = text.slice(first + 1, until);
 		const from = within(past, first + 1);
 		const reader = new Reader(inside, depth + 1, budget, reading, from, true);
-		reader.read();
+		if (depth < DEEPEST) reader.read();
+		else reader.put(readFlat(inside, budget));
 		spend(budget, reader.at + 1);
 		if (reader.commands.length > 0) reading.guessed = true;
 		this.put(reader.commands);
-		return first + 1 + reader.at;
+		return depth < DEEPEST ? first + 1 + reader.at : until;
 	}
 
 	private parameter(): void {
@@ -600,9 +601,8 @@ class Reader {
 
 	/**
 	 * Reads a bracket's inside, and reads on past its end. In a `${ command; }`
-	 * bash may hold it past a pattern of a `case`, where a brace closes nothing,
-	 * so what stands on to there is read beside: that end is a guess, and the
-	 * reader keeps its place.
+	 * bash may hold it past a pattern of a `case`, where a brace closes nothing:
+	 * what stands on to there is read beside, a guess, and the reader stays put.
 	 */
 	private subshell(): void {
 		const { script, at } = this;

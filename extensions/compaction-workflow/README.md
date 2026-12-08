@@ -312,6 +312,36 @@ the run it owes. An ask counts only for the first compaction after it,
 landing within 15 minutes, and only for an hour after that; a fork, a
 `/resume` or a new session owes nothing.
 
+A landed compaction is also the one still moment a session nobody is
+at ever has, since the run is resumed as it lands. So before a run is
+resumed, and as pi rests where none was cut, the workflow says a still
+moment on the bus (`session:still-moment:v1`), unless messages wait
+to go, which a runtime replaced now would drop. What will replace the
+runtime now, as a rollover that is due does, writes itself into the
+moment. The workflow then sends no resume and settles nothing, so the
+log still says the run is owed and the runtime that comes next resumes
+it: a new process, or the fresh log a rollover switched to in this
+one, whose start owes as a reload's does when it comes from the log
+the rollover's record in the fresh one names. A fork owes nothing,
+though its header names a parent too. What took the moment and
+replaced nothing says so (`session:still-returned:v1`), and the run
+resumes here.
+
+A moment taken is waited on for two minutes and no longer. What took
+it and then neither replaced the runtime nor gave it back would leave
+the run waiting for good, so the run is resumed here then, and its
+settling says `unreturned`. A roll still under way is waited on
+further, since a resume sent across its switch would be lost. However
+the moment comes back, the log is read first, so a run something
+answered meanwhile is not sent again. And no moment is said where a
+prompt began since the ask: its run goes first.
+
+The log a rollover leaves at such a moment still reads as owing, for
+the hour an ask counts. Nothing is written there to say otherwise,
+since a write would make it the newest log, which `pi --continue`
+opens. So a pi a person starts on that log by hand inside the hour
+resumes the run there as well as in the fresh one.
+
 That message is sent as a user message, opening with the header every
 turn the harness starts carries, `[Automated message, no human input:
 ...]`, so neither the model nor the cost ledger nor a compaction's
@@ -700,6 +730,8 @@ and keeps sessions its own way:
   compaction.
 - `idle.ts`: the timer that waits out an idle session.
 - `warm.ts`: warming an idle session's cache, and what stops it.
+- `still.ts`: the still moment a landed compaction offers, held
+  until it comes back or its wait is over.
 - `notice.ts`: what the user is told when a compaction fires or fails.
 - `status.ts`: the workflow's status section and `/compaction-status`.
 - `host.ts`: the provider chain, writing ahead, and the one answer to
