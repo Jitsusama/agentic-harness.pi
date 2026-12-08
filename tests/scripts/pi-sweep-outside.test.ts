@@ -1152,6 +1152,10 @@ it("says nothing of starting here where it is run by hand, and sweeps", async ()
 	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
 
 	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(
+		seen.rests,
+		"the rest it was asked for: a person asked for this run, so none",
+	).toEqual([undefined]);
 	expect(word(), "what it says of its start").toBeUndefined();
 	expect(stamp(), "the stamp of the sweep it ran").toEqual({
 		judged: ["git-worktree"],
