@@ -248,11 +248,16 @@ export async function follow(
 	// and more can land meanwhile; the next runtime starts with none.
 	const moved = new Map<string, Moved>();
 	let recheck: NodeJS.Timeout | undefined;
-	// Stops the watch, the look and the recheck, once they are in place.
-	let stopper: Unwatch | undefined;
+	// Stops the watch, the look and the recheck, whichever are in place.
+	let unwatch: Unwatch | undefined;
+	let look: NodeJS.Timeout | undefined;
 	const stop = () => {
-		stopper?.();
-		stopper = undefined;
+		stopped = true;
+		awaitsTurn(false);
+		quiet();
+		unwatch?.();
+		clearInterval(look);
+		if (recheck) clearTimeout(recheck);
 	};
 	// When this runtime first heard of a move it hasn't reloaded for, the
 	// start of an idle session's place in the spread.
@@ -762,13 +767,17 @@ export async function follow(
 	};
 	// A host's slots are found by the conversation each call runs in, and
 	// a watch or a timer may call back outside it, where a slot read
-	// would throw and take every conversation down with the host.
+	// would throw and take every conversation down with the host. Once
+	// stopped, nothing that calls back is heard.
 	const key = inHost ? sessionKeyOf(ctx) : undefined;
 	const within = (fn: () => void) =>
-		key === undefined ? fn() : withSession(key, fn);
+		stopped || (key === undefined ? fn() : withSession(key, fn));
 	const consider = (settled = false) => within(() => considerNow(settled));
 
-	const unwatch = await watchHeads(
+	// In place before the watch starts, which takes a moment: a runtime
+	// that replaces this one meanwhile stops it, and it closes the watch.
+	sessionCell<Unwatch>(FOLLOWER_CELL, ctx).set(stop);
+	unwatch = await watchHeads(
 		roots,
 		(one) =>
 			within(() => {
@@ -783,17 +792,9 @@ export async function follow(
 			}),
 		quietMs,
 	);
+	if (stopped) return void unwatch();
 	// Read the link itself every so often, whether or not the watch hears.
-	const look = setInterval(() => consider(), RECHECK_MS);
+	look = setInterval(() => consider(), RECHECK_MS);
 	look.unref?.();
-	stopper = () => {
-		stopped = true;
-		awaitsTurn(false);
-		quiet();
-		unwatch();
-		clearInterval(look);
-		if (recheck) clearTimeout(recheck);
-	};
-	sessionCell<Unwatch>(FOLLOWER_CELL, ctx).set(stopper);
 	return { consider };
 }

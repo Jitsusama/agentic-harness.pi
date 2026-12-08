@@ -38,6 +38,20 @@ describe("auditing a published PR description", () => {
 		expect(audit?.message).toContain("review_offer edit");
 	});
 
+	it("reads a description that went up from a file", () => {
+		const files = {
+			cwd: "/work",
+			read: (path: string) =>
+				path === "docs/pr.md" ? "### Situation\n\nOld.\n" : null,
+		};
+		const command = 'gh pr create --title "Merge Short Ids" -F docs/pr.md';
+
+		expect(auditPublished(command, new Set(), files)?.message).toContain(
+			"TL;DR",
+		);
+		expect(auditPublished(command, new Set())).toBeUndefined();
+	});
+
 	it("catches the retired three-section shape", () => {
 		const audit = auditPublished(
 			gh("create", "### Situation\n\nOld.\n\n### Resolution\n\nOld."),

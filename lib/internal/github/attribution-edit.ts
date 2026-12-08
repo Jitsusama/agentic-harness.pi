@@ -6,6 +6,7 @@
  */
 
 export {
+	type BodyFiles,
 	type GhFooterInsertion,
 	insertGhBodyFooter,
 } from "../../core/attribution/index.ts";
