@@ -435,6 +435,22 @@ describe("a destructive git command under the shipped policy", () => {
 		]);
 	});
 
+	it("keeps once the tip of a branch named twice, and leaves the rest to git", async () => {
+		await git(repo, "branch", "topic/one");
+		const tip = await git(repo, "rev-parse", "HEAD");
+
+		const ran = await run(await rewritten("git branch -D topic/one topic/one"));
+
+		// Git refuses a name given twice itself; the step must not be
+		// what stops it, with a second copy it can't write.
+		expect(ran.out).not.toMatch(/^Not run: /m);
+		expect(await kept()).toEqual([
+			expect.stringMatching(
+				new RegExp(`^refs/kept-aside/[^/]+/branch/topic/one ${tip}$`),
+			),
+		]);
+	});
+
 	it("deletes nothing where it can't tell which branch a name like that is", async () => {
 		await git(repo, "branch", "topic/one");
 
