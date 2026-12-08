@@ -199,7 +199,6 @@ export function createPutOff(session: PutOffSession): PutOff {
 				reloadSlot().reloading === true ? HOLD_FOR_RELOAD_MS : moment.left();
 		} catch {
 			// A stale context: the reload landed, and its landing took the turn.
-			moment.over();
 			return;
 		}
 		if (left > 0) {
@@ -234,8 +233,7 @@ export function createPutOff(session: PutOffSession): PutOff {
 			return true;
 		},
 		ran() {
-			if (callOff === undefined) return;
-			callOff();
+			callOff?.();
 			callOff = undefined;
 			moment.over();
 			takeOwedTurn();
