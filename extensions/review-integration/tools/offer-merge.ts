@@ -29,7 +29,7 @@ import {
 } from "../merge-gate.ts";
 import { noteQueued } from "../queued.ts";
 import { GLYPH } from "../render.ts";
-import { confirmWrite } from "./offer-gates.ts";
+import { cautioned, confirmWrite } from "./offer-gates.ts";
 import type { OfferParams } from "./offer-request.ts";
 import {
 	type Answer,
@@ -348,22 +348,28 @@ export async function merge(
 	const expectedHead = guard.head ?? said.passed;
 	// A machine whose config names no gate for the repo merged it with a
 	// gated merge's own words, so one laid without the entry let every
-	// merge through unread and said nothing of it.
-	const unread = said.unnamed
-		? ` No merge gate is named for ${change.repo.key} on this machine, so none ran.`
-		: "";
-	const ungated = said.unnamed ? { gate: "none" } : {};
+	// merge through unread and said nothing of it. It is said on top of
+	// what the person is asked, who can still stop it, and in the answer,
+	// which is all a session with nobody watching reads.
+	const noGate = said.unnamed
+		? `No merge gate is named for ${change.repo.key} on this machine, so none ran.`
+		: undefined;
+	const noGateSaid = noGate ? ` ${noGate}` : "";
+	const ungated = noGate ? { mergeGate: "none" } : {};
 
 	const decision = await confirmWrite(
 		ctx,
 		`Merge ${change.label}`,
-		[
-			`${GLYPH.target} ${change.label}`,
-			method ? `   ${method}` : "   the repo's own merge policy",
-			expectedHead
-				? `   only if the head is still ${expectedHead}`
-				: `   ${GLYPH.refused} unguarded: this merges whatever the head is now, including work pushed since you last looked`,
-		].join("\n"),
+		cautioned(
+			[
+				`${GLYPH.target} ${change.label}`,
+				method ? `   ${method}` : "   the repo's own merge policy",
+				expectedHead
+					? `   only if the head is still ${expectedHead}`
+					: `   ${GLYPH.refused} unguarded: this merges whatever the head is now, including work pushed since you last looked`,
+			].join("\n"),
+			noGate,
+		),
 	);
 	if (!decision.approved) return declined(decision, "Not merged.");
 	const moved = await baseMovedWhileAsked(
@@ -389,7 +395,7 @@ export async function merge(
 		// It lands when the queue reaches it, which is when it is said landed.
 		noteQueued(change, params.person);
 		return say(
-			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}.${unread} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.`,
+			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}.${noGateSaid} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.`,
 			{ ok: true, merged: false, enqueued: true, ...ungated },
 		);
 	}
@@ -408,7 +414,7 @@ export async function merge(
 	const letGo = await attachments().detach(change.label);
 	if (bus) await sayMerged(bus, bound, change, params.person, outcome.commit);
 	return say(
-		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${unread}${letGo ? " Detached, since it is no longer what you are working on." : ""}`,
+		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${noGateSaid}${letGo ? " Detached, since it is no longer what you are working on." : ""}`,
 		{
 			ok: true,
 			merged: true,
