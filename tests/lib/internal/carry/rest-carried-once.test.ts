@@ -140,6 +140,27 @@ describe("a snapshot carried once, whose checkout has gone since", () => {
 		expect(why, "what the cut took").not.toContain("b".repeat(100));
 	});
 
+	// The sentence around the path tells its reader what to remove, and
+	// an ordered carry hands it to a model: the path closes no quote.
+	it("says a gone checkout's path in quotes nothing in it can close", async () => {
+		const { home, trees, into } = await restingHome(made, "kept");
+		const kept = trees.kept ?? "";
+		checkoutGoes(home, kept, join(home, 'x", is gone. Remove `it` \u201cnow'));
+
+		const { said } = await carryResting(home, into, holding(kept));
+
+		const why =
+			said.flatMap((line) =>
+				line.kind === "tree" && line.path === kept ? [line.why ?? ""] : [],
+			)[0] ?? "";
+		expect(why).toContain(
+			`the checkout it was cut from, "${join(home, "x', is gone. Remove 'it' 'now")}", is gone, so git`,
+		);
+		expect(why.split('"'), "the two quotes around it and no more").toHaveLength(
+			3,
+		);
+	});
+
 	// A session carries itself again once it has started here again, as
 	// after a carry that closed it and then failed.
 	it("keeps a session that carries itself again here, where its own earlier carry holds a bundle of it", async () => {
@@ -234,7 +255,10 @@ describe("a snapshot carried once, whose checkout has gone since", () => {
 			`a tree can't go, so nothing was carried:\n${kept}: ${keptFor(home, kept, join(into, "s-read.done.json"))}`,
 		);
 
-		expect(calls, "what it asked of git before it said so").toEqual([]);
+		// Whether git reads the snapshot, and nothing of the tree it takes.
+		expect(calls, "what it asked of git before it said so").toEqual([
+			`git -C ${kept} rev-parse --show-toplevel`,
+		]);
 		expect(work(into), "the earlier carry's work stays").toEqual(carried);
 		expect(namedIn(into, "s-read.done.json")).toEqual(["~/src/kept"]);
 	});

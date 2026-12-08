@@ -91,6 +91,25 @@ export const refusedFor = (gone: string, done: string) =>
 export const keptFor = (gone: string, kept: string, done: string) =>
 	`${done} names work of ${kept} from an earlier carry, a snapshot whose checkout, "${gone}", is gone since, so this carry would take what may be the last copy of that work on this machine out with it. ${WAY_ON}`;
 
+/** What a carry kept for a snapshot git can't read, its checkout not gone, says to do. */
+export const UNREAD_WAY_ON =
+	"Mend what keeps git from reading it, which loses nothing, and carry again. Otherwise it is for a person, not the session, to remove the snapshot's folder by hand, once that carry has arrived or its work is fetched from what it left beside that file: removing it drops anything changed in it since that carry. Then carry again.";
+
+/**
+ * Why a snapshot git read no tree in is refused where its checkout
+ * can't be told to be gone and the done file at `done` names its work.
+ */
+export const unreadRefusedFor = (done: string) =>
+	`git couldn't read it as a tree, and the checkout it was cut from isn't known to be gone. No carry places while it stands so, since ${done} names work of it from an earlier carry, which may be the last copy on this machine. ${UNREAD_WAY_ON}`;
+
+/**
+ * Why a carry that never tried the snapshot at `kept`, which git
+ * can't read though its checkout isn't known to be gone, is kept from
+ * taking the done file at `done` out.
+ */
+export const unreadKeptFor = (kept: string, done: string) =>
+	`${done} names work of ${kept} from an earlier carry, a snapshot git reads no tree in now, though the checkout it was cut from isn't known to be gone, so this carry would take what may be the last copy of that work on this machine out with it. ${UNREAD_WAY_ON}`;
+
 /** The trees `done` in `into` still names. */
 export const namedIn = (into: string, done: string) =>
 	readHandover(join(into, done))?.trees.map((tree) => tree.path);
