@@ -16,11 +16,10 @@ message, say) is never mistaken for a command.
   `git branch -D` and `git checkout -- .`. It never asks.
   - A bare `--force` push is rewritten to `--force-with-lease`
     and run, with a note saying so.
-  - A hard reset, a checkout of every path and a forced branch
-    delete run by default, each behind a step that keeps what
-    it throws away. See [A Copy Kept First](#a-copy-kept-first).
-  - A forced clean is refused every time with the safe form
-    named, since its untracked files are kept by no ref.
+  - A hard reset, a checkout of every path, a forced branch
+    delete and a forced clean run by default, each behind a
+    step that keeps what it throws away. See
+    [A Copy Kept First](#a-copy-kept-first).
 
 Set to block with `/guards history-destructive block`, the
 guard refuses all of them but the force push, as it did before.
@@ -49,6 +48,21 @@ So the command is rewritten with a step before it, joined by
 - Before a forced branch delete it keeps each branch's tip as
   `refs/kept-aside/<run>/branch/<name>`, a branch named as
   `@{-1}` under the name git reads it as.
+- Before a forced clean it moves what the clean would remove
+  into `kept-aside/<run>/` in the repository's own folder,
+  laid out as it was, and the clean then finds nothing left.
+  What would go is what `git clean -n` lists for the same
+  words, so ignored files, excluded names, named paths and a
+  repository inside this one are judged by git. Every name is
+  read before any is moved. A clean that is a dry run moves
+  nothing. A worktree's files go to the folder of the
+  repository it belongs to, which outlasts the worktree, or to
+  the worktree's own entry where that folder can't be written,
+  as inside a fence, and the step says so. Only its owner can
+  read the folder, and it is named before the first move. An
+  untracked `.gitignore` is copied and left for the clean to
+  remove: moved, it would stop ignoring, and the clean would
+  remove what it ignored with no copy kept.
 
 It prints what it kept and the command that brings it back,
 and the result of the call names
@@ -72,9 +86,26 @@ after the command is left where it is and not handed on.
 
 Every command on the line that can't be brought back must take
 the step, or the line is refused whole: a reset that could
-take it beside a forced clean that can't is not run.
+take it beside a force push with no lease to give is not run.
+
+A forced clean is not run, and nothing is moved, where git
+writes a name it would remove in quotes (one holding a tab, a
+quote or a backslash), since such a name can't be read back
+for certain, where a path lies above the folder the clean runs
+in, or where git is pointed at a tree that folder is not in.
+The step says which, and what to do.
+
+A clean with a pattern the shell reads among its words
+(`git clean -f *.o`) is refused: the shell would read it once
+for the step and again for git, after the step had moved what
+it matched, and the second reading can hand git the pattern
+itself, which reaches into folders. In quotes git reads it
+both times, and it runs.
 
 Not kept: untracked files a reset or a forced checkout
 overwrites, and what a stash does not hold, such as a
 submodule's own uncommitted work. Nothing removes a kept ref;
 `git update-ref -d` does once the copy is no longer wanted.
+Nothing removes a folder under `kept-aside/` either, so what
+a clean of build output moved stays on the disk until that
+folder is removed.
