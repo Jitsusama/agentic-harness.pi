@@ -65,12 +65,18 @@ there is no node to ask and nothing is refused. A realm named with no
 node to answer, its runtime folder missing included, counts as a node
 that can't be read.
 
-When a node can't be read, no session there was counted, and the ask
-goes as written: a reboot is often wanted for exactly that. A report
-to the person, and a line under the call's result, say which act on
-which machine went uncounted, so the session says so with the ask.
-Until 8 December such an ask was refused, and the refusal told the
-person to turn the guard off.
+A node is read a second time before it counts as one that can't be
+read. When one still can't, what the other nodes named is counted
+as ever, so an ask is refused for a session any of them says is
+live. An ask that nothing read refuses goes as written: a reboot is
+often wanted for exactly that. A report to the person, and a line
+under the call's result, say which act on which machine went
+uncounted, or may not all have been counted, so the session says so
+before the act is done; with the guard off the person alone is told.
+A check a wait runs that would end sessions stays refused then: it
+runs with nobody asked, so nothing said beside it reaches anyone
+first. Until 8 December every such ask was refused, and the refusal
+told the person to turn the guard off.
 
 ## What Spares a Session
 

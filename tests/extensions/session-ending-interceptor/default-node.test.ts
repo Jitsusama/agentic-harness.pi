@@ -37,6 +37,14 @@ async function nodeAnswering(
 	return server;
 }
 
+/** The addresses a read of the nodes named, a part read's included. */
+function addressesOf(
+	read: Awaited<ReturnType<ReturnType<typeof nodeDeps>["sessions"]>>,
+): string[] | undefined {
+	const sessions = read && "partly" in read ? read.partly : read;
+	return sessions?.map((one) => one.address ?? "").sort();
+}
+
 describe("the node the interceptor reads by default", () => {
 	const empty = () => mkdtempSync(join(tmpdir(), "session-ending-"));
 
@@ -175,19 +183,18 @@ describe("the node the interceptor reads by default", () => {
 			};
 			const sessions = await nodeDeps(env).sessions();
 
-			expect(sessions?.map((one) => one.address).sort()).toEqual([
-				"A210QS",
-				"BXNMUC",
-			]);
+			expect(sessions, "a whole read").toBeInstanceOf(Array);
+			expect(addressesOf(sessions)).toEqual(["A210QS", "BXNMUC"]);
 			expect([...((await nodeDeps(env).machines()) ?? [])].sort()).toEqual([
 				"optimus",
 				"penelope",
 			]);
 
 			writeFileSync(join(run, "mycelium", "stale.sock"), "");
-			expect(
-				(await nodeDeps(env).sessions())?.map((one) => one.address).sort(),
-			).toEqual(["A210QS", "BXNMUC"]);
+			expect(addressesOf(await nodeDeps(env).sessions())).toEqual([
+				"A210QS",
+				"BXNMUC",
+			]);
 
 			const silent = createServer(() => {});
 			await new Promise<void>((listening) =>
@@ -195,10 +202,9 @@ describe("the node the interceptor reads by default", () => {
 			);
 			servers.push(silent);
 			const partly = await nodeDeps(env).sessions();
+			expect(partly, "a part read, said to be one").toHaveProperty("partly");
 			expect(
-				partly && "partly" in partly
-					? partly.partly.map((one) => one.address).sort()
-					: partly,
+				addressesOf(partly),
 				"what the nodes that answered named, beside one that didn't",
 			).toEqual(["A210QS", "BXNMUC"]);
 		} finally {

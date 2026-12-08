@@ -48,7 +48,9 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { type Exec, spawnExec } from "../../lib/core/exec/index.ts";
 import { refusalUnder } from "../../lib/guardian/apply.ts";
+import { guardMode } from "../../lib/guardian/policy.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
+import { type SayOnResult, saidOnResults } from "../../lib/guardian/said.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { isRecord } from "../../lib/internal/record.ts";
@@ -57,7 +59,10 @@ import {
 	parkedHere,
 	withinPatience,
 } from "../../lib/internal/session-ending/here.ts";
-import type { Refusal } from "../../lib/internal/session-ending/judge.ts";
+import type {
+	PartRead,
+	Refusal,
+} from "../../lib/internal/session-ending/judge.ts";
 import {
 	asShown,
 	checksNamedIn,
@@ -222,21 +227,11 @@ export function sessionEndingInterceptor(deps: SessionEndingDeps) {
 			spareStood: false,
 		};
 		const traced = (trace: SpareTrace) => pi.appendEntry(SPARE_ENTRY, trace);
-		// What is said under a call that went uncounted, by the call's id.
-		const uncounted = new Map<string, string>();
+		// What is said under a call that went uncounted.
+		const say = saidOnResults(pi);
 		pi.on("tool_call", (event, ctx) =>
-			refuseCall(event, ctx, deps, traced, beside, uncounted),
+			refuseCall(event, ctx, deps, traced, beside, say),
 		);
-		pi.on("tool_result", (event) => {
-			const said = uncounted.get(event.toolCallId);
-			if (said === undefined) return undefined;
-			uncounted.delete(event.toolCallId);
-			return { content: [...event.content, { type: "text", text: said }] };
-		});
-		// A call another guard blocked has no result, only this.
-		pi.on("tool_execution_end", (event) => {
-			uncounted.delete(event.toolCallId);
-		});
 		pi.on("input", (event) => {
 			forgetOnThePersonsWord(beside, event.source);
 		});
@@ -253,8 +248,8 @@ export function sessionEndingInterceptor(deps: SessionEndingDeps) {
  * The machine's nodes: the one for the realm `env` names, and any other
  * realm's the machine serves. A realm named with no runtime folder to
  * find its socket in, or one no socket's file may carry, is still on
- * the mesh, so its node reads as one that can't be, and so does every
- * node when any one can't be read.
+ * the mesh, so its node reads as one that can't be; when only some
+ * can't be read, what the others named is still counted.
  * logind is asked on `env`'s PATH; presences are read where every store
  * of the package keeps its state, from the process's own environment,
  * and none can be told while `nextRoot` holds a tree. Each read has
@@ -326,28 +321,34 @@ async function lingersHere(exec: Exec): Promise<boolean> {
 }
 
 /**
- * The sessions every socket's node holds, or nothing when any can't
- * say: the session's own realm's first, which must answer, then each
- * other realm's, of which one whose socket nothing serves any more, as
- * a node that ended leaves behind, holds none. Each socket is read
- * with `read`.
+ * The sessions every socket's node holds: the session's own realm's
+ * first, then each other realm's, of which one whose socket nothing
+ * serves any more, as a node that ended leaves behind, holds none.
+ * Where one can't say, what the others named is given as a part read,
+ * so a session one node says is live still counts, or nothing when
+ * they named none. Each socket is read with `read`, and a second
+ * time before it counts as one that can't say: a node that is busy
+ * for a moment is no reason to leave a machine's sessions uncounted.
  */
 async function everyRealmsSessions(
 	sockets: readonly string[],
 	read: (socket: string) => Promise<NodeSession[] | undefined>,
-): Promise<NodeSession[] | undefined> {
+): Promise<NodeSession[] | PartRead | undefined> {
 	const [own, ...others] = sockets;
 	if (own === undefined) return undefined;
+	const twice = async (socket: string) =>
+		(await read(socket)) ?? (await read(socket));
 	const each = await Promise.all([
-		read(own),
+		twice(own),
 		...others.map(async (socket) => {
-			const sessions = await read(socket);
+			const sessions = await twice(socket);
 			if (sessions !== undefined) return sessions;
 			return (await nodeServes(socket)) ? undefined : [];
 		}),
 	]);
-	if (each.some((sessions) => sessions === undefined)) return undefined;
-	return each.flatMap((sessions) => sessions ?? []);
+	const named = each.flatMap((sessions) => sessions ?? []);
+	if (!each.includes(undefined)) return named;
+	return named.length === 0 ? undefined : { partly: named };
 }
 
 export default sessionEndingInterceptor(nodeDeps());
@@ -362,7 +363,7 @@ async function refuseCall(
 	deps: SessionEndingDeps,
 	traced: (trace: SpareTrace) => void,
 	beside: Beside,
-	uncounted: Map<string, string>,
+	say: SayOnResult,
 ) {
 	const read = readerOf(call.toolName);
 	if (!read) return undefined;
@@ -377,7 +378,8 @@ async function refuseCall(
 	if (refused.refusal.uncounted) {
 		const body = refused.refusal.reason;
 		reportGuard({ guard: GUARD.name, kind: "said", title: UNCOUNTED, body });
-		uncounted.set(call.toolCallId, body);
+		// Off, the guard tells the person alone and the session nothing.
+		if (guardMode(GUARD.name) !== "off") say(call.toolCallId, body);
 		return undefined;
 	}
 	return refusalUnder(
