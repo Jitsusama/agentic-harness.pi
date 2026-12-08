@@ -72,3 +72,36 @@ describe("what the away tool teaches of a message saved as a draft", () => {
 		);
 	});
 });
+
+describe("what the away tool teaches of a push of a branch", () => {
+	const taught = AWAY_TOOL.promptGuidelines.filter((line) =>
+		line.includes("push of a branch"),
+	);
+
+	// The person, 8 December, of a commit a session had kept back for
+	// their word while they were away, with a wait laid on them over
+	// it: "you don't ever need my permission to push a branch." No gate
+	// held it; the session judged the push theirs to allow.
+	it("says in one line of its own that it needs nobody's word, away or not", () => {
+		expect(taught).toHaveLength(1);
+		expect(taught[0]).toMatch(
+			/^A push of a branch to its work remote needs nobody's word, away or not: push it, and say what went where\./,
+		);
+	});
+
+	// Each of these lists the session as needing them, or leaves the
+	// branch unpushed until they answer.
+	it("names every way of making one wait on them", () => {
+		expect(taught[0]).toContain(
+			"Never hold one for the user, and never end on a `Needs you:` line, a `Blocked:` line or a closing question over one, or lay a wait or a look for one.",
+		);
+	});
+
+	// What they kept by name, so the line is not read as leave for
+	// more than a push.
+	it("leaves theirs what they kept by name", () => {
+		expect(taught[0]).toMatch(
+			/What stays theirs is a merge of work they did not ask for, a post in their name they did not ask for, and a go to production\.$/,
+		);
+	});
+});
