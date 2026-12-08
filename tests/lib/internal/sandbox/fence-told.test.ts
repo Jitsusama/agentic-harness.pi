@@ -1,8 +1,9 @@
 /**
  * A hosted session's tools tell its host the fence they hold it to, a
  * refused sandbox as strict since no command runs under it; a tell the
- * host couldn't write reads false, so the tool refuses what it would
- * run, and nothing else throws into a tool's load or call.
+ * host could neither write nor clear from its record reads false, so
+ * the tool refuses what it would run, and nothing else throws into a
+ * tool's load or call.
  */
 
 import { describe, expect, it } from "vitest";
