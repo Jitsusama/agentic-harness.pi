@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	guardedCheckoutOf,
+	isCloneOf,
 	twinOf,
 } from "../../../../lib/internal/carry/twin.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -26,6 +27,24 @@ const run = promisify(execFile);
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
+
+describe("the name an arrival clones a tree under", () => {
+	it("is the tree's own name with the clone's ending and nothing between", () => {
+		expect(
+			isCloneOf("src.cloning-4242-1765000000000", "src"),
+			"its clone",
+		).toBe(true);
+		expect(
+			isCloneOf("src-kept.cloning-4242-1765000000000", "src"),
+			"another name's clone",
+		).toBe(false);
+		expect(
+			isCloneOf("app.cloning-4242-1765000000000", "src"),
+			"another tree's clone",
+		).toBe(false);
+		expect(isCloneOf("src.cloning-4242", "src"), "half an ending").toBe(false);
+	});
+});
 
 describe("a carried tree's twin", () => {
 	it("is a sibling tree's repository in World's trees/<name>/src layout", async () => {
