@@ -50,11 +50,16 @@ export interface Reading {
 	/** Whether it reads as main did ({@link shellAsMain}). */
 	readonly asMain?: boolean;
 	/**
-	 * Whether a `$'...'` and a `$"..."` are read as bash has them,
-	 * not as a `$` before a quote.
+	 * Whether what only bash reads otherwise is read as bash has it:
+	 * a `$'...'` and a `$"..."`, not a `$` before a quote, and a
+	 * `{name}` hard before a redirection as its descriptor, not a
+	 * word ({@link descriptor}).
 	 */
 	readonly asBash?: boolean;
-	/** Whether it met one of them, however deep. */
+	/**
+	 * Whether it met one of them, however deep, so the reading as
+	 * bash has them is owed: the quotes or the braces alike.
+	 */
 	met?: boolean;
 	/** Whether a `$( )` in a text ends where bash may end it sooner. */
 	readonly sooner?: boolean;
@@ -211,7 +216,17 @@ function flatEnd(met: string, gaps: boolean): string {
 }
 
 /**
- * A redirection as it stands inside one command: its number, its
+ * What names the descriptor a redirection moves, hard before its
+ * mark at a word's start: a number, or in bash a `{name}` or a
+ * `{name[element]}`, each before a here-string too. It is no word
+ * of the command, so `gcloud projects {fd}>log delete` deletes.
+ * Before `&>` bash keeps either as a word, and so does this.
+ */
+const FLAT_DESCRIPTOR =
+	/(?<![^\s;&|(){}`])(?:\d+|\{[A-Za-z_]\w*(?:\[[^\s;&|(){}<>`]*\])?\})(?=[<>])/g;
+
+/**
+ * A redirection as it stands inside one command: its
  * mark with what joins it, and the word it names, which is no
  * word of the command. Left there, `gsutil
  * >/dev/null rm` had `/dev/null` where its verb is looked for. One
@@ -220,7 +235,7 @@ function flatEnd(met: string, gaps: boolean): string {
  * shell is fed, which may be a script.
  */
 const FLAT_REDIRECTS =
-	/(?:(?<![^\s;&|(){}`])\d+)?(?:[<>]&-|&?(?<![<>])(?!<<<)[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*)/g;
+	/(?:[<>]&-|&?(?<![<>])(?!<<<)[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*)/g;
 
 /**
  * A `<` or `>` behind backslashes, which is a word's letter and no
@@ -289,6 +304,7 @@ function flatTexts(script: string): [string, boolean][] {
 		const gone = text
 			.replace(FLAT_ESCAPED_MARK, "")
 			.replace(/\\\n?/g, "")
+			.replace(FLAT_DESCRIPTOR, "")
 			.replace(FLAT_REDIRECTS, " ");
 		const readings: [string, boolean][] = [
 			[plain, false],

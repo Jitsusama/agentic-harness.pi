@@ -297,7 +297,10 @@ class Reader {
 		this.at += 1;
 	}
 
-	private endWord(): void {
+	/** Ends the word, which hard before the mark `op` may name a descriptor. */
+	private endWord(op = ""): void {
+		const { text, quoted, reading } = this;
+		if (op && descriptor(text, quoted, op, reading)) this.inWord = false;
 		const kept = this.inWord && this.target === undefined;
 		const brace = this.braced && !this.quoted && this.text === "{";
 		if (kept && brace && this.group.opens) this.open += 1;
@@ -719,7 +722,7 @@ class Reader {
 
 	/** `<<WORD`, `<<-WORD` or `<<'WORD'`: its body starts at the next line. */
 	private heredoc(): void {
-		this.endWord();
+		this.endWord("<");
 		const reading = this.reading;
 		const { asMain: main, unjoined } = reading;
 		const named = heredocNamed(this.script, this.at, main, unjoined);
@@ -773,11 +776,7 @@ class Reader {
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
 	private redirection(): void {
-		if (this.inWord && !this.quoted && descriptor(this.text, this.reading)) {
-			this.text = "";
-			this.inWord = false;
-		}
-		this.endWord();
+		this.endWord(this.script[this.at]);
 		const op = /^(<<<|&?[<>]+&?-?)/.exec(this.script.slice(this.at));
 		const said = op?.[0] ?? "<";
 		this.at += said.length;
