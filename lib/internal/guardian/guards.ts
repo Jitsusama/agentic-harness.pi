@@ -384,13 +384,15 @@ export const GUARDS = {
 	// A log-out, reboot or switch of users ends every session on the
 	// machine, and a run ended mid-way can't be brought back, so this
 	// blocks: on 18 November one ask for a log-out on equilibrius ended
-	// five. It refuses only while the node says others are there, or
-	// can't say, and the refusal says where the ask goes instead.
+	// five. It refuses only while the node says others are there, and
+	// the refusal says where the ask goes instead; where a node can't
+	// say and none that was read names anyone, the ask goes and is said
+	// to have gone uncounted, and a check a wait runs is still refused.
 	noSessionEndingAskWhileLive: declare({
 		name: "no-session-ending-ask-while-live",
 		class: "safety",
 		description:
-			"Refuses an ask, look or wait asking the person to log out, reboot, restart, shut down or switch users on a machine while other sessions are live there, or when the node can't say, and, once one went through past sessions it spared, a later ask, look or wait in the same run naming a listed command word, or running a check that names one or hides what it runs behind the shell; a reply is never withheld",
+			"Refuses an ask, look or wait asking the person to log out, reboot, restart, shut down or switch users on a machine while other sessions are live there, and, once one went through past sessions it spared, a later ask, look or wait in the same run naming a listed command word, or running a check that names one or hides what it runs behind the shell; a reply is never withheld",
 		defaultMode: "block",
 		groups: ["send"],
 	}),

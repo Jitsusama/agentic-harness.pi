@@ -1,7 +1,8 @@
 /**
  * An ask of the person to end a machine's sessions, in an ask, a look
- * or a wait, is refused while the node says others are live there, and
- * when it can't say; anything else goes as it was. A reply is never
+ * or a wait, is refused while the node says others are live there;
+ * when it can't say, the ask goes and is said to have gone uncounted.
+ * Anything else goes as it was. A reply is never
  * withheld: the rule is said up front, in the resident prompt.
  */
 
@@ -9,6 +10,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sessionEndingInterceptor } from "../../../extensions/session-ending-interceptor/index.ts";
 import { forgetRedirects } from "../../../lib/guardian/apply.ts";
 import { setSessionMode } from "../../../lib/guardian/policy.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../lib/guardian/report.ts";
 import type { NodeSession } from "../../../lib/mesh/node.ts";
 import {
 	clearPromptContributors,
@@ -26,13 +31,16 @@ const someoneOn = (machine: string, state: NodeSession["state"] = "idle") => [
 	{ id: SELF, address: "0IM95G", machine: "optimus", state: "busy" as const },
 ];
 
-let node: NodeSession[] | undefined;
+let node: NodeSession[] | { partly: NodeSession[] } | undefined;
 let listed: string[] | undefined;
 let asked: number;
 let onMesh: boolean;
 let pi: FakePi;
+let reported: GuardReport[];
 
 beforeEach(() => {
+	reported = [];
+	setGuardReportSink((report) => reported.push(report));
 	node = someoneOn("equilibrius");
 	listed = undefined;
 	asked = 0;
@@ -58,11 +66,18 @@ const handler = (event: string) => {
 	return one;
 };
 
-const call = (toolName: string, input: unknown) =>
-	handler("tool_call")(
-		{ type: "tool_call", toolName, toolCallId: "c1", input },
+const call = (toolName: string, input: unknown, toolCallId = "c1") =>
+	handler("tool_call")({ type: "tool_call", toolName, toolCallId, input }, ctx);
+
+/** What the call's result reads as once the interceptor has seen it. */
+const resultOf = async (toolName: string, said: string, toolCallId = "c1") => {
+	const content = [{ type: "text", text: said }];
+	const answered = (await handler("tool_result")(
+		{ type: "tool_result", toolName, toolCallId, content },
 		ctx,
-	);
+	)) as { content: { text: string }[] } | undefined;
+	return (answered?.content ?? content).map((part) => part.text);
+};
 
 const reply = (...content: object[]) =>
 	handler("message_end")(
@@ -175,7 +190,7 @@ describe("an ask tool call", () => {
 		expect(await call("ask", input)).toBeUndefined();
 	});
 
-	it("is refused when the node can't be read, saying so", async () => {
+	it("goes when the node can't be read, saying its sessions weren't counted", async () => {
 		node = undefined;
 		const verdict = await call("ask", {
 			questions: [
@@ -183,8 +198,139 @@ describe("an ask tool call", () => {
 			],
 		});
 
+		expect(verdict).toBeUndefined();
+		expect(reported).toMatchObject([{ guard: GUARD, kind: "said" }]);
+		expect(reported[0]?.body).toContain("reboot on optimus");
+		expect(reported[0]?.body).toContain("couldn't be read");
+		expect(reported[0]?.body).toContain("weren't counted");
+		expect(reported[0]?.body, "no work is handed back").not.toMatch(
+			/guard off|by hand/,
+		);
+		const result = await resultOf("ask", "Answered: now.");
+		expect(result[0]).toBe("Answered: now.");
+		expect(result[1]).toBe(reported[0]?.body);
+	});
+
+	it("says it under the one call, and under none that asked for no ending", async () => {
+		node = undefined;
+		await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+		await resultOf("ask", "Answered: now.");
+
+		expect(await resultOf("ask", "Answered: later.")).toEqual([
+			"Answered: later.",
+		]);
+		await call("ask", {
+			questions: [{ id: "q", prompt: "Which colour?", options: [] }],
+		});
+		expect(await resultOf("ask", "Blue.")).toEqual(["Blue."]);
+		expect(reported).toHaveLength(1);
+	});
+
+	it("says it under the call that asked, of two made in one reply", async () => {
+		node = undefined;
+		await call(
+			"ask",
+			{ questions: [{ id: "q", prompt: "Reboot optimus.", options: [] }] },
+			"c1",
+		);
+		await call(
+			"ask",
+			{ questions: [{ id: "q", prompt: "Which colour?", options: [] }] },
+			"c2",
+		);
+
+		expect(await resultOf("ask", "Blue.", "c2")).toEqual(["Blue."]);
+		expect(await resultOf("ask", "Now.", "c1")).toEqual([
+			"Now.",
+			reported[0]?.body,
+		]);
+	});
+
+	it("is still refused where one node couldn't be read and another named a session live there", async () => {
+		node = { partly: someoneOn("equilibrius") };
+		const verdict = await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Please reboot equilibrius.", options: [] },
+			],
+		});
+
 		expect(verdict).toMatchObject({ block: true });
-		expect(JSON.stringify(verdict)).toContain("couldn't be read");
+		expect(JSON.stringify(verdict)).toContain("EWUL44 (idle)");
+		expect(reported.map((report) => report.kind)).not.toContain("said");
+	});
+
+	it("goes, said to be counted in part, where the nodes that were read name nobody there", async () => {
+		node = { partly: someoneOn("equilibrius") };
+		const verdict = await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+
+		expect(verdict).toBeUndefined();
+		expect(reported).toMatchObject([{ guard: GUARD, kind: "said" }]);
+		expect(reported[0]?.body).toContain("reboot on optimus");
+		expect(reported[0]?.body).toContain("one of the machine's mycelium nodes");
+		expect(reported[0]?.body).toContain("may not all have been counted");
+	});
+
+	it("reports it and says nothing under the call where the guard is off", async () => {
+		node = undefined;
+		setSessionMode(GUARD, "off");
+		const verdict = await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+
+		expect(verdict).toBeUndefined();
+		expect(reported).toMatchObject([{ guard: GUARD }]);
+		expect(await resultOf("ask", "Answered: now.")).toEqual(["Answered: now."]);
+	});
+
+	it("tells the session what to say to the person once it has answered", async () => {
+		node = undefined;
+		await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+
+		expect(
+			reported[0]?.body,
+			"the line lands after the ask, so it can't go with it",
+		).not.toContain("with the ask");
+		expect(reported[0]?.body).toContain("before the act is done");
+	});
+
+	it("forgets what it would say under a call that never ran", async () => {
+		node = undefined;
+		await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+		await handler("tool_execution_end")(
+			{ type: "tool_execution_end", toolCallId: "c1" },
+			ctx,
+		);
+
+		expect(await resultOf("ask", "Answered: now.")).toEqual(["Answered: now."]);
+	});
+
+	it("is still refused while the node says another is live there", async () => {
+		const verdict = await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot equilibrius when you can.", options: [] },
+			],
+		});
+
+		expect(verdict).toMatchObject({ block: true });
+		expect(reported.map((report) => report.kind)).not.toContain("said");
 	});
 
 	it("still reads an ask of a machine the node named before, once no node can be read", async () => {
@@ -195,17 +341,16 @@ describe("an ask tool call", () => {
 		node = undefined;
 		listed = undefined;
 
-		expect(await asking("Please restart equilibrius.")).toMatchObject({
-			block: true,
-		});
-		expect(await asking("Please shut down penelope.")).toMatchObject({
-			block: true,
-		});
+		expect(await asking("Please restart equilibrius.")).toBeUndefined();
+		expect(await asking("Please shut down penelope.")).toBeUndefined();
 
 		listed = ["optimus"];
-		expect(await asking("Please shut down penelope.")).toMatchObject({
-			block: true,
-		});
+		expect(await asking("Please shut down penelope.")).toBeUndefined();
+		expect(reported.map((report) => report.body)).toEqual([
+			expect.stringContaining("restart on equilibrius"),
+			expect.stringContaining("shut down on penelope"),
+			expect.stringContaining("shut down on penelope"),
+		]);
 	});
 
 	it("goes ahead where no realm is named, so there is no node to ask", async () => {
@@ -320,6 +465,24 @@ describe("a mesh_wait call", () => {
 				steps: ["Apple menu \u2192 Log Out", "Pair at the login window"],
 			}),
 		).toMatchObject({ block: true });
+	});
+
+	it("is refused when the check it is done by ends sessions and the node can't be read", async () => {
+		node = undefined;
+		const verdict = await call("mesh_wait", {
+			id: "w",
+			title: "Pair the card",
+			doneWhen: { check: "loginctl terminate-user $USER" },
+		});
+
+		expect(
+			verdict,
+			"a check runs with nobody asked, so nothing is said beside it",
+		).toMatchObject({
+			block: true,
+			reason: expect.stringContaining("runs with nobody asked"),
+		});
+		expect(reported.map((report) => report.kind)).not.toContain("said");
 	});
 
 	it("is refused when the check it is done by ends sessions", async () => {

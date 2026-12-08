@@ -315,12 +315,14 @@ that asks one alike:
 
 ```json
 {
-  "review": {
-    "merge": {
-      "gates": {
-        "github:Jitsusama/agentic-harness.pi": {
-          "command": "bash <the install>/scripts/merge-gate.sh",
-          "minutes": 90
+  "sections": {
+    "review": {
+      "merge": {
+        "gates": {
+          "github:Jitsusama/agentic-harness.pi": {
+            "command": "bash <the install>/scripts/merge-gate.sh",
+            "minutes": 90
+          }
         }
       }
     }

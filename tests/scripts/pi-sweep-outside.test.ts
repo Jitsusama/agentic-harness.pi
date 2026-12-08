@@ -20,6 +20,7 @@ import {
 	renameSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { hostname, tmpdir } from "node:os";
@@ -66,6 +67,7 @@ const seen = vi.hoisted(() => ({
 	idleMs: undefined as number | undefined,
 	stopped: false,
 	stoodDown: undefined as string | undefined,
+	rested: undefined as string | undefined,
 	waitedMs: undefined as number | undefined,
 	fails: undefined as string | undefined,
 	claims: [] as SweepClaims[],
@@ -169,6 +171,8 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 				? {}
 				: { stoodDownFor: seen.stoodDown, endedLeft: 3 }),
 			...(seen.waitedMs === undefined ? {} : { waitedMs: seen.waitedMs }),
+			// As a run inside the rest another sweep's end left.
+			...(seen.rested === undefined ? {} : { rested: seen.rested }),
 		};
 	},
 }));
@@ -196,6 +200,7 @@ beforeEach(() => {
 	seen.idleMs = undefined;
 	seen.stopped = false;
 	seen.stoodDown = undefined;
+	seen.rested = undefined;
 	seen.waitedMs = undefined;
 	seen.fails = undefined;
 	seen.claims.length = 0;
@@ -327,8 +332,34 @@ function module(name: string, give: string): string {
 	return path;
 }
 
-it("claims the quests' trees on disk, never rests, takes more idle snapshots than a host for a bounded time, and drops what it took", async () => {
+it("rests as a session's sweep does while a sweep of its own reached its end in the last two hours, and after none once it hasn't", async () => {
+	// A session that still sweeps leaves the mark every sweep rests
+	// after, and only this sweeper finishes removals a sweep stopped at:
+	// resting on such marks for good, it would never sweep again.
+	const stampPath = join(work(), "sweep.lock.outside");
+	const run = () => sweepOutside({ env: {}, ioPressure: () => CALM });
+
+	await run();
+	await run();
+	const longAgo = Date.now() / 1000 - 2 * 60 * 60 - 1;
+	utimesSync(stampPath, longAgo, longAgo);
+	await run();
+
+	expect(
+		seen.rests,
+		"the rest each run asked for: none before its first sweep, ninety minutes after it, none once that is two hours old",
+	).toEqual([undefined, 90 * 60 * 1000, undefined]);
+});
+
+it("claims the quests' trees on disk, rests as a session's sweep does, takes more idle snapshots than a host for a bounded time, and drops what it took", async () => {
 	questListing(SPENT);
+
+	// A sweep of its own reached its end a moment ago.
+	mkdirSync(work(), { recursive: true });
+	writeFileSync(
+		join(work(), "sweep.lock.outside"),
+		JSON.stringify({ judged: ["git-worktree"] }),
+	);
 
 	const ran = await sweepOutside({ env: {}, ioPressure: () => CALM });
 
@@ -336,7 +367,7 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 	expect(seen.claims, "the claims the sweep was given").toEqual([
 		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
 	]);
-	expect(seen.rests, "the rest it was asked for").toEqual([undefined]);
+	expect(seen.rests, "the rest it was asked for").toEqual([90 * 60 * 1000]);
 	expect(
 		seen.idleTakes[0],
 		"idle snapshots it may take, past a host's few, as it holds no host's thread",
@@ -788,6 +819,22 @@ it("doesn't sweep while an act is armed, saying which, and leaves no stamp but s
 	]);
 });
 
+it("says that a run rested after another sweep's end, and stamps nothing", async () => {
+	seen.rested = "a sweep ended 2400 s ago";
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran, "how the run ended").toEqual({ end: "rested", troubles: [] });
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what its unit's journal was told",
+	).toEqual([
+		"pi-sweep: didn't sweep: a sweep ended 2400 s ago, and every sweep rests 90 minutes after one; a run after the rest sweeps\n",
+	]);
+});
+
 it("logs and says what a run stood down for mid-pass, stamped as a run that ran", async () => {
 	// The next run goes on from what is left, so the hosts needn't sweep.
 	seen.stoodDown = "an armed switch (the day's fixes)";
@@ -1128,10 +1175,21 @@ it("names only what it loads once it loads every module it is given", async () =
 
 it("says nothing of starting here where it is run by hand, and sweeps", async () => {
 	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	// A sweep of its own reached its end a moment ago, which the
+	// timer's run would rest after.
+	mkdirSync(work(), { recursive: true });
+	writeFileSync(
+		join(work(), "sweep.lock.outside"),
+		JSON.stringify({ judged: ["git-worktree"] }),
+	);
 
 	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
 
 	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(
+		seen.rests,
+		"the rest it was asked for: a person asked for this run, so none",
+	).toEqual([undefined]);
 	expect(word(), "what it says of its start").toBeUndefined();
 	expect(stamp(), "the stamp of the sweep it ran").toEqual({
 		judged: ["git-worktree"],
