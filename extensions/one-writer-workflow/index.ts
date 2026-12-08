@@ -29,9 +29,9 @@ import {
 	heldByHost,
 	viewWords,
 } from "../../lib/internal/session/host-holds.ts";
-import { HELD_ELSEWHERE_EXIT } from "../../lib/internal/session/one-writer.ts";
 import { holderCommand, promptIn } from "../../lib/internal/session/park.ts";
 import { askQuit } from "../../lib/internal/session/quit-asker.ts";
+import { refuseStart } from "../../lib/internal/session/refuse-start.ts";
 import {
 	type WriterLooking,
 	writerHold,
@@ -67,11 +67,12 @@ export function oneWriterWorkflow(looking: WriterLooking & OwnProcess = {}) {
 			const refusal = heldByHost(sessionId, hold);
 			// The why comes first, so the refusal's command to reach the host
 			// still ends the line, as a person copies it.
-			refuse(
+			refuseStart(
 				ctx,
 				handing.why === undefined
 					? refusal
 					: `Its window couldn't be handed to the host's view: ${handing.why}. ${refusal}`,
+				"one-writer",
 			);
 		});
 		// A prompt given on the command line, or typed before the end lands.
@@ -138,27 +139,5 @@ function handedOver(
 type Handing =
 	| { readonly handed: true }
 	| { readonly handed: false; readonly why?: string };
-
-/**
- * End this pi, saying why. In its terminal, pi's own shutdown puts the
- * screen back first and an exit listener sets the code, as a park does;
- * elsewhere pi's shutdown waits for a command or run that must not come,
- * so it exits at once.
- */
-function refuse(ctx: ExtensionContext, line: string): void {
-	if (ctx.mode === "tui") {
-		ctx.ui.notify(line, "error");
-		// pi ends a quit with process.exit(0); an exit listener's code wins.
-		process.once("exit", () => {
-			process.exitCode = HELD_ELSEWHERE_EXIT;
-			process.stderr.write(`\r\n${line}\r\n`);
-		});
-		askQuit(`one-writer, refusing: ${line}`);
-		ctx.shutdown();
-		return;
-	}
-	process.stderr.write(`${line}\n`);
-	process.exit(HELD_ELSEWHERE_EXIT);
-}
 
 export default oneWriterWorkflow();
