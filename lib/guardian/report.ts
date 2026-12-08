@@ -2,8 +2,8 @@
  * Guard reports: what a guard saw, put in the transcript for the person.
  *
  * A guard that lets an action through, because it is off, because the
- * agent overrode a redirect, or because it fixed the action itself,
- * hands over a report. The report travels as plain data, because it is
+ * agent overrode a redirect, because it fixed the action itself, or
+ * because it had only something to say, hands over a report. The report travels as plain data, because it is
  * stored as a session entry and drawn later by whatever renderer the
  * session has, so it holds markdown rather than a render closure.
  *
@@ -38,6 +38,8 @@ export const OVERRIDE_HINT =
  *   typed word lifted, and the action went ahead.
  * - overridden: a redirect the agent made again unchanged, so it went ahead.
  * - fixed: the guard made the change itself and let it through.
+ * - said: the guard changed nothing and held nothing; the action went
+ *   ahead and the tool's result says what the guard saw.
  * - held: an approval kept for the person's return, since they are away.
  * - unanswered: an approval nobody answered, refused and kept nowhere.
  * - refused: the guard refused the action; the tool's result says why,
@@ -55,6 +57,7 @@ const REPORT_KINDS = [
 	"waved",
 	"overridden",
 	"fixed",
+	"said",
 	"held",
 	"unanswered",
 	"refused",

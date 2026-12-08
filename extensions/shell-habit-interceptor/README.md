@@ -40,7 +40,10 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   week to 2026-10-26. Until 2026-12-08 it refused the command once and
   let the same command through when sent again, which held work the
   person asked for until a second word and told the session nothing
-  the result can't say. Set to `block`, it refuses every time.
+  the result can't say. It is said only once the checks after it
+  have let the call through, and the person sees it as said, not
+  fixed, since nothing was changed. Set to `block`, it refuses
+  every time.
   Each target is placed where the command's own
   `cd` puts it, and a new file, scratch or `/dev/null` goes ahead. So
   does a `touch`, which changes when a file changed but not what it
@@ -55,7 +58,7 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   One build naming VM checks among others is one step, and goes ahead.
 
 `stash` and `mixed-turn` redirect: the agent hears what to do instead,
-and sending the same command again goes ahead. Each reads the command
-with heredoc bodies and quoted text stripped, so a script or a message
-that only mentions one of these is left alone. The detectors are in
+and sending the same command again goes ahead. Every check here
+reads the command with heredoc bodies and quoted text stripped, so a
+script or a message that only mentions one of these is left alone. The detectors are in
 [`lib/internal/shell/shell-habits.ts`](../../lib/internal/shell/shell-habits.ts).
