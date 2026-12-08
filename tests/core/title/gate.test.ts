@@ -28,7 +28,9 @@ describe("titleGateDecision", () => {
 		expect(message).toMatch(
 			/^Held once, so that the person's titles read the same way in every list\./,
 		);
-		expect(message).toContain("send it again unchanged and it goes");
+		expect(message).toContain(
+			"send it again unchanged and this check lets it by",
+		);
 	});
 
 	it("relents when the identical title was already blocked", () => {

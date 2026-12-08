@@ -33,7 +33,9 @@ describe("proseGateDecision", () => {
 		expect(message).toMatch(
 			/^Held once, so that what goes out under the person's name reads in their spelling and punctuation\./,
 		);
-		expect(message).toContain("send it again unchanged and it goes");
+		expect(message).toContain(
+			"send it again unchanged and this check lets it by",
+		);
 	});
 
 	it("says neither once it relents, since nothing is held", () => {

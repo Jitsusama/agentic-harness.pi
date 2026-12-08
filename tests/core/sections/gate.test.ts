@@ -43,7 +43,9 @@ describe("sectionGateDecision", () => {
 		expect(message).toMatch(
 			/^Held once, so that a reader of the person's pull requests and issues finds the same sections every time\./,
 		);
-		expect(message).toContain("send it again unchanged and it goes");
+		expect(message).toContain(
+			"send it again unchanged and this check lets it by",
+		);
 	});
 
 	it("relents when the same section problem was already blocked", () => {

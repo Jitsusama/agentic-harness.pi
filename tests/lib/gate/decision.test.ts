@@ -48,7 +48,7 @@ describe("decideGate", () => {
 		);
 
 		expect(held.message).toBe(
-			"Held once, so that it reads well. If the person asked for it as it stands, send it again unchanged and it goes.\n\nemdash:\u2014",
+			"Held once, so that it reads well. If the person asked for it as it stands, send it again unchanged and this check lets it by.\n\nemdash:\u2014",
 		);
 		expect(again.message).toBe("relenting: emdash:\u2014");
 	});

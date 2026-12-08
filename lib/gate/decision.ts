@@ -80,7 +80,10 @@ export function violationSignature(
  * with that and with the way past: a guard holding work the person
  * may have asked for owes them what the hold is for, and a session
  * whose person dictated the text as it stands should not have to
- * find the repeat by trying.
+ * find the repeat by trying. `gives` is a clause that follows "Held
+ * once, ": it opens in lower case and ends with its own full stop.
+ * The way past speaks for this check alone, since a text can pass
+ * through several, each holding it once for its own rule.
  */
 export function decideGate<T extends Violation>(
 	violations: T[],
@@ -104,7 +107,7 @@ export function decideGate<T extends Violation>(
 	}
 
 	const held = gives
-		? `Held once, ${gives} If the person asked for it as it stands, send it again unchanged and it goes.\n\n`
+		? `Held once, ${gives} If the person asked for it as it stands, send it again unchanged and this check lets it by.\n\n`
 		: "";
 	return { action: "block", signature, message: held + format(violations) };
 }
