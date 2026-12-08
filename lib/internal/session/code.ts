@@ -48,6 +48,11 @@ export interface SaidCode {
 	readonly why?: string;
 	/** When it came to stand so, in milliseconds. */
 	readonly at: number;
+	/**
+	 * When the runtime saying it took the session up, in milliseconds:
+	 * its load, which a later change of state doesn't move as `at` does.
+	 */
+	readonly loaded?: number;
 }
 
 /** One saying: whose code it is, and what it runs. */
@@ -74,7 +79,7 @@ export function sayCode(
 /** What `data` says a session runs, or nothing when it says none. */
 function codeFrom(data: unknown): SaidCode | undefined {
 	if (!isRecord(data)) return undefined;
-	const { runs, follow, why, at } = data;
+	const { runs, follow, why, at, loaded } = data;
 	if (typeof runs !== "string" || runs === "") return undefined;
 	if (typeof at !== "number" || !Number.isFinite(at)) return undefined;
 	return {
@@ -82,6 +87,9 @@ function codeFrom(data: unknown): SaidCode | undefined {
 		...(isFollowState(follow) ? { follow } : {}),
 		...(typeof why === "string" && why !== "" ? { why } : {}),
 		at,
+		...(typeof loaded === "number" && Number.isFinite(loaded)
+			? { loaded }
+			: {}),
 	};
 }
 

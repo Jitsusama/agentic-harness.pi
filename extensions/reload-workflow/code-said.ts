@@ -29,12 +29,17 @@ export interface CodeTeller {
  * A session with no id says nothing, having no presence to say it in.
  * With `versionAlone` it says the version and never a state: another
  * follows for the session, and this one's state would not be its.
+ * Every saying carries `loaded`, when this runtime took the session up:
+ * the teller's own making, which a follower does as it starts.
  */
 export function codeTeller(
 	events: ExtensionAPI["events"],
 	session: string | undefined,
 	runs: () => string,
-	{ versionAlone = false }: { versionAlone?: boolean } = {},
+	{
+		versionAlone = false,
+		loaded = Date.now(),
+	}: { versionAlone?: boolean; loaded?: number } = {},
 ): CodeTeller {
 	let following: FollowState | undefined;
 	let told: string | undefined;
@@ -52,6 +57,7 @@ export function codeTeller(
 					...(state === undefined ? {} : { follow: state }),
 					...(why === undefined ? {} : { why }),
 					at: Date.now(),
+					loaded,
 				});
 			} catch {
 				// A version that couldn't be read, or a bus that threw, must not

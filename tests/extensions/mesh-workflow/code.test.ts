@@ -100,4 +100,48 @@ describe("the code a session's presence says it runs", () => {
 			since,
 		});
 	});
+
+	it("says when its runtime loaded, said before the peer was made or after, unmoved by a later state", async () => {
+		const loaded = "2026-12-07T16:58:51.200Z";
+		const { emit } = await startSession(
+			noNode(),
+			{},
+			[],
+			undefined,
+			undefined,
+			(early) => {
+				early("session:code:v1", {
+					session,
+					code: {
+						runs: "aaaa",
+						follow: "following",
+						at: noon - 60_000,
+						loaded: noon - 68_800,
+					},
+				});
+			},
+		);
+		expect(presence()?.code?.loaded, "said before the peer was made").toBe(
+			loaded,
+		);
+
+		emit("session:code:v1", {
+			session,
+			code: {
+				runs: "aaaa",
+				follow: "waiting",
+				why: "a run is going",
+				at: noon,
+				loaded: noon - 68_800,
+			},
+		});
+
+		expect(presence()?.code).toEqual({
+			runs: "aaaa",
+			follow: "waiting",
+			why: "a run is going",
+			since,
+			loaded,
+		});
+	});
 });

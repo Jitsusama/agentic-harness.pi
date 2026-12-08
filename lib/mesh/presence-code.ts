@@ -32,10 +32,23 @@ export interface Code {
 	readonly why?: string;
 	/** Since when it has stood so, as an ISO time in UTC. */
 	readonly since: string;
+	/**
+	 * When the runtime that says it took the session up, as an ISO time
+	 * in UTC: the load a reload is counted by, where `since` moves with
+	 * each change of `follow`. Missing from a session of a version
+	 * before it was said.
+	 */
+	readonly loaded?: string;
 }
 
 /** The furthest time from 1970, either way, that is a date at all. */
 const TIME_MOST_MS = 8.64e15;
+
+/** A time in milliseconds as an ISO time in UTC, or nothing where it is no date. */
+function timeSaid(ms: number): string | undefined {
+	if (!(Math.abs(ms) <= TIME_MOST_MS)) return undefined;
+	return zonedTimeOf(new Date(ms).toISOString());
+}
 
 /** Words on one line, their secrets out of sight, cut to what a presence holds. */
 function held(text: string): string {
@@ -45,15 +58,16 @@ function held(text: string): string {
 /** The code a presence says for `said`, or nothing when it names no version or time. */
 export function codeToSay(said: SaidCode): Code | undefined {
 	const runs = held(said.runs);
-	if (runs === "" || !(Math.abs(said.at) <= TIME_MOST_MS)) return undefined;
-	const since = zonedTimeOf(new Date(said.at).toISOString());
-	if (since === undefined) return undefined;
+	const since = timeSaid(said.at);
+	if (runs === "" || since === undefined) return undefined;
 	const why = said.why === undefined ? "" : held(said.why);
+	const loaded = said.loaded === undefined ? undefined : timeSaid(said.loaded);
 	return {
 		runs,
 		...(said.follow === undefined ? {} : { follow: said.follow }),
 		...(why === "" ? {} : { why }),
 		since,
+		...(loaded === undefined ? {} : { loaded }),
 	};
 }
 
@@ -64,12 +78,14 @@ export function codeSaid(value: unknown): { code?: Code } {
 	const since = zonedTimeOf(value.since);
 	if (runs === "" || since === undefined) return {};
 	const why = typeof value.why === "string" ? held(value.why) : "";
+	const loaded = zonedTimeOf(value.loaded);
 	return {
 		code: {
 			runs,
 			...(isFollowState(value.follow) ? { follow: value.follow } : {}),
 			...(why === "" ? {} : { why }),
 			since,
+			...(loaded === undefined ? {} : { loaded }),
 		},
 	};
 }
