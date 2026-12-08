@@ -14,11 +14,25 @@
  * of that change when it is ready, with whatever verdict it reached,
  * with no showing and no second word, and tells him what went.
  *
+ * On 8 December he typed "take a look at" and a link to a message
+ * that asked him to review a colleague's change. The review was
+ * written and then waited on a second line from him, since his line
+ * said no "review" and named no change. A line of his that points the
+ * session at a change is his ask for it, whatever its verb; and where
+ * it points at a message, by a link that is no change's, the change
+ * is each one whose diff the session reads while that line is his
+ * last. What that still gives him: nothing is posted in his name on a
+ * change he pointed nobody at, and a line about something else ends
+ * the reach of the one before it.
+ *
  * What the program holds it to, since the session's own word for any
  * of it would be the model's:
  *
  * - The change he named, and no other: by its link, or as its host
- *   labels it. Words that name no change grant nothing.
+ *   labels it. Where his line names none and points at a link, each
+ *   change this session read the diff of while that line was the last
+ *   he typed. Words that name no change and hold no link grant
+ *   nothing.
  * - Once: a review published settles every ask of that change made
  *   before it, however many lines asked and however the change is
  *   spelled to the tool. A remark sent outside a draft is no review
@@ -51,6 +65,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
 import {
+	asksOfALink,
 	changeKey,
 	isNamed,
 	type NamedChange,
@@ -81,6 +96,12 @@ interface Ask {
 	readonly order: number;
 	readonly at: number;
 	readonly names: readonly NamedChange[];
+	/**
+	 * For an ask that points at a link and names no change: each change,
+	 * by its key, whose diff the session read while this was the last
+	 * line typed.
+	 */
+	readonly read?: Set<string>;
 }
 
 /** What a session was asked to review, and what it has read. */
@@ -95,6 +116,11 @@ interface Asked {
 	read: Map<string, string>;
 	/** How many asks, posts and takings back there have been. */
 	order: number;
+	/**
+	 * The ask that points at a link, while it is the last line typed:
+	 * a change read now is one read in answering it.
+	 */
+	pointing?: Ask;
 }
 
 /** What `session` was asked and has read, kept for its life in this process. */
@@ -121,11 +147,13 @@ export function hasPersonsWindow(ctx: ExtensionContext): boolean {
  * Hear `text`, a line the person typed: first settling every earlier
  * ask of each change it says not to review, or every ask there is
  * where it says so and names none; then kept as an ask where it names
- * a change and asks for a review of it. The caller has told whose
- * words these are.
+ * a change and asks for a review of it, or asks for one of what a link
+ * leads to. Any line ends the reach of a pointing line before it to
+ * changes not yet read. The caller has told whose words these are.
  */
 export function noteAsk(session: ExtensionContext, text: string): void {
 	const state = asked(session);
+	delete state.pointing;
 	if (takesEveryReviewBack(text)) state.asks.length = 0;
 	const back = reviewsTakenBack(text);
 	if (back.length > 0) {
@@ -133,14 +161,18 @@ export function noteAsk(session: ExtensionContext, text: string): void {
 		for (const named of back) state.settled.set(keyOfNamed(named), state.order);
 	}
 	const names = reviewsAskedFor(text);
-	if (names.length === 0) return;
+	const points = names.length === 0 && asksOfALink(text);
+	if (names.length === 0 && !points) return;
 	state.order += 1;
-	state.asks.push({
+	const ask: Ask = {
 		text: text.trim(),
 		order: state.order,
 		at: Date.now(),
 		names,
-	});
+		...(points ? { read: new Set<string>() } : {}),
+	};
+	state.asks.push(ask);
+	if (points) state.pointing = ask;
 	if (state.asks.length > ASKS_MOST) state.asks.shift();
 }
 
@@ -150,6 +182,7 @@ export function forgetAsks(session: ExtensionContext): void {
 	state.asks.length = 0;
 	state.settled.clear();
 	state.read.clear();
+	delete state.pointing;
 }
 
 /**
@@ -164,8 +197,20 @@ export function noteRead(
 ): void {
 	const key = keyOf(change, url);
 	if (key !== undefined && head !== undefined) {
-		asked(session).read.set(key, head);
+		const state = asked(session);
+		state.read.set(key, head);
+		state.pointing?.read?.add(key);
 	}
+}
+
+/**
+ * The pointing line that may yet reach the change of this key: the
+ * last line typed, with no review sent on the change since.
+ */
+function pointingAt(state: Asked, key: string | undefined): Ask | undefined {
+	const { pointing } = state;
+	if (pointing === undefined || key === undefined) return undefined;
+	return (state.settled.get(key) ?? 0) > pointing.order ? undefined : pointing;
 }
 
 /** The key `change` is kept by, from its label or else its page. */
@@ -208,18 +253,25 @@ function standing(
 			(ask) =>
 				ask.at > since &&
 				ask.order > settled &&
-				ask.names.some((named) => isNamed(named, here)),
+				(ask.names.some((named) => isNamed(named, here)) ||
+					ask.read?.has(key) === true),
 		)
 		.at(-1);
 }
 
-/** Whether the person's ask for a review of `change` stands in `session`. */
+/**
+ * Whether the person's ask for a review of `change` stands in
+ * `session`, or their last line points at a link and may yet reach it.
+ */
 export function isAsked(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url?: string,
 ): boolean {
-	return standing(session, change, url) !== undefined;
+	return (
+		standing(session, change, url) !== undefined ||
+		pointingAt(asked(session), keyOf(change, url)) !== undefined
+	);
 }
 
 /** What a review of this verdict is, said to a person. */
@@ -261,8 +313,15 @@ export function askedGrant(
 	const { change } = review;
 	const ask = standing(ctx, change, review.url);
 	const key = keyOf(change, review.url);
-	if (ask === undefined || key === undefined) return undefined;
 	const state = asked(ctx);
+	if (ask === undefined || key === undefined) {
+		const pointing = pointingAt(state, key);
+		return pointing === undefined
+			? undefined
+			: {
+					unread: `The person's last line ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that posts a review of a change this session read in answering it. Where this change is that one, read its diff with review_see diff and publish again: nothing more is asked of the person.`,
+				};
+	}
 	if (review.head === undefined) {
 		return {
 			unread:

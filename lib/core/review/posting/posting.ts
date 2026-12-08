@@ -99,9 +99,15 @@ export function asksToPost(typed: string): boolean {
 
 /**
  * A word that asks for a review, as a person says it to another. Not
- * "reviewed": a review said to be done asks for none.
+ * "reviewed": a review said to be done asks for none. "Look" too, as
+ * in "take a look at": on 8 December Joel pointed a session at a
+ * change that way, and its review then waited on a second line from
+ * him. Not "looks" or "looked", which say how a thing is or was.
  */
-const ASKS_A_REVIEW = /\breview(?:s|ing)?\b|\bfeedback\b/i;
+const ASKS_A_REVIEW = /\breview(?:s|ing)?\b|\bfeedback\b|\blook\b/i;
+
+/** A link to anything, wherever it leads. */
+const A_LINK = /https?:\/\/\S+/gi;
 
 /** A word that may stand before "review" where one is turned down. */
 const THE = "(?:(?:a|an|the|that|this|your|any)\\s+)?";
@@ -184,6 +190,8 @@ interface TypedLine {
 	named: NamedChange[];
 	/** Whether it asks for a review, and turns none down. */
 	asks: boolean;
+	/** Whether it holds a link that is no change's. */
+	links: boolean;
 	/** Whether it says not to review or not to post, of what it names or of every change. */
 	turnsDown: boolean;
 }
@@ -191,7 +199,8 @@ interface TypedLine {
 /**
  * What a person's typed words name and say, line by line, outside any
  * quoted line. Each name is blanked before the words are read, since
- * a name's own letters say nothing. A line that says not to review,
+ * a name's own letters say nothing, and so is any other link before
+ * the word that asks is looked for. A line that says not to review,
  * or not to post, turns down what it names whatever else stands on it
  * ("don't review it yet, I want feedback from Sam first", "review it,
  * but don't post it yet"): his ask is what posts a review with no
@@ -206,9 +215,11 @@ function read(typed: string): TypedLine[] {
 		if (line.trim().startsWith(">")) continue;
 		const { named, said } = namedOn(line);
 		const turnsDown = SAYS_NOT_TO_REVIEW.test(said) || saysNotToPost(said);
+		const words = said.replace(A_LINK, " ");
 		lines.push({
 			named,
-			asks: !turnsDown && ASKS_A_REVIEW.test(said),
+			asks: !turnsDown && ASKS_A_REVIEW.test(words),
+			links: words !== said,
 			turnsDown,
 		});
 	}
@@ -256,10 +267,18 @@ export function reviewsAskedFor(typed: string): NamedChange[] {
 
 /**
  * Whether a person's typed words ask for a review of what a link
- * leads to, naming no change themselves.
+ * leads to, naming no change themselves: they hold a word that asks
+ * for a review and a link that is no change's, as a link to a message
+ * that asks them to review one, all outside a quoted line. Not where
+ * they name a change, which is asked for by its name
+ * ({@link reviewsAskedFor}), and not where any line of them says not
+ * to review or not to post.
  */
-export function asksOfALink(_typed: string): boolean {
-	return false;
+export function asksOfALink(typed: string): boolean {
+	const lines = read(typed);
+	if (lines.some((line) => line.turnsDown)) return false;
+	if (lines.some((line) => line.named.length > 0)) return false;
+	return lines.some((line) => line.asks) && lines.some((line) => line.links);
 }
 
 /**

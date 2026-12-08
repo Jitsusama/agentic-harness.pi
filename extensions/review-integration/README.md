@@ -66,8 +66,14 @@ The rule is there to stop a session posting with no word from the
 person, so their own ask for a review is that word (`asked.ts`). A
 line they type in the session's window that names a change, by its
 link or as `owner/name#12`, and asks for a review of it ("review",
-"feedback") lets that session publish its review of that change
-when it is ready: any verdict, no showing first and no second word.
+"feedback", "take a look at") lets that session publish its review
+of that change when it is ready: any verdict, no showing first and
+no second word. A line that asks the same and names no change but
+holds a link, as one to a message that asks them for a review, is
+their ask for each change whose diff the session reads while that
+line is the last they typed; their next line ends its reach to
+changes not yet read. Words with no change and no link ask for
+nothing.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
