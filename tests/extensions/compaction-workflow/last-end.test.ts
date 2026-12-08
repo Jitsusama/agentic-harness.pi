@@ -179,6 +179,27 @@ describe("the last request's end", () => {
 		expect(sends(heard, "a", next)?.messages[0]).toEqual(user(marked("go")));
 	});
 
+	it("takes no side call's answer for the turn's still to come", () => {
+		const heard = registered();
+		goes(heard, "a", opening);
+
+		sends(heard, "a", next);
+		aside(heard, "a", other);
+		answers(heard, "a", 200);
+
+		expect(sends(heard, "a", later)?.messages[0]).toEqual(user(marked("go")));
+	});
+
+	it("takes each answer once", () => {
+		const heard = registered();
+		goes(heard, "a", opening);
+		goes(heard, "a", next);
+
+		answers(heard, "a", 400);
+
+		expect(sends(heard, "a", later)?.messages[2]).toEqual(user(marked("on")));
+	});
+
 	it("is marked only for a model that speaks the messages API", () => {
 		const heard = registered();
 		goes(heard, "a", opening);
@@ -236,6 +257,16 @@ describe("a marked request that is refused", () => {
 
 		expect(sends(heard, "a", later), "the refused session's").toBeUndefined();
 		expect(sends(heard, "b", next), "another session's").toBeDefined();
+	});
+
+	it("stays unmarked while the request sent again is only failing", () => {
+		const heard = registered();
+		refusedIn(heard, "a");
+		sends(heard, "a", next);
+		answers(heard, "a", 529);
+
+		expect(sends(heard, "a", next), "still to be shown").toBeUndefined();
+		expect(logged().map((line) => line.event)).toEqual(["refused"]);
 	});
 
 	it("ends it too once a request that has grown since goes through unmarked", () => {
@@ -318,6 +349,10 @@ describe("a marked request that is refused", () => {
 			"b refused",
 			"b cleared",
 		]);
+	});
+
+	it("is written in the workflow's state folder", () => {
+		expect(lastEndLog()).toMatch(/compaction-workflow\/last-end\.jsonl$/);
 	});
 
 	it("says in the log when it stops for every session", () => {
