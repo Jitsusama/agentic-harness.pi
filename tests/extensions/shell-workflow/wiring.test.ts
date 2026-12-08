@@ -353,7 +353,7 @@ describe("telling a host the fence its commands run under", () => {
 		]);
 	});
 
-	it("runs no command whose fence its host couldn't write", async () => {
+	it("runs no command whose fence its host could neither write nor clear", async () => {
 		await handlers.get("session_start")?.({ type: "session_start" }, ctx());
 		written = false;
 		await expect(
