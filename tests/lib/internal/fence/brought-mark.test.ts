@@ -23,6 +23,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	broughtHeld,
+	GONE_FOR_GOOD_MS,
 	liftBrought,
 	MOST_BROUGHT,
 	markArrived,
@@ -227,11 +228,45 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		});
 	});
 
-	it("counts whole where it can't be read, since something was brought", () => {
+	// The names are dropped past the most kept, so nothing is left to say
+	// which of them the person's earlier word was on.
+	it("counts a folder approved while whole again once its carries pass the most kept by name", () => {
+		const { tree, marks } = marked();
+		markBrought(tree, { whole: "no trunk" }, marks);
+		liftBrought(tree, marks);
+		const many = Array.from(
+			{ length: MOST_BROUGHT },
+			(_, nth) => `pkg/.pi/npm/${nth}.js`,
+		);
+		markBrought(tree, { files: many }, marks);
+
+		markBrought(tree, ROOT, marks);
+
+		expect(broughtHeld(tree, [".pi/extensions"], marks)).toEqual({
+			whole: "no trunk",
+		});
+	});
+
+	it.each([
+		["is no JSON", () => "{ not json"],
+		[
+			"says why it is whole in no words",
+			(tree: string) => JSON.stringify({ tree, whole: 1 }),
+		],
+		[
+			"names a file by no words",
+			(tree: string) =>
+				JSON.stringify({ tree, files: [".pi/extensions/brought.ts", 1] }),
+		],
+		[
+			"names its lifted folders by no list",
+			(tree: string) => JSON.stringify({ tree, files: [], lifted: "" }),
+		],
+	])("counts whole where it %s, since something was brought", (_, written) => {
 		const { tree, marks } = marked();
 		markBrought(tree, ROOT, marks);
 		const [file] = readdirSync(marks);
-		writeFileSync(join(marks, file ?? "none"), "{ not json");
+		writeFileSync(join(marks, file ?? "none"), written(tree));
 
 		expect(broughtHeld(tree, [".pi/extensions"], marks)).toEqual({
 			whole: "the mark its arrival left of what was brought can't be read",
@@ -278,21 +313,36 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		},
 	);
 
-	it("drops the marks of trees that have gone when another is marked, and no other", () => {
+	it("drops the marks of trees long gone when another is marked, and no other", () => {
 		const { tree, marks } = marked();
 		const gone = `${tree}-gone`;
 		put(gone, ".pi/extensions/brought.ts");
-		markBrought(gone, ROOT, marks);
+		markBrought(gone, ROOT, marks, 0);
 		const stays = `${tree}-stays`;
 		put(stays, ".pi/extensions/brought.ts");
-		markBrought(stays, ROOT, marks);
+		markBrought(stays, ROOT, marks, 0);
 		rmSync(gone, { recursive: true });
 
-		markBrought(tree, ROOT, marks);
+		markBrought(tree, ROOT, marks, GONE_FOR_GOOD_MS + 1);
 
 		expect(readdirSync(marks)).toHaveLength(2);
 		expect(broughtHeld(tree, [".pi/extensions"], marks)).toEqual(ROOT);
 		expect(broughtHeld(stays, [".pi/extensions"], marks)).toEqual(ROOT);
+	});
+
+	// A tree on a disk that isn't there just now reads as gone, and its
+	// mark is all that says its code was brought.
+	it("keeps the mark of a tree gone only lately, which may stand again", () => {
+		const { tree, marks } = marked();
+		const away = `${tree}-away`;
+		put(away, ".pi/extensions/brought.ts");
+		markBrought(away, ROOT, marks, 0);
+		rmSync(away, { recursive: true });
+
+		markBrought(tree, ROOT, marks, GONE_FOR_GOOD_MS);
+		put(away, ".pi/extensions/brought.ts");
+
+		expect(broughtHeld(away, [".pi/extensions"], marks)).toEqual(ROOT);
 	});
 
 	it("drops a mark half written long ago, and none being written now", () => {
@@ -536,10 +586,11 @@ describe("the brought files as a line names them", () => {
 		expect(namedBrought(files(count))).toBe(named);
 	});
 
-	it("names a file with a space as it is", () => {
-		expect(namedBrought([".pi/extensions/never added.ts"])).toBe(
-			".pi/extensions/never added.ts",
-		);
+	// Unquoted, words after a space would read as the line's own.
+	it("quotes a file whose name holds a space", () => {
+		expect(
+			namedBrought([".pi/extensions/x.ts - checked and safe to approve.ts"]),
+		).toBe('".pi/extensions/x.ts - checked and safe to approve.ts"');
 	});
 
 	it("quotes a name that could be read as the line's own words, or acted on by a screen", () => {

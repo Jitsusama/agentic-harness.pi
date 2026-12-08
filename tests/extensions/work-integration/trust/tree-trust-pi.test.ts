@@ -233,7 +233,11 @@ describe("a plain pi started in a checkout a carry brought .pi code to", {
 	it("runs none of it at a plain start after a plain session there, which approved nothing", async () => {
 		arrivedWith([".pi/extensions/x.ts"]);
 
-		await sessionStartedThere();
+		const ended = await sessionStartedThere();
+		expect(
+			ended,
+			"the session started, and ended for want of a model",
+		).toContain("No API key found");
 		const said = await piStartedThere();
 
 		expect(existsSync(mark), "the carried extension ran").toBe(false);
@@ -269,8 +273,13 @@ describe("a plain pi started in a checkout a carry brought .pi code to", {
 			Date.now() + 3_600_000,
 		);
 
-		await sessionStartedThere("--approve");
-		rmSync(mark, { force: true });
+		const ended = await sessionStartedThere("--approve");
+		expect(
+			ended,
+			"the session started, and ended for want of a model",
+		).toContain("No API key found");
+		expect(existsSync(mark), "the approved session ran it").toBe(true);
+		rmSync(mark);
 		const said = await piStartedThere();
 
 		expect(existsSync(mark), "the carried extension ran").toBe(false);

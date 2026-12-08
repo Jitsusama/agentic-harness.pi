@@ -8,20 +8,36 @@
  * asked.
  */
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/index.ts";
+import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import type { Brought } from "../../../../lib/internal/fence/brought-code.ts";
 import { git } from "../../../support/git-fixture.ts";
-import { arrivals } from "./support/arriving.ts";
+import { arrivals, QUEST, SESSION } from "./support/arriving.ts";
 import {
 	bareOrigin,
 	cloneAt,
 	commit,
+	exec,
 	folder,
 	removeAll,
 } from "./support/machines.ts";
-import { arriveOn, carriedFrom, PLACE, roomOf } from "./support/room.ts";
+import {
+	arriveOn,
+	carriedFrom,
+	PLACE,
+	printOf,
+	roomOf,
+} from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -96,7 +112,7 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		]);
 	});
 
-	it("says why on its line where what was brought can't be told from its trunk's", async () => {
+	it("says on its line why a tree marked whole is left out", async () => {
 		const { from } = await carriedWith(async () => {});
 		const { brought } = marking(() => ({ whole: "its trunk is unread" }));
 
@@ -151,6 +167,133 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 				/^The carry may have brought the code its \.pi holds: git couldn't read the changes the carry brought: /u,
 			),
 		});
+	});
+
+	// git writes a checkout's files before it moves the head, so one that
+	// ended partway holds carried files under the head it had.
+	it("marks a checkout whose check-out of the carried head ended partway, for what it wrote", async () => {
+		const { origin, from } = await carriedWith(async () => {});
+		const home = folder(made, "home");
+		const checkout = await cloneAt(origin, join(home, "src", "app"));
+		const partway: Exec = async (command, args) => {
+			if (!args.includes("checkout")) return exec(command, args);
+			put(checkout, ".pi/extensions/x.ts");
+			return { code: 128, stdout: "", stderr: "fatal: the disk is full\n" };
+		};
+		const { asked, brought } = marking();
+
+		const { said } = await arriveAt(
+			home,
+			from,
+			undefined,
+			[],
+			{ brought },
+			partway,
+		);
+
+		expect(said[0]).toMatchObject({
+			did: "refused",
+			why: expect.stringMatching(/^git couldn't check out topic/u),
+		});
+		expect(asked).toEqual([[checkout, { files: [".pi/extensions/x.ts"] }]]);
+	});
+
+	it("marks no clone it made and took out again", async () => {
+		const { from } = await carriedWith(async () => {});
+		const home = folder(made, "home");
+		const patch = readdirSync(from).find((name) => name.endsWith(".patch"));
+		writeFileSync(join(from, patch ?? "none"), "no patch at all\n");
+		const { asked, brought } = marking();
+
+		const { said } = await arriveAt(home, from, undefined, [], { brought });
+
+		expect(said[0]).toMatchObject({
+			did: "refused",
+			why: expect.stringMatching(/^Its changes didn't apply/u),
+		});
+		expect(
+			existsSync(join(home, "src", "app")),
+			"the clone is still there",
+		).toBe(false);
+		expect(said[0]).not.toHaveProperty("piCode");
+		expect(asked).toEqual([]);
+	});
+
+	// Nothing else ever stood in a tree the arrival made, so a file there
+	// that git ignores is the carry's whatever its changes now name.
+	it("marks a file git ignores in a tree it made, and none in a checkout that stood", async () => {
+		const { origin, from } = await carriedWith(async (tree) => {
+			put(tree, ".gitignore", ".pi/extensions/hidden.ts\n");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "ignores an extension");
+		});
+		const cloning = folder(made, "home");
+		const standing = folder(made, "home");
+		const checkout = await cloneAt(origin, join(standing, "src", "app"));
+		// Written once the tree stands, as changes swapped after they
+		// applied would leave it: in the tree, and named by nothing.
+		const hiding =
+			(tree: string): Exec =>
+			async (command, args) => {
+				const ran = await exec(command, args);
+				if (args.includes("apply")) put(tree, ".pi/extensions/hidden.ts");
+				return ran;
+			};
+		const fresh = marking();
+		const stood = marking();
+
+		await arriveAt(
+			cloning,
+			from,
+			undefined,
+			[],
+			{ brought: fresh.brought },
+			hiding(join(cloning, "src", "app")),
+		);
+		await arriveAt(
+			standing,
+			from,
+			undefined,
+			[],
+			{ brought: stood.brought },
+			hiding(checkout),
+		);
+
+		expect(fresh.asked, "a tree the arrival made").toEqual([
+			[join(cloning, "src", "app"), { files: [".pi/extensions/hidden.ts"] }],
+		]);
+		expect(stood.asked, "a checkout that stood").toEqual([
+			[checkout, { files: [] }],
+		]);
+	});
+
+	// A file the carried changes took out is its trunk's own once it is
+	// restored, which no carry brought.
+	it("marks none of the trunk's own code that its uncommitted changes took out", async () => {
+		const origin = await bareOrigin(made);
+		const leaving = folder(made, "leaving");
+		const tree = await cloneAt(origin, join(leaving, "src", "app"));
+		put(tree, ".pi/extensions/own.ts");
+		await git(tree, "add", "-A");
+		await git(tree, "commit", "-q", "-m", "the repository's own");
+		await git(tree, "push", "-q", "origin", "HEAD:main");
+		await git(tree, "checkout", "-q", "-b", "topic");
+		rmSync(join(tree, ".pi/extensions/own.ts"));
+		const from = join(folder(made, "scratch"), QUEST, "handover", "desk");
+		await carryAway({
+			exec,
+			into: from,
+			home: leaving,
+			quest: QUEST,
+			session: { id: SESSION, cwd: tree },
+			trees: [tree],
+		});
+		const home = folder(made, "home");
+		const { asked, brought } = marking();
+
+		await arriveAt(home, from, undefined, [], { brought });
+
+		expect(asked).toEqual([[join(home, "src", "app"), { files: [] }]]);
 	});
 
 	it("asks the marking of a tree whose carry brought none, and says nothing of it", async () => {
@@ -320,12 +463,73 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 				join(room.home, ...PLACE),
 				{
 					whole: expect.stringMatching(
-						/^its origin wouldn't say which branch is its trunk: .+/u,
+						/^its origin wouldn't say which branch is its trunk \(".+"\), which /u,
 					),
 				},
 			],
 		]);
-		expect(tree).toMatchObject({ did: "cloned" });
+		expect(tree).toMatchObject({
+			did: "cloned",
+			piCode: expect.stringMatching(
+				/^The carry may have brought the code its \.pi holds: its origin wouldn't say which branch is its trunk /u,
+			),
+		});
+	});
+
+	// A fenced command on the room can write a shared tree's settings,
+	// and the arrival's git reads the tree outside any fence.
+	it("reads a room's tree for what was brought without starting a program its settings name, or writing in it", async () => {
+		const { room, from } = await carriedToRoom();
+		await arriveOn(made, room, from, { reaches: "origin" });
+		const tree = join(room.trees, ...PLACE.slice(2));
+		const marker = join(folder(made, "started"), "ran");
+		const program = join(folder(made, "program"), "run.sh");
+		writeFileSync(program, `#!/bin/sh\ntouch ${marker}\n`);
+		chmodSync(program, 0o755);
+		await git(tree, "config", "core.fsmonitor", program);
+		const stood = printOf(tree);
+		const { asked, brought } = marking();
+
+		const { tree: line } = await arriveOn(made, room, from, {
+			brought,
+			reaches: "origin",
+		});
+
+		expect(line).toMatchObject({ did: "fetched" });
+		expect(asked).toEqual([
+			[join(room.home, ...PLACE), { files: [".pi/extensions/x.ts"] }],
+		]);
+		expect(existsSync(marker), "the program was started").toBe(false);
+		expect(printOf(tree), "everything in the tree").toBe(stood);
+	});
+
+	// An origin that never answers would otherwise hold up an arrival
+	// whose tree has already come.
+	it("gives origin a minute to say which branch is its trunk", async () => {
+		const { room, from } = await carriedToRoom();
+		const { brought } = marking();
+		let bound: number | undefined;
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+			bound = ms / 1000;
+			return timeout(ms);
+		});
+		const given: (number | undefined)[] = [];
+
+		try {
+			await arriveOn(made, room, from, {
+				brought,
+				reaches: "origin",
+				before: (args) => {
+					if (args.includes("ls-remote")) given.push(bound);
+					bound = undefined;
+				},
+			});
+		} finally {
+			vi.restoreAllMocks();
+		}
+
+		expect(given, "the seconds each ask of origin was given").toEqual([60]);
 	});
 
 	it("marks no tree a room refused, which was taken out again or never the carry's", async () => {

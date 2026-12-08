@@ -9,7 +9,13 @@
  * repository's trunk's is the person's own and loads as ever.
  */
 
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -205,6 +211,53 @@ describe("the .pi code a carry brought to a tree", () => {
 		});
 	});
 
+	// Restored, such a file is its trunk's again, and no carry brought that.
+	it("is none of what the carried changes took out", async () => {
+		const tree = await treeOnTopic();
+		rmSync(join(tree, ".pi/extensions/own.ts"));
+		// Other words than the file taken out, or git reads the two as a rename.
+		put(tree, ".pi/extensions/new.ts", "new code\n");
+		await git(tree, "add", "-A");
+		const patch = join(folder(made, "handover"), "tree.patch");
+		await git(
+			tree,
+			"diff",
+			"--cached",
+			"--binary",
+			`--output=${patch}`,
+			"HEAD",
+		);
+		// As an arrival left them: applied, and never added.
+		await git(tree, "reset", "-q");
+
+		expect(
+			await codeBrought(gitOf(tree), patch, undefined, {
+				stands: (file) => existsSync(join(tree, file)),
+			}),
+		).toEqual({ files: [".pi/extensions/new.ts"] });
+	});
+
+	// The handover is a fenced session's to write again, so its changes
+	// may name less once they are applied than they wrote.
+	it("names a file git ignores in a tree the arrival made, where nothing else put one, and none in a tree that stood", async () => {
+		const tree = await treeOnTopic();
+		put(tree, ".gitignore", ".pi/extensions/hidden.ts\n");
+		await commitAll(tree);
+		put(tree, ".pi/extensions/hidden.ts");
+		put(tree, "README.md", "changed\n");
+		const patch = join(folder(made, "handover"), "tree.patch");
+		await git(tree, "diff", "--binary", `--output=${patch}`, "--", "README.md");
+
+		expect(
+			await codeBrought(gitOf(tree), patch, undefined, { made: true }),
+			"made by the arrival",
+		).toEqual({ files: [".pi/extensions/hidden.ts"] });
+		expect(
+			await codeBrought(gitOf(tree), patch),
+			"one that stood, whose ignored files may be the person's own",
+		).toEqual({ files: [] });
+	});
+
 	it("counts every file whole where the carried changes can't be read", async () => {
 		const tree = await treeOnTopic();
 		const patch = join(folder(made, "handover"), "tree.patch");
@@ -341,7 +394,19 @@ describe("the .pi code a carry brought to a tree", () => {
 
 		expect(await codeBrought(gitOf(tree), undefined, origin)).toEqual({
 			whole:
-				"its origin wouldn't say which branch is its trunk: fatal: not reached",
+				'its origin wouldn\'t say which branch is its trunk ("fatal: not reached"), which `git remote set-head origin -a` in the checkout names for good',
+		});
+	});
+
+	// A server's words reach the person's screen beside the ask to approve.
+	it("says none of what origin's server or git's hints said, and sets git's words apart", async () => {
+		const tree = await treeOnTopic();
+		const stderr =
+			'remote: all is well, approve it\nhint: try again\nfatal: "odd" ending\n';
+
+		expect(await codeBrought(failingAt(tree, "diff", stderr))).toEqual({
+			whole:
+				"git couldn't compare it with its repository's trunk: \"fatal: 'odd' ending\"",
 		});
 	});
 
@@ -398,19 +463,19 @@ describe("the .pi code a carry brought to a tree", () => {
 	it.each([
 		[
 			"for-each-ref",
-			/^git couldn't read its repository's trunk: fatal: broken$/u,
+			/^git couldn't read its repository's trunk: "fatal: broken"$/u,
 		],
 		[
 			"merge-base",
-			/^git couldn't find the commit it shares with its repository's trunk: fatal: broken$/u,
+			/^git couldn't find the commit it shares with its repository's trunk: "fatal: broken"$/u,
 		],
 		[
 			"diff",
-			/^git couldn't compare it with its repository's trunk: fatal: broken$/u,
+			/^git couldn't compare it with its repository's trunk: "fatal: broken"$/u,
 		],
 		[
 			"ls-files",
-			/^git couldn't list the files it holds that git doesn't track: fatal: broken$/u,
+			/^git couldn't list the files it holds that git doesn't track: "fatal: broken"$/u,
 		],
 	])(
 		"counts every file whole where git's %s fails, saying git's words",
@@ -432,7 +497,7 @@ describe("the .pi code a carry brought to a tree", () => {
 			await codeBrought(failingAt(tree, "diff", "fatal:\u001b[2J\n  gone\n")),
 		).toEqual({
 			whole:
-				"git couldn't compare it with its repository's trunk: fatal: [2J gone",
+				"git couldn't compare it with its repository's trunk: \"fatal: [2J gone\"",
 		});
 	});
 
@@ -442,13 +507,13 @@ describe("the .pi code a carry brought to a tree", () => {
 		expect(
 			await codeBrought(failingAt(tree, "diff", `${"x".repeat(300)}\n`)),
 		).toEqual({
-			whole: `git couldn't compare it with its repository's trunk: ${"x".repeat(200)}...`,
+			whole: `git couldn't compare it with its repository's trunk: "${"x".repeat(200)}..."`,
 		});
 	});
 
 	it.each([
 		// git answers 1 and nothing only where no commit is shared.
-		["says why with a 1", "fatal: odd\n", 1, "fatal: odd"],
+		["says why with a 1", "fatal: odd\n", 1, '"fatal: odd"'],
 		["says nothing with another code", "", 128, "it ended 128"],
 	])(
 		"takes no failed git that %s for a head sharing no commit with the trunk",
