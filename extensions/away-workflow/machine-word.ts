@@ -53,6 +53,13 @@ import type { ReturnHow } from "./messages.ts";
 /** End this conversation's absence, saying how the person came back. */
 type EndAway = (ctx: ExtensionContext, how?: ReturnHow) => void;
 
+/**
+ * The entry a room's session leaves as it lets go of a goal its log
+ * doesn't say was said in it, naming the goal, so a session that
+ * stopped pursuing an order says in its log where the order went.
+ */
+export const GOAL_LET_GO_ENTRY = "away-goal-let-go";
+
 /** What a typed line proves of the person, beyond that they typed it. */
 interface Proof {
 	/** What they did that shows them back at the machine, when it does. */
@@ -65,7 +72,9 @@ interface Proof {
 export interface MachineVoice {
 	/**
 	 * Tell every session on the machine the person is away, with `goal`
-	 * or this session's own. False when nothing was written.
+	 * or this session's own. On a room the word names the room's goal
+	 * whatever `goal` is, and is written only where it says no absence
+	 * yet. False when a word was wanted and couldn't be written.
 	 */
 	readonly publishAway: (ctx: ExtensionContext, goal?: string) => boolean;
 	/** The person is back in this conversation alone, having `done` so. */
@@ -97,8 +106,14 @@ export interface MachineVoice {
 	) => void;
 }
 
-/** The machine's word for a conversation that ends its absence by `endAway`. */
-export function machineVoice(endAway: EndAway): MachineVoice {
+/**
+ * The machine's word for a conversation that ends its absence by
+ * `endAway`; `letGo` is told a goal a room's session held and let go.
+ */
+export function machineVoice(
+	endAway: EndAway,
+	letGo: (goal: string) => void = () => {},
+): MachineVoice {
 	// This session's own absence when it has one: one still away was told
 	// of no new leave, since a line typed here would have brought it back
 	// first, so it says the start it holds and wakes no session that came
@@ -221,14 +236,20 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 
 	/**
 	 * On a room, the goal a session is away with is one said in it, or
-	 * the room's. One it holds that the room's word says too is not
-	 * known to be its own, since a harness before 8 December handed the
-	 * word's goal to every session there: it is let go for the room's.
+	 * the room's. One it holds that its log doesn't mark as said in it
+	 * is not known to be its own, since a harness before 8 December
+	 * handed the room's word's goal to every session there and marked
+	 * none: it is let go for the room's, and `letGo` is told which.
+	 * What the word says by now is no guide, since it moves on.
 	 */
-	const roomsGoal = (word: MachineWord | undefined) => {
+	const roomsGoal = () => {
 		if (!isAway()) return;
-		const held = snapshot().goal;
-		if (held === undefined || held === word?.away?.goal) goAway(ROOM_GOAL);
+		const { goal, goalSaid } = snapshot();
+		if (goal === ROOM_GOAL || (goal !== undefined && goalSaid === true)) {
+			return;
+		}
+		goAway(ROOM_GOAL);
+		if (goal !== undefined) letGo(goal);
 	};
 
 	const follow = (ctx: ExtensionContext, word: MachineWord | undefined) => {
@@ -250,7 +271,7 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 			endAway(ctx, "elsewhere");
 			ctx.ui.notify("Away mode ended: you are back at the machine.", "info");
 		}
-		if (room) roomsGoal(word);
+		if (room) roomsGoal();
 	};
 
 	const start = (ctx: ExtensionContext) => {

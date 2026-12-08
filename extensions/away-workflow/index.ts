@@ -147,7 +147,7 @@ import {
 	writeKept,
 } from "./kept-wants.ts";
 import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
-import { machineVoice } from "./machine-word.ts";
+import { GOAL_LET_GO_ENTRY, machineVoice } from "./machine-word.ts";
 import {
 	awayNow,
 	BACK_EVERYWHERE,
@@ -345,7 +345,16 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	};
 
 	const { publishAway, backHere, typedHere, backEverywhere, start, follow } =
-		machineVoice(endAway);
+		machineVoice(endAway, (goal) => {
+			try {
+				pi.appendEntry(GOAL_LET_GO_ENTRY, {
+					goal,
+					at: new Date().toISOString(),
+				});
+			} catch {
+				// A stale runtime has no log to write to.
+			}
+		});
 
 	/**
 	 * What the model hears for passing on that the person is back: only
@@ -809,7 +818,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				);
 				return;
 			}
-			goAway(goal);
+			goAway(goal, new Date(), true);
 			publishAway(ctx, goal);
 			ctx.ui.notify(
 				"Away mode on: approvals are held and the run keeps going.",
@@ -834,7 +843,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			if (isTheVoid(ctx.cwd)) {
 				return said(publishAway(ctx, params.goal) ? VOID_AWAY : VOID_UNTOLD);
 			}
-			const started = goAway(params.goal);
+			const started = goAway(params.goal, new Date(), true);
 			publishAway(ctx, params.goal);
 			return said(awayNow(params.goal ?? snapshot().goal, !started), started);
 		},
