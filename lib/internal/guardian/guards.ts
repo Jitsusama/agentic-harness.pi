@@ -134,9 +134,9 @@ export const GUARDS = {
 		name: "shell-edit",
 		class: "form",
 		description:
-			"Refuses a shell rewrite of a tracked file, pointing at edit and write",
-		// A repeat goes ahead: a generated file is sometimes tracked, and
-		// rewriting it whole from the shell is then the point.
+			"Says on a shell rewrite's result which tracked files it wrote, pointing at edit and write",
+		// It runs: a generated file is sometimes tracked, and rewriting
+		// it whole from the shell is then the point. Block refuses it.
 		defaultMode: "redirect",
 		groups: ["shell"],
 	}),
