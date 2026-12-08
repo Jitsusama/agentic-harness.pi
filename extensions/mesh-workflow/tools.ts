@@ -622,7 +622,7 @@ export function registerTools(
 			folder: Type.Optional(
 				Type.String({
 					description:
-						"The folder it works in: a repository's, or one within it such as a World zone's, which it starts in as named; left out, the link's repository under ~/src, else this session's folder when it is a repository. Never home",
+						"The folder it works in: a repository's, or one within it such as a World zone's, which it starts in as named; left out, the link's repository under ~/src, else this session's folder when it is a repository. Never home. From a cloud room's session naming a room beside it, the zone alone, as a path within that room's checkout, never an absolute folder",
 				}),
 			),
 			machine: Type.Optional(
@@ -631,13 +631,28 @@ export function registerTools(
 						"The machine it starts on, by its mycelium node's name; left out, this one",
 				}),
 			),
+			name: Type.Optional(
+				Type.String({
+					description:
+						"Only when asking again: the name an earlier answer said to ask again under, with the same words, folder and machine, which joins the start if it began and begins no second. Left out on a first ask",
+				}),
+			),
 		}),
 		execute: (_id, params: SproutParams, signal, _onUpdate, ctx) => {
 			// Refreshed first, as every mesh tool is, so --from names this
 			// session as it stands now.
 			const at = local();
 			at?.peer.refresh();
-			return sproutFrom(params, ctx.cwd, at?.peer.signature, undefined, signal);
+			return sproutFrom(
+				params,
+				ctx.cwd,
+				at?.peer.signature,
+				undefined,
+				signal,
+				{
+					worker: workerSocket() !== undefined,
+				},
+			);
 		},
 	});
 
