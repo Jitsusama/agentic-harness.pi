@@ -215,6 +215,15 @@ describe("the door's answer", () => {
 			expect(answer.why).toMatch(/^Not run: this deletes/);
 			expect(answer.why).toContain("acme-prod");
 			expect(answer.why).toContain("nobody can approve it here");
+			expect(answer.why, "what the stop gives the person").toContain(
+				"so that nothing there is deleted, and no access or key changed, under their sign-in without their yes",
+			);
+			expect(answer.why, "the way past is a grant").toContain(
+				"The way past is a grant: the person's yes for these exact words",
+			);
+			expect(answer.why, "no hand-back").not.toContain(
+				"the person runs it themselves",
+			);
 		}
 	});
 

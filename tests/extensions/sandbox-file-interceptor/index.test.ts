@@ -524,6 +524,13 @@ describe("a strict session's writes", () => {
 		);
 	});
 
+	it("say what keeping a startup file read-only gives the person", () => {
+		symlinkSync(join(home, ".zshrc"), join(work, "startup-said"));
+		expect(refusal("write", { path: "startup-said" })).toContain(
+			"so that text a stranger wrote, which the session may have read, can't get code written where the person's own shell runs it later",
+		);
+	});
+
 	it("never follow a dangling link out of the work", () => {
 		symlinkSync(join(home, ".zshrc"), join(work, "startup"));
 		expect(refusal("write", { path: "startup" })).toContain(

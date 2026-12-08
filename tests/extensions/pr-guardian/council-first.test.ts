@@ -132,6 +132,9 @@ describe("a shell gh pr that asks people to look", () => {
 			expect(result?.reason).toContain("Use review_offer ");
 			expect(result?.reason).toContain(instead);
 			expect(result?.reason).toContain("our own council");
+			expect(result?.reason, "what the refusal gives the person").toContain(
+				"so that nobody outside is asked to read a change before our own council has",
+			);
 		});
 	}
 
