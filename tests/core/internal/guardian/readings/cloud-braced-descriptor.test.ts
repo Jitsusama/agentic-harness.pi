@@ -113,17 +113,21 @@ describe("a name in braces hard before a redirection", () => {
 	// Bash gives `&>` and `&>>` no descriptor to name, so what stands
 	// hard before one is a word of the command, a number too: each
 	// row gave the stand-in `-n`, the word, then `delete ns prod`.
-	// Dropped, the word after it was taken for what `-n` names, and
-	// the delete was read in no reading.
+	// Dropped alone, the word after it was taken for what `-n` names,
+	// and the delete was read in no reading; a shell that names one
+	// there drops it, so it is read beside.
 	it.each([
 		["braces before a write of both", "{x}&>log", "{x}"],
 		["braces before an append of both", "{x}&>>log", "{x}"],
 		["a number before a write of both", "2&>log", "2"],
 		["a number before an append of both", "2&>>log", "2"],
 		["an element before a write of both", "{a[0]}&>log", "{a[0]}"],
-	])("is a word of the command as %s", (_, met, word) => {
+	])("is a word of the command first as %s", (_, met, word) => {
 		const script = `kubectl -n ${met} delete ns prod`;
-		expect(commands(script)).toEqual([`kubectl -n ${word} delete ns prod`]);
+		expect(commands(script)).toEqual([
+			`kubectl -n ${word} delete ns prod`,
+			"kubectl -n delete ns prod",
+		]);
 		expect(grave(script)).toBeGreaterThan(0);
 	});
 
@@ -199,11 +203,91 @@ describe("a word one shell takes for a descriptor and another hands on", () => {
 		expect(grave(script)).toBeGreaterThan(0);
 	});
 
-	it("reads two of them with both and with neither", () => {
+	it("reads two of them each way apart, the whole command first", () => {
 		expect(commands("kubectl {fd}>log {gd}>log2 delete ns prod")).toEqual([
 			"kubectl {fd} {gd} delete ns prod",
+			"kubectl {gd} delete ns prod",
+			"kubectl {fd} delete ns prod",
 			DELETE,
 		]);
+	});
+
+	// One shell takes one such word and hands the other on: run with
+	// a stand-in, dash 0.5.13.3 and zsh 5.9.2 handed on `12` and
+	// busybox 1.37.0's ash and bash took it; zsh and bash took
+	// `{fd}` and dash and ash handed it on; and bash hands on a
+	// number too wide beside braces it takes.
+	it.each([
+		["braces kept by a number gone", "kubectl -n 12>l {fd}>l delete ns prod"],
+		["a number kept by braces gone", "kubectl {fd}>l -n 12>l delete ns prod"],
+		[
+			"a number too wide by braces gone",
+			"kubectl {fd}>l -n 99999999999>l delete ns prod",
+		],
+	])("has the delete one shell runs of two such words, as %s", (_, script) => {
+		expect(grave(script)).toBeGreaterThan(0);
+	});
+
+	// Past four such words a command is read by their kind: every
+	// number one way and every name in braces one way.
+	it("reads more than four of them by kind", () => {
+		const script = "kubectl {a}>l {b}>l {c}>l {d}>l -n 12>l delete ns prod";
+		expect(commands(script)).toEqual([
+			"kubectl {a} {b} {c} {d} -n 12 delete ns prod",
+			"kubectl {a} {b} {c} {d} -n delete ns prod",
+			"kubectl -n 12 delete ns prod",
+			"kubectl -n delete ns prod",
+		]);
+		expect(grave(script)).toBeGreaterThan(0);
+	});
+
+	it("reads more than four of one kind two ways and no more", () => {
+		const script = "kubectl {a}>l {b}>l {c}>l {d}>l {e}>l delete ns prod";
+		expect(commands(script)).toEqual([
+			"kubectl {a} {b} {c} {d} {e} delete ns prod",
+			DELETE,
+		]);
+	});
+
+	// Before `&>` bash hands a number or braces on. Run with a
+	// stand-in, busybox 1.37.0's ash took `2` and `12` there for a
+	// descriptor, and zsh 5.9.2 took `2` and `{fd}`.
+	it.each([
+		["one digit", "2"],
+		["two digits", "12"],
+		["braces", "{fd}"],
+	])("is read both ways before a write of both, as %s", (_, word) => {
+		const script = `kubectl ${word}&>log delete ns prod`;
+		expect(commands(script)).toEqual([
+			`kubectl ${word} delete ns prod`,
+			DELETE,
+		]);
+		expect(grave(script)).toBeGreaterThan(0);
+	});
+
+	it("keeps a number in quotes a word before a write of both", () => {
+		expect(commands('kubectl "2"&>log delete ns prod')).toEqual([
+			"kubectl 2 delete ns prod",
+		]);
+	});
+
+	// Run with a stand-in, zsh 5.9.2 took `{é}` and `{1}` for a
+	// descriptor, which bash hands on.
+	it.each([
+		["a letter past ASCII", "{é}"],
+		["a digit", "{1}"],
+	])("reads braces around %s both ways", (_, word) => {
+		const script = `kubectl ${word}>log delete ns prod`;
+		expect(commands(script)).toEqual([
+			`kubectl ${word} delete ns prod`,
+			DELETE,
+		]);
+	});
+
+	it("reads the script a command hands on where it bears such a word", () => {
+		expect(grave("bash {fd}>log -c 'kubectl delete ns prod'")).toBeGreaterThan(
+			0,
+		);
 	});
 
 	it("reads a here-document's both ways too", () => {
@@ -258,7 +342,50 @@ describe("a name in braces before a redirection, read flat", () => {
 		],
 	])("is the descriptor of %s", (_, script) => {
 		expect(flat(script)).toContain(GONE);
-		expect(judgeProductionCloud(within(script, 9), LISTED)).not.toBeNull();
+		expect(graveAsIs(within(script, 9))).toBeGreaterThan(0);
+	});
+
+	// What a shell that hands the word on runs, read flat: the
+	// redirection gone and the word left, a brace a blank.
+	it.each([
+		["braces", "kubectl -n {fd}>log delete ns prod", "fd"],
+		["two digits", "kubectl -n 12>log delete ns prod", "12"],
+		["braces by a number", "kubectl -n 12>l {fd}>l delete ns prod", "fd"],
+		["a number by braces", "kubectl {fd}>l -n 12>l delete ns prod", "12"],
+		["one digit before both", "kubectl 2&>log -n x delete ns prod", "x"],
+		["braces before both", "kubectl {fd}&>log -n x delete ns prod", "x"],
+		[
+			"a digit before both by braces",
+			"kubectl -n {fd}>l 2&>l delete ns prod",
+			"fd",
+		],
+		[
+			"braces before both by a number",
+			"kubectl -n 12>l {fd}&>l delete ns prod",
+			"12",
+		],
+		["both gone", "kubectl -n x 12>l {a[0]}>l delete ns prod", "x"],
+		["a letter past ASCII", "kubectl {é}>log -n x delete ns prod", "x"],
+	])("has the delete where the word is kept, as %s", (_, script, word) => {
+		expect(flat(script)).toContain(`kubectl -n ${word} delete ns prod`);
+		expect(grave(within(script, 9))).toBeGreaterThan(0);
+	});
+
+	it("has the text that keeps a number and braces both", () => {
+		const script = "kubectl -n {fd}>l --as 12>l delete ns prod";
+		expect(flat(script)).toContain("kubectl -n fd --as 12 delete ns prod");
+	});
+
+	it("drops one digit in every text, as every shell does", () => {
+		const texts = flat("kubectl -n 2>log delete ns prod");
+		expect(texts).not.toContain("kubectl -n 2 delete ns prod");
+	});
+
+	// Each `{a[` that no `]` closes was walked from to the run's end.
+	it("walks a run of unclosed elements once", () => {
+		const began = performance.now();
+		readFlat("{{a[".repeat(40_000));
+		expect(performance.now() - began).toBeLessThan(2_000);
 	});
 
 	// Read flat, a brace is a blank, so the name stands bare.
@@ -283,7 +410,6 @@ describe("a name in braces before a redirection, read flat", () => {
 
 describe("braces that name no descriptor", () => {
 	it.each([
-		["hold a number", "kubectl {1}>log delete ns prod", "{1}"],
 		["hold a dash", "kubectl {fd-x}>log delete ns prod", "{fd-x}"],
 		["follow a letter", "kubectl x{fd}>log delete ns prod", "x{fd}"],
 		["come before a letter", "kubectl {fd}x>log delete ns prod", "{fd}x"],

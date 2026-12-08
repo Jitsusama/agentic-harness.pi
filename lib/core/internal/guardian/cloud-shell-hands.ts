@@ -37,23 +37,38 @@ export function wordOf(
 	return word;
 }
 
+/** How many such words of one command are each read both ways apart. */
+const MOST_APART = 4;
+
 /**
  * The command of `words` as each shell runs it, none where it has
  * no word: whole, and where some shell takes a word of it for the
- * descriptor a redirection moves, once more without each such
- * word, where any is left. The whole one keeps `words` itself,
- * which a heredoc names its command by.
+ * descriptor a redirection moves, once more for every choice of
+ * such words gone that leaves a word, since one shell takes the
+ * `12` of `12>log` and hands `{fd}` on and another does neither.
+ * Past {@link MOST_APART} of them a command is read by their kind
+ * alone: every number one way and every name in braces one way.
+ * The whole one keeps `words` itself, which a heredoc names its
+ * command by.
  */
 export function eitherWay(words: ShellWord[], piped: boolean): ShellCommand[] {
 	if (words.length === 0) return [];
-	const fewer = words.filter((word) => !EITHER.has(word));
-	const both = fewer.length > 0 && fewer.length < words.length;
-	return both
-		? [
-				{ words, piped },
-				{ words: fewer, piped },
-			]
-		: [{ words, piped }];
+	const marked = words.filter((word) => EITHER.has(word));
+	const number = (word: ShellWord) => /^\d+$/.test(word.text);
+	const kinds = [marked.filter(number), marked.filter((w) => !number(w))];
+	const apart = marked.length <= MOST_APART;
+	const sets = (apart ? marked.map((word) => [word]) : kinds).filter(
+		(set) => set.length > 0,
+	);
+	const ways: ShellCommand[] = [{ words, piped }];
+	for (let way = 1; way < 2 ** sets.length; way += 1) {
+		const chosen = (_: ShellWord[], nth: number) =>
+			Math.floor(way / 2 ** nth) % 2 === 1;
+		const gone = sets.filter(chosen).flat();
+		const left = words.filter((word) => !gone.includes(word));
+		if (left.length > 0) ways.push({ words: left, piped });
+	}
+	return ways;
 }
 
 /** A heredoc waiting for its body, which starts at the next line. */

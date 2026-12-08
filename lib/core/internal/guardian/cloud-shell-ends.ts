@@ -255,14 +255,17 @@ export function pastJoins(s: string, at: number): number {
  * with it and without. Bash gives the descriptor it opens to a
  * `{name}` or a `{name[element]}` and hands on a number too wide
  * for one; a shell without that hands the braces on, and dash a
- * number of two digits. So `kubectl {fd}>log delete` deletes in
- * bash, and is read so beside the reading that takes `{fd}` for
- * what kubectl is asked, whatever else either shell does with
- * the text: a `$'...'` is bash's in a shell that has no `{fd}`.
+ * number of two digits, as zsh does; zsh takes braces around
+ * digits or a letter past ASCII too. So `kubectl {fd}>log delete`
+ * deletes in bash, and is read so beside the reading that takes
+ * `{fd}` for what kubectl is asked, whatever else either shell
+ * does with the text: a `$'...'` is bash's in a shell that has no
+ * `{fd}`.
  *
  * Before `&>` and `&>>` bash names no descriptor, so a number or
- * braces there are a word alone: dropped, the word after was
- * taken for what a flag before names. `quoted` says only that
+ * braces there are its command's word; busybox's ash takes a
+ * number there for one, and zsh one digit or braces, so each is
+ * read both ways, one digit too. `quoted` says only that
  * some letter of the word was, and an element may hold quotes,
  * as `{a["0"]}` and `{a[""]}` do: braces with an element are
  * read both ways though bash keeps some, as `{a[0][1]}` and
@@ -274,12 +277,11 @@ export function descriptor(
 	quoted: boolean,
 	op: string,
 ): "gone" | "kept" | "either" {
-	if (op === "&") return "kept";
 	if (/^\d+$/.test(word)) {
 		if (quoted) return "kept";
-		return word.length === 1 ? "gone" : "either";
+		return word.length === 1 && op !== "&" ? "gone" : "either";
 	}
-	const named = /^\{[A-Za-z_]\w*(\[.*\])?\}$/s.exec(word);
+	const named = /^\{[\p{L}\p{N}_]+(\[.*\])?\}$/su.exec(word);
 	if (!named) return "kept";
 	const [, element] = named;
 	const bare = element === undefined;

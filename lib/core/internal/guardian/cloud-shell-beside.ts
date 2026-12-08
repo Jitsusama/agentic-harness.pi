@@ -216,14 +216,44 @@ function flatEnd(met: string, gaps: boolean): string {
 }
 
 /**
- * What names the descriptor a redirection moves, hard before its
- * mark at a word's start: a number, or in bash a `{name}` or a
- * `{name[element]}`, each before a here-string too. It is no word
- * of the command, so `gcloud projects {fd}>log delete` deletes.
- * Before `&>` bash keeps either as a word, and so does this.
+ * One digit hard before a redirection's mark at a word's start,
+ * before a here-string too: the descriptor the mark moves in
+ * every shell, and no word of the command.
  */
-const FLAT_DESCRIPTOR =
-	/(?<![^\s;&|(){}`])(?:\d+|\{[A-Za-z_]\w*(?:\[[^\s;&|()<>`]*\])?\})(?=[<>])/g;
+const FLAT_DIGIT = /(?<![^\s;&|(){}`])\d(?=[<>])/g;
+
+/**
+ * What names the descriptor a redirection moves in one shell and
+ * is its command's word in another, by kind: a number, of more
+ * than one digit or before `&>`, and a `{name}` or a
+ * `{name[element]}`. So `gcloud projects {fd}>log delete` deletes
+ * in bash, and `kubectl -n {fd}>log delete ns prod` in dash: a
+ * text is read with each kind gone and with each left
+ * ({@link withoutRedirections}). An element is read no further
+ * than 200 letters, so a run of `{a[` that nothing closes is
+ * walked once.
+ */
+const FLAT_EITHER = [
+	/(?<![^\s;&|(){}`])\d+(?=[<>]|&>)/g,
+	/(?<![^\s;&|(){}`])\{[\p{L}\p{N}_]+(?:\[[^\s;&|()<>`]{0,200}\])?\}(?=[<>]|&>)/gu,
+] as const;
+
+/**
+ * `text` with each redirection gone with the word it names, and
+ * the descriptor before it as each shell has it: one text for
+ * every choice of {@link FLAT_EITHER}'s kinds gone, none twice,
+ * all gone first.
+ */
+function withoutRedirections(text: string): string[] {
+	const [number, braced] = FLAT_EITHER;
+	const bare = text.replace(FLAT_DIGIT, "");
+	const ways = [[number, braced], [braced], [number], []].map((kinds) =>
+		kinds
+			.reduce((left, kind) => left.replace(kind, ""), bare)
+			.replace(FLAT_REDIRECTS, " "),
+	);
+	return [...new Set(ways)];
+}
 
 /**
  * A redirection as it stands inside one command: its
@@ -374,18 +404,16 @@ function flatTexts(script: string): [string, boolean][] {
 	const written = new Set([script, decoded, ...decodedThrough(script)]);
 	for (const text of new Set([...written, pairedOnce(script)])) {
 		const plain = text.replace(/\\\n?/g, "");
-		const gone = text
-			.replace(FLAT_ESCAPED_MARK, "")
-			.replace(/\\\n?/g, "")
-			.replace(FLAT_DESCRIPTOR, "")
-			.replace(FLAT_REDIRECTS, " ");
+		const gone = withoutRedirections(
+			text.replace(FLAT_ESCAPED_MARK, "").replace(/\\\n?/g, ""),
+		);
 		const whole = text
 			.replace(FLAT_ESCAPED_MARK, "")
 			.replace(FLAT_WHOLE_REDIRECTS, " ")
 			.replace(/\\\n?/g, "");
 		const readings: [string, boolean][] = [
 			[plain, true],
-			[gone, true],
+			...gone.map((one): [string, boolean] => [one, true]),
 			[whole, true],
 			[plain.replace(FLAT_WHOLE_REDIRECTS, " "), true],
 		];
