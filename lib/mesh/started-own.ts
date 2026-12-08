@@ -20,6 +20,9 @@
  * answer at all.
  */
 
+import { isRecord } from "../internal/record.ts";
+import { askStarted } from "../internal/reload/laid.ts";
+
 /** A start the person asked, as the session's node says it. */
 export interface PersonAsked {
 	/** When the node that counted the start counted it, in milliseconds. */
@@ -37,17 +40,34 @@ export const STARTED_WITHIN_MS = 3000;
  * The person's ask in what a node answered `StartedOwn`, or nothing
  * where it says none whole.
  */
-export function personAskedIn(_answer: unknown): PersonAsked | undefined {
-	return undefined;
+export function personAskedIn(answer: unknown): PersonAsked | undefined {
+	const done = isRecord(answer) ? answer.Ok : undefined;
+	const started = isRecord(done) ? done.StartedOwn : undefined;
+	const asked = isRecord(started) ? started.asked : undefined;
+	if (!isRecord(asked) || asked.by !== "person") return undefined;
+	const { at, words, from } = asked;
+	if (typeof at !== "number" || !Number.isFinite(at) || at <= 0) {
+		return undefined;
+	}
+	if (typeof words !== "string" || !HASH.test(words)) return undefined;
+	if (typeof from !== "string" || !MACHINE.test(from)) return undefined;
+	return { at, words, from };
 }
+
+/** A hash as a node says one: 64 small hex letters. */
+const HASH = /^[0-9a-f]{64}$/u;
+
+/** A machine's name, which is said back to the session: a name's shape alone. */
+const MACHINE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 
 /**
  * Ask the node at `socket` who asked the start of the hold this process
  * runs in, and answer the person's ask where it says one.
  */
 export async function personAskedStart(
-	_socket: string,
-	_withinMs: number = STARTED_WITHIN_MS,
+	socket: string,
+	withinMs: number = STARTED_WITHIN_MS,
 ): Promise<PersonAsked | undefined> {
-	return undefined;
+	const answer = await askStarted(socket, withinMs);
+	return answer.ok ? personAskedIn(answer.said) : undefined;
 }

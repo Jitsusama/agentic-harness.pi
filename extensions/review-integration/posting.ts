@@ -41,6 +41,7 @@ import {
 } from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
+import { startWasUnasked } from "../../lib/internal/session/started-ask.ts";
 import { askedGrant, isAsked, isPointedAt } from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
@@ -124,6 +125,13 @@ const STILL = {
 	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
 };
 
+/**
+ * What a refusal adds in a session started with words its node calls
+ * nobody's: what the rule gives the person there.
+ */
+const UNTYPED =
+	"This session was started with words its node doesn't say the person asked: nobody typed for this review, so it isn't posted in their name.";
+
 /** The most of a host's own failure a refusal passes on. */
 const UNSAID_MOST = 200;
 
@@ -176,8 +184,12 @@ export async function postingFor(
 			why: "This change couldn't be read, so who wrote it can't be told, and nothing is posted here.",
 		};
 	}
-	const listed = await byTheList(bound, proposal);
-	if (listed.may) return listed;
+	const said = await byTheList(bound, proposal);
+	if (said.may) return said;
+	// A start whose words its node calls nobody's is told what that holds.
+	const listed = startWasUnasked(session)
+		? { ...said, why: `${said.why} ${UNTYPED}` }
+		: said;
 	// What goes on the person's word is a draft the tool showed them.
 	const change = bound.target.change;
 	if (asking.draft === undefined) {

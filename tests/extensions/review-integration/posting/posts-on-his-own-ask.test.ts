@@ -21,8 +21,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	type GuardReport,
 	setGuardReportSink,
-} from "../../../lib/guardian/report.ts";
-import { automatedText } from "../../../lib/internal/automated.ts";
+} from "../../../../lib/guardian/report.ts";
+import { automatedText } from "../../../../lib/internal/automated.ts";
 import {
 	ASKED,
 	answered,
@@ -31,8 +31,8 @@ import {
 	session,
 	told,
 	WINDOW,
-} from "../support/asked-review.ts";
-import { HEADLESS, toolNamed } from "../support/review-extension.ts";
+} from "../../support/asked-review.ts";
+import { HEADLESS, toolNamed } from "../../support/review-extension.ts";
 
 describe("a review the person asked for, typed in the session's window", () => {
 	it("posts when it is ready, with no showing and no word to post", async () => {

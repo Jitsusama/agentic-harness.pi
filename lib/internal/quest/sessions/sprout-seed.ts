@@ -11,6 +11,7 @@
  * read with the other launch hints (lib/core/session/env.ts).
  */
 
+import { createHash } from "node:crypto";
 import { isRecord } from "../../record.ts";
 import { isId } from "../creation/id.ts";
 import { needAsker } from "../fields/serves.ts";
@@ -140,8 +141,22 @@ export function sproutSeedFrom(
  * or holds either as anything but a string: a node says no ask of such
  * a seed.
  */
-export function seedAskHash(_raw: string | undefined): string | undefined {
-	return undefined;
+export function seedAskHash(raw: string | undefined): string | undefined {
+	if (raw === undefined) return undefined;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		// Not JSON: a node hashes nothing of it either.
+		return undefined;
+	}
+	if (!isRecord(parsed) || parsed.v !== SPROUT_VERSION) return undefined;
+	const member = (value: unknown): string | undefined =>
+		value === undefined ? "" : typeof value === "string" ? value : undefined;
+	const words = member(parsed.words);
+	const link = member(parsed.link);
+	if (words === undefined || link === undefined) return undefined;
+	return createHash("sha256").update(`${words}\n${link}`, "utf8").digest("hex");
 }
 
 /**

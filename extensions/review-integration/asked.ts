@@ -61,11 +61,22 @@
  *   a subagent's. It is never read from the session's log, which the
  *   session's own shell can write.
  *
- * The words a session was started with are no ask: whoever started pi
- * wrote them, and any session can start one, from inside a sandbox
- * too. A cell started for a review he asked for elsewhere waits for
- * its node's own record of who asked; until that can be read here, its
- * review goes by a showing and his word (typed.ts).
+ * The words a session was started with are no ask by themselves:
+ * whoever started pi wrote them, and any session can start one, from
+ * inside a sandbox too. On 8 December he asked three times at his own
+ * shell for work to be started on another machine with "heavily
+ * review" and a link; each session wrote its review and held it for a
+ * word typed in a window he never opens. So where the session's node
+ * says the person asked its start, with the hash of the very seed it
+ * was started with (lib/internal/session/started-ask.ts), those words
+ * are his ask, as a typed line is and held as one is: of the change
+ * they name, or of each change read in the run the start's first
+ * words begin, once, and never past a day from when he asked. What
+ * it holds that a typed line can't: it is taken by one process, once,
+ * so a second pi started with the same seed posts nothing on it. No
+ * window of his shows it, so the session is told to say what went.
+ * Any other start's words stay nobody's, and its review goes by a
+ * showing and his word (typed.ts).
  *
  * An ask lapses after {@link ASKED_FOR_MS} and is forgotten when the
  * session becomes another or pi starts again.
@@ -84,6 +95,10 @@ import {
 } from "../../lib/core/review/posting/posting.ts";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
+import {
+	forgetStartedAsk,
+	takeStartedAsk,
+} from "../../lib/internal/session/started-ask.ts";
 import { count } from "../../lib/ui/count.ts";
 
 /** How long an ask stands: a review asked for today, not last week's. */
@@ -111,6 +126,11 @@ interface Ask {
 	 * line typed.
 	 */
 	readonly read?: Set<string>;
+	/**
+	 * For an ask the session was started with: the machine whose node
+	 * said the person asked.
+	 */
+	readonly started?: string;
 }
 
 /** What a session was asked to review, and what it has read. */
@@ -187,19 +207,37 @@ export function noteAsk(
 	}
 	const names = reviewsAskedFor(text);
 	for (const named of names) state.declined?.delete(keyOfNamed(named));
+	keep(state, { text, at: Date.now(), names, waits });
+}
+
+/**
+ * Keep `heard` in `state` as an ask where it names a change or asks
+ * for a review of what a link leads to, and nothing of it otherwise.
+ */
+function keep(
+	state: Asked,
+	heard: {
+		readonly text: string;
+		readonly at: number;
+		readonly names: readonly NamedChange[];
+		readonly waits: boolean;
+		readonly started?: string;
+	},
+): void {
 	// Never so of a line that names a change.
-	const points = asksOfALink(text);
-	if (names.length === 0 && !points) return;
+	const points = asksOfALink(heard.text);
+	if (heard.names.length === 0 && !points) return;
 	state.order += 1;
 	const ask: Ask = {
-		text: text.trim(),
+		text: heard.text.trim(),
 		order: state.order,
-		at: Date.now(),
-		names,
+		at: heard.at,
+		names: heard.names,
 		...(points ? { read: new Set<string>() } : {}),
+		...(heard.started === undefined ? {} : { started: heard.started }),
 	};
 	state.asks.push(ask);
-	if (points) state.pointing = { ask, runs: waits ? 1 : 0 };
+	if (points) state.pointing = { ask, runs: heard.waits ? 1 : 0 };
 	if (state.asks.length > ASKS_MOST) state.asks.shift();
 }
 
@@ -211,11 +249,24 @@ export function noteAsk(
  * typed line. Answers whether it was those first words.
  */
 export function noteStartedAsk(
-	_session: ExtensionContext,
-	_text: string,
-	_waits = false,
+	session: ExtensionContext,
+	text: string,
+	waits = false,
 ): boolean {
-	return false;
+	const started = takeStartedAsk(session, text);
+	if (started === undefined) return false;
+	const state = asked(session);
+	delete state.pointing;
+	// One that has lapsed reaches nothing, so no read is said to be on it.
+	if (started.at <= Date.now() - ASKED_FOR_MS) return true;
+	keep(state, {
+		text: started.text,
+		at: started.at,
+		names: reviewsAskedFor(started.text),
+		waits,
+		started: started.from,
+	});
+	return true;
 }
 
 /**
@@ -253,6 +304,7 @@ export function forgetAsks(session: ExtensionContext): void {
 	state.read.clear();
 	state.declined?.clear();
 	delete state.pointing;
+	forgetStartedAsk(session);
 }
 
 /**
@@ -412,7 +464,11 @@ export function askedGrant(
 	if (ask === undefined || key === undefined) {
 		const pointing = pointingAt(state, key);
 		if (pointing === undefined) return undefined;
-		const line = `The person's last line ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
+		const whose =
+			pointing.started === undefined
+				? "The person's last line"
+				: "What the person started this session with";
+		const line = `${whose} ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
 		return {
 			unread:
 				review.head === undefined
@@ -441,6 +497,11 @@ export function askedGrant(
 	const remarks =
 		review.remarks === 0 ? "no remarks" : count(review.remarks, "remark");
 	const went = `Posted ${what}, with ${remarks} on its lines${where}`;
+	// Where they asked, for an ask the session was started with.
+	const there =
+		ask.started === undefined
+			? ""
+			: ` where they started this session, on ${ask.started}`;
 	const tells = (words: string) => {
 		if (hasPersonsWindow(ctx)) ctx.ui.notify(words, "info");
 	};
@@ -467,11 +528,16 @@ export function askedGrant(
 			reportGuard({
 				guard,
 				kind: "waved",
-				title: `Posted ${what} on the person's own ask for a review`,
+				title: `Posted ${what} on the person's own ask for a review${there}`,
 				body: ask.text,
 			});
 			tells(went);
-			return `Posted ${what} because the person asked for a review of it: ${line}. They were told in their window what went. That ask has had its review: ${again}.`;
+			// No window here is one they read, where they asked elsewhere.
+			const told =
+				ask.started === undefined
+					? "They were told in their window what went."
+					: `Say to the person now what went, with ${review.url ?? change.label}: they asked on another machine, and no window here is one they read.`;
+			return `Posted ${what} because the person asked for a review of it${there}: ${line}. ${told} That ask has had its review: ${again}.`;
 		},
 	};
 }

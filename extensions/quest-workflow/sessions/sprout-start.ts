@@ -63,6 +63,11 @@ import {
 	wroteSaid,
 } from "../../../lib/internal/quest/sessions/sprout-seed.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
+import {
+	keepStartedAsk,
+	noteStartUnasked,
+	startAskedByPerson,
+} from "../../../lib/internal/session/started-ask.ts";
 import { shownLines } from "../../../lib/mesh/shown-line.ts";
 import { type RunProgram, runProgram } from "../../../lib/mesh/sprout.ts";
 import type { PersonAsked } from "../../../lib/mesh/started-own.ts";
@@ -119,6 +124,7 @@ export async function startSprouted(
 		create: (params) => create(state, pi, ctx, params),
 		load: (id) => load(state, pi, ctx, { action: "load", id }),
 		run: runProgram,
+		asked: (raw) => startAskedByPerson(raw, process.env),
 	},
 ): Promise<void> {
 	const hints = pendingWords(ctx).hints;
@@ -285,6 +291,46 @@ export async function startSprouted(
 	hints.firstWords = started(
 		`${sproutedWords(id, seed, tied, joined, linkIs)}${unrecordedSaid(unrecorded)}${toldSaid(seed)}`,
 	);
+	await keepPersonsAsk(ctx, deps.asked, hints.sprout, seed, hints.firstWords);
+}
+
+/**
+ * Keep, for the hearing of typed words, whose ask this start was: the
+ * person's where this machine's node says so of the seed as it came
+ * (`asked`), with the first words about to be said, so the words the
+ * work was asked with are their ask in the run those start and no
+ * other (lib/internal/session/started-ask.ts). Anything else, a node
+ * that can't be asked among it, is noted as nobody's, so a refusal
+ * can say what it holds.
+ */
+async function keepPersonsAsk(
+	ctx: ExtensionContext,
+	asked: SproutStartDeps["asked"],
+	raw: string,
+	seed: SproutSeed,
+	firstWords: string,
+): Promise<void> {
+	if (asked === undefined) return;
+	let said: PersonAsked | undefined;
+	try {
+		said = await asked(raw);
+	} catch {
+		// A node that can't be asked says nothing of who asked.
+		said = undefined;
+	}
+	if (said === undefined) {
+		noteStartUnasked(ctx);
+		return;
+	}
+	const words = seed.words ?? "";
+	const link = seed.link && !words.includes(seed.link) ? seed.link : "";
+	keepStartedAsk(ctx, {
+		text: [words, link].filter((part) => part !== "").join(" "),
+		at: said.at,
+		from: said.from,
+		words: said.words,
+		firstWords,
+	});
 }
 
 /**

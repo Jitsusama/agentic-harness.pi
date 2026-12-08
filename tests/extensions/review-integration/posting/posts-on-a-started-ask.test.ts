@@ -16,14 +16,14 @@ import { describe, expect, it } from "vitest";
 import {
 	keepStartedAsk,
 	noteStartUnasked,
-} from "../../../lib/internal/session/started-ask.ts";
+} from "../../../../lib/internal/session/started-ask.ts";
 import {
 	link,
 	REFUSED,
 	session,
 	told,
 	WINDOW,
-} from "../support/asked-review.ts";
+} from "../../support/asked-review.ts";
 
 const message = "https://chat.example/archives/C1/p1796742949475689";
 const FIRST = "This session was sprouted, and quest QEST-1 is made for it.";
