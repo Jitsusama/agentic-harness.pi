@@ -113,7 +113,12 @@ const UNSAID_MOST = 200;
 export async function signedInTo(
 	bound: BoundTarget,
 ): Promise<{ id?: string; unsaid?: string }> {
-	const viewer = bound.conversation?.viewer;
+	// A proposal is bound to no change yet, so it has no conversation of
+	// its own to ask; its host still says who is signed in. Until 8
+	// December only the change's was asked, and a proposal in the
+	// person's own repository read as another's.
+	const viewer =
+		bound.conversation?.viewer ?? bound.provider.conversation?.viewer;
 	if (viewer === undefined) {
 		// Said apart from a host that failed, since asking again won't
 		// mend a provider that has no way to answer.
