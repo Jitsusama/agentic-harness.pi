@@ -175,6 +175,34 @@ describe("a command that runs a script file", () => {
 		);
 	});
 
+	it("runs, saying which files went unread, where nothing read reaches production", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const reports: { kind: string; title?: string; body?: string }[] = [];
+		setGuardReportSink((report) => reports.push(report));
+		const parsed = guardian.parse(SEVENTEEN.join("; "), here);
+		if (!parsed) throw new Error("nothing said of the file unread");
+
+		expect(await guardian.review(parsed, here)).toBeUndefined();
+		expect(recorded, "no change is recorded, none being found").toEqual([]);
+		expect(reports).toMatchObject([
+			{
+				kind: "shown",
+				title: "Script Files Not Read for Production Cloud Changes",
+				body: expect.stringContaining(
+					"Not read, past the limit on how many files or how deep:\n\n```\ns16.sh\n```",
+				),
+			},
+		]);
+		expect(reports[0]?.body).toContain(
+			"so a change they make in production runs unjudged and unrecorded",
+		);
+		expect(reports[0]?.body).not.toContain("Reaches production");
+	});
+
+	it("says nothing at all where every file was read and none reaches production", () => {
+		expect(guardian.parse(SEVENTEEN.slice(0, 16).join("; "), here)).toBeNull();
+	});
+
 	it("says nothing of files left unread where every file was read", () => {
 		const parsed = guardian.parse("bash deploy.sh", here);
 		if (!parsed) throw new Error("nothing found");

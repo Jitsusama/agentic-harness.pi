@@ -43,6 +43,29 @@ export function joined(
 }
 
 /**
+ * What is said of `command` where nothing was found in it or in
+ * the files read with it, and `scripts` names files left unread:
+ * nothing found to do, and the files, so that whoever is shown it
+ * knows what went unjudged. Nothing where each file was read.
+ */
+export function unreadAlone(
+	command: string,
+	scripts: Pick<ScriptsRead, "paths" | "unread">,
+): ScriptedFindings | null {
+	if (scripts.unread.length === 0) return null;
+	return {
+		command,
+		projects: [],
+		pointed: [],
+		writes: [],
+		grave: [],
+		scripts: scripts.paths,
+		unread: scripts.unread,
+		graveIn: [],
+	};
+}
+
+/**
  * The runs a text names from a folder, the text read once for all;
  * as `by` runs them where it is given, a sourced one with its words.
  * A text only a `guess` runs is read and placed from a sum of its own.

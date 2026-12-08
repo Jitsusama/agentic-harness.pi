@@ -69,6 +69,8 @@ const TITLE = "Production Cloud Change";
 
 const RECORDED = "Production Cloud Change, Recorded";
 
+const UNREAD = "Script Files Not Read for Production Cloud Changes";
+
 /** How much of a typed line the person is shown back. */
 const LINE_SHOWN = 200;
 
@@ -209,6 +211,30 @@ export function explain(
 	].join("\n");
 }
 
+/**
+ * What the person is shown of a command nothing was found in, some
+ * of whose script files went unread: that it runs, and which files
+ * nobody judged. It holds nothing: the guard reads files for a
+ * slip, and a run of many files is the person's work as any other.
+ */
+export function explainUnread(
+	findings: ProductionFindings & Partial<ScriptedFindings>,
+): string {
+	return [
+		`**${UNREAD}**`,
+		"",
+		"Nothing read of this command reaches production, and it runs. Some script files it runs weren't read, so a change they make in production runs unjudged and unrecorded.",
+		...listed(
+			"Not read, past the limit on how many files or how deep:",
+			findings.unread,
+		),
+		"",
+		"The whole command:",
+		"",
+		...fenced(findings.command, "bash"),
+	].join("\n");
+}
+
 /** Paths under a heading, each fenced, or nothing where there are none. */
 function listed(heading: string, paths: readonly string[] = []): string[] {
 	if (paths.length === 0) return [];
@@ -290,12 +316,14 @@ export function createProductionCloudGuardian(
 			ctx: ExtensionContext,
 		): Promise<GuardianResult> {
 			if (parsed.grave.length === 0) {
-				record(parsed);
+				// Nothing found, files unread: said, and no change to record.
+				const found = parsed.projects.length > 0;
+				if (found) record(parsed);
 				reportGuard({
 					guard: GUARDS.productionCloud.name,
 					kind: "shown",
-					title: RECORDED,
-					body: explain(parsed),
+					title: found ? RECORDED : UNREAD,
+					body: found ? explain(parsed) : explainUnread(parsed),
 				});
 				return ALLOW;
 			}
