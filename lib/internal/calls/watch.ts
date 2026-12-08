@@ -34,13 +34,35 @@ export const CALL_LOOK_EVERY_MS = 5_000;
 
 /** Watch a call through `ask`, asking again every `everyMs` once started. */
 export function watchCall(
-	_ask: CallAsk,
-	_everyMs: number = CALL_LOOK_EVERY_MS,
+	ask: CallAsk,
+	everyMs: number = CALL_LOOK_EVERY_MS,
 ): CallWatch {
+	let on = false;
+	let looking: Promise<boolean> | undefined;
+	let timer: ReturnType<typeof setInterval> | undefined;
+	const look = (): Promise<boolean> => {
+		looking ??= ask()
+			.catch(() => undefined)
+			.then((onCall) => {
+				// One that can't say leaves the last answer standing.
+				if (onCall !== undefined) on = onCall;
+				looking = undefined;
+				return on;
+			});
+		return looking;
+	};
 	return {
-		look: async () => false,
-		on: () => false,
-		start: () => {},
-		stop: () => {},
+		look,
+		on: () => on,
+		start: () => {
+			if (timer !== undefined) return;
+			timer = setInterval(() => void look(), everyMs);
+			// It keeps nothing alive that is otherwise done.
+			timer.unref?.();
+		},
+		stop: () => {
+			if (timer !== undefined) clearInterval(timer);
+			timer = undefined;
+		},
 	};
 }

@@ -503,6 +503,38 @@ runner doesn't start under one, says so in its journal, and leaves no
 stamp. Whoever lays the file takes it away once the act is live or
 stood down; a file dated more than a minute ahead counts for nothing,
 and only a plain file of a line's length is read for its why.
+
+A sweep stands down for a call the person is on too, as
+`a-call-is-on --here` says: on 8 December one read 53.8 GB off the
+disk in 33 minutes, through one call and into the next, having looked
+at the machine once before it began. The outside runner asks before
+it begins and every five seconds while it runs
+(`lib/internal/calls/watch.ts`), so a call begun since stands it down
+at its next tree, saying `stood down for a call the person is on`.
+Where the program can't be asked it says so once a run and sweeps.
+Every phase asks before each tree, so a run that has stood down, for
+a call or an armed act, reads no tree after the one it was on: a
+judgement or a take begun runs to its end, since a take cut off part
+way would have a tree to put back.
+
+A run is short. From when its turn came it asks ended trees their
+status for two minutes and judges and takes for five
+(`sweep-call.ts`); a take or a provider's call begun by then runs to
+its end, and the rest is kept for the next run, which begins its walk
+at another tree, chosen by the minute, so every tree gets its turn.
+Before each tree the outside runner waits while the disk stalls, half
+a minute at most, and it says each tree in its journal as
+`pi-sweep: asked PATH: clean, in 84 ms`.
+
+No sweep asks git anything that reads an index past 64 MiB
+(`lib/core/work/sweep-light.ts`). Git reads a tree's whole index to
+answer a status, however little of the tree is checked out, and most
+of that day's reading was one repository's index, 546 MB a tree,
+about a hundred times over. Such a tree is found by the size of its
+index file, one stat, kept, and said as `passed over PATH: its index
+is 546 MB, more than a sweep reads to judge one tree, so it is kept
+unjudged`. It is taken by whatever takes trees by their claims
+alone, never by a sweep that would have to read it.
 No session sweeps where the outside runner starts. At each start,
 before it finds whether it may sweep, the runner writes
 `sweep.lock.sweeper` beside the lock, naming the providers it

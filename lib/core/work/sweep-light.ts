@@ -15,6 +15,8 @@
  * finding a heavy tree costs one stat.
  */
 
+import { lstatSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import type { Exec } from "../exec/index.ts";
 
 /**
@@ -23,6 +25,12 @@ import type { Exec } from "../exec/index.ts";
  * in and far under the 546 MB that made a sweep the disk's reader.
  */
 export const HEAVY_INDEX_BYTES = 64 * 1024 * 1024;
+
+/** The most a `.git` file is read for: one line naming a folder. */
+const GIT_FILE_BYTES = 4096;
+
+/** The git commands a sweep runs that read a tree's whole index. */
+const READS_INDEX: ReadonlySet<string> = new Set(["status", "ls-files"]);
 
 /** What a sweep says of one tree as it walks: asked, or passed over. */
 export interface Walked {
@@ -48,31 +56,110 @@ export interface LightReads {
 
 /**
  * The size of `tree`'s index file, or nothing where it has none that
- * can be found: read from the file's entry, never through git.
+ * can be found: read from the file's entry, never through git. A
+ * linked worktree's `.git` is a file naming its folder, read for that
+ * one line.
  */
-export function indexBytes(_tree: string): number | undefined {
-	return undefined;
+export function indexBytes(tree: string): number | undefined {
+	const dotGit = join(tree, ".git");
+	try {
+		const at = lstatSync(dotGit);
+		if (at.isDirectory()) return statSync(join(dotGit, "index")).size;
+		if (!at.isFile() || at.size > GIT_FILE_BYTES) return undefined;
+		const named = /^gitdir: (.+)$/m
+			.exec(readFileSync(dotGit, "utf8"))?.[1]
+			?.trim();
+		if (named === undefined || named === "") return undefined;
+		const gitDir = isAbsolute(named) ? named : resolve(tree, named);
+		return statSync(join(gitDir, "index")).size;
+	} catch {
+		// No tree, no git in it, or no index yet: nothing heavy to read.
+		return undefined;
+	}
 }
 
 /**
- * Why `tree` is too heavy to ask git about, or nothing where it isn't.
+ * Why `tree` is too heavy to ask git about, or nothing where it isn't:
+ * its index is past {@link HEAVY_INDEX_BYTES}.
  */
 export function whyTooHeavy(
-	_tree: string,
-	_bytes: (tree: string) => number | undefined = indexBytes,
+	tree: string,
+	bytes: (tree: string) => number | undefined = indexBytes,
 ): string | undefined {
+	const size = bytes(tree);
+	if (size === undefined || size <= HEAVY_INDEX_BYTES) return undefined;
+	return `its index is ${Math.round(size / (1024 * 1024))} MB, more than a sweep reads to judge one tree, so it is kept unjudged`;
+}
+
+/**
+ * The tree whose index `command` would read, or nothing for any other
+ * command: git, run in a folder by `-C`, at one of the subcommands a
+ * sweep uses that read the whole index.
+ */
+function indexReadIn(
+	command: string,
+	args: readonly string[],
+): { tree: string; status: boolean } | undefined {
+	if (command !== "git") return undefined;
+	let tree: string | undefined;
+	for (let at = 0; at < args.length; at++) {
+		const arg = args[at] ?? "";
+		if (arg === "-C") {
+			tree = args[++at];
+		} else if (arg === "-c") {
+			at += 1;
+		} else if (!arg.startsWith("-")) {
+			return tree !== undefined && READS_INDEX.has(arg)
+				? { tree, status: arg === "status" }
+				: undefined;
+		}
+	}
 	return undefined;
 }
 
 /**
- * `exec`, refusing any git command that reads the index of a tree
- * whose index is heavy, and saying each tree's status as it is asked.
+ * `exec`, refusing unrun any git command that reads the index of a
+ * tree whose index is heavy, and saying each tree's status as it is
+ * asked. A refusal answers as a command that failed, which every
+ * reader takes as a tree to keep.
  */
-export function lightReads(exec: Exec, _reads: LightReads = {}): Exec {
-	return exec;
+export function lightReads(
+	exec: Exec,
+	{ bytes, walked, clock = () => performance.now() }: LightReads = {},
+): Exec {
+	// Said once a tree, however many commands of it are refused.
+	const passed = new Set<string>();
+	return async (command, args) => {
+		const reads = indexReadIn(command, args);
+		if (reads === undefined) return await exec(command, args);
+		const heavy = whyTooHeavy(reads.tree, bytes);
+		if (heavy !== undefined) {
+			if (!passed.has(reads.tree)) {
+				passed.add(reads.tree);
+				walked?.({ path: reads.tree, passed: heavy });
+			}
+			return { code: 1, stdout: "", stderr: heavy };
+		}
+		if (!reads.status) return await exec(command, args);
+		const began = clock();
+		const answer = await exec(command, args);
+		walked?.({
+			path: reads.tree,
+			said:
+				answer.code !== 0
+					? "unread"
+					: answer.stdout.trim() === ""
+						? "clean"
+						: "changed",
+			ms: Math.round(clock() - began),
+		});
+		return answer;
+	};
 }
 
 /** What a sweep says of one tree it walked, as a line for a journal. */
-export function walkedLine(_tree: Walked): string {
-	return "";
+export function walkedLine(tree: Walked): string {
+	return tree.passed !== undefined
+		? `passed over ${tree.path}: ${tree.passed}`
+		: `asked ${tree.path}: ${tree.said ?? "unread"}, in ${tree.ms ?? 0} ms`;
 }

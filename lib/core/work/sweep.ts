@@ -105,7 +105,7 @@ import {
 	KEPT_BRANCHES,
 	keepBranch,
 } from "./sweep-kept-branches.ts";
-import type { Walked } from "./sweep-light.ts";
+import { lightReads, type Walked, whyTooHeavy } from "./sweep-light.ts";
 import {
 	type HeldSweepLock,
 	type LockFresh,
@@ -375,9 +375,9 @@ export interface SweepDeps extends UseSigns {
 	indexBytes?: (tree: string) => number | undefined;
 	/**
 	 * Which of a repository's ended trees is asked first, the rest
-	 * following in git's order and round to it; by default the minute
-	 * of the clock, so a walk its time cuts short begins elsewhere
-	 * next run and every tree gets its turn.
+	 * following in git's order and round to it; the first by default.
+	 * A runner gives the minute of its clock, so a walk its time cuts
+	 * short begins elsewhere next run and every tree gets its turn.
 	 */
 	walkFrom?: number;
 }
@@ -589,7 +589,7 @@ export interface DroppedRoots {
  * once nobody has asked for it in a day, through that provider. Says what it took, what was refused and what it kept,
  * tree by tree.
  */
-export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
+export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 	const outcome: SweepOutcome = {
 		taken: [],
 		refused: [],
@@ -597,8 +597,46 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		dropped: [],
 		branches: [],
 	};
+	// Why the run stood down, asked again until it has: once stood down
+	// a run stays so, and the next goes on from what is left.
+	const stoodDown = (): string | undefined => {
+		const why = outcome.stoodDownFor ?? given.standsDownFor?.();
+		if (why !== undefined) outcome.stoodDownFor = why;
+		return why;
+	};
+	// A tree passed over is said once, whichever phase meets it first.
+	const saidPassed = new Set<string>();
+	const walked = (tree: Walked): void => {
+		if (tree.passed !== undefined) {
+			if (saidPassed.has(resolved(tree.path))) return;
+			saidPassed.add(resolved(tree.path));
+		}
+		given.walked?.(tree);
+	};
+	// Every git command the sweep runs goes through this one door, the
+	// listing's, the idle judging's and each take's last look alike: a
+	// heavy tree's index is read by none of them, and each reads a
+	// command that failed as a tree to keep.
+	const light = {
+		...(given.indexBytes === undefined ? {} : { bytes: given.indexBytes }),
+		walked,
+		...(given.awake === undefined ? {} : { clock: given.awake }),
+	};
+	const deps: SweepDeps = {
+		...given,
+		exec: lightReads(given.exec, light),
+		...(given.statusExec === undefined
+			? {}
+			: { statusExec: lightReads(given.statusExec, light) }),
+		walked,
+	};
 	let now = deps.now?.() ?? Date.now();
 	const awake = deps.awake ?? (() => performance.now());
+	// When its turn came, from which its asking and judging are bounded.
+	let turnAt: number | undefined;
+	const sinceTurn = () => (turnAt === undefined ? 0 : awake() - turnAt);
+	const asksPast = () =>
+		deps.asksWithinMs !== undefined && sinceTurn() >= deps.asksWithinMs;
 	// Each phase that takes trees by the hundred asks this before each
 	// take, so a run given a moment ends inside its unit wherever the
 	// backlog lies.
@@ -606,11 +644,13 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		if (deps.stopsJudgingAt !== undefined && awake() >= deps.stopsJudgingAt) {
 			return true;
 		}
-		// Once stood down a run stays so: the next goes on from what is left.
-		const why = outcome.stoodDownFor ?? deps.standsDownFor?.();
-		if (why === undefined) return false;
-		outcome.stoodDownFor = why;
-		return true;
+		if (
+			deps.judgesWithinMs !== undefined &&
+			sinceTurn() >= deps.judgesWithinMs
+		) {
+			return true;
+		}
+		return stoodDown() !== undefined;
 	};
 	const resting = restingSince(deps.lockPath, now, deps.restMs);
 	if (resting !== undefined) return { ...outcome, rested: resting };
@@ -652,6 +692,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		release();
 		return { ...outcome, rested: restingNow };
 	}
+	turnAt = awake();
 	// Whether it got past standing down: only then is there an end to
 	// rest after.
 	let pastStandingDown = false;
@@ -719,6 +760,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			for (const [main, trees] of repositories.byMain) {
 				await sweepRepository(deps, facts, main, trees, {
 					past,
+					asksPast,
 					remembered,
 					spendable,
 					unattributed: [...unattributed].map(resolved),
@@ -1696,6 +1738,8 @@ async function sweepRepository(
 	held: {
 		/** Whether the run's moment to stop has come. */
 		past: () => boolean;
+		/** Whether its time for asking trees their status is up. */
+		asksPast: () => boolean;
 		remembered: readonly string[];
 		spendable: readonly string[];
 		unattributed: readonly string[];
@@ -1710,9 +1754,19 @@ async function sweepRepository(
 	const { outcome } = held;
 	// Asked before the listing too, which reads every tree's status and can
 	// take minutes in a repository of hundreds.
-	if (held.past()) {
+	if (held.past() || held.asksPast()) {
 		for (const tree of trees) leftForTheNextRun(tree, outcome);
 		return;
+	}
+	// The trees whose index is too large to read for one tree: asked
+	// nothing, offered nothing and kept, each saying why. Found by one
+	// stat a tree, before anything is asked.
+	const heavy = new Map<string, string>();
+	for (const tree of trees) {
+		const why = whyTooHeavy(tree.path, deps.indexBytes);
+		if (why === undefined) continue;
+		heavy.set(resolved(tree.path), why);
+		deps.walked?.({ path: tree.path, passed: why });
 	}
 	const pins = await neverLeftPins(deps.exec, trees);
 	// The trees whose status went unasked, the run having stood down
@@ -1725,10 +1779,15 @@ async function sweepRepository(
 	// gigabyte or more of memory each. An unasked tree reads as unread,
 	// never as clean. A run past its moment alone asks on: it saves what
 	// it remembers of each status, which an unasked tree would lose.
+	// Nor is one asked once the run's time for asking is up, counted
+	// from its turn: the trees asked by then are still judged and taken.
+	const stopsAsking = () =>
+		(held.past() && outcome.stoodDownFor !== undefined) || held.asksPast();
 	const statusExec: Exec = async (command, args) => {
-		if (!held.past() || outcome.stoodDownFor === undefined) {
-			return asksStatus(command, args);
-		}
+		// The runner's look at the machine between trees, which may
+		// itself outlast the asking.
+		if (!stopsAsking()) await deps.betweenTrees?.();
+		if (!stopsAsking()) return asksStatus(command, args);
 		const tree = args[args.indexOf("-C") + 1];
 		if (tree !== undefined) unasked.add(resolved(tree));
 		return { code: 1, stdout: "", stderr: "not asked" };
@@ -1760,8 +1819,9 @@ async function sweepRepository(
 			trunk,
 			{
 				claimed: (path) => spendable.has(resolved(path)),
-				kept: (path) => !ours.has(resolved(path)),
+				kept: (path) => !ours.has(resolved(path)) || heavy.has(resolved(path)),
 				atOnce: SWEEP_STATUS_AT_ONCE,
+				...(deps.walkFrom === undefined ? {} : { from: deps.walkFrom }),
 				statusExec,
 			},
 		);
@@ -1771,7 +1831,7 @@ async function sweepRepository(
 			mainPath: resolved(main),
 			worktrees: worktrees
 				.map((tree) => ({ ...tree, path: resolved(tree.path) }))
-				.filter((tree) => ours.has(tree.path)),
+				.filter((tree) => ours.has(tree.path) && !heavy.has(tree.path)),
 			remembered: held.remembered,
 			spendable: held.spendable,
 			unattributed: held.unattributed,
@@ -1796,6 +1856,11 @@ async function sweepRepository(
 	let pacedTakes = 0;
 	for (const tree of trees) {
 		const path = resolved(tree.path);
+		const heavyWhy = heavy.get(path);
+		if (heavyWhy !== undefined) {
+			outcome.kept.push({ path: tree.path, why: heavyWhy });
+			continue;
+		}
 		const offer = offered(tree);
 		if (offer === undefined && unasked.has(path)) {
 			leftForTheNextRun(tree, outcome);

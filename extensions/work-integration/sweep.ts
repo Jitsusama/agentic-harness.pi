@@ -45,6 +45,7 @@ import {
 	sweepEndedTrees,
 } from "../../lib/core/work/sweep.ts";
 import { armedAct } from "../../lib/core/work/sweep-armed.ts";
+import type { Walked } from "../../lib/core/work/sweep-light.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
 import {
 	SWEEP_REST_MS,
@@ -290,6 +291,17 @@ export interface SweepAsks {
 	 */
 	standsDownFor?: () => string | undefined;
 	/**
+	 * How long the sweep asks ended trees their status, and how long it
+	 * judges and takes, each in milliseconds of awake time from when its
+	 * turn came; no limit by default (`sweep-call.ts`).
+	 */
+	asksWithinMs?: number;
+	judgesWithinMs?: number;
+	/** Waited on before each ended tree's status; nothing by default. */
+	betweenTrees?: () => Promise<void>;
+	/** Hears each tree as its status is asked or it is passed over. */
+	walked?: (tree: Walked) => void;
+	/**
 	 * Waited on once between idle takes, before the next is judged or
 	 * taken; nothing by default.
 	 * Given, it marks a runner that paces its removals, the only one that
@@ -365,6 +377,19 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 				: { stopsJudgingAt: asks.stopsJudgingAt }),
 			standsDownFor:
 				asks.standsDownFor ?? (() => armedAct(process.env, Date.now())),
+			...(asks.asksWithinMs === undefined
+				? {}
+				: { asksWithinMs: asks.asksWithinMs }),
+			...(asks.judgesWithinMs === undefined
+				? {}
+				: { judgesWithinMs: asks.judgesWithinMs }),
+			...(asks.betweenTrees === undefined
+				? {}
+				: { betweenTrees: asks.betweenTrees }),
+			...(asks.walked === undefined ? {} : { walked: asks.walked }),
+			// The minute it began: a walk its time cuts short begins at
+			// another tree next run, so every tree gets its turn.
+			walkFrom: Math.floor(started / 60_000),
 			...(asks.betweenIdleTakes === undefined
 				? {}
 				: { betweenIdleTakes: asks.betweenIdleTakes }),

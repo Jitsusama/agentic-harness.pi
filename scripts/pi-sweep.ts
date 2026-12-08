@@ -111,12 +111,20 @@ import {
 	sweepAndLog,
 	sweepLockPath,
 } from "../extensions/work-integration/sweep.ts";
+import {
+	ON_A_CALL,
+	SWEEP_ASKS_WITHIN_MS,
+	SWEEP_JUDGES_WITHIN_MS,
+	standsDownNow,
+	sweepCallWatch,
+} from "../extensions/work-integration/sweep-call.ts";
 import type { TreeCallOptions, TreeProvider } from "../lib/core/work/broker.ts";
 import {
 	isTreeProvider,
 	registerTreeProvider,
 } from "../lib/core/work/register.ts";
 import { armedAct } from "../lib/core/work/sweep-armed.ts";
+import { walkedLine } from "../lib/core/work/sweep-light.ts";
 import {
 	markSweeperHere,
 	markSweptOutside,
@@ -234,12 +242,10 @@ const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
  * it. Judged only after it, they got none of the run's 80 minutes once
  * the ended worktrees and the idle phase had spent them: the runs ending
  * 02:15, 05:15 and 08:15 on 1 December left 666, 489 and 688 unjudged,
- * while 1,962 cut records had every owner gone. The share comes out of
- * the run's 80 minutes: after the ended worktrees' forty or so, it
- * leaves the idle phase about twenty rather than its half hour, a cost
- * taken for the backlog that had been getting no time at all.
+ * while 1,962 cut records had every owner gone. A minute of the run's
+ * five (`sweep-call.ts`), where it was twenty of its eighty.
  */
-const OUTSIDE_OTHERS_FIRST_WITHIN_MS = 20 * 60 * 1000;
+const OUTSIDE_OTHERS_FIRST_WITHIN_MS = 60 * 1000;
 
 /**
  * The pause before each idle take but the first. A take removes a tree's
@@ -391,6 +397,21 @@ export async function sweepOutside({
 		tell(`didn't sweep: stood down for ${armed}; a run after it sweeps`);
 		return { end: "skipped", troubles };
 	}
+	// Nor through a call: asked before it begins, and every few seconds
+	// while it runs, so one begun since stands it down at its next tree.
+	let unasked = false;
+	const call = sweepCallWatch((trouble) => {
+		if (unasked) return;
+		unasked = true;
+		tell(
+			`can't ask whether the person is on a call (${trouble.why}), so this run sweeps through one`,
+		);
+	});
+	if (await call.look()) {
+		logSweep({ ms: 0, stoodDownFor: ON_A_CALL });
+		tell(`didn't sweep: stood down for ${ON_A_CALL}; a run after it sweeps`);
+		return { end: "skipped", troubles };
+	}
 	let questsRoot: string;
 	try {
 		questsRoot = await questsRootNow();
@@ -407,6 +428,7 @@ export async function sweepOutside({
 			"; a host that sweeps beside it misses the same quests' claims",
 		);
 	}
+	call.start();
 	const end = await sweepAndLog({
 		claimed: () => ({ held: [], ...liveQuestClaims(questsRoot) }),
 		swept: (paths, branchesGone) =>
@@ -421,12 +443,16 @@ export async function sweepOutside({
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
 		othersFirstWithinMs: OUTSIDE_OTHERS_FIRST_WITHIN_MS,
 		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
-		standsDownFor: () => armedAct(env, Date.now()),
+		standsDownFor: () => standsDownNow(call, env),
+		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
+		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
+		betweenTrees: () => waitOutStall(ioPressure),
+		walked: (tree) => tell(walkedLine(tree)),
 		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),
 		lockWaitMs: OUTSIDE_LOCK_WAIT_MS,
 		listsMerged: true,
 		told: (why) => tell(`sweep ${why}`),
-	});
+	}).finally(() => call.stop());
 	// Any call that failed shows in the unit's state. A tree whose call
 	// threw is kept, and asked about again next run, so its provider is
 	// stamped still where the same kind of call answered for another
@@ -469,6 +495,16 @@ async function pauseBetweenIdleTakes(
 	ioPressure: () => string | undefined,
 ): Promise<void> {
 	await waitFor(OUTSIDE_IDLE_PAUSE_MS);
+	await waitOutStall(ioPressure);
+}
+
+/**
+ * Wait, five seconds at a time and half a minute at most, while the
+ * disk's stall stays past the bar; not at all on a disk with room.
+ */
+async function waitOutStall(
+	ioPressure: () => string | undefined,
+): Promise<void> {
 	for (
 		let waited = 0;
 		waited < OUTSIDE_STALL_WAIT_MS && stalledPast(ioPressure());

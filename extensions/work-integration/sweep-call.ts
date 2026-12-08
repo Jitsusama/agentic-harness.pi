@@ -1,0 +1,63 @@
+/**
+ * What every sweep's runner gives it so it stays out of its person's
+ * way: a watch for a call on this machine, and a few minutes a run.
+ *
+ * On 8 December a sweep read 53.8 GB off a laptop's disk in 33 minutes,
+ * through its person's fourth call and into the fifth, and a session's
+ * own hourly sweep walked 564 trees for twenty minutes and held a
+ * switch off its quiet read. Each had looked at the machine once,
+ * before it began, and neither had a bound counted from its turn. So a
+ * run asks of the call before it begins and every few seconds while it
+ * runs, and asks and judges for minutes, not for as long as there are
+ * trees: the next run goes on from what is left.
+ */
+
+import { armedAct } from "../../lib/core/work/sweep-armed.ts";
+import { askCall, type CallTrouble } from "../../lib/internal/calls/probe.ts";
+import { type CallWatch, watchCall } from "../../lib/internal/calls/watch.ts";
+
+/** What a sweep stands down for while its person is on a call. */
+export const ON_A_CALL = "a call the person is on";
+
+/**
+ * How long a run asks ended trees their status, from when its turn
+ * came. The trees asked by then are still judged and taken.
+ */
+export const SWEEP_ASKS_WITHIN_MS = 2 * 60 * 1000;
+
+/**
+ * How long a run judges and takes, from when its turn came. A take or
+ * a provider's call begun by then still runs to its end.
+ */
+export const SWEEP_JUDGES_WITHIN_MS = 5 * 60 * 1000;
+
+/** How long `a-call-is-on` may take to say before it counts as unknown. */
+const CALL_ASK_MS = 5_000;
+
+/**
+ * A watch for a call on this machine, as its queue asks it: `--here`,
+ * since a sweep here hurts only a call here. `cannotAsk` hears, on
+ * each ask that meets it, why the program can't be asked at all.
+ */
+export function sweepCallWatch(
+	cannotAsk?: (trouble: CallTrouble) => void,
+): CallWatch {
+	return watchCall(() =>
+		askCall({
+			args: ["--here"],
+			timeoutMs: CALL_ASK_MS,
+			...(cannotAsk === undefined ? {} : { cannotAsk }),
+		}),
+	);
+}
+
+/**
+ * Why a sweep should read and take nothing more now: the act the
+ * machine has armed, else the call `calls` last saw.
+ */
+export function standsDownNow(
+	calls: CallWatch,
+	env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+	return armedAct(env, Date.now()) ?? (calls.on() ? ON_A_CALL : undefined);
+}

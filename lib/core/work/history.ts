@@ -446,9 +446,17 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 
 			// A tree the caller keeps whatever it holds is asked nothing:
 			// its status and its commit could not change the answer.
-			const asking = found.filter(
+			const toAsk = found.filter(
 				(tree) => !options.kept?.(tree.path, listedPaths),
 			);
+			// Begun where the caller says, and round: a walk its caller cuts
+			// short begins elsewhere next time, so every tree gets its turn.
+			const first =
+				toAsk.length === 0
+					? 0
+					: ((Math.floor(options.from ?? 0) % toAsk.length) + toAsk.length) %
+						toAsk.length;
+			const asking = [...toAsk.slice(first), ...toAsk.slice(0, first)];
 			// Asked per tree, because a dirty tree is the one refusal here
 			// that cannot be recovered from and no listing reports it. Only
 			// whether it is clean, so an untracked folder is one line rather
