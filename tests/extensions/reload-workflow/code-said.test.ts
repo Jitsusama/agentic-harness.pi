@@ -6,7 +6,7 @@
  */
 
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { codeTeller } from "../../../extensions/reload-workflow/code-said.ts";
 import { onCode } from "../../../lib/internal/session/code.ts";
 
@@ -75,5 +75,96 @@ describe("a follower's teller", () => {
 
 		expect(said).toEqual([`${SESSION}|aaaa||`]);
 		expect(teller.following()).toBeUndefined();
+	});
+});
+
+describe("the load a follower's teller says", () => {
+	const LOADED = Date.UTC(2026, 11, 8, 2, 0, 0);
+	const HOUR = 60 * 60 * 1000;
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.resetModules();
+	});
+
+	/**
+	 * The teller's code loaded afresh at `at`, as pi loads an extension's
+	 * modules at its start and at a reload, and at no other time: a
+	 * rollover or a resume in the same process takes them from its cache.
+	 */
+	async function codeLoadedAt(at: number) {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.resetModules();
+		vi.setSystemTime(at);
+		return await import("../../../extensions/reload-workflow/code-said.ts");
+	}
+
+	/** A bus, and the load each saying on it carried. */
+	function loadsHeard() {
+		const events = createEventBus();
+		const loads: (number | undefined)[] = [];
+		onCode(events, ({ code }) => loads.push(code.loaded));
+		return { events, loads };
+	}
+
+	it("is when its code was loaded, though the teller is made and speaks an hour on", async () => {
+		const code = await codeLoadedAt(LOADED);
+		const { events, loads } = loadsHeard();
+		vi.setSystemTime(LOADED + HOUR);
+		const teller = code.codeTeller(events, SESSION, () => "aaaa");
+		vi.setSystemTime(LOADED + 2 * HOUR);
+
+		teller.tell("following");
+
+		expect(loads).toEqual([LOADED]);
+	});
+
+	it("stays as each later state is said", async () => {
+		const code = await codeLoadedAt(LOADED);
+		const { events, loads } = loadsHeard();
+		const teller = code.codeTeller(events, SESSION, () => "aaaa");
+
+		teller.tell("following");
+		vi.setSystemTime(LOADED + HOUR);
+		teller.tell("waiting", "its install moved");
+		vi.setSystemTime(LOADED + 2 * HOUR);
+		teller.tell("following");
+
+		expect(loads).toEqual([LOADED, LOADED, LOADED]);
+	});
+
+	it("is the same from a teller made anew on the same code, as a rollover or a resume makes one", async () => {
+		const code = await codeLoadedAt(LOADED);
+		const { events, loads } = loadsHeard();
+		code.codeTeller(events, SESSION, () => "aaaa").tell("following");
+		vi.setSystemTime(LOADED + HOUR);
+
+		code.codeTeller(events, SESSION, () => "aaaa").tell("following");
+
+		expect(loads).toEqual([LOADED, LOADED]);
+	});
+
+	it("moves once the code is loaded afresh, as a reload loads it", async () => {
+		const first = await codeLoadedAt(LOADED);
+		const { events, loads } = loadsHeard();
+		first.codeTeller(events, SESSION, () => "aaaa").tell("following");
+
+		const second = await codeLoadedAt(LOADED + HOUR);
+		second.codeTeller(events, SESSION, () => "bbbb").tell("following");
+
+		expect(loads).toEqual([LOADED, LOADED + HOUR]);
+	});
+
+	it("is said by a teller that says the version alone, as a room's seat does", async () => {
+		const code = await codeLoadedAt(LOADED);
+		const { events, loads } = loadsHeard();
+		vi.setSystemTime(LOADED + HOUR);
+		const teller = code.codeTeller(events, SESSION, () => "aaaa", {
+			versionAlone: true,
+		});
+
+		teller.tell("following");
+
+		expect(loads).toEqual([LOADED]);
 	});
 });
