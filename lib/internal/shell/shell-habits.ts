@@ -75,9 +75,14 @@ export function stashRefusal(stripped: string): string | undefined {
  * What the result of a command that stashed work says. The refusal
  * gave the session one fact, that a stash is where nothing else looks,
  * and the result gives it with the way back.
+ *
+ * It is said of the command, not of what it did, so it speaks only of
+ * a stash the output says was saved, and names the entry to pop: a
+ * bare pop after a stash that saved nothing takes whichever stash is
+ * on top of a list every worktree shares.
  */
 export const STASH_SAID =
-	"This command stashes work, which no other session and no quest can see, in a list every worktree of the repo shares. `git stash list` shows it and `git stash pop` brings it back. Work a later session should find belongs on a branch: work's branch action, then record.";
+	"This command stashes work, which no other session and no quest can see, in a list every worktree of the repo shares. If its output says it saved something and did not bring it back itself, `git stash list` shows which entry it is; the top of the list may be another session's, so bring it back by its entry, `git stash pop stash@{N}`. Work a later session should find belongs on a branch: work's branch action, then record.";
 
 /**
  * The files git tracks that a command rewrites from the shell: the

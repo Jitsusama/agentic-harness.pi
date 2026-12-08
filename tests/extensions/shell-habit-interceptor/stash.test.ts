@@ -92,7 +92,7 @@ describe("a git stash that saves work", () => {
 		expect(said).toEqual([
 			"Saved working directory",
 			expect.stringMatching(
-				/^This command stashes work, which no other session and no quest can see.*If its output says it saved something.*the top of the list may be another session's.*`git stash pop stash@\{N\}` it back/,
+				/^This command stashes work, which no other session and no quest can see.*If its output says it saved something.*the top of the list may be another session's.*`git stash pop stash@\{N\}`/,
 			),
 		]);
 		expect(reports).toMatchObject([{ guard: "stash", kind: "said" }]);
