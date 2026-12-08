@@ -58,6 +58,7 @@ import {
 import { waitingOf } from "../../../lib/mesh/waiting.ts";
 import { wantFrom } from "../../../lib/mesh/want.ts";
 import { tellRepository } from "../landing-notes.ts";
+import { sayParkedScreen } from "../screen.ts";
 import { ended } from "../talks.ts";
 import { tellAsker } from "../tells.ts";
 import { meshWakers, type Own } from "../wakers.ts";
@@ -267,6 +268,7 @@ export function onBus(m: MeshState, f: Handing) {
 	// they send it and wake it; one that holds others off stays.
 	m.pi.events?.on(PARKING, (data: unknown) => {
 		if (!isParking(data) || !m.peer || data.session !== m.peer.session) return;
+		sayParkedScreen(m.peer, data, Date.now());
 		m.peer.park(data.wake);
 		data.addresses = m.peer.addresses;
 		// A holder that watches them wakes it as a steer lands there.

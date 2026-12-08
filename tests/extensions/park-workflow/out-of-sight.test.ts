@@ -169,11 +169,11 @@ function said(): Parking {
 
 describe("a park under niri", () => {
 	it("says the desktop put its window out of sight, where it is on a workspace not shown", () => {
-		expect(parkedByRule(desktop(3).desk).outOfSight).toBe(true);
+		expect(parkedByRule(desktop(3).desk)).toMatchObject({ outOfSight: true });
 	});
 
 	it("says so for a park its person asked for too, the window out of sight all the same", () => {
-		expect(parkedByHand(desktop(3).desk).outOfSight).toBe(true);
+		expect(parkedByHand(desktop(3).desk)).toMatchObject({ outOfSight: true });
 	});
 
 	it.each([

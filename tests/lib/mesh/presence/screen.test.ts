@@ -116,6 +116,19 @@ describe("whether its window has focus, as this session's peer says it", () => {
 		});
 	});
 
+	it("says nothing of a window as it starts again after a park, shown wherever it is opened next", () => {
+		const at = here();
+		const parked = localPeer(at);
+		parked.setScreen(false, NOON);
+		parked.park();
+
+		// A host wakes its conversation in the process that parked it.
+		localPeer(at);
+
+		expect(at.presences.of(session)?.state, "awake again").not.toBe("parked");
+		expect(at.presences.of(session)).not.toHaveProperty("screen");
+	});
+
 	it("says nothing of a window once it has ended", () => {
 		const at = here();
 		const peer = localPeer(at);

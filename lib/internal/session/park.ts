@@ -604,6 +604,13 @@ export interface Parking {
 	readonly wake?: string;
 	/** Its steer inboxes and which steers wake it, as the mesh says. */
 	steers?: HolderSteers;
+	/**
+	 * The desktop placed every window its holder shows it in, and none
+	 * was focused or on a workspace in sight. Left out wherever that
+	 * isn't known: off niri, in a host, with no window named, or one the
+	 * desktop couldn't place.
+	 */
+	readonly outOfSight?: true;
 }
 
 /** Whether a payload is a {@link ParkAsk}. */

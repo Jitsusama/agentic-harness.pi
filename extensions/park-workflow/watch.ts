@@ -70,11 +70,11 @@ import {
 } from "../../lib/internal/session/park.ts";
 import {
 	type Desk,
-	inSight,
 	leaveScreen,
 	leftOf,
 	machineDesk,
 	onNiri,
+	sightOf,
 } from "../../lib/internal/session/park-desktop.ts";
 import {
 	type HeldWindow,
@@ -987,8 +987,8 @@ export function watch(
 		// Its person asking is the moment, as a restart they ask for is,
 		// though leaving the screen still keeps a window they clicked into.
 		const windows = closable();
-		const seen = asked ? undefined : inSight(windows, desk());
-		if (seen !== undefined) return seen;
+		const sight = sightOf(windows, desk());
+		if (!asked && sight.kind === "in-sight") return sight.why;
 		// Woken as it parks: a drain or a stale host holds the wake until it
 		// ends, and the next start carries the run on. Written before the
 		// park, since the host reads a wake written ahead of its watch.
@@ -1006,7 +1006,13 @@ export function watch(
 		}
 		try {
 			judge(asked, afterMs);
-			mark(goesOn, afterMs, sessionFile, windows);
+			mark(
+				goesOn,
+				afterMs,
+				sessionFile,
+				windows,
+				sight.kind === "out-of-sight",
+			);
 			end();
 		} catch (error) {
 			takeBack(error);
@@ -1051,13 +1057,17 @@ export function watch(
 		afterMs: number | undefined,
 		sessionFile: string,
 		windows: readonly HeldWindow[],
+		outOfSight = false,
 	): void => {
 		closedWindows = 0;
 		// Its room's node wakes its hold itself, so no wake file is said.
+		// What the desktop said of its windows goes into the presence the
+		// park leaves, which is all a node reads of a sleeper.
 		const parking: Parking = {
 			session,
 			addresses: [],
 			...(room ? {} : { wake }),
+			...(outOfSight ? { outOfSight: true as const } : {}),
 		};
 		bus.emit(PARKING, parking);
 		// A host watches its conversations' inboxes itself (host/engine),

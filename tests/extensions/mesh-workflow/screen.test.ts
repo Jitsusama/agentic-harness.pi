@@ -87,6 +87,8 @@ describe("a session drawn to a terminal", () => {
 		sends(FOCUS_OUT);
 		const since = presence()?.screen?.since;
 
+		// A real pause: the time is read off the clock as input arrives,
+		// and a second report in the same millisecond would hide a move.
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		sends(FOCUS_OUT);
 
@@ -111,6 +113,18 @@ describe("a session drawn to a terminal", () => {
 			expect(screenSaid(from)).toEqual({ focused: true });
 		},
 	);
+
+	it("takes a key as focus after a reload, its terminal known to report by what it said before", async () => {
+		const from = Date.now();
+		const { sends, restart } = await inTerminal();
+		sends(FOCUS_OUT);
+
+		// Focus that came back while nothing listened is never reported.
+		await restart();
+		sends(KEY);
+
+		expect(screenSaid(from)).toEqual({ focused: true });
+	});
 
 	it.each([
 		["the pointer passing over", POINTER_OVER],
@@ -150,6 +164,7 @@ describe("a session parking", () => {
 		const { sends, emit } = await inTerminal();
 		sends(FOCUS_OUT);
 		const since = presence()?.screen?.since;
+		// A real pause: a park in the same millisecond would hide a move.
 		await new Promise((resolve) => setTimeout(resolve, 5));
 
 		emit(PARKING, { session, addresses: [], outOfSight: true });

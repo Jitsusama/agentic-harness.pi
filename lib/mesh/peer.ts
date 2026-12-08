@@ -80,6 +80,7 @@ import {
 	workOf,
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
+import { type ScreenFocus, screenToSay } from "./presence-screen.ts";
 import type { Share } from "./presence-shares.ts";
 import { type Strip, stripToSay } from "./presence-strip.ts";
 import { heldTreesOf } from "./scope.ts";
@@ -134,6 +135,8 @@ export interface Peer {
 	readonly moving: Moving | undefined;
 	/** Whether a person has written in its session (driven.ts). */
 	readonly driven: boolean;
+	/** What it says of its window's focus; nothing while that is unknown. */
+	readonly screen: ScreenFocus | undefined;
 	/**
 	 * The address of the orchestrator its quest answers to, when one is
 	 * above it.
@@ -290,6 +293,13 @@ export interface Peer {
 	 * in place of what it said before (see Presence's `code`).
 	 */
 	setCode(code: SaidCode): void;
+	/**
+	 * Say whether the window showing it has its person's focus, as of
+	 * `at`, a time in milliseconds. Told the same again, it keeps the time
+	 * focus last changed; told a time that is none, it keeps what it said
+	 * (see Presence's `screen`).
+	 */
+	setScreen(focused: boolean, at: number): void;
 	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
@@ -595,6 +605,16 @@ export function localPeer(at: Surroundings): Peer {
 		before.owner !== undefined &&
 		before.owner.pid === at.owner?.pid
 			? before.moveOff
+			: undefined;
+	// What it said of its window stands through a reload, which leaves
+	// its process and so its window as they were. A park ends the process
+	// or the screen, and what wakes is shown wherever it is opened next.
+	let screen =
+		before?.screen !== undefined &&
+		before.state !== "parked" &&
+		before.owner !== undefined &&
+		before.owner.pid === at.owner?.pid
+			? before.screen
 			: undefined;
 	// Words a person wrote stay in its log, whichever process holds it,
 	// but never pass to another session, as a carried presence would.
@@ -912,6 +932,8 @@ export function localPeer(at: Surroundings): Peer {
 			...(moving ? { moving } : {}),
 			...(moveOff ? { moveOff } : {}),
 			driven,
+			// An ended session is shown in no window.
+			...(screen && !ended ? { screen } : {}),
 			...(at.fence ? { fence: at.fence } : {}),
 			...(at.leases ? { leases: at.leases } : {}),
 		};
@@ -1123,6 +1145,9 @@ export function localPeer(at: Surroundings): Peer {
 		get driven() {
 			return driven;
 		},
+		get screen() {
+			return screen;
+		},
 		get orchestratedBy() {
 			return roles.orchestratedBy;
 		},
@@ -1166,6 +1191,13 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setCode(next) {
 			code = codeToSay(next);
+			publish();
+		},
+		setScreen(focused, since) {
+			if (screen?.focused === focused) return;
+			const next = screenToSay(focused, since);
+			if (next === undefined) return;
+			screen = next;
 			publish();
 		},
 		get yieldedTo() {

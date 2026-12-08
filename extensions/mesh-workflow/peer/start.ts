@@ -20,6 +20,7 @@ import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
 import { createReadFront } from "../../../lib/mesh/reading.ts";
 import { type Entry, leftToIn } from "../glances.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
+import { hearScreen } from "../screen.ts";
 import { uncountedToldIn } from "../uncounted-told.ts";
 import { carryOwnChanges } from "./bus.ts";
 import type { Handing } from "./handing.ts";
@@ -80,8 +81,9 @@ export function onSessionStart(
 		sessionOpened(sessionKeyOf(started));
 		m.unhearKeys?.();
 		m.unhearKeys = started.hasUI
-			? started.ui.onTerminalInput(() => {
+			? started.ui.onTerminalInput((data) => {
 					m.keyedAt = Date.now();
+					hearScreen(m.peer, data, m.keyedAt);
 					return undefined;
 				})
 			: undefined;
