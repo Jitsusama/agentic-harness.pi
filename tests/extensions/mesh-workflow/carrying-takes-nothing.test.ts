@@ -12,6 +12,7 @@ import {
 	type CarriedContext,
 	carryThisSession,
 } from "../../../extensions/mesh-workflow/carrying.ts";
+import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import { closeLanded } from "../../../lib/internal/carry/under-way.ts";
 import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
 import {
@@ -19,13 +20,20 @@ import {
 	staysOpen,
 	turnedAway,
 } from "../../../lib/internal/session/turned-away.ts";
+import { treeRecordDir } from "../../../lib/internal/work-records.ts";
 import {
 	folder,
 	removeAll,
 } from "../../lib/internal/carry/support/machines.ts";
 
 const QUEST = "QEST-20261208-TAKES0";
-const IDS = ["s-leaving", "s-stuck", "s-questless", "s-twice"];
+const IDS = ["s-leaving", "s-stuck", "s-questless", "s-twice", "s-untaken"];
+
+/** What a session was turned away with at one look, and whether as staying open. */
+interface Seen {
+	readonly line: string | undefined;
+	readonly open: boolean;
+}
 
 const made: string[] = [];
 afterEach(() => {
@@ -40,7 +48,7 @@ afterEach(() => {
  * A session as carrying reads it, idle once `busyFor` looks have
  * passed; `seen` takes what it was turned away with at each look.
  */
-function session(id: string, busyFor: number, seen: (string | undefined)[]) {
+function session(id: string, busyFor: number, seen: Seen[]) {
 	const home = folder(made, "home");
 	const file = join(folder(made, "sessions"), `2026-12-08_${id}.jsonl`);
 	writeFileSync(file, `{"type":"session","id":"${id}"}\n`);
@@ -53,7 +61,7 @@ function session(id: string, busyFor: number, seen: (string | undefined)[]) {
 			getCwd: () => home,
 		} as unknown as CarriedContext["sessionManager"],
 		isIdle: () => {
-			seen.push(turnedAway(id));
+			seen.push({ line: turnedAway(id), open: staysOpen(id) });
 			return looks++ >= busyFor;
 		},
 		hasUI: false,
@@ -79,17 +87,18 @@ function loaded(id: string): void {
 
 describe("a session being carried", () => {
 	it("takes nothing here from the time its run is ending, and nothing once it has carried", async () => {
-		const seen: (string | undefined)[] = [];
+		const seen: Seen[] = [];
 		const { ctx, home } = session("s-leaving", 2, seen);
 		loaded("s-leaving");
 
 		await carryThisSession(ctx, "penelope", { home });
 
 		expect(seen.length, "looks while its run wound down").toBeGreaterThan(0);
-		for (const line of seen) {
+		for (const { line, open } of seen) {
 			expect(line, "what a prompt was answered meanwhile").toBe(
 				"This session is being carried to penelope, so it takes nothing here until that ends: what it took now would stay in a log it is leaving.",
 			);
+			expect(open, "whoever prompted it meanwhile was told").toBe(true);
 		}
 		expect(turnedAway("s-leaving")).toBe(
 			"This session was carried to penelope and is closing here, so it takes nothing here: what it took now would stay in a log it has left. `mycelium sessions` says where each session runs.",
@@ -116,6 +125,30 @@ describe("a session being carried", () => {
 		);
 
 		expect(turnedAway("s-questless")).toBeUndefined();
+	});
+
+	// Looked at before its run is touched, so a carry that can't go ends
+	// nothing and marks nothing.
+	it("is never marked where the room it would go to takes no tree it holds", async () => {
+		const room = "v2s-gcp-provider-lane-1";
+		const seen: Seen[] = [];
+		const { ctx, home } = session("s-untaken", 0, seen);
+		const tree = join(home, "src", "app");
+		mkdirSync(tree, { recursive: true });
+		createTreeMemory(treeRecordDir()).remember({
+			identity: { key: "app-untaken", shareable: false },
+			path: tree,
+			providerId: "git",
+			sessions: ["s-untaken"],
+		});
+		loaded("s-untaken");
+
+		await expect(
+			carryThisSession(ctx, room, { home, trees: join(home, "trees") }),
+		).rejects.toThrow(`which ${room} doesn't take.`);
+
+		expect(seen, "its run was never waited on").toEqual([]);
+		expect(turnedAway("s-untaken")).toBeUndefined();
 	});
 
 	// The first carry's done file is written, so the session is leaving
