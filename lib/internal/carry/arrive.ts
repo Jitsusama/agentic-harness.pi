@@ -40,7 +40,7 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
-import { olderLogsAside } from "./older-logs.ts";
+import { type OlderLogs, olderLogsAside } from "./older-logs.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import type { Room } from "./room-tree.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
@@ -106,12 +106,14 @@ export type ArrivalLine =
 			/**
 			 * The session's older logs in pi's store, each by the name it was
 			 * put aside under, so `pi --session` opens only the one placed
-			 * (older-logs.ts); absent where it had none.
+			 * (older-logs.ts); absent where it had none, and where the arrival
+			 * isn't whole, which puts none aside.
 			 */
 			readonly aside?: readonly string[];
 			/**
-			 * Each older log that couldn't be put aside, and why: `pi --session`
-			 * in its folder still opens it in place of the one placed.
+			 * Each older log a whole arrival left where it was, and why:
+			 * `pi --session` in its folder still opens it in place of the one
+			 * placed.
 			 */
 			readonly notAside?: readonly string[];
 	  };
@@ -155,6 +157,13 @@ export interface Arriving extends Placing {
 	 * rather than ending whole.
 	 */
 	readonly signal?: AbortSignal;
+	/**
+	 * Whether a pi on this machine runs `session` now, as its record here
+	 * says: the logs it left in other folders are then left where they
+	 * are, since that pi writes its log by name. Never asked where it is
+	 * left out.
+	 */
+	readonly runs?: (session: string) => boolean;
 }
 
 /**
@@ -205,7 +214,7 @@ async function arriveTimed(
 		return whole;
 	}
 	const placed = await watch.step("place", () =>
-		placeArrived(arriving, handover, sessionFile, brought),
+		placeArrived(arriving, handover, sessionFile, brought, whole),
 	);
 	if (!placed) watch.fail("place");
 	if (stoppedWhile(arriving, watch, "place")) {
@@ -246,13 +255,15 @@ function stoppedWhile(
 /**
  * Places the carried session's file `sessionFile` for the folder it
  * arrives in, `brought` being the trees that came, saying which sessions
- * now stand here; answers whether it was placed.
+ * now stand here; answers whether it was placed. The logs it left here
+ * in other folders are put aside where the arrival is `whole` so far.
  */
 async function placeArrived(
 	arriving: Arriving,
 	handover: Handover,
 	sessionFile: string,
 	brought: readonly HandedTree[],
+	whole: boolean,
 ): Promise<boolean> {
 	const { from, home, say } = arriving;
 	const cwd = arrivalFolder(
@@ -296,14 +307,7 @@ async function placeArrived(
 		say({ kind: "sessions", sessions: [] });
 		return false;
 	}
-	// A log it left here in another folder is older than the one placed,
-	// and pi would open it there before this one.
-	const older = olderLogsAside(
-		handover.session,
-		placed,
-		arriving.sessions,
-		arriving.clock.now(),
-	);
+	const older = whole ? olderAside(arriving, handover, placed) : NONE_OLDER;
 	// The node starts pi itself, so it, not this environment, sets the
 	// fence the session arrives under (KP0L6A [35567865]).
 	say({
@@ -314,6 +318,43 @@ async function placeArrived(
 		...(older.kept.length === 0 ? {} : { notAside: older.kept }),
 	});
 	return true;
+}
+
+/** No older log put aside, and none said to be left. */
+const NONE_OLDER: OlderLogs = { aside: [], kept: [] };
+
+/** Why an older log is left where a pi here runs its session. */
+const RUNS_HERE =
+	"a pi here runs this session and writes its log by name, so it would make another under the name this one left";
+
+/**
+ * Puts aside the logs the session left here in other folders than the
+ * one its log was `placed` for: each is older than that one, and pi
+ * would open it there before it. It is done only for an arrival whole
+ * so far that wasn't told to stop, since any other starts no pi and is
+ * tried again, and until then a start on the old log is turned away
+ * saying where the session is. It is done only for the session this
+ * arrival was asked for: the done file is another machine's to write,
+ * and a fenced command's, and one naming another session would hide
+ * that session's logs. Where a pi here runs the session each is left
+ * and said, since that pi writes on under the old name.
+ */
+function olderAside(
+	arriving: Arriving,
+	handover: Handover,
+	placed: string,
+): OlderLogs {
+	if (handover.session !== arriving.session) return NONE_OLDER;
+	const held = arriving.runs?.(handover.session) ? RUNS_HERE : undefined;
+	// Read last, so a stop that came while its pi was asked after counts.
+	if (arriving.signal?.aborted) return NONE_OLDER;
+	return olderLogsAside(
+		handover.session,
+		placed,
+		arriving.sessions,
+		arriving.clock.now(),
+		held === undefined ? {} : { held },
+	);
 }
 
 /**

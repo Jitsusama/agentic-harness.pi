@@ -22,7 +22,10 @@
  * done file, puts its trees in place and places its file for
  * `pi --session <id>` (lib/internal/carry/arrive.ts), ending with
  * `{"kind": "sessions", "sessions", "fence"}`, the fence naming what the
- * session ran under for the node to start it under again. It adds the
+ * session ran under for the node to start it under again. A whole
+ * arrival's line names under `aside` each older log of the session it
+ * renamed so pi opens only the one placed, and under `notAside` each it
+ * left, with why (lib/internal/carry/older-logs.ts). It adds the
  * quest's carried notes this machine's memory lacks, and appends how
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
@@ -329,6 +332,7 @@ if (arriving) {
 		},
 		say: sayKept,
 		signal,
+		runs: runsAgain,
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },

@@ -134,9 +134,23 @@ would have its next start read the session as living here.
   session and isn't stamped ahead of this clock, but a command that
   writes one that does, or removes one, decides what a start here
   finds.
-- While a carry back to this machine is arriving, a start that was
-  turned away and wrote to the old log makes it read as placed, so the
-  next start in those minutes would open it.
+- While a carry back to this machine is arriving, a start here reads
+  the old log as placed and opens it: pi adds an entry of its own to a
+  log as it opens one, before anything can ask, and a log written
+  since the done file landed is taken for the one its arrival placed.
+- A session that comes back to another folder than it ran in, as one
+  whose folder lies in no tree it brought, leaves its older log in the
+  folder it ran in, where pi would open it before the one that came.
+  A whole arrival renames it so pi lists it nowhere, and
+  `pi --session <id>` typed there then finds the one placed in another
+  project and asks whether to fork it: the session itself is started
+  in the folder the arrival named. A start that names the older log by
+  its path finds no file and opens an empty session. An arrival that
+  isn't whole, or one that found a pi here running the session, leaves
+  the older log where it was, and where the arrival came whole that
+  log still opens in place of the one that came. The arrival's last
+  line, kept under `arrivals/` in the quest's scratch, names each log
+  it renamed and each it left.
 - A log's last message is looked for in its last 64 MiB. Past that it
   reads as not run since.
 - Under a holder, the window of a start that is turned away may close

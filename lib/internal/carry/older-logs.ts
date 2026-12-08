@@ -14,13 +14,18 @@
  * read, and renaming it back undoes this.
  *
  * A log is this session's where pi would open it as such: a plain file
- * whose name ends as a log's does and whose header names the id. Only
- * those whose name holds the id are opened to read their header, as
- * every log pi writes does, so a store of thousands costs a listing and
- * not a read of each.
+ * whose header names the id. Only those named as pi names a log,
+ * `<time>_<id>.jsonl`, are opened to read their header, so a store of
+ * thousands costs a listing and not a read of each, and a short id
+ * takes in no other session's.
+ *
+ * What it leaves as it found it: a start that names an older log by its
+ * path finds no file there, and pi then starts an empty session under
+ * that path; and a log put aside is in no listing, so whatever backs
+ * logs up or removes old ones by their name passes it by.
  */
 
-import { lstatSync, readdirSync, renameSync } from "node:fs";
+import { lstatSync, readdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { headerId } from "../quest/reopening/carried.ts";
 import { messageOf } from "./message.ts";
@@ -36,24 +41,41 @@ export interface OlderLogs {
 	readonly kept: readonly string[];
 }
 
+/** How the older logs are put aside. */
+export interface PuttingAside {
+	/** Renames one; a test says otherwise. */
+	readonly move?: (from: string, to: string) => void;
+	/**
+	 * Why none may be renamed, where that is so: each is then left where
+	 * it is and said with this why.
+	 */
+	readonly held?: string;
+}
+
 /**
  * Puts aside every log of the session `id` in pi's store `sessions` but
  * the one at `placed`, each renamed beside itself with the time `now`
  * after its name, and answers what became of each. One that can't be
- * renamed is left and said; the rest are put aside all the same. `move`
- * renames; a test says otherwise.
+ * renamed is left and said; the rest are put aside all the same. The
+ * placed log is known by the file it is, under whatever name or
+ * spelling of its path it is found.
  */
 export function olderLogsAside(
 	id: string,
 	placed: string,
 	sessions: string,
 	now: number,
-	move: (from: string, to: string) => void = renameSync,
+	{ move = renameSync, held }: PuttingAside = {},
 ): OlderLogs {
 	const aside: string[] = [];
 	const kept: string[] = [];
+	const came = fileAt(placed);
 	for (const older of logsOf(id, sessions)) {
-		if (older === placed) continue;
+		if (came !== undefined && fileAt(older) === came) continue;
+		if (held !== undefined) {
+			kept.push(`${older}: ${held}`);
+			continue;
+		}
 		try {
 			const to = freeName(`${older}.aside-${stampOf(now)}`);
 			move(older, to);
@@ -63,6 +85,17 @@ export function olderLogsAside(
 		}
 	}
 	return { aside, kept };
+}
+
+/** Which file lies at `path`, as the disk tells files apart, or nothing for none. */
+function fileAt(path: string): string | undefined {
+	try {
+		const found = statSync(path, { throwIfNoEntry: false });
+		return found === undefined ? undefined : `${found.dev}:${found.ino}`;
+	} catch {
+		// Unreadable: no file known to be the same as another.
+		return undefined;
+	}
 }
 
 /** `now` as a file's name takes it: its ISO time, digits and letters only. */
@@ -90,7 +123,7 @@ function logsOf(id: string, sessions: string): string[] {
 		const under = join(sessions, folder);
 		if (!is(under, "folder")) continue;
 		for (const name of namesIn(under)) {
-			if (!name.endsWith(SESSION_LOG) || !name.includes(id)) continue;
+			if (!name.endsWith(`_${id}${SESSION_LOG}`)) continue;
 			const path = join(under, name);
 			if (is(path, "file") && headerId(path) === id) found.push(path);
 		}
