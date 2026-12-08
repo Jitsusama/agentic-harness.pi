@@ -454,16 +454,26 @@ const NOT_MOST = 200;
  * or a close is a larger act than a review, so it is not read wider
  * than he said it. On any other, only where a line the person typed
  * asks for the act, which the caller tells (asked-acts.ts) and passes
- * here only where the newest such line says not to, as `told`, so the
- * refusal says which line. A host that failed to say who is signed in
+ * here only where the newest such line says not to, or spoke of one
+ * change and has gone on another, as `told`, so the refusal says
+ * which line. A host that failed to say who is signed in
  * is asked again, since its next answer mends it. No refusal leaves
  * the act to the person's hands: each says no line of theirs was found
  * and where to take it.
  */
-export function actingOn(facts: Whose, told?: { not: string }): Posting {
+export function actingOn(
+	facts: Whose,
+	told?: { not: string } | { spent: string; on: string },
+): Posting {
 	const is = whose(facts);
 	if (is === "own") return { may: true };
-	if (told !== undefined && is === "another's") {
+	if (told !== undefined && "spent" in told && is === "another's") {
+		return {
+			may: false,
+			why: `${facts.author} wrote this change, and the line the person typed ("${told.spent.slice(0, NOT_MOST)}") spoke of one change and went on ${told.on}, so it isn't done to this one in their name. It goes once a line they type in this session's window names this change or speaks of several. ${ELSEWHERE}`,
+		};
+	}
+	if (told !== undefined && "not" in told && is === "another's") {
 		return {
 			may: false,
 			why: `${facts.author} wrote this change, and the person's newest line on this says not to ("${told.not.slice(0, NOT_MOST)}"), so it isn't done in their name. It goes once a line they type in this session's window says to.`,

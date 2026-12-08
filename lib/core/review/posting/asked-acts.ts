@@ -29,6 +29,15 @@
  * - A line that says not to do the act is heard over every older line:
  *   an act done against his word can't always be taken back, and one
  *   not done costs him a line.
+ * - What he did not say himself says nothing: a quoted line, a fenced
+ *   block he pasted, and a question that asks nothing done ("did you
+ *   merge it?", "should we merge it?"). And what he typed that names
+ *   other changes alone speaks of those, every line of it.
+ * - A line that says a merge or a close, names no change and speaks
+ *   of one ("merge it") is the caller's to hold to the first change
+ *   it goes on ({@link speaksOfOne}): typed of one change at ten, it
+ *   lands no other at noon. One that speaks of several ("merge
+ *   them", "land the stack") is held to none.
  *
  * The words are listed wide, since a word missing here refuses work he
  * asked for, and a word too many lets by only what a session then does
@@ -116,17 +125,20 @@ const BETWEEN = "(?:[\\w'\u2019-]+\\s+)";
 /**
  * Whether a line's words say not to do each act: a word that says no,
  * then the act's word with at most four words between, as posting.ts
- * hears "don't post them yet"; "stop", "cancel" or "hold off", then
- * the act's word with at most two between; or "don't" that ends what
- * it says. Not where the no is of something that speeds the act along
- * ("don't forget to merge it") or asks why not.
+ * hears "don't post them yet"; "stop", "cancel", "pause", "hold off"
+ * or "wait before", then the act's word with at most two between;
+ * "no" and the act's word with at most one between ("no merging until
+ * Sam approves"); or "don't" that ends what it says. Not where the no
+ * is of something that speeds the act along ("don't forget to merge
+ * it") or asks why not.
  */
 const SAYS_NOT = Object.fromEntries(
 	Object.entries(WORDS).map(([act, { does }]) => [
 		act,
 		new RegExp(
 			`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|be)\\b)\\s+${BETWEEN}{0,4}?(?:${does})(?![\\w-])` +
-				`|\\b(?:stop|cancel|hold\\s+off)\\s+${BETWEEN}{0,2}?(?:${does})(?![\\w-])` +
+				`|\\b(?:stop|cancel|pause|hold\\s+off|wait\\s+(?:before|on|with|to))\\s+${BETWEEN}{0,2}?(?:${does})(?![\\w-])` +
+				`|\\bno\\s+${BETWEEN}{0,1}?(?:${does})(?![\\w-])` +
 				`|\\b(?:don${APOSTROPHE}?t|do\\s+not)\\s*(?:[.!,;]|$)`,
 			"i",
 		),
@@ -139,21 +151,98 @@ interface Change {
 	url?: string;
 }
 
+/** The acts a line that names no change is held to one change for. */
+const TAKES_ONE: ReadonlySet<Act> = new Set(["merge", "close"]);
+
+/** Words that speak of more than one change. */
+const SEVERAL = new RegExp(
+	whole(
+		"them|these|those|all|both|each|every|everything|stacks?|changes|prs|mrs|pull\\s+requests|ones|two|three|four|five",
+	),
+	"i",
+);
+
+/**
+ * How a question that asks nothing done opens: one of whether it was
+ * done or should be. "Can you", "could you" and "why don't you" ask
+ * for it, as do "how about" and "what about".
+ */
+const ASKS_NOTHING = new RegExp(
+	`^(?:(?:so|and|but|wait|ok|okay|hmm)[,\\s]+)*(?:did|have|has|had|is|are|was|were|should|shall|do|does|when|which|who|whether|how(?!\\s+about\\b)|what(?!\\s+about\\b)|why(?!\\s+(?:not|don${APOSTROPHE}?t|do\\s+not)\\b))\\b`,
+	"i",
+);
+
+/**
+ * The lines of what the person typed that are theirs to read, each
+ * with the changes it names: none quoted, and none inside a fence,
+ * which is how a thing pasted from elsewhere is set off.
+ */
+function ownLines(typed: string): ReturnType<typeof namedOn>[] {
+	const lines: ReturnType<typeof namedOn>[] = [];
+	let fenced = false;
+	for (const line of typed.split("\n")) {
+		const text = line.trim();
+		const marks = text.split(/```|~~~/).length - 1;
+		if (marks > 0) {
+			// One that opens and closes on its line leaves what follows alone.
+			if (marks % 2 === 1) fenced = !fenced;
+			continue;
+		}
+		if (!fenced && !text.startsWith(">")) lines.push(namedOn(line));
+	}
+	return lines;
+}
+
+/**
+ * A line's words as they ask or turn down: the marks of emphasis
+ * round them left out, and each sentence that is a question asking
+ * nothing done.
+ */
+function told(said: string): string {
+	return said
+		.replace(/[*_]/g, "")
+		.split(/(?<=[.!?])\s+/)
+		.filter(
+			(sentence) =>
+				!(
+					sentence.trimEnd().endsWith("?") && ASKS_NOTHING.test(sentence.trim())
+				),
+		)
+		.join(" ");
+}
+
+/**
+ * Whether what the person typed, asking for `act`, speaks of one
+ * change and names none: a merge or a close said of "it". The caller
+ * holds such a line to the first change it goes on.
+ */
+export function speaksOfOne(typed: string, act: Act): boolean {
+	if (!TAKES_ONE.has(act)) return false;
+	const lines = ownLines(typed);
+	return (
+		lines.every((line) => line.named.length === 0) &&
+		!lines.some((line) => SEVERAL.test(line.said))
+	);
+}
+
 /** What one thing the person typed says of `act` on `change`. */
 function heard(
 	typed: string,
 	act: Act,
 	change: Change,
 ): "asks" | "not" | undefined {
+	const lines = ownLines(typed);
+	const names = lines.flatMap((line) => line.named);
+	// What names other changes alone speaks of those, every line of it.
+	if (names.length > 0 && !names.some((one) => isNamed(one, change))) {
+		return undefined;
+	}
 	let asks = false;
-	for (const line of typed.split("\n")) {
-		if (line.trim().startsWith(">")) continue;
-		const { named, said } = namedOn(line);
+	for (const { named, said } of lines) {
 		const here = named.some((one) => isNamed(one, change));
 		// A line that names other changes alone speaks of those.
 		if (named.length > 0 && !here) continue;
-		// The marks of emphasis round its words left out.
-		const words = said.replace(/[*_]/g, "");
+		const words = told(said);
 		if (SAYS_NOT[act].test(words)) return "not";
 		if (SAYS[act].test(words) || (here && !TAKES_ITS_WORD.has(act))) {
 			asks = true;

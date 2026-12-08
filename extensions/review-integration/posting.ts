@@ -303,7 +303,7 @@ function actingAs(
 			...(who.unsaid === undefined ? {} : { unsaid: who.unsaid }),
 			...ownOf(loaded),
 		},
-		ask !== undefined && "not" in ask ? ask : undefined,
+		ask !== undefined && !("line" in ask) ? ask : undefined,
 	);
 	if (acting.may) return acting;
 	if (ask !== undefined && "line" in ask) {

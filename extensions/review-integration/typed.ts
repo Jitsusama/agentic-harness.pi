@@ -74,6 +74,7 @@ import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
 import {
 	type Act,
 	actAskedFor,
+	speaksOfOne,
 } from "../../lib/core/review/posting/asked-acts.ts";
 import { asksToPost } from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
@@ -106,6 +107,17 @@ interface Line {
 	readonly used: Set<string>;
 }
 
+/** A line the person typed, as it is kept to find an ask for an act in. */
+interface Typed {
+	readonly text: string;
+	readonly at: number;
+	/**
+	 * The change each act went on first, where the line spoke of one
+	 * change and named none: it goes on no other.
+	 */
+	went?: Partial<Record<Act, { key: string; label: string }>>;
+}
+
 /** What a session has shown its person, and heard them type last. */
 interface Heard {
 	/** Each draft the tool rendered here: as what, and which showing it was. */
@@ -117,7 +129,7 @@ interface Heard {
 	 * {@link LINES_MOST}. A record a build before this one kept has
 	 * none, and is read as holding its last line alone.
 	 */
-	lines?: { text: string; at: number }[];
+	lines?: Typed[];
 	/** How many showings there have been, to tell a line's place among them. */
 	order: number;
 	/** What the command line started pi with, until each has passed. */
@@ -136,7 +148,7 @@ function heard(session: ExtensionContext): Heard {
 }
 
 /** The lines `state` keeps, made of its last where an older build kept it. */
-function linesOf(state: Heard): { text: string; at: number }[] {
+function linesOf(state: Heard): Typed[] {
 	state.lines ??=
 		state.last === undefined
 			? []
@@ -208,18 +220,39 @@ export function forgetTypedWords(session: ExtensionContext): void {
  * The line the person typed in `ctx`'s session that asks for `act` on
  * `change`, while it stands; their newest line on it as `not` where
  * that says not to; nothing where no line of theirs speaks of it.
- * Nothing of a line is used up: an act may take several calls.
+ * Nothing of a line is used up: an act may take several calls. But a
+ * line that says a merge or a close of one change and names none is
+ * held to the first change it is asked of here, and of any other it
+ * is said as `spent`, with the change it went `on`: "merge it", typed
+ * of one change at ten, lands no other at noon.
  */
 export function typedAsk(
 	ctx: ExtensionContext,
 	change: { label: string; url?: string },
 	act: Act,
-): { line: string } | { not: string } | undefined {
+):
+	| { line: string }
+	| { not: string }
+	| { spent: string; on: string }
+	| undefined {
 	const since = Date.now() - TYPED_FOR_MS;
-	const typed = linesOf(heard(ctx))
-		.filter((line) => line.at > since)
-		.map((line) => line.text);
-	return actAskedFor(typed, act, change);
+	const lines = linesOf(heard(ctx)).filter((line) => line.at > since);
+	const ask = actAskedFor(
+		lines.map((line) => line.text),
+		act,
+		change,
+	);
+	if (ask === undefined || !("line" in ask) || !speaksOfOne(ask.line, act)) {
+		return ask;
+	}
+	// The newest line of those words is the one that asked.
+	const asked = [...lines].reverse().find((line) => line.text === ask.line);
+	if (asked === undefined) return ask;
+	const key = (change.url ?? change.label).toLowerCase();
+	asked.went ??= {};
+	asked.went[act] ??= { key, label: change.label };
+	const first = asked.went[act];
+	return first.key === key ? ask : { spent: ask.line, on: first.label };
 }
 
 /**

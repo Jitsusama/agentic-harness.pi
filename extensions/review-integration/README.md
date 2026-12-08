@@ -185,15 +185,25 @@ you typed: ..."). What the program reads the line for:
   or speak on it.
 - The newest line that speaks of the act decides, and one that
   says not to ("don't merge it yet", "hold off closing it") is
-  heard over every older line. A quoted line (`>`) says nothing.
+  heard over every older line.
+- What they did not say themselves says nothing: a quoted line
+  (`>`), a fenced block, and a question that asks nothing done
+  ("did you merge it?", "should we merge it?"). What they typed
+  that names other changes alone speaks of those.
 
-A line is not used up, since an act may take several calls. With
+A line is not used up, since an act may take several calls. But
+one that says a merge or a close of one change and names none
+("merge it") is held to the first change it goes on, so typed of
+one change at ten it lands no other at noon; one that speaks of
+several ("merge them", "land the stack") is held to none. With
 no such line the refusal says so and where to turn: to the
 person, or to their steward as a question, naming the change and
 the act. It never tells a session to have the person do it by
 hand.
 
-Not heard yet: "approve it" is no ask for a review, which goes by
+Not told apart: a thing pasted with no fence or quote mark reads
+as their own words. Not heard yet: "approve it" is no ask for a
+review, which goes by
 the ask or the showing above; a line typed before a session
 reloaded onto this is known only where it was the last; and an
 ask typed in one session does not travel to another it hands the
