@@ -69,10 +69,12 @@ import {
 } from "./handover.ts";
 import {
 	checkoutSaid,
+	GIT_GAVE_UP,
 	lastCopiesOf,
 	type Pins,
 	pinsOf,
 	refusedAsLastCopy,
+	refusedAsUnfinished,
 	refusedAsUnread,
 } from "./last-copy.ts";
 import type { CarriedNote } from "./notes.ts";
@@ -524,13 +526,6 @@ function heldBackWith(
 }
 
 /**
- * How git ends when it ran and gave up of itself, as on a folder it
- * reads no tree in: and on any other fatal error, so it says only that
- * git ran, never why it gave up.
- */
-const GIT_GAVE_UP = 128;
-
-/**
  * One tree, carried into `into` or named with why not.
  *
  * A tree git reads as no tree is refused, since what it holds can't be
@@ -588,10 +583,14 @@ async function carryTreeAway(
 				: undefined;
 		const worked = pins?.worked().includes(path) === true;
 		if (gone === undefined) {
+			if (pins === undefined || !worked) {
+				return no("git couldn't read it as a tree.");
+			}
+			// One that was stopped or never started read nothing of it.
 			return no(
-				pins !== undefined && worked
+				asked.code === GIT_GAVE_UP
 					? refusedAsUnread(pins)
-					: "git couldn't read it as a tree.",
+					: refusedAsUnfinished(pins, asked.code),
 			);
 		}
 		if (pins !== undefined && worked) {
@@ -605,7 +604,11 @@ async function carryTreeAway(
 	}
 	const top = asked.stdout.trim();
 	if (realpathSync(top) !== realpathSync(path)) {
-		return no(`It lies inside another tree, ${top}, not a tree of its own.`);
+		return no(
+			pins?.worked().includes(path) === true
+				? refusedAsUnread(pins, top)
+				: `It lies inside another tree, ${top}, not a tree of its own.`,
+		);
 	}
 	const on = await headOf(exec, path);
 	if (on.kind === "none") {

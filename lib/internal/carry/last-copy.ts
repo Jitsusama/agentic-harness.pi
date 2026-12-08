@@ -15,9 +15,12 @@
  * Git is what says so, asked of each such snapshot, tried or not: the
  * tree's `.git` is written by whatever ran in it and read here less
  * exactly than git reads it, and a disk that can't say whether the
- * checkout stands says nothing of the work. What is read here only
- * words the why: the checkout is gone ({@link WAY_ON}), or it isn't
- * known to be ({@link UNREAD_WAY_ON}).
+ * checkout stands says nothing of the work. Only a tree read in the
+ * snapshot itself ends the hold: git walks up, so a tree above would
+ * answer for a snapshot that lost its own, and a git that was stopped
+ * read nothing. What is read here only words the why: the checkout is
+ * gone ({@link WAY_ON}), it isn't known to be ({@link UNREAD_WAY_ON}),
+ * or git never ran to its end, which a carry tried again answers.
  *
  * What that gives the person: work a session did in a snapshot is not
  * deleted from this machine by the carry after the one that took it,
@@ -26,6 +29,7 @@
  * ({@link WAY_ON}).
  */
 
+import { realpathSync } from "node:fs";
 import type { Exec } from "../../core/exec/index.ts";
 import { codesShown, cutMiddle, plainQuotes } from "../../mesh/one-line.ts";
 import type { TreeCarried } from "./carry-away.ts";
@@ -70,11 +74,14 @@ export function pinsOf(
 		done,
 		worked: () => {
 			if (all.size === 0) return [];
-			worked ??= (readHandover(done)?.trees ?? []).flatMap((tree) =>
+			const named = (readHandover(done)?.trees ?? []).flatMap((tree) =>
 				tree.bundle === undefined && tree.patch === undefined
 					? []
 					: [underHome(tree.path, home)],
 			);
+			// Once each: a fenced command can write the done file, and git
+			// is asked, and a refusal said, for every tree it names.
+			worked ??= [...new Set(named)];
 			return worked;
 		},
 	};
@@ -129,22 +136,66 @@ const UNREAD_WAY_ON =
 	"Mend what keeps git from reading it, which loses nothing, and carry again. Otherwise it is for a person, not the session, to remove the snapshot's folder by hand, once that carry has arrived or its work is fetched from what it left beside that file: removing it drops anything changed in it since that carry. Then carry again.";
 
 /**
- * Why a snapshot git read no tree in is refused where its checkout
- * isn't known to be gone and the done file of `pins` names work of it.
+ * How git ends when it ran and gave up of itself, as on a folder it
+ * reads no tree in: and on any other fatal error, so it says only that
+ * git ran, never why it gave up.
  */
-export function refusedAsUnread(pins: Pins): string {
-	return `git couldn't read it as a tree, and the checkout it was cut from isn't known to be gone. No carry places while it stands so, since ${codesShown(pins.done)} names work of it from an earlier carry, which may be the last copy on this machine. ${UNREAD_WAY_ON}`;
+export const GIT_GAVE_UP = 128;
+
+/** What a snapshot is kept for, where the done file of `pins` names work of it. */
+const lastCopyOf = (pins: Pins) =>
+	`since ${codesShown(pins.done)} names work of it from an earlier carry, which may be the last copy on this machine.`;
+
+/**
+ * Why a snapshot git read no tree in is refused where its checkout
+ * isn't known to be gone and the done file of `pins` names work of it:
+ * git gave up there, or read only the tree `above` it.
+ */
+export function refusedAsUnread(pins: Pins, above?: string): string {
+	const read =
+		above === undefined
+			? "git couldn't read it as a tree, and the checkout it was cut from isn't known to be gone."
+			: `It lies inside another tree, ${codesShown(above)}, not a tree of its own: git reads none in it.`;
+	return `${read} No carry places while it stands so, ${lastCopyOf(pins)} ${UNREAD_WAY_ON}`;
 }
 
-/** Why a carry that never tried the snapshot at `path` is kept from placing. */
-function keptFor(pins: Pins, path: string): string {
+/**
+ * Why a snapshot is refused where git ended `code` before it said
+ * whether it reads a tree there, as one stopped or never started
+ * does, and the done file of `pins` names work of it. Nothing is known
+ * to be wrong with the snapshot, so the way on is the carry again and
+ * never its folder.
+ */
+export function refusedAsUnfinished(pins: Pins, code: number): string {
+	return `git didn't run to its end there (it ended ${code}), so whether it reads a tree in it isn't known. No carry places meanwhile, ${lastCopyOf(pins)} Carry again.`;
+}
+
+/**
+ * Why a carry that never tried the snapshot at `path` is kept from
+ * placing: git ended `ended` before it answered, or else it reads no
+ * tree there.
+ */
+function keptFor(pins: Pins, path: string, ended?: number): string {
 	const names = `${codesShown(pins.done)} names work of ${codesShown(path)} from an earlier carry`;
 	const costs =
 		"so this carry would take what may be the last copy of that work on this machine out with it.";
+	if (ended !== undefined) {
+		return `${names}, a snapshot git didn't run to its end in now (it ended ${ended}), ${costs} Carry again.`;
+	}
 	const gone = goneCheckoutOf(path);
 	return gone === undefined
 		? `${names}, a snapshot git reads no tree in now, though the checkout it was cut from isn't known to be gone, ${costs} ${UNREAD_WAY_ON}`
 		: `${names}, a snapshot whose checkout, ${checkoutSaid(gone)}, is gone since, ${costs} ${WAY_ON}`;
+}
+
+/** Whether `top`, the tree git read from `path`, is the folder at `path` itself. */
+function isOwnTree(top: string, path: string): boolean {
+	try {
+		return realpathSync(top) === realpathSync(path);
+	} catch {
+		// One of them can't be resolved, so git read no tree known to be it.
+		return false;
+	}
 }
 
 /**
@@ -180,8 +231,13 @@ export async function lastCopiesOf(
 			"rev-parse",
 			"--show-toplevel",
 		]);
-		if (asked.code === 0) continue;
-		held.push(tried ?? { kind: "refused", path, why: keptFor(pins, path) });
+		// git -C walks up: a tree above is none read in the snapshot.
+		if (asked.code === 0 && isOwnTree(asked.stdout.trim(), path)) continue;
+		const ended =
+			asked.code === 0 || asked.code === GIT_GAVE_UP ? undefined : asked.code;
+		held.push(
+			tried ?? { kind: "refused", path, why: keptFor(pins, path, ended) },
+		);
 	}
 	return held;
 }
