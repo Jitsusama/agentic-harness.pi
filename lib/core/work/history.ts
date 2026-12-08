@@ -94,6 +94,11 @@ interface WorktreeAsk {
 	 */
 	readonly atOnce?: number;
 	/**
+	 * Which of the trees asked goes first, the rest following in git's
+	 * order and round to it; the first by default.
+	 */
+	readonly from?: number;
+	/**
 	 * Whether a quest claims the tree until spent, given the path as git
 	 * names it. Only such a tree is asked whether a stash was made on it
 	 * and, detached, whether a remote holds its commit: a second walk over

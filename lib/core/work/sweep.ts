@@ -105,6 +105,7 @@ import {
 	KEPT_BRANCHES,
 	keepBranch,
 } from "./sweep-kept-branches.ts";
+import type { Walked } from "./sweep-light.ts";
 import {
 	type HeldSweepLock,
 	type LockFresh,
@@ -342,6 +343,43 @@ export interface SweepDeps extends UseSigns {
 	lockWaitMs?: number;
 	/** How often a sweep waiting its turn looks at the lock again. */
 	lockWaitEveryMs?: number;
+	/**
+	 * How long, in milliseconds of awake time from when its turn is won,
+	 * a sweep goes on asking the ended trees their status; no limit by
+	 * default. A tree unasked is left for the next run, and the trees
+	 * asked are still judged and taken, so a run cut short takes what
+	 * it read.
+	 */
+	asksWithinMs?: number;
+	/**
+	 * How long, in milliseconds of awake time from when its turn is won,
+	 * a sweep goes on judging and taking, as `stopsJudgingAt` bounds it
+	 * from the process's start; no limit by default. Counted from its
+	 * turn, so a wait for another sweep's lock spends none of it.
+	 */
+	judgesWithinMs?: number;
+	/**
+	 * Waited on before each ended tree's status is asked, so a runner
+	 * can look at the machine again between trees; nothing by default.
+	 */
+	betweenTrees?: () => Promise<void>;
+	/**
+	 * Hears each tree as its status is asked or it is passed over
+	 * unasked (`sweep-light.ts`); nobody by default.
+	 */
+	walked?: (tree: Walked) => void;
+	/**
+	 * A tree's index size in bytes, by which one too heavy to ask is
+	 * known; the index file's own size by default.
+	 */
+	indexBytes?: (tree: string) => number | undefined;
+	/**
+	 * Which of a repository's ended trees is asked first, the rest
+	 * following in git's order and round to it; by default the minute
+	 * of the clock, so a walk its time cuts short begins elsewhere
+	 * next run and every tree gets its turn.
+	 */
+	walkFrom?: number;
 }
 
 /** How often a sweep waiting its turn looks at the lock again, by default. */
