@@ -179,8 +179,16 @@ trees are settled on arrival too. A quest kept home says this
 line as any other: the path of a tree, never its README's
 words. A README is a file a share brings and any session of
 the quest edits, so a path it lists is named only whole, from
-the root, and where something is seen to stand at it; the line
-still tells its reader that such a path stands. And the line
+the root, and where something is seen to stand at it. The line
+still tells its reader that such a path stands, and it is read
+from afar and said for every session of the quest on the
+machine: whoever edits the README, from any machine, learns
+whether a path of their choosing stands here, whether a
+checkout lies in its `src`, and by the count how many of a list
+do, and chooses up to the line's length of words said in those
+sessions' presence. Listing a path no room takes keeps the
+quest's sessions here, which is what the carry itself would do
+with such a tree. And the line
 stands only while the quest's README reads: one that can't be
 read at a refresh drops what was said of the quest's trees
 until it reads again, and nothing is said of them before the

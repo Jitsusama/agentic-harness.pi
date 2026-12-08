@@ -7,7 +7,7 @@
  * from going.
  */
 
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { readPlain } from "../../core/work/plain-file.ts";
@@ -69,6 +69,9 @@ export async function headOf(
 	};
 }
 
+/** What a worktree's `.git` file begins with, before the folder it names. */
+const POINTS = "gitdir: ";
+
 /** The most of a worktree's `.git` file read: one line naming a folder. */
 const POINTER_LIMIT = 64 * 1024;
 
@@ -82,7 +85,11 @@ const POINTER_LIMIT = 64 * 1024;
  * entry gone from a checkout that stands was pruned, and the checkout
  * may still hold a branch the worktree was put on; a pointer of any
  * other shape (a submodule's, or one written by hand) names no
- * checkout at all. It is read from the disk, not from how git ended,
+ * checkout at all. The pointer is read as git reads one: only where
+ * the file begins with it and holds nothing after it, and a relative
+ * one from the tree's folder as the disk names it, never as its path
+ * is written, so a checkout that stands beside a tree reached through
+ * a link isn't taken for gone. It is read from the disk, not from how git ended,
  * since git ends the same way for a config it can't parse or a folder
  * it doesn't trust. A checkout whose volume is not mounted, or that
  * was renamed, reads as gone, which the disk can't tell apart: so the
@@ -91,9 +98,17 @@ const POINTER_LIMIT = 64 * 1024;
  */
 export function goneCheckoutOf(path: string): string | undefined {
 	const pointer = readPlain(resolve(path, ".git"), POINTER_LIMIT);
-	const named = pointer?.match(/^gitdir: (.+)$/m)?.[1]?.trim();
-	if (named === undefined || named === "") return undefined;
-	const entry = resolve(path, named);
+	if (pointer?.startsWith(POINTS) !== true) return undefined;
+	const named = pointer.slice(POINTS.length).trim();
+	if (named === "" || /[\r\n]/.test(named)) return undefined;
+	let from: string;
+	try {
+		from = realpathSync(path);
+	} catch {
+		// Its folder can't be followed, so where its pointer leads can't be told.
+		return undefined;
+	}
+	const entry = resolve(from, named);
 	if (basename(dirname(entry)) !== "worktrees") return undefined;
 	const store = dirname(dirname(entry));
 	const checkout = basename(store) === ".git" ? dirname(store) : store;

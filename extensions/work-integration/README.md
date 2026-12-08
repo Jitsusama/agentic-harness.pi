@@ -762,10 +762,22 @@ as before, since that checkout may hold a branch the snapshot
 was put on. A checkout that was renamed, or whose volume is not
 mounted, reads as gone, so the why names the checkout it looked
 for. A snapshot git can read is carried or refused as any tree:
-one put on a branch may hold commits nothing else has. One that
-any done file in the handover names a bundle or a patch of is
-refused too, naming that done file, since leaving it would let
-that bundle go unsaid. A session
+one put on a branch may hold commits nothing else has. One its
+owner's earlier done file names a bundle or a patch of is
+refused too, naming that done file and what ends it: a carry
+takes its owner's earlier done file out with what it names, and
+that may be the last copy of the snapshot's work on the machine.
+For the same reason no carry places anything while its owner's
+earlier done file names work of such a snapshot it didn't carry,
+whichever carry tried the tree or none: a session's own carry is
+then refused whole, and the quest's holds its trees back. That
+ends once the earlier carry has arrived, or its work is fetched
+from the handover, and the snapshot is released. Another
+owner's carry leaves the snapshot, since it takes nothing of
+that done file out. A done file that can't be read names no
+work, and a snapshot that was released is weighed no more, so
+the next carry of its owner takes its earlier bundle out as it
+does any tree's it no longer holds. A session
 carrying itself learns which are snapshots from the listing its
 process already keeps: one whose record that listing doesn't
 hold yet, as one cut by another process a moment before or
@@ -775,8 +787,9 @@ not weighed. To a room the ask comes first, and judges where
 the tree lies: a dead snapshot outside the places a room takes
 is refused there for its place, before any of this is reached.
 Where no screen takes it, having none or throwing as it is
-told, what stayed is said on standard error: a line a tree,
-each naming the carry and its session.
+told, and always in a host, whose screen may have nobody at it,
+what stayed is said on standard error: a line a tree, each
+naming the carry and its session.
 `fence` is how the session's commands were fenced (its
 `PI_SANDBOX`), and `notes` are its quest's remembered facts,
 which live in each machine's own memory store; older harnesses

@@ -104,7 +104,9 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 	);
 	const files: string[] = [];
 	const refused: string[] = [];
-	// Each tree is said once, and tried once, whatever became of it.
+	// Each tree is said once, and tried once, whatever became of it: but
+	// a snapshot a session's carry left here whose work the quest's
+	// earlier carry holds, which the quest's carry is refused for too.
 	const tell = (under: string, trees: readonly TreeCarried[]) => {
 		for (const tree of trees) {
 			if (tree.kind === "refused") refused.push(`${tree.path}: ${tree.why}`);

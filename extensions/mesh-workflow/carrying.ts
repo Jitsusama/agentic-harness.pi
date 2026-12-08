@@ -57,6 +57,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
+import { hosted } from "../../lib/core/session/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
@@ -319,8 +320,11 @@ async function carriedOut(
 	const stayed = carried.trees.flatMap((one) =>
 		one.kind === "skipped" ? [{ path: one.path, why: one.why }] : [],
 	);
-	if (stayed.length > 0 && !saidOnScreen(ctx, to, stayed)) {
-		saidUnseen(id, to, stayed);
+	if (stayed.length > 0) {
+		const seen = saidOnScreen(ctx, to, stayed);
+		// A host's screen may have nobody at it, and it goes with the
+		// session: its journal is told too. Plain pi's is its terminal.
+		if (!seen || hosted() !== undefined) saidUnseen(id, to, stayed);
 	}
 	return carried.file;
 }
@@ -358,8 +362,9 @@ function saidOnScreen(
 
 /**
  * Says on standard error which trees `id`'s carry to `to` left here,
- * where no screen took them: a host's journal, which outlasts the
- * session, so a tree left behind is said somewhere. A line a tree,
+ * where no screen took them or the pi is a host: a host's journal,
+ * which outlasts the session, so a tree left behind is said somewhere
+ * that stays. A line a tree,
  * each naming the carry and the session, since a journal is searched
  * by the line; a path is written with its breaks as codes, so one
  * named with a line break forges no line of another session's.
