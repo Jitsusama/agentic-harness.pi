@@ -52,11 +52,19 @@ like `GH_HOST` and every other flag survive untouched. A
 `gh pr` or `gh issue` create or edit in a shape outside the
 supported grammar (wrapped in command substitution, a subshell
 or a pipe), or with an unquoted inline body the footer cannot
-splice into safely, runs as it was written. Its result then
-says that it went up without the footer, why, and that sending
-the body again in a simple form puts the footer on. Until
+splice into safely, runs as it was written where no other
+guard holds it. Its result then says what went up without the
+footer and why, that no content gate read a line in such a
+shape, and that an edit of what it made, in a simple form,
+puts the footer on: a create is never to be run again. A
+wrapped command that sends no body says nothing. Until
 8 December 2026 such a command was refused, which turned down
-a pull request or an issue the person had asked for.
+issues the person had asked for as a loop.
+
+Under the defaults that loop is what now runs. A wrapped
+`gh pr` create or edit is still refused by the guard on asking
+people, and an unquoted inline body by the guard on gh's
+shape.
 
 A body the command names by path (`--body-file docs/pr.md`)
 has nothing in the command to splice. Its text is copied, with
@@ -65,11 +73,13 @@ and the path in the command is edited to name the copy. The
 file the person named is never written to. A file that cannot
 be read from here (a path the shell would expand, a file not
 yet written, one the session's fence hides, or a device or
-pipe) runs and is said like the shapes above. So is a path on a line
-that runs anything but a `cd` ahead of the `gh`, which could
-write the file after it was read, and a relative path in a
-folder the line's `cd`s leave untold. A path wins over a
-heredoc beside it, since `gh` sends the file.
+pipe) is refused. So is a path on a line that runs anything
+but a `cd` ahead of the `gh`, which could write the file after
+it was read, and a relative path in a folder the line's `cd`s
+leave untold. No content gate read such a body either, so the
+refusal is what keeps an unread body from going up, and naming
+a file that exists is one step. A path wins over a heredoc
+beside it, since `gh` sends the file.
 
 ## Load Order
 
@@ -83,10 +93,13 @@ the commit rather than the review panel.
 
 Attribution has no opt-out flag: a body the footer can join
 always gets it. Where it can't, the `attribution` guard decides.
-Under `redirect`, its default, the command runs and its result
-says it went up unfooted. Under `block` it is refused with a
-reason that asks for a simpler form. Under `off` it runs and
-nothing is said to the session.
+Under `redirect`, its default, a command in a shape the footer
+can't join runs, and its result says what went up unfooted; the
+person is told once it has a result, so never of a call another
+guard refused. Under `block` it is refused with a reason that
+asks for a simpler form. Under `off` it runs and nothing is
+said to the session. A body file that can't be read is refused
+under both `redirect` and `block`, and runs only under `off`.
 
 ## Idempotency
 

@@ -27,10 +27,9 @@ function ghFooter(modelId: string | null): string {
  * Attribute a gh pr or gh issue command by splicing the footer into
  * its body in place, so the working directory, environment and
  * every other flag survive untouched. Returns a rewritten, blocked
- * or skip verdict; the caller fails closed on a blocked command so
- * a gh entity command in an unsupported shape never runs
- * un-attributed. A body named by path is sent from a footed copy
- * that `files` keeps.
+ * or skip verdict; a blocked one says whether the command may run
+ * unfooted, its result saying so, or is refused. A body named by
+ * path is sent from a footed copy that `files` keeps.
  */
 export function attributeGh(
 	command: string,

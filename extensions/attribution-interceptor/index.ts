@@ -21,11 +21,13 @@
  * (see docs/architecture.md "One Mutation Site for Command Rewriting").
  *
  * A gh entity command in a shape we cannot parse well enough to
- * attribute runs as written, and its result says it went up without
- * the footer and why: a pull request the person asked for is their
- * work, and a refusal turned it down. With the `attribution` guard
- * set to block it is refused, with a reason that asks for a simpler
- * form.
+ * attribute runs as written, and its result says what went up
+ * without the footer and why: an issue for each of several things
+ * the person asked for is their work, and a refusal turned it down.
+ * With the `attribution` guard set to block it is refused, with a
+ * reason that asks for a simpler form. A body file that can't be
+ * read from here is refused unless the guard is off: no content
+ * gate read it either, and naming a file that exists is one step.
  */
 
 import {
@@ -35,8 +37,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { effectiveCwd } from "../../lib/command/cwd.ts";
 import { tokenize } from "../../lib/command/tokenize.ts";
+import type { Unfooted } from "../../lib/core/attribution/gh-footer.ts";
 import { sessionEnv } from "../../lib/core/session/index.ts";
-import { sayUnder } from "../../lib/guardian/apply.ts";
+import { refusalUnder, sayUnder } from "../../lib/guardian/apply.ts";
+import { guardMode } from "../../lib/guardian/policy.ts";
+import { reportGuard } from "../../lib/guardian/report.ts";
 import { saidOnResults } from "../../lib/guardian/said.ts";
 import { bodyFiles } from "../../lib/internal/github/body-files.ts";
 import { ensureCommitHook } from "../../lib/internal/guardian/commit-hook.ts";
@@ -50,9 +55,27 @@ const GH_ENTITIES = ["pr", "issue"] as const;
 /** The process's folders whose repo already has the hook, or has none. */
 const HOOKED_REPOS = "agentic-harness.attribution.hooked-repos.v1";
 
-/** What an unfooted command's result says: that it ran, and why bare. */
-function unfooted(entity: string, reason: string): string {
-	return `This gh ${entity} command ran without the footer that says an agent wrote it, and was not held for that. Why: ${reason}. Say so to the person, or send the body again in a simple form, which gets the footer.`;
+/**
+ * What an unfooted command's result says. It speaks of any body sent,
+ * since the command may have failed, and names an edit, since a
+ * create run again makes a second pull request or issue.
+ */
+function unfooted(entity: string, { cause, unread }: Unfooted): string {
+	const gates = unread
+		? " A line in this shape is read whole by no guard, so no content gate read it either: its title and body went unchecked."
+		: "";
+	return `Any body this gh ${entity} command sent went up without the footer that says an agent wrote it; the command was not held for that. Why: ${cause}.${gates} Tell the person so. To put the footer on, edit what it made, with the body in a quoted heredoc (--body-file -); do not run a create again.`;
+}
+
+/** A refusal the session's saying it again doesn't lift; off waves it. */
+function held(
+	verdict: { block: true; reason: string },
+	title: string,
+): ToolCallEventResult | undefined {
+	const guard = GUARDS.attribution.name;
+	if (guardMode(guard) === "off") return refusalUnder(guard, verdict, title);
+	reportGuard({ guard, kind: "refused", title, body: verdict.reason });
+	return verdict;
 }
 
 export default function attributionExtension(pi: ExtensionAPI) {
@@ -91,30 +114,46 @@ export default function attributionExtension(pi: ExtensionAPI) {
 			// never reconstructed. PRs and issues splice their footer.
 			sessionEnv(ctx).set("PI_CO_AUTHOR", coAuthorTrailer(modelId));
 
+			// Each kind is footed where it can be, so a body the footer
+			// joins never goes up bare beside one it can't.
+			let footed = command;
+			const lines: (() => string)[] = [];
 			for (const entity of GH_ENTITIES) {
-				const result = attributeGh(command, entity, modelId, bodyFiles(ctx));
-				if (result.kind === "rewritten") {
-					(event.input as { command: string }).command = result.command;
-					return;
-				}
-				if (result.kind === "blocked") {
-					const unspliced = sayUnder(
-						GUARDS.attribution.name,
+				const result = attributeGh(footed, entity, modelId, bodyFiles(ctx));
+				if (result.kind === "rewritten") footed = result.command;
+				if (result.kind !== "blocked") continue;
+				const title = `Unattributed gh ${entity}`;
+				const cannot = `Attribution cannot be applied to this gh ${entity} command: ${result.reason}.`;
+				if (!result.unfooted) {
+					const refusal = held(
 						{
 							block: true,
-							reason: `Attribution cannot be applied to this gh ${entity} command: ${result.reason}. Reissue it in a simple form, without wrapping it in command substitution, a subshell or a pipe, so it can be reviewed and attributed.`,
+							reason: `${cannot} What this gives: no body goes up that neither a content gate nor the footer has read.`,
 						},
-						`Unattributed gh ${entity}`,
-						unfooted(entity, result.reason),
+						title,
 					);
-					if (unspliced.refusal) return unspliced.refusal;
-					// Said before the guardians that load after this one
-					// have read the call; one they block ends with no result,
-					// and the line is dropped with it.
-					if (unspliced.say) say(event.toolCallId, unspliced.say());
-					return undefined;
+					if (refusal) return refusal;
+					continue;
 				}
+				const unspliced = sayUnder(
+					GUARDS.attribution.name,
+					{
+						block: true,
+						reason: `${cannot} Reissue it in a simple form, without wrapping it in command substitution, a subshell or a pipe, so it can be reviewed and attributed.`,
+					},
+					title,
+					unfooted(entity, result.unfooted),
+				);
+				if (unspliced.refusal) return unspliced.refusal;
+				if (unspliced.say) lines.push(unspliced.say);
 			}
+			if (footed !== command)
+				(event.input as { command: string }).command = footed;
+			// Made as the result arrives: the guards that load after this
+			// one have yet to read the call, and one they refuse ran
+			// nothing, so the person is told of none.
+			if (lines.length > 0)
+				say(event.toolCallId, () => lines.map((line) => line()).join("\n\n"));
 			return undefined;
 		},
 	);

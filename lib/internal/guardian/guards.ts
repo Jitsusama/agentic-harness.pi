@@ -199,10 +199,11 @@ export const GUARDS = {
 		name: "attribution",
 		class: "form",
 		description:
-			"Says on a gh command's result that it went up without the footer",
-		// A pull request or issue the person asked for is their work,
-		// and a later edit in a simple form puts the footer on. Block
-		// refuses the command instead.
+			"Says on a gh command's result what went up without the footer",
+		// An issue for each of several things the person asked for is
+		// their work, and a later edit in a simple form puts the footer
+		// on. Block refuses the command instead. A body file that can't
+		// be read is refused in either, since no content gate read it.
 		defaultMode: "redirect",
 		groups: ["github"],
 	}),

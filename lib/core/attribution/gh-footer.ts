@@ -34,8 +34,24 @@ export interface BodyFiles extends BodyFileReader {
 /** The outcome of attempting to attribute a gh command. */
 export type GhFooterInsertion =
 	| { kind: "rewritten"; command: string }
-	| { kind: "blocked"; reason: string }
+	| { kind: "blocked"; reason: string; unfooted?: Unfooted }
 	| { kind: "skip" };
+
+/**
+ * Why a command the footer can't join may still run, its result
+ * saying so. Left out where it may not: a body file that can't be
+ * read, which no content gate read either.
+ */
+export interface Unfooted {
+	/** Why the footer can't join, with no word of what to do instead. */
+	readonly cause: string;
+	/** Whether the line's shape kept every content gate from reading it. */
+	readonly unread: boolean;
+}
+
+/** A body flag or a heredoc on a line whose commands can't be told apart. */
+const SENDS_A_BODY =
+	/(?:^|\s)(?:--body(?:-file)?|-[A-Za-z]*[bF][A-Za-z]*)(?:[=\s]|$)|<</;
 
 /** Where a footer should be inserted, with the body it joins. */
 interface BodyInsertion {
@@ -47,8 +63,9 @@ interface BodyInsertion {
  * Insert a footer into the body of a gh pr or gh issue create/edit
  * command. Skips when the command is not a gh entity command, has
  * no body, or is already attributed; blocks when the command is a
- * gh entity command in a shape outside the supported grammar. A
- * body in a file is footed only where `files` says how to read one.
+ * gh entity command in a shape outside the supported grammar that
+ * may send a body, or its body can't be joined. A body in a file is
+ * footed only where `files` says how to read one.
  */
 export function insertGhBodyFooter(
 	command: string,
@@ -62,9 +79,13 @@ export function insertGhBodyFooter(
 
 	const line = tokenize(command);
 	if (!line.supported) {
+		// Labels on each of several issues send no body to foot.
+		if (!SENDS_A_BODY.test(stripped)) return { kind: "skip" };
+		const reason = line.unsupportedReason ?? "unsupported command shape";
 		return {
 			kind: "blocked",
-			reason: line.unsupportedReason ?? "unsupported command shape",
+			reason,
+			unfooted: { cause: reason, unread: true },
 		};
 	}
 
@@ -78,10 +99,12 @@ export function insertGhBodyFooter(
 
 	const insertion = locateBodyInsertion(command, ghCommand);
 	if (insertion === "unsafe") {
+		const cause =
+			"inline --body is unquoted, so a multi-line footer cannot be spliced safely";
 		return {
 			kind: "blocked",
-			reason:
-				"inline --body is unquoted, so a multi-line footer cannot be spliced safely; use --body-file - with a quoted heredoc",
+			reason: `${cause}; use --body-file - with a quoted heredoc`,
+			unfooted: { cause, unread: false },
 		};
 	}
 	if (!insertion) return { kind: "skip" };
@@ -180,7 +203,7 @@ function locateBodyInsertion(
 	const quoted = source[end - 1] === '"' || source[end - 1] === "'";
 	// An unquoted inline body cannot hold the footer's newlines
 	// without breaking the command into separate statements, so it
-	// is unsafe to splice; the caller fails closed on it.
+	// is unsafe to splice; the caller says so on the result.
 	if (!quoted) return "unsafe";
 	return { at: end - 1, bodyText: source.slice(start + 1, end - 1) };
 }

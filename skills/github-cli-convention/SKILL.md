@@ -145,10 +145,11 @@ attribution footer spliced into its body before it runs. Both of
 those need to find the command, so it has to be issued plainly:
 not wrapped in command substitution (`$(gh pr create ...)`), not
 inside a subshell, and not on either side of a pipe. A wrapped
-command that may ask people is refused until it is plain. Any
-other wrapped one runs without the footer, and its result says
-so: send the body again in the plain form, which gets the
-footer.
+command that may ask people is refused until it is plain. A
+wrapped `gh issue` create or edit runs without the footer and
+unread by the title, section and prose checks, and its result
+says so. Do not run a create again: edit what it made in the
+plain form, which gets the footer and the checks.
 
 This is also why a commit and a `gh` command never share a bash
 call.
