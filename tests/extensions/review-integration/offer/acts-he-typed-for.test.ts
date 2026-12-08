@@ -31,9 +31,26 @@ import {
 } from "../../support/review-extension.ts";
 
 const URL = "https://github.com/Shopify/world/pull/31";
+const OTHER = "https://github.com/Shopify/world/pull/32";
 
-/** One open change by `author`, read by joel. */
+/** Two open changes by `author`, read by joel. */
 const answers = (author: string): ExecAnswers => ({
+	"Shopify/world/pulls/32": {
+		stdout: JSON.stringify({
+			number: 32,
+			title: "Teach the widget to dive",
+			body: "It floats today.",
+			state: "open",
+			draft: false,
+			merged_at: null,
+			user: { login: author },
+			base: { ref: "main" },
+			head: { ref: "other", sha: "def5678" },
+			html_url: OTHER,
+			created_at: "2026-08-01T00:00:00Z",
+			updated_at: "2026-08-02T00:00:00Z",
+		}),
+	},
 	// The request for a review answers with whom the change now lists.
 	"pulls/31/requested_reviewers": {
 		stdout: JSON.stringify({
@@ -166,6 +183,30 @@ describe("an act on another's change that the person typed for", () => {
 					"review_offer close on Shopify/world#31 on the person's typed line",
 				body: "close it, we went another way",
 			}),
+		);
+	});
+
+	it("is done on one change where the line spoke of one, and says which on the next", async () => {
+		const { hears, offer } = over("morgan");
+		hears("close it, we went another way");
+
+		expect(await offer({ action: "close" })).not.toContain("wrote this change");
+		expect(
+			await offer({ action: "close" }),
+			"the same change, asked again",
+		).not.toContain("wrote this change");
+		expect(await offer({ action: "close", change: OTHER })).toMatch(
+			/^⊘ morgan wrote this change, and the line the person typed \("close it, we went another way"\) spoke of one change and went on Shopify\/world#31/,
+		);
+	});
+
+	it("is done on each change where the line spoke of several", async () => {
+		const { hears, offer } = over("morgan");
+		hears("close them both");
+
+		expect(await offer({ action: "close" })).not.toContain("wrote this change");
+		expect(await offer({ action: "close", change: OTHER })).not.toContain(
+			"wrote this change",
 		);
 	});
 

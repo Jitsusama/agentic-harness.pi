@@ -13,7 +13,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { actAskedFor } from "../../../../lib/core/review/posting/asked-acts.ts";
+import {
+	actAskedFor,
+	speaksOfOne,
+} from "../../../../lib/core/review/posting/asked-acts.ts";
 
 const CHANGE = {
 	label: "shop/world#31",
@@ -88,6 +91,10 @@ describe("a line that says not to", () => {
 		["say", "never reply to that thread"],
 		["edit", "don't touch the description"],
 		["ready", "it's not ready"],
+		["merge", "let's not merge it"],
+		["merge", "wait before merging"],
+		["merge", "no merging until Sam approves"],
+		["close", "I don't think we should close it"],
 	] as const)("is no ask for the %s: %s", (act, line) => {
 		expect(actAskedFor([line], act, CHANGE)).toEqual({ not: line });
 	});
@@ -126,6 +133,31 @@ describe("a line that says not to", () => {
 	});
 });
 
+describe("a line that says a merge or a close and names no change", () => {
+	it.each([
+		["merge", "merge it"],
+		["merge", "land it once it's green"],
+		["close", "close it, we went another way"],
+	] as const)("speaks of one change, as a %s: %s", (act, line) => {
+		expect(speaksOfOne(line, act), "held to the first it goes on").toBe(true);
+	});
+
+	it.each([
+		["merge", "merge them"],
+		["merge", "land the stack"],
+		["merge", "merge all three"],
+		["close", "close both"],
+		["close", "close these"],
+	] as const)("speaks of several, as a %s: %s", (act, line) => {
+		expect(speaksOfOne(line, act), "held to no one change").toBe(false);
+	});
+
+	it("is held to nothing where it names its change, or the act is another", () => {
+		expect(speaksOfOne("merge shop/world#31", "merge"), "named").toBe(false);
+		expect(speaksOfOne("fix the title", "edit"), "an edit").toBe(false);
+	});
+});
+
 describe("what the person never typed for", () => {
 	it("is asked by no line where there are none", () => {
 		expect(actAskedFor([], "edit", CHANGE)).toBeUndefined();
@@ -143,6 +175,37 @@ describe("what the person never typed for", () => {
 			).toBeUndefined();
 		},
 	);
+
+	it.each([
+		"did you merge it?",
+		"should we merge it?",
+		"is it ready to merge?",
+	])("is not asked by a question that asks nothing done: %s", (line) => {
+		expect(actAskedFor([line], "merge", CHANGE)).toBeUndefined();
+	});
+
+	it.each(["can you merge it?", "why don't you just merge it?"])(
+		"is asked by a question that asks for it: %s",
+		(line) => {
+			expect(actAskedFor([line], "merge", CHANGE)).toEqual({ line });
+		},
+	);
+
+	it("is not asked by what they pasted in a fenced block", () => {
+		const typed = "from the thread:\n```\nplease merge this\n```";
+
+		expect(actAskedFor([typed], "merge", CHANGE)).toBeUndefined();
+	});
+
+	it("is not asked by a line beside one that names another change", () => {
+		const typed = "For shop/world#32:\nmerge it";
+
+		expect(actAskedFor([typed], "merge", CHANGE)).toBeUndefined();
+		expect(
+			actAskedFor([typed], "merge", { label: "shop/world#32" }),
+			"the change it names",
+		).toEqual({ line: typed });
+	});
 
 	it("is not asked by a line that names another change alone", () => {
 		expect(
