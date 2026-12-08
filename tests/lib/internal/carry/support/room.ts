@@ -1,8 +1,9 @@
 /**
  * A room for the tests of arriving in its shared trees, through real
  * git: the trees folder its sessions share, its store of an origin, the
- * folder its arrivals make trees in, and a home whose `world/trees` is
- * a link to those trees, as a room's is.
+ * folder its arrivals make trees in, the one they put a returning
+ * session's earlier tree aside in, and a home whose `world/trees` is a
+ * link to those trees, as a room's is.
  */
 
 import { execFile } from "node:child_process";
@@ -41,6 +42,7 @@ export interface TestRoom {
 	readonly trees: string;
 	readonly store: string;
 	readonly making: string;
+	readonly aside: string;
 	readonly home: string;
 	readonly origin: string;
 }
@@ -64,7 +66,8 @@ export async function roomOf(
 	mkdirSync(join(home, "world"));
 	symlinkSync(trees, join(home, "world", "trees"));
 	const making = join(trees, ".pi-work", ".arriving");
-	return { trees, store, making, home, origin };
+	const aside = join(trees, ".pi-work", ".returned");
+	return { trees, store, making, aside, home, origin };
 }
 
 /** How a tree is left before it is carried. */
@@ -122,6 +125,10 @@ interface Arriving {
 	 * as the arrival runs, so anything asked of it fails.
 	 */
 	readonly reaches?: "origin";
+	/** The work broker's records; the machine's own where left out. */
+	readonly records?: string;
+	/** What works in a folder; what the machine says where left out. */
+	readonly working?: (folder: string) => readonly (number | string)[];
 }
 
 /** Arrives on `room`, keeping every line said and each git run. */
@@ -129,7 +136,7 @@ export async function arriveOn(
 	made: string[],
 	room: TestRoom,
 	from: string,
-	{ before = () => {}, reaches }: Arriving = {},
+	{ before = () => {}, reaches, records, working }: Arriving = {},
 ) {
 	const said: ArrivalLine[] = [];
 	const ran: string[][] = [];
@@ -153,7 +160,15 @@ export async function arriveOn(
 			timed: () => {},
 			takeNotes: async (_quest, notes) => notes.length,
 			trees: join(room.home, TREES),
-			room: { trees: room.trees, store: room.store, making: room.making },
+			room: {
+				trees: room.trees,
+				store: room.store,
+				making: room.making,
+				aside: room.aside,
+			},
+			// Spread in, since an arrival told neither asks the machine.
+			...(records === undefined ? {} : { records }),
+			...(working === undefined ? {} : { working }),
 		});
 		const tree = said.find((line) => line.kind === "tree");
 		return {

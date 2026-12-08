@@ -276,7 +276,7 @@ describe("what stands at a tree's place in a room's shared trees", () => {
 		const { whole, why } = await arriveOn(made, room, from);
 
 		expect(why).toBe(
-			`The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN}`,
+			`The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN} Nor is it put aside for the carried one, so that no tree another may be working in is moved from under it: the work tool's records name no tree there.`,
 		);
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(theirs), "everything in what stood there").toBe(stood);

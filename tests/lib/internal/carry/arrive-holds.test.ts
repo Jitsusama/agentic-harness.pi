@@ -45,12 +45,26 @@ import {
 	folder,
 	removeAll,
 } from "./support/machines.ts";
-import { carriedFrom, PLACE, roomOf, TREES } from "./support/room.ts";
+import {
+	carriedFrom,
+	PLACE,
+	roomOf,
+	type TestRoom,
+	TREES,
+} from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
 const { carried } = arrivals(made);
+
+/** A room's own folders, as an arrival on it is given them. */
+const foldersOf = ({ trees, store, making, aside }: TestRoom) => ({
+	trees,
+	store,
+	making,
+	aside,
+});
 
 /**
  * Arrives at `home` with the work broker's records kept in `records`,
@@ -143,7 +157,7 @@ describe("a session that arrives with a tree", () => {
 		const records = join(folder(made, "records"), "cut");
 
 		const { whole } = await arriveWith(room.home, from, records, {
-			room: { trees: room.trees, store: room.store, making: room.making },
+			room: foldersOf(room),
 		});
 		const tree = join(room.home, ...PLACE);
 		const head = await commitHere(tree);
@@ -159,9 +173,7 @@ describe("a session that arrives with a tree", () => {
 		const room = await roomOf(made, origin);
 		const { from } = await carriedFrom(made, origin, PLACE);
 		const records = join(folder(made, "records"), "cut");
-		await arriveWith(room.home, from, records, {
-			room: { trees: room.trees, store: room.store, making: room.making },
-		});
+		await arriveWith(room.home, from, records, { room: foldersOf(room) });
 		const ranIn = join(realpathSync(join(room.home, ...PLACE)), "lib");
 		mkdirSync(ranIn);
 
@@ -175,9 +187,7 @@ describe("a session that arrives with a tree", () => {
 		const room = await roomOf(made, origin);
 		const { from } = await carriedFrom(made, origin, PLACE);
 		const records = join(folder(made, "records"), "cut");
-		await arriveWith(room.home, from, records, {
-			room: { trees: room.trees, store: room.store, making: room.making },
-		});
+		await arriveWith(room.home, from, records, { room: foldersOf(room) });
 		const tree = realpathSync(join(room.home, ...PLACE));
 		mkdirSync(join(tree, "lib"));
 		// Another way to the tree, lying outside home as the tree does.
