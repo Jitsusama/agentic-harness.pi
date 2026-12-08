@@ -9,9 +9,11 @@ import { describe, expect, it } from "vitest";
 import {
 	ARRIVAL_WAIT_MS,
 	arrivalOf,
+	failedSays,
 	gaveUpSays,
 	keysWhileWaiting,
 	sameMachine,
+	takenBackWords,
 } from "../../../../lib/internal/carry/carried-join.ts";
 import type { NodeSession } from "../../../../lib/mesh/node.ts";
 
@@ -323,5 +325,75 @@ describe("a carried session the machine it went to said didn't come whole", () =
 			gaveUp: `${SAYS} ${CANT}`,
 		});
 		expect(look.pauses).toEqual([1000, 2000]);
+	});
+});
+
+// A carry closes its session before its node pushes it. Where the node
+// then says the push or the share failed, nothing started anywhere, so
+// the window stops looking for a row that never comes.
+describe("a carried session whose carry failed before it left", () => {
+	it("stops at the look that finds the word, saying the step, having waited no longer", async () => {
+		let looks = 0;
+		const look = {
+			...looking([here]),
+			failed: () => {
+				looks += 1;
+				return looks < 3 ? undefined : ("share" as const);
+			},
+		};
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			failed: "share",
+		});
+		expect(look.pauses, "two waits, then the word").toEqual([1000, 2000]);
+		expect(look.said, "the wait was said once").toEqual([
+			"Carried to kestrel; this window joins it there once it arrives.",
+		]);
+	});
+
+	it("stops at its first look where the word is there already, saying nothing of a wait", async () => {
+		const look = { ...looking([here]), failed: () => "push" as const };
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			failed: "push",
+		});
+		expect(look.said).toEqual([]);
+	});
+
+	// A row with words is the session running there, whatever a word says.
+	it("joins it by a row with words whatever the word says", async () => {
+		const look = {
+			...looking([here, arrived]),
+			failed: () => "push" as const,
+		};
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			attach: ATTACH,
+		});
+	});
+
+	it("looks on as before where no word is there", async () => {
+		const look = { ...looking([here], [arrived]), failed: () => undefined };
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			attach: ATTACH,
+		});
+	});
+
+	it("names plain pi on the session as what takes it back", () => {
+		expect(takenBackWords("01a1", "/opt/pi/bin/pi")).toEqual([
+			"/opt/pi/bin/pi",
+			"--session",
+			"01a1",
+		]);
+	});
+
+	it("says the step it failed at and what the window does now", () => {
+		expect(failedSays("kestrel", "push", "opens")).toBe(
+			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. This window opens it here again.",
+		);
+		expect(failedSays("kestrel", "share", "ends")).toBe(
+			"Its carry to kestrel failed at the share, before anything started there, so the session is still this machine's. Its node starts it here again; `mycelium sessions` says where it is.",
+		);
 	});
 });
