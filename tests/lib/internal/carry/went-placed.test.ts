@@ -158,7 +158,11 @@ describe("whether a log written since another machine's done file was placed by 
 			expect(
 				away(
 					workspaces,
-					log(CAME + 1000, entry("custom", CAME + 1), entry("custom", CAME - 1)),
+					log(
+						CAME + 1000,
+						entry("custom", CAME + 1),
+						entry("custom", CAME - 1),
+					),
 					undefined,
 				),
 				"only an earlier entry stamped later",

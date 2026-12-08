@@ -96,7 +96,11 @@ would have its next start read the session as living here.
 
 - A session that came back: an arrival here was recorded since it
   left that doesn't say it failed to come whole, or another machine's
-  done file for it lies here and its log here was written since.
+  done file for it lies here and its log here was placed since. An
+  arrival places the log as a new file, so it is the one placed where
+  it was made since that done file; a log only written to since, as
+  by the entry pi adds when it starts with another thinking level, is
+  still the old one.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
@@ -134,9 +138,12 @@ would have its next start read the session as living here.
   session and isn't stamped ahead of this clock, but a command that
   writes one that does, or removes one, decides what a start here
   finds.
-- While a carry back to this machine is arriving, a start that was
-  turned away and wrote to the old log makes it read as placed, so the
-  next start in those minutes would open it.
+- Where the filesystem keeps no time a file was made, the log's last
+  entry stands in: one stamped since the other machine's done file was
+  added here. A placed log a pi here then added an entry to that is no
+  message reads as the old one until it takes a message, which only
+  matters where the arrival's record couldn't be written; the way
+  through opens it.
 - A log's last message is looked for in its last 64 MiB. Past that it
   reads as not run since.
 - Under a holder, the window of a start that is turned away may close
