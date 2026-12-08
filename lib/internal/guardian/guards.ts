@@ -59,8 +59,8 @@ export const GUARDS = {
 		name: "history-destructive",
 		class: "safety",
 		description:
-			"Refuses reset --hard, clean -f, branch -D and checkout -- . with a safe form; leases a bare force push",
-		defaultMode: "block",
+			"Sets aside what reset --hard, checkout -- ., branch -D and clean -f throw away, then lets them run, and what a restore or a forced switch does; leases a bare force push",
+		defaultMode: "redirect",
 		groups: ["git"],
 	}),
 	commitShape: declare({

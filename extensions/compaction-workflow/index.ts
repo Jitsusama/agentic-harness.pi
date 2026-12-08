@@ -36,9 +36,11 @@
  * its cap; past two failures, each next try ahead waits twice as many
  * firing turns as the last. The trigger compacts on the spot only when
  * it cannot be written from the cache, and the notice says why. A
- * compaction writes on the spot, too, when the summary written ahead
- * can't become it (`applicable` in `host.ts` says when), and pi's own
- * trigger at the window's edge still compacts on the spot.
+ * summary the conversation outgrew while it was written counts as one
+ * that failed at its cap. A compaction asked for any other way writes
+ * on the spot when the summary written ahead can't become it
+ * (`applicable` in `host.ts` says when), as does pi's own trigger at
+ * the window's edge.
  *
  * Idle: an idle session's cache expires after its lifetime, and the
  * first turn back then writes the whole context at the write price.
@@ -697,10 +699,14 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	});
 
 	// A summary finished while nobody is working is applied at once: a
-	// compaction between runs interrupts nothing.
+	// compaction between runs interrupts nothing. One the conversation
+	// outgrew gives way to a shorter one, begun now since no turn is
+	// coming to begin it, which is applied here as it lands.
 	host.whenReady((ctx) => {
 		if (compacting || !ctx.isIdle()) return;
-		compactNow(ctx, contextUsageOf(ctx)?.tokens ?? 0, false);
+		const tokens = contextUsageOf(ctx)?.tokens ?? 0;
+		if (host.failOutgrown(ctx, tokens) && host.prepare(ctx, tokens).ok) return;
+		compactNow(ctx, tokens, false);
 	});
 
 	function compactIdle(ctx: ExtensionContext) {
@@ -941,7 +947,10 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		}
 
 		const resume = event.toolResults.length > 0;
-		if (host.state() === "ready") {
+		// One the conversation outgrew while it was written goes on below
+		// as a try ahead that failed, and to the spot only once the
+		// shorter one written in its place is outgrown too.
+		if (host.state() === "ready" && !host.failOutgrown(ctx, tokens)) {
 			compactNow(ctx, tokens, resume);
 			return;
 		}

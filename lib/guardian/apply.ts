@@ -139,6 +139,68 @@ export function mendUnder<R extends GuardianResult>(
 	return { mended };
 }
 
+/** A refusal of what can't be brought back, and how it ends in each mode. */
+export interface KeptRefusal {
+	/** What was refused, for the report. */
+	readonly title: string;
+	readonly reason: string;
+	/** Its last line under redirect: what the refusal gives. */
+	readonly gives: string;
+	/** Its last line under block: the way past it. */
+	readonly blocked: string;
+}
+
+/** A call with a step before it that keeps a copy of what it loses. */
+export interface KeptCall {
+	readonly call: string;
+	/** What the person is shown of it. */
+	readonly title: string;
+	readonly body: string;
+}
+
+/**
+ * A gate's verdict under the named guard's mode, for a guard over
+ * what can't be brought back, which can keep a copy first for some
+ * calls: `keep` answers the call with the step that keeps one before
+ * it, or nothing where it can't.
+ *
+ * - redirect: the call that keeps a copy goes in the call's place, the
+ *   person shown it. One no copy can be kept for is refused every
+ *   time, the refusal ending with what it gives: sent again it would
+ *   lose the same work, so a repeat is no word to go ahead.
+ * - block: the refusal every time, ending with the way past it.
+ * - off: the refusal is reported to the person and the call goes ahead
+ *   as written.
+ */
+export function keepUnder(
+	guard: string,
+	refused: KeptRefusal,
+	keep: () => KeptCall | undefined,
+): {
+	readonly refusal?: { readonly block: true; readonly reason: string };
+	readonly kept?: string;
+} {
+	const mode = guardMode(guard);
+	if (mode === "off") {
+		reportGuard({
+			guard,
+			kind: "waved",
+			title: refused.title,
+			body: refused.reason,
+		});
+		return {};
+	}
+	const kept = mode === "redirect" ? keep() : undefined;
+	if (kept !== undefined) {
+		reportGuard({ guard, kind: "fixed", title: kept.title, body: kept.body });
+		return { kept: kept.call };
+	}
+	const last = mode === "redirect" ? refused.gives : refused.blocked;
+	const reason = `${refused.reason}\n${last}`;
+	countRefusal(guard, refused.title, reason);
+	return { refusal: { block: true, reason } };
+}
+
 /**
  * A gate's verdict under the named guard's mode, for a guard whose
  * call is the person's to make and whose worth is what it tells the
