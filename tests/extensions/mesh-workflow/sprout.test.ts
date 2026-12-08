@@ -180,6 +180,34 @@ describe("mesh_sprout", () => {
 		});
 	});
 
+	// A model fills a parameter it means to leave out with nothing.
+	it.each(["", "  "])(
+		"takes a blank name, %j, as none given, wherever it asks from",
+		async (name) => {
+			const own = answering({ code: 0, stdout: STARTED, stderr: "" });
+			const atNode = await sproutFrom(
+				{ words: "tea", name },
+				"/",
+				"42P0R4",
+				own.run,
+			);
+			expect(said(atNode)).toMatch(/^Sprouted on skiff /u);
+			expect(own.args[0]?.join(" ")).not.toMatch(/--once/u);
+
+			const beside = answering({ code: 0, stdout: SPROUTED, stderr: "" });
+			const lane = await sproutFrom(
+				{ words: "tea", machine: "skiff", name },
+				"/",
+				"42P0R4",
+				beside.run,
+				undefined,
+				seat(),
+			);
+			expect(beside.args[0]).toContain("--once=sprout-17-4bca");
+			expect(lane.details).toMatchObject({ name: "sprout-17-4bca" });
+		},
+	);
+
 	// A start asked with no name can't be joined by one, so a call that
 	// brings a name where mycelium takes none starts nothing: begun
 	// unnamed, it would read as safe to ask again and begin a second.
@@ -230,10 +258,61 @@ describe("mesh_sprout", () => {
 			);
 			expect(args, "mycelium never asked").toEqual([]);
 			expect(said(answer)).toBe(
-				"⊘ Nothing was sprouted: a name is the one an earlier answer gave, of letters, digits, dots and dashes alone, so give it as it was written",
+				"⊘ Nothing was sprouted: a name is the one an earlier answer gave, a letter or digit and then letters, digits, dots, dashes or underscores, 64 in all at most, so give it as it was written",
 			);
 		},
 	);
+
+	// The node's own refusal says nothing began: what is mended and
+	// asked afresh is another start, which a name kept would join to
+	// this one.
+	it.each([0, 1])(
+		"says no name to ask again under where the node itself refused a worker's ask, at exit %s",
+		async (code) => {
+			const { run } = answering({
+				code,
+				stdout: JSON.stringify({ Err: "no machine named kestrel" }),
+				stderr:
+					"mycelium sprout: asked under the name sprout-17-4bca; --once sprout-17-4bca asks again\n",
+			});
+			const answer = await sproutFrom(
+				{ words: "build the reef", machine: "kestrel" },
+				"/work",
+				"42P0R4",
+				run,
+				undefined,
+				seat(),
+			);
+			expect(said(answer)).toBe(
+				"⊘ Nothing was sprouted: no machine named kestrel",
+			);
+			expect(answer.details).toEqual({});
+		},
+	);
+
+	// An ask again that is answered the same would be answered the same
+	// a third time, at up to five minutes a lap.
+	it("sends a worker's ask again that may still have begun to look and tell the person, not to ask a third time", async () => {
+		const { run } = answering({
+			code: null,
+			stdout: "",
+			stderr: "",
+			timedOut: true,
+		});
+		const answer = await sproutFrom(
+			{ words: "build the reef", machine: "skiff", name: "sprout-9-aaaa" },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat(),
+		);
+		expect(answer.details).toEqual({ mayLand: true, name: "sprout-9-aaaa" });
+		expect(said(answer)).toMatch(
+			/^The sprout may have started; .*, so look for it on the mesh, and tell the person where it isn't there, rather than asking again: this ask was itself asked again under its name, and another would be answered the same\.$/u,
+		);
+		expect(said(answer)).not.toMatch(/To ask again/u);
+	});
 
 	// What failed in mycelium's own words may still have reached the
 	// node, and a fresh name on the next ask would begin a second lane.

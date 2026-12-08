@@ -479,6 +479,35 @@ describe("asking the node to start a session held", () => {
 		expect(answer).toEqual({ ok: false, reason: why, mayLand: true });
 	});
 
+	// A start whose session never showed is refused in words that open
+	// with where it started, and it is ended only where they say so.
+	it.each([
+		"it started on skiff as 01JHELD, but no session of it was present within 120 seconds, so it is left on skiff, where it started; `mycelium holds 01JHELD end` ends it; `mycelium attach 01JHELD --on skiff` joins it while it runs, or says how it ended",
+		"it started on reef as 01JHELD, but no session of it was present within 120 seconds, so ending it failed: no such hold",
+		"it started on reef as 01JHELD, but no session of it was present within 120 seconds, so ending it stopped: the task was cancelled",
+	])(
+		"takes a start the node began and didn't end as one that may run: %s",
+		(why) => {
+			const answer = startedFrom(JSON.stringify({ Err: why }));
+			expect(answer).toMatchObject({ ok: false, mayLand: true });
+			expect(answer).not.toHaveProperty("nothingStarted");
+		},
+	);
+
+	it.each([
+		"it started on reef as 01JHELD, but no session of it was present within 120 seconds, so it was ended",
+		"it started as 01JHELD, which wasn't present within 3 seconds, so it was ended",
+		"it started on reef as 01JHELD, which quit at 2026-12-04T10:00:00Z before a session of it was present; `mycelium attach 01JHELD` shows its last words",
+		"it started on reef as 01JHELD, whose program ended before a session of it was present, though how it ended can't be read",
+	])(
+		"takes a start the node began and says ended as nothing left running: %s",
+		(why) => {
+			const answer = startedFrom(JSON.stringify({ Err: why }));
+			expect(answer).toMatchObject({ ok: false, nothingStarted: true });
+			expect(answer).not.toHaveProperty("mayLand");
+		},
+	);
+
 	// A link that dropped before the ask went was never asked.
 	it("takes a link that dropped before the ask went as nothing started", () => {
 		const answer = startedFrom(
