@@ -325,6 +325,10 @@ const PR_READ = new RegExp(`\\bpr${READS}`);
 const PR_NOT_READ = new RegExp(`\\bpr\\b(?!${READS})`);
 /** A flag at the end of what comes before, whose value comes next. */
 const FLAG_BEFORE = /(?:^|\s)-[^\s=]+(?:=|\s+)$/;
+const GH = /(?:^|[^\w.-])gh(?:$|[^\w.-])/;
+/** A command that reads what it is piped and runs nothing it is given. */
+const READER =
+	/^\s*(?:(?:do|then|else|!|\{)\s+)*(?:jq|grep|rg|wc|sort|cut|tr|head|tail)(?:\s|$)/;
 
 /**
  * Whether a command line, with its quoted data stripped as the gate
@@ -334,23 +338,29 @@ const FLAG_BEFORE = /(?:^|\s)-[^\s=]+(?:=|\s+)$/;
  * than slip past it. A plain read is left out, so a loop over
  * `gh pr view` runs: every `pr` on the line is followed by a verb
  * that only reads, no double-quoted word is there to hold a
- * substitution, and each single-quoted one is a flag's value or comes
- * after the read it is given to.
+ * substitution, and each single-quoted one is gh's flag's value, comes
+ * after the read it is given to, or is given to a command that reads
+ * what it is piped.
  */
 export function mightAskPeople(stripped: string): boolean {
-	if (!/(?:^|[^\w.-])gh(?:$|[^\w.-])/.test(stripped)) return false;
+	if (!GH.test(stripped)) return false;
 	if (PR_NOT_READ.test(stripped) || stripped.includes('""')) return true;
-	return stripped.split(/[;&|()\n]/).some(hidesAWord);
+	return stripped.split(/[;&|()`\n]/).some(hidesAWord);
 }
 
-/** Whether a single-quoted word of one command could be its `pr` or its verb. */
+/**
+ * Whether a single-quoted word of one command could be a `pr` or its
+ * verb: gh's own, or one given to a command that runs what it is given.
+ */
 function hidesAWord(command: string): boolean {
+	if (READER.test(command)) return false;
 	for (
 		let at = command.indexOf("''");
 		at >= 0;
 		at = command.indexOf("''", at + 2)
 	) {
 		const before = command.slice(0, at);
+		if (!GH.test(before)) return true;
 		if (!PR_READ.test(before) && !FLAG_BEFORE.test(before)) return true;
 	}
 	return false;
