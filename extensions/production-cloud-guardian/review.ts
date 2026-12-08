@@ -26,6 +26,7 @@ import {
 	readWithin,
 	type Within,
 } from "../../lib/core/internal/guardian/cloud-read-budget.ts";
+import { MOST_UNREAD } from "../../lib/core/internal/guardian/cloud-script-runs.ts";
 import { runsScripts } from "../../lib/core/internal/guardian/cloud-script-steps.ts";
 import {
 	judgeWithScripts,
@@ -204,10 +205,7 @@ export function explain(
 		"",
 		...fenced(findings.command, "bash"),
 		...listed("Read with it, the script files it runs:", findings.scripts),
-		...listed(
-			"Not read, past the limit on how many files or how deep:",
-			findings.unread,
-		),
+		...unreadListed(findings.unread),
 	].join("\n");
 }
 
@@ -224,15 +222,30 @@ export function explainUnread(
 		`**${UNREAD}**`,
 		"",
 		"Nothing read of this command reaches production, and it runs. Some script files it runs weren't read, so a change they make in production runs unjudged and unrecorded.",
-		...listed(
-			"Not read, past the limit on how many files or how deep:",
-			findings.unread,
-		),
+		...unreadListed(findings.unread),
 		"",
 		"The whole command:",
 		"",
 		...fenced(findings.command, "bash"),
 	].join("\n");
+}
+
+/**
+ * The script files left unread, under the limits one may be past, and
+ * that more may have been where the list is as long as is kept: a
+ * file past the last named would otherwise run with no word of it.
+ */
+function unreadListed(unread: readonly string[] = []): string[] {
+	const named = listed(
+		"Not read, past a limit on how many files, how deep or how much is read:",
+		unread,
+	);
+	if (unread.length < MOST_UNREAD) return named;
+	return [
+		...named,
+		"",
+		`No more than ${MOST_UNREAD} are named: more may have gone unread.`,
+	];
 }
 
 /** Paths under a heading, each fenced, or nothing where there are none. */
@@ -319,12 +332,18 @@ export function createProductionCloudGuardian(
 				// Nothing found, files unread: said, and no change to record.
 				const found = parsed.projects.length > 0;
 				if (found) record(parsed);
-				reportGuard({
-					guard: GUARDS.productionCloud.name,
-					kind: "shown",
-					title: found ? RECORDED : UNREAD,
-					body: found ? explain(parsed) : explainUnread(parsed),
-				});
+				try {
+					reportGuard({
+						guard: GUARDS.productionCloud.name,
+						kind: "shown",
+						title: found ? RECORDED : UNREAD,
+						body: found ? explain(parsed) : explainUnread(parsed),
+					});
+				} catch (error) {
+					// A word of files unread holds nothing, so neither does
+					// failing to say it; a change found is said or it fails.
+					if (found) throw error;
+				}
 				return ALLOW;
 			}
 			// What the person typed for is theirs already: asking again

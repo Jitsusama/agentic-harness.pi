@@ -158,7 +158,12 @@ back ask first, and records the rest without stopping the work.
   command runs and the guard's report names those files, saying
   that a change they make runs unjudged and unrecorded: it holds
   nothing, since reading files is for a slip and a run of many
-  files is ordinary work.
+  files is ordinary work. No more than eight unread files are
+  named, and a list that long says more may have gone unread. A
+  report of files unread that can't be written fails nothing:
+  the command runs all the same. The report goes to the person's
+  transcript alone, so a run with nobody reading it is told
+  nothing.
   A command that holds more than twenty grave calls is refused
   without asking, since a yes would cover calls nobody was
   shown; it is kept in the guard's reports. A file read with

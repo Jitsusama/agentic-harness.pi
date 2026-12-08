@@ -90,8 +90,8 @@ export type Fills = (
 	guess?: boolean,
 ) => string | undefined;
 
-/** How many unread paths are kept to show. */
-const MOST_UNREAD = 8;
+/** How many unread paths are kept to show: a list this long may be cut. */
+export const MOST_UNREAD = 8;
 
 /** Keeps `path` among the unread to show, as far as they are shown. */
 export function leftUnread(unread: string[], path: string): void {

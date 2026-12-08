@@ -171,7 +171,7 @@ describe("a command that runs a script file", () => {
 		if (!parsed) throw new Error("nothing found");
 
 		expect(explain(parsed)).toContain(
-			"Not read, past the limit on how many files or how deep:\n\n```\ns16.sh\n```",
+			"Not read, past a limit on how many files, how deep or how much is read:\n\n```\ns16.sh\n```",
 		);
 	});
 
@@ -189,7 +189,7 @@ describe("a command that runs a script file", () => {
 				kind: "shown",
 				title: "Script Files Not Read for Production Cloud Changes",
 				body: expect.stringContaining(
-					"Not read, past the limit on how many files or how deep:\n\n```\ns16.sh\n```",
+					"Not read, past a limit on how many files, how deep or how much is read:\n\n```\ns16.sh\n```",
 				),
 			},
 		]);
