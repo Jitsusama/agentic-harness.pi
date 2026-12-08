@@ -79,6 +79,17 @@ export interface ChangesFacet {
 	 */
 	fetchAsRef?(ref: ChangeRef, repoRoot: string): Promise<string>;
 	/**
+	 * The change's own commits as its host lists them: those its head
+	 * holds and its base doesn't, each by its full id, in any order.
+	 *
+	 * For asking about a change's commits where no checkout at hand
+	 * holds them: a change proposed from another clone, or read in a
+	 * folder that is some other repository. Nothing is written
+	 * anywhere. A host may cut a long list short, so a commit missing
+	 * from it proves nothing.
+	 */
+	commits?(ref: ChangeRef): Promise<string[]>;
+	/**
 	 * One file's contents at a commit.
 	 *
 	 * For showing a person a whole file when the diff only carries
