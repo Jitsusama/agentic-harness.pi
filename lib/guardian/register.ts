@@ -132,6 +132,13 @@ export function registerGuardian<T>(
 			const unsupported = options?.readsShell
 				? undefined
 				: blockIfUnsupported(command);
+			// Unless the guardian reads enough of it to say it holds nothing
+			// of its own, which counts as a line it never detected.
+			if (unsupported && guardian.unreadGoes?.(detectable, command)) {
+				if (trackedName)
+					record(trackedName, { kind: "skipped", why: "detect-miss" });
+				return;
+			}
 			if (unsupported) {
 				if (mode === "block") {
 					if (trackedName)

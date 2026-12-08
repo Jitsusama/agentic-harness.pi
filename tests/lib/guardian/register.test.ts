@@ -241,6 +241,53 @@ describe("registerGuardian pipeline", () => {
 		);
 	});
 
+	it("runs an unsupported shape the guardian says holds none of its own", async () => {
+		const { pi, handler } = captureHandler();
+		let parsed = false;
+		const asked: string[][] = [];
+		registerGuardian(
+			pi,
+			guardian({
+				unreadGoes: (detectable, command) => {
+					asked.push([detectable, command]);
+					return true;
+				},
+				parse: () => {
+					parsed = true;
+					return "x";
+				},
+			}),
+			{ name: "commit" },
+		);
+
+		const result = await handler()(
+			bashEvent("x=$(git log -1 --format='%s')"),
+			ctx(true),
+		);
+
+		expect(result).toBeUndefined();
+		expect(parsed, "a line let run unread is never parsed").toBe(false);
+		expect(asked).toEqual([
+			["x=$(git log -1 --format='')", "x=$(git log -1 --format='%s')"],
+		]);
+		expect(list()[0]?.lastOutcome).toEqual({
+			kind: "skipped",
+			why: "detect-miss",
+		});
+	});
+
+	it("blocks an unsupported shape the guardian won't vouch for", async () => {
+		const { pi, handler } = captureHandler();
+		registerGuardian(pi, guardian({ unreadGoes: () => false }));
+
+		const result = await handler()(
+			bashEvent("x=$(git commit -m y)"),
+			ctx(true),
+		);
+
+		expect(result).toMatchObject({ block: true });
+	});
+
 	it("skips without a UI unless enforceWithoutUI is set", async () => {
 		const { pi, handler } = captureHandler();
 		let reviewed = false;
