@@ -197,6 +197,52 @@ describe("telling an arriving session who carried it", () => {
 		expect(steer?.text).not.toContain("checked that it may");
 		expect(steer?.text).not.toContain("the orchestrator above its quest");
 	});
+
+	// A session that asks its own carry is stamped with its own address.
+	it.each([
+		["as the node stamps it", sessionAddress(SESSION)],
+		["in small letters", sessionAddress(SESSION).toLowerCase()],
+	])(
+		"says a session's own carry as its own, never an orchestrator's, its address %s",
+		(_how, by) => {
+			const root = folder(made, "steer");
+
+			tellCarried(root, {
+				session: SESSION,
+				from: "optimus",
+				by,
+				why: "its build needs more cores",
+			});
+
+			const [steer] = takeSteers(
+				inboxOf(root, sessionAddress(SESSION)),
+				"1",
+			).steers;
+			expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
+			expect(steer?.text).toBe(
+				"This session was carried here from optimus at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
+			);
+		},
+	);
+
+	it("says an orchestrator's carry whole", () => {
+		const root = folder(made, "steer");
+
+		tellCarried(root, {
+			session: SESSION,
+			from: "optimus",
+			by: "WCJQSG",
+			why: "its camera work needs the Mac",
+		});
+
+		const [steer] = takeSteers(
+			inboxOf(root, sessionAddress(SESSION)),
+			"1",
+		).steers;
+		expect(steer?.text).toBe(
+			"This session was carried here from optimus by WCJQSG, for its camera work needs the Mac. The person didn't carry it: WCJQSG, the orchestrator above its quest, ordered it, and the mycelium node checked that it may. Carry on where you left off.",
+		);
+	});
 });
 
 describe("who an arrival says carried it", () => {
