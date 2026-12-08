@@ -399,6 +399,21 @@ describe("a session on a room", () => {
 		expect(snapshot().goal).toBe("carry on my own order");
 	});
 
+	it("keeps a goal the person's command said in it, as one its tool said", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		// The command ends an absence under way, so it is said from back.
+		aSecondLater();
+		await room.fire("input", { text: "I'm back", source: "interactive" });
+		await room.sayBack();
+		await room.command("away", "carry on my own order");
+
+		await room.fire("session_start", { reason: "reload" });
+
+		expect(snapshot().goal).toBe("carry on my own order");
+	});
+
 	it("keeps a goal said in it at every start, though the room's word says the same words", async () => {
 		publishMachineWord({
 			since: "2026-12-04T10:40:02.649Z",

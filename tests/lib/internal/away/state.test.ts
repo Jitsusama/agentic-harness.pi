@@ -56,6 +56,86 @@ describe("an absence", () => {
 		expect(snapshot().held).toHaveLength(1);
 	});
 
+	it("marks a goal said in the session, and none that was only taken", () => {
+		goAway("taken from the machine's word");
+		const taken = snapshot().goalSaid;
+		comeBack();
+		goAway("said here", new Date(), true);
+
+		expect(taken, "a goal taken carries no mark").toBeUndefined();
+		expect(snapshot().goalSaid).toBe(true);
+	});
+
+	it("marks a goal that was only taken once the same words are said here", () => {
+		goAway("the same words");
+
+		goAway("the same words", new Date(), true);
+
+		expect(snapshot().goalSaid).toBe(true);
+	});
+
+	it("takes the mark off where a goal taken replaces one said here", () => {
+		goAway("said here", new Date(), true);
+
+		goAway("taken from the machine's word");
+
+		expect(snapshot().goal).toBe("taken from the machine's word");
+		expect(snapshot().goalSaid).toBeUndefined();
+	});
+
+	it("keeps the mark where the same goal is taken again", () => {
+		goAway("said here", new Date(), true);
+
+		goAway("said here");
+
+		expect(snapshot().goalSaid).toBe(true);
+	});
+
+	it("marks no absence that has no goal, and none once it has ended", () => {
+		goAway(undefined, new Date(), true);
+		const none = snapshot().goalSaid;
+		goAway("said here", new Date(), true);
+		comeBack();
+		goAway();
+
+		expect(none, "no goal, no mark").toBeUndefined();
+		expect(
+			snapshot().goalSaid,
+			"the next absence starts unmarked",
+		).toBeUndefined();
+	});
+
+	it("restores the mark with its goal, and reads anything else as no mark", () => {
+		restore({
+			since: "2026-12-07T17:00:00.000Z",
+			goal: "said here",
+			goalSaid: true,
+			held: [],
+			decided: [],
+		});
+		const marked = snapshot().goalSaid;
+		restore({
+			since: "2026-12-07T17:00:00.000Z",
+			goal: "from before the mark",
+			held: [],
+			decided: [],
+		});
+		const unmarked = snapshot().goalSaid;
+		restore({
+			since: "2026-12-07T17:00:00.000Z",
+			goalSaid: true,
+			held: [],
+			decided: [],
+		});
+
+		expect(marked).toBe(true);
+		expect(unmarked).toBeUndefined();
+		expect(
+			snapshot().goalSaid,
+			"a mark with no goal marks nothing",
+		).toBeUndefined();
+	});
+
 	it("starts the next absence with nothing held", () => {
 		goAway();
 		hold({ guard: "slack", title: "Send" });
