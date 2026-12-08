@@ -35,7 +35,9 @@
  * catch-up does, is said now instead, without its turn, and the turn is
  * owed to the reload's landing ({@link oweTurnToReload}). If no reload
  * takes it within the hold, the delivery starts the turn itself
- * ({@link createPutOff}).
+ * ({@link createPutOff}). Only a delivery that finds pi at rest is put
+ * off: one that reaches a run under way is steered into it, and that
+ * run reads it.
  */
 
 import { reloadSlot } from "./slot.ts";
@@ -61,7 +63,9 @@ export const MOMENT_GAP_MS = 3_000;
 export type ReloadHold = () => boolean;
 
 /** A hold for one delivery, with a clock of its own. */
-export function createReloadHold(now: () => number = Date.now): ReloadHold {
+export function createReloadHold(
+	now: () => number = () => Date.now(),
+): ReloadHold {
 	const moment = createMoment(now);
 	let asked: number | undefined;
 	return () => {
@@ -84,7 +88,10 @@ interface Moment {
  * A moment that starts at its first ask with a reload waiting. It lasts
  * {@link HOLD_FOR_TURN_MS} while the reload waits its turn in the
  * machine's line and {@link HOLD_FOR_RELOAD_MS} from the ask that first
- * finds it asked for, and never longer than both together.
+ * finds it asked for, and never longer than both together. A clock
+ * set back under it, as one corrected after a sleep is, starts the
+ * moment again from the ask that finds it, so it holds for one hold
+ * more and not for the length of the step.
  */
 function createMoment(now: () => number): Moment {
 	let since: number | undefined;
@@ -105,6 +112,7 @@ function createMoment(now: () => number): Moment {
 				over();
 				return 0;
 			}
+			if (since !== undefined && at < since) over();
 			since ??= at;
 			if (!askedFor) {
 				asked = undefined;
@@ -173,15 +181,19 @@ function unrefTimer(ms: number, due: () => void): () => void {
  * Put off the turns a session's deliveries would start while a reload
  * waits, on one clock for all of them. The turn is owed to the reload's
  * landing; where the hold passes with no reload under way, it starts
- * here, once, for every delivery put off. A run under way by then reads
- * them, so the turn is taken and nothing more is started.
+ * here, once, for every delivery put off. A run that began in between
+ * says so ({@link PutOff.ran}) and reads them. Where pi is unrested as
+ * the hold passes with no run begun, as under a compaction, the turn
+ * stays owed and is looked at again; where pi refuses its start, as a
+ * stale one does, it stays owed to the landing.
  *
  * Each delivery once armed a clock of its own, ten seconds long. One
  * armed before a run fired after it, and took the turn of a delivery
  * put off since, inside the second the reload needed.
  */
 export function createPutOff(session: PutOffSession): PutOff {
-	const moment = createMoment(session.now ?? Date.now);
+	// The clock is read as it stands at each ask, never kept as it was.
+	const moment = createMoment(session.now ?? (() => Date.now()));
 	const after = session.after ?? unrefTimer;
 	let callOff: (() => void) | undefined;
 	const arm = (ms: number) => {
@@ -207,18 +219,37 @@ export function createPutOff(session: PutOffSession): PutOff {
 			arm(left);
 			return;
 		}
+		if (reloadSlot().turnOwed !== true) {
+			moment.over();
+			return;
+		}
+		if (!idle) {
+			// No run began, or it would have called this clock off: what
+			// keeps pi unrested, as a compaction does, is waited out.
+			arm(HOLD_FOR_RELOAD_MS);
+			return;
+		}
 		moment.over();
-		if (!takeOwedTurn() || !idle) return;
 		try {
 			session.start();
 		} catch {
-			// A stale pi: a reload replaced it, and its landing starts the turn.
+			// A stale pi: a reload replaced it, and its landing starts the
+			// turn, which stays owed.
+			return;
 		}
+		takeOwedTurn();
 	};
 	return {
 		put() {
 			// Under way, the reload carries the delivery over as it did.
 			if (reloadSlot().reloading === true) return false;
+			try {
+				// A run under way reads what is steered into it.
+				if (!session.idle()) return false;
+			} catch {
+				// A stale context: the delivery is its own runtime's to say.
+				return false;
+			}
 			const left = moment.left();
 			if (left <= 0) {
 				// The turn this delivery starts reads what was put off before it.

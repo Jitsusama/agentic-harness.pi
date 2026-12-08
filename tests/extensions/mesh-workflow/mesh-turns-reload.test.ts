@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NOTED } from "../../../extensions/mesh-workflow/peer/handing.ts";
+import { NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
 import {
 	HOLD_FOR_RELOAD_MS,
 	HOLD_FOR_TURN_MS,

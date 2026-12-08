@@ -81,6 +81,7 @@ import type { PackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
 	giveTurnBack,
+	OWED_RETRY_MS,
 	passTurnOn,
 	SETTLE_MS,
 	TURN_RETRY_MS,
@@ -192,6 +193,7 @@ export async function follow(
 		startedAt = performance.timeOrigin,
 		settleMs = SETTLE_MS,
 		turnRetryMs = TURN_RETRY_MS,
+		owedRetryMs = OWED_RETRY_MS,
 	}: {
 		env?: NodeJS.ProcessEnv;
 		quietMs?: number;
@@ -204,6 +206,8 @@ export async function follow(
 		settleMs?: number;
 		/** How soon a session refused its turn asks again. */
 		turnRetryMs?: number;
+		/** How soon it asks again while a turn put off waits on its reload. */
+		owedRetryMs?: number;
 	} = {},
 ): Promise<Follower | undefined> {
 	const inHost = hosted() !== undefined;
@@ -286,12 +290,18 @@ export async function follow(
 	 * Say in the session's slot whether its reload waits its turn in the
 	 * machine's line or is being handed on, so what would start a run is
 	 * held (hold.ts). Not in a host, which reloads a conversation itself,
-	 * and never over a moved link, which no reload can follow.
+	 * and never over a link moved onto other code, which no reload can
+	 * follow; one made again onto the same code a reload does follow.
 	 */
 	const awaitsTurn = (waits: boolean) => {
 		if (inHost) return;
-		const follows = linkChanges(extensions, startedAt).length === 0;
-		reloadSlot().awaitingTurn = waits && follows ? true : undefined;
+		// The links are read only to say it waits, never to say it doesn't.
+		const follows =
+			waits &&
+			linkChanges(extensions, startedAt).every(
+				(change) => change.verdict === "same",
+			);
+		reloadSlot().awaitingTurn = follows ? true : undefined;
 	};
 	/**
 	 * Take this session's turn to reload, or say once that another
@@ -305,11 +315,25 @@ export async function follow(
 		if (taken) return true;
 		sayWhy("another session on this machine is reloading");
 		if (recheck) clearTimeout(recheck);
-		recheck = setTimeout(
-			() => consider(),
-			turnRetryMs + spreadOf(holder, turnRetryMs),
-		);
-		recheck.unref?.();
+		// A turn put off waits on this reload for one hold alone (hold.ts),
+		// so while one is owed the turn is asked for again much sooner,
+		// and the hold pays at the next turn given back. A host's
+		// conversation puts none off, and its slot is no timer's to read.
+		const at = Date.now() + turnRetryMs + spreadOf(holder, turnRetryMs);
+		const wait = () => {
+			const left = Math.max(0, at - Date.now());
+			recheck = setTimeout(
+				lookAgain,
+				inHost ? left : Math.min(left, owedRetryMs),
+			);
+			recheck.unref?.();
+		};
+		const lookAgain = () => {
+			const owed = !inHost && reloadSlot().turnOwed === true;
+			if (owed || Date.now() >= at) consider();
+			else wait();
+		};
+		wait();
 		return false;
 	};
 
@@ -455,7 +479,11 @@ export async function follow(
 			if (changes.length > 0) {
 				const same = changes.every((change) => change.verdict === "same");
 				startingAgain = false;
-				if (restartOver(changes, reason, { orReload: same })) {
+				if (reloadSlot().turnOwed === true) {
+					// A start again would lose the turn a delivery put off for
+					// this reload, which only a reload's landing starts.
+					if (!turnOwedOver(changes, same)) return false;
+				} else if (restartOver(changes, reason, { orReload: same })) {
 					return startingAgain;
 				}
 			}
@@ -478,6 +506,28 @@ export async function follow(
 	};
 	// Whether the holder said it starts this session again.
 	let startingAgain = false;
+
+	/**
+	 * Say why a session with a turn put off for its reload asks its
+	 * holder for no start over links that changed; whether it reloads.
+	 * Over links made again onto the same code it does. Over links moved
+	 * onto other code it waits: the delivery that put the turn off starts
+	 * it once this session waits no turn, and the look after that run
+	 * asks for the start.
+	 */
+	const turnOwedOver = (changes: LinkChange[], same: boolean): boolean => {
+		const links = changes.map((change) => change.name);
+		const verdicts = Object.fromEntries(
+			changes.map((change) => [change.name, change.verdict]),
+		);
+		sayWhy(
+			same
+				? `its extension links were made again onto the same code (${links.join(", ")}), and a turn put off waits on it, which a start again would lose, so it reloads`
+				: `its extension links moved (${links.join(", ")}), and a turn put off waits on it, which a start again would lose, so it starts that turn first`,
+			{ links, verdicts },
+		);
+		return same;
+	};
 
 	/**
 	 * Have the holder start this session again on its own log, since a
