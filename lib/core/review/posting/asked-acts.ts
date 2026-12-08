@@ -85,6 +85,9 @@ export type Act =
 const ENDS =
 	"(?=[\\s.!]*$|\\s*[.,;:!?)]|\\s+(?:now|please|pls|too|then|today|tonight|tomorrow|first|already|when|whenever|once|after|if|as|before|while|until|unless|and|but|so|asap|anyway|again|thanks)(?![\\w-]))";
 
+/** A no before "want" and its like, which turns the phrase round: "I don't want it in". */
+const NOT_WANTED = `(?<!(?:n${APOSTROPHE}?t|(?<![\\w-])not|(?<![\\w-])never)\\s+)`;
+
 const WORDS: Record<Act, { does: string; of?: string }> = {
 	edit: {
 		does: "edit\\w*|updat\\w*|chang(?:e|ed|ing)|fix\\w*|rewr(?:ite|ites|iting|ote|itten)|reword\\w*|retitl\\w*|renam\\w*|amend\\w*|correct\\w*|tidy\\w*|tidied|polish\\w*|mend\\w*|label\\w*|assign\\w*|retarget\\w*|touch\\w*",
@@ -105,12 +108,12 @@ const WORDS: Record<Act, { does: string; of?: string }> = {
 	},
 	close: {
 		does: "clos(?:e|es|ed|ing)|abandon\\w*|drop\\w*|withdr[ae]w\\w*|kill\\w*|retir\\w*|scrap\\w*",
-		of: `(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:closed|dropped|abandoned|withdrawn|gone)${ENDS}`,
+		of: `${NOT_WANTED}(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:closed|dropped|abandoned|withdrawn|gone)${ENDS}`,
 	},
 	reopen: { does: "re-?open\\w*|open\\w*|restor\\w*|reviv\\w*" },
 	merge: {
 		does: "merg\\w*|land\\w*|queu\\w*|ship\\w*|submit\\w*",
-		of: `\\/merge(?=[\\s.!]*$|\\s*[.,;!?)]|\\s+(?:it|this|that|on|to|now|please|when|once|after|if|and|then)(?![\\w-]))|(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:in|through|merged|landed|shipped|queued|submitted)${ENDS}`,
+		of: `\\/merge(?=[\\s.!]*$|\\s*[.,;!?)]|\\s+(?:it|this|that|on|to|now|please|when|once|after|if|and|then)(?![\\w-]))|${NOT_WANTED}(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:(?:in|through)${ENDS}|(?:merged|landed|shipped|queued|submitted)(?![\\w-]))`,
 	},
 	retarget: {
 		does: "retarget\\w*|restack\\w*|rebas\\w*|re-?point\\w*|mov(?:e|es|ed|ing)",
@@ -178,7 +181,7 @@ const ofThing = (things: string) =>
 
 /** Words a command opens with, which ask as it does: "ok", "go ahead and", "you can". */
 const OPENS =
-	"yes|yep|yeah|ok|okay|sure|alright|right|now|please|pls|just|also|then|so|and|go\\s+ahead(?:\\s+and)?|you\\s+(?:can|may|should|could)|we\\s+(?:can|should|could)|can\\s+you|could\\s+you|would\\s+you|will\\s+you|(?:i\\s+)?(?:want|need)\\s+you\\s+to|i['\u2019]?d\\s+like\\s+you\\s+to|let['\u2019]?s|feel\\s+free\\s+to|i\\s+think|i\\s+guess|do|go|to|lgtm|approved|great|good|perfect|cool|nice|fine";
+	"yes|yep|yeah|ok|okay|sure|alright|right|now|please|pls|just|also|then|so|and|go\\s+ahead(?:\\s+and)?|you\\s+(?:can|may|should|could)|we\\s+(?:can|should|could)|can\\s+you|could\\s+you|would\\s+you|will\\s+you|(?:i\\s+)?(?:want|need)\\s+you\\s+to|i['\u2019]?d\\s+like\\s+you\\s+to|let['\u2019]?s|feel\\s+free\\s+to|i\\s+think|i\\s+guess|first|you\\s+(?:need|have|ought)\\s+to|(?:don['\u2019]?t|do\\s+not)\\s+forget\\s+to|remember\\s+to|make\\s+sure\\s+(?:to|you)|be\\s+sure\\s+to|do|go|to|lgtm|approved|great|good|perfect|cool|nice|fine";
 
 /** Where a clause opens, past the words a command opens with. */
 const OPENING = `(?:^\\s*|[.;!?,:]\\s*|(?<![\\w-])(?:and|then|but|or)\\s+)(?:(?:${OPENS})[,\\s]+)*`;
@@ -195,16 +198,19 @@ const GOES_ON =
 const command = (does: string) =>
 	`${OPENING}(?:${does})(?<!ed)(?=[\\s.!]*$|\\s*[.;!?,:]|\\s+(?:${GOES_ON})(?![\\w-]))`;
 
-/** A word said straight to someone on a change: "tell him", "ask Sam". */
+/**
+ * A word said straight to someone on a change: "tell him", "ask Sam".
+ * "Thanks" is said to the session, so it is not one.
+ */
 const TELLS =
-	"tell|ask(?:s|ing)?|thank(?:s|ing)?|ping(?:s|ing)?|nudg(?:e|es|ing)|mention(?:s|ing)?|cc";
+	"tell|ask(?:s|ing)?|thank(?:ing)?|ping(?:s|ing)?|nudg(?:e|es|ing)|mention(?:s|ing)?|cc";
 
 /** A word said back to someone: "reply to the author", not "reply briefly". */
 const ANSWERS = "answer(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?";
 
 /** Who such a word is not said to on a change: the session, or no one. */
 const NO_ONE =
-	"me|us|myself|yourself|you|if|whether|what|why|how|when|where|about|for|the|a|an|this|that|these|those|my|our|your|some|any|it|to|and|or|again|first|before|after|once|then|now|please|back|nobody|nothing|none|no|not|everyone|anyone|someone|god|goodness|in|with|here|there|on|at|by|from|of|as|so|but|is|are";
+	"me|us|myself|yourself|you|away|around|questions?|very|much|if|whether|what|why|how|when|where|about|for|the|a|an|this|that|these|those|my|our|your|some|any|it|to|and|or|again|first|before|after|once|then|now|please|back|nobody|nothing|none|no|not|everyone|anyone|someone|god|goodness|in|with|here|there|on|at|by|from|of|as|so|but|is|are";
 
 /** Where a comment's word is said of the code and not of a change. */
 const IN_CODE =
@@ -239,8 +245,7 @@ const ITS_WORD: Partial<
 	say: {
 		of: SAID,
 		it: "post\\w*|(?:un)?resolv\\w*|address\\w*|answer\\w*|repl(?:y|ies|ying)|respon\\w*|comment\\w*|react\\w*|thank\\w*|annotat\\w*|nudg\\w*|ping\\w*|send\\w*",
-		command:
-			"comment(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?|post(?:s|ing)?|react(?:s|ing)?",
+		command: "comment(?:s|ing)?|post(?:s|ing)?|react(?:s|ing)?",
 		opens:
 			`(?:${TELLS})\\s+${SOMEONE}` +
 			`|(?:${ANSWERS})\\s+(?:back\\s+)?to\\s+${SOMEONE}` +
@@ -296,17 +301,22 @@ const BETWEEN = "(?:[\\w'\u2019-]+\\s+)";
  * it"); "stop", "cancel", "pause", "hold off" or "wait before", then
  * the act's word with at most two between; "no" and the act's word
  * with at most one between ("no merging until Sam approves"); or
- * "don't" that ends what it says. "Nobody" and "no one" say no as
- * "don't" does, and "avoid", "refuse to" and "too early to" as "stop"
- * does. Not where the no is of something that speeds the act along
- * ("don't forget to merge it") or asks why not.
+ * "don't" that ends what it says. "Nobody" and "no one" say no where
+ * the act's word is what nobody does ("nobody should merge it"; not
+ * "no one objected so merge it"), "avoid" where it is what is avoided
+ * ("avoid merging it"; not "to avoid merge conflicts"), and "refuse
+ * to" and "too early to" as "stop" does. Not where the no is of
+ * something that speeds the act along ("don't forget to merge it") or
+ * asks why not.
  */
 const SAYS_NOT = Object.fromEntries(
 	Object.entries(WORDS).map(([act, { does }]) => [
 		act,
 		new RegExp(
-			`(?<!\\bwhy\\s+)\\b(?:${NO}|nobody|no\\s+one)(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|be\\s+(?:lazy|shy|afraid|scared|slow|timid))\\b)[\\s,]+${BETWEEN}{0,4}?(?:${does})(?![\\w-])` +
-				`|\\b(?:stop|cancel|pause|hold\\s+off|avoid|refus(?:e|es|ing)\\s+to|too\\s+(?:early|soon)\\s+to|wait\\s+(?:before|on|with|to))\\s+${BETWEEN}{0,2}?(?:${does})(?![\\w-])` +
+			`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|be\\s+(?:lazy|shy|afraid|scared|slow|timid))\\b)[\\s,]+${BETWEEN}{0,4}?(?:${does})(?![\\w-])` +
+				`|\\b(?:stop|cancel|pause|hold\\s+off|refus(?:e|es|ing)\\s+to|too\\s+(?:early|soon)\\s+to|wait\\s+(?:before|on|with|to))\\s+${BETWEEN}{0,2}?(?:${does})(?![\\w-])` +
+				`|\\b(?:nobody|no\\s+one)\\s+(?:(?:should|may|can|must|shall|will|is\\s+to|gets\\s+to|needs\\s+to|has\\s+to)\\s+)?(?:${does})(?<!ed)(?![\\w-])` +
+				`|\\bavoid\\s+${BETWEEN}{0,2}?(?=[\\w-]+ing(?![\\w-]))(?:${does})(?![\\w-])` +
 				`|\\bno\\s+${BETWEEN}{0,1}?(?:${does})(?![\\w-])` +
 				`|\\b(?:don${APOSTROPHE}?t|do\\s+not)\\s*(?:[.!,;]|$)`,
 			"i",
@@ -323,32 +333,57 @@ const SAYS_NOT = Object.fromEntries(
 const TAKES_BACK =
 	/^(?:no+(?!\s+(?:problem|worries|rush|need|idea|doubt|wonder|pressure)\b)|nope|stop|wait|hold\s+(?:on|off|it|up)|not\s+(?:yet|now)|cancel|abort|never\s*mind|scratch\s+that|forget\s+(?:it|that)|leave\s+(?:it|that|this|them))(?![\w-])/i;
 
-/** A no that answers the line's own question: "merge it? no." */
-const ANSWERED_NO = /\?\s+(?:no+|nope|never|not\s+(?:yet|now|today))(?![\w-])/i;
+/**
+ * A no that answers the line's own question: "merge it? no.", "merge
+ * it? absolutely not". Not "can you merge it? no rush".
+ */
+const ANSWERED_NO = new RegExp(
+	`\\?\\s+(?:no+(?!\\s+(?:problem|worries|rush|need|pressure|hurry|stress)(?![\\w-]))|nope|nah|never|(?:absolutely|definitely|certainly|probably|rather|better)\\s+not|i${APOSTROPHE}?d\\s+rather\\s+not|not\\s+(?:yet|now|today))(?![\\w-])`,
+	"i",
+);
 
 /**
- * A merge or a close that another does, or that is spoken of as when
- * something else happens: "I will merge it myself", "let Sam close
- * it", "ask me before you merge it", "wait for Sam to close it". Such
- * words ask the session for nothing, so they are left out before the
- * act's word is looked for; "you can merge it" and "we should merge
- * it" ask.
+ * A merge, a close or a comment that another does, or that is spoken
+ * of as when something else happens: "I will merge it myself", "I'm
+ * going to merge it", "Sam is merging it", "let Sam close it", "ask
+ * me before merging it", "ask Sam to close it", "I'll reply to it
+ * myself". Such words ask the session for nothing, so they are left
+ * out before the act's word is looked for; "you can merge it" and "we
+ * should merge it" ask. A comment takes only the forms that name who
+ * does it, since "ask Sam to reply" is itself a comment asked for.
  */
+/** A word between who does a thing and the act's word: "I'll just merge it". */
+const ADVERB =
+	"(?:(?:just|then|probably|likely|also|still|now|simply|rather|soon|later|happily|gladly|only)\\s+){0,2}";
+
+/** Someone other than the session: not "you" or "we", who ask. */
+const ANOTHER = "(?<![\\w-])(?!(?:you|we)(?![\\w-]))[\\w.-]+";
+
 const ANOTHER_DOES = Object.fromEntries(
-	(["merge", "close"] as const).map((act) => {
-		const does = WORDS[act].does;
-		return [
-			act,
-			new RegExp(
-				`(?<![\\w-])(?!(?:you|we)(?![\\w-]))[\\w.-]+(?:\\s+(?:will|shall|may|can|should|must|might|would|could)|${APOSTROPHE}ll)\\s+(?:${does})(?![\\w-])` +
-					`|(?<![\\w-])let\\s+(?!us(?![\\w-]))(?:the\\s+)?[\\w.-]+\\s+(?:${does})(?![\\w-])` +
-					`|(?<![\\w-])(?:before|until|after|when|if|once)\\s+(?:you|i|we|they|he|she)\\s+(?:${does})(?![\\w-])` +
-					`|(?<![\\w-])for\\s+[\\w.-]+\\s+to\\s+(?:${does})(?![\\w-])` +
-					// What is put up for review is not asked in.
-					"|(?<![\\w-])submit\\w*\\s+(?:[\\w'\u2019-]+\\s+){0,3}?for\\s+(?:a\\s+)?review(?![\\w-])",
-				"gi",
-			),
+	(["merge", "close", "say"] as const).map((act) => {
+		const does = act === "say" ? `${WORDS.say.does}|let` : WORDS[act].does;
+		const forms = [
+			// "I will merge it", "I'll just merge it", "he'd merge it".
+			`${ANOTHER}(?:\\s+(?:will|shall|may|can|should|must|might|would|could)|${APOSTROPHE}(?:ll|d))\\s+${ADVERB}(?:${does})(?![\\w-])`,
+			// "I'm going to merge it", "Sam wants to close it".
+			`${ANOTHER}(?:${APOSTROPHE}(?:m|re|s))?\\s+(?:(?:is|am|are)\\s+)?${ADVERB}(?:going\\s+to|gonna|wants?\\s+to|ha(?:s|ve)\\s+to|needs?\\s+to|plans?\\s+to|intends?\\s+to|gets?\\s+to|allowed\\s+to|about\\s+to)\\s+${ADVERB}(?:${does})(?![\\w-])`,
+			// "Sam is merging it", "I'm closing it".
+			`${ANOTHER}(?:${APOSTROPHE}(?:m|re|s)|\\s+(?:is|am|are))\\s+${ADVERB}(?=[\\w-]+ing(?![\\w-]))(?:${does})(?![\\w-])`,
+			...(act === "say"
+				? []
+				: [
+						`(?<![\\w-])let\\s+(?!us(?![\\w-]))(?:the\\s+)?[\\w.-]+\\s+(?:${does})(?![\\w-])`,
+						`(?<![\\w-])(?:before|until|after|when|if|once)\\s+(?:you|i|we|they|he|she)\\s+(?:${does})(?![\\w-])`,
+						// "ask me before merging it".
+						`(?<![\\w-])(?:before|until|after|without)\\s+(?=[\\w-]+ing(?![\\w-]))(?:${does})(?![\\w-])`,
+						`(?<![\\w-])for\\s+[\\w.-]+\\s+to\\s+(?:${does})(?![\\w-])`,
+						// An order about a peer: "ask Sam to merge it".
+						`(?<![\\w-])(?:ask|tell|ping|nudge|get|remind|expect|allow|wants?)\\s+(?!(?:you|us)(?![\\w-]))(?:the\\s+)?[\\w.-]+\\s+to\\s+(?:${does})(?![\\w-])`,
+						// What is put up for review is not asked in.
+						"(?<![\\w-])submit\\w*\\s+(?:[\\w'\u2019-]+\\s+){0,3}?for\\s+(?:a\\s+)?review(?![\\w-])",
+					]),
 		];
+		return [act, new RegExp(forms.join("|"), "gi")];
 	}),
 ) as Partial<Record<Act, RegExp>>;
 
@@ -395,9 +430,11 @@ const OF_SEVERAL: Partial<Record<Act, RegExp>> = {
 		]),
 	),
 	// A comment's "them" is the people it is said to, so only changes
-	// said as several make it several: "reply on both PRs".
+	// said as several make it several: "reply on both PRs". "The
+	// changes" is an ordinary word, of what a change holds, and makes
+	// it none.
 	say: new RegExp(
-		`(?<![\\w-])(?:${MANY}|the|his|her|their|my|our|two|three|four|five)\\s+(?:[\\w'\u2019-]+\\s+){0,2}?(?:prs|mrs|changes|pull\\s+requests|stacks?)(?![\\w-])` +
+		`(?<![\\w-])(?:(?:${MANY}|two|three|four|five)\\s+(?:[\\w'\u2019-]+\\s+){0,2}?(?:prs|mrs|changes|pull\\s+requests|stacks?)|(?:the|his|her|their|my|our)\\s+(?:[\\w'\u2019-]+\\s+){0,2}?(?:prs|mrs|pull\\s+requests|stacks?))(?![\\w-])` +
 			"|(?<![\\w-])(?:each|every)\\s+(?:[\\w'\u2019-]+\\s+){0,2}?(?:pr|mr|change|pull\\s+request|one)(?![\\w-])",
 		"i",
 	),

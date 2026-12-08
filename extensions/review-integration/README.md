@@ -225,9 +225,16 @@ hand.
 Not told apart: a thing pasted with no fence or quote mark reads
 as their own words. Heard as an ask where it may be none: a
 question with no question mark ("should we merge it or wait")
-and a bare "merge?"; an order about a peer ("ask the other
-session for a pass") is heard as a go to comment, on one change.
-Not heard yet: "send it" is no merge; "drop it" is no close;
+and a bare "merge?"; an order about a peer ("ask Sam to chase
+the build") is heard as a go to comment, on one change; a
+comment's word said of the person's own message or of code
+("reply to this with the sha", "add a comment explaining the
+regex"); and "drop the draft" as a go to close.
+Not heard yet: "send it" is no merge; "drop it" is no close; a
+bare "reply" or "respond" is no comment, which takes whom or
+what it answers; a merge the person says they will do ("I want
+to merge it", "I'm going to merge it") is theirs, and so is "it's
+fine if you merge it" until they say "merge it";
 "approve it" is no ask for a review, which goes by
 the ask or the showing above; a line typed before a session
 reloaded onto this is known only where it was the last; and an

@@ -98,6 +98,12 @@ export interface Asking {
 	read?: Change;
 	/** The draft it would publish, where it publishes one. */
 	draft?: Marked;
+	/**
+	 * Whether a comment is about to go, which holds the line it goes on
+	 * to this change. A read asks without it and holds the line to
+	 * nothing.
+	 */
+	sends?: boolean;
 }
 
 /** How much of a spent line a refusal says back. */
@@ -169,21 +175,25 @@ export async function postingFor(
 	const change = bound.target.change;
 	if (asking.draft === undefined) {
 		// A comment or a reply they typed for goes on that line.
-		const ask = typedAsk(session, spelled(change, proposal), "say");
+		const ask = typedAsk(
+			session,
+			spelled(change, proposal),
+			"say",
+			asking.sends !== true,
+		);
 		if (ask !== undefined && "line" in ask) {
 			return { may: true, onLine: ask.line };
 		}
-		// A line held to the change it first went on is said, so the
-		// session can tell the person which, and not that none was typed.
-		if (ask !== undefined && "spent" in ask) {
-			return {
-				may: false,
-				why: `${proposal.author.id} wrote this change, and the line the person typed ("${ask.spent.slice(0, SPENT_MOST)}") spoke of one change and went on ${ask.on}, so it asks for no comment here. A comment goes here once a line they type in this session's window names this change or speaks of several.`,
-			};
-		}
+		// A line held to the change it first went on is said beside what
+		// the list says, so the session can tell the person which, and
+		// not that none was typed.
+		const why =
+			ask !== undefined && "spent" in ask
+				? `${listed.why} Also, the line the person typed ("${ask.spent.slice(0, SPENT_MOST)}") spoke of one change and went on ${ask.on}, so it asks for no comment here: one goes here once a line they type in this session's window names this change or speaks of several.`
+				: listed.why;
 		return isAsked(session, change, proposal.url)
-			? { may: false, why: `${listed.why} ${STILL.asked}`, asked: true }
-			: { may: false, why: `${listed.why} ${STILL.draft}` };
+			? { may: false, why: `${why} ${STILL.asked}`, asked: true }
+			: { may: false, why: `${why} ${STILL.draft}` };
 	}
 	// The person's own ask for a review of this change is their word.
 	const ask = askedGrant(session, {
