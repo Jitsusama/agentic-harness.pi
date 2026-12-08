@@ -327,7 +327,7 @@ function module(name: string, give: string): string {
 	return path;
 }
 
-it("claims the quests' trees on disk, never rests, takes more idle snapshots than a host for a bounded time, and drops what it took", async () => {
+it("claims the quests' trees on disk, rests as a session's sweep does, takes more idle snapshots than a host for a bounded time, and drops what it took", async () => {
 	questListing(SPENT);
 
 	const ran = await sweepOutside({ env: {}, ioPressure: () => CALM });
@@ -336,7 +336,7 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 	expect(seen.claims, "the claims the sweep was given").toEqual([
 		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
 	]);
-	expect(seen.rests, "the rest it was asked for").toEqual([undefined]);
+	expect(seen.rests, "the rest it was asked for").toEqual([90 * 60 * 1000]);
 	expect(
 		seen.idleTakes[0],
 		"idle snapshots it may take, past a host's few, as it holds no host's thread",
