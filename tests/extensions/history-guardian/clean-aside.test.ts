@@ -511,24 +511,36 @@ describe("a forced clean under the shipped policy", () => {
 		expect(reason).toMatch(/in quotes/);
 	});
 
-	it("moves what a pattern in quotes matches, as git reads it", async () => {
-		write("sub/kept.txt", "tracked\n");
-		await git(repo, "add", "sub/kept.txt");
-		await git(repo, "commit", "-qm", "a folder");
-		write("a.o", "built\n");
-		write("sub/b.o", "built\n");
-		write("notes.txt", "notes\n");
-
-		const ran = await cleaned("git clean -f '*.o'");
-
-		expect(ran.code, ran.out).toBe(0);
-		expect(existsSync(here("a.o")), "left in place").toBe(false);
-		expect(existsSync(here("sub/b.o")), "left in place").toBe(false);
-		expect(read("notes.txt")).toBe("notes\n");
-		expect(readFileSync(join(movedTo(ran.out), "sub/b.o"), "utf8")).toBe(
-			"built\n",
+	it("puts the step before a branch delete whose words hold a pattern, which moves no file", async () => {
+		expect(await rewritten("git branch -D topic/*")).toMatch(
+			/aside\.sh' git branch -D topic\/\* && git branch -D topic\/\*$/,
 		);
 	});
+
+	it.each([
+		["in quotes", "git clean -f '*.o'"],
+		["behind a backslash", "git clean -f \\*.o"],
+	])(
+		"moves what a pattern %s matches, as git reads it",
+		async (_how, command) => {
+			write("sub/kept.txt", "tracked\n");
+			await git(repo, "add", "sub/kept.txt");
+			await git(repo, "commit", "-qm", "a folder");
+			write("a.o", "built\n");
+			write("sub/b.o", "built\n");
+			write("notes.txt", "notes\n");
+
+			const ran = await cleaned(command);
+
+			expect(ran.code, ran.out).toBe(0);
+			expect(existsSync(here("a.o")), "left in place").toBe(false);
+			expect(existsSync(here("sub/b.o")), "left in place").toBe(false);
+			expect(read("notes.txt")).toBe("notes\n");
+			expect(readFileSync(join(movedTo(ran.out), "sub/b.o"), "utf8")).toBe(
+				"built\n",
+			);
+		},
+	);
 
 	it.each([
 		["inside a loop", "for n in 1 2; do git clean -fd; done"],
