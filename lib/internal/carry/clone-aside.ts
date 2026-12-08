@@ -2,10 +2,11 @@
  * The folder an arriving tree is cloned into beside its place, before it
  * is renamed in: taken only where nothing stands at its name, so what is
  * taken out after is a folder the arrival made, and said, never thrown,
- * where the disk won't let it go.
+ * where the disk won't let it go. The same holds of a folder an arrival
+ * made for a tree to lie in and then put nothing in.
  */
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { removeTree } from "../files/remove-tree.ts";
 import { messageOf } from "./message.ts";
@@ -43,6 +44,23 @@ export function letGoOf(
 		return undefined;
 	} catch (error) {
 		return `its clone is left at ${clone}, since it couldn't be taken out: ${messageOf(error)}; ${asking}`;
+	}
+}
+
+/**
+ * Takes out the folder an arrival made for a tree it then couldn't put
+ * there, where nothing else came to lie in it; says where it is left
+ * where the disk won't let it go.
+ */
+export function emptied(folder: string): string | undefined {
+	try {
+		rmdirSync(folder);
+		return undefined;
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		// A tree, or another's work, came to lie in it: theirs now.
+		if (code === "ENOTEMPTY" || code === "ENOENT") return undefined;
+		return `the folder it made at ${folder} is left empty, since it couldn't be taken out: ${messageOf(error)}`;
 	}
 }
 

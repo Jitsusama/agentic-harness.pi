@@ -12,19 +12,28 @@
  * - a folder under home's `src` or `world`, where checkouts lie, that no
  *   dot hides at any part and that lies inside no other checkout.
  *
- * A room takes only the first: its home's `src` and `world/trees` are
- * links to the room's own folders, which every session seated there
- * shares, so a place under them leads out of home and is refused. A
- * machine asking what a room would take, before a carry there ends a
- * session (room-takes.ts), judges its own folders the same way by
- * naming no folder checkouts go in.
+ * A room's home has no such folders of its own: its `src` and
+ * `world/trees` are links to the room's own folders, which every
+ * session seated there shares, so a place under them leads out of home.
+ * An arrival on a room, which names the trees folder its sessions
+ * share, takes a third place there, and makes the tree itself
+ * ([`room-tree.ts`](room-tree.ts)), never writing into one that stands:
+ *
+ * - a tree of its own directly within that folder, or the `src` of a
+ *   folder there, under a name no dot hides; and a `src` only where its
+ *   folder is no checkout and holds nothing else, so the tree is never
+ *   laid inside another session's work.
+ *
+ * A machine asking what a room would take, before a carry there ends a
+ * session (room-takes.ts), names neither the folders checkouts go in
+ * nor a room's shared trees, so it still judges only the first.
  *
  * Each is judged as its links really lead, the place's and the trees'
  * and home's alike, and a link that leads nowhere is refused, since
  * where it would lead can't be told.
  */
 
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 /** The folders under home that checkouts lie in, where a person works. */
@@ -33,49 +42,160 @@ const CHECKOUT_ROOTS: readonly string[] = ["src", "world"];
 /** The folders under home a room takes a tree in: none, as its links leave it. */
 export const ROOM_CHECKOUT_ROOTS: readonly string[] = [];
 
+/** The name a tree takes inside its folder in a room's shared trees. */
+const ROOM_TREE = "src";
+
+/**
+ * Where a place that is taken lies: in the work broker's trees, in the
+ * folders under home that checkouts go in, or in a room's shared trees.
+ */
+type Lies = "broker" | "checkouts" | "room";
+
+/**
+ * A place judged: where it lies and what it is as its links lead, or
+ * why no tree is put there.
+ */
+type Judged =
+	| { readonly lies: Lies; readonly at: string }
+	| { readonly refused: string };
+
 /**
  * Why a tree may not be put at `path`, given this machine's `home`, the
- * broker's `trees` and the folders under home checkouts go in, `roots`;
- * nothing where it may.
+ * broker's `trees`, the folders under home checkouts go in, `roots`,
+ * and, on a room, the trees folder its sessions share, `room`; nothing
+ * where it may.
  */
 export function placeRefused(
 	path: string,
 	home: string,
 	trees: string,
 	roots: readonly string[] = CHECKOUT_ROOTS,
+	room?: string,
 ): string | undefined {
+	const judged = placeJudged(path, home, trees, roots, room);
+	return "refused" in judged ? judged.refused : undefined;
+}
+
+/** The place `path` judged as {@link placeRefused} does, saying where it lies. */
+export function placeJudged(
+	path: string,
+	home: string,
+	trees: string,
+	roots: readonly string[] = CHECKOUT_ROOTS,
+	room?: string,
+): Judged {
 	const at = `Its done file places it at ${path}`;
+	const no = (why: string): Judged => ({
+		refused: `${at}, ${why}, so it isn't put there.`,
+	});
 	const really = asItLeads(path);
 	if (really === undefined) {
-		return `${at}, through a link that leads nowhere, so where it would go can't be told and it isn't put there.`;
+		return {
+			refused: `${at}, through a link that leads nowhere, so where it would go can't be told and it isn't put there.`,
+		};
 	}
 	const broker = asItLeads(trees) ?? trees;
 	if (dirname(really) === broker) {
 		return hidden(basename(really))
-			? `${at}, under a hidden name in the work broker's trees, so it isn't put there.`
-			: undefined;
+			? no("under a hidden name in the work broker's trees")
+			: { lies: "broker", at: really };
 	}
 	if (liesIn(really, broker)) {
-		return `${at}, inside another of the work broker's trees rather than beside them, so it isn't put there.`;
+		return no(
+			"inside another of the work broker's trees rather than beside them",
+		);
 	}
 	const own = asItLeads(home) ?? home;
-	const parts = liesIn(really, own) ? relative(own, really).split(sep) : [];
+	const inHome = liesIn(really, own);
+	const shared = room === undefined ? undefined : (asItLeads(room) ?? room);
+	// A place within home is home's to judge, wherever home itself lies.
+	if (shared !== undefined && !inHome && liesIn(really, shared)) {
+		const why = roomRefused(relative(shared, really).split(sep), shared);
+		return why === undefined ? { lies: "room", at: really } : no(why);
+	}
+	const parts = inHome ? relative(own, really).split(sep) : [];
 	const root = parts[0];
 	if (parts.length < 2 || root === undefined || !roots.includes(root)) {
-		const taken =
-			roots.length === 0
-				? `${trees}, the one place a room takes a tree`
-				: `${trees} and the folders checkouts go in, ${roots.map((one) => `~/${one}`).join(" and ")}`;
-		return `${at}, outside the work broker's trees at ${taken}, so it isn't put there.`;
+		return no(
+			`outside the work broker's trees at ${takenAt(trees, roots, room)}`,
+		);
 	}
 	if (parts.some(hidden)) {
-		return `${at}, in a hidden folder, where a tree may be read as settings or code to load, so it isn't put there.`;
+		return no(
+			"in a hidden folder, where a tree may be read as settings or code to load",
+		);
 	}
 	const holder = checkoutAbove(join(own, root), parts.slice(1, -1));
-	if (holder !== undefined) {
-		return `${at}, inside the checkout at ${holder}, where a tree may be read as its settings or code, so it isn't put there.`;
+	if (holder !== undefined) return no(inCheckout(holder));
+	return { lies: "checkouts", at: really };
+}
+
+/** The places a tree is taken, as a refusal names them. */
+function takenAt(
+	trees: string,
+	roots: readonly string[],
+	room: string | undefined,
+): string {
+	const shared =
+		room === undefined
+			? []
+			: [`a tree or its ${ROOM_TREE} in the room's shared trees at ${room}`];
+	if (roots.length === 0) {
+		return shared.length === 0
+			? `${trees}, the one place a room takes a tree`
+			: [trees, ...shared].join(" and ");
 	}
-	return undefined;
+	const checkouts = `the folders checkouts go in, ${roots.map((one) => `~/${one}`).join(" and ")}`;
+	return [[trees, ...shared].join(", "), checkouts].join(" and ");
+}
+
+/** Why a place lies inside the checkout at `holder`. */
+function inCheckout(holder: string): string {
+	return `inside the checkout at ${holder}, where a tree may be read as its settings or code`;
+}
+
+/**
+ * Why a room's shared trees at `shared` take no tree at `parts` within
+ * them; nothing where they do. A `src` is taken only in a folder that
+ * is no checkout and holds nothing but it: anything else there may be
+ * another session's, which a tree beside it would be laid inside. An
+ * arrival makes its clone in a folder of the room's own, so one lying
+ * here is no arrival's.
+ */
+function roomRefused(
+	parts: readonly string[],
+	shared: string,
+): string | undefined {
+	const [name, part] = parts;
+	if (name === undefined || hidden(name)) {
+		return "under a hidden name in the room's shared trees";
+	}
+	if (parts.length === 1) return undefined;
+	if (parts.length > 2 || part !== ROOM_TREE) {
+		return `inside a folder of the room's shared trees, not a tree there or its ${ROOM_TREE}`;
+	}
+	const folder = join(shared, name);
+	if (existsSync(join(folder, ".git"))) return inCheckout(folder);
+	const holds = entriesOf(folder);
+	if (holds === undefined) {
+		return "in what can't be read as a folder, so what it holds can't be told";
+	}
+	const other = holds.find((entry) => entry !== ROOM_TREE);
+	return other === undefined
+		? undefined
+		: `in a folder that already holds ${other}, which may be another session's`;
+}
+
+/**
+ * What `folder` holds, none where it isn't there yet; nothing where it
+ * is no folder or can't be read.
+ */
+function entriesOf(folder: string): readonly string[] | undefined {
+	try {
+		return readdirSync(folder);
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined;
+	}
 }
 
 /** Whether a part of a path is hidden by its leading dot. */
