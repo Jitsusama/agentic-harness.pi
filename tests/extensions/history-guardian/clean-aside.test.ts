@@ -117,6 +117,13 @@ describe("a forced clean under the shipped policy", () => {
 		],
 		["one named path", "git clean -fd -- other", ["other"], ["notes.txt"]],
 		["files and no folders", "git clean -f", ["notes.txt"], ["other"]],
+		["a clean told to say nothing", "git clean -fdq", ["notes.txt"], []],
+		[
+			"a clean told so in a long word",
+			"git clean -fd --quiet",
+			["notes.txt"],
+			[],
+		],
 	])(
 		"moves what git would remove for %s",
 		async (_what, command, gone, stays) => {
@@ -126,10 +133,10 @@ describe("a forced clean under the shipped policy", () => {
 			write("build.log", "ignored\n");
 			write("notes.txt", "notes\n");
 			write("other/kept.txt", "other\n");
-			const before = await runIn(
-				repo,
-				`LC_ALL=C ${command.replace("git clean", "git clean -n")}`,
-			);
+			const listing = command
+				.replace("git clean", "git clean -n")
+				.replace(/(-fd)q| --quiet/, "$1");
+			const before = await runIn(repo, `LC_ALL=C ${listing}`);
 
 			const ran = await cleaned(command);
 
@@ -205,6 +212,30 @@ describe("a forced clean under the shipped policy", () => {
 
 		expect(back.code, back.out).toBe(0);
 		expect(read("field notes.txt")).toBe("notes\n");
+	});
+
+	it("moves a name written in another alphabet, and brings it back", async () => {
+		write("café/señal.txt", "notes\n");
+
+		const ran = await cleaned("git clean -fd");
+		expect(ran.code, ran.out).toBe(0);
+		expect(existsSync(here("café")), "left in place").toBe(false);
+		const back = await runIn(repo, bringsBack(ran.out));
+
+		expect(back.code, back.out).toBe(0);
+		expect(read("café/señal.txt")).toBe("notes\n");
+	});
+
+	it("moves nothing and does not clean where the copy has nowhere to go", async () => {
+		write("notes.txt", "notes\n");
+		writeFileSync(join(repo, ".git", "kept-aside"), "a file in its place\n");
+
+		const ran = await cleaned("git clean -fd");
+
+		expect(ran.code, ran.out).not.toBe(0);
+		expect(ran.out).toMatch(/^Not run: `git clean -fd` throws away /m);
+		expect(ran.out).toMatch(/notes\.txt couldn't be moved/);
+		expect(read("notes.txt")).toBe("notes\n");
 	});
 
 	it("moves nothing and does not clean where git writes a name it would remove in quotes", async () => {
