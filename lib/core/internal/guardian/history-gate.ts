@@ -30,7 +30,17 @@ export interface DestructivePattern {
 	remedy?: string;
 	/** The safe form, when it is mechanical. */
 	rewrite?: (command: string) => string;
+	/**
+	 * What a host can set aside before the command runs so that nothing
+	 * is lost to it: the uncommitted work in tracked files, or the tips
+	 * of the branches it deletes. Absent where what goes can't be kept
+	 * that way, as the untracked files a forced clean removes.
+	 */
+	keeps?: Kept;
 }
+
+/** What can be set aside ahead of a command that throws it away. */
+export type Kept = "work" | "branches";
 
 /**
  * Known destructive git patterns, ordered from most specific to
@@ -64,6 +74,7 @@ export const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
 		description: "Permanently discards all uncommitted changes.",
 		remedy:
 			"Use `git reset --keep`, which refuses rather than discarding local changes, or commit them on a branch first (work's record) so they can come back.",
+		keeps: "work",
 	},
 	{
 		pattern: /\bgit\s+clean\s+-[a-z]*f/,
@@ -87,6 +98,7 @@ export const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
 		description: "Force-deletes branch regardless of merge status.",
 		remedy:
 			"Use `git branch -d`, which deletes only a merged branch. If it refuses, the branch holds unmerged commits: say so rather than forcing it.",
+		keeps: "branches",
 	},
 	{
 		pattern: /\bgit\s+checkout\s+--\s+\./,
@@ -94,6 +106,7 @@ export const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
 		description: "Discards all uncommitted changes to tracked files.",
 		remedy:
 			"Restore only the paths you mean to, or commit the changes on a branch first (work's record) so they can come back.",
+		keeps: "work",
 	},
 ];
 
@@ -119,6 +132,8 @@ export interface DestructiveMatch {
 	remedy?: string;
 	/** The whole command in its safe form, when that is mechanical. */
 	rewrite?: string;
+	/** What can be set aside before it runs, when anything can. */
+	keeps?: Kept;
 }
 
 /**
@@ -137,6 +152,7 @@ export function detectDestructiveCommand(
 		};
 		if (found.remedy) match.remedy = found.remedy;
 		if (found.rewrite) match.rewrite = found.rewrite(command);
+		if (found.keeps) match.keeps = found.keeps;
 		return match;
 	}
 	return null;

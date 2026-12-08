@@ -60,9 +60,12 @@ refusal tells the agent exactly what to do instead:
   held to it. A form guard whose refusal is a judgment
   redirects instead: what it misjudges goes when sent again
   unchanged.
-- Safety blocks only the irrecoverable: `history` redirects,
-  `history-destructive` blocks with the safe form, and leases a
-  bare force push rather than refusing it. `production-cloud`
+- Safety blocks only the irrecoverable: `history` redirects.
+  `history-destructive` leases a bare force push, keeps a copy
+  of what a hard reset, a checkout of every path or a forced
+  branch delete throws away and lets it run, and refuses a
+  forced clean every time, for which no copy can be kept: sent
+  again, it is refused again. `production-cloud`
   blocks a shell command that deletes, or changes access or keys,
   in a production cloud project your settings name, records its
   other changes, and is pinned like `slack`.

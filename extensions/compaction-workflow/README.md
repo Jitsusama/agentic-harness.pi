@@ -104,9 +104,20 @@ compaction asked for while a summary is being written waits for that
 one rather than writing a second.
 
 A summary the conversation has grown more than 100k tokens past since
-it was written is dropped and one written on the spot: everything after
-its point would stay verbatim and be read again every turn, which costs
-more than writing it again. It is logged as unused, with the sizes.
+it was written is dropped: everything after its point would stay
+verbatim and be read again every turn, which costs more than writing
+it again. It is logged as unused, with the sizes. Where the trigger
+would have applied it, at a turn's end or as it lands with the session
+idle, it counts as a try ahead that failed at its cap, so the next is
+written ahead at half the size and nobody waits: on 8 December six
+summaries of 26k to 41k tokens took five to eight minutes to write,
+each session took in over 100k meanwhile, and each then waited six to
+eight minutes more on one written on the spot. Landing idle, the
+shorter one is begun at once, since no turn is coming to begin it. A
+summary asked at half the size and outgrown too goes to the
+compaction, which writes on the spot: halving is one step, and a
+session that keeps outgrowing would otherwise run to the window's
+edge. A compaction asked for another way writes on the spot, as below.
 
 A summary that failed ahead is written ahead again when the trigger
 next fires, never on the spot, which holds the session while it

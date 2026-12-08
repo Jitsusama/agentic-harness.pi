@@ -241,8 +241,9 @@ The guardian registration helper is the single place that
 mutates `event.input.command` for guardians. Individual
 guardians return a result (undefined, block, or rewrite);
 they never touch the event directly. The history guardian's
-lease of a bare `git push --force` is a rewrite, and lands
-there like any other.
+lease of a bare `git push --force` is a rewrite, and so is
+the step it puts before a hard reset to keep a copy first;
+both land there like any other.
 
 Interceptors are the second sanctioned mutation site.
 They mutate `event.input.command` silently (no review
