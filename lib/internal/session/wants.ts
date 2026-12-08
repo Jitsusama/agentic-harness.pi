@@ -122,8 +122,12 @@ export const SEEN = "seen";
  * nothing, so it must never stand over a want that asks.
  */
 export function onlyShows(ask: WantAsk | undefined): boolean {
-	void ask;
-	return false;
+	return (
+		ask !== undefined &&
+		ask.choices.length === 1 &&
+		ask.choices[0]?.value === SEEN &&
+		ask.allowOther !== true
+	);
 }
 
 /** What a look opens, as show_person names it. */
@@ -338,6 +342,8 @@ export interface Wants {
 	 * The answer lowers this raising; the want ends once every raising of
 	 * its kind is lowered, or when {@link Wants.end} ends it. `asked` is
 	 * the whole of what it asks, said beside its line (see `wholeAsk`).
+	 * One whose ask only shows something ({@link onlyShows}) is raised
+	 * beneath every raising that does not, and over those that do.
 	 */
 	raise(
 		kind: WantKind,
@@ -355,10 +361,10 @@ export interface Wants {
 	 */
 	resay?(lower: () => void, said: string, asked?: string): boolean;
 	/**
-	 * Raise a want of this kind beneath every raising of it standing, so
-	 * it marks the session and covers no raising's line or choices: it
-	 * is said once those above it are lowered. A copy from before this
-	 * was kept has no such method.
+	 * Raise a want of this kind beneath every raising of it standing
+	 * but those that only show something, so it marks the session and
+	 * covers no ask's line or choices: it is said once those above it
+	 * are lowered. A copy from before this was kept has no such method.
 	 */
 	raiseBeneath?(kind: WantKind, said: string): () => void;
 	/** End every raising of this kind, as the person's answer does. */
@@ -387,6 +393,8 @@ interface Raising {
 	said: string;
 	asked?: string;
 	readonly ask?: AskedWant;
+	/** Whether its ask only shows the person something. */
+	readonly shows: boolean;
 }
 
 /**
@@ -395,7 +403,10 @@ interface Raising {
  * always answers what the person read (council 000035, C), and a raising
  * lowered gives the want back to the one beneath it: a look raised beside
  * a gate's approval, once answered, leaves the gate's line and choices
- * (council 000024, B).
+ * (council 000024, B). The raisings that only show something are kept
+ * first, beneath every other: a launcher lists such a want among the
+ * person's looks and its session as wanting nothing, so one raised over
+ * a gate's approval hid the gate from him (8 December).
  */
 interface Standing {
 	readonly since: string;
@@ -517,8 +528,11 @@ export function createWants(): Wants {
 			said: line,
 			...(whole === undefined ? {} : { asked: whole }),
 			...(ask === undefined ? {} : { ask }),
+			shows: onlyShows(ask),
 		};
-		if (beneath) want.raisings.unshift(raising);
+		// Over those that only show, which stand first, and under the rest.
+		const beneathIt = want.raisings.filter((one) => one.shows).length;
+		if (beneath || raising.shows) want.raisings.splice(beneathIt, 0, raising);
 		else want.raisings.push(raising);
 		standing.set(kind, want);
 		if (current === undefined || !sameSaid(before, saidBy(want))) {

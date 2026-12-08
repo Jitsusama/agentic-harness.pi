@@ -63,6 +63,10 @@ approval want with its choices, or one saying it was seen, and so
 crosses in presence to Needs You ([`look-want.ts`](../look-want.ts)). His pick comes
 back as a steer answering the want, which is lowered, and the
 session is told what he picked; taking the look back lowers it.
-One want stands per kind, so such a look and a gate's approval
-waiting beside it say the newer of the two; once that is answered
-or lowered, the want says the other again, its choices with it.
+One want stands per kind, so a look that asks something and a
+gate's approval waiting beside it say the newer of the two; once
+that is answered or lowered, the want says the other again, its
+choices with it. A look that asks nothing back stands beneath
+whatever asks, the gate's approval or a question, and is said once
+that is answered, since a launcher takes a session whose want only
+shows something as wanting nothing.

@@ -349,7 +349,7 @@ describe("an owner's wants", () => {
 		const taken: GivenAnswer[] = [];
 		own.say("approval", "Holds a call for you: Open PR #1", AT);
 		const lowerLook = wants.raise("approval", "Look: the page", LATER, {
-			choices: [{ value: "seen", label: "Seen" }],
+			choices: [{ value: "keep", label: "Keep It" }],
 			take: (given) => taken.push(given),
 		});
 
@@ -357,13 +357,13 @@ describe("an owner's wants", () => {
 
 		expect(heard.at(-1), "the own want covered the look").toMatchObject({
 			said: "Look: the page",
-			ask: { choices: [{ value: "seen", label: "Seen" }] },
+			ask: { choices: [{ value: "keep", label: "Keep It" }] },
 		});
 		const id = wantId("approval", AT.toISOString());
-		expect(answerWant(id, { value: "seen" }, wants), "the look answered").toBe(
+		expect(answerWant(id, { value: "keep" }, wants), "the look answered").toBe(
 			true,
 		);
-		expect(taken).toEqual([{ value: "seen" }]);
+		expect(taken).toEqual([{ value: "keep" }]);
 
 		// Council 000049, B: once the look is gone, the own want shows what
 		// it was said anew as, not the words it first stood with.

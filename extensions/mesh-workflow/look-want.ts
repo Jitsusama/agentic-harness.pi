@@ -10,10 +10,13 @@
  * session as a message, and the want is lowered. Taking the look back
  * lowers it too.
  *
- * One want stands per kind (wants.ts), so a look raised while a gate's
- * approval waits says the newer of the two until one is answered, then
- * the other again. A look that takes the person's own words takes them
- * here too. The want's ask carries the look itself, what it opens and
+ * One want stands per kind (wants.ts), so a look that asks something,
+ * raised while a gate's approval waits, says the newer of the two until
+ * one is answered, then the other again. A look that asks nothing back
+ * stands beneath the gate's approval instead, and is said once that is
+ * answered: a launcher lists such a want among the person's looks and
+ * its session as wanting nothing, so over the gate it hid the gate. A
+ * look that takes the person's own words takes them here too. The want's ask carries the look itself, what it opens and
  * its title, so a launcher can draw it as a look.
  */
 
