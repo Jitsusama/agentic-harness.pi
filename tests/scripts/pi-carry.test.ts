@@ -18,7 +18,6 @@ import {
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTreeMemory } from "../../lib/core/work/memory.ts";
 import { CARRY_HELP } from "../../lib/internal/carry/help.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
@@ -31,9 +30,15 @@ import {
 	removeAll,
 } from "../lib/internal/carry/support/machines.ts";
 import { git } from "../support/git-fixture.ts";
+import {
+	leavingWith,
+	machineIn,
+	piCarry,
+	piCarryRaw,
+	PI_CARRY as SCRIPT,
+} from "./support/carry-machines.ts";
 
 const run = promisify(execFile);
-const SCRIPT = join(import.meta.dirname, "..", "..", "scripts", "pi-carry.ts");
 /** `pi --session <id>` as pi's own session manager opens it. */
 const PI_RESUME = join(import.meta.dirname, "fixtures", "pi-resume.mts");
 const QUEST = "QEST-20261107-CARRY3";
@@ -42,46 +47,11 @@ const SESSION = "01a19111-pi-carry";
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
-/** One machine: a home, its XDG folders, and the quest scratch it shares. */
-function machine(name: string, cache: string) {
-	const home = folder(made, name);
-	const env: NodeJS.ProcessEnv = {
-		PATH: process.env.PATH,
-		HOME: home,
-		XDG_STATE_HOME: join(home, ".local", "state"),
-		XDG_DATA_HOME: join(home, ".local", "share"),
-		XDG_CONFIG_HOME: join(home, ".config"),
-		XDG_CACHE_HOME: cache,
-	};
-	return { home, env };
-}
+/** One machine of this file's, its home taken out after the test. */
+const machine = (name: string, cache: string) => machineIn(made, name, cache);
 
-/** What pi-carry printed and exited with, run by node under `env`. */
-function piCarryRaw(env: NodeJS.ProcessEnv, ...args: string[]) {
-	return run(
-		"node",
-		["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", SCRIPT, ...args],
-		{ env },
-	).then(
-		(done) => ({ code: 0, stdout: done.stdout }),
-		(failed: { code?: number; stdout?: string }) => ({
-			code: failed.code ?? -1,
-			stdout: failed.stdout ?? "",
-		}),
-	);
-}
-
-/** pi-carry's lines and exit code, run by node under `env`. */
-async function piCarry(env: NodeJS.ProcessEnv, ...args: string[]) {
-	const finished = await piCarryRaw(env, ...args);
-	return {
-		code: finished.code,
-		lines: finished.stdout
-			.split("\n")
-			.filter((line) => line !== "")
-			.map((line) => JSON.parse(line)),
-	};
-}
+/** The leaving machine, this file's session resting on it. */
+const leaving = (cache: string) => leavingWith(made, cache, QUEST, SESSION);
 
 /** What `pi --session <id>` did: what it resumed, or why it couldn't. */
 interface Resumed {
@@ -129,45 +99,6 @@ async function piResumes(
 			why: failed.stderr ?? "",
 		}),
 	);
-}
-
-/**
- * The leaving machine: a quest session nobody closed and no pi runs,
- * holding a tree with a commit no remote has and a change never made.
- */
-async function leaving(cache: string) {
-	const origin = await bareOrigin(made);
-	const one = machine("leaving", cache);
-	const tree = await cloneAt(origin, join(one.home, "src", "app"));
-	await git(tree, "checkout", "-q", "-b", "topic");
-	const head = await commit(tree, "work.txt", "unpushed\n");
-	writeFileSync(join(tree, "README.md"), "changed, never committed\n");
-	const state = join(one.home, ".local", "state", "pi", "agentic-harness.pi");
-	const registry = join(state, "quest-workflow", "sessions");
-	mkdirSync(registry, { recursive: true });
-	writeFileSync(
-		join(registry, `${SESSION}.json`),
-		JSON.stringify({
-			sessionId: SESSION,
-			instanceId: "i-1",
-			cwd: tree,
-			quest: QUEST,
-			openedAt: "2026-11-07T20:00:00.000Z",
-		}),
-	);
-	createTreeMemory(join(state, "work", "cut")).remember({
-		identity: { key: "app", shareable: false },
-		path: tree,
-		providerId: "git",
-		sessions: [SESSION],
-	});
-	const sessions = join(one.home, ".pi", "agent", "sessions", "--src-app--");
-	mkdirSync(sessions, { recursive: true });
-	writeFileSync(
-		join(sessions, `2026-11-07T20-00-00-000Z_${SESSION}.jsonl`),
-		`${JSON.stringify({ type: "session", id: SESSION, cwd: tree })}\n`,
-	);
-	return { ...one, origin, head };
 }
 
 /** Whether a process of `pid` is still there to signal. */
