@@ -259,6 +259,9 @@ describe("a shape the gate can't read that may ask people", () => {
 		"(echo `gh pr ready 2`)",
 		"if (gh pr view 1) then gh pr ready 2; fi",
 		"for n in 12; do x=1 gh pr ready $n; done",
+		// A quote of the kind whose escapes the gate's reading of data
+		// doesn't follow, so what stands after it is read as quoted.
+		"(gh pr view 1; echo $'\\'' ; gh pr ready 2 ; echo 'x')",
 		// A redirect the shell takes out from between gh's words.
 		"for n in 12; do gh -R > log o/r pr ready $n; done",
 		"for n in 12; do gh -R>log pr ready $n; done",
