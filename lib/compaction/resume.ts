@@ -95,8 +95,13 @@ export interface CompactionAsk {
  */
 export const SETTLED_ENTRY = "compaction-settled";
 
-/** Who settled an ask: the runtime that asked, or one that came after. */
-export type SettledBy = "asker" | "successor";
+/**
+ * Who settled an ask: the runtime that asked, or one that came after.
+ * `unreturned` is the asker too, resuming a run whose still moment
+ * something took and neither used nor gave back
+ * (lib/internal/session/still.ts).
+ */
+export type SettledBy = "asker" | "successor" | "unreturned";
 
 /** What a settled ask records. */
 export interface CompactionSettled {
