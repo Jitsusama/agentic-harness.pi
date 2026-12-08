@@ -49,9 +49,12 @@ export interface Unfooted {
 	readonly unread: boolean;
 }
 
-/** A body flag on a line whose commands can't be told apart. */
-const SENDS_A_BODY =
-	/(?:^|\s)(?:--body(?:-file)?|-[A-Za-z]*[bF][A-Za-z]*)(?:[=\s]|$)/;
+/**
+ * A body flag on a line whose commands can't be told apart. A short
+ * one counts whatever follows it, since gh takes its value joined on,
+ * as in `-bwords` or `-F-`. A flag held in a variable is not seen.
+ */
+const SENDS_A_BODY = /(?:^|\s)(?:--body(?:-file)?(?:[=\s]|$)|-[A-Za-z]*[bF])/;
 
 /** Where a footer should be inserted, with the body it joins. */
 interface BodyInsertion {
