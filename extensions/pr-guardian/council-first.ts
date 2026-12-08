@@ -373,15 +373,23 @@ const opened = (text: string) => text.split(/\$\(|`/).length;
  * should be) still has to be asked for in a simple form. Not read: a
  * quoted word holding a substitution, and a dollar-quoted word, whose
  * escapes the stripping doesn't follow. An escape outside quotes needs
- * no rule: the word holding it is on none of the lists.
+ * no rule: the word holding it is on none of the lists. A line that
+ * builds a command out of data and has the shell read it again, as by
+ * arithmetic on a variable, is no more read than one quoted for
+ * another shell.
  */
 export function asksNobodyUnread(stripped: string, command: string): boolean {
 	if (command.includes("$'") || opened(command) !== opened(stripped))
 		return false;
-	return stripped
-		.replace(/\d*>&\d+/g, " ")
-		.split(/[;&|()`\n]/)
-		.every(runsNoAsk);
+	return (
+		stripped
+			// A redirect to a descriptor, where the digits end the word: with
+			// more after them the shell reads a file's name (`>&2view`), and
+			// the word after that as gh's.
+			.replace(/\d*>&\d+(?=[ \t;&|()\n]|$)/g, " ")
+			.split(/[;&|()`\n]/)
+			.every(runsNoAsk)
+	);
 }
 
 /** Whether one command of a line is a read, or runs nothing it is given. */
