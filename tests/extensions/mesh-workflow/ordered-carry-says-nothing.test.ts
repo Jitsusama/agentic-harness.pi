@@ -32,6 +32,7 @@ function session(over: Partial<OrderedCarryHost> & { busy?: boolean } = {}) {
 	const at = { idle: !(over.busy ?? false) };
 	const { busy: _busy, ...host } = over;
 	const ordering = createOrderedCarrying({
+		session: () => "s-ordered",
 		idle: () => at.idle,
 		abort: () => undefined,
 		holds: async () => undefined,

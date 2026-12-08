@@ -281,6 +281,7 @@ describe("a session being carried", () => {
 		let hold: CarryHold | undefined;
 		const toldAs: Array<string | undefined> = [];
 		const ordering = createOrderedCarrying({
+			session: () => "s-ordered",
 			idle: () => true,
 			abort: () => undefined,
 			holds: async () => undefined,

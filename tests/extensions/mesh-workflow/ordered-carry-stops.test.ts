@@ -26,6 +26,7 @@ function session(over: Partial<OrderedCarryHost> = {}) {
 	const refused: string[] = [];
 	const noted: string[] = [];
 	const ordering = createOrderedCarrying({
+		session: () => "s-ordered",
 		idle: () => true,
 		abort: () => did.push("abort"),
 		holds: async () => undefined,

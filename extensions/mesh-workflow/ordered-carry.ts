@@ -7,9 +7,11 @@
  * Orchestrator Orders). The node also writes it for a carry it chose
  * itself to ease its stalled machine, stamping `by` with
  * `node@<machine>`, which this machine takes only as its own node's
- * name. It is never the person's Carry (pausing.ts), and nothing that
- * trusts the person's carry reads it: lib/mesh/steer.ts keeps it apart
- * from every act.
+ * name. A carry the session asked of itself is stamped with its own
+ * address (A Session Carrying Itself, there), and said as its own asking,
+ * never as an order. It is never the person's Carry (pausing.ts), and
+ * nothing that trusts the person's carry reads it: lib/mesh/steer.ts
+ * keeps it apart from every act.
  *
  * ISXEG8 ruled on 15 November that an agent may order a carry on five
  * conditions; this is the session's part of the fourth. It carries only
@@ -34,7 +36,7 @@
  * screen alone, leaving the refusal file to the carry before it.
  *
  * Carried, it closes as the person's Carry does, saying in its journal
- * who ordered or chose it and why, a node's choice never as an order,
+ * who ordered, chose or asked it and why, only an order as an order,
  * and ends any run that starts before it has closed, leaving any
  * later order. Background commands that only wait
  * (lib/internal/priority/only-waits.ts) claim no lease, so they don't
@@ -81,6 +83,7 @@ import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
 import { treesHeldByNow } from "../../lib/internal/work-records.ts";
+import { sessionAddress } from "../../lib/mesh/address.ts";
 import {
 	type Board,
 	isCurrent,
@@ -119,13 +122,20 @@ export const REFUSE_WRITE_MS = 30_000;
 
 /**
  * An ordered carry in words, by whoever chose it: an orchestrator's
- * order, or this machine's node's own choice, never said as an order.
+ * order, or this machine's node's own choice or the asking of the
+ * session at `own`, neither ever said as an order.
  */
-function carryOf(ordered: OrderedCarry): {
-	readonly a: string;
-	readonly as: string;
-	readonly opens: string;
-} {
+function wordsOf(
+	ordered: OrderedCarry,
+	own: string | undefined,
+): { readonly a: string; readonly as: string; readonly opens: string } {
+	if (ordered.by.toUpperCase() === own) {
+		return {
+			a: `a carry to ${ordered.to} it asked of itself`,
+			as: "as it asked itself",
+			opens: `This session asked to be carried to ${ordered.to}`,
+		};
+	}
 	const node = nodeMachine(ordered.by);
 	if (node === undefined) {
 		return {
@@ -248,6 +258,8 @@ export interface OrderedCarryHost {
 	readonly stopping?: () => readonly StoppingJob[];
 	/** Write words into the conversation, carried with it, starting no turn. */
 	readonly note?: (text: string) => void | Promise<void>;
+	/** The session's id, by which a carry it asked of itself is told apart. */
+	readonly session: () => string | undefined;
 	readonly waitMs?: number;
 	readonly lookMs?: number;
 	/** How long a refusal may take to write before it is given up. */
@@ -303,6 +315,10 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	const waitMs = host.waitMs ?? ORDERED_WAIT_MS;
 	const lookMs = host.lookMs ?? ORDERED_LOOK_MS;
 	const refuseMs = host.refuseMs ?? REFUSE_WRITE_MS;
+	const carryOf = (ordered: OrderedCarry) => {
+		const session = host.session();
+		return wordsOf(ordered, session && sessionAddress(session));
+	};
 	// The order under way, whose runs are ended while it is.
 	let underWay: Taken | undefined;
 	// Whether this session was carried, so it is closing: a later order
