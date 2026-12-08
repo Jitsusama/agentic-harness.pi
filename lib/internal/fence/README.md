@@ -251,7 +251,10 @@ would miss what another binds over it.
   brought that the trunk its checkout tracks doesn't hold, by git,
   and the mark an arrival leaves of them, so a plain pi answers no
   only for a folder whose `.pi` still holds one and a `.pi` that is
-  the repository's own loads as ever.
+  the repository's own loads as ever. The trunk is read as origin
+  names it, never guessed; a mark only grows at an arrival, and only
+  the person's `--approve` takes from it, for the folder it was
+  given in. Its header lists what it doesn't tell apart.
 - **`offload-exemption.ts`**: the fence's one exemption, a
   `nix-offload there` call let out to run as the person: what may go
   out, and the environment and git it is given there, through
