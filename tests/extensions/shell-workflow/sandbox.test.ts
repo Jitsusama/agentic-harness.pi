@@ -633,6 +633,12 @@ describe("a session's quest shared folder", () => {
 			const staging = join(root, CARRY_STAGING);
 			expect(lstatSync(staging).isDirectory(), "a folder, no link").toBe(true);
 			expect(statSync(staging).mode & 0o777, "its owner's alone").toBe(0o700);
+			const above = join(root, ".above");
+			expect(
+				lstatSync(above).isDirectory(),
+				"and the folder a carry's READMEs are laid in, for the fence to bind",
+			).toBe(true);
+			expect(statSync(above).mode & 0o777, "its owner's alone too").toBe(0o700);
 
 			rmSync(staging, { recursive: true });
 			const elsewhere = join(base, "elsewhere");

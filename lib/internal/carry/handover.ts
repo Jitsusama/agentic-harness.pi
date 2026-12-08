@@ -73,6 +73,14 @@ export interface Handover {
 	/** Its quest's remembered facts; absent from older harnesses and from trees no session held. */
 	readonly notes?: readonly CarriedNote[];
 	/**
+	 * The README of each quest above its own, the nearest first, for the
+	 * machine arriving to lay as copies (above.ts); absent from older
+	 * harnesses and where the carry was asked for none. It is not judged
+	 * with the rest, so one that doesn't hold up never turns the done
+	 * file away: read it through `aboveIn`, which leaves such a one out.
+	 */
+	readonly above?: unknown;
+	/**
 	 * When it was written, as `Date.toISOString` says it, for the node
 	 * that ordered the carry to tell this carry's done file from an
 	 * earlier one's: the file's change time is stamped by a kernel up to
