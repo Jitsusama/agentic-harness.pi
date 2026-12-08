@@ -32,18 +32,34 @@
  * by a fenced session, isn't run in pi outside the fence at the next
  * plain start there. It refuses no session and asks him nothing.
  *
+ * A carry can also put a tree in a checkout under home, which is not
+ * among the broker's and which pi may hold a yes for. There the .pi
+ * may be the repository's own, the person's skills, prompts and
+ * settings, and leaving it out at every carry home would cost them
+ * for nothing. So the arrival marks only the files of .pi code the
+ * carry brought that the checkout's own trunk doesn't hold
+ * (lib/internal/fence/brought-code.ts), and the answer is no only for
+ * a folder whose .pi still holds one, naming them. A plain pi the
+ * person starts there with `--approve` lifts the mark, their word on
+ * that code; the next arrival that brings code marks it again.
+ *
  * Not closed here. A folder answered yes, or one that held nothing pi
  * asks trust for, is trusted for that process, so code written there
  * afterwards loads at that pi's next reload, which its own model can
  * ask for; and code written between this answer and pi's reading of
- * the folder loads at the start. A tree a carry puts in a checkout
- * under home, not among the broker's, is pi's own to judge.
+ * the folder loads at the start. Code written into a checkout under
+ * home by anything but a carry is pi's own to judge.
  */
 
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionCell } from "../../lib/core/session/index.ts";
+import {
+	type Brought,
+	broughtHeld,
+	liftBrought,
+} from "../../lib/internal/fence/brought-code.ts";
 import { codeHeld } from "../../lib/internal/fence/folder-code.ts";
 import { cutTreeDir, isAgentCut } from "../../lib/internal/work-records.ts";
 
@@ -55,12 +71,35 @@ export interface TreeTrustFacts {
 	readonly inTrees: (cwd: string) => boolean;
 	/** Whether this pi is a host, which pins a folder's code itself. */
 	readonly hosted: () => boolean;
+	/**
+	 * What a carry brought of the code the folder's .pi holds, which
+	 * `held` names; nothing where no arrival marked any that is left.
+	 */
+	readonly brought: (
+		cwd: string,
+		held: readonly string[],
+	) => Brought | undefined;
+	/** Whether the person started this pi with `--approve`. */
+	readonly approved: () => boolean;
+	/** The folder this pi was started in. */
+	readonly here: () => string;
+	/** Lifts the mark of what a carry brought to the tree `cwd` lies in. */
+	readonly lift: (cwd: string) => void;
 }
+
+/** The flags that start pi trusting its folder, as pi reads them. */
+const APPROVING = new Set(["--approve", "-a"]);
 
 const HERE: TreeTrustFacts = {
 	cut: (cwd) => isAgentCut(cwd),
 	inTrees: (cwd) => inBrokerTrees(cwd),
 	hosted: () => hosted() !== undefined,
+	brought: (cwd, held) => broughtHeld(cwd, held),
+	approved: () => process.argv.some((word) => APPROVING.has(word)),
+	here: () => process.cwd(),
+	lift: (cwd) => {
+		liftBrought(cwd);
+	},
 };
 
 /** `folder` as the disk names it, or as written where the disk can't say. */
@@ -110,11 +149,45 @@ function leftOutSaying(held: readonly string[]): string {
 	return `This tree's .pi holds code pi would run outside the fence (${held.join(", ")}), and a tree an agent cut is one a fenced command or a carry can write, so this pi loaded none of the folder's own extensions, settings, skills or prompts: pi trusts a folder whole or not at all. Start pi here with --approve to load them.`;
 }
 
+/** The most brought files a line names before it counts the rest. */
+const MOST_NAMED = 5;
+
+/** What a no leaves out, and how the person loads it. */
+const LOADED_NONE =
+	"pi would run that code outside the fence, so this pi loaded none of the folder's own extensions, settings, skills or prompts: pi trusts a folder whole or not at all. Start pi here with --approve to load them.";
+
+/**
+ * What is said of a tree a carry came to whose .pi was left out: for
+ * the files it `brought`, or for all the code in `held` where the tree
+ * is marked whole.
+ */
+function broughtSaying(brought: Brought, held: readonly string[]): string {
+	if ("whole" in brought) {
+		return `This tree came here by a carry, which may have brought the code its .pi holds (${held.join(", ")}): ${brought.whole}. ${LOADED_NONE}`;
+	}
+	const { files } = brought;
+	// One file counted saves no words over naming it.
+	const named =
+		files.length > MOST_NAMED + 1
+			? `${files.slice(0, MOST_NAMED).join(", ")} and ${files.length - MOST_NAMED} more`
+			: files.join(", ");
+	return `This tree came here by a carry, which brought .pi code its repository's trunk doesn't hold (${named}). ${LOADED_NONE}`;
+}
+
 /** Answers pi's trust question for trees the work tool cut, and says what a no left out. */
 export function registerTreeTrust(
 	pi: ExtensionAPI,
 	facts: TreeTrustFacts = HERE,
 ): void {
+	if (facts.approved() && !facts.hosted()) {
+		try {
+			facts.lift(facts.here());
+		} catch {
+			// pi loads the folder on the person's word either way; a mark
+			// left standing costs them the same word at the next start.
+		}
+	}
+
 	pi.on("project_trust", async (event, ctx) => {
 		const cut = recorded(facts, event.cwd);
 		const held = facts.hosted() ? [] : codeHeld(event.cwd);
@@ -123,10 +196,15 @@ export function registerTreeTrust(
 				? { trusted: "yes" as const, remember: false }
 				: { trusted: "undecided" as const };
 		}
-		if (!cut && !facts.inTrees(event.cwd)) {
+		const agents = cut || facts.inTrees(event.cwd);
+		const brought = agents ? undefined : facts.brought(event.cwd, held);
+		if (!agents && brought === undefined) {
 			return { trusted: "undecided" as const };
 		}
-		const line = leftOutSaying(held);
+		const line =
+			brought === undefined
+				? leftOutSaying(held)
+				: broughtSaying(brought, held);
 		sessionCell<LeftOut>(LEFT_OUT).set({ cwd: event.cwd, line });
 		try {
 			// Reaches stderr where pi runs with no screen; at a screen pi shows

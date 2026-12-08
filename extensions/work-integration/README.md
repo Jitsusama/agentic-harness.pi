@@ -142,15 +142,34 @@ whose `.pi` holds code is answered no whether or not a record
 names it. The yes does rest on it: a folder nothing says an agent
 cut, holding no code, is pi's to decide as ever.
 
+A carry can also put a tree in a checkout under home, on a machine
+that is no room: one it clones there, or the person's own clean
+checkout. Such a folder isn't among the broker's trees, and pi may
+hold a yes for it. Its `.pi` may well be the repository's own, so
+leaving it out at every arrival would cost the person their skills,
+prompts and settings for nothing. The arrival instead compares what
+it brought with the trunk the checkout itself tracks, and marks the
+tree with the files of `.pi` code that differ
+(`lib/internal/fence/brought-code.ts`). A plain pi started in a
+folder whose `.pi` still holds one of those files is answered no,
+and is told which files the carry brought. Where the comparison
+can't be made, the tree is marked whole and the line says why.
+Starting pi there with `--approve` lifts the mark, since that is the
+person's word on that code, and later plain starts load the folder
+as pi's trust store says; an arrival that again brings such code
+marks it again. What it gives the person: code a session on another
+machine wrote into `.pi` isn't run on this one, outside the fence,
+before they have said so, and a checkout whose `.pi` is only the
+repository's own loads as it always did.
+
 That is the start alone, and three things stay open. A folder
 answered yes, or one holding nothing pi asks trust for, is trusted
 for that process, so code written there afterwards loads at that
 pi's next reload, which the session's own model can ask for. Code
 written between the answer and pi's reading of the folder loads at
-the start. And a tree a carry puts in a checkout under home, not
-among the broker's trees, is judged by pi's trust store alone.
-Words are loaded on a yes as they always were, the system prompt
-files included.
+the start. And code written into a checkout under home by anything
+but a carry is judged by pi's trust store alone. Words are loaded
+on a yes as they always were, the system prompt files included.
 
 ## A Tree Comes With Its Repo's Rules
 
