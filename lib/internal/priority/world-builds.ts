@@ -302,6 +302,17 @@ const GOES: Readonly<Record<WorldBuild["by"], string>> = {
 };
 
 /**
+ * `command` as it is sent to a lent builder, or nothing where it
+ * can't be sent for the session.
+ */
+export function lentBuilderCall(
+	_command: string,
+	_where: MachineWhere,
+): string | undefined {
+	return undefined;
+}
+
+/**
  * Why `command` is refused on `where.machine`, or nothing: it builds
  * World ({@link worldBuildOf}) on a machine that sends World's builds
  * away. Reads, such as `tec query`, `nix eval` and `nix path-info`,
