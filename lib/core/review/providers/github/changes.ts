@@ -21,6 +21,9 @@ import { landabilityFrom, QUEUE_QUERY, queueStateFrom } from "./queue.ts";
 /** Where a materialized change lands, so it is easy to spot. */
 const LOCAL_REF_PREFIX = "refs/pi-review/github";
 
+/** A commit's full id, as GitHub lists it. */
+const COMMIT_ID = /^[0-9a-f]{40}$/;
+
 /** The `owner/repo` a ref belongs to, or a clear failure. */
 function slugOf(repo: RepoLocator): string {
 	const owned = ownerRepoFromKey(repo.key);
@@ -344,6 +347,24 @@ export function githubChanges(exec: Exec): ChangesFacet {
 			return Buffer.from(encoded.replace(/\s+/g, ""), "base64").toString(
 				"utf8",
 			);
+		},
+
+		async commits(ref) {
+			// One id a line, each page's ids as they come: GitHub lists at
+			// most 250 of a pull request's commits, however many it holds.
+			const listed = await run(
+				exec,
+				"gh",
+				[
+					"api",
+					"--paginate",
+					`repos/${slugOf(ref.repo)}/pulls/${ref.id}/commits?per_page=100`,
+					"--jq",
+					".[].sha",
+				],
+				`listing the commits of pull request ${ref.id}`,
+			);
+			return listed.split("\n").filter((line) => COMMIT_ID.test(line));
 		},
 
 		async fetchAsRef(ref, repoRoot) {
