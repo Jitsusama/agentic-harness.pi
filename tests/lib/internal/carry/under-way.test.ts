@@ -231,6 +231,42 @@ describe("a carry under way", () => {
 		expect(told).toEqual(["penelope"]);
 	});
 
+	// What a carry marks its session with lasts as long as its own hold.
+	it("says for itself that it holds, until it lets go", () => {
+		const carry = hold("penelope");
+		hold("equilibrius");
+
+		const during = carry.holds();
+		carry.release();
+
+		expect(during, "while it holds").toBe(true);
+		expect(carry.holds(), "let go, though another holds").toBe(false);
+	});
+
+	it("says for itself that it no longer holds once its time is up", () => {
+		let now = 1_000;
+		const carry = hold("penelope", { now: () => now });
+
+		now += CARRY_HOLDS_MOST_MS - 1;
+		const early = carry.holds();
+		now += 1;
+
+		expect(early, "a millisecond before its time").toBe(true);
+		expect(carry.holds(), "at its time").toBe(false);
+	});
+
+	it("says a carried hold holds until its session's close lands", () => {
+		const carry = hold("penelope", {}, closing(3));
+
+		carry.carried();
+		carry.release();
+		const closingStill = carry.holds();
+		closeLanded(closing(3));
+
+		expect(closingStill, "while it closes").toBe(true);
+		expect(carry.holds(), "once its close landed").toBe(false);
+	});
+
 	it("says nothing of a carry that let go in time", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const told: string[] = [];
