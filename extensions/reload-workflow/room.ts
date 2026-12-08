@@ -7,7 +7,9 @@
  *
  * It asks only where the room's launcher says it keeps a seat's
  * conversation across a start, since one started again anywhere else
- * opens an empty conversation; and only once nothing would be lost: no
+ * opens an empty conversation; only where its record lies where that
+ * start reads it, which one a carry brought does not (laid.ts's
+ * `startMisses`); and only once nothing would be lost: no
  * run under way, no prompt open, no background job out, no reload
  * waiting, no work being carried. Only the seat itself follows: a pi
  * started from a seat's command is not its hold's program, and one run
@@ -42,6 +44,8 @@ import {
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
 	laidElsewhere,
+	roomStartReads,
+	startMisses,
 	takeBackAgain,
 } from "../../lib/internal/reload/laid.ts";
 import type { Loaded } from "../../lib/internal/reload/loaded.ts";
@@ -101,6 +105,11 @@ export interface RoomOptions {
 	readonly env?: NodeJS.ProcessEnv;
 	/** The node's harness link. */
 	readonly link?: string;
+	/**
+	 * The folder a start made again reads its conversation from: pi's
+	 * sessions folder itself, as a room's launcher names it.
+	 */
+	readonly startReads?: string;
 	readonly spreadMs?: number;
 	readonly lookMs?: number;
 	/** How long a refusal that may pass holds off the next ask. */
@@ -146,6 +155,7 @@ export function followLaid(
 	{
 		env = process.env,
 		link = LAID_HARNESS,
+		startReads = roomStartReads(),
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
 		heldMs = HELD_MS,
@@ -343,6 +353,19 @@ export function followLaid(
 		}
 		let holds: string | undefined;
 		try {
+			// One a carry brought, whose start made again would find no
+			// conversation: it would quit and nothing would come back.
+			// One with no record named yet is held below, for its log.
+			const lies = ctx.sessionManager.getSessionFile();
+			const misses =
+				lies === undefined ? undefined : startMisses(lies, startReads);
+			if (misses !== undefined) {
+				sayWhy(
+					`another harness is laid, and ${misses}, so it keeps the code it runs`,
+					{ laid, lies, reads: startReads },
+				);
+				return;
+			}
 			if (startedFor(ctx.sessionManager.getBranch(), laid)) {
 				sayWhy(
 					"it started again for the harness laid and still runs another, so it keeps the code it runs",

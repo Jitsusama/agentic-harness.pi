@@ -5,7 +5,13 @@
  * lists. Run whole, over a stand-in node and a stand-in mycelium.
  */
 
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +33,11 @@ describe("park workflow on a room, as pi ends", () => {
 	beforeEach(() => {
 		folder = mkdtempSync(join(tmpdir(), "room-quit-"));
 		shown = [];
-		writeFileSync(join(folder, "session.jsonl"), "");
+		// Its log lies in pi's sessions folder itself, where a room's
+		// start made again reads it.
+		mkdirSync(join(folder, "agent", "sessions"), { recursive: true });
+		vi.stubEnv("PI_CODING_AGENT_DIR", join(folder, "agent"));
+		writeFileSync(join(folder, "agent", "sessions", "session.jsonl"), "");
 		// A mycelium that marks the hold: only its exit of 0 says so.
 		writeFileSync(join(folder, "mycelium"), "#!/bin/sh\nexit 0\n");
 		chmodSync(join(folder, "mycelium"), 0o755);
@@ -78,7 +88,8 @@ describe("park workflow on a room, as pi ends", () => {
 			},
 			sessionManager: {
 				getSessionId: () => SESSION,
-				getSessionFile: () => join(folder, "session.jsonl"),
+				getSessionFile: () =>
+					join(folder, "agent", "sessions", "session.jsonl"),
 			},
 		};
 		const say = async (event: string, data: unknown = {}) => {
