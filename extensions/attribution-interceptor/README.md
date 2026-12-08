@@ -55,6 +55,19 @@ or a pipe), or with an unquoted inline body the footer cannot
 splice into safely, is blocked with a reason that asks for a
 simpler form, rather than allowed to run un-attributed.
 
+A body the command names by path (`--body-file docs/pr.md`)
+has nothing in the command to splice. Its text is copied, with
+the footer, to a file of its own under the temporary folder,
+and the path in the command is edited to name the copy. The
+file the person named is never written to. A file that cannot
+be read from here (a path the shell would expand, a file not
+yet written, one the session's fence hides, or a device or
+pipe) is blocked like the shapes above. So is a path on a line
+that runs anything but a `cd` ahead of the `gh`, which could
+write the file after it was read, and a relative path in a
+folder the line's `cd`s leave untold. A path wins over a
+heredoc beside it, since `gh` sends the file.
+
 ## Load Order
 
 The extension loads before guardians alphabetically

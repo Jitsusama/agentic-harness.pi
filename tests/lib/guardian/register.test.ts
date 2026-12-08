@@ -282,6 +282,127 @@ describe("registerGuardian pipeline", () => {
 		expect(detected, "a bypass that returns true skips detect").toBe(false);
 	});
 
+	/** The handlers a guardian installs, by the event each hears. */
+	function handlers(over: Partial<CommandGuardian<string>>) {
+		const heard = new Map<string, (event: unknown, ctx: Ctx) => unknown>();
+		const pi = {
+			on: (event: string, h: (event: unknown, ctx: Ctx) => unknown) => {
+				heard.set(event, h);
+			},
+		} as unknown as Pi;
+		registerGuardian(pi, guardian(over));
+		const fire = async (event: string, payload: object) =>
+			(await heard.get(event)?.(
+				{ toolCallId: "t1", toolName: "bash", ...payload },
+				ctx(true),
+			)) as { content?: unknown[]; block?: boolean } | undefined;
+		return {
+			call: (toolCallId = "t1", command = "git commit -m x") =>
+				fire("tool_call", { ...bashEvent(command), toolCallId }),
+			result: (toolCallId = "t1") =>
+				fire("tool_result", {
+					content: [{ type: "text", text: "done" }],
+					toolCallId,
+				}),
+			ended: () => fire("tool_execution_end", {}),
+		};
+	}
+
+	it("puts what a guardian says of a call it let run on that call's result, once", async () => {
+		// A guard whose worth is what it tells the session was heard only
+		// by refusing the call, which held the person's work for a second
+		// word. Its words now ride the result of the call it let run.
+		const asked: string[] = [];
+		const { call, result } = handlers({
+			said: (parsed) => {
+				asked.push(parsed);
+				return "The tree had errors.";
+			},
+		});
+
+		const verdict = await call();
+		const first = await result();
+		const again = await result();
+
+		expect(verdict).toBeUndefined();
+		expect(asked, "asked once, of what was parsed").toEqual([
+			"git commit -m x",
+		]);
+		expect(first?.content).toEqual([
+			{ type: "text", text: "done" },
+			{ type: "text", text: "The tree had errors." },
+		]);
+		expect(again, "said once").toBeUndefined();
+	});
+
+	it("puts each line on the result of the call that drew it, whichever ends first", async () => {
+		const { call, result } = handlers({
+			said: (parsed) => `said of ${parsed}`,
+		});
+
+		await call("a", "git commit -m one");
+		await call("b", "git commit -m two");
+		const second = await result("b");
+		const first = await result("a");
+
+		expect(second?.content).toEqual([
+			{ type: "text", text: "done" },
+			{ type: "text", text: "said of git commit -m two" },
+		]);
+		expect(first?.content).toEqual([
+			{ type: "text", text: "done" },
+			{ type: "text", text: "said of git commit -m one" },
+		]);
+	});
+
+	it("asks a guardian for nothing to say of a call it blocked", async () => {
+		const asked: string[] = [];
+		const { call, result } = handlers({
+			review: async () => ({ block: true, reason: "no" }),
+			said: (parsed) => {
+				asked.push(parsed);
+				return "never said";
+			},
+		});
+
+		const verdict = await call();
+
+		expect(verdict?.block, "blocked").toBe(true);
+		expect(asked).toEqual([]);
+		expect(await result()).toBeUndefined();
+	});
+
+	it("says it of a call it rewrote too, which also runs", async () => {
+		const { call, result } = handlers({
+			review: async () => ({ rewrite: "git commit -m safe" }),
+			said: () => "The tree had errors.",
+		});
+
+		await call();
+
+		expect((await result())?.content).toEqual([
+			{ type: "text", text: "done" },
+			{ type: "text", text: "The tree had errors." },
+		]);
+	});
+
+	it("forgets what it would say of a call another guard blocked", async () => {
+		const { call, result, ended } = handlers({ said: () => "kept too long" });
+
+		await call();
+		await ended();
+
+		expect(await result(), "a later call's result").toBeUndefined();
+	});
+
+	it("leaves a result alone when the guardian has nothing to say", async () => {
+		const { call, result } = handlers({ said: () => undefined });
+
+		await call();
+
+		expect(await result()).toBeUndefined();
+	});
+
 	it("passes the command through when the guardian allows", async () => {
 		const { pi, handler } = captureHandler();
 		registerGuardian(pi, guardian({ review: async () => undefined }));

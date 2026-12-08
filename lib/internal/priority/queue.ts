@@ -372,9 +372,10 @@ function kindWithin(
 	// Before a stamp: what a timed run times may be the stamp's own suite.
 	if (timesARun(runs, where)) return "timed-run";
 	if (stamps(runs, where)) return "stamp";
-	// A search of the whole home folder is refused once (world-walk.ts's
-	// homeSearchRefusal); made again, it walks World's checkouts with
-	// everything else, so it waits as a whole-World search does.
+	// A search of the whole home folder runs and is spoken to on its
+	// result (world-walk.ts's homeSearchWords). It walks World's
+	// checkouts with everything else, so it waits as a whole-World
+	// search does.
 	if (searchesWorldWhole(command, where)) return "build";
 	if (searchesHomeWhole(command, where) !== undefined) return "build";
 	// An evaluation's expression is quoted, which reading the steps blanks

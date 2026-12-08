@@ -2,12 +2,12 @@
  * GitHub CLI Interceptor Extension
  *
  * Enforces the github-cli-convention skill's formatting rules
- * for gh pr/issue commands: requires `--body-file -` with a
- * quoted heredoc for body content, and metadata assignment in
- * separate commands after creation.
+ * for gh pr/issue commands: an inline body goes through
+ * `--body-file -` with a quoted heredoc, which the shell cannot
+ * mangle. A body in a file and labels on a create go up as
+ * written.
  *
- * Block messages direct the LLM to read the convention skill
- * and retry with the correct format.
+ * Block messages say the form to use instead.
  */
 
 import {

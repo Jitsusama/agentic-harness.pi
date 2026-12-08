@@ -477,7 +477,7 @@ than something to send through the tool. Through the CLI, run
 ## CLI Format
 
 See `github-cli-convention` for command syntax: heredoc patterns,
-`--body-file -` and metadata in separate commands.
+`--body-file` and where metadata goes.
 
 ## What Not to Do
 

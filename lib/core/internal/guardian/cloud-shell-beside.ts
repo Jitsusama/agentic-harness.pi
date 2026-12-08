@@ -50,11 +50,16 @@ export interface Reading {
 	/** Whether it reads as main did ({@link shellAsMain}). */
 	readonly asMain?: boolean;
 	/**
-	 * Whether a `$'...'` and a `$"..."` are read as bash has them,
-	 * not as a `$` before a quote.
+	 * Whether what only bash reads otherwise is read as bash has it:
+	 * a `$'...'` and a `$"..."`, not a `$` before a quote. A
+	 * `{name}` hard before a redirection is read both ways in every
+	 * reading, this one or not ({@link descriptor}).
 	 */
 	readonly asBash?: boolean;
-	/** Whether it met one of them, however deep. */
+	/**
+	 * Whether it met one of them, however deep, so the reading as
+	 * bash has them is owed.
+	 */
 	met?: boolean;
 	/** Whether a `$( )` in a text ends where bash may end it sooner. */
 	readonly sooner?: boolean;
@@ -211,7 +216,47 @@ function flatEnd(met: string, gaps: boolean): string {
 }
 
 /**
- * A redirection as it stands inside one command: its number, its
+ * One digit hard before a redirection's mark at a word's start,
+ * before a here-string too: the descriptor the mark moves in
+ * every shell, and no word of the command.
+ */
+const FLAT_DIGIT = /(?<![^\s;&|(){}`])\d(?=[<>])/g;
+
+/**
+ * What names the descriptor a redirection moves in one shell and
+ * is its command's word in another, by kind: a number, of more
+ * than one digit or before `&>`, and a `{name}` or a
+ * `{name[element]}`. So `gcloud projects {fd}>log delete` deletes
+ * in bash, and `kubectl -n {fd}>log delete ns prod` in dash: a
+ * text is read with each kind gone and with each left
+ * ({@link withoutRedirections}). An element is read no further
+ * than 200 letters, so a run of `{a[` that nothing closes is
+ * walked once.
+ */
+const FLAT_EITHER = [
+	/(?<![^\s;&|(){}`])\d+(?=[<>]|&>)/g,
+	/(?<![^\s;&|(){}`])\{[\p{L}\p{N}_]+(?:\[[^\s;&|()<>`]{0,200}\])?\}(?=[<>]|&>)/gu,
+] as const;
+
+/**
+ * `text` with each redirection gone with the word it names, and
+ * the descriptor before it as each shell has it: one text for
+ * every choice of {@link FLAT_EITHER}'s kinds gone, none twice,
+ * all gone first.
+ */
+function withoutRedirections(text: string): string[] {
+	const [number, braced] = FLAT_EITHER;
+	const bare = text.replace(FLAT_DIGIT, "");
+	const ways = [[number, braced], [braced], [number], []].map((kinds) =>
+		kinds
+			.reduce((left, kind) => left.replace(kind, ""), bare)
+			.replace(FLAT_REDIRECTS, " "),
+	);
+	return [...new Set(ways)];
+}
+
+/**
+ * A redirection as it stands inside one command: its
  * mark with what joins it, and the word it names, which is no
  * word of the command. Left there, `gsutil
  * >/dev/null rm` had `/dev/null` where its verb is looked for. One
@@ -220,7 +265,7 @@ function flatEnd(met: string, gaps: boolean): string {
  * shell is fed, which may be a script.
  */
 const FLAT_REDIRECTS =
-	/(?:(?<![^\s;&|(){}`])\d+)?(?:[<>]&-|&?(?<![<>])(?!<<<)[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*)/g;
+	/(?:[<>]&-|&?(?<![<>])(?!<<<)[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*)/g;
 
 /**
  * A redirection that names a word, read wider than
@@ -359,17 +404,16 @@ function flatTexts(script: string): [string, boolean][] {
 	const written = new Set([script, decoded, ...decodedThrough(script)]);
 	for (const text of new Set([...written, pairedOnce(script)])) {
 		const plain = text.replace(/\\\n?/g, "");
-		const gone = text
-			.replace(FLAT_ESCAPED_MARK, "")
-			.replace(/\\\n?/g, "")
-			.replace(FLAT_REDIRECTS, " ");
+		const gone = withoutRedirections(
+			text.replace(FLAT_ESCAPED_MARK, "").replace(/\\\n?/g, ""),
+		);
 		const whole = text
 			.replace(FLAT_ESCAPED_MARK, "")
 			.replace(FLAT_WHOLE_REDIRECTS, " ")
 			.replace(/\\\n?/g, "");
 		const readings: [string, boolean][] = [
 			[plain, true],
-			[gone, true],
+			...gone.map((one): [string, boolean] => [one, true]),
 			[whole, true],
 			[plain.replace(FLAT_WHOLE_REDIRECTS, " "), true],
 		];

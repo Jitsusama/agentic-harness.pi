@@ -138,6 +138,9 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 	let follower: Follower | undefined;
 	// A room's seat follows the harness its node lays, too (room.ts).
 	let laid: RoomFollower | undefined;
+	// Counted as each session starts and ends, so a start that waited
+	// while its session ended, or another began, knows it was replaced.
+	let starts = 0;
 	// Whether a run has started since the last one settled, from the run's
 	// own events, so a reload has more than pi's idle flag to go by (see
 	// untilStill).
@@ -209,6 +212,7 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 		// pi's bus outlives a reload, and the runtime that comes next
 		// listens for itself. First, so a stop that throws leaves none.
 		unlistenStill();
+		starts += 1;
 		if (hosted()) stopFollowing(ctx);
 		stopFollowingLaid(ctx);
 		// Its hold starts it again and says so; pi's hint would repeat it.
@@ -229,10 +233,18 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 		// time, and its start stopped the live session's own follower.
 		const id = ctx.sessionManager?.getSessionId?.();
 		if (id !== undefined && sessionLeft(id)) return;
+		starts += 1;
+		const mine = starts;
 		await startRuntime(pi, ctx, event.reason, settings, (loaded) => {
 			running = loaded;
 		});
-		follower = await follow(pi, ctx, settings, () => running);
+		// Git takes seconds to say what runs, and a runtime replaced
+		// meanwhile follows nothing: entering the follower now would stop
+		// the live runtime's and take its place.
+		if (mine !== starts) return;
+		const following = await follow(pi, ctx, settings, () => running);
+		if (mine !== starts) return;
+		follower = following;
 		laid = followLaid(pi, ctx, () => running, {
 			underWay: () => underWay,
 			prompting: () => prompts > 0,

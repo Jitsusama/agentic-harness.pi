@@ -54,6 +54,7 @@ import {
 	closing,
 	closingSoon,
 	commandsEnd,
+	descriptor,
 	dollarQuote,
 	heredocNamed,
 	mayEnd,
@@ -62,12 +63,14 @@ import {
 	ticked,
 } from "./cloud-shell-ends.ts";
 import {
+	eitherWay,
 	feedsAShell,
 	type Heredoc,
 	runsItsFile,
 	type ShellCommand,
 	type ShellWord,
 	scriptsWithin,
+	wordOf,
 } from "./cloud-shell-hands.ts";
 import { fileAt, heldTo, mayOpen, onFrom } from "./cloud-shell-quoted.ts";
 
@@ -296,12 +299,15 @@ class Reader {
 		this.at += 1;
 	}
 
-	private endWord(): void {
+	/** Ends the word, which hard before the mark `op` may name a descriptor. */
+	private endWord(op = ""): void {
+		const named = op ? descriptor(this.text, this.quoted, op) : "kept";
+		if (named === "gone") this.inWord = false;
 		const kept = this.inWord && this.target === undefined;
 		const brace = this.braced && !this.quoted && this.text === "{";
 		if (kept && brace && this.group.opens) this.open += 1;
 		if (kept) {
-			this.words.push({ text: this.text, quoted: this.quoted });
+			this.words.push(wordOf(this.text, this.quoted, named === "either"));
 			this.group.word(this.text, this.quoted);
 		} else if (this.inWord && this.target === "string") {
 			if (feedsAShell(this.words)) this.inner(this.text);
@@ -317,9 +323,7 @@ class Reader {
 	private endCommand(pipedNext: boolean): void {
 		this.endWord();
 		this.target = undefined;
-		if (this.words.length > 0) {
-			this.commands.push({ words: this.words, piped: this.piped });
-		}
+		this.commands.push(...eitherWay(this.words, this.piped));
 		// A heredoc keeps the array of the command it feeds, which is
 		// whole by now, so the next command starts a fresh one.
 		this.words = [];
@@ -718,7 +722,7 @@ class Reader {
 
 	/** `<<WORD`, `<<-WORD` or `<<'WORD'`: its body starts at the next line. */
 	private heredoc(): void {
-		this.endWord();
+		this.endWord("<");
 		const reading = this.reading;
 		const { asMain: main, unjoined } = reading;
 		const named = heredocNamed(this.script, this.at, main, unjoined);
@@ -772,12 +776,7 @@ class Reader {
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
 	private redirection(): void {
-		// The `2` of `2>&1` is a file descriptor, not a word.
-		if (this.inWord && !this.quoted && /^\d+$/.test(this.text)) {
-			this.text = "";
-			this.inWord = false;
-		}
-		this.endWord();
+		this.endWord(this.script[this.at]);
 		const op = /^(<<<|&?[<>]+&?-?)/.exec(this.script.slice(this.at));
 		const said = op?.[0] ?? "<";
 		this.at += said.length;
