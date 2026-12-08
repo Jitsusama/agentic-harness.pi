@@ -189,6 +189,9 @@ const DELETES = new Set([
 /** Openers and a closer that say a line adds to the one before. */
 const ADDS = new Set(["and", "also", "too"]);
 
+/** Openers an "and" after them joins to the order, adding nothing. */
+const LEADS_ON = new Set(["go", "ahead"]);
+
 /** gcloud's release tracks, which stand before a product and are none. */
 const TRACKS = new Set(["alpha", "beta", "preview"]);
 
@@ -476,9 +479,15 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
 		return undefined;
 	let at = asked ? 2 : 0;
 	while (OPENS.has(low[at] ?? "")) at += 1;
+	// After "go" or "ahead" an "and" joins that opener to the order
+	// and adds nothing: "go ahead and delete cp-2" may be a change of
+	// mind as "delete cp-2" may.
 	const adds =
-		low.slice(0, at).some((word) => ADDS.has(word)) ||
-		ADDS.has(low.at(-1) ?? "");
+		low
+			.slice(0, at)
+			.some((word, i) =>
+				word === "and" ? !LEADS_ON.has(low[i - 1] ?? "") : ADDS.has(word),
+			) || ADDS.has(low.at(-1) ?? "");
 	if (!DELETES.has(low[at] ?? "")) return undefined;
 	at += 1;
 	const names: string[] = [];

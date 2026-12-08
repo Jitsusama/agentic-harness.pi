@@ -56,20 +56,21 @@ export function spendTypedLines(
 }
 
 /**
- * Mark the lines of `session` that have run nothing as spent by the
- * person's answer at a panel over `command`. What they said there,
- * yes or no, is newer than any line typed before it, so none of those
- * is their yes to a command that comes after.
+ * Mark every line of `session` as spent by the person's answer at a
+ * panel over `command`, which a line that has run nothing is marked
+ * as having run. What they said there, yes or no, is newer than any
+ * line typed before it, so none of those is their yes to a command
+ * that comes after: not even to the one a line already ran, run
+ * again.
  */
 export function answerTypedLines(
 	session: ExtensionContext,
 	command: string,
 ): void {
-	for (const line of kept(session))
-		if (line.ran === undefined) {
-			line.ran = command;
-			line.answered = true;
-		}
+	for (const line of kept(session)) {
+		line.ran ??= command;
+		line.answered = true;
+	}
 }
 
 /** Forget what `session` heard typed, as it becomes another session. */

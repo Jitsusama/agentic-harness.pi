@@ -149,6 +149,22 @@ describe("a typed line read narrowly, where a wide reading was a wrong yes", () 
 			expect(yes(BOTH, "delete instance cp-1", newer), newer).toHaveProperty(
 				"line",
 			);
+		for (const newer of [
+			"go ahead and delete instance cp-2",
+			"ok go and delete instance cp-2",
+		])
+			expect(
+				yes(BOTH, "delete instance cp-1", newer),
+				`${newer}: its "and" joins the opener, and adds nothing`,
+			).toHaveProperty("lacking");
+		expect(
+			yes(
+				BOTH,
+				"delete instance cp-1",
+				"and go ahead and delete instance cp-2",
+			),
+			"the first word says it adds",
+		).toHaveProperty("line");
 	});
 
 	it("reads a line typed in one breath with the order as part of it", () => {

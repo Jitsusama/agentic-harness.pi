@@ -6,8 +6,10 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
+import { typedYes } from "../../../lib/core/internal/guardian/cloud-typed.ts";
 import {
 	answerTypedLines,
+	forgetTypedLines,
 	keepTypedLine,
 	spendTypedLines,
 	typedLines,
@@ -102,7 +104,7 @@ describe("the lines kept for a guard that takes one as the person's yes", () => 
 		expect(ran()).toEqual(["the first", "the first", "the second"]);
 	});
 
-	it("are spent by an answer at a panel where they ran nothing yet", () => {
+	it("are each spent by an answer at a panel, one that ran its command too", () => {
 		keepTypedLine(WINDOW as never, "delete the cp-1 instance", 1);
 		keepTypedLine(WINDOW as never, "thanks", 2);
 		spendTypedLines(WINDOW as never, [1], "the first");
@@ -110,8 +112,33 @@ describe("the lines kept for a guard that takes one as the person's yes", () => 
 		answerTypedLines(WINDOW as never, "the asked");
 
 		expect(typedLines(WINDOW as never)).toEqual([
-			{ text: "delete the cp-1 instance", at: 1, ran: "the first" },
+			{
+				text: "delete the cp-1 instance",
+				at: 1,
+				ran: "the first",
+				answered: true,
+			},
 			{ text: "thanks", at: 2, ran: "the asked", answered: true },
 		]);
+	});
+
+	it("are no yes to the command one ran, once a panel is answered after it", () => {
+		const command = "gcloud compute instances delete cp-1";
+		const now = 1_800_000_000_000;
+		const yes = () =>
+			typedYes(command, [command], typedLines(WINDOW as never), now);
+		forgetTypedLines(WINDOW as never);
+		keepTypedLine(WINDOW as never, "delete instance cp-1", now - 60_000);
+		spendTypedLines(WINDOW as never, [now - 60_000], command);
+		const before = yes();
+
+		answerTypedLines(WINDOW as never, "another command");
+
+		expect(before, "the same command may run on its line again").toHaveProperty(
+			"line",
+		);
+		expect(yes(), "and not after a no or a yes at a panel").toHaveProperty(
+			"lacking",
+		);
 	});
 });
