@@ -111,8 +111,11 @@ would have its next start read the session as living here.
   that says none, the session is known only as away, so its start is
   turned away with the way through.
 - A resting session that `pi-carry` carries, which no pi runs, can be
-  started by id while its bundle is written. What it then takes is a
-  message later than the carry, so its next start opens here.
+  started by id while it is carried. Where its file or its record
+  shows that before its done file is placed, nothing of it is sent. One
+  started in the moment after that last look still goes, and what it
+  then takes is a message later than the carry, so its next start
+  opens here.
 - A session being carried is a peer until its close lands. What a peer
   sends it in those moments is handed to it as a note of the harness's,
   which is no message: it is written here, in no copy that left, and

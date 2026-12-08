@@ -12,6 +12,12 @@
  * turn, so the log is only its parent's history, whose own line of
  * sessions went on (OSPHT4 [2e4aacbc], 15 November). Nor is one a later
  * session continued, whose work that one took up (KP0L6A [9301591f]).
+ *
+ * Whether a pi runs a session is asked once, here, and its carry may
+ * come minutes later, after other sessions'. So how each session's
+ * file stands is read before its pi is asked after, and handed on: a
+ * pi that starts it at any time since has written the file, which the
+ * carry then sees against that reading (carry-away.ts).
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -31,6 +37,7 @@ import {
 } from "../quest/sessions/session-registry.ts";
 import { treesHere } from "../quest/workspace/tree-place.ts";
 import { type RecordedTree, recordedTrees } from "../work-records.ts";
+import { type FileStamp, stampOf } from "./carry-away.ts";
 import { continuedSessions, neverRan } from "./session-logs.ts";
 
 /** A session of the quest that no pi runs, to be carried by `pi-carry`. */
@@ -39,6 +46,8 @@ export interface RestingSession {
 	readonly cwd: string;
 	readonly title?: string;
 	readonly file?: string;
+	/** How its file stood before its pi was asked after. */
+	readonly was?: FileStamp;
 }
 
 /** What a quest has on this machine. */
@@ -101,19 +110,25 @@ export function questHere(
 	const resting = records
 		.filter((record) => record.quest === quest)
 		.filter((record) => !record.closedAt || wasLost(record))
-		.filter(
-			(record) => !liveness.runs(record) && !liveness.parked(record.sessionId),
-		)
-		.filter((record) => !continued.has(record.sessionId))
-		.filter((record) => !neverRan(files.get(record.sessionId)))
-		.map((record): RestingSession => {
-			const title = titles.get(record.sessionId);
+		.map((record) => {
 			const file = files.get(record.sessionId);
+			// Read before the next line asks after its pi.
+			return { record, file, was: file ? stampOf(file) : undefined };
+		})
+		.filter(
+			({ record }) =>
+				!liveness.runs(record) && !liveness.parked(record.sessionId),
+		)
+		.filter(({ record }) => !continued.has(record.sessionId))
+		.filter(({ file }) => !neverRan(file))
+		.map(({ record, file, was }): RestingSession => {
+			const title = titles.get(record.sessionId);
 			return {
 				id: record.sessionId,
 				cwd: record.cwd,
 				...(title ? { title } : {}),
 				...(file ? { file } : {}),
+				...(was ? { was } : {}),
 			};
 		});
 	const sessions = new Set([

@@ -428,5 +428,6 @@ const whole = await carryRest({
 	clock: Date,
 	timed: (subject, timed) =>
 		logTiming({ act: "handover", subject, from: thisMachine(), to }, timed),
+	runs: (session) => runsAgain(session) || isParked(session),
 });
 process.exit(whole ? 0 : 1);
