@@ -4,8 +4,14 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+	appendFileSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	writeFileSync,
+} from "node:fs";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import { readHandover } from "../../../../lib/internal/carry/handover.ts";
@@ -49,6 +55,21 @@ function sessionFile(id: string, messages = 0): string {
 		`${JSON.stringify({ type: "session", id })}\n${'{"type":"message"}\n'.repeat(messages)}`,
 	);
 	return file;
+}
+
+/**
+ * `exec`, which first writes one more message to `file`: as a pi that
+ * started the session after its file was copied would.
+ */
+function writingOnce(file: string): typeof exec {
+	let wrote = false;
+	return (command, args) => {
+		if (!wrote) {
+			wrote = true;
+			appendFileSync(file, '{"type":"message"}\n');
+		}
+		return exec(command, args);
+	};
 }
 
 function questHere(over: Partial<QuestHere>): QuestHere {
@@ -273,6 +294,55 @@ describe("carrying what a quest's steered sessions left", () => {
 			existsSync(join(into, `${QUEST}.done.json`)),
 			"no done file for the quest",
 		).toBe(false);
+	});
+
+	it("refuses a resting session whose file was written while it was carried, sending nothing of it", async () => {
+		const { home, trees, into } = await homeWith("app");
+		const file = sessionFile("s-woke");
+		const said: RestLine[] = [];
+
+		const whole = await carryRest({
+			exec: writingOnce(file),
+			into,
+			home,
+			here: questHere({
+				resting: [{ id: "s-woke", cwd: trees.app ?? "", file }],
+				held: [{ path: trees.app ?? "", sessions: ["s-woke"] }],
+				trees: [trees.app ?? ""],
+			}),
+			say: (line) => said.push(line),
+			clock: { now: () => 0 },
+			timed: () => {},
+		});
+
+		expect(whole, "a session a pi started is not whole").toBe(false);
+		expect(said.at(-1)).toEqual({
+			kind: "failed",
+			why: `one thing was refused, so the carry isn't whole: session s-woke: its file ${basename(file)} was written while it was being carried, so a pi has started it here: nothing of it is sent, since it would otherwise run on from two machines.`,
+		});
+		expect(
+			readdirSync(into),
+			"neither its file, its tree nor a done file is in the handover",
+		).toEqual([]);
+	});
+
+	it("carries a session that carries itself though its file is written meanwhile", async () => {
+		const { home, trees, into } = await homeWith("app");
+		const file = sessionFile("s-live");
+
+		const away = await carryAway({
+			exec: writingOnce(file),
+			into,
+			home,
+			quest: QUEST,
+			session: { id: "s-live", cwd: trees.app ?? "", file },
+			trees: [trees.app ?? ""],
+		});
+
+		expect(readHandover(away.file)).toMatchObject({
+			session: "s-live",
+			sessionFile: basename(file),
+		});
 	});
 
 	it("refuses a quest's own tree whose bundle is larger than the share carries", async () => {
