@@ -470,6 +470,55 @@ describe("the compaction trigger", () => {
 			expect(closingOf(1)).toContain("a limit, not a target");
 		});
 
+		// 8 December: six summaries of 26k to 41k tokens took 5 to 8
+		// minutes to write, each session took in over 100k meanwhile, and
+		// each was thrown away for one written on the spot, which held the
+		// session 6 to 8 minutes more.
+		it("writes a shorter one ahead, not one on the spot, once the conversation outgrew the one that is ready", async () => {
+			completeSimple.mockResolvedValue(written);
+			const { fire, entries, state, ctx } = await toTheEdge(true);
+			await endTurn(fire, ranTools, ctx);
+			await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(1));
+			await new Promise((r) => setTimeout(r, 0));
+
+			state.tokens = 420_000;
+			await endTurn(fire, ranTools, ctx);
+			expect(state.compactions, "compacted on the spot").toHaveLength(0);
+			await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(2));
+			await new Promise((r) => setTimeout(r, 0));
+			expect(closingOf(1)).toContain("Keep it to at most");
+			expect(
+				entries.filter((entry) => entry.type === AHEAD_UNUSED_ENTRY),
+			).toEqual([
+				{
+					type: AHEAD_UNUSED_ENTRY,
+					data: {
+						reason:
+							"the conversation grew from 300,000 to 420,000 tokens since it was written",
+						tries: 1,
+						halved: false,
+					},
+				},
+			]);
+
+			// The shorter one is applied as any written ahead is.
+			await endTurn(fire, ranTools, ctx);
+			expect(state.compactions).toHaveLength(1);
+		});
+
+		it("applies one the conversation grew a little past while it was written", async () => {
+			completeSimple.mockResolvedValue(written);
+			const { fire, state, ctx } = await toTheEdge(true);
+			await endTurn(fire, ranTools, ctx);
+			await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(1));
+			await new Promise((r) => setTimeout(r, 0));
+
+			state.tokens = 400_000;
+			await endTurn(fire, ranTools, ctx);
+			expect(state.compactions).toHaveLength(1);
+			expect(completeSimple).toHaveBeenCalledTimes(1);
+		});
+
 		// A summary written on the spot holds the conversation's next turn
 		// for as long as it takes, which on 22 November was 7 to 16 minutes.
 		it("never compacts on the spot once a second try ahead has failed too, but waits longer each time before it tries ahead again", async () => {
