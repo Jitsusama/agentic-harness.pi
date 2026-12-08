@@ -116,6 +116,42 @@ trees until their orchestrator answered it by hand, and Joel ruled
 the next morning that such trees are trusted by default. Every
 other folder asks as pi always has.
 
+One kind of tree is answered no instead (`tree-trust.ts`): one whose
+own `.pi` holds code, in a pi that isn't a host. A fenced command
+can write an agent's tree, and a carry can bring one from another
+machine, and a yes makes pi run what the tree's `.pi` holds outside
+the fence: its extensions, MCP servers and packages, and the
+programs its settings name (`lib/internal/fence/folder-code.ts`,
+the list a host pins by). A host loads such code only as the person
+allowed it; a plain pi has no pins, so it loads none of the folder's
+own, its skills, prompts and settings included, since pi trusts a
+folder whole or not at all. The session starts and works as any
+other, and is told once which entries held the code and that
+starting pi there with `--approve` loads them. The no holds for
+that process alone and whatever pi's trust store says of the
+folder: pi saves a yes of its own for a folder it reloads in, and
+nobody was asked about a tree an agent cut. What it gives the
+person: code written into an agent's tree, by a carry or by a
+fenced session, isn't run outside the fence at the next plain
+start there.
+
+The no doesn't rest on the record alone. A carry puts a tree
+among the broker's and writes no record of it, and records that
+can't be read name no tree, so a folder among the broker's trees
+whose `.pi` holds code is answered no whether or not a record
+names it. The yes does rest on it: a folder nothing says an agent
+cut, holding no code, is pi's to decide as ever.
+
+That is the start alone, and three things stay open. A folder
+answered yes, or one holding nothing pi asks trust for, is trusted
+for that process, so code written there afterwards loads at that
+pi's next reload, which the session's own model can ask for. Code
+written between the answer and pi's reading of the folder loads at
+the start. And a tree a carry puts in a checkout under home, not
+among the broker's trees, is judged by pi's trust store alone.
+Words are loaded on a yes as they always were, the system prompt
+files included.
+
 ## A Tree Comes With Its Repo's Rules
 
 pi loads AGENTS.md only from the folder a session starts in and
@@ -419,10 +455,22 @@ is moved. A taken tree's branch stays,
 unless origin's trunk holds every commit on it, as on release; a
 branch kept for a live session's taken worktree stays regardless,
 as below.
-One sweep runs at a time on a machine, and none starts within 20
-minutes of one ending, told by `sweep.lock.ended` beside the lock:
-each session sweeps on its own timer, and on 18 November about 120
-of them kept one sweep or another running without a break. The
+One sweep runs at a time on a machine, and none starts within 90
+minutes of one ending, a session's or the outside runner's, told by
+`sweep.lock.ended` beside the lock: each session sweeps on its own
+timer, and on 18 November about 120 of them kept one sweep or
+another running without a break. It was 20 minutes, and none for
+the outside runner, until 8 December, when one session walked 532
+trees for fifteen minutes, took none, and walked them again 48
+minutes after. The outside runner so sweeps at every second of its
+hourly runs where a sweep ends within half an hour, and says in its
+journal when it rested. It rests after none once no sweep of its own
+has reached its end in two hours, since a session that still sweeps
+leaves the same mark and only the runner finishes the removals a
+sweep stopped at; nor does a run by hand. A sweep that stood down
+before it began leaves no such mark, and each looks at the mark
+again once it holds the lock, so one that ended since its first
+look, or that it waited on, rests it. The
 outside runner alone waits up to half an hour, looking every ten
 seconds, for another sweep to end, where a host's sweep stands down
 at once: on 25 November its 09:00 and 10:00 runs stood down in about
@@ -443,8 +491,10 @@ new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms
 the act lays a file named armed in the integration folder under the
 user's runtime folder, or where `PI_SWEEP_ARMED` names, and it counts
-for two hours from its writing. A sweep asks before every take, and
-once the file stands takes nothing more: it ends logged and stamped,
+for two hours from its writing. A sweep asks before every take and
+before each tree's status, and
+once the file stands takes and asks nothing more (a run past its
+moment alone asks on, to save what it remembers): it ends logged and stamped,
 its line saying `stood down for an armed switch` with the file's why
 and what that left for the next run, each tree it left kept for that
 reason. A run that wins its turn under one does nothing at all, and no
