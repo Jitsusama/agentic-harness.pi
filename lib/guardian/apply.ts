@@ -223,7 +223,7 @@ const GO: Approval = { kind: "go" };
  * saying so ahead of time.
  */
 export function unattendedRefusal(what: string): string {
-	return `Not done: ${what} waits on the person's yes, and no one is at this session to give it, since it has no screen. Hand what you would have sent to the session's person, or to your orchestrator, for them to send.`;
+	return `Not done: ${what} waits on the person's yes, and no one is at this session to give it, since it has no screen. It is refused so that nothing is done in the person's name by a run nobody is watching. Hand what you would have sent to the session's person, or to your orchestrator, for them to send.`;
 }
 
 /**
@@ -293,7 +293,7 @@ function heldAway(
  */
 function heldReason(id: number, guard: string, title: string): string {
 	return [
-		`Held as #${id} (${titleSaid(title)}): the user is away, and the ${guard} guard needs them to approve this. Nothing was sent.`,
+		`Held as #${id} (${titleSaid(title)}): the user is away, and the ${guard} guard needs them to approve this. It is held, so that the rest of the work carries on instead of waiting on a panel nobody is at. Nothing was sent.`,
 		"Carry on with work that does not depend on it, and do not try another way round the gate.",
 		"When they are back they will see it listed; if it is still wanted then, make the call again and they will be asked.",
 		`If it stops being wanted, take it back with the away tool (withdraw: ${id}), so it waits on them no longer.`,

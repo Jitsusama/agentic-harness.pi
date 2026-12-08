@@ -74,6 +74,9 @@ describe("an approval gate while the person is away", () => {
 		const reason = approval.kind === "held" ? approval.reason : "";
 		expect(reason).toContain("Held as #1 (Send to #team)");
 		expect(reason).toContain("Nothing was sent.");
+		expect(reason, "what holding it gives the person").toContain(
+			"so that the rest of the work carries on instead of waiting on a panel nobody is at",
+		);
 		expect(reason).toContain("do not try another way round the gate");
 		expect(reason, "how a call no longer wanted is taken back").toContain(
 			"take it back with the away tool (withdraw: 1)",
