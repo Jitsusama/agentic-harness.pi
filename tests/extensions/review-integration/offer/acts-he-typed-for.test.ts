@@ -252,8 +252,46 @@ describe("an act on another's change that the person typed for", () => {
 
 		expect(refused).toMatch(/^⊘ morgan wrote this change/);
 		expect(refused).toContain(
-			'the line the person typed ("reply to Sam and say we will split it") spoke of one change and went on',
+			'the line the person typed ("reply to Sam and say we will split it") spoke of one change and went on Shopify/world#31, so',
 		);
+		// What the list says of the author is still said beside it.
+		expect(refused).toContain("review.posting.authors");
+		expect(writes()).toHaveLength(2);
+	});
+
+	it("is not spent by a read of another change before the comment is made", async () => {
+		const { hears, call, writes } = over("morgan");
+		hears("reply to Sam and say we will split it");
+
+		const read = await call("review_see", { action: "change", change: OTHER });
+		const said = await call("review_say", {
+			action: "comment",
+			body: "We will split this.",
+		});
+
+		expect(read).not.toMatch(/went on/);
+		expect(said).not.toMatch(/^⊘/);
+		expect(writes()).toHaveLength(1);
+	});
+
+	it("stays on the change a comment went on, whatever is read after", async () => {
+		const { hears, call, writes } = over("morgan");
+		hears("reply to Sam and say we will split it");
+		await call("review_say", { action: "comment", body: "We will split it." });
+
+		await call("review_see", { action: "change", change: OTHER });
+		const again = await call("review_say", {
+			action: "comment",
+			body: "The second half follows.",
+		});
+		const other = await call("review_say", {
+			action: "comment",
+			change: OTHER,
+			body: "This one too.",
+		});
+
+		expect(again).not.toMatch(/^⊘/);
+		expect(other).toMatch(/went on Shopify\/world#31, so/);
 		expect(writes()).toHaveLength(2);
 	});
 });
