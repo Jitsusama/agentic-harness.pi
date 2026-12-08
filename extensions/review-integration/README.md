@@ -529,9 +529,21 @@ run, and says so twice: on top of what the person is asked, and in
 the answer, after the commit it merged at or the word that a queue
 took it: "No merge gate is named for `github:Jitsusama/core.nix` on
 this machine, so none ran." Its details carry `mergeGate: "none"`.
-A gate is named per machine, under the repo's key exactly as the
-sentence writes it, so a machine laid without the entry otherwise
-merges unread in silence.
+A gate is named per machine, under the repo's key as the sentence
+writes it, so a machine laid without the entry otherwise merges
+unread in silence. On `github:`, which reads a repo's name without
+case, a key that differs from the repo's only by case names the same
+repo, and two such keys are refused, since which gate is meant can't
+be told; other forges are read letter for letter. Settings out of
+shape refuse the merge too, never read as naming no gate: a `review`
+section that is no object, and any key under `merge` other than
+`gates`, so a misspelt key doesn't leave every merge unread.
+
+Once the backend has merged a change, or its queue has taken it, the
+answer says so whatever follows: where the attachment then can't be
+let go, or the change can't be noted as queued, that is said after,
+with what it leaves to do, so a merge that went through never reads
+as one that failed.
 
 A merge that asks for a `method` hands it to the gate in
 `REVIEW_MERGE_METHOD`, and a merge that asks for none runs the gate

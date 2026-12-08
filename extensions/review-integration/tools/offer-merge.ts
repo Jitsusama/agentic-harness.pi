@@ -35,6 +35,7 @@ import {
 	type Answer,
 	declined,
 	type hostedChange,
+	messageOf,
 	refuse,
 	say,
 } from "./shared.ts";
@@ -392,10 +393,17 @@ export async function merge(
 	// change has been accepted for a batch that may still fail CI. The reader
 	// of that sentence goes on to prune the branch and call the work done.
 	if (outcome.kind === "enqueued") {
-		// It lands when the queue reaches it, which is when it is said landed.
-		noteQueued(change, params.person);
+		// It lands when the queue reaches it, which is when it is said
+		// landed. The queue has it either way, so a note that can't be
+		// written is said after that, never in place of it.
+		let unnoted = "";
+		try {
+			noteQueued(change, params.person);
+		} catch (error) {
+			unnoted = ` It couldn't be noted as queued here (${messageOf(error)}), so nothing here says when it lands: read the change to see.`;
+		}
 		return say(
-			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}.${noGateSaid} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.`,
+			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}.${noGateSaid} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.${unnoted}`,
 			{ ok: true, merged: false, enqueued: true, ...ungated },
 		);
 	}
@@ -411,10 +419,20 @@ export async function merge(
 	// That one lands when the queue reaches it and not at all if its
 	// checks fail, which is exactly the state in which it is still
 	// yours to watch.
-	const letGo = await attachments().detach(change.label);
+	//
+	// The change has merged by now, whatever the attachment's folder
+	// allows: one that can't be let go is said after that, with what
+	// to do, so the answer never reads as a merge that failed.
+	let letGo = false;
+	let stillAttached = "";
+	try {
+		letGo = await attachments().detach(change.label);
+	} catch (error) {
+		stillAttached = ` It is still attached here, since letting go of it failed (${messageOf(error)}): detach it, or later calls take it for the change in play.`;
+	}
 	if (bus) await sayMerged(bus, bound, change, params.person, outcome.commit);
 	return say(
-		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${noGateSaid}${letGo ? " Detached, since it is no longer what you are working on." : ""}`,
+		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${noGateSaid}${letGo ? " Detached, since it is no longer what you are working on." : ""}${stillAttached}`,
 		{
 			ok: true,
 			merged: true,

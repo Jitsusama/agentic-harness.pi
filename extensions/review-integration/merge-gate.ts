@@ -5,7 +5,8 @@
  * though changed-checks had named each one: the branches that broke them
  * had built before rebasing, or built a subset. Nothing at merge time
  * asked whether the head being merged was the one that passed. So a repo
- * can name a gate in `review.merge.gates`, keyed by its repo key, and
+ * can name a gate in `review.merge.gates`, keyed by its repo key (on a
+ * forge that reads names without case, whatever the key's case), and
  * review_offer merge runs it with the head's full sha before it merges:
  *
  *   "review": { "merge": { "gates": {
@@ -93,6 +94,14 @@ const GATE_KEYS = new Set(["command", "minutes", "base"]);
  */
 const QUEUED_FORGES = new Set(["delta"]);
 
+/**
+ * The forges that read a repo's name without case, by the repo key's
+ * part before its colon. There a config key that differs from the
+ * repo's only by case names the same repo, and read letter for letter
+ * it left the repo with no gate and its merges unread.
+ */
+const CASELESS_FORGES = new Set(["github"]);
+
 /** How a gate is named, for a message saying it was named wrongly. */
 const GATE_FORMS = `a command, or { "command": ..., "minutes": ..., "base": "queued" } with minutes a whole number from 1 to ${MOST_GATE_MINUTES} and base queued only on ${[...QUEUED_FORGES].join(", ")}`;
 
@@ -110,9 +119,23 @@ export interface Gate {
 	readonly queued?: true;
 }
 
-/** The gate `review` names for one repo key. */
+/**
+ * The gate `review` names for one repo key. Settings out of shape are
+ * malformed, never read as naming no gate: a section that is no object,
+ * a key beside `gates` that nothing reads, and two keys that name the
+ * one repo each refuse the merge, since each would otherwise let it
+ * through unread with nothing said.
+ */
 export function gateFor(review: unknown, repo: string): GateFor {
-	if (!isRecord(review) || review.merge === undefined) return { kind: "none" };
+	if (review === undefined) return { kind: "none" };
+	if (!isRecord(review)) {
+		return {
+			kind: "malformed",
+			problem:
+				"review should be an object, so a section out of shape isn't read as one that names no merge gate.",
+		};
+	}
+	if (review.merge === undefined) return { kind: "none" };
 	const merge = review.merge;
 	if (
 		!isRecord(merge) ||
@@ -123,7 +146,23 @@ export function gateFor(review: unknown, repo: string): GateFor {
 			problem: `review.merge.gates should be an object of repo keys, each naming ${GATE_FORMS}.`,
 		};
 	}
-	const named = isRecord(merge.gates) ? merge.gates[repo] : undefined;
+	const unread = Object.keys(merge).filter((key) => key !== "gates");
+	if (unread.length > 0) {
+		return {
+			kind: "malformed",
+			problem: `review.merge holds ${unread.map((key) => `"${key}"`).join(", ")}, which nothing reads: only "gates" is, so a misspelt key doesn't leave every merge unread by its gate.`,
+		};
+	}
+	const gates = isRecord(merge.gates) ? merge.gates : {};
+	const [key, ...others] = keysNaming(gates, repo);
+	if (key === undefined) return { kind: "none" };
+	if (others.length > 0) {
+		return {
+			kind: "malformed",
+			problem: `review.merge.gates names ${repo} twice, as ${[key, ...others].map((one) => `"${one}"`).join(" and ")}, and ${forgeOf(repo)} reads a repo's name without case, so which gate is its can't be told.`,
+		};
+	}
+	const named = gates[key];
 	if (named === undefined) return { kind: "none" };
 	const stray = isRecord(named)
 		? Object.keys(named).filter((key) => !GATE_KEYS.has(key))
@@ -140,10 +179,10 @@ export function gateFor(review: unknown, repo: string): GateFor {
 				: "";
 		return {
 			kind: "malformed",
-			problem: `review.merge.gates["${repo}"] should be ${GATE_FORMS}.${unknown}`,
+			problem: `review.merge.gates["${key}"] should be ${GATE_FORMS}.${unknown}`,
 		};
 	}
-	const queued = queuedOf(isRecord(named) ? named.base : undefined, repo);
+	const queued = queuedOf(isRecord(named) ? named.base : undefined, repo, key);
 	if (typeof queued === "string") return { kind: "malformed", problem: queued };
 	const minutes = isRecord(named) ? named.minutes : undefined;
 	if (minutes === undefined) {
@@ -162,26 +201,46 @@ export function gateFor(review: unknown, repo: string): GateFor {
 	) {
 		return {
 			kind: "malformed",
-			problem: `review.merge.gates["${repo}"].minutes should be a whole number from 1 to ${MOST_GATE_MINUTES}, not ${JSON.stringify(minutes) ?? String(minutes)}.`,
+			problem: `review.merge.gates["${key}"].minutes should be a whole number from 1 to ${MOST_GATE_MINUTES}, not ${JSON.stringify(minutes) ?? String(minutes)}.`,
 		};
 	}
 	return { kind: "gate", command: command.trim(), minutes, ...queued };
 }
 
+/** The forge a repo key names: its part before the colon. */
+function forgeOf(repo: string): string {
+	return repo.split(":")[0] ?? "";
+}
+
+/**
+ * The keys of `gates` that name `repo`, as written: the key equal to
+ * it, or on a forge that reads names without case every key equal to
+ * it but for case.
+ */
+function keysNaming(gates: Record<string, unknown>, repo: string): string[] {
+	if (!CASELESS_FORGES.has(forgeOf(repo))) {
+		return Object.hasOwn(gates, repo) ? [repo] : [];
+	}
+	const small = repo.toLowerCase();
+	return Object.keys(gates).filter((key) => key.toLowerCase() === small);
+}
+
 /**
  * What a gate's `base` says: nothing when it names none, `queued` on a
- * forge that merges through a queue, and otherwise why it is refused.
+ * forge that merges through a queue, and otherwise why it is refused,
+ * naming the gate by its `key` as written.
  */
 function queuedOf(
 	base: unknown,
 	repo: string,
+	key: string,
 ): { readonly queued?: true } | string {
 	if (base === undefined) return {};
-	const at = `review.merge.gates["${repo}"].base`;
+	const at = `review.merge.gates["${key}"].base`;
 	if (base !== "queued") {
 		return `${at} may only be "queued", not ${JSON.stringify(base) ?? String(base)}.`;
 	}
-	const forge = repo.split(":")[0] ?? "";
+	const forge = forgeOf(repo);
 	if (QUEUED_FORGES.has(forge)) return { queued: true };
 	return `${at} is "queued", but ${forge || repo} isn't known here to land every change through a queue onto its base's newest tip, so the base its gate read must be read; only ${[...QUEUED_FORGES].join(", ")} is.`;
 }
