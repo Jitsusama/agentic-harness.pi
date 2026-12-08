@@ -42,7 +42,7 @@
  * beside it (worker-held-leases.ts).
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { hosted } from "../core/session/host.ts";
@@ -211,6 +211,12 @@ export interface Rewrite {
 	readonly command: string;
 	/** Whether it only brings the branch up to date, as a pull does. */
 	readonly catchesUp: boolean;
+	/**
+	 * Whether it throws away work nobody committed, in the files it
+	 * names or all of them: git leaves such work alone on a plain
+	 * switch, rebase, merge or pull, and a stash keeps it.
+	 */
+	readonly discards: boolean;
 }
 
 /** Where a shell command's parts end, so each is read on its own. */
@@ -260,6 +266,7 @@ export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
 				checkout,
 				command: part.trim(),
 				catchesUp: words[at] === "pull",
+				discards: discards(words[at] ?? "", words.slice(at + 1), runsIn),
 			};
 		}
 	}
@@ -289,6 +296,40 @@ function rewrites(verb: string, args: readonly string[]): boolean {
 		case "cherry-pick":
 		case "revert":
 		case "am":
+			return true;
+		default:
+			return false;
+	}
+}
+
+/**
+ * Whether this rewriting git subcommand throws away uncommitted work.
+ * A checkout names a branch or paths in the same place, so an argument
+ * that is a path in `dir` is read as one: a branch named as a folder
+ * is then read as discarding, which claims too much, never too little.
+ */
+function discards(verb: string, args: readonly string[], dir: string): boolean {
+	const forced = args.some((arg) => /^-[a-zA-Z]*f|^--force$/.test(arg));
+	switch (verb) {
+		case "restore":
+			return (
+				!args.some((arg) => /^-[a-zA-Z]*S|^--staged$/.test(arg)) ||
+				args.some((arg) => /^-[a-zA-Z]*W|^--worktree$/.test(arg))
+			);
+		case "checkout":
+			if (forced) return true;
+			if (args.some((arg) => /^-[bB]$|^--orphan$/.test(arg))) return false;
+			return args.some(
+				(arg) =>
+					arg === "--" ||
+					arg === "." ||
+					(!arg.startsWith("-") && existsSync(resolve(dir, arg))),
+			);
+		case "switch":
+			return forced || args.includes("--discard-changes");
+		case "reset":
+			return args.some((arg) => /^--(?:hard|merge)$/.test(arg));
+		case "clean":
 			return true;
 		default:
 			return false;
