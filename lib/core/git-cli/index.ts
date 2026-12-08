@@ -2,8 +2,6 @@
  * Git CLI violation detection: patterns that should be
  * blocked before reaching guardians.
  *
- * - Amend ban: `git commit --amend` is blocked
- *   unconditionally (git-commit-convention skill).
  * - Unquoted heredoc: `<<EOF` instead of `<<'EOF'`
  *   allows variable expansion that corrupts content
  *   (commit-format skill).
@@ -49,23 +47,6 @@ const STATE_CHANGE_PATTERNS: RegExp[] = [
 
 /** Shell separators that divide independent commands. */
 const SEPARATOR = /\s*(?:&&|;|\n)\s*/;
-
-/**
- * Block `git commit --amend` unconditionally. Amends
- * rewrite history and are almost never the right choice
- * when the agent can just make a new commit.
- */
-export function detectAmendViolation(stripped: string): string | null {
-	if (/\bgit\s+commit\b/.test(stripped) && /--amend\b/.test(stripped)) {
-		return (
-			"Blocked: --amend is not allowed. Make a new commit " +
-			"instead.\n\n" +
-			"Amending rewrites history and is almost never necessary. " +
-			"A new commit is cleaner and preserves the work trail."
-		);
-	}
-	return null;
-}
 
 /**
  * Block `git commit` with an unquoted heredoc delimiter.

@@ -29,6 +29,9 @@ describe("the quest tool's declaration", () => {
 
 		expect(said("command")).toContain("past every guard");
 		expect(said("force")).toContain("confirm with the person first");
+		expect(said("force")).toContain(
+			"reopen-sessions: reopen, not list, when the person asks.",
+		);
 		expect(said("dryRun")).toContain("doing nothing");
 		expect(said("id")).toContain("trees pruned");
 	});

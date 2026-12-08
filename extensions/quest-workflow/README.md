@@ -192,6 +192,12 @@ shipped and tested.
   instead, says so, and stops offering it once a session is
   running in its place. See the terminal library's README for
   the settings.
+- **Sixteen at a call**: `reopen-sessions` with `force` opens
+  the first sixteen lost sessions and names any left by id,
+  with their lines; a call given those ids opens them, and
+  retakes none of the first sixteen still on their way back.
+  Until 8 December it opened none past sixteen and handed
+  every line back.
 - **Replaces a window, never adds one**: before `reopen-sessions`
   with `force`, or a `spawn` that resumes a session, opens anything,
   it asks the machine's node what it holds (`mycelium held`). A
