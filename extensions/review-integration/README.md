@@ -658,6 +658,25 @@ a unit outside the harness fills it. A refusal names the mirrors it
 asked and any it couldn't read. Whatever fills the folder is
 trusted as this machine's own ledger is.
 
+### A Change the Checkout Doesn't Hold
+
+The gate reads a change's commits from a checkout: the one `repo`
+names, the repository's own, or the folder the session stands in.
+Where that checkout can't read the range, as for a change
+proposed from another clone or asked about in a folder that is
+some other repository, the change's host is asked which commits
+it holds (`commits` on a provider's changes; GitHub lists a pull
+request's, at most 250). The change then goes through when a
+council held on the change itself read one of them. A council
+held on a bare range, or on another change, doesn't count there:
+with no checkout to say which commits the change below holds too,
+it would lend that one's council to this. Nothing is fetched or
+written. Where the host has no such reading, or can't be asked,
+the refusal is the checkout's own: push the branch, or pass
+`repo`. On 8 December a move to ready the person had asked for
+was refused this way from a folder that held none of the
+change's commits.
+
 ### Slow Calls Written Down
 
 Every git and gh command the review tools run, every read of the

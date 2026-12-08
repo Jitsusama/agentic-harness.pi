@@ -462,6 +462,11 @@ async function judged(
 	if (await witnessed(change.repo, commits)) return undefined;
 	const range = `${change.base}..${change.head}`;
 	if ("unread" in read) {
+		const listed = await listedBy(change);
+		if (listed !== undefined && change.change !== undefined) {
+			if (await readOnItself(readOn, change.change, listed)) return undefined;
+			return `No council of ours held on ${change.change.label} has read a commit it holds, so it isn't ${doing} (${OWN_REVIEW_FIRST}). Its commits were asked of its host, since ${read.unread}. Run review_ask start on it at its head, or pass repo naming a checkout that has it for a council held on a range to count, then ask again.${await said()}`;
+		}
 		return `${range} isn't ${doing}: ${read.unread}, so whether our own council read it can't be told (${OWN_REVIEW_FIRST}). Push the branch, or pass repo naming a checkout that has it, then ask again.${await said()}`;
 	}
 	if (await rebasedReviewed(exec, change, read, witnessed, seen))
@@ -484,6 +489,56 @@ async function judged(
 		: "";
 	const kept = `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix. A council held on the hosted change itself in the last day keeps it too, when this checkout has the head it read and that head replays the same way.)${crowded}`;
 	return `No council of ours has read ${range} yet, so it isn't ${doing} (${OWN_REVIEW_FIRST}). ${kept} Run review_ask start on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), then ask again: a council counts here once started, for two hours, and its findings land as the next change rather than holding this one. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
+}
+
+/**
+ * The commits the change's host lists as its own, or nothing where it
+ * has no way to list them, can't be asked, or lists none. Asked only
+ * once the checkout has failed to read the range: a change proposed
+ * from another clone, or asked about in a folder that is some other
+ * repository, is no less read by a council for that (8 December, a
+ * move to ready refused in such a folder).
+ */
+async function listedBy(
+	change: ChangeCommits,
+): Promise<ReadonlySet<string> | undefined> {
+	if (change.listed === undefined) return undefined;
+	try {
+		const commits = (await change.listed()).filter((sha) =>
+			COMMIT_ID.test(sha),
+		);
+		return commits.length > 0 ? new Set(commits) : undefined;
+	} catch {
+		// A host that can't be asked leaves the refusal the checkout
+		// alone would give, which says what to do about the checkout.
+		return undefined;
+	}
+}
+
+/** Each commit a council says its reviewers read. */
+function witnessesOf(run: AskRun): string[] {
+	return [
+		run.witness,
+		...(Array.isArray(run.witnesses) ? run.witnesses : []),
+	].filter(
+		(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
+	);
+}
+
+/**
+ * Whether a council held on the hosted change itself read a commit the
+ * change still holds. Only its own councils count: with no checkout to
+ * say which of its commits another change holds too, a council held on
+ * the change below it would otherwise read as one on this.
+ */
+async function readOnItself(
+	readOn: Ledgers["readOn"],
+	hosted: ChangeRef,
+	listed: ReadonlySet<string>,
+): Promise<boolean> {
+	return (await readOn(hosted)).some((run) =>
+		witnessesOf(run).some((sha) => listed.has(sha)),
+	);
 }
 
 /**
@@ -714,14 +769,7 @@ async function carriedOnChange(
 			const at = Date.parse(run.startedAt);
 			return at >= since && at <= until;
 		})
-		.flatMap((run) =>
-			[
-				run.witness,
-				...(Array.isArray(run.witnesses) ? run.witnesses : []),
-			].filter(
-				(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
-			),
-		)
+		.flatMap(witnessesOf)
 		.reverse();
 	if (heads.length === 0) return false;
 	const git = (...args: string[]) =>
