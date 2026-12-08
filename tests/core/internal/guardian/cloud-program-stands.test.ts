@@ -41,6 +41,22 @@ describe("a cloud program named in quotes where a command's program stands", () 
 		expect(judge(command)).toBeNull();
 	});
 
+	// Known and left unread: a quoted name is a call only where the
+	// script reader finds the command's own program. Each row is a
+	// delete the shell runs and this guard does not show; one that
+	// starts being shown is a row to move up, not a failure to hush.
+	it.each([
+		[`xargs "gcloud" ${DELETE}`, "past a program that is no wrapper"],
+		[`strace "gcloud" ${DELETE}`, "past another such program"],
+		[`find . -exec "gcloud" ${DELETE} \\;`, "past find's -exec"],
+		[`coproc "gcloud" ${DELETE}`, "past coproc"],
+		[`time { "gcloud" ${DELETE}; }`, "past a keyword after a wrapper"],
+		[`sudo --chdir /tmp "gcloud" ${DELETE}`, "past a flag not listed"],
+		[`$UNSET "gcloud" ${DELETE}`, "past a word that may be nothing"],
+	])("is not yet read, a known gap: `%s`, %s", (command) => {
+		expect(judge(command)).toBeNull();
+	});
+
 	it("still reads one call, whole, where the name is bare", () => {
 		const found = judge(`if true; then gcloud ${DELETE}; fi`);
 		expect(found?.grave).toEqual([`then gcloud ${DELETE}`]);
