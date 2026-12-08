@@ -17,9 +17,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	approving,
 	inBrokerTrees,
+	piBegan,
 	registerTreeTrust,
 	type TreeTrustFacts,
 } from "../../../../extensions/work-integration/tree-trust.ts";
+
+/** When this file was loaded, which is after its process began. */
+const LOADED_AT = Date.now();
 
 /** What the handlers are handed to say things with. */
 interface Said {
@@ -439,6 +443,27 @@ describe("a pi asked whether a tree a carry came to is trusted", () => {
 		]);
 	});
 
+	// A pi that can't read its own state leaves no folder's .pi out
+	// for it, as where the marks can't be listed, and says so.
+	it("leaves the folder to pi, saying so, where what a carry brought can't be read", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const pi = registered({
+			...inCheckout,
+			brought: () => {
+				throw new Error("EIO: the marks went unread");
+			},
+		});
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
+		expect(pi.said).toEqual([
+			{
+				message:
+					"What a carry may have brought to this folder's .pi couldn't be read (EIO: the marks went unread), so pi loads it as its own trust store says.",
+				type: "warning",
+			},
+		]);
+	});
+
 	it("leaves the folder to pi where the carry brought none of the code it holds", async () => {
 		write(".pi/extensions/x.ts", "export default () => {};");
 		const pi = registered({ ...inCheckout, brought: () => undefined });
@@ -567,7 +592,7 @@ describe("a plain pi the person started with --approve", () => {
 		expect(approving(argv)).toBe(approved);
 	});
 
-	it("still starts its session where the mark can't be lifted", async () => {
+	it("still starts its session where the mark can't be lifted, and says the mark stays", async () => {
 		const { pi } = lifting({
 			lift: () => {
 				throw new Error("EACCES: the mark can't be taken away");
@@ -576,6 +601,61 @@ describe("a plain pi the person started with --approve", () => {
 
 		await pi.started(tree);
 
-		expect(pi.said, "its start ran on to its end").toEqual([]);
+		expect(pi.said, "its start ran on to its end").toEqual([
+			{
+				message:
+					"pi loaded this folder's .pi on --approve, but what a carry brought to it stays marked (EACCES: the mark can't be taken away), so a plain pi started here leaves it out until it is started with --approve again.",
+				type: "warning",
+			},
+		]);
+	});
+
+	// As where an arrival marked the tree after this pi began: the
+	// person's word was on what stood before, so the mark is kept.
+	it("says the mark stays where the folder is still marked once lifted", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const { pi, lifted } = lifting({
+			brought: () => ({ files: [".pi/extensions/x.ts"] }),
+		});
+
+		await pi.started(tree);
+
+		expect(lifted, "the lift was asked for first").toEqual([[tree, 1234]]);
+		expect(pi.said).toEqual([
+			{
+				message:
+					"pi loaded this folder's .pi on --approve, but what a carry brought to it stays marked (a carry arrived here after this pi began), so a plain pi started here leaves it out until it is started with --approve again.",
+				type: "warning",
+			},
+		]);
+	});
+
+	it("says nothing where the lift left the folder unmarked", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const { pi } = lifting({ brought: () => undefined });
+
+		await pi.started(tree);
+
+		expect(pi.said).toEqual([]);
+	});
+
+	it("asks nothing of what a carry brought where the folder holds no code", async () => {
+		const { pi } = lifting({
+			brought: () => {
+				throw new Error("what a carry brought was asked");
+			},
+		});
+
+		await pi.started(tree);
+
+		expect(pi.said).toEqual([]);
+	});
+
+	it("says when it began as its process's start, not as the moment asked", () => {
+		expect(piBegan()).toBeLessThan(LOADED_AT);
+		expect(piBegan(), "the same however late it is asked").toBe(piBegan());
+		expect(LOADED_AT - piBegan(), "in the clock's milliseconds").toBeLessThan(
+			24 * 60 * 60 * 1000,
+		);
 	});
 });

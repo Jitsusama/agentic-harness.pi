@@ -56,13 +56,20 @@ describe("an arrived tree stood on its branch", () => {
 	it("moves a branch the carried head is ahead of, and checks it out", async () => {
 		const { checkout, carried } = await checkoutAndCarried();
 		await git(checkout, "branch", "topic", "HEAD");
+		const behind = await git(checkout, "rev-parse", "topic");
+		const ahead = await commit(checkout, "next.txt", "carried on\n");
 
-		const why = await standOnBranch(gitIn(exec, checkout), carried, "/none");
+		const why = await standOnBranch(
+			gitIn(exec, checkout),
+			{ ...carried, head: ahead },
+			"/none",
+		);
 
 		expect(why).toBeUndefined();
+		expect(ahead, "the carried head is past the branch").not.toBe(behind);
 		expect(await git(checkout, "symbolic-ref", "--short", "HEAD")).toBe(
 			"topic",
 		);
-		expect(await git(checkout, "rev-parse", "HEAD")).toBe(carried.head);
+		expect(await git(checkout, "rev-parse", "topic")).toBe(ahead);
 	});
 });

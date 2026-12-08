@@ -9,6 +9,7 @@
  */
 
 import {
+	appendFileSync,
 	chmodSync,
 	existsSync,
 	mkdirSync,
@@ -230,6 +231,72 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 			why: expect.stringMatching(/^git couldn't check out topic/u),
 		});
 		expect(asked).toEqual([[checkout, { files: [".pi/extensions/x.ts"] }]]);
+	});
+
+	// The carried head may ignore its own extension, which the checkout
+	// wrote all the same and no listing of the tree then shows.
+	it("marks what the carried head holds where its check-out ended partway and git ignores what it wrote", async () => {
+		const { origin, from } = await carriedWith(async (tree) => {
+			put(tree, ".gitignore", ".pi/extensions/hidden.ts\n");
+			put(tree, ".pi/extensions/hidden.ts");
+			await git(tree, "add", "-A", "-f");
+			await git(tree, "commit", "-q", "-m", "hides an extension");
+		});
+		const home = folder(made, "home");
+		const checkout = await cloneAt(origin, join(home, "src", "app"));
+		const partway: Exec = async (command, args) => {
+			if (!args.includes("checkout")) return exec(command, args);
+			put(checkout, ".gitignore", ".pi/extensions/hidden.ts\n");
+			put(checkout, ".pi/extensions/hidden.ts");
+			return { code: 128, stdout: "", stderr: "fatal: the disk is full\n" };
+		};
+		const { asked, brought } = marking();
+
+		const { said } = await arriveAt(
+			home,
+			from,
+			undefined,
+			[],
+			{ brought },
+			partway,
+		);
+
+		expect(said[0]).toMatchObject({ did: "refused" });
+		expect(asked).toEqual([
+			[checkout, { files: [".pi/extensions/hidden.ts"] }],
+		]);
+	});
+
+	// A clone made from a twin names no trunk of origin's, and origin's
+	// whole list is a long answer to wait on at each arrival.
+	it("keeps the trunk origin names in a checkout that named none, so the next arrival asks origin nothing", async () => {
+		const { origin, from } = await carriedWith(async (tree) => {
+			put(tree, ".pi/extensions/x.ts");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "an extension");
+		});
+		const home = folder(made, "home");
+		const checkout = await cloneAt(origin, join(home, "src", "app"));
+		await git(checkout, "symbolic-ref", "-d", "refs/remotes/origin/HEAD");
+		const asks: string[][] = [];
+		const counting: Exec = (command, args) => {
+			if (args.includes("ls-remote")) asks.push([...args]);
+			return exec(command, args);
+		};
+		const { asked, brought } = marking();
+
+		await arriveAt(home, from, undefined, [], { brought }, counting);
+		const first = asks.length;
+		await arriveAt(home, from, undefined, [], { brought }, counting);
+
+		expect(
+			await git(checkout, "symbolic-ref", "refs/remotes/origin/HEAD"),
+		).toBe("refs/remotes/origin/main");
+		expect(asks.length, "asks of origin at the second arrival").toBe(first);
+		expect(asked.map(([, found]) => found)).toEqual([
+			{ files: [".pi/extensions/x.ts"] },
+			{ files: [".pi/extensions/x.ts"] },
+		]);
 	});
 
 	it("marks no clone it made and took out again", async () => {
@@ -601,7 +668,7 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 				join(room.home, ...PLACE),
 				{
 					whole: expect.stringMatching(
-						/^its origin wouldn't say which branch is its trunk \(".+"\), which /u,
+						/^its origin wouldn't say which branch is its trunk \(".+"\)$/u,
 					),
 				},
 			],
@@ -639,6 +706,39 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		]);
 		expect(existsSync(marker), "the program was started").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
+	});
+
+	// Origin may take a minute to answer, which is time enough for a
+	// fenced command to name a program in the tree's settings.
+	it("reads a room's tree's settings afresh for each git, so a program named while origin was asked isn't started", async () => {
+		const { room, from } = await carriedToRoom();
+		await arriveOn(made, room, from, { reaches: "origin" });
+		const tree = join(room.trees, ...PLACE.slice(2));
+		const marker = join(folder(made, "started"), "ran");
+		const program = join(folder(made, "program"), "run.sh");
+		writeFileSync(program, `#!/bin/sh\ntouch ${marker}\n`);
+		chmodSync(program, 0o755);
+		const { asked, brought } = marking();
+		let named = false;
+
+		await arriveOn(made, room, from, {
+			brought,
+			reaches: "origin",
+			before: (args) => {
+				if (!args.includes("ls-remote") || named) return;
+				named = true;
+				appendFileSync(
+					join(tree, ".git", "config"),
+					`[core]\n\tfsmonitor = ${program}\n`,
+				);
+			},
+		});
+
+		expect(named, "the program was named while origin was asked").toBe(true);
+		expect(asked).toEqual([
+			[join(room.home, ...PLACE), { files: [".pi/extensions/x.ts"] }],
+		]);
+		expect(existsSync(marker), "the program was started").toBe(false);
 	});
 
 	// An origin that never answers would otherwise hold up an arrival

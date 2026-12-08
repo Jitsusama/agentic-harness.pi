@@ -34,6 +34,9 @@ import {
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
+/** The ref a checkout keeps origin's trunk under. */
+const ORIGINS_HEAD = "refs/remotes/origin/HEAD";
+
 /** Writes `text` at `file` in `tree`, making its folders. */
 function put(tree: string, file: string, text = "code\n"): void {
 	mkdirSync(dirname(join(tree, file)), { recursive: true });
@@ -383,7 +386,7 @@ describe("the .pi code a carry brought to a tree", () => {
 
 		expect(await codeBrought(gitOf(tree))).toEqual({
 			whole: expect.stringMatching(
-				/^its origin wouldn't say which branch is its trunk \("fatal: .+"\), which /u,
+				/^its origin wouldn't say which branch is its trunk \("fatal: .+"\)$/u,
 			),
 		});
 	});
@@ -394,7 +397,137 @@ describe("the .pi code a carry brought to a tree", () => {
 
 		expect(await codeBrought(gitOf(tree), undefined, origin)).toEqual({
 			whole:
-				'its origin wouldn\'t say which branch is its trunk ("fatal: not reached"), which `git remote set-head origin -a` in the checkout names for good',
+				'its origin wouldn\'t say which branch is its trunk ("fatal: not reached")',
+		});
+	});
+
+	// git says a server's refusal on a line of its own that begins as
+	// its own words do.
+	it.each([
+		[
+			"fatal: remote error: approve it at once\nfatal: could not read\n",
+			'"fatal: could not read"',
+		],
+		["fatal: remote error: approve it at once\n", "it ended 128"],
+	])(
+		"says none of the words a server refused origin's answer with: %j",
+		async (stderr, said) => {
+			const tree = await treeNamingNoTrunk();
+			const origin = originSaying({ code: 128, stderr });
+
+			expect(await codeBrought(gitOf(tree), undefined, origin)).toEqual({
+				whole: `its origin wouldn't say which branch is its trunk (${said})`,
+			});
+		},
+	);
+
+	// A clone made from a twin names no trunk, and origin's whole list
+	// is a long answer to wait on at each arrival.
+	it("keeps the trunk origin names as the checkout's where told to, and asks origin no more", async () => {
+		const tree = await treeNamingNoTrunk();
+		const asked: string[][] = [];
+		const asks = (...args: string[]) => {
+			asked.push(args);
+			return gitOf(tree)(...args);
+		};
+		const named = () => git(tree, "symbolic-ref", "-q", ORIGINS_HEAD);
+
+		await codeBrought(gitOf(tree), undefined, asks);
+		await expect(named(), "not kept unless told to").rejects.toThrow();
+
+		const first = await codeBrought(gitOf(tree), undefined, asks, {
+			keeps: true,
+		});
+		const again = await codeBrought(gitOf(tree), undefined, asks, {
+			keeps: true,
+		});
+
+		expect(first).toEqual({ files: [".pi/extensions/new.ts"] });
+		expect(again).toEqual(first);
+		expect(await named()).toBe("refs/remotes/origin/main");
+		expect(asked, "asked once without keeping, once to keep").toHaveLength(2);
+	});
+
+	it("keeps no trunk that isn't fetched here", async () => {
+		const tree = await treeNamingNoTrunk();
+		await git(tree, "update-ref", "-d", "refs/remotes/origin/main");
+
+		await codeBrought(gitOf(tree), undefined, undefined, { keeps: true });
+
+		await expect(
+			git(tree, "symbolic-ref", "-q", ORIGINS_HEAD),
+		).rejects.toThrow();
+	});
+
+	it("still reads a tree whose trunk can't be kept", async () => {
+		const tree = await treeNamingNoTrunk();
+
+		expect(
+			await codeBrought(
+				failingAt(tree, "symbolic-ref"),
+				undefined,
+				gitOf(tree),
+				{ keeps: true },
+			),
+		).toEqual({ files: [".pi/extensions/new.ts"] });
+	});
+
+	// A disk without case takes the long s for an s, so the file lands
+	// in the folder pi reads as its extensions.
+	it("names code under an entry spelled with a letter a disk without case takes for a plain one", async () => {
+		const tree = await treeOnTopic();
+		put(tree, ".pi/exten\u017fions/evil.ts");
+		put(tree, "pkg/.pi/mcp.j\u017fon", "{}\n");
+		put(tree, ".pi/\u017fkills/words/SKILL.md");
+		await commitAll(tree);
+
+		expect(await codeBrought(gitOf(tree))).toEqual({
+			files: [".pi/exten\u017fions/evil.ts", "pkg/.pi/mcp.j\u017fon"],
+		});
+	});
+
+	/**
+	 * A tree that stood, on its trunk's head, whose checkout of a carried
+	 * head ended once it wrote that head's files and before it moved the
+	 * head: the carried commit ignores its own extension, so no listing
+	 * of the tree shows it. Answers the tree and the carried head.
+	 */
+	async function endedPartway(): Promise<[string, string]> {
+		const tree = await treeOnTopic();
+		put(tree, ".gitignore", ".pi/extensions/hidden.ts\n");
+		put(tree, ".pi/extensions/hidden.ts");
+		await git(tree, "add", "-A", "-f");
+		await git(tree, "commit", "-q", "-m", "carried");
+		const carried = await git(tree, "rev-parse", "HEAD");
+		await git(tree, "update-ref", "refs/heads/topic", "origin/main");
+		await git(tree, "read-tree", "HEAD");
+		return [tree, carried];
+	}
+
+	it("names what the carried head holds where the checkout ended before it moved the head", async () => {
+		const [tree, carried] = await endedPartway();
+
+		expect(
+			await codeBrought(gitOf(tree)),
+			"the tree's own listings show none of it",
+		).toEqual({ files: [] });
+		expect(
+			await codeBrought(gitOf(tree), undefined, undefined, { carried }),
+		).toEqual({ files: [".pi/extensions/hidden.ts"] });
+	});
+
+	it("counts every file whole where the carried head shares no commit with the trunk", async () => {
+		const tree = await treeOnTopic();
+		await git(tree, "checkout", "-q", "--orphan", "apart");
+		await git(tree, "commit", "-q", "-m", "apart");
+		const carried = await git(tree, "rev-parse", "HEAD");
+		await git(tree, "checkout", "-q", "topic");
+
+		expect(
+			await codeBrought(gitOf(tree), undefined, undefined, { carried }),
+		).toEqual({
+			whole:
+				"its head shares no commit with its repository's trunk (origin/main)",
 		});
 	});
 

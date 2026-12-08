@@ -154,6 +154,23 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		});
 	});
 
+	// A disk without case takes the long s for an s, so the file lies in
+	// the folder pi reads as its extensions.
+	it("counts a brought file whose entry is spelled with a letter a disk without case takes for a plain one", () => {
+		const { tree, marks } = marked();
+		const files = ["pkg/.pi/exten\u017fions/evil.ts"];
+		markBrought(tree, { files }, marks);
+
+		expect(
+			broughtHeld(join(tree, "pkg"), [".pi/extensions"], marks, () => true),
+		).toEqual({ files: [".pi/exten\u017fions/evil.ts"] });
+		expect(
+			liftBrought(join(tree, "pkg"), marks, undefined, () => true),
+			"and lifts it with the folder it lies in",
+		).toBe(true);
+		expect(existsSync(marks) ? readdirSync(marks) : []).toEqual([]);
+	});
+
 	it("finds the tree by the name the disk gives it, however it is reached", () => {
 		const { tree, marks } = marked();
 		const alias = join(folder(made, "alias"), "app");
@@ -252,7 +269,7 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		[
 			"says why it is whole in no words",
 			(tree: string) =>
-				JSON.stringify({ tree, files: [], whole: 1, lifted: [] }),
+				JSON.stringify({ tree, files: [], whole: 1, lifted: [], at: 1 }),
 		],
 		[
 			"names a file by no words",
@@ -261,17 +278,32 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 					tree,
 					files: [".pi/extensions/brought.ts", 1],
 					lifted: [],
+					at: 1,
 				}),
 		],
 		// An arrival writes every part, so one left out is no mark of its.
-		["names no files", (tree: string) => JSON.stringify({ tree, lifted: [] })],
+		[
+			"names no files",
+			(tree: string) => JSON.stringify({ tree, lifted: [], at: 1 }),
+		],
 		[
 			"names nothing lifted",
-			(tree: string) => JSON.stringify({ tree, files: [] }),
+			(tree: string) => JSON.stringify({ tree, files: [], at: 1 }),
 		],
 		[
 			"names its lifted folders by no list",
-			(tree: string) => JSON.stringify({ tree, files: [], lifted: "" }),
+			(tree: string) => JSON.stringify({ tree, files: [], lifted: "", at: 1 }),
+		],
+		["names no tree", () => JSON.stringify({ files: [], lifted: [], at: 1 })],
+		// No time to tell a lift given before it from one given after.
+		[
+			"names no time",
+			(tree: string) => JSON.stringify({ tree, files: [], lifted: [] }),
+		],
+		[
+			"names its time by no number",
+			(tree: string) =>
+				JSON.stringify({ tree, files: [], lifted: [], at: "1" }),
 		],
 	])("counts whole where it %s, since something was brought", (_, written) => {
 		const { tree, marks } = marked();
@@ -321,6 +353,29 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 			} finally {
 				chmodSync(marks, 0o700);
 			}
+		},
+	);
+
+	// One that can't be read names no tree to look for and no time, and
+	// is still all that says something was brought to its tree.
+	it.each([
+		["is no JSON", () => "{ not json"],
+		["names no time", (tree: string) => JSON.stringify({ tree, files: [] })],
+	])(
+		"keeps another tree's mark that %s when a tree is marked",
+		(_, written) => {
+			const { tree, marks } = marked();
+			const other = `${tree}-other`;
+			put(other, ".pi/extensions/brought.ts");
+			markBrought(other, ROOT, marks, 0);
+			const [file] = readdirSync(marks);
+			writeFileSync(join(marks, file ?? "none"), written(`${other}-gone`));
+
+			markBrought(tree, ROOT, marks, Date.now());
+
+			expect(broughtHeld(other, [".pi/extensions"], marks)).toEqual({
+				whole: "the mark its arrival left of what was brought can't be read",
+			});
 		},
 	);
 
@@ -447,6 +502,27 @@ describe("the person's --approve lifting a mark", () => {
 		liftBrought(tree, marks);
 
 		expect(readdirSync(marks)).toEqual([]);
+	});
+
+	// pi loaded none of a file that wasn't there, and a checkout of the
+	// branch it is on puts it back.
+	it("keeps the name of a brought file that isn't there, which counts once it stands again", () => {
+		const { tree, marks } = marked();
+		const files = [...ROOT.files, ".pi/extensions/gone.ts"];
+		markBrought(tree, { files }, marks);
+
+		expect(liftBrought(tree, marks), "a mark was lifted").toBe(true);
+		expect(broughtHeld(tree, [".pi/extensions"], marks)).toBeUndefined();
+		expect(
+			liftBrought(tree, marks),
+			"a mark was lifted again, with nothing there to lift",
+		).toBe(false);
+
+		put(tree, ".pi/extensions/gone.ts");
+
+		expect(broughtHeld(tree, [".pi/extensions"], marks)).toEqual({
+			files: [".pi/extensions/gone.ts"],
+		});
 	});
 
 	it("lifts a tree marked whole one folder at a time", () => {
