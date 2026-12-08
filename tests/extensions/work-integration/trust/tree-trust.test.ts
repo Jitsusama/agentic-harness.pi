@@ -28,15 +28,25 @@ interface Said {
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
+/** Where a tree lies and who runs the pi, the rest left as a plain start in no carried tree. */
+type Facts = Pick<TreeTrustFacts, "cut" | "inTrees" | "hosted"> &
+	Partial<TreeTrustFacts>;
+
 /** The handlers the trust registers, and what they were let say. */
-function registered(facts: TreeTrustFacts) {
+function registered(facts: Facts) {
 	const handlers = new Map<string, Handler>();
 	const said: Said[] = [];
 	registerTreeTrust(
 		{
 			on: (event: string, handler: Handler) => handlers.set(event, handler),
 		} as never,
-		facts,
+		{
+			brought: () => undefined,
+			approved: () => false,
+			here: () => tree,
+			lift: () => {},
+			...facts,
+		},
 	);
 	const ui = {
 		notify: (message: string, type?: string) => said.push({ message, type }),
@@ -58,21 +68,21 @@ function registered(facts: TreeTrustFacts) {
 }
 
 /** A plain pi, in a tree an agent cut. */
-const inCutTree: TreeTrustFacts = {
+const inCutTree: Facts = {
 	cut: () => true,
 	inTrees: () => true,
 	hosted: () => false,
 };
 
 /** A plain pi, in a folder among the broker's trees that no record names. */
-const unrecorded: TreeTrustFacts = {
+const unrecorded: Facts = {
 	cut: () => false,
 	inTrees: () => true,
 	hosted: () => false,
 };
 
 /** A plain pi whose records of the trees cut can't be read. */
-const unread: TreeTrustFacts = {
+const unread: Facts = {
 	cut: () => {
 		throw new Error("EACCES: the records can't be read");
 	},
@@ -348,5 +358,183 @@ describe("a session starting in a tree whose .pi was left out", () => {
 		await pi.started(tree);
 
 		expect(pi.said).toEqual([]);
+	});
+});
+
+/** A plain pi, in a checkout under home that no record names. */
+const inCheckout = {
+	cut: () => false,
+	inTrees: () => false,
+	hosted: () => false,
+};
+
+const LOADED_NONE =
+	"pi would run that code outside the fence, so this pi loaded none of the folder's own extensions, settings, skills or prompts: pi trusts a folder whole or not at all. Start pi here with --approve to load them.";
+
+describe("a pi asked whether a tree a carry came to is trusted", () => {
+	it("answers no where the carry brought code its .pi still holds, naming the files", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const asked: unknown[] = [];
+		const pi = registered({
+			...inCheckout,
+			brought: (cwd, held) => {
+				asked.push([cwd, held]);
+				return { files: [".pi/extensions/x.ts", ".pi/mcp.json"] };
+			},
+		});
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "no", remember: false });
+		expect(pi.said).toEqual([
+			{
+				message: `This tree came here by a carry, which brought .pi code its repository's trunk doesn't hold (.pi/extensions/x.ts, .pi/mcp.json). ${LOADED_NONE}`,
+				type: "warning",
+			},
+		]);
+		expect(asked, "asked of the folder and the code it holds").toEqual([
+			[tree, [".pi/extensions"]],
+		]);
+	});
+
+	it("names five of the files and counts the rest", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const files = ["a", "b", "c", "d", "e", "f", "g"].map(
+			(name) => `.pi/extensions/${name}.ts`,
+		);
+		const pi = registered({ ...inCheckout, brought: () => ({ files }) });
+
+		await pi.asked(tree);
+
+		expect(pi.said[0]?.message).toContain(
+			"(.pi/extensions/a.ts, .pi/extensions/b.ts, .pi/extensions/c.ts, .pi/extensions/d.ts, .pi/extensions/e.ts and 2 more). pi would",
+		);
+	});
+
+	it("names all of six files, since counting one saves no words", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const files = ["a", "b", "c", "d", "e", "f"].map((name) => `${name}.ts`);
+		const pi = registered({ ...inCheckout, brought: () => ({ files }) });
+
+		await pi.asked(tree);
+
+		expect(pi.said[0]?.message).toContain(
+			"(a.ts, b.ts, c.ts, d.ts, e.ts, f.ts). pi would",
+		);
+	});
+
+	it("answers no where the tree is marked whole, saying why and what its .pi holds", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		write(".pi/mcp.json", "{}");
+		const pi = registered({
+			...inCheckout,
+			brought: () => ({ whole: "its trunk couldn't be read" }),
+		});
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "no", remember: false });
+		expect(pi.said).toEqual([
+			{
+				message: `This tree came here by a carry, which may have brought the code its .pi holds (.pi/extensions, .pi/mcp.json): its trunk couldn't be read. ${LOADED_NONE}`,
+				type: "warning",
+			},
+		]);
+	});
+
+	it("leaves the folder to pi where the carry brought none of the code it holds", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const pi = registered({ ...inCheckout, brought: () => undefined });
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
+		expect(pi.said).toEqual([]);
+	});
+
+	it.each([
+		["it holds no code", inCheckout, false, { trusted: "undecided" }],
+		[
+			"a host pins the code itself",
+			{ ...inCheckout, hosted: () => true },
+			true,
+			{ trusted: "undecided" },
+		],
+		[
+			"it is a tree an agent cut, which is answered as one",
+			inCutTree,
+			true,
+			{ trusted: "no", remember: false },
+		],
+	])(
+		"never asks what a carry brought where %s",
+		async (_why, facts, code, answer) => {
+			if (code) write(".pi/extensions/x.ts", "export default () => {};");
+			const pi = registered({
+				...facts,
+				brought: () => {
+					throw new Error("what a carry brought was asked");
+				},
+			});
+
+			expect(await pi.asked(tree)).toEqual(answer);
+		},
+	);
+
+	it("is told so at its screen when its session starts", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const pi = registered({
+			...inCheckout,
+			brought: () => ({ files: [".pi/extensions/x.ts"] }),
+		});
+		await pi.asked(tree, {
+			notify: () => {
+				throw new Error("no screen yet");
+			},
+		});
+
+		await pi.started(tree);
+
+		expect(pi.said).toEqual([
+			{
+				message: `This tree came here by a carry, which brought .pi code its repository's trunk doesn't hold (.pi/extensions/x.ts). ${LOADED_NONE}`,
+				type: "warning",
+			},
+		]);
+	});
+});
+
+describe("a plain pi the person started with --approve", () => {
+	/** The folders whose marks were lifted as the trust registered. */
+	function liftedWith(facts: Partial<TreeTrustFacts>): string[] {
+		const lifted: string[] = [];
+		registered({
+			...inCheckout,
+			approved: () => true,
+			here: () => tree,
+			lift: (cwd) => {
+				lifted.push(cwd);
+			},
+			...facts,
+		});
+		return lifted;
+	}
+
+	it("lifts the mark of what a carry brought to the tree it starts in", () => {
+		expect(liftedWith({})).toEqual([tree]);
+	});
+
+	it("lifts nothing where it was started without", () => {
+		expect(liftedWith({ approved: () => false })).toEqual([]);
+	});
+
+	it("lifts nothing in a host, whose start is no word on one folder", () => {
+		expect(liftedWith({ hosted: () => true })).toEqual([]);
+	});
+
+	it("still answers trust where the mark can't be lifted", async () => {
+		const pi = registered({
+			...inCheckout,
+			approved: () => true,
+			lift: () => {
+				throw new Error("EACCES: the mark can't be taken away");
+			},
+		});
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
 	});
 });

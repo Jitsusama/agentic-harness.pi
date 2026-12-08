@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
+import { markBrought } from "../../../../lib/internal/fence/brought-code.ts";
 import { treeRecordDir } from "../../../../lib/internal/work-records.ts";
 
 const HERE = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -166,5 +167,58 @@ describe("a plain pi started in a tree an agent cut", {
 
 		expect(existsSync(mark), "the tree's extension ran").toBe(true);
 		expect(said).not.toContain("outside the fence");
+	});
+});
+
+// A carry can put a tree in a checkout under home, which is not among
+// the broker's trees and which pi may hold a yes for.
+describe("a plain pi started in a checkout a carry brought .pi code to", {
+	timeout: 30_000,
+}, () => {
+	/**
+	 * Marks the tree as an arrival does that found the carry brought
+	 * `files`, where the pi started here reads it, with a yes for the
+	 * tree in pi's trust store.
+	 */
+	function arrivedWith(files: readonly string[]): void {
+		vi.stubEnv("XDG_STATE_HOME", join(root, "state"));
+		markBrought(tree, { files });
+		writeFileSync(
+			join(root, "agent", "trust.json"),
+			JSON.stringify({ [tree]: true }),
+		);
+	}
+
+	it("runs none of it though pi's trust store holds a yes, and names what the carry brought", async () => {
+		arrivedWith([".pi/extensions/x.ts"]);
+
+		const said = await piStartedThere();
+
+		expect(existsSync(mark), "the carried extension ran").toBe(false);
+		expect(said).toContain(
+			"This tree came here by a carry, which brought .pi code its repository's trunk doesn't hold (.pi/extensions/x.ts).",
+		);
+		expect(said).toContain("Start pi here with --approve to load them.");
+	});
+
+	it("runs it once the person starts pi there with --approve, and at each plain start after", async () => {
+		arrivedWith([".pi/extensions/x.ts"]);
+
+		await piStartedThere("--approve");
+		expect(existsSync(mark), "the carried extension ran").toBe(true);
+		rmSync(mark);
+		const said = await piStartedThere();
+
+		expect(existsSync(mark), "it ran at the next plain start").toBe(true);
+		expect(said).not.toContain("came here by a carry");
+	});
+
+	it("runs the code its .pi holds where the carry brought none of it, as the repository's own", async () => {
+		arrivedWith([".pi/extensions/gone.ts", "src/.pi/extensions/x.ts"]);
+
+		const said = await piStartedThere();
+
+		expect(existsSync(mark), "the repository's extension ran").toBe(true);
+		expect(said).not.toContain("came here by a carry");
 	});
 });
