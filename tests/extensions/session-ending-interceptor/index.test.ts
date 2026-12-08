@@ -9,6 +9,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sessionEndingInterceptor } from "../../../extensions/session-ending-interceptor/index.ts";
 import { forgetRedirects } from "../../../lib/guardian/apply.ts";
 import { setSessionMode } from "../../../lib/guardian/policy.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../lib/guardian/report.ts";
 import type { NodeSession } from "../../../lib/mesh/node.ts";
 import {
 	clearPromptContributors,
@@ -31,8 +35,11 @@ let listed: string[] | undefined;
 let asked: number;
 let onMesh: boolean;
 let pi: FakePi;
+let reported: GuardReport[];
 
 beforeEach(() => {
+	reported = [];
+	setGuardReportSink((report) => reported.push(report));
 	node = someoneOn("equilibrius");
 	listed = undefined;
 	asked = 0;
@@ -63,6 +70,16 @@ const call = (toolName: string, input: unknown) =>
 		{ type: "tool_call", toolName, toolCallId: "c1", input },
 		ctx,
 	);
+
+/** What the call's result reads as once the interceptor has seen it. */
+const resultOf = async (toolName: string, said: string) => {
+	const content = [{ type: "text", text: said }];
+	const answered = (await handler("tool_result")(
+		{ type: "tool_result", toolName, toolCallId: "c1", content },
+		ctx,
+	)) as { content: { text: string }[] } | undefined;
+	return (answered?.content ?? content).map((part) => part.text);
+};
 
 const reply = (...content: object[]) =>
 	handler("message_end")(
@@ -175,7 +192,7 @@ describe("an ask tool call", () => {
 		expect(await call("ask", input)).toBeUndefined();
 	});
 
-	it("is refused when the node can't be read, saying so", async () => {
+	it("goes when the node can't be read, saying its sessions weren't counted", async () => {
 		node = undefined;
 		const verdict = await call("ask", {
 			questions: [
@@ -183,8 +200,62 @@ describe("an ask tool call", () => {
 			],
 		});
 
+		expect(verdict).toBeUndefined();
+		expect(reported).toMatchObject([{ guard: GUARD, kind: "said" }]);
+		expect(reported[0]?.body).toContain("reboot on optimus");
+		expect(reported[0]?.body).toContain("couldn't be read");
+		expect(reported[0]?.body).toContain("weren't counted");
+		expect(reported[0]?.body, "no work is handed back").not.toMatch(
+			/guard off|by hand/,
+		);
+		const result = await resultOf("ask", "Answered: now.");
+		expect(result[0]).toBe("Answered: now.");
+		expect(result[1]).toBe(reported[0]?.body);
+	});
+
+	it("says it under the one call, and under none that asked for no ending", async () => {
+		node = undefined;
+		await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+		await resultOf("ask", "Answered: now.");
+
+		expect(await resultOf("ask", "Answered: later.")).toEqual([
+			"Answered: later.",
+		]);
+		await call("ask", {
+			questions: [{ id: "q", prompt: "Which colour?", options: [] }],
+		});
+		expect(await resultOf("ask", "Blue.")).toEqual(["Blue."]);
+		expect(reported).toHaveLength(1);
+	});
+
+	it("forgets what it would say under a call that never ran", async () => {
+		node = undefined;
+		await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+		await handler("tool_execution_end")(
+			{ type: "tool_execution_end", toolCallId: "c1" },
+			ctx,
+		);
+
+		expect(await resultOf("ask", "Answered: now.")).toEqual(["Answered: now."]);
+	});
+
+	it("is still refused while the node says another is live there", async () => {
+		const verdict = await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot equilibrius when you can.", options: [] },
+			],
+		});
+
 		expect(verdict).toMatchObject({ block: true });
-		expect(JSON.stringify(verdict)).toContain("couldn't be read");
+		expect(reported.map((report) => report.kind)).not.toContain("said");
 	});
 
 	it("still reads an ask of a machine the node named before, once no node can be read", async () => {
@@ -195,17 +266,16 @@ describe("an ask tool call", () => {
 		node = undefined;
 		listed = undefined;
 
-		expect(await asking("Please restart equilibrius.")).toMatchObject({
-			block: true,
-		});
-		expect(await asking("Please shut down penelope.")).toMatchObject({
-			block: true,
-		});
+		expect(await asking("Please restart equilibrius.")).toBeUndefined();
+		expect(await asking("Please shut down penelope.")).toBeUndefined();
 
 		listed = ["optimus"];
-		expect(await asking("Please shut down penelope.")).toMatchObject({
-			block: true,
-		});
+		expect(await asking("Please shut down penelope.")).toBeUndefined();
+		expect(reported.map((report) => report.body)).toEqual([
+			expect.stringContaining("restart on equilibrius"),
+			expect.stringContaining("shut down on penelope"),
+			expect.stringContaining("shut down on penelope"),
+		]);
 	});
 
 	it("goes ahead where no realm is named, so there is no node to ask", async () => {
