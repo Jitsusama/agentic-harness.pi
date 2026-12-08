@@ -106,11 +106,43 @@ export interface Carrying {
 	 */
 	readonly whole?: boolean;
 	/**
+	 * No pi runs this session, as `pi-carry` finds one resting: it must
+	 * stay so until the carry is placed. One a pi here has taken up
+	 * meanwhile is sent nothing of, and the carry throws saying what was
+	 * seen. That keeps the session from running on from two machines,
+	 * each with turns the other never sees. A session carrying itself
+	 * writes its file as it goes, and never asks this.
+	 */
+	readonly resting?: Resting;
+	/**
 	 * Times the carry's steps: its session file, each tree and its done
 	 * file, a refused tree said to have failed. A carry no one times keeps
 	 * a stopwatch of its own that nothing reads.
 	 */
 	readonly watch?: Stopwatch;
+}
+
+/** How a resting session is watched while it is carried. */
+export interface Resting {
+	/**
+	 * How its file stood when it was judged resting, before its pi was
+	 * asked after ({@link stampOf}): a pi that started it since has
+	 * written it, or names itself on its record. Where none is given,
+	 * the file is read as this carry begins, before it is copied.
+	 */
+	readonly was?: FileStamp;
+	/**
+	 * Whether a pi here runs it now, or holds it parked: one that
+	 * started it and wrote nothing yet changes no file.
+	 */
+	readonly runs?: () => boolean;
+}
+
+/** What says a file is as it was: which file it is, its size and its last write. */
+export interface FileStamp {
+	readonly ino: number;
+	readonly size: number;
+	readonly mtimeMs: number;
 }
 
 /** A carry asked to go whole that a refused tree kept here. */
@@ -173,6 +205,10 @@ async function carryAll(
 	// The file first, so one refused takes no tree's time.
 	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
 	const { file } = session;
+	// Read before the copy, so a write during it shows against what was
+	// read, and asked before it too, so one known taken up costs no copy.
+	const rests = stillResting(carrying.resting, file);
+	rests();
 	const sessionFile =
 		file === undefined
 			? undefined
@@ -212,6 +248,8 @@ async function carryAll(
 	return {
 		// Placing is the done step's, so its time and any failure land there.
 		file: await watch.step("done", () => {
+			// Before anything is placed, so one taken up leaves nothing there.
+			rests();
 			// An earlier done file of this session goes aside first, so the
 			// share never finds it naming a bundle this carry replaced, and
 			// with it what it names, so none this carry doesn't name again is
@@ -230,6 +268,10 @@ async function carryAll(
 			}
 			const written = { ...said, at: writtenAt(carrying.notBefore) };
 			handover = written;
+			// Placing copies each file where a rename can't cross, which takes
+			// seconds, so it is asked once more before the done file starts it
+			// elsewhere. A throw here takes out what was placed (stage.ts).
+			rests();
 			return stage.placeLast((folder) => writeHandover(folder, written));
 		}),
 		handover,
@@ -585,6 +627,58 @@ async function copyBeside(
 		);
 	}
 	return zipped;
+}
+
+/** How `file` stands now; nothing for one that is gone. */
+export function stampOf(file: string): FileStamp | undefined {
+	const found = statSync(file, { throwIfNoEntry: false });
+	return found === undefined
+		? undefined
+		: { ino: found.ino, size: found.size, mtimeMs: found.mtimeMs };
+}
+
+/** How every refusal of a session a pi here took up again ends. */
+const STAYS =
+	"nothing of it is sent, since it would otherwise run on from two machines. Carry the quest again once it rests, or have it carry itself.";
+
+/** What differs between how a file stood and how it stands, or nothing. */
+function changeSeen(was: FileStamp, now: FileStamp): string | undefined {
+	if (now.ino !== was.ino) return "another file now stands under its name";
+	if (now.size !== was.size) {
+		return `it is ${now.size} bytes, where it was ${was.size}`;
+	}
+	return now.mtimeMs === was.mtimeMs
+		? undefined
+		: "it was written again, to the same size";
+}
+
+/**
+ * A check that the session `resting` watches still rests, throwing what
+ * was seen where it doesn't: a pi here runs it or holds it parked, or
+ * its `file` stands otherwise than it did, which is what a pi starting
+ * it does, though anything else that writes the file reads the same. A
+ * file that is gone stops nothing, as before. The check does nothing
+ * for a session that isn't watched.
+ */
+function stillResting(
+	resting: Resting | undefined,
+	file: string | undefined,
+): () => void {
+	if (resting === undefined) return () => {};
+	const was = file === undefined ? undefined : (resting.was ?? stampOf(file));
+	return () => {
+		if (resting.runs?.()) {
+			throw new Error(`a pi here runs it again, or holds it parked: ${STAYS}`);
+		}
+		if (file === undefined || was === undefined) return;
+		const now = stampOf(file);
+		const seen = now === undefined ? undefined : changeSeen(was, now);
+		if (seen !== undefined) {
+			throw new Error(
+				`its file ${basename(file)} changed while it was being carried (${seen}), as it does when a pi starts it here: ${STAYS}`,
+			);
+		}
+	};
 }
 
 /** `bytes` in MiB, to one place. */

@@ -10,6 +10,12 @@
  * file whose session file the share refuses as too large, as an earlier
  * harness left one, counts as not written, so that session goes again.
  *
+ * A resting session a pi takes up before its carry is placed, as its
+ * file or its record says, is sent nothing of, so it doesn't run on
+ * from two machines. Its trees wait here with it, where a pi may now be
+ * at work in them: a later resting session that holds one too goes
+ * without it, and the quest's own done file doesn't take it either.
+ *
  * Each done file's carry is timed step by step and handed back under the
  * done file's name, the session's id or the quest's, so a line in
  * mycelium's timings log pairs with the arrival that takes it up.
@@ -79,6 +85,13 @@ export interface CarryingRest {
 	 * one.
 	 */
 	readonly largestFile?: number;
+	/**
+	 * Whether a pi here runs `session` now, or holds it parked, as its
+	 * record says: asked of each resting session as it is carried and
+	 * again before it is placed, since one a pi started that has written
+	 * nothing yet shows in no file.
+	 */
+	readonly runs?: (session: string) => boolean;
 }
 
 /**
@@ -131,6 +144,10 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					session,
 					trees,
 					largestFile: largest,
+					resting: {
+						...(session.was === undefined ? {} : { was: session.was }),
+						runs: () => carrying.runs?.(session.id) ?? false,
+					},
 					watch,
 				}),
 			);
