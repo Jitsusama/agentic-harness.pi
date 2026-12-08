@@ -382,13 +382,21 @@ if (arriving) {
 			);
 		}
 	}
+	// Its work is in place and home was told so: a note that can't be
+	// written never has a carry that arrived read as one that didn't.
 	if (whole && carrier !== undefined && why !== undefined) {
-		tellCarried(steerRoot(), {
-			session,
-			from,
-			by: carrier,
-			why: why.trim(),
-		});
+		try {
+			tellCarried(steerRoot(), {
+				session,
+				from,
+				by: carrier,
+				why: why.trim(),
+			});
+		} catch (error) {
+			process.stderr.write(
+				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
+			);
+		}
 	}
 	process.exit(whole ? 0 : 1);
 }
