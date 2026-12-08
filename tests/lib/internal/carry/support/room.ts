@@ -129,6 +129,8 @@ interface Arriving {
 	readonly records?: string;
 	/** What works in a folder; what the machine says where left out. */
 	readonly working?: (folder: string) => readonly (number | string)[];
+	/** The session asked to arrive; the one carried where left out. */
+	readonly session?: string;
 }
 
 /** Arrives on `room`, keeping every line said and each git run. */
@@ -136,7 +138,7 @@ export async function arriveOn(
 	made: string[],
 	room: TestRoom,
 	from: string,
-	{ before = () => {}, reaches, records, working }: Arriving = {},
+	{ before = () => {}, reaches, records, working, session }: Arriving = {},
 ) {
 	const said: ArrivalLine[] = [];
 	const ran: string[][] = [];
@@ -151,7 +153,7 @@ export async function arriveOn(
 		const whole = await arrive({
 			exec: through,
 			from,
-			session: SESSION,
+			session: session ?? SESSION,
 			home: room.home,
 			scratch: scratchOf(from),
 			sessions: folder(made, "store"),
@@ -174,6 +176,7 @@ export async function arriveOn(
 		return {
 			whole,
 			tree,
+			said,
 			ran,
 			why:
 				tree?.kind === "tree" && tree.did === "refused" ? tree.why : undefined,

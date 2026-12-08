@@ -24,11 +24,7 @@ import {
 	arrive,
 } from "../../../../lib/internal/carry/arrive.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
-import {
-	doneFileOf,
-	readHandover,
-} from "../../../../lib/internal/carry/handover.ts";
-import { treesHeldByNow } from "../../../../lib/internal/work-records.ts";
+import { doneFileOf } from "../../../../lib/internal/carry/handover.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	arrivals,
@@ -56,7 +52,7 @@ import {
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
-const { carried } = arrivals(made);
+const { carried, carriedOn } = arrivals(made);
 
 /** A room's own folders, as an arrival on it is given them. */
 const foldersOf = ({ trees, store, making, aside }: TestRoom) => ({
@@ -104,35 +100,21 @@ async function commitHere(tree: string): Promise<string> {
 	return commit(tree, "here.txt", "made where it arrived\n");
 }
 
-/** Each record `records` holds, as it was written. */
+/**
+ * Each record `records` holds, as it was written, by its file's name:
+ * a folder lists its files in no order a test can rest on.
+ */
 function written(records: string): Record<string, unknown>[] {
 	if (!existsSync(records)) return [];
 	return readdirSync(records)
 		.filter((name) => name.endsWith(".json"))
+		.sort()
 		.map((name) => JSON.parse(readFileSync(join(records, name), "utf8")));
 }
 
-/**
- * Carries the session on from `home`, where it ran in `cwd`, with the
- * trees the records in `records` say it holds; answers each tree its
- * done file names, by where it lies and the commit it stood at.
- */
-async function carriedOn(home: string, records: string, cwd: string) {
-	const into = join(folder(made, "onward"), QUEST, "handover", "arrived");
-	await carryAway({
-		exec,
-		into,
-		home,
-		quest: QUEST,
-		session: { id: SESSION, cwd },
-		trees: await treesHeldByNow(SESSION, records),
-	});
-	const handover = readHandover(doneFileOf(into, SESSION));
-	return {
-		trees: handover?.trees.map((tree) => [tree.path, tree.head]),
-		cwd: handover?.cwd,
-	};
-}
+/** What a tree's line says where it stood here before its arrival. */
+const STOOD_ALREADY =
+	"It stood here before this arrival and the work tool's records don't name this session on it, so a carry onward from here leaves it behind.";
 
 describe("a session that arrives with a tree", () => {
 	it("names it in its done file when it is carried on, at the commit it made here", async () => {
@@ -267,7 +249,9 @@ describe("a session that arrives with a tree", () => {
 		]);
 	});
 
-	it("files a worktree lying outside the work tool's trees as the carry's, since it may be the person's own", async () => {
+	// A tree an arrival only found may be the person's own checkout, or
+	// another session's: a done file a fenced command wrote can name any.
+	it("writes none for a tree that stood here before it arrived, saying on its line what that costs", async () => {
 		const { origin, from } = await carried();
 		const home = folder(made, "arriving");
 		const checkout = await cloneAt(origin, join(home, "src", "origin"));
@@ -275,12 +259,13 @@ describe("a session that arrives with a tree", () => {
 		await git(checkout, "worktree", "add", "-q", "--detach", tree);
 		const records = join(folder(made, "records"), "cut");
 
-		const { trees } = await arriveWith(home, from, records);
+		const { whole, trees } = await arriveWith(home, from, records);
 
-		expect(trees).toEqual([expect.objectContaining({ did: "fetched" })]);
-		expect(written(records)).toEqual([
-			expect.objectContaining({ path: tree, providerId: "carried" }),
+		expect(trees).toEqual([
+			expect.objectContaining({ did: "fetched", unheld: STOOD_ALREADY }),
 		]);
+		expect(whole, "the tree still arrived").toBe(true);
+		expect(written(records)).toEqual([]);
 	});
 
 	it("files a tree among the work tool's as the carry's where git won't say what it is", async () => {
@@ -298,6 +283,7 @@ describe("a session that arrives with a tree", () => {
 				session: SESSION,
 			},
 			tree,
+			true,
 		);
 
 		expect(unheld, "it was written").toBeUndefined();
@@ -306,7 +292,9 @@ describe("a session that arrives with a tree", () => {
 		]);
 	});
 
-	it("joins the record a tree already has here, keeping who cut it and who else holds it", async () => {
+	// The records are what a fence grants a session its trees by, so a
+	// done file never adds a session to the record of a tree it names.
+	it("leaves the record of a tree that stood here naming another session as it is", async () => {
 		const { origin, from } = await carried();
 		const home = folder(made, "arriving");
 		const tree = await cloneAt(origin, join(home, "src", "app"));
@@ -328,48 +316,111 @@ describe("a session that arrives with a tree", () => {
 		};
 		createTreeMemory(records).remember(beside);
 
+		const before = written(records);
+
 		const { trees } = await arriveWith(home, from, records);
 
-		expect(trees).toEqual([expect.objectContaining({ did: "fetched" })]);
-		expect(written(records)).toEqual([
-			beside,
-			{
-				identity: { key: "worktree-app-main", shareable: false },
-				path: tree,
-				providerId: "git-worktree",
-				owners: [owner],
-				sessions: ["s-other", SESSION],
-				usedAt: expect.any(Number),
-			},
+		expect(trees).toEqual([
+			expect.objectContaining({ did: "fetched", unheld: STOOD_ALREADY }),
 		]);
+		expect(before).toEqual([
+			beside,
+			expect.objectContaining({ owners: [owner], sessions: ["s-other"] }),
+		]);
+		expect(written(records), "the records after it arrived").toEqual(before);
 	});
 
-	it("writes one record however often it arrives", async () => {
+	it("writes one record however often it arrives, the second finding the session named", async () => {
 		const { from } = await carried();
 		const home = folder(made, "arriving");
 		const records = join(folder(made, "records"), "cut");
 
 		await arriveWith(home, from, records);
-		await arriveWith(home, from, records);
+		const [once] = written(records);
+		const { trees } = await arriveWith(home, from, records);
 
-		expect(written(records).map((record) => record.sessions)).toEqual([
-			[SESSION],
+		expect(trees).toEqual([expect.objectContaining({ did: "fetched" })]);
+		expect(trees[0]).not.toHaveProperty("unheld");
+		expect(written(records), "the record, left as it was written").toEqual([
+			once,
 		]);
 	});
 
-	// The session placed is the one the done file names, so its record
-	// names that one too, whatever name the file was asked for under.
-	it("names the session its done file names, where the file lies under another's name", async () => {
+	// A pi on a room reads its folder by the real path, and files a tree
+	// it takes up under that.
+	it("finds the session named on a record that spells the tree's folder as its links lead", async () => {
+		const home = folder(made, "arriving");
+		const real = join(folder(made, "disk"), "app");
+		mkdirSync(real);
+		symlinkSync(real, join(home, "app"));
+		const records = join(folder(made, "records"), "cut");
+		createTreeMemory(records).remember({
+			identity: { key: "taken-up", shareable: false },
+			path: real,
+			providerId: "git-worktree",
+			sessions: [SESSION],
+		});
+		const before = written(records);
+
+		const unheld = await holdArrived(
+			{ exec, records, trees: join(home, TREES), home, session: SESSION },
+			join(home, "app"),
+			false,
+		);
+
+		expect(unheld, "what it says is unheld").toBeUndefined();
+		expect(written(records), "the records after").toEqual(before);
+	});
+
+	// A record's file is named for its key, and a done file names the
+	// folder a key among the work tool's trees is read from.
+	it("writes none over a record of another tree filed under the name this one would take", async () => {
+		const home = folder(made, "arriving");
+		const other = join(home, "src", "theirs");
+		mkdirSync(other, { recursive: true });
+		const tree = join(home, TREES, "carried-src-theirs");
+		mkdirSync(tree, { recursive: true });
+		const records = join(folder(made, "records"), "cut");
+		createTreeMemory(records).remember({
+			identity: { key: "carried-src-theirs", shareable: false },
+			path: other,
+			providerId: "carried",
+			sessions: ["s-other"],
+		});
+		const before = written(records);
+
+		const unheld = await holdArrived(
+			{ exec, records, trees: join(home, TREES), home, session: SESSION },
+			tree,
+			true,
+		);
+
+		expect(unheld).toBe(
+			`The work tool's records hold another tree, ${other}, under the name this one is filed under, carried-src-theirs, so it wasn't written over and a carry onward from here leaves this tree behind.`,
+		);
+		expect(written(records), "the records after").toEqual(before);
+	});
+
+	// A fenced command can write a done file, so the session one names
+	// is held to nothing but the session that was asked to arrive.
+	it("writes none, and says so, where its done file names another session than the one asked to arrive", async () => {
 		const { from } = await carried();
 		copyFileSync(doneFileOf(from, SESSION), doneFileOf(from, "s-asked"));
 		const home = folder(made, "arriving");
 		const records = join(folder(made, "records"), "cut");
 
-		await arriveWith(home, from, records, { session: "s-asked" });
+		const { whole, trees } = await arriveWith(home, from, records, {
+			session: "s-asked",
+		});
 
-		expect(written(records)).toEqual([
-			expect.objectContaining({ sessions: [SESSION] }),
+		expect(trees).toEqual([
+			expect.objectContaining({
+				did: "cloned",
+				unheld: `Its done file names session ${SESSION}, not s-asked, the one asked to arrive, so the work tool's records were left as they are and a carry onward from here leaves it behind.`,
+			}),
 		]);
+		expect(whole, "the tree still arrived").toBe(true);
+		expect(written(records)).toEqual([]);
 	});
 
 	it("writes none for a tree it refused", async () => {
@@ -438,7 +489,7 @@ describe("a session that arrives with a tree", () => {
 				branch: "topic",
 				did: "cloned",
 				unheld: expect.stringMatching(
-					/^The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind until they can: .+/,
+					/^The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: .+/,
 				),
 			},
 		]);

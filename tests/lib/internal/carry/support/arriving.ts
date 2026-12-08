@@ -18,9 +18,14 @@ import {
 	type Carrying,
 	carryAway,
 } from "../../../../../lib/internal/carry/carry-away.ts";
+import {
+	doneFileOf,
+	readHandover,
+} from "../../../../../lib/internal/carry/handover.ts";
 import type { CarriedNote } from "../../../../../lib/internal/carry/notes.ts";
 import type { Timed } from "../../../../../lib/internal/carry/timings.ts";
 import { sessionFolderOf } from "../../../../../lib/internal/quest/reopening/carried.ts";
+import { treesHeldByNow } from "../../../../../lib/internal/work-records.ts";
 import { git } from "../../../../support/git-fixture.ts";
 import { bareOrigin, cloneAt, commit, exec, folder } from "./machines.ts";
 
@@ -202,5 +207,27 @@ export function arrivals(made: string[]) {
 		return { whole, said, store, timings };
 	}
 
-	return { carried, needingOrigin, arriveAt };
+	/**
+	 * Carries the session on from `home`, where it ran in `cwd`, with the
+	 * trees the records in `records` say it holds; answers each tree its
+	 * done file names, by where it lies and the commit it stood at.
+	 */
+	async function carriedOn(home: string, records: string, cwd: string) {
+		const into = join(folder(made, "onward"), QUEST, "handover", "arrived");
+		await carryAway({
+			exec,
+			into,
+			home,
+			quest: QUEST,
+			session: { id: SESSION, cwd },
+			trees: await treesHeldByNow(SESSION, records),
+		});
+		const handover = readHandover(doneFileOf(into, SESSION));
+		return {
+			trees: handover?.trees.map((tree) => [tree.path, tree.head]),
+			cwd: handover?.cwd,
+		};
+	}
+
+	return { carried, needingOrigin, arriveAt, carriedOn };
 }
