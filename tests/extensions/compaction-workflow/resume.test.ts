@@ -13,7 +13,11 @@
  * the same system prompt a typed message would.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+	createEventBus,
+	type EventBus,
+	type ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import compactionWorkflow from "../../../extensions/compaction-workflow/index.ts";
 import {
@@ -24,6 +28,14 @@ import {
 	SETTLED_ENTRY,
 	WAITING_TEXT,
 } from "../../../lib/compaction/resume.ts";
+import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
+import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
+import {
+	isStillMoment,
+	STILL_HELD_MS,
+	STILL_MOMENT,
+	STILL_RETURNED,
+} from "../../../lib/internal/session/still.ts";
 import { endTurn } from "../../support/turn-end.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -44,6 +56,7 @@ const STALE =
 function activate(
 	stale = { now: false },
 	broken: { append?: Error } = {},
+	bus?: EventBus,
 ): {
 	handlers: Map<string, Handler>;
 	calls: Recorded;
@@ -62,7 +75,7 @@ function activate(
 			act(...args);
 		};
 	const pi = {
-		events: {
+		events: bus ?? {
 			on: () => () => {},
 			emit: live(() => {}),
 		},
@@ -105,6 +118,7 @@ function context(
 		compact: outcome,
 		sessionManager: {
 			getBranch: branch,
+			getHeader: (): { parentSession?: string } | null => null,
 			getLeafId: () => null,
 			getSessionId: () => "s1",
 		},
@@ -124,8 +138,9 @@ async function runUntilCompaction(
 	branch?: () => unknown[],
 	toolResults: unknown[] = [{}],
 	overrides: object = {},
+	bus?: EventBus,
 ): Promise<Recorded> {
-	const { handlers, calls } = activate();
+	const { handlers, calls } = activate({ now: false }, {}, bus);
 	let size = 60_000;
 	let compacted = false;
 	const ctx = {
@@ -649,6 +664,348 @@ describe("resuming the run a compaction interrupted", () => {
 	});
 });
 
+describe("the still moment at a compaction's own end", () => {
+	/** A bus on which a listener takes each moment said, or leaves it. */
+	const listened = (take: boolean) => {
+		const bus = createEventBus();
+		const said: unknown[] = [];
+		bus.on(STILL_MOMENT, (data) => {
+			said.push(structuredClone(data));
+			if (take && isStillMoment(data)) data.taken = "a rollover";
+		});
+		return { bus, said };
+	};
+
+	/** A compaction that lands on a run it cut, as the log then reads. */
+	const cut =
+		(entries: unknown[]) => (options: { onComplete?: () => void }) => {
+			const now = Date.now();
+			entries.push(
+				askEntry(now - 300, { at: now - 300, resume: true }),
+				aborted(now - 200),
+				compactionEntry(now - 100),
+			);
+			options.onComplete?.();
+		};
+
+	it("is said before the run is resumed, and left alone the run resumes", async () => {
+		const { bus, said } = listened(false);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[{}],
+			{},
+			bus,
+		);
+
+		expect(said).toEqual([{ session: "s1" }]);
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	it("taken, sends no resume and settles nothing, so the run stays owed in the log", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[{}],
+			{},
+			bus,
+		);
+
+		expect(said).toEqual([{ session: "s1" }]);
+		expect(calls.sendUserMessage).toEqual([]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([]);
+	});
+
+	it("returned, resumes the run from the log, once", async () => {
+		const { bus } = listened(true);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+		expect(calls.order, "settled before the send").toEqual([
+			ASKED_ENTRY,
+			SETTLED_ENTRY,
+			"send",
+		]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([
+			expect.objectContaining({ resumed: true, by: "asker" }),
+		]);
+	});
+
+	it("returned for another session, resumes nothing", async () => {
+		const { bus } = listened(true);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+
+		bus.emit(STILL_RETURNED, { session: "s2" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toEqual([]);
+	});
+
+	it("returned though nothing took one, resumes nothing more", async () => {
+		const { bus } = listened(false);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toHaveLength(1);
+	});
+
+	it("returned after the log says the run was answered, resumes nothing", async () => {
+		const { bus } = listened(true);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+		entries.push(settledEntry(Date.now()));
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toEqual([]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([]);
+	});
+
+	it("is not said where a prompt began since the ask, whose run goes first", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options, handlers) => {
+				input(handlers);
+				options.onComplete?.();
+			},
+			undefined,
+			[{}],
+			{},
+			bus,
+		);
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	describe("taken and not given back", () => {
+		/** A run cut, its moment taken, and the clock in the test's hands. */
+		const held = async () => {
+			const { bus } = listened(true);
+			const entries: unknown[] = [];
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+			const calls = await runUntilCompaction(
+				cut(entries),
+				() => entries,
+				[{}],
+				{},
+				bus,
+			);
+			return { bus, calls, entries };
+		};
+
+		afterEach(() => {
+			vi.useRealTimers();
+			reloadSlot().rolling = false;
+		});
+
+		it("resumes the run once the wait is over, and the log says why", async () => {
+			const { calls } = await held();
+
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS - 1000);
+			expect(calls.sendUserMessage, "not before the wait is over").toEqual([]);
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(calls.sendUserMessage.map(([text]) => text)).toEqual([
+				RESUME_TEXT,
+			]);
+			expect(appended(calls, SETTLED_ENTRY)).toEqual([
+				expect.objectContaining({ resumed: true, by: "unreturned" }),
+			]);
+		});
+
+		it("resumes it once: a second wait sends nothing", async () => {
+			const { calls } = await held();
+
+			await vi.advanceTimersByTimeAsync(3 * STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toHaveLength(1);
+		});
+
+		it("waits on while the roll that took it is under way", async () => {
+			const { calls } = await held();
+			reloadSlot().rolling = true;
+
+			await vi.advanceTimersByTimeAsync(2 * STILL_HELD_MS);
+			expect(calls.sendUserMessage, "the roll is still going").toEqual([]);
+			reloadSlot().rolling = false;
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toHaveLength(1);
+		});
+
+		it("sends nothing where the log says the run was answered meanwhile", async () => {
+			const { calls, entries } = await held();
+			entries.push(settledEntry(Date.now()));
+
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toEqual([]);
+			expect(appended(calls, SETTLED_ENTRY)).toEqual([]);
+		});
+
+		it("given back in time, is resumed once and not again when the wait ends", async () => {
+			const { bus, calls } = await held();
+
+			bus.emit(STILL_RETURNED, { session: "s1" });
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toHaveLength(1);
+			expect(appended(calls, SETTLED_ENTRY)).toEqual([
+				expect.objectContaining({ resumed: true, by: "asker" }),
+			]);
+		});
+	});
+
+	it("stops listening for a return at shutdown, on a bus that outlives a reload", async () => {
+		const bus = createEventBus();
+		const stopped: string[] = [];
+		const { handlers } = activate(
+			{ now: false },
+			{},
+			{
+				emit: bus.emit,
+				on: (channel, handler) => {
+					const stop = bus.on(channel, handler);
+					return () => {
+						stopped.push(channel);
+						stop();
+					};
+				},
+			},
+		);
+
+		await handlers.get("session_shutdown")?.({}, {});
+
+		expect(stopped).toContain(STILL_RETURNED);
+	});
+
+	it("is not said while messages wait to go, which a runtime replaced now would drop", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[{}],
+			{ hasPendingMessages: () => true },
+			bus,
+		);
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	it("is said where the compaction cut no run, once its ask is settled", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[],
+			{},
+			bus,
+		);
+		expect(said, "not before pi rests").toEqual([]);
+		await settles();
+
+		expect(said).toEqual([{ session: "s1" }]);
+		expect(calls.sendUserMessage).toEqual([]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([
+			expect.objectContaining({ resumed: false, by: "asker" }),
+		]);
+	});
+
+	it("returned where no run was cut, resumes nothing: none is owed", async () => {
+		const { bus } = listened(true);
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[],
+			{},
+			bus,
+		);
+		await settles();
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toEqual([]);
+	});
+
+	it("is not said where no run was cut and messages wait, which get a run", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[],
+			{ hasPendingMessages: () => true },
+			bus,
+		);
+		await settles();
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage).toHaveLength(1);
+	});
+
+	it("is not said where no run was cut and a prompt has begun one since", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options, handlers) => {
+				void input(handlers);
+				options.onComplete?.();
+			},
+			undefined,
+			[],
+			{},
+			bus,
+		);
+		await settles();
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage).toEqual([]);
+	});
+});
+
 describe("resuming from the log a run another runtime owed", () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();
@@ -667,6 +1024,7 @@ describe("resuming from the log a run another runtime owed", () => {
 		reason = "reload",
 		changes: Record<string, unknown> = {},
 		broken: { append?: Error } = {},
+		start: Record<string, unknown> = {},
 	) => {
 		const { handlers, calls } = activate({ now: false }, broken);
 		const ctx = {
@@ -677,7 +1035,7 @@ describe("resuming from the log a run another runtime owed", () => {
 			),
 			...changes,
 		};
-		await handlers.get("session_start")?.({ reason }, ctx);
+		await handlers.get("session_start")?.({ reason, ...start }, ctx);
 		const duringStart = calls.sendUserMessage.length;
 		await handlers.get("resources_discover")?.({ reason }, ctx);
 		await nextTurn();
@@ -715,6 +1073,63 @@ describe("resuming from the log a run another runtime owed", () => {
 			expect(calls.sendUserMessage).toEqual([]);
 		},
 	);
+
+	/** A session on a log whose header names `parent`, holding `entries`. */
+	const childOf = (parent: string, entries: unknown[]) => ({
+		sessionManager: {
+			getBranch: () => entries,
+			getHeader: () => ({ parentSession: parent }),
+			getLeafId: () => null,
+			getSessionId: () => "s1",
+		},
+	});
+
+	/** A session on the fresh log a rollover made from `parent`. */
+	const rolledFrom = (parent: string) =>
+		childOf(parent, [
+			...owing(),
+			{
+				type: "custom",
+				customType: ROLLOVER_RECORD,
+				data: { parentSession: parent, parentLeaf: "e9", dropped: 3 },
+			},
+		]);
+
+	it("resumes on the switch a rollover made from the log it rolled", async () => {
+		const { calls } = await startOn(
+			owing(),
+			"resume",
+			rolledFrom("/logs/parent.jsonl"),
+			{},
+			{ previousSessionFile: "/logs/parent.jsonl" },
+		);
+
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	it("starts nothing on a fork of the log, whose header names it as parent too", async () => {
+		const { calls } = await startOn(
+			owing(),
+			"resume",
+			childOf("/logs/parent.jsonl", owing()),
+			{},
+			{ previousSessionFile: "/logs/parent.jsonl" },
+		);
+
+		expect(calls.sendUserMessage).toEqual([]);
+	});
+
+	it("starts nothing on a resume chosen from another log than its parent", async () => {
+		const { calls } = await startOn(
+			owing(),
+			"resume",
+			rolledFrom("/logs/parent.jsonl"),
+			{},
+			{ previousSessionFile: "/logs/another.jsonl" },
+		);
+
+		expect(calls.sendUserMessage).toEqual([]);
+	});
 
 	it("reads the ask the asking runtime wrote", async () => {
 		// The asker's compaction never ends here, as when a reload replaced

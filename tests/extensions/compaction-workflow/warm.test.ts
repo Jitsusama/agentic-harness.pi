@@ -118,7 +118,8 @@ function activate(appendFails = false) {
 	const handlers = new Map<string, Handler[]>();
 	const entries: Array<{ type: string; data: Record<string, unknown> }> = [];
 	const pi = {
-		events: { on: () => {}, emit: () => {} },
+		// As pi's bus answers: what takes the listener off.
+		events: { on: () => () => {}, emit: () => {} },
 		on: (name: string, handler: Handler) =>
 			handlers.set(name, [...(handlers.get(name) ?? []), handler]),
 		appendEntry: (type: string, data: Record<string, unknown>) => {
