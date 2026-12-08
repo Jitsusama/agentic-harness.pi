@@ -92,12 +92,19 @@ else would arrive without it; the carry is refused where it
 stands, and whoever chooses what to move to a room reads here
 that it stays without ordering one. It is written again as the
 trees change and stands through a park. The key is absent,
-never `null`, where no room would refuse it, where its trees
-can't be read, and from a harness that doesn't say, so absent
-says nothing either way and the refusal at the ask is the
-answer. It is judged by this machine's own folders: a room
-whose broker keeps its trees elsewhere than under home may
-still refuse what reads clear here.
+never `null`, where no room would refuse it, where the records
+folder is out of reach, which reads as holding nothing, and
+from a harness that doesn't say, so absent says nothing either
+way and the refusal at the ask is the answer. A process just
+started says what its presence last said until its first read
+of the records lands, a refusal among it. The same trees are
+judged once in half a minute, so a tree that came or went on
+disk is said as it was for that long. It is judged by this
+machine's own folders: a room whose broker keeps its trees
+elsewhere than under home may still refuse what reads clear
+here. A tree gone from this machine is not named, since a
+carry leaves it; one on no branch still is, though a carry
+leaves that too, since only the carry asks git.
 
 ## The Presence Folder
 
