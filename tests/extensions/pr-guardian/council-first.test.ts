@@ -186,6 +186,48 @@ describe("a shell gh pr that asks nobody", () => {
 			expect(await gate()(command)).toBeUndefined();
 		});
 	}
+
+	it("runs a read of pull requests in a shape the gate can't read", async () => {
+		for (const command of [
+			"for n in 12 13; do gh pr view $n; done",
+			"n=$(gh pr list --json number -q '.[0].number')",
+			"if gh pr checks 1797; then echo green; fi",
+			"(gh pr diff 1797 | wc -l)",
+			"{ gh pr status; }",
+			"for n in 12 13; do gh -R o/r pr view $n --json title; done",
+			"for n in 12 13; do gh pr view $n --jq '.title'; done",
+			"(gh issue create --title 'T' --body 'B')",
+		]) {
+			expect(await gate()(command), command).toBeUndefined();
+		}
+	});
+});
+
+describe("a shape the gate can't read that may ask people", () => {
+	const unread = [
+		"for n in 12 13; do gh pr view $n && gh pr ready $n; done",
+		"v=ready; for n in 12; do gh pr $v $n; done",
+		"x=pr; (gh $x ready 1)",
+		"(gh pr 'view' 1797)",
+		"n=$(gh pr view 1 --json number -q .number); gh pr comment $n -b hi",
+		"(gh pr viewer 1797)",
+		// A double-quoted word may hold a substitution the gate can't see.
+		'for n in 12 13; do gh pr view "$n"; done',
+		"(gh 'pr' ready 1797)",
+		"(gh pr view 1 && gh 'pr' ready 2)",
+	];
+
+	for (const command of unread) {
+		it(`is still asked for in a simple form: ${command}`, async () => {
+			const result = await gate()(command);
+
+			expect(result?.block, command).toBe(true);
+			expect(result?.reason).toContain("simple form");
+			expect(result?.reason, "what the refusal gives the person").toContain(
+				"so that nothing a guard here holds runs unread inside it.",
+			);
+		});
+	}
 });
 
 describe("a refusal let through under redirect", () => {
