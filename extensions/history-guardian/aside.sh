@@ -44,12 +44,15 @@ else
 fi
 
 # The tracked files git was told to assume unchanged, each ended by a
-# NUL. A stash never looks at one, and a reset overwrites it.
+# NUL. A stash never looks at one, and a reset overwrites it. The
+# shell reads only those, since read one by one every tracked file of
+# a large repository takes seconds.
 flagged() {
 	local one
-	git ls-files -v -z | while IFS= read -r -d '' one; do
-		case $one in [[:lower:]]\ *) printf '%s\0' "${one#? }" ;; esac
-	done
+	git ls-files -v -z | grep -z '^[[:lower:]] ' |
+		while IFS= read -r -d '' one; do
+			printf '%s\0' "${one#? }"
+		done
 }
 
 # The tracked files as they stand, as a commit on what is checked out,
