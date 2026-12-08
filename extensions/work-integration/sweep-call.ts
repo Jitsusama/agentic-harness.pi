@@ -20,8 +20,8 @@ import { type CallWatch, watchCall } from "../../lib/internal/calls/watch.ts";
 export const ON_A_CALL = "a call the person is on";
 
 /**
- * How long a run asks ended trees their status, from when its turn
- * came. The trees asked by then are still judged and taken.
+ * How long a run asks ended trees their status, from the first one it
+ * asks. The trees asked by then are still judged and taken.
  */
 export const SWEEP_ASKS_WITHIN_MS = 2 * 60 * 1000;
 
@@ -37,18 +37,31 @@ const CALL_ASK_MS = 5_000;
 /**
  * A watch for a call on this machine, as its queue asks it: `--here`,
  * since a sweep here hurts only a call here. `cannotAsk` hears, on
- * each ask that meets it, why the program can't be asked at all.
+ * each ask that meets it, why no answer came: the program can't be
+ * asked at all, or it gave none in its time. A run with no answer
+ * sweeps as though no call were on, so each is one its runner says.
  */
 export function sweepCallWatch(
 	cannotAsk?: (trouble: CallTrouble) => void,
 ): CallWatch {
-	return watchCall(() =>
-		askCall({
+	return watchCall(async () => {
+		let told = false;
+		const onCall = await askCall({
 			args: ["--here"],
 			timeoutMs: CALL_ASK_MS,
-			...(cannotAsk === undefined ? {} : { cannotAsk }),
-		}),
-	);
+			cannotAsk: (trouble) => {
+				told = true;
+				cannotAsk?.(trouble);
+			},
+		});
+		if (onCall === undefined && !told) {
+			cannotAsk?.({
+				kind: "broken",
+				why: `a-call-is-on didn't say within ${CALL_ASK_MS / 1000} s`,
+			});
+		}
+		return onCall;
+	});
 }
 
 /**

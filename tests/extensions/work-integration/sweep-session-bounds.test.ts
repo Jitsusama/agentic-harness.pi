@@ -7,7 +7,13 @@
  * minutes, each status gigabytes of memory, and held a switch off its
  * quiet read.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
@@ -148,22 +154,39 @@ it("begins each sweep's walk at a tree picked by chance, so no spacing of runs k
 
 it("saves what a sweep that stood down part way learnt of the trees it asked", async () => {
 	seen.stoodDown = "a call the person is on";
+	// The folder a sweep's lock and log lie in, there before any save.
+	const work = join(root, "state", "pi", "agentic-harness.pi", "work");
+	mkdirSync(work, { recursive: true });
 
 	await firstSweep();
 
 	expect(
-		existsSync(
-			join(
-				root,
-				"state",
-				"pi",
-				"agentic-harness.pi",
-				"work",
-				"sweep-status.json",
-			),
-		),
+		existsSync(join(work, "sweep-status.json")),
 		"whether its statuses were saved",
 	).toBe(true);
+});
+
+it("logs once a run that a call's answer never came, and sweeps", async () => {
+	seen.onCall = undefined;
+	let ended: () => void = () => {};
+	seen.runs = () =>
+		new Promise((done) => {
+			ended = done;
+		});
+
+	await firstSweep();
+	await vi.advanceTimersByTimeAsync(15_000);
+	ended();
+	await vi.advanceTimersByTimeAsync(0);
+
+	expect(seen.given, "the sweeps it ran").toHaveLength(1);
+	expect(seen.callAsks, "times it asked").toBeGreaterThan(1);
+	expect(
+		logLines()
+			.map((line) => line.callUnasked)
+			.filter((why) => why !== undefined),
+		"what it logged of the call",
+	).toEqual(["a-call-is-on didn't say within 5 s"]);
 });
 
 it("doesn't sweep while the person is on a call, and says so in the sweep's log", async () => {

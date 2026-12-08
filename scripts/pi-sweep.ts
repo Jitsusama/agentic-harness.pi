@@ -232,7 +232,8 @@ const OUTSIDE_IDLE_TAKES = 200;
  * I/O weight can't be counted on for a removal's metadata writes,
  * which btrfs commits partly on its own threads, so the pause between
  * takes is what leaves the disk to Joel: it waits longer while tasks
- * stall on the disk.
+ * stall on the disk. Since a run judges for five minutes from its turn
+ * (`sweep-call.ts`), that binds first, and this only where it is lifted.
  */
 const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
 
@@ -301,7 +302,9 @@ const CALL_WITHIN_MS = 15 * 60 * 1000;
  * condition waits up to 15 minutes for room, and a call judged just before
  * this moment may take {@link CALL_WITHIN_MS}, so 80 minutes leaves ten to
  * spare. On 29 November the 03:00 run met about 600 ended shareable trees
- * and was stopped at two hours, writing neither.
+ * and was stopped at two hours, writing neither. Since a run judges for
+ * five minutes from its turn (`sweep-call.ts`), that binds first; this
+ * still ends one whose wait for its turn was long.
  */
 const OUTSIDE_STOPS_JUDGING_AT_MS = 80 * 60 * 1000;
 

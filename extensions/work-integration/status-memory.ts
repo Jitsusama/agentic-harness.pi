@@ -112,8 +112,10 @@ export function rememberStatuses(
 			// What an earlier sweep learnt of a tree this one never reached
 			// stands for the rest of its day: a run asks for a few minutes
 			// from its turn, and one that forgot the trees it left would
-			// have each asked afresh by the run that reaches it.
-			for (const [path, old] of Object.entries(before)) {
+			// have each asked afresh by the run that reaches it. Read again
+			// now, since this memory is made before the sweep's turn comes,
+			// and a sweep that ran while this one waited has saved since.
+			for (const [path, old] of Object.entries(readRemembered(file))) {
 				if (asked.has(path) || forgotten.has(samePath(path))) continue;
 				if (old.stdout.trim() === "") continue;
 				if (now() - old.at >= STATUS_REMEMBERED_MS) continue;

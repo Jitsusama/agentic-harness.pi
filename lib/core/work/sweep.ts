@@ -119,7 +119,7 @@ import {
 	takeOrphan,
 } from "./sweep-orphan.ts";
 import { OTHERS_JUDGED, othersTurnsAt } from "./sweep-others-turns.ts";
-import { markEnded, restingSince } from "./sweep-rest.ts";
+import { markEnded, restingSince, STOOD_DOWN_REST_MS } from "./sweep-rest.ts";
 import {
 	type MovedAside,
 	moveAside,
@@ -344,8 +344,8 @@ export interface SweepDeps extends UseSigns {
 	/** How often a sweep waiting its turn looks at the lock again. */
 	lockWaitEveryMs?: number;
 	/**
-	 * How long, in milliseconds of awake time from when its turn is won,
-	 * a sweep goes on asking the ended trees their status; no limit by
+	 * How long, in milliseconds of awake time from the first tree it
+	 * asks, a sweep goes on asking the ended trees their status; no limit by
 	 * default. A tree unasked is left for the next run, and the trees
 	 * asked are still judged and taken, so a run cut short takes what
 	 * it read.
@@ -632,11 +632,21 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 	};
 	let now = deps.now?.() ?? Date.now();
 	const awake = deps.awake ?? (() => performance.now());
-	// When its turn came, from which its asking and judging are bounded.
+	// When its turn came, from which its judging is bounded.
 	let turnAt: number | undefined;
 	const sinceTurn = () => (turnAt === undefined ? 0 : awake() - turnAt);
+	// When it came to the first tree it asks, from which its asking is:
+	// finding each tree's repository and its trunk comes before, and a
+	// slow disk would spend the asking there, leaving every tree
+	// unasked. Its judging, counted from its turn, bounds those.
+	let asksFrom: number | undefined;
+	const asksBegin = () => {
+		asksFrom ??= awake();
+	};
 	const asksPast = () =>
-		deps.asksWithinMs !== undefined && sinceTurn() >= deps.asksWithinMs;
+		deps.asksWithinMs !== undefined &&
+		asksFrom !== undefined &&
+		awake() - asksFrom >= deps.asksWithinMs;
 	// Each phase that takes trees by the hundred asks this before each
 	// take, so a run given a moment ends inside its unit wherever the
 	// backlog lies.
@@ -735,7 +745,8 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const spendable = untilSpent.map(resolved);
 		const repositories = await byRepository(deps, ended, outcome);
 		for (const tree of repositories.orphans) {
-			await takeOrphan(deps, facts, tree, outcome);
+			if (past()) leftForTheNextRun(tree, outcome);
+			else await takeOrphan(deps, facts, tree, outcome);
 		}
 		if (deps.treesDir !== undefined) {
 			// Every recorded tree and every claim is somebody's, whatever
@@ -745,7 +756,14 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				...remembered,
 				...spendable,
 			];
-			await finishStoppedRemovals(deps, deps.treesDir, known, now, outcome);
+			await finishStoppedRemovals(
+				deps,
+				deps.treesDir,
+				known,
+				now,
+				outcome,
+				past,
+			);
 		}
 		// Kept beside the lock, as one sweep at a time holds it.
 		const endedKept = savedWhileOurs(
@@ -756,11 +774,21 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				outcome.endedStood = (outcome.endedStood ?? 0) + 1;
 			},
 		);
+		// Each repository takes its turn at the front, as each tree does
+		// within one, so a repository that fills the asking time never
+		// keeps those after it unasked run after run.
+		const mains = [...repositories.byMain];
+		const first =
+			mains.length === 0 ? 0 : Math.abs(deps.walkFrom ?? 0) % mains.length;
 		try {
-			for (const [main, trees] of repositories.byMain) {
+			for (const [main, trees] of [
+				...mains.slice(first),
+				...mains.slice(0, first),
+			]) {
 				await sweepRepository(deps, facts, main, trees, {
 					past,
 					asksPast,
+					asksBegin,
 					remembered,
 					spendable,
 					unattributed: [...unattributed].map(resolved),
@@ -1043,7 +1071,17 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		// A run that stood down before it began read nothing, so it
 		// rests nobody: stamped, each session's would put off the run
 		// after the act by the whole rest.
-		if (pastStandingDown) markEnded(deps.lockPath, deps.now?.() ?? Date.now());
+		// One that stood down part way rests the machine minutes, not the
+		// whole rest: it left most trees, and the run after its rest asks
+		// of the call first, as this one did.
+		if (pastStandingDown) {
+			const ended = deps.now?.() ?? Date.now();
+			const short =
+				outcome.stoodDownFor !== undefined && deps.restMs !== undefined
+					? Math.max(0, deps.restMs - STOOD_DOWN_REST_MS)
+					: 0;
+			markEnded(deps.lockPath, ended - short);
+		}
 		release();
 	}
 	return outcome;
@@ -1740,6 +1778,8 @@ async function sweepRepository(
 		past: () => boolean;
 		/** Whether its time for asking trees their status is up. */
 		asksPast: () => boolean;
+		/** Says a tree is about to be asked, from the first of which that time runs. */
+		asksBegin: () => void;
 		remembered: readonly string[];
 		spendable: readonly string[];
 		unattributed: readonly string[];
@@ -1780,10 +1820,12 @@ async function sweepRepository(
 	// never as clean. A run past its moment alone asks on: it saves what
 	// it remembers of each status, which an unasked tree would lose.
 	// Nor is one asked once the run's time for asking is up, counted
-	// from its turn: the trees asked by then are still judged and taken.
+	// from the first tree asked: those asked by then are still judged
+	// and taken.
 	const stopsAsking = () =>
 		(held.past() && outcome.stoodDownFor !== undefined) || held.asksPast();
 	const statusExec: Exec = async (command, args) => {
+		held.asksBegin();
 		// The runner's look at the machine between trees, which may
 		// itself outlast the asking.
 		if (!stopsAsking()) await deps.betweenTrees?.();

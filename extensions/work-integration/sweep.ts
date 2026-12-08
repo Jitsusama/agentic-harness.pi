@@ -91,7 +91,9 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
  * skipped: on 2 December one held it from 05:00 to past 08:30 while the
  * work trees rose from 1,407 to 1,419. The run outside waits up to half
  * an hour for the lock, so a host's sweep that stops judging well inside
- * that, its last take aside, hands the lock over within the wait.
+ * that, its last take aside, hands the lock over within the wait. Since
+ * a run judges for five minutes from its turn (`sweep-call.ts`), that
+ * binds first; this still ends one whose wait for its turn was long.
  */
 const HOST_SWEEP_JUDGES_FOR_MS = 20 * 60 * 1000;
 
@@ -189,7 +191,12 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 	// under a call, one begun since stands it down at its next tree, and
 	// it asks and judges for minutes from its turn. On 8 December a
 	// session's sweep walked 564 trees for twenty minutes.
-	const call = sweepCallWatch();
+	let unasked = false;
+	const call = sweepCallWatch((trouble) => {
+		if (unasked) return;
+		unasked = true;
+		logSweep({ callUnasked: trouble.why });
+	});
 	if (await call.look()) {
 		logSweep({ ms: 0, stoodDownFor: ON_A_CALL }, now);
 		return;
@@ -407,9 +414,11 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 				? {}
 				: { betweenTrees: asks.betweenTrees }),
 			...(asks.walked === undefined ? {} : { walked: asks.walked }),
-			// The minute it began: a walk its time cuts short begins at
-			// another tree next run, so every tree gets its turn.
-			walkFrom: Math.floor(started / 60_000),
+			// By chance: a walk its time cuts short begins at another tree
+			// next run, so every tree gets its turn. A start counted from
+			// the clock would repeat wherever the runs' spacing and the
+			// count of trees share a factor, and keep some trees unasked.
+			walkFrom: Math.floor(Math.random() * 2 ** 31),
 			...(asks.betweenIdleTakes === undefined
 				? {}
 				: { betweenIdleTakes: asks.betweenIdleTakes }),
@@ -432,14 +441,10 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...useSigns(),
 		});
 		// Only a sweep that asked saves: one that rested or found another
-		// running asked nothing, and its save would empty the memory. One
-		// that stood down asked of few trees or none, and its save would
-		// drop the rest, to be asked again by the run after the act.
-		if (
-			outcome.rested === undefined &&
-			outcome.skipped === undefined &&
-			outcome.stoodDownFor === undefined
-		) {
+		// running asked nothing. One that stood down part way saves too:
+		// what it learnt of the trees it asked is kept, and the memory
+		// carries the rest over, so the run after the call asks neither.
+		if (outcome.rested === undefined && outcome.skipped === undefined) {
 			statuses.save(outcome.refused.map((tree) => tree.path));
 		}
 		// A sweep that rested did nothing, and the one before it said what
