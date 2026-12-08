@@ -103,11 +103,12 @@ export const GUARDS = {
 		name: "world-build-here",
 		class: "form",
 		description:
-			"Refuses a tec build, install or test, a Nix build or check, or a zone's dev environment (dev up, nix develop or shell) of World, on optimus, naming a lent builder or a cloud room",
+			"Sends a plain Nix build of World on optimus to a lent builder; refuses a tec build, install or test, any other Nix build or check, or a zone's dev environment (dev up, nix develop or shell) there, naming a lent builder or a cloud room",
 		// The machine is the person's, and a word that builds go elsewhere
-		// failed three times on 3 December, so a repeat never goes ahead;
-		// the person can turn it off.
-		defaultMode: "block",
+		// failed three times on 3 December, so a repeat never goes ahead:
+		// a build that can be sent away is sent, and the rest are refused
+		// every time. Block refuses every one; the person can turn it off.
+		defaultMode: "redirect",
 		groups: ["shell"],
 	}),
 	elsewhereHere: declare({

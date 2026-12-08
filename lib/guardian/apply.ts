@@ -162,7 +162,9 @@ export interface KeptCall {
  * A gate's verdict under the named guard's mode, for a guard over
  * what can't be brought back, which can keep a copy first for some
  * calls: `keep` answers the call with the step that keeps one before
- * it, or nothing where it can't.
+ * it, or nothing where it can't. A guard over harm of another kind
+ * that can put a harmless call in a call's place for some, and must
+ * refuse the rest every time, is served the same way.
  *
  * - redirect: the call that keeps a copy goes in the call's place, the
  *   person shown it. One no copy can be kept for is refused every

@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	lentBuilderCall,
 	worldBuildOf,
 	worldBuildRefusal,
 } from "../../../../lib/internal/priority/world-builds.ts";
@@ -426,6 +427,73 @@ describe("a World build on the person's machine", () => {
 		const reason = worldBuildRefusal(long, inSrc) ?? "";
 		expect(reason.startsWith("`tec build //aaa"), reason).toBe(true);
 		expect(reason).toContain("...` builds World");
+	});
+
+	const SENT = `nix-offload there "$drv^*"`;
+	it.each([
+		["nix build .#x", `drv=$(nix eval --raw .#x.drvPath) && ${SENT}`],
+		[
+			"nix build -L .#checks.x86_64-linux.unit",
+			`drv=$(nix eval --raw .#checks.x86_64-linux.unit.drvPath) && nix-offload there -L "$drv^*"`,
+		],
+		[
+			"nix build --print-build-logs -L --keep-going --print-out-paths --no-link .#x",
+			`drv=$(nix eval --raw .#x.drvPath) && nix-offload there -L --keep-going --print-out-paths "$drv^*"`,
+		],
+		["nix build .#x 2>&1", `drv=$(nix eval --raw .#x.drvPath) && ${SENT} 2>&1`],
+		["  nix build   .#x  ", `drv=$(nix eval --raw .#x.drvPath) && ${SENT}`],
+	])(
+		"sends a plain Nix build of one attribute to a lent builder: %s",
+		(command, sent) => {
+			expect(lentBuilderCall(command, inTree)).toBe(sent);
+			expect(worldBuildRefusal(sent, inTree), "what is sent").toBeUndefined();
+		},
+	);
+
+	it("sends one that moves into World or names it, from outside", () => {
+		const outside = { ...inTree, cwd: "/tmp" };
+		expect(
+			lentBuilderCall("cd ~/world/trees/fix/src && nix build .#x", outside),
+		).toBe(
+			`cd ~/world/trees/fix/src && drv=$(nix eval --raw .#x.drvPath) && ${SENT}`,
+		);
+		expect(lentBuilderCall("nix build ~/world/trees/fix/src#x", outside)).toBe(
+			`drv=$(nix eval --raw ~/world/trees/fix/src#x.drvPath) && ${SENT}`,
+		);
+	});
+
+	it.each([
+		["with nothing named", "nix build"],
+		["of two attributes", "nix build .#x .#y"],
+		["of a flake with no attribute named", "nix build ."],
+		["of an attribute with a second mark in it", "nix build .#x#y"],
+		["with a link named", "nix build -o out .#x"],
+		["with an option it does not know", "nix build --impure .#x"],
+		["with a step after it", "nix build .#x && echo done"],
+		["into a pipe", "nix build .#x | cat"],
+		["with its output kept", "nix build .#x > log"],
+		["with a word in quotes", 'nix build ".#x"'],
+		["of every output by a pattern", "nix build .#x^*"],
+		["with a setting of its own", "FOO=1 nix build .#x"],
+		["by nom", "nom build .#x"],
+		["by nix-build", "nix-build -A x"],
+		["that is a check of the flake", "nix flake check"],
+		["by tec", "tec build //a:b"],
+		["of a dev environment", "nix develop"],
+		["in a folder only the shell can name", 'cd "$TREE" && nix build .#x'],
+	])("sends none %s, which stays refused", (_what, command) => {
+		expect(lentBuilderCall(command, inTree)).toBeUndefined();
+	});
+
+	it("sends none that is no build of World, or on another machine", () => {
+		expect(
+			lentBuilderCall("nix build .#x", { ...inTree, cwd: "/tmp" }),
+			"outside World",
+		).toBeUndefined();
+		expect(
+			lentBuilderCall("nix build .#x", { ...inTree, machine: "a-room" }),
+			"another machine",
+		).toBeUndefined();
 	});
 
 	it("says which tool builds", () => {
