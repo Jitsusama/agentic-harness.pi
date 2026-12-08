@@ -153,7 +153,9 @@ describe("a script nine scripts deep", () => {
 			"a third program's redirection before its verb",
 			"terraform >/dev/null destroy -var project=acme-prod",
 		],
-		["a mark behind a backslash", "gcloud \\> projects delete acme-prod"],
+		// Said twice: once with the mark gone alone, once with the word
+		// after it gone too, as a shell handed the text would take it.
+		["a mark behind a backslash", "gcloud \\> projects delete acme-prod", 2],
 		["an or before it", "false || gcloud projects delete acme-prod"],
 	])("is asked about a delete with %s", (_what, script, times = 1) => {
 		expect(judgeProductionCloud(within(script, 8), LISTED)?.grave).toHaveLength(
@@ -183,6 +185,126 @@ describe("a script nine scripts deep", () => {
 		[
 			"a mark behind a backslash glued to its program",
 			"eval gcloud\\>/dev/null projects delete acme-prod",
+			2,
+		],
+		// A quote was paired from the first one met, whatever held it:
+		// a comment, a backslash, a single quote, a `$"`. Read once
+		// with its quotes paired as bash pairs them.
+		[
+			"a quote in a comment before its program's codes",
+			`# it's "$'"\n$'g\\0x\\'y'cloud projects delete acme-prod`,
+			1,
+		],
+		[
+			"a quote behind a backslash before its program's codes",
+			`echo "$'" \\'; $'g\\0x\\'y'cloud projects delete acme-prod`,
+			1,
+		],
+		[
+			"a dollar in a single quote before its program's codes",
+			`echo '$'"'"; $'g\\0x\\'y'cloud projects delete acme-prod`,
+			1,
+		],
+		[
+			"its program begun in a quote a dollar opens",
+			`echo "$'"; $"g"$'c\\0x\\'y'loud projects delete acme-prod`,
+			1,
+		],
+		[
+			"a quote behind a backslash in its program's codes",
+			`echo "$'"; $'g\\0x\\'y'cloud projects delete acme-prod`,
+			1,
+		],
+		[
+			"a double quote in a single quote before its program's codes",
+			`echo '"' "$'"; $'g\\0x\\'y'cloud projects delete acme-prod`,
+			1,
+		],
+		[
+			"a hash inside a word before its program's codes",
+			`echo x#"$'"; $'g\\0x\\'y'cloud projects delete acme-prod`,
+			1,
+		],
+		[
+			"a double quote behind a backslash in a double quote before it",
+			`echo "\\"$'"; $'g\\0x\\'y'cloud projects delete acme-prod`,
+			1,
+		],
+		[
+			"its program's codes joined to the next line by a backslash",
+			`echo "$'"; $'g\\0x\\'y'cl\\\noud projects delete acme-prod`,
+			1,
+		],
+		[
+			"its program behind a backslash and its verb in codes",
+			`echo "$'"; \\terraform $'\\x64estroy' -var project=acme-prod`,
+			1,
+		],
+		// A redirection's word was taken to its first blank or quote,
+		// so what was left of it stood where the verb is looked for.
+		[
+			"a here-string before its verb",
+			"terraform <<<yes destroy -var project=acme-prod",
+			1,
+		],
+		[
+			"a redirection to a name with a blank in double quotes",
+			'kubectl >"my log" delete ns prod --context gke_acme-prod_us_c',
+			1,
+		],
+		[
+			"a redirection to a name with a blank in single quotes",
+			"kubectl >'my log' delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"a redirection to a name under a folder bash fills",
+			"kubectl >${LOG}/out delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"a redirection to a name with a blank behind a backslash",
+			"kubectl >my\\ log delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"a redirection whose number is a name",
+			"kubectl {fd}>file delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"a mark behind a backslash a shell is handed",
+			"eval terraform \\>/dev/null destroy -var project=acme-prod",
+			1,
+		],
+		[
+			"a mark behind two backslashes a quoted shell is handed",
+			'bash -c "eval terraform \\\\>/dev/null destroy -var project=acme-prod"',
+			1,
+		],
+		[
+			"a redirection to a quoted name that holds a quote behind a backslash",
+			'kubectl >"my \\" log" delete ns prod --context gke_acme-prod_us_c',
+			1,
+		],
+		[
+			"a redirection to a quoted name over two lines",
+			'kubectl >"my\nlog" delete ns prod --context gke_acme-prod_us_c',
+			1,
+		],
+		[
+			"a redirection to a single-quoted name over two lines",
+			"kubectl >'my\nlog' delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"a redirection to a quoted name a backslash joins over two lines",
+			'kubectl >"my \\" lo\\\ng" delete ns prod --context gke_acme-prod_us_c',
+			1,
+		],
+		[
+			"a mark behind a backslash before a quoted name a shell is handed",
+			`eval terraform \\>'"my log"' destroy -var project=acme-prod`,
 			1,
 		],
 		[
@@ -428,12 +550,30 @@ describe("a text read flat", () => {
 		expect(Date.now() - began).toBeLessThan(10_000);
 	}, 30_000);
 
+	// A redirection's quote that closes is passed once and one left
+	// open is a letter of its word, and a quote is paired in one
+	// walk, so no run of marks, of quotes left open or of names
+	// left open is walked again from each. One clock bounds them
+	// all, so a slow machine fails it together, not by one row.
+	it("walks a long run of marks before quotes or of quotes left open once", () => {
+		const began = Date.now();
+
+		const runs = ['>"', ">'", '"x', "$'", '$"', ">${", ">\\", "{a"];
+		for (const run of [...runs, '>"\\', ">'\"", '>x"\\"', '>"\\\\']) {
+			readFlat(run.repeat(300_000));
+		}
+		readFlat("# '\n".repeat(200_000));
+		readFlat(`>"${"x".repeat(600_000)}`);
+
+		expect(Date.now() - began).toBeLessThan(10_000);
+	}, 30_000);
+
 	it("reads a NUL's code outside a string of codes as gone alone", () => {
 		expect(flat(`"a\\0b" 'x'`)).toContain("ab x");
 	});
 
-	it("leaves a here-string's word and takes a closing alone", () => {
-		expect(flat("a <<<b c")).toEqual(["a", "b c", "a b c"]);
+	it("reads a here-string's word left and gone, and takes a closing alone", () => {
+		expect(flat("a <<<b c")).toEqual(["a", "b c", "a b c", "a c"]);
 		expect(flat("a 2>&-b")).toContain("a b");
 	});
 });
