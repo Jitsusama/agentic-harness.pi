@@ -17,12 +17,19 @@
  * is taken as the marker's doing, and ends it for all.
  */
 
+import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
 	endOf,
 	type RequestEnd,
 	withLastEnd,
 } from "../../lib/compaction/last-end.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
+
+/** Where each refusal of a marked request, and what came of it, is noted. */
+export function lastEndLog(): string {
+	return join(stateDir("compaction-workflow"), "last-end.jsonl");
+}
 
 /** The most sessions whose last end is kept at once. */
 const MOST_SESSIONS = 64;
