@@ -50,6 +50,17 @@ describe("the hash of what a start was asked with", () => {
 		);
 	});
 
+	it("is these two for a seed with one of them, as a node's must be", () => {
+		// Letters again, held on both sides: the one left out is empty,
+		// and the line feed between stays.
+		expect(seedAskHash(seed({ words: "heavily review" }))).toBe(
+			"6e0e200db52fb55b83ac85a06452048a660a4d37c023187b910eac73fbfdaea9",
+		);
+		expect(seedAskHash(seed({ link: "https://chat.example/p1" }))).toBe(
+			"8a3ff054280d3658f5ceaeac6a85d37ff3943928b586a315230916a2b3187edc",
+		);
+	});
+
 	it("is the same whatever else the seed holds", () => {
 		const bare = seedAskHash(seed({ words: "review it" }));
 
