@@ -683,13 +683,13 @@ describe("a grave call the person said yes to ahead", () => {
 		).toBe("recorded");
 	});
 
-	it("says nothing of a granted list to a call no grant is laid for", () => {
+	it("tells a call no grant is laid for the way past, and no note", () => {
 		lay(grant(DELETE));
 
 		const answer = verdict(DELETE.replace("old-1", "old-2"));
 		if (answer.run) throw new Error("run");
-		expect(answer.why).toMatch(/use .*\.$/);
-		expect(answer.why).not.toContain("yes");
+		expect(answer.why).toMatch(/The way past is a grant: .* use .*\.$/);
+		expect(answer.why).not.toMatch(/laid for these words|granted list at/);
 		expect(answer).not.toHaveProperty("ungranted");
 	});
 });

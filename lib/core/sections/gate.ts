@@ -99,5 +99,6 @@ export function sectionGateDecision(
 		(v) => formatBodyBlock(v, config.entityLabel, config.skill),
 		relentPrefix,
 		body,
+		"so that a reader of the person's pull requests and issues finds the same sections every time.",
 	);
 }
