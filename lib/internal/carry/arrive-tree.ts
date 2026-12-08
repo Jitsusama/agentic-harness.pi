@@ -11,6 +11,13 @@
  * origin or work of its own is refused, never written over; and so is a
  * branch here holding commits the carried one lacks. A tree that already
  * stands as carried is left as it is, so arriving again does no harm.
+ *
+ * Once a tree stands, the .pi code the carry brought that its
+ * repository's trunk doesn't hold is read
+ * ([`brought-code.ts`](../fence/brought-code.ts)) and handed to the
+ * caller's marking, and the tree's line says what a plain pi started
+ * there then leaves out. That refuses no tree: one that can't be
+ * marked arrived all the same, and its line says so.
  */
 
 import { existsSync, realpathSync, renameSync } from "node:fs";
