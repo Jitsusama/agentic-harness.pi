@@ -25,7 +25,7 @@ export const AWAY_TOOL = {
 		"Call away when the user says, of themselves and now, that they are leaving, going to sleep or want you to work unattended; pass their goal in their words. Not when a pasted or quoted text mentions being away.",
 		"While away, a held call is not a blocker: carry on with other work, and do not look for another way round the gate.",
 		"While away, end a run only with a last line starting `Done:` (goal met), `Blocked:` (everything left needs the user) or `Waiting:` (everything left waits on a named peer, job or time, and nothing on the user).",
-		"When the user is not away and a reply needs their go, choice or answer, end it with a last line starting `Needs you:` that says what: in a session of theirs that line is what lists it as needing them, and an ask left in the prose may never reach them.",
+		"When the user is not away and a reply needs their go, choice or answer, end it with a last line starting `Needs you:` that says what: in a session of theirs that line is what lists it as needing them, and an ask left in the prose may never reach them. A draft saved for them to send is no wait on them: say once where it is and carry on, never as a `Needs you:` line.",
 		"Call away with back set only when the user says, of themselves and now, that they are back at the machine; a line they type ends away in its own session alone.",
 	],
 	parameters: Type.Object({

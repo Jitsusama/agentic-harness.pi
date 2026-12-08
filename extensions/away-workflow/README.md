@@ -140,7 +140,10 @@ What counts as asking you, away or not (`here.ts`):
   paragraphs, so a closing remark under it hides nothing, with what
   it needs on that line, on the lines under it or in the paragraph
   after it. A mark that says "nothing" asks nothing, and a quoted one
-  is not the reply's own.
+  is not the reply's own. The model is taught that a draft saved for
+  you to send is no such line: on 8 December sessions ended on one
+  for a Slack draft nobody's work waited on, and a draft is yours to
+  send when you like, so it is said once, with where it is.
 - **A question the reply ends on:** its last line, or the line its
   closing list of choices stands under. A question with anything else
   after it is taken as answered or rhetorical, and so are a quoted

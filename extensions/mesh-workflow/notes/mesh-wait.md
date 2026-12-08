@@ -2,7 +2,9 @@
 
 `mesh_wait`: say that this session's quest has something
 waiting on the person that only they can do, or with `done`
-that it no longer waits. It is kept in
+that it no longer waits. Its words say a draft saved for them to
+send is not such a thing: nothing waits on it, so it is said
+once in the reply and laid as no row. It is kept in
 `~/.local/state/mission/waiting/<ADDRESS>.json` (version 2), the
 file the launcher's Needs You reads, so it outlives the session.
 It is no want in presence, since the session carries on and is
