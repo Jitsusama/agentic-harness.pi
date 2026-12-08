@@ -85,9 +85,9 @@ import { isFromPerson } from "../../lib/mesh/steer-who.ts";
 import {
 	type CarriedClose,
 	closeCarried,
-	unhandedWindow,
 	handingOver,
 	stoppedRun,
+	unhandedWindow,
 } from "./carried-close.ts";
 import type { HandOver } from "./in-place.ts";
 

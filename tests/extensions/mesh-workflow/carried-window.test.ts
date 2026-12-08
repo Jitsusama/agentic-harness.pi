@@ -203,7 +203,10 @@ describe("closing a carried session with its window kept", () => {
 	});
 
 	it("says why when a close that landed late can't hand its window over again", () => {
-		const { over, done } = recorded(undefined, "its carried note couldn't be written");
+		const { over, done } = recorded(
+			undefined,
+			"its carried note couldn't be written",
+		);
 		closeCarried({
 			to: "kestrel",
 			close: (failed, closed) => {
