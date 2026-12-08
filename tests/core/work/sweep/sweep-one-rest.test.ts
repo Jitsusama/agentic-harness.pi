@@ -1,17 +1,11 @@
 /**
- * The one rest every sweep on a machine keeps: how long it is, which
- * sweeps leave its mark, what a sweep that waited its turn makes of a
- * mark left while it waited, and what a walk of a repository's trees
- * does once an act is armed part-way through it.
+ * The one rest every sweep on a machine keeps: which sweeps leave its
+ * mark, what a sweep makes of a mark left after its first look or
+ * while it waited its turn, and what a walk of a repository's trees
+ * does once an act is armed, or its moment passes, part-way through.
  */
 
-import {
-	existsSync,
-	rmSync,
-	statSync,
-	utimesSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
@@ -47,11 +41,13 @@ it("rests where another sweep ended while it waited its turn", async () => {
 	const tree = await cut("done", ["-b", "done", "@", "main"]);
 	const stamp = `${lockPath}.ended`;
 	writeFileSync(lockPath, String(process.pid));
-	// The other sweep ends a moment into this one's wait, leaving its mark.
-	const ended = Math.floor(Date.now() / 1000) * 1000 - 60_000;
+	// The other sweep ends a moment into this one's wait, leaving its
+	// mark dated then: after this one's first look, so only a look by
+	// the clock as it stands once the lock is won finds it.
+	let ended = 0;
 	setTimeout(() => {
 		writeFileSync(stamp, "");
-		utimesSync(stamp, ended / 1000, ended / 1000);
+		ended = statSync(stamp).mtimeMs;
 		rmSync(lockPath, { force: true });
 	}, 150);
 
@@ -77,8 +73,61 @@ it("rests where another sweep ended while it waited its turn", async () => {
 	).toBe(ended);
 });
 
-it("asks no further tree its status once an act is armed part-way through a walk", async () => {
+it("rests where another sweep ended between its first look and its lock", async () => {
+	const { memory, lockPath, cut } = await setUp();
+	const tree = await cut("done", ["-b", "done", "@", "main"]);
+	const stamp = `${lockPath}.ended`;
+	writeFileSync(stamp, "");
+	const ended = statSync(stamp).mtimeMs;
+	// Its first look is by a clock from before the other sweep's end,
+	// and every look after by one a minute past it.
+	let looks = 0;
+
+	const swept = await sweepEndedTrees({
+		exec,
+		memory,
+		claims: [],
+		lockPath,
+		facts: machine,
+		restMs: REST_MS,
+		now: () => (looks++ === 0 ? ended - 60_000 : ended + 60_000),
+	});
+
+	expect(swept.rested, "why it took nothing").toBe("a sweep ended 60 s ago");
+	expect(existsSync(tree), `${tree} waits for a sweep past the rest`).toBe(
+		true,
+	);
+	expect(existsSync(lockPath), "the lock it won is given back").toBe(false);
+	expect(statSync(stamp).mtimeMs, "the mark is the other sweep's still").toBe(
+		ended,
+	);
+});
+
+it("asks every tree its status though its moment passes part-way through a walk", async () => {
 	const { cut, sweep } = await setUp();
+	await cut("one", ["-b", "one", "@", "main"]);
+	await cut("two", ["-b", "two", "@", "main"]);
+	let asked = 0;
+	const counting: Exec = (command, args) => {
+		if (args.includes("status")) asked += 1;
+		return exec(command, args);
+	};
+
+	await sweep([], undefined, {
+		exec: counting,
+		// Its moment passes as the first tree is asked its status.
+		awake: () => (asked > 0 ? 100 : 0),
+		stopsJudgingAt: 50,
+	});
+
+	expect(
+		asked,
+		"how many were asked: a run past its moment saves what it remembers of each, so an unasked tree would be read whole again next run",
+	).toBe(2);
+});
+
+it("asks no further tree its status once an act is armed part-way through a walk", async () => {
+	const { cut, lockPath, sweep } = await setUp();
 	const trees = [
 		await cut("one", ["-b", "one", "@", "main"]),
 		await cut("two", ["-b", "two", "@", "main"]),
@@ -113,4 +162,8 @@ it("asks no further tree its status once an act is armed part-way through a walk
 		trees.filter((tree) => existsSync(tree)),
 		"the trees left for the next run",
 	).toHaveLength(3);
+	expect(
+		existsSync(`${lockPath}.ended`),
+		"the mark of a sweep that began, which the next rests after",
+	).toBe(true);
 });

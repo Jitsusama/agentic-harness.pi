@@ -20,6 +20,7 @@ import {
 	renameSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { hostname, tmpdir } from "node:os";
@@ -331,8 +332,34 @@ function module(name: string, give: string): string {
 	return path;
 }
 
+it("rests as a session's sweep does while a sweep of its own reached its end in the last two hours, and after none once it hasn't", async () => {
+	// A session that still sweeps leaves the mark every sweep rests
+	// after, and only this sweeper finishes removals a sweep stopped at:
+	// resting on such marks for good, it would never sweep again.
+	const stampPath = join(work(), "sweep.lock.outside");
+	const run = () => sweepOutside({ env: {}, ioPressure: () => CALM });
+
+	await run();
+	await run();
+	const longAgo = Date.now() / 1000 - 2 * 60 * 60 - 1;
+	utimesSync(stampPath, longAgo, longAgo);
+	await run();
+
+	expect(
+		seen.rests,
+		"the rest each run asked for: none before its first sweep, ninety minutes after it, none once that is two hours old",
+	).toEqual([undefined, 90 * 60 * 1000, undefined]);
+});
+
 it("claims the quests' trees on disk, rests as a session's sweep does, takes more idle snapshots than a host for a bounded time, and drops what it took", async () => {
 	questListing(SPENT);
+
+	// A sweep of its own reached its end a moment ago.
+	mkdirSync(work(), { recursive: true });
+	writeFileSync(
+		join(work(), "sweep.lock.outside"),
+		JSON.stringify({ judged: ["git-worktree"] }),
+	);
 
 	const ran = await sweepOutside({ env: {}, ioPressure: () => CALM });
 

@@ -10,6 +10,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,12 +57,14 @@ function freshHome(): { home: string; work: string } {
 
 /**
  * Run the script once, as its timer would, in `home` alone, and give the
- * code it exited with. `providers` is its PI_SWEEP_PROVIDERS, when given.
+ * code it exited with. `providers` is its PI_SWEEP_PROVIDERS, when given,
+ * and `more` what else its environment holds.
  */
 async function sweepIn(
 	home: string,
 	timeout = 20_000,
 	providers?: string,
+	more: Record<string, string> = {},
 ): Promise<number> {
 	try {
 		await run(
@@ -76,6 +79,7 @@ async function sweepIn(
 					XDG_DATA_HOME: join(home, "data"),
 					XDG_CONFIG_HOME: join(home, "config"),
 					...(providers === undefined ? {} : { PI_SWEEP_PROVIDERS: providers }),
+					...more,
 				},
 				timeout,
 			},
@@ -121,16 +125,37 @@ it(
 );
 
 it(
-	"sweeps though a sweep has only just ended, which a host's would rest after",
+	"rests where a sweep has only just ended, as a host's does, and sweeps there when run by hand or when none of its own ended in two hours",
 	async () => {
 		const { home, work } = freshHome();
 		mkdirSync(work, { recursive: true });
 		writeFileSync(join(work, "sweep.lock.ended"), "");
+		// A sweep of its own reached its end a moment ago.
+		const own = join(work, "sweep.lock.outside");
+		writeFileSync(own, JSON.stringify({ judged: ["git-worktree"] }));
 
-		await sweepIn(home);
+		expect(await sweepIn(home), "the code a rested run exits with").toBe(0);
+		expect(
+			existsSync(join(work, "sweep.log")),
+			"a line in the log for a sweep that rested",
+		).toBe(false);
+
+		await sweepIn(home, 20_000, undefined, { PI_SWEEP_BY_HAND: "1" });
 
 		const lines = logLines(work);
-		expect(lines, "one line for its one sweep").toHaveLength(1);
+		expect(lines, "one line for the sweep a person asked for").toHaveLength(1);
+
+		// Another sweep's mark, fresh, and its own last sweep long ago:
+		// a session that still sweeps must not keep it from sweeping.
+		writeFileSync(join(work, "sweep.lock.ended"), "");
+		const longAgo = Date.now() / 1000 - 2 * 60 * 60 - 1;
+		utimesSync(own, longAgo, longAgo);
+		await sweepIn(home);
+
+		expect(
+			logLines(work),
+			"a second line, for the sweep it was owed",
+		).toHaveLength(2);
 		expect(lines[0], "a sweep that ran, rather than failed or rested").toEqual(
 			expect.objectContaining({ taken: [], refused: [] }),
 		);
