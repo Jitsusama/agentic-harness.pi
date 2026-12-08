@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import {
-	checkoutGone,
+	goneCheckoutOf,
 	headOf,
 	staysHere,
 } from "../../../../lib/internal/carry/stays-here.ts";
@@ -71,10 +71,11 @@ describe("whether a carry leaves a tree here", () => {
 	});
 });
 
-// A worktree's `.git` is a file naming the git folder it was cut
-// under. Read from the disk, since git ends the same way whatever made
-// it give up.
-describe("whether a worktree's checkout is gone", () => {
+// A worktree's `.git` is a file naming its entry in the git folder of
+// the checkout it was cut from. Read from the disk, since git ends the
+// same way whatever made it give up; and of the checkout itself, since
+// an entry that was pruned says nothing of the checkout.
+describe("the checkout a worktree was cut from, where it is gone", () => {
 	/** A folder whose `.git` is a file saying `pointer`. */
 	function worktree(pointer: string): string {
 		const tree = join(folder(made, "home"), "tree");
@@ -83,39 +84,79 @@ describe("whether a worktree's checkout is gone", () => {
 		return tree;
 	}
 
-	it("is, where its .git names a git folder that isn't there", () => {
+	it("is the folder above the git folder its .git names an entry in, where that isn't there", () => {
 		const elsewhere = folder(made, "elsewhere");
 		const tree = worktree(
 			`gitdir: ${join(elsewhere, "app", ".git", "worktrees", "tree")}\n`,
 		);
 
-		expect(checkoutGone(tree), "its git folder is gone").toBe(true);
+		expect(goneCheckoutOf(tree)).toBe(join(elsewhere, "app"));
 	});
 
-	it("is, where the git folder it names lies under a file", () => {
+	// A bare store has no `.git` of its own: its entries lie in it.
+	it("is the store itself, for a worktree cut from a bare one that isn't there", () => {
 		const elsewhere = folder(made, "elsewhere");
-		writeFileSync(join(elsewhere, "app"), "");
-		const tree = worktree(`gitdir: ${join(elsewhere, "app", ".git")}\n`);
+		const tree = worktree(
+			`gitdir: ${join(elsewhere, "store.git", "worktrees", "tree")}\n`,
+		);
 
-		expect(checkoutGone(tree), "nothing can be there").toBe(true);
+		expect(goneCheckoutOf(tree)).toBe(join(elsewhere, "store.git"));
 	});
 
-	it("reads a git folder named from the tree itself", () => {
+	it("reads an entry named from the tree itself", () => {
 		const gone = worktree("gitdir: ../checkout/.git/worktrees/tree\n");
 		const stands = worktree("gitdir: ../checkout/.git/worktrees/tree\n");
 		mkdirSync(join(stands, "..", "checkout", ".git", "worktrees", "tree"), {
 			recursive: true,
 		});
 
-		expect(checkoutGone(gone), "none beside it").toBe(true);
-		expect(checkoutGone(stands), "one beside it").toBe(false);
+		expect(goneCheckoutOf(gone), "none beside it").toBe(
+			join(gone, "..", "checkout"),
+		);
+		expect(goneCheckoutOf(stands), "one beside it").toBeUndefined();
 	});
 
-	it("isn't, where the git folder it names stands", () => {
+	// `git worktree prune` takes the entry and leaves the checkout, and
+	// with it any branch the snapshot was put on: nothing there is gone.
+	it("is none where only its entry is gone and the checkout stands", () => {
 		const elsewhere = folder(made, "elsewhere");
-		const tree = worktree(`gitdir: ${elsewhere}\n`);
+		mkdirSync(join(elsewhere, "app", ".git"), { recursive: true });
+		const pruned = worktree(
+			`gitdir: ${join(elsewhere, "app", ".git", "worktrees", "tree")}\n`,
+		);
+		const emptied = folder(made, "emptied");
+		mkdirSync(join(emptied, "app"));
+		const bare = worktree(
+			`gitdir: ${join(emptied, "app", ".git", "worktrees", "tree")}\n`,
+		);
 
-		expect(checkoutGone(tree), "its git folder stands").toBe(false);
+		expect(goneCheckoutOf(pruned), "its git folder stands").toBeUndefined();
+		expect(goneCheckoutOf(bare), "its folder stands").toBeUndefined();
+	});
+
+	it("is none where a file stands in the checkout's place", () => {
+		const elsewhere = folder(made, "elsewhere");
+		writeFileSync(join(elsewhere, "app"), "");
+		const tree = worktree(
+			`gitdir: ${join(elsewhere, "app", ".git", "worktrees", "tree")}\n`,
+		);
+
+		expect(goneCheckoutOf(tree)).toBeUndefined();
+	});
+
+	// Only a worktree's pointer names a checkout: a submodule's names its
+	// modules folder, and anything else names what whoever wrote it chose.
+	it("is none where its .git names no worktree's entry, there or not", () => {
+		const elsewhere = folder(made, "elsewhere");
+		const stands = worktree(`gitdir: ${elsewhere}\n`);
+		const module = worktree(
+			`gitdir: ${join(elsewhere, "gone", ".git", "modules", "tree")}\n`,
+		);
+		const plain = worktree(`gitdir: ${join(elsewhere, "gone", ".git")}\n`);
+
+		expect(goneCheckoutOf(stands), "a folder that stands").toBeUndefined();
+		expect(goneCheckoutOf(module), "a submodule's").toBeUndefined();
+		expect(goneCheckoutOf(plain), "a git folder itself").toBeUndefined();
 	});
 
 	it("isn't, where its .git names nothing, is a folder, is a link or isn't there", () => {
@@ -131,11 +172,11 @@ describe("whether a worktree's checkout is gone", () => {
 		symlinkSync(join(elsewhere, "pointer"), join(linked, ".git"));
 		const bare = folder(made, "bare");
 
-		expect(checkoutGone(unnamed), "no pointer").toBe(false);
-		expect(checkoutGone(empty), "a pointer at nothing").toBe(false);
-		expect(checkoutGone(clone), "a clone of its own").toBe(false);
-		expect(checkoutGone(linked), "a link to a pointer").toBe(false);
-		expect(checkoutGone(bare), "no .git at all").toBe(false);
-		expect(checkoutGone(join(bare, "none")), "no folder").toBe(false);
+		expect(goneCheckoutOf(unnamed), "no pointer").toBeUndefined();
+		expect(goneCheckoutOf(empty), "a pointer at nothing").toBeUndefined();
+		expect(goneCheckoutOf(clone), "a clone of its own").toBeUndefined();
+		expect(goneCheckoutOf(linked), "a link to a pointer").toBeUndefined();
+		expect(goneCheckoutOf(bare), "no .git at all").toBeUndefined();
+		expect(goneCheckoutOf(join(bare, "none")), "no folder").toBeUndefined();
 	});
 });

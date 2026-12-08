@@ -599,6 +599,44 @@ describe("the work broker's records", () => {
 		expect(keptSnapshots(dir)).toEqual([]);
 	});
 
+	// Its writes since are kept one a folder, the latest: an earlier one
+	// under another key is a second record of the folder, weighed too.
+	it("name no folder a snapshot that this process filed as a worktree and then as a snapshot, both since the listing", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const both = join(root, "trees", "both");
+		const again = join(root, "trees", "again");
+		mkdirSync(both, { recursive: true });
+		mkdirSync(again, { recursive: true });
+		mkdirSync(dir, { recursive: true });
+		recordedTrees(dir);
+		const records = createTreeMemory(dir);
+
+		records.remember({
+			identity: { key: "worktree-a-repo-main", shareable: false },
+			path: both,
+			providerId: "git",
+			sessions: ["s-2"],
+		});
+		for (const [repo, path, sessions] of [
+			["a", both, ["s-1"]],
+			["b", again, ["s-1"]],
+			["b", again, ["s-1", "s-2"]],
+		] as const) {
+			records.remember({
+				identity: { key: `snapshot-${repo}-repo-${COMMIT}`, shareable: true },
+				path,
+				providerId: "git",
+				sessions: [...sessions],
+			});
+		}
+
+		expect(
+			keptSnapshots(dir),
+			"but one whose own record it wrote again",
+		).toEqual([again]);
+	});
+
 	it("name every tree of the kept listing with this process's writes since, and none before it has one", () => {
 		const root = mkdtempSync(join(tmpdir(), "records-"));
 		const dir = join(root, "cut");

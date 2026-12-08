@@ -224,6 +224,19 @@ describe("what a peer's presence says of rooms", () => {
 		peer.dispose();
 	});
 
+	// A README is a file a share brings and any session of the quest
+	// edits: a path it lists is named only whole, and seen to stand.
+	it.each([
+		["that isn't whole, though a folder stands there from here", "tests"],
+		["that can't be seen to stand", `/${"x".repeat(300)}`],
+	])("is nothing of a path its quest's README lists %s", async (_, path) => {
+		onQuest([path]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBeUndefined();
+		peer.dispose();
+	});
+
 	it("is nothing of a tree held by a session its quest doesn't list", async () => {
 		record("theirs", treeAt("src", "theirs"), [other]);
 		onQuest([], [session]);
