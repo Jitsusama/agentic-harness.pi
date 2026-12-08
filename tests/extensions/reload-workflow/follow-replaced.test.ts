@@ -11,8 +11,12 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
-import { follow } from "../../../extensions/reload-workflow/follow.ts";
+import {
+	follow,
+	stopFollowing,
+} from "../../../extensions/reload-workflow/follow.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
+import { watchHeads } from "../../../lib/internal/reload/follow.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
@@ -95,6 +99,46 @@ describe("a follower replaced while its watch was still starting", () => {
 			replaced.seen.looks - lookedByThen,
 			"the replaced one heard no move",
 		).toBe(0);
+	});
+
+	it("hears nothing of a move made before it started", async () => {
+		const install = await freshRepo("install");
+		repos.push(install);
+		// The code that is loaded is the install's first commit, and the
+		// install moves before either runtime starts: each watch says that
+		// move as it comes into place, the replaced runtime's too.
+		(await watchHeads([install], () => {}, QUIET_MS))();
+		writeFileSync(join(install, "new.txt"), "something to try");
+		await git(install, "add", "-A");
+		await git(install, "commit", "-qm", "feat: something to try");
+		const replaced = runtime(install);
+		const live = runtime(install);
+		await Promise.all([replaced.started, live.started]);
+
+		await until(
+			"the live runtime asks for its reload",
+			() => live.seen.prompted.length > 0,
+		);
+		await quietFor(QUIET_MS);
+		expect(replaced.seen.prompted, "the replaced one asks nothing").toEqual([]);
+		expect(replaced.seen.looks, "nor looks at what it runs").toBe(0);
+	});
+
+	it("leaves the live runtime's stop where the session finds it", async () => {
+		const install = await freshRepo("install");
+		repos.push(install);
+		const replaced = runtime(install);
+		const live = runtime(install);
+		await Promise.all([replaced.started, live.started]);
+
+		stopFollowing({ hasUI: true } as never);
+		writeFileSync(join(install, "new.txt"), "something to try");
+		await git(install, "add", "-A");
+		await git(install, "commit", "-qm", "feat: something to try");
+
+		await quietFor(QUIET_MS * 6);
+		expect(live.seen.prompted, "stopped, it asks nothing").toEqual([]);
+		expect(replaced.seen.prompted, "nor does the replaced one").toEqual([]);
 	});
 
 	it("answers no follower, since it follows nothing", async () => {
