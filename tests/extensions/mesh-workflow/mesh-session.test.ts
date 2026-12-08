@@ -20,6 +20,7 @@ import {
 	holdForCarry,
 } from "../../../lib/internal/carry/under-way.ts";
 import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
+import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import { leaveUntrusted } from "../../../lib/internal/session/carried-trust.ts";
 import {
 	leaveSession,
@@ -35,6 +36,7 @@ import {
 	ROLLOVER_CARRY,
 	ROLLOVER_RECORD,
 } from "../../../lib/internal/session/rollover.ts";
+import { treeRecordDir } from "../../../lib/internal/work-records.ts";
 import { MESH_SESSION_ENV } from "../../../lib/mesh/hand.ts";
 import { createBoard } from "../../../lib/mesh/lease.ts";
 import { holderSteers } from "../../../lib/mesh/parked.ts";
@@ -465,6 +467,63 @@ describe("parking", () => {
 			]);
 		});
 
+		// Only state.ts tells either carry which machine it would go to;
+		// drop that and a room is asked nothing until the run has ended.
+		/** The broker's record of a tree this session holds that no room takes. */
+		const holdingUntaken = () => {
+			const record = join(treeRecordDir(), "untaken.json");
+			mkdirSync(treeRecordDir(), { recursive: true });
+			writeFileSync(
+				record,
+				JSON.stringify({
+					identity: { key: "untaken", shareable: false },
+					path: fixture.root,
+					providerId: "git",
+					owners: [],
+					sessions: [session],
+				}),
+			);
+			left.push(async () => rmSync(record, { force: true }));
+		};
+		const ROOM = "v2s-gcp-provider-lane-1";
+
+		it("refuses an ordered carry to a room that takes no such tree while its run goes on", async () => {
+			holdingUntaken();
+			const { told, steered, toldOf } = await steeredSession();
+			const by = { why: "a room has the cores", by: "WCJQSG", from: "WCJQSG" };
+			steered({ act: "ordered-carry", to: ROOM, ...by });
+
+			await toldOf("the ordered carry is refused", (text) =>
+				text.startsWith("This session refused"),
+			);
+
+			expect(
+				told.filter((text) => /refused|turn under way/.test(text)),
+			).toEqual([
+				expect.stringMatching(
+					new RegExp(`it holds \\S+, which ${ROOM} doesn't take`),
+				),
+			]);
+		});
+
+		it("refuses a person's Carry to a room that takes no such tree before its run is ended", async () => {
+			holdingUntaken();
+			const { told, steered, toldOf } = await steeredSession();
+			steered({ act: "carry", to: ROOM, from: FROM_PERSON });
+
+			await toldOf("the Carry says it stays open", (text) =>
+				text.includes("stays open"),
+			);
+
+			expect(told.filter((text) => /stays open|^Carrying/.test(text))).toEqual([
+				expect.stringMatching(
+					new RegExp(
+						`so it stays open: it holds \\S+, which ${ROOM} doesn't take\\. A room takes only trees the work tool cut, so release that tree or move the work into one it cut, then Carry again\\.$`,
+					),
+				),
+			]);
+		});
+
 		// PV3TE0's round 8 (F3, F4, F6, F9, F12): only state.ts hands the
 		// registry an ordered carry's carried, and only the session's
 		// shutdown says its close landed; drop either and nothing else fails.
@@ -482,8 +541,15 @@ describe("parking", () => {
 					openedAt: "2026-11-23T11:00:00.000Z",
 				}),
 			);
-			// Every other test here carries with no quest loaded.
-			left.push(async () => rmSync(loaded, { force: true }));
+			// Every other test here carries with no quest loaded, and starts
+			// the session with no done file of a carry lying in its scratch.
+			left.push(async () => {
+				rmSync(loaded, { force: true });
+				rmSync(join(questWorkspacesRoot(), "QEST-20261123-CARRY8"), {
+					recursive: true,
+					force: true,
+				});
+			});
 			const { fire, run, told, steered, toldOf } = await steeredSession();
 			run.idle = true;
 			steered({

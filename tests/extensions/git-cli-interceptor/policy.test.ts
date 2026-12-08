@@ -1,6 +1,12 @@
 /**
- * The git-cli interceptor's two guards. The commit-shape redirects
- * block whatever the approvals do; the chain rule follows them.
+ * The git-cli interceptor's two guards. The commit-shape redirect
+ * blocks whatever the approvals do; the chain rule follows them.
+ *
+ * An amend is no longer refused. "Amend that commit" and "fix the last
+ * commit's message" are things the person asks for, the refusal had no
+ * way past but switching the guard off, and on 7 December they said a
+ * guard may not block work they asked for. An unpushed amend stays in
+ * the reflog, and the commit's own report says it amends.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -44,8 +50,19 @@ beforeEach(() => {
 });
 
 describe("the git-cli interceptor under the policy", () => {
-	it("refuses an amend while every approval reports", async () => {
-		const verdict = await interceptor()(bash("git commit --amend -m 'x'"));
+	it("lets an amend through, which the person may have asked for", async () => {
+		expect(
+			await interceptor()(bash("git commit --amend -m 'x'")),
+		).toBeUndefined();
+		expect(
+			await interceptor()(bash("git commit --amend --no-edit")),
+		).toBeUndefined();
+	});
+
+	it("still refuses a commit heredoc with an unquoted delimiter, amend or not", async () => {
+		const verdict = await interceptor()(
+			bash("git commit --amend -F- <<EOF\nfix: x\nEOF"),
+		);
 		expect(verdict).toMatchObject({ block: true });
 	});
 
@@ -59,10 +76,10 @@ describe("the git-cli interceptor under the policy", () => {
 		expect(verdict).toMatchObject({ block: true });
 	});
 
-	it("lets an amend through when commit-shape is switched off", async () => {
+	it("lets an unquoted heredoc through when commit-shape is switched off", async () => {
 		setSessionMode("commit-shape", "off");
 		expect(
-			await interceptor()(bash("git commit --amend -m 'x'")),
+			await interceptor()(bash("git commit -F- <<EOF\nfix: x\nEOF")),
 		).toBeUndefined();
 	});
 });

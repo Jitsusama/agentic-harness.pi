@@ -9,7 +9,7 @@
  * and its verdict: "why are you telling me to type commands in
  * windows?". So he says what he would say to a person. Once
  * `review_draft` has rendered a draft in the session's window, a line
- * he then types there that says to post (lib/core/review/posting.ts)
+ * he then types there that says to post (lib/core/review/posting/posting.ts)
  * lets that draft be published, as it was shown and with the verdict
  * it was shown with, once. He names no change and no verdict.
  *
@@ -54,6 +54,15 @@
  * The same hearing keeps a line that asks for a review of a change he
  * names, which posts that review with no showing and no word here
  * (asked.ts): this is the way for a review he did not ask for by name.
+ *
+ * And it keeps his last lines, {@link LINES_MOST} of them for as long
+ * as a word stands, for an act he typed for on a change he did not
+ * write: an edit, a merge, a comment outside any draft. On 7 December
+ * a session refused the edits he had just typed for, as his "to do by
+ * hand": "you are NOT allowed to block me from valid work." So a line
+ * of his that asks for the act ({@link typedAsk}) lets it go, with no
+ * showing and no second word, as often as the act takes, and he is
+ * told in his window which line each went on ({@link toldOfLine}).
  */
 
 import { createHash } from "node:crypto";
@@ -62,7 +71,12 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
-import { asksToPost } from "../../lib/core/review/posting.ts";
+import {
+	type Act,
+	actAskedFor,
+	speaksOfOne,
+} from "../../lib/core/review/posting/asked-acts.ts";
+import { asksToPost } from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
@@ -72,6 +86,9 @@ import { forgetAsks, hasPersonsWindow, noteAsk } from "./asked.ts";
 
 /** How long a typed word stands: a working day's review, not a week's. */
 const TYPED_FOR_MS = 12 * 60 * 60 * 1000;
+
+/** How many of his lines are kept to find an ask for an act among. */
+const LINES_MOST = 20;
 
 /** The most of his line said back, so a long one doesn't fill a notice. */
 const LINE_MOST = 200;
@@ -90,12 +107,29 @@ interface Line {
 	readonly used: Set<string>;
 }
 
+/** A line the person typed, as it is kept to find an ask for an act in. */
+interface Typed {
+	readonly text: string;
+	readonly at: number;
+	/**
+	 * The change each act went on first, where the line spoke of one
+	 * change and named none: it goes on no other.
+	 */
+	went?: Partial<Record<Act, { key: string; label: string }>>;
+}
+
 /** What a session has shown its person, and heard them type last. */
 interface Heard {
 	/** Each draft the tool rendered here: as what, and which showing it was. */
 	shown: Map<string, { mark: string; order: number }>;
 	/** The last line the person typed here, whatever it said. */
 	last?: Line;
+	/**
+	 * The lines the person typed here, oldest first, the newest
+	 * {@link LINES_MOST}. A record a build before this one kept has
+	 * none, and is read as holding its last line alone.
+	 */
+	lines?: Typed[];
 	/** How many showings there have been, to tell a line's place among them. */
 	order: number;
 	/** What the command line started pi with, until each has passed. */
@@ -111,6 +145,15 @@ function heard(session: ExtensionContext): Heard {
 		shown: new Map(),
 		order: 0,
 	}));
+}
+
+/** The lines `state` keeps, made of its last where an older build kept it. */
+function linesOf(state: Heard): Typed[] {
+	state.lines ??=
+		state.last === undefined
+			? []
+			: [{ text: state.last.text, at: state.last.at }];
+	return state.lines;
 }
 
 /**
@@ -151,6 +194,9 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		// A command is said to pi, not to the session.
 		if (text.startsWith("/") || text.startsWith("!")) return;
 		noteAsk(ctx, text);
+		const lines = linesOf(state);
+		lines.push({ text, at: Date.now() });
+		if (lines.length > LINES_MOST) lines.shift();
 		state.last = {
 			text,
 			asks: asksToPost(text),
@@ -166,7 +212,75 @@ export function forgetTypedWords(session: ExtensionContext): void {
 	const state = heard(session);
 	state.shown.clear();
 	delete state.last;
+	delete state.lines;
 	forgetAsks(session);
+}
+
+/**
+ * The line the person typed in `ctx`'s session that asks for `act` on
+ * `change`, while it stands; their newest line on it as `not` where
+ * that says not to; nothing where no line of theirs speaks of it.
+ * Nothing of a line is used up: an act may take several calls. But a
+ * line that says a merge or a close of one change and names none is
+ * held to the first change it is asked of here, and of any other it
+ * is said as `spent`, with the change it went `on`: "merge it", typed
+ * of one change at ten, lands no other at noon. A read asks with
+ * `peek`, which holds the line to nothing: on 8 December a read of
+ * one change would have spent a comment's line there, and the comment
+ * the person asked for, on another, been refused.
+ */
+export function typedAsk(
+	ctx: ExtensionContext,
+	change: { label: string; url?: string },
+	act: Act,
+	peek = false,
+):
+	| { line: string }
+	| { not: string }
+	| { spent: string; on: string }
+	| undefined {
+	const since = Date.now() - TYPED_FOR_MS;
+	const lines = linesOf(heard(ctx)).filter((line) => line.at > since);
+	const ask = actAskedFor(
+		lines.map((line) => line.text),
+		act,
+		change,
+	);
+	if (ask === undefined || !("line" in ask) || !speaksOfOne(ask.line, act)) {
+		return ask;
+	}
+	// The newest line of those words is the one that asked.
+	const asked = [...lines].reverse().find((line) => line.text === ask.line);
+	if (asked === undefined) return ask;
+	const key = (change.url ?? change.label).toLowerCase();
+	const first = asked.went?.[act] ?? { key, label: change.label };
+	if (!peek) asked.went = { ...asked.went, [act]: first };
+	return first.key === key ? ask : { spent: ask.line, on: first.label };
+}
+
+/**
+ * Tell the person that `what`, an act on a change they did not write,
+ * goes ahead on `line`, which they typed, and count it under `guard`
+ * as let through.
+ */
+export function toldOfLine(
+	ctx: ExtensionContext,
+	guard: string,
+	what: string,
+	line: string,
+): void {
+	if (hasPersonsWindow(ctx)) {
+		ctx.ui.notify(
+			`Going ahead with ${what} because you typed: "${line.slice(0, LINE_MOST)}"`,
+			"info",
+		);
+	}
+	reportGuard({
+		guard,
+		kind: "waved",
+		title: `${what} on the person's typed line`,
+		body: line,
+	});
 }
 
 /** A draft as it stands: which, and a mark of all a publish would send. */

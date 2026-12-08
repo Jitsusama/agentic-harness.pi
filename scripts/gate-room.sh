@@ -4,8 +4,8 @@
 # (gate-here.sh), and anywhere else it has a room judge the commit
 # (gate-there.sh), so the two never disagree on which machine is one.
 
-# How the gcp-provider names each cloud room it seats, as spawn-held.ts's
-# ROOM_MACHINE_PREFIX has it.
+# How the gcp-provider names each cloud room it seats, as
+# lib/internal/away/room.ts's ROOM_MACHINE_PREFIX has it.
 GATE_ROOM_PREFIX=v2s-gcp-provider-
 
 # Whether this machine is a cloud room, by the name it goes by.

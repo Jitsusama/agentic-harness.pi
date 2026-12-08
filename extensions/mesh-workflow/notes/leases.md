@@ -14,32 +14,46 @@ doing only when it is the easy thing:
 - **change:** each `edit` and `write` claims its file, named
   by repository and path, so two worktrees of one repository
   overlap. A peer reaching for a file another peer still there
-  is changing is stopped once, with who, since when and their
-  work, and the holder is sent an fyi; reaching again goes
-  ahead beside them. When every peer changing it works in
-  another worktree, whose copy of the file is its own, the edit
-  goes ahead at once and its result says who, since a merge of
-  the two may clash; that holder is not told. A lease naming no
-  checkout, from an older harness, still stops the edit. In
-  the day to 11-08, 549 edits were stopped, mostly on core.nix
-  files every worktree touches, and 492 went through on the
-  next try. The holder hears of it once an hour from
+  is changing goes ahead at once, its result says who, since
+  when and their work, and the holder is sent an fyi. It was
+  stopped once and went through when it reached again, which
+  held the person's work for a second word and gave nothing
+  the result can't say: in the day to 11-08, 549 edits were
+  stopped, mostly on core.nix files every worktree touches,
+  and 492 went through on the next try. When every peer
+  changing it works in another worktree, whose copy of the
+  file is its own, the result says a merge of the two may
+  clash, and that holder is not told. A lease naming no
+  checkout, from an older harness, is read as one in this
+  checkout. The holder hears of it once an hour from
   this peer, whichever of its processes or hands reaches, and
   however often it retakes its own claim (`told/`). The holder
-  itself is never stopped. It
+  itself is told nothing of its own claim. It
   lapses when the run ends, or ten minutes after the last edit.
   A `bash` call running git that rewrites a checkout's files
   (`checkout` or `switch` to another commit, `reset --hard`,
   `stash`, `rebase`, `merge`, `pull`, `restore`, `clean -f`,
   `cherry-pick`, `revert`, `am`) claims the whole checkout, by
   its path, so two worktrees are two checkouts. While another
-  peer still there is changing files in that checkout, it is
-  stopped once with who and what, and each such peer is sent
-  an fyi; running it again goes ahead. An edit in a checkout
-  another peer rewrote in its run is stopped once the same
-  way, since the files may not be what the editor read. One
-  shared checkout is where a hard reset or a stash takes
-  another peer's edits with it.
+  peer still there is changing files in that checkout, it
+  runs at once, its result says who and what, and each such
+  peer is sent an fyi. An edit in a checkout another peer
+  rewrote in its run is said on its result the same way, since
+  the files may not be what the editor read. A holder
+  naming no address can be sent nothing, and the result says
+  it could not be told. A note whose call another handler
+  refused has no result to ride, so it rides the next one
+  that comes: an overlap is said once, and dropped there
+  the same call sent again met nothing.
+  One stop is kept. A command that throws away uncommitted
+  work (`restore` of the worktree, `checkout` of paths or
+  forced, a forced `switch`, `reset --hard` or `--merge`,
+  `clean -f`) in a checkout another peer changes files in
+  is stopped once, and the same call again goes ahead. A
+  note on its result would come after that peer's unsaved
+  work was gone; what the stop gives is that another
+  session's unsaved work is not thrown away unheard. It
+  goes once such a command sets that work aside first.
 - **answer:** a turn claims the questions it carries, so a
   machine-wide question another peer has a turn for is only noted,
   "being answered by" that peer. Each turn's end renews it, so

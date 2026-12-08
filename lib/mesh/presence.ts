@@ -87,6 +87,8 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
+import { refusesRoomsSaid } from "./presence-rooms.ts";
+import { type ScreenFocus, screenSaid } from "./presence-screen.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
 import { type Strip, stripSaid } from "./presence-strip.ts";
 import {
@@ -234,6 +236,12 @@ export interface Presence {
 	 * Missing while it holds none.
 	 */
 	readonly trees?: readonly HeldTree[];
+	/**
+	 * Why a carry to any room would be refused for a tree among those,
+	 * on one line (presence-rooms.ts); missing while none would, while
+	 * its trees can't be read, and from a peer whose harness doesn't say.
+	 */
+	readonly refusesRooms?: string;
 	/** The process holding it, when the machine would say. */
 	readonly owner?: TickedOwner;
 	/** A hosted conversation, independently live within its owner process. */
@@ -387,6 +395,13 @@ export interface Presence {
 	 * doesn't say.
 	 */
 	readonly driven?: boolean;
+	/**
+	 * Whether the window showing it has its person's focus, and since
+	 * when (presence-screen.ts); missing while that is unknown: before its
+	 * terminal reports focus, with no terminal, or from a peer whose
+	 * harness doesn't say. A parked session's is what its park left.
+	 */
+	readonly screen?: ScreenFocus;
 	/**
 	 * How its commands are fenced: as they are (`none`), in the fence, or
 	 * in the strict sandbox, as its `PI_SANDBOX` asks. A mycelium node
@@ -1260,6 +1275,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 			? { events: eventsFrom(one.events) }
 			: {}),
 		...(treesFrom(one.trees).length > 0 ? { trees: treesFrom(one.trees) } : {}),
+		...refusesRoomsSaid(one.refusesRooms),
 		...(landingsFrom(one.landings).length > 0
 			? { landings: landingsFrom(one.landings) }
 			: {}),
@@ -1309,6 +1325,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
+		...screenSaid(one.screen),
 		...(isFenceKind(one.fence) ? { fence: one.fence } : {}),
 		...(isPresenceLeases(one.leases)
 			? { leases: { background: one.leases.background } }

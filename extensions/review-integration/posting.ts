@@ -1,6 +1,6 @@
 /**
  * Asking, of a change the tools are bound to, whether anything may be
- * posted on it in the person's name (lib/core/review/posting.ts). Only
+ * posted on it in the person's name (lib/core/review/posting/posting.ts). Only
  * this side knows the hosts: who wrote the change, who is signed in
  * there, what it touches, and the list the person keeps in the
  * package config.
@@ -21,7 +21,10 @@
  * Where the list refuses, a review the person asked for themselves
  * still goes, on that ask (asked.ts), and a draft they were shown on
  * their own typed word (typed.ts): asked last, so their own change and
- * a listed author's use neither up.
+ * a listed author's use neither up. So does a comment or a reply
+ * outside a draft, and any act beyond the conversation, that a line
+ * they typed asks for ({@link typedAsk}); the tool that goes on such a
+ * line tells them so.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -30,11 +33,12 @@ import type {
 	Change,
 	ChangeRef,
 } from "../../lib/core/review/index.ts";
+import type { Act } from "../../lib/core/review/posting/asked-acts.ts";
 import {
 	actingOn,
 	type Posting,
 	postingOn,
-} from "../../lib/core/review/posting.ts";
+} from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { askedGrant, isAsked } from "./asked.ts";
@@ -45,6 +49,7 @@ import {
 	asItStands,
 	type Marked,
 	type TypedGrant,
+	typedAsk,
 	typedGrant,
 } from "./typed.ts";
 
@@ -54,6 +59,8 @@ export type PostingHere =
 			readonly may: true;
 			/** The person's ask or typed word, where only that lets the post go. */
 			readonly granted?: TypedGrant;
+			/** The line they typed that asks for it, where only that lets it go. */
+			readonly onLine?: string;
 	  }
 	| {
 			readonly may: false;
@@ -91,7 +98,16 @@ export interface Asking {
 	read?: Change;
 	/** The draft it would publish, where it publishes one. */
 	draft?: Marked;
+	/**
+	 * Whether a comment is about to go, which holds the line it goes on
+	 * to this change. A read asks without it and holds the line to
+	 * nothing.
+	 */
+	sends?: boolean;
 }
+
+/** How much of a spent line a refusal says back. */
+const SPENT_MOST = 120;
 
 /** What a refusal says of the way a review still goes, by what it lacks. */
 const STILL = {
@@ -113,7 +129,12 @@ const UNSAID_MOST = 200;
 export async function signedInTo(
 	bound: BoundTarget,
 ): Promise<{ id?: string; unsaid?: string }> {
-	const viewer = bound.conversation?.viewer;
+	// A proposal is bound to no change yet, so it has no conversation of
+	// its own to ask; its host still says who is signed in. Until 8
+	// December only the change's was asked, and a proposal in the
+	// person's own repository read as another's.
+	const viewer =
+		bound.conversation?.viewer ?? bound.provider.conversation?.viewer;
 	if (viewer === undefined) {
 		// Said apart from a host that failed, since asking again won't
 		// mend a provider that has no way to answer.
@@ -158,9 +179,26 @@ export async function postingFor(
 	// What goes on the person's word is a draft the tool showed them.
 	const change = bound.target.change;
 	if (asking.draft === undefined) {
+		// A comment or a reply they typed for goes on that line.
+		const ask = typedAsk(
+			session,
+			spelled(change, proposal),
+			"say",
+			asking.sends !== true,
+		);
+		if (ask !== undefined && "line" in ask) {
+			return { may: true, onLine: ask.line };
+		}
+		// A line held to the change it first went on is said beside what
+		// the list says, so the session can tell the person which, and
+		// not that none was typed.
+		const why =
+			ask !== undefined && "spent" in ask
+				? `${listed.why} Also, the line the person typed ("${ask.spent.slice(0, SPENT_MOST)}") spoke of one change and went on ${ask.on}, so it asks for no comment here: one goes here once a line they type in this session's window names this change or speaks of several.`
+				: listed.why;
 		return isAsked(session, change, proposal.url)
-			? { may: false, why: `${listed.why} ${STILL.asked}`, asked: true }
-			: { may: false, why: `${listed.why} ${STILL.draft}` };
+			? { may: false, why: `${why} ${STILL.asked}`, asked: true }
+			: { may: false, why: `${why} ${STILL.draft}` };
 	}
 	// The person's own ask for a review of this change is their word.
 	const ask = askedGrant(session, {
@@ -185,6 +223,17 @@ export async function postingFor(
 	};
 }
 
+/** A change as a typed line is held to it: its label, and its page where its host gives one. */
+function spelled(
+	change: ChangeRef,
+	proposal: Change,
+): { label: string; url?: string } {
+	return {
+		label: change.label,
+		...(proposal.url === undefined ? {} : { url: proposal.url }),
+	};
+}
+
 /** {@link postingFor}'s answer by whose change it is and the list alone. */
 async function byTheList(
 	bound: BoundTarget,
@@ -199,6 +248,7 @@ async function byTheList(
 			author: proposal.author.id,
 			signedIn: who.id,
 			...(who.unsaid === undefined ? {} : { unsaid: who.unsaid }),
+			...ownOf(loaded),
 			repo: bound.repo.key,
 			paths: () => touchedPaths(bound),
 		},
@@ -214,58 +264,124 @@ async function byTheList(
 	};
 }
 
-/**
- * Whether a session may act on the hosted change `bound` names beyond
- * its conversation, as `review_offer` does: only where it is the
- * signed-in person's own, the list not asked.
- */
-export async function actingFor(bound: BoundTarget): Promise<Posting> {
-	const [proposal, who] = await Promise.all([
-		bound.proposal(),
-		signedInTo(bound),
-	]);
-	return actingAs(proposal, who);
+/** The accounts the config calls the person's own, as a change's facts carry them. */
+function ownOf(loaded: Awaited<ReturnType<typeof loadReviewConfig>>): {
+	own?: readonly string[];
+} {
+	const own = loaded.config.ownAccounts;
+	return own === undefined ? {} : { own };
 }
 
-/** {@link actingFor}'s answer for a change as read and who is signed in. */
+/** Whether a session may act on a change, and the typed line that let it where one did. */
+export type Acting =
+	| {
+			readonly may: true;
+			/** The line the person typed that asks for it, where only that lets it go. */
+			readonly onLine?: string;
+	  }
+	| { readonly may: false; readonly why: string };
+
+/** What an act is asked of: the session, the act, and who the host and the config say. */
+interface ActAsked {
+	readonly session: ExtensionContext;
+	readonly act: Act;
+	readonly who: { id?: string; unsaid?: string };
+	readonly loaded: Awaited<ReturnType<typeof loadReviewConfig>>;
+}
+
+/**
+ * Whether `session` may do `act` to the hosted change `change`, which
+ * `bound` names, beyond its conversation, as `review_offer` does:
+ * where it is the person's own, the list not asked, or where a line
+ * they typed in the session's window asks for the act.
+ */
+export async function actingFor(
+	bound: BoundTarget,
+	session: ExtensionContext,
+	act: Act,
+	change: ChangeRef,
+): Promise<Acting> {
+	const [proposal, who, loaded] = await Promise.all([
+		bound.proposal(),
+		signedInTo(bound),
+		loadReviewConfig(),
+	]);
+	return actingAs(change, proposal, { session, act, who, loaded });
+}
+
+/** {@link actingFor}'s answer for a change as read. */
 function actingAs(
+	change: ChangeRef,
 	proposal: Change | null | undefined,
-	who: { id?: string; unsaid?: string },
-): Posting {
+	{ session, act, who, loaded }: ActAsked,
+): Acting {
 	if (!proposal) {
 		return {
 			may: false,
 			why: "This change couldn't be read, so who wrote it can't be told, and nothing is done to it here.",
 		};
 	}
-	return actingOn({
+	const facts = {
 		author: proposal.author.id,
 		signedIn: who.id,
 		...(who.unsaid === undefined ? {} : { unsaid: who.unsaid }),
-	});
+		...ownOf(loaded),
+	};
+	// Their own change needs no line, so it uses none up: asked first,
+	// a line that spoke of one change would be held to this one.
+	const own = actingOn(facts);
+	if (own.may) return own;
+	const ask = typedAsk(session, spelled(change, proposal), act);
+	const acting = actingOn(
+		facts,
+		ask !== undefined && !("line" in ask) ? ask : undefined,
+	);
+	if (acting.may) return acting;
+	if (ask !== undefined && "line" in ask) {
+		return { may: true, onLine: ask.line };
+	}
+	// A list of their own accounts that didn't read is why one of them
+	// reads as another's: said where it bites.
+	const unread = loaded.problems.filter((problem) =>
+		problem.startsWith("review.posting.own"),
+	);
+	return unread.length === 0
+		? acting
+		: { may: false, why: `${acting.why} ${unread.join(" ")}` };
 }
 
 /**
  * Whether a session may act on each of these changes of `bound`'s
  * host, as retargeting a stack moves several at once. Each is read
  * from the host itself, since a stack's listing may name no author,
- * and the first that is not the person's own refuses them all, named
- * by its label.
+ * and the first that is neither the person's own nor asked for by a
+ * line they typed refuses them all, named by its label.
  */
 export async function actingForEach(
 	bound: BoundTarget,
+	session: ExtensionContext,
 	refs: readonly ChangeRef[],
-): Promise<Posting> {
-	const who = await signedInTo(bound);
+): Promise<Acting> {
+	const [who, loaded] = await Promise.all([
+		signedInTo(bound),
+		loadReviewConfig(),
+	]);
+	let onLine: string | undefined;
 	for (const ref of refs) {
 		// One that can't be read names no author, and is refused as such.
 		const proposal = await bound.provider.changes
 			?.fetch(ref)
 			.catch(() => undefined);
-		const acting = actingAs(proposal, who);
+		const acting = actingAs(ref, proposal, {
+			session,
+			act: "retarget",
+			who,
+			loaded,
+		});
 		if (!acting.may) return { may: false, why: `${ref.label}: ${acting.why}` };
+		onLine ??= acting.onLine;
 	}
-	return { may: true };
+	return { may: true, ...(onLine === undefined ? {} : { onLine }) };
 }
 
 /**

@@ -482,6 +482,25 @@ describe("a talk handed to a session its person holds", () => {
 	});
 });
 
+describe("a talk sent to a session that takes nothing", () => {
+	it("says no reply is coming, with why as the session says it, and no more of it", () => {
+		const following = talks();
+		const steer = { text: "look at X", from: "joel", id: "t10", file: "f" };
+
+		following.opened(steer, inbox, said(steer));
+		following.turned("t10", "This session is being carried to penelope.");
+		following.heard(said(steer));
+		following.settled(true);
+
+		expect(stages("t10").slice(1)).toEqual([
+			{
+				stage: "failed",
+				why: "This session is being carried to penelope.",
+			},
+		]);
+	});
+});
+
 describe("a session's shutdown", () => {
 	const calm = { parked: false, restarting: false };
 

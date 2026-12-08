@@ -92,9 +92,11 @@ it("installs ownership and publishes stable ids before extension loading", () =>
 	expect(fs.statSync(host.registryPath).mode & 0o777).toBe(0o600);
 });
 
-it("says a conversation is viewed as its screens do, and none without them", () => {
+it("says a conversation is viewed as its screens do, and can't say without them", () => {
 	const plain = start();
-	expect(plain.viewed("a"), "a host with no screens").toBe(false);
+	// Left out, never answered as viewed by none: a park says no window
+	// views a conversation only where its host can tell.
+	expect(plain.viewed, "a host with no screens").toBeUndefined();
 	plain.dispose();
 	hosts.splice(hosts.indexOf(plain), 1);
 	const dir = mkdtempSync(join(tmpdir(), "session-engine-"));
@@ -108,9 +110,9 @@ it("says a conversation is viewed as its screens do, and none without them", () 
 	});
 	hosts.push(host);
 	expect(hosted()?.viewed?.("a"), "one with a window on it").toBe(true);
-	expect(host.viewed("b"), "one with none").toBe(false);
+	expect(host.viewed?.("b"), "one with none").toBe(false);
 	watched.delete("a");
-	expect(host.viewed("a"), "once its window has gone").toBe(false);
+	expect(host.viewed?.("a"), "once its window has gone").toBe(false);
 });
 
 it("says a conversation's screen rests as its screens do, and always without them", () => {

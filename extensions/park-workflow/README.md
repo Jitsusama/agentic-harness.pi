@@ -312,6 +312,17 @@ leave it out.
    and in a host, which keeps its conversations' windows, nothing is
    asked of the desktop and the marker says nothing of windows.
 
+   Once every window it showed in has closed, each found unfocused
+   as it went, the park says so on the bus
+   (`session:park-out-of-sight:v1`), for a park its person asked
+   for too, and the mesh writes it into the presence the park
+   leaves as `screen`: no focus, since the park. A machine's node
+   reads that of a sleeper, whose presence stands as its park left
+   it. It is never said from a reading of the desktop alone, which
+   a click outruns, so a window left open, whatever kept it, says
+   nothing; nor is the desktop read before a park its person asked
+   for says it parks.
+
    With the screen off, niri puts every workspace on no output, so
    what was in sight is remembered: each read while the screen is on
    writes the workspaces shown to `park-workflow/screen.json`. While

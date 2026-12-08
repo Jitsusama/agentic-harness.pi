@@ -30,7 +30,7 @@ of slipping into the wild for someone to spot in a bad artifact.
 | --- | --- |
 | 🟢 | **Enforced.** A gate detects the violation and blocks the first offence with a skill-grounded message. |
 | 🔇 | **Silent translation.** A render-identical conversion happens at write time with no gate or block. Reserved for cases with exactly one correct output and zero judgment. |
-| 📋 | **Advisory only.** Validated and surfaced in the human review panel as an indicator, but never blocked. |
+| 📋 | **Advisory only.** Validated and surfaced as an indicator, in the human review panel or in the tool's own answer, but never blocked. |
 | 🚫 | **Deliberately not gated.** Mechanically detectable but excluded on purpose, with the rationale recorded. |
 | ⚪ | **Skill-only.** Judgment-based rule, not mechanically detectable. Lives in the skill and the resident reminder. |
 | 🔴 | **Gap.** Gateable rule with no gate. Action item. |
@@ -64,7 +64,7 @@ found.
 | Rule | Status | Gate |
 | --- | --- | --- |
 | A question for the person's hands counts his acts against the fewest | 🟢 | `extensions/mesh-workflow/joels-hands.ts`, on a question to the orchestrator |
-| A limit on a verdict in his name (approve, block, request changes, comment-only) cites its source: his words quoted just after his name, a message id, a standing rule on something, a document or skill by name, or an owner's ruling by address | 🟢 | `lib/orchestration/unasked-limits.ts`, on an orchestrator's pivot or question and on every spawn note |
+| A limit on a verdict in his name (approve, block, request changes, comment-only) cites its source: his words quoted just after his name, a message id, a standing rule on something, a document or skill by name, or an owner's ruling by address | 📋 | `lib/orchestration/unasked-limits.ts`, on an orchestrator's pivot or question and on every spawn note: it goes, and its sender is told the sentence to mend. Refused whole until 8 December, which held back a pivot carrying the person's own rule |
 | A question for an act of his (post, review, approve, merge) is not sent once the record it names (a pull request, a Slack link or `#channel`) says it is done | 🟢 | `lib/orchestration/done-acts.ts`, on a question to the orchestrator; a record unread within five seconds lets it through |
 | A question for an act of his names the place it would be done | 🚫 | Replayed over the mesh store's 432 questions to an orchestrator, such a rule refused 30, every one sound |
 | Any other limit an orchestrator adds cites its source | 🚫 | Replayed over a day of one orchestrator's messages and every spawn note, 287 in all, such a rule refused 52, nearly all sound: hardware and network safety, owners' fences, descriptions |
@@ -310,7 +310,7 @@ Command syntax for `gh` operations.
 
 Getting a commit message into git. These rules lived in a
 `git-cli-convention` skill until an audit found it teaching a
-`git commit --amend` example that the interceptor blocks
+`git commit --amend` example that the interceptor then blocked
 unconditionally, three files away from the rule forbidding it. The
 live content moved into `commit-format`, which already owned the
 message, and the skill was retired: the command that carries a
@@ -325,7 +325,7 @@ is what let a rule and its counterexample drift apart.
 | Guardable command in a reviewable shape | n/a (enforcement) | 🟢 | `lib/guardian/enforce.ts` `blockIfUnsupported`, wired into the guardian pipeline, blocks a detected git commit (including `git -C dir commit` and other global-option forms) or gh pr/issue create/edit wrapped in command substitution, a subshell, a brace group or control flow, so it is reissued in a shape the gates can review. |
 | Quoted heredoc delimiter | Shell Quoting | 🟢 | Same `hasUnquotedHeredoc` check applies to commit heredocs through the guardian |
 | One concern per bash call | Getting the Message Into Git | 🟢 | The `git-cli` guard, which follows the commit, pr and issue guards: it blocks while any of them blocks and reports while they all report, since the rule exists so each panel sees one command. Core's `detectCompoundViolation` blocks two reviewable commands in one call, and a reviewable command chained with a state change (`push`, `checkout`, `switch`, `pull`, `merge`, `rebase`, `reset`, `stash`, `fetch`). Recorded as ⚪ judgment until an audit read the code. Staging alongside a commit stays allowed, which is the judgment the old note was reaching for: what counts as one concern is decided by the pattern list, not left open. |
-| Never `--amend` | Getting the Message Into Git | 🟢 | Core's `detectAmendViolation`, run by the `commit-shape` guard, refuses it in block mode, the default. Stated in `git-commit-convention` as well, and the retired `git-cli-convention` contradicted both with a worked example. |
+| `--amend` only when the person asks | Getting the Message Into Git | ⚪ | Stated in `commit-format` and `git-commit-convention`; nothing in code tells an asked amend from an unasked one. The `commit-shape` guard refused every amend until 8 December, with no way past, which blocked an amend the person had asked for. The commit report still says a commit amends. |
 
 ### quest-format
 

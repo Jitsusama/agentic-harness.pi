@@ -29,6 +29,8 @@
  * pass that state around. Pure readers it uses stand outside it, above.
  */
 
+import { sameProcess } from "../core/process/process.ts";
+import type { LeavingFrom } from "../internal/carry/room-takes.ts";
 import type { TickedOwner } from "../internal/process-ticks.ts";
 import type { Orchestration } from "../internal/quest/fields/orchestration.ts";
 import type { Served } from "../internal/quest/fields/serves.ts";
@@ -80,6 +82,8 @@ import {
 	workOf,
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
+import { roomsRefusedOf } from "./presence-rooms.ts";
+import { type ScreenFocus, screenToSay } from "./presence-screen.ts";
 import type { Share } from "./presence-shares.ts";
 import { type Strip, stripToSay } from "./presence-strip.ts";
 import { heldTreesOf } from "./scope.ts";
@@ -134,6 +138,8 @@ export interface Peer {
 	readonly moving: Moving | undefined;
 	/** Whether a person has written in its session (driven.ts). */
 	readonly driven: boolean;
+	/** What it says of its window's focus; nothing while that is unknown. */
+	readonly screen: ScreenFocus | undefined;
 	/**
 	 * The address of the orchestrator its quest answers to, when one is
 	 * above it.
@@ -291,6 +297,19 @@ export interface Peer {
 	 */
 	setCode(code: SaidCode): void;
 	/**
+	 * Say whether the window showing it has its person's focus, as of
+	 * `at`, a time in milliseconds. Told the same again, it keeps the time
+	 * focus last changed; told a time that is none, it keeps what it said
+	 * (see Presence's `screen`).
+	 */
+	setScreen(focused: boolean, at: number): void;
+	/**
+	 * Say of its window exactly `said`, its time as it was, or nothing:
+	 * what it said before a park that was taken back, or nothing once
+	 * what it last said may be of another window than the one showing it.
+	 */
+	sayScreen(said: ScreenFocus | undefined): void;
+	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
 	 * too, as does one the refresh after it must set aside at once.
@@ -313,6 +332,12 @@ export interface Surroundings {
 	readonly cwd: string;
 	readonly records: QuestRecords;
 	readonly presences: Presences;
+	/**
+	 * The machine it would leave for a room, whose folders say which of
+	 * its trees a room takes (presence-rooms.ts); this machine's home and
+	 * the work broker's trees when not given.
+	 */
+	readonly leaving?: LeavingFrom;
 	/** The process holding this session, when the machine would say. */
 	readonly owner?: TickedOwner;
 	readonly hosted?: Presence["hosted"];
@@ -573,6 +598,13 @@ export function localPeer(at: Surroundings): Peer {
 	// The trees it holds, read again at each publish (scope.ts), those it
 	// said before standing until the process has read the records.
 	const held = heldTreesOf(at.session, at.records.trees, before?.trees);
+	// Why no room would take it for one of those trees, read as they are.
+	const refused = roomsRefusedOf(
+		at.session,
+		at.records.trees,
+		before?.refusesRooms,
+		at.leaving,
+	);
 	// A pause outlasts a reload, as its person left it, and a park: a
 	// paused session is idle, so it parks, and the wake after it is no
 	// resume. Until 6 December a park lost the pause, since a parked
@@ -595,6 +627,20 @@ export function localPeer(at: Surroundings): Peer {
 		before.owner !== undefined &&
 		before.owner.pid === at.owner?.pid
 			? before.moveOff
+			: undefined;
+	// What it said of its window stands through a reload, which leaves
+	// its process and so its window as they were. A park ends the process
+	// or the screen, and what wakes is shown wherever it is opened next.
+	// A process killed leaves its presence as it stood, and a later one
+	// given its pid is told apart by when it started.
+	let screen =
+		before?.screen !== undefined &&
+		before.state !== "parked" &&
+		before.owner !== undefined &&
+		at.owner !== undefined &&
+		before.owner.pid === at.owner.pid &&
+		sameProcess(before.owner.startedAt, at.owner.startedAt)
+			? before.screen
 			: undefined;
 	// Words a person wrote stay in its log, whichever process holds it,
 	// but never pass to another session, as a carried presence would.
@@ -884,6 +930,7 @@ export function localPeer(at: Surroundings): Peer {
 				events.filter((event) => !kept(event.at)),
 			),
 			...held(),
+			...refused(),
 			...(at.owner ? { owner: at.owner } : {}),
 			...(at.hosted ? { hosted: at.hosted } : {}),
 			// A quest kept home names its session, so its window says it, and
@@ -912,6 +959,8 @@ export function localPeer(at: Surroundings): Peer {
 			...(moving ? { moving } : {}),
 			...(moveOff ? { moveOff } : {}),
 			driven,
+			// An ended session is shown in no window.
+			...(screen && !ended ? { screen } : {}),
 			...(at.fence ? { fence: at.fence } : {}),
 			...(at.leases ? { leases: at.leases } : {}),
 		};
@@ -1123,6 +1172,9 @@ export function localPeer(at: Surroundings): Peer {
 		get driven() {
 			return driven;
 		},
+		get screen() {
+			return screen;
+		},
 		get orchestratedBy() {
 			return roles.orchestratedBy;
 		},
@@ -1166,6 +1218,20 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setCode(next) {
 			code = codeToSay(next);
+			publish();
+		},
+		setScreen(focused, since) {
+			if (screen?.focused === focused) return;
+			const next = screenToSay(focused, since);
+			if (next === undefined) return;
+			screen = next;
+			publish();
+		},
+		sayScreen(said) {
+			if (screen?.focused === said?.focused && screen?.since === said?.since) {
+				return;
+			}
+			screen = said;
 			publish();
 		},
 		get yieldedTo() {

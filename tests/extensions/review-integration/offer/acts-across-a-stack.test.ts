@@ -5,7 +5,7 @@
  * person's own none is moved.
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type AuthoringCapabilities,
 	type Change,
@@ -136,7 +136,21 @@ function stacked(
 	return did;
 }
 
+const started = process.argv;
+
+beforeEach(() => {
+	// What a session heard is kept for the process: each case starts as
+	// a pi just started with no words on its command line.
+	for (const kept of [
+		"pi:review-shown-and-typed",
+		"agentic-harness.pi/first-prompt",
+	]) {
+		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
+	}
+	process.argv = started.slice(0, 2);
+});
 afterEach(() => {
+	process.argv = started;
 	clearReviewProviders();
 	clearTargetBindings();
 });
@@ -154,7 +168,7 @@ async function retarget(): Promise<string> {
 }
 
 const ANOTHERS =
-	/^⊘ stk#2: morgan wrote this change, so nothing is done to it in the person's name/;
+	/^⊘ stk#2: morgan wrote this change, and no line the person typed in this session's window asks for this of it/;
 
 describe("retargeting a stack that holds another's change", () => {
 	it("moves none of it one at a time, naming the change that is another's", async () => {
@@ -195,6 +209,36 @@ describe("retargeting a stack that holds another's change", () => {
 
 		expect(await retarget()).toMatch(/^⊘ stk#2: This change couldn't be read/);
 		expect(did).toEqual([]);
+	});
+});
+
+describe("retargeting a stack that holds another's change, on a line the person typed", () => {
+	it("moves it and tells them which line it went on", async () => {
+		const did = stacked({ "1": SIGNED_IN.id, "2": "morgan" });
+		const told: string[] = [];
+		const window = {
+			...HEADLESS,
+			hasUI: true,
+			ui: { notify: (line: string) => void told.push(line) },
+		};
+		const stub = activate();
+		stub.lifecycle.get("input")?.(
+			{ type: "input", text: "restack the stack", source: "interactive" },
+			window,
+		);
+
+		await toolNamed(stub, "review_offer").execute(
+			"x",
+			{ action: "retarget-stack", change: "stk#1" },
+			undefined,
+			undefined,
+			window,
+		);
+
+		expect(did).not.toEqual([]);
+		expect(told).toEqual([
+			'Going ahead with review_offer retarget-stack on stk#1 because you typed: "restack the stack"',
+		]);
 	});
 });
 

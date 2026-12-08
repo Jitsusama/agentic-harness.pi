@@ -84,6 +84,13 @@ export interface Talks {
 	 * file says so rather than standing at delivered for good.
 	 */
 	held(id: string | undefined): void;
+	/**
+	 * The talk just opened under this id went to a session that takes
+	 * nothing here, as one being carried does: its words were handed to
+	 * nothing, so no reply is coming, and its file says `why` as the
+	 * session says it rather than standing at delivered.
+	 */
+	turned(id: string | undefined, why: string): void;
 	/** The person's message reached the conversation, with its text. */
 	heard(text: string): void;
 	/** The run began a step, such as a tool. */
@@ -193,6 +200,17 @@ export function createTalks(host: TalksHost): Talks {
 		}
 	};
 
+	/**
+	 * The talk under `id`, not yet taken, gets no reply: its file says
+	 * it failed and `why`, and nothing more is said of it.
+	 */
+	const unreplied = (id: string | undefined, why: string) => {
+		const talk = open.find((one) => one.id === id && !one.taken);
+		if (talk === undefined) return;
+		say(talk, { stage: "failed", why });
+		open = open.filter((one) => one !== talk);
+	};
+
 	return {
 		opened(steer, inbox, message) {
 			if (!steer.id) return;
@@ -223,10 +241,10 @@ export function createTalks(host: TalksHost): Talks {
 			});
 		},
 		held(id) {
-			const talk = open.find((one) => one.id === id && !one.taken);
-			if (talk === undefined) return;
-			say(talk, { stage: "failed", why: HELD });
-			open = open.filter((one) => one !== talk);
+			unreplied(id, HELD);
+		},
+		turned(id, why) {
+			unreplied(id, why);
 		},
 		heard(text) {
 			const said = text.trim();
