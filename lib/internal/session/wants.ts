@@ -121,7 +121,7 @@ export const SEEN = "seen";
  * lists such a want among his looks, and its session as wanting
  * nothing, so it must never stand over a want that asks.
  */
-export function onlyShows(ask: WantAsk | undefined): boolean {
+export function onlyShows(_kind: WantKind, ask: WantAsk | undefined): boolean {
 	return (
 		ask !== undefined &&
 		ask.choices.length === 1 &&
@@ -367,6 +367,12 @@ export interface Wants {
 	 * are lowered. A copy from before this was kept has no such method.
 	 */
 	raiseBeneath?(kind: WantKind, said: string): () => void;
+	/**
+	 * Whether the raising `lower` lowers is what its want says now, so
+	 * its raiser can tell one said from one waiting beneath another. A
+	 * copy from before this was kept has no such method.
+	 */
+	saidNow?(lower: () => void): boolean;
 	/** End every raising of this kind, as the person's answer does. */
 	end(kind: WantKind): void;
 	/** Whether a want of this kind stands. */
@@ -528,7 +534,7 @@ export function createWants(): Wants {
 			said: line,
 			...(whole === undefined ? {} : { asked: whole }),
 			...(ask === undefined ? {} : { ask }),
-			shows: onlyShows(ask),
+			shows: onlyShows(kind, ask),
 		};
 		// Over those that only show, which stand first, and under the rest.
 		const beneathIt = want.raisings.filter((one) => one.shows).length;
@@ -580,6 +586,7 @@ export function createWants(): Wants {
 			raise(kind, said, now, ask, asked, false),
 		raiseBeneath: (kind, said) =>
 			raise(kind, said, new Date(), undefined, undefined, true),
+		saidNow: () => true,
 		end,
 		stands: (kind) => standing.has(kind),
 		answer(id, given) {

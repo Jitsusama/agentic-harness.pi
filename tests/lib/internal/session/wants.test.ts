@@ -535,7 +535,9 @@ describe("an ask answered from away", () => {
 	});
 
 	// The round on #2751: a mark with no choices, raised while a look
-	// stood, covered the look for as long as the session refused.
+	// stood, covered the look for as long as the session refused. That
+	// holds for a look that asks; one that only shows something waits
+	// beneath the mark (see "that only shows something").
 	it("keeps a raising's line and choices over one raised beneath it", () => {
 		const { heard, wants } = bound();
 		const taken: GivenAnswer[] = [];
@@ -573,16 +575,94 @@ describe("an ask answered from away", () => {
 		};
 
 		it("is told from an ask by its one choice, that it was seen, taking no words", () => {
-			expect(onlyShows(shows()), "seen alone").toBe(true);
-			expect(onlyShows({ ...shows(), allowOther: true }), "his words").toBe(
-				false,
-			);
-			expect(onlyShows(gate), "a choice of its own").toBe(false);
+			expect(onlyShows("approval", shows()), "seen alone").toBe(true);
 			expect(
-				onlyShows({ choices: [...shows().choices, ...gate.choices] }),
+				onlyShows("approval", { ...shows(), allowOther: true }),
+				"his words",
+			).toBe(false);
+			expect(onlyShows("approval", gate), "a choice of its own").toBe(false);
+			expect(
+				onlyShows("approval", {
+					choices: [...shows().choices, ...gate.choices],
+				}),
 				"seen among others",
 			).toBe(false);
-			expect(onlyShows(undefined), "no ask").toBe(false);
+			expect(onlyShows("approval", undefined), "no ask").toBe(false);
+		});
+
+		// A launcher reads only an approval so (council 000047, C): the
+		// ask tool's values are the model's, and one that reads `seen`
+		// makes its question no look.
+		it("is an approval alone, so a question offering only that stands as an ask", () => {
+			const { heard, wants } = bound();
+			expect(onlyShows("question", shows()), "a question").toBe(false);
+			wants.raise("question", "Which launcher?", AT, gate);
+
+			wants.raise("question", "Did you see it?", LATER, shows());
+
+			expect(heard.at(-1)).toMatchObject({
+				kind: "question",
+				said: "Did you see it?",
+			});
+		});
+
+		// Council 000047, A: a look raised beneath was told to its
+		// session as on the person's list.
+		it("tells its raiser whether it is what the want says now", () => {
+			const { wants } = bound();
+			const lowerGate = wants.raise("approval", "Send the draft?", AT, gate);
+			const lowerLook = wants.raise(
+				"approval",
+				"Look: the page",
+				LATER,
+				shows(),
+			);
+
+			expect(wants.saidNow?.(lowerGate), "the gate").toBe(true);
+			expect(wants.saidNow?.(lowerLook), "the look beneath it").toBe(false);
+			lowerGate();
+			expect(wants.saidNow?.(lowerLook), "the look, the gate lowered").toBe(
+				true,
+			);
+			expect(wants.saidNow?.(lowerGate), "a raising lowered").toBe(false);
+		});
+
+		it("keeps three in order: the look, a mark over it, the ask on top", () => {
+			const { heard, wants } = bound();
+			wants.raise("approval", "Look: the page", AT, shows());
+			const lowerGate = wants.raise("approval", "Send the draft?", LATER, gate);
+
+			const lowerMark = wants.raiseBeneath?.("approval", "Refusing here");
+
+			expect(heard.at(-1), "the ask stays said").toMatchObject({
+				said: "Send the draft?",
+			});
+			lowerGate();
+			expect(heard.at(-1), "then the mark").toMatchObject({
+				said: "Refusing here",
+			});
+			lowerMark?.();
+			expect(heard.at(-1), "then the look").toMatchObject({
+				said: "Look: the page",
+			});
+		});
+
+		it("stands beneath a mark raised before it, and is said once that is lowered", () => {
+			const { heard, wants } = bound();
+			const lowerMark = wants.raiseBeneath?.("approval", "Refusing here");
+			const said = heard.length;
+
+			const lowerLook = wants.raise(
+				"approval",
+				"Look: the page",
+				LATER,
+				shows(),
+			);
+
+			expect(heard.length, "nothing new said").toBe(said);
+			expect(wants.saidNow?.(lowerLook), "the look waits").toBe(false);
+			lowerMark?.();
+			expect(heard.at(-1)).toMatchObject({ said: "Look: the page" });
 		});
 
 		it("stands beneath an ask raised before it, which keeps its line and choices", () => {

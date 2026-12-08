@@ -148,6 +148,12 @@ describe("a want", () => {
 		};
 
 		expect(shownFirst([look, blocked, question])).toBe(question);
+		// Only an approval is read so: a question with that one choice asks.
+		const seenQuestion = { ...question, ask: look.ask };
+		expect(
+			shownFirst([older, seenQuestion]),
+			"a question offering only that",
+		).toBe(seenQuestion);
 		expect(shownFirst([look, older]), "none asks").toBe(older);
 		expect(shownFirst([question, blocked])).toBe(question);
 		expect(shownFirst([])).toBeUndefined();

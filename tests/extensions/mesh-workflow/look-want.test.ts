@@ -159,20 +159,40 @@ describe("a look said as a want", () => {
 	// its session as wanting nothing, so over a gate it hid the gate.
 	it("stands beneath a gate's approval when it asks nothing back", () => {
 		const { heard, wants, told, tell } = bound();
-		wants.raise("approval", "Send the draft?", new Date(), {
+		const lowerGate = wants.raise("approval", "Send the draft?", new Date(), {
 			choices: [{ value: "allow", label: "Allow" }],
 			take: () => {},
 		});
 		const said = heard.length;
 
-		raiseLook(lookAt("https://example.test/g"), tell, wants);
+		const listed = raiseLook(lookAt("https://example.test/g"), tell, wants);
 
+		expect(listed, "its raiser is told it waits").toBe(false);
 		expect(heard.length, "the gate still says its line").toBe(said);
 		expect(
 			wants.answer?.(standingId(heard), { value: SEEN }),
 			"the gate offers no such answer",
 		).toBe(false);
 		expect(told).toEqual([]);
+		// Beneath, not lost: the gate lowered, the look is said and answered.
+		lowerGate();
+		expect(heard.at(-1)).toMatchObject({
+			ask: { choices: [{ value: SEEN }] },
+		});
+		expect(
+			wants.answer?.(standingId(heard), { value: SEEN }),
+			"the look, once the gate is lowered",
+		).toBe(true);
+		expect(told).toHaveLength(1);
+	});
+
+	it("tells its raiser it is said where nothing stands over it", () => {
+		const { wants, tell } = bound();
+
+		expect(
+			raiseLook(lookAt("https://example.test/i"), tell, wants),
+			"said at once",
+		).toBe(true);
 	});
 
 	it("stands over a gate's approval when it offers choices of its own", () => {

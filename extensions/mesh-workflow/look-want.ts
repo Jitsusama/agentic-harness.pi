@@ -167,7 +167,7 @@ export function raiseLook(
 	look: Look,
 	tell: (text: string) => void,
 	wants: Wants = sessionWants(),
-): void {
+): boolean {
 	const thread = look.thread?.trim() || undefined;
 	const replaced = (one: Raised) =>
 		(one.kind === look.kind && one.target === look.target) ||
@@ -207,6 +207,7 @@ export function raiseLook(
 		...(thread === undefined ? {} : { thread }),
 		lower,
 	});
+	return true;
 }
 
 /** Lower the want a look at this thing raised, if one stands. */
