@@ -24,7 +24,10 @@
  * boolean given a value counts only when the value is true, so
  * `--draft=false` is no draft. Detection is broader than the reading,
  * so a `gh pr` inside a subshell, a brace group or control flow
- * reaches the fail-closed check that asks for a simpler form. Not
+ * reaches the fail-closed check that asks for a simpler form. A line
+ * in such a shape runs where it asks nobody (asksNobodyUnread): a loop
+ * over `gh pr view` is a read, and refusing it gave the person
+ * nothing. Not
  * read: `gh api` calls that request reviewers, which name an endpoint
  * rather than a move; a command inside a quoted string handed to
  * another shell (`bash -c '...'`); and gh aliases.
@@ -319,51 +322,88 @@ export function peopleAsked(command: string): PeopleAsked | null {
 	return null;
 }
 
-/** A `gh pr` verb that only reads, as it stands after `pr`. */
-const READS = "\\s+(?:view|list|diff|checks|status)(?![\\w-])";
-const PR_READ = new RegExp(`\\bpr${READS}`);
-const PR_NOT_READ = new RegExp(`\\bpr\\b(?!${READS})`);
-/** A flag at the end of what comes before, whose value comes next. */
-const FLAG_BEFORE = /(?:^|\s)-[^\s=]+(?:=|\s+)$/;
-const GH = /(?:^|[^\w.-])gh(?:$|[^\w.-])/;
-/** A command that reads what it is piped and runs nothing it is given. */
-const READER =
-	/^\s*(?:(?:do|then|else|!|\{)\s+)*(?:jq|grep|rg|wc|sort|cut|tr|head|tail)(?:\s|$)/;
-
 /**
  * Whether a command line, with its quoted data stripped as the gate
- * hands it over, might hold a `gh pr` that asks people. Broader than
- * the reading on purpose: one inside a subshell or control flow, or
- * with its words quoted, has to reach the fail-closed check rather
- * than slip past it. A plain read is left out, so a loop over
- * `gh pr view` runs: every `pr` on the line is followed by a verb
- * that only reads, no double-quoted word is there to hold a
- * substitution, and each single-quoted one is gh's flag's value, comes
- * after the read it is given to, or is given to a command that reads
- * what it is piped.
+ * hands it over, might hold a `gh pr`. Broader than the reading on
+ * purpose: one inside a subshell or control flow, or with its words
+ * quoted, has to reach the fail-closed check rather than slip past it.
  */
 export function mightAskPeople(stripped: string): boolean {
-	if (!GH.test(stripped)) return false;
-	if (PR_NOT_READ.test(stripped) || stripped.includes('""')) return true;
-	return stripped.split(/[;&|()`\n]/).some(hidesAWord);
+	return (
+		/(?:^|[^\w.-])gh(?:$|[^\w.-])/.test(stripped) &&
+		/\bpr\b|''|""/.test(stripped)
+	);
 }
 
+/** A `gh pr` verb that only reads. */
+const READS = new Set(["view", "list", "diff", "checks", "status"]);
+/** Words a command may stand behind in a loop or a test. */
+const OPENERS = new Set(["do", "then", "else", "while", "until", "if", "elif"]);
+const BRACES = new Set(["!", "{"]);
+/** Words that end a loop, a test or a group, with only redirects after. */
+const CLOSERS = new Set(["done", "fi", "}"]);
 /**
- * Whether a single-quoted word of one command could be a `pr` or its
- * verb: gh's own, or one given to a command that runs what it is given.
+ * Commands that read what they are given and run none of it. Left out
+ * on purpose: any that can start a program (sort, rg, sed, awk, find,
+ * xargs, env) and every shell.
  */
-function hidesAWord(command: string): boolean {
-	if (READER.test(command)) return false;
-	for (
-		let at = command.indexOf("''");
-		at >= 0;
-		at = command.indexOf("''", at + 2)
-	) {
-		const before = command.slice(0, at);
-		if (!GH.test(before)) return true;
-		if (!PR_READ.test(before) && !FLAG_BEFORE.test(before)) return true;
+const INERT = new Set([
+	..."jq grep wc cut tr head tail cat echo printf read true false".split(" "),
+	..."sleep test [ [[ seq basename date".split(" "),
+]);
+/**
+ * A variable of the line's own set, and nothing run. One named in
+ * capitals may be the shell's or gh's (PATH, GH_HOST), so it isn't.
+ */
+const ASSIGNMENT = /^[a-z_]\w*=\S*$/;
+/** What the repository gh is pointed at may be written as. */
+const REPO = "[\\w./'\"-]+";
+const REPO_ALONE = new RegExp(`^${REPO}$`);
+const REPO_JOINED = new RegExp(`^(?:-R|--repo=)${REPO}$`);
+
+/** How many substitutions `text` opens. */
+const opened = (text: string) => text.split(/\$\(|`/).length;
+
+/**
+ * Whether a line the gate can't read holds nothing that asks people:
+ * each command on it is a `gh pr` that only reads, a `gh` of another
+ * kind, or one that runs nothing it is given. Read by each command's
+ * own words, so a quoted word is data wherever it stands, and anything
+ * that could run one (a shell, eval, xargs, a variable where a word
+ * should be) still has to be asked for in a simple form. A quoted word
+ * holding a substitution, and an escape outside quotes, are not read.
+ */
+export function asksNobodyUnread(stripped: string, command: string): boolean {
+	if (stripped.includes("\\") || opened(command) !== opened(stripped))
+		return false;
+	return stripped
+		.replace(/\d*>&\d+/g, " ")
+		.split(/[;&|()`\n]/)
+		.every(runsNoAsk);
+}
+
+/** Whether one command of a line is a read, or runs nothing it is given. */
+function runsNoAsk(segment: string): boolean {
+	// Split as the shell splits, so no other blank hides a word's end.
+	const words = segment.split(/[ \t]+/).filter((word) => word !== "");
+	let at = 0;
+	while (OPENERS.has(words[at] ?? "") || BRACES.has(words[at] ?? "")) at++;
+	const first = words[at];
+	if (first === undefined || first === "for" || CLOSERS.has(first)) return true;
+	if (first !== "gh") {
+		return INERT.has(first) || words.slice(at).every((w) => ASSIGNMENT.test(w));
 	}
-	return false;
+	// The one flag gh takes ahead of its command, with a value that is
+	// no redirect, which the shell would take out from between them.
+	at += 1;
+	const flag = words[at] ?? "";
+	if (flag === "-R" || flag === "--repo") {
+		if (!REPO_ALONE.test(words[at + 1] ?? "")) return false;
+		at += 2;
+	} else if (REPO_JOINED.test(flag)) at += 1;
+	const kind = words[at] ?? "";
+	if (!/^[a-z][a-z-]*$/.test(kind)) return false;
+	return kind !== "pr" || READS.has(words[at + 1] ?? "");
 }
 
 /** The refusal, naming the review_offer action to use instead. */
@@ -387,6 +427,7 @@ function refusal(asked: PeopleAsked): GuardianBlock {
 /** Guardian refusing a shell `gh pr` that asks people before our council. */
 export const councilFirstGuardian: CommandGuardian<PeopleAsked> = {
 	detect: mightAskPeople,
+	unreadGoes: asksNobodyUnread,
 	parse: peopleAsked,
 	review: async (asked) =>
 		refusalUnder(

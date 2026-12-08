@@ -40,9 +40,13 @@ It reads flags as gh does, so `--draft=false` is no draft and
 `-fdr evan` asks a reviewer, and it sees through `timeout`,
 `env` and the like. A `gh pr` in a subshell or control flow is
 asked for in a simpler form, so that none the guard holds runs
-unread inside it. A line whose every `gh pr` only reads (`view`,
-`list`, `diff`, `checks`, `status`) runs in any shape, unless a
-quoted word on it could stand for another verb. It doesn't read
+unread inside it. Such a line runs where it asks nobody: each
+command on it is a `gh pr` that only reads (`view`, `list`,
+`diff`, `checks`, `status`), a `gh` of another kind, or one
+of a short list that runs nothing it is given (`jq`, `grep`,
+`head`, `echo` and the like). A shell, `eval`, `xargs`, a
+variable where a word should be, or a quoted word holding a
+substitution is still asked for in a simple form. It doesn't read
 `gh api` calls, a command quoted for another shell
 (`bash -c '...'`), or gh aliases. It runs before the description panel, so nobody reads
 a description for a create it then refuses.
