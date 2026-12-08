@@ -284,7 +284,10 @@ describe("the sweep's memory of trees' statuses", () => {
 		expect(ran.length, "statuses git ran").toBe(2);
 	});
 
-	it("forgets a tree the last sweep didn't ask of", async () => {
+	// A run asks for a few minutes from its turn and the next begins at
+	// another tree, so a sweep that reaches few must not cost the rest
+	// what was learnt of them.
+	it("keeps what it knew of a tree the last sweep didn't reach", async () => {
 		const { ran, exec } = counting();
 		const other = join(state, "other");
 		await git(main, "worktree", "add", "-q", "-b", "other", other);
@@ -293,7 +296,65 @@ describe("the sweep's memory of trees' statuses", () => {
 
 		await sweep(exec, tree);
 
-		expect(ran.length, "statuses git ran").toBe(3);
+		expect(ran.length, "statuses git ran").toBe(2);
+	});
+
+	it("keeps what a sweep that saved while this one waited its turn learnt", async () => {
+		const { ran, exec } = counting();
+		const other = join(state, "other");
+		await git(main, "worktree", "add", "-q", "-b", "other", other);
+		// Made before the other sweep saves, as a run waiting on the lock is.
+		const waiting = rememberStatuses(
+			exec,
+			join(state, "sweep-status.json"),
+			() => 1_000_000,
+		);
+		await sweep(exec, other);
+		const args = [...STATUS];
+		args[1] = tree;
+		await waiting.exec("git", args);
+		waiting.save();
+
+		await sweep(exec, other);
+
+		expect(ran.length, "statuses git ran").toBe(2);
+	});
+
+	it("forgets a tree no sweep reached within its day", async () => {
+		const { exec } = counting();
+		const other = join(state, "other");
+		await git(main, "worktree", "add", "-q", "-b", "other", other);
+		await sweep(exec, tree, 1_000_000);
+
+		await sweep(exec, other, 1_000_000 + STATUS_REMEMBERED_MS);
+
+		expect(
+			Object.keys(
+				JSON.parse(readFileSync(join(state, "sweep-status.json"), "utf8")),
+			),
+			"the trees it remembers",
+		).toEqual([other]);
+	});
+
+	it("forgets a tree it asked of again that now reads clean", async () => {
+		const dirty = counting();
+		const clean = counting({ code: 0, stdout: "", stderr: "" });
+		const other = join(state, "other");
+		await git(main, "worktree", "add", "-q", "-b", "other", other);
+		await sweep(dirty.exec, tree);
+		// Its index moves, so git is asked, and says clean.
+		writeFileSync(join(tree, "staged.txt"), "staged\n");
+		await git(tree, "add", "staged.txt");
+		await sweep(clean.exec, tree);
+
+		await sweep(dirty.exec, other);
+
+		expect(
+			Object.keys(
+				JSON.parse(readFileSync(join(state, "sweep-status.json"), "utf8")),
+			),
+			"the trees it remembers",
+		).toEqual([other]);
 	});
 
 	it("runs every other command as it is", async () => {

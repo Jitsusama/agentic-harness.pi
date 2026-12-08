@@ -2445,9 +2445,13 @@ describe("taking a tree in a repository of thousands", () => {
 
 		const outcome = await sweep();
 
-		expect(outcome.refused).toEqual([
-			{ path: ended, why: "it has no plain .git file" },
-		]);
+		// Kept before git is asked anything of it, where it was refused
+		// at its take: a link there can name any index at all.
+		expect(outcome.taken.map((one) => one.path)).not.toContain(ended);
+		expect(outcome.kept).toContainEqual({
+			path: ended,
+			why: "where its index lies can't be read plainly, so it is kept unjudged",
+		});
 		expect(existsSync(liveGit), "the live tree's git folder is kept").toBe(
 			true,
 		);

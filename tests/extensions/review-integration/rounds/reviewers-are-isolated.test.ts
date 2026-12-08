@@ -149,6 +149,13 @@ describe("what a reviewer inherits", () => {
 		}
 	});
 
+	/**
+	 * The conditions a round records, made from the constant and the
+	 * conventions it read, with the files its prompt left out where it
+	 * reads one change's diff.
+	 */
+	const GIVEN = /givenBy\(ISOLATED, conventions(, left)?\)/;
+
 	it("builds the conditions it records from the conventions it read", () => {
 		// The same rule for the other name a round may spread, since the
 		// retry path hoists it: two calls into one const rather than the
@@ -159,7 +166,7 @@ describe("what a reviewer inherits", () => {
 
 		expect(bound.length).toBeGreaterThan(0);
 		for (const from of bound) {
-			expect(from).toContain("givenBy(ISOLATED, conventions)");
+			expect(from).toMatch(GIVEN);
 		}
 	});
 
@@ -220,8 +227,7 @@ describe("what a reviewer inherits", () => {
 				// The constant, not a literal: what is recorded and what is
 				// passed to the spawn have to be one value, or the ledger
 				// describes a configuration the round did not run under.
-				return call.includes("givenBy(ISOLATED, conventions)") ||
-					call.includes("...given,")
+				return GIVEN.test(call) || call.includes("...given,")
 					? []
 					: [`a ${round} call at ${index} records no conditions`];
 			});

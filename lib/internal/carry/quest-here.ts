@@ -14,7 +14,7 @@
  * session continued, whose work that one took up (KP0L6A [9301591f]).
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { QuestFrontMatter } from "../../quest/types.ts";
 import { parseQuestDoc } from "../quest/documents/quest-doc.ts";
@@ -29,8 +29,9 @@ import {
 	type SessionRecord,
 	wasLost,
 } from "../quest/sessions/session-registry.ts";
-import { treesHere } from "../quest/workspace/tree-place.ts";
+import { checkoutFolder, treesHere } from "../quest/workspace/tree-place.ts";
 import { type RecordedTree, recordedTrees } from "../work-records.ts";
+import { type CarriedAbove, readmesAboveHere } from "./above.ts";
 import { continuedSessions, neverRan } from "./session-logs.ts";
 
 /** A session of the quest that no pi runs, to be carried by `pi-carry`. */
@@ -56,9 +57,11 @@ export interface QuestHere {
 	readonly held: readonly RecordedTree[];
 	/**
 	 * The trees its README lists on this machine, each by the folder its
-	 * checkout stands in ({@link checkoutOf}).
+	 * checkout stands in (tree-place.ts's `checkoutFolder`).
 	 */
 	readonly trees: readonly string[];
+	/** The README of each quest above it, the nearest first (above.ts). */
+	readonly above: readonly CarriedAbove[];
 }
 
 /** Where the stores are read from. */
@@ -71,6 +74,8 @@ export interface Stores {
 	readonly treeRecords: string;
 	/** pi's session store. */
 	readonly sessionStore: string;
+	/** The quests' scratches, beside which an earlier carry's copies lie. */
+	readonly workspaces: string;
 }
 
 /** How a session's pi is asked after; real processes unless a test says. */
@@ -129,21 +134,11 @@ export function questHere(
 		resting,
 		sessions,
 		held: recordedTrees(stores.treeRecords),
-		trees: treesHere(readme?.trees ?? []).map((tree) => checkoutOf(tree.path)),
+		trees: treesHere(readme?.trees ?? []).map((tree) =>
+			checkoutFolder(tree.path),
+		),
+		above: readmesAboveHere(stores.quests, stores.workspaces, quest),
 	};
-}
-
-/**
- * The folder a tree's checkout stands in: the tree itself where it has a
- * git of its own, else its `src` where that has one, as a World dev-tree
- * stands as `trees/<name>/src` while tree-add names `trees/<name>`; else
- * the tree as named, so one gone or unreadable is judged as it is.
- */
-function checkoutOf(path: string): string {
-	const src = join(path, "src");
-	return !existsSync(join(path, ".git")) && existsSync(join(src, ".git"))
-		? src
-		: path;
 }
 
 /** Whether a record's pi runs now, asked of this machine's processes. */
@@ -183,9 +178,14 @@ function readReadme(
 	quests: string,
 	quest: string,
 ): QuestFrontMatter | undefined {
+	const text = readText(quests, quest);
+	return text === undefined ? undefined : parseQuestDoc(text)?.frontMatter;
+}
+
+/** The text of `quest`'s README under `quests`, or nothing where it has none. */
+function readText(quests: string, quest: string): string | undefined {
 	try {
-		return parseQuestDoc(readFileSync(join(quests, quest, "README.md"), "utf8"))
-			?.frontMatter;
+		return readFileSync(join(quests, quest, "README.md"), "utf8");
 	} catch {
 		// No such quest here: it lists no trees or sessions on this machine.
 		return undefined;

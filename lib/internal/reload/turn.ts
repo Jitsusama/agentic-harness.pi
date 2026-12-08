@@ -259,6 +259,28 @@ export function giveTurnBack(
 }
 
 /**
+ * Give back, `afterMs` on, a turn `session` took before `since`. Armed
+ * here, with the session's id and the time alone, so the timer holds
+ * only this module and the few it imports, never the follower that
+ * asked: a runtime replaced inside those moments is let go at once,
+ * where a timer made in its follower kept its whole copy of the code
+ * until it fired. Keep this module's imports small for that reason;
+ * tests/host/end-to-end/reload-frees.test.ts weighs what a reload
+ * leaves.
+ */
+export function giveTurnBackAfter(
+	session: string,
+	since: number,
+	afterMs: number,
+): void {
+	const settling = setTimeout(
+		() => giveTurnBack(session, undefined, 1, since - 1),
+		afterMs,
+	);
+	settling.unref?.();
+}
+
+/**
  * Keep the turn `session` holds through a start of its process: its
  * holder is about to end this process and start another, which gives
  * the turn back as it settles, or leaves it to lapse.

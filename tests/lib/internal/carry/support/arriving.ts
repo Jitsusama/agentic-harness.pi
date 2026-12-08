@@ -103,7 +103,7 @@ export function arrivals(made: string[]) {
 	 */
 	async function carried(
 		ranIn?: string,
-		moved: Pick<Carrying, "fence" | "notes" | "largestFile"> = {},
+		moved: Pick<Carrying, "fence" | "notes" | "largestFile" | "above"> = {},
 		shaped: (tree: string) => Promise<void> = async () => {},
 	) {
 		const origin = await bareOrigin(made);
@@ -176,7 +176,10 @@ export function arrivals(made: string[]) {
 		clock: Clock = fakeClock(),
 		taken: CarriedNote[][] = [],
 		given: Partial<
-			Pick<Arriving, "largestUnzipped" | "signal" | "sessions" | "inUse">
+			Pick<
+				Arriving,
+				"largestUnzipped" | "signal" | "sessions" | "inUse" | "aboveInto"
+			>
 		> = {},
 		through: Exec = exec,
 	) {

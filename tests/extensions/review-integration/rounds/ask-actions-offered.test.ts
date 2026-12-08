@@ -210,7 +210,7 @@ describe("review_ask", () => {
 			const claims =
 				direct === -1 ? body.indexOf("await beginStackRound(") : direct;
 			if (claims === -1) return [`${name} starts without claiming a start`];
-			const sized = body.indexOf("tooLargeToAsk(");
+			const sized = body.search(/tooLarge(ToAsk|Fitted)\(/);
 			if (sized === -1) return [`${name} has no size check to claim after`];
 			// After the size check, so a round refused as too large holds
 			// no slot for three minutes it never used; given the round's own

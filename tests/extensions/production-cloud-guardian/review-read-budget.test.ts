@@ -84,10 +84,13 @@ describe("a command whose words nest to more reading than the guard does", () =>
 		const held = guardian.parse(nested(24, LIST));
 		if (!held) throw new Error("a command not read whole was let by");
 
-		expect(await guardian.review(held, headless)).toEqual({
-			block: true,
-			reason: refusalLine(held),
-		});
+		const result = await guardian.review(held, headless);
+		const reason = result && "reason" in result ? result.reason : "";
+		expect(result).toMatchObject({ block: true });
+		expect(reason.split("\n")[0]).toBe(refusalLine(held));
+		expect(reason.split("\n")[1], "no typed line is read for it").toContain(
+			"one of its calls isn't read for sure",
+		);
 	});
 });
 

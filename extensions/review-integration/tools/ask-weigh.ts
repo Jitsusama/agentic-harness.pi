@@ -9,7 +9,11 @@
  * that material is put to the one weighing it and what it may conclude.
  */
 
-import { tooLargeToAsk } from "../../../lib/core/review/ask/prompt.ts";
+import {
+	fitToSend,
+	tooLargeFitted,
+	unsentGiven,
+} from "../../../lib/core/review/ask/fit.ts";
 import type { CouncilStart } from "../../../lib/core/review/ask/start-spacing.ts";
 import {
 	auditPrompt,
@@ -106,22 +110,27 @@ export async function askJudge(
 	if ("refusal" in tree) return refuse(tree.refusal);
 	const charters = await chartersFor(roster, tree, "judge", diff);
 	const conventions = await guidanceFor(tree, diff);
-	const prompt = judgePrompt({
-		proposal,
-		diff,
-		findings: renderFindings(raised),
-		...(params.intent === undefined ? {} : { intent: params.intent }),
-		...conventions,
-	});
-	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
+	const fitted = fitToSend({ diff }, ({ unsent }) =>
+		judgePrompt({
+			proposal,
+			diff,
+			findings: renderFindings(raised),
+			...(params.intent === undefined ? {} : { intent: params.intent }),
+			...conventions,
+			...(unsent === undefined ? {} : { unsent }),
+		}),
+	);
+	const tooLarge = tooLargeFitted(fitted, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
+	const { prompt } = fitted;
+	const left = unsentGiven(fitted.unsent, diff.files);
 	const { run, warnings } = await runJudge(
 		{
 			judge: roster.judge,
 			prompt,
 			seq: nextSeq(),
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		deps(change, tree.path, watch, charters),
 	);
@@ -182,15 +191,20 @@ export async function askCritique(
 	const charters = await chartersFor(roster, tree, "reviewers", diff);
 	const conventions = await guidanceFor(tree, diff);
 
-	const prompt = critiquePrompt({
-		proposal,
-		diff,
-		findings: renderFindings(raised),
-		...(params.intent === undefined ? {} : { intent: params.intent }),
-		...conventions,
-	});
-	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
+	const fitted = fitToSend({ diff }, ({ unsent }) =>
+		critiquePrompt({
+			proposal,
+			diff,
+			findings: renderFindings(raised),
+			...(params.intent === undefined ? {} : { intent: params.intent }),
+			...conventions,
+			...(unsent === undefined ? {} : { unsent }),
+		}),
+	);
+	const tooLarge = tooLargeFitted(fitted, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
+	const { prompt } = fitted;
+	const left = unsentGiven(fitted.unsent, diff.files);
 	// Nothing to challenge asks nobody (runCritique), so it takes no
 	// start for the record to name.
 	const start: CouncilStart =
@@ -207,7 +221,7 @@ export async function askCritique(
 			seq: nextSeq(),
 			findingIds: raised.map((finding) => finding.id),
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		{
 			ask: askNamingItsStart(asking.ask, start),
@@ -295,15 +309,20 @@ export async function askAudit(
 	});
 
 	const conventions = await guidanceFor(tree, diff);
-	const prompt = auditPrompt({
-		proposal,
-		diff,
-		threads: renderThreads(open, indexOf),
-		...(params.intent === undefined ? {} : { intent: params.intent }),
-		...conventions,
-	});
-	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
+	const fitted = fitToSend({ diff }, ({ unsent }) =>
+		auditPrompt({
+			proposal,
+			diff,
+			threads: renderThreads(open, indexOf),
+			...(params.intent === undefined ? {} : { intent: params.intent }),
+			...conventions,
+			...(unsent === undefined ? {} : { unsent }),
+		}),
+	);
+	const tooLarge = tooLargeFitted(fitted, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
+	const { prompt } = fitted;
+	const left = unsentGiven(fitted.unsent, diff.files);
 	const { run, audits, warnings } = await runAudit(
 		{
 			auditor,
@@ -311,7 +330,7 @@ export async function askAudit(
 			seq: nextSeq(),
 			threadIndices,
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		{
 			ask: deps(change, tree.path, watch, charters).ask,

@@ -10,6 +10,8 @@ what kept them moves (`sweep-idle-kept.test.ts`), and the branches
 origin's trunk already has. How the sweep chooses which idle snapshots to
 judge, and when it stops, is tested against git's answers made up, in
 `sweep-idle-choosing.test.ts`. Which trees it asks git's status of, and
-how many at once, is in `sweep-status.test.ts`. The turns it gives the
+how many at once, is in `sweep-status.test.ts`; the trees whose index
+is too large to read, and the minutes a run asks and judges for from
+its turn, are in `sweep-light.test.ts`. The turns it gives the
 other providers' trees, never judged first, then judged longest ago, are
 in `sweep-others-turns.test.ts`. What they stand on is in `../support/`.

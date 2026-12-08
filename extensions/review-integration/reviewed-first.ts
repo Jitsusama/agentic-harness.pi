@@ -40,9 +40,10 @@
  * Where the clone is crowded and the reflog no longer reaches back to
  * the branch's making, as for a branch fetched or carried here, or one
  * whose reflog is gone, only the head counts as the change's own, so a
- * council must read the head itself. One that can't be read is said as
- * that, not as a missing council, so nobody pays for a council that
- * would be refused the same way.
+ * council must read the head itself. A range that can't be read is said
+ * as that, not as a missing council, so nobody pays for a council that
+ * would be refused the same way; unless the change's host can list its
+ * commits, which unreadHere says of.
  *
  * A rebase gives every commit a new id, so a council read before it
  * would count for nothing, and a clean rebase would cost a round that
@@ -400,6 +401,11 @@ export interface ChangeCommits {
 	readonly headCommit?: string;
 	/** The hosted change, whose own rounds recall its earlier heads. */
 	readonly change?: ChangeRef;
+	/**
+	 * Its own commits as its host lists them, asked only where the
+	 * checkout can't read its range.
+	 */
+	readonly listed?: () => Promise<readonly string[]>;
 }
 
 /**
@@ -457,7 +463,7 @@ async function judged(
 	if (await witnessed(change.repo, commits)) return undefined;
 	const range = `${change.base}..${change.head}`;
 	if ("unread" in read) {
-		return `${range} isn't ${doing}: ${read.unread}, so whether our own council read it can't be told (${OWN_REVIEW_FIRST}). Push the branch, or pass repo naming a checkout that has it, then ask again.${await said()}`;
+		return unreadHere(change, read.unread, doing, readOn, await said());
 	}
 	if (await rebasedReviewed(exec, change, read, witnessed, seen))
 		return undefined;
@@ -479,6 +485,100 @@ async function judged(
 		: "";
 	const kept = `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix. A council held on the hosted change itself in the last day keeps it too, when this checkout has the head it read and that head replays the same way.)${crowded}`;
 	return `No council of ours has read ${range} yet, so it isn't ${doing} (${OWN_REVIEW_FIRST}). ${kept} Run review_ask start on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), then ask again: a council counts here once started, for two hours, and its findings land as the next change rather than holding this one. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
+}
+
+/**
+ * What is made of a change whose range the checkout can't read: let
+ * through, or why not. A change proposed from another clone, or asked
+ * about in a folder that is some other repository, is no less read by
+ * a council for that (8 December, a move to ready refused in such a
+ * folder), so its host is asked which commits it holds, and it goes
+ * through when a council held on the change alone read one of them.
+ *
+ * The host is asked only where its answer could let the change
+ * through: once such a council is on the ledgers. Where the host has
+ * no way to list them, can't be asked or lists none, the refusal is
+ * the checkout's own, which says what to do about the checkout, and
+ * says the host was asked.
+ */
+async function unreadHere(
+	change: ChangeCommits,
+	unread: string,
+	doing: string,
+	readOn: Ledgers["readOn"],
+	said: string,
+): Promise<string | undefined> {
+	const range = `${change.base}..${change.head}`;
+	const here = (host = "") =>
+		`${range} isn't ${doing}: ${unread}, so whether our own council read it can't be told (${OWN_REVIEW_FIRST}). Push the branch, or pass repo naming a checkout that has it, then ask again.${host}${said}`;
+	const hosted = change.change;
+	if (hosted === undefined || change.listed === undefined) return here();
+	const stack =
+		"A round on its whole stack counts here only for the head it read.";
+	const next =
+		"Run review_ask start on it at its head, or pass repo naming a checkout that has it for a council held on a range to count, then ask again.";
+	const own = await readOnItself(readOn, hosted);
+	if (own.size === 0) {
+		return `No council of ours has been held on ${hosted.label} itself, so it isn't ${doing} (${OWN_REVIEW_FIRST}). ${unread}, so only such a council can be counted. ${stack} ${next}${said}`;
+	}
+	const listed = await listedBy(change.listed);
+	if (typeof listed === "string") {
+		return here(` Its host was asked for its commits as well, and ${listed}.`);
+	}
+	if ([...own].some((sha) => listed.has(sha))) return undefined;
+	return `No council of ours held on ${hosted.label} itself has read any of the ${listed.size} commits its host lists for it, so it isn't ${doing} (${OWN_REVIEW_FIRST}). Its commits were asked of its host, since ${unread}. ${stack} ${next}${said}`;
+}
+
+/** The most of a host's failure that is said. */
+const FAILURE_SAID = 200;
+
+/**
+ * The commits the change's host lists as its own, or how asking it
+ * came to nothing.
+ */
+async function listedBy(
+	listed: () => Promise<readonly string[]>,
+): Promise<ReadonlySet<string> | string> {
+	try {
+		const commits = (await listed()).filter((sha) => COMMIT_ID.test(sha));
+		return commits.length > 0 ? new Set(commits) : "listed none";
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
+		const line = why.split("\n")[0]?.slice(0, FAILURE_SAID) ?? "";
+		return `could not be asked (${line})`;
+	}
+}
+
+/** Each commit a council says its reviewers read. */
+function witnessesOf(run: AskRun): string[] {
+	return [
+		run.witness,
+		...(Array.isArray(run.witnesses) ? run.witnesses : []),
+	].filter(
+		(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
+	);
+}
+
+/**
+ * The commits read by councils held on the hosted change alone. Only
+ * those count where no checkout says which of its commits another
+ * change holds too: a council held on the change below would otherwise
+ * read as one on this. So a round on a stack, kept on its tip with the
+ * head of every change below, lends none of them here, since a tip
+ * that merges into the trunk lists the lower changes' commits as its
+ * own; it counts at the head it read, which is judged before this.
+ */
+async function readOnItself(
+	readOn: Ledgers["readOn"],
+	hosted: ChangeRef,
+): Promise<ReadonlySet<string>> {
+	return new Set(
+		(await readOn(hosted))
+			.map((run) => run.witness)
+			.filter(
+				(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
+			),
+	);
 }
 
 /**
@@ -709,14 +809,7 @@ async function carriedOnChange(
 			const at = Date.parse(run.startedAt);
 			return at >= since && at <= until;
 		})
-		.flatMap((run) =>
-			[
-				run.witness,
-				...(Array.isArray(run.witnesses) ? run.witnesses : []),
-			].filter(
-				(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
-			),
-		)
+		.flatMap(witnessesOf)
 		.reverse();
 	if (heads.length === 0) return false;
 	const git = (...args: string[]) =>
