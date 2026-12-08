@@ -178,13 +178,14 @@ describe("a fenced session's file tools", () => {
 		);
 	});
 
-	it("say what keeping a startup file read-only gives the person", () => {
-		expect(
-			refusal("write", { path: "~/.zshrc", content: "x" }, fence),
-		).toContain(
-			"so that text a stranger wrote, which the session may have read, can't get code written where the person's own shell runs it later",
-		);
-	});
+	it.each(["~/.zshrc", "~/src/app/main.ts"])(
+		"say what keeping %s read-only gives the person, after where it leads",
+		(path) => {
+			expect(refusal("write", { path, content: "x" }, fence)).toMatch(
+				/ didn't run\. That keeps text a stranger wrote, which the session may have read, from changing the person's own files or another session's work, or writing code where the person's shell runs it later\. /,
+			);
+		},
+	);
 
 	it("refuse a link whose target isn't UTF-8, rather than follow another name", () => {
 		symlinkSync(Buffer.from([0x66, 0xff]), join(work, "odd"));
@@ -431,8 +432,10 @@ describe("a fenced session's file tools on a Mac", () => {
 		const agent = "~/Library/LaunchAgents/a.plist";
 		expect(onMac("read", { path: agent })).toBeUndefined();
 		for (const path of [agent, "~/library/launchagents/a.plist"]) {
-			expect(onMac("write", { path, content: "x" }), path).toContain(
-				"read-only, as its commands' seatbelt does",
+			const said = onMac("write", { path, content: "x" });
+			expect(said, path).toContain("read-only, as its commands' seatbelt does");
+			expect(said, path).toContain(
+				"That keeps text a stranger wrote, which the session may have read, from writing code the Mac runs later as the person.",
 			);
 		}
 		expect(

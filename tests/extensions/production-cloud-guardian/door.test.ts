@@ -218,8 +218,8 @@ describe("the door's answer", () => {
 			expect(answer.why, "what the stop gives the person").toContain(
 				"so that nothing there is deleted, and no access or key changed, under their sign-in without their yes",
 			);
-			expect(answer.why, "the way past is a grant").toContain(
-				"The way past is a grant: the person's yes for these exact words",
+			expect(answer.why, "a door that takes no grant").toContain(
+				"No grant is taken for this call at this door.",
 			);
 			expect(answer.why, "no hand-back").not.toContain(
 				"the person runs it themselves",

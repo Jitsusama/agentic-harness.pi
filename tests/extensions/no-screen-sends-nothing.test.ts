@@ -116,20 +116,11 @@ describe("a write that waits on the person's yes, with no screen", () => {
 	it.each(writes)("refuses %s, saying why", async (_what, raise) => {
 		expect(await raise()).toMatchObject({
 			approved: false,
-			redirect: expect.stringContaining("no one is at this session"),
+			redirect: expect.stringMatching(
+				/no one is at this session.* so that nothing is done in the person's name by a run nobody is watching\./,
+			),
 		});
 	});
-
-	it.each(writes)(
-		"says what refusing %s gives the person",
-		async (_what, raise) => {
-			expect(await raise()).toMatchObject({
-				redirect: expect.stringContaining(
-					"so that nothing goes out in the person's name from a run nobody is watching",
-				),
-			});
-		},
-	);
 
 	it.each(writes.filter(([, , guard]) => guard !== GUARDS.slack.name))(
 		"lets %s through once the person turned its guard off",
