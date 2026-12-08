@@ -14,6 +14,7 @@ import { rosterDir, rosterPath } from "../../../../lib/core/session/roster.ts";
 import {
 	HOSTED_HERE,
 	logInUse,
+	logInUseAmong,
 	PARKED_HERE,
 	RUNS_HERE,
 } from "../../../../lib/internal/carry/log-in-use.ts";
@@ -416,6 +417,34 @@ describe("whether the logs a session left here may be renamed", () => {
 
 		expect(running).toBe(RUNS_HERE);
 		expect(logInUse(SESSION, registry)).toBeUndefined();
+	});
+
+	// pi's store is the machine's, and each realm keeps its own records.
+	it("asks every realm's registry, and says the first why any of them gives", () => {
+		const none = registryWith();
+		const runs = registryWith(JSON.stringify(opened(ITS_PI)));
+		const quiet = {
+			probe: () => "matching" as const,
+			parked: () => false,
+			hosted: () => false,
+			unread: () => [],
+		};
+
+		expect(logInUseAmong(SESSION, [none, runs], undefined, quiet)).toBe(
+			RUNS_HERE,
+		);
+		expect(
+			logInUseAmong(SESSION, [none, none], undefined, quiet),
+		).toBeUndefined();
+		expect(logInUseAmong(SESSION, [], undefined, quiet)).toBeUndefined();
+	});
+
+	it("says it can't tell, and why, where the realms here couldn't all be named", () => {
+		expect(
+			logInUseAmong(SESSION, [registryWith()], "/state/realms is a link"),
+		).toBe(
+			`the realms this machine keeps records for couldn't all be named (/state/realms is a link), ${UNTOLD}`,
+		);
 	});
 
 	it("asks this machine itself where it isn't told how", () => {

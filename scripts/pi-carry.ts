@@ -108,7 +108,7 @@ import {
 	asksForHelp,
 	CARRY_HELP,
 } from "../lib/internal/carry/help.ts";
-import { logInUse } from "../lib/internal/carry/log-in-use.ts";
+import { logInUseAmong } from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
@@ -130,7 +130,13 @@ import {
 	loadPackageConfig,
 } from "../lib/internal/config/loader.ts";
 import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
-import { dataDir, roomShared, sessionsDir } from "../lib/internal/paths.ts";
+import {
+	dataDir,
+	everyRealmsDir,
+	roomShared,
+	sessionsDir,
+	whyRealmsUnlisted,
+} from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
 import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
@@ -334,7 +340,15 @@ if (arriving) {
 		},
 		say: sayKept,
 		signal,
-		inUse: (one) => logInUse(one, sessionRegistryDir()),
+		// pi's store is the machine's, so every realm's records are asked.
+		inUse: (one) =>
+			logInUseAmong(
+				one,
+				everyRealmsDir("state", "quest-workflow").map((of) =>
+					join(of, "sessions"),
+				),
+				whyRealmsUnlisted("state"),
+			),
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },

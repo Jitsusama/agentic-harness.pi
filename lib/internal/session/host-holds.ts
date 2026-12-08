@@ -27,6 +27,7 @@ import {
 	type RosterEntry,
 	rosterDir,
 } from "../../core/session/roster.ts";
+import { isGone } from "../files/errno.ts";
 import { lastingPath } from "../reload/loaded.ts";
 import { writeWhole } from "../write-whole.ts";
 import { CARRIED_JOIN_SCRIPT, carriedNotePath } from "./carried-note.ts";
@@ -101,6 +102,34 @@ export function conversationsIn(
 			return cwd === real || cwd.startsWith(real + sep);
 		})
 		.map(({ entry }) => entry.sessionId);
+}
+
+/**
+ * The rosters that are there and hold no roster this harness reads, by
+ * file name in order, or the folder itself where it is there and can't
+ * be listed. `rosterHolds` reads each of them as keeping nothing, so
+ * where any is named, a conversation it finds on no roster may still
+ * be on one. No folder, and a roster gone since it was listed, are no
+ * roster at all.
+ */
+export function rostersUnread(dir: string = rosterDir()): string[] {
+	let names: string[];
+	try {
+		names = readdirSync(dir).filter((name) => name.endsWith(ROSTER_SUFFIX));
+	} catch (error) {
+		// No folder: no host has kept anything on this machine.
+		return isGone(error) ? [] : [dir];
+	}
+	return names.sort().filter((name) => {
+		try {
+			const text = readFileSync(join(dir, name), "utf8");
+			const key = name.slice(0, -ROSTER_SUFFIX.length);
+			return parseRoster(text, key) === undefined;
+		} catch (error) {
+			// Gone since it was listed: it keeps nothing now.
+			return !isGone(error);
+		}
+	});
 }
 
 /** A path with its links resolved, or as given once it is gone. */

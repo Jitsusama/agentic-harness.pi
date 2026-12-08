@@ -5,6 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -194,14 +195,25 @@ describe("the rosters that are there and can't be read", () => {
 
 		expect(rostersUnread(rosters)).toEqual([]);
 		expect(rostersUnread(join(root, "none"))).toEqual([]);
+		expect(
+			rostersUnread(join(rosters, "work-background.json")),
+			"a file where the folder would be is no folder",
+		).toEqual([]);
 	});
 
-	it("is the folder itself where it is there and can't be listed", () => {
-		const file = join(root, "a-file");
-		writeFileSync(file, "no folder");
+	// Root lists any folder, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"is the folder itself where it is there and can't be listed",
+		() => {
+			roster("work-background", [kept]);
+			chmodSync(rosters, 0o000);
 
-		expect(rostersUnread(file)).toEqual([file]);
-	});
+			const unread = rostersUnread(rosters);
+			chmodSync(rosters, 0o700);
+
+			expect(unread).toEqual([rosters]);
+		},
+	);
 });
 
 describe("the host holding a conversation", () => {

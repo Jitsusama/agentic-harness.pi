@@ -265,6 +265,9 @@ export function trackSession(input: OnQuestInput, release?: () => void): void {
  * what restore offers. The quest carries over only when the successor
  * names this session's log as its parent, as a rollover's and a fork's
  * do; a resumed conversation from elsewhere says its own on start.
+ * The successor's log is named with it, so one that came back from
+ * another machine is recorded in the folder that log names: its own
+ * start finds a record already its own and moves it nowhere.
  */
 export function handOverSession(
 	from: OnQuestInput,
@@ -279,6 +282,7 @@ export function handOverSession(
 		sessionId: header.id,
 		cwd: header.cwd ?? from.cwd,
 		instanceId: from.instanceId,
+		sessionFile: targetSessionFile,
 		...(carriesQuest && from.questId ? { questId: from.questId } : {}),
 		...(from.process ? { process: from.process } : {}),
 		...(from.terminal ? { terminal: from.terminal } : {}),
