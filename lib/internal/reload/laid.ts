@@ -18,7 +18,8 @@
  * as parked. A seat that asked and then stays asks the node to take
  * the naming back (`UnnameOwn`). This file holds the halves that touch
  * the machine: where the link leads, the asks of a seat's own hold
- * (the ask to end it among them, `EndOwn`), and the command.
+ * (the ask to end it among them, `EndOwn`), the command, and whether
+ * that command would find the seat's conversation (`startMisses`).
  */
 
 import { existsSync, realpathSync } from "node:fs";
@@ -98,12 +99,34 @@ export const START_MISSES =
 /**
  * Why a start made again on a room wouldn't find the conversation in
  * `sessionFile`, or nothing where it would.
+ *
+ * A room's launcher starts a seat again as `pi --session ID` and
+ * nothing more: read from the one folder it names, `startReads`, pi's
+ * sessions folder itself, and begun in its hold's folder. pi reads
+ * only the records lying directly in the folder it is named. A session
+ * a carry brought lies in a folder of its own beneath, named for where
+ * it arrived, and its record names that folder as where it runs: the
+ * start finds no record, or, the record once laid where it reads, sits
+ * at pi's question whether to fork it into another folder. On 8
+ * December a hub carried to a room quit for a laid harness, nothing
+ * came back, and it was out for seventeen minutes until a hand found
+ * it. So a seat asks for a start, or parks, only where its record lies
+ * directly in that folder.
  */
 export function startMisses(
-	_sessionFile: string,
-	_startReads?: string,
+	sessionFile: string,
+	startReads: string,
 ): string | undefined {
-	return undefined;
+	let reads: string;
+	let lies: string;
+	try {
+		reads = realpathSync(startReads);
+		lies = realpathSync(dirname(sessionFile));
+	} catch {
+		// A folder that isn't there holds no record a start could read.
+		return START_MISSES;
+	}
+	return lies === reads ? undefined : START_MISSES;
 }
 
 /** What the node answered an ask to start a hold again. */

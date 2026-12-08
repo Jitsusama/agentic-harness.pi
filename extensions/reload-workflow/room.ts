@@ -7,7 +7,9 @@
  *
  * It asks only where the room's launcher says it keeps a seat's
  * conversation across a start, since one started again anywhere else
- * opens an empty conversation; and only once nothing would be lost: no
+ * opens an empty conversation; only where its record lies where that
+ * start reads it, which one a carry brought does not (laid.ts's
+ * `startMisses`); and only once nothing would be lost: no
  * run under way, no prompt open, no background job out, no reload
  * waiting, no work being carried. Only the seat itself follows: a pi
  * started from a seat's command is not its hold's program, and one run
@@ -22,9 +24,11 @@
  * or it would start again every look.
  */
 
-import type {
-	ExtensionAPI,
-	ExtensionContext,
+import { join } from "node:path";
+import {
+	type ExtensionAPI,
+	type ExtensionContext,
+	getAgentDir,
 } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionCell } from "../../lib/core/session/index.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
@@ -42,6 +46,7 @@ import {
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
 	laidElsewhere,
+	startMisses,
 	takeBackAgain,
 } from "../../lib/internal/reload/laid.ts";
 import type { Loaded } from "../../lib/internal/reload/loaded.ts";
@@ -101,7 +106,10 @@ export interface RoomOptions {
 	readonly env?: NodeJS.ProcessEnv;
 	/** The node's harness link. */
 	readonly link?: string;
-	/** The folder a start made again reads its conversation from. */
+	/**
+	 * The folder a start made again reads its conversation from: pi's
+	 * sessions folder itself, as a room's launcher names it.
+	 */
 	readonly startReads?: string;
 	readonly spreadMs?: number;
 	readonly lookMs?: number;
@@ -148,6 +156,7 @@ export function followLaid(
 	{
 		env = process.env,
 		link = LAID_HARNESS,
+		startReads = join(getAgentDir(), "sessions"),
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
 		heldMs = HELD_MS,
@@ -345,6 +354,20 @@ export function followLaid(
 		}
 		let holds: string | undefined;
 		try {
+			// One a carry brought, whose start made again would find no
+			// conversation: it would quit and nothing would come back.
+			const sessionFile = ctx.sessionManager.getSessionFile();
+			const misses =
+				sessionFile === undefined
+					? undefined
+					: startMisses(sessionFile, startReads);
+			if (misses !== undefined) {
+				sayWhy(
+					`another harness is laid, and ${misses}, so it keeps the code it runs`,
+					{ laid },
+				);
+				return;
+			}
 			if (startedFor(ctx.sessionManager.getBranch(), laid)) {
 				sayWhy(
 					"it started again for the harness laid and still runs another, so it keeps the code it runs",
