@@ -14,6 +14,13 @@
  * A session the person came back to alone goes away again when they
  * next leave, which they say where they are typing: a session back
  * with them, or the void, which follows no absence itself.
+ *
+ * A goal goes with the word on a machine one person sits at, where
+ * every window they left is theirs. A room's word names no seat's
+ * goal: seats of unrelated work share a room, and nobody comes back
+ * there to end the absence, so a goal written into its word was every
+ * seat's for good. On 7 December a seat was sent back to work, run
+ * after run, against an order another seat had said days before.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -99,6 +106,14 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 	const publishAway = (ctx: ExtensionContext, goal?: string) => {
 		if (!ctx.hasUI && !hosted()) return false;
 		const now = snapshot();
+		// A room's word is said once and names no seat's goal.
+		if (onRoom()) {
+			if (readMachineWord()?.away !== undefined) return true;
+			return publishMachineWord({
+				since: now.since ?? new Date().toISOString(),
+				goal: ROOM_GOAL,
+			});
+		}
 		const said = goal ?? now.goal;
 		return publishMachineWord({
 			since: now.since ?? new Date().toISOString(),
@@ -204,6 +219,18 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		);
 	};
 
+	/**
+	 * On a room, the goal a session is away with is one said in it, or
+	 * the room's. One it holds that the room's word says too is not
+	 * known to be its own, since a harness before 8 December handed the
+	 * word's goal to every session there: it is let go for the room's.
+	 */
+	const roomsGoal = (word: MachineWord | undefined) => {
+		if (!isAway()) return;
+		const held = snapshot().goal;
+		if (held === undefined || held === word?.away?.goal) goAway(ROOM_GOAL);
+	};
+
 	const follow = (ctx: ExtensionContext, word: MachineWord | undefined) => {
 		// The void stays at hand, even one restored as away from before
 		// it stopped following the machine.
@@ -211,10 +238,11 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 			if (isAway()) endAway(ctx);
 			return;
 		}
+		const room = onRoom();
 		const agreement = agree(
 			word,
 			{ ...snapshot(), hereFrom: hereAloneFrom() },
-			hosted() ? "session" : "machine",
+			hosted() || room ? "session" : "machine",
 		);
 		if (agreement.kind === "go-away") {
 			goAway(agreement.goal, new Date(agreement.since));
@@ -222,6 +250,7 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 			endAway(ctx, "elsewhere");
 			ctx.ui.notify("Away mode ended: you are back at the machine.", "info");
 		}
+		if (room) roomsGoal(word);
 	};
 
 	const start = (ctx: ExtensionContext) => {
