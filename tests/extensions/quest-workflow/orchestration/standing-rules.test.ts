@@ -233,6 +233,66 @@ describe("the standing rules for the loaded quest", () => {
 			expect(rulesFor(CHILD)).toContain("British spelling.");
 		});
 
+		it("say how old the copy is of the orchestrator's rules alone, before the quest's own", () => {
+			const rules =
+				standingRules(
+					() => root,
+					() => scratches,
+				)(ROUTER) ?? "";
+
+			expect(rules, "the copy was brought for another quest").not.toContain(
+				"as old as that carry",
+			);
+
+			const copy = join(scratches, ".above", ROUTER, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(join(copy, "README.md"), store[MISSION] ?? "");
+			const carried =
+				standingRules(
+					() => root,
+					() => scratches,
+				)(ROUTER) ?? "";
+
+			expect(carried.indexOf("as old as that carry")).toBeGreaterThan(
+				carried.indexOf("Canadian spelling."),
+			);
+			expect(carried.indexOf("as old as that carry")).toBeLessThan(
+				carried.indexOf(`This quest, ${ROUTER}, sets these`),
+			);
+		});
+
+		it("say nothing of a copy that sets no rules, where the quest's own Context stands", () => {
+			const copy = join(scratches, ".above", ROUTER, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(
+				join(copy, "README.md"),
+				readme(MISSION, { orchestrator: true }),
+			);
+
+			const rules = standingRules(
+				() => root,
+				() => scratches,
+			)(ROUTER);
+
+			expect(rules).toContain("Route each line to its owner.");
+			expect(rules).not.toContain("as old as that carry");
+		});
+
+		it("take up copies a carry lays after the session first asked", () => {
+			rmSync(join(scratches, ".above"), { recursive: true });
+			const rulesFor = standingRules(
+				() => root,
+				() => scratches,
+			);
+			expect(rulesFor(CHILD)).toBeNull();
+
+			const copy = join(scratches, ".above", CHILD, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(join(copy, "README.md"), store[MISSION] ?? "");
+
+			expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+		});
+
 		it("read no copy brought for another quest", () => {
 			expect(
 				standingRules(

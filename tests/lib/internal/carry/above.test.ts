@@ -27,6 +27,13 @@ import {
 const LEAD = "QEST-20260101-LEADQQ";
 const HUB = "QEST-20260102-HUBQQQ";
 const SEAT = "QEST-20260103-SEATQQ";
+const OUTSIDE = "QEST-20260104-OUTSDE";
+
+/** A README of `id` exactly `length` characters long. */
+function readmeOf(id: string, length: number): string {
+	const bare = readme(id);
+	return `${bare}${"x".repeat(length - bare.length)}`;
+}
 
 /** A quest's README naming `parent`, with whatever else `fields` say. */
 function readme(id: string, parent?: string, fields = "", body = ""): string {
@@ -94,6 +101,67 @@ describe("the READMEs above a quest, gathered for a carry", () => {
 
 		expect(readmesAbove(SEAT, reader(store))).toEqual([
 			{ quest: HUB, readme: store[HUB] },
+		]);
+	});
+
+	it("takes a README of the longest a carry takes, and none a character longer", () => {
+		const longest = readmeOf(HUB, ABOVE_LARGEST);
+		const seat = readme(SEAT, HUB);
+
+		expect(
+			readmesAbove(SEAT, reader({ [HUB]: longest, [SEAT]: seat })),
+		).toEqual([{ quest: HUB, readme: longest }]);
+		expect(
+			readmesAbove(
+				SEAT,
+				reader({ [HUB]: readmeOf(HUB, ABOVE_LARGEST + 1), [SEAT]: seat }),
+			),
+		).toEqual([]);
+	});
+
+	it("takes the orchestrator a quest names from outside its parents, before them", () => {
+		const store = {
+			[OUTSIDE]: readme(
+				OUTSIDE,
+				undefined,
+				"orchestrator: true\n",
+				"\nRules.\n",
+			),
+			[LEAD]: readme(LEAD),
+			[HUB]: readme(HUB, LEAD),
+			[SEAT]: readme(SEAT, HUB, `orchestratedBy: ${OUTSIDE}\n`),
+		};
+
+		expect(readmesAbove(SEAT, reader(store))).toEqual([
+			{ quest: OUTSIDE, readme: store[OUTSIDE] },
+			{ quest: HUB, readme: store[HUB] },
+			{ quest: LEAD, readme: store[LEAD] },
+		]);
+	});
+
+	it("takes the orchestrator a quest above it names, and what is above that", () => {
+		const store = {
+			[LEAD]: readme(LEAD),
+			[OUTSIDE]: readme(OUTSIDE, LEAD, "orchestrator: true\n"),
+			[HUB]: readme(HUB, undefined, `orchestratedBy: ${OUTSIDE}\n`),
+			[SEAT]: readme(SEAT, HUB),
+		};
+
+		expect(readmesAbove(SEAT, reader(store)).map((one) => one.quest)).toEqual([
+			HUB,
+			OUTSIDE,
+			LEAD,
+		]);
+	});
+
+	it("goes on up the parents where the orchestrator named isn't here", () => {
+		const store = {
+			[HUB]: readme(HUB),
+			[SEAT]: readme(SEAT, HUB, `orchestratedBy: ${OUTSIDE}\n`),
+		};
+
+		expect(readmesAbove(SEAT, reader(store)).map((one) => one.quest)).toEqual([
+			HUB,
 		]);
 	});
 
@@ -186,6 +254,49 @@ describe("the READMEs a done file names", () => {
 		).toEqual([kept]);
 	});
 
+	it("leave out one named by no quest's id, though its README names it too", () => {
+		const climbing = "../../etc";
+
+		expect(aboveIn([{ quest: climbing, readme: readme(climbing) }])).toEqual(
+			[],
+		);
+	});
+
+	it("leave out one whose README names a parent or an orchestrator by no quest's id", () => {
+		expect(
+			aboveIn([
+				{ quest: HUB, readme: readme(HUB, "../..") },
+				{
+					quest: LEAD,
+					readme: readme(LEAD, undefined, "orchestratedBy: ../../elsewhere\n"),
+				},
+			]),
+		).toEqual([]);
+	});
+
+	it("are of the longest a carry takes, and none a character longer", () => {
+		const longest = { quest: HUB, readme: readmeOf(HUB, ABOVE_LARGEST) };
+
+		expect(
+			aboveIn([
+				longest,
+				{ quest: LEAD, readme: readmeOf(LEAD, ABOVE_LARGEST + 1) },
+			]),
+		).toEqual([longest]);
+	});
+
+	it("are looked for among the first thirty-two said, and no further", () => {
+		const kept = { quest: LEAD, readme: readme(LEAD) };
+		const unheld = { quest: HUB, readme: readme(LEAD) };
+
+		expect(
+			aboveIn([...Array.from({ length: 31 }, () => unheld), kept]),
+		).toEqual([kept]);
+		expect(
+			aboveIn([...Array.from({ length: 32 }, () => unheld), kept]),
+		).toEqual([]);
+	});
+
 	it("are no more than eight, however many are said", () => {
 		const said = Array.from({ length: 30 }, (_, at) => {
 			const id = `QEST-20260201-MANY${String(at).padStart(2, "0")}`;
@@ -257,6 +368,41 @@ describe("laying the READMEs a carry brought", () => {
 		} finally {
 			rmSync(elsewhere, { recursive: true, force: true });
 		}
+	});
+
+	it("lays nothing through a link where the folder of every quest's copies should be", () => {
+		const elsewhere = mkdtempSync(join(tmpdir(), "carry-above-else-"));
+		try {
+			symlinkSync(elsewhere, join(workspaces, ".above"));
+
+			expect(() =>
+				layAbove(workspaces, SEAT, [{ quest: LEAD, readme: readme(LEAD) }]),
+			).toThrow(/is a link or no folder/);
+			expect(readdirSync(elsewhere), "nothing went through it").toEqual([]);
+		} finally {
+			rmSync(elsewhere, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves what an earlier carry laid where this one's can't all be laid", () => {
+		layAbove(workspaces, SEAT, [
+			{ quest: HUB, readme: readme(HUB, LEAD) },
+			{ quest: LEAD, readme: readme(LEAD) },
+		]);
+
+		expect(() =>
+			layAbove(workspaces, SEAT, [
+				{ quest: LEAD, readme: "newer\n" },
+				{ quest: "no/folder", readme: "never laid\n" },
+			]),
+		).toThrow();
+
+		expect(readFileSync(laid(HUB), "utf8")).toBe(readme(HUB, LEAD));
+		expect(readFileSync(laid(LEAD), "utf8")).toBe(readme(LEAD));
+		expect(
+			readdirSync(join(workspaces, ".above")),
+			"and nothing half laid is left beside them",
+		).toEqual([SEAT]);
 	});
 
 	it("lays nothing for a name that is no quest's id", () => {
