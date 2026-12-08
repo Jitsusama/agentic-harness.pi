@@ -1,0 +1,216 @@
+/**
+ * What an arrival does with the log a session left here in the folder
+ * it ran in, through real git: pi opens an id's log in the folder it
+ * runs in before any other, so that log would open in place of the one
+ * that came. It is put aside where the arrival is whole, and left where
+ * it isn't, where a pi here runs the session, and where the done file
+ * names another session than the one arriving.
+ */
+
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	doneFileOf,
+	readHandover,
+} from "../../../../lib/internal/carry/handover.ts";
+import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carried.ts";
+import {
+	arrivals,
+	fakeClock,
+	placedCwd,
+	SESSION,
+	scratchOf,
+} from "./support/arriving.ts";
+import { cloneAt, folder, removeAll } from "./support/machines.ts";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+const { carried, arriveAt } = arrivals(made);
+
+/** What a log of `session` is named, as pi names one. */
+const named = (session: string) => `2026-11-07_${session}.jsonl`;
+
+/**
+ * A session carried from a folder no tree of its holds, so it arrives
+ * in its quest's scratch, and the log of `session` it left on the
+ * arriving machine in the folder it ran in there.
+ */
+async function leftBehind(session = SESSION) {
+	const sent = await carried("checkout/src");
+	const home = folder(made, "arriving");
+	const store = folder(made, "store");
+	const ranIn = sessionFolderOf(store, join(home, "checkout", "src"));
+	const left = join(ranIn, named(session));
+	mkdirSync(ranIn, { recursive: true });
+	writeFileSync(
+		left,
+		`${JSON.stringify({ type: "session", id: session })}\nfrom before it left\n`,
+	);
+	return { ...sent, home, store, ranIn, left, scratch: scratchOf(sent.from) };
+}
+
+describe("the log a session left here, once the one a carry brought is placed", () => {
+	it("is put aside when the session arrives in its scratch, which the last line says", async () => {
+		const { from, home, store, ranIn, left, scratch } = await leftBehind();
+		const clock = { now: () => 86_400_000, sleep: async () => {} };
+
+		const { whole, said } = await arriveAt(home, from, clock, [], {
+			sessions: store,
+		});
+
+		const aside = `${left}.aside-19700102T000000000Z`;
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+			aside: [aside],
+		});
+		expect(readdirSync(ranIn), "no log pi lists is left there").toEqual([
+			`${named(SESSION)}.aside-19700102T000000000Z`,
+		]);
+		expect(readFileSync(aside, "utf8")).toContain("from before it left");
+		expect(placedCwd(store, scratch), "the one that came stands").toBe(scratch);
+	});
+
+	// A folder that takes no new name, as one the person locked.
+	it.skipIf(process.getuid?.() === 0)(
+		"arrives whole all the same where it can't be put aside, saying which and why",
+		async () => {
+			const { from, home, store, ranIn, left, scratch } = await leftBehind();
+			chmodSync(ranIn, 0o500);
+
+			try {
+				const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+					sessions: store,
+				});
+
+				expect(whole, "it arrived whole").toBe(true);
+				const last = said.at(-1);
+				expect(last).toMatchObject({
+					kind: "sessions",
+					sessions: [{ id: SESSION, cwd: scratch }],
+				});
+				expect(last, "none was put aside").not.toHaveProperty("aside");
+				const kept = last?.kind === "sessions" ? (last.notAside ?? []) : [];
+				expect(kept).toHaveLength(1);
+				expect(kept[0]?.startsWith(`${left}: `), kept[0]).toBe(true);
+				expect(kept[0]).toContain("EACCES");
+				expect(readdirSync(ranIn), "it is left where it was").toEqual([
+					named(SESSION),
+				]);
+			} finally {
+				chmodSync(ranIn, 0o700);
+			}
+		},
+	);
+
+	// An arrival that isn't whole starts no pi and is tried again; until
+	// then a start on the old log is turned away, saying where the
+	// session is, which a log put aside would not be.
+	it("is left where it was by an arrival that refused a tree, which names none put aside", async () => {
+		const { origin, from, home, store, left, scratch } = await leftBehind();
+		const tree = await cloneAt(origin, join(home, "src", "app"));
+		writeFileSync(join(tree, "mine.txt"), "mine\n");
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		expect(whole, "an arrival with a tree refused is not whole").toBe(false);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+		});
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
+	it("is left where it was by an arrival told to stop before it would be put aside", async () => {
+		const { from, home, store, left } = await leftBehind();
+		const stop = new AbortController();
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+			signal: stop.signal,
+			// Asked after its pi once its log is placed, and stopped there.
+			runs: () => {
+				stop.abort("a person stopped it");
+				return false;
+			},
+		});
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(said.slice(-2)).toEqual([
+			{
+				kind: "failed",
+				why: "Stopped while placing its session: a person stopped it.",
+			},
+			{ kind: "sessions", sessions: [] },
+		]);
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
+	// A pi writes its log by name: one that runs the session would make a
+	// log with no start under the old name once that was renamed.
+	it("is left where it was, which the last line says with why, where a pi here runs the session", async () => {
+		const { from, home, store, left, scratch } = await leftBehind();
+		const asked: string[] = [];
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+			runs: (session) => {
+				asked.push(session);
+				return true;
+			},
+		});
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+			notAside: [
+				`${left}: a pi here runs this session and writes its log by name, so it would make another under the name this one left`,
+			],
+		});
+		expect(asked).toEqual([SESSION]);
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
+	// The done file is the other machine's to write, and a fenced
+	// command's in the quest's scratch: one that names another session
+	// than the one arriving mustn't hide that session's logs.
+	it("is left where it was where the done file names another session than the one arriving", async () => {
+		// As long as the arriving session's, so the file is the size named.
+		const other = "01a19111-others";
+		const { from, home, store, left } = await leftBehind(other);
+		const done = doneFileOf(from, SESSION);
+		const handover = readHandover(done);
+		if (handover?.sessionFile === undefined) throw new Error("none carried");
+		writeFileSync(done, JSON.stringify({ ...handover, session: other }));
+		const carriedLog = join(from, handover.sessionFile);
+		writeFileSync(
+			carriedLog,
+			readFileSync(carriedLog, "utf8").replace(SESSION, other),
+		);
+
+		const { said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		const last = said.at(-1);
+		expect(last, "none was put aside").not.toHaveProperty("aside");
+		expect(last, "and none is said to be kept").not.toHaveProperty("notAside");
+		expect(
+			readFileSync(left, "utf8"),
+			"the other session's own log stands",
+		).toContain("from before it left");
+	});
+});

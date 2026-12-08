@@ -167,7 +167,8 @@ export function arrivals(made: string[]) {
 	/**
 	 * Arrives on a machine whose home is `home`, keeping every line said
 	 * and how long each step took, running its commands through `through`,
-	 * with the unzip limit, stop signal or session store `given` names.
+	 * with the unzip limit, stop signal, session store or asking after
+	 * its pi that `given` names.
 	 */
 	async function arriveAt(
 		home: string,
@@ -175,7 +176,7 @@ export function arrivals(made: string[]) {
 		clock: Clock = fakeClock(),
 		taken: CarriedNote[][] = [],
 		given: Partial<
-			Pick<Arriving, "largestUnzipped" | "signal" | "sessions">
+			Pick<Arriving, "largestUnzipped" | "signal" | "sessions" | "runs">
 		> = {},
 		through: Exec = exec,
 	) {

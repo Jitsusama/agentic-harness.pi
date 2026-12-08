@@ -5,6 +5,7 @@
 
 import {
 	existsSync,
+	linkSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -76,8 +77,10 @@ describe("the older logs of a session put aside once its carried copy is placed"
 			logIn(store, "--a--", `2026-11-07_${SESSION}x.jsonl`, `${SESSION}x`),
 			logIn(store, "--a--", "2026-11-07_other.jsonl", "other"),
 			logIn(store, "--a--", `${NAME}.bak`),
-			logIn(store, "--a--", `named-${SESSION}.jsonl`, "another"),
-			// pi names each log it writes with its id, so only those are read.
+			// pi names each log it writes `<time>_<id>.jsonl`, so only those
+			// are read, and an id that is short takes in no other session's.
+			logIn(store, "--a--", `named-${SESSION}.jsonl`),
+			logIn(store, "--a--", `2026-11-07_${SESSION}_.jsonl`),
 			logIn(store, "--a--", "renamed-by-hand.jsonl"),
 			logIn(folder(made, "elsewhere"), "--c--"),
 		];
@@ -95,6 +98,51 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		}
 	});
 
+	// The folder pi made may be spelled otherwise than the arrival spells
+	// it, on a disk that folds case, and the log that came is still the
+	// one that came.
+	it("leaves the placed log however its path is spelled, and another name of the same file", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+		mkdirSync(join(store, "--other--"));
+		const linked = join(store, "--other--", NAME);
+		linkSync(placed, linked);
+		const left = logIn(store, "--home--");
+
+		const { aside, kept } = olderLogsAside(
+			SESSION,
+			`${store}/./--scratch--//${NAME}`,
+			store,
+			NOW,
+		);
+
+		expect(aside).toEqual([`${left}${ASIDE}`]);
+		expect(kept).toEqual([]);
+		expect(readFileSync(placed, "utf8"), "the placed one stands").toContain(
+			"\ncame\n",
+		);
+		expect(existsSync(linked), "its other name stands too").toBe(true);
+	});
+
+	// A pi that runs the session writes its log by name, and would make
+	// a log with no start under the old name once that was renamed.
+	it("leaves every one where it is, saying why, where it is told none may be renamed", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--");
+		const left = logIn(store, "--home--");
+		const other = logIn(store, "--other--");
+
+		expect(
+			olderLogsAside(SESSION, placed, store, NOW, {
+				held: "a pi here runs it",
+			}),
+		).toEqual({
+			aside: [],
+			kept: [`${left}: a pi here runs it`, `${other}: a pi here runs it`],
+		});
+		expect(readdirSync(join(store, "--home--"))).toEqual([NAME]);
+	});
+
 	it("names apart a log put aside where one put aside in the same tick lies", () => {
 		const store = folder(made, "store");
 		const placed = logIn(store, "--scratch--");
@@ -102,7 +150,8 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		writeFileSync(`${left}${ASIDE}`, "an earlier one\n");
 		writeFileSync(`${left}${ASIDE}-2`, "and another\n");
 		const other = logIn(store, "--other--");
-		writeFileSync(`${other}${ASIDE}`, "one\n");
+		// A link that leads nowhere is a name taken all the same.
+		symlinkSync("nowhere", `${other}${ASIDE}`);
 
 		const { aside } = olderLogsAside(SESSION, placed, store, NOW);
 
@@ -116,16 +165,12 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		const stuck = logIn(store, "--a--");
 		const moved = logIn(store, "--b--");
 
-		const { aside, kept } = olderLogsAside(
-			SESSION,
-			placed,
-			store,
-			NOW,
-			(from, to) => {
+		const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW, {
+			move: (from, to) => {
 				if (from === stuck) throw new Error("the disk said no");
 				writeFileSync(to, readFileSync(from));
 			},
-		);
+		});
 
 		expect(kept).toEqual([`${stuck}: the disk said no`]);
 		expect(aside).toEqual([`${moved}${ASIDE}`]);
