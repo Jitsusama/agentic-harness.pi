@@ -1175,6 +1175,13 @@ it("names only what it loads once it loads every module it is given", async () =
 
 it("says nothing of starting here where it is run by hand, and sweeps", async () => {
 	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	// A sweep of its own reached its end a moment ago, which the
+	// timer's run would rest after.
+	mkdirSync(work(), { recursive: true });
+	writeFileSync(
+		join(work(), "sweep.lock.outside"),
+		JSON.stringify({ judged: ["git-worktree"] }),
+	);
 
 	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
 
