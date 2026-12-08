@@ -164,6 +164,7 @@ import { conversationProvider } from "./conversation.ts";
 import { registerFirstHead } from "./head.ts";
 import { registerCompactionHost } from "./host.ts";
 import { idleTimer } from "./idle.ts";
+import { registerLastEnd } from "./last-end.ts";
 import {
 	compactionFailureNotice,
 	compactionNotice,
@@ -482,6 +483,7 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	// First of all, so the summary written from the cached conversation
 	// and a warm both send the request as it went.
 	registerThinkingTrim(pi);
+	registerLastEnd(pi);
 	const conversation = conversationProvider(pi);
 	const host = registerCompactionHost(pi, {
 		providers: [conversation, piSummaryProvider(pi)],
