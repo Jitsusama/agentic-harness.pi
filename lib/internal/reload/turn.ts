@@ -261,9 +261,12 @@ export function giveTurnBack(
 /**
  * Give back, `afterMs` on, a turn `session` took before `since`. Armed
  * here, with the session's id and the time alone, so the timer holds
- * nothing of the runtime that asked: one replaced inside those moments
- * is let go at once, where a timer made in its follower kept its whole
- * copy of the code until it fired.
+ * only this module and the few it imports, never the follower that
+ * asked: a runtime replaced inside those moments is let go at once,
+ * where a timer made in its follower kept its whole copy of the code
+ * until it fired. Keep this module's imports small for that reason;
+ * tests/host/end-to-end/reload-frees.test.ts weighs what a reload
+ * leaves.
  */
 export function giveTurnBackAfter(
 	session: string,

@@ -8,33 +8,43 @@
  * give-back, ten seconds on, held the runtime just replaced.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { afterEach, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import {
 	follow,
 	stopFollowing,
+	WAITING_ENTRY,
 } from "../../../extensions/reload-workflow/follow.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
+import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import { takeTurn, turnsFolder } from "../../../lib/internal/reload/turn.ts";
-import { until } from "../../support/until.ts";
+import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
+import { quietFor, until } from "../../support/until.ts";
 
 setFlagsFromString("--expose-gc");
 const collect: () => void = runInNewContext("gc");
 
+const QUIET_MS = 40;
 /** Long past any case here, so the give-back still waits when read. */
-const SETTLE_MS = 60_000;
+const LONG_SETTLE_MS = 60_000;
+/** Under vitest's own limit, so a runtime still held is said by name. */
+const COLLECTED_WITHIN_MS = 3_000;
 
-const dirs: string[] = [];
+const repos: string[] = [];
 
 afterEach(() => {
+	const slot = reloadSlot();
+	slot.request = undefined;
+	slot.dispatched = false;
+	slot.dispatchedAt = undefined;
+	slot.awaitingTurn = undefined;
+	slot.turnOwed = undefined;
+	for (const repo of repos.splice(0)) disposeRepo(repo);
 	rmSync(turnsFolder(), { recursive: true, force: true });
-	for (const dir of dirs.splice(0))
-		rmSync(dir, { recursive: true, force: true });
 });
 
 function settingsFor(root: string): PackageSettings {
@@ -46,23 +56,20 @@ function settingsFor(root: string): PackageSettings {
 }
 
 /**
- * A runtime whose follower started and was stopped, as a reload stops
- * the one before it: what is left to reach it by.
+ * A runtime of `sessionId` following a real install: what is left to
+ * reach it by, how to stop it as a reload stops the one before it, and
+ * why its log says it has not reloaded yet.
  */
-async function replaced(
-	sessionId: string,
-	settleMs: number,
-): Promise<WeakRef<object>> {
-	const install = mkdtempSync(join(tmpdir(), "install-"));
-	dirs.push(install);
-	const version = join(install, "versions", "aaaa");
-	mkdirSync(version, { recursive: true });
-	const link = join(install, "current");
-	symlinkSync(join("versions", "aaaa"), link);
+async function started(sessionId: string, settleMs: number) {
+	const install = await freshRepo("install");
+	repos.push(install);
+	const waiting: string[] = [];
 	const pi = {
 		events: createEventBus(),
 		sendUserMessage: () => {},
-		appendEntry: () => {},
+		appendEntry: (type: string, data: unknown) => {
+			if (type === WAITING_ENTRY) waiting.push(JSON.stringify(data));
+		},
 	};
 	const ctx = {
 		hasUI: true,
@@ -76,29 +83,64 @@ async function replaced(
 	await follow(
 		pi as never,
 		ctx as never,
-		settingsFor(link),
-		() => ({ root: version, install: version }),
-		{ env: {}, quietMs: 40, settleMs, extensions: "/nonexistent/extensions" },
+		settingsFor(install),
+		() => ({ root: install, install }),
+		{
+			env: {},
+			quietMs: QUIET_MS,
+			spreadMs: 0,
+			settleMs,
+			// Asked again soon, so a refused follower holds a timer to ask by.
+			turnRetryMs: 60_000,
+			extensions: "/nonexistent/extensions",
+		},
 	);
-	stopFollowing(ctx as never);
-	return new WeakRef(ctx);
+	return {
+		install,
+		waiting,
+		runtime: new WeakRef(ctx),
+		stop: () => stopFollowing({ hasUI: true } as never),
+	};
 }
 
 it("lets its runtime go once stopped, while its turn's give-back still waits", async () => {
-	const runtime = await replaced("a", SETTLE_MS);
+	// As a runtime a reload replaces stands: it has its watch open, has
+	// heard a move, was refused its turn and waits to ask again.
+	takeTurn("another");
+	const { install, waiting, runtime, stop } = await started(
+		"a",
+		LONG_SETTLE_MS,
+	);
+	writeFileSync(join(install, "new.txt"), "something to try");
+	await git(install, "add", "-A");
+	await git(install, "commit", "-qm", "feat: something to try");
+	await until("it is refused its turn", () => waiting.length > 0);
 
-	await until("the stopped runtime is collected", () => {
-		collect();
-		return runtime.deref() === undefined;
-	});
+	stop();
+
+	await until(
+		"the stopped runtime is collected",
+		() => {
+			collect();
+			return runtime.deref() === undefined;
+		},
+		COLLECTED_WITHIN_MS,
+	);
 });
 
-it("still gives the turn back as its start settles, stopped or not", async () => {
+it("still gives the turn back as its start settles, stopped or not, and no sooner", async () => {
 	// Taken a moment before its runtime starts, as the reload before it
 	// took it: only a turn taken before the start is given back.
-	takeTurn("b", { now: Date.now() - 10 });
+	expect(takeTurn("b", { now: Date.now() - 10 }), "the turn is b's").toBe(true);
 
-	await replaced("b", 60);
+	const { stop } = await started("b", 400);
+	stop();
 
-	await until("the turn comes back", () => takeTurn("another"), 2_000);
+	await quietFor(QUIET_MS, 1);
+	expect(takeTurn("another"), "a moment after the stop").toBe(false);
+	await until(
+		"the turn comes back",
+		() => takeTurn("another"),
+		2_000, // any time: the settle is 400 ms, and this only bounds a hang.
+	);
 });
