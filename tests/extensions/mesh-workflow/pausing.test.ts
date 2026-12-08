@@ -673,6 +673,23 @@ describe("the person's Carry from outside the window, once carried", () => {
 		expect(one.did.at(-1), "and then it closes").toBe("close");
 	});
 
+	it("says why its window closes rather than joining, in its journal too", async () => {
+		const one = session(true, async () => {}, {
+			carriedHandOver: () => ({
+				tell: () => "its holder couldn't be told the join: no wake folder",
+				untell: () => undefined,
+				quiet: () => undefined,
+			}),
+		});
+		await one.pausing.carry("penelope");
+
+		const line =
+			"This window closes rather than joining the session on penelope, since its holder couldn't be told the join: no wake folder. Reach it there with mycelium's attach.";
+		expect(one.told).toContain(line);
+		expect(one.journal, "a window nobody watches is told too").toContain(line);
+		expect(one.did.at(-1), "and then it closes").toBe("close");
+	});
+
 	it("counts a close that hangs past its deadline as failed", async () => {
 		const one = session(true, async () => {}, {
 			afterwards: () => undefined,
