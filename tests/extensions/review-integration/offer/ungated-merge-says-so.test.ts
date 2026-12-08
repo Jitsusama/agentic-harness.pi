@@ -20,6 +20,11 @@ import {
 	clearTargetBindings,
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
+import {
+	restoreSessionModes,
+	setSessionMode,
+} from "../../../../lib/guardian/policy.ts";
+import { GUARDS } from "../../../../lib/internal/guardian/guards.ts";
 import { packageConfigPath } from "../../../../lib/internal/paths.ts";
 import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
@@ -118,17 +123,54 @@ function reviewIs(review: unknown): void {
 	);
 }
 
-/** Merge 438 from `repo`, answering what the tool said and its details. */
+/** A gate for the repo that passes the head and reads no base. */
+const PASSING = {
+	merge: {
+		gates: { [KEY]: { command: `test ${AT} =`, minutes: 1, base: "queued" } },
+	},
+};
+
+/**
+ * A context whose person is asked and turns the merge back, so the
+ * answer quotes the panel they were shown.
+ */
+function turningBack(): typeof HEADLESS {
+	setSessionMode(GUARDS.reviewOffer.name, "block");
+	return {
+		...HEADLESS,
+		hasUI: true,
+		ui: {
+			setStatus: () => {},
+			notify: () => {},
+			custom: async () => ({ type: "redirect", note: "not yet" }),
+		},
+	} as typeof HEADLESS;
+}
+
+/**
+ * Merge 438 with `params` added to the ask, after attaching it where
+ * `attached` says so, answering what the tool said and its details.
+ */
 async function merged(
 	params: Record<string, unknown> = {},
+	{ attached = false, ctx = HEADLESS } = {},
 ): Promise<{ text: string; details: unknown }> {
-	const tool = toolNamed(activate(), "review_offer");
-	const answer = (await tool.execute(
+	const stub = activate();
+	if (attached) {
+		await toolNamed(stub, "review").execute(
+			"0",
+			{ action: "attach", change: "438" },
+			undefined,
+			undefined,
+			HEADLESS,
+		);
+	}
+	const answer = (await toolNamed(stub, "review_offer").execute(
 		"1",
 		{ action: "merge", change: "438", ...params },
 		undefined,
 		undefined,
-		HEADLESS,
+		ctx,
 	)) as { content: { text: string }[]; details: unknown };
 	return {
 		text: answer.content.map((part) => part.text).join(""),
@@ -140,6 +182,7 @@ afterEach(() => {
 	clearReviewProviders();
 	clearTargetBindings();
 	rmSync(packageConfigPath(), { force: true });
+	restoreSessionModes({});
 });
 
 describe("a merge where this machine names no gate for the repo", () => {
@@ -156,7 +199,7 @@ describe("a merge where this machine names no gate for the repo", () => {
 			merged: true,
 			detached: false,
 			commit: "deadbeefcafe",
-			gate: "none",
+			mergeGate: "none",
 		});
 	});
 
@@ -196,8 +239,32 @@ describe("a merge where this machine names no gate for the repo", () => {
 			ok: true,
 			merged: false,
 			enqueued: true,
-			gate: "none",
+			mergeGate: "none",
 		});
+	});
+
+	it("says none ran before that it let go of a change it was attached to", async () => {
+		const { provider } = backend("merged");
+		registerReviewProvider(provider);
+
+		const { text, details } = await merged({}, { attached: true });
+
+		expect(text).toBe(
+			`✔ shop/world#438 merged at deadbeefcafe. ${UNGATED} Detached, since it is no longer what you are working on.`,
+		);
+		expect(details).toMatchObject({ detached: true, mergeGate: "none" });
+	});
+
+	it("says none ran on top of what the person is asked, before anything merges", async () => {
+		// The answer comes once it has merged; whoever can still stop it
+		// reads the panel, which a merge turned back quotes whole.
+		const { provider, merges } = backend("merged");
+		registerReviewProvider(provider);
+
+		const { text } = await merged({}, { ctx: turningBack() });
+
+		expect(merges, "turned back, nothing merged").toEqual([]);
+		expect(text).toContain(`⊘ ${UNGATED}\n\n▶ shop/world#438`);
 	});
 });
 
@@ -206,13 +273,7 @@ describe("a merge that says nothing of a gate", () => {
 		const root = mkdtempSync(join(tmpdir(), "ungated-"));
 		const { provider, merges } = backend("merged");
 		registerReviewProvider(provider);
-		reviewIs({
-			merge: {
-				gates: {
-					[KEY]: { command: `test ${AT} =`, minutes: 1, base: "queued" },
-				},
-			},
-		});
+		reviewIs(PASSING);
 
 		let said: Awaited<ReturnType<typeof merged>>;
 		try {
@@ -231,16 +292,41 @@ describe("a merge that says nothing of a gate", () => {
 		});
 	});
 
-	it("is one refused for a head it is not at, gate or none", async () => {
+	it("is one its repo's gate passed that a queue then took", async () => {
+		const root = mkdtempSync(join(tmpdir(), "ungated-"));
+		const { provider, merges } = backend("enqueued");
+		registerReviewProvider(provider);
+		reviewIs(PASSING);
+
+		let said: Awaited<ReturnType<typeof merged>>;
+		try {
+			said = await merged({ repo: root });
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+
+		expect(merges, "the gate let it through").toEqual([{ expectedHead: AT }]);
+		expect(said.text).toBe(
+			"▷ shop/world#438 enqueued. It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.",
+		);
+		expect(said.details).toEqual({ ok: true, merged: false, enqueued: true });
+	});
+
+	it("is one its repo's gate passed, as the person is asked", async () => {
+		const root = mkdtempSync(join(tmpdir(), "ungated-"));
 		const { provider, merges } = backend("merged");
 		registerReviewProvider(provider);
+		reviewIs(PASSING);
 
-		const { text } = await merged({
-			expectedHead: "b8210c7409c9c25e5c62ac0cbe0d84d8c2ea0d33",
-		});
+		let text: string;
+		try {
+			({ text } = await merged({ repo: root }, { ctx: turningBack() }));
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 
-		expect(merges, "nothing merged").toEqual([]);
-		expect(text).toMatch(/^⊘ /u);
+		expect(merges, "turned back, nothing merged").toEqual([]);
+		expect(text).toContain("▶ shop/world#438");
 		expect(text).not.toContain("No merge gate");
 	});
 
