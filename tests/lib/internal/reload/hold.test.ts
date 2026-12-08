@@ -135,6 +135,44 @@ describe("a delivery held while the session's reload waits its turn in the machi
 		expect(hold(), "a delivery goes once the reload is under way").toBe(false);
 	});
 
+	it("counts the reload's own moment from the ask that follows a wait back in the line", () => {
+		const slot = reloadSlot();
+		slot.awaitingTurn = true;
+		const { hold, later } = clocked();
+		hold();
+		for (let second = 0; second < 5; second += 1) later(1_000);
+		slot.awaitingTurn = undefined;
+		slot.request = { reason: "the install moved", by: "self" };
+		for (let second = 0; second < 3; second += 1) later(1_000);
+		// Its reload was called off, and the turn is another session's again.
+		slot.request = undefined;
+		slot.awaitingTurn = true;
+		for (let second = 0; second < 12; second += 1) later(1_000);
+
+		slot.awaitingTurn = undefined;
+		slot.request = { reason: "the install moved", by: "self" };
+		let held = 0;
+		while (later(1_000)) held += 1;
+
+		expect(held).toBe(HOLD_FOR_RELOAD_MS / 1_000);
+	});
+
+	it("holds no longer than both holds together from its first ask", () => {
+		const slot = reloadSlot();
+		slot.awaitingTurn = true;
+		const { hold, later } = clocked();
+		hold();
+		// Asked every second past the line's hold, which holds nothing by then.
+		for (let second = 0; second < 35; second += 1) later(1_000);
+
+		slot.awaitingTurn = undefined;
+		slot.request = { reason: "the install moved", by: "self" };
+		let held = 0;
+		while (later(1_000)) held += 1;
+
+		expect(held).toBe((HOLD_FOR_TURN_MS + HOLD_FOR_RELOAD_MS) / 1_000 - 36);
+	});
+
 	it("goes at once where the session waits for no turn", () => {
 		reloadSlot().awaitingTurn = undefined;
 
@@ -155,6 +193,7 @@ function puttingOff() {
 	let stale = false;
 	const timers: { at: number; due: () => void; off: boolean }[] = [];
 	const started: number[] = [];
+	let armed = 0;
 	const putOff = createPutOff({
 		now: () => at,
 		idle: () => {
@@ -165,6 +204,7 @@ function puttingOff() {
 			started.push(at - began);
 		},
 		after: (ms, due) => {
+			armed += 1;
 			const timer = { at: at + ms, due, off: false };
 			timers.push(timer);
 			return () => {
@@ -175,6 +215,8 @@ function puttingOff() {
 	return {
 		putOff,
 		started,
+		/** How many clocks were armed so far. */
+		armed: () => armed,
 		busy: () => {
 			idle = false;
 		},
@@ -243,6 +285,71 @@ describe("a turn put off for a waiting reload", () => {
 		pass(60_000);
 
 		expect(started).toEqual([HOLD_FOR_TURN_MS + HOLD_FOR_RELOAD_MS]);
+	});
+
+	it("looks again within the reload's own moment, so a wait in the line that ends early isn't sat out", () => {
+		const slot = reloadSlot();
+		slot.awaitingTurn = true;
+		const { putOff, started, pass } = puttingOff();
+		putOff.put();
+		pass(5_000);
+
+		// The line's turn went to a session that needs no reload after all.
+		slot.awaitingTurn = undefined;
+		pass(60_000);
+
+		expect(started).toEqual([HOLD_FOR_RELOAD_MS]);
+	});
+
+	it("arms one clock for every delivery put off in a moment", () => {
+		reloadSlot().awaitingTurn = true;
+		const { putOff, armed, pass } = puttingOff();
+		putOff.put();
+		pass(3_000);
+
+		putOff.put();
+		putOff.put();
+
+		expect(armed()).toBe(1);
+	});
+
+	it("starts nothing where the turn was taken before the hold passed", () => {
+		const slot = reloadSlot();
+		slot.request = { reason: "the install moved", by: "self" };
+		const { putOff, started, pass } = puttingOff();
+		putOff.put();
+
+		// Taken as a landing takes it, by a runtime this one outlived.
+		slot.turnOwed = undefined;
+		pass(60_000);
+
+		expect(started).toEqual([]);
+	});
+
+	it("leaves a turn owed before the reload got under way to its landing, when a delivery comes as it runs", () => {
+		const slot = reloadSlot();
+		slot.request = { reason: "the install moved", by: "self" };
+		const { putOff } = puttingOff();
+		putOff.put();
+
+		slot.reloading = true;
+		putOff.put();
+
+		expect(slot).toMatchObject({ turnOwed: true });
+	});
+
+	it("holds a delivery whole long after a run, whose clock the run called off", () => {
+		reloadSlot().request = { reason: "the install moved", by: "self" };
+		const { putOff, started, pass } = puttingOff();
+		putOff.put();
+		pass(2_000);
+		putOff.ran();
+		pass(13_000);
+
+		expect(putOff.put(), "a delivery long after the run").toBe(true);
+		pass(60_000);
+
+		expect(started).toEqual([15_000 + HOLD_FOR_RELOAD_MS]);
 	});
 
 	it("starts one turn for every delivery put off, on the first one's clock", () => {

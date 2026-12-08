@@ -32,7 +32,10 @@ import {
 } from "../../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
-import type { ReloadLanded } from "../../../lib/internal/reload/slot.ts";
+import {
+	type ReloadLanded,
+	reloadSlot,
+} from "../../../lib/internal/reload/slot.ts";
 import { onCode } from "../../../lib/internal/session/code.ts";
 import {
 	holdForMove,
@@ -210,6 +213,10 @@ it("reloads one conversation at a time, the next once the first has landed", asy
 	await until("one conversation asks", () => asked.length > 0);
 	await quietFor(QUIET_MS, 4);
 	expect(asked, "while the first is still reloading").toHaveLength(1);
+	expect(
+		IDS.map((id) => withSession(id, () => reloadSlot().awaitingTurn)),
+		"its host carries the reload out, so nothing is held for a turn",
+	).toEqual([undefined, undefined]);
 
 	release();
 	await until("the other asks", () => asked.length === 2);

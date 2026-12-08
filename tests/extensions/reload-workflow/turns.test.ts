@@ -11,6 +11,7 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	follow,
+	stopFollowing,
 	WAITING_ENTRY,
 } from "../../../extensions/reload-workflow/follow.ts";
 import { spreadOf } from "../../../lib/internal/reload/follow.ts";
@@ -85,6 +86,8 @@ async function behind({
 	startedAt = Date.now(),
 	// How its holder answers a restart, if anything here answers one.
 	answer,
+	// Whether it runs a tree rather than its install, as a case changes it.
+	swapped,
 	settleMs,
 	turnRetryMs,
 }: {
@@ -96,6 +99,7 @@ async function behind({
 	extensions?: string;
 	startedAt?: number;
 	answer?: (ask: RestartAsk) => void;
+	swapped?: () => boolean;
 	settleMs?: number;
 	turnRetryMs?: number;
 } = {}) {
@@ -105,6 +109,9 @@ async function behind({
 	const now = join(install, "versions", "bbbb");
 	mkdirSync(was, { recursive: true });
 	mkdirSync(now, { recursive: true });
+	// A tree of its own, which is no version of the install.
+	const tree = join(install, "tree");
+	mkdirSync(tree);
 	const link = join(install, "current");
 	symlinkSync(join("versions", "bbbb"), link);
 	const prompted: string[] = [];
@@ -133,7 +140,7 @@ async function behind({
 		pi as never,
 		ctx as never,
 		settingsFor(link),
-		() => ({ root: was, install: now }),
+		() => ({ root: swapped?.() ? tree : was, install: now }),
 		{
 			env: {},
 			quietMs: QUIET_MS,
@@ -144,7 +151,12 @@ async function behind({
 			...(turnRetryMs === undefined ? {} : { turnRetryMs }),
 		},
 	);
-	return { follower, prompted, entries };
+	return {
+		follower,
+		prompted,
+		entries,
+		stop: () => stopFollowing(ctx as never),
+	};
 }
 
 /** Why the session's log says it has not reloaded yet. */
@@ -220,6 +232,27 @@ describe("a reload after the install moved", () => {
 		expect(reloadSlot().awaitingTurn, "once asked for").toBeUndefined();
 	});
 
+	it("goes on saying so through a look that comes while its reload is handed on", async () => {
+		const { follower, prompted } = await behind();
+		follower?.consider(true);
+
+		follower?.consider();
+
+		expect(reloadSlot()).toMatchObject({ awaitingTurn: true });
+		// Asked for within the case, so the next starts with none in flight.
+		await until("the reload is asked for", () => prompted.length > 0);
+	});
+
+	it("says so no longer once it stops following", async () => {
+		takeTurn("another");
+		const { follower, stop } = await behind();
+		follower?.consider(true);
+
+		stop();
+
+		expect(reloadSlot().awaitingTurn, "once stopped").toBeUndefined();
+	});
+
 	it("says so no longer once its reload is asked for", async () => {
 		takeTurn("another");
 		const { follower, prompted } = await behind({ turnRetryMs: 20 });
@@ -284,6 +317,25 @@ describe("a reload after the install moved", () => {
 		await quietFor(QUIET_MS, 4);
 
 		idle = true;
+		giveTurnBack("another");
+		follower?.consider();
+		await quietFor(QUIET_MS, 4);
+
+		expect(prompted, "an idle session waits its place").toEqual([]);
+	});
+
+	it("waits its place in the spread anew once it follows again, whatever it was refused before", async () => {
+		takeTurn("another");
+		let onTree = false;
+		const { follower, prompted } = await behind({
+			spreadMs: LONG_SPREAD_MS,
+			swapped: () => onTree,
+		});
+		follower?.consider(true);
+		onTree = true;
+		follower?.consider();
+
+		onTree = false;
 		giveTurnBack("another");
 		follower?.consider();
 		await quietFor(QUIET_MS, 4);
