@@ -58,6 +58,22 @@ describe("a delivery held for a waiting reload", () => {
 		expect(hold(), "a delivery goes once the reload is under way").toBe(false);
 	});
 
+	it("starts a moment afresh where the reload stopped waiting in between", () => {
+		const slot = reloadSlot();
+		slot.request = { reason: "asked", by: "agent" };
+		const { hold, later } = clocked();
+		hold();
+		for (let second = 0; second < 8; second += 1) later(1_000);
+		slot.request = undefined;
+		later(1_000);
+
+		slot.request = { reason: "asked again", by: "agent" };
+		let held = 0;
+		while (later(1_000)) held += 1;
+
+		expect(held).toBe(HOLD_FOR_RELOAD_MS / 1_000);
+	});
+
 	it("takes each free moment afresh, so a long run never spends the hold", () => {
 		reloadSlot().request = { reason: "the install moved", by: "self" };
 		const { hold, later } = clocked();
@@ -104,6 +120,19 @@ describe("a delivery held while the session's reload waits its turn in the machi
 		while (later(1_000)) held += 1;
 
 		expect(held).toBe(HOLD_FOR_RELOAD_MS / 1_000);
+	});
+
+	it("goes once the reload is under way, whatever the line still says", () => {
+		const slot = reloadSlot();
+		slot.awaitingTurn = true;
+		const { hold } = clocked();
+		expect(hold(), "a delivery is held while the reload waits its turn").toBe(
+			true,
+		);
+
+		slot.reloading = true;
+
+		expect(hold(), "a delivery goes once the reload is under way").toBe(false);
 	});
 
 	it("goes at once where the session waits for no turn", () => {
