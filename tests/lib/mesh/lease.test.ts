@@ -26,7 +26,7 @@ import {
 	ownLeases,
 	RUN_KINDS,
 } from "../../../lib/mesh/lease.ts";
-import { rewriteIn } from "../../../lib/mesh/rewrite.ts";
+import { discardsWork, rewriteIn } from "../../../lib/mesh/rewrite.ts";
 import { senderOf } from "../../../lib/mesh/transport.ts";
 
 let root: string;
@@ -438,6 +438,26 @@ describe("a command that rewrites a checkout", () => {
 		}
 	});
 
+	it("says a later command on the line throws work away, where the first does not", () => {
+		const main = checkout("main");
+
+		expect(rewriteIn("git checkout main; git reset --hard", main)).toEqual({
+			checkout: main,
+			command: "git checkout main",
+			catchesUp: false,
+			discards: true,
+			keptFirst: false,
+		});
+	});
+
+	it.each([
+		["with no force, which git refuses", ["-d"], false],
+		["that only lists", ["-n", "-f"], false],
+		["forced", ["-fd"], true],
+	] as const)("reads a clean %s", (_what, args, discards) => {
+		expect(discardsWork("clean", args, checkout("main"))).toBe(discards);
+	});
+
 	it("says where the history guard's step goes before one, keeping that work first", () => {
 		const main = checkout("main");
 		const step = "bash '/pkg/extensions/history-guardian/aside.sh'";
@@ -472,6 +492,22 @@ describe("a command that rewrites a checkout", () => {
 			"a script named past the guard's",
 		).toBe(false);
 		expect(kept("git restore a.ts"), "no step").toBe(false);
+		expect(
+			kept(
+				`${step} git restore a.ts && git restore a.ts; git checkout -- b.ts`,
+			),
+			"a later one on the line that throws work away with no step",
+		).toBe(false);
+		expect(
+			kept(
+				`${step} git restore a.ts && git restore a.ts && ${step} git checkout -- b.ts && git checkout -- b.ts`,
+			),
+			"each on the line with its own step",
+		).toBe(true);
+		expect(
+			kept(`${step} git restore a.ts && git restore a.ts; git checkout main`),
+			"a later one that throws nothing away",
+		).toBe(true);
 		expect(
 			kept(`${step} git restore b.ts && git restore a.ts`),
 			"a step for another command",

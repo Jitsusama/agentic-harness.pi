@@ -162,6 +162,12 @@ describe("a git command that throws away uncommitted work in the files it names"
 		["a new branch named as a file is", "git checkout -b notes.txt"],
 		["a plain switch", "git switch main"],
 		["a reset that keeps the files", "git reset HEAD"],
+		["a clean git itself refuses, with no force", "git clean"],
+		["a clean of folders with no force", "git clean -d"],
+		["a clean that asks first", "git clean -i"],
+		["a clean that only lists", "git clean -n"],
+		["a commit named back from another", "git checkout main~1"],
+		["a commit named from the log of moves", "git checkout main@{1}"],
 	])("puts nothing before %s", async (_what, command) => {
 		await git(repo, "branch", "-M", "main");
 
@@ -268,6 +274,29 @@ describe("a git command that throws away uncommitted work in the files it names"
 		expect(read("notes.txt")).toBe("committed\n");
 	});
 
+	it("moves no untracked file for a clean git itself refuses", async () => {
+		write("scratch.txt", "not yet added\n");
+
+		const left = await leftHolding("git restore notes.txt; git clean");
+		const ran = await runIn(repo, left);
+
+		expect(left).toMatch(/ && git restore notes\.txt; git clean$/);
+		expect(ran.code, ran.out).not.toBe(0);
+		expect(read("scratch.txt")).toBe("not yet added\n");
+	});
+
+	it.each([
+		["in braces", "git checkout {notes,other}.txt"],
+		["from the home folder", "git checkout ~/notes.txt"],
+	])(
+		"takes the step for a name the shell works out %s",
+		async (_what, command) => {
+			expect(await leftHolding(command)).toMatch(
+				/^bash '[^']*aside\.sh' git checkout /,
+			);
+		},
+	);
+
 	it("is refused with a forced clean beside it that takes no step", async () => {
 		await expect(
 			leftHolding("git restore notes.txt && git clean -f *.o"),
@@ -305,6 +334,10 @@ describe("a git command that throws away uncommitted work in the files it names"
 	it.each([
 		["in a pipeline", "cd sub | cat; git checkout notes.txt"],
 		["after an or", "false || cd sub; git checkout notes.txt"],
+		[
+			"after an and that may not run it",
+			"false && cd sub; git checkout notes.txt",
+		],
 		["to a folder that is not there", "cd nosuch; git checkout notes.txt"],
 		["to a folder in quotes", "cd 'sub' && git checkout notes.txt"],
 		["to a folder in double quotes", 'cd "sub" && git checkout notes.txt'],
