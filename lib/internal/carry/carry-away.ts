@@ -65,7 +65,7 @@ import {
 import type { CarriedNote } from "./notes.ts";
 import { sparseOf } from "./sparse.ts";
 import { handoverMade, type Stage, staged } from "./stage.ts";
-import { headOf, standing } from "./stays-here.ts";
+import { checkoutGone, headOf, standing } from "./stays-here.ts";
 import { type Stopwatch, stopwatch } from "./timings.ts";
 
 /** What is carried, and where. */
@@ -193,7 +193,7 @@ async function carryAll(
 		session.id,
 		largest,
 		watch,
-		new Set(carrying.pinned),
+		leavable(carrying.pinned ?? [], into, home, session.id),
 	);
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
@@ -267,6 +267,28 @@ function earlierOf(into: string, home: string, owner: string): string[] {
 			);
 		}),
 	];
+}
+
+/**
+ * Those of `pinned` a carry by `owner` into `into` may leave here: not
+ * one its earlier done file there names with a bundle or a patch. The
+ * carry takes that done file out with what it names, and where the
+ * snapshot's checkout has gone since, that bundle is the last copy of
+ * its commits on this machine: such a one is refused as any tree is,
+ * so the earlier carry stays as it was.
+ */
+function leavable(
+	pinned: readonly string[],
+	into: string,
+	home: string,
+	owner: string,
+): Set<string> {
+	const carried = new Set(
+		(readHandover(doneFileOf(into, owner))?.trees ?? [])
+			.filter((tree) => tree.bundle !== undefined || tree.patch !== undefined)
+			.map((tree) => underHome(tree.path, home)),
+	);
+	return new Set(pinned.filter((path) => !carried.has(path)));
 }
 
 /** Whether `name` is a plain file name, holding no folder. */
@@ -344,9 +366,11 @@ function writtenAt(notBefore?: Date): string {
  * with it, since its bundle goes with the staging. A bundle or patch
  * larger than `largest` refuses its tree, since the share would refuse
  * it. One of `pinned`, the trees the work tool pinned as snapshots,
- * stays here, skipped with why, where git reads no tree in it, since
- * nothing of it could go and one such snapshot kept every other tree
- * of a quest here on 8 December ({@link carryTreeAway}).
+ * stays here, skipped with why, where the checkout it was cut from is
+ * gone, since nothing of it could go and one such snapshot kept every
+ * other tree of a quest here on 8 December ({@link carryTreeAway});
+ * unless the earlier done file carries a bundle of it
+ * ({@link leavable}).
  * `watch` times each tree and the done file, as a session's carry
  * does; where no done file is written, it times taking the earlier one
  * out as a place step of its own.
@@ -371,7 +395,7 @@ export async function carryQuestTrees(
 			quest,
 			largest,
 			watch,
-			new Set(pinned),
+			leavable(pinned, into, home, quest),
 			true,
 		);
 		const refused = trees.find((one) => one.kind === "refused");
@@ -411,8 +435,8 @@ export async function carryQuestTrees(
 /**
  * Each tree at `paths` carried into the staging folder `stage`, each
  * timed on `watch`, which hears of every one refused; one of `pinned`,
- * the snapshots the work tool pinned, stays here where git reads no
- * tree in it ({@link carryTreeAway}).
+ * the snapshots the work tool pinned, stays here where its checkout is
+ * gone ({@link carryTreeAway}).
  */
 async function stageTrees(
 	exec: Exec,
@@ -463,7 +487,11 @@ function heldBackWith(
 	);
 }
 
-/** How git ends when it ran and gave up of itself, as on a folder it reads no tree in. */
+/**
+ * How git ends when it ran and gave up of itself, as on a folder it
+ * reads no tree in: and on any other fatal error, so it says only that
+ * git ran, never why it gave up.
+ */
 const GIT_GAVE_UP = 128;
 
 /**
@@ -475,9 +503,12 @@ const GIT_GAVE_UP = 128;
  * cut to be read at a commit: with that checkout gone git reads no
  * tree in it, so nothing of it could be carried by anyone, and refused
  * it kept a session, or every other tree of its quest, here (8
- * December: one such snapshot, six trees held back with it). Only
- * git's own giving up counts: a git that was stopped or never started
- * ends otherwise, and is refused whatever the tree, so a carry stopped
+ * December: one such snapshot, six trees held back with it). That the
+ * checkout is gone is read from the disk (`checkoutGone`), since git
+ * gives up the same way for a config it can't parse or a folder it
+ * doesn't trust, where the snapshot may hold work. And git must have
+ * run and given up: one that was stopped or never started ends
+ * otherwise, and is refused whatever the tree, so a carry stopped
  * part-way never reads as whole. A snapshot git can read is carried or
  * refused as any tree, since one put on a branch may hold commits
  * nothing else has.
@@ -512,11 +543,11 @@ async function carryTreeAway(
 	// that tree; and a git that never started answers nothing at all.
 	const asked = await exec("git", ["-C", path, "rev-parse", "--show-toplevel"]);
 	if (asked.code !== 0) {
-		if (pinned && asked.code === GIT_GAVE_UP) {
+		if (pinned && asked.code === GIT_GAVE_UP && checkoutGone(path)) {
 			return {
 				kind: "skipped",
 				path,
-				why: "The work tool pinned it as a snapshot and git reads no tree in it, so there is nothing of it to carry: one is cut again there when it is wanted.",
+				why: "The work tool pinned it as a snapshot and the checkout it was cut from is gone, so git reads no tree in it and there is nothing of it to carry: one is cut again there when it is wanted.",
 			};
 		}
 		return no("git couldn't read it as a tree.");

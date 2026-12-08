@@ -23,8 +23,14 @@
  * For a quest's trees this line is the only word before a carry:
  * nothing at the ask judges them (the mesh workflow's carrying.ts
  * asks of a session's own trees alone), so a session it names for its
- * quest's tree still goes when asked, and the room refuses that tree
- * on arrival.
+ * quest's tree still goes when asked, and what becomes of that tree is
+ * settled on arrival. It may say more than a room would refuse: the
+ * line judges a place with no room's own folders in hand, so a tree
+ * under a room's shared trees reads as one no room takes though a
+ * room that keeps that folder takes it, and a tree on no branch is
+ * named though a carry leaves it here. Whoever reads the line to
+ * choose a session to move passes over such a quest for nothing worse
+ * than leaving it where it runs.
  *
  * It is one line, or absent: absent says nothing either way, as a
  * session whose records can't be read, one on a harness that doesn't
@@ -42,7 +48,7 @@ import {
 	checkoutFolder,
 	treesHere,
 } from "../internal/quest/workspace/tree-place.ts";
-import { keptTreesHeldBy, recordedTrees } from "../internal/work-records.ts";
+import { keptTrees, keptTreesHeldBy } from "../internal/work-records.ts";
 import type { QuestFrontMatter } from "../quest/types.ts";
 import { cutWhole, oneLine } from "./one-line.ts";
 
@@ -86,9 +92,9 @@ function listedBy(quest: QuestRead | undefined): string {
  * sessions takes: those its README lists here, each by the folder its
  * checkout stands in, and those the records in `dir` say a session it
  * lists holds, in the order of their paths. The asking session's own
- * may be among them: they are said first, as its own. Asked only once
- * the records have a kept listing, so reading them here never reads
- * the folder on the thread.
+ * may be among them: they are said first, as its own. The records are
+ * read from the listing the process keeps alone (`keptTrees`), never
+ * from the folder on the thread.
  */
 function questsTrees(quest: QuestRead | undefined, dir: string): string[] {
 	if (quest === undefined) return [];
@@ -98,7 +104,7 @@ function questsTrees(quest: QuestRead | undefined, dir: string): string[] {
 	const sessions = new Set(
 		sessionsRead(quest.dir, quest.frontMatter.sessions).map((one) => one.id),
 	);
-	const held = recordedTrees(dir)
+	const held = keptTrees(dir)
 		.filter((tree) => tree.sessions.some((one) => sessions.has(one)))
 		.map((tree) => tree.path);
 	return [...new Set([...listed, ...held])].sort();
@@ -118,8 +124,10 @@ function questsTrees(quest: QuestRead | undefined, dir: string): string[] {
  * trees. `quest` answers its quest as last read, whose trees
  * ({@link questsTrees}) are judged with its own and read again only
  * when its README lists other trees or sessions ({@link listedBy}) or
- * the trees are judged again: what a room keeps beside the README is
- * seen that late.
+ * the trees are judged again: a tree another session of the quest
+ * took up or let go, and what a room keeps beside the README, are
+ * seen that late. They are read only where every tree of its own is
+ * taken, since its own is said first.
  */
 export function roomsRefusedOf(
 	session: string,
@@ -153,7 +161,8 @@ export function roomsRefusedOf(
 			at - judged.at >= JUDGED_AGAIN_MS
 		) {
 			const says = refusesRoomsSaid(
-				refusesRooms(sorted, from, questsTrees(read, dir)),
+				refusesRooms(sorted, from) ??
+					refusesRooms(sorted, from, questsTrees(read, dir)),
 			);
 			judged = { trees, listed, at, says };
 		}

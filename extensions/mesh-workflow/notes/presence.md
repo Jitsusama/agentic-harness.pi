@@ -154,8 +154,9 @@ it says
 its own tree first where both refuse, since that is the one
 its person can release. The quest is read as each refresh
 last read its README, and judged again when the README lists
-other trees or sessions or the half minute is up; what a room
-keeps of the quest's sessions beside the README is seen that
+other trees or sessions or the half minute is up; a tree
+another session of the quest took up or let go, and what a room
+keeps of the quest's sessions beside the README, are seen that
 late. Only where a tree lies is judged, never whether git can
 carry it.
 
@@ -163,13 +164,18 @@ This line is the only word of a quest's trees before a carry.
 Nothing at the ask judges them: a person's Carry, or an ordered
 one, is refused where it stands only for the session's own
 trees, so a session this line names for its quest's tree still
-goes when asked, and the room refuses that tree on arrival,
-after the session has ended where it left. Two kinds of
+goes when asked, and what becomes of that tree is settled on
+arrival, after the session has ended where it left. The line
+may say more than a room would refuse: it judges a place with
+no room's own folders in hand, so a tree under a room's shared
+trees reads as one no room takes though a room that keeps that
+folder takes it, and a tree on no branch is named though a
+carry leaves it here. Two kinds of
 session the carry counts as the quest's are not counted here,
 since finding them would read every session's record at each
 judging: one whose record names the quest and that the README
 doesn't list, and one that moved on to another quest. Their
-trees are refused on arrival too. A quest kept home says this
+trees are settled on arrival too. A quest kept home says this
 line as any other: the path of a tree, never its README's
 words.
 

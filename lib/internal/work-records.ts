@@ -173,10 +173,11 @@ const ASKED_ONCE_WITHIN_MS = 60_000;
 // folder as the disk names it (recordDirKey), so callers spelling it
 // two ways share one listing. The key names the shape; a change to
 // Kept or Listing takes a new one. A record's `snapshot` took none: it
-// is optional, a listing read by code from before it names no
-// snapshot, which is the answer from before, and it is read again
-// within a minute; a new key would have cost every running host a
-// first reading on the thread.
+// is optional, and a listing read by code from before it names no
+// snapshot, which is the answer from before, until the folder is next
+// written and read again by a copy of this module that knows it; a
+// new key would have cost every running host a first reading on the
+// thread.
 const listings = processGlobal(
 	"agentic-harness.internal/work-records/listings.v4",
 	() => new Map<string, Kept>(),
@@ -657,17 +658,35 @@ export function keptTreesHeldBy(
 }
 
 /**
+ * Every tree the kept listing of `dir` names, with this process's own
+ * writes since laid over it; none before the process has a listing,
+ * and never a reading on the thread, as `keptTreesHeldBy` says why.
+ */
+export function keptTrees(dir: string = treeRecordDir()): RecordedTree[] {
+	const kept = listings.get(recordDirKey(dir));
+	return kept === undefined ? [] : laidOver(dir, kept.listing);
+}
+
+/**
  * The trees the kept listing of `dir` names as snapshots the broker
  * pinned; none before the process has a listing, and never a reading
  * on the thread, as `keptTreesHeldBy` says why. For a carry, which
- * leaves a snapshot git reads no tree in here rather than refuse for
+ * leaves a snapshot whose checkout is gone here rather than refuse for
  * it: one this answer misses is refused as any other tree, as it was
- * before.
+ * before. Every record of a folder must say so, in the listing as it
+ * was read and in this process's writes since alike: laid over, a
+ * write stands in for every listed record of its folder, so a snapshot
+ * record written after a worktree's was listed would else speak alone.
+ * A record another process filed since the listing was read is not
+ * weighed until the next reading.
  */
 export function keptSnapshots(dir: string = treeRecordDir()): string[] {
 	const kept = listings.get(recordDirKey(dir));
 	if (kept === undefined) return [];
-	return snapshotsAmong(laidOver(dir, kept.listing));
+	return snapshotsAmong([
+		...kept.listing.trees,
+		...laidOver(dir, kept.listing),
+	]);
 }
 
 /**

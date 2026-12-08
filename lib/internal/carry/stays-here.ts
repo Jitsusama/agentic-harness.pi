@@ -8,7 +8,9 @@
  */
 
 import { statSync } from "node:fs";
+import { resolve } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
+import { readPlain } from "../../core/work/plain-file.ts";
 import { messageOf } from "./message.ts";
 
 /**
@@ -65,6 +67,26 @@ export async function headOf(
 		kind: "unread",
 		why: branch.stderr.trim() || `it exited ${branch.code}`,
 	};
+}
+
+/** The most of a worktree's `.git` file read: one line naming a folder. */
+const POINTER_LIMIT = 64 * 1024;
+
+/**
+ * Whether the folder at `path` is a worktree whose checkout is gone:
+ * its `.git` is a plain file naming the git folder it was cut under,
+ * and nothing is there. That is read from the disk, not from how git
+ * ended, since git ends the same way for a config it can't parse, a
+ * folder it doesn't trust or a volume not mounted just now, none of
+ * which says the checkout is gone. A git folder that can't be told
+ * apart from one gone, or a `.git` that is a folder, a link or
+ * anything else, is not one.
+ */
+export function checkoutGone(path: string): boolean {
+	const pointer = readPlain(resolve(path, ".git"), POINTER_LIMIT);
+	const named = pointer?.match(/^gitdir: (.+)$/m)?.[1]?.trim();
+	if (named === undefined || named === "") return false;
+	return standing(resolve(path, named)).kind === "gone";
 }
 
 /** Whether nothing is at `path`, so a carry has nothing of it to take. */

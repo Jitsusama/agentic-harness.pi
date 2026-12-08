@@ -314,7 +314,7 @@ async function carriedOut(
 		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
 	// Only skipped trees can stay now: on no branch, gone from here, or a
-	// snapshot git reads no tree in. None holds work a carry could take.
+	// snapshot whose checkout is gone. A carry could take nothing of any.
 	const stayed = carried.trees.flatMap((one) =>
 		one.kind === "skipped" ? [`${one.path}: ${one.why}`] : [],
 	);
@@ -322,11 +322,12 @@ async function carriedOut(
 	// throws here would report a carry that went as refused, and let a
 	// second carry write its work again.
 	try {
-		if (stayed.length > 0 && ctx.hasUI) {
-			ctx.ui.notify(
-				`Carried to ${to}, but these trees stay here:\n${stayed.join("\n")}`,
-				"warning",
-			);
+		if (stayed.length > 0) {
+			const left = `Carried to ${to}, but these trees stay here:\n${stayed.join("\n")}`;
+			// With no screen, standard error: a host's journal, which
+			// outlasts the session, so what stayed is said somewhere.
+			if (ctx.hasUI) ctx.ui.notify(left, "warning");
+			else process.stderr.write(`${WHO}: ${id}: ${left}\n`);
 		}
 	} catch {
 		// The screen is gone with its context; the carry went either way.
