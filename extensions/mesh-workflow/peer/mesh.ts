@@ -45,6 +45,7 @@ import type { createLeasing, HoldEnd, TakenCall } from "../leases.ts";
 import type { createMoving } from "../moving.ts";
 import type { createOrderedCarrying } from "../ordered-carry.ts";
 import type { createPausing } from "../pausing.ts";
+import type { ScreenSaying } from "../screen.ts";
 import type { Steering } from "../steer.ts";
 import type { createTalks } from "../talks.ts";
 import type { HubTiming, KeptHub } from "../tools/above.ts";
@@ -282,6 +283,10 @@ export interface MeshState {
 	// waits to go quiet.
 	keyedAt: number;
 	unhearKeys: (() => void) | undefined;
+	// What its presence says of its window, as its terminal and its park
+	// say it (screen.ts), and the resizes heard for it.
+	readonly screen: ScreenSaying;
+	unhearResize: (() => void) | undefined;
 	// The host this conversation runs in, by key, read where hosted() knows.
 	hostKey: string | undefined;
 	// Reads a message under a receptor's name as nothing.
