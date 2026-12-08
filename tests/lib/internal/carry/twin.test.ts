@@ -10,8 +10,9 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	cloneMadeAt,
+	cloningAt,
 	guardedCheckoutOf,
-	isCloneOf,
 	twinOf,
 } from "../../../../lib/internal/carry/twin.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -29,20 +30,25 @@ const made: string[] = [];
 afterEach(() => removeAll(made));
 
 describe("the name an arrival clones a tree under", () => {
-	it("is the tree's own name with the clone's ending and nothing between", () => {
+	it("says when the clone was begun, and nothing of any other name", () => {
+		expect(cloneMadeAt("src.cloning-4242-1765000000000")).toBe(1765000000000);
 		expect(
-			isCloneOf("src.cloning-4242-1765000000000", "src"),
-			"its clone",
-		).toBe(true);
+			cloneMadeAt(cloningAt("src", 1765000000001)),
+			"as an arrival names one",
+		).toBe(1765000000001);
+		expect(cloneMadeAt("src.cloning-4242"), "half an ending").toBeUndefined();
 		expect(
-			isCloneOf("src-kept.cloning-4242-1765000000000", "src"),
-			"another name's clone",
-		).toBe(false);
+			cloneMadeAt("src.cloning-mine"),
+			"a name of its own",
+		).toBeUndefined();
 		expect(
-			isCloneOf("app.cloning-4242-1765000000000", "src"),
-			"another tree's clone",
-		).toBe(false);
-		expect(isCloneOf("src.cloning-4242", "src"), "half an ending").toBe(false);
+			cloneMadeAt(".cloning-4242-1765000000000"),
+			"no tree's name before it",
+		).toBeUndefined();
+		expect(
+			cloneMadeAt("src.cloning-4242-1765000000000-kept"),
+			"more after it",
+		).toBeUndefined();
 	});
 });
 

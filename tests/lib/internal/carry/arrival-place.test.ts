@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	placeJudged,
 	placeRefused,
 	ROOM_CHECKOUT_ROOTS,
 } from "../../../../lib/internal/carry/arrival-place.ts";
@@ -263,10 +264,11 @@ describe("where a room takes a tree in the trees folder its sessions share", () 
 		);
 		expect(onRoom(linked("left", "src")), "an empty folder").toBeUndefined();
 		expect(onRoom(linked("again", "src")), "its own src").toBeUndefined();
-		expect(
-			onRoom(linked("making", "src")),
-			"an arrival's clone",
-		).toBeUndefined();
+		// An arrival makes its clone in a folder of the room's own, so one
+		// lying here is no arrival's.
+		expect(onRoom(linked("making", "src")), "beside a clone").toMatch(
+			/in a folder that already holds src\.cloning-12-34, which may be another session's/,
+		);
 		expect(onRoom(linked("named", "src")), "named like a clone").toMatch(
 			/in a folder that already holds src\.cloning-mine, which may be another session's/,
 		);
@@ -276,6 +278,29 @@ describe("where a room takes a tree in the trees folder its sessions share", () 
 		expect(onRoom(linked("file", "src")), "in a file").toMatch(
 			/in what can't be read as a folder, so what it holds can't be told/,
 		);
+	});
+
+	// As a room lays them: the work tool's trees in a hidden folder of
+	// the shared ones, a lane's own.
+	it("takes a tree in the broker's trees where those lie inside it, by the broker's rule", () => {
+		const lane = join(shared, ".pi-work", "lane", "trees");
+		mkdirSync(join(lane, "live"), { recursive: true });
+		const inLane = (path: string) =>
+			placeJudged(path, home, lane, ROOM_CHECKOUT_ROOTS, shared);
+
+		expect(inLane(join(lane, "cut")), "a tree of the lane's").toEqual({
+			lies: "broker",
+			at: join(lane, "cut"),
+		});
+		expect(inLane(join(lane, "live", "src")), "deeper").toMatchObject({
+			refused: expect.stringMatching(
+				/inside another of the work broker's trees/,
+			),
+		});
+		expect(inLane(linked("app", "src")), "a shared tree").toEqual({
+			lies: "room",
+			at: join(shared, "app", "src"),
+		});
 	});
 
 	it("names the room's shared trees among the places it takes", () => {

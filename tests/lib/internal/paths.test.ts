@@ -491,10 +491,14 @@ describe("the folders a room's sessions share", () => {
 	const STORE = "/world/world.git/objects";
 	const TREES = "/world/trees";
 
-	it("are its trees folder and World's store, on a disk that holds both", () => {
+	it("are its trees folder, World's store and where its arrivals make trees, on a disk that holds both", () => {
 		expect(
 			roomShared({ isFolder: (path) => [STORE, TREES].includes(path) }),
-		).toEqual({ trees: TREES, store: "/world/world.git" });
+		).toEqual({
+			trees: TREES,
+			store: "/world/world.git",
+			making: "/world/trees/.pi-work/.arriving",
+		});
 	});
 
 	it.each([STORE, TREES])("are none on a disk without %s", (missing) => {
