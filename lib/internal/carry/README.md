@@ -2,7 +2,8 @@
 
 Carrying a quest's work to another of the person's machines and
 arriving with it there: what leaves (a session's trees as bundles and
-patches, its file, its fence, its quest's remembered facts and runs),
+patches, its file, its fence, its quest's remembered facts and runs,
+the READMEs of the quests above its own),
 the handover folder and its done file, how each tree is put in place
 on arrival, and letting the old place go once it has arrived.
 
@@ -10,11 +11,12 @@ Many entries because a carry is one protocol read end to end, each
 step in a file that changes for its own reason: what is staged
 (`stage.ts`, `changes.ts`, `sparse.ts`, `session-logs.ts`), the
 handover's shape (`handover.ts`), leaving (`carry-away.ts`, `rest.ts`,
-`stays-here.ts`, `went.ts`), arriving (`arrive.ts`, `arrive-tree.ts`,
+`stays-here.ts`, `last-copy.ts`, `went.ts`), arriving (`arrive.ts`, `arrive-tree.ts`,
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
 `room-takes.ts`, `clone-aside.ts`), settling (`settle.ts`,
 `settle-tree.ts`), the notes and runs that go along (`notes.ts`,
-`judged-notes.ts`, `same-notes.ts`, `shared-*.ts`, `runs-outbox.ts`)
+`judged-notes.ts`, `same-notes.ts`, `shared-*.ts`, `runs-outbox.ts`,
+`above.ts`)
 and what is said of it (`message.ts`, `help.ts`, `git-english.ts`,
 `timings.ts`). Split into folders, the leaving and arriving sides
 would each need the other's folder to read what the done file holds.

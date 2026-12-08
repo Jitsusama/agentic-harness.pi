@@ -52,6 +52,7 @@ import {
 } from "../internal/quest/fields/split-from.ts";
 import { type Doing, isDoing } from "../internal/quest/sessions/doing.ts";
 import { isSealedStatus } from "../internal/quest/status.ts";
+import { readmeFor } from "../internal/quest/workspace/above.ts";
 import { isRecord } from "../internal/record.ts";
 import { eventsFrom, type SessionEvent } from "../internal/session/events.ts";
 import { isLanding, type Landing } from "../internal/session/landings.ts";
@@ -594,7 +595,9 @@ export interface PeerWork {
 	 * Its quest keeps its documents home, so its presence says the
 	 * quest's id alone: no title, summary or window title, nothing its
 	 * README declares in words, and nothing of what it is doing, which
-	 * is a line of its plan and of its Journey.
+	 * is a line of its plan and of its Journey. What it says of rooms
+	 * may still name the path of a tree its README lists
+	 * (presence-rooms.ts): a place, as its own trees' are, not words.
 	 */
 	readonly home?: true;
 }
@@ -765,7 +768,7 @@ function frontMatterReader(
 	const read = new Map<string, QuestFrontMatter | undefined>([[quest, own]]);
 	return (id) => {
 		if (!read.has(id)) {
-			read.set(id, parsedReadme(records.quests, id)?.frontMatter);
+			read.set(id, readmeAbove(records, quest, id)?.frontMatter);
 		}
 		return read.get(id);
 	};
@@ -1456,6 +1459,30 @@ const readmes = parsedFiles(shownReadme);
  */
 export function questEnded(quests: string, quest: string): boolean {
 	return isSealedStatus(parsedReadme(quests, quest)?.frontMatter.status);
+}
+
+/**
+ * The README of `id`, a quest above `quest`: the quests root's, or
+ * where none stands there and a carry brought `quest` here, the copy
+ * it laid beside the scratches (internal/quest/workspace/above.ts).
+ */
+function readmeAbove(
+	records: QuestRecords,
+	quest: string,
+	id: string,
+): ReturnType<typeof readmes> {
+	const { above } = records;
+	const found = readmeFor(
+		records.quests,
+		id,
+		above === undefined ? undefined : { workspaces: above, quest },
+	);
+	try {
+		return readmes(found.path);
+	} catch {
+		// A quest whose README can't be read works out as no quest.
+		return undefined;
+	}
 }
 
 function parsedReadme(

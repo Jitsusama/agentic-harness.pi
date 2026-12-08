@@ -21,6 +21,7 @@
 // for the same reason.
 import { count } from "../../../ui/count.ts";
 import { count as group } from "../../result/counts.ts";
+import { saidOfLeftOut } from "./fit.ts";
 import type { AskRun, RunSummary } from "./run.ts";
 import {
 	failureLines,
@@ -202,6 +203,12 @@ export function roundAnswer(run: AskRun, said?: AnswerContext): AnswerLine[] {
 	// written down.
 	const caveat = said?.caveat ?? run.unpinned;
 	if (caveat !== undefined) lines.push({ mark: "refused", text: caveat });
+	// Beside it and from the run for the same reasons: a file no
+	// reviewer was sent changes what silence on it is worth, and a
+	// background round's findings are delivered by a collect that has
+	// nothing but the run.
+	const leftOut = saidOfLeftOut(run.given?.unsent);
+	if (leftOut !== undefined) lines.push({ text: leftOut });
 	// Above the roll call rather than among it, and the roll call says
 	// "as above" instead of repeating the paragraph, or hoisting a
 	// sentence already on every outcome would make a seven-reviewer

@@ -21,6 +21,7 @@ import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
 	againCommand,
 	KEEPS_SESSIONS_ENV,
+	startMisses,
 } from "../../lib/internal/reload/laid.ts";
 import { type Holding, whatHolds } from "../../lib/internal/session/free.ts";
 import { whyWriting } from "../../lib/internal/session/hand-over.ts";
@@ -440,6 +441,8 @@ export interface WatchOptions {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly switchPath?: string;
 	readonly folder?: string;
+	/** The folder a room's start made again reads its conversation from. */
+	readonly startReads?: string;
 	readonly now?: () => number;
 	/** pi's own arguments, which a holder naming no restart runs again. */
 	readonly args?: readonly string[];
@@ -917,6 +920,12 @@ export function watch(
 			return roomWaits();
 		}
 		if (room && env[KEEPS_SESSIONS_ENV] !== "1") return ROOM_KEEPS_NONE;
+		// One a carry brought: its node would wake it as a bare id, which
+		// finds no conversation where its record lies (laid.ts).
+		const misses = room
+			? startMisses(ctx.sessionManager.getSessionFile(), options.startReads)
+			: undefined;
+		if (misses !== undefined) return misses;
 		// A drain or a roll waits on this park to restart its host, so a
 		// failure holds only the clock's own tries.
 		const stuck = asked || moving() ? undefined : heldByFailure(failed, now());

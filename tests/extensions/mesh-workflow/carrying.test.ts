@@ -14,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type CarriedContext,
 	carryThisSession,
@@ -31,7 +31,6 @@ import {
 	closeLanded,
 } from "../../../lib/internal/carry/under-way.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
-import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import {
 	recordedTrees,
@@ -44,9 +43,16 @@ import {
 	folder,
 	removeAll,
 } from "../../lib/internal/carry/support/machines.ts";
+import {
+	holdingSnapshot as holding,
+	loaded,
+	session,
+	snapshotLeft as WHY,
+} from "./support/carrying.ts";
 
 const made: string[] = [];
 afterEach(() => {
+	vi.restoreAllMocks();
 	// A carried hold stays until its session's close lands, so each test's
 	// lets go here rather than lingering in this process for its quarter
 	// hour (PV3TE0's round 10, F2).
@@ -56,50 +62,20 @@ afterEach(() => {
 		"s-cut",
 		"s-judged",
 		"s-pinned",
+		"s-unlisted",
+		"s-unseen",
 		"s-stale",
 		"s-whole",
 	])
 		closeLanded(id);
+	vi.unstubAllEnvs();
 	removeAll(made);
 });
 
 const QUEST = "QEST-20261107-CARRY2";
 
-/** A session as carrying reads it, idle once `busyFor` looks have passed. */
-function session(
-	id: string,
-	cwd: string,
-	file: string,
-	busyFor = 0,
-): CarriedContext {
-	let looks = 0;
-	return {
-		sessionManager: {
-			getSessionId: () => id,
-			getSessionFile: () => file,
-			getSessionName: () => "Carry me",
-			getCwd: () => cwd,
-		} as unknown as CarriedContext["sessionManager"],
-		isIdle: () => looks++ >= busyFor,
-		hasUI: false,
-		ui: {} as CarriedContext["ui"],
-	};
-}
-
-/** The quest workflow's record of `id` working on `quest`. */
-function loaded(id: string, quest: string): void {
-	mkdirSync(sessionRegistryDir(), { recursive: true });
-	writeFileSync(
-		join(sessionRegistryDir(), `${id}.json`),
-		JSON.stringify({
-			sessionId: id,
-			instanceId: "i-1",
-			cwd: "/home/joel",
-			quest,
-			openedAt: "2026-11-07T20:00:00.000Z",
-		}),
-	);
-}
+/** A quest above it, whose README its carry takes. */
+const LEAD = "QEST-20261101-LEADQQ";
 
 /** The timings log's lines of `subject`, across every day's file. */
 function timingsOf(subject: string): Record<string, unknown>[] {
@@ -162,6 +138,7 @@ describe("carrying a steered session's work", () => {
 				notes: async (quest) => [
 					{ text: `what ${quest} learned`, tags: ["move"] },
 				],
+				above: (quest) => [{ quest: LEAD, readme: `above ${quest}\n` }],
 			},
 		);
 
@@ -176,6 +153,7 @@ describe("carrying a steered session's work", () => {
 			trees: [{ path: "~/src/app", branch: "main" }],
 			fence: "fence",
 			notes: [{ text: `what ${QUEST} learned`, tags: ["move"] }],
+			above: [{ quest: LEAD, readme: `above ${QUEST}\n` }],
 		});
 		expect(
 			timingsOf("s-carry"),
@@ -286,12 +264,29 @@ describe("carrying a steered session's work", () => {
 				throw new Error("the context is stale");
 			},
 		};
+		const said = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
 
 		const done = await carryThisSession(stale, "penelope", { home });
 
 		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
 		expect(done).toBe(join(into, "s-stale.done.json"));
 		expect(asked, "it reached the stale screen").toBeGreaterThan(0);
+		// Compared as text: a temporary folder's path is no pattern.
+		const stayed = said.mock.calls
+			.map(([text]) => String(text))
+			.filter((text) => text.includes("stays here"));
+		expect(
+			stayed,
+			"what stayed is said where the stale screen couldn't say it",
+		).toHaveLength(1);
+		expect(stayed[0]?.split("\n")).toEqual([
+			expect.stringContaining(
+				`carry: s-stale: Carried to penelope, but this tree stays here: ${detached}: It is on no branch`,
+			),
+			"",
+		]);
 	});
 
 	// 1OGSE7's round 000052: a refused tree still wrote the done file,
@@ -338,36 +333,32 @@ describe("carrying a steered session's work", () => {
 		expect(carryUnderWay("s-whole")).toBeUndefined();
 	});
 
-	// A snapshot is cut to be read, so one git can't carry keeps no
+	/** The session `id` holding a clone under `home` and a snapshot whose checkout is gone. */
+	const holdingSnapshot = (id: string, home: string) =>
+		holding(made, QUEST, id, home);
+
+	// Nothing of a snapshot git reads no tree in could go, so it keeps no
 	// session here: it stays, and the session goes with its other trees.
-	it("carries with a snapshot it holds that git can't read left here, where its records name it one", async () => {
+	it("carries with a snapshot it holds that git reads no tree in left here, and says so on its screen", async () => {
 		const home = folder(made, "home");
-		const tree = await cloneAt(
-			await bareOrigin(made),
-			join(home, "src", "app"),
-		);
-		const pinned = folder(made, "pinned");
-		// The process's listing, as a hosted pi's presence keeps one.
+		// The process's listing, as a hosted pi's presence keeps one: of a
+		// folder that stands, since one that doesn't keeps none.
+		mkdirSync(treeRecordDir(), { recursive: true });
 		recordedTrees(treeRecordDir());
-		const records = createTreeMemory(treeRecordDir());
-		records.remember({
-			identity: { key: "app-pinned", shareable: false },
-			path: tree,
-			providerId: "git",
-			sessions: ["s-pinned"],
-		});
-		records.remember({
-			identity: { key: "snapshot-pinned", shareable: true },
-			path: pinned,
-			providerId: "git",
-			sessions: ["s-pinned"],
-		});
-		loaded("s-pinned", QUEST);
-		const file = join(folder(made, "sessions"), "2026-12-08_s-pinned.jsonl");
-		writeFileSync(file, '{"type":"session","id":"s-pinned"}\n');
+		const { tree, pinned, file } = await holdingSnapshot("s-pinned", home);
+		const notified: string[] = [];
+		const unseen = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
 
 		const done = await carryThisSession(
-			session("s-pinned", tree, file),
+			{
+				...session("s-pinned", tree, file),
+				hasUI: true,
+				ui: {
+					notify: (text: string) => notified.push(text),
+				} as unknown as CarriedContext["ui"],
+			},
 			"penelope",
 			{ home },
 		);
@@ -376,6 +367,52 @@ describe("carrying a steered session's work", () => {
 			readHandover(done)?.trees.map((one) => one.path),
 			"its done file names the tree that went, and not the snapshot",
 		).toEqual(["~/src/app"]);
+		expect(notified).toEqual([
+			`Carried to penelope, but these trees stay here:\n${pinned}: ${WHY(home)}`,
+		]);
+		expect(
+			unseen.mock.calls.filter(([text]) => String(text).includes("stay")),
+			"said once, on its screen alone",
+		).toEqual([]);
+	});
+
+	// A hosted conversation may have no screen, and its session ends
+	// with the carry: what stayed is said where it outlasts both.
+	it("says a snapshot it left here on standard error, with no screen to say it on", async () => {
+		const home = folder(made, "home");
+		mkdirSync(treeRecordDir(), { recursive: true });
+		recordedTrees(treeRecordDir());
+		const { tree, pinned, file } = await holdingSnapshot("s-unseen", home);
+		const said = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
+
+		await carryThisSession(session("s-unseen", tree, file), "penelope", {
+			home,
+		});
+
+		expect(
+			said.mock.calls
+				.map(([text]) => String(text))
+				.filter((text) => text.includes("stays here")),
+		).toEqual([
+			`carry: s-unseen: Carried to penelope, but this tree stays here: ${pinned}: ${WHY(home)}\n`,
+		]);
+	});
+
+	// A carry never waits on a first reading of the records, so with no
+	// listing kept it knows no snapshot, and refuses as it did before.
+	it("stays, refused for its snapshot, where its process keeps no listing of the records", async () => {
+		const home = folder(made, "home");
+		// A state folder of its own, which no test before it listed.
+		vi.stubEnv("XDG_STATE_HOME", folder(made, "unlisted"));
+		const { tree, file } = await holdingSnapshot("s-unlisted", home);
+
+		await expect(
+			carryThisSession(session("s-unlisted", tree, file), "penelope", {
+				home,
+			}),
+		).rejects.toThrow("git couldn't read it as a tree.");
 	});
 
 	it("refuses with no quest loaded, having no handover to carry into", async () => {

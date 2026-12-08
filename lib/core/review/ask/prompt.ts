@@ -12,9 +12,10 @@
  * template string at the call site.
  */
 
+import { count } from "../../result/counts.ts";
 import type { Change } from "../change.ts";
-import type { DiffModel } from "../diff.ts";
-import { filePath, hunkHeader } from "../diff.ts";
+import type { DiffFile, DiffModel } from "../diff.ts";
+import { changeCounts, filePath, hunkHeader } from "../diff.ts";
 import { anchorableRanges, describeRanges } from "./anchorable.ts";
 
 /**
@@ -160,6 +161,11 @@ export interface PromptInput {
 	intent?: string;
 	/** What the repo says about itself, if it says anything. */
 	guidance?: RepoGuidance;
+	/**
+	 * The files whose lines are not sent, by path, when the whole diff is
+	 * past what a reviewer can be sent (`fit.ts`).
+	 */
+	unsent?: ReadonlySet<string>;
 }
 
 /** What a judge needs, on top of the change itself. */
@@ -203,7 +209,7 @@ export function councilPrompt(input: PromptInput): string {
 		intentSection(input.intent),
 		guidanceSection(input.guidance),
 		changeSection(input.proposal),
-		diffSection(input.diff),
+		diffSection(input.diff, input.unsent),
 		ANSWER_AS_CONTRACTED,
 	]
 		.filter((part) => part !== "")
@@ -289,7 +295,7 @@ export function judgePrompt(input: JudgePromptInput): string {
 		input.findings.trim() === ""
 			? "(nothing was raised, so there is nothing to consolidate)"
 			: input.findings.trim(),
-		diffSection(input.diff),
+		diffSection(input.diff, input.unsent),
 		"Answer in the JSON your output contract skill describes, each finding in the fields the review-finding-format skill gives rather than in the layout the reviewers' findings are shown in above.",
 	]
 		.filter((part) => part !== "")
@@ -318,7 +324,7 @@ export function critiquePrompt(input: CritiquePromptInput): string {
 		input.findings.trim() === ""
 			? "(nothing was consolidated, so there is nothing to challenge)"
 			: input.findings.trim(),
-		diffSection(input.diff),
+		diffSection(input.diff, input.unsent),
 		"Answer in the JSON your output contract skill describes, citing each finding by the number it was given.",
 	]
 		.filter((part) => part !== "")
@@ -351,7 +357,7 @@ export function auditPrompt(input: AuditPromptInput): string {
 		input.threads.trim() === ""
 			? "(no unresolved threads, so there is nothing to weigh)"
 			: input.threads.trim(),
-		diffSection(input.diff),
+		diffSection(input.diff, input.unsent),
 		"Answer in the JSON your output contract skill describes, citing each thread by the index it was given.",
 	]
 		.filter((part) => part !== "")
@@ -440,19 +446,58 @@ function changeSection(proposal: Change): string {
 	return parts.join("\n\n");
 }
 
-/** The diff itself, hunk by hunk. */
-function diffSection(diff: DiffModel): string {
+/**
+ * The diff itself, hunk by hunk. A file in `unsent` stands where it
+ * would with a note in place of its lines, and the count of those is
+ * said first, so a reviewer knows the diff below is not the whole
+ * change before it reads a line of it.
+ */
+function diffSection(diff: DiffModel, unsent?: ReadonlySet<string>): string {
 	if (diff.files.length === 0) return "## The diff\n\n(no files changed)";
-	const files = diff.files.map((file) => {
-		const hunks = file.hunks.map((hunk) => {
-			const lines = hunk.lines.map((line) => {
-				const marker =
-					line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " ";
-				return `${marker}${line.text}`;
-			});
-			return [hunkHeader(hunk), ...lines].join("\n");
+	const left = diff.files.filter((file) => unsent?.has(filePath(file)));
+	const files = diff.files.map((file) =>
+		unsent?.has(filePath(file)) ? unsentSection(file) : fileSection(file),
+	);
+	const head =
+		left.length === 0
+			? []
+			: [
+					`This round's material is past what a reviewer can be sent, so the lines of ${count(left.length)} of its ${count(diff.files.length)} files are not sent below; each is marked where it would stand. Read those files in the tree you were given before you say anything of them, and where a finding rests on one you did not read, say so in that finding.`,
+				];
+	return ["## The diff", ...head, ...files].join("\n\n");
+}
+
+/** One file's hunks, as git would show them. */
+function fileSection(file: DiffFile): string {
+	const hunks = file.hunks.map((hunk) => {
+		const lines = hunk.lines.map((line) => {
+			const marker =
+				line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " ";
+			return `${marker}${line.text}`;
 		});
-		return [`### ${filePath(file)}`, "```", ...hunks, "```"].join("\n");
+		return [hunkHeader(hunk), ...lines].join("\n");
 	});
-	return ["## The diff", ...files].join("\n\n");
+	return [`### ${filePath(file)}`, "```", ...hunks, "```"].join("\n");
+}
+
+/**
+ * A file whose lines are not sent: what the change did to it and how
+ * much, and where to read it. A file the change adds is whole in the
+ * tree; of any other the tree holds only the lines put in.
+ */
+function unsentSection(file: DiffFile): string {
+	const { additions, deletions } = changeCounts(file);
+	const did =
+		file.status === "added"
+			? `added whole, ${count(additions)} lines`
+			: file.status === "deleted"
+				? `deleted, ${count(deletions)} lines`
+				: `${file.status}, ${count(additions)} lines in and ${count(deletions)} out`;
+	const where =
+		file.status === "added"
+			? "Read it in the tree you were given."
+			: file.status === "deleted"
+				? "It is in no tree you were given: its lines are in front of nobody, so judge nothing by them."
+				: "Read it in the tree you were given, which holds the lines put in; the lines taken out are not there.";
+	return `### ${filePath(file)}\n(${did}: not sent, since this round's material is past what a reviewer can be sent. ${where})`;
 }

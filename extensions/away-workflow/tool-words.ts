@@ -26,6 +26,7 @@ export const AWAY_TOOL = {
 		"While away, a held call is not a blocker: carry on with other work, and do not look for another way round the gate.",
 		"While away, end a run only with a last line starting `Done:` (goal met), `Blocked:` (everything left needs the user) or `Waiting:` (everything left waits on a named peer, job or time, and nothing on the user).",
 		"When the user is not away and a reply needs their go, choice or answer, end it with a last line starting `Needs you:` that says what: in a session of theirs that line is what lists it as needing them, and an ask left in the prose may never reach them.",
+		"A message saved as a draft for the user to send (a Slack draft, a mail draft or any other tool's; not a review's draft, which waits on their word to post) is theirs to send when they like, away or not: carry on by a road of your own, and say once, in the reply that ends the run, where it is and that nothing was sent. Never ask later whether it was sent; work that needs its answer stays undone, and the reply says so: while away, on a `Done:` line that names what is left. It is never a `Needs you:` line, a `Blocked:` line or a closing question.",
 		"Call away with back set only when the user says, of themselves and now, that they are back at the machine; a line they type ends away in its own session alone.",
 	],
 	parameters: Type.Object({

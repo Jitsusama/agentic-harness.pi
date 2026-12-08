@@ -7,6 +7,9 @@ committed and files never added, all through real git.
 - `machines.ts`: the homes, the origin, its clones and commits.
 - `arriving.ts`: a session carried into a handover and arrived on the
   other machine, for the tests of arriving.
+- `resting.ts`: a quest resting on a machine and its carry, for the
+  tests of what `pi-carry` carries once its sessions have carried
+  their own.
 - `room.ts`: a room to arrive on, with the trees its sessions share,
   its store of the origin and its folder for arriving trees; origin is
   moved away while an arrival there runs, so anything asked of it

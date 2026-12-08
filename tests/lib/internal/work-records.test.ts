@@ -237,12 +237,17 @@ const { createTreeMemory, recallOff } = await import(
 const {
 	isAgentCut,
 	keptSnapshots,
+	keptTrees,
 	keptTreesHeldBy,
 	recordedTrees,
+	snapshotsAmong,
 	treesHeldBy,
 	treesHeldByNow,
 	whenRefreshed,
 } = await import("../../../lib/internal/work-records.ts");
+
+/** A full commit id, as a snapshot's key ends with one. */
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 /** Settles once what the disk was asked has had time to answer. */
 const answered = (): Promise<void> =>
@@ -476,26 +481,56 @@ describe("the work broker's records", () => {
 		).toEqual({ path: join(root, "trees", "old"), sessions: [] });
 	});
 
-	// A snapshot holds no work of its own, which a carry may leave here.
-	it("say which tree is a snapshot the broker pinned, and of no other that it is one", () => {
+	// A snapshot is read as a sweep reads one: shareable, under a key that
+	// starts as a snapshot's and ends in the commit it was pinned at.
+	it("say which record is a snapshot's, pinned at a commit, and of no other that it is one", () => {
 		const root = mkdtempSync(join(tmpdir(), "records-"));
 		const dir = join(root, "cut");
-		const pinned = join(root, "trees", "pinned");
-		mkdirSync(pinned, { recursive: true });
-		createTreeMemory(dir).remember({
-			identity: { key: "snapshot-a-repo-0123abc", shareable: true },
-			path: pinned,
-			providerId: "git",
-			sessions: ["s-1"],
-		});
-		recorded(dir, join(root, "trees", "worked"), ["s-1"]);
+		const at = (name: string) => {
+			mkdirSync(join(root, "trees", name), { recursive: true });
+			return join(root, "trees", name);
+		};
+		const filed = (key: string, shareable: boolean, path: string) =>
+			createTreeMemory(dir).remember({
+				identity: { key, shareable },
+				path,
+				providerId: "git",
+				sessions: ["s-1"],
+			});
+		filed(`snapshot-a-repo-${COMMIT}`, true, at("a-pinned"));
+		filed("snapshot-a-repo-0123abc", true, at("b-short"));
+		filed(`snapshot-c-repo-${COMMIT}`, false, at("c-unshared"));
+		filed(`worktree-a-repo-${COMMIT}`, true, at("d-worktree"));
 
 		expect(
 			[...recordedTrees(dir)].sort((a, b) => a.path.localeCompare(b.path)),
 		).toEqual([
-			{ path: pinned, sessions: ["s-1"], snapshot: true },
-			{ path: join(root, "trees", "worked"), sessions: ["s-1"] },
+			{ path: at("a-pinned"), sessions: ["s-1"], snapshot: true },
+			{ path: at("b-short"), sessions: ["s-1"] },
+			{ path: at("c-unshared"), sessions: ["s-1"] },
+			{ path: at("d-worktree"), sessions: ["s-1"] },
 		]);
+	});
+
+	// A record is a file anybody may edit, and one folder may be filed
+	// under two keys, so one record's word makes no folder a snapshot.
+	it("name a folder a snapshot only where every record of it says so", () => {
+		const one = { path: "/trees/one", sessions: [], snapshot: true as const };
+		const two = { path: "/trees/two", sessions: [], snapshot: true as const };
+
+		expect(
+			snapshotsAmong([
+				one,
+				two,
+				{ path: "/trees/two", sessions: ["s-1"] },
+				{ path: "/trees/three", sessions: ["s-1"] },
+				one,
+			]),
+		).toEqual(["/trees/one"]);
+		expect(
+			snapshotsAmong([{ path: "/trees/two", sessions: [] }, two]),
+			"whichever record is read first",
+		).toEqual([]);
 	});
 
 	// A carry asks which of its trees are snapshots as it leaves, and
@@ -506,7 +541,7 @@ describe("the work broker's records", () => {
 		const pinned = join(root, "trees", "pinned");
 		mkdirSync(pinned, { recursive: true });
 		createTreeMemory(dir).remember({
-			identity: { key: "snapshot-a-repo-0123abc", shareable: true },
+			identity: { key: `snapshot-a-repo-${COMMIT}`, shareable: true },
 			path: pinned,
 			providerId: "git",
 			sessions: ["s-1"],
@@ -520,7 +555,7 @@ describe("the work broker's records", () => {
 		const later = join(root, "trees", "later");
 		mkdirSync(later, { recursive: true });
 		createTreeMemory(dir).remember({
-			identity: { key: "snapshot-a-repo-4567def", shareable: true },
+			identity: { key: `snapshot-b-repo-${COMMIT}`, shareable: true },
 			path: later,
 			providerId: "git",
 			sessions: ["s-1"],
@@ -529,8 +564,102 @@ describe("the work broker's records", () => {
 			keptSnapshots(dir).sort(),
 			"one this process pinned since, at once",
 		).toEqual([later, pinned].sort());
+		createTreeMemory(dir).remember({
+			identity: { key: "worktree-b-repo-main", shareable: false },
+			path: later,
+			providerId: "git",
+			sessions: ["s-2"],
+		});
+		expect(
+			keptSnapshots(dir),
+			"and not one a second record files as a worktree",
+		).toEqual([pinned]);
 		expect(
 			keptSnapshots(join(root, "no-such-folder")),
+			"a folder that isn't there",
+		).toEqual([]);
+	});
+
+	// A write laid over the listing stands in for every listed record of
+	// its folder, so the listed worktree's word is weighed beside it.
+	it("name no folder a snapshot that the kept listing files as a worktree, though a snapshot's record is written since", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const both = join(root, "trees", "both");
+		recorded(dir, both, ["s-2"]);
+		recordedTrees(dir);
+
+		createTreeMemory(dir).remember({
+			identity: { key: `snapshot-a-repo-${COMMIT}`, shareable: true },
+			path: both,
+			providerId: "git",
+			sessions: ["s-1"],
+		});
+
+		expect(keptSnapshots(dir)).toEqual([]);
+	});
+
+	// Its writes since are kept one a folder, the latest: an earlier one
+	// under another key is a second record of the folder, weighed too.
+	it("name no folder a snapshot that this process filed as a worktree and then as a snapshot, both since the listing", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const both = join(root, "trees", "both");
+		const again = join(root, "trees", "again");
+		mkdirSync(both, { recursive: true });
+		mkdirSync(again, { recursive: true });
+		mkdirSync(dir, { recursive: true });
+		recordedTrees(dir);
+		const records = createTreeMemory(dir);
+
+		records.remember({
+			identity: { key: "worktree-a-repo-main", shareable: false },
+			path: both,
+			providerId: "git",
+			sessions: ["s-2"],
+		});
+		// A snapshot's record is written again at each ask of it, so the
+		// worktree's is two writes back by the second.
+		for (const [repo, path, sessions] of [
+			["a", both, ["s-1"]],
+			["a", both, ["s-1", "s-3"]],
+			["b", again, ["s-1"]],
+			["b", again, ["s-1", "s-2"]],
+		] as const) {
+			records.remember({
+				identity: { key: `snapshot-${repo}-repo-${COMMIT}`, shareable: true },
+				path,
+				providerId: "git",
+				sessions: [...sessions],
+			});
+		}
+
+		expect(
+			keptSnapshots(dir),
+			"but one whose own record it wrote again",
+		).toEqual([again]);
+	});
+
+	it("name every tree of the kept listing with this process's writes since, and none before it has one", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const one = join(root, "trees", "one");
+		const two = join(root, "trees", "two");
+		recorded(dir, one, ["s-1"]);
+
+		expect(keptTrees(dir), "before any listing is kept").toEqual([]);
+		recordedTrees(dir);
+		recorded(dir, two, ["s-2"]);
+
+		expect(
+			[...keptTrees(dir)].sort((a, b) => a.path.localeCompare(b.path)),
+			"the listed one and the one written since",
+		).toEqual([
+			{ path: one, sessions: ["s-1"] },
+			{ path: two, sessions: ["s-2"] },
+		]);
+		expect(
+			keptTrees(join(root, "no-such-folder")),
 			"a folder that isn't there",
 		).toEqual([]);
 	});

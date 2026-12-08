@@ -257,7 +257,7 @@ describe("files only a guess runs", () => {
 	it("are left past sixteen of them, as any file past sixteen is", () => {
 		const word = guess(`${many(20, (at) => `bash a${at}.sh`)}; bash del.sh`);
 		const found = judged("bash e.sh", { "e.sh": `${word}\nbash a39.sh\n` });
-		expect(found).toBeNull();
+		expect(found?.projects).toEqual([]);
 	});
 
 	it("are left past the paths looked for, as any file past them is", () => {
@@ -265,7 +265,7 @@ describe("files only a guess runs", () => {
 		const found = judged("bash e.sh", {
 			"e.sh": `${guess(`${none}; bash del.sh`)}\n`,
 		});
-		expect(found).toBeNull();
+		expect(found?.projects).toEqual([]);
 	});
 });
 
@@ -489,7 +489,7 @@ describe("files the text's own readings run", () => {
 	// one more than may be: main turned at the same count.
 	it.each([
 		["are read", 1021, [DELETE]],
-		["are left", 1022, undefined],
+		["are left", 1022, []],
 	])("%s past %i paths looked for, as on main", (_what, count, grave) => {
 		const text = `${many(count, (at) => `bash none${at}.sh`)}\nbash run.sh del.sh\n`;
 		expect(judged(text, { "run.sh": HANDS })?.grave).toEqual(grave);

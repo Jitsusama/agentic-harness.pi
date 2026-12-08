@@ -52,6 +52,7 @@ import {
 	type ScriptsRead,
 	type ScriptsStanding,
 	sourcedBy,
+	unreadAlone,
 } from "./cloud-script-runs.ts";
 import {
 	type FirstRun,
@@ -401,10 +402,10 @@ function scriptsRead(
  * a file is handed surely enough to leave out what main recorded.
  * Where a run's words weren't filled in, or weren't judged within
  * the budget, every change the file makes as it stands is grave,
- * since the words left out may make it so. A shell script too
- * long to judge as it stands within the budget is judged as a
- * program's, and so too is one a reading as bash of which was cut
- * short. Null as the gate's is.
+ * since the words left out may make it so. A shell script too long
+ * to judge as it stands within the budget is judged as a program's,
+ * as is one a reading as bash of which was cut short. Null as the
+ * gate's is, but where files went unread: those, and nothing found.
  *
  * All of that is judged as ever first, following no file that only a reading
  * as bash runs, so that none takes a place, a sum or a turn from the files the
@@ -438,22 +439,24 @@ export function judgeWithScripts(
 		const asEver = judged(false);
 		const made = asEver.more ? [asEver, judged(true)] : [asEver];
 		if (made.some((one) => one.later)) made.push(judged(true, true));
-		const leftOut = made.some((one) => one.leftOut);
-		return { found: made.map((one) => one.found).reduce(joined), leftOut };
+		const found = made.map((one) => one.found).reduce(joined);
+		const none = made.map((one) => one.none ?? null).reduce(joined);
+		return { found, none, leftOut: made.some((one) => one.leftOut) };
 	};
 	const sure = each(0);
-	if (!sure.leftOut) return sure.found;
-	const main = each(1);
-	const both = joined(sure.found, main.found);
-	return main.leftOut ? joined(both, each(2).found) : both;
+	const main = sure.leftOut ? [each(1)] : [];
+	const all = [sure, ...main, ...(main[0]?.leftOut ? [each(2)] : [])];
+	const found = all.map((one) => one.found).reduce(joined);
+	return found ?? all.map((one) => one.none).reduce(joined);
 }
 
-/** One judgement of {@link judgedThrough}, and what it left out. */
+/** One judgement of {@link judgedThrough}: what it left out, or left unread. */
 interface Judged {
 	readonly found: ScriptedFindings | null;
 	readonly more: boolean;
 	readonly leftOut: boolean;
 	readonly later: boolean;
+	readonly none?: ScriptedFindings | null;
 }
 
 /**
@@ -778,7 +781,8 @@ function judgedThrough(
 		const now = () => programFindings(run, text, named, judgement, paid);
 		found(run, ...(known.length > 0 ? known : now()));
 	}
-	if (all.size === 0) return { found: null, more, leftOut, later };
+	const none = unreadAlone(command, scripts);
+	if (all.size === 0) return { found: null, none, more, leftOut, later };
 	const each = (pick: (one: ProductionFindings) => readonly string[]) => [
 		...new Set([...all].flatMap(pick)),
 	];

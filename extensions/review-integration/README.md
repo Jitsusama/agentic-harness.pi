@@ -389,10 +389,27 @@ since the range would be empty. A base off the trunk that the head
 holds, such as a stack's parent, is read as named, or from its upstream's tip when the local
 branch is only behind it. A base neither holds is refused before
 anyone is asked, naming the merge base to ask with. A checkout with
-no origin reads every base as named. A round of any kind whose
-prompt passes 1,200,000 characters is refused before anyone is
-asked, since no reviewer answers one that large (`lib/core/review/upstream-base.ts`,
-`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`).
+no origin reads every base as named
+(`lib/core/review/upstream-base.ts`).
+
+No reviewer answers a prompt past 1,200,000 characters, and a
+change of 884 files could once be put to no round at all. A round
+on one change whose prompt would pass that leaves whole files'
+lines out until it fits (`lib/core/review/ask/fit.ts`): the files
+the change adds whole go first, the largest first, and a file it
+only alters goes ahead of them only as far as they fall short. A
+file lighter than its own note stays. A council a room would take
+is fitted to what a room's start carries, which is less, so it is
+not left too large for a room and refused by a machine that runs
+no rounds. Each file left out keeps its place in the diff with a
+note of its size, saying to read it in the tree, and the line
+ahead of the diff says how many were left out. The round's run
+records them (`given.unsent`), so its answer names them whenever
+it is read, a collect's and a later session's too. A prompt still
+too large with every file's lines left out is refused before
+anyone is asked, saying that (`tooLargeFitted`), as a stack's
+round is (`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`),
+which reads several changes and says to ask about fewer.
 
 Every participant reads a change a stranger may have written, so
 each runs under `PI_SANDBOX=strict` and loads the sandbox file
@@ -672,6 +689,33 @@ and only when this machine's ledger has no council for the change;
 a unit outside the harness fills it. A refusal names the mirrors it
 asked and any it couldn't read. Whatever fills the folder is
 trusted as this machine's own ledger is.
+
+### A Change the Checkout Doesn't Hold
+
+The gate reads a change's commits from a checkout: the one `repo`
+names, the repository's own, or the folder the session stands in.
+Where that checkout can't read the range, as for a change
+proposed from another clone or asked about in a folder that is
+some other repository, the change's host is asked which commits
+it holds (`commits` on a provider's changes; GitHub lists a pull
+request's, at most 250). The change then goes through when a
+council held on the change alone read one of them. A council
+held on a bare range, or on another change, doesn't count there:
+with no checkout to say which commits the change below holds too,
+it would lend that one's council to this. Nor does a round on a
+stack, which is kept on its tip with the head of every change
+below: a tip that merges into the trunk lists those commits as
+its own. Such a round still counts for the head it read, which
+is judged before the checkout is. The host is asked only once a
+council held on the change is on the ledgers, since nothing it
+lists could let the change through otherwise, and the refusal
+says how many commits it listed, never that the change holds no
+commit a council read. Nothing is fetched or written. Where the
+host has no such reading, can't be asked or lists none, the
+refusal is the checkout's own, push the branch or pass `repo`,
+and says the host was asked and what came of it. On 8 December a
+move to ready the person had asked for was refused this way from
+a folder that held none of the change's commits.
 
 ### Slow Calls Written Down
 

@@ -148,6 +148,9 @@ async function answer(
 		HOST_TEST_PROFILES: on.profile,
 		FAKE_HOST: host,
 		FAKE_RUNS: on.runs,
+		// Never the build this machine's own node published: the stand-in
+		// mycelium is a script, so the gate would look behind it.
+		HOST_GATE_PUBLISHED: join(on.state, "published-none"),
 		...given,
 	};
 	try {
@@ -396,6 +399,125 @@ describe("host-gate.sh on a cloud room", () => {
 		expect(kept(on, sha, "test-host")).toContain(
 			`test:host at ${sha} on ${on.runtime} with ${on.bin}/mycelium, 3 at once, in ${gateHome(on)}/tree.`,
 		);
+	});
+
+	// On 8 December a room's own mycelium was a wrapper script that picks
+	// the build to run. The attach cases read their client's bytes, found
+	// a script, and failed test:host on every such room.
+	describe("whose mycelium is a wrapper", () => {
+		/** A made build's folder, holding `client` as its mycelium. */
+		const build = (name: string, client = "\x7fELF a client") => {
+			const home = join(folder(made, name), "bin");
+			mkdirSync(home, { recursive: true });
+			writeFileSync(join(home, "mycelium"), client);
+			chmodSync(join(home, "mycelium"), 0o755);
+			return dirname(home);
+		};
+		/** A file naming `taken` as the build the node published. */
+		const publishing = (taken: string) => {
+			const file = join(folder(made, "taken"), "build");
+			writeFileSync(file, `${taken}\n`);
+			return file;
+		};
+		/** The wrapper, as an image writes it, naming `own` as its own. */
+		const wrapper = (on: Machine, own: string) =>
+			program(
+				on.bin,
+				"mycelium",
+				`own=${own}\nown=\${own:?}\nexec "\${own}" "$@"`,
+			);
+		const BEHIND =
+			"is a wrapper, so test:host's attach cases run the build behind it, ";
+		const AS_IT_IS =
+			"is a wrapper that names no build this account can run, so test:host's attach cases run it as it is";
+
+		it.each([
+			["the image's build, which the wrapper names", () => undefined, "image"],
+			[
+				"the build the node published, before the image's",
+				() => publishing(build("published")),
+				"published",
+			],
+			// What a room meets as its node takes another build: the one
+			// published is swept, or what stands there is no build.
+			[
+				"the image's build, where the one published is gone",
+				() => publishing(join(folder(made, "gone"), "none")),
+				"image",
+			],
+			[
+				"the image's build, where the one published is a script itself",
+				() => publishing(build("scripted", "#!/bin/sh\nexit 0\n")),
+				"image",
+			],
+		])("hands test:host %s, and says so", async (_, published, which) => {
+			const on = await machine();
+			const sha = await change(on, "host/engine/engine.ts");
+			const image = build("image");
+			wrapper(on, `${image}/bin/mycelium`);
+			const taken = published();
+
+			const answered = await answer(on, HOST_GATE, sha, ROOM, {
+				PI_HOST_WORKERS: "3",
+				...(taken === undefined ? {} : { HOST_GATE_PUBLISHED: taken }),
+			});
+
+			expect(answered.code, answered.said).toBe(0);
+			expect(kept(on, sha, "test-host")).toMatch(
+				new RegExp(` with \\S+-${which}-\\S+/bin/mycelium, 3 at once`),
+			);
+			expect(answered.said).toMatch(
+				new RegExp(`${BEHIND}\\S+-${which}-\\S+/bin/mycelium`),
+			);
+		});
+
+		it.each([
+			["a build that isn't there", () => "/nonexistent/bin/mycelium"],
+			// A folder can be "run" as far as a test of its mode goes.
+			["a folder", () => join(build("folder"), "bin")],
+			[
+				"a file that can't be run",
+				() => {
+					const client = join(build("plain"), "bin", "mycelium");
+					chmodSync(client, 0o644);
+					return client;
+				},
+			],
+		])(
+			"hands test:host the room's mycelium as it is, and says so, where the wrapper names %s",
+			async (_, own) => {
+				const on = await machine();
+				const sha = await change(on, "host/engine/engine.ts");
+				wrapper(on, own());
+
+				const answered = await answer(on, HOST_GATE, sha, ROOM, {
+					PI_HOST_WORKERS: "3",
+				});
+
+				expect(answered.code, answered.said).toBe(0);
+				expect(kept(on, sha, "test-host")).toContain(
+					` with ${on.bin}/mycelium, 3 at once`,
+				);
+				expect(answered.said).toContain(AS_IT_IS);
+			},
+		);
+
+		it("looks behind nothing where the room's mycelium is a build already", async () => {
+			const on = await machine();
+			const sha = await change(on, "host/engine/engine.ts");
+			writeFileSync(join(on.bin, "mycelium"), "\x7fELF a client");
+
+			const answered = await answer(on, HOST_GATE, sha, ROOM, {
+				PI_HOST_WORKERS: "3",
+				HOST_GATE_PUBLISHED: publishing(build("published")),
+			});
+
+			expect(answered.code, answered.said).toBe(0);
+			expect(kept(on, sha, "test-host")).toContain(
+				` with ${on.bin}/mycelium, 3 at once`,
+			);
+			expect(answered.said).not.toContain("wrapper");
+		});
 	});
 
 	it("refuses a change whose test:host fails there, with what it said", async () => {
