@@ -12,7 +12,8 @@ import {
 	SLOW_LOOKUP,
 } from "../../../lib/classifier/jev.ts";
 import { settledWithin } from "../../../lib/internal/settled.ts";
-import { nodeSocket, tiesAt } from "../../../lib/mesh/node.ts";
+import { nodeSocket, tiesAmong } from "../../../lib/mesh/node.ts";
+import { workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import { type Entry, handedIn } from "../glances.ts";
 import { keepHub } from "../tools/above.ts";
 import type { Handing } from "./handing.ts";
@@ -88,7 +89,11 @@ export function hearAfresh(
 				? {
 						peer: m.peer,
 						presences: m.presences,
-						ties: () => tiesAt(nodeSocket(m.env), m.peer?.addresses ?? []),
+						ties: () =>
+							tiesAmong(
+								[workerSocket(m.env), nodeSocket(m.env)],
+								m.peer?.addresses ?? [],
+							),
 					}
 				: undefined,
 		{
