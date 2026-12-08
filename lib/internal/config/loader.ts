@@ -9,6 +9,9 @@ import { isRecord } from "../record.ts";
 /** Configuration version written by a fresh, empty config. */
 const EMPTY_CONFIG: PackageConfig = { version: 1, sections: {} };
 
+/** The root's keys that are read. */
+const ROOT_KEYS = new Set(["version", "sections"]);
+
 /** The validated package configuration envelope. */
 export interface PackageConfig {
 	version: number;
@@ -23,9 +26,19 @@ export type SectionParse<T> = (
 	value: unknown,
 ) => { ok: true; value: T } | { ok: false; error: string };
 
-/** Result of loading the package configuration file. */
+/**
+ * Result of loading the package configuration file. `strays` names the
+ * root's keys nothing reads, as written, where it holds any: a section
+ * written beside `sections` rather than in it is dropped, and a reader
+ * for whom a dropped section is not the same as an absent one can tell.
+ */
 export type ConfigLoadResult =
-	| { ok: true; path: string; config: PackageConfig }
+	| {
+			ok: true;
+			path: string;
+			config: PackageConfig;
+			strays?: readonly string[];
+	  }
 	| { ok: false; path: string; error: string };
 
 /** Load and validate the package configuration file. */
@@ -63,7 +76,12 @@ export async function loadPackageConfig(
 			error: `Invalid package config at ${path}: ${envelope.error}`,
 		};
 	}
-	return { ok: true, path, config: envelope.config };
+	const strays = isRecord(parsed)
+		? Object.keys(parsed).filter((key) => !ROOT_KEYS.has(key))
+		: [];
+	return strays.length > 0
+		? { ok: true, path, config: envelope.config, strays }
+		: { ok: true, path, config: envelope.config };
 }
 
 /**
