@@ -12,7 +12,8 @@
  * then the closest saved decision, then the default setting. An
  * extension that answers `project_trust` could decide before the saved
  * decisions; work-integration does, for trees the work tool cut, which
- * Joel ruled trusted on 8 November.
+ * Joel ruled trusted on 8 November: yes, or no where a plain pi would
+ * run code the tree's own .pi holds, and never a prompt either way.
  */
 
 import { readFileSync } from "node:fs";
@@ -33,8 +34,8 @@ export interface TrustFacts {
 	/** The `defaultProjectTrust` setting, `ask` when unset. */
 	readonly byDefault: () => string;
 	/**
-	 * Whether the harness itself trusts the folder before pi asks: a tree
-	 * the work tool cut (work-integration answers `project_trust` yes).
+	 * Whether the harness itself answers for the folder before pi asks: a
+	 * tree the work tool cut (work-integration answers `project_trust`).
 	 */
 	readonly trustedHere: (cwd: string) => boolean;
 }

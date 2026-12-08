@@ -116,6 +116,30 @@ trees until their orchestrator answered it by hand, and Joel ruled
 the next morning that such trees are trusted by default. Every
 other folder asks as pi always has.
 
+One kind of tree is answered no instead (`tree-trust.ts`): one whose
+own `.pi` holds code, in a pi that isn't a host. A fenced command
+can write an agent's tree, and a carry can bring one from another
+machine, and a yes makes pi run what the tree's `.pi` holds outside
+the fence: its extensions, MCP servers and packages, and the
+programs its settings name (`lib/internal/fence/folder-code.ts`,
+the list a host pins by). A host loads such code only as the person
+allowed it; a plain pi has no pins, so it loads none of the folder's
+own, its skills, prompts and settings included, since pi trusts a
+folder whole or not at all. The session starts and works as any
+other, and is told once which entries held the code and that
+starting pi there with `--approve` loads them. The no holds for
+that process alone and whatever pi's trust store says of the
+folder: pi saves a yes of its own for a folder it reloads in, and
+nobody was asked about a tree an agent cut. What it gives the
+person: code written into an agent's tree, by a carry or by a
+fenced session, isn't run outside the fence at the next plain
+start there.
+
+That is the start alone. A folder holding nothing pi asks trust
+for when a plain pi starts is trusted for that process without
+any extension being asked, so code written there afterwards loads
+at that pi's next reload; nothing here closes that.
+
 ## A Tree Comes With Its Repo's Rules
 
 pi loads AGENTS.md only from the folder a session starts in and
