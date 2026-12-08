@@ -72,7 +72,7 @@ import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import { writeRefused } from "../../lib/internal/carry/ordered.ts";
-import { roomRefuses } from "../../lib/internal/carry/room-takes.ts";
+import { roomRefusesCarry } from "../../lib/internal/carry/room-takes.ts";
 import type { CarryHold } from "../../lib/internal/carry/under-way.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachineOff } from "../../lib/internal/machine/machine.ts";
@@ -657,7 +657,7 @@ export function leasesHolding(
 /**
  * What the trees `session` holds keep it here for: a rebase halted
  * part-way in one, and one the room `to` wouldn't take, where it goes
- * to a room; or, when the trees it holds can't be read for now, that: a
+ * to a room and the carry wouldn't leave that tree here; or, when the trees it holds can't be read for now, that: a
  * carry that can't see a tree mustn't leave it behind unasked.
  */
 async function treesHolding(
@@ -672,7 +672,9 @@ async function treesHolding(
 	}
 	return [
 		await rebaseHalted(trees),
-		to === undefined ? undefined : roomRefuses(to, trees),
+		to === undefined
+			? undefined
+			: await roomRefusesCarry(to, trees, spawnExec()),
 	];
 }
 

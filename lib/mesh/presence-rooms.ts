@@ -37,22 +37,47 @@ export function refusesRoomsSaid(value: unknown): { refusesRooms?: string } {
 /**
  * What `session` says of rooms for the trees the broker's records in
  * `dir` say it holds, leaving `from`; nothing with no records. Asked at
- * every publish, and read as the trees themselves are (scope.ts's
- * `heldTreesOf`): never on the thread, what its presence last `said`
- * standing until the process's first reading lands. The trees are
- * judged in the order of their paths, so the one it names doesn't
- * change between two publishes of the same trees.
+ * every publish. The records are read as the trees themselves are
+ * (scope.ts's `heldTreesOf`), off the thread, what its presence last
+ * `said` standing until the process's first reading lands. Judging them
+ * looks on the thread at whether each still stands, so the same trees
+ * are judged once and again only {@link JUDGED_AGAIN_MS} on, and at
+ * once when they change; until then a tree that came or went on disk
+ * is said as it was. The trees are judged in the order of their paths,
+ * so the one it names doesn't change between two publishes of the same
+ * trees.
  */
 export function roomsRefusedOf(
 	session: string,
 	dir: string | undefined,
 	said: string | undefined,
 	from?: LeavingFrom,
+	now: () => number = Date.now,
 ): () => { refusesRooms?: string } {
 	if (dir === undefined) return () => ({});
+	let judged:
+		| { readonly trees: string; readonly at: number; readonly says: Said }
+		| undefined;
 	return () => {
 		const held = keptTreesHeldBy(session, dir);
 		if (held === undefined) return refusesRoomsSaid(said);
-		return refusesRoomsSaid(refusesRooms([...held].sort(), from));
+		const sorted = [...held].sort();
+		const trees = sorted.join("\0");
+		const at = now();
+		if (
+			judged === undefined ||
+			judged.trees !== trees ||
+			at - judged.at >= JUDGED_AGAIN_MS
+		) {
+			const says = refusesRoomsSaid(refusesRooms(sorted, from));
+			judged = { trees, at, says };
+		}
+		return judged.says;
 	};
 }
+
+/** What a presence says of rooms: one line, or nothing. */
+type Said = { refusesRooms?: string };
+
+/** How long the same trees stand as judged before they are judged again. */
+const JUDGED_AGAIN_MS = 30_000;

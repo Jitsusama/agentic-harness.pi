@@ -44,6 +44,12 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
+/** A folder standing at `path`, as a tree a carry would take does. */
+function standing(path: string): string {
+	mkdirSync(path, { recursive: true });
+	return path;
+}
+
 describe("a carry to a room", () => {
 	it("isn't refused for a session holding no tree, or only trees the broker cut", () => {
 		expect(roomRefuses(ROOM, [], here), "no tree").toBeUndefined();
@@ -66,8 +72,8 @@ describe("a carry to a room", () => {
 	});
 
 	it("names the first it wouldn't take and counts the rest", () => {
-		const other = join(here.home, "src", "other");
-		const outside = join(root, "elsewhere");
+		const other = standing(join(here.home, "src", "other"));
+		const outside = standing(join(root, "elsewhere"));
 
 		expect(roomRefuses(ROOM, [checkout, cut, other, outside], here)).toBe(
 			`it holds ~/src/app and 2 more, which ${ROOM} doesn't take`,
@@ -75,8 +81,8 @@ describe("a carry to a room", () => {
 	});
 
 	it("is refused for what the room would refuse within the broker's trees too", () => {
-		const hidden = join(here.trees, ".cut");
-		const within = join(cut, "lib");
+		const hidden = standing(join(here.trees, ".cut"));
+		const within = standing(join(cut, "lib"));
 		symlinkSync(checkout, join(here.trees, "out"));
 
 		expect(roomRefuses(ROOM, [hidden], here), "a hidden name").toMatch(
@@ -92,7 +98,7 @@ describe("a carry to a room", () => {
 	});
 
 	it("says a tree's name on one line, whatever its folder is called", () => {
-		const odd = join(here.home, "src", "an\nodd\tname");
+		const odd = standing(join(here.home, "src", "an\nodd\tname"));
 
 		expect(roomRefuses(ROOM, [odd], here)).toBe(
 			`it holds ~/src/an odd name, which ${ROOM} doesn't take`,
@@ -204,7 +210,7 @@ describe("what a session says of rooms", () => {
 	});
 
 	it("counts the rest where it holds several", () => {
-		const other = join(here.home, "src", "other");
+		const other = standing(join(here.home, "src", "other"));
 
 		expect(refusesRooms([checkout, other], here)).toBe(
 			"it holds ~/src/app and 1 more, which no room takes",

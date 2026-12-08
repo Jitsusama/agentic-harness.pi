@@ -55,7 +55,7 @@ import {
 } from "../../lib/internal/carry/notes.ts";
 import {
 	type LeavingFrom,
-	roomRefuses,
+	roomRefusesCarry,
 } from "../../lib/internal/carry/room-takes.ts";
 import {
 	type Act,
@@ -92,6 +92,8 @@ export type CarriedContext = Pick<
 /** Where carrying looks, given in tests. */
 export interface CarryingPlaces {
 	readonly home?: string;
+	/** Where the broker cuts this machine's trees; its own folder by default. */
+	readonly trees?: string;
 	readonly windDownMs?: number;
 	/** The session's environment, whose `PI_SANDBOX` says its fence. */
 	readonly env?: NodeJS.ProcessEnv;
@@ -124,8 +126,8 @@ export const CARRY_NOTE = "mesh-carry-note";
  * What the session `id` holds that the machine `to` wouldn't take, said
  * as why it can't go there, or nothing. Only a room is asked of, so a
  * carry anywhere else answers nothing at once, with no wait and no tree
- * read before its own gathering. Rejects where the trees it holds can't
- * be read.
+ * read before its own gathering. A tree the carry would leave here is
+ * no reason. Rejects where the trees it holds can't be read.
  */
 export function untakenBy(
 	id: string,
@@ -133,7 +135,37 @@ export function untakenBy(
 	from?: LeavingFrom,
 ): Promise<string | undefined> | undefined {
 	if (!isRoom(to)) return undefined;
-	return treesHeldByNow(id).then((trees) => roomRefuses(to, trees, from));
+	return treesHeldByNow(id).then((trees) =>
+		roomRefusesCarry(to, trees, spawnExec(), from),
+	);
+}
+
+/**
+ * As {@link untakenBy}, looked at under the carry's own hold, for a
+ * caller that looks before it carries: the look waits on the disk, and
+ * a Park or a second Carry landing in that wait finds a carry under
+ * way rather than a session nothing holds. The hold is let go once it
+ * has looked, so the carry that follows takes its own. Nothing is held
+ * for a machine that is no room, which is never looked at.
+ */
+export function lookUnderHold(
+	id: string,
+	to: string,
+	from?: LeavingFrom,
+	timing?: HoldTiming,
+): Promise<string | undefined> | undefined {
+	if (!isRoom(to)) return undefined;
+	const hold = holdForCarry(id, to, timing);
+	const looking = untakenBy(id, to, from) ?? Promise.resolve(undefined);
+	return looking.finally(() => hold.release());
+}
+
+/** Where this machine's home and trees lie, as `places` gives them. */
+function leavingFrom(places: CarryingPlaces): LeavingFrom {
+	return {
+		home: places.home ?? homedir(),
+		trees: places.trees ?? cutTreeDir(),
+	};
 }
 
 /**
@@ -175,10 +207,11 @@ async function carryOut(
 ): Promise<string> {
 	const sessions = ctx.sessionManager;
 	const id = sessions.getSessionId();
-	const untaken = await untakenBy(id, to, {
-		home: places.home ?? homedir(),
-		trees: cutTreeDir(),
-	});
+	// Only a room is looked at, so nothing is resolved for any other.
+	const from = isRoom(to) ? leavingFrom(places) : undefined;
+	// Looked at before its run is touched, so a carry that can't go ends
+	// nothing.
+	const untaken = await untakenBy(id, to, from);
 	if (untaken !== undefined) throw new Error(`${untaken}.`);
 	await windDown(ctx, places.windDownMs ?? WIND_DOWN_MS);
 	const quest = await questLoadedIn(id);
@@ -196,6 +229,11 @@ async function carryOut(
 		to,
 	};
 	const gathered = await gatheredFor(id, quest, places, handover);
+	// Judged again over the trees it takes: its run may have taken one up
+	// as it wound down, and a done file naming it would end the session
+	// for a room that can't place it.
+	const late = await roomRefusesCarry(to, gathered.trees, spawnExec(), from);
+	if (late !== undefined) throw new Error(`${late}.`);
 	const carried = await timedAct(
 		Date,
 		(timed) => keepTiming(WHO, handover, timed),

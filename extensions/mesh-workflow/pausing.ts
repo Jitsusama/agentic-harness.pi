@@ -160,7 +160,9 @@ export interface PausingHost {
 	 * asked before its run is ended, so the person's session never ends
 	 * here to arrive without the tree it was working in. Nothing at once
 	 * where `to` is a machine nothing need be looked at for, which leaves
-	 * that carry no wait before it is under way.
+	 * that carry no wait before it is under way. A look that waits is
+	 * itself under way, as {@link carryUnderWay} says it, until it
+	 * settles: a Park or a second Carry landing in the wait finds it.
 	 */
 	readonly untakenBy?: (to: string) => Promise<string | undefined> | undefined;
 	/**
@@ -510,26 +512,11 @@ export function createPausing(host: PausingHost): Pausing {
 			callOffPark("the person talked to this session");
 		},
 		async carry(to, from) {
-			// Asked first, the one wait before anything is touched: every
-			// look after it runs on without a pause, so a second Carry asked
-			// meanwhile finds the first under way. A run that starts during
-			// the wait is ended below, as one already under way is.
-			let untaken: string | undefined;
-			try {
-				const looking = host.untakenBy?.(to);
-				if (looking !== undefined) untaken = await looking;
-			} catch (error) {
-				untaken = `what it holds couldn't be looked at: ${messageOf(error)}`;
-			}
-			if (untaken !== undefined) {
-				host.tell(
-					`This session's work couldn't be carried to ${to}, so it stays open: ${untaken}.`,
-				);
-				return;
-			}
 			// One under way may yet be refused, an ordered one by what it
 			// finds, so this one is said as left, not promised a close, and
-			// kept in the journal for a window nobody watches.
+			// kept in the journal for a window nobody watches. Asked before
+			// anything is looked at: the first Carry's own look is under way
+			// too (the host looks under its hold), so a second finds it here.
 			const other = host.carryUnderWay();
 			if (other !== undefined) {
 				const line = `A Carry to ${to} ${steeredBy(from)}, was left to the carry to ${other} already under way, which closes this session if it carries; if that one is refused, Carry again.`;
@@ -541,6 +528,21 @@ export function createPausing(host: PausingHost): Pausing {
 			if (behind !== undefined) {
 				host.tell(
 					`This session's work couldn't be carried to ${to}, so it stays open: ${behind}.`,
+				);
+				return;
+			}
+			// The one wait before anything is touched. A run that starts
+			// during it is ended below, as one already under way is.
+			let untaken: string | undefined;
+			try {
+				const looking = host.untakenBy?.(to);
+				if (looking !== undefined) untaken = await looking;
+			} catch (error) {
+				untaken = `what it holds couldn't be looked at: ${messageOf(error)}`;
+			}
+			if (untaken !== undefined) {
+				host.tell(
+					`This session's work couldn't be carried to ${to}, so it stays open: ${untaken}.`,
 				);
 				return;
 			}

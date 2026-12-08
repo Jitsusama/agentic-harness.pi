@@ -171,7 +171,7 @@ describe("where an arriving carry may put a tree", () => {
 	});
 });
 
-describe("where a carry arriving on a room may put a tree", () => {
+describe("where a tree may be put with a room's checkout roots, which are none", () => {
 	const onRoom = (path: string) =>
 		placeRefused(path, home, trees, ROOM_CHECKOUT_ROOTS);
 
