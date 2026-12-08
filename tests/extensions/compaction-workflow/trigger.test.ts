@@ -506,6 +506,26 @@ describe("the compaction trigger", () => {
 			expect(state.compactions).toHaveLength(1);
 		});
 
+		// Halving is one step, so a third ahead would be outgrown as the
+		// second was, and the session would run on to the window's edge.
+		it("compacts once the shorter one is outgrown too, rather than trying ahead for ever", async () => {
+			completeSimple.mockResolvedValue(written);
+			const { fire, state, ctx } = await toTheEdge(true);
+			await endTurn(fire, ranTools, ctx);
+			await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(1));
+			await new Promise((r) => setTimeout(r, 0));
+			state.tokens = 420_000;
+			await endTurn(fire, ranTools, ctx);
+			await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(2));
+			await new Promise((r) => setTimeout(r, 0));
+
+			state.tokens = 540_000;
+			await endTurn(fire, ranTools, ctx);
+
+			expect(state.compactions, "left uncompacted").toHaveLength(1);
+			expect(completeSimple, "a third written ahead").toHaveBeenCalledTimes(2);
+		});
+
 		it("applies one the conversation grew a little past while it was written", async () => {
 			completeSimple.mockResolvedValue(written);
 			const { fire, state, ctx } = await toTheEdge(true);
@@ -1032,8 +1052,9 @@ describe("the compaction trigger", () => {
 	});
 
 	// Written on the spot, it would hold whatever reached the session
-	// next for as long as the first took to write.
-	it("leaves one the conversation outgrew as it finished for the next turn, the session idle", async () => {
+	// next for as long as the first took to write; left for the next
+	// turn's end, the session would sit at its full size meanwhile.
+	it("writes a shorter one at once where the conversation outgrew the one that finished, the session idle", async () => {
 		let finish: (value: unknown) => void = () => {};
 		completeSimple.mockImplementationOnce(
 			() =>
@@ -1058,10 +1079,9 @@ describe("the compaction trigger", () => {
 		await new Promise((r) => setTimeout(r, 0));
 		expect(state.compactions, "compacted on the spot").toHaveLength(0);
 
-		state.idle = false;
-		await endTurn(fire, ranTools, ctx);
+		// Nothing has run since, and the shorter one is applied as it lands.
 		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(2));
-		expect(state.compactions, "compacted on the spot").toHaveLength(0);
+		await vi.waitFor(() => expect(state.compactions).toHaveLength(1));
 	});
 });
 

@@ -241,39 +241,73 @@ describe("the conversation summariser", () => {
 			expect(entries).toEqual([]);
 		});
 
-		it("logs a summary counted as outgrown once, whichever compaction comes next", async () => {
-			const { fire, summary, entries } = await writtenAhead();
+		it.each([
+			["at the window's edge", undefined],
+			["by hand with a focus", "the migration"],
+		])(
+			"logs a summary counted as outgrown once, and writes the compaction asked %s at half the size",
+			async (_how, focus) => {
+				const { fire, summary, entries } = await writtenAhead();
+				completeSimple.mockResolvedValue(reply("## Goal"));
+				const ctx = context([userEntry, replyEntry], "a1");
+				summary.prepare(asContext(ctx));
+				await settle();
+				expect(
+					summary.outgrew(asContext(ctx), 420_000),
+					"not counted as outgrown",
+				).toBe(true);
+				expect(summary.state()).toBe("failed");
+
+				// The compaction comes before the next try ahead.
+				const event = { ...compactEvent(), customInstructions: focus };
+				event.preparation.tokensBefore = 420_000;
+				const result = (await fire("session_before_compact", event, ctx)) as {
+					compaction: { details: Record<string, unknown> };
+				};
+
+				expect(entries.filter(([type]) => type === AHEAD_UNUSED_ENTRY)).toEqual(
+					[
+						[
+							AHEAD_UNUSED_ENTRY,
+							{
+								reason:
+									"the conversation grew from 300,000 to 420,000 tokens since it was written",
+								tries: 1,
+								halved: false,
+							},
+						],
+					],
+				);
+				expect(result.compaction.details).toMatchObject({
+					written: "on the spot",
+				});
+				const asked = completeSimple.mock.calls.at(-1)?.[1] as {
+					messages: unknown[];
+				};
+				expect(JSON.stringify(asked.messages.at(-1))).toContain(
+					"Keep it to at most",
+				);
+			},
+		);
+
+		it("leaves a summary asked at half the size to the compaction, however far the conversation outgrew it", async () => {
+			const { summary } = await writtenAhead();
 			completeSimple.mockResolvedValue(reply("## Goal"));
 			const ctx = context([userEntry, replyEntry], "a1");
 			summary.prepare(asContext(ctx));
 			await settle();
+			summary.outgrew(asContext(ctx), 420_000);
+			summary.takeFailure();
+			summary.prepare(asContext(ctx));
+			await settle();
+			expect(summary.state()).toBe("ready");
+
 			expect(
-				summary.outgrew(asContext(ctx), 420_000),
-				"not counted as outgrown",
-			).toBe(true);
-			expect(summary.state()).toBe("failed");
-
-			// pi compacts at the window's edge before the next try ahead.
-			const event = compactEvent();
-			event.preparation.tokensBefore = 420_000;
-			const result = (await fire("session_before_compact", event, ctx)) as {
-				compaction: { details: Record<string, unknown> };
-			};
-
-			expect(entries.filter(([type]) => type === AHEAD_UNUSED_ENTRY)).toEqual([
-				[
-					AHEAD_UNUSED_ENTRY,
-					{
-						reason:
-							"the conversation grew from 300,000 to 420,000 tokens since it was written",
-						tries: 1,
-						halved: false,
-					},
-				],
-			]);
-			expect(result.compaction.details).toMatchObject({
-				written: "on the spot",
-			});
+				summary.outgrew(asContext(ctx), 900_000),
+				"counted as a try ahead again",
+			).toBe(false);
+			expect(summary.state()).toBe("ready");
+			expect(summary.failedAhead()).toBe(1);
 		});
 
 		it("forgets a summary counted as outgrown once the branch leaves its point", async () => {
