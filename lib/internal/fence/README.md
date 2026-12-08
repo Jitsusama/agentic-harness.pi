@@ -247,6 +247,11 @@ would miss what another binds over it.
   code pi would run outside the fence, as against words it reads:
   the one list a host pins by and a plain pi asks of a tree an
   agent cut before it trusts it.
+- **`brought-code.ts`**: which files of a tree's `.pi` code a carry
+  brought that the trunk its checkout tracks doesn't hold, by git,
+  and the mark an arrival leaves of them, so a plain pi answers no
+  only for a folder whose `.pi` still holds one and a `.pi` that is
+  the repository's own loads as ever.
 - **`offload-exemption.ts`**: the fence's one exemption, a
   `nix-offload there` call let out to run as the person: what may go
   out, and the environment and git it is given there, through
