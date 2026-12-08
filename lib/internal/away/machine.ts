@@ -218,8 +218,9 @@ export type Agreement =
  * the person last typed must not be called back by the older word. No
  * word at all leaves the session as it is, and so does the word of an
  * absence this session alone came back from (`hereFrom`). Hosted
- * conversations share the absence only; plain pi keeps its existing
- * machine-wide goal.
+ * conversations and a room's sessions share the absence only
+ * (`session`); a plain pi on a machine one person sits at takes the
+ * machine's goal with it.
  */
 export function agree(
 	word: MachineWord | undefined,
