@@ -154,7 +154,7 @@ async function retarget(): Promise<string> {
 }
 
 const ANOTHERS =
-	/^⊘ stk#2: morgan wrote this change, so nothing is done to it in the person's name/;
+	/^⊘ stk#2: morgan wrote this change, and no line the person typed in this session's window asks for this of it/;
 
 describe("retargeting a stack that holds another's change", () => {
 	it("moves none of it one at a time, naming the change that is another's", async () => {

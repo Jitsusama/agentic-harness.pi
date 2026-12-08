@@ -14,7 +14,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parseReviewSection } from "../../../lib/core/review/config.ts";
+import { parseReviewSection } from "../../../../lib/core/review/config.ts";
 import {
 	actingOn,
 	asksToPost,
@@ -25,7 +25,7 @@ import {
 	reviewsAskedFor,
 	reviewsTakenBack,
 	takesEveryReviewBack,
-} from "../../../lib/core/review/posting.ts";
+} from "../../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
 const change = (
@@ -284,9 +284,46 @@ describe("whether what the person typed says to post", () => {
 	);
 });
 
+describe("a change one of the person's own accounts wrote", () => {
+	const OWN = ["River-Bot", "runtime@agents.example"];
+
+	it("is posted on as their own, in any case, with no list kept", async () => {
+		expect(
+			await postingOn(change("river-bot", undefined, { own: OWN }), []),
+		).toEqual({ may: true });
+	});
+
+	it("is acted on as their own, whoever is signed in", () => {
+		expect(
+			actingOn({
+				author: "runtime@agents.example",
+				signedIn: "joel",
+				own: OWN,
+			}),
+		).toEqual({ may: true });
+		expect(
+			actingOn({ author: "river-bot", signedIn: undefined, own: OWN }),
+			"where the host didn't say who is signed in",
+		).toEqual({ may: true });
+	});
+
+	it("makes nobody else's change their own, nor one with no author named", async () => {
+		expect(
+			(await postingOn(change("morgan", undefined, { own: OWN }), [])).may,
+			"a post on another's",
+		).toBe(false);
+		expect(
+			actingOn({ author: " ", signedIn: "joel", own: [" "] }).may,
+			"an act on a change with no author",
+		).toBe(false);
+	});
+});
+
 describe("whether a change may be acted on in the person's name, beyond its conversation", () => {
-	const BY_HAND =
-		"Its title and body, its state, its reviewers, its checks and its merge are the person's to do by hand.";
+	const UNASKED =
+		"no line the person typed in this session's window asks for this of it";
+	const ELSEWHERE =
+		"Where they asked for it somewhere this session can't see, say so to them, or put it to their steward as a question (mesh_send to: person), naming the change and the act.";
 
 	it("may on their own change, the host naming them in another case", () => {
 		expect(actingOn({ author: "Joel ", signedIn: "joel" })).toEqual({
@@ -294,17 +331,40 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 		});
 	});
 
-	it("may not on another's, and says the list changes nothing", () => {
+	it("may not on another's no line of the person's asks for, and says where to take it", () => {
 		expect(actingOn({ author: "morgan", signedIn: "joel" })).toEqual({
 			may: false,
-			why: `morgan wrote this change, so nothing is done to it in the person's name, whatever the list of authors whose changes are posted on says. ${BY_HAND}`,
+			why: `morgan wrote this change, and ${UNASKED}, so it isn't done in their name. ${ELSEWHERE}`,
 		});
+	});
+
+	it("may not where the person's newest line on it says not to, and says which line", () => {
+		expect(
+			actingOn(
+				{ author: "morgan", signedIn: "joel" },
+				{ not: "don't merge it yet" },
+			),
+		).toEqual({
+			may: false,
+			why: "morgan wrote this change, and the person's newest line on this says not to (\"don't merge it yet\"), so it isn't done in their name. It goes once a line they type in this session's window says to.",
+		});
+	});
+
+	it("never leaves an act to the person's hands", () => {
+		for (const facts of [
+			{ author: "morgan", signedIn: "joel" },
+			{ author: " ", signedIn: "joel" },
+			{ author: "morgan", signedIn: undefined },
+		]) {
+			const refused = actingOn(facts);
+			expect(refused.may ? "" : refused.why).not.toContain("by hand");
+		}
 	});
 
 	it("may not where its host didn't say who wrote it", () => {
 		expect(actingOn({ author: " ", signedIn: "joel" })).toEqual({
 			may: false,
-			why: `This change's host didn't say who wrote it, so it can't be told from the person's own, and nothing is done to it here. ${BY_HAND}`,
+			why: `This change's host didn't say who wrote it, so it can't be told from the person's own, and ${UNASKED}, so nothing is done to it here. ${ELSEWHERE}`,
 		});
 	});
 
@@ -313,7 +373,7 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 			actingOn({ author: "joel", signedIn: undefined, unsaid: "HTTP 401" }),
 		).toEqual({
 			may: false,
-			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is done to it here until it does.",
+			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is done to it here until it does, or a line the person types in this session's window asks for it.",
 		});
 	});
 });

@@ -98,6 +98,30 @@ describe("reading a repo mapping", () => {
 		]);
 	});
 
+	it("reads the accounts that are the person's own, beside the list of authors", () => {
+		const { config, problems } = parseReviewSection({
+			posting: {
+				own: [" river-bot ", "runtime@agents.example"],
+				authors: [{ author: "morgan" }],
+			},
+		});
+
+		expect(problems).toEqual([]);
+		expect(config.ownAccounts).toEqual(["river-bot", "runtime@agents.example"]);
+		expect(config.posting).toEqual([{ author: "morgan" }]);
+	});
+
+	it("drops a list of own accounts that is not all names, and says so", () => {
+		for (const own of ["river-bot", ["river-bot", 7], ["river-bot", " "]]) {
+			const { config, problems } = parseReviewSection({ posting: { own } });
+
+			expect(config.ownAccounts, JSON.stringify(own)).toBeUndefined();
+			expect(problems, JSON.stringify(own)).toEqual([
+				"review.posting.own should be a list of account names, each a non-empty string, so none of it is read.",
+			]);
+		}
+	});
+
 	it("refuses a reference mapping with an unusable pattern", () => {
 		const { config, problems } = parseReviewSection({
 			references: [{ pattern: "(", provider: "github" }],
