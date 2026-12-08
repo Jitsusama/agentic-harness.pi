@@ -393,6 +393,16 @@ describe("where a session carried from this machine went", () => {
 		).toEqual({ kind: "unknown" });
 	});
 
+	// Read by other versions than the one that wrote it, a word may say
+	// neither how the arrival ended nor that one is under way.
+	it("is no worker whose latest word says neither that it ended nor that it is under way", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(workspaces, "v2s-gcp-provider-lane-1", { arriving: "soon" });
+
+		expect(where(workspaces, [])).toEqual({ kind: "unknown" });
+	});
+
 	it("is a worker whose arrival came whole over one whose arrival is under way", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
