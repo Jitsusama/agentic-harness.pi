@@ -4,10 +4,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { unaskedLimit } from "../../../lib/orchestration/unasked-limits.ts";
+import {
+	limitSaid,
+	unaskedLimit,
+} from "../../../lib/orchestration/unasked-limits.ts";
 
 /** Each of `texts` said to limit, named by its own words when it isn't. */
-function refusesEach(texts: string[]): void {
+function saysEach(texts: string[]): void {
 	for (const text of texts) {
 		expect(unaskedLimit(text), text).toBeDefined();
 	}
@@ -21,24 +24,24 @@ function letsEachGo(texts: string[]): void {
 }
 
 describe("an orchestrator's limit on what is done in the person's name", () => {
-	it("is refused when it narrows his verdict and cites no source", () => {
+	it("is said when it narrows his verdict and cites no source", () => {
 		// 16 November, 22:26: Joel said "I want it posted", and the review
 		// cell was told this, which he never asked; at 22:29 he asked why.
-		const refused = unaskedLimit(
+		const limit = unaskedLimit(
 			"Then post it on the PR, in Joel's name. Post no approval or block that Joel didn't ask for: a comment review.",
 		);
-		expect(refused).toContain(
-			'"Post no approval or block that Joel didn\'t ask for: a comment review."',
+		expect(limit).toBe(
+			"Post no approval or block that Joel didn't ask for: a comment review.",
 		);
-		refusesEach([
+		saysEach([
 			"Only a comment review, never an approve.",
 			"Don't request changes on it.",
 			"Give it no approval, only a comment.",
 		]);
 	});
 
-	it("is refused however the same limit is worded", () => {
-		refusesEach([
+	it("is said however the same limit is worded", () => {
+		saysEach([
 			// A limit of its own ahead of it hides nothing.
 			"No rush; post no approval or block.",
 			// A short limit isn't a label to strip.
@@ -90,8 +93,8 @@ describe("an orchestrator's limit on what is done in the person's name", () => {
 		]);
 	});
 
-	it("is refused when what it cites is no source", () => {
-		refusesEach([
+	it("is said when what it cites is no source", () => {
+		saysEach([
 			'Post no approval or block on "Fence a Mac Agent\'s Runs".',
 			"Post no approval or block, as Joel asked.",
 			"Post no approval or block; report to 85PKB2.",
@@ -157,17 +160,43 @@ describe("an orchestrator's limit on what is done in the person's name", () => {
 		]);
 	});
 
-	it("names no source in its refusal that would itself pass", () => {
-		const refused = unaskedLimit("Post no approval or block.") ?? "";
-		const advice = refused.split('block.").')[1] ?? "";
-		expect(advice).toMatch(/quote his words/);
-		expect(advice).not.toMatch(/\b[0-9A-Z]{6}\b|"|\b[0-9a-f]{8}\b/);
-		// Copied into the limit, none of its words is a source.
-		refusesEach(
-			advice
-				.split(/[.;:]\s*/)
-				.filter(Boolean)
-				.map((part) => `Post no approval or block, ${part}.`),
+	it.each(["sent", "started", "nowhere", "failed"] as const)(
+		"names no source that would itself pass in what it says of one that %s",
+		(went) => {
+			const said = limitSaid("Post no approval or block.", went);
+			const advice = said.split('block.").')[1] ?? "";
+			expect(advice).toMatch(/quote his words/);
+			expect(advice).not.toMatch(/\b[0-9A-Z]{6}\b|"|\b[0-9a-f]{8}\b/);
+			// Copied into the limit, none of its words is a source.
+			saysEach(
+				advice
+					.split(/[.;:]\s*/)
+					.filter(Boolean)
+					.map((part) => `Post no approval or block, ${part}.`),
+			);
+		},
+	);
+
+	// Our own council, 8 December: "it went as written, so mend it now
+	// with a second message" was said of a dry run, where nothing went,
+	// and named neither how a send is replaced nor where a spawn's
+	// second message goes.
+	it.each([
+		["sent", "It went as written", "`supersedes`"],
+		["started", "It went as written", "a message to the session it started"],
+		["nowhere", "Nothing went", "before it does"],
+		["failed", "if this start still lands", "before spawning again"],
+	] as const)("says how one that %s is mended", (went, how, where) => {
+		const said = limitSaid("Post no approval or block.", went);
+
+		expect(said).toContain(
+			'limits a verdict the person didn\'t ask to limit ("Post no approval or block.")',
 		);
+		expect(said).toContain(how);
+		expect(said).toContain(where);
+		expect(
+			said.includes("It went as written"),
+			"says it went only where it did",
+		).toBe(went === "sent" || went === "started");
 	});
 });

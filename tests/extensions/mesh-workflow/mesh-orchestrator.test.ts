@@ -587,6 +587,7 @@ describe("an orchestrator", () => {
 			expect(sent, intent).toContain(
 				"It limits a verdict the person didn't ask to limit (\"Post no approval or block that Joel didn't ask for: a comment review.\")",
 			);
+			expect(sent, "how a send is replaced").toContain("`supersedes`");
 		}
 		expect(transport.ids()).toHaveLength(2);
 
@@ -616,7 +617,7 @@ describe("an orchestrator", () => {
 		const { tools } = await startSession();
 		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
 
-		await send(
+		const sent = await send(
 			tools,
 			"orchestrator",
 			"question",
@@ -624,6 +625,9 @@ describe("an orchestrator", () => {
 		);
 
 		expect(transport.ids()).toHaveLength(1);
+		expect(sent, "no order of an orchestrator's").not.toContain(
+			"limits a verdict",
+		);
 	});
 
 	it("tells nobody of an ending when no orchestrator is above the quest", async () => {

@@ -310,7 +310,72 @@ describe("spawn into a host", () => {
 		expect(said(opened)).toContain(
 			'Its note limits a verdict the person didn\'t ask to limit ("Post no approval or block: a comment review.")',
 		);
+		expect(said(opened)).toContain("a message to the session it started");
 		expect(received.map((r) => r.op)).toEqual(["open"]);
+		const [open] = received;
+		if (open?.op !== "open") throw new Error("expected an open");
+		expect(open.first, "the note went as written").toContain(
+			"Post no approval or block: a comment review.",
+		);
+	});
+
+	// Our own council, 8 December: a dry run was told its note "went as
+	// written", and a start that failed, which may still land with the
+	// note, was told nothing.
+	it("says of a dry run's limiting note that nothing went", async () => {
+		const { state, id } = await questNamed("Alpha");
+
+		const planned = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "spawn",
+			id,
+			host: "background",
+			dryRun: true,
+			note: "Review Jon's PR in Joel's name. Post no approval or block: a comment review.",
+		});
+
+		expect(planned).toMatchObject({ ok: true });
+		expect(said(planned)).toContain(
+			'Its note limits a verdict the person didn\'t ask to limit ("Post no approval or block: a comment review.")',
+		);
+		expect(said(planned)).toContain("Nothing went");
+		expect(said(planned)).not.toContain("It went as written");
+		expect(received).toEqual([]);
+	});
+
+	it("says a failed start's limiting note, which may still land with it", async () => {
+		await serveHost("home", "background");
+		answer = async () => {
+			throw new Error("engine failed");
+		};
+		const { state, id } = await questNamed("Alpha");
+
+		const failed = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "spawn",
+			id,
+			host: "background",
+			note: "Review Jon's PR in Joel's name. Post no approval or block: a comment review.",
+		});
+
+		expect(failed).toMatchObject({ ok: false });
+		expect(said(failed)).toContain(
+			'Its note limits a verdict the person didn\'t ask to limit ("Post no approval or block: a comment review.")',
+		);
+		expect(said(failed)).toContain("if this start still lands");
+	});
+
+	it("says nothing of a limit where the note puts none", async () => {
+		await serveHost("home", "background");
+		const { state, id } = await questNamed("Alpha");
+
+		const opened = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "spawn",
+			id,
+			host: "background",
+			note: "Review Jon's PR in Joel's name, approving or blocking as it deserves.",
+		});
+
+		expect(opened).toMatchObject({ ok: true });
+		expect(said(opened)).not.toContain("limits a verdict");
 	});
 
 	it("hands a fresh session the first stage's token, listed, so it starts fenced", async () => {
