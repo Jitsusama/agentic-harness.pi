@@ -12,6 +12,13 @@
  * - a folder under home's `src` or `world`, where checkouts lie, that no
  *   dot hides at any part and that lies inside no other checkout.
  *
+ * A room takes only the first: its home's `src` and `world/trees` are
+ * links to the room's own folders, which every session seated there
+ * shares, so a place under them leads out of home and is refused. A
+ * machine asking what a room would take, before a carry there ends a
+ * session (room-takes.ts), judges its own folders the same way by
+ * naming no folder checkouts go in.
+ *
  * Each is judged as its links really lead, the place's and the trees'
  * and home's alike, and a link that leads nowhere is refused, since
  * where it would lead can't be told.
@@ -20,17 +27,22 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
-/** The folders under home that checkouts lie in. */
-const CHECKOUT_ROOTS = ["src", "world"] as const;
+/** The folders under home that checkouts lie in, where a person works. */
+const CHECKOUT_ROOTS: readonly string[] = ["src", "world"];
+
+/** The folders under home a room takes a tree in: none, as its links leave it. */
+export const ROOM_CHECKOUT_ROOTS: readonly string[] = [];
 
 /**
- * Why a tree may not be put at `path`, given this machine's `home` and
- * the broker's `trees`; nothing where it may.
+ * Why a tree may not be put at `path`, given this machine's `home`, the
+ * broker's `trees` and the folders under home checkouts go in, `roots`;
+ * nothing where it may.
  */
 export function placeRefused(
 	path: string,
 	home: string,
 	trees: string,
+	roots: readonly string[] = CHECKOUT_ROOTS,
 ): string | undefined {
 	const at = `Its done file places it at ${path}`;
 	const really = asItLeads(path);
@@ -49,12 +61,12 @@ export function placeRefused(
 	const own = asItLeads(home) ?? home;
 	const parts = liesIn(really, own) ? relative(own, really).split(sep) : [];
 	const root = parts[0];
-	if (
-		parts.length < 2 ||
-		root === undefined ||
-		!CHECKOUT_ROOTS.some((one) => one === root)
-	) {
-		return `${at}, outside the work broker's trees at ${trees} and the folders checkouts go in, ~/src and ~/world, so it isn't put there.`;
+	if (parts.length < 2 || root === undefined || !roots.includes(root)) {
+		const taken =
+			roots.length === 0
+				? `${trees}, the one place a room takes a tree`
+				: `${trees} and the folders checkouts go in, ${roots.map((one) => `~/${one}`).join(" and ")}`;
+		return `${at}, outside the work broker's trees at ${taken}, so it isn't put there.`;
 	}
 	if (parts.some(hidden)) {
 		return `${at}, in a hidden folder, where a tree may be read as settings or code to load, so it isn't put there.`;

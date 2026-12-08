@@ -570,8 +570,11 @@ describe("an orchestrator", () => {
 
 	// The miss of 16 November at 22:26: the person said "I want it
 	// posted", and the review cell was told to post no approval or block,
-	// which he never asked (unasked-limits.ts).
-	it("refuses a pivot or question narrowing a verdict the person didn't limit, until it says whose limit it is", async () => {
+	// which he never asked (unasked-limits.ts). On 7 December a pivot
+	// carrying a rule of his was refused over one sentence saying what
+	// the rule didn't loosen, a turn lost while he watched: so the order
+	// goes, and its sender is told which sentence to mend.
+	it("sends a pivot or question narrowing a verdict the person didn't limit, and says which sentence to mend", async () => {
 		leading();
 		const { tools } = await startSession();
 		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
@@ -579,26 +582,29 @@ describe("an orchestrator", () => {
 			"Post it in Joel's name. Post no approval or block that Joel didn't ask for: a comment review.";
 
 		for (const intent of ["pivot", "question"]) {
-			expect(await send(tools, "85PKB2", intent, unasked), intent).toContain(
-				"Not sent: this limits a verdict the person didn't ask to limit (\"Post no approval or block that Joel didn't ask for: a comment review.\")",
+			const sent = await send(tools, "85PKB2", intent, unasked);
+			expect(sent, intent).toMatch(/^Sent as /);
+			expect(sent, intent).toContain(
+				"It limits a verdict the person didn't ask to limit (\"Post no approval or block that Joel didn't ask for: a comment review.\")",
 			);
+			expect(sent, "how a send is replaced").toContain("`supersedes`");
 		}
-		expect(transport.ids()).toEqual([]);
+		expect(transport.ids()).toHaveLength(2);
 
-		await send(
-			tools,
-			"85PKB2",
-			"pivot",
-			"Post it in Joel's name, approving or blocking as it deserves.",
-		);
-		await send(
-			tools,
-			"85PKB2",
-			"pivot",
-			'Post no approval: Joel said "a comment only on this one".',
-		);
-		await send(tools, "85PKB2", "fyi", unasked);
-		expect(transport.ids()).toHaveLength(3);
+		for (const [intent, sourced] of [
+			[
+				"pivot",
+				"Post it in Joel's name, approving or blocking as it deserves.",
+			],
+			["pivot", 'Post no approval: Joel said "a comment only on this one".'],
+			["fyi", unasked],
+		] as const) {
+			expect(
+				await send(tools, "85PKB2", intent, sourced),
+				sourced,
+			).not.toContain("limits a verdict");
+		}
+		expect(transport.ids()).toHaveLength(5);
 	});
 
 	it("lets a led session's question limit a verdict, which is no orchestrator's order", async () => {
@@ -611,7 +617,7 @@ describe("an orchestrator", () => {
 		const { tools } = await startSession();
 		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
 
-		await send(
+		const sent = await send(
 			tools,
 			"orchestrator",
 			"question",
@@ -619,6 +625,9 @@ describe("an orchestrator", () => {
 		);
 
 		expect(transport.ids()).toHaveLength(1);
+		expect(sent, "no order of an orchestrator's").not.toContain(
+			"limits a verdict",
+		);
 	});
 
 	it("tells nobody of an ending when no orchestrator is above the quest", async () => {

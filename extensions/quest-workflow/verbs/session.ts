@@ -55,7 +55,10 @@ import {
 import { hostHold } from "../../../lib/internal/session/host-holds.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import { runsAsAsked } from "../../../lib/mesh/node.ts";
-import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
+import {
+	limitSaid,
+	unaskedLimit,
+} from "../../../lib/orchestration/unasked-limits.ts";
 import {
 	describePlan,
 	type OpenedTerminal,
@@ -137,6 +140,8 @@ interface SpawnSaid {
 	planned?: boolean;
 	/** The model the spawn named, as its answer says it. */
 	model?: string;
+	/** The sentence of its note limiting a verdict the person never set. */
+	limit?: string;
 }
 
 /**
@@ -151,17 +156,21 @@ export async function spawn(
 	signing?: Signing,
 ): Promise<QuestResult> {
 	const said: SpawnSaid = {};
-	const result = withModel(
-		withLeftIdle(
-			withFence(
-				await spawnNaming(state, ctx, params, said, signing),
-				said.fence,
-				said.handed,
+	const result = withLimit(
+		withModel(
+			withLeftIdle(
+				withFence(
+					await spawnNaming(state, ctx, params, said, signing),
+					said.fence,
+					said.handed,
+				),
+				said.leftIdle,
+				said.planned === true,
 			),
-			said.leftIdle,
-			said.planned === true,
+			said.model,
 		),
-		said.model,
+		said.limit,
+		said.planned === true || params.dryRun === true,
 	);
 	if (!said.budget) return result;
 	// Refused once it was named, the quest keeps it, and is told so.
@@ -249,6 +258,31 @@ function withModel(
 }
 
 /**
+ * A spawn's answer saying the limit its note put on a verdict that the
+ * person never set, for the spawner to mend: the session starts all the
+ * same, since a start refused over one sentence costs the person a turn.
+ * It says where the note went: with the session started, nowhere on a
+ * dry run or where a session was only reached, and, where the start
+ * failed, with it if it still lands.
+ */
+function withLimit(
+	result: QuestResult,
+	limit: string | undefined,
+	planned: boolean,
+): QuestResult {
+	if (limit === undefined) return result;
+	if (!result.ok) {
+		return {
+			...result,
+			guidance: `${result.guidance} Its note ${limitSaid(limit, "failed")}`,
+		};
+	}
+	const nowhere = planned || REACHED.has(String(result.details?.how));
+	const said = limitSaid(limit, nowhere ? "nowhere" : "started");
+	return { ...result, message: `${result.message} Its note ${said}` };
+}
+
+/**
  * A spawn's answer saying the idle session it left as it was, so the
  * history it holds is not lost from sight when the start went fresh.
  */
@@ -306,8 +340,8 @@ async function spawnNaming(
 	if (runsOn.said) said.model = runsOn.said;
 	// A note is the spawner's order to the new session, so it says whose
 	// limit it puts on a verdict, as a pivot does (unasked-limits.ts).
-	const unasked = params.note ? limitsRefusal(params.note) : undefined;
-	if (unasked !== undefined) return refuse(`Nothing was opened: ${unasked}`);
+	const unasked = params.note ? unaskedLimit(params.note) : undefined;
+	if (unasked !== undefined) said.limit = unasked;
 	// An explicit `id:` lets the agent open a tab for
 	// another quest without touching its own loaded state.
 	// We resolve through discovery so a typo fails fast.

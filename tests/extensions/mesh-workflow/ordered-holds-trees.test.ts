@@ -1,7 +1,9 @@
 /**
  * A session whose trees can't be told is held from an ordered carry,
  * saying why, and in words even where what was thrown says nothing: a
- * carry that can't see a tree mustn't leave it behind unasked.
+ * carry that can't see a tree mustn't leave it behind unasked. One
+ * holding a tree the room it would go to doesn't take is held too,
+ * naming the tree, while it still runs here.
  */
 
 import { execFileSync } from "node:child_process";
@@ -56,8 +58,22 @@ const ctx = {
 	sessionManager: { getSessionId: () => SESSION },
 } as unknown as ExtensionContext;
 
-/** What holds a session holding nothing else, as an ordered carry asks after its run. */
-const holds = () =>
+/** A room, as its provider names one. */
+const ROOM = "v2s-gcp-provider-lane-1";
+
+/**
+ * What is said of a tree made here that `ROOM` doesn't take: named as
+ * it lies under home where the temporary folder is within it.
+ */
+const UNTAKEN = new RegExp(
+	`it holds \\S*ordered-trees-git-\\w+, which ${ROOM} doesn't take`,
+);
+
+/**
+ * What holds a session holding nothing else, as an ordered carry asks
+ * after its run, of the machine `to` where it names one.
+ */
+const holds = (to?: string) =>
 	orderedHolds(
 		{
 			ctx,
@@ -65,6 +81,7 @@ const holds = () =>
 			prompts: 0,
 			board: createBoard(mkdtempSync(join(tmpdir(), "ordered-trees-"))),
 			session: SESSION,
+			...(to === undefined ? {} : { to }),
 		},
 		true,
 	);
@@ -108,6 +125,68 @@ describe("a session whose trees can't be told", () => {
 			expect(await holds()).toBe(`a rebase is halted part-way in ${halted}`);
 		} finally {
 			reading.trees = undefined;
+		}
+	});
+});
+
+describe("a session holding a tree a room doesn't take", () => {
+	it("is held from a carry to a room, naming the tree and the room", async () => {
+		reading.trees = [gitTree()];
+		try {
+			expect(await holds(ROOM)).toMatch(new RegExp(`^${UNTAKEN.source}$`));
+		} finally {
+			reading.trees = undefined;
+		}
+	});
+
+	// A carry leaves a tree on no branch here (carry-away.ts), so the
+	// room is never asked to take it.
+	it("isn't held from a carry to a room for a tree on no branch, which stays here", async () => {
+		const tree = gitTree();
+		const as = ["-c", "user.name=Test", "-c", "user.email=t@example.com"];
+		const run = (...args: string[]) =>
+			execFileSync("git", ["-C", tree, "-c", "commit.gpgsign=false", ...args]);
+		run(...as, "commit", "-q", "--allow-empty", "-m", "one");
+		run("checkout", "-q", "--detach");
+		reading.trees = [tree];
+		try {
+			expect(await holds(ROOM)).toBeUndefined();
+		} finally {
+			reading.trees = undefined;
+		}
+	});
+
+	it("isn't held from a carry to a machine that is no room", async () => {
+		reading.trees = [gitTree()];
+		try {
+			expect(await holds("penelope")).toBeUndefined();
+		} finally {
+			reading.trees = undefined;
+		}
+	});
+
+	it("is held for a rebase halted in it and for the room, both said", async () => {
+		const halted = gitTree();
+		mkdirSync(join(halted, ".git", "rebase-merge"));
+		reading.trees = [halted];
+		try {
+			const why = await holds(ROOM);
+
+			expect(why).toContain(`a rebase is halted part-way in ${halted}`);
+			expect(why).toMatch(UNTAKEN);
+		} finally {
+			reading.trees = undefined;
+		}
+	});
+
+	it("is held once, for trees that can't be told, where they can't be read for a room", async () => {
+		reading.throws = new Error("the records folder is gone");
+		try {
+			expect(await holds(ROOM)).toBe(
+				"the trees it holds can't be told: the records folder is gone",
+			);
+		} finally {
+			reading.throws = undefined;
 		}
 	});
 });

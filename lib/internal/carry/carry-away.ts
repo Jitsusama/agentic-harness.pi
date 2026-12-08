@@ -62,10 +62,10 @@ import {
 	withinHome,
 	writeHandover,
 } from "./handover.ts";
-import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
 import { sparseOf } from "./sparse.ts";
 import { handoverMade, type Stage, staged } from "./stage.ts";
+import { headOf, standing } from "./stays-here.ts";
 import { type Stopwatch, stopwatch } from "./timings.ts";
 
 /** What is carried, and where. */
@@ -447,30 +447,6 @@ function heldBackWith(
 	);
 }
 
-/**
- * Whether `path` is there, gone (nothing at it, or a file where a folder
- * on its way should be), or can't be told, saying why.
- */
-function standing(
-	path: string,
-):
-	| { readonly kind: "there" | "gone" }
-	| { readonly kind: "unread"; readonly why: string } {
-	try {
-		return {
-			kind:
-				statSync(path, { throwIfNoEntry: false }) === undefined
-					? "gone"
-					: "there",
-		};
-	} catch (error) {
-		return {
-			kind: "unread",
-			why: messageOf(error),
-		};
-	}
-}
-
 /** One tree, carried into `into` or named with why not. */
 async function carryTreeAway(
 	exec: Exec,
@@ -506,23 +482,16 @@ async function carryTreeAway(
 	if (realpathSync(top) !== realpathSync(path)) {
 		return no(`It lies inside another tree, ${top}, not a tree of its own.`);
 	}
-	// symbolic-ref says 1 for a HEAD on no branch, but a spawn error or a
-	// signal reads as 1 too, so a detached HEAD is confirmed by its commit.
-	const branch = await exec("git", ["-C", path, "symbolic-ref", "-q", "HEAD"]);
-	if (
-		branch.code === 1 &&
-		(await ask("rev-parse", "--verify", "-q", "HEAD")) !== undefined
-	) {
+	const on = await headOf(exec, path);
+	if (on.kind === "none") {
 		return {
 			kind: "skipped",
 			path,
 			why: "It is on no branch, so it isn't carried: a snapshot is cut again there when it is wanted, and anything changed in it stays here.",
 		};
 	}
-	if (branch.code !== 0) {
-		return no(
-			`git couldn't read its branch: ${branch.stderr.trim() || `it exited ${branch.code}`}`,
-		);
+	if (on.kind === "unread") {
+		return no(`git couldn't read its branch: ${on.why}`);
 	}
 	const origin = await ask("config", "--get", "remote.origin.url");
 	if (origin === undefined) {
