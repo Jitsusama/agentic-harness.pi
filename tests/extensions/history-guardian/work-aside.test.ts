@@ -300,6 +300,60 @@ describe("a git command that throws away uncommitted work in the files it names"
 		},
 	);
 
+	// Each leaves the shell where it was, or may, so the word that is a
+	// file there is still read as one.
+	it.each([
+		["in a pipeline", "cd sub | cat; git checkout notes.txt"],
+		["after an or", "false || cd sub; git checkout notes.txt"],
+		["to a folder that is not there", "cd nosuch; git checkout notes.txt"],
+		["to a folder in quotes", "cd 'sub' && git checkout notes.txt"],
+		["and back", "cd sub && cd .. && git checkout notes.txt"],
+		["with a path out of it", "cd sub && git checkout ../notes.txt"],
+	])(
+		"takes the step for a file's name after a cd %s",
+		async (_what, command) => {
+			mkdirSync(join(repo, "sub"));
+
+			expect(await leftHolding(command)).toMatch(
+				/ bash '[^']*' git checkout \S*notes\.txt && git checkout \S*notes\.txt$/,
+			);
+		},
+	);
+
+	it("says the step on the result of a line whose force push is leased", async () => {
+		const ctx = session();
+		const command = "git restore notes.txt && git push --force origin main";
+		const found = destructiveHistoryGuardian.parse(command, ctx);
+		if (!found) throw new Error("nothing found");
+
+		await destructiveHistoryGuardian.review(found, ctx, "redirect");
+
+		expect(reports.map((report) => report.body)).toEqual([
+			expect.stringMatching(
+				/kept by the step before it, under `refs\/kept-aside\/`\.$/,
+			),
+		]);
+		expect(destructiveHistoryGuardian.said?.(found)).toMatch(
+			/git for-each-ref refs\/kept-aside/,
+		);
+	});
+
+	it("says no step on the result of a force push leased alone", async () => {
+		const ctx = session();
+		const found = destructiveHistoryGuardian.parse(
+			"git push --force origin main",
+			ctx,
+		);
+		if (!found) throw new Error("nothing found");
+
+		await destructiveHistoryGuardian.review(found, ctx, "redirect");
+
+		expect(reports.map((report) => report.body)).toEqual([
+			expect.stringMatching(/since the last fetch\.$/),
+		]);
+		expect(destructiveHistoryGuardian.said?.(found)).toBeUndefined();
+	});
+
 	it("leaves one that can't take the step as written beside a hard reset that takes it", async () => {
 		expect(
 			await leftHolding("GIT_DIR=.git git restore notes.txt; git reset --hard"),
