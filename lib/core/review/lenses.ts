@@ -220,6 +220,7 @@ export async function guidanceFor(
 export function givenBy(
 	isolated: boolean,
 	conventions: { guidance?: RepoGuidance },
+	_unsent?: RoundGiven["unsent"],
 ): { given: RoundGiven } {
 	const guidance = conventions.guidance;
 	return {

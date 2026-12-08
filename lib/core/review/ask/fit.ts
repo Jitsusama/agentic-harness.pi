@@ -24,7 +24,8 @@
 
 import type { DiffFile, DiffModel } from "../diff.ts";
 import { changeCounts, filePath } from "../diff.ts";
-import { MOST_PROMPT_CHARS } from "./prompt.ts";
+import { MOST_PROMPT_CHARS, tooLargeToAsk } from "./prompt.ts";
+import type { RoundGiven } from "./run.ts";
 
 /**
  * What a file's note and the line ahead of the diff may take that its
@@ -60,6 +61,7 @@ export interface Fitted {
 export function fitToSend<I extends Fittable>(
 	input: I,
 	make: (input: I & Pick<Fittable, "unsent">) => string,
+	_past?: (prompt: string) => number,
 ): Fitted {
 	let prompt = make(input);
 	const order = leavingOrder(input.diff.files);
@@ -101,6 +103,27 @@ function weightOf(file: DiffFile): number {
 		for (const line of hunk.lines) weight += line.text.length + 2;
 	}
 	return weight;
+}
+
+/** What a run records of the files in `unsent`. */
+export function unsentGiven(
+	_unsent: readonly string[],
+	_files: readonly DiffFile[],
+): RoundGiven["unsent"] {
+	return undefined;
+}
+
+/** What a round's answer says of the files `left` records. */
+export function saidOfLeftOut(_left: RoundGiven["unsent"]): string | undefined {
+	return undefined;
+}
+
+/** Why a fitted prompt is still too large to ask, or nothing. */
+export function tooLargeFitted(
+	fitted: Fitted,
+	narrower: string,
+): string | undefined {
+	return tooLargeToAsk(fitted.prompt, narrower);
 }
 
 /**
