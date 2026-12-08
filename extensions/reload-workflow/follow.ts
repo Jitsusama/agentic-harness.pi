@@ -248,11 +248,16 @@ export async function follow(
 	// and more can land meanwhile; the next runtime starts with none.
 	const moved = new Map<string, Moved>();
 	let recheck: NodeJS.Timeout | undefined;
-	// Stops the watch, the look and the recheck, once they are in place.
-	let stopper: Unwatch | undefined;
+	// Stops the watch, the look and the recheck, whichever are in place.
+	let unwatch: Unwatch | undefined;
+	let look: NodeJS.Timeout | undefined;
 	const stop = () => {
-		stopper?.();
-		stopper = undefined;
+		stopped = true;
+		awaitsTurn(false);
+		quiet();
+		unwatch?.();
+		clearInterval(look);
+		if (recheck) clearTimeout(recheck);
 	};
 	// When this runtime first heard of a move it hasn't reloaded for, the
 	// start of an idle session's place in the spread.
@@ -769,22 +774,9 @@ export async function follow(
 	const consider = (settled = false) => within(() => considerNow(settled));
 
 	// In place before the watch is, which takes a moment to start: a
-	// runtime that replaces this one meanwhile finds it and stops it, and
-	// the watch that then starts is closed below rather than left open
-	// with nothing to close it, keeping this runtime's code alive and
-	// answering moves for a session that has left it.
-	let unwatch: Unwatch | undefined;
-	let look: NodeJS.Timeout | undefined;
-	stopper = () => {
-		stopped = true;
-		awaitsTurn(false);
-		quiet();
-		unwatch?.();
-		clearInterval(look);
-		if (recheck) clearTimeout(recheck);
-	};
-	const cell = sessionCell<Unwatch>(FOLLOWER_CELL, ctx);
-	cell.set(stopper);
+	// runtime that replaces this one meanwhile stops it, and the watch
+	// that then starts is closed here rather than left open for good.
+	sessionCell<Unwatch>(FOLLOWER_CELL, ctx).set(stop);
 	unwatch = await watchHeads(
 		roots,
 		(one) =>
@@ -800,10 +792,7 @@ export async function follow(
 			}),
 		quietMs,
 	);
-	if (stopped) {
-		unwatch();
-		return undefined;
-	}
+	if (stopped) return void unwatch();
 	// Read the link itself every so often, whether or not the watch hears.
 	look = setInterval(() => consider(), RECHECK_MS);
 	look.unref?.();
