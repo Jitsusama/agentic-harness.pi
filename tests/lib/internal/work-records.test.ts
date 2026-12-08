@@ -236,6 +236,7 @@ const { createTreeMemory, recallOff } = await import(
 );
 const {
 	isAgentCut,
+	keptSnapshots,
 	keptTreesHeldBy,
 	recordedTrees,
 	treesHeldBy,
@@ -473,6 +474,53 @@ describe("the work broker's records", () => {
 			recordedTrees(dir).find((tree) => tree.path.endsWith("old")),
 			"a record naming no session holds it for nobody",
 		).toEqual({ path: join(root, "trees", "old"), sessions: [] });
+	});
+
+	// A snapshot holds no work of its own, which a carry may leave here.
+	it("say which tree is a snapshot the broker pinned, and of no other that it is one", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const pinned = join(root, "trees", "pinned");
+		mkdirSync(pinned, { recursive: true });
+		createTreeMemory(dir).remember({
+			identity: { key: "snapshot-a-repo-0123abc", shareable: true },
+			path: pinned,
+			providerId: "git",
+			sessions: ["s-1"],
+		});
+		recorded(dir, join(root, "trees", "worked"), ["s-1"]);
+
+		expect(
+			[...recordedTrees(dir)].sort((a, b) => a.path.localeCompare(b.path)),
+		).toEqual([
+			{ path: pinned, sessions: ["s-1"], snapshot: true },
+			{ path: join(root, "trees", "worked"), sessions: ["s-1"] },
+		]);
+	});
+
+	// A carry asks which of its trees are snapshots as it leaves, and
+	// never waits on a first reading for it (26 November).
+	it("name the snapshots of the kept listing, and none before the process has one", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const pinned = join(root, "trees", "pinned");
+		mkdirSync(pinned, { recursive: true });
+		createTreeMemory(dir).remember({
+			identity: { key: "snapshot-a-repo-0123abc", shareable: true },
+			path: pinned,
+			providerId: "git",
+			sessions: ["s-1"],
+		});
+		recorded(dir, join(root, "trees", "worked"), ["s-1"]);
+
+		expect(keptSnapshots(dir), "before any listing is kept").toEqual([]);
+		recordedTrees(dir);
+
+		expect(keptSnapshots(dir), "once one is").toEqual([pinned]);
+		expect(
+			keptSnapshots(join(root, "no-such-folder")),
+			"a folder that isn't there",
+		).toEqual([]);
 	});
 
 	// 85PKB2's terms, 17 November: one listing per process, by the stamp.

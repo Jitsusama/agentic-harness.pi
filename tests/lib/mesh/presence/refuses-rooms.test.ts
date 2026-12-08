@@ -2,12 +2,15 @@
  * A peer's presence says, where it can be read from afar, why a carry
  * to any room would be refused for a tree its session holds
  * (lib/internal/carry/room-takes.ts), so whoever chooses which session
- * to move to a room needn't order a carry to learn it stays.
+ * to move to a room needn't order a carry to learn it stays. A carry
+ * takes its quest's trees with it, so a tree of the quest no room
+ * takes is said too.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { serializeQuestFrontMatter } from "../../../../lib/internal/quest/documents/frontmatter.ts";
 import { whenRefreshed } from "../../../../lib/internal/work-records.ts";
 import { localPeer } from "../../../../lib/mesh/peer.ts";
 import { createPresences } from "../../../../lib/mesh/presence.ts";
@@ -54,6 +57,44 @@ function record(key: string, path: string, sessions: readonly string[]): void {
 			owners: [],
 			sessions,
 		}),
+	);
+}
+
+const QUEST = "QEST-20261208-ROOMS1";
+
+/**
+ * The session on a quest whose README lists the trees at `trees` here
+ * and the sessions `sessions`.
+ */
+function onQuest(
+	trees: readonly string[],
+	sessions: readonly string[] = [],
+): void {
+	mkdirSync(join(root, "quests", QUEST), { recursive: true });
+	writeFileSync(
+		join(root, "quests", QUEST, "README.md"),
+		`${serializeQuestFrontMatter({
+			id: QUEST,
+			kind: "quest",
+			parent: null,
+			status: "active",
+			priority: "active",
+			rank: 1,
+			started: "2026-12-08",
+			updated: "2026-12-08",
+			aliases: [],
+			sessions: sessions.map((id) => ({ id })),
+			trees: trees.map((path) => ({
+				path,
+				providerId: "git",
+				host: hostname(),
+			})),
+		})}\n# Rooms\n`,
+	);
+	mkdirSync(join(root, "sessions"), { recursive: true });
+	writeFileSync(
+		join(root, "sessions", `${session}.json`),
+		JSON.stringify({ quest: QUEST }),
 	);
 }
 
@@ -121,6 +162,80 @@ describe("what a peer's presence says of rooms", () => {
 		const { presences, peer } = await peerHavingRead();
 
 		expect(presences.of(session)?.refusesRooms).toBeUndefined();
+		peer.dispose();
+	});
+
+	// A carry of the session takes every tree of its quest, all or none.
+	it("names a tree its quest's README lists here where no room puts one", async () => {
+		record("taken", treeAt("state", "trees", "w-taken"), [session]);
+		onQuest([treeAt("src", "listed")]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBe(
+			"its quest holds ~/src/listed, which no room takes, and a carry takes its quest's trees too",
+		);
+		peer.dispose();
+	});
+
+	it("names a tree listed by its folder as the checkout standing in its src", async () => {
+		const tree = treeAt("src", "dev");
+		mkdirSync(join(tree, "src", ".git"), { recursive: true });
+		onQuest([tree]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBe(
+			"its quest holds ~/src/dev/src, which no room takes, and a carry takes its quest's trees too",
+		);
+		peer.dispose();
+	});
+
+	it("names a tree another session of its quest holds where no room puts one", async () => {
+		record("theirs", treeAt("src", "theirs"), [other]);
+		onQuest([], [session, other]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBe(
+			"its quest holds ~/src/theirs, which no room takes, and a carry takes its quest's trees too",
+		);
+		peer.dispose();
+	});
+
+	it("names its own tree before its quest's, and counts its quest's apart", async () => {
+		const own = treeAt("src", "own");
+		record("own", own, [session]);
+		record("theirs", treeAt("src", "theirs"), [other]);
+		onQuest([own, treeAt("src", "listed")], [session, other]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBe(
+			"it holds ~/src/own, which no room takes",
+		);
+		peer.dispose();
+	});
+
+	it("is nothing while every tree of its quest lies where a room takes one", async () => {
+		record("theirs", treeAt("state", "trees", "w-theirs"), [other]);
+		onQuest([treeAt("state", "trees", "w-listed")], [other]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBeUndefined();
+		peer.dispose();
+	});
+
+	it("is said again as its quest's trees change", async () => {
+		onQuest([]);
+		const { presences, peer } = await peerHavingRead();
+		expect(
+			presences.of(session)?.refusesRooms,
+			"nothing refuses yet",
+		).toBeUndefined();
+
+		onQuest([treeAt("src", "listed")]);
+		peer.refresh();
+
+		expect(presences.of(session)?.refusesRooms, "the tree listed").toBe(
+			"its quest holds ~/src/listed, which no room takes, and a carry takes its quest's trees too",
+		);
 		peer.dispose();
 	});
 

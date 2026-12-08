@@ -33,7 +33,10 @@ import {
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
-import { treeRecordDir } from "../../../lib/internal/work-records.ts";
+import {
+	recordedTrees,
+	treeRecordDir,
+} from "../../../lib/internal/work-records.ts";
 import {
 	bareOrigin,
 	cloneAt,
@@ -52,6 +55,7 @@ afterEach(() => {
 		"s-closing",
 		"s-cut",
 		"s-judged",
+		"s-pinned",
 		"s-stale",
 		"s-whole",
 	])
@@ -332,6 +336,46 @@ describe("carrying a steered session's work", () => {
 			"no done file is written for a refused carry",
 		).toBe(false);
 		expect(carryUnderWay("s-whole")).toBeUndefined();
+	});
+
+	// A snapshot is cut to be read, so one git can't carry keeps no
+	// session here: it stays, and the session goes with its other trees.
+	it("carries with a snapshot it holds that git can't read left here, where its records name it one", async () => {
+		const home = folder(made, "home");
+		const tree = await cloneAt(
+			await bareOrigin(made),
+			join(home, "src", "app"),
+		);
+		const pinned = folder(made, "pinned");
+		// The process's listing, as a hosted pi's presence keeps one.
+		recordedTrees(treeRecordDir());
+		const records = createTreeMemory(treeRecordDir());
+		records.remember({
+			identity: { key: "app-pinned", shareable: false },
+			path: tree,
+			providerId: "git",
+			sessions: ["s-pinned"],
+		});
+		records.remember({
+			identity: { key: "snapshot-pinned", shareable: true },
+			path: pinned,
+			providerId: "git",
+			sessions: ["s-pinned"],
+		});
+		loaded("s-pinned", QUEST);
+		const file = join(folder(made, "sessions"), "2026-12-08_s-pinned.jsonl");
+		writeFileSync(file, '{"type":"session","id":"s-pinned"}\n');
+
+		const done = await carryThisSession(
+			session("s-pinned", tree, file),
+			"penelope",
+			{ home },
+		);
+
+		expect(
+			readHandover(done)?.trees.map((one) => one.path),
+			"its done file names the tree that went, and not the snapshot",
+		).toEqual(["~/src/app"]);
 	});
 
 	it("refuses with no quest loaded, having no handover to carry into", async () => {
