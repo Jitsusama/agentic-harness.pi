@@ -21,10 +21,14 @@
  * mended only once every other check here has let the call through. A
  * pause that spins a core is still refused wherever it runs.
  *
- * `stash` refuses git stash saving work, naming what to do instead,
- * and `mixed-turn` refuses VM work chained after a build in one call,
+ * `mixed-turn` refuses VM work chained after a build in one call,
  * which would hold a VM slot through the build, printing the call split
- * in two. These redirect, so a repeat of the same command goes ahead.
+ * in two. It redirects, so a repeat of the same command goes ahead.
+ *
+ * `stash` lets a git stash that saves work run, and its result says
+ * that no other session and no quest can see a stash, and how to bring
+ * it back. It refused once and let the repeat through, like the
+ * rewrite below, and is said the same way. Set to block, it refuses.
  *
  * `shell-edit` lets a redirect, `tee`, `sed -i` or `perl -i` onto a
  * file git tracks run, and its result names the files written past the
@@ -46,6 +50,7 @@ import { mendUnder, refusalUnder, sayUnder } from "../../lib/guardian/apply.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import {
 	mixedTurnRefusal,
+	STASH_SAID,
 	shellEditRefusal,
 	shellEditSaid,
 	sleepRefusal,
@@ -65,8 +70,8 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 	declareGuards(GUARDS.stash, GUARDS.sleep, GUARDS.shellEdit, GUARDS.mixedTurn);
 	// The calls sent to the background for their sleep, by id.
 	const sentBack = new Set<string>();
-	// What a call's result is to say of the tracked files it rewrites.
-	const rewrote = new Map<string, string>();
+	// What a call's result is to say of what it stashed or rewrote.
+	const noted = new Map<string, readonly string[]>();
 	pi.on(
 		"tool_call",
 		async (event, ctx): Promise<ToolCallEventResult | undefined> => {
@@ -75,14 +80,16 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 			const stripped = stripShellData(stripHeredocBodies(command));
 
 			const stash = stashRefusal(stripped);
-			if (stash) {
-				return refusalUnder(
-					GUARDS.stash.name,
-					{ block: true, reason: stash },
-					"git stash",
-					command,
-				);
-			}
+			const stashed = stash
+				? sayUnder(
+						GUARDS.stash.name,
+						{ block: true as const, reason: stash },
+						"git stash",
+						STASH_SAID,
+						command,
+					)
+				: {};
+			if (stashed.refusal) return stashed.refusal;
 			const spinning = spinningPauseRefusal(stripped);
 			if (spinning) {
 				const refused = refusalUnder(
@@ -147,9 +154,11 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 					if (mended.mended) sentBack.add(event.toolCallId);
 				}
 			}
-			// Said last: a call the sleep check refused wrote nothing.
-			const wrote = rewrite.say?.();
-			if (wrote) rewrote.set(event.toolCallId, wrote);
+			// Said last: a call a check above refused ran nothing.
+			const lines = [stashed.say?.(), rewrite.say?.()].filter(
+				(line) => line !== undefined,
+			);
+			if (lines.length > 0) noted.set(event.toolCallId, lines);
 
 			const uncut = withoutOutputCut(command, stripped);
 			if (uncut !== undefined) {
@@ -161,9 +170,8 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 
 	pi.on("tool_result", async (event) => {
 		const said = [...(sentBack.delete(event.toolCallId) ? [SENT_BACK] : [])];
-		const wrote = rewrote.get(event.toolCallId);
-		if (wrote !== undefined) said.push(wrote);
-		rewrote.delete(event.toolCallId);
+		said.push(...(noted.get(event.toolCallId) ?? []));
+		noted.delete(event.toolCallId);
 		if (said.length === 0) return undefined;
 		return {
 			content: [
@@ -176,7 +184,7 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 	// A call another guard blocked has no tool_result, only this.
 	pi.on("tool_execution_end", async (event) => {
 		sentBack.delete(event.toolCallId);
-		rewrote.delete(event.toolCallId);
+		noted.delete(event.toolCallId);
 	});
 }
 
