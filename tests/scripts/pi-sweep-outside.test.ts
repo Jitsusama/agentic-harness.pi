@@ -32,7 +32,10 @@ import type { TreeProvider } from "../../lib/core/work/broker.ts";
 import { clearTreeProviders } from "../../lib/core/work/register.ts";
 import type { SweepClaims } from "../../lib/core/work/sweep.ts";
 import { IDLE_TAKES_PER_SWEEP } from "../../lib/core/work/sweep-idle.ts";
-import { sweeperHereSince } from "../../lib/core/work/sweep-rest.ts";
+import {
+	markSweeperHere,
+	sweeperHereSince,
+} from "../../lib/core/work/sweep-rest.ts";
 import { cutTreeDir } from "../../lib/internal/work-records.ts";
 import {
 	exitCodeOf,
@@ -1057,7 +1060,11 @@ it("passes over a module that won't load, one named by a relative path, and one 
 	});
 });
 
-it("fails before sweeping when git won't run, having said it starts here", async () => {
+it("fails before sweeping when git won't run, and takes back its word that it starts here", async () => {
+	// A sweeper that can't work in this place silences no session that can.
+	markSweeperHere(join(work(), "sweep.lock"), Date.now() - 60_000, [
+		"git-worktree",
+	]);
 	vi.stubEnv("PATH", join(root, "no-git"));
 	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 
@@ -1066,20 +1073,83 @@ it("fails before sweeping when git won't run, having said it starts here", async
 	expect(ran.end, "how the run ended").toBe("failed");
 	expect(seen.claims, "the sweeps it ran").toEqual([]);
 	expect(stamp(), "the stamp it left").toBeUndefined();
-	expect(word(), "what it said of its start").toEqual({
+	expect(word(), "what it says of its start").toBeUndefined();
+	expect(told.mock.calls.join(""), "what it told the journal").toContain(
+		"; it says nothing of starting here, so sessions sweep as they did\n",
+	);
+});
+
+it("says a run that failed with its word unwritten leaves sessions sweeping", async () => {
+	// A folder where the word goes, which no file can be renamed over.
+	mkdirSync(join(work(), "sweep.lock.sweeper"), { recursive: true });
+	rmSync(seen.quests, { recursive: true, force: true });
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how the run ended").toBe("failed");
+	const journal = told.mock.calls.join("");
+	expect(journal, "what it told the journal").toContain(
+		"; it says nothing of starting here, so sessions sweep as they did",
+	);
+	expect(journal, "what it told the journal").not.toContain(
+		"no session sweeps in its place",
+	);
+});
+
+it("keeps in its word the providers of a module it passed over this once", async () => {
+	markSweeperHere(join(work(), "sweep.lock"), Date.now() - 60_000, [
+		"git-worktree",
+		"world-dev-tree",
+	]);
+	vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	await sweepOutside({
+		env: { PI_SWEEP_PROVIDERS: join(root, "gone.mjs") },
+	});
+
+	expect(word(), "what it says of its start").toEqual({
+		loads: ["git-worktree", "world-dev-tree"],
+	});
+});
+
+it("names only what it loads once it loads every module it is given", async () => {
+	markSweeperHere(join(work(), "sweep.lock"), Date.now() - 60_000, [
+		"git-worktree",
+		"world-dev-tree",
+	]);
+
+	await sweepOutside({ env: {} });
+
+	expect(word(), "what it says of its start").toEqual({
 		loads: ["git-worktree"],
 	});
+});
+
+it("says nothing of starting here where it is run by hand, and sweeps", async () => {
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(word(), "what it says of its start").toBeUndefined();
+	expect(stamp(), "the stamp of the sweep it ran").toEqual({
+		judged: ["git-worktree"],
+	});
+	expect(exitCodeOf(ran), "the code it exits with").toBe(0);
 	expect(told.mock.calls.join(""), "what it told the journal").toContain(
-		"; no session sweeps in its place while it starts here, so mend that\n",
+		"run by hand, so it says nothing of starting here",
 	);
 });
 
 it("fails before sweeping when it can't see every process", async () => {
 	seen.seesAll = false;
+	vi.spyOn(process.stderr, "write").mockReturnValue(true);
 
 	const ran = await sweepOutside({ env: {} });
 
 	expect(ran.end, "how the run ended").toBe("failed");
+	expect(word(), "what it says of its start").toBeUndefined();
 	expect(seen.claims, "the sweeps it ran").toEqual([]);
 	expect(logLines()[0]?.failed, "the line it logged").toBe(
 		"it can't see every process on the machine",

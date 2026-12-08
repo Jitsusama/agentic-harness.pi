@@ -3,6 +3,7 @@
  * host's sweep stands down where a sweeper outside the hosts sweeps.
  */
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -169,6 +170,49 @@ it("never sweeps in a host where the sweeper outside has started, though none of
 	await after(12 * SWEEP_EVERY_MS);
 
 	expect(sweptAs, "the sweeps a host started in twelve hours").toEqual([]);
+});
+
+it("says in the sweep's log, once for the machine, that it stands down for a sweeper none of whose sweeps reached its end", async () => {
+	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+	const hook = loaded();
+
+	hook("session_start", "a");
+	hook("session_start", "b");
+	await after(FIRST_SWEEP_MS);
+
+	expect(sweptAs, "the sweeps the host started").toEqual([]);
+	const lines: unknown[] = readFileSync(
+		join(stateDir("work"), "sweep.log"),
+		"utf8",
+	)
+		.trim()
+		.split("\n")
+		.map((line) => JSON.parse(line));
+	expect(lines, "what two conversations standing down logged").toMatchObject([
+		{
+			unsweptOutside: true,
+			sweptOutsideLast: null,
+			stoodDownFor: expect.stringContaining(
+				"the sweeper outside the hosts started",
+			),
+		},
+	]);
+});
+
+it("says nothing of it in the log while a sweep outside reached its end within the day", async () => {
+	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+	markSweptOutside(sweepLockPath(), Date.now() - 3 * SWEEP_EVERY_MS, [
+		"git-worktree",
+	]);
+
+	loaded()("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+
+	expect(sweptAs, "the sweeps the host started").toEqual([]);
+	expect(
+		existsSync(join(stateDir("work"), "sweep.log")),
+		"a sweep log, which only a line would have made",
+	).toBe(false);
 });
 
 it("sweeps in a host with a provider the sweeper outside doesn't load", async () => {

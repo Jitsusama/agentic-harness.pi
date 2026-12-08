@@ -24,6 +24,8 @@ import {
 	markSweptOutside,
 	sweeperHereSince,
 	sweptOutsideSince,
+	unmarkSweeperHere,
+	unsweptToSay,
 } from "../../../../lib/core/work/sweep-rest.ts";
 
 const made: string[] = [];
@@ -355,6 +357,119 @@ it("says why when the sweeper can't write its word", () => {
 	expect(readdirSync(dirname(lock)), "what it left beside the lock").toEqual([
 		"sweep.lock.sweeper",
 	]);
+});
+
+it("keeps the providers a standing word names where a run passed a module over", () => {
+	const lock = lockInNewFolder();
+	markSweeperHere(lock, NOW, GIT_AND_WORLD);
+
+	markSweeperHere(lock, NOW + 1000, GIT, { keeping: true });
+
+	expect(
+		sweeperHereSince(lock, NOW + 2000, GIT_AND_WORLD),
+		"a session with the provider whose module was passed over",
+	).toBe("the sweeper outside the hosts started 1 s ago");
+});
+
+it("names only what loaded once a run loads cleanly without a provider", () => {
+	const lock = lockInNewFolder();
+	markSweeperHere(lock, NOW, GIT_AND_WORLD);
+
+	markSweeperHere(lock, NOW + 1000, GIT);
+
+	expect(
+		sweeperHereSince(lock, NOW + 2000, GIT_AND_WORLD),
+		"a session with the provider the sweeper no longer loads",
+	).toBeUndefined();
+});
+
+it("keeps nothing from a word past its week", () => {
+	const lock = lockInNewFolder();
+	markSweeperHere(lock, NOW - WEEK_MS, GIT_AND_WORLD);
+
+	markSweeperHere(lock, NOW, GIT, { keeping: true });
+
+	expect(
+		sweeperHereSince(lock, NOW + 1000, GIT_AND_WORLD),
+		"a session with a provider only a lapsed word named",
+	).toBeUndefined();
+});
+
+it("takes the sweeper's word back, and is quiet where none stands", () => {
+	const lock = lockInNewFolder();
+	markSweeperHere(lock, NOW, GIT);
+
+	unmarkSweeperHere(lock);
+	unmarkSweeperHere(lock);
+
+	expect(
+		sweeperHereSince(lock, NOW + 1000, GIT),
+		"a session's sweep once the word is taken back",
+	).toBeUndefined();
+});
+
+it("stands nobody down for a sweeper's word past four kilobytes", () => {
+	const lock = lockInNewFolder();
+	mkdirSync(dirname(lock), { recursive: true });
+	const word = `${lock}.sweeper`;
+	writeFileSync(
+		word,
+		JSON.stringify({ loads: GIT, padding: "x".repeat(4 * 1024) }),
+	);
+	utimesSync(word, NOW / 1000, NOW / 1000);
+
+	expect(
+		sweeperHereSince(lock, NOW + 1000, GIT),
+		"a word larger than a sweeper writes",
+	).toBeUndefined();
+});
+
+it("stands nobody down, and waits on nothing, for a pipe where the sweeper's word goes", () => {
+	const lock = lockInNewFolder();
+	mkdirSync(dirname(lock), { recursive: true });
+	execFileSync("mkfifo", [`${lock}.sweeper`]);
+
+	expect(
+		sweeperHereSince(lock, NOW, GIT),
+		"a pipe nobody writes, which a blocking read would wait on for good",
+	).toBeUndefined();
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+it("says once a day that no sweep outside has reached its end", () => {
+	const lock = lockInNewFolder();
+	markSweeperHere(lock, NOW, GIT);
+
+	expect(unsweptToSay(lock, NOW + 1000), "the first that stands down").toEqual({
+		sweptOutsideLast: null,
+	});
+	expect(unsweptToSay(lock, NOW + 2000), "a second later").toBeUndefined();
+	expect(unsweptToSay(lock, NOW + DAY_MS - 1000), "inside the day").toBe(
+		undefined,
+	);
+	expect(unsweptToSay(lock, NOW + DAY_MS + 1000), "a day on").toEqual({
+		sweptOutsideLast: null,
+	});
+});
+
+it("says nothing of it while a sweep outside reached its end within the day", () => {
+	const lock = lockInNewFolder();
+	markSweptOutside(lock, NOW, GIT);
+
+	expect(
+		unsweptToSay(lock, NOW + DAY_MS - 1000),
+		"a second inside the day",
+	).toBeUndefined();
+});
+
+it("says when the last sweep outside reached its end, once that is a day back", () => {
+	const lock = lockInNewFolder();
+	markSweptOutside(lock, NOW, GIT);
+
+	expect(unsweptToSay(lock, NOW + DAY_MS), "a day after it").toEqual({
+		sweptOutsideLast: new Date(NOW).toISOString(),
+	});
 });
 
 it("leaves a whole run's stamp as it was when the sweeper says it starts", () => {
