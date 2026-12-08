@@ -148,28 +148,35 @@ describe("refusing an ordered carry", () => {
 });
 
 describe("telling an arriving session who carried it", () => {
-	it("steers it as the machine's pi-carry, never as the person, naming who and why", () => {
-		const root = folder(made, "steer");
+	// Another session's own address is an orchestrator's like any other:
+	// one on no quest signs with it.
+	it.each([
+		["a quest's address", "WCJQSG"],
+		["another session's own address", "A727363D"],
+	])(
+		"steers it as the machine's pi-carry, never as the person, naming who and why: %s",
+		(_whose, by) => {
+			const root = folder(made, "steer");
 
-		tellCarried(root, {
-			session: SESSION,
-			from: "optimus",
-			by: "WCJQSG",
-			why: "its camera work needs the Mac",
-		});
+			tellCarried(root, {
+				session: SESSION,
+				from: "optimus",
+				by,
+				why: "its camera work needs the Mac",
+			});
 
-		const [steer, ...more] = takeSteers(
-			inboxOf(root, sessionAddress(SESSION)),
-			"1",
-		).steers;
-		expect(more).toEqual([]);
-		expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
-		expect(steer).not.toHaveProperty("act");
-		expect(steer?.text).toContain(
-			"carried here from optimus by WCJQSG, for its camera work needs the Mac",
-		);
-		expect(steer?.text).toContain("The person didn't carry it");
-	});
+			const [steer, ...more] = takeSteers(
+				inboxOf(root, sessionAddress(SESSION)),
+				"1",
+			).steers;
+			expect(more).toEqual([]);
+			expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
+			expect(steer).not.toHaveProperty("act");
+			expect(steer?.text).toBe(
+				`This session was carried here from optimus by ${by}, for its camera work needs the Mac. The person didn't carry it: ${by}, the orchestrator above its quest, ordered it, and the mycelium node checked that it may. Carry on where you left off.`,
+			);
+		},
+	);
 
 	// ISXEG8's condition 3: a carry the node chose is said as the node's.
 	it("says a node's own carry as that node's, never an orchestrator's", () => {
@@ -187,16 +194,38 @@ describe("telling an arriving session who carried it", () => {
 			"1",
 		).steers;
 		expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
-		expect(steer?.text).toContain(
-			"carried here from optimus by node@optimus, for optimus has stalled",
-		);
-		expect(steer?.text).toContain(
-			"The person didn't carry it, and no orchestrator ordered it: the mycelium node on optimus chose to, on its own.",
-		);
 		// The reason is the node's own, said once; nothing more is claimed.
-		expect(steer?.text).not.toContain("checked that it may");
-		expect(steer?.text).not.toContain("the orchestrator above its quest");
+		expect(steer?.text).toBe(
+			"This session was carried here from optimus by node@optimus, for optimus has stalled for ten minutes and penelope has room. The person didn't carry it, and no orchestrator ordered it: the mycelium node on optimus chose to, on its own. Carry on where you left off.",
+		);
 	});
+
+	// A session that asks its own carry is stamped with its own address.
+	it.each([
+		["as the node stamps it", sessionAddress(SESSION)],
+		["in small letters", sessionAddress(SESSION).toLowerCase()],
+	])(
+		"says a session's own carry as its own, never an orchestrator's, its address %s",
+		(_how, by) => {
+			const root = folder(made, "steer");
+
+			tellCarried(root, {
+				session: SESSION,
+				from: "optimus",
+				by,
+				why: "its build needs more cores",
+			});
+
+			const [steer] = takeSteers(
+				inboxOf(root, sessionAddress(SESSION)),
+				"1",
+			).steers;
+			expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
+			expect(steer?.text).toBe(
+				"This session was carried here from optimus at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
+			);
+		},
+	);
 });
 
 describe("who an arrival says carried it", () => {

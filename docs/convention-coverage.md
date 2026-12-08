@@ -410,7 +410,9 @@ is followed by judgment, not by a regex.
   `gh pr ready`, `gh pr edit --add-reviewer`) are sent to
   `review_offer` by the `council-first` guard, in
   `extensions/pr-guardian/council-first.ts`, reading flags as
-  gh does and refusing a `gh pr` in a shape it can't read. Not
+  gh does and refusing a `gh pr` in a shape it can't read,
+  unless every command on the line only reads or runs nothing
+  it is given. Not
   read: a `gh api` call requesting reviewers, a command quoted
   for another shell (`bash -c '...'`), and gh aliases.
 

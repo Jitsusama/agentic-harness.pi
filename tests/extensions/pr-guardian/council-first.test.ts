@@ -188,6 +188,127 @@ describe("a shell gh pr that asks nobody", () => {
 	}
 });
 
+describe("a shape the gate can't read that asks nobody", () => {
+	const reads = [
+		"for n in 12 13; do gh pr view $n; done",
+		"n=$(gh pr list --json number -q '.[0].number')",
+		"if gh pr checks 1797; then echo green; fi",
+		"(gh pr diff 1797 | wc -l)",
+		"{ gh pr status; }",
+		"for n in 12 13; do gh -R o/r pr view $n --json title; done",
+		"for n in 12 13; do gh pr view $n --jq '.title'; done",
+		"(gh issue create --title 'T' --body 'B')",
+		"for n in 12 13; do gh pr view $n --json title | jq '.title'; done",
+		"for n in 12 13; do gh pr view $n --json title | jq -r '.title'; done",
+		"(gh pr list --json number | grep -c 'number')",
+		"for n in 12 13; do grep 'ready' notes-$n; gh pr view $n; done",
+		"(gh pr view 'my-branch')",
+		"(gh --repo='o/r' pr view 1797)",
+		// A double-quoted word that holds no substitution is only data.
+		'for n in 12 13; do gh pr view "$n" --json title; done',
+		"for n in 12 13\ndo\n  gh pr view $n\ndone",
+		"while read n; do gh pr view $n 2>&1 | head -3; done < numbers.txt",
+		"(gh pr view 1797 --json title -q .title | tr a-z A-Z | cut -c1-40)",
+		"title=$(gh pr view 1797 --json title -q .title); echo $title",
+		"if ! gh pr view 12 > /dev/null; then echo none; fi",
+		"(gh pr view 12; gh pr view 13) | { grep -c OPEN; }",
+		"for n in 12 13; do gh pr view $n >&2; done",
+		"(gh pr view 12 2>&1)",
+		// Another kind of gh asks nobody to read a change.
+		"for n in 12 13; do gh issue comment \"$n\" --body 'seen'; done",
+	];
+
+	for (const command of reads) {
+		it(`runs: ${command}`, async () => {
+			expect(await gate()(command)).toBeUndefined();
+		});
+	}
+});
+
+describe("a shape the gate can't read that may ask people", () => {
+	const unread = [
+		"for n in 12 13; do gh pr view $n && gh pr ready $n; done",
+		"v=ready; for n in 12; do gh pr $v $n; done",
+		"x=pr; (gh $x ready 1)",
+		"(gh pr 'view' 1797)",
+		"n=$(gh pr view 1 --json number -q .number); gh pr comment $n -b hi",
+		"(gh pr viewer 1797)",
+		// A double-quoted word may hold a substitution the gate can't see.
+		'for n in 12 13; do gh pr view "$(gh pr ready 2)"; done',
+		'for n in 12 13; do gh pr view "`gh pr ready 2`"; done',
+		"(gh 'pr' ready 1797)",
+		"(gh pr view 1 && gh 'pr' ready 2)",
+		"gh pr view `gh 'pr' ready 2`",
+		"gh pr view $(gh 'pr' ready 2)",
+		"(gh -R 'o/r' 'pr' ready 2)",
+		// A quoted word handed to a program that runs it is not read.
+		"(gh pr view 1 && sh -c 'gh pr ready 2')",
+		"(gh pr list --json number -q '.[].number' | xargs -I '{}' gh 'pr' ready)",
+		"(gh pr view 1; x='pr'; gh $x ready 2)",
+		// A read's output, or a quoted word, handed on to what runs it.
+		"(gh pr view 1 --json title -q '.title' | sh)",
+		"(gh pr list --json number -q '.[].number' | xargs gh pr ready)",
+		"for n in 12; do eval gh pr view $n '; gh pr ready 2'; done",
+		"(bash -c 'gh pr ready 2' gh pr view 1)",
+		"(gh -Ro/r 'pr' ready 2)",
+		// A second command on the loop's next line.
+		"for n in 12; do gh pr view $n\ngh pr ready $n; done",
+		"for n in 12; do PATH=/tmp/x gh pr view $n; done",
+		"for n in 12; do gh pr view $n; g\\h pr ready $n; done",
+		"(gh pr view 1 | sort --compress-program='sh')",
+		// An ask inside a substitution, or after a group's close.
+		"(echo $(gh pr ready 2))",
+		"(echo `gh pr ready 2`)",
+		"if (gh pr view 1) then gh pr ready 2; fi",
+		"for n in 12; do x=1 gh pr ready $n; done",
+		// A quote of the kind whose escapes the gate's reading of data
+		// doesn't follow, so what stands after it is read as quoted.
+		"(gh pr view 1; echo $'\\'' ; gh pr ready 2 ; echo 'x')",
+		// A redirect the shell takes out from between gh's words.
+		"for n in 12; do gh -R > log o/r pr ready $n; done",
+		"for n in 12; do gh -R>log pr ready $n; done",
+		// A redirect to a file whose name opens with a digit: the shell
+		// reads the whole word as the file, and `ready` as gh's verb.
+		"for n in 5; do gh pr >&2view ready $n; done",
+		"for n in 5; do gh pr 1>&2view ready $n; done",
+		"(PATH=/tmp/x; gh pr view 1)",
+		"(gh pr view 1 > run.sh; . run.sh)",
+		"for n in 12; do gh pr view $n & gh pr ready $n; done",
+		"(gh pr view 1) && gh pr ready 2 || (true)",
+		"while gh pr ready 12; do sleep 1; done",
+		"(gh pr\tready 12)",
+		"(gh pr view\vready 12)",
+	];
+
+	for (const command of unread) {
+		it(`is still asked for in a simple form: ${command}`, async () => {
+			const result = await gate()(command);
+
+			expect(result?.block, command).toBe(true);
+			expect(result?.reason).toContain("simple form");
+			expect(result?.reason, "what the refusal gives the person").toContain(
+				"so that nothing a guard here holds runs unread inside it.",
+			);
+		});
+	}
+});
+
+describe("a line the gate can read whose pr is quoted", () => {
+	const named = [
+		"X=pr view=1 gh 'pr' ready 1",
+		"gh 'pr' ready 1 # gh pr view 2",
+	];
+
+	for (const command of named) {
+		it(`is refused by name: ${command}`, async () => {
+			const result = await gate()(command);
+
+			expect(result?.block, command).toBe(true);
+			expect(result?.reason).toContain("review_offer ready");
+		});
+	}
+});
+
 describe("a refusal let through under redirect", () => {
 	it("lets only the command it refused through on a repeat, not another change's", async () => {
 		setSessionMode(GUARDS.councilFirst.name, "redirect");

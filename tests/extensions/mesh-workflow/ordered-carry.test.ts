@@ -106,6 +106,7 @@ function session(
 		carriedAt,
 		said,
 		ordering: createOrderedCarrying({
+			session: () => "s-ordered",
 			idle: () => at.idle,
 			abort: () => did.push("abort"),
 			holds: async (runEnded) => at.holding(runEnded),
