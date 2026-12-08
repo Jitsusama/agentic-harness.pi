@@ -97,6 +97,18 @@ would have its next start read the session as living here.
 - A session that came back: an arrival here was recorded since it
   left that doesn't say it failed to come whole, or another machine's
   done file for it lies here and its log here was written since.
+- A session whose carry failed before it left. A carry closes the
+  session before its node pushes and shares what it wrote, and where
+  that push or share fails nothing starts anywhere, though the done
+  file stands. The node then writes a word beside the done file
+  (`lib/internal/carry/carry-failed.ts`), and a carry with such a
+  word, written no earlier than its done file, is none: the session
+  starts here as one never carried. The window its carry left stops
+  waiting at the look that finds the word (`scripts/carried-join.ts`):
+  plain pi's window starts `pi --session ID` again, with no flag of
+  its first start beyond the id, and a window that viewed a hosted
+  conversation says so and ends, since its node starts the session
+  here once no hold names it.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
@@ -106,6 +118,9 @@ would have its next start read the session as living here.
 
 ## What It Can't Tell
 
+- A carry that failed at any other step than its push or its share
+  has no word: something may have started there, so its start here
+  is turned away as before, with the way through.
 - A done file names no machine. Until the machine a session went to
   says a word home, and for a carry to a machine the node can't see
   that says none, the session is known only as away, so its start is
@@ -133,7 +148,9 @@ would have its next start read the session as living here.
   done file is believed only where it reads as a handover of the
   session and isn't stamped ahead of this clock, but a command that
   writes one that does, or removes one, decides what a start here
-  finds.
+  finds. The word that a carry failed lies in the same folder and
+  is believed the same way, so such a command can also have a
+  session that did leave start here beside its copy.
 - While a carry back to this machine is arriving, a start that was
   turned away and wrote to the old log makes it read as placed, so the
   next start in those minutes would open it.

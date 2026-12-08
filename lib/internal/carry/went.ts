@@ -17,6 +17,10 @@
  * from here writes and which would outlast every message the log
  * takes.
  *
+ * A done file whose carry then failed before anything started on the
+ * other machine is no leaving: its node says so in a word beside it
+ * (carry-failed.ts), and the session is judged by its other carries.
+ *
  * It came back where, since the newest of them, an arrival here was
  * recorded that doesn't say it failed to come whole
  * (arrival-record.ts): one that did started no pi. It also came back
@@ -66,6 +70,7 @@ import {
 import { arrivalRecordOf } from "./arrival-record.ts";
 import { namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
+import { carryFailedSince, type FailedStep } from "./carry-failed.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 
@@ -236,23 +241,62 @@ function ranSince(path: string, left: number): boolean {
 	return false;
 }
 
+/** One carry of a session from this machine, by the done file it wrote. */
+interface Carry {
+	readonly quest: string;
+	/** When its done file was written, in epoch milliseconds. */
+	readonly at: number;
+	/** The step its node says it failed at, before anything started. */
+	readonly failed: FailedStep | undefined;
+}
+
+/**
+ * Every carry of `asked.session` from this machine that left a done
+ * file here that is believed, one for each quest in `every`; none for
+ * an id no file could be named for.
+ */
+function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
+	const { workspaces, session, here, now } = asked;
+	if (!PLAIN_ID.test(session)) return [];
+	return every.flatMap((quest) => {
+		const handover = handoverOf(workspaces, quest, here);
+		const at = handedAt(doneFileOf(handover, session), session, now);
+		if (at === undefined) return [];
+		return [
+			{ quest, at, failed: carryFailedSince(handover, session, at, now) },
+		];
+	});
+}
+
+/**
+ * The step the newest carry of `asked.session` from this machine failed
+ * at, as its node's word says, before anything started on the machine
+ * it was for; nothing where it wasn't carried from here or its node
+ * said no such thing of that carry. It asks of that one carry alone,
+ * for the window that waits on it; whether a start here is let in is
+ * {@link carriedAway}'s to say.
+ */
+export function carryFailedHere(asked: AwayAsked): FailedStep | undefined {
+	const carries = carriesOf(asked, namesIn(asked.workspaces));
+	const newest = carries.reduce<Carry | undefined>(
+		(last, carry) => (last === undefined || carry.at > last.at ? carry : last),
+		undefined,
+	);
+	return newest?.failed;
+}
+
 /**
  * The newest carry of `session` from this machine, where it hasn't come
  * back since; nothing for one never carried from here, one that came
- * back or has run here since, or an id no file could be named for.
+ * back or has run here since, or an id no file could be named for. A
+ * carry its node says failed before anything started is none.
  */
 export function carriedAway(asked: AwayAsked): Away | undefined {
 	const { workspaces, session, here, now } = asked;
-	if (!PLAIN_ID.test(session)) return undefined;
 	const every = namesIn(workspaces);
-	const carries = every.flatMap((quest) => {
-		const at = handedAt(
-			doneFileOf(handoverOf(workspaces, quest, here), session),
-			session,
-			now,
-		);
-		return at === undefined ? [] : [{ quest, at }];
-	});
+	const carries = carriesOf(asked, every).filter(
+		(carry) => carry.failed === undefined,
+	);
 	if (carries.length === 0) return undefined;
 	const left = Math.max(...carries.map((carry) => carry.at));
 	if (asked.log !== undefined && ranSince(asked.log, left)) return undefined;

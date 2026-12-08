@@ -35,8 +35,16 @@
  * comes. Under none it waits for a key typed after that, so the window
  * isn't gone before the person reads it: keys typed while it waited
  * answer nothing.
- * It never starts plain pi: the log here is of a session that
- * runs elsewhere now. Its words are read by later versions than the one
+ * It never starts plain pi on a session that went: the log here is of
+ * one that runs elsewhere now. The one carry it does take back is one
+ * this machine's node said failed before anything started there
+ * (lib/internal/carry/carry-failed.ts): no arrival ever comes of it and
+ * the session is still this machine's. The first window then starts
+ * plain pi on the session, by its holder's next command or by itself,
+ * with no flag the session's first start had beyond its id. The second
+ * says so and ends at once, with no key: its node starts the session
+ * here once no hold names it, and waits only a minute for that.
+ * Its words are read by later versions than the one
  * that wrote them, as host-join's are: keep every flag above accepted.
  */
 
@@ -46,9 +54,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { arrivalSaidHome } from "../lib/internal/carry/arrival-home.ts";
 import {
 	arrivalOf,
+	failedSays,
 	gaveUpSays,
 	keysWhileWaiting,
+	takenBackWords,
 } from "../lib/internal/carry/carried-join.ts";
+import { carryFailedHere } from "../lib/internal/carry/went.ts";
 import { thisMachine } from "../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import {
@@ -64,6 +75,7 @@ import {
 	sayParked,
 	WAKE_ENV,
 } from "../lib/internal/session/park.ts";
+import { restartProgram } from "../lib/internal/session/restart-program.ts";
 import { nodeSessionsAt, nodeSocket } from "../lib/mesh/node.ts";
 
 const args = process.argv.slice(2);
@@ -113,10 +125,37 @@ const arrival = await arrivalOf(
 				here,
 				now: Date.now(),
 			}),
+		failed: () =>
+			carryFailedHere({ workspaces, session, here, now: Date.now() }),
 	},
 	session,
 	to,
 );
+if ("failed" in arrival) {
+	keys.release();
+	if (noted !== "") {
+		say(failedSays(to, arrival.failed, "ends"));
+		process.exit(0);
+	}
+	say(failedSays(to, arrival.failed, "opens"));
+	const back = takenBackWords(session, restartProgram());
+	if (held) {
+		writeFileSync(again, JSON.stringify(back));
+		writeFileSync(
+			wake,
+			JSON.stringify({
+				session,
+				carryFailed: arrival.failed,
+				at: new Date().toISOString(),
+			}),
+		);
+		sayParked(process.env, process.pid);
+		process.exit(PARKED_EXIT);
+	}
+	const [program = "", ...words] = back;
+	const ran = spawnSync(program, words, { stdio: "inherit" });
+	process.exit(ran.status ?? 1);
+}
 if ("gaveUp" in arrival) {
 	const parks =
 		held && nameRestart({ wake, again }, carriedJoinWords(session, to)).told;

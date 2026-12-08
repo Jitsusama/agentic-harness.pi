@@ -10,11 +10,18 @@
  * last, up to {@link ARRIVAL_WAIT_MS}. A row on another machine than
  * the one it went to is a stale copy of this end's and never joined;
  * nor is a row with no words, as one not yet held there.
+ *
+ * The carry may also fail after it closed the session and before
+ * anything started there, which its node says in a word beside the
+ * done file (carry-failed.ts). No row ever comes of that, so the look
+ * that finds the word ends the wait, and the session is taken up here
+ * again ({@link takenBackWords}).
  */
 
 import type { NodeSession } from "../../mesh/node.ts";
 import { count } from "../../ui/count.ts";
 import type { ArrivalSaid } from "./arrival-home.ts";
+import type { FailedStep } from "./carry-failed.ts";
 
 /** How long a carried session may take to arrive before the window gives up. */
 export const ARRIVAL_WAIT_MS = 20 * 60_000;
@@ -55,12 +62,21 @@ export interface ArrivalLooking {
 	 * since this carry, where it said anything that counts.
 	 */
 	readonly ended?: () => ArrivalSaid | undefined;
+	/**
+	 * The step this carry failed at, where its node said it failed
+	 * before anything started on the machine it was for.
+	 */
+	readonly failed?: () => FailedStep | undefined;
 }
 
-/** Where looking for an arrival came to: its words, or why it gave up. */
+/**
+ * Where looking for an arrival came to: its words, why it gave up, or
+ * the step its carry failed at before it left.
+ */
 export type Arrival =
 	| { readonly attach: readonly string[] }
-	| { readonly gaveUp: string };
+	| { readonly gaveUp: string }
+	| { readonly failed: FailedStep };
 
 /**
  * Looks for `session` arrived on `to` until it has words to join it by,
@@ -70,6 +86,8 @@ export type Arrival =
  * on 7 December a window waited its twenty minutes on one. What that
  * machine said is quoted as its claim. A row with words is joined
  * whatever was said, and a word that it came whole changes nothing.
+ * It ends too at the look that finds this machine's node said the
+ * carry failed before anything started there, answering the step.
  */
 export async function arrivalOf(
 	looking: ArrivalLooking,
@@ -90,6 +108,8 @@ export async function arrivalOf(
 				row.attach !== undefined,
 		);
 		if (there?.attach !== undefined) return { attach: there.attach };
+		const failed = looking.failed?.();
+		if (failed !== undefined) return { failed };
 		const ended = looking.ended?.();
 		if (ended !== undefined && !ended.whole) {
 			const lacked =
@@ -130,6 +150,32 @@ export function gaveUpSays(gaveUp: string, parks: boolean): string {
 	return parks
 		? `${gaveUp} This window looks for it again once it is woken; Ctrl-C while it looks closes it.`
 		: `${gaveUp} Press any key to close this window.`;
+}
+
+/**
+ * The command that takes up here again a session whose carry failed
+ * before it left: `program`, the pi a restart names, on the session by
+ * its id, as its node starts one no window takes back.
+ */
+export function takenBackWords(session: string, program: string): string[] {
+	return [program, "--session", session];
+}
+
+/**
+ * What a window says of a carry to `to` that failed at `step` before
+ * anything started there. One that `opens` the session takes it back
+ * itself; one that `ends` leaves it to its node, which starts it here
+ * once no hold names it.
+ */
+export function failedSays(
+	to: string,
+	step: FailedStep,
+	does: "opens" | "ends",
+): string {
+	const failed = `Its carry to ${to} failed at the ${step}, before anything started there, so the session is still this machine's.`;
+	return does === "opens"
+		? `${failed} This window opens it here again.`
+		: `${failed} Its node starts it here again; \`mycelium sessions\` says where it is.`;
 }
 
 /**
