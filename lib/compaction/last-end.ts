@@ -8,7 +8,7 @@
  * messages) leaves the last cached end out of reach: everything past
  * the system prompt is written again though none of it changed. On 8
  * December two sessions did that nine times in forty minutes, each
- * time on a call that had 24 blocks or more added, at up to 767,000
+ * time on a call that had 24 blocks or more added, at up to 765,000
  * tokens a write.
  *
  * So each request is marked a second time, on the block the request
