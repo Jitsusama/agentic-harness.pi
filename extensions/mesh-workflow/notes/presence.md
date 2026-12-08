@@ -38,12 +38,16 @@ from; `follow`, one of `following`, `waiting` and `cannot`,
 missing from a session that follows nothing and from a room's
 seat, whose room follows for it; `why` it waits
 or cannot; `since` when it has stood so; and `loaded`, when
-the runtime saying it took the session up. A change of
-`follow` moves `since` and leaves `loaded`, so reloads are
-timed by `loaded`: on 7 December one session's `since` sat
-68.8 seconds after its load, and a count of reloads close
-together read a pair that never was. A session of a version
-before it was said has no `loaded`. Who runs what is
+the code it runs was loaded. A rollover or a resume leaves
+`loaded` and a reload moves it; a change of `follow` moves
+`since` and leaves `loaded`, so reloads are timed by
+`loaded`: on 7 December one session's `since` sat 68.8
+seconds after its load, and a count of reloads close together
+read a pair that never was. A presence has no `loaded` when
+its session runs a version before it was said, or when an
+older holder (a host's child from before it) wrote the
+presence last, at a park or a wake; that mends as each such
+child is started again. Who runs what is
 counted from these, one small read a session, where it was
 once read out of the end of each log. It is held as a strip's
 line is, said as of the session's last publish, so a parked

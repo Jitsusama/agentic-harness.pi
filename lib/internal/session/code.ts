@@ -49,8 +49,9 @@ export interface SaidCode {
 	/** When it came to stand so, in milliseconds. */
 	readonly at: number;
 	/**
-	 * When the runtime saying it took the session up, in milliseconds:
-	 * its load, which a later change of state doesn't move as `at` does.
+	 * When the code saying it was loaded, in milliseconds: a rollover or
+	 * a resume leaves it, a reload moves it, and a later change of state
+	 * doesn't move it as `at` does.
 	 */
 	readonly loaded?: number;
 }

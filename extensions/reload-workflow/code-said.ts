@@ -11,6 +11,13 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type FollowState, sayCode } from "../../lib/internal/session/code.ts";
 
+/**
+ * When this code was loaded: the module's own evaluation. pi keeps an
+ * extension's modules through a rollover or a resume and reads them
+ * afresh only on a reload, so those leave it and a reload moves it.
+ */
+const LOADED = Date.now();
+
 /** One session's saying of its code. */
 export interface CodeTeller {
 	/**
@@ -29,17 +36,15 @@ export interface CodeTeller {
  * A session with no id says nothing, having no presence to say it in.
  * With `versionAlone` it says the version and never a state: another
  * follows for the session, and this one's state would not be its.
- * Every saying carries `loaded`, when this runtime took the session up:
- * the teller's own making, which a follower does as it starts.
+ * Every saying carries `loaded`, when the code it runs was loaded: a
+ * rollover or a resume makes a new teller and leaves it, a reload moves
+ * it.
  */
 export function codeTeller(
 	events: ExtensionAPI["events"],
 	session: string | undefined,
 	runs: () => string,
-	{
-		versionAlone = false,
-		loaded = Date.now(),
-	}: { versionAlone?: boolean; loaded?: number } = {},
+	{ versionAlone = false }: { versionAlone?: boolean } = {},
 ): CodeTeller {
 	let following: FollowState | undefined;
 	let told: string | undefined;
@@ -57,7 +62,7 @@ export function codeTeller(
 					...(state === undefined ? {} : { follow: state }),
 					...(why === undefined ? {} : { why }),
 					at: Date.now(),
-					loaded,
+					loaded: LOADED,
 				});
 			} catch {
 				// A version that couldn't be read, or a bus that threw, must not

@@ -33,10 +33,11 @@ export interface Code {
 	/** Since when it has stood so, as an ISO time in UTC. */
 	readonly since: string;
 	/**
-	 * When the runtime that says it took the session up, as an ISO time
-	 * in UTC: the load a reload is counted by, where `since` moves with
-	 * each change of `follow`. Missing from a session of a version
-	 * before it was said.
+	 * When the code it runs was loaded, as an ISO time in UTC: a
+	 * rollover or a resume leaves it and a reload moves it, so it is the
+	 * load a reload is counted by, where `since` moves with each change
+	 * of `follow`. Missing from a session of a version before it was
+	 * said.
 	 */
 	readonly loaded?: string;
 }
