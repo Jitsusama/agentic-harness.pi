@@ -198,7 +198,10 @@ describe("arriving with a session whose quest has quests above it", () => {
 			existsSync(join(scratches, ".above", other, HUB)),
 			"and none of this done file's is among them",
 		).toBe(false);
-		expect(existsSync(join(scratches, ".above", QUEST))).toBe(false);
+		expect(
+			existsSync(join(scratches, ".above", QUEST)),
+			"nor is any laid under the quest it names",
+		).toBe(false);
 		expect(left).toEqual([
 			expect.stringMatching(
 				/^Its done file names QEST-20261103-OTHERQ, not QEST-20261107-CARRY1 it arrived for, so the READMEs/,
