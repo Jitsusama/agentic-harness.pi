@@ -422,6 +422,40 @@ describe("a snapshot git reads no tree in, whose checkout isn't known to be gone
 		expect(work(into), "the earlier carry's work, still here").toEqual(carried);
 	});
 
+	// Only a folder known to be gone is no snapshot left to weigh: one
+	// the disk can't say of, as a name too long to look up, may stand.
+	it("holds a carry for a snapshot whose own folder can't be seen", async () => {
+		const { home, trees, into } = await restingHome(made, "kept");
+		const kept = trees.kept ?? "";
+		await worked(kept, "bundle");
+		const done = join(into, "s-read.done.json");
+		await carryAway({ ...sessionGoing(home, into), trees: [kept] });
+		const unseen = join(home, "src", "x".repeat(300));
+		const said = JSON.parse(readFileSync(done, "utf8")) as {
+			trees: { path: string }[];
+		};
+		writeFileSync(
+			done,
+			JSON.stringify({
+				...said,
+				trees: said.trees.map((tree) => ({
+					...tree,
+					path: `~/src/${"x".repeat(300)}`,
+				})),
+			}),
+		);
+
+		const untried = carryAway({
+			...sessionGoing(home, into),
+			pinned: [unseen],
+			trees: [],
+		});
+
+		await expect(untried).rejects.toThrow(
+			`a tree can't go, so nothing was carried:\n${unseen}: ${unreadKeptFor(unseen, done)}`,
+		);
+	});
+
 	// Whatever ran under a fence can write the done file, and one that
 	// names a snapshot many times would have git asked, and the refusal
 	// said, as many.
