@@ -21,6 +21,7 @@ import {
 } from "../../../../lib/internal/carry/arrive.ts";
 import type { MarksBrought } from "../../../../lib/internal/carry/arrive-tree.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import type { Room } from "../../../../lib/internal/carry/room-tree.ts";
 import { gitRun } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { fakeClock, QUEST, SESSION, scratchOf } from "./support/arriving.ts";
@@ -32,6 +33,7 @@ import {
 	folder,
 	removeAll,
 } from "./support/machines.ts";
+import { roomOf } from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -78,6 +80,7 @@ async function arriveAt(
 	from: string,
 	through: Exec = exec,
 	brought?: MarksBrought,
+	room?: Room,
 ) {
 	const said: ArrivalLine[] = [];
 	const whole = await arrive({
@@ -93,6 +96,7 @@ async function arriveAt(
 		takeNotes: async (_quest, notes) => notes.length,
 		trees: join(home, TREES),
 		...(brought === undefined ? {} : { brought }),
+		...(room === undefined ? {} : { room }),
 	});
 	return { whole, said, tree: join(home, TREES, "app-topic") };
 }
@@ -313,6 +317,33 @@ describe("arriving with a tree from where the work tool cuts them", () => {
 		expect(said[0]).toMatchObject({ did: "refused" });
 		expect(existsSync(tree), `no tree is made: ${tree}`).toBe(false);
 		expect(asked).toEqual([]);
+	});
+
+	// Only a tree in a room's shared trees is read as one a fenced
+	// command can write the settings of, which a cut tree, sharing its
+	// checkout's git folder, could never be read as.
+	it("reads what a tree it cut on a room brought, which lies in none of the room's shared trees", async () => {
+		const { origin, from } = await carriedFromTrees();
+		const { home, trees, store, making } = await roomOf(made, origin);
+		await cloneAt(origin, join(home, "src", "origin"));
+		const asked: unknown[] = [];
+
+		const { said, tree } = await arriveAt(
+			home,
+			from,
+			exec,
+			(path, brought) => {
+				asked.push([path, brought]);
+				return brought;
+			},
+			{ trees, store, making },
+		);
+
+		expect(said[0]).toMatchObject({ did: "cloned" });
+		expect(statSync(join(tree, ".git")).isFile(), "a worktree's .git").toBe(
+			true,
+		);
+		expect(asked).toEqual([[tree, { files: [] }]]);
 	});
 
 	it("says where the branch it may have left stood before, where it stood", async () => {

@@ -14,6 +14,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,6 +35,7 @@ import {
 import {
 	arriveOn,
 	carriedFrom,
+	needing,
 	PLACE,
 	printOf,
 	roomOf,
@@ -65,6 +67,38 @@ function marking(told?: (brought: Brought) => Brought | undefined) {
 			return told === undefined ? brought : told(brought);
 		},
 	};
+}
+
+/**
+ * A session carried from a tree whose commits have git ignore its
+ * `.pi/extensions`, arriving in the person's own checkout with changes
+ * that write `hidden.ts` there, of `mode` and holding `text`. The
+ * handover is a fenced session's to write, so its changes may name a
+ * file git lists nowhere.
+ */
+async function carriedHidden(mode: "100644" | "120000", text: string) {
+	const { origin, from } = await carriedWith(async (tree) => {
+		put(tree, ".gitignore", ".pi/extensions\n");
+		await git(tree, "add", "-A");
+		await git(tree, "commit", "-q", "-m", "ignores its extensions");
+	});
+	const home = folder(made, "home");
+	const checkout = await cloneAt(origin, join(home, "src", "app"));
+	const patch = readdirSync(from).find((name) => name.endsWith(".patch"));
+	writeFileSync(
+		join(from, patch ?? "none"),
+		[
+			"diff --git a/.pi/extensions/hidden.ts b/.pi/extensions/hidden.ts",
+			`new file mode ${mode}`,
+			"--- /dev/null",
+			"+++ b/.pi/extensions/hidden.ts",
+			"@@ -0,0 +1 @@",
+			`+${text}`,
+			"\\ No newline at end of file",
+			"",
+		].join("\n"),
+	);
+	return { home, from, checkout };
 }
 
 const UNTIL_APPROVED =
@@ -241,6 +275,7 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 			};
 		const fresh = marking();
 		const stood = marking();
+		const again = marking();
 
 		await arriveAt(
 			cloning,
@@ -258,12 +293,53 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 			{ brought: stood.brought },
 			hiding(checkout),
 		);
+		// The tree it made stands by now, and the file with it.
+		await arriveAt(cloning, from, undefined, [], { brought: again.brought });
 
 		expect(fresh.asked, "a tree the arrival made").toEqual([
 			[join(cloning, "src", "app"), { files: [".pi/extensions/hidden.ts"] }],
 		]);
 		expect(stood.asked, "a checkout that stood").toEqual([
 			[checkout, { files: [] }],
+		]);
+		expect(again.asked, "the tree it made, found standing").toEqual([
+			[join(cloning, "src", "app"), { files: [] }],
+		]);
+	});
+
+	// A link can be led somewhere once the arrival is over, so a file
+	// the changes wrote counts whatever it is now.
+	it("marks a file its changes wrote that git ignores, though it is a link that leads nowhere", async () => {
+		const { home, from, checkout } = await carriedHidden("120000", "nowhere");
+		const { asked, brought } = marking();
+
+		const { said } = await arriveAt(home, from, undefined, [], { brought });
+
+		expect(said[0]).toMatchObject({ did: "fetched" });
+		expect(asked).toEqual([
+			[checkout, { files: [".pi/extensions/hidden.ts"] }],
+		]);
+	});
+
+	it("marks a file its changes wrote where the disk won't say whether it is still there", async () => {
+		const { home, from, checkout } = await carriedHidden("100644", "code");
+		const extensions = join(checkout, ".pi", "extensions");
+		// Once its changes applied, the folder is a link that leads to
+		// itself, which no path through it can be read past.
+		const looping: Exec = async (command, args) => {
+			const ran = await exec(command, args);
+			if (args.includes("--binary")) {
+				rmSync(extensions, { recursive: true });
+				symlinkSync("extensions", extensions);
+			}
+			return ran;
+		};
+		const { asked, brought } = marking();
+
+		await arriveAt(home, from, undefined, [], { brought }, looping);
+
+		expect(asked).toEqual([
+			[checkout, { files: [".pi/extensions/hidden.ts"] }],
 		]);
 	});
 
@@ -420,6 +496,27 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		expect(asked).toEqual([]);
 	});
 
+	it("marks no checkout it refused for a commit that never came", async () => {
+		const { origin, from } = await carriedWith(async (tree) => {
+			put(tree, ".pi/extensions/x.ts");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "an extension");
+		});
+		const home = folder(made, "home");
+		await cloneAt(origin, join(home, "src", "app"));
+		needing(from, [{ commit: "1".repeat(40), on: "origin/gone" }]);
+		const { asked, brought } = marking();
+
+		const { said } = await arriveAt(home, from, undefined, [], { brought });
+
+		expect(said[0]).toMatchObject({
+			did: "refused",
+			why: expect.stringMatching(/^It needs 1{40} from origin\/gone, /u),
+		});
+		expect(said[0]).not.toHaveProperty("piCode");
+		expect(asked).toEqual([]);
+	});
+
 	/** A room, and a tree carried to it whose commits brought an extension. */
 	async function carriedToRoom() {
 		const origin = await bareOrigin(made);
@@ -449,6 +546,47 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 			did: "cloned",
 			piCode: `The carry brought .pi code its repository's trunk doesn't hold (.pi/extensions/x.ts), ${UNTIL_APPROVED}`,
 		});
+	});
+
+	// As on any machine: nothing else ever stood in a tree the arrival
+	// made, and in one that stood a file git ignores may be another's.
+	it("marks a file git ignores in a room's tree it made, and none in one that stood", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const { from } = await carriedFrom(made, origin, PLACE, async (tree) => {
+			put(tree, ".gitignore", ".pi/extensions/hidden.ts\n");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "ignores an extension");
+		});
+		const tree = join(room.trees, ...PLACE.slice(2));
+		// Written once the tree stands, before its files are listed.
+		const before = (args: readonly string[]) => {
+			if (args.includes("ls-files") && existsSync(join(tree, ".git"))) {
+				put(tree, ".pi/extensions/hidden.ts");
+			}
+		};
+		const fresh = marking();
+		const stood = marking();
+
+		const first = await arriveOn(made, room, from, {
+			brought: fresh.brought,
+			reaches: "origin",
+			before,
+		});
+		const second = await arriveOn(made, room, from, {
+			brought: stood.brought,
+			reaches: "origin",
+			before,
+		});
+
+		expect(first.tree).toMatchObject({ did: "cloned" });
+		expect(fresh.asked, "a tree the arrival made").toEqual([
+			[join(room.home, ...PLACE), { files: [".pi/extensions/hidden.ts"] }],
+		]);
+		expect(second.tree).toMatchObject({ did: "fetched" });
+		expect(stood.asked, "a tree that stood").toEqual([
+			[join(room.home, ...PLACE), { files: [] }],
+		]);
 	});
 
 	it("marks a room's tree whole where its origin can't be asked, and still brings it", async () => {

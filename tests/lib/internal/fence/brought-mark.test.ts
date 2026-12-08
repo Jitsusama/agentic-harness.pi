@@ -251,12 +251,23 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		["is no JSON", () => "{ not json"],
 		[
 			"says why it is whole in no words",
-			(tree: string) => JSON.stringify({ tree, whole: 1 }),
+			(tree: string) =>
+				JSON.stringify({ tree, files: [], whole: 1, lifted: [] }),
 		],
 		[
 			"names a file by no words",
 			(tree: string) =>
-				JSON.stringify({ tree, files: [".pi/extensions/brought.ts", 1] }),
+				JSON.stringify({
+					tree,
+					files: [".pi/extensions/brought.ts", 1],
+					lifted: [],
+				}),
+		],
+		// An arrival writes every part, so one left out is no mark of its.
+		["names no files", (tree: string) => JSON.stringify({ tree, lifted: [] })],
+		[
+			"names nothing lifted",
+			(tree: string) => JSON.stringify({ tree, files: [] }),
 		],
 		[
 			"names its lifted folders by no list",
@@ -339,6 +350,8 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		markBrought(away, ROOT, marks, 0);
 		rmSync(away, { recursive: true });
 
+		// Twenty-nine days on, and then at the last moment it is kept.
+		markBrought(tree, ROOT, marks, 29 * 24 * 60 * 60 * 1000);
 		markBrought(tree, ROOT, marks, GONE_FOR_GOOD_MS);
 		put(away, ".pi/extensions/brought.ts");
 

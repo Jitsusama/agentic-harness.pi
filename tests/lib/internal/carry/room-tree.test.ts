@@ -378,16 +378,16 @@ describe("a tree in a room's shared trees read once it stands", () => {
 		utimesSync(join(tree, "work.txt"), touched, touched);
 		const stood = printOf(join(tree, ".git"));
 
-		const read = await readingRoomTree(
-			exec,
-			tree,
-			room,
-		)("git", ["-C", tree, "status", "--porcelain"]);
+		const reading = readingRoomTree(exec, tree, room);
+		const read = await reading("git", ["-C", tree, "status", "--porcelain"]);
+		// Any other program is run with its own words alone.
+		const other = await reading("printf", ["%s", "as given"]);
 
 		expect(read).toMatchObject({
 			code: 0,
 			stdout: " M README.md\n?? draft.txt\n",
 		});
+		expect(other.stdout, "what another program was given").toBe("as given");
 		expect(existsSync(marker), "the program was started").toBe(false);
 		expect(printOf(join(tree, ".git")), "its git folder").toBe(stood);
 	});
