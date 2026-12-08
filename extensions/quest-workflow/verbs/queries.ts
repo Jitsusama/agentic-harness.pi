@@ -549,6 +549,11 @@ export async function restore(
 								"First it would hand those pi saved to the launcher, which puts each back where it sat; any the launcher doesn't take open as above.",
 							]
 						: []),
+					...(toRestore.length > MAX_REOPEN_AT_ONCE
+						? [
+								`force opens the first ${MAX_REOPEN_AT_ONCE} of them and names the rest for the next call.`,
+							]
+						: []),
 					...planned.notes.map((note) => `Note: ${note}.`),
 				]
 			: planned.failed.length > 0
@@ -569,7 +574,9 @@ export async function restore(
 	}
 	// A registry that has gone wrong, or a machine off for a month,
 	// should not turn one verb into a screenful of windows, so one call
-	// opens so many and names the rest, which the next call opens.
+	// opens so many and names the rest by id. The next call is given
+	// those ids: left to take whatever was still lost, it handed out
+	// again any of these not yet seen running, ahead of the rest.
 	const opening = toRestore.slice(0, MAX_REOPEN_AT_ONCE);
 	const left = toRestore.slice(MAX_REOPEN_AT_ONCE);
 	const outcome = await reopenLostSessions(opening, reopenWith);
@@ -631,9 +638,10 @@ export async function restore(
 		);
 	}
 	if (left.length > 0) {
+		const next = left.slice(0, MAX_REOPEN_AT_ONCE);
 		lines.push(
 			"",
-			`${left.length} more ${left.length === 1 ? "session was" : "sessions were"} lost, past the ${MAX_REOPEN_AT_ONCE} one call opens. Call reopen-sessions with force again for them, or run:`,
+			`${left.length} more ${left.length === 1 ? "session was" : "sessions were"} lost, past the ${MAX_REOPEN_AT_ONCE} one call opens. Where the person asked for every one back, reopen-sessions with force and id ${next.map((record) => record.sessionId).join(",")} opens ${next.length < left.length ? `the next ${next.length}` : "them"}, or run:`,
 			...restoreRecipe(left, saved),
 		);
 	}

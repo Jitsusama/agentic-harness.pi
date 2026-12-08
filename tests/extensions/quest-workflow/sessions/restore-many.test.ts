@@ -127,7 +127,7 @@ describe("reopen-sessions past what one call opens", () => {
 		expect(new Set(shell.opened).size).toBe(16);
 		const left = names.filter((name) => !shell.opened.includes(name));
 		expect(result.message).toContain("Reopened 16 of 16 sessions");
-		expect(leftOf(result).sort()).toEqual(left.sort());
+		expect([...leftOf(result)].sort()).toEqual([...left].sort());
 		expect(result.message).toContain(
 			`2 more sessions were lost, past the 16 one call opens. Where the person asked for every one back, reopen-sessions with force and id ${leftOf(result).join(",")} opens them, or run:`,
 		);

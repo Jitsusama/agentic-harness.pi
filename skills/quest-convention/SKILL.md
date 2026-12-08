@@ -321,8 +321,9 @@ mutates anything:
   sessions from either list, which `force` then reopens.
   Pass `force` when the person asked for their sessions
   back; unasked, list first, since it opens a terminal per
-  session. One call opens sixteen and names any left, which
-  the next call opens. The listing says which terminal and
+  session. One call opens sixteen and names any left by
+  id; pass those ids with `force` for the rest, where they
+  asked for every one. The listing says which terminal and
   layout `force` would use; pass `layout` (window, tab or
   pane), `terminal` or `nesting` to change it for this call,
   and leave them out to follow the person's settings.
