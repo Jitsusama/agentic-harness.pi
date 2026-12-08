@@ -212,6 +212,8 @@ describe("a shape the gate can't read that asks nobody", () => {
 		"title=$(gh pr view 1797 --json title -q .title); echo $title",
 		"if ! gh pr view 12 > /dev/null; then echo none; fi",
 		"(gh pr view 12; gh pr view 13) | { grep -c OPEN; }",
+		"for n in 12 13; do gh pr view $n >&2; done",
+		"(gh pr view 12 2>&1)",
 		// Another kind of gh asks nobody to read a change.
 		"for n in 12 13; do gh issue comment \"$n\" --body 'seen'; done",
 	];
@@ -265,6 +267,10 @@ describe("a shape the gate can't read that may ask people", () => {
 		// A redirect the shell takes out from between gh's words.
 		"for n in 12; do gh -R > log o/r pr ready $n; done",
 		"for n in 12; do gh -R>log pr ready $n; done",
+		// A redirect to a file whose name opens with a digit: the shell
+		// reads the whole word as the file, and `ready` as gh's verb.
+		"for n in 5; do gh pr >&2view ready $n; done",
+		"for n in 5; do gh pr 1>&2view ready $n; done",
 		"(PATH=/tmp/x; gh pr view 1)",
 		"(gh pr view 1 > run.sh; . run.sh)",
 		"for n in 12; do gh pr view $n & gh pr ready $n; done",
