@@ -19,6 +19,7 @@ import {
 	placeJudged,
 	placeRefused,
 	ROOM_CHECKOUT_ROOTS,
+	roomSharesPlace,
 } from "../../../../lib/internal/carry/arrival-place.ts";
 
 let root: string;
@@ -356,5 +357,29 @@ describe("where a room takes a tree in the trees folder its sessions share", () 
 				place,
 			).toMatch(/outside the work broker's trees/);
 		}
+	});
+});
+
+describe("a place a room's shared trees take by its name alone", () => {
+	it.each([
+		["~/world/trees/app", "a tree"],
+		["~/world/trees/app/src", "a folder's src"],
+	])("takes %s, %s", (named) => {
+		expect(roomSharesPlace(named), named).toBe(true);
+	});
+
+	// A tree outside home is named as it stands, and a room's home
+	// reaches its shared trees only through its own world/trees.
+	it.each([
+		["/world/trees/app", "a place outside home, named as it stands"],
+		["world/trees/app", "a place under no home"],
+		["~/world/trees/", "the trees folder, written with a slash after it"],
+		["~/world/trees//src", "a src under no name"],
+		["~/world/trees/.app", "a name a dot hides"],
+		["~/world/trees/app/lib", "a folder that is no src"],
+		["~/world/trees/app/src/lib", "a place within a src"],
+		["~/world/app", "a place beside the trees"],
+	])("doesn't take %s, %s", (named) => {
+		expect(roomSharesPlace(named), named).toBe(false);
 	});
 });
