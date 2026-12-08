@@ -17,6 +17,7 @@ import { stripHeredocBodies, stripShellData } from "../shell/index.ts";
 import { blockIfUnsupported } from "./enforce.ts";
 import { declareGuard, type GuardDeclaration, guardMode } from "./policy.ts";
 import { reportGuard } from "./report.ts";
+import { saidOnResults } from "./said.ts";
 import type { CommandGuardian } from "./types.ts";
 
 /** Options for guardian registration. */
@@ -88,11 +89,12 @@ export function registerGuardian<T>(
 	if (trackedName) register(trackedName);
 	const modeNow = () =>
 		declaration ? guardMode(declaration.name) : ("block" as const);
-	// What each call the review let run is to say on its result, by id.
-	const saying = new Map<string, string>();
+	// What the guardian says of a call its review let run rides the
+	// call's result.
+	const say = saidOnResults(pi);
 	const letRun = (toolCallId: string, parsed: T) => {
 		const line = guardian.said?.(parsed);
-		if (line !== undefined) saying.set(toolCallId, line);
+		if (line !== undefined) say(toolCallId, line);
 	};
 
 	pi.on(
@@ -180,18 +182,4 @@ export function registerGuardian<T>(
 			return result;
 		},
 	);
-
-	pi.on("tool_result", async (event) => {
-		const text = saying.get(event.toolCallId);
-		if (text === undefined) return undefined;
-		saying.delete(event.toolCallId);
-		return {
-			content: [...event.content, { type: "text" as const, text }],
-		};
-	});
-
-	// A call another guard blocked has no tool_result, only this.
-	pi.on("tool_execution_end", async (event) => {
-		saying.delete(event.toolCallId);
-	});
 }
