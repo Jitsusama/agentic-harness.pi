@@ -87,7 +87,7 @@
  * resumed, and as pi rests where none was cut. What takes it replaces
  * the runtime, a rollover for one; the resume is then left unsettled
  * in the log for the runtime that comes next, or sent here after all
- * if the moment comes back (`STILL_RETURNED`).
+ * if the moment comes back or is never used (still.ts).
  *
  * Completed turns only: a turn whose request failed is where pi
  * retries, and compacting there aborts the run it was about to retry.
@@ -152,13 +152,10 @@ import {
 } from "../../lib/internal/errors/stale.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { contextUsageOf } from "../../lib/internal/session/context-usage.ts";
-import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import {
-	isStillReturned,
-	STILL_MOMENT,
-	STILL_RETURNED,
-	type StillMoment,
-} from "../../lib/internal/session/still.ts";
+	ROLLOVER_CARRY,
+	rolledFrom,
+} from "../../lib/internal/session/rollover.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { ceilingTokens } from "./context-ceiling.ts";
 import { conversationProvider } from "./conversation.ts";
@@ -172,6 +169,7 @@ import {
 } from "./notice.ts";
 import { piSummaryProvider } from "./pi-summary.ts";
 import { registerCompactionStatus } from "./status.ts";
+import { registerStillMoments } from "./still.ts";
 import { registerThinkingTrim } from "./trim.ts";
 import { registerIdleWarming } from "./warm.ts";
 
@@ -366,16 +364,20 @@ const OWING_STARTS: ReadonlySet<string> = new Set(["startup", "reload"]);
 /**
  * Whether a start is a rollover's switch into its fresh log, in its own
  * process: pi calls it a resume, as it does a log a person chose, but
- * this one comes from the log the fresh log names as its parent, and
- * the run a compaction cut there is still this session's.
+ * this one comes from the log the rollover's record names as the one
+ * it rolled, and the run a compaction cut there is still this
+ * session's. The header's parent is not asked: a fork names one too.
+ * A person who steps from a rolled log into its fresh one is read the
+ * same way, and where nothing has run there since, the run is theirs
+ * to have resumed.
  */
 function rolledInto(
 	event: { reason: string; previousSessionFile?: string },
 	ctx: ExtensionContext,
 ): boolean {
 	if (event.reason !== "resume" || !event.previousSessionFile) return false;
-	const parent = ctx.sessionManager.getHeader()?.parentSession;
-	return parent === event.previousSessionFile;
+	const record = rolledFrom(ctx.sessionManager.getBranch());
+	return record?.parentSession === event.previousSessionFile;
 }
 
 function enabled(): boolean {
@@ -464,9 +466,6 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	// so its own landing is left to its onComplete rather than resumed
 	// from the log too: pi awaits the work item's end between the two.
 	let askOpen = false;
-	// The session whose still moment something took, until it replaces
-	// this runtime or gives the moment back (lib/internal/session/still.ts).
-	let stillHeld: string | undefined;
 	// When a prompt that starts a run of its own last began, which pi
 	// says before it is busy (see waitingRun).
 	let runPromptAt = Number.NEGATIVE_INFINITY;
@@ -492,31 +491,13 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		carryFirstPrompt(data, firstTurnTokens),
 	);
 
-	/**
-	 * Offer the still moment a landed compaction makes, and answer the
-	 * session something took it for, or nothing. Not offered while
-	 * messages wait to go: pi's compaction left them queued, and a
-	 * runtime replaced now would drop them.
-	 */
-	const stillTaken = (ctx: ExtensionContext): string | undefined => {
-		if (ctx.hasPendingMessages()) return undefined;
-		const moment: StillMoment = {
-			session: ctx.sessionManager.getSessionId(),
-		};
-		pi.events.emit(STILL_MOMENT, moment);
-		return moment.taken === undefined ? undefined : moment.session;
-	};
-	// What took the moment replaced nothing, so the run it kept waiting
-	// is resumed here after all, as its asker would have.
-	pi.events.on(
-		STILL_RETURNED,
-		whileCurrent((data: unknown) => {
-			if (!isStillReturned(data) || data.session !== stillHeld) return;
-			stillHeld = undefined;
-			settleAsk(pi, true, "asker");
-			resumeRun(pi, RESUME_TEXT);
-		}),
-	);
+	// The still moment a landed compaction makes. What took one and
+	// replaced nothing leaves the run it kept waiting to be resumed here
+	// after all, as its asker would have.
+	const still = registerStillMoments(pi, (by) => {
+		settleAsk(pi, true, by);
+		resumeRun(pi, RESUME_TEXT);
+	});
 
 	// Declared before warming, whose end hands the idle session to it.
 	const idle = idleTimer(
@@ -630,18 +611,19 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 				askOpen = false;
 				if (owed()) {
 					// Taken, the ask stays unsettled in the log, which the
-					// runtime that comes next resumes from.
-					stillHeld = stillTaken(ctx);
-					if (stillHeld !== undefined) return;
+					// runtime that comes next resumes from. A prompt begun
+					// since the ask has a run of its own coming, which a
+					// runtime replaced now would never start.
+					if (runPromptAt < ask.at && still.offer(ctx)) return;
 					settleAsk(pi, true, "asker");
 					resumeRun(pi, RESUME_TEXT);
 				} else {
 					// Settled once the waiting run is decided, so a reload before
 					// then leaves the landing for its successor to answer.
 					// With no run cut and none to start, nothing waits on this
-					// moment: it is offered with nothing held for its return.
+					// moment: given back, the log owes no run to resume.
 					waitingRun(ctx, WAITING_TEXT, ask.at, "asker", () => {
-						stillTaken(ctx);
+						still.offer(ctx);
 					});
 				}
 			}),
@@ -875,7 +857,7 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	pi.on("session_shutdown", async () => {
 		idle.cancel();
 		// Whatever comes next reads the log, as any start does.
-		stillHeld = undefined;
+		still.stop();
 	});
 
 	pi.on("session_compact", async (event, ctx) => {

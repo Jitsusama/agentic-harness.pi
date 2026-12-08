@@ -708,18 +708,26 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 	// is an aborted one, and the run is resumed as the compaction lands:
 	// a session nobody is at never gives another. The compaction's own
 	// end is the still moment such a session has.
-	pi.events.on(STILL_MOMENT, (data) => {
+	const unlistenStill = pi.events.on(STILL_MOMENT, (data) => {
 		if (!isStillMoment(data) || data.taken !== undefined) return;
 		if (!due || data.session !== dueFor || !still()) return;
+		// Held before the send: pi may run the command inside it, and the
+		// command gives back only a moment it finds held.
+		took = data.session;
 		try {
 			dispatch();
 		} catch {
 			// Not sent, so the moment is left and the roll is still due.
+			took = undefined;
 			due = true;
 			return;
 		}
-		took = data.session;
 		data.taken = TAKEN_BY_ROLL;
+	});
+	// pi's bus outlives a reload, and the runtime that comes next
+	// listens for itself.
+	pi.on("session_shutdown", async () => {
+		unlistenStill();
 	});
 
 	pi.registerCommand(COMMAND, {

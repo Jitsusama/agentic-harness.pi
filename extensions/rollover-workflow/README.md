@@ -34,7 +34,8 @@ the provider's prompt cache carries on too.
   December one such session had ended none in 29 hours and compacted
   32 times in a day without rolling. A roll that takes that moment and
   then replaces nothing gives it back, and the run resumes (see
-  `lib/internal/session/still.ts`).
+  `lib/internal/session/still.ts`). The moment is held before the
+  command is sent, since pi may run the command inside the send.
 - **Background work runs on through it.** The job host parks it for
   the fresh session, as it does across a reload, and the fresh session
   says each result. Rollovers used to wait for no job to be running,

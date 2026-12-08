@@ -18,7 +18,13 @@
  * and settles nothing: the log still says the run is owed, and
  * whichever runtime comes next reads that and resumes it. One that
  * took the moment and then replaced nothing says
- * {@link STILL_RETURNED}, and the workflow resumes the run after all.
+ * {@link STILL_RETURNED}, and the workflow resumes the run after all,
+ * as it does when {@link STILL_HELD_MS} passes with neither. Either
+ * way it reads the log first, and sends nothing a run has answered.
+ *
+ * A listener hears both words for as long as its runtime lives and
+ * no longer: pi's bus outlives a reload, so each takes itself off at
+ * its runtime's shutdown.
  *
  * Both payloads are data, and the moment's answer is a field written
  * in place, as a park's asks are answered; neither carries a callback.
