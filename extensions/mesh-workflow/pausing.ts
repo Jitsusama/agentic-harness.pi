@@ -87,6 +87,7 @@ import {
 	closeCarried,
 	handingOver,
 	stoppedRun,
+	unhandedWindow,
 } from "./carried-close.ts";
 import type { HandOver } from "./in-place.ts";
 
@@ -544,6 +545,11 @@ export function createPausing(host: PausingHost): Pausing {
 				},
 				closedLate: () => {
 					const line = `Carried to ${to}, and it closed here after all.`;
+					sayAnyway(() => host.tell(line));
+					sayAnyway(() => host.journal(line));
+				},
+				unhanded: (why) => {
+					const line = unhandedWindow(to, why);
 					sayAnyway(() => host.tell(line));
 					sayAnyway(() => host.journal(line));
 				},

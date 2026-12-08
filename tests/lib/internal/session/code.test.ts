@@ -29,6 +29,28 @@ const noon = Date.parse("2026-12-07T17:00:00.000Z");
 const session = "the-session";
 
 describe("what code a session runs, said on the bus", () => {
+	it("is heard with when its runtime loaded, and without one that is no time", () => {
+		const events = bus();
+		const heard: CodeSaid[] = [];
+		onCode(events, (said) => heard.push(said));
+
+		sayCode(events, session, { runs: "aaaa", at: noon, loaded: noon - 5_000 });
+		events.emit(SESSION_CODE, {
+			session,
+			code: { runs: "aaaa", at: noon, loaded: "noon" },
+		});
+		events.emit(SESSION_CODE, {
+			session,
+			code: { runs: "aaaa", at: noon, loaded: Number.NaN },
+		});
+
+		expect(heard).toEqual([
+			{ session, code: { runs: "aaaa", at: noon, loaded: noon - 5_000 } },
+			{ session, code: { runs: "aaaa", at: noon } },
+			{ session, code: { runs: "aaaa", at: noon } },
+		]);
+	});
+
 	it("is heard with its session, what it runs, whether it follows and why", () => {
 		const events = bus();
 		const heard: CodeSaid[] = [];

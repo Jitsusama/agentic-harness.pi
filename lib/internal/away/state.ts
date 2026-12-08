@@ -51,6 +51,12 @@ export interface AwaySnapshot {
 	readonly since?: string;
 	/** What the person asked to have done while away, in their words. */
 	readonly goal?: string;
+	/**
+	 * That the goal was said in this session, by its own tool or
+	 * command, and not taken from a machine's word. Absent from a
+	 * snapshot kept before 8 December, whose goal may be either.
+	 */
+	readonly goalSaid?: true;
 	readonly held: readonly HeldCall[];
 	/**
 	 * The highest number a call was held under in this absence, one
@@ -101,6 +107,7 @@ type Listener = (snapshot: AwaySnapshot) => void;
 interface AwayState {
 	since?: string;
 	goal?: string;
+	goalSaid?: true;
 	held: HeldCall[];
 	/** The highest number a call was held under in this absence. */
 	heldEver?: number;
@@ -260,19 +267,29 @@ export function isAway(): boolean {
 /**
  * Begin an absence. Returns false when one is already under way, in
  * which case a goal given now replaces the old one, since the person
- * said it more recently.
+ * said it more recently. `said` marks the goal as said in this
+ * session, which a goal taken from a machine's word is not; the same
+ * words said here mark a goal that was only taken.
  */
-export function goAway(goal?: string, now: Date = new Date()): boolean {
+export function goAway(
+	goal?: string,
+	now: Date = new Date(),
+	said = false,
+): boolean {
 	const current = state();
+	const mark = said && goal !== undefined ? true : undefined;
 	if (current.since !== undefined) {
-		if (goal && goal !== current.goal) {
+		const marks = mark === true && current.goalSaid !== true;
+		if (goal && (goal !== current.goal || marks)) {
 			current.goal = goal;
+			current.goalSaid = mark;
 			changed();
 		}
 		return false;
 	}
 	current.since = now.toISOString();
 	current.goal = goal;
+	current.goalSaid = mark;
 	current.hereFrom = undefined;
 	current.held = [];
 	current.heldEver = undefined;
@@ -301,6 +318,7 @@ export function comeBack(): Return | undefined {
 	};
 	current.since = undefined;
 	current.goal = undefined;
+	current.goalSaid = undefined;
 	current.held = [];
 	current.heldEver = undefined;
 	current.decided = [];
@@ -423,6 +441,7 @@ export function snapshot(): AwaySnapshot {
 	return {
 		...(current.since !== undefined ? { since: current.since } : {}),
 		...(current.goal !== undefined ? { goal: current.goal } : {}),
+		...(current.goalSaid === true ? { goalSaid: true } : {}),
 		held: [...current.held],
 		...(current.heldEver !== undefined ? { heldEver: current.heldEver } : {}),
 		decided: [...current.decided],
@@ -436,6 +455,9 @@ export function restore(saved: AwaySnapshot): void {
 	const current = state();
 	current.since = saved.since;
 	current.goal = saved.goal;
+	// Anything but the mark itself reads as a goal nobody said here.
+	current.goalSaid =
+		saved.goal !== undefined && saved.goalSaid === true ? true : undefined;
 	current.hereFrom = saved.hereFrom;
 	// A line typed since the save outlives a reload's restore; a saved time
 	// ahead of this clock, carried from another or kept before it was set
@@ -474,6 +496,7 @@ export function resetAway(): void {
 	const current = state();
 	current.since = undefined;
 	current.goal = undefined;
+	current.goalSaid = undefined;
 	current.held = [];
 	current.heldEver = undefined;
 	current.decided = [];

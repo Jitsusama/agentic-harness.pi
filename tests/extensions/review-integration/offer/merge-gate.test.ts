@@ -55,8 +55,17 @@ function there(path: string, what: string): Promise<void> {
 let dir: string;
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "gate-"));
+	// A refused head is looked for in the folder, and these folders are
+	// to be no checkout wherever the run's temporary folder sits: git
+	// climbs no higher than it, and reads no repository a hook named.
+	vi.stubEnv("GIT_CEILING_DIRECTORIES", realpathSync(tmpdir()));
+	vi.stubEnv("GIT_DIR", undefined);
+	vi.stubEnv("GIT_WORK_TREE", undefined);
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(dir, { recursive: true, force: true });
+});
 
 // 8 November: four checks went red on core.nix's main, each named by
 // changed-checks at its merge, from branches that built before rebasing.

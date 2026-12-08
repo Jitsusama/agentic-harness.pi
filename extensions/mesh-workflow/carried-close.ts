@@ -19,7 +19,9 @@
  * A window its holder keeps is handed to the carried join before the
  * close (carried-window.ts), so the close ends as a park and the window
  * joins the session where it went; a close that fails takes the telling
- * back, so the window never joins a twin of a session still here.
+ * back, so the window never joins a twin of a session still here. One
+ * whose holder can't be told says why before it closes, and that it
+ * closes rather than joining, so it never closes without a word.
  */
 
 import { messageOf } from "../../lib/internal/carry/message.ts";
@@ -50,6 +52,11 @@ export interface ClosingCarried {
 	readonly unclosed: (why: string) => void;
 	/** Say that it closed after all, once `unclosed` was said; never throws. */
 	readonly closedLate: () => void;
+	/**
+	 * Say that its window closes rather than joining the session where it
+	 * went, with `why` its holder couldn't be told; never throws.
+	 */
+	readonly unhanded: (why: string) => void;
 	/** How long the close may take; {@link CLOSE_WAIT_MS} unless a test names less. */
 	readonly closeMs?: number;
 	/**
@@ -70,8 +77,9 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 	let goneTo: string | undefined;
 	// Told before the close, so the quit it ends in is a park its holder
 	// answers with the join; untold, the close ends the window as before.
-	const handedOver =
-		closing.handOver !== undefined && closing.handOver.tell() === undefined;
+	const untold = closing.handOver?.tell();
+	const handedOver = closing.handOver !== undefined && untold === undefined;
+	if (untold !== undefined) closing.unhanded(untold);
 	const settle = (): boolean => {
 		if (settled) return false;
 		settled = true;
@@ -104,10 +112,11 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 			saidLate = true;
 			// The deadline took the hand-over back; the session went all the
 			// same, so the window is handed to where it went after all.
-			if (handedOver && closing.handOver?.tell() === undefined) {
-				closing.handOver?.quiet();
-			}
+			const again = handedOver ? closing.handOver?.tell() : undefined;
 			closing.closedLate();
+			if (!handedOver) return;
+			if (again === undefined) closing.handOver?.quiet();
+			else closing.unhanded(again);
 		});
 	} catch (error) {
 		failed(error);
@@ -125,6 +134,14 @@ export function handingOver(
 ): { readonly handOver?: HandOver } {
 	const handOver = of?.(to);
 	return handOver === undefined ? {} : { handOver };
+}
+
+/**
+ * What a carried session says when its window closes rather than joining
+ * it on `to`, since its holder couldn't be told the join (`why`).
+ */
+export function unhandedWindow(to: string, why: string): string {
+	return `This window closes rather than joining the session on ${to}, since ${why}. Reach it there with mycelium's attach.`;
 }
 
 /** What a run stopped once its session's close failed says. */
