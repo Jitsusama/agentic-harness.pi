@@ -149,6 +149,21 @@ describe("a start that waited on git while its runtime was replaced", () => {
 		expect(seen.followed, "the second start alone follows").toHaveLength(1);
 	});
 
+	it("follows nothing where a second start came with no end between", async () => {
+		const one = runtime();
+		const first = one.start();
+		await until("the first start waits on git", () => seen.waits.length === 1);
+		const second = one.start();
+		await until("the second waits too", () => seen.waits.length === 2);
+
+		seen.waits[1]?.();
+		await second;
+		seen.waits[0]?.();
+		await first;
+
+		expect(seen.followed, "the second start alone follows").toHaveLength(1);
+	});
+
 	it("follows no room where it ended as its follower was starting", async () => {
 		let started = () => {};
 		seen.following = new Promise<void>((done) => {
