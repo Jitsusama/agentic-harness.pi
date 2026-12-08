@@ -76,4 +76,33 @@ describe("a follower's teller", () => {
 		expect(said).toEqual([`${SESSION}|aaaa||`]);
 		expect(teller.following()).toBeUndefined();
 	});
+
+	it("says with each saying when its runtime loaded, which a later state doesn't move", () => {
+		const events = createEventBus();
+		const loaded: (number | undefined)[] = [];
+		onCode(events, ({ code }) => loaded.push(code.loaded));
+		const teller = codeTeller(events, SESSION, () => "aaaa", {
+			loaded: 1_000,
+		});
+
+		teller.tell("following");
+		teller.tell("waiting", "its install moved");
+		teller.tell("following");
+
+		expect(loaded).toEqual([1_000, 1_000, 1_000]);
+	});
+
+	it("takes its own making as the load where none is named", () => {
+		const events = createEventBus();
+		const loaded: (number | undefined)[] = [];
+		onCode(events, ({ code }) => loaded.push(code.loaded));
+		const before = Date.now();
+		const teller = codeTeller(events, SESSION, () => "aaaa");
+		const after = Date.now();
+
+		teller.tell("following");
+
+		expect(loaded[0]).toBeGreaterThanOrEqual(before);
+		expect(loaded[0]).toBeLessThanOrEqual(after);
+	});
 });

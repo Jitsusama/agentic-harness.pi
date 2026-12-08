@@ -35,6 +35,47 @@ describe("what code a session runs, as its presence says it", () => {
 		});
 	});
 
+	it("says when its runtime loaded beside since when it has stood so", () => {
+		expect(
+			codeToSay({
+				runs: "aaaa",
+				follow: "following",
+				at: noon,
+				loaded: noon - 68_800,
+			}),
+		).toEqual({
+			runs: "aaaa",
+			follow: "following",
+			since,
+			loaded: "2026-12-07T16:58:51.200Z",
+		});
+	});
+
+	it("leaves out a load that is no time, and says the rest", () => {
+		expect(codeToSay({ runs: "aaaa", at: noon, loaded: 9e15 })).toEqual({
+			runs: "aaaa",
+			since,
+		});
+	});
+
+	it("reads a load back from disk, and leaves out one that is no time", () => {
+		expect(
+			codeSaid({
+				runs: "aaaa",
+				since,
+				loaded: "2026-12-07T11:58:51.200-05:00",
+			}),
+		).toEqual({
+			code: { runs: "aaaa", since, loaded: "2026-12-07T16:58:51.200Z" },
+		});
+		expect(codeSaid({ runs: "aaaa", since, loaded: "this morning" })).toEqual({
+			code: { runs: "aaaa", since },
+		});
+		expect(codeSaid({ runs: "aaaa", since, loaded: 7 })).toEqual({
+			code: { runs: "aaaa", since },
+		});
+	});
+
 	it("holds each of its words to one line of a presence's length, secrets out of sight", () => {
 		const token = `ghp_${"a1B2".repeat(9)}`;
 
