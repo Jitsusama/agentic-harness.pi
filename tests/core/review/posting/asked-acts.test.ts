@@ -517,7 +517,6 @@ describe("a line our security desk found heard where nothing was asked", () => {
 		["say", "write it up in the journal"],
 		["merge", "ask me before you merge it"],
 		["merge", "tell me before you merge it"],
-		["merge", "wait for me to merge it"],
 		["merge", "I will merge it myself"],
 		["merge", "I'll merge it"],
 		["merge", "let Sam merge it"],
@@ -551,6 +550,8 @@ describe("a line our security desk found heard where nothing was asked", () => {
 		["merge", "avoid merging it"],
 		["merge", "it is too early to merge it"],
 		["merge", "merge it? no."],
+		// It opens with "wait", which takes back what was asked.
+		["merge", "wait for me to merge it"],
 		["close", "nobody closes it"],
 		["close", "close it? never"],
 	] as const)("says not to %s: %s", (act, line) => {

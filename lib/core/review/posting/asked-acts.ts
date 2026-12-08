@@ -39,11 +39,15 @@
  *   block he pasted, and a question that asks nothing done ("did you
  *   merge it?", "should we merge it?"). And what he typed that names
  *   other changes alone speaks of those, every line of it.
- * - A line that says a merge or a close, names no change and speaks
- *   of one ("merge it") is the caller's to hold to the first change
- *   it goes on ({@link speaksOfOne}): typed of one change at ten, it
- *   lands no other at noon. One that speaks of several ("merge
- *   them", "land the stack") is held to none.
+ * - A line that says a merge, a close or a comment, names no change
+ *   and speaks of one ("merge it", "reply to Sam") is the caller's to
+ *   hold to the first change it goes on ({@link speaksOfOne}): typed
+ *   of one change at ten, it lands no other at noon. One that speaks
+ *   of several ("merge them", "land the stack", "reply on both PRs")
+ *   is held to none.
+ * - A merge or a close another does asks the session for nothing:
+ *   "I will merge it myself", "let Sam close it", "ask me before you
+ *   merge it".
  *
  * The words of an act that posts and lands nothing are listed wide,
  * since a word missing here refuses work he asked for. A merge, a
@@ -74,6 +78,13 @@ export type Act =
  * it is done to or how it is put, which asks for it and turns nothing
  * down ("this is not the description I wanted, rewrite it").
  */
+/**
+ * Where a turn of phrase that is the ask ends: with its clause, or
+ * before when ("get it in today"; not "I want it in draft").
+ */
+const ENDS =
+	"(?=[\\s.!]*$|\\s*[.,;:!?)]|\\s+(?:now|please|pls|too|then|today|tonight|tomorrow|first|already|when|whenever|once|after|if|as|before|while|until|unless|and|but|so|asap|anyway|again|thanks)(?![\\w-]))";
+
 const WORDS: Record<Act, { does: string; of?: string }> = {
 	edit: {
 		does: "edit\\w*|updat\\w*|chang(?:e|ed|ing)|fix\\w*|rewr(?:ite|ites|iting|ote|itten)|reword\\w*|retitl\\w*|renam\\w*|amend\\w*|correct\\w*|tidy\\w*|tidied|polish\\w*|mend\\w*|label\\w*|assign\\w*|retarget\\w*|touch\\w*",
@@ -94,12 +105,12 @@ const WORDS: Record<Act, { does: string; of?: string }> = {
 	},
 	close: {
 		does: "clos(?:e|es|ed|ing)|abandon\\w*|drop\\w*|withdr[ae]w\\w*|kill\\w*|retir\\w*|scrap\\w*",
-		of: "(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:closed|dropped|abandoned|withdrawn|gone)",
+		of: `(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:closed|dropped|abandoned|withdrawn|gone)${ENDS}`,
 	},
 	reopen: { does: "re-?open\\w*|open\\w*|restor\\w*|reviv\\w*" },
 	merge: {
 		does: "merg\\w*|land\\w*|queu\\w*|ship\\w*|submit\\w*",
-		of: "\\/merge|(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:in|through|merged|landed|shipped|queued|submitted)",
+		of: `\\/merge(?=[\\s.!]*$|\\s*[.,;!?)]|\\s+(?:it|this|that|on|to|now|please|when|once|after|if|and|then)(?![\\w-]))|(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:in|through|merged|landed|shipped|queued|submitted)${ENDS}`,
 	},
 	retarget: {
 		does: "retarget\\w*|restack\\w*|rebas\\w*|re-?point\\w*|mov(?:e|es|ed|ing)",
@@ -155,16 +166,22 @@ const WHOSE =
 /** A word between an act and what it is said of: "reply to", "comment on". */
 const TO = "(?:(?:to|on|for|in|with|up|out|off|back|about|at)\\s+){0,2}";
 
+/** An act said of "it", which fewer words may be than of a thing named. */
+const OF_IT = `${TO}${IT}`;
+
 /**
- * What an act is said of: "it", or one of `things`, with at most two
- * words to tell which ("the posting guard change").
+ * An act said of one of `things`, with at most two words to tell
+ * which ("the posting guard change"), or of a count of them.
  */
-const saidOf = (things: string) =>
-	`${TO}(?:${IT}|(?:${WHOSE}\\s+)?(?:${COUNT}|(?:[\\w'\u2019-]+\\s+){0,2}?(?:${things})(?![\\w-])))`;
+const ofThing = (things: string) =>
+	`${TO}(?:${WHOSE}\\s+)?(?:${COUNT}|(?:[\\w'\u2019-]+\\s+){0,2}?(?:${things})(?![\\w-]))`;
 
 /** Words a command opens with, which ask as it does: "ok", "go ahead and", "you can". */
 const OPENS =
-	"yes|yep|yeah|ok|okay|sure|alright|right|now|please|pls|just|also|then|so|and|go\\s+ahead(?:\\s+and)?|you\\s+(?:can|may|should|could)|we\\s+(?:can|should|could)|can\\s+you|could\\s+you|would\\s+you|will\\s+you|let['\u2019]?s|feel\\s+free\\s+to|i\\s+think|i\\s+guess|do|go|to|lgtm|approved|great|good|perfect|cool|nice|fine";
+	"yes|yep|yeah|ok|okay|sure|alright|right|now|please|pls|just|also|then|so|and|go\\s+ahead(?:\\s+and)?|you\\s+(?:can|may|should|could)|we\\s+(?:can|should|could)|can\\s+you|could\\s+you|would\\s+you|will\\s+you|(?:i\\s+)?(?:want|need)\\s+you\\s+to|i['\u2019]?d\\s+like\\s+you\\s+to|let['\u2019]?s|feel\\s+free\\s+to|i\\s+think|i\\s+guess|do|go|to|lgtm|approved|great|good|perfect|cool|nice|fine";
+
+/** Where a clause opens, past the words a command opens with. */
+const OPENING = `(?:^\\s*|[.;!?,:]\\s*|(?<![\\w-])(?:and|then|but|or)\\s+)(?:(?:${OPENS})[,\\s]+)*`;
 
 /** Words a command goes on with, which say when or how and name no other thing. */
 const GOES_ON =
@@ -176,41 +193,63 @@ const GOES_ON =
  * is green"; not "merge main into the branch").
  */
 const command = (does: string) =>
-	`(?:^|[.;!?,:]\\s*|(?<![\\w-])(?:and|then|but|or)\\s+)(?:(?:${OPENS})[,\\s]+)*(?:${does})(?<!ed)(?=[\\s.!]*$|\\s*[.;!?,:]|\\s+(?:${GOES_ON})(?![\\w-]))`;
+	`${OPENING}(?:${does})(?<!ed)(?=[\\s.!]*$|\\s*[.;!?,:]|\\s+(?:${GOES_ON})(?![\\w-]))`;
 
-/** A word that speaks to someone on a change: "tell him", "ask Sam", "reply to the author". */
-const SPEAKS_TO =
-	"tell|ask(?:s|ing)?|thank(?:s|ing)?|ping(?:s|ing)?|nudg(?:e|es|ing)|mention(?:s|ing)?|answer(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?|cc";
+/** A word said straight to someone on a change: "tell him", "ask Sam". */
+const TELLS =
+	"tell|ask(?:s|ing)?|thank(?:s|ing)?|ping(?:s|ing)?|nudg(?:e|es|ing)|mention(?:s|ing)?|cc";
+
+/** A word said back to someone: "reply to the author", not "reply briefly". */
+const ANSWERS = "answer(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?";
 
 /** Who such a word is not said to on a change: the session, or no one. */
 const NO_ONE =
-	"me|us|myself|yourself|you|if|whether|what|why|how|when|where|about|for|the|a|an|this|that|these|those|my|our|your|some|any|it|to|and|or|again|first|before|after|once|then|now|please|back";
+	"me|us|myself|yourself|you|if|whether|what|why|how|when|where|about|for|the|a|an|this|that|these|those|my|our|your|some|any|it|to|and|or|again|first|before|after|once|then|now|please|back|nobody|nothing|none|no|not|everyone|anyone|someone|god|goodness|in|with|here|there|on|at|by|from|of|as|so|but|is|are";
+
+/** Where a comment's word is said of the code and not of a change. */
+const IN_CODE =
+	"code|source|files?|readme|docs?|journal|plan|functions?|methods?|class(?:es)?|tests?|commits?|config|scripts?|modules?|lines?|logs?";
 
 /** Someone on a change: its author, or whoever the line names. */
 const SOMEONE = `(?:the\\s+(?:authors?|reviewers?|owners?|maintainers?|team)|(?!(?:${NO_ONE})(?![\\w-]))[\\w@][\\w'\u2019.-]*)`;
 
 /**
  * The acts a line that only names the change does not ask for, each
- * taking a word of its own, and what that word is said with: the
- * words that are the command by themselves where not every word of
- * the act is (a bare "say" or "write" commands nothing on a change),
- * and the words said to someone.
+ * taking a word of its own, and what that word is said with: `it`,
+ * the words that may be said of "it" where not every word of the act
+ * may ("drop it" and "write it up" speak of no change); `command`,
+ * the words that are the command by themselves (a bare "say", "queue"
+ * or "drop" commands nothing on a change); `opens`, the words said to
+ * someone, heard where a clause opens with them ("ask Sam whether";
+ * not "I'll tell Sam myself"); and `also`, a turn of phrase heard
+ * anywhere.
  */
 const ITS_WORD: Partial<
-	Record<Act, { of: string; command?: string; also?: string }>
+	Record<
+		Act,
+		{ of: string; it?: string; command: string; opens?: string; also?: string }
+	>
 > = {
-	merge: { of: THING },
-	close: { of: THING },
+	merge: { of: THING, command: "merg(?:e|es|ing)|land|ship" },
+	close: {
+		of: THING,
+		it: "clos(?:e|es|ing)|abandon\\w*|withdr[ae]w\\w*",
+		command: "clos(?:e|es|ing)|abandon|withdraw",
+	},
 	say: {
 		of: SAID,
+		it: "post\\w*|(?:un)?resolv\\w*|address\\w*|answer\\w*|repl(?:y|ies|ying)|respon\\w*|comment\\w*|react\\w*|thank\\w*|annotat\\w*|nudg\\w*|ping\\w*|send\\w*",
 		command:
 			"comment(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?|post(?:s|ing)?|react(?:s|ing)?",
+		opens:
+			`(?:${TELLS})\\s+${SOMEONE}` +
+			`|(?:${ANSWERS})\\s+(?:back\\s+)?to\\s+${SOMEONE}` +
+			"|answer(?:s|ing)?\\s+(?:him|her|them)(?![\\w-])",
 		also:
-			`(?:${SPEAKS_TO})\\s+(?:(?:back\\s+)?to\\s+)?${SOMEONE}` +
-			"|writ(?:e|es|ing)\\s+back(?![\\w-])" +
-			"|let\\s+(?!(?:me|us)\\s)[\\w'\u2019.-]+\\s+know(?![\\w-])" +
+			"writ(?:e|es|ing)\\s+back(?![\\w-])(?!\\s+to\\s+(?:disk|file|(?:the|a)\\s+(?:disk|file|repo|branch|journal|plan|log))(?![\\w-]))" +
+			"|let\\s+(?!(?:me|us|it)\\s)[\\w'\u2019.-]+\\s+know(?![\\w-])" +
 			"|react(?:s|ing)?\\s+with(?![\\w-])" +
-			"|(?:leav(?:e|es|ing)|add(?:s|ing)?|drop(?:s|ping)?|put(?:s|ting)?)\\s+(?:(?:him|her|them)\\s+)?an?\\s+(?:[\\w-]+\\s+)?(?:comment|reply|remark|note|reaction|review)(?![\\w-])",
+			`|(?:leav(?:e|es|ing)|add(?:s|ing)?|drop(?:s|ping)?|put(?:s|ting)?)\\s+(?:(?:him|her|them)\\s+)?an?\\s+(?:[\\w-]+\\s+)?(?:comment|reply|remark|note|reaction|review)(?![\\w-])(?!\\s+(?:in|to|into|above|inside|at)\\s+(?:[\\w'\u2019-]+\\s+){0,2}?(?:${IN_CODE})(?![\\w-]))`,
 	},
 };
 
@@ -221,7 +260,10 @@ const ITS_WORD: Partial<
  * ("ok, ship"), or in a turn of phrase that is the ask ("get it in").
  * Until 8 December the word anywhere in the line was the ask, and our
  * own council read "tell me what you find" as a go to comment on any
- * author's change for twelve hours.
+ * author's change for twelve hours. Our security desk then read
+ * "reply briefly", "tell nobody" and "I'll tell Sam myself" as the
+ * same go, so a word said to someone is heard where a clause opens
+ * with it, and one said back needs its "to".
  */
 const ASKS = Object.fromEntries(
 	Object.entries(ITS_WORD).map(([act, its]) => {
@@ -230,8 +272,10 @@ const ASKS = Object.fromEntries(
 			act,
 			new RegExp(
 				[
-					`${asking(does)}\\s+${saidOf(its.of)}`,
-					command(its.command ?? does),
+					`${asking(its.it ?? does)}\\s+${OF_IT}`,
+					`${asking(does)}\\s+${ofThing(its.of)}`,
+					command(its.command),
+					...(its.opens === undefined ? [] : [`${OPENING}(?:${its.opens})`]),
 					...(its.also === undefined ? [] : [`(?<![\\w-])(?:${its.also})`]),
 					...(of === undefined ? [] : [whole(of)]),
 				].join("|"),
@@ -252,16 +296,17 @@ const BETWEEN = "(?:[\\w'\u2019-]+\\s+)";
  * it"); "stop", "cancel", "pause", "hold off" or "wait before", then
  * the act's word with at most two between; "no" and the act's word
  * with at most one between ("no merging until Sam approves"); or
- * "don't" that ends what it says. Not where the no is of something
- * that speeds the act along ("don't forget to merge it") or asks why
- * not.
+ * "don't" that ends what it says. "Nobody" and "no one" say no as
+ * "don't" does, and "avoid", "refuse to" and "too early to" as "stop"
+ * does. Not where the no is of something that speeds the act along
+ * ("don't forget to merge it") or asks why not.
  */
 const SAYS_NOT = Object.fromEntries(
 	Object.entries(WORDS).map(([act, { does }]) => [
 		act,
 		new RegExp(
-			`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|be\\s+(?:lazy|shy|afraid|scared|slow|timid))\\b)[\\s,]+${BETWEEN}{0,4}?(?:${does})(?![\\w-])` +
-				`|\\b(?:stop|cancel|pause|hold\\s+off|wait\\s+(?:before|on|with|to))\\s+${BETWEEN}{0,2}?(?:${does})(?![\\w-])` +
+			`(?<!\\bwhy\\s+)\\b(?:${NO}|nobody|no\\s+one)(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|be\\s+(?:lazy|shy|afraid|scared|slow|timid))\\b)[\\s,]+${BETWEEN}{0,4}?(?:${does})(?![\\w-])` +
+				`|\\b(?:stop|cancel|pause|hold\\s+off|avoid|refus(?:e|es|ing)\\s+to|too\\s+(?:early|soon)\\s+to|wait\\s+(?:before|on|with|to))\\s+${BETWEEN}{0,2}?(?:${does})(?![\\w-])` +
 				`|\\bno\\s+${BETWEEN}{0,1}?(?:${does})(?![\\w-])` +
 				`|\\b(?:don${APOSTROPHE}?t|do\\s+not)\\s*(?:[.!,;]|$)`,
 			"i",
@@ -278,6 +323,35 @@ const SAYS_NOT = Object.fromEntries(
 const TAKES_BACK =
 	/^(?:no+(?!\s+(?:problem|worries|rush|need|idea|doubt|wonder|pressure)\b)|nope|stop|wait|hold\s+(?:on|off|it|up)|not\s+(?:yet|now)|cancel|abort|never\s*mind|scratch\s+that|forget\s+(?:it|that)|leave\s+(?:it|that|this|them))(?![\w-])/i;
 
+/** A no that answers the line's own question: "merge it? no." */
+const ANSWERED_NO = /\?\s+(?:no+|nope|never|not\s+(?:yet|now|today))(?![\w-])/i;
+
+/**
+ * A merge or a close that another does, or that is spoken of as when
+ * something else happens: "I will merge it myself", "let Sam close
+ * it", "ask me before you merge it", "wait for Sam to close it". Such
+ * words ask the session for nothing, so they are left out before the
+ * act's word is looked for; "you can merge it" and "we should merge
+ * it" ask.
+ */
+const ANOTHER_DOES = Object.fromEntries(
+	(["merge", "close"] as const).map((act) => {
+		const does = WORDS[act].does;
+		return [
+			act,
+			new RegExp(
+				`(?<![\\w-])(?!(?:you|we)(?![\\w-]))[\\w.-]+(?:\\s+(?:will|shall|may|can|should|must|might|would|could)|${APOSTROPHE}ll)\\s+(?:${does})(?![\\w-])` +
+					`|(?<![\\w-])let\\s+(?!us(?![\\w-]))(?:the\\s+)?[\\w.-]+\\s+(?:${does})(?![\\w-])` +
+					`|(?<![\\w-])(?:before|until|after|when|if|once)\\s+(?:you|i|we|they|he|she)\\s+(?:${does})(?![\\w-])` +
+					`|(?<![\\w-])for\\s+[\\w.-]+\\s+to\\s+(?:${does})(?![\\w-])` +
+					// What is put up for review is not asked in.
+					"|(?<![\\w-])submit\\w*\\s+(?:[\\w'\u2019-]+\\s+){0,3}?for\\s+(?:a\\s+)?review(?![\\w-])",
+				"gi",
+			),
+		];
+	}),
+) as Partial<Record<Act, RegExp>>;
+
 /** Words that say to leave a change be, whatever the act. */
 const LEAVES = new RegExp(
 	`(?<![\\w-])leave\\b[^.;!?]*\\balone\\b|(?<![\\w-])hands\\s+off\\b|\\b${NO}\\s+touch\\b|(?<![\\w-])(?:stay|keep)\\s+(?:away|off|out)\\b`,
@@ -293,9 +367,6 @@ interface Change {
 	url?: string;
 }
 
-/** The acts a line that names no change is held to one change for. */
-const TAKES_ONE: ReadonlySet<Act> = new Set(["merge", "close"]);
-
 /** Words that stand for more than one change. */
 const MANY = "them|these|those|both|all|everything|each|every";
 
@@ -307,18 +378,30 @@ const THINGS =
  * Whether a line's words say each one-change act of several: by what
  * the act is said of ("merge them", "land the stack", "close Sam's
  * two"), never by a word elsewhere in the line ("merge it once all
- * the checks pass").
+ * the checks pass"). These are the acts a line that names no change
+ * is held to one change for. A comment joined them on 8 December:
+ * "reply to Sam", typed of one change, let a comment go on any
+ * author's for twelve hours.
  */
-const OF_SEVERAL = Object.fromEntries(
-	[...TAKES_ONE].map((act) => [
-		act,
-		new RegExp(
-			`${asking(WORDS[act].does)}\\s+${TO}(?:(?:${MANY})(?![\\w-])|(?:${WHOSE}\\s+)?(?:[\\w'\u2019-]+\\s+){0,2}?(?:${THINGS})(?![\\w-]))` +
-				"|(?<![\\w-])(?:get|want|need|like)\\s+(?:them|these|those)(?![\\w-])",
-			"i",
-		),
-	]),
-) as Partial<Record<Act, RegExp>>;
+const OF_SEVERAL: Partial<Record<Act, RegExp>> = {
+	...Object.fromEntries(
+		(["merge", "close"] as const).map((act) => [
+			act,
+			new RegExp(
+				`${asking(WORDS[act].does)}\\s+${TO}(?:(?:${MANY})(?![\\w-])|(?:${WHOSE}\\s+)?(?:[\\w'\u2019-]+\\s+){0,2}?(?:${THINGS})(?![\\w-]))` +
+					"|(?<![\\w-])(?:get|want|need|like)\\s+(?:them|these|those)(?![\\w-])",
+				"i",
+			),
+		]),
+	),
+	// A comment's "them" is the people it is said to, so only changes
+	// said as several make it several: "reply on both PRs".
+	say: new RegExp(
+		`(?<![\\w-])(?:${MANY}|the|his|her|their|my|our|two|three|four|five)\\s+(?:[\\w'\u2019-]+\\s+){0,2}?(?:prs|mrs|changes|pull\\s+requests|stacks?)(?![\\w-])` +
+			"|(?<![\\w-])(?:each|every)\\s+(?:[\\w'\u2019-]+\\s+){0,2}?(?:pr|mr|change|pull\\s+request|one)(?![\\w-])",
+		"i",
+	),
+};
 
 /**
  * How a question that asks nothing done opens: one of whether it was
@@ -444,8 +527,9 @@ const names = (line: OwnLine) => line.named.length + line.numbers.length > 0;
 
 /**
  * Whether what the person typed, asking for `act`, speaks of one
- * change and names none: a merge or a close said of "it". The caller
- * holds such a line to the first change it goes on.
+ * change and names none: a merge or a close said of "it", a comment
+ * said to someone. The caller holds such a line to the first change
+ * it goes on.
  */
 export function speaksOfOne(typed: string, act: Act): boolean {
 	const several = OF_SEVERAL[act];
@@ -477,11 +561,19 @@ function heard(
 		// A line that names other changes alone speaks of those.
 		if (names(line) && !here) continue;
 		const words = told(line.said);
-		if (SAYS_NOT[act].test(words) || LEAVES.test(words)) return "not";
+		if (
+			SAYS_NOT[act].test(words) ||
+			LEAVES.test(words) ||
+			(ANSWERED_NO.test(words) && SAYS[act].test(words))
+		) {
+			return "not";
+		}
+		const another = ANOTHER_DOES[act];
+		const its = told(line.asIt);
 		if (
 			itsWord === undefined
 				? SAYS[act].test(words)
-				: itsWord.test(told(line.asIt))
+				: itsWord.test(another === undefined ? its : its.replace(another, " "))
 		) {
 			asks = true;
 		} else if (TAKES_BACK.test(words.trim())) {

@@ -182,31 +182,42 @@ you typed: ..."). What the program reads the line for:
   ready, reviewers, a rerun, a reopen, a move in a stack.
 - A merge, a close and a comment each take their own word, said
   of a change ("merge it", "close that one", "reply to the
-  thread", "leave a comment"), to someone ("tell Robin"), or as
-  the command a clause opens with ("ok, merge"). Our own council
+  thread", "leave a comment"), to someone where a clause opens
+  with it ("tell Robin", "reply to the author"), or as the
+  command a clause opens with ("ok, merge"). Our own council
   read the first cut on 8 December: the act's word anywhere in a
   line was the ask, so "tell me what you find" let comments go
   on any author's change for twelve hours. A word said of
   something else ("close the file", "merged main into the
   branch") or of what is done ("it merged") now asks nothing,
   so a line asking for a look is never a go to land a change,
-  end it or speak on it.
+  end it or speak on it. Our security desk read that cut the
+  same day: "reply briefly", "tell nobody" and "I'll tell Sam
+  myself" were a go to comment, "I will merge it myself" and "I
+  want it in draft" a go to merge, "drop it, I don't care" a go
+  to close. So a word said back needs its "to", a merge or a
+  close another does ("let Sam merge it", "ask me before you
+  close it") asks nothing, "get it in" is the ask only where it
+  ends its clause, and "drop", "kill", "scrap" and "retire" need
+  the change named as a thing ("drop the PR").
 - The newest line that speaks of the act decides, and one that
   says not to ("don't merge it yet", "hold off closing it", "it
-  shouldn't be merged") is heard over every older line. A line
-  that asks nothing itself and opens "stop", "wait", "not yet",
-  "no" or "never mind" takes back what an older line asked.
+  shouldn't be merged", "nobody should merge it", "avoid
+  merging it", "merge it? no.") is heard over every older line.
+  A line that asks nothing itself and opens "stop", "wait", "not
+  yet", "no" or "never mind" takes back what an older line asked.
 - What they did not say themselves says nothing: a quoted line
   (`>`), a fenced block, and a question that asks nothing done
   ("did you merge it?", "should we merge it?"). What they typed
   that names other changes alone speaks of those.
 
 A line is not used up, since an act may take several calls. But
-one that says a merge or a close of one change and names none
-("merge it") is held to the first change it goes on, so typed of
-one change at ten it lands no other at noon; one that speaks of
-several ("merge them", "land the stack") is held to none. With
-no such line the refusal says so and where to turn: to the
+one that says a merge, a close or a comment of one change and
+names none ("merge it", "reply to Sam") is held to the first
+change it goes on, so typed of one change at ten it lands or
+speaks on no other at noon; one that speaks of several ("merge
+them", "land the stack", "reply on both PRs") is held to none.
+With no such line the refusal says so and where to turn: to the
 person, or to their steward as a question, naming the change and
 the act. It never tells a session to have the person do it by
 hand.
@@ -214,7 +225,9 @@ hand.
 Not told apart: a thing pasted with no fence or quote mark reads
 as their own words. Heard as an ask where it may be none: a
 question with no question mark ("should we merge it or wait")
-and a bare "merge?". Not heard yet: "send it" is no merge;
+and a bare "merge?"; an order about a peer ("ask the other
+session for a pass") is heard as a go to comment, on one change.
+Not heard yet: "send it" is no merge; "drop it" is no close;
 "approve it" is no ask for a review, which goes by
 the ask or the showing above; a line typed before a session
 reloaded onto this is known only where it was the last; and an
@@ -467,7 +480,11 @@ misspelt or with no paths, is read as none.
 changes are the person's own: each a name as the host gives it,
 in any case. A change one of them wrote is posted on and acted on
 as the person's own. A list that is not all non-empty strings is
-reported and read as none.
+reported and read as none. Never list an account that other
+people's agents open changes under too: every change it wrote, in
+every repository, would then be the person's own for every act,
+with no line of theirs. A change of such an account is acted on by
+the line the person types.
 
 `posting.authors` lists the authors whose changes a session may
 post on in the person's name; nobody's but their own where it is
