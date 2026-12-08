@@ -147,7 +147,7 @@ describe("the node the interceptor reads by default", () => {
 				expect(deps.onMesh(), "a malformed realm still names one").toBe(true);
 				expect(
 					await deps.sessions(),
-					"its node's sessions can't be read, so an ask is refused",
+					"its node's sessions can't be read, so an ask goes uncounted",
 				).toBeUndefined();
 			} finally {
 				rmSync(state, { recursive: true, force: true });

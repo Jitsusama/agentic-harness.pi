@@ -7,8 +7,10 @@
  * Joel to log out on equilibrius and five sessions ended mid-run. So an
  * `ask` or a `show_person` look asking for one is refused while
  * the machine's mycelium node says any session other than the asker's
- * is there in any state but ended, and refused when the node can't be
- * read, under the no-session-ending-ask-while-live guard. A session a
+ * is there in any state but ended, under the
+ * no-session-ending-ask-while-live guard. When the node can't be read
+ * the ask goes, and a report and the call's result say the sessions
+ * there weren't counted: a reboot is often wanted for exactly that. A session a
  * log-out leaves running, hosted or held where the user's services
  * outlive it, doesn't count for a log-out; a command ending every
  * process of the user's is no log-out, and counts them all. An idle
@@ -46,6 +48,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { type Exec, spawnExec } from "../../lib/core/exec/index.ts";
 import { refusalUnder } from "../../lib/guardian/apply.ts";
+import { reportGuard } from "../../lib/guardian/report.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { isRecord } from "../../lib/internal/record.ts";
@@ -104,6 +107,9 @@ export const SESSION_ENDING_RULE = [
 	"needs it to the orchestrator, or wait until the machine is quiet. An",
 	"ask, look or wait that does is refused before it runs.",
 ].join("\n");
+
+/** What a report of an ask that went uncounted is titled. */
+const UNCOUNTED = "An ask to end a machine's sessions, uncounted";
 
 /** The rule sits after the conventions and the learned rules. */
 const RULE_ORDER = 2;
@@ -186,10 +192,10 @@ async function refusalOfSaid(
 		notingSpares(beside, traced),
 		beside.texts,
 	);
-	if (refusal) return { refusal, afterASpare: false };
-	if (!stoodBefore) return undefined;
-	const after = refusalAfterASpare(said, traced);
-	return after ? { refusal: after, afterASpare: true } : undefined;
+	if (refusal && !refusal.uncounted) return { refusal, afterASpare: false };
+	const after = stoodBefore ? refusalAfterASpare(said, traced) : undefined;
+	if (after) return { refusal: after, afterASpare: true };
+	return refusal ? { refusal, afterASpare: false } : undefined;
 }
 
 /** How long logind, and the read of parked sessions, have to answer. */
@@ -216,9 +222,21 @@ export function sessionEndingInterceptor(deps: SessionEndingDeps) {
 			spareStood: false,
 		};
 		const traced = (trace: SpareTrace) => pi.appendEntry(SPARE_ENTRY, trace);
+		// What is said under a call that went uncounted, by the call's id.
+		const uncounted = new Map<string, string>();
 		pi.on("tool_call", (event, ctx) =>
-			refuseCall(event, ctx, deps, traced, beside),
+			refuseCall(event, ctx, deps, traced, beside, uncounted),
 		);
+		pi.on("tool_result", (event) => {
+			const said = uncounted.get(event.toolCallId);
+			if (said === undefined) return undefined;
+			uncounted.delete(event.toolCallId);
+			return { content: [...event.content, { type: "text", text: said }] };
+		});
+		// A call another guard blocked has no result, only this.
+		pi.on("tool_execution_end", (event) => {
+			uncounted.delete(event.toolCallId);
+		});
 		pi.on("input", (event) => {
 			forgetOnThePersonsWord(beside, event.source);
 		});
@@ -344,6 +362,7 @@ async function refuseCall(
 	deps: SessionEndingDeps,
 	traced: (trace: SpareTrace) => void,
 	beside: Beside,
+	uncounted: Map<string, string>,
 ) {
 	const read = readerOf(call.toolName);
 	if (!read) return undefined;
@@ -355,6 +374,12 @@ async function refuseCall(
 		beside,
 	);
 	if (!refused) return undefined;
+	if (refused.refusal.uncounted) {
+		const body = refused.refusal.reason;
+		reportGuard({ guard: GUARD.name, kind: "said", title: UNCOUNTED, body });
+		uncounted.set(call.toolCallId, body);
+		return undefined;
+	}
 	return refusalUnder(
 		GUARD.name,
 		{ block: true, reason: refused.refusal.reason },

@@ -1,7 +1,8 @@
 /**
  * An ask of the person to end a machine's sessions, in an ask, a look
- * or a wait, is refused while the node says others are live there, and
- * when it can't say; anything else goes as it was. A reply is never
+ * or a wait, is refused while the node says others are live there;
+ * when it can't say, the ask goes and is said to have gone uncounted.
+ * Anything else goes as it was. A reply is never
  * withheld: the rule is said up front, in the resident prompt.
  */
 

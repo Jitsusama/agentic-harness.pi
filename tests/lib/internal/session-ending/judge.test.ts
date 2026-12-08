@@ -1,7 +1,7 @@
 /**
  * Whether an ask to end a machine's sessions is refused: while the node
  * says any session other than the asker's is there in any state but
- * ended, and whenever the node can't be read.
+ * ended. When the node can't be read it is said, not refused.
  */
 
 import { describe, expect, it } from "vitest";
@@ -406,7 +406,7 @@ describe("an ask past the sessions that parked", () => {
 		expect(reason).toMatch(/name the one it means/);
 	});
 
-	it("still refuses when the node can't be read", () => {
+	it("still says so when the node can't be read", () => {
 		expect(
 			refusalOf([ask("reboot", "optimus")], undefined, SELF, holding),
 		).toMatch(/couldn't be read/);

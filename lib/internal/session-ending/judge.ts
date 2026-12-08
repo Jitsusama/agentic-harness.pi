@@ -33,7 +33,6 @@
  */
 
 import type { NodeSession } from "../../mesh/node.ts";
-import { GUARDS } from "../guardian/guards.ts";
 import { isMachineName } from "../machine/machine.ts";
 import type { SessionEndingAsk } from "./asks.ts";
 
@@ -69,6 +68,11 @@ export function machinesKnown(
 export interface Refusal {
 	readonly reason: string;
 	readonly key: string;
+	/**
+	 * Set where the node couldn't be read, so no session was counted:
+	 * the ask goes, and `reason` is said beside it rather than refused.
+	 */
+	readonly uncounted?: true;
 }
 
 /** What this machine knows of itself that spares its own sessions. */
@@ -99,13 +103,11 @@ const ENDS_THE_BOOT: ReadonlySet<SessionEndingAsk["act"]> = new Set([
 	"shut down",
 ]);
 
-/** The guard a person sets off to let such an ask through. */
-const GUARD_NAME = GUARDS.noSessionEndingAskWhileLive.name;
-
 /**
  * Why `asks` may not go to the person, or nothing when they may: the
- * sessions each would end, other than `self` and those `here` spares,
- * or that the node, whose answer is `sessions`, couldn't be read.
+ * sessions each would end, other than `self` and those `here` spares.
+ * Where the node, whose answer is `sessions`, couldn't be read, what
+ * is to be said beside the asks, which go.
  */
 export function refusalOf(
 	asks: readonly SessionEndingAsk[],
@@ -116,8 +118,8 @@ export function refusalOf(
 	const [first] = asks;
 	if (!first) return undefined;
 	if (!sessions) {
-		const reason = `Not asked: this asks the person to ${first.act}${onMachines(first.machines)}${alsoOf(asks.slice(1))}, and the machine's mycelium node couldn't be read to say which sessions that would end. Ask again once the node answers; where no node runs at all, the person can turn the ${GUARD_NAME} guard off.`;
-		return { reason, key: keyOf(asks, "unread") };
+		const reason = `Uncounted: this asks the person to ${first.act}${onMachines(first.machines)}${alsoOf(asks.slice(1))}, and the machine's mycelium node couldn't be read, so the sessions that would end weren't counted. Say so to the person with the ask.`;
+		return { reason, key: keyOf(asks, "unread"), uncounted: true };
 	}
 	const refused = asks.flatMap((ask) => {
 		const live = liveFor(ask, sessions, self, here);
