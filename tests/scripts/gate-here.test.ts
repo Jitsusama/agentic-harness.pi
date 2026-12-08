@@ -398,6 +398,61 @@ describe("host-gate.sh on a cloud room", () => {
 		);
 	});
 
+	// On 8 December a room's own mycelium was a wrapper script that picks
+	// the build to run. The attach cases read their client's bytes, found
+	// a script, and failed test:host on every such room.
+	it.each([
+		["the image's build, which the wrapper names", false, "image"],
+		["the build the node published, before the image's", true, "published"],
+	])(
+		"hands test:host %s, where the room's mycelium is a wrapper",
+		async (_, published, which) => {
+			const on = await machine();
+			const sha = await change(on, "host/engine/engine.ts");
+			const build = (name: string) => {
+				const home = join(folder(made, name), "bin");
+				mkdirSync(home, { recursive: true });
+				writeFileSync(join(home, "mycelium"), "\x7fELF a client");
+				chmodSync(join(home, "mycelium"), 0o755);
+				return dirname(home);
+			};
+			const image = build("image");
+			const taken = join(folder(made, "taken"), "build");
+			if (published) writeFileSync(taken, `${build("published")}\n`);
+			program(
+				on.bin,
+				"mycelium",
+				`own=${image}/bin/mycelium\nown=\${own:?}\nexec "\${own}" "$@"`,
+			);
+
+			const answered = await answer(on, HOST_GATE, sha, ROOM, {
+				PI_HOST_WORKERS: "3",
+				HOST_GATE_PUBLISHED: taken,
+			});
+
+			expect(answered.code, answered.said).toBe(0);
+			expect(kept(on, sha, "test-host")).toMatch(
+				new RegExp(` with \\S+/${which}\\S*/bin/mycelium, 3 at once`),
+			);
+		},
+	);
+
+	it("hands test:host the room's mycelium as it is, where a wrapper names no build that is there", async () => {
+		const on = await machine();
+		const sha = await change(on, "host/engine/engine.ts");
+		program(on.bin, "mycelium", "own=/nonexistent/bin/mycelium\nexit 0");
+
+		const answered = await answer(on, HOST_GATE, sha, ROOM, {
+			PI_HOST_WORKERS: "3",
+			HOST_GATE_PUBLISHED: join(on.state, "none"),
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(kept(on, sha, "test-host")).toContain(
+			` with ${on.bin}/mycelium, 3 at once`,
+		);
+	});
+
 	it("refuses a change whose test:host fails there, with what it said", async () => {
 		const on = await machine();
 		const sha = await change(on, "host/broken.ts");
