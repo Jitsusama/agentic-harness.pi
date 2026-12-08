@@ -116,6 +116,24 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		expect(broughtHeld(tree, [".pi/mcp.json"], marks)).toBeUndefined();
 	});
 
+	it("counts no file brought to another folder's .pi, though its name is as long as the folder's", () => {
+		const { tree, marks } = marked();
+		put(tree, "pkg/.pi/extensions/own.ts");
+		put(tree, "pk2/.pi/extensions/brought.ts");
+		markBrought(tree, { files: ["pk2/.pi/extensions/brought.ts"] }, marks);
+
+		expect(
+			broughtHeld(join(tree, "pkg"), [".pi/extensions"], marks),
+		).toBeUndefined();
+	});
+
+	it("counts a brought file whose entry the folder's .pi names in another case", () => {
+		const { tree, marks } = marked();
+		markBrought(tree, ROOT, marks);
+
+		expect(broughtHeld(tree, [".pi/Extensions"], marks)).toEqual(ROOT);
+	});
+
 	it("counts a brought .pi that is itself a link for every entry it holds", () => {
 		const { tree, marks } = marked();
 		markBrought(tree, { files: [".pi"] }, marks);
@@ -292,6 +310,20 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		expect(existsSync(old), "the old half is still there").toBe(false);
 		expect(existsSync(fresh), "the fresh half is still there").toBe(true);
 	});
+
+	it("still marks its tree where another's leavings can't be tidied", () => {
+		const { tree, marks } = marked();
+		// A folder where a half-written mark would lie, which is never removed.
+		const stuck = join(marks, "abc.json.one.writing");
+		mkdirSync(stuck, { recursive: true });
+		const longAgo = new Date(Date.now() - 3_600_000);
+		utimesSync(stuck, longAgo, longAgo);
+
+		markBrought(tree, ROOT, marks);
+
+		expect(existsSync(stuck), "the folder is still there").toBe(true);
+		expect(broughtHeld(tree, [".pi/extensions"], marks)).toEqual(ROOT);
+	});
 });
 
 describe("the person's --approve lifting a mark", () => {
@@ -314,6 +346,19 @@ describe("the person's --approve lifting a mark", () => {
 			liftBrought(join(tree, "pkg"), marks),
 			"a mark was lifted again",
 		).toBe(false);
+	});
+
+	it("keeps what was brought to a folder whose name begins as .pi does", () => {
+		const { tree, marks } = marked();
+		put(tree, ".pi2/.pi/extensions/brought.ts");
+		const beside = { files: [".pi2/.pi/extensions/brought.ts"] };
+		markBrought(tree, { files: [...ROOT.files, ...beside.files] }, marks);
+
+		liftBrought(tree, marks);
+
+		expect(broughtHeld(join(tree, ".pi2"), [".pi/extensions"], marks)).toEqual({
+			files: [".pi/extensions/brought.ts"],
+		});
 	});
 
 	it("lifts nothing from a folder the carry brought no code to", () => {

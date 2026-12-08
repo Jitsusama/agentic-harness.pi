@@ -19,6 +19,7 @@ import {
 	type ArrivalLine,
 	arrive,
 } from "../../../../lib/internal/carry/arrive.ts";
+import type { MarksBrought } from "../../../../lib/internal/carry/arrive-tree.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import { gitRun } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -72,7 +73,12 @@ async function carriedFromTrees() {
  * Arrives on a machine whose home is `home`, keeping every line said,
  * running its commands through `through`.
  */
-async function arriveAt(home: string, from: string, through: Exec = exec) {
+async function arriveAt(
+	home: string,
+	from: string,
+	through: Exec = exec,
+	brought?: MarksBrought,
+) {
 	const said: ArrivalLine[] = [];
 	const whole = await arrive({
 		exec: through,
@@ -86,6 +92,7 @@ async function arriveAt(home: string, from: string, through: Exec = exec) {
 		timed: () => {},
 		takeNotes: async (_quest, notes) => notes.length,
 		trees: join(home, TREES),
+		...(brought === undefined ? {} : { brought }),
 	});
 	return { whole, said, tree: join(home, TREES, "app-topic") };
 }
@@ -290,6 +297,23 @@ describe("arriving with a tree from where the work tool cuts them", () => {
 			).toBe(head);
 		},
 	);
+
+	it("asks no marking of a tree it cut and took out again, though it held the carried head", async () => {
+		const { origin, from } = await carriedFromTrees();
+		const home = folder(made, "arriving");
+		await cloneAt(origin, join(home, "src", "origin"));
+		breakPatch(from);
+		const asked: string[] = [];
+
+		const { said, tree } = await arriveAt(home, from, exec, (path, brought) => {
+			asked.push(path);
+			return brought;
+		});
+
+		expect(said[0]).toMatchObject({ did: "refused" });
+		expect(existsSync(tree), `no tree is made: ${tree}`).toBe(false);
+		expect(asked).toEqual([]);
+	});
 
 	it("says where the branch it may have left stood before, where it stood", async () => {
 		const { origin, from, head } = await carriedFromTrees();

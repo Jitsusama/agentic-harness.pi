@@ -14,7 +14,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Brought } from "../../../../lib/internal/fence/brought-code.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { arrivals } from "./support/arriving.ts";
-import { bareOrigin, cloneAt, folder, removeAll } from "./support/machines.ts";
+import {
+	bareOrigin,
+	cloneAt,
+	commit,
+	folder,
+	removeAll,
+} from "./support/machines.ts";
 import { arriveOn, carriedFrom, PLACE, roomOf } from "./support/room.ts";
 
 const made: string[] = [];
@@ -249,6 +255,28 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		expect(asked).toEqual([]);
 	});
 
+	it("marks no checkout it refused before checking out the carried head, whatever its changes hold", async () => {
+		const { origin, from } = await carriedWith(async (tree) => {
+			put(tree, ".pi/mcp.json", "{}\n");
+		});
+		const home = folder(made, "home");
+		const checkout = await cloneAt(origin, join(home, "src", "app"));
+		// The person's own branch of that name, with a commit the carry lacks.
+		await git(checkout, "checkout", "-q", "-b", "topic");
+		await commit(checkout, "mine.txt", "the person's\n");
+		await git(checkout, "checkout", "-q", "main");
+		const { asked, brought } = marking();
+
+		const { said } = await arriveAt(home, from, undefined, [], { brought });
+
+		expect(said[0]).toMatchObject({
+			did: "refused",
+			why: expect.stringMatching(/has commits the carried one lacks/u),
+		});
+		expect(said[0]).not.toHaveProperty("piCode");
+		expect(asked).toEqual([]);
+	});
+
 	/** A room, and a tree carried to it whose commits brought an extension. */
 	async function carriedToRoom() {
 		const origin = await bareOrigin(made);
@@ -298,6 +326,21 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 			],
 		]);
 		expect(tree).toMatchObject({ did: "cloned" });
+	});
+
+	it("marks no tree a room refused, which was taken out again or never the carry's", async () => {
+		const { room, from } = await carriedToRoom();
+		put(join(room.home, ...PLACE), "in-the-way.txt", "another's\n");
+		const { asked, brought } = marking();
+
+		const { tree } = await arriveOn(made, room, from, {
+			brought,
+			reaches: "origin",
+		});
+
+		expect(tree).toMatchObject({ did: "refused" });
+		expect(tree).not.toHaveProperty("piCode");
+		expect(asked).toEqual([]);
 	});
 
 	it("reads nothing of what was brought where no marking is given", async () => {

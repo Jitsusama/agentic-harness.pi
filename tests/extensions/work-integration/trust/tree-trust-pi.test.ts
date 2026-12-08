@@ -259,6 +259,24 @@ describe("a plain pi started in a checkout a carry brought .pi code to", {
 		},
 	);
 
+	it("keeps a mark an arrival left after the approved session began, which that word was not on", async () => {
+		arrivedWith([".pi/extensions/x.ts"]);
+		// An hour ahead, as an arrival's would be that came once pi had begun.
+		markBrought(
+			tree,
+			{ files: [".pi/extensions/x.ts"] },
+			undefined,
+			Date.now() + 3_600_000,
+		);
+
+		await sessionStartedThere("--approve");
+		rmSync(mark, { force: true });
+		const said = await piStartedThere();
+
+		expect(existsSync(mark), "the carried extension ran").toBe(false);
+		expect(said).toContain("came here by a carry");
+	});
+
 	it("keeps the mark where pi is started with --approve for its help alone", async () => {
 		arrivedWith([".pi/extensions/x.ts"]);
 

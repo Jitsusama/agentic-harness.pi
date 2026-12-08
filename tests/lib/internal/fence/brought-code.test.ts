@@ -88,11 +88,25 @@ const gitOf =
 
 /** `gitOf(tree)`, whose `verb` fails as a broken git's would, saying `stderr`. */
 const failingAt =
-	(tree: string, verb: string, stderr = "fatal: broken\n") =>
+	(tree: string, verb: string, stderr = "fatal: broken\n", code = 128) =>
 	(...args: string[]) =>
 		args[0] === verb
-			? Promise.resolve({ code: 128, stdout: "", stderr })
+			? Promise.resolve({ code, stdout: "", stderr })
 			: gitOf(tree)(...args);
+
+/** An origin that answers `said` when asked which branch is its trunk. */
+const originSaying =
+	(said: { code?: number; stdout?: string; stderr?: string }) => () =>
+		Promise.resolve({ code: 0, stdout: "", stderr: "", ...said });
+
+/** A clone on `topic` that names no trunk, with an extension its branch added. */
+async function treeNamingNoTrunk(): Promise<string> {
+	const tree = await treeOnTopic();
+	await git(tree, "symbolic-ref", "-d", "refs/remotes/origin/HEAD");
+	put(tree, ".pi/extensions/new.ts");
+	await commitAll(tree);
+	return tree;
+}
 
 describe("the .pi code a carry brought to a tree", () => {
 	it("is none where the tree's .pi is its trunk's, whatever else its branch changed", async () => {
@@ -321,6 +335,53 @@ describe("the .pi code a carry brought to a tree", () => {
 		});
 	});
 
+	it("says what origin answered where it won't say which branch is its trunk", async () => {
+		const tree = await treeNamingNoTrunk();
+		const origin = originSaying({ code: 128, stderr: "fatal: not reached\n" });
+
+		expect(await codeBrought(gitOf(tree), undefined, origin)).toEqual({
+			whole:
+				"its origin wouldn't say which branch is its trunk: fatal: not reached",
+		});
+	});
+
+	it("reads only HEAD's own line of what origin says, whatever other ref it names first", async () => {
+		const tree = await treeNamingNoTrunk();
+		const origin = originSaying({
+			stdout:
+				"ref: refs/heads/topic\trefs/remotes/fork/HEAD\nref: refs/heads/main\tHEAD\n",
+		});
+
+		expect(await codeBrought(gitOf(tree), undefined, origin)).toEqual({
+			files: [".pi/extensions/new.ts"],
+		});
+	});
+
+	it.each([
+		["its HEAD names a tag", "ref: refs/tags/main\tHEAD\n"],
+		["its HEAD names nothing", "0123abc\tHEAD\n"],
+	])(
+		"counts every file whole where origin's trunk is no branch: %s",
+		async (_, stdout) => {
+			const tree = await treeNamingNoTrunk();
+
+			expect(
+				await codeBrought(gitOf(tree), undefined, originSaying({ stdout })),
+			).toEqual({ whole: "its origin names no branch as its trunk" });
+		},
+	);
+
+	it("counts what its commits brought though the file is gone from the tree, as a checkout would put it back", async () => {
+		const tree = await treeOnTopic();
+		put(tree, ".pi/extensions/new.ts");
+		await commitAll(tree);
+		rmSync(join(tree, ".pi/extensions/new.ts"));
+
+		expect(await codeBrought(gitOf(tree))).toEqual({
+			files: [".pi/extensions/new.ts"],
+		});
+	});
+
 	it("asks origin through the git it is given for that", async () => {
 		const tree = await treeOnTopic();
 		await git(tree, "symbolic-ref", "-d", "refs/remotes/origin/HEAD");
@@ -374,6 +435,33 @@ describe("the .pi code a carry brought to a tree", () => {
 				"git couldn't compare it with its repository's trunk: fatal: [2J gone",
 		});
 	});
+
+	it("cuts git's words where they run long", async () => {
+		const tree = await treeOnTopic();
+
+		expect(
+			await codeBrought(failingAt(tree, "diff", `${"x".repeat(300)}\n`)),
+		).toEqual({
+			whole: `git couldn't compare it with its repository's trunk: ${"x".repeat(200)}...`,
+		});
+	});
+
+	it.each([
+		// git answers 1 and nothing only where no commit is shared.
+		["says why with a 1", "fatal: odd\n", 1, "fatal: odd"],
+		["says nothing with another code", "", 128, "it ended 128"],
+	])(
+		"takes no failed git that %s for a head sharing no commit with the trunk",
+		async (_, stderr, code, said) => {
+			const tree = await treeOnTopic();
+
+			expect(
+				await codeBrought(failingAt(tree, "merge-base", stderr, code)),
+			).toEqual({
+				whole: `git couldn't find the commit it shares with its repository's trunk: ${said}`,
+			});
+		},
+	);
 
 	it("counts every file whole where its head shares no commit with the trunk", async () => {
 		const tree = await treeOnTopic();
