@@ -383,6 +383,23 @@ describe("a destructive git command under the shipped policy", () => {
 		expect(ran.out).not.toMatch(/^after$/m);
 	});
 
+	it("deletes no branch whose tip can't be kept", async () => {
+		await git(repo, "checkout", "-qb", "topic/one");
+		write("only-here.txt", "unmerged\n");
+		await git(repo, "add", "only-here.txt");
+		await git(repo, "commit", "-qm", "unmerged work");
+		const tip = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "checkout", "-q", "main");
+		// A file where the kept refs' folder goes: no ref can be written.
+		writeFileSync(join(repo, ".git", "refs", "kept-aside"), "in the way\n");
+
+		const ran = await run(await rewritten("git branch -D topic/one"));
+
+		expect(ran.code, ran.out).not.toBe(0);
+		expect(ran.out).toMatch(/^Not run: /m);
+		expect(await git(repo, "rev-parse", "topic/one")).toBe(tip);
+	});
+
 	it("leases a push and keeps a copy in the one chain", async () => {
 		const made = await rewritten(
 			"git reset --hard origin/main && git push --force origin topic",
