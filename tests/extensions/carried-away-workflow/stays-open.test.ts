@@ -6,7 +6,7 @@
  * runs, and a start of the session again leaves the mark of a carry
  * still under way.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	turnAway,
 	turnedAway,
@@ -35,13 +35,28 @@ describe("a prompt given to a session turned away while it stays open here", () 
 		expect(said).toEqual([{ line: LINE, kind: "error" }]);
 	});
 
-	it("comes to nothing and says nothing where the session has no screen", () => {
+	// With no screen, standard error, as a start the person's variable
+	// opened says its line: a script's, or whatever ran the pi.
+	it("comes to nothing, answered on standard error where the session has no screen", () => {
+		const wrote = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 		const handlers = loaded();
 		const { ctx, said } = context("print");
 		turnAway(SESSION, LINE, "open");
 
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
 		expect(said).toEqual([]);
+		expect(wrote.mock.calls).toEqual([[`${LINE}\n`]]);
+	});
+
+	it("says nothing on standard error of what an extension sent", () => {
+		const wrote = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		const handlers = loaded();
+		const { ctx } = context("print");
+		turnAway(SESSION, LINE, "open");
+
+		handlers.get("input")?.({ text: "a job ended", source: "extension" }, ctx);
+
+		expect(wrote.mock.calls).toEqual([]);
 	});
 
 	// A job's result is sent again every half minute, and a person's talk

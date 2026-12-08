@@ -12,6 +12,7 @@ import { carriedAwayWorkflow } from "../../../extensions/carried-away-workflow/i
 import {
 	type CarriedContext,
 	carryThisSession,
+	markCarriedStill,
 } from "../../../extensions/mesh-workflow/carrying.ts";
 import { createOrderedCarrying } from "../../../extensions/mesh-workflow/ordered-carry.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
@@ -25,6 +26,7 @@ import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.
 import {
 	letIn,
 	staysOpen,
+	turnAway,
 	turnedAway,
 } from "../../../lib/internal/session/turned-away.ts";
 import { treeRecordDir } from "../../../lib/internal/work-records.ts";
@@ -44,6 +46,7 @@ const IDS = [
 	"s-hung",
 	"s-typed",
 	"s-ordered",
+	"s-reopened",
 ];
 
 /** What a session is turned away with while its carry to penelope is under way. */
@@ -122,6 +125,40 @@ function loaded(id: string): void {
 		}),
 	);
 }
+
+// A host frees a conversation's marks as it closes, a person's Close
+// goes through a carry, and the host may open the conversation again
+// before the carry its close left running has ended.
+describe("a session opened again part-way through its carry", () => {
+	it("is marked anew as being carried, for as long as a carry holds it", () => {
+		const hold = holdForCarry("s-reopened", "penelope");
+		held.push(hold);
+
+		markCarriedStill("s-reopened");
+
+		expect(turnedAway("s-reopened")).toBe(LEAVING);
+		expect(staysOpen("s-reopened"), "whoever prompts it is told").toBe(true);
+
+		hold.release();
+
+		expect(turnedAway("s-reopened"), "once the carry let go").toBeUndefined();
+	});
+
+	it("is left unmarked where no carry holds it", () => {
+		markCarriedStill("s-reopened");
+
+		expect(turnedAway("s-reopened")).toBeUndefined();
+	});
+
+	it("keeps what it is marked with already", () => {
+		held.push(holdForCarry("s-reopened", "penelope"));
+		turnAway("s-reopened", "It runs on laptop.");
+
+		markCarriedStill("s-reopened");
+
+		expect(turnedAway("s-reopened")).toBe("It runs on laptop.");
+	});
+});
 
 describe("a session being carried", () => {
 	it("takes nothing here from the time its run is ending, and nothing once it has carried", async () => {

@@ -8,9 +8,17 @@
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	type CarryHold,
+	holdForCarry,
+} from "../../../lib/internal/carry/under-way.ts";
 import { OPEN_HERE_ENV } from "../../../lib/internal/carry/went.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
-import { letIn, turnAway } from "../../../lib/internal/session/turned-away.ts";
+import {
+	letIn,
+	turnAway,
+	turnedAway,
+} from "../../../lib/internal/session/turned-away.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import {
 	fixture,
@@ -56,7 +64,11 @@ function carriedFromHere(): NodeJS.ProcessEnv {
 	return env;
 }
 
+/** Holds a test took, let go after it. */
+const held: CarryHold[] = [];
+
 afterEach(() => {
+	for (const hold of held.splice(0)) hold.release();
 	letIn(session);
 	vi.unstubAllEnvs();
 });
@@ -145,6 +157,17 @@ describe("a start on a session carried from this machine", () => {
 		await startSession(here());
 
 		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
+	});
+
+	// A host frees a conversation's marks as it closes, so one closed
+	// part-way through its carry comes back unmarked.
+	it("is marked anew as being carried where a carry holds it as it starts", async () => {
+		held.push(holdForCarry(session, "penelope"));
+
+		await startSession(here());
+
+		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
+		expect(turnedAway(session)).toMatch(/is being carried to penelope/);
 	});
 
 	it("is a peer where the person's variable opens its log here all the same", async () => {
