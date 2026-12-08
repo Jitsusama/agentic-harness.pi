@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	approving,
 	inBrokerTrees,
 	registerTreeTrust,
 	type TreeTrustFacts,
@@ -43,6 +44,7 @@ function registered(facts: Facts) {
 		{
 			brought: () => undefined,
 			approved: () => false,
+			began: () => 0,
 			lift: () => {},
 			...facts,
 		},
@@ -61,8 +63,8 @@ function registered(facts: Facts) {
 		asked: (cwd: string, by: unknown = ui) =>
 			handler("project_trust")({ type: "project_trust", cwd }, { cwd, ui: by }),
 		/** A session starting in `cwd`, at a screen or with none. */
-		started: (cwd: string, hasUI = true) =>
-			handler("session_start")({ reason: "startup" }, { cwd, hasUI, ui }),
+		started: (cwd: string, hasUI = true, reason = "startup") =>
+			handler("session_start")({ reason }, { cwd, hasUI, ui }),
 	};
 }
 
@@ -498,29 +500,41 @@ describe("a pi asked whether a tree a carry came to is trusted", () => {
 });
 
 describe("a plain pi the person started with --approve", () => {
-	/** A pi with `facts`, and the folders whose marks it lifts. */
+	/** A pi with `facts`, and the folders whose marks it lifts, with when it began. */
 	function lifting(facts: Partial<TreeTrustFacts> = {}) {
-		const lifted: string[] = [];
+		const lifted: [string, number][] = [];
 		const pi = registered({
 			...inCheckout,
 			approved: () => true,
-			lift: (cwd) => {
-				lifted.push(cwd);
+			began: () => 1234,
+			lift: (cwd, began) => {
+				lifted.push([cwd, began]);
 			},
 			...facts,
 		});
 		return { pi, lifted };
 	}
 
-	it("lifts the mark of what a carry brought to the tree its session starts in", async () => {
+	it("lifts what a carry brought to the folder its first session starts in, if marked before it began", async () => {
 		const { pi, lifted } = lifting();
 
 		await pi.started(tree);
 
-		expect(lifted).toEqual([tree]);
+		expect(lifted).toEqual([[tree, 1234]]);
 	});
 
-	it("lifts nothing before a session starts there, as for its help", () => {
+	it.each(["reload", "new", "resume", "fork"])(
+		"lifts nothing at a %s, which is no new word on what came since",
+		async (reason) => {
+			const { pi, lifted } = lifting();
+
+			await pi.started(tree, true, reason);
+
+			expect(lifted).toEqual([]);
+		},
+	);
+
+	it("lifts nothing as it is registered, before any session starts", () => {
 		expect(lifting().lifted).toEqual([]);
 	});
 
@@ -538,6 +552,19 @@ describe("a plain pi the person started with --approve", () => {
 		await pi.started(tree);
 
 		expect(lifted).toEqual([]);
+	});
+
+	it.each([
+		[["--approve"], true],
+		[["-p", "words", "-a"], true],
+		[[], false],
+		[["--approved", "-ab"], false],
+		// The last of the two decides, as pi reads them.
+		[["--approve", "--no-approve"], false],
+		[["-a", "-na"], false],
+		[["-na", "--approve"], true],
+	])("reads %j as pi does: approved %s", (argv, approved) => {
+		expect(approving(argv)).toBe(approved);
 	});
 
 	it("still starts its session where the mark can't be lifted", async () => {

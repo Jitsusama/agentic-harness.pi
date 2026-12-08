@@ -230,21 +230,34 @@ describe("a plain pi started in a checkout a carry brought .pi code to", {
 		expect(said).toContain("Start pi here with --approve to load them.");
 	});
 
-	it("runs it once the person starts a session there with --approve, and at each plain start after", async () => {
+	it("runs none of it at a plain start after a plain session there, which approved nothing", async () => {
 		arrivedWith([".pi/extensions/x.ts"]);
 
-		const ended = await sessionStartedThere("--approve");
-		expect(
-			ended,
-			"the session started, and ended for want of a model",
-		).toContain("No API key found");
-		expect(existsSync(mark), "the carried extension ran").toBe(true);
-		rmSync(mark);
+		await sessionStartedThere();
 		const said = await piStartedThere();
 
-		expect(existsSync(mark), "it ran at the next plain start").toBe(true);
-		expect(said).not.toContain("came here by a carry");
+		expect(existsSync(mark), "the carried extension ran").toBe(false);
+		expect(said).toContain("came here by a carry");
 	});
+
+	it.each(["--approve", "-a"])(
+		"runs it once the person starts a session there with %s, and at each plain start after",
+		async (flag) => {
+			arrivedWith([".pi/extensions/x.ts"]);
+
+			const ended = await sessionStartedThere(flag);
+			expect(
+				ended,
+				"the session started, and ended for want of a model",
+			).toContain("No API key found");
+			expect(existsSync(mark), "the carried extension ran").toBe(true);
+			rmSync(mark);
+			const said = await piStartedThere();
+
+			expect(existsSync(mark), "it ran at the next plain start").toBe(true);
+			expect(said).not.toContain("came here by a carry");
+		},
+	);
 
 	it("keeps the mark where pi is started with --approve for its help alone", async () => {
 		arrivedWith([".pi/extensions/x.ts"]);

@@ -8,13 +8,13 @@
  * asked.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Brought } from "../../../../lib/internal/fence/brought-code.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { arrivals } from "./support/arriving.ts";
-import { folder, removeAll } from "./support/machines.ts";
+import { cloneAt, folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -103,7 +103,50 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		});
 	});
 
-	it("marks a tree whose carry brought none, so an earlier mark goes, and says nothing of it", async () => {
+	it("marks a tree refused once its checkout held the carried code, and says so beside why", async () => {
+		const { origin, from } = await carriedWith(async (tree) => {
+			put(tree, ".pi/extensions/x.ts");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "an extension");
+		});
+		const home = folder(made, "home");
+		// The person's own clean checkout, which pi may hold a yes for.
+		await cloneAt(origin, join(home, "src", "app"));
+		// The handover is a fenced session's to write: its changes no
+		// longer apply, so the tree is refused after its checkout.
+		const patch = readdirSync(from).find((name) => name.endsWith(".patch"));
+		writeFileSync(join(from, patch ?? "none"), "no patch at all\n");
+		const { asked, brought } = marking();
+
+		const { whole, said } = await arriveAt(home, from, undefined, [], {
+			brought,
+		});
+
+		expect(whole, "the arrival is whole").toBe(false);
+		expect(
+			existsSync(join(home, "src", "app", ".pi/extensions/x.ts")),
+			"the carried extension stands in the checkout",
+		).toBe(true);
+		expect(asked).toEqual([
+			[
+				join(home, "src", "app"),
+				{
+					whole: expect.stringMatching(
+						/^git couldn't read the changes the carry brought: .+/u,
+					),
+				},
+			],
+		]);
+		expect(said[0]).toMatchObject({
+			did: "refused",
+			why: expect.stringMatching(/^Its changes didn't apply/u),
+			piCode: expect.stringMatching(
+				/^The carry may have brought the code its \.pi holds: git couldn't read the changes the carry brought: /u,
+			),
+		});
+	});
+
+	it("asks the marking of a tree whose carry brought none, and says nothing of it", async () => {
 		const { from } = await carriedWith(async () => {});
 		const home = folder(made, "home");
 		const { asked, brought } = marking();
@@ -179,7 +222,7 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		]);
 	});
 
-	it("marks no tree it refused", async () => {
+	it("marks no tree it refused before writing anything to it", async () => {
 		const { from } = await carriedWith(async () => {});
 		const home = folder(made, "home");
 		put(join(home, "src", "app"), "in-the-way.txt", "not a checkout\n");
@@ -188,6 +231,20 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		const { said } = await arriveAt(home, from, undefined, [], { brought });
 
 		expect(said[0]).toMatchObject({ did: "refused" });
+		expect(asked).toEqual([]);
+	});
+
+	it("marks no checkout it refused for the person's own work there, .pi code among it", async () => {
+		const { origin, from } = await carriedWith(async () => {});
+		const home = folder(made, "home");
+		const checkout = await cloneAt(origin, join(home, "src", "app"));
+		put(checkout, ".pi/extensions/mine.ts");
+		const { asked, brought } = marking();
+
+		const { said } = await arriveAt(home, from, undefined, [], { brought });
+
+		expect(said[0]).toMatchObject({ did: "refused" });
+		expect(said[0]).not.toHaveProperty("piCode");
 		expect(asked).toEqual([]);
 	});
 
