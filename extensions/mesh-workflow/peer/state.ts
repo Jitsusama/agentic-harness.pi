@@ -21,7 +21,6 @@ import { packageRoot } from "../../../lib/internal/fence/installed-only.ts";
 import { machineBooted } from "../../../lib/internal/machine/booted.ts";
 import { everyRealmsDir } from "../../../lib/internal/paths.ts";
 import { withQuestLock } from "../../../lib/internal/quest/io.ts";
-import { createReloadHold } from "../../../lib/internal/reload/hold.ts";
 import { sandboxName } from "../../../lib/internal/sandbox/sandbox.ts";
 import { carriedEnvironment } from "../../../lib/internal/session/carried-environment.ts";
 import {
@@ -353,9 +352,6 @@ export function createState(
 	// Every id already looked at, so a watcher that reports one twice,
 	// as inotify does for a rename, is handed over once.
 	const seen = new Set<string>();
-	// A turn a note would start waits for a reload that is waiting: the
-	// note is said now, without it, and the landing starts it (hold.ts).
-	const holdTurn = createReloadHold();
 	// What became of each steer that asked to be followed (talks.ts).
 	const talks = createTalks({
 		session: () => m.peer?.session ?? "",
@@ -672,7 +668,6 @@ export function createState(
 		undone,
 		unproposed,
 		seen,
-		holdTurn,
 		talks,
 		pausing,
 		handOver,
