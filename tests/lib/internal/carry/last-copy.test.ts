@@ -16,6 +16,7 @@
 import { randomBytes } from "node:crypto";
 import {
 	mkdirSync,
+	readFileSync,
 	renameSync,
 	rmSync,
 	symlinkSync,
@@ -23,14 +24,20 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/exec.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import { goneCheckoutOf } from "../../../../lib/internal/carry/stays-here.ts";
+import { git } from "../../../support/git-fixture.ts";
 import {
+	aboveRefusedFor,
 	checkoutGoes,
 	holding,
 	keptFor,
 	namedIn,
 	refusedFor,
 	snapshotOf,
+	unfinishedKeptFor,
+	unfinishedRefusedFor,
 	unreadKeptFor,
 	unreadRefusedFor,
 	watched,
@@ -255,10 +262,13 @@ describe("a snapshot cut from a checkout that moved", () => {
 			"gitdir: through/../../co/.git/worktrees/kept\n",
 		);
 
+		const read = goneCheckoutOf(kept);
+
 		const next = await carryAway({ ...going, trees: [kept] });
 		const named = namedIn(into, "s-read.done.json");
 		const untried = await carryAway({ ...going, trees: [] });
 
+		expect(read, "read here, its checkout is gone").not.toBeUndefined();
 		expect(next.trees).toEqual([
 			expect.objectContaining({ kind: "carried", path: kept }),
 		]);
@@ -295,10 +305,10 @@ describe("a snapshot git reads no tree in, whose checkout isn't known to be gone
 		expect(work(into), "the earlier carry's work, still here").toEqual(carried);
 	});
 
-	// A resting session's carry may go without a tree, and the quest's
-	// follows it: neither places while git can't read the snapshot.
-	it("holds a resting session's carry and the quest's after it, keeping the earlier work", async () => {
-		const { home, trees, into } = await restingHome(made, "kept", "other");
+	// The quest's own carry tries the snapshot where no session of it
+	// rests, and is held by the tree's own refusal.
+	it("holds the quest's carry that tries it, keeping the earlier work", async () => {
+		const { home, trees, into } = await restingHome(made, "kept");
 		const kept = trees.kept ?? "";
 		await worked(kept, "bundle");
 		await carryResting(home, into, holding(kept));
@@ -319,6 +329,127 @@ describe("a snapshot git reads no tree in, whose checkout isn't known to be gone
 		).toEqual([unreadRefusedFor(join(into, `${QUEST}.done.json`))]);
 		expect(work(into), "the earlier carry's work, still here").toEqual(carried);
 		expect(namedIn(into, `${QUEST}.done.json`)).toEqual(named);
+	});
+
+	// A resting session's carry meets the snapshot first and may go
+	// without it; the quest's follows, never tries it, and would take the
+	// quest's earlier bundle out.
+	it("holds the quest's carry after a resting session's left it here, before it stages anything", async () => {
+		const { home, trees, into } = await restingHome(made, "kept", "other");
+		const kept = trees.kept ?? "";
+		await worked(kept, "bundle");
+		await carryResting(home, into, holding(kept));
+		const carried = work(into);
+		checkoutGoes(home, kept);
+		mkdirSync(join(home, "gone"));
+		const rests = questHere({
+			resting: [{ id: "s-read", cwd: home }],
+			sessions: new Set(["s-read"]),
+			held: [{ path: kept, sessions: ["s-read"], snapshot: true }],
+			trees: [trees.other ?? ""],
+		});
+
+		const held = await carryResting(home, into, rests);
+
+		expect(held.whole, "the carry is held").toBe(false);
+		expect(
+			held.said.filter(
+				(line) => line.kind === "tree" && line.under === QUEST,
+			)[0],
+			"what holds the quest's trees, said first",
+		).toEqual({
+			kind: "tree",
+			under: QUEST,
+			path: kept,
+			did: "refused",
+			why: unreadKeptFor(kept, join(into, `${QUEST}.done.json`)),
+		});
+		expect(work(into), "the earlier carry's work, still here").toEqual(carried);
+	});
+
+	// git walks up from a folder that holds no tree of its own, so one
+	// above it answers: that is no tree read in the snapshot.
+	it("holds a carry, tried or not, where git reads only a tree above the snapshot", async () => {
+		const { home, trees, into } = await restingHome(made, "co");
+		const outer = join(home, "outer");
+		mkdirSync(outer);
+		await git(outer, "init", "-q");
+		const kept = await snapshotOf(trees.co ?? "", join(outer, "kept"));
+		const going = { ...sessionGoing(home, into), pinned: [kept] };
+		const done = join(into, "s-read.done.json");
+		await carryAway({ ...going, trees: [kept] });
+		const carried = work(into);
+		rmSync(join(kept, ".git"));
+
+		const tried = carryAway({ ...going, trees: [kept] });
+		await expect(tried, "one that takes it").rejects.toThrow(
+			`a tree can't go, so nothing was carried:\n${kept}: ${aboveRefusedFor(outer, done)}`,
+		);
+		const untried = carryAway({ ...going, trees: [] });
+		await expect(untried, "one that doesn't").rejects.toThrow(
+			`a tree can't go, so nothing was carried:\n${kept}: ${unreadKeptFor(kept, done)}`,
+		);
+
+		expect(carried, "the first went with a bundle").toHaveLength(1);
+		expect(work(into), "the earlier carry's work, still here").toEqual(carried);
+	});
+
+	// A git that was stopped, or never started, read nothing: the hold
+	// stands, and says to carry again rather than to mend or remove a
+	// snapshot nothing is known to be wrong with.
+	it("holds a carry, tried or not, where git was stopped before it answered, and says to carry again", async () => {
+		const { home, trees, into } = await restingHome(made, "kept");
+		const kept = trees.kept ?? "";
+		await worked(kept, "bundle");
+		const going = { ...sessionGoing(home, into), pinned: [kept] };
+		const done = join(into, "s-read.done.json");
+		await carryAway({ ...going, trees: [kept] });
+		const carried = work(into);
+		const stopped: Exec = async (command, args) =>
+			args.includes("--show-toplevel")
+				? { code: 130, stdout: "", stderr: "" }
+				: exec(command, args);
+
+		const tried = carryAway({ ...going, exec: stopped, trees: [kept] });
+		await expect(tried, "one that takes it").rejects.toThrow(
+			`a tree can't go, so nothing was carried:\n${kept}: ${unfinishedRefusedFor(130, done)}`,
+		);
+		const untried = carryAway({ ...going, exec: stopped, trees: [] });
+		await expect(untried, "one that doesn't").rejects.toThrow(
+			`a tree can't go, so nothing was carried:\n${kept}: ${unfinishedKeptFor(130, kept, done)}`,
+		);
+
+		expect(work(into), "the earlier carry's work, still here").toEqual(carried);
+	});
+
+	// Whatever ran under a fence can write the done file, and one that
+	// names a snapshot many times would have git asked, and the refusal
+	// said, as many.
+	it("names a snapshot once, however many times its done file names it", async () => {
+		const { home, trees, into } = await restingHome(made, "kept");
+		const kept = trees.kept ?? "";
+		await worked(kept, "bundle");
+		const going = { ...sessionGoing(home, into), pinned: [kept] };
+		const done = join(into, "s-read.done.json");
+		await carryAway({ ...going, trees: [kept] });
+		const said = JSON.parse(readFileSync(done, "utf8")) as { trees: unknown[] };
+		writeFileSync(
+			done,
+			JSON.stringify({ ...said, trees: [...said.trees, ...said.trees] }),
+		);
+		checkoutGoes(home, kept);
+		mkdirSync(join(home, "gone"));
+		const calls: string[] = [];
+
+		const untried = carryAway({ ...going, exec: watched(calls), trees: [] });
+		await expect(untried).rejects.toThrow(
+			`a tree can't go, so nothing was carried:\n${kept}: ${unreadKeptFor(kept, done)}`,
+		);
+
+		expect(
+			calls.filter((call) => call.includes("--show-toplevel")),
+			"git asked of it once",
+		).toHaveLength(1);
 	});
 
 	// Its pins may name a snapshot a minute after its folder was removed

@@ -110,6 +110,32 @@ export const unreadRefusedFor = (done: string) =>
 export const unreadKeptFor = (kept: string, done: string) =>
 	`${done} names work of ${kept} from an earlier carry, a snapshot git reads no tree in now, though the checkout it was cut from isn't known to be gone, so this carry would take what may be the last copy of that work on this machine out with it. ${UNREAD_WAY_ON}`;
 
+/** What a snapshot is kept for, where the done file at `done` names its work. */
+const lastCopyOf = (done: string) =>
+	`since ${done} names work of it from an earlier carry, which may be the last copy on this machine.`;
+
+/**
+ * Why a snapshot is refused where git read only the tree at `above`
+ * for it and the done file at `done` names its work.
+ */
+export const aboveRefusedFor = (above: string, done: string) =>
+	`It lies inside another tree, ${above}, not a tree of its own: git reads none in it. No carry places while it stands so, ${lastCopyOf(done)} ${UNREAD_WAY_ON}`;
+
+/**
+ * Why a snapshot is refused where git ended `code` before it answered
+ * and the done file at `done` names its work.
+ */
+export const unfinishedRefusedFor = (code: number, done: string) =>
+	`git didn't run to its end there (it ended ${code}), so whether it reads a tree in it isn't known. No carry places meanwhile, ${lastCopyOf(done)} Carry again.`;
+
+/**
+ * Why a carry that never tried the snapshot at `kept`, which git
+ * ended `code` over before it answered, is kept from taking the done
+ * file at `done` out.
+ */
+export const unfinishedKeptFor = (code: number, kept: string, done: string) =>
+	`${done} names work of ${kept} from an earlier carry, a snapshot git didn't run to its end in now (it ended ${code}), so this carry would take what may be the last copy of that work on this machine out with it. Carry again.`;
+
 /** The trees `done` in `into` still names. */
 export const namedIn = (into: string, done: string) =>
 	readHandover(join(into, done))?.trees.map((tree) => tree.path);
