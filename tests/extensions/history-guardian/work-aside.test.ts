@@ -209,6 +209,24 @@ describe("a git command that throws away uncommitted work in the files it names"
 		expect(read("notes.txt")).toBe("committed\n");
 	});
 
+	// Its step copies and moves no file, so the shell reads a pattern
+	// among its words the same way both times.
+	it("takes the step with a pattern the shell reads among its words", async () => {
+		write("notes.txt", "an afternoon of work\n");
+
+		const ran = await guarded("git restore *.txt");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(await kept()).toHaveLength(1);
+		expect(read("notes.txt")).toBe("committed\n");
+	});
+
+	it("is refused with a forced clean beside it that takes no step", async () => {
+		await expect(
+			leftHolding("git restore notes.txt && git clean -f *.o"),
+		).rejects.toThrow(/A pattern among a clean's words goes in quotes/);
+	});
+
 	it("reads a checkout's word as a path once the line has moved folder", async () => {
 		write("notes.txt", "an afternoon of work\n");
 
