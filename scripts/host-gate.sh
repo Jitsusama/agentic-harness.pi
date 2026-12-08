@@ -237,16 +237,27 @@ if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
   # A room's own may be a wrapper script that picks the build to run.
   # The attach cases read their client's bytes for what it can do, and
   # a script holds none of it, so they're handed the build behind it,
-  # as the wrapper picks: the one the node published, then the image's.
+  # as the wrapper picks: the one the node published, then the image's,
+  # which the wrapper names in its first row that opens `own=`, as a
+  # room's image writes it. A build is a file this account can read and
+  # run that is no script itself; a folder can be "run" too. The file
+  # that names the published one is trusted no further than the PATH
+  # is, which names the wrapper and is this account's to set.
   if [[ $(head -c 2 "$attach" 2> /dev/null) == "#!" ]]; then
+    wrapper=$attach
     published=$(cat "${HOST_GATE_PUBLISHED:-/run/mycelium-taken/build}" 2> /dev/null) || published=
-    image=$(sed -n 's/^own=//p' "$attach" 2> /dev/null | head -n 1)
+    image=$(sed -n 's/^own=//p' "$wrapper" 2> /dev/null | head -n 1)
     for each in "${published:+$published/bin/mycelium}" "$image"; do
-      if [[ -n $each && -x $each && $(head -c 2 "$each" 2> /dev/null) != "#!" ]]; then
+      if [[ -f $each && -r $each && -x $each && $(head -c 2 "$each" 2> /dev/null) != "#!" ]]; then
         attach=$each
         break
       fi
     done
+    if [[ $attach == "$wrapper" ]]; then
+      echo "host-gate: this room's mycelium, $wrapper, is a wrapper that names no build this account can run, so test:host's attach cases run it as it is, and say what it lacks." >&2
+    else
+      echo "host-gate: this room's mycelium, $wrapper, is a wrapper, so test:host's attach cases run the build behind it, $attach"
+    fi
   fi
   # As host-run.sh runs it on a lender: a file for each two cores, which
   # vitest.config.ts caps.
