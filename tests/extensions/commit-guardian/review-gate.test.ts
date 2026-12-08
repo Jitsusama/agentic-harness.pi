@@ -128,9 +128,9 @@ describe("commit guardian review gate", () => {
 		expect(result, "the commit goes").toBeUndefined();
 		expect(said).toBe(
 			[
-				"This commit was made while verification finds errors in the trees this session changed, checked just before it:",
+				"Verification finds errors in the trees this session changed, checked just before this commit ran:",
 				"- /repo/a.ts:1:0 broken",
-				"The commit stands. Fix them in a commit after it, or say they are known.",
+				"The commit was not held for them. Fix them in a commit after it, or say they are known.",
 			].join("\n"),
 		);
 		expect(
