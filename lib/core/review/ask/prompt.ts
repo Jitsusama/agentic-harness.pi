@@ -160,6 +160,11 @@ export interface PromptInput {
 	intent?: string;
 	/** What the repo says about itself, if it says anything. */
 	guidance?: RepoGuidance;
+	/**
+	 * The files whose lines are not sent, by path, when the whole diff is
+	 * past what a reviewer can be sent (`fit.ts`).
+	 */
+	unsent?: ReadonlySet<string>;
 }
 
 /** What a judge needs, on top of the change itself. */
