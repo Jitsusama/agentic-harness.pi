@@ -281,6 +281,7 @@ export async function sessions(
  * by hand, which did nothing of what was asked.
  */
 const MAX_REOPEN_AT_ONCE = 16;
+const CAP_SAID = `force opens the first ${MAX_REOPEN_AT_ONCE} of them and names the rest for the next call.`;
 
 /**
  * How many recently closed sessions restore lists. Enough for an
@@ -549,11 +550,7 @@ export async function restore(
 								"First it would hand those pi saved to the launcher, which puts each back where it sat; any the launcher doesn't take open as above.",
 							]
 						: []),
-					...(toRestore.length > MAX_REOPEN_AT_ONCE
-						? [
-								`force opens the first ${MAX_REOPEN_AT_ONCE} of them and names the rest for the next call.`,
-							]
-						: []),
+					...(toRestore.length > MAX_REOPEN_AT_ONCE ? [CAP_SAID] : []),
 					...planned.notes.map((note) => `Note: ${note}.`),
 				]
 			: planned.failed.length > 0
@@ -574,9 +571,8 @@ export async function restore(
 	}
 	// A registry that has gone wrong, or a machine off for a month,
 	// should not turn one verb into a screenful of windows, so one call
-	// opens so many and names the rest by id. The next call is given
-	// those ids: left to take whatever was still lost, it handed out
-	// again any of these not yet seen running, ahead of the rest.
+	// opens so many and names the rest by id for the next: left to
+	// take what was still lost, it handed these out again first.
 	const opening = toRestore.slice(0, MAX_REOPEN_AT_ONCE);
 	const left = toRestore.slice(MAX_REOPEN_AT_ONCE);
 	const outcome = await reopenLostSessions(opening, reopenWith);
