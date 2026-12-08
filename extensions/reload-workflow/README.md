@@ -119,7 +119,10 @@ loads the install and the install is `main`.
     a refusal that passes by itself, as its person being at its
     window: the reason says which. A session that follows nothing
     says its version alone, and so does a room's seat, whose room
-    follows for it and tells nothing yet. On 7 December eleven
+    follows for it and tells nothing yet. Every saying carries when
+    the code was loaded, which a rollover or a resume leaves and a
+    reload moves, so a reload is timed by that and never by when a
+    reason came to hold. On 7 December eleven
     sessions could not take a release, and which they were was read
     out of the end of each one's log.
 - **A room's seat follows the harness its node lays.** On a room, a

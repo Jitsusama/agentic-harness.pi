@@ -101,7 +101,7 @@ describe("the code a session's presence says it runs", () => {
 		});
 	});
 
-	it("says when its runtime loaded, said before the peer was made or after, unmoved by a later state", async () => {
+	it("passes on when its code loaded, said before the peer was made or after, and drops it with a saying that has none", async () => {
 		const loaded = "2026-12-07T16:58:51.200Z";
 		const { emit } = await startSession(
 			noNode(),
@@ -142,6 +142,19 @@ describe("the code a session's presence says it runs", () => {
 			why: "a run is going",
 			since,
 			loaded,
+		});
+
+		// The mesh holds what was last said, whole: a holder of an earlier
+		// version that takes the session back says no load, and inherits none.
+		emit("session:code:v1", {
+			session,
+			code: { runs: "9999", follow: "following", at: noon },
+		});
+
+		expect(presence()?.code).toEqual({
+			runs: "9999",
+			follow: "following",
+			since,
 		});
 	});
 });

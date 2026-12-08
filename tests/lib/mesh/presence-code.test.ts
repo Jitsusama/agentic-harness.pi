@@ -51,11 +51,25 @@ describe("what code a session runs, as its presence says it", () => {
 		});
 	});
 
-	it("leaves out a load that is no time, and says the rest", () => {
-		expect(codeToSay({ runs: "aaaa", at: noon, loaded: 9e15 })).toEqual({
+	it.each([
+		["past the furthest date", 9e15],
+		["in a year of more than four digits", 3e14],
+		["before the year 0000", -7e13],
+		["not a number", Number.NaN],
+	])("leaves out a load %s, and says the rest", (_which, loaded) => {
+		expect(codeToSay({ runs: "aaaa", at: noon, loaded })).toEqual({
 			runs: "aaaa",
 			since,
 		});
+	});
+
+	it.each([
+		["past the furthest date", 9e15],
+		["in a year of more than four digits", 3e14],
+		["before the year 0000", -7e13],
+		["not a number", Number.NaN],
+	])("says nothing of code whose time is %s", (_which, at) => {
+		expect(codeToSay({ runs: "aaaa", at })).toBeUndefined();
 	});
 
 	it("reads a load back from disk, and leaves out one that is no time", () => {
