@@ -243,6 +243,35 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 		).toHaveProperty("lacking");
 		expect(
 			yes(
+				"kubectl delete pod/web deployment/api",
+				"delete web deployment and the api deployment",
+			),
+			"a pod called a deployment beside a deployment",
+		).toHaveProperty("lacking");
+		expect(
+			yes("kubectl delete pod web", "delete deployment/web"),
+			"a kind written before a slash that isn't the command's",
+		).toHaveProperty("lacking");
+		expect(yes("kubectl delete pod web", "delete pod/web")).toHaveProperty(
+			"line",
+		);
+		expect(
+			yes(
+				"gcloud compute Instances delete cp-1",
+				"delete the compute instance cp-1",
+			),
+			"a word before the delete that is no group of gcloud's",
+		).toHaveProperty("lacking");
+		expect(
+			yes(BOTH, "delete instance cp-1\ndelete instance cp-2"),
+			"an order on each line",
+		).toHaveProperty("line");
+		expect(
+			yes(BOTH, "delete instance cp-1\nkeep instance cp-2"),
+			"a line beside the order that is no order",
+		).toHaveProperty("lacking");
+		expect(
+			yes(
 				"gcloud compute instances delete cp-1,cp-2",
 				"delete instance cp-1,cp-2",
 			),

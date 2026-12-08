@@ -400,16 +400,13 @@ function deleteOf(program: string, words: readonly string[]): Delete | string {
 }
 
 /**
- * The sentences of a person's text, in order. A line break inside a
- * paragraph ends none, so an order can't be cut from the words on
- * the line above it.
+ * The sentences of a person's text, in order. A line break ends one
+ * as a full stop does: every piece must be an order or a courtesy,
+ * so the words on the line above an order are read, never dropped.
  */
 function sentences(text: string): string[] {
 	return text
-		.split(/\n\s*\n/)
-		.flatMap((paragraph) =>
-			paragraph.replace(/\s*\n\s*/g, " ").split(/(?<=[.!?;])\s+/),
-		)
+		.split(/\n|(?<=[.!?;])\s+/)
 		.map((sentence) => sentence.trim())
 		.filter((sentence) => sentence !== "");
 }
