@@ -13,7 +13,9 @@
  * stands as carried is left as it is, so arriving again does no harm.
  *
  * A tree placed in the trees a room's sessions share is made another
- * way, from the room's own store ([`room-tree.ts`](room-tree.ts)).
+ * way, from the room's own store ([`room-tree.ts`](room-tree.ts)), and
+ * the one its session left there before makes way for it whole
+ * ([`earlier-tree.ts`](earlier-tree.ts)).
  */
 
 import { existsSync, realpathSync, renameSync } from "node:fs";
@@ -65,6 +67,11 @@ export interface TreeLine {
 	 * its session holds it, and what that costs (arrival-holds.ts).
 	 */
 	readonly unheld?: string;
+	/**
+	 * For a tree made in a room's shared trees, where the tree its
+	 * session left there before was put aside whole to make way for it.
+	 */
+	readonly earlier?: string;
 }
 
 /** git run in one tree, three ways of hearing it, and its refs set. */
@@ -85,6 +92,12 @@ interface Here {
 	readonly left: () => number;
 	/** On a room, the trees its sessions share and the store they borrow. */
 	readonly room?: Room;
+	/**
+	 * Why the tree the records name `named`, standing at `at` in a
+	 * room's shared trees, isn't the arriving session's own to put
+	 * aside, or nothing where it is; left out where no session arrives.
+	 */
+	readonly notOwn?: (named: string, at: string) => string | undefined;
 }
 
 /** The whole seconds left of `seconds` from now, as `clock` reads it. */
@@ -133,10 +146,17 @@ export async function arriveTree(
 				? undefined
 				: "Its place came to lead elsewhere while it was made, so it isn't put there.";
 		};
-		return {
-			...line,
-			...(await roomTree(exec, tree, from, placed.at, here.room, astray)),
-		};
+		const { notOwn } = here;
+		const made = await roomTree(
+			exec,
+			tree,
+			from,
+			placed.at,
+			here.room,
+			astray,
+			notOwn === undefined ? undefined : () => notOwn(path, placed.at),
+		);
+		return { ...line, ...made };
 	}
 	const readied = await readyTree(exec, git, tree, from, path, here);
 	if (readied.kind === "refused") {

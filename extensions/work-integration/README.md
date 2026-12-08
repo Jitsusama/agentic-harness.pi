@@ -776,7 +776,19 @@ one line each, `{"kind": "tree", "path",
 "branch", "did": "cloned" | "fetched" | "refused", "why"?}`. A
 folder with another origin or changes of its own, or a branch
 holding commits the carried one lacks, is refused, never written
-over; a tree that already stands as carried is left as it is. Each
+over; a tree that already stands as carried is left as it is. On a
+room, where a tree placed in the trees its sessions share is made
+from the room's store and never written into, the tree its session
+left at that place before, behind what it is carried back with,
+makes way whole: it is renamed into `.pi-work/.returned` in those
+trees, the carried one takes its place, the line names where it is
+kept in `earlier`, and the session is told by a steer. Only a tree
+the broker's records say a carry made and this session alone
+holds, with no process and no hosted conversation working in it,
+is put aside, so no tree is moved from under another session; any
+other is refused where it stands, saying which of those it failed.
+Nothing removes a tree put aside, so each such return costs the
+room one more checkout's files until someone takes them out. Each
 tree that came is written down in the broker's records as held by
 the session, as the work tool writes one a session takes up but
 naming no process, so a carry onward from here takes it and a

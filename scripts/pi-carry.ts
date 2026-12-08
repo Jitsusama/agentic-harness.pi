@@ -92,6 +92,7 @@ import {
 	arrivedIn,
 	lackingOf,
 } from "../lib/internal/carry/arrive.ts";
+import { tellEarlier } from "../lib/internal/carry/earlier-tree.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
 import {
@@ -398,6 +399,23 @@ if (arriving) {
 				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
 			);
 		}
+	}
+	// Whole or not: a tree put aside stays so, and an arrival started
+	// again finds the carried one in its place and says nothing of it.
+	try {
+		tellEarlier(
+			steerRoot(),
+			session,
+			said.flatMap((line) =>
+				line.kind === "tree" && line.earlier !== undefined
+					? [{ path: line.path, earlier: line.earlier }]
+					: [],
+			),
+		);
+	} catch (error) {
+		process.stderr.write(
+			`pi-carry: couldn't tell the session where the trees it left here before are kept: ${messageOf(error)}\n`,
+		);
 	}
 	process.exit(whole ? 0 : 1);
 }

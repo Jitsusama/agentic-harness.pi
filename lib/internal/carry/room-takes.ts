@@ -18,8 +18,9 @@
  * still refuse on arrival pass here: a room on a harness from before
  * its arrival made such trees, a room whose broker cuts its trees
  * elsewhere than under home, and a place where something already
- * stands in the room's shared trees that isn't the tree as carried. A
- * tree lying outside this machine's home is refused too, the broker's
+ * stands in the room's shared trees that is neither the tree as
+ * carried nor one this session's own arrival left there
+ * (earlier-tree.ts). A tree lying outside this machine's home is refused too, the broker's
  * own among them: a done file names it as it stands, which is no place
  * under a room's home.
  *

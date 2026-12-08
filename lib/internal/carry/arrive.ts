@@ -34,6 +34,7 @@ import {
 	secondsLeft,
 	type TreeLine,
 } from "./arrive-tree.ts";
+import { notOwnEarlier, type Working } from "./earlier-tree.ts";
 import {
 	doneFileOf,
 	type HandedTree,
@@ -140,6 +141,12 @@ export interface Arriving extends Placing {
 	 */
 	readonly room?: Room;
 	/**
+	 * What works in a folder, asked before a returning session's earlier
+	 * tree on a room is put aside; what the machine says unless a test
+	 * says otherwise.
+	 */
+	readonly working?: Working;
+	/**
 	 * Stops the wait for the done file once it aborts, so an arrival
 	 * told to stop still ends, refused at the wait, and is timed. It is
 	 * read before each look, so a stop wins over a done file already
@@ -194,6 +201,11 @@ async function arriveTimed(
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
 				room: arriving.room,
+				notOwn:
+					holding === undefined
+						? undefined
+						: (named, at) =>
+								notOwnEarlier(holding, named, at, arriving.working),
 			});
 			if (came.did === "refused" || holding === undefined) return came;
 			const unheld = await holdArrived(holding, came.path);

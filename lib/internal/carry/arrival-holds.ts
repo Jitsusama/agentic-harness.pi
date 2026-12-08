@@ -29,8 +29,9 @@
  * tree outside the broker's trees may be the person's own. Nothing
  * lets such a tree go yet: `pi-carry settle` leaves a repository of
  * its own where it stands, so a session that returns to a room with
- * work since finds the tree it left there and is refused
- * ([`room-tree.ts`](room-tree.ts)).
+ * work since finds the tree it left there. That record, naming a
+ * carry and the session alone, is what lets its arrival put the tree
+ * aside for the carried one ([`earlier-tree.ts`](earlier-tree.ts)).
  */
 
 import { createHash } from "node:crypto";

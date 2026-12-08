@@ -32,13 +32,12 @@
  * whole or not there. What already stands at its place is never written
  * into. It is taken where it stands exactly as carried, as arriving
  * again finds it, read with its own settings put aside
- * ([`own-settings.ts`](../sandbox/own-settings.ts)), and refused
- * otherwise.
+ * ([`own-settings.ts`](../sandbox/own-settings.ts)). The tree the
+ * arriving session left there itself, behind what it is carried back
+ * with, is put aside whole for the carried one
+ * ([`earlier-tree.ts`](earlier-tree.ts)). Anything else is refused.
  *
- * What it doesn't do: let go of a tree it made once its session has
- * been carried on, so a carry back to the same place finds that tree
- * with work since and is refused; and tell a store that prunes from one
- * that doesn't.
+ * What it doesn't do: tell a store that prunes from one that doesn't.
  */
 
 import {
@@ -54,6 +53,7 @@ import type { Exec } from "../../core/exec/index.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { within } from "../sandbox/tree-git.ts";
 import { andLeft, claimed, emptied, letGoOf } from "./clone-aside.ts";
+import { asideUnready, keptAt, putAside, putBack } from "./earlier-tree.ts";
 import type { HandedTree } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
@@ -72,11 +72,21 @@ export interface Room {
 	 * which no fenced command on the room writes.
 	 */
 	readonly making: string;
+	/**
+	 * The folder its arrivals put a returning session's earlier tree
+	 * aside in, which no fenced command on the room writes either.
+	 */
+	readonly aside: string;
 }
 
 /** How making a tree went, as arriving says it of the tree. */
 type Made =
-	| { readonly did: "cloned"; readonly unsure?: string }
+	| {
+			readonly did: "cloned";
+			readonly unsure?: string;
+			/** Where the tree the session left there before is kept. */
+			readonly earlier?: string;
+	  }
 	| { readonly did: "fetched" }
 	| { readonly did: "refused"; readonly why: string };
 
@@ -94,6 +104,13 @@ const SETTINGS: readonly (readonly [string, string])[] = [
 const NEVER_WRITTEN =
 	"and in a room's shared trees an arrival only makes a tree, never writes into one.";
 
+/**
+ * What a tree that isn't the arriving session's own to put aside is
+ * told beside its refusal, before which of the conditions it failed.
+ */
+const NOT_ASIDE =
+	"Nor is it put aside for the carried one, so that no tree another may be working in is moved from under it";
+
 /** How every refusal of a store ends. */
 const ONLY_FROM_STORE =
 	"and a tree in a room's shared trees is only made from its store, so it isn't made.";
@@ -109,6 +126,9 @@ const LEFT_AFTER_MS = 24 * 60 * 60 * 1000;
  * store, or left where it stands there as carried; or why not. `astray`
  * judges its place again once it is made, since a link above it may
  * have moved meanwhile, or another's work come to lie beside it.
+ * `notOwn` says why a tree standing there behind the carried one isn't
+ * the arriving session's own to put aside, or nothing where it is; left
+ * out, as for trees no session held, none is put aside.
  */
 export async function roomTree(
 	exec: Exec,
@@ -117,12 +137,21 @@ export async function roomTree(
 	path: string,
 	room: Room,
 	astray: () => string | undefined,
+	notOwn?: () => string | undefined,
 ): Promise<Made> {
-	if (existsSync(path)) {
-		const other = await notAsCarried(exec, tree, from, path, room);
-		return other === undefined
-			? { did: "fetched" }
-			: { did: "refused", why: other };
+	const standing = () => notAsCarried(exec, tree, from, path, room);
+	// Why what stands there stays; nothing where it is put aside.
+	const stays = (other: Other): string | undefined => {
+		if (other.behind !== true || notOwn === undefined) return other.why;
+		const why = notOwn();
+		return why === undefined ? undefined : `${other.why} ${NOT_ASIDE}: ${why}.`;
+	};
+	const returns = existsSync(path);
+	if (returns) {
+		const other = await standing();
+		if (other === undefined) return { did: "fetched" };
+		const why = stays(other) ?? asideUnready(room.aside);
+		if (why !== undefined) return { did: "refused", why };
 	}
 	const store = await storeOf(exec, room.store, tree.origin);
 	if ("refused" in store) return { did: "refused", why: store.refused };
@@ -147,13 +176,18 @@ export async function roomTree(
 	// Another arrival of the same carry may have put it there meanwhile.
 	const taken = async (): Promise<Made | undefined> => {
 		if (!existsSync(path)) return undefined;
-		if ((await notAsCarried(exec, tree, from, path, room)) !== undefined) {
-			return no("Something arrived there while it was made.");
+		const other = await standing();
+		if (other === undefined) {
+			// Its own clone goes; one the disk won't let go is taken out by a
+			// later arrival, as any left there is.
+			letGoOf(making);
+			return { did: "fetched" };
 		}
-		// Its own clone goes; one the disk won't let go is taken out by a
-		// later arrival, as any left there is.
-		letGoOf(making);
-		return { did: "fetched" };
+		if (!returns) return no("Something arrived there while it was made.");
+		// The session's earlier tree is judged again, since something may
+		// have come to work in it while the carried one was made.
+		const why = stays(other);
+		return why === undefined ? undefined : no(why);
 	};
 	const there = await taken();
 	if (there !== undefined) return there;
@@ -163,24 +197,34 @@ export async function roomTree(
 	// empty in the shared trees for no longer than the rename takes.
 	const folder = dirname(path);
 	const madeFolder = makes(folder);
+	// What still stands there is the session's earlier tree, judged its
+	// own just now: it makes way whole, and nothing in it is touched.
+	let kept: string | undefined;
+	if (returns && existsSync(path)) {
+		const put = putAside(path, room.trees, room.aside, Date.now());
+		if ("refused" in put) return no(put.refused);
+		kept = put.at;
+	}
 	try {
 		renameSync(making, path);
 	} catch (error) {
 		const gone = madeFolder ? emptied(folder) : undefined;
-		return (
-			(await taken()) ??
-			no(`It couldn't be put in place: ${messageOf(error)}`, gone)
-		);
+		const why = `It couldn't be put in place: ${messageOf(error)}`;
+		if (kept !== undefined) return no(why, gone, putBack(kept, path));
+		return (await taken()) ?? no(why, gone);
 	}
+	const aside = kept === undefined ? undefined : keptAt(kept);
 	// A link put at its folder after that look took the rename wherever
 	// it leads: the tree is taken out from there, and said.
 	const sent = astray();
 	if (sent !== undefined) {
-		return { did: "refused", why: andLeft(sent, letGoOf(path)) };
+		return { did: "refused", why: andLeft(sent, letGoOf(path), aside) };
 	}
-	return settling?.unsure === undefined
-		? { did: "cloned" }
-		: { did: "cloned", unsure: settling.unsure };
+	return {
+		did: "cloned",
+		...(settling?.unsure === undefined ? {} : { unsure: settling.unsure }),
+		...(kept === undefined ? {} : { earlier: kept }),
+	};
 }
 
 /**
@@ -244,16 +288,20 @@ async function notAsCarried(
 	from: string,
 	path: string,
 	room: Room,
-): Promise<string | undefined> {
+): Promise<Other | undefined> {
 	const own = join(path, ".git");
 	if (!isFolder(own) || existsSync(join(own, "commondir"))) {
-		return `What stands there is no git tree of its own, ${NEVER_WRITTEN}`;
+		return {
+			why: `What stands there is no git tree of its own, ${NEVER_WRITTEN}`,
+		};
 	}
 	const aside = ownSettingsAside(path, [`--git-dir=${own}`], {
 		written: (named) => within(named, room.trees),
 	});
 	if ("refused" in aside) {
-		return `${aside.refused} So what stands there isn't read, ${NEVER_WRITTEN}`;
+		return {
+			why: `${aside.refused} So what stands there isn't read, ${NEVER_WRITTEN}`,
+		};
 	}
 	// Read only: git would else write its index afresh as it looks.
 	const reading = [...aside.args, "--no-optional-locks"];
@@ -263,10 +311,25 @@ async function notAsCarried(
 		path,
 	);
 	if ((await git.said("config", "--get", "remote.origin.url")) !== tree.origin)
-		return `The tree that stands there has another origin, ${NEVER_WRITTEN}`;
+		return {
+			why: `The tree that stands there has another origin, ${NEVER_WRITTEN}`,
+		};
 	return (await standsAsCarried(git, tree, from))
 		? undefined
-		: `The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN}`;
+		: {
+				why: `The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN}`,
+				behind: true,
+			};
+}
+
+/** Why what stands at a tree's place isn't the tree as carried. */
+interface Other {
+	readonly why: string;
+	/**
+	 * It is a tree of the carried one's origin that only stands
+	 * elsewhere than carried, as one its session left there does.
+	 */
+	readonly behind?: true;
 }
 
 /** Whether `path` is a folder, not a link to one. */
