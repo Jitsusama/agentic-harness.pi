@@ -92,19 +92,46 @@ describe("a git stash that saves work", () => {
 		expect(said).toEqual([
 			"Saved working directory",
 			expect.stringMatching(
-				/^This command stashes work, which no other session and no quest can see.*`git stash list` shows it and `git stash pop` brings it back/,
+				/^This command stashes work, which no other session and no quest can see.*If its output says it saved something.*the top of the list may be another session's.*`git stash pop stash@\{N\}` it back/,
 			),
 		]);
 		expect(reports).toMatchObject([{ guard: "stash", kind: "said" }]);
+	});
+
+	it("names no bare pop as the way back, since the list is every worktree's", async () => {
+		// Our council, 8 December: the line is said whatever the command
+		// did, and a stash that saved nothing followed by a bare pop
+		// takes whichever stash is on top, which may be another session's.
+		const handlers = interceptor();
+
+		await call(handlers, { command: "git stash" });
+		const said = (await result(handlers))?.at(-1);
+
+		expect(said).not.toContain("`git stash pop` brings it back");
+		expect(said).toContain("and did not bring it back itself");
 	});
 
 	it("says it once, on the call that stashed", async () => {
 		const handlers = interceptor();
 
 		await call(handlers, { command: "git stash push -m wip" });
-		await result(handlers);
+		const first = await result(handlers);
 
+		expect(first, "the stashing call's result").toHaveLength(2);
 		expect(await result(handlers), "a later result").toBeUndefined();
+	});
+
+	it("says it beside the line of a sleep sent to the background", async () => {
+		const handlers = interceptor();
+
+		await call(handlers, { command: "git stash; sleep 120" });
+		const said = await result(handlers);
+
+		expect(said).toEqual([
+			"Saved working directory",
+			expect.stringMatching(/^It sleeps ten seconds or more/),
+			expect.stringMatching(/^This command stashes work/),
+		]);
 	});
 
 	it("forgets what it would say when another guard blocks the call", async () => {
