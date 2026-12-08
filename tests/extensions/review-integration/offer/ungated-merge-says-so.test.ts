@@ -244,6 +244,26 @@ describe("a merge that says nothing of a gate", () => {
 		expect(text).not.toContain("No merge gate");
 	});
 
+	it("is one refused for a gate whose checkout isn't there", async () => {
+		// A gate that can't run refuses; read as no gate named, it would
+		// merge unread and say so as though that were the machine's config.
+		const root = mkdtempSync(join(tmpdir(), "ungated-"));
+		const { provider, merges } = backend("merged");
+		registerReviewProvider(provider);
+		reviewIs({ merge: { gates: { [KEY]: `test ${AT} =` } } });
+
+		let text: string;
+		try {
+			({ text } = await merged({ repo: join(root, "gone") }));
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+
+		expect(merges, "nothing merged").toEqual([]);
+		expect(text).toMatch(/^⊘ .*there is no such folder\. Not merged/u);
+		expect(text).not.toContain("No merge gate");
+	});
+
 	it("is one refused for a config that can't be read", async () => {
 		const { provider, merges } = backend("merged");
 		registerReviewProvider(provider);
