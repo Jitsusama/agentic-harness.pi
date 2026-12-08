@@ -1520,6 +1520,14 @@ describe("writeInTool", () => {
 		});
 	});
 
+	// `mycelium sprout` in a shell is held as a start, so the tool that
+	// runs it is too, from whichever seat it is called.
+	it("reads a sprout by the mesh's tool as a start of agents", () => {
+		expect(
+			writeInTool("mesh_sprout", { words: "build the reef" }, HERE, TREES),
+		).toEqual({ action: "mesh_sprout", kind: "start" });
+	});
+
 	it("sees no write in reading tools", () => {
 		expect(
 			writeInTool("review_see", { action: "diff" }, HERE, TREES),

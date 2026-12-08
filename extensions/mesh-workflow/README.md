@@ -180,7 +180,22 @@ Pieces, so a change to one piece touches that piece's note.
   to this cell by `--from`, and runs in no window; the answer says
   how to join it, and that the tie is there only once the map
   shows it.
-  Loaded on demand.
+  A session whose node is reached through the worker socket
+  (`MYCELIUM_WORKER_SOCKET`), as a cloud room's is, asks less:
+  mycelium refuses its whole ask where it names `--from`, since
+  its node ties the lane to the session's own cell itself. On a
+  machine beside its own it asks under a name (`--once`), the
+  call's `name` or a fresh one, and waits five minutes, not two,
+  for that machine to cut a tree. The answer is the lane's hold
+  and machine, each taken only in a name's shape, and wherever
+  mycelium ran under a name, that name: asked again under it, a
+  lane that did begin is joined and none begun twice. A start
+  below its own hold is answered before the lane's program
+  stands, so it is said to be asked, not begun, and the node's
+  finding says if it ends at once. A call that
+  brings a name where none is taken starts nothing, since
+  mycelium would drop it without a word and the start would read
+  as safe to ask again. Loaded on demand.
 - `mesh_sense`: ask for word of something outside the machine
   rather than polling it ([`mesh_sense`](notes/mesh-sense.md)).
   Loaded on demand.

@@ -15,9 +15,9 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	follow,
-	HELD_MS,
 	stopFollowing,
 } from "../../../extensions/reload-workflow/follow.ts";
+import { HELD_MS } from "../../../extensions/reload-workflow/held.ts";
 import { installHost, withSession } from "../../../lib/core/session/index.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
@@ -116,11 +116,13 @@ async function started({
 	const link = join(install, "current");
 	symlinkSync(join("versions", "bbbb"), link);
 	const events = createEventBus();
-	const said: (Omit<SaidCode, "at"> & { session: string })[] = [];
+	const said: (Omit<SaidCode, "at" | "loaded"> & { session: string })[] = [];
 	const times: number[] = [];
-	onCode(events, ({ session, code: { at, ...code } }) => {
+	const loads: (number | undefined)[] = [];
+	onCode(events, ({ session, code: { at, loaded, ...code } }) => {
 		said.push({ session, ...code });
 		times.push(at);
+		loads.push(loaded);
 	});
 	events.on(RESTART_ASK, (data) => {
 		if (isRestartAsk(data)) answer?.(data);
@@ -155,26 +157,49 @@ async function started({
 		}),
 		{ env, quietMs: QUIET_MS, spreadMs: 0, extensions, startedAt },
 	);
-	return { follower, said, times };
+	return { follower, said, times, loads };
 }
 
 describe("what a session says of its code", () => {
 	it("is that it follows, and the version it runs, as it starts", async () => {
 		const before = Date.now();
-		const { said, times } = await started({ current: true });
+		const { said, times, loads } = await started({ current: true });
 
 		expect(said).toEqual([
 			{ session: SESSION, runs: "bbbb", follow: "following" },
 		]);
 		expect(times[0]).toBeGreaterThanOrEqual(before);
 		expect(times[0]).toBeLessThanOrEqual(Date.now());
+		expect(loads[0], "its load, before it started").toBeLessThanOrEqual(before);
+	});
+
+	it("is the same load from a follower started anew on the same code, as a rollover or a resume starts one", async () => {
+		// Only the date is played: a day passes between the two.
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			const first = await started({ current: true });
+			vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+
+			const second = await started({ current: true });
+
+			expect(first.loads[0], "a load is said").toEqual(expect.any(Number));
+			expect(second.loads, "the second follower's").toEqual(first.loads);
+			expect(second.times[0], "the second's saying, a day on").toBeGreaterThan(
+				(first.times[0] ?? 0) + 23 * 60 * 60 * 1000,
+			);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("is the version alone where nobody sits at it, since it follows nothing", async () => {
-		const { follower, said } = await started({ hasUI: false });
+		const { follower, said, loads } = await started({ hasUI: false });
 
 		expect(follower).toBeUndefined();
 		expect(said).toEqual([{ session: SESSION, runs: "aaaa" }]);
+		expect(loads, "its load, said with the version").toEqual([
+			expect.any(Number),
+		]);
 	});
 
 	it("is the version alone in a host that reloads no one conversation, where none follows", async () => {
@@ -192,7 +217,7 @@ describe("what a session says of its code", () => {
 	});
 
 	it("is the version alone on a room's seat, whose room follows for it", async () => {
-		const { follower, said } = await started({
+		const { follower, said, loads } = await started({
 			env: { MYCELIUM_WORKER_SOCKET: "/run/the-node/worker.sock" },
 			idle: false,
 		});
@@ -201,6 +226,9 @@ describe("what a session says of its code", () => {
 
 		await quietFor(QUIET_MS, 4);
 		expect(said).toEqual([{ session: SESSION, runs: "aaaa" }]);
+		expect(loads, "its load, said with the version").toEqual([
+			expect.any(Number),
+		]);
 	});
 
 	it("is that it waits, running a tree, from its start", async () => {
@@ -283,7 +311,7 @@ describe("what a session says of its code", () => {
 	});
 
 	it("is that it waits once its install is heard to have moved, while its run goes on", async () => {
-		const { follower, said } = await started({ idle: false });
+		const { follower, said, loads } = await started({ idle: false });
 
 		follower?.consider();
 		follower?.consider();
@@ -298,6 +326,8 @@ describe("what a session says of its code", () => {
 				why: "its install moved",
 			},
 		]);
+		expect(loads[0], "a load is said").toEqual(expect.any(Number));
+		expect(loads[1], "the load, which waiting doesn't move").toBe(loads[0]);
 	});
 
 	it("is that it cannot follow, and why, where its links moved and nothing starts it again", async () => {

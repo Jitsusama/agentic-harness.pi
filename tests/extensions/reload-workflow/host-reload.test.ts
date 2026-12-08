@@ -13,7 +13,7 @@ import {
 	createEventBus,
 	type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HOSTED_RELOAD_ONTO } from "../../../extensions/reload-workflow/hosted.ts";
 import reloadWorkflow from "../../../extensions/reload-workflow/index.ts";
 import { PACKAGE_ROOT } from "../../../extensions/reload-workflow/lifecycle.ts";
@@ -24,6 +24,10 @@ import {
 	withSession,
 } from "../../../lib/core/session/index.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
+import {
+	STILL_MOMENT,
+	type StillMoment,
+} from "../../../lib/internal/session/still.ts";
 import { sessionHost } from "../../support/session-host.ts";
 import { until } from "../../support/until.ts";
 
@@ -55,6 +59,8 @@ interface Runtime {
 	settle(aborted?: boolean): Promise<void>;
 	ask(params: object): Promise<{ content: { text: string }[] }>;
 	command(args: string): Promise<void>;
+	/** Say a still moment on its bus, outside any conversation, as a timer would. */
+	moment(session: string): StillMoment;
 }
 
 let dir: string;
@@ -75,8 +81,9 @@ function runtime(id: string): Runtime {
 	const notices: string[] = [];
 	let tool: Tool | undefined;
 	let command: Command | undefined;
+	const events = createEventBus();
 	const pi = {
-		events: createEventBus(),
+		events,
 		on: (name: string, handler: Handler) => {
 			handlers.set(name, [...(handlers.get(name) ?? []), handler]);
 		},
@@ -124,6 +131,11 @@ function runtime(id: string): Runtime {
 			withSession(id, async () =>
 				command?.handler(args, { ...ctx, waitForIdle: async () => {} }),
 			),
+		moment: (session: string) => {
+			const said: StillMoment = { session };
+			events.emit(STILL_MOMENT, said);
+			return said;
+		},
 	};
 	runtimes.set(id, made);
 	return made;
@@ -348,6 +360,29 @@ it(
 		await a.command("reload");
 
 		expect(a.notices).toEqual([HOSTED_RELOAD]);
+	},
+	LANDS,
+);
+
+it(
+	"leaves a still moment said on a hosted conversation's bus, and reads no slot for it",
+	async () => {
+		host();
+		const a = runtime("a");
+		await a.start("startup");
+		await a.ask({ reason: "a change" });
+		const command = a.command("reload");
+
+		// Said outside the conversation, where reading its slot throws,
+		// which pi's bus catches and says on the console.
+		const thrown = vi.spyOn(console, "error").mockImplementation(() => {});
+		const said = a.moment("a");
+		await command;
+		await Promise.resolve();
+
+		expect(said.taken).toBeUndefined();
+		expect(thrown.mock.calls, "its listener threw nothing").toEqual([]);
+		thrown.mockRestore();
 	},
 	LANDS,
 );

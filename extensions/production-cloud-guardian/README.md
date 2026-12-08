@@ -425,16 +425,31 @@ What it doesn't do:
   service's own account. The person reads the words they grant.
 - **Past eight scripts deep it reads flat.** A script within a
   script is opened eight deep. The ninth is read there and no
-  deeper, with no quote paired, in a few wordings: each bracket,
-  backtick, pipe, redirection and quote may end a command or
-  stand inside one, a redirection is read with the word it names
-  left and with it gone, a name bash fills may hold nothing, a
-  backslash's form is read as written and as the letter it makes,
-  and an `eval` is no word. So it finds more there than bash
-  runs, a call that is only said among them, and a grant counts
-  each as a change: a delete a mark stands inside may count two
-  or three times, and reaches the count at which a script is
-  refused that much sooner. A command whose verb stands behind a
+  deeper, in a few wordings: each bracket, backtick, pipe,
+  redirection and quote may end a command or stand inside one, a
+  redirection is read with the word it names left, with it gone
+  to its first blank or mark, a quote being a letter of it, and
+  with it gone whole, quoted parts and all, a name bash fills
+  may hold nothing, a backslash's form is read as written and as
+  the letter it makes, an `eval` is no word, and once more the
+  script is read with one level of its quotes paired. That
+  pairing is simpler than bash's: a double quote ends at its
+  next one, a `#` is a comment only at the start or after a
+  blank, and a heredoc's body is paired like any line. So a
+  program written in codes is not found there behind a `;#`, a
+  quote inside a quoted `$(...)`, a `$$'`, a heredoc that holds
+  a quote, or a second level of quotes, and a script that hides
+  one so nine deep runs unasked. A redirection whose word holds
+  a `${NAME:-default}` or a `$'...'` is not taken whole either,
+  and a word that is `eval` or an empty quote and no command, a
+  flag's value among them, is lost to the words after it: each
+  of `kubectl >$'a\'s log' delete` and
+  `helm --kubeconfig eval uninstall` is found there as a change
+  and not as a delete. It finds more there than bash runs, a
+  call that is only said among them, and a grant counts each as
+  a change: a delete a mark stands inside may count four times,
+  and reaches the count at which a script is refused that much
+  sooner. A command whose verb stands behind a
   substitution, a quoted end or a program named by a path is
   found there as a change and not as a delete: where a change is
   let by and written down, so is that one, with no word of what

@@ -10,7 +10,12 @@ The tests of `lib/mesh`, a file for each of its modules, and for
 - `need-route-plain-words`: the words that name no work, left out.
 - `need-route-reach`: a need's owner, an ended cell it would reach.
 
-- `support/`: the needs, cells and ties the need-routing tests build.
+For `sprout` one more:
+
+- `sprout-worker`: a sprout asked from a worker's session.
+
+- `support/`: the needs, cells and ties the need-routing tests build, and
+  the runner the sprout tests answer through.
 
 Many entries because they mirror `lib/mesh` file for file, so a split
 here would have to split the library first.

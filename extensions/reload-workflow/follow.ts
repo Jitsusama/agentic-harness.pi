@@ -38,7 +38,9 @@
  * (lib/internal/session/code.ts), for its presence: as it starts, once
  * a move is heard, with each reason it waits for, and that it cannot
  * follow where only a start again would bring it up. A session that
- * follows nothing says the version alone, as does a room's seat.
+ * follows nothing says the version alone, as does a room's seat. Each
+ * saying carries when the code was loaded (code-said.ts), which only a
+ * reload moves.
  */
 
 import { join } from "node:path";
@@ -58,6 +60,7 @@ import {
 	type LinkChange,
 	linkChanges,
 	linksMovedSince,
+	namedWithVerdicts,
 } from "../../lib/internal/reload/extension-links.ts";
 import {
 	cameIn,
@@ -80,7 +83,9 @@ import {
 import type { PackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
+	askAgainAt,
 	giveTurnBack,
+	OWED_RETRY_MS,
 	passTurnOn,
 	SETTLE_MS,
 	TURN_RETRY_MS,
@@ -94,6 +99,7 @@ import {
 } from "../../lib/internal/session/park.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { codeTeller } from "./code-said.ts";
+import { HELD_MS, lettingGoOfHeld } from "./held.ts";
 import {
 	hostedReloadAsker,
 	hostReloads,
@@ -110,16 +116,6 @@ import { COMMAND, RELOAD_ARG, RESTART_ARG } from "./transitions.ts";
  * was lost.
  */
 const RECHECK_MS = 30_000;
-
-/**
- * How long the session's own reload may wait, handed to the command and
- * with no reload under way, before it is asked again. Nine sessions on
- * 29 October heard the install move and never reloaded, silently.
- */
-export const HELD_MS = 10 * 60_000;
-
-/** The entry that says why the session's own reload was held. */
-export const HELD_ENTRY = "reload-held";
 
 /**
  * The entry that says, once for each reason, why a session that heard
@@ -192,6 +188,7 @@ export async function follow(
 		startedAt = performance.timeOrigin,
 		settleMs = SETTLE_MS,
 		turnRetryMs = TURN_RETRY_MS,
+		owedRetryMs = OWED_RETRY_MS,
 	}: {
 		env?: NodeJS.ProcessEnv;
 		quietMs?: number;
@@ -204,6 +201,8 @@ export async function follow(
 		settleMs?: number;
 		/** How soon a session refused its turn asks again. */
 		turnRetryMs?: number;
+		/** How soon it asks again while a turn put off waits on its reload. */
+		owedRetryMs?: number;
 	} = {},
 ): Promise<Follower | undefined> {
 	const inHost = hosted() !== undefined;
@@ -280,20 +279,50 @@ export async function follow(
 	// Set as the follower is stopped, after which it asks for no turn
 	// and arms no look of its own.
 	let stopped = false;
+	// Refused its turn, and idle since: its place in the spread is behind it.
+	let refused = false;
+	/**
+	 * Say in the session's slot whether its reload waits its turn in the
+	 * machine's line or is being handed on, so what would start a run is
+	 * held (hold.ts). Not in a host, which reloads a conversation itself,
+	 * and never over a link moved onto other code, which no reload can
+	 * follow; one made again onto the same code a reload does follow.
+	 */
+	const awaitsTurn = (waits: boolean) => {
+		if (inHost) return;
+		// The links are read only to say it waits, never to say it doesn't.
+		const follows =
+			waits &&
+			linkChanges(extensions, startedAt).every(
+				(change) => change.verdict === "same",
+			);
+		reloadSlot().awaitingTurn = follows ? true : undefined;
+	};
 	/**
 	 * Take this session's turn to reload, or say once that another
 	 * session has it and look again shortly.
 	 */
 	const turnTaken = (): boolean => {
 		if (stopped) return false;
-		if (takeTurn(holder)) return true;
+		const taken = takeTurn(holder);
+		refused = !taken;
+		awaitsTurn(true);
+		if (taken) return true;
 		sayWhy("another session on this machine is reloading");
 		if (recheck) clearTimeout(recheck);
-		recheck = setTimeout(
+		// A turn put off waits on this reload for one hold alone (hold.ts),
+		// so while one is owed the turn is asked for again much sooner,
+		// and the hold pays at the next turn given back. A host's
+		// conversation puts none off, and its slot is no timer's to read.
+		askAgainAt(
+			Date.now() + turnRetryMs + spreadOf(holder, turnRetryMs),
 			() => consider(),
-			turnRetryMs + spreadOf(holder, turnRetryMs),
+			(timer) => {
+				recheck = timer;
+			},
+			inHost ? undefined : owedRetryMs,
+			() => reloadSlot().turnOwed === true,
 		);
-		recheck.unref?.();
 		return false;
 	};
 
@@ -359,6 +388,8 @@ export async function follow(
 				handed = await handOver();
 			} finally {
 				if (!handed) giveTurnBack(holder);
+				// Asked for by now, or not going: it waits no turn either way.
+				awaitsTurn(false);
 			}
 		} finally {
 			dispatching = false;
@@ -437,7 +468,11 @@ export async function follow(
 			if (changes.length > 0) {
 				const same = changes.every((change) => change.verdict === "same");
 				startingAgain = false;
-				if (restartOver(changes, reason, { orReload: same })) {
+				if (reloadSlot().turnOwed === true) {
+					// A start again would lose the turn a delivery put off for
+					// this reload, which only a reload's landing starts.
+					if (!turnOwedOver(changes, same)) return false;
+				} else if (restartOver(changes, reason, { orReload: same })) {
 					return startingAgain;
 				}
 			}
@@ -462,6 +497,25 @@ export async function follow(
 	let startingAgain = false;
 
 	/**
+	 * Say why a session with a turn put off for its reload asks its
+	 * holder for no start over links that changed; whether it reloads.
+	 * Over links made again onto the same code it does. Over links moved
+	 * onto other code it waits: the delivery that put the turn off starts
+	 * it once this session waits no turn, and the look after that run
+	 * asks for the start.
+	 */
+	const turnOwedOver = (changes: LinkChange[], same: boolean): boolean => {
+		const { links, verdicts } = namedWithVerdicts(changes);
+		sayWhy(
+			same
+				? `its extension links were made again onto the same code (${links.join(", ")}), and a turn put off waits on it, which a start again would lose, so it reloads`
+				: `its extension links moved (${links.join(", ")}), and a turn put off waits on it, which a start again would lose, so it starts that turn first`,
+			{ links, verdicts },
+		);
+		return same;
+	};
+
+	/**
 	 * Have the holder start this session again on its own log, since a
 	 * reload would load the moved links' extensions half from their first
 	 * targets. The park watch answers only when nothing holds the session
@@ -477,11 +531,7 @@ export async function follow(
 		reason: string,
 		{ orReload = false }: { orReload?: boolean } = {},
 	): boolean => {
-		const links = changes.map((change) => change.name);
-		// Why each link counts, so a log says whether its code changed.
-		const verdicts = Object.fromEntries(
-			changes.map((change) => [change.name, change.verdict]),
-		);
+		const { links, verdicts } = namedWithVerdicts(changes);
 		let ask: RestartAsk;
 		try {
 			const sessionFile = ctx.sessionManager.getSessionFile();
@@ -551,7 +601,6 @@ export async function follow(
 	// Read at start, and again while unread: a read that failed as thirty
 	// sessions started at once would leave nothing to follow for good.
 	let roots = installedRoots(settings);
-	let heldNoted = false;
 	const waitingNoted = new Set<string>();
 	// Each reason once, and one a host gave once for each thing it said,
 	// so a later failure waited out under a move is logged too. Its
@@ -594,39 +643,8 @@ export async function follow(
 		return named ? { ...loaded, install: loaded.root } : loaded;
 	};
 
-	/**
-	 * Let go of the session's own reload once it has waited past
-	 * {@link HELD_MS} with none under way, so it is asked again, and say
-	 * once why it was held. One under way is left alone: two reloads that
-	 * overlap leave a runtime that never goes stale.
-	 */
-	const letGoIfHeld = (): boolean => {
-		const slot = reloadSlot();
-		const since = slot.dispatchedAt;
-		if (slot.request?.by !== "self" || since === undefined) return false;
-		const heldMs = Date.now() - since;
-		if (heldMs < HELD_MS) return false;
-		const stuck = slot.performing === true || slot.reloading === true;
-		if (!heldNoted) {
-			heldNoted = true;
-			try {
-				pi.appendEntry(HELD_ENTRY, {
-					heldMs,
-					dispatched: slot.dispatched === true,
-					performing: slot.performing === true,
-					reloading: slot.reloading === true,
-					at: new Date().toISOString(),
-				});
-			} catch {
-				// A stale runtime has no log to write to.
-			}
-		}
-		if (stuck) return false;
-		slot.request = undefined;
-		slot.dispatched = false;
-		slot.dispatchedAt = undefined;
-		return true;
-	};
+	// Its own reload, handed on and never run, is asked again (held.ts).
+	const letGoIfHeld = lettingGoOfHeld(pi);
 
 	const considerNow = (settled = false) => {
 		if (roots.length === 0) roots = installedRoots(settings);
@@ -649,6 +667,8 @@ export async function follow(
 			);
 		}
 		const slot = reloadSlot();
+		// Said again by a look that finds the turn another's; kept while handed on.
+		if (!dispatching) awaitsTurn(false);
 		// A rollover is switching logs: the fresh session's follower takes
 		// the move up, or this one does once the switch was called off.
 		if (slot.rolling) {
@@ -694,6 +714,8 @@ export async function follow(
 			if (inHost) stop();
 			return;
 		}
+		if (!idle) refused = false;
+		const afterRun = settled || refused;
 		const now = runningNow();
 		const swapped = isSwapped(now);
 		// Each is logged; its presence is told the last alone, so two that
@@ -717,6 +739,7 @@ export async function follow(
 			),
 		});
 		if (moment === "never") {
+			refused = false;
 			moved.clear();
 			heardAt = undefined;
 			return;
@@ -729,7 +752,7 @@ export async function follow(
 		// An idle session waits its place in the spread; one whose run has
 		// just ended goes now, since runs end at their own times.
 		const left = (heardAt ?? Date.now()) + place - Date.now();
-		if (moment === "now" && !settled && left > 0) {
+		if (moment === "now" && !afterRun && left > 0) {
 			recheck = setTimeout(() => consider(), left);
 			recheck.unref?.();
 			return;
@@ -765,6 +788,7 @@ export async function follow(
 	look.unref?.();
 	stopper = () => {
 		stopped = true;
+		awaitsTurn(false);
 		quiet();
 		unwatch();
 		clearInterval(look);

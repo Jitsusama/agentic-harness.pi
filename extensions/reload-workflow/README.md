@@ -82,8 +82,39 @@ loads the install and the install is `main`.
     seconds after a run ends, and a mesh note is said without the
     turn it would start, which the landing starts instead, or mesh
     itself ten seconds on (`lib/internal/reload/hold.ts`). A
-    compaction's resume is never held, since nothing would say it
-    again.
+    compaction's resume is never held so.
+  - A reload the session's install asks of it goes only on the
+    session's turn in the machine's line, and until that turn comes
+    nothing is asked for. Both are held then too, for up to thirty
+    seconds, and the session asks for its turn again every few
+    seconds without waiting its place in the spread, since its run
+    had ended; every second while a note's turn is put off, so the
+    hold pays at the next turn given back. Not over a link moved
+    onto other code, which no reload can follow, and not in a host;
+    over a link made again onto the same code it is held as over
+    none. Every note put off shares one clock, which a run begun
+    some other way ends: that run reads them. Only a note that
+    finds pi at rest is put off, and one put off as a compaction
+    runs is started once pi rests.
+  - With a turn put off, the session asks its holder for no start
+    again, which would lose that turn: over links made again onto
+    the same code it reloads, and over links moved onto other code
+    the note starts its turn first and the look after that run
+    asks for the start.
+  - A session nobody is at has no such second at all: each run ends
+    in a compaction, which resumes it as it lands. So a reload
+    already waiting there takes the still moment the compaction
+    says (`session:still-moment:v1`, see
+    [compaction-workflow](../compaction-workflow/)): the run is not
+    resumed, the second passes, and the runtime the reload starts
+    resumes it from the log. A reload that then loads nothing, called
+    off by a carry or thrown, gives the moment back
+    (`session:still-returned:v1`) and the run resumes where it is.
+    Only a reload whose command is already waiting takes one, and
+    its log says so (`reload-took-still`); a hosted conversation,
+    which its host reloads, listens for none. A reload the person
+    typed is not called off by the run's stop: its command waits for
+    that stillness.
   - Afterwards one line in the model's context, not shown, says it
     reloaded and everything that came in by then: a merged pull
     request by its number and title, anything else by its subject.
@@ -119,7 +150,10 @@ loads the install and the install is `main`.
     a refusal that passes by itself, as its person being at its
     window: the reason says which. A session that follows nothing
     says its version alone, and so does a room's seat, whose room
-    follows for it and tells nothing yet. On 7 December eleven
+    follows for it and tells nothing yet. Every saying carries when
+    the code was loaded, which a rollover or a resume leaves and a
+    reload moves, so a reload is timed by that and never by when a
+    reason came to hold. On 7 December eleven
     sessions could not take a release, and which they were was read
     out of the end of each one's log.
 - **A room's seat follows the harness its node lays.** On a room, a

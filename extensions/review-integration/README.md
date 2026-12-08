@@ -427,6 +427,15 @@ its time, since a gate skipped whenever it breaks guards nothing. It
 came of four checks going red on core.nix's main on 8 November, each
 from a branch that built before rebasing.
 
+A repo this machine's config names no gate for merges with none
+run, and says so twice: on top of what the person is asked, and in
+the answer, after the commit it merged at or the word that a queue
+took it: "No merge gate is named for `github:Jitsusama/core.nix` on
+this machine, so none ran." Its details carry `mergeGate: "none"`.
+A gate is named per machine, under the repo's key exactly as the
+sentence writes it, so a machine laid without the entry otherwise
+merges unread in silence.
+
 A merge that asks for a `method` hands it to the gate in
 `REVIEW_MERGE_METHOD`, and a merge that asks for none runs the gate
 with that variable unset, so one left in pi's own environment never
@@ -483,6 +492,17 @@ say it, and today that is `delta` alone. On any other the gate is
 refused as unreadable when a merge is asked, since the base its
 gate read may be the one the change lands on. A queued change that
 names no base is still refused.
+
+A gate may fetch nothing and read the head from the checkout alone,
+as one on a person's machine does, where a fetch pulls a large
+repository's new history over their own line. Its refusal of a head
+the checkout lacks says nothing of the change, so a refused head is
+looked for in the checkout, by git told to fetch nothing, and where
+it isn't there the refusal says so first: the merge goes to a
+machine whose checkout holds the head, as a cloud room's does, and
+is not got past by fetching here. On 7 December such a refusal read
+as the gate's judgement and was got past by that fetch, over a home
+line.
 
 ### The Person's Own Repositories
 

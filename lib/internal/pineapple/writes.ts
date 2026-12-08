@@ -321,6 +321,9 @@ export function writeInTool(
 			return questStart(action, args);
 		case "subagent":
 			return { action: "subagent", kind: "start" };
+		case "mesh_sprout":
+			// What `mycelium sprout` in a shell starts (starts.ts), by a tool.
+			return { action: "mesh_sprout", kind: "start" };
 		case "review_ask":
 			if (ASK_READS.has(action ?? "runs")) return undefined;
 			return { action: `review_ask ${action}`, kind: "start" };
