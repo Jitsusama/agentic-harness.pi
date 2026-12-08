@@ -35,6 +35,14 @@ import { dirname } from "node:path";
  */
 export const SWEEP_REST_MS = 90 * 60 * 1000;
 
+/**
+ * How long the machine rests after a run that stood down part way, for
+ * a call or an armed act: it asked of a few trees and left the rest, so
+ * the whole rest would cost the trees a turn each time a call began in
+ * one, and none would let every session's sweep follow it at once.
+ */
+export const STOOD_DOWN_REST_MS = 10 * 60 * 1000;
+
 /** The stamp beside a sweep's lock that says when the last sweep ended. */
 function endedStamp(lockPath: string): string {
 	return `${lockPath}.ended`;
