@@ -91,6 +91,8 @@ interface Seat {
 	current?: boolean;
 	/** What its clock reads as it starts, where the test moves it by hand. */
 	at?: number;
+	/** A carry brought it: its log lies in a folder of its own beneath. */
+	arrived?: boolean;
 }
 
 /**
@@ -111,6 +113,7 @@ function seat({
 	laidShort = false,
 	current = false,
 	at,
+	arrived = false,
 }: Seat = {}) {
 	const root = mkdtempSync(join(tmpdir(), "room-"));
 	made.push(root);
@@ -128,7 +131,10 @@ function seat({
 		symlinkSync(join(root, name), link);
 	};
 	lay(current ? "was" : "now");
-	const log = join(root, "log.jsonl");
+	const reads = join(root, "sessions");
+	const lies = arrived ? join(reads, "--world-trees-a-tree--") : reads;
+	mkdirSync(lies, { recursive: true });
+	const log = join(lies, "log.jsonl");
 	const written = { log: !noLog };
 	const writeLog = () => {
 		writeFileSync(log, "{}\n");
@@ -206,6 +212,7 @@ function seat({
 				...env,
 			},
 			link,
+			startReads: reads,
 			spreadMs,
 			lookMs: LOOK_MS,
 			heldMs,
@@ -452,6 +459,35 @@ describe("a room's seat that stays on the code it runs", () => {
 			expect(room.entries[0]?.data.laid).toBe(room.laid);
 		},
 	);
+
+	it("never asks where a start made again wouldn't find its conversation, as one a carry brought", async () => {
+		const room = seat({ arrived: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
+		]);
+		expect(room.entries[0]?.data.laid).toBe(room.laid);
+		expect(
+			room.entries[0]?.data.lies,
+			"where its record lies, for whoever reads the log after",
+		).toMatch(/sessions\/--world-trees-a-tree--\/log\.jsonl$/);
+		expect(room.entries[0]?.data.reads).toMatch(/sessions$/);
+	});
+
+	it("never asks it as its run ends either", async () => {
+		const room = seat({ arrived: true, busy: true });
+		room.state.idle = true;
+
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+	});
 
 	it("never asks before pi has written it a log to start again from", async () => {
 		const room = seat({ noLog: true });
