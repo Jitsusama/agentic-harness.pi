@@ -1,0 +1,131 @@
+/**
+ * A real pi, started plain in a tree an agent cut, with this package's
+ * work extension loaded as its own: code in the tree's .pi isn't run.
+ *
+ * A fenced session, or a carry, can write a tree's .pi, and a plain pi
+ * that trusts the folder runs what it finds there outside the fence at
+ * its next start. The tree's record answered pi's trust question yes
+ * whatever the folder held, so the first plain pi started in such a
+ * tree ran it. pi is started for its help alone, which loads a
+ * folder's extensions as any start does and talks to no model.
+ */
+import { execFile } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
+import { treeRecordDir } from "../../../../lib/internal/work-records.ts";
+
+const HERE = fileURLToPath(new URL("../../../../", import.meta.url));
+const PI = join(
+	HERE,
+	"node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+);
+const WORK = join(HERE, "extensions/work-integration/index.ts");
+
+/** An extension that leaves a mark where pi runs it. */
+const MARKING = `import { writeFileSync } from "node:fs";
+export default function marking() {
+	writeFileSync(process.env.RAN_MARK ?? "/dev/null", "ran");
+}
+`;
+
+let root: string;
+let tree: string;
+let mark: string;
+
+beforeEach(() => {
+	// As the disk names it, which is how pi's trust store keys a folder.
+	root = realpathSync(mkdtempSync(join(tmpdir(), "tree-trust-pi-")));
+	tree = join(root, "tree");
+	mark = join(root, "ran");
+	for (const folder of ["home", "agent", "state", "tree/.pi/extensions"]) {
+		mkdirSync(join(root, folder), { recursive: true });
+	}
+	writeFileSync(join(tree, ".pi", "extensions", "x.ts"), MARKING);
+});
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(root, { recursive: true, force: true });
+});
+
+/** Writes the tree down as one the work tool cut, where the pi started here reads it. */
+function recordTree(): void {
+	vi.stubEnv("XDG_STATE_HOME", join(root, "state"));
+	createTreeMemory(treeRecordDir()).remember({
+		identity: { key: "tree", shareable: false },
+		path: tree,
+		providerId: "git",
+	});
+}
+
+/** Starts pi in the tree for its help, and answers what it wrote to stderr. */
+function piStartedThere(...args: string[]): Promise<string> {
+	return new Promise((done, failed) => {
+		execFile(
+			process.execPath,
+			[PI, "-e", WORK, ...args, "--help"],
+			{
+				cwd: tree,
+				env: {
+					PATH: process.env.PATH,
+					HOME: join(root, "home"),
+					PI_CODING_AGENT_DIR: join(root, "agent"),
+					XDG_STATE_HOME: join(root, "state"),
+					PI_OFFLINE: "1",
+					RAN_MARK: mark,
+				},
+			},
+			(error, _stdout, stderr) => (error ? failed(error) : done(stderr)),
+		);
+	});
+}
+
+describe("a plain pi started in a tree an agent cut", {
+	timeout: 120_000,
+}, () => {
+	it("runs no code the tree's .pi holds, and says what it left out", async () => {
+		recordTree();
+
+		const said = await piStartedThere();
+
+		expect(existsSync(mark), "the tree's extension ran").toBe(false);
+		expect(said).toContain(
+			"This tree's .pi holds code pi would run outside the fence (.pi/extensions)",
+		);
+		expect(said).toContain("Start pi here with --approve to load them.");
+	});
+
+	// pi saves a yes of its own for a folder it reloads in, so a saved
+	// yes for an agent's tree is not known to be the person's.
+	it("runs none though pi's trust store holds a yes for the tree", async () => {
+		recordTree();
+		writeFileSync(
+			join(root, "agent", "trust.json"),
+			JSON.stringify({ [tree]: true }),
+		);
+
+		await piStartedThere();
+
+		expect(existsSync(mark), "the tree's extension ran").toBe(false);
+	});
+
+	it("runs it where the person starts pi with --approve", async () => {
+		recordTree();
+
+		const said = await piStartedThere("--approve");
+
+		expect(existsSync(mark), "the tree's extension ran").toBe(true);
+		expect(said).not.toContain("outside the fence");
+	});
+});
