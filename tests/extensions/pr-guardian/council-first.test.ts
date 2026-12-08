@@ -200,6 +200,9 @@ describe("a shell gh pr that asks nobody", () => {
 			"for n in 12 13; do gh pr view $n --json title | jq '.title'; done",
 			"for n in 12 13; do gh pr view $n --json title | jq -r '.title'; done",
 			"(gh pr list --json number | grep -c 'number')",
+			"for n in 12 13; do grep 'ready' notes-$n; gh pr view $n; done",
+			"(gh pr view 'my-branch')",
+			"(gh --repo='o/r' pr view 1797)",
 		]) {
 			expect(await gate()(command), command).toBeUndefined();
 		}
@@ -219,6 +222,8 @@ describe("a shape the gate can't read that may ask people", () => {
 		"(gh 'pr' ready 1797)",
 		"(gh pr view 1 && gh 'pr' ready 2)",
 		"gh pr view `gh 'pr' ready 2`",
+		"gh pr view $(gh 'pr' ready 2)",
+		"(gh -R 'o/r' 'pr' ready 2)",
 		// A quoted word handed to a program that runs it is not read.
 		"(gh pr view 1 && sh -c 'gh pr ready 2')",
 		"(gh pr list --json number -q '.[].number' | xargs -I '{}' gh 'pr' ready)",
