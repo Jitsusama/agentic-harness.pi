@@ -18,6 +18,12 @@
  * so (`from`). Anything else is nobody's: a cell's start, one the node
  * can't name, an answer from a node from before it said this, and no
  * answer at all.
+ *
+ * What `by` is worth: the counting node's reading of the process that
+ * asked at its socket, and no more. An agent on that machine that runs
+ * outside its fence and drops the marks a session carries is read as
+ * the person. So this is the word of `from`, never proof, and what is
+ * done on it says whose word it was.
  */
 
 import { isRecord } from "../internal/record.ts";

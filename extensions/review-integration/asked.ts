@@ -76,7 +76,11 @@
  * so a second pi started with the same seed posts nothing on it, and
  * it lives in that process, so a pi that starts again holds none and
  * says the ask was taken before. No window of his shows it, so the
- * session is told to say what went, or that its send failed.
+ * session is told to say what went, or that its send failed. That he
+ * asked is the word of the machine whose node counted the start, its
+ * reading of the process that asked, and never proof: an agent there
+ * that drops its marks is read as him. So every post on such an ask
+ * says whose reading it went on.
  * Any other start's words stay nobody's, and its review goes by a
  * showing and his word (typed.ts).
  *
@@ -506,7 +510,7 @@ export function askedGrant(
 	const there =
 		ask.started === undefined
 			? ""
-			: ` where they started this session, on ${ask.started}`;
+			: `, by ${ask.started}'s node's reading of who asked this session's start`;
 	const tells = (words: string) => {
 		if (hasPersonsWindow(ctx)) ctx.ui.notify(words, "info");
 	};
