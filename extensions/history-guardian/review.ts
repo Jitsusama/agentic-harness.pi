@@ -50,6 +50,8 @@ export interface HistoryFindings {
 	readonly command: string;
 	/** One match per segment that matched, in order. */
 	readonly matches: readonly DestructiveMatch[];
+	/** Where the session runs it, where that is known. */
+	readonly cwd?: string;
 }
 
 /**
@@ -178,8 +180,18 @@ export function keptFirst(findings: HistoryFindings): string | null {
 		if (!match.rewrite || !command.includes(match.command)) return null;
 		command = command.replace(match.command, match.rewrite);
 	}
-	return setAsideFirst(command, findings.matches);
+	return setAsideFirst(command, findings.matches, findings.cwd);
 }
+
+/**
+ * A git verb that may throw away uncommitted work without being one
+ * the guard refuses. Which do is read from their words, in `parse`.
+ */
+const MAY_DISCARD = /\bgit\s+(?:restore|checkout|switch|reset)\b/;
+
+/** What the person is shown of a call the step was put before. */
+const keptBody = (call: string) =>
+	`\`\`\`bash\n${call}\n\`\`\`\n\nWhat this throws away is kept by the step before it, which says the command that brings it back: uncommitted work in tracked files and a branch's tip under \`refs/kept-aside/\`, the untracked files a clean removes moved into the repository's own \`kept-aside/\` folder.`;
 
 const DESTRUCTIVE_TITLE = "Destructive Command";
 
@@ -197,11 +209,19 @@ const keptAhead = new WeakSet<HistoryFindings>();
 /** Guardian for history commands that cannot be brought back. */
 export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 	detect(command) {
-		return findingsOf(command, "irrecoverable") !== null;
+		return (
+			findingsOf(command, "irrecoverable") !== null || MAY_DISCARD.test(command)
+		);
 	},
 
-	parse(command) {
-		return findingsOf(command, "irrecoverable");
+	parse(command, ctx) {
+		const cwd = ctx?.cwd;
+		const found = findingsOf(command, "irrecoverable");
+		if (found) return cwd === undefined ? found : { ...found, cwd };
+		if (setAsideFirst(command, [], cwd) === null) return null;
+		return cwd === undefined
+			? { command, matches: [] }
+			: { command, matches: [], cwd };
 	},
 
 	async review(
@@ -210,6 +230,22 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 		mode = "block",
 	): Promise<GuardianResult> {
 		const guard = GUARDS.historyDestructive.name;
+		// Nothing here that can't be undone: only work a command throws
+		// away in the files it names, which was never refused. The step
+		// keeps it in any mode but off, and nothing is held.
+		if (parsed.matches.length === 0) {
+			const call =
+				mode === "off" ? null : setAsideFirst(parsed.command, [], parsed.cwd);
+			if (call === null) return ALLOW;
+			reportGuard({
+				guard,
+				kind: "fixed",
+				title: "Keeps a copy first",
+				body: keptBody(call),
+			});
+			keptAhead.add(parsed);
+			return { rewrite: call };
+		}
 		if (mode === "off") {
 			reportGuard({
 				guard,
@@ -220,14 +256,19 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 			return ALLOW;
 		}
 
-		const rewritten = rewriteAll(parsed);
-		if (rewritten) {
+		const leased = rewriteAll(parsed);
+		if (leased) {
+			// A lease changes no other command, so one beside it that
+			// throws away uncommitted work takes its step as it would alone.
+			const stepped = setAsideFirst(leased, [], parsed.cwd);
+			const rewritten = stepped ?? leased;
 			reportGuard({
 				guard,
 				kind: "fixed",
 				title: "Leased the force push",
-				body: `\`\`\`bash\n${rewritten}\n\`\`\`\n\nA bare force push overwrites whatever the remote holds; the lease refuses when it has moved since the last fetch.`,
+				body: `\`\`\`bash\n${rewritten}\n\`\`\`\n\nA bare force push overwrites whatever the remote holds; the lease refuses when it has moved since the last fetch.${stepped === null ? "" : " The uncommitted work a command beside it throws away is kept by the step before it, under `refs/kept-aside/`."}`,
 			});
+			if (stepped !== null) keptAhead.add(parsed);
 			return { rewrite: rewritten };
 		}
 
@@ -253,7 +294,7 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 					: {
 							call,
 							title: "Keeps a copy first",
-							body: `\`\`\`bash\n${call}\n\`\`\`\n\nWhat this throws away is kept by the step before it, which says the command that brings it back: uncommitted work in tracked files and a branch's tip under \`refs/kept-aside/\`, the untracked files a clean removes moved into the repository's own \`kept-aside/\` folder.`,
+							body: keptBody(call),
 						};
 			},
 		);

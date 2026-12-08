@@ -52,8 +52,17 @@ doing only when it is the easy thing:
   is stopped once, and the same call again goes ahead. A
   note on its result would come after that peer's unsaved
   work was gone; what the stop gives is that another
-  session's unsaved work is not thrown away unheard. It
-  goes once such a command sets that work aside first.
+  session's unsaved work is not thrown away unheard.
+  Where the history guard's step stands before the command,
+  a copy of that work is kept first, so the stop has nothing
+  left to give: the command runs, and both are told a copy
+  is kept and where, and that an untracked file a reset or
+  checkout writes over is not kept. The step is known before
+  a command that goes on only with where its output is sent
+  or a comment. It is read off the command as it
+  reaches this handler, and load order between extensions
+  is nobody's choice: where this one reads the call before
+  the guard has put the step, the stop holds once as before.
 - **answer:** a turn claims the questions it carries, so a
   machine-wide question another peer has a turn for is only noted,
   "being answered by" that peer. Each turn's end renews it, so
