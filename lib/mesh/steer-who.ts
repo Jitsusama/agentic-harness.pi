@@ -1,8 +1,8 @@
 /**
  * Who a steer says it comes from: the person, the machine, an
- * orchestrator that ordered a carry, or this machine's node that chose
- * one, and this machine's name as its record says, read only for a
- * node's carry. Split from steer.ts, which reads and takes the inbox,
+ * orchestrator that ordered a carry, a session that asked its own, or
+ * this machine's node that chose one, and this machine's name as its
+ * record says, read only for a node's carry. Split from steer.ts, which reads and takes the inbox,
  * since what a carry's `by` may name changes for its own reasons
  * (ISXEG8's conditions, 15 November).
  */
@@ -44,19 +44,20 @@ export function nodeMachine(by: string): string | undefined {
 const MOST_WHY = 500;
 
 /**
- * A carry an orchestrator ordered, or a machine's node chose to ease
- * it, as the node stamped it.
+ * A carry an orchestrator ordered, a session asked of itself, or a
+ * machine's node chose to ease it, as the node stamped it.
  */
 export interface OrderedCarry {
 	/** The machine it goes to, as it names itself. */
 	readonly to: string;
-	/** Why, in the words of whoever ordered or chose it. */
+	/** Why, in the words of whoever ordered, asked or chose it. */
 	readonly why: string;
 	/**
 	 * Who the steer claims carries it: the address of an orchestrator that
-	 * ordered it, or `node@<machine>` for a carry this machine's node chose.
-	 * Anything running as the person that reaches the inbox can write
-	 * either, so it says whom the steer claims, never who wrote it.
+	 * ordered it, the session's own for a carry it asked of itself, or
+	 * `node@<machine>` for a carry this machine's node chose. Anything
+	 * running as the person that reaches the inbox can write any of them,
+	 * so it says whom the steer claims, never who wrote it.
 	 */
 	readonly by: string;
 	/**
@@ -145,10 +146,10 @@ export function orderedFrom(
 
 /**
  * Who a steer from `from` says carries it: the address of an
- * orchestrator that ordered it, in capitals, from that address in any
- * letters, or `here`'s node, which chose it, as `node@<here>`, as
- * written, from exactly that; nothing
- * otherwise. Only this machine's node runs its sessions, so no other
+ * orchestrator that ordered it, or the session's own where it asked the
+ * carry itself, in capitals, from that address in any letters, or
+ * `here`'s node, which chose it, as `node@<here>`, as written, from
+ * exactly that; nothing otherwise. Only this machine's node runs its sessions, so no other
  * node's name is taken, and none at all where `here` isn't given: the
  * inbox's readers read this machine's record, off the thread where they
  * are, only for a node's carry, so no other steer waits on a file.

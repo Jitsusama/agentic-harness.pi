@@ -5,7 +5,10 @@ act comes from elsewhere: `ordered-carry`, which the
 mycelium node writes once its own record shows the session
 asking orchestrates this one's quest, with `by` and `from` both
 stamped as that orchestrator's address, `to` a machine and `why`
-its reason ([`ordered-carry.ts`](../ordered-carry.ts)). The node
+its reason ([`ordered-carry.ts`](../ordered-carry.ts)). For a
+carry the session asked of itself the node stamps both with the
+session's own address, and the session says it as its own
+asking, never as an order. The node
 also writes one for a carry it chose itself to ease its stalled
 machine, with `by` and `from` both `node@<machine>`, taken only
 as this machine's own node's name, exactly as written; while
@@ -15,8 +18,8 @@ error, as another machine's node's is. A parked session wakes
 to take it and reads the record again: if it now reads, the
 carry goes ahead as any other; if not, the refusal is said on
 screen and written nowhere, and the node waits out its time.
-Anything running as the person that reaches the inbox could write either,
-so `by` says whom the steer claims, not who wrote it. It is read
+Anything running as the person that reaches the inbox could write
+any of them, so `by` says whom the steer claims, not who wrote it. It is read
 apart from every act, so nothing that trusts the person's
 `carry` takes it. The session carries as `carry` does only when
 nothing of its own would be lost: a background job out, a lease
@@ -52,6 +55,7 @@ On arrival, `pi-carry arrive --by --why` tells the session by a
 steer from the machine's pi-carry who carried it and why, never
 as the person, and a node's carry as that node's, never an
 orchestrator's: `--by` takes only the node of the machine it
-left. Presence says `fence` (`none`, `fence` or
+left. One given the session's own address is told it asked the
+carry itself. Presence says `fence` (`none`, `fence` or
 `strict`, as `PI_SANDBOX` asks), which the node matches against
 the machine it carries to.
