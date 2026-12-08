@@ -170,15 +170,36 @@ describe("what a session says of its code", () => {
 		]);
 		expect(times[0]).toBeGreaterThanOrEqual(before);
 		expect(times[0]).toBeLessThanOrEqual(Date.now());
-		expect(loads[0], "its load").toBeGreaterThanOrEqual(before);
-		expect(loads[0], "its load").toBeLessThanOrEqual(times[0] ?? 0);
+		expect(loads[0], "its load, before it started").toBeLessThanOrEqual(before);
+	});
+
+	it("is the same load from a follower started anew on the same code, as a rollover or a resume starts one", async () => {
+		// Only the date is played: a day passes between the two.
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			const first = await started({ current: true });
+			vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+
+			const second = await started({ current: true });
+
+			expect(first.loads[0], "a load is said").toEqual(expect.any(Number));
+			expect(second.loads, "the second follower's").toEqual(first.loads);
+			expect(second.times[0], "the second's saying, a day on").toBeGreaterThan(
+				(first.times[0] ?? 0) + 23 * 60 * 60 * 1000,
+			);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("is the version alone where nobody sits at it, since it follows nothing", async () => {
-		const { follower, said } = await started({ hasUI: false });
+		const { follower, said, loads } = await started({ hasUI: false });
 
 		expect(follower).toBeUndefined();
 		expect(said).toEqual([{ session: SESSION, runs: "aaaa" }]);
+		expect(loads, "its load, said with the version").toEqual([
+			expect.any(Number),
+		]);
 	});
 
 	it("is the version alone in a host that reloads no one conversation, where none follows", async () => {
@@ -196,7 +217,7 @@ describe("what a session says of its code", () => {
 	});
 
 	it("is the version alone on a room's seat, whose room follows for it", async () => {
-		const { follower, said } = await started({
+		const { follower, said, loads } = await started({
 			env: { MYCELIUM_WORKER_SOCKET: "/run/the-node/worker.sock" },
 			idle: false,
 		});
@@ -205,6 +226,9 @@ describe("what a session says of its code", () => {
 
 		await quietFor(QUIET_MS, 4);
 		expect(said).toEqual([{ session: SESSION, runs: "aaaa" }]);
+		expect(loads, "its load, said with the version").toEqual([
+			expect.any(Number),
+		]);
 	});
 
 	it("is that it waits, running a tree, from its start", async () => {
