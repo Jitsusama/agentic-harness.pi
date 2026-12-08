@@ -186,19 +186,17 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		// one this pi runs in, since one opened by its file and gone on
 		// with elsewhere keeps its log where it was. Where two pis hold
 		// the session, the record names the folder of the last to say so.
-		const folder = resumed
-			? folderNamedBy(input.sessionFile, input.sessionId)
-			: undefined;
 		const live = resumed
-			? {
-					...reopenRecord(existing, {
+			? resumedIn(
+					reopenRecord(existing, {
 						instanceId: input.instanceId,
 						...(input.process ? { process: input.process } : {}),
 						...(input.terminal ? { terminal: input.terminal } : {}),
 						...(input.env ? { env: input.env } : {}),
 					}),
-					...(folder ? { cwd: folder } : {}),
-				}
+					folderNamedBy(input.sessionFile, input.sessionId),
+					input.cwd,
+				)
 			: startedAs(existing, input.env, input.process);
 		// A session that reaches this code is running a process that
 		// keeps the registry, so it has a shutdown hook and is no longer
@@ -236,6 +234,23 @@ function folderNamedBy(
 	const header = sessionLogHeader(file);
 	if (header?.id !== session || header.cwd === undefined) return undefined;
 	return isAbsolute(header.cwd) ? header.cwd : undefined;
+}
+
+/**
+ * `record`, resumed, naming the folder `logs` its log names, or the
+ * one it named where its log names none, and beside it the folder
+ * `runs` its pi runs in where that is another: the sweep holds the
+ * folders sessions work in by their records, and a tree worked in
+ * under a record naming only its log's folder read as nobody's.
+ */
+function resumedIn(
+	record: SessionRecord,
+	logs: string | undefined,
+	runs: string,
+): SessionRecord {
+	const { ranIn: _before, ...rest } = record;
+	const cwd = logs ?? record.cwd;
+	return { ...rest, cwd, ...(runs === cwd ? {} : { ranIn: runs }) };
 }
 
 /**

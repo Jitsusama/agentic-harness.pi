@@ -35,7 +35,13 @@
  * that can put one right, or say so to the person. It is told nothing
  * where a copy of it on this machine answers its address, or may: the
  * steer would go to that copy, and wake a kept one on the log left.
- * What was left is then in the arrival's record and its own lines.
+ * Nor is it told by an arrival that didn't end whole, which starts no
+ * pi here: a later one asks again, and may put aside what this one
+ * left. What was left is then in the arrival's record and its own
+ * lines.
+ *
+ * A folder of the store that is there and can't be listed may hold
+ * the log pi opens first, so it is said with the logs left, and why.
  *
  * What it leaves as it found it: a start that names an older log by its
  * path finds no file there, and pi then starts an empty session under
@@ -52,6 +58,7 @@ import { sessionAddress } from "../../mesh/address.ts";
 import { cutMiddle, oneLine } from "../../mesh/one-line.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { FROM_MACHINE } from "../../mesh/steer-who.ts";
+import { isGone } from "../files/errno.ts";
 import { headerId } from "../quest/reopening/carried.ts";
 import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
@@ -95,8 +102,12 @@ export function olderLogsAside(
 	{ move = renameSync, held }: PuttingAside = {},
 ): OlderLogs {
 	const aside: string[] = [];
-	const kept: string[] = [];
-	for (const older of logsOf(id, sessions, dirname(placed))) {
+	const { found, unlisted } = logsOf(id, sessions, dirname(placed));
+	const kept = unlisted.map(
+		({ folder, why }) =>
+			`${folder}: this folder of pi's store couldn't be listed (${why}), so whether it holds an older log of the session isn't known`,
+	);
+	for (const older of found) {
 		const came = fileAt(placed);
 		if (came === undefined) {
 			kept.push(
@@ -139,6 +150,12 @@ export interface TellingLeft {
 	readonly answered?: boolean;
 	/** The arrival's record, where one was written, which names every log left. */
 	readonly record?: string;
+	/**
+	 * Whether the arrival ended whole, as it does unless told otherwise:
+	 * one that didn't starts no pi here, and a later one may put aside
+	 * what it left, so nothing is told.
+	 */
+	readonly whole?: boolean;
 }
 
 /**
@@ -146,7 +163,8 @@ export interface TellingLeft {
  * `root`, of each older log `left` where it was and why, as the
  * machine's pi-carry rather than the person; answers the steer's file
  * name, or nothing where none was left, or a copy here answers its
- * address, and nothing is told. Each is said on one line, cut in its
+ * address, or the arrival didn't end whole, and nothing is told. Each
+ * is said on one line, cut in its
  * middle past {@link MOST_OF_ONE} characters, and past the first
  * {@link MOST_TOLD} only counted: a log's path holds a folder's name
  * as its maker wrote it, at any length, which the session reads here
@@ -158,9 +176,9 @@ export function tellLeft(
 	root: string,
 	session: string,
 	left: readonly string[],
-	{ answered = false, record }: TellingLeft = {},
+	{ answered = false, record, whole = true }: TellingLeft = {},
 ): string | undefined {
-	if (left.length === 0 || answered) return undefined;
+	if (left.length === 0 || answered || !whole) return undefined;
 	const how =
 		left.length === 1
 			? "1 older log of it on this machine was left where it was"
@@ -234,33 +252,48 @@ function goneFrom(path: string): boolean {
 	}
 }
 
+/** A folder of pi's store that is there and couldn't be listed, and why. */
+interface Unlisted {
+	readonly folder: string;
+	readonly why: string;
+}
+
 /**
  * Every log of the session `id` in pi's store `sessions`, in order:
  * those named as pi names one, and in the folder `beside` those under
- * any name.
+ * any name; and each folder there that couldn't be listed.
  */
-function logsOf(id: string, sessions: string, beside: string): string[] {
+function logsOf(
+	id: string,
+	sessions: string,
+	beside: string,
+): { found: string[]; unlisted: Unlisted[] } {
 	const found: string[] = [];
+	const unlisted: Unlisted[] = [];
 	const own = fileAt(beside);
-	for (const folder of namesIn(sessions)) {
+	for (const folder of namesIn(sessions, unlisted)) {
 		const under = join(sessions, folder);
 		if (!is(under, "folder")) continue;
 		const ending = fileAt(under) === own ? SESSION_LOG : `_${id}${SESSION_LOG}`;
-		for (const name of namesIn(under)) {
+		for (const name of namesIn(under, unlisted)) {
 			if (!name.endsWith(ending)) continue;
 			const path = join(under, name);
 			if (is(path, "file") && headerId(path) === id) found.push(path);
 		}
 	}
-	return found;
+	return { found, unlisted };
 }
 
-/** The names in the folder at `path`, in order, or none where it can't be listed. */
-function namesIn(path: string): string[] {
+/**
+ * The names in the folder at `path`, in order, or none where it can't
+ * be listed: one that is there and can't be is added to `unlisted`.
+ */
+function namesIn(path: string, unlisted: Unlisted[]): string[] {
 	try {
 		return readdirSync(path).sort();
-	} catch {
-		// No such folder, or one that can't be read: it holds no log to open.
+	} catch (error) {
+		// No folder there holds no log to open; one that is there may.
+		if (!isGone(error)) unlisted.push({ folder: path, why: messageOf(error) });
 		return [];
 	}
 }

@@ -152,18 +152,24 @@ would have its next start read the session as living here.
   and names none. So does a whole one that can't tell that no pi here
   writes that log and no holder starts it by its path: the session is
   parked or on a host's roster, or a roster here or the park markers
-  can't be read, or a record of it here, in whichever realm keeps one, is unreadable, or
-  closed by another than its own pi, or names a process that runs, or
-  one that can't be asked after. A pi that recorded its own end is
+  can't be read, or the realms this machine keeps records for can't
+  all be named, or a record of it here, in whichever realm keeps one,
+  is unreadable, or names a process that runs, or one that can't be
+  asked after. A record closed by another than its own pi is read as
+  an open one, its process asked after: a reader closes the record of
+  a pi it found gone, and has done so to ones that ran. Every realm's
+  record is asked, and a pi found running outranks whatever couldn't
+  be told before it. A pi that recorded its own end is
   believed unless that process still runs, as one told to end does
   for a moment; where its pid was counted in another pid namespace
   than the one asked from, that process can't be seen, so its word is
   believed in those moments too. Where this machine's own look at
   that process failed, its word isn't enough and the log is left;
   where its record names another machine, whose process can never be
-  asked after here, its word is all there is. One that recorded that
-  it parked wrote its marker first, so its park is looked at again
-  once its record is read. A process of another boot is gone,
+  asked after here, its word is all there is. A pi that parks writes
+  its marker, records that it parked and stops, so its park is looked
+  at again after any record that doesn't say a pi here runs the
+  session. A process of another boot is gone,
   where its record names this machine by the name it has now; one
   that names another is said as one that can't be asked after, with
   both names. One of this boot is
@@ -194,7 +200,9 @@ would have its next start read the session as living here.
 - A log of the session under another name than pi gives one
   (`<time>_<id>.jsonl`), in another folder than the one that came is
   placed in, or one reached through a link, is passed by and not said,
-  though pi started in its folder opens it.
+  though pi started in its folder opens it. A folder of pi's store
+  that is there and can't be listed may hold such a log, so it is
+  named with the logs left, and why.
 - Only a whole arrival's last line names the logs it renamed, under
   `aside`, and those it left, each with why, under `notAside`; the
   ones left are said on stderr too, and to the session that arrived,
@@ -205,20 +213,38 @@ would have its next start read the session as living here.
   log right and leaves that to the session: nothing checks that what
   the session then renames is unused. No steer is given where a copy
   of the session here answers its address, or may: a pi here runs it,
-  it is parked or on a roster, or a park or a roster couldn't be
-  looked at. That copy would take the steer in place of the one that
-  came, and a kept one's holder would start it on the log left;
-  standard error says so, naming the record. The line is kept under `arrivals/`
-  in the quest's scratch until the session's next arrival writes over
-  it, after which a log's `.aside-<time>` name is all that says it was
-  renamed. Each is a whole copy that nothing removes or lists:
+  in whichever realm, it is parked or on a roster, its park couldn't
+  be looked at, or the look itself failed. That copy would take the
+  steer in place of the one that came, and a kept one's holder would
+  start it on the log left; standard error says so, naming the
+  record. The steer of who carried it is held back there too, and
+  standard error says who and why in its place. A roster that
+  couldn't be read leaves the log and holds no steer back: it is
+  every session's on the machine, so read as a copy that may answer
+  it kept each arrival here from telling its session, and a host
+  that does keep the session then takes the steer. Nor is one held
+  back where the record names a process that can't be seen from the
+  pid namespace asked from, though a pi may run there: a record left
+  behind is likelier than a copy that runs. An arrival told to stop
+  while its logs were put aside ends not whole with them named in
+  the line before its last, and steers nothing: it starts no pi
+  here, and a later arrival asks again. The line is kept under
+  `arrivals/` in the quest's scratch until the session's next arrival
+  writes over it, after which a log's `.aside-<time>` name is all
+  that says it was renamed. That scratch is one a fenced command can
+  write, so the record a steer names is the machine's word only as
+  it was written. Each is a whole copy that nothing removes or lists:
   `find ~/.pi/agent/sessions -name '*.jsonl.aside-*'` names them, and
   one is safe to remove once nothing in it is wanted that the
   session's log doesn't hold.
 - A session that came back is recorded in the folder its log names
   once a pi here has started it. Until then its record names the
   folder it left, so Restore run before that start begins it there,
-  where pi asks whether to fork the one that came.
+  where pi asks whether to fork the one that came. One resumed by its
+  log's file and gone on with in another folder is recorded in its
+  log's, with the folder its pi runs in kept beside it, so a sweep
+  that holds the folders sessions work in by their records holds
+  that one too.
 - A log's last message is looked for in its last 64 MiB. Past that it
   reads as not run since.
 - Under a holder, the window of a start that is turned away may close

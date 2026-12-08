@@ -109,7 +109,10 @@ import {
 	asksForHelp,
 	CARRY_HELP,
 } from "../lib/internal/carry/help.ts";
-import { logInUseAmong } from "../lib/internal/carry/log-in-use.ts";
+import {
+	keepingLooks,
+	logInUseAmong,
+} from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import { tellLeft, UNTIL_RENAMED } from "../lib/internal/carry/older-logs.ts";
@@ -332,8 +335,17 @@ if (arriving) {
 		}
 	}
 	// Whether a copy of the session here answers its address, or may, as
-	// any look at what holds its logs said.
-	let answered = false;
+	// any look at what holds its logs said. pi's store is the machine's,
+	// so every realm's records are asked.
+	const looks = keepingLooks((one) =>
+		logInUseAmong(
+			one,
+			everyRealmsDir("state", "quest-workflow").map((of) =>
+				join(of, "sessions"),
+			),
+			whyRealmsUnlisted("state"),
+		),
+	);
 	const whole = await arrive({
 		exec,
 		from: handover,
@@ -355,18 +367,7 @@ if (arriving) {
 		},
 		say: sayKept,
 		signal,
-		// pi's store is the machine's, so every realm's records are asked.
-		inUse: (one) => {
-			const held = logInUseAmong(
-				one,
-				everyRealmsDir("state", "quest-workflow").map((of) =>
-					join(of, "sessions"),
-				),
-				whyRealmsUnlisted("state"),
-			);
-			if (held?.answers) answered = true;
-			return held?.why;
-		},
+		inUse: looks.inUse,
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },
@@ -424,12 +425,15 @@ if (arriving) {
 	// the session that arrived is told too: it alone can put one right.
 	// A copy of it here that answers its address would take that word in
 	// its place, and a kept one's holder would start it on the log left.
+	// One that didn't end whole starts no pi here, so it is told nothing.
+	const answered = looks.answered();
 	try {
 		tellLeft(steerRoot(), session, leftWhere, {
 			answered,
+			whole,
 			...(record === undefined ? {} : { record }),
 		});
-		if (answered && leftWhere.length > 0) {
+		if (whole && answered && leftWhere.length > 0) {
 			process.stderr.write(
 				`pi-carry: ${session} isn't steered of the older logs left, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
 			);
@@ -463,7 +467,14 @@ if (arriving) {
 	}
 	// Its work is in place and home was told so: a note that can't be
 	// written never has a carry that arrived read as one that didn't.
-	if (whole && carrier !== undefined && why !== undefined) {
+	// A copy of it here that answers its address would take the note as
+	// its own carry, and a kept one be woken for it on the log it left,
+	// so there it is said here and not steered.
+	if (whole && carrier !== undefined && why !== undefined && answered) {
+		process.stderr.write(
+			`pi-carry: ${session} isn't steered of who carried it, since a copy of it here may answer its address and would take that word as its own: it was carried by ${carrier}, for ${oneLine(why.trim())}.\n`,
+		);
+	} else if (whole && carrier !== undefined && why !== undefined) {
 		try {
 			tellCarried(steerRoot(), {
 				session,

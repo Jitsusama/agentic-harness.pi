@@ -370,8 +370,10 @@ function olderAside(
 		// and its arrival doesn't fail for a question that couldn't be asked.
 		held = `what uses it here couldn't be asked (${messageOf(error)})`;
 	}
-	// A stop told while the log was placed puts none aside: its arrival
-	// fails, and is tried again.
+	// A stop told while the log was placed, or while what uses it was
+	// asked, puts none aside: its arrival fails, and a later one asks
+	// again. One told while they are put aside is seen only once they
+	// are, so that arrival fails with them named in the line before.
 	if (arriving.signal?.aborted) return NONE_OLDER;
 	// Each log's fault is caught and said with that log, so nothing is
 	// thrown from here once the session's log is placed.

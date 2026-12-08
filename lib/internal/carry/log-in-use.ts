@@ -24,17 +24,25 @@
  * left in which it may add to its log. That is seen only from the
  * namespace its pid was counted in; from another, its word stands.
  * Where this machine's own look at that process failed, it may run
- * yet, so its word is not enough. One that recorded that it parked
- * wrote its marker first, so its park is looked at again once its
- * record is read: looked at only before, the marker may not have been
- * there yet, and its record would then let its log go.
+ * yet, so its word is not enough. One that parks writes its marker,
+ * then records that it parked, then stops, so its park is looked at
+ * again once its record is read and its process asked after: looked
+ * at only before, the marker may not have been there yet, and a record
+ * read as open, or one saying it parked, with its process gone by
+ * then, would let its log go.
  *
  * Beside why a log is left, the answer says whether a copy of the
  * session here answers its address, or may: every pi on a session
  * answers to it, and a holder or a host starts a kept one again on a
  * steer. An arrival asks that before it steers the session of what it
  * left (older-logs.ts), since told there, the copy here would take the
- * word, or wake on the very log that was left.
+ * word, or wake on the very log that was left. What couldn't be told
+ * of one thing says nothing of the next, so every registry is asked
+ * and a copy that answers outranks whatever couldn't be told before
+ * it; with none, the first thing that couldn't be told is the why. A
+ * roster that couldn't be read is one of those and no copy that may
+ * answer: it is every session's on the machine, so read as one it kept
+ * each arrival here from telling its session of what it left.
  *
  * A record names the machine by the name it had as its pi started, and
  * a process under another name than this machine has now can't be
@@ -133,8 +141,8 @@ export interface LogHeld {
 	readonly why: string;
 	/**
 	 * Whether a copy of the session here answers its address, or may: a
-	 * pi here runs it, or a holder or a host keeps it, or whether one
-	 * does couldn't be looked at.
+	 * pi here runs it, or a holder or a host keeps it, or whether a
+	 * holder does couldn't be looked at.
 	 */
 	readonly answers: boolean;
 }
@@ -170,7 +178,8 @@ function parkSays(
  * once however many registries are, and the rosters are read once for
  * both what they keep and which couldn't be read: asked apart, a
  * roster replaced between the two readings could keep a conversation
- * to neither.
+ * to neither. One that couldn't be read leaves the logs where they
+ * are and is no copy known to answer.
  */
 function heldHere(session: string, asking: AskingHere): LogHeld | undefined {
 	const parked = parkSays(session, asking);
@@ -180,7 +189,7 @@ function heldHere(session: string, asking: AskingHere): LogHeld | undefined {
 	if (holds.has(session)) return answered(HOSTED_HERE);
 	// One that couldn't be read keeps nothing to `holds`, and may keep it.
 	if (unread.length > 0) {
-		return answered(
+		return untold(
 			`a host's roster here couldn't be read (${unread.join(", ")}), so whether a host keeps this session isn't known`,
 		);
 	}
@@ -231,14 +240,13 @@ function recordSays(
 	if (record === undefined) {
 		return untold(`its record here is none this harness reads, ${UNTOLD}`);
 	}
-	// Its pi wrote its marker before it recorded that it parked, so a
-	// marker not there at the look before this record was read is there
-	// by now, where it parked at all.
-	if (endedItself(record) && record.endReason === "parked") {
-		const parked = parkSays(session, asking);
-		if (parked !== undefined) return parked;
-	}
-	return processSays(record, asking);
+	const said = processSays(record, asking);
+	if (said?.answers) return said;
+	// Its pi wrote its marker before it recorded that it parked and
+	// stopped, so a marker not there at the look before this record was
+	// read is there by now, where it parked at all: whether the record
+	// was read saying so, or read as open and its process found gone.
+	return parkSays(session, asking) ?? said;
 }
 
 /**
@@ -337,15 +345,16 @@ function ofAnotherBoot(
  * Why the logs `session` left here can't be renamed, or nothing where
  * it is known that no pi here writes them and no holder starts them:
  * none holds it parked or on a roster, every roster here was read, and
- * in each of `registries`, asked in turn with the first why winning,
- * it has no record, so no pi of that realm loaded it, or its own pi
- * recorded that it ended, or its record names a process this machine
- * says is gone. pi's store is the machine's and each realm keeps a
- * registry of its own, so a log may be open in a pi of another realm
- * than the one asking. `unlisted` is why the realms here couldn't all
- * be named, where they couldn't: a realm unseen may hold its record.
- * It says nothing of a park or a roster, which are the machine's, so
- * those are asked after first.
+ * in each of `registries` it has no record, so no pi of that realm
+ * loaded it, or its own pi recorded that it ended, or its record names
+ * a process this machine says is gone. pi's store is the machine's and
+ * each realm keeps a registry of its own, so a log may be open in a pi
+ * of another realm than the one asking. `unlisted` is why the realms
+ * here couldn't all be named, where they couldn't: a realm unseen may
+ * hold its record. Every registry is asked, the first copy that
+ * answers winning; with none, the why is the first thing that
+ * couldn't be told, a roster before a record and a record before the
+ * realms unnamed.
  */
 export function logInUseAmong(
 	session: string,
@@ -353,18 +362,53 @@ export function logInUseAmong(
 	unlisted?: string,
 	asking: AskingHere = {},
 ): LogHeld | undefined {
-	const held = heldHere(session, asking);
-	if (held !== undefined) return held;
-	if (unlisted !== undefined) {
-		return untold(
-			`the realms this machine keeps records for couldn't all be named (${unlisted}), ${UNTOLD}`,
-		);
-	}
+	let first = heldHere(session, asking);
+	if (first?.answers) return first;
 	for (const registry of registries) {
 		const said = recordSays(session, registry, asking);
-		if (said !== undefined) return said;
+		if (said?.answers) return said;
+		first ??= said;
 	}
-	return undefined;
+	if (first !== undefined || unlisted === undefined) return first;
+	return untold(
+		`the realms this machine keeps records for couldn't all be named (${unlisted}), ${UNTOLD}`,
+	);
+}
+
+/** The looks an arrival makes at what holds a session's logs, kept for what it tells afterwards. */
+export interface LooksKept {
+	/** Why the logs of `session` are left, as an arrival asks it (arrive.ts). */
+	readonly inUse: (session: string) => string | undefined;
+	/** Whether any look so far said a copy here answers, or couldn't be made. */
+	readonly answered: () => boolean;
+}
+
+/**
+ * Asks `look` for an arrival, keeping whether any answer said a copy
+ * of the session here answers its address, or may. A look that throws
+ * saw no park, no roster and no record, so a copy may answer for all
+ * it says: it counts as one, and its fault is passed on to the
+ * arrival, which leaves the logs and says it.
+ */
+export function keepingLooks(
+	look: (session: string) => LogHeld | undefined,
+): LooksKept {
+	let answered = false;
+	return {
+		inUse: (session) => {
+			let held: LogHeld | undefined;
+			try {
+				held = look(session);
+			} catch (error) {
+				// Nothing was seen, so nothing says no copy here answers.
+				answered = true;
+				throw error;
+			}
+			if (held?.answers) answered = true;
+			return held?.why;
+		},
+		answered: () => answered,
+	};
 }
 
 /**
@@ -417,9 +461,15 @@ function namesAProcess(value: unknown): boolean {
 		string,
 		unknown
 	>;
+	const { startTicks } = value as Record<string, unknown>;
 	return (
 		typeof hostId === "string" &&
 		typeof startToken === "string" &&
+		startToken !== "" &&
+		(startTicks === undefined ||
+			(typeof startTicks === "number" &&
+				Number.isInteger(startTicks) &&
+				startTicks >= 0)) &&
 		typeof pid === "number" &&
 		Number.isInteger(pid) &&
 		pid > 0 &&
