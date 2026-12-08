@@ -142,8 +142,13 @@ export class SessionHost implements Host {
 	// While draining, the conversations woken from a park since it began,
 	// which the person asked for and which aren't drained again.
 	private wokenInDrain?: Set<string>;
-	// Whether a window views a conversation, as the host's screens say.
-	private readonly viewedBy?: (sessionId: string) => boolean;
+	/**
+	 * Whether a window views this conversation now, as the host's screens
+	 * say. A host without screens leaves it out rather than answering
+	 * that none does, which a park would say on as its window out of
+	 * sight.
+	 */
+	readonly viewed?: (sessionId: string) => boolean;
 	// Whether a conversation's screen is at rest, as the host's screens say.
 	private readonly restingBy?: (sessionId: string) => boolean;
 	// Whether the host's own code is stale, so its conversations roll.
@@ -185,7 +190,7 @@ export class SessionHost implements Host {
 		closeToOthers(folder, this.closedState);
 		this.closedAtStart = closedIn(folder, this.closedState);
 		if (options.changes) this.changes = options.changes;
-		if (options.viewed) this.viewedBy = options.viewed;
+		if (options.viewed) this.viewed = options.viewed;
 		if (options.rests) this.restingBy = options.rests;
 		const unhost = installHost(this);
 		// Code that reads process.env directly sees its own conversation's.
@@ -436,11 +441,6 @@ export class SessionHost implements Host {
 		return this.wokenInDrain !== undefined && !this.wokenInDrain.has(id);
 	}
 
-	/** Whether a window views this conversation now; none without screens. */
-	viewed(id: string): boolean {
-		return this.viewedBy?.(id) ?? false;
-	}
-
 	/**
 	 * Whether this conversation's screen is at rest; one without screens
 	 * always is. A host told what its windows view but not whether their
@@ -448,7 +448,7 @@ export class SessionHost implements Host {
 	 * roll or park rather than cutting an open panel, gate or draft.
 	 */
 	rests(id: string): boolean {
-		return this.restingBy ? this.restingBy(id) : !this.viewed(id);
+		return this.restingBy ? this.restingBy(id) : !(this.viewed?.(id) ?? false);
 	}
 
 	/**
