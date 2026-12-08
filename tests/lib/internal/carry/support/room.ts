@@ -22,6 +22,7 @@ import {
 	type ArrivalLine,
 	arrive,
 } from "../../../../../lib/internal/carry/arrive.ts";
+import type { MarksBrought } from "../../../../../lib/internal/carry/arrive-tree.ts";
 import { carryAway } from "../../../../../lib/internal/carry/carry-away.ts";
 import { doneFileOf } from "../../../../../lib/internal/carry/handover.ts";
 import { git } from "../../../../support/git-fixture.ts";
@@ -122,6 +123,8 @@ interface Arriving {
 	 * as the arrival runs, so anything asked of it fails.
 	 */
 	readonly reaches?: "origin";
+	/** Marks each tree that came with the .pi code the carry brought. */
+	readonly brought?: MarksBrought;
 }
 
 /** Arrives on `room`, keeping every line said and each git run. */
@@ -129,7 +132,7 @@ export async function arriveOn(
 	made: string[],
 	room: TestRoom,
 	from: string,
-	{ before = () => {}, reaches }: Arriving = {},
+	{ before = () => {}, reaches, brought }: Arriving = {},
 ) {
 	const said: ArrivalLine[] = [];
 	const ran: string[][] = [];
@@ -154,6 +157,7 @@ export async function arriveOn(
 			takeNotes: async (_quest, notes) => notes.length,
 			trees: join(room.home, TREES),
 			room: { trees: room.trees, store: room.store, making: room.making },
+			...(brought === undefined ? {} : { brought }),
 		});
 		const tree = said.find((line) => line.kind === "tree");
 		return {

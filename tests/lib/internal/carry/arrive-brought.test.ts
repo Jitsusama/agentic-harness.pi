@@ -14,7 +14,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Brought } from "../../../../lib/internal/fence/brought-code.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { arrivals } from "./support/arriving.ts";
-import { cloneAt, folder, removeAll } from "./support/machines.ts";
+import { bareOrigin, cloneAt, folder, removeAll } from "./support/machines.ts";
+import { arriveOn, carriedFrom, PLACE, roomOf } from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -246,6 +247,57 @@ describe("an arrival of a tree whose carry brought .pi code", () => {
 		expect(said[0]).toMatchObject({ did: "refused" });
 		expect(said[0]).not.toHaveProperty("piCode");
 		expect(asked).toEqual([]);
+	});
+
+	/** A room, and a tree carried to it whose commits brought an extension. */
+	async function carriedToRoom() {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const { from } = await carriedFrom(made, origin, PLACE, async (tree) => {
+			put(tree, ".pi/extensions/x.ts");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "an extension");
+		});
+		return { room, from };
+	}
+
+	it("marks a tree made in a room's shared trees, whose trunk its origin names", async () => {
+		const { room, from } = await carriedToRoom();
+		const { asked, brought } = marking();
+
+		const { whole, tree } = await arriveOn(made, room, from, {
+			brought,
+			reaches: "origin",
+		});
+
+		expect(whole, "the session arrived").toBe(true);
+		expect(asked).toEqual([
+			[join(room.home, ...PLACE), { files: [".pi/extensions/x.ts"] }],
+		]);
+		expect(tree).toMatchObject({
+			did: "cloned",
+			piCode: `The carry brought .pi code its repository's trunk doesn't hold (.pi/extensions/x.ts), ${UNTIL_APPROVED}`,
+		});
+	});
+
+	it("marks a room's tree whole where its origin can't be asked, and still brings it", async () => {
+		const { room, from } = await carriedToRoom();
+		const { asked, brought } = marking();
+
+		const { whole, tree } = await arriveOn(made, room, from, { brought });
+
+		expect(whole, "the session arrived").toBe(true);
+		expect(asked).toEqual([
+			[
+				join(room.home, ...PLACE),
+				{
+					whole: expect.stringMatching(
+						/^its origin wouldn't say which branch is its trunk: .+/u,
+					),
+				},
+			],
+		]);
+		expect(tree).toMatchObject({ did: "cloned" });
 	});
 
 	it("reads nothing of what was brought where no marking is given", async () => {
