@@ -10,9 +10,13 @@ import {
 	sessionOwner,
 } from "../../../lib/core/session/index.ts";
 import { sessionOpened } from "../../../lib/internal/carry/under-way.ts";
+import { startTurnedAway } from "../../../lib/internal/carry/went.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { tellAwaited } from "../../../lib/internal/priority/awaited.ts";
+import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import { sessionLeft } from "../../../lib/internal/session/left.ts";
 import { carriedBy } from "../../../lib/internal/session/rollover.ts";
+import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
 import { writerHold } from "../../../lib/internal/session/writer-hold.ts";
 import { carryLeases } from "../../../lib/mesh/lease.ts";
 import { nodeSocket } from "../../../lib/mesh/node.ts";
@@ -47,6 +51,33 @@ function nodeAt(env: NodeJS.ProcessEnv): () => string | undefined {
 	return () => nodeSocket(env);
 }
 
+/**
+ * Whether a start on `started`'s session is turned away as carried to
+ * another machine: marked so by the start that turned it away, or, for
+ * an extension that starts before that one, by what its carry left
+ * here, read as that one reads it. A reload goes by the mark alone, as
+ * that one passes a reload by: a session opened here before its carry
+ * stays a peer until its close lands.
+ */
+function carriedAway(
+	env: NodeJS.ProcessEnv,
+	started: MeshState["ctx"] & object,
+	reload: boolean,
+): boolean {
+	const session = started.sessionManager.getSessionId();
+	if (turnedAway(session) !== undefined) return true;
+	if (reload) return false;
+	const away = startTurnedAway({
+		workspaces: questWorkspacesRoot(),
+		session,
+		here: thisMachine(env),
+		log: started.sessionManager.getSessionFile(),
+		env,
+		now: Date.now(),
+	});
+	return away !== undefined;
+}
+
 /** The session a rolled-over log carried on from, as the mesh carried it. */
 function previousSession(carried: unknown): string | undefined {
 	const session = (carried as { session?: unknown } | undefined)?.session;
@@ -58,7 +89,7 @@ export function onSessionStart(
 	m: MeshState,
 	f: Waits & Handing & Steerer & Hearing & HeavyWork & SensingLoad,
 ) {
-	m.pi.on("session_start", async (_event, started) => {
+	m.pi.on("session_start", async (event, started) => {
 		if (isEphemeral(started.sessionManager) || m.env[MESH_ENV] === "off") {
 			return;
 		}
@@ -70,6 +101,11 @@ export function onSessionStart(
 		// the host's: on 10 November one wrote its pid over it.
 		if (!hosted() && (await writerHold(started.sessionManager.getSessionId())))
 			return;
+		// A start on a session carried to another machine is turned away
+		// (carried-away-workflow), and is no peer meanwhile: it would catch
+		// up on what the session's copy there is owed, and start a turn on
+		// it over the old log.
+		if (carriedAway(m.env, started, event.reason === "reload")) return;
 		m.ctx = started;
 		// A front of its own before anything here waits, so a catch-up an
 		// earlier start left reading knows itself overtaken from now on,

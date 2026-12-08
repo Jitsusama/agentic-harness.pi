@@ -20,6 +20,7 @@ import {
 	holdForCarry,
 } from "../../../lib/internal/carry/under-way.ts";
 import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
+import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import { leaveUntrusted } from "../../../lib/internal/session/carried-trust.ts";
 import {
 	leaveSession,
@@ -540,8 +541,15 @@ describe("parking", () => {
 					openedAt: "2026-11-23T11:00:00.000Z",
 				}),
 			);
-			// Every other test here carries with no quest loaded.
-			left.push(async () => rmSync(loaded, { force: true }));
+			// Every other test here carries with no quest loaded, and starts
+			// the session with no done file of a carry lying in its scratch.
+			left.push(async () => {
+				rmSync(loaded, { force: true });
+				rmSync(join(questWorkspacesRoot(), "QEST-20261123-CARRY8"), {
+					recursive: true,
+					force: true,
+				});
+			});
 			const { fire, run, told, steered, toldOf } = await steeredSession();
 			run.idle = true;
 			steered({
