@@ -15,6 +15,7 @@ import {
 	sep,
 } from "node:path";
 import { TEMP_LINK_PREFIX } from "../fence/fence-quest-temp.ts";
+import { ABOVE } from "../quest/workspace/above.ts";
 import {
 	questSharesRoot,
 	questWorkspacesRoot,
@@ -26,18 +27,21 @@ import { real } from "./tree-git.ts";
 export const CARRY_STAGING = ".carrying";
 
 /**
- * Make the scratches' root, and the staging carries keep in it, before
+ * Make the scratches' root, and the staging carries keep in it and the
+ * folder a carry's READMEs are laid in (quest/workspace/above.ts), before
  * any command runs, whatever its sandbox: a root not made yet lies in
  * the cache a Mac's fence lets a command write, where it could make
- * the root, or the staging in it as a link, before a carry did. A root
+ * the root, or either folder in it as a link, before a carry did. A root
  * the person made a link to elsewhere stays one. Answers nothing, and
  * one that can't be made is left for the fence and the carry to refuse.
  */
 export function makeScratches(root: string = questWorkspacesRoot()): void {
 	try {
 		mkdirSync(root, { recursive: true });
-		if (!lstatSync(join(root, CARRY_STAGING), { throwIfNoEntry: false })) {
-			mkdirSync(join(root, CARRY_STAGING), { mode: 0o700 });
+		for (const beside of [CARRY_STAGING, ABOVE]) {
+			if (!lstatSync(join(root, beside), { throwIfNoEntry: false })) {
+				mkdirSync(join(root, beside), { mode: 0o700 });
+			}
 		}
 	} catch {
 		// One made meanwhile, or that can't be, is read as it stands.

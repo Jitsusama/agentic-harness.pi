@@ -77,6 +77,26 @@ describe("carrying what a quest's steered sessions left", () => {
 		});
 	});
 
+	it("names the READMEs above the quest in a resting session's done file", async () => {
+		const { home, trees, into } = await homeWith("app");
+		const above = [
+			{ quest: "QEST-20261101-LEADQQ", readme: "its lead's README\n" },
+		];
+
+		await carry(
+			home,
+			into,
+			questHere({
+				resting: [
+					{ id: "s-rest", cwd: trees.app ?? "", file: sessionFile("s-rest") },
+				],
+				above,
+			}),
+		);
+
+		expect(readHandover(join(into, "s-rest.done.json"))?.above).toEqual(above);
+	});
+
 	it("carries the quest's trees no done file names under a done file named for it", async () => {
 		const { home, trees, into } = await homeWith("listed", "orphan", "theirs");
 		await git(trees.orphan ?? "", "checkout", "-q", "-b", "left");

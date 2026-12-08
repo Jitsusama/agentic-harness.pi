@@ -497,12 +497,56 @@ once the file stands takes and asks nothing more (a run past its
 moment alone asks on, to save what it remembers): it ends logged and stamped,
 its line saying `stood down for an armed switch` with the file's why
 and what that left for the next run, each tree it left kept for that
-reason. A run that wins its turn under one does nothing at all, and no
-run that stood down saves the statuses it remembered. The outside
+reason. A run that wins its turn under one does nothing at all. One
+that stood down part way saves what it learnt of the trees it asked,
+the rest carried over from the file as it then stands, and rests the
+machine ten minutes, not the whole rest: it left most trees, and a
+call must not cost them two hours. The outside
 runner doesn't start under one, says so in its journal, and leaves no
 stamp. Whoever lays the file takes it away once the act is live or
 stood down; a file dated more than a minute ahead counts for nothing,
 and only a plain file of a line's length is read for its why.
+
+A sweep stands down for a call the person is on too, as
+`a-call-is-on --here` says: on 8 December one read 53.8 GB off the
+disk in 33 minutes, through one call and into the next, having looked
+at the machine once before it began. The outside runner asks before
+it begins and every five seconds while it runs
+(`lib/internal/calls/watch.ts`), so a call begun since stands it down
+at its next tree, saying `stood down for a call the person is on`.
+Where the program can't be asked, or gives no answer in five
+seconds, the runner says so once a run and sweeps, and a session's
+sweep logs it as `callUnasked`.
+Every phase asks before each tree: the ended trees, those whose
+repository is gone, removals an earlier run was stopped in, the idle
+trees and the other providers'. So a run that has stood down, for a
+call or an armed act, begins on no tree after the one it was on: a
+judgement or a take begun runs to its end, since a take cut off part
+way would have a tree to put back.
+
+A run is short. It asks ended trees their status for two minutes
+from the first one it asks, and judges and takes for five from when
+its turn came (`sweep-call.ts`); a take or a provider's call begun by
+then runs to its end, and the rest is kept for the next run, which
+begins at another repository and another tree in each, chosen by
+chance, so every tree gets its turn whatever the runs' spacing.
+Before each tree the outside runner waits while the disk stalls, half
+a minute at most, and it says each tree in its journal as
+`pi-sweep: asked PATH: clean, in 84 ms`.
+
+No sweep asks git anything that reads an index past 64 MiB
+(`lib/core/work/sweep-light.ts`). Git reads a tree's whole index to
+answer a status, however little of the tree is checked out, and most
+of that day's reading was one repository's index, 546 MB a tree,
+about a hundred times over. Such a tree is found by the size of its
+index file and any shared index beside it, a stat or two, kept, and
+said as `passed over PATH: its index
+is 546 MB, more than a sweep reads to judge one tree, so it is kept
+unjudged`. It is taken by whatever takes trees by their claims
+alone, never by a sweep that would have to read it. A tree whose
+`.git` or index is no plain file, a link or a pipe or a git file
+longer than its one line, is kept the same way, since where its
+index lies can't be read without trusting what ran in the tree.
 No session sweeps where the outside runner starts. At each start,
 before it finds whether it may sweep, the runner writes
 `sweep.lock.sweeper` beside the lock, naming the providers it
@@ -548,7 +592,9 @@ folder, changes none of those, so a remembered answer can be stale,
 and only a dirty one is kept: it can keep a tree a day longer, never
 offer one. A tree that reads clean is asked each sweep, so no take
 begins on a stale answer. Only a sweep that ran saves, never one that
-rested or found another running.
+rested or found another running, and it keeps, for the rest of its
+day, what an earlier sweep learnt of a tree it didn't reach, since a
+run asks for two minutes and the next begins elsewhere.
 
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.

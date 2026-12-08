@@ -41,6 +41,11 @@ const judgesFor: (number | undefined)[] = [];
 /** What each sweep was told to stand down for, asked as it ran. */
 const stoodDownFor: (string | undefined)[] = [];
 
+// No call is on: the machine's own program is never asked.
+vi.mock("../../../lib/internal/calls/probe.ts", () => ({
+	askCall: async () => false,
+}));
+
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
 	sweepEndedTrees: async (deps: {
 		stopsJudgingAt?: number;
@@ -254,13 +259,13 @@ it("has a host's sweep stand down for an act the machine has armed", async () =>
 	]);
 });
 
-it("keeps the statuses it remembered where a host's sweep stood down", async () => {
+it("keeps the statuses it remembered where a host's sweep stood down, saving them over", async () => {
 	const armed = join(root, "armed");
 	vi.stubEnv("PI_SWEEP_ARMED", armed);
 	layArmed(armed);
 	const remembered = join(stateDir("work"), "sweep-status.json");
 	const dirty = JSON.stringify({
-		"/trees/one": { seen: "1:2", at: "2026-12-06T22:00:00.000Z", out: " M a" },
+		"/trees/one": { seen: "1:2", at: Date.now(), stdout: " M a\n" },
 	});
 	mkdirSync(stateDir("work"), { recursive: true });
 	writeFileSync(remembered, dirty);

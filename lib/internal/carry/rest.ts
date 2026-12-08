@@ -139,6 +139,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					session,
 					trees,
 					pinned,
+					above: here.above,
 					largestFile: largest,
 					watch,
 				}),

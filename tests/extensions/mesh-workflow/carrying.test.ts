@@ -74,6 +74,9 @@ afterEach(() => {
 
 const QUEST = "QEST-20261107-CARRY2";
 
+/** A quest above it, whose README its carry takes. */
+const LEAD = "QEST-20261101-LEADQQ";
+
 /** The timings log's lines of `subject`, across every day's file. */
 function timingsOf(subject: string): Record<string, unknown>[] {
 	const logs = join(process.env.XDG_STATE_HOME ?? "", "mycelium", "timings");
@@ -135,6 +138,7 @@ describe("carrying a steered session's work", () => {
 				notes: async (quest) => [
 					{ text: `what ${quest} learned`, tags: ["move"] },
 				],
+				above: (quest) => [{ quest: LEAD, readme: `above ${quest}\n` }],
 			},
 		);
 
@@ -149,6 +153,7 @@ describe("carrying a steered session's work", () => {
 			trees: [{ path: "~/src/app", branch: "main" }],
 			fence: "fence",
 			notes: [{ text: `what ${QUEST} learned`, tags: ["move"] }],
+			above: [{ quest: LEAD, readme: `above ${QUEST}\n` }],
 		});
 		expect(
 			timingsOf("s-carry"),

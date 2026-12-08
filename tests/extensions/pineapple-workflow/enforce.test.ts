@@ -210,4 +210,36 @@ describe("questsOf", () => {
 		]);
 		expect(questsOf("nobody", sessions, quests)).toEqual([]);
 	});
+
+	it("reads a parent's README from the copy a carry brought, where the quests hold none", () => {
+		const root = mkdtempSync(join(tmpdir(), "pineapple-quests-"));
+		const sessions = join(root, "sessions");
+		const quests = join(root, "quests");
+		const scratches = join(root, "scratches");
+		const seat = "QEST-20260103-SEATQQ";
+		const hub = "QEST-20260102-HUBQQQ";
+		const lead = "QEST-20260101-LEADQQ";
+		mkdirSync(sessions);
+		mkdirSync(join(quests, seat), { recursive: true });
+		mkdirSync(join(scratches, ".above", seat, hub), { recursive: true });
+		writeFileSync(join(sessions, "s1.json"), JSON.stringify({ quest: seat }));
+		writeFileSync(
+			join(quests, seat, "README.md"),
+			`---\nid: ${seat}\nparent: ${hub}\n---\n# Seat\n`,
+		);
+		writeFileSync(
+			join(scratches, ".above", seat, hub, "README.md"),
+			`---\nid: ${hub}\nparent: ${lead}\n---\n# Hub\n`,
+		);
+
+		expect(
+			questsOf("s1", sessions, quests),
+			"no copy is read unless the scratches are named",
+		).toEqual([seat, hub]);
+		expect(questsOf("s1", sessions, quests, scratches)).toEqual([
+			seat,
+			hub,
+			lead,
+		]);
+	});
 });
