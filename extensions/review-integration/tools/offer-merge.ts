@@ -167,8 +167,9 @@ export interface MergeGating {
 }
 
 /**
- * Why the repo's gate refuses this merge, or the head it let through:
- * nothing when the repo names no gate (merge-gate.ts). The gate is handed
+ * Why the repo's gate refuses this merge, or the head it let through;
+ * or, when the repo names no gate (merge-gate.ts), that none is named,
+ * so the merge can say no gate read it. The gate is handed
  * the head as the backend reports it, always the full sha, and a backend
  * that reports none can't be gated. Once it passes, the head and where
  * the base is on origin are read again, so a push or another merge
@@ -186,7 +187,8 @@ async function gated(
 	expectedHead: string | undefined,
 	method: string | undefined,
 ): Promise<
-	{ refused: string } | { passed?: string; base?: { name: string; at: string } }
+	| { refused: string }
+	| { passed?: string; base?: { name: string; at: string }; unnamed?: true }
 > {
 	if (!gating) return {};
 	if (gating.unread !== undefined) {
@@ -195,7 +197,7 @@ async function gated(
 		};
 	}
 	const gate = gateFor(gating.review, change.repo.key);
-	if (gate.kind === "none") return {};
+	if (gate.kind === "none") return { unnamed: true };
 	if (gate.kind === "malformed")
 		return { refused: `${gate.problem} Not merged.` };
 	const unreadable = gateMethodRefusal(method, change.repo.key);
@@ -344,6 +346,13 @@ export async function merge(
 	const said = await gated(gating, bound, change, guard.head, method);
 	if ("refused" in said) return refuse(said.refused);
 	const expectedHead = guard.head ?? said.passed;
+	// A machine whose config names no gate for the repo merged it with a
+	// gated merge's own words, so one laid without the entry let every
+	// merge through unread and said nothing of it.
+	const unread = said.unnamed
+		? ` No merge gate is named for ${change.repo.key} on this machine, so none ran.`
+		: "";
+	const ungated = said.unnamed ? { gate: "none" } : {};
 
 	const decision = await confirmWrite(
 		ctx,
@@ -380,8 +389,8 @@ export async function merge(
 		// It lands when the queue reaches it, which is when it is said landed.
 		noteQueued(change, params.person);
 		return say(
-			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}. It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.`,
-			{ ok: true, merged: false, enqueued: true },
+			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}.${unread} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.`,
+			{ ok: true, merged: false, enqueued: true, ...ungated },
 		);
 	}
 	// Landing is the moment a change stops being in play, and nothing
@@ -399,12 +408,13 @@ export async function merge(
 	const letGo = await attachments().detach(change.label);
 	if (bus) await sayMerged(bus, bound, change, params.person, outcome.commit);
 	return say(
-		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${letGo ? " Detached, since it is no longer what you are working on." : ""}`,
+		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${unread}${letGo ? " Detached, since it is no longer what you are working on." : ""}`,
 		{
 			ok: true,
 			merged: true,
 			detached: letGo,
 			...(outcome.commit === undefined ? {} : { commit: outcome.commit }),
+			...ungated,
 		},
 	);
 }

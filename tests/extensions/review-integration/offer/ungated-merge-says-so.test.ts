@@ -123,16 +123,15 @@ async function merged(
 	params: Record<string, unknown> = {},
 ): Promise<{ text: string; details: unknown }> {
 	const tool = toolNamed(activate(), "review_offer");
-	const answer = await tool.execute(
+	const answer = (await tool.execute(
 		"1",
 		{ action: "merge", change: "438", ...params },
 		undefined,
 		undefined,
 		HEADLESS,
-	);
-	const said = answer.content as { text: string }[];
+	)) as { content: { text: string }[]; details: unknown };
 	return {
-		text: said.map((part) => part.text).join(""),
+		text: answer.content.map((part) => part.text).join(""),
 		details: answer.details,
 	};
 }

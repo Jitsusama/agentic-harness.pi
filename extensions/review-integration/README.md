@@ -427,6 +427,13 @@ its time, since a gate skipped whenever it breaks guards nothing. It
 came of four checks going red on core.nix's main on 8 November, each
 from a branch that built before rebasing.
 
+A repo this machine's config names no gate for merges with none
+run, and the answer says so after the commit it merged at, or after
+the word that a queue took it: "No merge gate is named for
+`github:Jitsusama/core.nix` on this machine, so none ran." Its
+details carry `gate: "none"`. A gate is named per machine, so a
+machine laid without the entry otherwise merges unread in silence.
+
 A merge that asks for a `method` hands it to the gate in
 `REVIEW_MERGE_METHOD`, and a merge that asks for none runs the gate
 with that variable unset, so one left in pi's own environment never
