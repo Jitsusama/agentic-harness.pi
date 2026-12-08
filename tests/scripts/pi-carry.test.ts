@@ -574,6 +574,14 @@ describe("pi-carry", () => {
 				},
 			]);
 		}
+		for (const asked of [byAlone, whyAlone, byNoAddress]) {
+			expect(asked.lines).toEqual([
+				{
+					kind: "failed",
+					why: "Say who carried it and why together, with --by <the address of the orchestrator that ordered it, or the session's own where it asked the carry itself> or --by node@<the machine it left>, and --why <reason>, or neither.",
+				},
+			]);
+		}
 		for (const asked of [
 			byAlone,
 			whyAlone,
