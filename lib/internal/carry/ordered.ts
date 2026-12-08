@@ -1,7 +1,8 @@
 /**
- * The harness's files in a carry an orchestrator orders, or a machine's
- * node chooses to ease it, as mycelium reads them (its PROTOCOL.md, A
- * Carry an Orchestrator Orders).
+ * The harness's files in a carry an orchestrator orders, a machine's
+ * node chooses to ease it, or a session asks of itself, as mycelium
+ * reads them (its PROTOCOL.md, A Carry an Orchestrator Orders and A
+ * Session Carrying Itself).
  *
  * A session the node steers `ordered-carry` may refuse, saying why, as
  * ISXEG8's condition 4 asks (15 November): it writes
@@ -116,9 +117,10 @@ export interface CarriedBy {
 
 /**
  * Who an arrival from the machine `from` says carried it, as given
- * `by`: an orchestrator's address in capitals, or `node@<from>` as
- * written, since only the node of the machine a session left chose to
- * carry it; nothing otherwise.
+ * `by`: an address in capitals, an orchestrator's or the session's own
+ * for a carry it asked of itself, or `node@<from>` as written, since
+ * only the node of the machine a session left chose to carry it;
+ * nothing otherwise.
  */
 export function carriedBy(by: string, from: string): string | undefined {
 	if (by.startsWith("node@")) {

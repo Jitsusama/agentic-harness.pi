@@ -498,6 +498,7 @@ export function createState(
 	// A carry its orchestrator ordered through the node, or the node chose
 	// (ordered-carry.ts).
 	const ordering = createOrderedCarrying({
+		session: sessionOf,
 		idle: () => m.ctx?.isIdle?.() ?? true,
 		abort: () => {
 			// Ended from outside, as Pause ends a run: away mode stays on.

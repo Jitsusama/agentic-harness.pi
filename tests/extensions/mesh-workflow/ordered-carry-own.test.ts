@@ -112,7 +112,6 @@ describe("a carry a session asked of itself, on the machine it leaves", () => {
 describe("a carry another address ordered, on the machine it leaves", () => {
 	it.each([
 		["another session's own address", ANOTHER, () => SESSION],
-		["this session's, where it can't say which session it is", OWN, undefined],
 		["this session's, where it has no session yet", OWN, () => undefined],
 	])("closes as that address's order: %s", async (_whose, by, whose) => {
 		const one = session({ session: whose });
