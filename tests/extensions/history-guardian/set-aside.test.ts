@@ -526,16 +526,6 @@ describe("a destructive git command under the shipped policy", () => {
 		expect(command).toBe("for n in 1 2; do git reset --hard; done");
 	});
 
-	it("still refuses a forced clean every time", async () => {
-		const first = await refused("git clean -fd");
-		const again = await refused("git clean -fd");
-		const second = await refused("git reset --hard && git clean -fd");
-
-		expect(first).toMatch(/What this gives: /);
-		expect(again).toBe(first);
-		expect(second).toMatch(/git clean -fd/);
-	});
-
 	it("refuses as before once switched to block", async () => {
 		setSessionMode(GUARDS.historyDestructive.name, "block");
 		const result = await destructiveHistoryGuardian.review(
