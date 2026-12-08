@@ -20,6 +20,8 @@ import { sessionFolderOf } from "../../lib/internal/quest/reopening/carried.ts";
 import { currentProcessIdentity } from "../../lib/internal/quest/sessions/process-liveness.ts";
 import { openRecord } from "../../lib/internal/quest/sessions/session-registry.ts";
 import { writeParked } from "../../lib/internal/session/park.ts";
+import { sessionAddress } from "../../lib/mesh/address.ts";
+import { inboxOf, takeSteers } from "../../lib/mesh/steer.ts";
 import { folder, removeAll } from "../lib/internal/carry/support/machines.ts";
 import {
 	leavingWith,
@@ -87,6 +89,15 @@ async function carriedToWhereItRan() {
 		);
 	const tree = join(to.home, "src", "app");
 	return {
+		/** What the arriving machine has told the session, in the order written. */
+		told: () =>
+			takeSteers(
+				inboxOf(
+					join(to.home, ".local", "state", "pi", "agentic-harness.pi", "steer"),
+					sessionAddress(SESSION),
+				),
+				"1",
+			).steers,
 		/** What the arriving machine keeps of its sessions, by the extension that keeps it. */
 		state: (of: string) =>
 			join(to.home, ".local", "state", "pi", "agentic-harness.pi", of),
@@ -103,7 +114,7 @@ describe("pi-carry, arriving where the session left an older log in another fold
 	it("puts it aside, so pi started in that folder opens it no more and names the one that came", {
 		timeout: 60_000,
 	}, async () => {
-		const { to, before, older, arrive, tree, placed } =
+		const { to, before, older, arrive, tree, placed, told } =
 			await carriedToWhereItRan();
 		const opened = await piOpensIn(to.env, before);
 
@@ -127,14 +138,16 @@ describe("pi-carry, arriving where the session left an older log in another fold
 			"in the folder it arrived in pi opens the one placed for it",
 		).toBe(placed);
 		expect(arrived.stderr).toBe("");
+		expect(told(), "with none left, the session is told nothing").toEqual([]);
 	});
 
 	// A pi writes its log by its path, so one renamed under it leaves a
 	// log with no start under the old name.
-	it("leaves it where this machine's record says a pi here runs the session, saying so on both streams", {
+	it("leaves it where this machine's record says a pi here runs the session, saying so on both streams and to the session", {
 		timeout: 60_000,
 	}, async () => {
-		const { state, before, older, arrive, tree } = await carriedToWhereItRan();
+		const { state, before, older, arrive, tree, told } =
+			await carriedToWhereItRan();
 		const registry = join(state("quest-workflow"), "sessions");
 		const itsPi = currentProcessIdentity();
 		if (itsPi === undefined) throw new Error("this process can't be named");
@@ -164,6 +177,38 @@ describe("pi-carry, arriving where the session left an older log in another fold
 		expect(arrived.stderr).toBe(
 			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. Until it is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
 		);
+		expect(existsSync(older), "it is left where it was").toBe(true);
+		// Nothing reads an arrival's streams once its hold ends, so the
+		// session that arrived is the one reader that can put it right.
+		expect(told()).toEqual([
+			expect.objectContaining({
+				from: "machine",
+				by: "pi-carry",
+				text: `This session arrived here, and 1 older log of it on this machine was left where it was: ${left}. Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log. Carry on where you left off, and say so to the person where it matters to what they do next.`,
+			}),
+		]);
+	});
+
+	// A realm unseen may keep the record of a pi that runs it.
+	it("leaves it where the realms this machine keeps records for can't be listed, saying why", {
+		timeout: 60_000,
+	}, async () => {
+		const { state, older, arrive, tree } = await carriedToWhereItRan();
+		mkdirSync(dirname(state("realms")), { recursive: true });
+		writeFileSync(state("realms"), "no folder");
+
+		const arrived = await arrive();
+
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: tree }],
+			notAside: [
+				expect.stringMatching(
+					/\.jsonl: the realms this machine keeps records for couldn't all be named \(the realms at .+\/realms can't be looked at: ENOTDIR: .+\), so whether a pi here runs this session isn't known$/u,
+				),
+			],
+		});
 		expect(existsSync(older), "it is left where it was").toBe(true);
 	});
 

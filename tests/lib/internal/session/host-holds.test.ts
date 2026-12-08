@@ -30,7 +30,7 @@ import {
 	lastingViewWords,
 	RELEASED_EXIT,
 	rosterHolds,
-	rostersUnread,
+	rostersRead,
 	viewingWords,
 	viewWords,
 	wakeHeld,
@@ -168,6 +168,25 @@ describe("the conversations the rosters keep", () => {
 });
 
 describe("the rosters that are there and can't be read", () => {
+	/** Those of them in the folder `dir`. */
+	const rostersUnread = (dir: string) => rostersRead(dir).unread;
+
+	// Read apart, a roster replaced between the two readings could keep
+	// a conversation to neither.
+	it("are told in the one reading that says what the others keep", () => {
+		roster("work-background", [kept]);
+		writeFileSync(join(rosters, "work-attended.json"), "{not json");
+
+		expect(rostersRead(rosters)).toEqual({
+			holds: new Map([[kept, "work-background"]]),
+			unread: ["work-attended.json"],
+		});
+		expect(rostersRead(join(root, "none"))).toEqual({
+			holds: new Map(),
+			unread: [],
+		});
+	});
+
 	it("are those that hold no roster of their own key, or can't be opened, by name in order", () => {
 		roster("work-background", [kept]);
 		writeFileSync(join(rosters, "work-attended.json"), "{not json");

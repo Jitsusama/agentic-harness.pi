@@ -83,9 +83,14 @@ const ANOTHER_SPACE = "pid:[4026532901]";
 /**
  * Asks with nothing parked or hosted and every roster read, the machine
  * answering `found` of any process, from the pid namespace `here`, or
- * where there are none, as on a Mac.
+ * where there are none, as on a Mac, in the boot `boot`.
  */
-function asked(registry: string, found: ProcessProbe = "gone", here?: string) {
+function asked(
+	registry: string,
+	found: ProcessProbe = "gone",
+	here?: string,
+	boot?: string,
+) {
 	const probed: ProcessIdentity[] = [];
 	const why = logInUse(SESSION, registry, {
 		probe: (process) => {
@@ -96,6 +101,8 @@ function asked(registry: string, found: ProcessProbe = "gone", here?: string) {
 		hosted: () => false,
 		unread: () => [],
 		space: () => here,
+		keepsSpaces: here !== undefined,
+		boot: () => boot,
 	});
 	return { why, probed };
 }
@@ -130,19 +137,41 @@ describe("whether the logs a session left here may be renamed", () => {
 		);
 	});
 
-	// Its own pi wrote that it ended, and a pi that swapped to another
-	// session runs on under the same process, writing another log.
-	it.each(["quit", "swapped", "signalled", "parked"] as const)(
-		"says nothing where its own pi recorded that it ended, as %s, whatever process it names",
+	// A pi that swapped to another session runs on under the same
+	// process, writing another log, so that process is never asked after.
+	it("says nothing where its own pi recorded that it swapped away, whatever process it names", () => {
+		const registry = registryWith(
+			JSON.stringify(closeRecord(opened(ITS_PI), "swapped", NOW)),
+		);
+
+		expect(asked(registry, "matching")).toEqual({ why: undefined, probed: [] });
+	});
+
+	// Its own pi wrote that it ended, and wrote so before it stopped: a
+	// pi told to end has moments left in which it may still add to its log.
+	it.each(["quit", "signalled", "parked"] as const)(
+		"believes its own pi that it ended, as %s, unless the process it names still runs",
 		(reason) => {
 			const registry = registryWith(
 				JSON.stringify(closeRecord(opened(ITS_PI), reason, NOW)),
 			);
 
 			expect(asked(registry, "matching")).toEqual({
-				why: undefined,
-				probed: [],
+				why: "its own pi recorded that it ended and the process its record names still runs, so it may still be writing its log",
+				probed: [ITS_PI],
 			});
+			expect(asked(registry, "gone", A_SPACE).why).toBeUndefined();
+			expect(
+				asked(registry, "unknown").why,
+				"its own word stands where the process can't be asked after",
+			).toBeUndefined();
+			expect(
+				asked(
+					registryWith(JSON.stringify(closeRecord(opened(), reason, NOW))),
+					"matching",
+				),
+				"and where its record names no process",
+			).toEqual({ why: undefined, probed: [] });
 		},
 	);
 
@@ -231,6 +260,60 @@ describe("whether the logs a session left here may be renamed", () => {
 			asked(registry, "gone").why,
 			"where there are none, as on a Mac, its pid names it",
 		).toBeUndefined();
+	});
+
+	// A boot's end takes every process with it, in whichever namespace
+	// it was counted, and every namespace on a machine reads the same boot.
+	it("believes a process of another boot gone, whatever pid namespace counted it", () => {
+		const before = { ...ITS_PI, bootToken: "boot-a" };
+		const registry = registryWith(JSON.stringify(opened(before)));
+		const counted = registryWith(
+			JSON.stringify(opened({ ...before, pidSpace: ANOTHER_SPACE })),
+		);
+
+		expect(asked(registry, "gone", A_SPACE, "boot-b").why).toBeUndefined();
+		expect(asked(counted, "gone", A_SPACE, "boot-b").why).toBeUndefined();
+		expect(
+			asked(registry, "gone", A_SPACE, "boot-a").why,
+			"of this boot, its namespace is asked",
+		).toBe(
+			`its record here doesn't say which pid namespace its process was counted in, ${UNTOLD}`,
+		);
+		expect(
+			asked(registry, "gone", A_SPACE).why,
+			"where this boot can't be read, too",
+		).toBe(
+			`its record here doesn't say which pid namespace its process was counted in, ${UNTOLD}`,
+		);
+	});
+
+	// Unread on a machine that keeps them, the asker may be in any.
+	it("says it can't tell where this machine keeps pid namespaces and the one asked from can't be read", () => {
+		const why = `the pid namespace asked from couldn't be read, ${UNTOLD}`;
+		const unreadHere = {
+			probe: () => "gone" as const,
+			parked: () => false,
+			hosted: () => false,
+			unread: () => [],
+			space: () => undefined,
+			keepsSpaces: true,
+			boot: () => undefined,
+		};
+
+		expect(
+			logInUse(
+				SESSION,
+				registryWith(JSON.stringify(opened(ITS_PI))),
+				unreadHere,
+			),
+		).toBe(why);
+		expect(
+			logInUse(
+				SESSION,
+				registryWith(JSON.stringify(opened({ ...ITS_PI, pidSpace: A_SPACE }))),
+				unreadHere,
+			),
+		).toBe(why);
 	});
 
 	it("says it can't tell where its open record names no process", () => {
@@ -376,47 +459,58 @@ describe("whether the logs a session left here may be renamed", () => {
 	});
 
 	it("reads this process's own pid namespace where it isn't told", () => {
-		const counted = { ...ITS_PI, pidSpace: "pid:[1]" };
-		const registry = registryWith(JSON.stringify(opened(counted)));
+		const here = pidNamespaceHere();
+		const elsewhere = { ...ITS_PI, pidSpace: "pid:[1]" };
+		const counted = here === undefined ? ITS_PI : { ...ITS_PI, pidSpace: here };
+		const gone = {
+			probe: () => "gone" as const,
+			parked: () => false,
+			hosted: () => false,
+		};
 
 		expect(
-			logInUse(SESSION, registry, {
-				probe: () => "gone",
-				parked: () => false,
-				hosted: () => false,
-			}),
+			logInUse(SESSION, registryWith(JSON.stringify(opened(elsewhere))), gone),
 		).toBe(
 			`the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`,
 		);
+		expect(
+			logInUse(SESSION, registryWith(JSON.stringify(opened(counted))), gone),
+			"one counted where this process is",
+		).toBeUndefined();
 	});
 
 	// Held to the machine's own word of a process that ran and then didn't.
 	it("says a pi here runs it while a process this machine started runs, and nothing once it is gone", async () => {
 		const its = spawn("sleep", ["600"], { stdio: "ignore" });
 		const gone = once(its, "exit");
-		if (its.pid === undefined) throw new Error("no process was started");
-		const named = identityFromInspection(
-			hostname(),
-			its.pid,
-			localProcessDeps().inspect(its.pid),
-		);
-		if (named === undefined) throw new Error("its start couldn't be read");
-		const space = pidNamespaceHere();
-		const registry = registryWith(
-			JSON.stringify(
-				opened({
-					...named,
-					...(space === undefined ? {} : { pidSpace: space }),
-				}),
-			),
-		);
+		try {
+			if (its.pid === undefined) throw new Error("no process was started");
+			const named = identityFromInspection(
+				hostname(),
+				its.pid,
+				localProcessDeps().inspect(its.pid),
+			);
+			if (named === undefined) throw new Error("its start couldn't be read");
+			const space = pidNamespaceHere();
+			const registry = registryWith(
+				JSON.stringify(
+					opened({
+						...named,
+						...(space === undefined ? {} : { pidSpace: space }),
+					}),
+				),
+			);
 
-		const running = logInUse(SESSION, registry);
-		its.kill("SIGKILL");
-		await gone;
+			const running = logInUse(SESSION, registry);
+			its.kill("SIGKILL");
+			await gone;
 
-		expect(running).toBe(RUNS_HERE);
-		expect(logInUse(SESSION, registry)).toBeUndefined();
+			expect(running).toBe(RUNS_HERE);
+			expect(logInUse(SESSION, registry)).toBeUndefined();
+		} finally {
+			// Whatever failed above, nothing is left running.
+			its.kill("SIGKILL");
+		}
 	});
 
 	// pi's store is the machine's, and each realm keeps its own records.
@@ -437,6 +531,53 @@ describe("whether the logs a session left here may be renamed", () => {
 			logInUseAmong(SESSION, [none, none], undefined, quiet),
 		).toBeUndefined();
 		expect(logInUseAmong(SESSION, [], undefined, quiet)).toBeUndefined();
+	});
+
+	// Parks and rosters are the machine's, not a realm's.
+	it("asks once whether it is parked or hosted here, however many realms keep records, or none", () => {
+		const none = registryWith();
+		const asks: string[] = [];
+		const counting = {
+			probe: () => "gone" as const,
+			parked: () => {
+				asks.push("parked");
+				return false;
+			},
+			hosted: () => {
+				asks.push("hosted");
+				return false;
+			},
+			unread: () => {
+				asks.push("unread");
+				return [];
+			},
+		};
+
+		expect(
+			logInUseAmong(SESSION, [none, none, none], undefined, counting),
+		).toBeUndefined();
+		expect(asks).toEqual(["parked", "hosted", "unread"]);
+		expect(
+			logInUseAmong(SESSION, [], undefined, {
+				...counting,
+				parked: () => true,
+			}),
+			"with no registry to ask",
+		).toBe(PARKED_HERE);
+		expect(
+			logInUseAmong(SESSION, [], undefined, {
+				...counting,
+				hosted: () => true,
+			}),
+		).toBe(HOSTED_HERE);
+		expect(
+			logInUseAmong(SESSION, [], undefined, {
+				...counting,
+				unread: () => ["work-background.json"],
+			}),
+		).toBe(
+			"a host's roster here couldn't be read (work-background.json), so whether a host keeps this session isn't known",
+		);
 	});
 
 	it("says it can't tell, and why, where the realms here couldn't all be named", () => {

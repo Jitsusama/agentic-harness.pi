@@ -4,6 +4,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	linkSync,
 	mkdirSync,
@@ -16,7 +17,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { olderLogsAside } from "../../../../lib/internal/carry/older-logs.ts";
+import {
+	olderLogsAside,
+	tellLeft,
+} from "../../../../lib/internal/carry/older-logs.ts";
+import { sessionAddress } from "../../../../lib/mesh/address.ts";
+import { inboxOf, takeSteers } from "../../../../lib/mesh/steer.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
@@ -301,11 +307,81 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		expect(aside).toEqual([`${moved}${ASIDE}`]);
 	});
 
+	// One that can't be asked after may still stand, so it is no log gone:
+	// said as left, and what was put aside before it is still named.
+	// Root looks into any folder, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"says a log it couldn't rename and can't look at again is left, naming the ones put aside",
+		() => {
+			const store = folder(made, "store");
+			const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+			const moved = logIn(store, "--a--");
+			const shut = logIn(store, "--b--");
+
+			try {
+				const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW, {
+					move: (from, to) => {
+						if (from !== shut) return renameSync(from, to);
+						chmodSync(join(store, "--b--"), 0o000);
+						throw new Error("the disk said no");
+					},
+				});
+
+				expect(aside).toEqual([`${moved}${ASIDE}`]);
+				expect(kept).toEqual([`${shut}: the disk said no`]);
+			} finally {
+				chmodSync(join(store, "--b--"), 0o700);
+			}
+		},
+	);
+
 	it("finds none where the store can't be listed", () => {
 		const store = join(folder(made, "store"), "none");
 
 		expect(olderLogsAside(SESSION, join(store, "x", NAME), store, NOW)).toEqual(
 			{ aside: [], kept: [] },
 		);
+	});
+});
+
+describe("the session told of the older logs an arrival left", () => {
+	/** What the session has been told under `root`, in the order written. */
+	const told = (root: string) =>
+		takeSteers(inboxOf(root, sessionAddress(SESSION)), "1").steers;
+	const UNTIL =
+		"Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log. Carry on where you left off, and say so to the person where it matters to what they do next.";
+
+	it("is told each and why in one steer, as the machine's pi-carry and never the person", () => {
+		const root = folder(made, "steer");
+
+		const file = tellLeft(root, SESSION, [
+			"/a/one.jsonl: a pi here runs it",
+			"/b/two.jsonl: the disk said no",
+		]);
+
+		const [steer, ...more] = told(root);
+		expect(more).toEqual([]);
+		expect(steer).toMatchObject({ from: "machine", by: "pi-carry", file });
+		expect(steer).not.toHaveProperty("act");
+		expect(steer?.text).toBe(
+			`This session arrived here, and 2 older logs of it on this machine were left where they were: /a/one.jsonl: a pi here runs it; /b/two.jsonl: the disk said no. ${UNTIL}`,
+		);
+	});
+
+	it("is told of one as one", () => {
+		const root = folder(made, "steer");
+
+		tellLeft(root, SESSION, ["/a/one.jsonl: a pi here runs it"]);
+
+		expect(told(root).map((steer) => steer.text)).toEqual([
+			`This session arrived here, and 1 older log of it on this machine was left where it was: /a/one.jsonl: a pi here runs it. ${UNTIL}`,
+		]);
+	});
+
+	it("is told nothing where none was left", () => {
+		const root = folder(made, "steer");
+
+		expect(tellLeft(root, SESSION, [])).toBeUndefined();
+		expect(told(root)).toEqual([]);
 	});
 });

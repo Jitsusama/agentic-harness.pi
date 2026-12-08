@@ -42,12 +42,12 @@ afterEach(() => {
 	rmSync(stateHome, { recursive: true, force: true });
 });
 
-/** The session's log, whose header names the folder `cwd`, or none. */
-function logNaming(cwd?: string): string {
+/** The log of `session`, whose header names the folder `cwd`, or none. */
+function logNaming(cwd?: string, session = SESSION): string {
 	const path = join(stateHome, `${SESSION}.jsonl`);
 	writeFileSync(
 		path,
-		`${JSON.stringify({ type: "session", id: SESSION, ...(cwd ? { cwd } : {}) })}\n`,
+		`${JSON.stringify({ type: "session", id: session, ...(cwd ? { cwd } : {}) })}\n`,
 	);
 	return path;
 }
@@ -106,6 +106,9 @@ describe("the folder a resumed session's record names", () => {
 		["its log isn't named", () => undefined],
 		["its log can't be read", () => join(stateHome, "no-such.jsonl")],
 		["its log names no folder", () => logNaming()],
+		// Restore starts a session in the folder its record names.
+		["its log names a folder by no whole path", () => logNaming("arrived")],
+		["the log is another session's", () => logNaming("/arrived", "sess-2")],
 	])("stays as it was where %s", (_, file) => {
 		saveRecord(closeRecord(ranBefore(), "quit", NOW));
 		const sessionFile = file();
@@ -163,5 +166,28 @@ describe("the folder a resumed session's record names", () => {
 		});
 
 		expect(folderRecorded()).toBe("/before");
+	});
+
+	// A pi that reloads onto a harness that reads more of its process
+	// than the one that opened its record: a record that never says the
+	// namespace its pid was counted in keeps its older logs where they are.
+	it("takes what the process that runs it says of itself now, where its record said less", () => {
+		const running = currentProcessIdentity();
+		if (running === undefined) throw new Error("this process can't be named");
+		const { pidSpace: _unsaid, ...before } = running;
+		saveRecord(ranBefore(before));
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/arrived",
+			instanceId: "inst-1",
+			process: { ...before, pidSpace: "pid:[4026532901]" },
+		});
+
+		expect(readRecord(SESSION)).toMatchObject({
+			cwd: "/before",
+			openedAt: NOW.toISOString(),
+			process: { ...before, pidSpace: "pid:[4026532901]" },
+		});
 	});
 });
