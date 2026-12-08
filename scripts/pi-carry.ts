@@ -124,7 +124,7 @@ import {
 	loadPackageConfig,
 } from "../lib/internal/config/loader.ts";
 import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
-import { dataDir, sessionsDir } from "../lib/internal/paths.ts";
+import { dataDir, roomShared, sessionsDir } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
 import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
@@ -321,6 +321,7 @@ if (arriving) {
 		home,
 		scratch,
 		sessions: sessionsDir(home),
+		room: roomShared(),
 		clock: {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),

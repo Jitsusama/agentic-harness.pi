@@ -49,6 +49,14 @@ function isClone(name: string): boolean {
 	return CLONE.test(name);
 }
 
+/** What an arrival adds to a tree's name for its clone: its process and time. */
+const ADDED = /^\.cloning-\d+-\d+$/;
+
+/** Whether `name` is the whole name an arrival gives a clone of the tree named `tree`. */
+export function isCloneOf(name: string, tree: string): boolean {
+	return name.startsWith(tree) && ADDED.test(name.slice(tree.length));
+}
+
 /** How many folders in any one place are looked at, at most. */
 const MOST_BESIDE = 64;
 

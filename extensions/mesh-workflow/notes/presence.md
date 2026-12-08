@@ -123,9 +123,10 @@ room would be refused for one of them, on one line, in the
 words the carry refuses with
 (`lib/mesh/presence-rooms.ts`, `lib/internal/carry/room-takes.ts`):
 `it holds ~/src/app, which no room takes`, the first such tree
-by its path and how many more. A room puts a carried tree only
-in the work broker's trees, so a session holding one anywhere
-else would arrive without it; the carry is refused where it
+by its path and how many more. A carry passes a tree for a room
+only in the work broker's trees: a room on an older harness puts
+one nowhere else, so a session holding one anywhere else could
+arrive without it; the carry is refused where it
 stands, and whoever chooses what to move to a room reads here
 that it stays without ordering one. It is written again as the
 trees change and stands through a park. The key is absent,
