@@ -107,6 +107,10 @@ it(
 			JSON.parse(readFileSync(join(work, "sweep.lock.outside"), "utf8")),
 			"the stamp that stands the hosts' sweeps down",
 		).toEqual({ judged: ["git-worktree"] });
+		expect(
+			JSON.parse(readFileSync(join(work, "sweep.lock.sweeper"), "utf8")),
+			"what it said of its start, which stands them down for a week",
+		).toEqual({ loads: ["git-worktree"] });
 		expect(logLines(work), "one line for its one sweep").toHaveLength(1);
 		expect(
 			existsSync(join(work, "sweep.lock")),
@@ -187,7 +191,7 @@ everywhere(
 );
 
 it(
-	"leaves the hosts sweeping when its sweep fails",
+	"leaves no stamp when its sweep fails, having said it starts here",
 	async () => {
 		const { home, work } = freshHome();
 		mkdirSync(work, { recursive: true });
@@ -201,8 +205,12 @@ it(
 		);
 		expect(
 			existsSync(join(work, "sweep.lock.outside")),
-			"a stamp standing the hosts down after a sweep that failed",
+			"a stamp of a whole run after a sweep that failed",
 		).toBe(false);
+		expect(
+			existsSync(join(work, "sweep.lock.sweeper")),
+			"what it said of its start",
+		).toBe(true);
 	},
 	CASE_MS,
 );
