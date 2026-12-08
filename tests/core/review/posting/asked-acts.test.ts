@@ -562,6 +562,8 @@ describe("a line our security desk found heard where nothing was asked", () => {
 		["say", "please ask Sam about the lock"],
 		["say", "can you tell him it's fine"],
 		["say", "ok, reply to the author"],
+		["say", "I want you to ask Sam whether it holds"],
+		["say", "I'd like you to tell Robin it is fine"],
 		["say", "run it again, then thank Robin"],
 		["say", "answer him"],
 		["say", "leave a comment on it"],
