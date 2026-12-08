@@ -15,6 +15,7 @@ import {
 	refusesRooms,
 	roomRefuses,
 	roomRefusesCarry,
+	toThePerson,
 } from "../../../../lib/internal/carry/room-takes.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { bareOrigin, cloneAt, exec, removeAll } from "./support/machines.ts";
@@ -175,6 +176,17 @@ describe("a tree the broker cut outside home", () => {
 
 		expect(roomRefuses(ROOM, [tree], outside)).toBe(
 			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
+	});
+});
+
+// The reason alone names no way on, and the person asked for the carry.
+describe("a refusal said to the person", () => {
+	it("says what a room takes and what to do, after the reason as it stands", () => {
+		const why = roomRefuses(ROOM, [checkout], here) ?? "";
+
+		expect(toThePerson(why)).toBe(
+			`it holds ~/src/app, which ${ROOM} doesn't take. A room takes only trees the work tool cut, so release that tree or move the work into one it cut, then Carry again`,
 		);
 	});
 });
