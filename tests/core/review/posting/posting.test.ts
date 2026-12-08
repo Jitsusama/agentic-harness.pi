@@ -482,6 +482,7 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 	it.each([
 		["holds no link", "take a look"],
 		["asks for nothing", `see ${message}`],
+		["asks only in a link's own letters", "see https://chat.example/review/17"],
 		["asks only in a quoted line", `> take a look at ${message}\nok`],
 		["says not to", `don't review ${message} yet`],
 		["says not to post", `look at ${message} but don't post it`],

@@ -431,7 +431,11 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		expect(await reviews(262)).toContain(ASKED);
 		expect(await reviews(263)).toContain(ASKED);
 		await drafts(262);
-		expect(await publishes(262)).toMatch(REFUSED);
+		const second = await publishes(262);
+		expect(second).toMatch(REFUSED);
+		expect(second, "a second review is not one more read away").not.toContain(
+			"publish again",
+		);
 		expect(posts()).toBe(2);
 	});
 
@@ -477,6 +481,17 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 		expect(await publishes(267)).toContain(ASKED);
 		expect(posts()).toBe(1);
+	});
+
+	it("is forgotten as the session becomes another", async () => {
+		const { stub, hears, reviews } = session([270]);
+		hears(`take a look at ${message}`);
+		await stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason: "new" },
+			{ sessionManager: { getSessionId: () => "another" } },
+		);
+
+		expect(await reviews(270)).not.toContain("publish again");
 	});
 
 	it("is taken back by a later line that says not to post", async () => {

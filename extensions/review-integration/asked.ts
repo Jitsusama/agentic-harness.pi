@@ -161,7 +161,8 @@ export function noteAsk(session: ExtensionContext, text: string): void {
 		for (const named of back) state.settled.set(keyOfNamed(named), state.order);
 	}
 	const names = reviewsAskedFor(text);
-	const points = names.length === 0 && asksOfALink(text);
+	// Never so of a line that names a change.
+	const points = asksOfALink(text);
 	if (names.length === 0 && !points) return;
 	state.order += 1;
 	const ask: Ask = {
