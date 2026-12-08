@@ -198,8 +198,8 @@ function endOf(
 
 /**
  * When the log line `line` says a message was written that shows the
- * session ran: nothing for any other entry, nor for an assistant
- * message whose run was aborted.
+ * session ran: nothing for any other entry, nor for a message whose
+ * run was aborted, which only an assistant's says.
  */
 function messageAt(line: string): number | undefined {
 	let entry: unknown;
@@ -212,9 +212,8 @@ function messageAt(line: string): number | undefined {
 	if (typeof entry !== "object" || entry === null) return undefined;
 	const { type, timestamp, message } = entry as Record<string, unknown>;
 	if (type !== "message" || typeof timestamp !== "string") return undefined;
-	const said = (message ?? {}) as { role?: unknown; stopReason?: unknown };
-	if (said.role === "assistant" && said.stopReason === "aborted")
-		return undefined;
+	const said = (message ?? {}) as { stopReason?: unknown };
+	if (said.stopReason === "aborted") return undefined;
 	const at = Date.parse(timestamp);
 	return Number.isNaN(at) ? undefined : at;
 }
