@@ -403,15 +403,7 @@ if (arriving) {
 	// Whole or not: a tree put aside stays so, and an arrival started
 	// again finds the carried one in its place and says nothing of it.
 	try {
-		tellEarlier(
-			steerRoot(),
-			session,
-			said.flatMap((line) =>
-				line.kind === "tree" && line.earlier !== undefined
-					? [{ path: line.path, earlier: line.earlier }]
-					: [],
-			),
-		);
+		tellEarlier(steerRoot(), session, said);
 	} catch (error) {
 		process.stderr.write(
 			`pi-carry: couldn't tell the session where the trees it left here before are kept: ${messageOf(error)}\n`,

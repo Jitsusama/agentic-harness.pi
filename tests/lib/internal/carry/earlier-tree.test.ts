@@ -6,6 +6,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -17,7 +18,10 @@ import {
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
-import { tellEarlier } from "../../../../lib/internal/carry/earlier-tree.ts";
+import {
+	putBack,
+	tellEarlier,
+} from "../../../../lib/internal/carry/earlier-tree.ts";
 import {
 	doneFileOf,
 	readHandover,
@@ -179,6 +183,49 @@ describe("a session carried back to a room where the tree it left stands", () =>
 		expect(readdirSync(elsewhere), "what the link leads to").toEqual([]);
 		expect(readdirSync(room.making), "where trees are made").toEqual([]);
 	});
+
+	it("is refused before anything is made where that folder can't be made, saying where and why", async () => {
+		const { room, records, tree, from, stood } = await returning();
+		const under = join(room.trees, "none", "deeper");
+
+		const { whole, why } = await arriveOn(
+			made,
+			{ ...room, aside: join(under, ".returned") },
+			from,
+			{ records },
+		);
+
+		expect(why).toMatch(
+			new RegExp(
+				`^The room's folder for trees put aside couldn't be made at ${under}: .*ENOENT`,
+			),
+		);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(printOf(tree), "everything in the tree it left").toBe(stood);
+		expect(readdirSync(room.making), "where trees are made").toEqual([]);
+	});
+
+	it("is refused, the tree it left staying where it stood, where that tree can't be moved there", async () => {
+		const { room, records, tree, from, stood } = await returning();
+		mkdirSync(room.aside, { recursive: true });
+		chmodSync(room.aside, 0o500);
+
+		try {
+			const { whole, why } = await arriveOn(made, room, from, { records });
+
+			expect(why).toMatch(
+				new RegExp(
+					`^The tree this session left there before couldn't be put aside at ${room.aside}/app\\+src\\.earlier-\\d+: .*EACCES`,
+				),
+			);
+			expect(whole, "it arrived whole").toBe(false);
+			expect(printOf(tree), "everything in the tree it left").toBe(stood);
+			expect(readdirSync(room.making), "where it was made").toEqual([]);
+		} finally {
+			// So the folder can be taken out whatever failed above.
+			chmodSync(room.aside, 0o700);
+		}
+	});
 });
 
 describe("a tree that stands at a returning session's place and isn't its own to put aside", () => {
@@ -196,6 +243,21 @@ describe("a tree that stands at a returning session's place and isn't its own to
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(theirs), "everything in what stood there").toBe(stood);
 		expect(existsSync(room.aside), "a folder for trees put aside").toBe(false);
+	});
+
+	it("stays where the records name only another tree of the session's", async () => {
+		const { room, records, tree, from, stood } = await returning();
+		rewritten(records, (record) => ({
+			...record,
+			path: join(room.home, "world", "trees", "other"),
+		}));
+		mkdirSync(join(room.trees, "other"));
+
+		const { whole, why } = await arriveOn(made, room, from, { records });
+
+		expect(why).toBe(stays("the work tool's records name no tree there"));
+		expect(whole, "it arrived whole").toBe(false);
+		expect(printOf(tree), "everything in the tree").toBe(stood);
 	});
 
 	// A tree the work tool cut is released and swept by who cut it.
@@ -355,6 +417,16 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
+	it("is said to be kept where it couldn't be put back, with why", () => {
+		const kept = join(folder(made, "kept"), "gone.earlier-1");
+
+		expect(putBack(kept, join(folder(made, "place"), "src"))).toMatch(
+			new RegExp(
+				`^the tree this session left there before is kept whole at ${kept}, since it couldn't be put back: .*ENOENT`,
+			),
+		);
+	});
+
 	// Two arrivals of one carry, as a mover that asks twice starts.
 	it("is put aside once where a second arrival of its carry put the carried one there meanwhile", async () => {
 		const back = await returning();
@@ -387,15 +459,22 @@ describe("a returning session's tree as the carried one is put in its place", ()
 });
 
 describe("telling a returning session where its earlier tree went", () => {
-	it("steers it as the machine's pi-carry, naming each tree and where the one it left is kept", () => {
+	it("steers it as the machine's pi-carry, naming each tree its arrival said was put aside and where it is kept", () => {
 		const root = folder(made, "steer");
 
 		tellEarlier(root, SESSION, [
 			{
+				kind: "tree",
 				path: "/home/w/world/trees/app/src",
 				earlier: "/kept/app+src.earlier-1",
 			},
-			{ path: "/home/w/world/trees/lib", earlier: "/kept/lib.earlier-2" },
+			{ kind: "tree", path: "/home/w/world/trees/fetched" },
+			{
+				kind: "tree",
+				path: "/home/w/world/trees/lib",
+				earlier: "/kept/lib.earlier-2",
+			},
+			{ kind: "sessions" },
 		]);
 
 		const [steer, ...more] = takeSteers(
@@ -413,7 +492,12 @@ describe("telling a returning session where its earlier tree went", () => {
 	it("says nothing where no tree was put aside", () => {
 		const root = folder(made, "steer");
 
-		expect(tellEarlier(root, SESSION, [])).toBeUndefined();
+		expect(
+			tellEarlier(root, SESSION, [
+				{ kind: "tree", path: "/home/w/world/trees/app" },
+				{ kind: "failed", path: "/x", earlier: "/kept/x" },
+			]),
+		).toBeUndefined();
 
 		expect(
 			takeSteers(inboxOf(root, sessionAddress(SESSION)), "1").steers,

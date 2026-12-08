@@ -160,10 +160,13 @@ export function keptAt(kept: string): string {
 	return `the tree this session left there before is kept whole at ${kept}`;
 }
 
-/** A carried tree's place, and where the one that stood there is kept. */
-export interface PutAside {
-	readonly path: string;
-	readonly earlier: string;
+/** A line an arrival said, as far as it says a tree was put aside. */
+interface Said {
+	readonly kind: string;
+	/** A tree's place. */
+	readonly path?: string;
+	/** Where the tree that stood there before is kept. */
+	readonly earlier?: string;
 }
 
 /** The program a machine steer names as its writer here. */
@@ -171,23 +174,24 @@ const PI_CARRY = "pi-carry";
 
 /**
  * Tells the arriving session, through its own steer inbox under `root`,
- * where each tree it left here before is kept, as the machine's
- * pi-carry rather than the person: what it left there beyond what it
- * was carried with is nowhere else. Answers the steer's file name, or
- * nothing where no tree was put aside.
+ * where each tree it left here before is kept, by the lines its
+ * arrival `said`, as the machine's pi-carry rather than the person:
+ * what it left there beyond what it was carried with is nowhere else.
+ * Answers the steer's file name, or nothing where no line says a tree
+ * was put aside.
  */
 export function tellEarlier(
 	root: string,
 	session: string,
-	aside: readonly PutAside[],
+	said: readonly Said[],
 ): string | undefined {
+	const aside = said.flatMap(({ kind, path, earlier }) =>
+		kind === "tree" && path !== undefined && earlier !== undefined
+			? [`the one that stood at ${path} is kept at ${earlier}`]
+			: [],
+	);
 	if (aside.length === 0) return undefined;
-	const each = aside
-		.map(
-			({ path, earlier }) =>
-				`the one that stood at ${path} is kept at ${earlier}`,
-		)
-		.join(", and ");
+	const each = aside.join(", and ");
 	return giveSteer(root, sessionAddress(session), {
 		text: `This session was carried back to a machine it had left a tree on. Each tree that still stood at its place there was put aside whole, and the carried one made in its place: ${each}. The carried trees hold what this session was carried with; anything else it wants from one put aside is read there. Nothing removes a tree put aside.`,
 		from: FROM_MACHINE,
