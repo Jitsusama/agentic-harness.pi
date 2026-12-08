@@ -772,12 +772,25 @@ earlier done file names work of such a snapshot it didn't carry,
 whichever carry tried the tree or none: a session's own carry is
 then refused whole, and the quest's holds its trees back, each
 before anything is staged where no tree it carries is the
-snapshot. The why names the done file and the way on: once the
-earlier carry has arrived, or its work is fetched from beside
-that file, the snapshot's folder is removed by hand, since the
-work tool's release runs git in the tree and so never lets such
-a snapshot go. Nothing here tells that the earlier carry
-arrived, so the hold stands until that is done. Another
+snapshot; one that carries the snapshot stages first, since git
+is asked whether it reads a tree there. Every such snapshot is
+named in the one refusal. The why names the done file and the
+way on, in two parts. A checkout that only moved, or isn't
+mounted, is put back where it was, which loses nothing: git
+reads the snapshot again. Otherwise, once the earlier carry has
+arrived or its work is fetched from beside that file, a person
+removes the snapshot's folder by hand, since the work tool's
+release runs git in the tree and so never lets such a snapshot
+go; that drops anything changed in the folder since that carry,
+and the why says it is a person's to do, since an ordered carry
+hands its refusal to the session as a turn. Nothing here tells
+that the earlier carry arrived, so the hold stands until one of
+the two is done. It also lifts where a folder is made again at
+the checkout's path, as by a fresh clone, though git still
+reads no tree in the snapshot: a carry that takes the snapshot
+is then refused as any tree git can't read, and one that
+doesn't places as it did before this. The checkout's path is
+said in quotes, with any quote in it made plain. Another
 owner's carry leaves the snapshot, since it takes nothing of
 that done file out. A done file that can't be read names no
 work, and a snapshot whose folder is gone, or that the records

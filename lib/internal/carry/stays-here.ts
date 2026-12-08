@@ -99,7 +99,11 @@ const POINTER_LIMIT = 64 * 1024;
 export function goneCheckoutOf(path: string): string | undefined {
 	const pointer = readPlain(resolve(path, ".git"), POINTER_LIMIT);
 	if (pointer?.startsWith(POINTS) !== true) return undefined;
-	const named = pointer.slice(POINTS.length).trim();
+	// As git takes it: the line ends are dropped from its end and nothing
+	// else, so a space before the path is part of the path. Trimmed here,
+	// a pointer git follows to a gitdir inside the tree read as one to a
+	// checkout elsewhere, and that one as gone.
+	const named = pointer.slice(POINTS.length).replace(/[\r\n]+$/, "");
 	if (named === "" || /[\r\n]/.test(named)) return undefined;
 	let from: string;
 	try {
