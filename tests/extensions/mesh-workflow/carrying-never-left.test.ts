@@ -1,0 +1,299 @@
+/**
+ * A session that carried and stayed open here, since its close failed,
+ * takes prompts again once its node says that carry failed before
+ * anything started on the machine it was for: the carry's own mark
+ * asks at each look, so a prompt, a steer and a reload find it lifted
+ * together, and what held the session as one that left is let go.
+ *
+ * On 8 December a push failed after a carry closed its session;
+ * nothing had started anywhere, and a session whose close had failed
+ * too would have taken nothing for good, with no start coming to ask.
+ */
+
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { carriedAwayWorkflow } from "../../../extensions/carried-away-workflow/index.ts";
+import {
+	type CarriedContext,
+	carryThisSession,
+} from "../../../extensions/mesh-workflow/carrying.ts";
+import { carryFailedFileOf } from "../../../lib/internal/carry/carry-failed.ts";
+import {
+	carryUnderWay,
+	closeLanded,
+} from "../../../lib/internal/carry/under-way.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
+import { sessionRegistryDir } from "../../../lib/internal/quest/sessions/loaded.ts";
+import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
+import {
+	letIn,
+	turnedAway,
+} from "../../../lib/internal/session/turned-away.ts";
+import {
+	folder,
+	removeAll,
+} from "../../lib/internal/carry/support/machines.ts";
+
+const QUEST = "QEST-20261208-NEVER0";
+const OTHER = "QEST-20261208-NEVER1";
+const IDS = ["s-failed", "s-went", "s-earlier", "s-screen", "s-linked"];
+
+/** What a session that carried to penelope is turned away with. */
+const LEFT =
+	"This session was carried to penelope and is closing here, so it takes nothing here: what it took now would stay in a log it has left. `mycelium sessions` says where each session runs.";
+
+/** What a session says once its carry to penelope is said to have failed at its push. */
+const STAYED =
+	"This session's carry to penelope failed at its push, as its node said, before anything started there, so it never left: it takes prompts here again.";
+
+const made: string[] = [];
+afterEach(() => {
+	for (const id of IDS) {
+		closeLanded(id);
+		letIn(id);
+	}
+	// What one carry left in the quests' handovers is none of the next's.
+	for (const quest of [QUEST, OTHER]) {
+		rmSync(join(questWorkspacesRoot(), quest), {
+			recursive: true,
+			force: true,
+		});
+	}
+	removeAll(made);
+});
+
+/** A session as carrying reads it, idle, with what its screen was told where it has one. */
+function session(id: string, screen = false) {
+	const home = folder(made, "home");
+	const file = join(folder(made, "sessions"), `2026-12-08_${id}.jsonl`);
+	writeFileSync(file, `{"type":"session","id":"${id}"}\n`);
+	const said: string[] = [];
+	const ctx: CarriedContext = {
+		sessionManager: {
+			getSessionId: () => id,
+			getSessionFile: () => file,
+			getSessionName: () => "Carry me",
+			getCwd: () => home,
+		} as unknown as CarriedContext["sessionManager"],
+		isIdle: () => true,
+		hasUI: screen,
+		ui: {
+			notify: (line: string) => said.push(line),
+		} as unknown as CarriedContext["ui"],
+	};
+	mkdirSync(sessionRegistryDir(), { recursive: true });
+	writeFileSync(
+		join(sessionRegistryDir(), `${id}.json`),
+		JSON.stringify({
+			sessionId: id,
+			instanceId: "i-1",
+			cwd: home,
+			quest: QUEST,
+			openedAt: "2026-12-08T07:00:00.000Z",
+		}),
+	);
+	return { ctx, home, said };
+}
+
+/**
+ * The word a node leaves beside the done file `done` that the carry
+ * which wrote it failed at its push, before anything started.
+ */
+function nodeSaysFailed(id: string, done: string): void {
+	const { at } = JSON.parse(readFileSync(done, "utf8")) as { at: string };
+	writeFileSync(
+		carryFailedFileOf(dirname(done), id),
+		JSON.stringify({
+			session: id,
+			carry: "c-1",
+			to: "penelope",
+			step: "push",
+			done: at,
+			at: new Date().toISOString(),
+		}),
+	);
+}
+
+/** Whether a prompt typed into `ctx`'s session is taken, as the start that turns sessions away answers it. */
+function takesPrompt(ctx: CarriedContext): boolean {
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+	carriedAwayWorkflow()({
+		on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) =>
+			handlers.set(name, handler),
+	} as never);
+	const answer = handlers.get("input")?.(
+		{ text: "hello", source: "interactive" },
+		ctx,
+	);
+	return answer === undefined;
+}
+
+/** What standard error took while `act` ran. */
+function stderrOf(act: () => void): string[] {
+	const written: string[] = [];
+	const stderr = vi
+		.spyOn(process.stderr, "write")
+		.mockImplementation((text) => {
+			written.push(String(text));
+			return true;
+		});
+	try {
+		act();
+	} finally {
+		stderr.mockRestore();
+	}
+	return written;
+}
+
+describe("a session that carried and stayed open here", () => {
+	it("takes prompts again once its node said that carry failed before it left", async () => {
+		const { ctx, home } = session("s-failed");
+		let told = 0;
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => told++,
+		});
+		const before = turnedAway("s-failed");
+		const heldBefore = carryUnderWay("s-failed");
+		nodeSaysFailed("s-failed", done);
+
+		let after: string | undefined = "unasked";
+		const written = stderrOf(() => {
+			after = turnedAway("s-failed");
+		});
+
+		expect(before, "until its node said so").toBe(LEFT);
+		expect(heldBefore, "its doors held for its close").toBe("penelope");
+		expect(after, "once its node said so").toBeUndefined();
+		expect(takesPrompt(ctx), "a typed prompt is taken").toBe(true);
+		expect(told, "whoever latched it as carried is told once").toBe(1);
+		expect(written, "with no screen, standard error says why").toEqual([
+			`carry: s-failed: ${STAYED}\n`,
+		]);
+		expect(
+			carryUnderWay("s-failed"),
+			"its doors are let go, so its node's next carry isn't refused",
+		).toBeUndefined();
+		expect(existsSync(done), "the failed carry's done file stands").toBe(false);
+		expect(
+			existsSync(join(dirname(done), "s-failed.carry-dropped.json")),
+			"set aside beside where it stood",
+		).toBe(true);
+	});
+
+	it("says so once, and nothing at the looks after", async () => {
+		const { ctx, home } = session("s-failed");
+		let told = 0;
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => told++,
+		});
+		nodeSaysFailed("s-failed", done);
+
+		const written = stderrOf(() => {
+			turnedAway("s-failed");
+			turnedAway("s-failed");
+			takesPrompt(ctx);
+		});
+
+		expect(written).toHaveLength(1);
+		expect(told).toBe(1);
+	});
+
+	it("says so on its screen where it has one, and not on standard error", async () => {
+		const { ctx, home, said } = session("s-screen", true);
+		const done = await carryThisSession(ctx, "penelope", { home });
+		nodeSaysFailed("s-screen", done);
+
+		const written = stderrOf(() => turnedAway("s-screen"));
+
+		expect(said).toEqual([STAYED]);
+		expect(written).toEqual([]);
+	});
+
+	// Left standing, the quest's next carry pushes that done file again
+	// as it is, so the one line that says it never left says that too.
+	it("says which done file couldn't be set aside, and takes prompts all the same", async () => {
+		const { ctx, home } = session("s-linked");
+		const done = await carryThisSession(ctx, "penelope", { home });
+		nodeSaysFailed("s-linked", done);
+		const handover = dirname(done);
+		const real = `${handover}.real`;
+		renameSync(handover, real);
+		symlinkSync(real, handover);
+
+		const written = stderrOf(() => turnedAway("s-linked"));
+
+		expect(written).toEqual([
+			`carry: s-linked: ${STAYED} Its done file, ${done}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.\n`,
+		]);
+		expect(turnedAway("s-linked")).toBeUndefined();
+		expect(existsSync(join(real, "s-linked.done.json")), "it stands").toBe(
+			true,
+		);
+	});
+
+	it("takes nothing still where no word says its carry failed", async () => {
+		const { ctx, home } = session("s-went");
+		let told = 0;
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => told++,
+		});
+
+		const written = stderrOf(() => turnedAway("s-went"));
+
+		expect(turnedAway("s-went")).toBe(LEFT);
+		expect(takesPrompt(ctx), "a typed prompt is taken").toBe(false);
+		expect(told).toBe(0);
+		expect(written).toEqual([]);
+		expect(carryUnderWay("s-went"), "its doors stay held").toBe("penelope");
+		expect(existsSync(done), "its done file stands").toBe(true);
+	});
+
+	// The word answers one carry: an earlier one, under another quest,
+	// that nothing came back from still says the session is away.
+	it("takes nothing still where an earlier carry of it hasn't come back", async () => {
+		const { ctx, home } = session("s-earlier");
+		const earlier = join(
+			questWorkspacesRoot(),
+			OTHER,
+			"handover",
+			thisMachine(),
+			"s-earlier.done.json",
+		);
+		mkdirSync(dirname(earlier), { recursive: true });
+		const at = Date.now() - 60 * 60_000;
+		writeFileSync(
+			earlier,
+			JSON.stringify({
+				session: "s-earlier",
+				quest: OTHER,
+				cwd: "~",
+				trees: [],
+				at: new Date(at).toISOString(),
+			}),
+		);
+		utimesSync(earlier, at / 1000, at / 1000);
+		let told = 0;
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => told++,
+		});
+		nodeSaysFailed("s-earlier", done);
+
+		expect(turnedAway("s-earlier")).toBe(LEFT);
+		expect(told).toBe(0);
+		expect(existsSync(done), "the failed carry's done file stands").toBe(true);
+	});
+});

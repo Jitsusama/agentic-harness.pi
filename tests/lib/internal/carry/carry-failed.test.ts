@@ -70,6 +70,16 @@ describe("the word that a session's carry from here failed", () => {
 		).toBeUndefined();
 	});
 
+	// The node copies the stamp as it read it. One that wrote the same
+	// instant another way has read a time, and may have read another
+	// done file's: the stamp is compared as written, never as a time.
+	it("says nothing where it names the same instant spelled another way", () => {
+		const dir = folder(made, "handover");
+		word(dir, failedAt("push", SESSION, "2026-12-08T18:00:00Z"));
+
+		expect(carryFailedOf(dir, SESSION, DONE)).toBeUndefined();
+	});
+
 	// File times say nothing of which carry a word answers: a clock set
 	// back, or a done file put back by copy, turns them round.
 	it("goes by the stamp alone, whatever the file's own time", () => {

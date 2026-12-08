@@ -1,12 +1,13 @@
 /**
  * A session whose carry from this machine failed before anything
  * started elsewhere, as the word its node left beside the done file
- * says: a start of it here is let in and takes that done file away, so
- * the session is one never carried again; and one still open here,
- * turned away by that carry, takes its next prompt.
+ * says: a start of it here is let in and sets that done file aside, so
+ * no later carry pushes it; and a prompt given to one still open here
+ * is judged by its mark alone, which its own carry lifts.
  */
-import { existsSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, renameSync, symlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OPEN_HERE_ENV } from "../../../lib/internal/carry/went.ts";
 import {
 	turnAway,
@@ -46,15 +47,51 @@ describe("a start on a session whose carry from here failed before it left", () 
 
 	// Left standing, a later carry of its quest would push that done
 	// file again as it is, and start a second copy on the other machine.
-	it("takes the done file of that carry away, so it is a session never carried", async () => {
+	it("sets the done file of that carry aside, where no share reads it as one", async () => {
 		const workspaces = failedCarry(carried());
 		const handlers = loaded({ workspaces });
+		const file = doneFileIn(workspaces);
 
 		await start(handlers, context("tui").ctx);
 
-		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
-			false,
+		expect(existsSync(file), "its done file stands").toBe(false);
+		expect(
+			existsSync(join(dirname(file), `${SESSION}.carry-dropped.json`)),
+			"set aside beside where it stood",
+		).toBe(true);
+	});
+
+	// A done file left standing is pushed by the quest's next carry, so
+	// whoever reads the start's output is told it couldn't be moved.
+	it("is let in all the same where that done file can't be set aside, and says so on standard error", async () => {
+		const workspaces = failedCarry(carried());
+		const handover = dirname(doneFileIn(workspaces));
+		const real = join(dirname(handover), "real");
+		renameSync(handover, real);
+		mkdirSync(dirname(handover), { recursive: true });
+		symlinkSync(real, handover);
+		const handlers = loaded({ workspaces });
+		const { ctx } = context("tui");
+		const written: string[] = [];
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation((text) => {
+				written.push(String(text));
+				return true;
+			});
+		try {
+			await start(handlers, ctx);
+		} finally {
+			stderr.mockRestore();
+		}
+
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+		expect(existsSync(join(real, `${SESSION}.done.json`)), "it stands").toBe(
+			true,
 		);
+		expect(written).toEqual([
+			`carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.\n`,
+		]);
 	});
 
 	it("leaves the done file of a carry nothing says failed, turned away or opened by the person's variable", async () => {
@@ -75,70 +112,43 @@ describe("a start on a session whose carry from here failed before it left", () 
 });
 
 // Its own carry marks a session turned away once its done file is
-// written, and where its close then fails it stays open. Only a start
-// asked what its carries left, so it refused every prompt for a carry
-// that never left, and the word its node sent it to go on came to
-// nothing.
+// written, and where its close then fails it stays open. The mark is
+// that carry's to lift once its node says it failed (mesh-workflow's
+// carrying.ts): a prompt asks only whether the mark stands, so the
+// steerer, a reload and this handler never answer differently.
 describe("a prompt given to a session still open here whose carry failed before it left", () => {
-	it("is taken once its node's word stands, and the mark and the done file go", () => {
-		const workspaces = failedCarry(carried());
-		const handlers = loaded({ workspaces });
-		const { ctx, said } = context("tui");
-		turnAway(SESSION, LINE, "open");
-
-		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
-		expect(turnedAway(SESSION)).toBeUndefined();
-		expect(said).toEqual([]);
-		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
-			false,
-		);
-	});
-
-	it("is taken where an extension sent it, as its node's word to go on is", () => {
+	it("is taken once its mark lifted, an extension's as a person's", () => {
 		const handlers = loaded({ workspaces: failedCarry(carried()) });
-		const { ctx } = context("tui");
-		turnAway(SESSION, LINE, "open");
+		const { ctx, said } = context("tui");
+		turnAway(SESSION, LINE, { until: () => true });
 
 		expect(
 			handlers.get("input")?.({ text: "go on", source: "extension" }, ctx),
+			"what an extension sent",
 		).toBeUndefined();
-		expect(turnedAway(SESSION)).toBeUndefined();
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+		expect(said).toEqual([]);
 	});
 
-	it("comes to nothing where no word says its carry failed", () => {
-		const workspaces = carried();
-		const handlers = loaded({ workspaces });
-		const { ctx, said } = context("tui");
-		turnAway(SESSION, LINE, "open");
+	// The word alone lifts no mark here: a mark that stays for good is a
+	// carry's that this pi can't tell failed, or a start's that ends it.
+	it.each([
+		["its carry's, which asks nothing more", "open" as const],
+		["a carry's under way", { while: () => true }],
+		["a start's that was turned away", undefined],
+	])(
+		"comes to nothing while its mark stands, %s, whatever word stands",
+		(_, stays) => {
+			const workspaces = failedCarry(carried());
+			const handlers = loaded({ workspaces });
+			const { ctx } = context("tui");
+			turnAway(SESSION, LINE, stays);
 
-		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
-		expect(said).toEqual([{ line: LINE, kind: "error" }]);
-		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
-			true,
-		);
-	});
-
-	// A carry under way has written no done file of its own yet: a word
-	// there is of the carry before it, and the session is leaving.
-	it("comes to nothing while a carry of it is under way, whatever word stands", () => {
-		const workspaces = failedCarry(carried());
-		const handlers = loaded({ workspaces });
-		const { ctx } = context("tui");
-		turnAway(SESSION, LINE, { while: () => true });
-
-		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
-		expect(turnedAway(SESSION)).toBe(LINE);
-		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
-			true,
-		);
-	});
-
-	// A start that was turned away ends its pi: its mark is no carry's.
-	it("comes to nothing in a pi whose start was turned away", () => {
-		const handlers = loaded({ workspaces: failedCarry(carried()) });
-		const { ctx } = context("tui");
-		turnAway(SESSION, LINE);
-
-		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
-	});
+			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
+			expect(turnedAway(SESSION)).toBe(LINE);
+			expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
+				true,
+			);
+		},
+	);
 });

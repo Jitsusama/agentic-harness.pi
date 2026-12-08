@@ -11,7 +11,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import { createSteerer } from "../../../extensions/mesh-workflow/peer/steerer.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
-import { letIn, turnAway } from "../../../lib/internal/session/turned-away.ts";
+import {
+	letIn,
+	turnAway,
+	turnedAway,
+} from "../../../lib/internal/session/turned-away.ts";
 import { giveSteer, inboxOf } from "../../../lib/mesh/steer.ts";
 import { talkEvents } from "../../../lib/mesh/talk.ts";
 
@@ -97,6 +101,30 @@ describe("a talk sent to a session that takes nothing here", () => {
 		expect(one.emitted, "counted as the person talking").not.toContain(
 			PERSON_TALKED,
 		);
+	});
+
+	// Its carry's mark asks at each look whether its node said the carry
+	// failed, so a steer finds the session let in just as a prompt does,
+	// whichever of the two comes first.
+	it("is handed on once the mark its carry left has lifted, and the mark is gone", async () => {
+		const one = sessionTaking();
+		turnAway(SESSION, LINE, { until: () => true });
+
+		await talkedTo(one);
+
+		expect(one.turned).toEqual([]);
+		expect(one.sent).toHaveLength(1);
+		expect(turnedAway(SESSION)).toBeUndefined();
+	});
+
+	it("is turned away while that mark stands", async () => {
+		const one = sessionTaking();
+		turnAway(SESSION, LINE, { until: () => false });
+
+		await talkedTo(one);
+
+		expect(one.turned).toEqual([["t1", LINE]]);
+		expect(one.sent).toEqual([]);
 	});
 
 	it("is handed on as ever to a session nothing turned away", async () => {

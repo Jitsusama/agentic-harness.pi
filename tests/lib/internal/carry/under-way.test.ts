@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CARRY_HOLDS_MOST_MS,
 	type CarryHold,
+	carryNeverLeft,
 	carryUnderWay,
 	closeLanded,
 	type HoldTiming,
@@ -265,6 +266,32 @@ describe("a carry under way", () => {
 
 		expect(closingStill, "while it closes").toBe(true);
 		expect(carry.holds(), "once its close landed").toBe(false);
+	});
+
+	// Its node said the carry failed before anything started elsewhere:
+	// no close is coming, and kept, the hold would refuse the node's
+	// next carry of the session for the rest of its quarter hour.
+	it("lets a carried hold go once its session is said never to have left", () => {
+		const carry = hold("penelope", {}, closing(7));
+		carry.carried();
+		carry.release();
+		const closingStill = carryUnderWay(closing(7));
+
+		carryNeverLeft(closing(7));
+
+		expect(closingStill, "while it waits on its close").toBe("penelope");
+		expect(carryUnderWay(closing(7))).toBeUndefined();
+		expect(carry.holds(), "as it says for itself").toBe(false);
+	});
+
+	it("keeps the hold of a carry still under way where an earlier one never left", () => {
+		const failed = hold("penelope", {}, closing(8));
+		failed.carried();
+		hold("equilibrius", {}, closing(8));
+
+		carryNeverLeft(closing(8));
+
+		expect(carryUnderWay(closing(8))).toBe("equilibrius");
 	});
 
 	it("says nothing of a carry that let go in time", () => {

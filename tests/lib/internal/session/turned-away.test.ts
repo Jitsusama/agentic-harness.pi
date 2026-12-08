@@ -223,3 +223,57 @@ describe("a session turned away at its start", () => {
 		expect(turnedAway(SESSION)).toBeUndefined();
 	});
 });
+
+// Its own carry turns a session away for good once it has carried.
+// Where that carry then failed before anything left, nothing told the
+// session: it went on refusing for a carry that never went.
+describe("a session turned away until something says it never left", () => {
+	it("stays open and turned away while that answers no, asked at each look", () => {
+		let looks = 0;
+		turnAway(SESSION, "It was carried to penelope.", {
+			until: () => {
+				looks += 1;
+				return false;
+			},
+		});
+
+		expect(turnedAway(SESSION)).toBe("It was carried to penelope.");
+		expect(staysOpen(SESSION), "whoever prompts it is told").toBe(true);
+		expect(awayForNow(SESSION), "no carry under way holds it").toBe(false);
+		expect(looks, "looks asked of").toBe(3);
+	});
+
+	it("is let in for good at the look that answers yes, and asked no more", () => {
+		let never = false;
+		let looks = 0;
+		turnAway(SESSION, "It was carried to penelope.", {
+			until: () => {
+				looks += 1;
+				return never;
+			},
+		});
+		turnedAway(SESSION);
+		never = true;
+
+		expect(turnedAway(SESSION), "at the look that answers yes").toBeUndefined();
+		expect(staysOpen(SESSION), "once let in").toBe(false);
+		never = false;
+		expect(
+			turnedAway(SESSION),
+			"though it would answer no again",
+		).toBeUndefined();
+		expect(looks, "looks asked of").toBe(2);
+	});
+
+	// What it was marked with before was the carry under way, which is
+	// over: nothing of it is put back.
+	it("puts back nothing it was marked with before", () => {
+		turnAway(SESSION, "It is being carried to penelope.", {
+			while: () => true,
+		});
+		turnAway(SESSION, "It was carried to penelope.", { until: () => true });
+
+		expect(turnedAway(SESSION)).toBeUndefined();
+		expect(awayForNow(SESSION), "the mark before it").toBe(false);
+	});
+});
