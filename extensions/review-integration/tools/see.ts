@@ -45,7 +45,7 @@ import {
 	tallyReceptions,
 } from "../../../lib/core/review/index.ts";
 import { count } from "../../../lib/ui/count.ts";
-import { noteRead } from "../asked.ts";
+import { noteRead, reachNow } from "../asked.ts";
 import {
 	CHECKS_POLL_MS,
 	type ChecksReading,
@@ -229,6 +229,7 @@ async function seeDiff(
 	// session having read an older head than it holds, never a newer;
 	// and noted only once the diff has come, since a read that failed
 	// read nothing.
+	const reach = reachNow(ctx);
 	const before =
 		bound.target.kind === "change"
 			? await bound.proposal().catch(() => null)
@@ -236,7 +237,7 @@ async function seeDiff(
 	const diff = await bound.diff();
 	const model = await bound.diffModel();
 	if (bound.target.kind === "change") {
-		noteRead(ctx, bound.target.change, before?.url, before?.headCommit);
+		noteRead(ctx, bound.target.change, before?.url, before?.headCommit, reach);
 	}
 	return say(
 		citeListing(openSessionStore(ctx), {
