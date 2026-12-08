@@ -614,16 +614,25 @@ export function roomWorkFolder(
 
 /**
  * A room's own folders that every session seated on it shares: the
- * trees folder the node seats sessions in, and World's store beside it,
- * whose objects those trees borrow. Nothing on any other machine.
+ * trees folder the node seats sessions in, World's store beside it,
+ * whose objects those trees borrow, and the folder an arrival makes a
+ * tree in before it puts it among those trees. That one lies in the
+ * room's work folder, which every fence there keeps read-only, so no
+ * fenced command writes a tree while the arrival's git, which runs
+ * outside any fence, works in it. Nothing on any other machine.
  */
-export function roomShared(
-	disk: Pick<RoomDisk, "isFolder"> = MACHINE_DISK,
-): { readonly trees: string; readonly store: string } | undefined {
+export function roomShared(disk: Pick<RoomDisk, "isFolder"> = MACHINE_DISK):
+	| {
+			readonly trees: string;
+			readonly store: string;
+			readonly making: string;
+	  }
+	| undefined {
 	if (roomWorkFolder(disk) === undefined) return undefined;
 	return {
 		trees: join(ROOM_ROOT, "trees"),
 		store: join(ROOM_ROOT, "world.git"),
+		making: join(ROOM_WORK, ".arriving"),
 	};
 }
 

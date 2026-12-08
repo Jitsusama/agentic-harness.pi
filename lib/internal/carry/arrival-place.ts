@@ -35,7 +35,6 @@
 
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { isCloneOf } from "./twin.ts";
 
 /** The folders under home that checkouts lie in, where a person works. */
 const CHECKOUT_ROOTS: readonly string[] = ["src", "world"];
@@ -158,9 +157,10 @@ function inCheckout(holder: string): string {
 /**
  * Why a room's shared trees at `shared` take no tree at `parts` within
  * them; nothing where they do. A `src` is taken only in a folder that
- * is no checkout and holds nothing but it, or an arrival's clone of it:
- * anything else there may be another session's, which a tree beside it
- * would be laid inside.
+ * is no checkout and holds nothing but it: anything else there may be
+ * another session's, which a tree beside it would be laid inside. An
+ * arrival makes its clone in a folder of the room's own, so one lying
+ * here is no arrival's.
  */
 function roomRefused(
 	parts: readonly string[],
@@ -180,9 +180,7 @@ function roomRefused(
 	if (holds === undefined) {
 		return "in what can't be read as a folder, so what it holds can't be told";
 	}
-	const other = holds.find(
-		(entry) => entry !== ROOM_TREE && !isCloneOf(entry, ROOM_TREE),
-	);
+	const other = holds.find((entry) => entry !== ROOM_TREE);
 	return other === undefined
 		? undefined
 		: `in a folder that already holds ${other}, which may be another session's`;

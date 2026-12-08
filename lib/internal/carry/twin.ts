@@ -31,7 +31,7 @@ const LEVELS = 3;
 export const CLONING = ".cloning-";
 
 /** A clone's whole name: the tree's, then the arrival's process and time. */
-const CLONE = /^.+\.cloning-\d+-\d+$/;
+const CLONE = /^.+\.cloning-\d+-(\d+)$/;
 
 /**
  * The name an arrival in this process gives the clone it makes beside
@@ -49,12 +49,13 @@ function isClone(name: string): boolean {
 	return CLONE.test(name);
 }
 
-/** What an arrival adds to a tree's name for its clone: its process and time. */
-const ADDED = /^\.cloning-\d+-\d+$/;
-
-/** Whether `name` is the whole name an arrival gives a clone of the tree named `tree`. */
-export function isCloneOf(name: string, tree: string): boolean {
-	return name.startsWith(tree) && ADDED.test(name.slice(tree.length));
+/**
+ * When the arrival that named a clone `name` began it, as its name
+ * says; nothing where `name` is no clone's whole name.
+ */
+export function cloneMadeAt(name: string): number | undefined {
+	const at = CLONE.exec(name)?.[1];
+	return at === undefined ? undefined : Number(at);
 }
 
 /** How many folders in any one place are looked at, at most. */
