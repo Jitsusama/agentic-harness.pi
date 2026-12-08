@@ -210,6 +210,10 @@ describe("a shape the gate can't read that asks nobody", () => {
 		"while read n; do gh pr view $n 2>&1 | head -3; done < numbers.txt",
 		"(gh pr view 1797 --json title -q .title | tr a-z A-Z | cut -c1-40)",
 		"title=$(gh pr view 1797 --json title -q .title); echo $title",
+		"if ! gh pr view 12 > /dev/null; then echo none; fi",
+		"(gh pr view 12; gh pr view 13) | { grep -c OPEN; }",
+		// Another kind of gh asks nobody to read a change.
+		"for n in 12 13; do gh issue comment \"$n\" --body 'seen'; done",
 	];
 
 	for (const command of reads) {
@@ -250,6 +254,11 @@ describe("a shape the gate can't read that may ask people", () => {
 		"for n in 12; do PATH=/tmp/x gh pr view $n; done",
 		"for n in 12; do gh pr view $n; g\\h pr ready $n; done",
 		"(gh pr view 1 | sort --compress-program='sh')",
+		// An ask inside a substitution, or after a group's close.
+		"(echo $(gh pr ready 2))",
+		"(echo `gh pr ready 2`)",
+		"if (gh pr view 1) then gh pr ready 2; fi",
+		"for n in 12; do x=1 gh pr ready $n; done",
 		// A redirect the shell takes out from between gh's words.
 		"for n in 12; do gh -R > log o/r pr ready $n; done",
 		"for n in 12; do gh -R>log pr ready $n; done",
