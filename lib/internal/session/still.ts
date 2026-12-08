@@ -58,6 +58,13 @@ export interface StillReturned {
 	readonly session: string;
 }
 
+/**
+ * How long a taken moment is waited on, in milliseconds. What took it
+ * replaces the runtime or gives the moment back well inside this; past
+ * it the run is resumed where it was, since nothing else would.
+ */
+export const STILL_HELD_MS = 120_000;
+
 /** Whether a payload is a {@link StillReturned}. */
 export function isStillReturned(data: unknown): data is StillReturned {
 	return (

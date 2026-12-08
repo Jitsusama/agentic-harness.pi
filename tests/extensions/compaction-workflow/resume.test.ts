@@ -28,8 +28,11 @@ import {
 	SETTLED_ENTRY,
 	WAITING_TEXT,
 } from "../../../lib/compaction/resume.ts";
+import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
+import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
 import {
 	isStillMoment,
+	STILL_HELD_MS,
 	STILL_MOMENT,
 	STILL_RETURNED,
 } from "../../../lib/internal/session/still.ts";
@@ -776,6 +779,145 @@ describe("the still moment at a compaction's own end", () => {
 		expect(calls.sendUserMessage).toHaveLength(1);
 	});
 
+	it("returned after the log says the run was answered, resumes nothing", async () => {
+		const { bus } = listened(true);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+		entries.push(settledEntry(Date.now()));
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toEqual([]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([]);
+	});
+
+	it("is not said where a prompt began since the ask, whose run goes first", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options, handlers) => {
+				input(handlers);
+				options.onComplete?.();
+			},
+			undefined,
+			[{}],
+			{},
+			bus,
+		);
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	describe("taken and not given back", () => {
+		/** A run cut, its moment taken, and the clock in the test's hands. */
+		const held = async () => {
+			const { bus } = listened(true);
+			const entries: unknown[] = [];
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+			const calls = await runUntilCompaction(
+				cut(entries),
+				() => entries,
+				[{}],
+				{},
+				bus,
+			);
+			return { bus, calls, entries };
+		};
+
+		afterEach(() => {
+			vi.useRealTimers();
+			reloadSlot().rolling = false;
+		});
+
+		it("resumes the run once the wait is over, and the log says why", async () => {
+			const { calls } = await held();
+
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS - 1000);
+			expect(calls.sendUserMessage, "not before the wait is over").toEqual([]);
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(calls.sendUserMessage.map(([text]) => text)).toEqual([
+				RESUME_TEXT,
+			]);
+			expect(appended(calls, SETTLED_ENTRY)).toEqual([
+				expect.objectContaining({ resumed: true, by: "unreturned" }),
+			]);
+		});
+
+		it("resumes it once: a second wait sends nothing", async () => {
+			const { calls } = await held();
+
+			await vi.advanceTimersByTimeAsync(3 * STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toHaveLength(1);
+		});
+
+		it("waits on while the roll that took it is under way", async () => {
+			const { calls } = await held();
+			reloadSlot().rolling = true;
+
+			await vi.advanceTimersByTimeAsync(2 * STILL_HELD_MS);
+			expect(calls.sendUserMessage, "the roll is still going").toEqual([]);
+			reloadSlot().rolling = false;
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toHaveLength(1);
+		});
+
+		it("sends nothing where the log says the run was answered meanwhile", async () => {
+			const { calls, entries } = await held();
+			entries.push(settledEntry(Date.now()));
+
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toEqual([]);
+			expect(appended(calls, SETTLED_ENTRY)).toEqual([]);
+		});
+
+		it("given back in time, is resumed once and not again when the wait ends", async () => {
+			const { bus, calls } = await held();
+
+			bus.emit(STILL_RETURNED, { session: "s1" });
+			await vi.advanceTimersByTimeAsync(STILL_HELD_MS);
+
+			expect(calls.sendUserMessage).toHaveLength(1);
+			expect(appended(calls, SETTLED_ENTRY)).toEqual([
+				expect.objectContaining({ resumed: true, by: "asker" }),
+			]);
+		});
+	});
+
+	it("stops listening for a return at shutdown, on a bus that outlives a reload", async () => {
+		const bus = createEventBus();
+		const stopped: string[] = [];
+		const { handlers } = activate(
+			{ now: false },
+			{},
+			{
+				emit: bus.emit,
+				on: (channel, handler) => {
+					const stop = bus.on(channel, handler);
+					return () => {
+						stopped.push(channel);
+						stop();
+					};
+				},
+			},
+		);
+
+		await handlers.get("session_shutdown")?.({}, {});
+
+		expect(stopped).toContain(STILL_RETURNED);
+	});
+
 	it("is not said while messages wait to go, which a runtime replaced now would drop", async () => {
 		const { bus, said } = listened(true);
 
@@ -932,15 +1074,26 @@ describe("resuming from the log a run another runtime owed", () => {
 		},
 	);
 
-	/** A session whose log names `parent` as the log it was rolled from. */
-	const rolledFrom = (parent: string) => ({
+	/** A session on a log whose header names `parent`, holding `entries`. */
+	const childOf = (parent: string, entries: unknown[]) => ({
 		sessionManager: {
-			getBranch: () => owing(),
+			getBranch: () => entries,
 			getHeader: () => ({ parentSession: parent }),
 			getLeafId: () => null,
 			getSessionId: () => "s1",
 		},
 	});
+
+	/** A session on the fresh log a rollover made from `parent`. */
+	const rolledFrom = (parent: string) =>
+		childOf(parent, [
+			...owing(),
+			{
+				type: "custom",
+				customType: ROLLOVER_RECORD,
+				data: { parentSession: parent, parentLeaf: "e9", dropped: 3 },
+			},
+		]);
 
 	it("resumes on the switch a rollover made from the log it rolled", async () => {
 		const { calls } = await startOn(
@@ -952,6 +1105,18 @@ describe("resuming from the log a run another runtime owed", () => {
 		);
 
 		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	it("starts nothing on a fork of the log, whose header names it as parent too", async () => {
+		const { calls } = await startOn(
+			owing(),
+			"resume",
+			childOf("/logs/parent.jsonl", owing()),
+			{},
+			{ previousSessionFile: "/logs/parent.jsonl" },
+		);
+
+		expect(calls.sendUserMessage).toEqual([]);
 	});
 
 	it("starts nothing on a resume chosen from another log than its parent", async () => {

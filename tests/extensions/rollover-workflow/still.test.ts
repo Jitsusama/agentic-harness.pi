@@ -13,10 +13,15 @@ import {
 	SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import compactionWorkflow from "../../../extensions/compaction-workflow/index.ts";
 import rolloverWorkflow, {
 	COMMAND,
 } from "../../../extensions/rollover-workflow/index.ts";
-import { ASKED_ENTRY, owesResume } from "../../../lib/compaction/resume.ts";
+import {
+	ASKED_ENTRY,
+	owesResume,
+	RESUME_TEXT,
+} from "../../../lib/compaction/resume.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import {
 	isRestartAsk,
@@ -31,6 +36,7 @@ import {
 	STILL_RETURNED,
 	type StillMoment,
 } from "../../../lib/internal/session/still.ts";
+import { endTurn } from "../../support/turn-end.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
@@ -44,6 +50,8 @@ let handlers: Map<string, Handler[]>;
 let command: Command | undefined;
 let sent: string[];
 let sendFails: boolean;
+/** What pi does inside a send, such as run the command it names. */
+let inSend: (() => void) | undefined;
 let returned: unknown[];
 const saved = process.env[ROLLOVER_ENV];
 
@@ -54,6 +62,7 @@ beforeEach(() => {
 	command = undefined;
 	sent = [];
 	sendFails = false;
+	inSend = undefined;
 	returned = [];
 	process.env[ROLLOVER_ENV] = "on";
 	const pi = {
@@ -70,6 +79,7 @@ beforeEach(() => {
 		sendUserMessage: (text: string) => {
 			if (sendFails) throw new Error("this runtime has gone");
 			sent.push(text);
+			inSend?.();
 		},
 	};
 	rolloverWorkflow(pi as never);
@@ -255,6 +265,19 @@ describe("a roll due at a compaction's own end", () => {
 		await emit("agent_settled", { aborted: false }, contextOf(manager, true));
 		expect(sent).toEqual([`/${COMMAND}`]);
 	});
+
+	it("leaves every moment once its runtime has shut down", async () => {
+		// pi's bus outlives a reload, and the runtime that came next
+		// listens for itself.
+		const manager = cutByCompaction();
+		await compactionLands(manager);
+		await emit("session_shutdown", {}, {});
+
+		const said = moment(manager.getSessionId());
+
+		expect(said.taken).toBeUndefined();
+		expect(sent).toEqual([]);
+	});
 });
 
 describe("the moment a roll took", () => {
@@ -329,6 +352,33 @@ describe("the moment a roll took", () => {
 		expect(returned).toHaveLength(1);
 	});
 
+	it("is returned by a roll pi runs inside the send, and called off", async () => {
+		const manager = cutByCompaction();
+		await compactionLands(manager);
+		let ran: Promise<void> | undefined;
+		inSend = () => {
+			ran = command?.handler("", commandContext(manager, "called off").ctx);
+		};
+
+		const said = moment(manager.getSessionId());
+		await ran;
+
+		expect(said.taken).toBe("a rollover");
+		expect(returned).toEqual([{ session: manager.getSessionId() }]);
+	});
+
+	it("is not held where the roll could not be sent: a later roll returns none", async () => {
+		const manager = cutByCompaction();
+		await compactionLands(manager);
+		sendFails = true;
+		moment(manager.getSessionId());
+		sendFails = false;
+
+		await command?.handler("", commandContext(manager, "called off").ctx);
+
+		expect(returned).toEqual([]);
+	});
+
 	it("is not returned by a roll that took none", async () => {
 		const manager = cutByCompaction();
 		const { ctx } = commandContext(manager, "called off");
@@ -336,5 +386,96 @@ describe("the moment a roll took", () => {
 		await command?.handler("", ctx);
 
 		expect(returned).toEqual([]);
+	});
+});
+
+describe("a compaction and the roll due at its end, on one bus", () => {
+	/** The compaction workflow beside the rollover's, its resumes kept. */
+	function compacting(manager: SessionManager) {
+		const own = new Map<string, Handler>();
+		const resumes: unknown[] = [];
+		compactionWorkflow({
+			events,
+			on: (name: string, handler: Handler) => own.set(name, handler),
+			appendEntry: (type: string, data: unknown) =>
+				manager.appendCustomEntry(type, data),
+			registerCommand: () => {},
+			sendMessage: () => {},
+			sendUserMessage: (text: unknown) => resumes.push(text),
+		} as never);
+		return { own, resumes };
+	}
+
+	/**
+	 * Turns of a run until the policy compacts a large log, and the
+	 * compaction landed as pi lands it: the run stopped, the compaction
+	 * written, each workflow told.
+	 */
+	async function compactedInARun() {
+		const manager = SessionManager.create(dir, dir);
+		manager.appendMessage(user("early"));
+		manager.appendMessage(assistant("stop"));
+		const kept = manager.appendMessage(user("kept"));
+		const { own, resumes } = compacting(manager);
+		let size = 60_000;
+		let landing: { onComplete?: () => void } | undefined;
+		const ctx = {
+			...contextOf(manager, true),
+			mode: "rpc",
+			hasUI: false,
+			getContextUsage: () => ({ tokens: size }),
+			model: {
+				provider: "anthropic",
+				id: "claude",
+				api: "anthropic-messages",
+				cost: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+			},
+			hasPendingMessages: () => false,
+			compact: (options: { onComplete?: () => void }) => {
+				landing = options;
+			},
+		};
+		await own.get("session_start")?.({}, ctx);
+		const turnEnd = () =>
+			endTurn(
+				(name, event, at) => own.get(name)?.(event, at),
+				{ toolResults: [{}] },
+				ctx,
+			);
+		await turnEnd();
+		size = 900_000;
+		for (let turn = 0; turn < 200 && !landing; turn++) await turnEnd();
+		manager.appendMessage(assistant("aborted"));
+		manager.appendCompaction("early work", kept, 100);
+		truncateSync(manager.getSessionFile() ?? "", ROLLOVER_BYTES);
+		await emit("session_compact", {}, contextOf(manager, false));
+		landing?.onComplete?.();
+		return { manager, resumes, own };
+	}
+
+	it("called off, resumes the run the compaction cut, once", async () => {
+		const { manager, resumes, own } = await compactedInARun();
+		expect(sent, "the roll took the moment").toEqual([`/${COMMAND}`]);
+		expect(resumes, "nothing is resumed while the roll holds it").toEqual([]);
+
+		await command?.handler("", commandContext(manager, "called off").ctx);
+		await command?.handler("", commandContext(manager, "called off").ctx);
+
+		expect(resumes).toEqual([RESUME_TEXT]);
+		await own.get("session_shutdown")?.({}, {});
+	});
+
+	it("switched, resumes nothing here and leaves the run owed in the fresh log", async () => {
+		const { manager, resumes, own } = await compactedInARun();
+		const { ctx, switched } = commandContext(manager);
+
+		await command?.handler("", ctx);
+
+		expect(resumes).toEqual([]);
+		expect(
+			owesResume(switched[0]?.getBranch() ?? [], Date.now()),
+			"the fresh log owes the run, for the runtime that opens it",
+		).toBe(true);
+		await own.get("session_shutdown")?.({}, {});
 	});
 });
