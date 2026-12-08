@@ -143,7 +143,7 @@ export function refusalLine(
 			? "this"
 			: `this, or a script file it runs (${scripts.slice(0, MOST_NAMED).join(", ")}${more}),`;
 	const doubt = unsure(findings.command);
-	return `Not run: ${where} deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.${doubt ? ` ${doubt}` : ""}`;
+	return `Not run: ${where} deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve, so that nothing there is deleted, and no access or key changed, under their sign-in without their Enter; if you only need to look, use ${READ_EXAMPLE}.${doubt ? ` ${doubt}` : ""}`;
 }
 
 /**
@@ -264,7 +264,7 @@ export function createProductionCloudGuardian(
 				});
 				return {
 					block: true,
-					reason: `${refusalLine(parsed)}\nIt holds ${parsed.grave.length} such calls, more than the ${MOST_SHOWN} a person is shown at once, so the person isn't asked: make them in commands or script files of fewer, or leave it to the person to run.`,
+					reason: `${refusalLine(parsed)}\nIt holds ${parsed.grave.length} such calls, more than the ${MOST_SHOWN} a person is shown at once, so the person isn't asked, so that their Enter never approves a call they weren't shown: make them in commands or script files of fewer.`,
 				};
 			}
 			const approval = approvalUnder(GUARDS.productionCloud.name, TITLE, () =>

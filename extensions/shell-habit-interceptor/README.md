@@ -11,9 +11,14 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   dropped without a word. Pi keeps the end of what a command prints and
   saves the rest to a file, so the pipe only held the output back until
   the command ended, and hid the command's own exit status.
-- **`stash`** refuses `git stash` saving work, pointing at a branch and
-  `work record`, or a copy in `$TMPDIR`. Reading or restoring a stash
-  (`list`, `show`, `pop`, `apply`) goes ahead.
+- **`stash`** lets a `git stash` that saves work run, and its result
+  says that no other session and no quest can see a stash, how to bring
+  it back, and that work to be found later belongs on a branch. Until
+  2026-12-08 it refused the command once and let the same command
+  through when sent again, which held work the person asked for until
+  a second word. Set to `block`, it refuses every time, pointing at a
+  branch and `work record`, or a copy in `$TMPDIR`. Reading or
+  restoring a stash (`list`, `show`, `pop`, `apply`) goes ahead.
 - **`sleep`** sends a call that sleeps ten seconds or more to the
   background, as if it had been sent with `background: true`, and its
   result says so in one line. Until 2026-12-06 it refused such a call;
@@ -57,8 +62,8 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   VM-test jobs did on the night of 2026-10-28, 9.6 of 10.6 slot hours.
   One build naming VM checks among others is one step, and goes ahead.
 
-`stash` and `mixed-turn` redirect: the agent hears what to do instead,
-and sending the same command again goes ahead. Every check here
+`mixed-turn` redirects: the agent hears what to do instead, and
+sending the same command again goes ahead. Every check here
 reads the command with heredoc bodies and quoted text stripped, so a
 script or a message that only mentions one of these is left alone. The detectors are in
 [`lib/internal/shell/shell-habits.ts`](../../lib/internal/shell/shell-habits.ts).

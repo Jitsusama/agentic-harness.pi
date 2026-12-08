@@ -244,6 +244,9 @@ describe("a call that isn't read for sure", () => {
 	it("is said at the end of what the agent is told", () => {
 		const line = refusalLine(parsed(`curl --sile ${ZONES}`));
 		expect(line).toMatch(/^Not run: this deletes, or changes access or keys/);
+		expect(line, "what the person's Enter gives them").toContain(
+			"so that nothing there is deleted, and no access or key changed, under their sign-in without their Enter",
+		);
 		expect(line.endsWith(` ${UNSURE}`), line).toBe(true);
 	});
 

@@ -421,6 +421,7 @@ export function doorVerdict(
 		ambient,
 		said: words,
 		budget: { left: MOST_READING },
+		grants: yes !== undefined,
 		laid:
 			yes === undefined
 				? undefined
@@ -484,6 +485,8 @@ function readingVerdict(
 		readonly said: readonly string[];
 		readonly budget: ReadBudget;
 		readonly laid: Laid | undefined;
+		/** Whether this door takes grants at all. */
+		readonly grants: boolean;
 	},
 ): DoorVerdict {
 	const words = reading.words;
@@ -522,10 +525,17 @@ function readingVerdict(
 					}
 				: answer;
 		if ("notes" in yes) {
+			// A grant is named as the way past only where one can be: at a
+			// door that takes them, for a call one is taken for.
+			const takesOne =
+				judgement.grants && !printsSignIn(words) && more === undefined;
+			const wayPast = takesOne
+				? "The way past is a grant: the person's yes for these exact words, laid beside the door's list by whoever keeps the door."
+				: "No grant is taken for this call at this door.";
 			return stopped(
 				"grave",
 				[
-					`this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, and nobody can approve it here; the person runs it themselves. If you only need to look, use ${READ_EXAMPLE}.`,
+					`this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, and nobody can approve it here, so that nothing there is deleted, and no access or key changed, under their sign-in without their yes. ${wayPast} If you only need to look, use ${READ_EXAMPLE}.`,
 					...yes.notes,
 				].join(" "),
 				reading,

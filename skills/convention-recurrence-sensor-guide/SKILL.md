@@ -115,9 +115,9 @@ checking a group against what the logs say.
   refusal's first line, with each bullet under it (a section over
   its limit, say) counted again as a reason.
 - **Guards**: a call a harness guard refused, a blocking guard's
-  or a redirecting guard's (a long `sleep`, `git stash`), and a
-  call a guard let run and spoke to on its result (a tracked file
-  rewritten from the shell), read from the report it left.
+  or a redirecting guard's (a long `sleep`), and a call a guard
+  let run and spoke to on its result (a tracked file rewritten
+  from the shell, `git stash`), read from the report it left.
   Ordinary command failures are left out.
 - **Overrides**: a redirect made again unchanged, so it went
   through, read from the guard report it left.
