@@ -241,6 +241,34 @@ describe("a lease", () => {
 		expect(ownBoard().map(({ why }) => why)).toEqual(["git restore a.ts"]);
 	});
 
+	// The guard puts its step before a checkout whose word may be a
+	// file, once the line has moved folder. Read where it runs, the
+	// word is a branch, and nothing is said to be thrown away or kept.
+	it("says a plain rewrite of one that carries the step and throws nothing away", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		leased("session-w", { checkout: fixture.root });
+		const { fire } = await startSession();
+
+		await fire(
+			"tool_call",
+			{
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "b",
+				input: {
+					command:
+						"bash '/pkg/extensions/history-guardian/aside.sh' git checkout main && git checkout main",
+				},
+			},
+			{ cwd: fixture.root },
+		);
+
+		expect((await resultOf(fire, "b"))?.[1]).toMatch(
+			/^`git checkout main` rewrites the files of /,
+		);
+	});
+
 	it("says of two peers in a checkout a command rewrites that both have been told", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);

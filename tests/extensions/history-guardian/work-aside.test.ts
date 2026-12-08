@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The step the rewrite runs, so a change to it picks this file.
@@ -97,6 +97,7 @@ describe("a git command that throws away uncommitted work in the files it names"
 		["a restore said in letters", "git restore -SW notes.txt"],
 		["a checkout of one path", "git checkout -- notes.txt"],
 		["a checkout of a file by its name alone", "git checkout notes.txt"],
+		["a checkout of a pattern git reads", "git checkout -- '*.txt'"],
 		["a forced checkout", "git checkout -f"],
 		["a forced switch", "git switch -f main"],
 		["a switch told to discard", "git switch --discard-changes main"],
@@ -179,6 +180,42 @@ describe("a git command that throws away uncommitted work in the files it names"
 			expect(reports).toEqual([]);
 		},
 	);
+
+	it("still puts the step before the next one on the line that can take it", async () => {
+		expect(
+			await leftHolding(
+				"false || git restore notes.txt; git restore other.txt",
+			),
+		).toMatch(
+			/^false \|\| git restore notes\.txt; bash '[^']*aside\.sh' git restore other\.txt && git restore other\.txt$/,
+		);
+	});
+
+	it("puts none before a switch of branch on a line with a restore", async () => {
+		await git(repo, "branch", "-M", "main");
+
+		expect(
+			await leftHolding("git restore notes.txt && git checkout main"),
+		).toMatch(/ && git restore notes\.txt && git checkout main$/);
+	});
+
+	it("reads a checkout's word in the folder the session works in", async () => {
+		mkdirSync(join(repo, "sub"));
+		write("sub/notes.txt", "committed\n");
+		await git(repo, "add", "sub/notes.txt");
+		await git(repo, "commit", "-qm", "sub");
+		await git(repo, "branch", "inner.txt");
+		write("sub/inner.txt", "");
+
+		expect(
+			await leftHolding("cd sub && git checkout inner.txt"),
+			"a word that may be a file where the line moved to",
+		).toMatch(/^cd sub && bash /);
+		expect(
+			await leftHolding("git checkout inner.txt"),
+			"a branch, where the folder is known and holds no such file",
+		).toBe("git checkout inner.txt");
+	});
 
 	it("runs as written where the guard is set to block, with the step before it", async () => {
 		write("notes.txt", "an afternoon of work\n");
