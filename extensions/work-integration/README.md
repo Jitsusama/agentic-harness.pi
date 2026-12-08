@@ -177,8 +177,10 @@ pi began. A reload, or a session opened later in the same pi, lifts
 nothing. An arrival that again brings such code marks it again,
 approved before or not: the mark keeps names, never contents, and
 one that drops its names for their number counts every folder
-again. The mark of a tree that isn't there is kept for thirty days
-after its last carry, since a disk that is away reads as gone. What
+again. The mark of a tree that isn't there is kept until thirty
+days after its last carry, since a disk that is away reads as gone;
+an older mark goes the first time another tree's arrival finds its
+tree away. What
 it gives the person: code a session on another machine wrote into
 `.pi` isn't run on this one, outside the fence, before they have
 said so, and a checkout whose `.pi` is only the repository's own
@@ -195,6 +197,29 @@ tree arrives and both its line and `pi-carry`'s stderr say so; a
 file git ignores that is swapped into a checkout that stood, out of
 the carried changes; and an arrival and an `--approve` that write
 the same mark within the same moment.
+
+More that stays open, each said so it isn't taken for covered:
+
+- A tree marked whole because it couldn't be read stays whole when
+  a later arrival reads it cleanly, until each folder holding a
+  `.pi` is started with `--approve`. A room's shared tree whose
+  checkout names no trunk asks origin at every arrival, since
+  nothing is written into a tree the sessions share.
+- Where a mark can't be written, or the marks folder can't be
+  listed, a start reads the folder as holding nothing brought. A
+  mark that is there and can't be read counts every folder.
+- A node starts the arrived session's pi itself, and that start is
+  the one that loads the folder. A command a session names for a
+  spawn can carry `--approve`.
+- The trunk is whatever origin's trunk holds, so a session that can
+  push there can put code there.
+- Names are compared lower-cased and in one Unicode form. Two that
+  differ only by case, on a disk that keeps case, are lifted as
+  one, and a code point a disk drops from names isn't folded away.
+- A branch named `HEAD` pushed to origin reads as no trunk on the
+  git this was run with; older gits are unchecked.
+- A room that refuses a tree after writing some of it leaves that
+  tree unmarked.
 
 That is the start alone, and three things stay open. A folder
 answered yes, or one holding nothing pi asks trust for, is trusted

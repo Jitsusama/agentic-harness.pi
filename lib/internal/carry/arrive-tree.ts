@@ -142,15 +142,16 @@ const UNTIL_APPROVED =
  * stands as carried: read against its repository's trunk, marked by
  * `marks`, and said as a plain pi there would find it. A tree that
  * can't be marked still arrived, so that is said and nothing refused.
- * `made` says the arrival made the tree, so nothing else put a file
- * there.
+ * `how` says how the tree stands: whether the arrival made it, the
+ * carried head where its checkout ended partway, and whether it may
+ * keep the trunk origin names.
  */
 async function piCodeOf(
 	git: TreeGit,
 	path: string,
 	patch: string | undefined,
 	marks: MarksBrought,
-	made: boolean,
+	how: { made: boolean; carried?: string; keeps: boolean },
 ): Promise<string | undefined> {
 	let told: Brought | undefined;
 	try {
@@ -160,7 +161,7 @@ async function piCodeOf(
 				git.run,
 				patch,
 				(...args) => git.within(ASKING).run(...BOUNDED, ...args),
-				{ made, stands: (file) => standsAt(join(path, file)) },
+				{ ...how, stands: (file) => standsAt(join(path, file)) },
 			),
 		);
 	} catch (error) {
@@ -194,9 +195,10 @@ export async function arriveTree(
 	// A tree refused once its checkout ran holds the carried code too.
 	if (!stands || here.brought === undefined) return line;
 	// A fenced command can write the settings of a tree a room's sessions
-	// share, and this git runs outside any fence.
+	// share, and this git runs outside any fence and writes nothing there.
+	const shared = here.room !== undefined && within(line.path, here.room.trees);
 	const reading =
-		here.room !== undefined && within(line.path, here.room.trees)
+		shared && here.room !== undefined
 			? readingRoomTree(exec, line.path, here.room)
 			: exec;
 	const piCode = await piCodeOf(
@@ -204,7 +206,13 @@ export async function arriveTree(
 		line.path,
 		tree.patch === undefined ? undefined : join(from, tree.patch),
 		here.brought,
-		made,
+		{
+			made,
+			// One refused once its checkout was tried may not be on the
+			// carried head, whose files that checkout wrote all the same.
+			...(line.did === "refused" ? { carried: tree.head } : {}),
+			keeps: !shared,
+		},
 	);
 	return piCode === undefined ? line : { ...line, piCode };
 }

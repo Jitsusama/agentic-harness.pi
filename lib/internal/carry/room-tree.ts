@@ -298,18 +298,20 @@ function withArgs(exec: Exec, first: readonly string[]): Exec {
  * shared trees, once an arrival made it or took it as carried: a
  * fenced command can have written its settings since, so each git it
  * runs reads the tree as {@link notAsCarried} does, its own settings
- * aside and nothing written. Where they can't be put aside no git
- * runs at all, and each is answered as failed with why, so that no
- * program a fenced command named starts outside the fence.
+ * aside and nothing written. The settings are read afresh for each
+ * git, since one of them may wait on origin for a minute, which is
+ * time enough to name a program in them. Where they can't be put
+ * aside that git doesn't run, and is answered as failed with why, so
+ * that no program a fenced command named starts outside the fence.
  */
 export function readingRoomTree(exec: Exec, path: string, room: Room): Exec {
-	const reading = readOnly(path, room);
-	if ("args" in reading) return withArgs(exec, reading.args);
-	const stderr = "none" in reading ? `${reading.none}.` : reading.refused;
-	return (command, args) =>
-		command === "git"
-			? Promise.resolve({ code: 1, stdout: "", stderr })
-			: exec(command, args);
+	return (command, args) => {
+		if (command !== "git") return exec(command, args);
+		const reading = readOnly(path, room);
+		if ("args" in reading) return exec(command, [...reading.args, ...args]);
+		const stderr = "none" in reading ? `${reading.none}.` : reading.refused;
+		return Promise.resolve({ code: 1, stdout: "", stderr });
+	};
 }
 
 /** Whether `path` is a folder, not a link to one. */

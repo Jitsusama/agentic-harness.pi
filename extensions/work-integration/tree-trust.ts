@@ -53,8 +53,12 @@
 
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { hosted, sessionCell } from "../../lib/core/session/index.ts";
+import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
 	type Brought,
 	broughtHeld,
@@ -110,13 +114,21 @@ export function approving(argv: readonly string[]): boolean {
 	return approved;
 }
 
+/**
+ * When this pi began, in the clock's milliseconds: the process's own
+ * start, which no time asleep since moves.
+ */
+export function piBegan(): number {
+	return performance.timeOrigin;
+}
+
 const HERE: TreeTrustFacts = {
 	cut: (cwd) => isAgentCut(cwd),
 	inTrees: (cwd) => inBrokerTrees(cwd),
 	hosted: () => hosted() !== undefined,
 	brought: (cwd, held) => broughtHeld(cwd, held),
 	approved: () => approving(process.argv),
-	began: () => Date.now() - process.uptime() * 1000,
+	began: piBegan,
 	lift: (cwd, began) => {
 		liftBrought(cwd, undefined, began);
 	},
@@ -155,6 +167,27 @@ function recorded(facts: TreeTrustFacts, cwd: string): boolean {
 	}
 }
 
+/** Why a mark an arrival left after this pi began stays. */
+const CAME_SINCE = "a carry arrived here after this pi began";
+
+/**
+ * Lifts what a carry brought to `cwd`'s own .pi on the person's word,
+ * and answers why it stays marked all the same, or nothing where it
+ * doesn't: the lift failed, or an arrival marked it since this pi
+ * began.
+ */
+function unlifted(facts: TreeTrustFacts, cwd: string): string | undefined {
+	try {
+		facts.lift(cwd, facts.began());
+		const held = codeHeld(cwd);
+		if (held.length === 0) return undefined;
+		return facts.brought(cwd, held) === undefined ? undefined : CAME_SINCE;
+	} catch (error) {
+		// The mark couldn't be changed or read again: that is why it stays.
+		return messageOf(error);
+	}
+}
+
 /** The folder whose .pi this pi left out, and what it says of it. */
 interface LeftOut {
 	readonly cwd: string;
@@ -185,6 +218,18 @@ function broughtSaying(brought: Brought, held: readonly string[]): string {
 	return `This tree came here by a carry, which brought .pi code its repository's trunk doesn't hold (${namedBrought(brought.files)}). ${LOADED_NONE}`;
 }
 
+/** Says `line` as a warning; a saying that fails changes nothing decided. */
+function warn(
+	ctx: { readonly ui: Pick<ExtensionContext["ui"], "notify"> },
+	line: string,
+): void {
+	try {
+		ctx.ui.notify(line, "warning");
+	} catch {
+		// What was decided stands whether or not it could be said.
+	}
+}
+
 /** Answers pi's trust question for trees the work tool cut, and says what a no left out. */
 export function registerTreeTrust(
 	pi: ExtensionAPI,
@@ -199,7 +244,18 @@ export function registerTreeTrust(
 				: { trusted: "undecided" as const };
 		}
 		const agents = cut || facts.inTrees(event.cwd);
-		const brought = agents ? undefined : facts.brought(event.cwd, held);
+		let brought: Brought | undefined;
+		try {
+			brought = agents ? undefined : facts.brought(event.cwd, held);
+		} catch (error) {
+			// As where the marks can't be listed: a pi that can't read its
+			// own state leaves no folder's .pi out for it, and says so.
+			warn(
+				ctx,
+				`What a carry may have brought to this folder's .pi couldn't be read (${messageOf(error)}), so pi loads it as its own trust store says.`,
+			);
+			return { trusted: "undecided" as const };
+		}
 		if (!agents && brought === undefined) {
 			return { trusted: "undecided" as const };
 		}
@@ -208,14 +264,9 @@ export function registerTreeTrust(
 				? leftOutSaying(held)
 				: broughtSaying(brought, held);
 		sessionCell<LeftOut>(LEFT_OUT).set({ cwd: event.cwd, line });
-		try {
-			// Reaches stderr where pi runs with no screen; at a screen pi shows
-			// nothing said this early, so the session's start says it there.
-			ctx.ui.notify(line, "warning");
-		} catch {
-			// The no is decided: a saying that fails this early can't hand
-			// the folder back to pi's trust store.
-		}
+		// Reaches stderr where pi runs with no screen; at a screen pi shows
+		// nothing said this early, so the session's start says it there.
+		warn(ctx, line);
 		return { trusted: "no" as const, remember: false };
 	});
 
@@ -225,11 +276,15 @@ export function registerTreeTrust(
 		// Only at the start the flag was typed for: a reload, or a session
 		// opened later in this pi, is no word on what a carry brought since.
 		if (event.reason === "startup" && facts.approved() && !facts.hosted()) {
-			try {
-				facts.lift(ctx.cwd, facts.began());
-			} catch {
-				// pi loaded the folder on the person's word either way; a mark
-				// left standing costs them the same word at the next start.
+			const kept = unlifted(facts, ctx.cwd);
+			// pi loaded the folder on the person's word either way; a mark
+			// left standing costs them the same word at the next start, so
+			// they are told it stands and why.
+			if (kept !== undefined) {
+				warn(
+					ctx,
+					`pi loaded this folder's .pi on --approve, but what a carry brought to it stays marked (${kept}), so a plain pi started here leaves it out until it is started with --approve again.`,
+				);
 			}
 		}
 		// A hosted conversation's cell is its own, and nothing is put there.

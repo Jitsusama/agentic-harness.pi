@@ -49,7 +49,15 @@
  * - a trunk ref older than the tree's base reads the trunk's own
  *   later .pi changes as brought, and a mark is not read against the
  *   trunk again once the branch has merged: each costs one line and
- *   one `--approve`.
+ *   one `--approve`;
+ * - a tree marked whole because it couldn't be read stays whole when
+ *   a later arrival reads it, until each folder is approved;
+ * - names are told apart by their folded form, so two that differ
+ *   only by case on a disk that keeps case are lifted as one, and a
+ *   code point a disk drops from names isn't folded away;
+ * - a branch named HEAD pushed to origin is read as no trunk by the
+ *   git this was run on, and older gits are unchecked.
+ * The extension's README lists the rest.
  */
 
 import { createHash, randomUUID } from "node:crypto";
@@ -106,12 +114,21 @@ export function broughtDir(): string {
 }
 
 /**
+ * `name` as a disk without case compares names, or more loosely: its
+ * compatibility form in small letters, so that a letter such a disk
+ * takes for a plain one, as the long s for an s, reads as that one.
+ */
+function folded(name: string): string {
+	return name.normalize("NFKC").toLowerCase();
+}
+
+/**
  * Whether `file`, a path in a tree, is some folder's .pi code: the .pi
  * itself where it is a file or a link, or anything at or under one of
  * its code entries. Read without case, as a disk without case would.
  */
 function isPiCode(file: string): boolean {
-	const parts = file.toLowerCase().split("/");
+	const parts = folded(file).split("/");
 	return parts.some(
 		(part, at) =>
 			part === ".pi" &&
@@ -122,8 +139,8 @@ function isPiCode(file: string): boolean {
 /** The longest a failed git's words run in a reason. */
 const MOST_SAID = 200;
 
-/** A line of git's that is a server's own words, or git's advice. */
-const NOT_GITS_OWN = /^\s*(remote|hint):/u;
+/** A line of git's that holds a server's own words, or git's advice. */
+const NOT_GITS_OWN = /^\s*(remote|hint):|\bremote error:/u;
 
 /**
  * What a failed git said, on one line and in quotes, without what a
@@ -195,9 +212,15 @@ function headIn(said: string): string | undefined {
 /**
  * Origin's trunk as the checkout holds it: what `origin/HEAD` is at,
  * or where the checkout names none, the branch origin says when
- * `asks` asks it.
+ * `asks` asks it. Where `keeps`, that answer is written as the
+ * checkout's `origin/HEAD`, as a clone of origin would have, so origin
+ * is asked once for a tree and not at each arrival.
  */
-async function trunkOf(git: BroughtGit, asks: BroughtGit): Promise<Trunk> {
+async function trunkOf(
+	git: BroughtGit,
+	asks: BroughtGit,
+	keeps: boolean,
+): Promise<Trunk> {
 	const head = await commitAt(git, ORIGINS_HEAD);
 	if (typeof head === "object") return head;
 	if (head !== undefined) {
@@ -211,18 +234,41 @@ async function trunkOf(git: BroughtGit, asks: BroughtGit): Promise<Trunk> {
 	const asked = await asks("ls-remote", "--symref", "origin", "HEAD");
 	if (asked.code !== 0) {
 		return {
-			whole: `its origin wouldn't say which branch is its trunk (${saidBy(asked)}), which \`git remote set-head origin -a\` in the checkout names for good`,
+			whole: `its origin wouldn't say which branch is its trunk (${saidBy(asked)})`,
 		};
 	}
 	const branch = headIn(asked.stdout);
 	if (branch === undefined) {
 		return { whole: "its origin names no branch as its trunk" };
 	}
-	const at = await commitAt(git, `refs/remotes/origin/${branch}`);
+	const ref = `refs/remotes/origin/${branch}`;
+	const at = await commitAt(git, ref);
 	if (typeof at === "object") return at;
-	return at === undefined
-		? { whole: `its origin's trunk (${plain(branch)}) isn't fetched here` }
-		: { commit: at, name: `origin/${branch}` };
+	if (at === undefined) {
+		return {
+			whole: `its origin's trunk (${plain(branch)}) isn't fetched here`,
+		};
+	}
+	// One that can't be written is asked for again at the next arrival.
+	if (keeps) await git("symbolic-ref", ORIGINS_HEAD, ref);
+	return { commit: at, name: `origin/${branch}` };
+}
+
+/** The commit `head` shares with the trunk, or why the tree counts whole. */
+async function sharedWith(
+	git: BroughtGit,
+	head: string,
+	trunk: { readonly commit: string; readonly name: string },
+): Promise<string | { whole: string }> {
+	const shared = await git("merge-base", head, trunk.commit);
+	if (shared.code === 0) return shared.stdout.trim();
+	// git answers 1 and says nothing where there is none.
+	return {
+		whole:
+			shared.code === 1 && shared.stderr.trim() === ""
+				? `its head shares no commit with its repository's trunk (${plain(trunk.name)})`
+				: `git couldn't find the commit it shares with its repository's trunk: ${saidBy(shared)}`,
+	};
 }
 
 /** How the tree stands that is read for what a carry brought. */
@@ -231,6 +277,13 @@ interface Standing {
 	readonly stands?: (file: string) => boolean;
 	/** Whether the arrival made the tree, so nothing else put a file there. */
 	readonly made?: boolean;
+	/**
+	 * The carried head, where the checkout's own may not have moved to
+	 * it: a checkout that ended partway wrote files of it all the same.
+	 */
+	readonly carried?: string;
+	/** Whether the trunk origin names is kept as the checkout's; not by default. */
+	readonly keeps?: boolean;
 }
 
 /** The names in git's NUL-ended listing `said`. */
@@ -253,26 +306,20 @@ function namesIn(said: string): string[] {
  * nothing else ever put a file, so one git ignores is the carry's
  * whatever the changes name now; in a tree that stood, such a file may
  * be the person's own, and only the changes say which the carry wrote.
+ * Where the checkout's head may not be the `carried` one, that head's
+ * commits are read as well: the files a checkout wrote before it ended
+ * may be ones git ignores there, which no listing of the tree shows.
  */
 export async function codeBrought(
 	git: BroughtGit,
 	patch?: string,
 	asks: BroughtGit = git,
-	{ stands = () => true, made = false }: Standing = {},
+	{ stands = () => true, made = false, carried, keeps = false }: Standing = {},
 ): Promise<Brought> {
-	const trunk = await trunkOf(git, asks);
+	const trunk = await trunkOf(git, asks, keeps);
 	if ("whole" in trunk) return trunk;
-	const shared = await git("merge-base", "HEAD", trunk.commit);
-	if (shared.code !== 0) {
-		// git answers 1 and says nothing where there is none.
-		return {
-			whole:
-				shared.code === 1 && shared.stderr.trim() === ""
-					? `its head shares no commit with its repository's trunk (${plain(trunk.name)})`
-					: `git couldn't find the commit it shares with its repository's trunk: ${saidBy(shared)}`,
-		};
-	}
-	const base = shared.stdout.trim();
+	const base = await sharedWith(git, "HEAD", trunk);
+	if (typeof base === "object") return base;
 	const past = [
 		"diff",
 		"--name-only",
@@ -282,13 +329,18 @@ export async function codeBrought(
 		"--no-renames",
 		"--no-ext-diff",
 		"--diff-filter=d",
-		base,
 	];
 	const found: string[] = [];
 	// Its commits, then the files as they stand, which a sparse tree
 	// doesn't all hold.
-	for (const against of [["HEAD"], []]) {
-		const changed = await git(...past, ...against, "--", ...IN_A_PI);
+	const compared = [[base, "HEAD"], [base]];
+	if (carried !== undefined) {
+		const before = await sharedWith(git, carried, trunk);
+		if (typeof before === "object") return before;
+		compared.push([before, carried]);
+	}
+	for (const between of compared) {
+		const changed = await git(...past, ...between, "--", ...IN_A_PI);
 		if (changed.code !== 0) {
 			return {
 				whole: `git couldn't compare it with its repository's trunk: ${saidBy(changed)}`,
@@ -400,12 +452,13 @@ function readMark(file: string, tree: string): Mark {
 		// rest by: an arrival writes every part.
 		if (files === undefined || lifted === undefined) return unread;
 		if (whole !== undefined && typeof whole !== "string") return unread;
+		if (typeof parsed.at !== "number") return unread;
 		return {
 			tree: parsed.tree,
 			files,
 			...(whole === undefined ? {} : { whole }),
 			lifted,
-			at: typeof parsed.at === "number" ? parsed.at : 0,
+			at: parsed.at,
 		};
 	} catch {
 		return unread;
@@ -589,9 +642,9 @@ function markedAbove(
 	}
 }
 
-/** Whether `file`, in small letters, is or lies in the .pi of the folder at `below`. */
+/** Whether `file`, folded, is or lies in the .pi of the folder at `below`. */
 function inPiOf(file: string, below: string): boolean {
-	const pi = `${below === "" ? "" : `${below}/`}.pi`.toLowerCase();
+	const pi = folded(`${below === "" ? "" : `${below}/`}.pi`);
 	return file === pi || file.startsWith(`${pi}/`);
 }
 
@@ -601,18 +654,23 @@ function inPiOf(file: string, below: string): boolean {
  * and whether anything was lifted. Only that folder's: it is the .pi
  * pi then loaded, and the rest of the tree stays marked. A mark an
  * arrival left after `began`, when the pi asking started, stays whole:
- * the person's word was on what stood when they gave it.
+ * the person's word was on what stood when they gave it. So does the
+ * name of a brought file that isn't there, as `stands` says: pi loaded
+ * none of it, and it may stand again on another branch.
  */
 export function liftBrought(
 	folder: string,
 	dir: string = broughtDir(),
 	began: number = Number.POSITIVE_INFINITY,
+	stands: (path: string) => boolean = there,
 ): boolean {
 	const marked = markedAbove(folder, dir);
 	if (marked === undefined || marked.mark.at > began) return false;
 	const { mark, below, file } = marked;
-	const small = below.toLowerCase();
-	const files = mark.files.filter((one) => !inPiOf(one.toLowerCase(), below));
+	const small = folded(below);
+	const files = mark.files.filter(
+		(one) => !inPiOf(folded(one), below) || !stands(join(mark.tree, one)),
+	);
 	const wasWhole = mark.whole !== undefined && !mark.lifted.includes(small);
 	if (files.length === mark.files.length && !wasWhole) return false;
 	if (mark.whole === undefined && files.length === 0) {
@@ -645,22 +703,23 @@ export function broughtHeld(
 	const marked = markedAbove(cwd, dir);
 	if (marked === undefined) return undefined;
 	const { mark, below } = marked;
-	if (mark.whole !== undefined && !mark.lifted.includes(below.toLowerCase())) {
+	if (mark.whole !== undefined && !mark.lifted.includes(folded(below))) {
 		return { whole: mark.whole };
 	}
 	const entries = new Set(
-		held.map((entry) => (entry.split(" ")[0] ?? "").toLowerCase()),
+		held.map((entry) => folded(entry.split(" ")[0] ?? "")),
 	);
-	const pi = `${below === "" ? "" : `${below}/`}.pi`.toLowerCase();
+	const pi = folded(`${below === "" ? "" : `${below}/`}.pi`);
+	const depth = below === "" ? 0 : below.split("/").length;
 	const files = mark.files
 		.filter((file) => {
-			const small = file.toLowerCase();
+			const small = folded(file);
 			if (small === pi) return true;
 			if (!inPiOf(small, below)) return false;
 			const entry = small.slice(pi.length + 1).split("/")[0] ?? "";
 			return entries.has(`.pi/${entry}`);
 		})
 		.filter((file) => stands(join(mark.tree, file)))
-		.map((file) => (below === "" ? file : file.slice(below.length + 1)));
+		.map((file) => file.split("/").slice(depth).join("/"));
 	return files.length === 0 ? undefined : { files };
 }
