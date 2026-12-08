@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { kindOf } from "../../../../lib/internal/priority/queue.ts";
 import {
-	homeSearchRefusal,
+	homeSearchWords,
 	searchesHomeWhole,
 } from "../../../../lib/internal/priority/world-walk.ts";
+
+/** What a guard set to block refuses the search with. */
+const homeSearchRefusal = (
+	command: string,
+	where: Parameters<typeof homeSearchWords>[1],
+) => homeSearchWords(command, where)?.refusal;
 
 const home = "/home/joel";
 const inSrc = { home, cwd: `${home}/src/core.nix` };

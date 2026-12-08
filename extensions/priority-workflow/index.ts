@@ -37,7 +37,8 @@ import {
 	type ExtensionAPI,
 	isToolCallEventType,
 } from "@earendil-works/pi-coding-agent";
-import { refusalUnder } from "../../lib/guardian/apply.ts";
+import { refusalUnder, sayUnder } from "../../lib/guardian/apply.ts";
+import { saidOnResults } from "../../lib/guardian/said.ts";
 import { isAutomatedText } from "../../lib/internal/automated.ts";
 import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
@@ -120,7 +121,7 @@ import {
 	BUILDS_SENT_FROM,
 	worldBuildRefusal,
 } from "../../lib/internal/priority/world-builds.ts";
-import { homeSearchRefusal } from "../../lib/internal/priority/world-walk.ts";
+import { homeSearchWords } from "../../lib/internal/priority/world-walk.ts";
 import {
 	buildsShouldYield,
 	keepYield,
@@ -154,25 +155,36 @@ export function refuseSkippedPushHooks(pi: Pick<ExtensionAPI, "on">): void {
 }
 
 /**
- * Refuse a search of the whole home folder, the disk, or pi's
- * installed packages or session logs, on any platform, naming a narrower folder; made again unchanged it goes
- * ahead, queued as a build.
+ * Speak to a search of the whole home folder, the disk, or pi's
+ * installed packages or session logs, on any platform. It runs,
+ * queued as a build, and its result says what it took in and names a
+ * narrower folder for next time. It was refused once and went ahead
+ * when made again unchanged; the refusal gave the session the
+ * narrower folder and nothing else, which the result gives without
+ * holding a search the person asked for. Set to block, it refuses.
  */
 export function refuseHomeSearches(pi: Pick<ExtensionAPI, "on">): void {
 	declareGuards(GUARDS.homeSearch);
+	const say = saidOnResults(pi);
 	pi.on("tool_call", async (event, ctx) => {
 		if (!isToolCallEventType("bash", event)) return;
 		const command = event.input.command;
-		const reason = homeSearchRefusal(command, {
+		const words = homeSearchWords(command, {
 			cwd: ctx.cwd,
 			home: homedir(),
 		});
-		return refusalUnder(
+		if (words === undefined) return undefined;
+		const search = sayUnder(
 			GUARDS.homeSearch.name,
-			reason ? { block: true, reason } : undefined,
+			{ block: true as const, reason: words.refusal },
 			"A search of the whole home folder or pi's trees",
+			words.said,
 			command,
 		);
+		if (search.refusal) return search.refusal;
+		const line = search.say?.();
+		if (line !== undefined) say(event.toolCallId, line);
+		return undefined;
 	});
 }
 
