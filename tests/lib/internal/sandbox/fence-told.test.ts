@@ -115,7 +115,7 @@ describe("tellHostFence", () => {
 		).toBe(true);
 	});
 
-	it("says a tell the host couldn't write, so the tool refuses", () => {
+	it("says a tell the host could neither write nor clear, so the tool refuses", () => {
 		expect(
 			tellHostFence(
 				"fence",
