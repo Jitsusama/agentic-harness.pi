@@ -1,15 +1,10 @@
-import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The step the rewrite runs, so a change to it picks this file.
 import "../../../extensions/history-guardian/aside.sh";
 import historyGuardianExtension from "../../../extensions/history-guardian/index.ts";
-import {
-	destructiveHistoryGuardian,
-	type HistoryFindings,
-} from "../../../extensions/history-guardian/review.ts";
+import { destructiveHistoryGuardian } from "../../../extensions/history-guardian/review.ts";
 import {
 	restoreSessionModes,
 	setSessionMode,
@@ -23,17 +18,14 @@ import {
 	GUARDS,
 } from "../../../lib/internal/guardian/guards.ts";
 import { fakePi } from "../../support/fake-pi.ts";
+import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import {
-	disposeRepo,
-	freshRepo,
-	git,
-	withoutGitSettings,
-} from "../../support/git-fixture.ts";
-
-const execFileAsync = promisify(execFile);
-
-type Ctx = Parameters<typeof destructiveHistoryGuardian.review>[1];
-const ctx = { hasUI: false } as unknown as Ctx;
+	headless as ctx,
+	parsed,
+	refused,
+	rewritten,
+	runIn,
+} from "./guarded.ts";
 
 let reports: GuardReport[] = [];
 let repo = "";
@@ -76,64 +68,8 @@ async function asLoaded(
 	return { verdict: undefined, command: event.input.command };
 }
 
-function parsed(command: string): HistoryFindings {
-	const found = destructiveHistoryGuardian.parse(command);
-	if (!found) throw new Error(`nothing found in ${command}`);
-	return found;
-}
-
-/** What the guard makes of `command` as it is shipped, failing where it refuses. */
-async function rewritten(command: string): Promise<string> {
-	const result = await destructiveHistoryGuardian.review(
-		parsed(command),
-		ctx,
-		"redirect",
-	);
-	if (!result || !("rewrite" in result)) {
-		throw new Error(`no rewrite of ${command}: ${JSON.stringify(result)}`);
-	}
-	return result.rewrite;
-}
-
-/** What the guard refuses `command` with, failing where it lets it run. */
-async function refused(command: string): Promise<string> {
-	const result = await destructiveHistoryGuardian.review(
-		parsed(command),
-		ctx,
-		"redirect",
-	);
-	if (!result || !("block" in result)) {
-		throw new Error(`no refusal of ${command}: ${JSON.stringify(result)}`);
-	}
-	return result.reason;
-}
-
-interface Ran {
-	readonly code: number;
-	readonly out: string;
-}
-
-/** Run a shell command in the repo as bash would, with none of the person's git settings. */
-async function run(command: string, cwd = repo): Promise<Ran> {
-	const env = {
-		...withoutGitSettings(process.env),
-		GIT_CONFIG_GLOBAL: "/dev/null",
-		GIT_CONFIG_NOSYSTEM: "1",
-	};
-	try {
-		const { stdout, stderr } = await execFileAsync("bash", ["-c", command], {
-			cwd,
-			env,
-		});
-		return { code: 0, out: stdout + stderr };
-	} catch (error) {
-		const failed = error as { code?: number; stdout?: string; stderr?: string };
-		return {
-			code: typeof failed.code === "number" ? failed.code : 1,
-			out: `${failed.stdout ?? ""}${failed.stderr ?? ""}`,
-		};
-	}
-}
+/** Run a shell command in the repo, or in `cwd`. */
+const run = (command: string, cwd = repo) => runIn(cwd, command);
 
 /** The refs the set-aside step has kept, each with the commit it names. */
 async function kept(): Promise<string[]> {
@@ -588,16 +524,6 @@ describe("a destructive git command under the shipped policy", () => {
 
 		expect(verdict?.reason).toMatch(/What this gives: /);
 		expect(command).toBe("for n in 1 2; do git reset --hard; done");
-	});
-
-	it("still refuses a forced clean every time", async () => {
-		const first = await refused("git clean -fd");
-		const again = await refused("git clean -fd");
-		const second = await refused("git reset --hard && git clean -fd");
-
-		expect(first).toMatch(/What this gives: /);
-		expect(again).toBe(first);
-		expect(second).toMatch(/git clean -fd/);
 	});
 
 	it("refuses as before once switched to block", async () => {

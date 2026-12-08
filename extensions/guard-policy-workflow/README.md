@@ -62,9 +62,9 @@ refusal tells the agent exactly what to do instead:
   unchanged.
 - Safety blocks only the irrecoverable: `history` redirects.
   `history-destructive` leases a bare force push, keeps a copy
-  of what a hard reset, a checkout of every path or a forced
-  branch delete throws away and lets it run, and refuses a
-  forced clean every time, for which no copy can be kept: sent
+  of what a hard reset, a checkout of every path, a forced
+  branch delete or a forced clean throws away and lets it run,
+  and refuses one written where no copy can be kept first: sent
   again, it is refused again. `production-cloud`
   blocks a shell command that deletes, or changes access or keys,
   in a production cloud project your settings name, records its
