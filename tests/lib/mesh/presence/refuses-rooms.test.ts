@@ -16,6 +16,7 @@ import { whenRefreshed } from "../../../../lib/internal/work-records.ts";
 import { localPeer } from "../../../../lib/mesh/peer.ts";
 import { createPresences } from "../../../../lib/mesh/presence.ts";
 import {
+	type QuestRead,
 	REFUSES_ROOMS_CHARS,
 	refusesRoomsSaid,
 	roomsRefusedOf,
@@ -402,6 +403,143 @@ describe("what a session says of rooms, asked again and again", () => {
 		});
 		expect(says()).toEqual({
 			refusesRooms: "it holds ~/src/app and 1 more, which no room takes",
+		});
+	});
+
+	/**
+	 * The session's quest as each ask reads it: a README written in the
+	 * last seconds is parsed anew at each read, so its front matter is
+	 * another object each time, reading the same.
+	 */
+	function questListing(lists: {
+		trees: string[];
+		sessions: string[];
+		dir?: string;
+	}): () => QuestRead {
+		return () => ({
+			dir: lists.dir ?? join(root, "quests", QUEST),
+			frontMatter: {
+				id: QUEST,
+				kind: "quest",
+				parent: null,
+				status: "active",
+				priority: "active",
+				rank: 1,
+				started: "2026-12-08",
+				updated: "2026-12-08",
+				aliases: [],
+				sessions: lists.sessions.map((id) => ({ id })),
+				trees: lists.trees.map((path) => ({
+					path,
+					providerId: "git",
+					host: hostname(),
+				})),
+			},
+		});
+	}
+
+	const QUESTS_TREE =
+		"its quest holds ~/src/listed, which no room takes, and a carry takes its quest's trees too";
+
+	it("judges its quest's trees once while its README lists the same, though read anew each time", async () => {
+		const tree = treeAt("src", "listed");
+		record("taken", treeAt("state", "trees", "w-taken"), [session]);
+		const clock = { at: 1_000 };
+		const cut = join(root, "cut");
+		const says = roomsRefusedOf(
+			session,
+			cut,
+			undefined,
+			leaving(),
+			() => clock.at,
+			questListing({ trees: [tree], sessions: [] }),
+		);
+		says();
+		await whenRefreshed(cut);
+		const first = says();
+		rmSync(tree, { recursive: true });
+		clock.at += 29_000;
+		const soon = says();
+		clock.at += 2_000;
+
+		expect(first, "judged").toEqual({ refusesRooms: QUESTS_TREE });
+		expect(soon, "not judged again yet").toEqual(first);
+		expect(says(), "judged again").toEqual({});
+	});
+
+	it("judges at once a quest whose README lists another tree", async () => {
+		record("taken", treeAt("state", "trees", "w-taken"), [session]);
+		const cut = join(root, "cut");
+		const lists = { trees: [] as string[], sessions: [] };
+		const says = roomsRefusedOf(
+			session,
+			cut,
+			undefined,
+			leaving(),
+			() => 1_000,
+			questListing(lists),
+		);
+		says();
+		await whenRefreshed(cut);
+		const first = says();
+		lists.trees = [treeAt("src", "listed")];
+
+		expect(first, "nothing refuses yet").toEqual({});
+		expect(says(), "the tree listed").toEqual({ refusesRooms: QUESTS_TREE });
+	});
+
+	it("judges at once a quest whose README lists another session", async () => {
+		record("taken", treeAt("state", "trees", "w-taken"), [session]);
+		record("theirs", treeAt("src", "listed"), [other]);
+		const cut = join(root, "cut");
+		const lists = { trees: [], sessions: [] as string[] };
+		const says = roomsRefusedOf(
+			session,
+			cut,
+			undefined,
+			leaving(),
+			() => 1_000,
+			questListing(lists),
+		);
+		says();
+		await whenRefreshed(cut);
+		const first = says();
+		lists.sessions = [other];
+
+		expect(first, "nothing refuses yet").toEqual({});
+		expect(says(), "its holder listed").toEqual({ refusesRooms: QUESTS_TREE });
+	});
+
+	// A room keeps its own sessions beside the README, so the folder the
+	// quest is read from decides its trees as much as what it lists.
+	it("judges at once a quest read from another folder, listing the same", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/w.sock");
+		record("taken", treeAt("state", "trees", "w-taken"), [session]);
+		record("theirs", treeAt("src", "listed"), [other]);
+		const seated = join(root, "quests", "seated");
+		mkdirSync(seated, { recursive: true });
+		keepSeatSessions(seated, { sessions: [{ id: other }], gone: [] });
+		const cut = join(root, "cut");
+		const lists: { trees: string[]; sessions: string[]; dir?: string } = {
+			trees: [],
+			sessions: [],
+		};
+		const says = roomsRefusedOf(
+			session,
+			cut,
+			undefined,
+			leaving(),
+			() => 1_000,
+			questListing(lists),
+		);
+		says();
+		await whenRefreshed(cut);
+		const first = says();
+		lists.dir = seated;
+
+		expect(first, "nothing refuses yet").toEqual({});
+		expect(says(), "its room's session counted").toEqual({
+			refusesRooms: QUESTS_TREE,
 		});
 	});
 });

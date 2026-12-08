@@ -14,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type CarriedContext,
 	carryThisSession,
@@ -56,10 +56,12 @@ afterEach(() => {
 		"s-cut",
 		"s-judged",
 		"s-pinned",
+		"s-unlisted",
 		"s-stale",
 		"s-whole",
 	])
 		closeLanded(id);
+	vi.unstubAllEnvs();
 	removeAll(made);
 });
 
@@ -338,36 +340,61 @@ describe("carrying a steered session's work", () => {
 		expect(carryUnderWay("s-whole")).toBeUndefined();
 	});
 
-	// A snapshot is cut to be read, so one git can't carry keeps no
-	// session here: it stays, and the session goes with its other trees.
-	it("carries with a snapshot it holds that git can't read left here, where its records name it one", async () => {
-		const home = folder(made, "home");
+	/**
+	 * The session `id` holding a clone under `home` and a snapshot whose
+	 * checkout is gone, which git reads no tree in, as its records say.
+	 */
+	async function holdingSnapshot(id: string, home: string) {
 		const tree = await cloneAt(
 			await bareOrigin(made),
 			join(home, "src", "app"),
 		);
 		const pinned = folder(made, "pinned");
-		// The process's listing, as a hosted pi's presence keeps one.
-		recordedTrees(treeRecordDir());
+		writeFileSync(
+			join(pinned, ".git"),
+			`gitdir: ${join(home, "gone", ".git", "worktrees", "pinned")}\n`,
+		);
 		const records = createTreeMemory(treeRecordDir());
 		records.remember({
-			identity: { key: "app-pinned", shareable: false },
+			identity: { key: `app-${id}`, shareable: false },
 			path: tree,
 			providerId: "git",
-			sessions: ["s-pinned"],
+			sessions: [id],
 		});
 		records.remember({
-			identity: { key: "snapshot-pinned", shareable: true },
+			identity: {
+				key: `snapshot-${id}-0123456789abcdef0123456789abcdef01234567`,
+				shareable: true,
+			},
 			path: pinned,
 			providerId: "git",
-			sessions: ["s-pinned"],
+			sessions: [id],
 		});
-		loaded("s-pinned", QUEST);
-		const file = join(folder(made, "sessions"), "2026-12-08_s-pinned.jsonl");
-		writeFileSync(file, '{"type":"session","id":"s-pinned"}\n');
+		loaded(id, QUEST);
+		const file = join(folder(made, "sessions"), `2026-12-08_${id}.jsonl`);
+		writeFileSync(file, `{"type":"session","id":"${id}"}\n`);
+		return { tree, pinned, file };
+	}
+
+	// Nothing of a snapshot git reads no tree in could go, so it keeps no
+	// session here: it stays, and the session goes with its other trees.
+	it("carries with a snapshot it holds that git reads no tree in left here, and says so on its screen", async () => {
+		const home = folder(made, "home");
+		// The process's listing, as a hosted pi's presence keeps one: of a
+		// folder that stands, since one that doesn't keeps none.
+		mkdirSync(treeRecordDir(), { recursive: true });
+		recordedTrees(treeRecordDir());
+		const { tree, pinned, file } = await holdingSnapshot("s-pinned", home);
+		const notified: string[] = [];
 
 		const done = await carryThisSession(
-			session("s-pinned", tree, file),
+			{
+				...session("s-pinned", tree, file),
+				hasUI: true,
+				ui: {
+					notify: (text: string) => notified.push(text),
+				} as unknown as CarriedContext["ui"],
+			},
 			"penelope",
 			{ home },
 		);
@@ -376,6 +403,24 @@ describe("carrying a steered session's work", () => {
 			readHandover(done)?.trees.map((one) => one.path),
 			"its done file names the tree that went, and not the snapshot",
 		).toEqual(["~/src/app"]);
+		expect(notified).toEqual([
+			`Carried to penelope, but these trees stay here:\n${pinned}: The work tool pinned it as a snapshot and git reads no tree in it, so there is nothing of it to carry: one is cut again there when it is wanted.`,
+		]);
+	});
+
+	// A carry never waits on a first reading of the records, so with no
+	// listing kept it knows no snapshot, and refuses as it did before.
+	it("stays, refused for its snapshot, where its process keeps no listing of the records", async () => {
+		const home = folder(made, "home");
+		// A state folder of its own, which no test before it listed.
+		vi.stubEnv("XDG_STATE_HOME", folder(made, "unlisted"));
+		const { tree, file } = await holdingSnapshot("s-unlisted", home);
+
+		await expect(
+			carryThisSession(session("s-unlisted", tree, file), "penelope", {
+				home,
+			}),
+		).rejects.toThrow("git couldn't read it as a tree.");
 	});
 
 	it("refuses with no quest loaded, having no handover to carry into", async () => {

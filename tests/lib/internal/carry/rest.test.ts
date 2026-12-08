@@ -4,9 +4,10 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import { readHandover } from "../../../../lib/internal/carry/handover.ts";
 import type { QuestHere } from "../../../../lib/internal/carry/quest-here.ts";
@@ -67,10 +68,11 @@ async function carry(
 	into: string,
 	here: QuestHere,
 	largestFile?: number,
+	ran: Exec = exec,
 ) {
 	const said: RestLine[] = [];
 	const whole = await carryRest({
-		exec,
+		exec: ran,
 		into,
 		home,
 		here,
@@ -384,9 +386,9 @@ describe("carrying what a quest's steered sessions left", () => {
 	});
 
 	// A snapshot is a worktree of the checkout it was cut from: with that
-	// checkout gone, git reads it as no tree at all. It holds no work of
-	// its own, so it keeps no other tree of the quest here.
-	it("leaves a snapshot git can't carry where it is, said with why, and carries the quest's other trees", async () => {
+	// checkout gone, git reads it as no tree at all. Nothing of it could
+	// go, so it keeps no other tree of the quest here.
+	it("leaves a snapshot git reads no tree in where it is, said with why, and carries the quest's other trees", async () => {
 		const { home, trees, into } = await homeWith("app");
 		const pinned = join(home, "state", "trees", "snapshot-local-gone");
 		mkdirSync(pinned, { recursive: true });
@@ -407,7 +409,7 @@ describe("carrying what a quest's steered sessions left", () => {
 			under: QUEST,
 			path: pinned,
 			did: "skipped",
-			why: "The work tool pinned it as a snapshot, and it can't be carried as it stands (git couldn't read it as a tree.), so it stays here: one is cut again there when it is wanted, and anything changed in it stays here.",
+			why: "The work tool pinned it as a snapshot and git reads no tree in it, so there is nothing of it to carry: one is cut again there when it is wanted.",
 		});
 		expect(said).toContainEqual(
 			expect.objectContaining({ path: trees.app, did: "carried" }),
@@ -421,7 +423,9 @@ describe("carrying what a quest's steered sessions left", () => {
 		).toEqual(["~/src/app"]);
 	});
 
-	it("leaves a snapshot whose bundle is larger than the share carries where it is", async () => {
+	// A snapshot put on a branch may hold commits nothing else has: one
+	// git can read is refused as any tree is, never left behind.
+	it("still refuses a snapshot git can read whose bundle is larger than the share carries", async () => {
 		const { home, trees, into } = await homeWith("app", "big");
 		await git(trees.big ?? "", "checkout", "-q", "-b", "wide");
 		await commit(trees.big ?? "", "big.txt", "unpushed\n".repeat(400));
@@ -433,20 +437,75 @@ describe("carrying what a quest's steered sessions left", () => {
 
 		const { whole, said } = await carry(home, into, here, 200);
 
+		expect(whole, "the carry is not whole").toBe(false);
 		expect(said).toContainEqual(
 			expect.objectContaining({
 				path: trees.big,
-				did: "skipped",
+				did: "refused",
 				why: expect.stringMatching(
-					/can't be carried as it stands \(Its \S+\.bundle is \d+ bytes, over the 200 bytes the share carries\.\)/,
+					/\.bundle is \d+ bytes, over the 200 bytes the share carries/,
 				),
 			}),
 		);
-		expect(whole, "the carry is whole").toBe(true);
-		expect(
-			readdirSync(into).filter((name) => name.endsWith(".bundle")),
-			"no bundle of the snapshot is left in the handover",
-		).toEqual([]);
+	});
+
+	// A git that was stopped, or never started, says nothing of the tree:
+	// a carry told to stop must never read as whole.
+	it.each([
+		[130, "stopped"],
+		[1, "never started"],
+		[143, "killed"],
+	])("still refuses a snapshot whose git ended %i, %s", async (code) => {
+		const { home, trees, into } = await homeWith("app");
+		const pinned = join(home, "state", "trees", "snapshot-local-gone");
+		mkdirSync(pinned, { recursive: true });
+		const here = questHere({
+			sessions: new Set(["s-read"]),
+			held: [{ path: pinned, sessions: ["s-read"], snapshot: true }],
+			trees: [trees.app ?? ""],
+		});
+		const stopped: Exec = (command, args) =>
+			args.includes(pinned)
+				? Promise.resolve({ code, stdout: "", stderr: "" })
+				: exec(command, args);
+
+		const { whole, said } = await carry(home, into, here, undefined, stopped);
+
+		expect(whole, "the carry is not whole").toBe(false);
+		expect(said).toContainEqual(
+			expect.objectContaining({
+				path: pinned,
+				did: "refused",
+				why: "git couldn't read it as a tree.",
+			}),
+		);
+	});
+
+	// One record's word makes no folder a snapshot: a worktree filed a
+	// second time as one is still a worktree.
+	it("still refuses a tree git can't read that only one of its records names a snapshot", async () => {
+		const { home, trees, into } = await homeWith("app");
+		const worked = join(home, "state", "trees", "worktree-local-gone");
+		mkdirSync(worked, { recursive: true });
+		writeFileSync(
+			join(worked, ".git"),
+			`gitdir: ${join(home, "gone", ".git", "worktrees", "worktree-local-gone")}\n`,
+		);
+		const here = questHere({
+			sessions: new Set(["s-read"]),
+			held: [
+				{ path: worked, sessions: ["s-read"], snapshot: true },
+				{ path: worked, sessions: ["s-read"] },
+			],
+			trees: [trees.app ?? ""],
+		});
+
+		const { whole, said } = await carry(home, into, here);
+
+		expect(whole, "the carry is not whole").toBe(false);
+		expect(said).toContainEqual(
+			expect.objectContaining({ path: worked, did: "refused" }),
+		);
 	});
 
 	it("still carries a snapshot the records name that can be carried", async () => {
@@ -497,7 +556,7 @@ describe("carrying what a quest's steered sessions left", () => {
 		);
 	});
 
-	it("leaves a resting session's snapshot git can't carry where it is, and carries the session", async () => {
+	it("leaves a resting session's snapshot git reads no tree in where it is, and carries the session", async () => {
 		const { home, trees, into } = await homeWith("app");
 		const pinned = join(home, "state", "trees", "snapshot-local-gone");
 		mkdirSync(pinned, { recursive: true });
@@ -522,7 +581,7 @@ describe("carrying what a quest's steered sessions left", () => {
 				path: pinned,
 				did: "skipped",
 				why: expect.stringMatching(
-					/^The work tool pinned it as a snapshot, and it can't be carried as it stands \(git couldn't read it as a tree\.\)/,
+					/^The work tool pinned it as a snapshot and git reads no tree in it, so there is nothing of it to carry/,
 				),
 			}),
 		);
