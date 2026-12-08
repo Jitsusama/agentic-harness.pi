@@ -49,6 +49,7 @@ import {
 	RESTART_ASK,
 	type RestartAsk,
 } from "../../lib/internal/session/park.ts";
+import type { StillMoment } from "../../lib/internal/session/still.ts";
 import { getParentPiInstall } from "../../lib/subagent/install.ts";
 import { hostReloads, reloadThroughHost } from "./hosted.ts";
 import { canonical, PACKAGE_NAME } from "./lifecycle.ts";
@@ -95,6 +96,31 @@ export async function untilStill(
 		if (!underWay()) return overruled;
 		overruled += 1;
 	}
+}
+
+/** What a reload writes into the still moment it takes. */
+export const TAKEN_BY_RELOAD = "a reload";
+
+/**
+ * Take a compaction's still moment for a reload whose command waits
+ * for the session to be still, and answer whether it did.
+ *
+ * That wait ends once pi has rested a second ({@link untilStill}). A
+ * session nobody is at never rests one: the compaction that cuts its
+ * run resumes it as it lands (lib/internal/session/still.ts). Taken,
+ * the run is not resumed, so the wait ends, and the runtime the
+ * reload starts reads the log and resumes it. A reload that then
+ * loads nothing gives the moment back ({@link performReload}).
+ */
+export function takeStill(moment: StillMoment): boolean {
+	const slot = reloadSlot();
+	if (moment.taken !== undefined) return false;
+	// Its command is at its wait, not yet loading: a moment said as the
+	// reload loads, or after, is the new runtime's to hear.
+	if (moment.session !== slot.waitingIn) return false;
+	slot.tookStill = moment.session;
+	moment.taken = TAKEN_BY_RELOAD;
+	return true;
 }
 
 /** The command the request is handed to, and its argument for a reload. */
@@ -284,11 +310,17 @@ export function takeForDispatch(): ReloadRequest | undefined {
 	return slot.request;
 }
 
-/** Drop a waiting request, because the person stopped the run it was waiting on. */
+/**
+ * Drop a waiting request, because the person stopped the run it was
+ * waiting on. One whose command already runs is left: the person typed
+ * it, its command waits for the very stillness the stop brings, and
+ * reads the request once the wait ends.
+ */
 export function callOff(): ReloadRequest | undefined {
 	const slot = reloadSlot();
 	const request = slot.request;
-	if (request === undefined || slot.dispatched) return undefined;
+	if (request === undefined || slot.dispatched || slot.performing)
+		return undefined;
 	slot.request = undefined;
 	return request;
 }
@@ -374,10 +406,18 @@ export async function performReload(
 		return;
 	}
 	slot.performing = true;
+	slot.waitingIn = sessionOf(ctx);
+	let reloaded = false;
 	try {
-		await reloadOnce(ctx, running, settings, run);
+		reloaded = await reloadOnce(ctx, running, settings, run);
 	} finally {
 		slot.performing = false;
+		slot.waitingIn = undefined;
+		// A moment taken and not used goes back, so the run the compaction
+		// cut is resumed in the runtime that is still here.
+		const took = slot.tookStill;
+		slot.tookStill = undefined;
+		if (took !== undefined && !reloaded) run.returned?.(took);
 	}
 }
 
@@ -411,6 +451,11 @@ export interface ReloadRun {
 	 * reload was coming.
 	 */
 	readonly tookBack?: (reason: string, data: Record<string, unknown>) => void;
+	/**
+	 * Told the session whose still moment a reload took and then loaded
+	 * nothing, so the run that moment kept waiting is resumed.
+	 */
+	readonly returned?: (session: string) => void;
 }
 
 /** The session's id, or nothing from a context gone stale, which throws. */
@@ -429,7 +474,7 @@ async function reloadOnce(
 	running: Loaded,
 	settings: PackageSettings,
 	run: ReloadRun,
-): Promise<void> {
+): Promise<boolean> {
 	const slot = reloadSlot();
 	const tree = runningTree(running);
 	// Set before the wait, so the new runtime knows this one will say
@@ -462,7 +507,7 @@ async function reloadOnce(
 				`${said} Nothing was reloaded; ask again if this session is still here once the carry has ended.`,
 			);
 		}
-		return;
+		return false;
 	}
 	// The follower's own reload waits out a move taken during the wait,
 	// as it waits out one it saw (follow.ts): going now would stop the
@@ -477,7 +522,7 @@ async function reloadOnce(
 		slot.request = undefined;
 		slot.dispatched = false;
 		slot.dispatchedAt = undefined;
-		return;
+		return false;
 	}
 	// Links that moved onto other code since this pi started, read after
 	// the wait, which can be long: a switch or a collection meanwhile can
@@ -494,7 +539,7 @@ async function reloadOnce(
 		slot.dispatched = false;
 		slot.dispatchedAt = undefined;
 		run.tookBack?.(LINKS_MOVED_AS_IT_WAITED, { moved });
-		return;
+		return false;
 	}
 	// Read after the wait: the session's own request says what came in,
 	// and more can come in while it waits.
@@ -519,10 +564,11 @@ async function reloadOnce(
 				`Did not reload: ${error instanceof Error ? error.message : String(error)}`,
 				"error",
 			);
-			return;
+			return false;
 		}
 	}
 	slot.landed = undefined;
+	slot.waitingIn = undefined;
 	slot.reloading = true;
 	let restored: boolean | undefined;
 	try {
@@ -544,4 +590,5 @@ async function reloadOnce(
 		slot.dispatched = false;
 		landed?.({ ...request, ...(restored === undefined ? {} : { restored }) });
 	}
+	return true;
 }
