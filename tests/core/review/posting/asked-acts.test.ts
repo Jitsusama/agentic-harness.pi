@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { actAskedFor } from "../../../../lib/core/review/asked-acts.ts";
+import { actAskedFor } from "../../../../lib/core/review/posting/asked-acts.ts";
 
 const CHANGE = {
 	label: "shop/world#31",

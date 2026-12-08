@@ -20,7 +20,14 @@
  * would post (extensions/review-integration/posting.ts).
  *
  * Acting on such a change beyond its conversation, as `review_offer`
- * does, is refused for every author but the person: {@link actingOn}.
+ * does, is refused for every author but the person, whatever the list
+ * says: {@link actingOn}. Unless a line they typed asks for the act
+ * (asked-acts.ts), which is their word for it as their ask for a
+ * review is.
+ *
+ * And a change one of the accounts the person calls their own wrote
+ * (`review.posting.own`: an agent's service account, a bot of theirs)
+ * is their own, for a post and for an act alike.
  *
  * One more thing opens a post: the person's own typed word. Joel, the
  * same day, asked a session for "a quality review on each" of two
@@ -44,10 +51,11 @@
 const SAYS_TO_POST = /\b(?:post|send|publish|submit|ship)\b|\bgo\s+ahead\b/i;
 
 /** An apostrophe as it is typed, well or badly. */
-const APOSTROPHE = "['\u2019\u2018`;]";
+export const APOSTROPHE = "['\u2019\u2018`;]";
 
 /** A word that says no: "don't", "do not", "not", "never", "shouldn't", "can't" and their like. */
-const NO = `(?:don${APOSTROPHE}?t|(?:does|did|should|would|could|ca|wo|must|is|are|was|have|has)n${APOSTROPHE}t|do\\s+not|cannot|not|never)`;
+/** A word that says no, as it stands before what it turns down. */
+export const NO = `(?:don${APOSTROPHE}?t|(?:does|did|should|would|could|ca|wo|must|is|are|was|have|has)n${APOSTROPHE}t|do\\s+not|cannot|not|never)`;
 
 /**
  * Words that say not to post. A word that says no, then a word that
@@ -149,6 +157,24 @@ function linked(text: string): { named: NamedChange[]; rest: string } {
 	return { named, rest };
 }
 
+/**
+ * The changes one typed line names, by a link or as `owner/name#12`,
+ * and the line with each name blanked, since a name's own letters say
+ * nothing.
+ */
+export function namedOn(line: string): { named: NamedChange[]; said: string } {
+	const links = linked(line);
+	const labelled: NamedChange[] = [];
+	const said = links.rest.replace(
+		CHANGE_LABEL,
+		(_label, repo: string, number: string) => {
+			labelled.push({ repo: repo.toLowerCase(), number });
+			return " ";
+		},
+	);
+	return { named: [...links.named, ...labelled], said };
+}
+
 /** One line a person typed, outside any quote, as far as a review goes. */
 interface TypedLine {
 	/** Each change it names, by its link or as `owner/name#12`. */
@@ -175,18 +201,10 @@ function read(typed: string): TypedLine[] {
 	const lines: TypedLine[] = [];
 	for (const line of typed.split("\n")) {
 		if (line.trim().startsWith(">")) continue;
-		const links = linked(line);
-		const labelled: NamedChange[] = [];
-		const said = links.rest.replace(
-			CHANGE_LABEL,
-			(_label, repo: string, number: string) => {
-				labelled.push({ repo: repo.toLowerCase(), number });
-				return " ";
-			},
-		);
+		const { named, said } = namedOn(line);
 		const turnsDown = SAYS_NOT_TO_REVIEW.test(said) || saysNotToPost(said);
 		lines.push({
-			named: [...links.named, ...labelled],
+			named,
 			asks: !turnsDown && ASKS_A_REVIEW.test(said),
 			turnsDown,
 		});
@@ -333,6 +351,11 @@ export interface PostingFacts {
 	signedIn: string | undefined;
 	/** Why the host didn't say who is signed in, where it gave a reason. */
 	unsaid?: string;
+	/**
+	 * The accounts beyond the signed-in one that are the person's own,
+	 * as the host names them, in any case (`review.posting.own`).
+	 */
+	own?: readonly string[];
 	/** Its repository's key, such as `github:Shopify/world`. */
 	repo: string;
 	/**
@@ -379,13 +402,19 @@ const SHORT = {
 } as const;
 
 /** What is known of whose change it is. */
-type Whose = Pick<PostingFacts, "author" | "signedIn" | "unsaid">;
+type Whose = Pick<PostingFacts, "author" | "signedIn" | "unsaid" | "own">;
 
 /**
  * Whether the change is the signed-in person's own, or why that can't
  * be told, said as far as "so it can't be told from the person's own".
  */
 function whose(facts: Whose): "own" | "another's" | { untold: string } {
+	// Asked first: an account the person calls their own wrote it
+	// whoever is signed in, and whether or not the host said.
+	const author = facts.author.trim();
+	if (author !== "" && facts.own?.some((one) => same(one, author))) {
+		return "own";
+	}
 	if (facts.signedIn === undefined) {
 		return {
 			untold: `This change's host didn't say who is signed in${facts.unsaid ? ` (${facts.unsaid})` : ""}, so it can't be told from the person's own`,
@@ -400,31 +429,58 @@ function whose(facts: Whose): "own" | "another's" | { untold: string } {
 	return same(facts.author, facts.signedIn) ? "own" : "another's";
 }
 
-/** What is left where a change may not be acted on in the person's name. */
-const BY_HAND =
-	"Its title and body, its state, its reviewers, its checks and its merge are the person's to do by hand.";
+/** What an act lacks where no line of the person's asks for it. */
+const UNASKED =
+	"no line the person typed in this session's window asks for this of it";
+
+/**
+ * Where a session takes an act no line was found for. Never to the
+ * person's hands: Joel, 7 December, of an edit he had typed for and
+ * was told was his "to do by hand": "How is this helping me at all?"
+ */
+const ELSEWHERE =
+	"Where they asked for it somewhere this session can't see, say so to them, or put it to their steward as a question (mesh_send to: person), naming the change and the act.";
+
+/** The most of a line of the person's a refusal says back. */
+const NOT_MOST = 200;
 
 /**
  * Whether a session may act on a change in the person's name beyond
  * its conversation: edit it, move it between draft and ready, close or
  * reopen it, run its checks again, ask reviewers, merge it, or move it
- * in a stack. Only on the person's own change, whatever the list says.
- * A host that failed to say who is signed in is asked again, not left
- * to the person's hands, since its next answer mends it. Joel gave the
- * list for
- * reviewing ("surma or christian in regards to aquifer should be
- * reviewed automatically", 6 December), and a merge or a close is a
- * larger act than a review, so it is not read wider than he said it.
+ * in a stack. On the person's own change, whatever the list says: Joel
+ * gave the list for reviewing ("surma or christian in regards to
+ * aquifer should be reviewed automatically", 6 December), and a merge
+ * or a close is a larger act than a review, so it is not read wider
+ * than he said it. On any other, only where a line the person typed
+ * asks for the act, which the caller tells (asked-acts.ts) and passes
+ * here only where the newest such line says not to, as `told`, so the
+ * refusal says which line. A host that failed to say who is signed in
+ * is asked again, since its next answer mends it. No refusal leaves
+ * the act to the person's hands: each says no line of theirs was found
+ * and where to take it.
  */
-export function actingOn(facts: Whose): Posting {
+export function actingOn(facts: Whose, told?: { not: string }): Posting {
 	const is = whose(facts);
 	if (is === "own") return { may: true };
+	if (told !== undefined && is === "another's") {
+		return {
+			may: false,
+			why: `${facts.author} wrote this change, and the person's newest line on this says not to ("${told.not.slice(0, NOT_MOST)}"), so it isn't done in their name. It goes once a line they type in this session's window says to.`,
+		};
+	}
+	if (is === "another's") {
+		return {
+			may: false,
+			why: `${facts.author} wrote this change, and ${UNASKED}, so it isn't done in their name. ${ELSEWHERE}`,
+		};
+	}
 	return {
 		may: false,
 		why:
-			is === "another's"
-				? `${facts.author} wrote this change, so nothing is done to it in the person's name, whatever the list of authors whose changes are posted on says. ${BY_HAND}`
-				: `${is.untold}, and nothing is done to it here${facts.signedIn === undefined ? " until it does." : `. ${BY_HAND}`}`,
+			facts.signedIn === undefined
+				? `${is.untold}, and nothing is done to it here until it does, or a line the person types in this session's window asks for it.`
+				: `${is.untold}, and ${UNASKED}, so nothing is done to it here. ${ELSEWHERE}`,
 	};
 }
 

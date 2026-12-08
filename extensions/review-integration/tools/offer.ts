@@ -38,9 +38,11 @@ import {
 	offerable,
 	proposalComplaint,
 } from "../../../lib/core/review/index.ts";
+import type { Act } from "../../../lib/core/review/posting/asked-acts.ts";
 import { PR_SHAPE } from "../../../lib/core/sections/sanctioned.ts";
 import { usesDepth } from "../../../lib/core/sections/shape.ts";
 import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
+import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { sayClosed } from "../../../lib/internal/session/landings.ts";
 import { everyTouchedPath } from "../changed-paths.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
@@ -49,6 +51,7 @@ import { isOwnRepository, withOwnListUnread } from "../own.ts";
 import { actingFor } from "../posting.ts";
 import { GLYPH } from "../render.ts";
 import { councilFirst, OWN_REVIEW_FIRST } from "../reviewed-first.ts";
+import { toldOfLine } from "../typed.ts";
 import { hostedSize } from "./change-size.ts";
 import {
 	proposalSize,
@@ -101,6 +104,25 @@ const ASKS_THE_QUEUE: ReadonlySet<OfferParams["action"]> = new Set([
 	"ready",
 	"unready",
 ]);
+
+/**
+ * The act a line the person typed must ask for, for each action made
+ * on a change that is up, where the change is not their own.
+ */
+const ASKED_AS: Record<
+	Exclude<OfferParams["action"], "propose" | "propose-stack">,
+	Act
+> = {
+	edit: "edit",
+	ready: "ready",
+	unready: "unready",
+	close: "close",
+	reopen: "reopen",
+	merge: "merge",
+	reviewers: "reviewers",
+	rerun: "rerun",
+	"retarget-stack": "retarget",
+};
 
 /**
  * Which authoring intent an action amounts to.
@@ -338,10 +360,19 @@ export async function runOffer(
 			);
 		}
 		// Before anything is read further, gated or sent: every act below
-		// is made in the person's name, so it is made on their own change
-		// alone, whatever list they keep for reviews.
-		const acting = await actingFor(bound);
+		// is made in the person's name, so it is made on their own change,
+		// whatever list they keep for reviews, or on a line they typed
+		// that asks for it, which they are told of.
+		const acting = await actingFor(bound, ctx, ASKED_AS[params.action], change);
 		if (!acting.may) return refuse(acting.why);
+		if (acting.onLine !== undefined) {
+			toldOfLine(
+				ctx,
+				GUARDS.reviewOffer.name,
+				`review_offer ${params.action} on ${change.label}`,
+				acting.onLine,
+			);
+		}
 
 		switch (params.action) {
 			case "edit": {

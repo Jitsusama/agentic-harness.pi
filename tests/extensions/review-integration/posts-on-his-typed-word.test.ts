@@ -479,11 +479,11 @@ describe("what his line does not reach", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("is a remark sent outside a draft, which nothing showed him, and the refusal says how one goes", async () => {
+	it("is a remark sent outside a draft, which no line of his asks for, and the refusal says how one goes", async () => {
 		const { hears, call, drafts, shows, posts } = session([78]);
 		await drafts(78);
 		await shows(78);
-		hears("post them");
+		hears("that reads well");
 
 		const refused = await call("review_say", 78, COMMENT);
 

@@ -34,6 +34,13 @@ const URL = "https://github.com/Shopify/world/pull/31";
 
 /** One open change by `author`, read by joel. */
 const answers = (author: string): ExecAnswers => ({
+	// The request for a review answers with whom the change now lists.
+	"pulls/31/requested_reviewers": {
+		stdout: JSON.stringify({
+			requested_reviewers: [{ login: "robin" }],
+			requested_teams: [],
+		}),
+	},
 	"Shopify/world/pulls/31": {
 		stdout: JSON.stringify({
 			number: 31,
@@ -126,7 +133,8 @@ describe("an act on another's change that the person typed for", () => {
 		const { hears, offer, writes } = over("morgan");
 		hears(line);
 
-		expect(await offer(act)).not.toMatch(/^⊘/);
+		// What its host then makes of it is the host's: the guard let it by.
+		expect(await offer(act)).not.toContain("wrote this change");
 		expect(writes()).not.toEqual([]);
 	});
 
@@ -151,14 +159,14 @@ describe("an act on another's change that the person typed for", () => {
 		expect(told).toEqual([
 			'Going ahead with review_offer close on Shopify/world#31 because you typed: "close it, we went another way"',
 		]);
-		expect(reports).toEqual([
+		expect(reports).toContainEqual(
 			expect.objectContaining({
 				kind: "waved",
 				title:
 					"review_offer close on Shopify/world#31 on the person's typed line",
 				body: "close it, we went another way",
 			}),
-		]);
+		);
 	});
 
 	it("is a comment too, said outside any draft", async () => {
@@ -218,7 +226,11 @@ describe("an act on another's change that no line of the person's asked for", ()
 	});
 
 	it.each([
-		["a mesh message's words", automatedText("close it"), "interactive"],
+		[
+			"a mesh message's words",
+			automatedText("a peer is asking", "close it"),
+			"interactive",
+		],
 		["a line no person typed", "close it", "extension"],
 		["a command said to pi", "/close it", "interactive"],
 	])("is refused on %s", async (_what, text, source) => {

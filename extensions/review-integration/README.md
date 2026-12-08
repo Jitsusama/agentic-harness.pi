@@ -41,7 +41,10 @@ change the person did not write, nothing is posted at all, no
 verdict, finding, reply, reaction or comment, unless its author
 is on a list the person keeps (`review.posting.authors`, under
 Configuration), within the repository and paths the entry names.
-With no list kept, that is every change but their own.
+With no list kept, that is every change but their own. A change
+written by an account the person calls their own
+(`review.posting.own`), as one their agents open changes under,
+is their own here and for every act below, whoever is signed in.
 
 Reading such a change and drafting a review of it stay as they
 were, and `review_draft render` shows the draft as a document
@@ -116,8 +119,9 @@ send, publish, submit, ship, go ahead), outside a quoted line. A
 later line of theirs without one closes it. Whether a line that
 holds one is a question, or says not to, is the session's to read
 as a person would: no list of words turns a line down. A remark
-sent with `review_say` was shown to nobody and goes on no line;
-its refusal says to put it in a draft and show that.
+sent with `review_say` was shown to nobody, so it goes only on a
+line of theirs that asks for one (below); with none, its refusal
+says to put it in a draft and show that.
 
 Only a line typed into the session's own window counts. A mesh
 message, a steer, a relay and a host's first words are marked by
@@ -136,31 +140,71 @@ a send, since a send that failed may have landed; a call that
 tried none, as a plan, leaves it whole. It lapses after twelve
 hours, and a session that becomes another, or a pi started again,
 has heard and shown nothing. A change that can't be read is
-posted on by nobody, and the comment that queues a merge stays
-refused.
+posted on by nobody.
 
 `review_offer` acts in the person's name beyond a change's
 conversation: its `edit`, `ready`, `unready`, `close`, `reopen`,
-`rerun`, `merge`, `reviewers` and `retarget-stack`. Those are
-refused on every change the person did not write, the list not
-asked: the list was given for reviewing, and a merge or a close
-is a larger act than a review. So is a `review_say` comment of
-`/merge`, which queues a change to land where a host reads it;
-the command spoken of inside a longer comment is a comment. The
-refusal is made once the change is found and before anything is
-gated or sent. Retargeting a stack asks of each change it would
-move, and moves none where one is another's. Proposing a branch
+`rerun`, `merge`, `reviewers` and `retarget-stack`. On a change
+the person did not write those need a line of theirs, the list
+not asked: the list was given for reviewing, and a merge or a
+close is a larger act than a review. So does a `review_say`
+comment of `/merge`, which queues a change to land where a host
+reads it; the command spoken of inside a longer comment is a
+comment. The refusal is made once the change is found and before
+anything is gated or sent. Retargeting a stack asks of each
+change it would move, and moves none where one is another's with
+no line for it. Proposing a branch
 is the person's own work and is untouched. A change a service
 account opened reads as another's, since nothing on it says whom
 it was opened for. A host that failed to say who is signed in
 refuses the act until it answers; a provider with no way to say
 it refuses every one, and says so.
 
+The line that lets such an act go is one the person typed in the
+session's own window, heard as above, among their last twenty and
+under twelve hours old (`typedAsk` in `typed.ts`, read by
+`lib/core/review/posting/asked-acts.ts`). On 7 December Joel
+typed that a session make the edits on a change one of his
+agents' accounts wrote; the edit was refused and the session
+spent four turns on whether his word was enough. "you are NOT
+allowed to block me from valid work." So the act goes on the
+line, with no showing and no second word, and they are told in
+their window which line it went on ("Going ahead with ... because
+you typed: ..."). What the program reads the line for:
+
+- It says the act in the words a person would ("make the edits",
+  "take it out of draft", "ask robin to review it", "rerun the
+  checks", "close it", "land it", "reply to Sam"), of the change
+  it names or, naming none, of whichever the session is at. A
+  line that names other changes alone says nothing of this one.
+- Or it names the change, by its link or as `owner/name#12`, and
+  the act posts nothing and lands nothing: an edit, draft and
+  ready, reviewers, a rerun, a reopen, a move in a stack. A
+  merge, a close and a comment each take their own word, so a
+  line asking for a look is never a go to land a change, end it
+  or speak on it.
+- The newest line that speaks of the act decides, and one that
+  says not to ("don't merge it yet", "hold off closing it") is
+  heard over every older line. A quoted line (`>`) says nothing.
+
+A line is not used up, since an act may take several calls. With
+no such line the refusal says so and where to turn: to the
+person, or to their steward as a question, naming the change and
+the act. It never tells a session to have the person do it by
+hand.
+
+Not heard yet: "approve it" is no ask for a review, which goes by
+the ask or the showing above; a line typed before a session
+reloaded onto this is known only where it was the last; and an
+ask typed in one session does not travel to another it hands the
+work to.
+
 Not asked either question yet: a shell command that posts or
-merges. And the rule holds a session to the list as it is
-written, not the list to the person: where a session can write
-the package config, nothing here stops it adding an author, so
-keep the list where sessions can't write it.
+merges. And the rule holds a session to the lists as they are
+written, not the lists to the person: where a session can write
+the package config, nothing here stops it adding an author or
+calling an account the person's own, so keep the config where
+sessions can't write it.
 
 ## Every Write Asks First
 
@@ -366,6 +410,7 @@ The `review` section of
         }
       ],
       "posting": {
+        "own": ["my-agent[bot]"],
         "authors": [
           { "author": "a-colleague" },
           {
@@ -395,6 +440,12 @@ entry written `{ "repo": "owner/name", "paths": ["a/folder/"] }`
 keeps that to changes wholly under those paths, and to `ready`.
 A list with an entry that doesn't read, as one with a key
 misspelt or with no paths, is read as none.
+
+`posting.own` lists the accounts, beyond the one signed in, whose
+changes are the person's own: each a name as the host gives it,
+in any case. A change one of them wrote is posted on and acted on
+as the person's own. A list that is not all non-empty strings is
+reported and read as none.
 
 `posting.authors` lists the authors whose changes a session may
 post on in the person's name; nobody's but their own where it is

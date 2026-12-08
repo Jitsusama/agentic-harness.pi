@@ -320,7 +320,7 @@ export async function retargetStack(
 		const ref = stack.nodes.find((node) => node.ref === move.ref)?.change?.ref;
 		return ref === undefined ? [] : [ref];
 	});
-	const acting = await actingForEach(bound, moving);
+	const acting = await actingForEach(bound, ctx, moving);
 	if (!acting.may) {
 		return refuse(`${acting.why} No change in the stack was moved.`);
 	}

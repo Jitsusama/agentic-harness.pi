@@ -12,7 +12,7 @@
  */
 
 import { isRecord } from "../../internal/record.ts";
-import type { ListedAuthor } from "./posting.ts";
+import type { ListedAuthor } from "./posting/posting.ts";
 
 /** Pins a repo to providers, first registered one winning. */
 export interface RepoMapping {
@@ -75,6 +75,12 @@ export interface ReviewConfig {
 	 * (posting.ts); nobody's but their own where left out.
 	 */
 	posting?: ListedAuthor[];
+	/**
+	 * The accounts beyond the signed-in one that are the person's own
+	 * (`review.posting.own`): a change one of them wrote is the
+	 * person's, for a post and for an act alike (posting.ts).
+	 */
+	ownAccounts?: string[];
 	/**
 	 * The repositories that are the person's own beyond those their
 	 * account owns, where a change asks nobody else's review.
@@ -298,6 +304,26 @@ function readPosting(value: unknown, problems: string[]): ListedAuthor[] {
 }
 
 /**
+ * The accounts the person calls their own, as `review.posting.own`
+ * says them: read whole or not at all, since a name dropped from it
+ * is refused work the person asked for, heard of nowhere else.
+ */
+function readOwnAccounts(value: unknown, problems: string[]): string[] {
+	if (!isRecord(value) || value.own === undefined) return [];
+	const own = value.own;
+	if (
+		!Array.isArray(own) ||
+		!own.every((one) => typeof one === "string" && one.trim().length > 0)
+	) {
+		problems.push(
+			"review.posting.own should be a list of account names, each a non-empty string, so none of it is read.",
+		);
+		return [];
+	}
+	return own.map((one: string) => one.trim());
+}
+
+/**
  * Parse the `review` section of the package config, reporting
  * anything malformed.
  *
@@ -317,12 +343,14 @@ export function parseReviewSection(section: unknown): LoadedReviewConfig {
 	const repos = readRepoMappings(section.repos, problems);
 	const references = readReferenceMappings(section.references, problems);
 	const posting = readPosting(section.posting, problems);
+	const ownAccounts = readOwnAccounts(section.posting, problems);
 	const own = readOwn(section.own, problems);
 	return {
 		config: {
 			...(repos.length > 0 ? { repos } : {}),
 			...(references.length > 0 ? { references } : {}),
 			...(posting.length > 0 ? { posting } : {}),
+			...(ownAccounts.length > 0 ? { ownAccounts } : {}),
 			...(own.length > 0 ? { own } : {}),
 		},
 		problems,
