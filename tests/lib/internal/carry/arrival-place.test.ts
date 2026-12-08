@@ -15,7 +15,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { placeRefused } from "../../../../lib/internal/carry/arrival-place.ts";
+import {
+	placeRefused,
+	ROOM_CHECKOUT_ROOTS,
+} from "../../../../lib/internal/carry/arrival-place.ts";
 
 let root: string;
 let home: string;
@@ -164,6 +167,40 @@ describe("where an arriving carry may put a tree", () => {
 
 		expect(placeRefused(join(home, "src", "app"), home, trees)).toMatch(
 			/outside the work broker's trees/,
+		);
+	});
+});
+
+describe("where a carry arriving on a room may put a tree", () => {
+	const onRoom = (path: string) =>
+		placeRefused(path, home, trees, ROOM_CHECKOUT_ROOTS);
+
+	it("takes a tree directly within the broker's trees, as anywhere", () => {
+		expect(onRoom(join(trees, "cut"))).toBeUndefined();
+	});
+
+	it("refuses a folder under src or world, real folders though they are, naming no folder checkouts go in", () => {
+		for (const place of [
+			join(home, "src", "app"),
+			join(home, "world", "trees", "root"),
+		]) {
+			const why = onRoom(place);
+
+			expect(why, place).toMatch(
+				/outside the work broker's trees at .*, the one place a room takes a tree, so it isn't put there\.$/,
+			);
+			expect(why, place).not.toMatch(/~\/src/);
+		}
+	});
+
+	it("refuses in the broker's trees what it refuses anywhere", () => {
+		mkdirSync(join(trees, "live"));
+
+		expect(onRoom(join(trees, ".cut")), "a hidden name").toMatch(
+			/under a hidden name in the work broker's trees/,
+		);
+		expect(onRoom(join(trees, "live", "lib")), "in another tree").toMatch(
+			/inside another of the work broker's trees/,
 		);
 	});
 });

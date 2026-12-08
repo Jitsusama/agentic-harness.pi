@@ -47,6 +47,8 @@ export function session(
 		readonly telling?: () => void;
 		/** Why it can't carry from the code it runs, or nothing where it can. */
 		readonly behind?: () => string | undefined;
+		/** What it holds that the machine `to` wouldn't take, or nothing. */
+		readonly untakenBy?: PausingHost["untakenBy"];
 		/** What it heard and has yet to be handed, settling once it is. */
 		readonly heard?: () => Promise<void> | undefined;
 	} = {},
@@ -121,6 +123,9 @@ export function session(
 			},
 			parkable: () => closing.parkable?.(),
 			...(closing.behind === undefined ? {} : { behind: closing.behind }),
+			...(closing.untakenBy === undefined
+				? {}
+				: { untakenBy: closing.untakenBy }),
 			...(closing.heard === undefined ? {} : { heard: closing.heard }),
 		}),
 		did,

@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	type CarriedContext,
 	carryThisSession,
+	untakenBy,
 } from "../../../extensions/mesh-workflow/carrying.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import {
@@ -353,6 +354,92 @@ describe("carrying a steered session's work", () => {
 			),
 		).rejects.toThrow("it runs harness 03c16f4cfe6b, which its install left");
 		expect(carryUnderWay("s-behind")).toBeUndefined();
+	});
+
+	it.each([
+		["nobody judged it", {}],
+		["its caller judged its code", { judged: true }],
+	])(
+		"refuses a carry to a room of a tree no room takes, before its run is waited on, where %s",
+		async (_, judging) => {
+			const room = "v2s-gcp-provider-lane-1";
+			const home = folder(made, "home");
+			const tree = join(home, "src", "app");
+			mkdirSync(tree, { recursive: true });
+			createTreeMemory(treeRecordDir()).remember({
+				identity: { key: "app-room", shareable: false },
+				path: tree,
+				providerId: "git",
+				sessions: ["s-room"],
+			});
+			loaded("s-room", QUEST);
+			let looks = 0;
+			const running: CarriedContext = {
+				...session("s-room", tree, join(home, "none.jsonl")),
+				isIdle: () => {
+					looks++;
+					return false;
+				},
+			};
+
+			const carrying = carryThisSession(running, room, {
+				home,
+				windDownMs: 50,
+				...judging,
+			});
+			expect(
+				carryUnderWay("s-room"),
+				"held while its trees are read, so a second carry finds this one",
+			).toBe(room);
+
+			await expect(carrying).rejects.toThrow(
+				`it holds ~/src/app, which ${room} doesn't take.`,
+			);
+
+			expect(looks, "its run was never waited on").toBe(0);
+			expect(
+				carryUnderWay("s-room"),
+				"no carry holds its doors",
+			).toBeUndefined();
+			const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
+			expect(
+				existsSync(join(into, "s-room.done.json")),
+				"no done file says it left",
+			).toBe(false);
+		},
+	);
+
+	// A wait here would let a run start between a Carry and its hold.
+	it("answers nothing at once, with no wait, of a machine that is no room", () => {
+		const home = folder(made, "home");
+		const tree = join(home, "src", "app");
+		createTreeMemory(treeRecordDir()).remember({
+			identity: { key: "app-desk", shareable: false },
+			path: tree,
+			providerId: "git",
+			sessions: ["s-desk"],
+		});
+
+		expect(untakenBy("s-desk", "penelope", { home, trees: home })).toBe(
+			undefined,
+		);
+	});
+
+	it("says of a room the tree it holds that no room takes", async () => {
+		const home = folder(made, "home");
+		const tree = join(home, "src", "app");
+		mkdirSync(tree, { recursive: true });
+		createTreeMemory(treeRecordDir()).remember({
+			identity: { key: "app-asked", shareable: false },
+			path: tree,
+			providerId: "git",
+			sessions: ["s-asked"],
+		});
+		const room = "v2s-gcp-provider-lane-1";
+
+		expect(
+			await untakenBy("s-asked", room, { home, trees: join(home, "trees") }),
+		).toBe(`it holds ~/src/app, which ${room} doesn't take`);
 	});
 
 	it("carries on where its caller judged its code before ending the run, though the bar has passed since", async () => {
