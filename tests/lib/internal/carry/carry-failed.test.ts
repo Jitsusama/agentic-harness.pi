@@ -1,8 +1,8 @@
 /**
  * The word a node leaves beside a session's done file where the carry
- * that wrote it failed before anything started on the other machine:
- * believed only where it names the session and a step no start follows,
- * and was written no earlier than the done file it answers.
+ * that pushed it failed before anything started on the other machine:
+ * believed only where it names the session, a step no start follows,
+ * and the very done file it answers, by the stamp that file holds.
  */
 
 import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	carryFailedFileOf,
-	carryFailedSince,
+	carryFailedOf,
 } from "../../../../lib/internal/carry/carry-failed.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -18,23 +18,27 @@ const made: string[] = [];
 afterEach(() => removeAll(made));
 
 const SESSION = "01a19111-failed";
-const LEFT = Date.parse("2026-12-08T18:00:00.000Z");
-const NOW = LEFT + 5 * 60_000;
+/** The stamp the done file holds, as its carry wrote it. */
+const DONE = "2026-12-08T18:00:00.000Z";
 
-/** The word in `dir` saying `said`, last written at `at`. */
-function word(dir: string, at: number, said: unknown): string {
+/** The word in `dir` saying `said`. */
+function word(dir: string, said: unknown): string {
 	const path = join(dir, `${SESSION}.carry-failed.json`);
 	writeFileSync(path, typeof said === "string" ? said : JSON.stringify(said));
-	utimesSync(path, at / 1000, at / 1000);
 	return path;
 }
 
 /** What a node writes for a carry of the session that failed at `step`. */
-const failedAt = (step: unknown, session: unknown = SESSION) => ({
+const failedAt = (
+	step: unknown,
+	session: unknown = SESSION,
+	done: unknown = DONE,
+) => ({
 	session,
 	carry: `${SESSION}:2026-12-08T18:00:00Z`,
 	to: "kestrel",
 	step,
+	done,
 	at: "2026-12-08T18:00:05Z",
 });
 
@@ -46,37 +50,63 @@ describe("the word that a session's carry from here failed", () => {
 	});
 
 	it.each(["push", "share"] as const)(
-		"says the step where it names the session and failed at its %s",
+		"says the step where it names the session and its done file and failed at its %s",
 		(step) => {
 			const dir = folder(made, "handover");
-			word(dir, LEFT + 5_000, failedAt(step));
+			word(dir, failedAt(step));
 
-			expect(carryFailedSince(dir, SESSION, LEFT, NOW)).toBe(step);
+			expect(carryFailedOf(dir, SESSION, DONE)).toBe(step);
 		},
 	);
 
-	it("counts written in the very tick the done file was", () => {
+	// A word written late for an earlier carry lies beside the done file
+	// of the carry after it, which went: only the stamp tells them apart.
+	it("says nothing where it names another done file than the one beside it", () => {
 		const dir = folder(made, "handover");
-		word(dir, LEFT, failedAt("push"));
+		word(dir, failedAt("push"));
 
-		expect(carryFailedSince(dir, SESSION, LEFT, NOW)).toBe("push");
+		expect(
+			carryFailedOf(dir, SESSION, "2026-12-08T18:20:00.000Z"),
+		).toBeUndefined();
 	});
 
-	// A later carry writes a newer done file, so the word of the one
-	// before it opens nothing.
-	it("says nothing where it was written before the done file", () => {
+	// File times say nothing of which carry a word answers: a clock set
+	// back, or a done file put back by copy, turns them round.
+	it("goes by the stamp alone, whatever the file's own time", () => {
 		const dir = folder(made, "handover");
-		word(dir, LEFT - 1, failedAt("push"));
+		const path = word(dir, failedAt("push"));
+		const long = Date.parse(DONE) / 1000 - 3600;
+		utimesSync(path, long, long);
+		const ahead = folder(made, "ahead");
+		const far = Date.now() / 1000 + 3600;
+		utimesSync(word(ahead, failedAt("push")), far, far);
 
-		expect(carryFailedSince(dir, SESSION, LEFT, NOW)).toBeUndefined();
+		expect(carryFailedOf(dir, SESSION, DONE), "written long before").toBe(
+			"push",
+		);
+		expect(carryFailedOf(ahead, SESSION, DONE), "stamped far ahead").toBe(
+			"push",
+		);
+	});
+
+	// An older harness's done file holds no stamp, so no word can name it.
+	it.each([
+		["no stamp", undefined],
+		["an empty stamp", ""],
+		["a stamp that is no word", 1_796_000_000_000],
+	])("says nothing where the done file holds %s", (_, stamp) => {
+		const dir = folder(made, "handover");
+		word(dir, failedAt("push", SESSION, stamp));
+
+		expect(carryFailedOf(dir, SESSION, stamp)).toBeUndefined();
 	});
 
 	it("says nothing where none lies there", () => {
 		const dir = folder(made, "handover");
 
-		expect(carryFailedSince(dir, SESSION, LEFT, NOW)).toBeUndefined();
+		expect(carryFailedOf(dir, SESSION, DONE)).toBeUndefined();
 		expect(
-			carryFailedSince(join(dir, "none"), SESSION, LEFT, NOW),
+			carryFailedOf(join(dir, "none"), SESSION, DONE),
 			"no such folder",
 		).toBeUndefined();
 	});
@@ -85,19 +115,20 @@ describe("the word that a session's carry from here failed", () => {
 	// opened here would run beside it.
 	it.each([
 		["another session", failedAt("push", "01a19111-other")],
-		["no session", { step: "push" }],
+		["no session", { step: "push", done: DONE }],
 		["a step a start may follow", failedAt("arrive")],
 		["no step", failedAt(undefined)],
 		["a step that is no word", failedAt(["push"])],
+		["no done file's stamp", failedAt("push", SESSION, undefined)],
 		["a list", [failedAt("push")]],
 		["nothing", null],
 		["no JSON", "push"],
 		["an empty file", ""],
 	])("says nothing where it holds %s", (_, said) => {
 		const dir = folder(made, "handover");
-		word(dir, LEFT + 5_000, said);
+		word(dir, said);
 
-		expect(carryFailedSince(dir, SESSION, LEFT, NOW)).toBeUndefined();
+		expect(carryFailedOf(dir, SESSION, DONE)).toBeUndefined();
 	});
 
 	// The folder takes files from commands run under a fence, so only a
@@ -105,29 +136,12 @@ describe("the word that a session's carry from here failed", () => {
 	it("says nothing of a link to a word, or of a folder in its place", () => {
 		const dir = folder(made, "handover");
 		const elsewhere = folder(made, "elsewhere");
-		const real = word(elsewhere, LEFT + 5_000, failedAt("push"));
+		const real = word(elsewhere, failedAt("push"));
 		symlinkSync(real, join(dir, `${SESSION}.carry-failed.json`));
 		const other = folder(made, "other");
 		mkdirSync(join(other, `${SESSION}.carry-failed.json`));
 
-		expect(carryFailedSince(dir, SESSION, LEFT, NOW), "a link").toBeUndefined();
-		expect(
-			carryFailedSince(other, SESSION, LEFT, NOW),
-			"a folder",
-		).toBeUndefined();
-	});
-
-	// One stamped far ahead would outlast the done file of every carry
-	// after it, and no node writes one.
-	it("says nothing where it is stamped ahead of this clock by more than clocks differ", () => {
-		const dir = folder(made, "handover");
-		word(dir, NOW + 60_001, failedAt("push"));
-		const near = folder(made, "near");
-		word(near, NOW + 60_000, failedAt("push"));
-
-		expect(carryFailedSince(dir, SESSION, LEFT, NOW)).toBeUndefined();
-		expect(carryFailedSince(near, SESSION, LEFT, NOW), "within it").toBe(
-			"push",
-		);
+		expect(carryFailedOf(dir, SESSION, DONE), "a link").toBeUndefined();
+		expect(carryFailedOf(other, SESSION, DONE), "a folder").toBeUndefined();
 	});
 });

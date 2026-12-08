@@ -55,13 +55,41 @@ function writtenAt(path: string, at: number, text = "{}"): void {
 	utimesSync(path, at / 1000, at / 1000);
 }
 
+/** The session's done file in `workspaces`, as its carry from here wrote it. */
+export const doneFileIn = (workspaces: string) =>
+	join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`);
+
 /** Quests' scratch in which the session's carry from here wrote its done file. */
 export function carried(): string {
 	const workspaces = folder("workspaces");
 	writtenAt(
-		join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
+		doneFileIn(workspaces),
 		LEFT,
-		JSON.stringify({ session: SESSION, quest: QUEST, cwd: "~", trees: [] }),
+		JSON.stringify({
+			session: SESSION,
+			quest: QUEST,
+			cwd: "~",
+			trees: [],
+			at: new Date(LEFT).toISOString(),
+		}),
+	);
+	return workspaces;
+}
+
+/**
+ * The word its node left beside that done file, that the carry which
+ * wrote it failed at its push before anything started elsewhere.
+ */
+export function failedCarry(workspaces: string): string {
+	writtenAt(
+		join(workspaces, QUEST, "handover", HERE, `${SESSION}.carry-failed.json`),
+		LEFT + 5_000,
+		JSON.stringify({
+			session: SESSION,
+			to: "kestrel",
+			step: "push",
+			done: new Date(LEFT).toISOString(),
+		}),
 	);
 	return workspaces;
 }

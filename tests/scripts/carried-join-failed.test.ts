@@ -1,8 +1,9 @@
 /**
  * The window a carried session left, where its node then said the
  * carry failed before anything started on the other machine: it stops
- * looking there and the session is taken up here again, by the window
- * itself where plain pi ran in it, and by the node for any other.
+ * looking there, says so and ends at once, starting nothing and naming
+ * nothing for its holder to start, since its node starts the session
+ * here again once no hold names it.
  */
 
 import { execFile } from "node:child_process";
@@ -10,7 +11,6 @@ import {
 	chmodSync,
 	existsSync,
 	mkdirSync,
-	readFileSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -70,12 +70,19 @@ function homeWithFailedCarry() {
 	);
 	mkdirSync(handover, { recursive: true });
 	const done = join(handover, `${SESSION}.done.json`);
+	const carried = Date.now() - 120_000;
+	const stamp = new Date(carried).toISOString();
 	writeFileSync(
 		done,
-		JSON.stringify({ session: SESSION, quest: QUEST, cwd: "~", trees: [] }),
+		JSON.stringify({
+			session: SESSION,
+			quest: QUEST,
+			cwd: "~",
+			trees: [],
+			at: stamp,
+		}),
 	);
-	const carried = Date.now() / 1000 - 120;
-	utimesSync(done, carried, carried);
+	utimesSync(done, carried / 1000, carried / 1000);
 	writeFileSync(
 		join(handover, `${SESSION}.carry-failed.json`),
 		JSON.stringify({
@@ -83,16 +90,19 @@ function homeWithFailedCarry() {
 			carry: `${SESSION}:then`,
 			to: "kestrel",
 			step: "push",
+			done: stamp,
 			at: new Date().toISOString(),
 		}),
 	);
-	return { home, env, started };
+	return { home, env, started, done };
 }
 
 /**
  * The join's output and exit code, run under `env`; through `sh` where
  * `record` is given, so the shell writes its own pid there as a holder's
- * record and then becomes node with it.
+ * record and then becomes node with it. How it ended otherwise (what it
+ * wrote to standard error, a kill at the time limit) is kept as `how`,
+ * for a failed check to say.
  */
 async function joinRun(
 	args: readonly string[],
@@ -115,37 +125,45 @@ async function joinRun(
 		],
 		{ env, timeout: 20_000 },
 	).then(
-		(ended) => ({ code: 0, stdout: ended.stdout }),
-		(failed: { code?: number; stdout?: string }) => ({
+		(ended) => ({ code: 0, stdout: ended.stdout, how: ended.stderr }),
+		(failed: {
+			code?: number;
+			stdout?: string;
+			stderr?: string;
+			killed?: boolean;
+			signal?: string | null;
+		}) => ({
 			code: failed.code ?? -1,
 			stdout: failed.stdout ?? "",
+			how: `${failed.killed ? "killed at its time limit" : `signal ${failed.signal ?? "none"}`}; standard error: ${failed.stderr ?? ""}`,
 		}),
 	);
 }
 
 const FAILED =
-	"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's.";
+	"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again within 1 minute; `mycelium sessions` says where it is.";
 
 describe("carried-join, where the session's carry failed before it left", () => {
 	// any time: each case starts one node process, which ends by itself.
-	it("runs plain pi on the session itself, under no holder, and ends as it ends", {
+	// A pi the window started would run in the window's environment, or
+	// its holder's, without the fence the session was started under.
+	it("ends at once under no holder, saying so, and runs no pi", {
 		timeout: 30_000,
 	}, async () => {
-		const { env, started } = homeWithFailedCarry();
+		const { env, started, done } = homeWithFailedCarry();
 
 		const joined = await joinRun(["--to", "kestrel"], env);
 
-		expect(joined.stdout).toContain(
-			`${FAILED} This window opens it here again.`,
-		);
+		expect(joined.stdout, joined.how).toContain(FAILED);
 		expect(joined.stdout, "no wait was said").not.toContain("once it arrives");
-		expect(readFileSync(started, "utf8"), "what pi was started with").toBe(
-			`--session\n${SESSION}\n`,
-		);
-		expect(joined.code, "pi's own exit").toBe(7);
+		expect(joined.code, joined.how).toBe(0);
+		expect(existsSync(started), "it ran a pi").toBe(false);
+		expect(existsSync(done), "the done file is the start's to take").toBe(true);
 	});
 
-	it("names plain pi on the session as its own holder's next start, woken at once, and ends as a park", {
+	// With no next start named its holder ends, so no hold names the
+	// session and its node starts it.
+	it("ends at once under its own holder, naming it no next start and writing it no wake", {
 		timeout: 30_000,
 	}, async () => {
 		const { home, env, started } = homeWithFailedCarry();
@@ -160,24 +178,13 @@ describe("carried-join, where the session's carry failed before it left", () => 
 			join(held, "7df34a34.json"),
 		);
 
-		expect(joined.stdout).toContain(
-			`${FAILED} This window opens it here again.`,
-		);
-		expect(joined.code, "a park's exit").toBe(75);
-		expect(JSON.parse(readFileSync(again, "utf8")), "its next start").toEqual([
-			"pi",
-			"--session",
-			SESSION,
-		]);
-		expect(JSON.parse(readFileSync(wake, "utf8")), "its wake").toMatchObject({
-			session: SESSION,
-			carryFailed: "push",
-		});
-		expect(existsSync(started), "it ran no pi itself").toBe(false);
+		expect(joined.stdout, joined.how).toContain(FAILED);
+		expect(joined.code, joined.how).toBe(0);
+		expect(existsSync(again), "it named a next start").toBe(false);
+		expect(existsSync(wake), "it wrote a wake").toBe(false);
+		expect(existsSync(started), "it ran a pi").toBe(false);
 	});
 
-	// A hosted conversation's window can't open it: its node starts it
-	// here once no hold names it, so the window ends without a key.
 	it("ends at once, saying so and starting nothing, in a window that viewed a hosted conversation", {
 		timeout: 30_000,
 	}, async () => {
@@ -187,10 +194,8 @@ describe("carried-join, where the session's carry failed before it left", () => 
 
 		const joined = await joinRun(["--noted", note], env);
 
-		expect(joined.stdout).toContain(
-			`${FAILED} Its node starts it here again; \`mycelium sessions\` says where it is.`,
-		);
-		expect(joined.code).toBe(0);
-		expect(existsSync(started), "it ran no pi").toBe(false);
+		expect(joined.stdout, joined.how).toContain(FAILED);
+		expect(joined.code, joined.how).toBe(0);
+		expect(existsSync(started), "it ran a pi").toBe(false);
 	});
 });

@@ -12,8 +12,9 @@ import {
 	failedSays,
 	gaveUpSays,
 	keysWhileWaiting,
+	LONGEST_LOOK_MS,
+	NODE_STARTS_WITHIN_MS,
 	sameMachine,
-	takenBackWords,
 } from "../../../../lib/internal/carry/carried-join.ts";
 import type { NodeSession } from "../../../../lib/mesh/node.ts";
 
@@ -380,20 +381,18 @@ describe("a carried session whose carry failed before it left", () => {
 		});
 	});
 
-	it("names plain pi on the session as what takes it back", () => {
-		expect(takenBackWords("01a1", "/opt/pi/bin/pi")).toEqual([
-			"/opt/pi/bin/pi",
-			"--session",
-			"01a1",
-		]);
+	// The window starts nothing: a holder runs what it is named in its
+	// own environment, without the fence the session was started under.
+	it("says the step it failed at and that its node starts it here, within what time", () => {
+		expect(failedSays("kestrel", "push")).toBe(
+			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again within 1 minute; `mycelium sessions` says where it is.",
+		);
+		expect(failedSays("kestrel", "share")).toContain("failed at the share,");
 	});
 
-	it("says the step it failed at and what the window does now", () => {
-		expect(failedSays("kestrel", "push", "opens")).toBe(
-			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. This window opens it here again.",
-		);
-		expect(failedSays("kestrel", "share", "ends")).toBe(
-			"Its carry to kestrel failed at the share, before anything started there, so the session is still this machine's. Its node starts it here again; `mycelium sessions` says where it is.",
-		);
+	// Its node starts the session only once no hold names it, and stops
+	// waiting for that: the window must be gone well inside that wait.
+	it("looks often enough to end inside the time its node waits for the hold to go", () => {
+		expect(LONGEST_LOOK_MS * 2).toBeLessThan(NODE_STARTS_WITHIN_MS);
 	});
 });

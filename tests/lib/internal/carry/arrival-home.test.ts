@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	arrivalHomeOf,
 	arrivalSaidHome,
+	saidHomeSince,
 	sayArrivalHome,
 	sayArriving,
 } from "../../../../lib/internal/carry/arrival-home.ts";
@@ -441,5 +442,66 @@ describe("what a worker said home of an arrival", () => {
 		});
 
 		expect(ask(workspaces)).toHaveProperty("why", "The newer.");
+	});
+
+	// A word that a carry failed before anything started is weighed
+	// against this: any machine saying anything of the session's arrival
+	// since that carry says something did start.
+	describe("whether any machine said anything home since a carry", () => {
+		const since = (scratch: string, over: { now?: number } = {}) =>
+			saidHomeSince(scratch, SESSION, CARRIED, over.now ?? NOW);
+
+		it.each([
+			["its arrival is under way", { arriving: true }],
+			["it came whole", { whole: true }],
+			["it didn't come whole", { whole: false, why: "No file came." }],
+			["nothing of how it went", {}],
+		])("is so where one said %s, whichever machine", (_, said) => {
+			const scratch = carried(folder(made, "workspaces"));
+			taken(scratch, { session: SESSION, at: AT, ...said }, "skiff");
+
+			expect(since(scratch), "said since").toBe(true);
+		});
+
+		it("isn't where none said anything, or only of another session or an earlier carry", () => {
+			const none = carried(folder(made, "workspaces"));
+			const other = carried(folder(made, "workspaces"));
+			taken(other, { ...WORD, session: "01a19111-another" });
+			const earlier = carried(folder(made, "workspaces"));
+			taken(earlier, {
+				...WORD,
+				at: new Date(CARRIED - 61_000).toISOString(),
+			});
+
+			expect(since(none), "none").toBe(false);
+			expect(since(other), "another session").toBe(false);
+			expect(since(earlier), "an earlier carry").toBe(false);
+		});
+
+		it("is so within a minute before the carry, and isn't more than a minute ahead of this clock", () => {
+			const behind = carried(folder(made, "workspaces"));
+			taken(behind, {
+				...WORD,
+				at: new Date(CARRIED - 59_000).toISOString(),
+			});
+			const ahead = carried(folder(made, "workspaces"));
+			taken(ahead, { ...WORD, at: new Date(NOW + 61_000).toISOString() });
+
+			expect(since(behind), "a clock behind").toBe(true);
+			expect(since(ahead), "stamped ahead").toBe(false);
+		});
+
+		it("reads nothing through a folder that is a link, or for a session no file is named for", () => {
+			const elsewhere = folder(made, "elsewhere");
+			const real = taken(elsewhere, WORD, "real");
+			const scratch = carried(folder(made, "workspaces"));
+			symlinkSync(dirname(real), join(scratch, "outbox.from-kestrel"));
+
+			expect(since(scratch), "the folder a link").toBe(false);
+			expect(
+				saidHomeSince(scratch, "../x", CARRIED, NOW),
+				"no file named",
+			).toBe(false);
+		});
 	});
 });
