@@ -87,7 +87,10 @@ describe("endOf", () => {
 describe("holdsEnd", () => {
 	it("is so of a request that grew past the end, marked there or not", () => {
 		expect(holdsEnd(first, endOf(first) as RequestEnd), "itself").toBe(true);
-		expect(holdsEnd(grown(...burst(3)), endOf(first) as RequestEnd)).toBe(true);
+		expect(
+			holdsEnd(grown(...burst(3)), endOf(first) as RequestEnd),
+			"grown by a burst",
+		).toBe(true);
 	});
 
 	it.each([
@@ -98,7 +101,10 @@ describe("holdsEnd", () => {
 		["shorter than the one before", request(user(text("go")))],
 		["in another shape", { prompt: "go" }],
 	])("is not so of a request %s", (_what, next) => {
-		expect(holdsEnd(next, endOf(first) as RequestEnd)).toBe(false);
+		expect(
+			holdsEnd(next, endOf(first) as RequestEnd),
+			"whether it holds the first one's end",
+		).toBe(false);
 	});
 });
 
