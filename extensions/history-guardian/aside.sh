@@ -43,28 +43,34 @@ else
 	}
 fi
 
+# The tracked files git was told to assume unchanged, each ended by a
+# NUL. A stash never looks at one, and a reset overwrites it.
+flagged() {
+	local one
+	git ls-files -v -z | while IFS= read -r -d '' one; do
+		case $one in [[:lower:]]\ *) printf '%s\0' "${one#? }" ;; esac
+	done
+}
+
 # The tracked files as they stand, as a commit on what is checked out,
-# for where no stash can be made. Says nothing where they hold no
-# change.
+# for where no stash can be made or a stash would miss a flagged file.
+# Says nothing where they hold no change. It is run in a substitution,
+# whose own shell the trap ends with.
 standing() {
 	local index scratch tree head
 	index=$(git rev-parse --git-path index) || return 1
 	scratch=$(mktemp "${TMPDIR:-/tmp}/kept-aside.XXXXXX") || return 1
+	trap 'rm -f "$scratch"' EXIT
 	if [ -f "$index" ]; then
-		if ! cp "$index" "$scratch"; then
-			rm -f "$scratch"
-			return 1
-		fi
+		cp "$index" "$scratch" || return 1
+		# In the copy alone, so every file is read as it stands.
+		flagged | GIT_INDEX_FILE=$scratch git update-index --no-assume-unchanged -z --stdin || return 1
 	else
 		rm -f "$scratch"
 	fi
 	# What git says where these fail is left to be read: it is the reason.
-	if ! GIT_INDEX_FILE=$scratch git add -u >/dev/null ||
-		! tree=$(GIT_INDEX_FILE=$scratch git write-tree); then
-		rm -f "$scratch"
-		return 1
-	fi
-	rm -f "$scratch"
+	GIT_INDEX_FILE=$scratch git add -u >/dev/null || return 1
+	tree=$(GIT_INDEX_FILE=$scratch git write-tree) || return 1
 	if head=$(git rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null); then
 		[ "$tree" != "$(git rev-parse "$head^{tree}")" ] || return 0
 		named commit-tree --no-gpg-sign -p "$head" \
@@ -78,7 +84,8 @@ standing() {
 keep_work() {
 	local kept back more why ref what="the uncommitted work in tracked files"
 	ref=refs/kept-aside/$stamp/work
-	if kept=$(named stash create "Set aside before $asked" 2>/dev/null); then
+	if ! flagged | grep -qz . &&
+		kept=$(named stash create "Set aside before $asked" 2>/dev/null); then
 		back="git stash apply $ref"
 		more="What was staged comes back staged with: git stash apply --index $ref"
 	else

@@ -41,8 +41,11 @@ So the command is rewritten with a step before it, joined by
 - Before a reset or a checkout it keeps the uncommitted work
   in tracked files, staged or not, as
   `refs/kept-aside/<run>/work`. That is a stash commit no stash
-  list names, or, where the index is unmerged or there is no
-  commit yet, a commit of the tracked files as they stand.
+  list names. Where no stash can hold it (the index is unmerged,
+  there is no commit yet, or a file is flagged assume-unchanged,
+  which a stash never looks at) it is a commit of the tracked
+  files as they stand, and what was staged and differs from the
+  file is not in that one.
 - Before a forced branch delete it keeps each branch's tip as
   `refs/kept-aside/<run>/branch/<name>`, a branch named as
   `@{-1}` under the name git reads it as.
