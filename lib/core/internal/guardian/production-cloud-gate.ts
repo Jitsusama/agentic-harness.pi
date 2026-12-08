@@ -46,6 +46,7 @@ import {
 	tallied,
 	withinBudget,
 } from "./cloud-read-budget.ts";
+import { startsAt } from "./cloud-script-steps.ts";
 import {
 	lengthOf,
 	positionals,
@@ -524,10 +525,12 @@ function callsAmong(
 ): CloudCall[] {
 	const calls: CloudCall[] = [];
 	const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
+	// Where the command's own program stands, a quoted name runs too.
+	const own = startsAt(words);
 	let whole = true;
 	for (const [at, word] of words.entries()) {
 		const runs =
-			at === first
+			at === first || at === own
 				? CLOUD_PROGRAMS.has(programName(word.text))
 				: isCloudProgram(word);
 		if (!runs) continue;
