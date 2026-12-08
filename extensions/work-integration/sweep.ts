@@ -9,7 +9,7 @@
  * for days. Off the turn, and never waited on: what it did goes to a log
  * beside the trees' records, one JSON line a sweep, naming the trees
  * taken and those whose dev-shell roots were dropped. A sweep that
- * rests, since one ended within the last 20 minutes, writes none.
+ * rests, since one ended within the last ninety minutes, writes none.
  *
  * Where a machine sweeps outside its hosts, as scripts/pi-sweep.ts does
  * from a timer, no session sweeps: each stands down for a week after any
@@ -47,6 +47,7 @@ import {
 import { armedAct } from "../../lib/core/work/sweep-armed.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
 import {
+	SWEEP_REST_MS,
 	sweeperHereSince,
 	sweptOutsideSince,
 	unsweptToSay,
@@ -73,13 +74,6 @@ const FIRST_SWEEP_MS = 3 * 60 * 1000;
 
 /** How often a session sweeps after its first. */
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
-
-/**
- * How long the machine rests after any sweep ends, whichever session
- * ran it: each session sweeps hourly on its own timer, so a hundred of
- * them would otherwise keep one sweep or another running all the time.
- */
-const SWEEP_REST_MS = 20 * 60 * 1000;
 
 /**
  * How long a host's sweep goes on judging trees, in awake time from its
@@ -265,6 +259,8 @@ export interface SweepAsks {
 	): void | Promise<void>;
 	/** How long the machine rests after any sweep ends, if at all. */
 	restMs?: number;
+	/** Told why a sweep rested, for a runner that says so; nothing by default. */
+	rested?(why: string): void;
 	/**
 	 * How many idle snapshots a live session holds the sweep may take, for
 	 * a runner off every host's thread; the sweep's own few by default.
@@ -405,7 +401,10 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		// it did: a line for each filled the log at one every 3 seconds on
 		// 18 November. One that found another running still says so, as
 		// the only sign of a sweep that holds the lock and never ends.
-		if (outcome.rested !== undefined) return "rested";
+		if (outcome.rested !== undefined) {
+			asks.rested?.(outcome.rested);
+			return "rested";
+		}
 		line = said(outcome);
 		swept = outcome;
 		taken = outcome.taken.map((tree) => tree.path);

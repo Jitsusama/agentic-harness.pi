@@ -26,8 +26,9 @@
  * quest's carried notes this machine's memory lacks, and appends how
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
- * the mycelium node passes only for a carry an orchestrator ordered, or
- * one the node of the machine it left chose (`node@<that machine>`), it
+ * the mycelium node passes only for a carry an orchestrator ordered,
+ * one the session asked of itself (its own address), or one the node
+ * of the machine it left chose (`node@<that machine>`), it
  * then tells the session, by a steer from this machine's pi-carry, who
  * carried it and why (lib/internal/carry/ordered.ts), so it never takes
  * the carry for its person's. Where it doesn't come whole it leaves why,
@@ -125,7 +126,7 @@ import {
 } from "../lib/internal/config/loader.ts";
 import { markArrived } from "../lib/internal/fence/brought-code.ts";
 import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
-import { dataDir, sessionsDir } from "../lib/internal/paths.ts";
+import { dataDir, roomShared, sessionsDir } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
 import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
@@ -273,7 +274,7 @@ if (arriving) {
 		(carrier === undefined || why === undefined || why.trim() === "")
 	) {
 		refuse(
-			"Say who carried it and why together, with --by <the address of the orchestrator that ordered it> or --by node@<the machine it left>, and --why <reason>, or neither.",
+			"Say who carried it and why together, with --by <the address of the orchestrator that ordered it, or the session's own where it asked the carry itself> or --by node@<the machine it left>, and --why <reason>, or neither.",
 		);
 	}
 	const handover = handoverOf(workspaces, quest, from);
@@ -322,6 +323,7 @@ if (arriving) {
 		home,
 		scratch,
 		sessions: sessionsDir(home),
+		room: roomShared(),
 		clock: {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -383,13 +385,21 @@ if (arriving) {
 			);
 		}
 	}
+	// Its work is in place and home was told so: a note that can't be
+	// written never has a carry that arrived read as one that didn't.
 	if (whole && carrier !== undefined && why !== undefined) {
-		tellCarried(steerRoot(), {
-			session,
-			from,
-			by: carrier,
-			why: why.trim(),
-		});
+		try {
+			tellCarried(steerRoot(), {
+				session,
+				from,
+				by: carrier,
+				why: why.trim(),
+			});
+		} catch (error) {
+			process.stderr.write(
+				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
+			);
+		}
 	}
 	process.exit(whole ? 0 : 1);
 }

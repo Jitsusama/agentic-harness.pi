@@ -21,6 +21,6 @@ export function blockIfUnsupported(command: string): GuardianBlock | undefined {
 	if (line.supported) return undefined;
 	return {
 		block: true,
-		reason: `This command is in a shape the gate cannot fully review (${line.unsupportedReason}). Reissue it in a simple form, without command substitution, a subshell, a brace group or control flow, so it can be reviewed.`,
+		reason: `This command is in a shape the gate cannot fully review (${line.unsupportedReason}), and it is refused so that nothing a guard here holds runs unread inside it. Reissue it in a simple form, without command substitution, a subshell, a brace group or control flow, so it can be reviewed.`,
 	};
 }
