@@ -4,8 +4,10 @@
  * agent cut: the host's own count of code, so the two never disagree
  * on what counts.
  */
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -31,7 +33,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	chmodSync(folder, 0o755);
+	if (existsSync(join(folder, ".pi"))) chmodSync(join(folder, ".pi"), 0o755);
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -106,6 +108,9 @@ describe("the code a folder's .pi holds, by its entries", () => {
 		write(".pi/settings.json", JSON.stringify(["packages"]));
 		expect(codeHeld(folder), "a list").toEqual([".pi/settings.json"]);
 
+		write(".pi/settings.json", "null");
+		expect(codeHeld(folder), "nothing").toEqual([".pi/settings.json"]);
+
 		rmSync(join(folder, ".pi", "settings.json"));
 		mkdirSync(join(folder, ".pi", "settings.json"));
 		expect(codeHeld(folder), "a folder").toEqual([".pi/settings.json"]);
@@ -122,6 +127,28 @@ describe("the code a folder's .pi holds, by its entries", () => {
 		chmodSync(join(folder, ".pi", "settings.json"), 0o000);
 
 		expect(codeHeld(folder)).toEqual([".pi/settings.json"]);
+	});
+
+	// A pipe nobody writes to would hold a reader until someone did.
+	it("counts settings that are a pipe, without waiting on it", () => {
+		mkdirSync(join(folder, ".pi"));
+		execFileSync("mkfifo", [join(folder, ".pi", "settings.json")]);
+
+		expect(codeHeld(folder)).toEqual([".pi/settings.json"]);
+	});
+
+	// pi may still load what the folder holds, by name.
+	it.skipIf(asRoot)("counts every entry of a .pi it can't look in", () => {
+		write(".pi/skills/a/SKILL.md", "words");
+		chmodSync(join(folder, ".pi"), 0o000);
+
+		expect(codeHeld(folder)).toEqual([
+			".pi/extensions",
+			".pi/mcp.json",
+			".pi/npm",
+			".pi/git",
+			".pi/settings.json",
+		]);
 	});
 
 	it("reads only the folder's own .pi, as pi does", () => {
