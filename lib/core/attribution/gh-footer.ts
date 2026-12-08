@@ -16,7 +16,7 @@
 import { applyEdits, type Edit } from "../../command/edit.ts";
 import { findFlag } from "../../command/flags.ts";
 import { tokenize } from "../../command/tokenize.ts";
-import type { CommandLine, SimpleCommand } from "../../command/types.ts";
+import type { SimpleCommand } from "../../command/types.ts";
 import { stripHeredocBodies, stripShellData } from "../../shell/index.ts";
 import {
 	type BodyFileReader,
@@ -71,6 +71,11 @@ export function insertGhBodyFooter(
 	const ghCommand = findGhCommand(line.commands, entity);
 	if (!ghCommand) return { kind: "skip" };
 
+	// A path wins over a heredoc beside it: gh sends the file and
+	// never reads the heredoc, so the footer goes where the body is.
+	const file = files && readBodyFile(line, ghCommand, files);
+	if (file) return footedCopy(command, file, footer, alreadyAttributed, files);
+
 	const insertion = locateBodyInsertion(command, ghCommand);
 	if (insertion === "unsafe") {
 		return {
@@ -79,17 +84,7 @@ export function insertGhBodyFooter(
 				"inline --body is unquoted, so a multi-line footer cannot be spliced safely; use --body-file - with a quoted heredoc",
 		};
 	}
-	if (!insertion) {
-		if (!files) return { kind: "skip" };
-		return footedCopy(
-			command,
-			line,
-			ghCommand,
-			footer,
-			alreadyAttributed,
-			files,
-		);
-	}
+	if (!insertion) return { kind: "skip" };
 	if (alreadyAttributed(insertion.bodyText)) return { kind: "skip" };
 
 	const edit: Edit = {
@@ -103,19 +98,25 @@ export function insertGhBodyFooter(
  * Send a body file's text from a copy that ends with the footer.
  *
  * A file that cannot be read from here is turned down rather than
- * sent unfooted: it is a path the shell would expand or a file not
- * yet written, and the session can name a file that exists.
+ * sent unfooted: it is a path the shell would expand, a file not yet
+ * written, one the fence hides or no regular file at all, and the
+ * session can name a file that exists. So is one that was not read
+ * because the text gh sends could differ from it, and one whose copy
+ * could not be kept.
  */
 function footedCopy(
 	source: string,
-	line: CommandLine,
-	command: SimpleCommand,
+	file: NonNullable<ReturnType<typeof readBodyFile>>,
 	footer: string,
 	alreadyAttributed: (bodyText: string) => boolean,
 	files: BodyFiles,
 ): GhFooterInsertion {
-	const file = readBodyFile(line, command, files);
-	if (!file) return { kind: "skip" };
+	if (file.unread !== undefined) {
+		return {
+			kind: "blocked",
+			reason: `the body file ${file.path} ${file.unread}`,
+		};
+	}
 	if (file.text === null) {
 		return {
 			kind: "blocked",
@@ -124,7 +125,16 @@ function footedCopy(
 	}
 	if (alreadyAttributed(file.text)) return { kind: "skip" };
 
-	const kept = files.keep(`${file.text.replace(/\n+$/, "")}${footer}\n`);
+	let kept: string;
+	try {
+		kept = files.keep(`${file.text.replace(/\n+$/, "")}${footer}\n`);
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
+		return {
+			kind: "blocked",
+			reason: `a copy of the body file ${file.path} that ends with the footer could not be kept (${why}); use --body-file - with a quoted heredoc`,
+		};
+	}
 	const edit: Edit = { span: file.span, text: singleQuoted(kept) };
 	return { kind: "rewritten", command: applyEdits(source, [edit]) };
 }

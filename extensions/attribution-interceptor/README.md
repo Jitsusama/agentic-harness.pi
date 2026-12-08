@@ -60,8 +60,13 @@ has nothing in the command to splice. Its text is copied, with
 the footer, to a file of its own under the temporary folder,
 and the path in the command is edited to name the copy. The
 file the person named is never written to. A file that cannot
-be read from here (a path the shell would expand, or a file
-not yet written) is blocked like the shapes above.
+be read from here (a path the shell would expand, a file not
+yet written, one the session's fence hides, or a device or
+pipe) is blocked like the shapes above. So is a path on a line
+that runs anything but a `cd` ahead of the `gh`, which could
+write the file after it was read, and a relative path in a
+folder the line's `cd`s leave untold. A path wins over a
+heredoc beside it, since `gh` sends the file.
 
 ## Load Order
 

@@ -77,12 +77,13 @@ function readBody(
 	gh: SimpleCommand,
 	files?: BodyFileReader,
 ): string | null {
+	// A path is read first: gh sends the file it names and never
+	// reads a heredoc beside it.
+	const file = files && readBodyFile(line, gh, files);
+	if (file) return file.text?.replace(/\n+$/, "") ?? null;
 	if (gh.heredoc)
 		return command.slice(gh.heredoc.bodySpan.start, gh.heredoc.bodySpan.end);
-	const inline = readFlagValue(gh, GH_BODY_SPEC, "body");
-	if (inline !== null || !files) return inline;
-	const text = readBodyFile(line, gh, files)?.text;
-	return text?.replace(/\n+$/, "") ?? null;
+	return readFlagValue(gh, GH_BODY_SPEC, "body");
 }
 
 /** The entity number that follows `gh <kind> edit`, when present. */

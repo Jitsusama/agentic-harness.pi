@@ -44,7 +44,10 @@ describe("issue guardian parse", () => {
 
 		const parsed = createIssueGuardian(fakePi()).parse(
 			'gh issue create --title "Add Rate Limiting" --body-file body.md',
-			{ cwd } as unknown as Ctx,
+			{
+				cwd,
+				sessionManager: { getSessionId: () => "a-session" },
+			} as unknown as Ctx,
 		);
 
 		expect(parsed?.body).toBe(VALID_BODY);

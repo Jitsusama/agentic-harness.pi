@@ -43,7 +43,10 @@ describe("createPrGuardian parse", () => {
 
 		const parsed = createPrGuardian(pi).parse(
 			'gh pr create --title "A Descriptive Title" --body-file body.md',
-			{ cwd } as unknown as ExtensionContext,
+			{
+				cwd,
+				sessionManager: { getSessionId: () => "a-session" },
+			} as unknown as ExtensionContext,
 		);
 
 		expect(parsed?.body).toBe(cleanBody.trimEnd());

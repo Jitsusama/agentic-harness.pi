@@ -94,6 +94,11 @@ in a file, or the person asks for one to be used, name it
 with `--body-file <path>`. It is read and reviewed as a
 heredoc is, and sent from a copy that ends with the
 attribution footer, so the file itself is left as it was.
+The file is read before the line runs, so write it in an
+earlier call and send the `gh` command in a call of its own,
+after at most a `cd`: a line that runs anything else first is
+turned down, since what it leaves in the file could differ
+from the text that was checked.
 
 The same pattern works for editing:
 

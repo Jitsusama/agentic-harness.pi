@@ -294,7 +294,7 @@ Command syntax for `gh` operations.
 | Rule | Section in skill | Status | Enforced by |
 | --- | --- | --- | --- |
 | `--body-file -` heredoc form, never `--body "..."` | Heredoc Syntax / Why --body-file Over --body | 🟢 | core `github-cli/index.ts` blocks an inline body through the command model, catching both `--body` and the short `-b` |
-| A body in a file (`--body-file <path>`) is read, reviewed and footed | Heredoc Syntax | 🟢 | Refused until 8 December 2026, which gave the person nothing. Core `github-cli/body-file.ts` reads the file for the content gates, and `attribution/gh-footer.ts` sends it from a copy that ends with the footer. |
+| A body in a file (`--body-file <path>`) is read, reviewed and footed | Heredoc Syntax | 🟢 | Refused until 8 December 2026, which gave the person nothing. Core `github-cli/body-file.ts` reads the file for the content gates, and `attribution/gh-footer.ts` sends it from a copy that ends with the footer. Only a regular file the session's fence lets it read, on a line that runs at most a `cd` before the `gh`. |
 | Heredoc must be present when `--body-file -` is used | Heredoc Syntax | 🟢 | Same module blocks bare stdin |
 | Quoted heredoc delimiter (`<<'EOF'`, not `<<EOF`) | Heredoc Syntax | 🟢 | core `shell/parse.ts` `hasUnquotedHeredoc`, blocked in the guardians |
 | Descriptive, not conventional commit | Title Conventions | 🟢 | core `title/detect.ts`, gated in pr-guardian and issue-guardian |
