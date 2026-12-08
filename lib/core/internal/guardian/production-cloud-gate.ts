@@ -31,6 +31,7 @@ import {
 	isCurlUnread,
 	isHttpGrave,
 	isHttpieRead,
+	saidBeside,
 } from "./cloud-http.ts";
 import {
 	isKubeGrave,
@@ -268,11 +269,8 @@ export function judgeProductionCloud(
 	if (judgement.projects.length === 0) return null;
 	const calls = cloudCalls(command, judgement.budget, judgement.asMain);
 	if (calls.length === 0) return null;
-	// An address curl makes of a list or a range names what it holds.
-	const spread = calls.flatMap((call) =>
-		call.program === "curl" ? curlAddresses(call.words) : [],
-	);
-	const said = [command, ...spread].join("\n");
+	// A call may name what the command as written doesn't (`saidBeside`).
+	const said = [command, ...calls.flatMap(saidBeside)].join("\n");
 	const named = [
 		...new Set([...beside, ...namedProjects(said, judgement.projects)]),
 	];

@@ -326,6 +326,24 @@ export function curlAddresses(words: readonly string[]): string[] {
 	});
 }
 
+/**
+ * What a call names that its command as written may not, for whoever
+ * looks for a project's name in it: its words as the shell hands
+ * them over, so a name quoted in pieces (`acme-"prod"`) is one word;
+ * and of curl, the addresses it makes of a list or a range, and each
+ * body with its pieces run together (`curlReading`). Until 8
+ * December 2026 the command was read as written and curl's
+ * addresses beside it, so `--project acme-"prod"` named no project.
+ */
+export function saidBeside(call: {
+	readonly program: string;
+	readonly words: readonly string[];
+}): string[] {
+	if (call.program !== "curl") return [...call.words];
+	const { bodies } = curlReading(call.words);
+	return [...call.words, ...curlAddresses(call.words), ...bodies];
+}
+
 /** Whether a word made by curl is an address, or an option holding one. */
 const isAddress = (word: string) =>
 	URL_WORD.test(word.replace(/^--[a-z-]+=/, ""));

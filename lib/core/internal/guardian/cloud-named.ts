@@ -3,6 +3,16 @@
  * standing as a word of its own. Apart from
  * `production-cloud-gate.ts`, which reads what a command's calls
  * do: this reads only what a text says.
+ *
+ * A text is read as written and as a server reads it: each `%XX` of
+ * an address or a form, and each `\uXXXX` of a JSON string, as its
+ * character, once and once more, since one may hold the other (a
+ * batch's address inside a JSON body). Until 8 December 2026 only
+ * the text as written was read, so a delete at
+ * `.../projects/acme%2Dprod/...` named no project and ran unasked.
+ * Reading more ways only adds names: a text that names a project in
+ * no reading a server makes is asked about for nothing, which costs
+ * an ask.
  */
 
 /** The production projects `text` names, by id, each once. */
@@ -10,14 +20,28 @@ export function namedProjects(
 	text: string,
 	projects: readonly { readonly id: string; readonly number?: string }[],
 ): string[] {
+	const once = decoded(text);
+	const read = [text, once, decoded(once)];
 	const named: string[] = [];
 	for (const project of projects) {
-		const byNumber =
-			project.number !== undefined && namesWord(text, project.number, "\\d");
-		const byName = namesWord(text, project.id) || namesRunOn(text, project.id);
-		if (byName || byNumber) named.push(project.id);
+		const number = project.number;
+		const names = (one: string) =>
+			namesWord(one, project.id) ||
+			namesRunOn(one, project.id) ||
+			(number !== undefined && namesWord(one, number, "\\d"));
+		if (read.some(names)) named.push(project.id);
 	}
 	return named;
+}
+
+/** A `%XX`, or a `\uXXXX` as JSON writes one. */
+const CODED = /%([0-9a-f]{2})|\\u([0-9a-f]{4})/gi;
+
+/** `text` with each `%XX` and each `\uXXXX` as its character. */
+function decoded(text: string): string {
+	return text.replace(CODED, (_, byte: string | undefined, unit = "") =>
+		String.fromCharCode(Number.parseInt(byte ?? unit, 16)),
+	);
 }
 
 /**
