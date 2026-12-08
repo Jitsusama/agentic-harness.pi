@@ -105,6 +105,13 @@ import {
  */
 const OVERRULED_ENTRY = "reload-waited-for-run";
 
+/**
+ * The entry a reload leaves as it takes a compaction's still moment,
+ * so a session found stopped after a compaction says in its log what
+ * holds its run.
+ */
+const TOOK_STILL_ENTRY = "reload-took-still";
+
 /** Whether a settled run was stopped by the person. */
 function settledAborted(event: unknown): boolean {
 	return (
@@ -179,19 +186,31 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 
 	// A reload whose command waits for the session to be still takes the
 	// moment a compaction makes at its own end: a session nobody is at
-	// has no other (transitions.ts, takeStill).
-	const unlistenStill = pi.events.on(STILL_MOMENT, (data) => {
-		if (isStillMoment(data)) takeStill(data);
-	});
+	// has no other (transitions.ts, takeStill). A hosted conversation
+	// listens for none: its host reloads it, and a moment said outside
+	// the conversation has no slot to read.
+	const unlistenStill = hosted()
+		? () => {}
+		: pi.events.on(STILL_MOMENT, (data) => {
+				if (!(isStillMoment(data) && takeStill(data))) return;
+				try {
+					pi.appendEntry(TOOK_STILL_ENTRY, {
+						session: data.session,
+						at: new Date().toISOString(),
+					});
+				} catch {
+					// A stale runtime has no log to write to.
+				}
+			});
 
 	// A closed conversation's slots go with it, so its follower stops
 	// first; the host runs on, and a watch left behind would too.
 	pi.on("session_shutdown", (_event, ctx) => {
+		// pi's bus outlives a reload, and the runtime that comes next
+		// listens for itself. First, so a stop that throws leaves none.
+		unlistenStill();
 		if (hosted()) stopFollowing(ctx);
 		stopFollowingLaid(ctx);
-		// pi's bus outlives a reload, and the runtime that comes next
-		// listens for itself.
-		unlistenStill();
 		// Its hold starts it again and says so; pi's hint would repeat it.
 		if (laid?.leaving()) hideResumeHint();
 		laid = undefined;

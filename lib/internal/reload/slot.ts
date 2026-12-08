@@ -58,8 +58,13 @@ export interface ReloadSlot {
 	 * a command that finds this set does nothing.
 	 */
 	performing?: boolean;
-	/** The session that command runs in, while it runs. */
-	performingIn?: string;
+	/**
+	 * The session whose command waits to load: from the command's start
+	 * until its load begins or it ends without one. Only then may it
+	 * take a still moment; one said once the load has begun is the new
+	 * runtime's to hear.
+	 */
+	waitingIn?: string;
 	/**
 	 * The session whose still moment the command took at a compaction's
 	 * end (lib/internal/session/still.ts), until its reload lands or it

@@ -116,8 +116,8 @@ export function takeStill(moment: StillMoment): boolean {
 	const slot = reloadSlot();
 	if (moment.taken !== undefined) return false;
 	// Its command is at its wait, not yet loading: a moment said as the
-	// reload loads is the new runtime's to hear.
-	if (moment.session !== slot.performingIn || slot.reloading) return false;
+	// reload loads, or after, is the new runtime's to hear.
+	if (moment.session !== slot.waitingIn) return false;
 	slot.tookStill = moment.session;
 	moment.taken = TAKEN_BY_RELOAD;
 	return true;
@@ -310,11 +310,17 @@ export function takeForDispatch(): ReloadRequest | undefined {
 	return slot.request;
 }
 
-/** Drop a waiting request, because the person stopped the run it was waiting on. */
+/**
+ * Drop a waiting request, because the person stopped the run it was
+ * waiting on. One whose command already runs is left: the person typed
+ * it, its command waits for the very stillness the stop brings, and
+ * reads the request once the wait ends.
+ */
 export function callOff(): ReloadRequest | undefined {
 	const slot = reloadSlot();
 	const request = slot.request;
-	if (request === undefined || slot.dispatched) return undefined;
+	if (request === undefined || slot.dispatched || slot.performing)
+		return undefined;
 	slot.request = undefined;
 	return request;
 }
@@ -400,13 +406,13 @@ export async function performReload(
 		return;
 	}
 	slot.performing = true;
-	slot.performingIn = sessionOf(ctx);
+	slot.waitingIn = sessionOf(ctx);
 	let reloaded = false;
 	try {
 		reloaded = await reloadOnce(ctx, running, settings, run);
 	} finally {
 		slot.performing = false;
-		slot.performingIn = undefined;
+		slot.waitingIn = undefined;
 		// A moment taken and not used goes back, so the run the compaction
 		// cut is resumed in the runtime that is still here.
 		const took = slot.tookStill;
@@ -562,6 +568,7 @@ async function reloadOnce(
 		}
 	}
 	slot.landed = undefined;
+	slot.waitingIn = undefined;
 	slot.reloading = true;
 	let restored: boolean | undefined;
 	try {
