@@ -163,7 +163,7 @@ describe("mesh_sprout", () => {
 
 	it("asks again under the name given, so a start that began is joined, not begun twice", async () => {
 		const { run, args } = answering({ code: 0, stdout: SPROUTED, stderr: "" });
-		await sproutFrom(
+		const answer = await sproutFrom(
 			{ words: "build the reef", machine: "skiff", name: " sprout-9-aaaa " },
 			"/work",
 			"42P0R4",
@@ -173,6 +173,28 @@ describe("mesh_sprout", () => {
 		);
 		expect(args[0]).toContain("--once=sprout-9-aaaa");
 		expect(args[0]?.join(" ")).not.toMatch(/never-asked/u);
+		expect(answer.details, "given back as it was asked under").toMatchObject({
+			name: "sprout-9-aaaa",
+		});
+	});
+
+	// A name nothing was asked under joins no start, so a seat at its own
+	// node is told of none to give again.
+	it("says no name to give again off a worker's seat, where none was asked under", async () => {
+		const { run } = answering({
+			code: null,
+			stdout: "",
+			stderr: "",
+			timedOut: true,
+		});
+		const answer = await sproutFrom(
+			{ words: "tea", machine: "skiff", name: "sprout-9-aaaa" },
+			"/",
+			"42P0R4",
+			run,
+		);
+		expect(answer.details).toEqual({ mayLand: true });
+		expect(said(answer)).not.toMatch(/To ask again|sprout-9-aaaa/u);
 	});
 
 	it("says the name to give again when a worker's start may have begun", async () => {
