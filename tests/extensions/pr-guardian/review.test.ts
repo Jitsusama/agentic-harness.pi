@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -30,6 +33,21 @@ const cleanBody = composePrBody({
 	problem: "The thing was broken.",
 	solution: "We fixed it, so it works.",
 	validation: "A test proves it.",
+});
+
+describe("createPrGuardian parse", () => {
+	it("reads a body the command names by path, so the gates see it", () => {
+		const { pi } = noUiContext();
+		const cwd = mkdtempSync(join(tmpdir(), "pr-body-"));
+		writeFileSync(join(cwd, "body.md"), cleanBody);
+
+		const parsed = createPrGuardian(pi).parse(
+			'gh pr create --title "A Descriptive Title" --body-file body.md',
+			{ cwd } as unknown as ExtensionContext,
+		);
+
+		expect(parsed?.body).toBe(cleanBody.trimEnd());
+	});
 });
 
 describe("createPrGuardian review without a UI", () => {

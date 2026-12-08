@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createIssueGuardian } from "../../../extensions/issue-guardian/review.ts";
 import { fakePi } from "../../support/fake-pi.ts";
@@ -33,6 +36,20 @@ async function review(title: string, body: string, ctx: Ctx) {
 		ctx,
 	);
 }
+
+describe("issue guardian parse", () => {
+	it("reads a body the command names by path, so the gates see it", () => {
+		const cwd = mkdtempSync(join(tmpdir(), "issue-body-"));
+		writeFileSync(join(cwd, "body.md"), `${VALID_BODY}\n`);
+
+		const parsed = createIssueGuardian(fakePi()).parse(
+			'gh issue create --title "Add Rate Limiting" --body-file body.md',
+			{ cwd } as unknown as Ctx,
+		);
+
+		expect(parsed?.body).toBe(VALID_BODY);
+	});
+});
 
 describe("issue guardian review gate", () => {
 	it("blocks a body missing the sanctioned sections", async () => {
