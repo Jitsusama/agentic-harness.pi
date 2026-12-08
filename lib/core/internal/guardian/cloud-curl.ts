@@ -160,12 +160,22 @@ interface CurlReading {
 	/** Every word curl takes for an address, whichever transfer's. */
 	readonly urls: readonly string[];
 	readonly filled: Filled;
+	/**
+	 * Each transfer's body pieces run together, where it has any: curl
+	 * sends a `--json` piece straight after the one before it, so a
+	 * name may stand half in each. Those curl parts by an `&` are run
+	 * together too, which reads a name the server would not: an ask
+	 * for nothing, and no rule of curl's to keep up with.
+	 */
+	readonly bodies: readonly string[];
 }
 
 /** What is known of a transfer while its words are read. */
 interface Reading {
 	method: string | undefined;
 	body: boolean;
+	/** Its body pieces, run together. */
+	pieces: string;
 	kept: string | undefined;
 	get: boolean;
 	urls: string[];
@@ -184,6 +194,7 @@ interface Reading {
 const fresh = (): Reading => ({
 	method: undefined,
 	body: false,
+	pieces: "",
 	kept: undefined,
 	get: false,
 	urls: [],
@@ -458,7 +469,10 @@ export function curlReading(words: readonly string[]): CurlReading {
 				else filled.options.push(name);
 			}
 			if (name === "request") says(value ?? next);
-			if (/^(data.*|json)$/.test(name)) now.body = true;
+			if (/^(data.*|json)$/.test(name)) {
+				now.body = true;
+				now.pieces += held ?? "";
+			}
 			if (/^form(-string)?$/.test(name)) now.kept = now.kept ?? "POST";
 			if (name === "upload-file") now.kept = "PUT";
 			if (name === "no-get") now.get = false;
@@ -495,7 +509,10 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (attached === "" && firm) i += 1;
 			if (attached === "" && !firm) loose = true;
 			if (flag === "X") says(value);
-			if (flag === "d") now.body = true;
+			if (flag === "d") {
+				now.body = true;
+				now.pieces += value ?? "";
+			}
 			if (flag === "F") now.kept = now.kept ?? "POST";
 			if (flag === "T") now.kept = "PUT";
 			if (flag === "K") doubts("-K", "file");
@@ -529,5 +546,6 @@ export function curlReading(words: readonly string[]): CurlReading {
 		splits,
 		urls: transfers.flatMap((one) => one.urls),
 		filled,
+		bodies: transfers.map((one) => one.pieces).filter((text) => text !== ""),
 	};
 }
