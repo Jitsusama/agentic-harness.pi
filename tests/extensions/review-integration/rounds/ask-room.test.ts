@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
 	briefFitsARoom,
 	myceliumAt,
+	pastARoom,
 	roomFor,
 	roomHarness,
 } from "../../../../extensions/review-integration/tools/ask-room.ts";
@@ -187,9 +188,20 @@ describe("a round's prompt on a room", () => {
 		).toBe(false);
 	});
 
-	it("keeps a round too large for a room here, never asking one", () => {
+	it("keeps a round too large for a room here, sending it to none", () => {
+		// The room is found before the prompt is made, since a prompt a
+		// room would take is fitted to what its start carries; one still
+		// too large for that stays here.
 		const body = askFunctions().get("councilRound") ?? "";
-		expect(body).toMatch(/briefFitsARoom\(prompt\)\s*\?\s*await roomFor\(/);
+		expect(body).toMatch(
+			/briefFitsARoom\(prompt\) \? built\.taker : undefined/,
+		);
+	});
+
+	it("measures how far a prompt is past what a room's start carries", () => {
+		expect(pastARoom("a".repeat(MAX_ROOM_BRIEF_BYTES))).toBe(0);
+		expect(pastARoom("a".repeat(MAX_ROOM_BRIEF_BYTES + 3))).toBe(3);
+		expect(pastARoom("é")).toBe(2 - MAX_ROOM_BRIEF_BYTES);
 	});
 });
 
