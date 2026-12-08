@@ -71,13 +71,20 @@ function recordTree(): void {
 
 /** Starts pi in the tree for its help, and answers what it wrote to stderr. */
 function piStartedThere(...args: string[]): Promise<string> {
+	return piStartedIn(tree, ...args);
+}
+
+/** Starts pi in `cwd` for its help, and answers what it wrote to stderr. */
+function piStartedIn(cwd: string, ...args: string[]): Promise<string> {
 	return new Promise((done, failed) => {
 		execFile(
 			process.execPath,
 			[PI, "-e", WORK, ...args, "--help"],
 			{
-				cwd: tree,
+				cwd,
 				env: {
+					// The broker's trees are then the folder `trees` beside the tree.
+					PI_WORK_ROOT: root,
 					PATH: process.env.PATH,
 					HOME: join(root, "home"),
 					PI_CODING_AGENT_DIR: join(root, "agent"),
@@ -122,7 +129,23 @@ describe("a plain pi started in a tree an agent cut", {
 		expect(existsSync(mark), "the tree's extension ran").toBe(false);
 	});
 
-	// The control for the case above: pi does take that file's yes, so
+	// A carry puts a tree among the broker's and writes no record of it.
+	it("runs none in a tree among the broker's that no record names, though pi's trust store holds a yes", async () => {
+		const arrived = join(root, "trees", "arrived");
+		mkdirSync(join(arrived, ".pi", "extensions"), { recursive: true });
+		writeFileSync(join(arrived, ".pi", "extensions", "x.ts"), MARKING);
+		writeFileSync(
+			join(root, "agent", "trust.json"),
+			JSON.stringify({ [arrived]: true }),
+		);
+
+		const said = await piStartedIn(arrived);
+
+		expect(existsSync(mark), "the tree's extension ran").toBe(false);
+		expect(said).toContain("Start pi here with --approve to load them.");
+	});
+
+	// The control for the cases above: pi does take that file's yes, so
 	// the tree's record is what kept the code out there.
 	it("runs it in a folder no record names, on a yes pi's trust store holds", async () => {
 		vi.stubEnv("XDG_STATE_HOME", join(root, "state"));
