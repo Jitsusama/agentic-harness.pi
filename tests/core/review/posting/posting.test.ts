@@ -14,7 +14,6 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parseReviewSection } from "../../../lib/core/review/config.ts";
 import {
 	actingOn,
 	asksToPost,
@@ -25,7 +24,7 @@ import {
 	reviewsAskedFor,
 	reviewsTakenBack,
 	takesEveryReviewBack,
-} from "../../../lib/core/review/posting.ts";
+} from "../../../../lib/core/review/posting/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
 const change = (
@@ -284,9 +283,46 @@ describe("whether what the person typed says to post", () => {
 	);
 });
 
+describe("a change one of the person's own accounts wrote", () => {
+	const OWN = ["River-Bot", "runtime@agents.example"];
+
+	it("is posted on as their own, in any case, with no list kept", async () => {
+		expect(
+			await postingOn(change("river-bot", undefined, { own: OWN }), []),
+		).toEqual({ may: true });
+	});
+
+	it("is acted on as their own, whoever is signed in", () => {
+		expect(
+			actingOn({
+				author: "runtime@agents.example",
+				signedIn: "joel",
+				own: OWN,
+			}),
+		).toEqual({ may: true });
+		expect(
+			actingOn({ author: "river-bot", signedIn: undefined, own: OWN }),
+			"where the host didn't say who is signed in",
+		).toEqual({ may: true });
+	});
+
+	it("makes nobody else's change their own, nor one with no author named", async () => {
+		expect(
+			(await postingOn(change("morgan", undefined, { own: OWN }), [])).may,
+			"a post on another's",
+		).toBe(false);
+		expect(
+			actingOn({ author: " ", signedIn: "joel", own: [" "] }).may,
+			"an act on a change with no author",
+		).toBe(false);
+	});
+});
+
 describe("whether a change may be acted on in the person's name, beyond its conversation", () => {
-	const BY_HAND =
-		"Its title and body, its state, its reviewers, its checks and its merge are the person's to do by hand.";
+	const UNASKED =
+		"no line the person typed in this session's window asks for this of it";
+	const ELSEWHERE =
+		"Where they asked for it somewhere this session can't see, say so to them, or put it to their steward as a question (mesh_send to: person), naming the change and the act.";
 
 	it("may on their own change, the host naming them in another case", () => {
 		expect(actingOn({ author: "Joel ", signedIn: "joel" })).toEqual({
@@ -294,17 +330,40 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 		});
 	});
 
-	it("may not on another's, and says the list changes nothing", () => {
+	it("may not on another's no line of the person's asks for, and says where to take it", () => {
 		expect(actingOn({ author: "morgan", signedIn: "joel" })).toEqual({
 			may: false,
-			why: `morgan wrote this change, so nothing is done to it in the person's name, whatever the list of authors whose changes are posted on says. ${BY_HAND}`,
+			why: `morgan wrote this change, and ${UNASKED}, so it isn't done in their name. ${ELSEWHERE}`,
 		});
+	});
+
+	it("may not where the person's newest line on it says not to, and says which line", () => {
+		expect(
+			actingOn(
+				{ author: "morgan", signedIn: "joel" },
+				{ not: "don't merge it yet" },
+			),
+		).toEqual({
+			may: false,
+			why: "morgan wrote this change, and the person's newest line on this says not to (\"don't merge it yet\"), so it isn't done in their name. It goes once a line they type in this session's window says to.",
+		});
+	});
+
+	it("never leaves an act to the person's hands", () => {
+		for (const facts of [
+			{ author: "morgan", signedIn: "joel" },
+			{ author: " ", signedIn: "joel" },
+			{ author: "morgan", signedIn: undefined },
+		]) {
+			const refused = actingOn(facts);
+			expect(refused.may ? "" : refused.why).not.toContain("by hand");
+		}
 	});
 
 	it("may not where its host didn't say who wrote it", () => {
 		expect(actingOn({ author: " ", signedIn: "joel" })).toEqual({
 			may: false,
-			why: `This change's host didn't say who wrote it, so it can't be told from the person's own, and nothing is done to it here. ${BY_HAND}`,
+			why: `This change's host didn't say who wrote it, so it can't be told from the person's own, and ${UNASKED}, so nothing is done to it here. ${ELSEWHERE}`,
 		});
 	});
 
@@ -313,14 +372,12 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 			actingOn({ author: "joel", signedIn: undefined, unsaid: "HTTP 401" }),
 		).toEqual({
 			may: false,
-			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is done to it here until it does.",
+			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is done to it here until it does, or a line the person types in this session's window asks for it.",
 		});
 	});
 });
 
 /** Parse a `review` section holding just this list. */
-const read = (authors: unknown) => parseReviewSection({ posting: { authors } });
-
 describe("reading which changes a typed line asks a review of", () => {
 	const world = (number: string, host = "github.com") => ({
 		host,
@@ -602,144 +659,5 @@ describe("telling whether a change is the one a line named", () => {
 		expect(isNamed(named, { label: "change 12" }), "nothing to go on").toBe(
 			false,
 		);
-	});
-});
-
-const OWN_UNREAD =
-	'review.own should be a list of repositories, each a name or { "repo", "paths" } with paths to keep it to.';
-
-describe("reading the repositories the person lists as their own", () => {
-	it("keeps each name, and none where the section names none", () => {
-		expect(
-			parseReviewSection({ own: ["Jitsusama/widgets", "github:shop/world"] }),
-		).toEqual({
-			config: {
-				own: [{ repo: "Jitsusama/widgets" }, { repo: "github:shop/world" }],
-			},
-			problems: [],
-		});
-		expect(parseReviewSection({})).toEqual({ config: {}, problems: [] });
-	});
-
-	it("keeps one narrowed to paths, beside one listed whole", () => {
-		expect(
-			parseReviewSection({
-				own: [{ repo: "shop/world", paths: ["home/corner/"] }, "me/mine"],
-			}),
-		).toEqual({
-			config: {
-				own: [
-					{ repo: "shop/world", paths: ["home/corner/"] },
-					{ repo: "me/mine" },
-				],
-			},
-			problems: [],
-		});
-	});
-
-	it.each([
-		["no repository", { paths: ["home/corner"] }],
-		["no paths, which would be the whole of it unsaid", { repo: "shop/world" }],
-		["an empty list of paths", { repo: "shop/world", paths: [] }],
-		["a path that is no name", { repo: "shop/world", paths: ["home", ""] }],
-		["a key it doesn't take", { repo: "shop/world", path: ["home/corner"] }],
-		[
-			"a key it doesn't take beside its paths",
-			{ repo: "shop/world", paths: ["home/corner"], branches: ["main"] },
-		],
-	])("reads no list at all where an entry has %s", (_what, entry) => {
-		expect(parseReviewSection({ own: ["me/mine", entry] })).toEqual({
-			config: {},
-			problems: [OWN_UNREAD],
-		});
-	});
-
-	it("refuses a list that is none, or holds what is no name, rather than reading part of it", () => {
-		expect(parseReviewSection({ own: "shop/world" })).toEqual({
-			config: {},
-			problems: [OWN_UNREAD],
-		});
-		expect(parseReviewSection({ own: ["shop/world", ""] })).toEqual({
-			config: {},
-			problems: [OWN_UNREAD],
-		});
-	});
-});
-
-describe("reading the authors whose changes are posted on", () => {
-	it("keeps an author alone, and one scoped to a repository and paths", () => {
-		const { config, problems } = read([
-			{ author: "robin" },
-			{
-				author: "sasha",
-				repos: ["shop/world"],
-				paths: ["areas/platforms/their-project"],
-			},
-		]);
-
-		expect(problems).toEqual([]);
-		expect(config.posting).toEqual([
-			{ author: "robin" },
-			{
-				author: "sasha",
-				repos: ["shop/world"],
-				paths: ["areas/platforms/their-project"],
-			},
-		]);
-	});
-
-	it("keeps no list where the section names none", () => {
-		expect(parseReviewSection({}).config.posting).toBeUndefined();
-	});
-
-	it("refuses an entry with no author, saying which", () => {
-		const { config, problems } = read([
-			{ repos: ["shop/world"] },
-			{ author: " " },
-		]);
-
-		expect(config.posting).toBeUndefined();
-		expect(problems).toEqual([
-			'review.posting.authors[0] needs a non-empty "author" string.',
-			'review.posting.authors[1] needs a non-empty "author" string.',
-		]);
-	});
-
-	it("drops an entry whose scope doesn't read, rather than reading it as unscoped", () => {
-		const { config, problems } = read([
-			{ author: "sasha", paths: "areas/platforms/their-project" },
-			{ author: "jules", repos: [7] },
-			{ author: "morgan", paths: [""] },
-		]);
-
-		expect(config.posting).toBeUndefined();
-		expect(problems).toEqual([
-			'review.posting.authors[0] has "paths" that is not a list of non-empty strings, so the entry is dropped rather than read as any path.',
-			'review.posting.authors[1] has "repos" that is not a list of non-empty strings, so the entry is dropped rather than read as any repository.',
-			'review.posting.authors[2] has "paths" that is not a list of non-empty strings, so the entry is dropped rather than read as any path.',
-		]);
-	});
-
-	it("drops an entry that names a key it doesn't take, rather than reading it without it", () => {
-		const { config, problems } = read([
-			{ author: "sasha", repo: ["shop/world"] },
-			{ author: "jules", Paths: ["areas/platforms/their-project"] },
-			{ author: "robin" },
-		]);
-
-		expect(config.posting).toEqual([{ author: "robin" }]);
-		expect(problems).toEqual([
-			'review.posting.authors[0] has "repo", which is no key an entry takes (author, repos, paths), so the entry is dropped rather than read without it.',
-			'review.posting.authors[1] has "Paths", which is no key an entry takes (author, repos, paths), so the entry is dropped rather than read without it.',
-		]);
-	});
-
-	it("refuses a list that is no list", () => {
-		expect(read({ author: "robin" }).problems).toEqual([
-			"review.posting.authors should be a list of entries.",
-		]);
-		expect(parseReviewSection({ posting: "robin" }).problems).toEqual([
-			"review.posting should be an object holding an authors list.",
-		]);
 	});
 });
