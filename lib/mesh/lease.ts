@@ -225,7 +225,22 @@ export interface Rewrite {
 }
 
 /** Where a shell command's parts end, so each is read on its own. */
-const PARTS = /&&|\|\||[;|\n]/;
+const PARTS = /(&&|\|\||[;|\n])/;
+
+/**
+ * The history guard's step as it is written before a command: its
+ * script, then the command's own words, joined to the command by
+ * `&&`. Known by the script's place in the package, read before the
+ * quotes are blanked, so another script handed the same words is not
+ * taken for it.
+ */
+const KEPT_STEP = /bash '[^'\n]*\/history-guardian\/aside\.sh'(?= )/g;
+
+/** What stands for the step once it is found. No command holds it. */
+const KEPT = "\u0000kept";
+
+/** A part's words, however they were spaced. */
+const worded = (part: string) => part.trim().split(/\s+/).join(" ");
 
 /** What stash does that leaves the files alone. */
 const STASH_READS = new Set(["list", "show", "drop", "clear", "create"]);
@@ -242,11 +257,21 @@ const STASH_READS = new Set(["list", "show", "drop", "clear", "create"]);
  * run there is missed: that claims too little, never too much. Read as
  * a path, `cd $C` was a folder inside `cwd`, so a rebase in another
  * worktree was claimed as one in the session's own checkout.
+ *
+ * It says too whether the history guard's step stands before the
+ * command, which keeps a copy of what it throws away. Only the step
+ * for these very words counts, joined so the command runs only where
+ * the step ended well.
  */
 export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
-	const runs = command.replace(HEREDOC, "\n").replace(QUOTED, "''");
+	const runs = command
+		.replace(HEREDOC, "\n")
+		.replace(KEPT_STEP, KEPT)
+		.replace(QUOTED, "''");
 	let dir: string | undefined = cwd;
-	for (const part of runs.split(PARTS)) {
+	const pieces = runs.split(PARTS);
+	for (let index = 0; index < pieces.length; index += 2) {
+		const part = pieces[index] ?? "";
 		const words = part.trim().split(/\s+/);
 		if (words[0] === "cd") {
 			dir = words.length === 1 ? homedir() : movedTo(dir, words.slice(1));
@@ -272,7 +297,9 @@ export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
 				command: part.trim(),
 				catchesUp: words[at] === "pull",
 				discards: discardsWork(words[at] ?? "", words.slice(at + 1), runsIn),
-				keptFirst: false,
+				keptFirst:
+					pieces[index - 1] === "&&" &&
+					worded(pieces[index - 2] ?? "") === `${KEPT} ${worded(part)}`,
 			};
 		}
 	}

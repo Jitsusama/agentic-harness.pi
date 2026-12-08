@@ -323,7 +323,10 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 			const overlapping = await untold(
 				othersIn(at.board.all(), peer.session, checkout, now),
 			);
-			const stops = found.discards && overlapping.length > 0;
+			// A copy kept first leaves the stop nothing to give, so the
+			// command runs and both are told where the work went.
+			const kept = found.discards && found.keptFirst;
+			const stops = found.discards && !kept && overlapping.length > 0;
 			if (!found.catchesUp && !stops) {
 				own.take("change", checkout, RUN_LEASE_MS, run, now, checkout);
 			}
@@ -347,7 +350,9 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 								first,
 								stops
 									? `${peer.signature} is about to run \`${run}\` in ${checkout}, which throws away uncommitted work there while this peer is ${theirs}. It was told, and running it again goes ahead.`
-									: `${peer.signature} is running \`${run}\` in ${checkout}, which rewrites its files while this peer is ${theirs}. It was told who is there.`,
+									: kept
+										? `${peer.signature} is running \`${run}\` in ${checkout}, which throws away uncommitted work there while this peer is ${theirs}. A copy is kept first, under refs/kept-aside or in kept-aside/ of the git folder there, and it was told the command that brings the work back.`
+										: `${peer.signature} is running \`${run}\` in ${checkout}, which rewrites its files while this peer is ${theirs}. It was told who is there.`,
 							),
 					);
 					return `${holders(held.slice(0, 1), false)} ${theirs}`;
@@ -355,6 +360,11 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 				if (stops) {
 					return {
 						stop: `Not run yet: \`${run}\` throws away uncommitted work in ${checkout}, where ${each.join("; and ")}. Another session's unsaved work is not thrown away unheard, so look first, or ${asking}. Running it again goes ahead. ${heard.every(Boolean) ? "They have been told" : heard.some(Boolean) ? "Not all could be told" : "They could not be told"}.`,
+					};
+				}
+				if (kept) {
+					return {
+						note: `\`${run}\` throws away uncommitted work in ${checkout}, where ${each.join("; and ")}, and ${toldSaid(heard)}. A copy is kept before it runs, and its output names the command that brings the work back.`,
 					};
 				}
 				return {

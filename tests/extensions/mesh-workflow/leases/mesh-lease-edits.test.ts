@@ -171,8 +171,7 @@ describe("a lease", () => {
 	// A restore beside another session throws away work that session
 	// has not saved, and a note on the result comes after it is gone.
 	// So this one stop is kept: another session's unsaved work is not
-	// thrown away unheard. It goes once such a command sets that work
-	// aside before it runs.
+	// thrown away unheard. It holds only where no copy is kept first.
 	it("stops a command that throws away uncommitted work beside another peer, once", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);

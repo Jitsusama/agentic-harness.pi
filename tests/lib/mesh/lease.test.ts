@@ -443,9 +443,13 @@ describe("a command that rewrites a checkout", () => {
 		const step = "bash '/pkg/extensions/history-guardian/aside.sh'";
 		const kept = (command: string) => rewriteIn(command, main)?.keptFirst;
 
-		expect(kept(`${step} git restore a.ts && git restore a.ts`)).toBe(true);
+		expect(
+			kept(`${step} git restore a.ts && git restore a.ts`),
+			"the step for these words",
+		).toBe(true);
 		expect(
 			kept(`${step} git reset --hard 'HEAD~1' && git reset --hard 'HEAD~1'`),
+			"words in quotes",
 		).toBe(true);
 		expect(kept("git restore a.ts"), "no step").toBe(false);
 		expect(
