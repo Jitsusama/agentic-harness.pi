@@ -266,7 +266,7 @@ export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
 				checkout,
 				command: part.trim(),
 				catchesUp: words[at] === "pull",
-				discards: discards(words[at] ?? "", words.slice(at + 1), runsIn),
+				discards: discardsWork(words[at] ?? "", words.slice(at + 1), runsIn),
 			};
 		}
 	}
@@ -307,8 +307,14 @@ function rewrites(verb: string, args: readonly string[]): boolean {
  * A checkout names a branch or paths in the same place, so an argument
  * that is a path in `dir` is read as one: a branch named as a folder
  * is then read as discarding, which claims too much, never too little.
+ * Where `dir` isn't known, every argument that is no option is read
+ * as a path, for the same reason.
  */
-function discards(verb: string, args: readonly string[], dir: string): boolean {
+export function discardsWork(
+	verb: string,
+	args: readonly string[],
+	dir: string | undefined,
+): boolean {
 	const forced = args.some((arg) => /^-[a-zA-Z]*f|^--force$/.test(arg));
 	switch (verb) {
 		case "restore":
@@ -323,7 +329,8 @@ function discards(verb: string, args: readonly string[], dir: string): boolean {
 				(arg) =>
 					arg === "--" ||
 					arg === "." ||
-					(!arg.startsWith("-") && existsSync(resolve(dir, arg))),
+					(!arg.startsWith("-") &&
+						(dir === undefined || existsSync(resolve(dir, arg)))),
 			);
 		case "switch":
 			return forced || args.includes("--discard-changes");

@@ -7,6 +7,12 @@
  * each behind a step (`aside.sh`) that keeps what it would lose, under
  * a ref or moved aside, and says the command that brings it back.
  *
+ * A restore, a checkout of paths or a forced one, a forced switch and
+ * a reset that merges throw away uncommitted work too, in the files
+ * they name, and were never refused. The same step goes before each
+ * where it can, and where it can't they run as written, as they did:
+ * nothing is refused that ran before.
+ *
  * The step goes before the command as a command of its own, joined by
  * `&&`, and the command is left exactly as written after it, so
  * whatever reads the line later reads the same git command. That holds
@@ -35,6 +41,7 @@ import {
 	type DestructiveMatch,
 	detectDestructiveCommand,
 } from "../../lib/core/internal/guardian/history-gate.ts";
+import { discardsWork } from "../../lib/mesh/lease.ts";
 import { stripShellData } from "../../lib/shell/index.ts";
 
 /** The step itself, a script beside this file. */
@@ -53,6 +60,9 @@ const PLAIN_JOINS = new Set([";", "&&", "\n"]);
 const READ_ANEW =
 	/\$\(|`|[<>]\(|\$\{?(?:RANDOM|SRANDOM|SECONDS|EPOCHSECONDS|EPOCHREALTIME|LINENO|\?|_(?![A-Za-z0-9_]))/;
 
+/** What moves the shell to another folder for the commands after it. */
+const MOVES = new Set(["cd", "pushd", "popd"]);
+
 /** `path` as one shell word, read as it is whatever it holds. */
 const asWritten = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
 
@@ -61,16 +71,23 @@ const asWritten = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
  * says can be set aside for, or nothing where any of them is written
  * where the step can't go. `command` is the line with its force pushes
  * already leased, since a lease changes no other command.
+ *
+ * The step also goes before each command that throws away uncommitted
+ * work without being one of `matches`, read in `cwd` until the line
+ * moves folder; one written where the step can't go is left as it is.
+ * Nothing is answered where no step was put anywhere.
  */
 export function setAsideFirst(
 	command: string,
 	matches: readonly DestructiveMatch[],
+	cwd?: string,
 ): string | null {
 	const wanted = matches.filter((match) => match.keeps !== undefined).length;
-	if (wanted === 0) return null;
 	const line = tokenize(command);
 	if (!line.supported) return null;
 	const edits: Edit[] = [];
+	let kept = 0;
+	let dir = cwd;
 	let before = 0;
 	for (const one of line.commands) {
 		const joins = line.connectors.filter(
@@ -81,18 +98,39 @@ export function setAsideFirst(
 		const [first] = words;
 		const last = words.at(-1);
 		if (first === undefined || last === undefined) continue;
+		if (MOVES.has(first.text)) dir = undefined;
 		const text = line.source.slice(first.span.start, last.span.end);
 		const found = detectDestructiveCommand(stripShellData(text));
-		if (found?.severity !== "irrecoverable") continue;
-		if (found.keeps === undefined) return null;
-		if (joins.some(({ op }) => !PLAIN_JOINS.has(op))) return null;
-		if (!takesStep(one, first, last) || READ_ANEW.test(text)) return null;
+		const must = found?.severity === "irrecoverable";
+		if (must && found.keeps === undefined) return null;
+		if (!must && !discards(words, dir)) continue;
+		const fits =
+			joins.every(({ op }) => PLAIN_JOINS.has(op)) &&
+			takesStep(one, first, last) &&
+			!READ_ANEW.test(text);
+		if (!fits) {
+			if (must) return null;
+			continue;
+		}
+		if (must) kept += 1;
 		edits.push({
 			span: { start: first.span.start, end: first.span.start },
 			text: `bash ${asWritten(STEP)} ${text} && `,
 		});
 	}
-	return edits.length === wanted ? applyEdits(command, edits) : null;
+	if (kept !== wanted || edits.length === 0) return null;
+	return applyEdits(command, edits);
+}
+
+/**
+ * Whether a command's words are a plain `git` and a verb that throws
+ * away uncommitted work. One given an option of git's own before its
+ * verb is not read: the step reads the verb in the same place.
+ */
+function discards(words: readonly Word[], dir: string | undefined): boolean {
+	const [program, verb, ...args] = words.map(({ text }) => text);
+	if (program !== "git" || verb === undefined) return false;
+	return discardsWork(verb, args, dir);
 }
 
 /**

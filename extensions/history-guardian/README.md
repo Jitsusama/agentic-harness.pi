@@ -37,8 +37,8 @@ So the command is rewritten with a step before it, joined by
 `&&`, and left as written after it (`aside.ts`). The step
 (`aside.sh`) runs in the same folder with the same words:
 
-- Before a reset or a checkout it keeps the uncommitted work
-  in tracked files, staged or not, as
+- Before a reset, a checkout, a restore or a forced switch it
+  keeps the uncommitted work in tracked files, staged or not, as
   `refs/kept-aside/<run>/work`. That is a stash commit no stash
   list names. Where no stash can hold it (the index is unmerged,
   there is no commit yet, or a file is flagged assume-unchanged,
@@ -59,7 +59,9 @@ So the command is rewritten with a step before it, joined by
   repository it belongs to, which outlasts the worktree.
 
 It prints what it kept and the command that brings it back,
-and the result of the call names
+with the one that brings a single file back
+(`git checkout <ref> -- FILE`), since a stash is not applied
+over a file that has changed again. The result of the call names
 `git for-each-ref refs/kept-aside`, which lists every copy.
 Where the tree is clean it keeps and prints nothing. Where a
 copy can't be kept it fails with git's own reason, and the git
@@ -81,6 +83,17 @@ after the command is left where it is and not handed on.
 Every command on the line that can't be brought back must take
 the step, or the line is refused whole: a reset that could
 take it beside a force push with no lease to give is not run.
+
+A restore, a checkout of paths or a forced one, a forced
+switch and a reset that merges throw away uncommitted work
+too, in the files they name. They were never refused and are
+not now. The same step goes before each where it can, in block
+mode as well, and where it can't they run as written, as they
+did. A checkout names a branch or a path in the same place, so
+a word that is a path in the session's folder is read as a
+path, and once the line has moved folder every word is: that
+keeps a copy too often, never too seldom. One given an option
+of git's own before its verb (`git -C`) takes no step.
 
 A forced clean is not run, and nothing is moved, where git
 writes a name it would remove in quotes (one holding a tab, a
