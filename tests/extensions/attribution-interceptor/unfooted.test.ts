@@ -167,6 +167,26 @@ describe("a gh body in a shape the footer can't be spliced into", () => {
 		expect(told()).toEqual([]);
 	});
 
+	it.each([
+		'(gh issue create -t T -b"words here")',
+		"(gh issue create -t T -F- <<'EOF'\nwords\nEOF\n)",
+		"(gh issue create -t T -F/tmp/body.md)",
+		'for n in 1 2; do gh issue create -t "$n" -b"b $n"; done',
+	])(
+		"says a wrapped body sent by a short flag joined to its value: %s",
+		async (wrapped) => {
+			const { call, result } = session(attributionExtension);
+
+			const { verdict } = await call(wrapped);
+
+			expect(verdict, "not refused").toBeUndefined();
+			const [, line] = (await result()) ?? [];
+			expect(line, "went up unfooted and unsaid").toMatch(
+				/^Any body this gh issue command sent went up without the footer/,
+			);
+		},
+	);
+
 	it("foots the body it can join beside one it can't", async () => {
 		const { call, result } = session(attributionExtension);
 
