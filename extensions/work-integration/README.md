@@ -823,8 +823,13 @@ what says so, asked of each such snapshot whether the carry
 takes it or not, since the tree's `.git` is read here less
 exactly than git reads it and a disk that can't say whether the
 checkout stands says nothing of the work: one git reads holds
-no carry, whatever its `.git` reads as here. Every such snapshot is
-named in the one refusal. The why names the done file and the
+no carry, whatever its `.git` reads as here. Only a tree read
+at the snapshot itself counts: git walks up from a folder that
+holds none, and a tree above it is no tree of the snapshot's. A
+git that was stopped, or never started, read nothing, so the
+hold stands and its why says only to carry again. Every such
+snapshot is named in the one refusal, once, however often the
+done file names it. The why names the done file and the
 way on, in two parts. A checkout that only moved, or isn't
 mounted, is put back where it was, which loses nothing: git
 reads the snapshot again. Otherwise, once the earlier carry has
