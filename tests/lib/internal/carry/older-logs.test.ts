@@ -77,10 +77,13 @@ describe("the older logs of a session put aside once its carried copy is placed"
 			logIn(store, "--a--", "2026-11-07_other.jsonl", "other"),
 			logIn(store, "--a--", `${NAME}.bak`),
 			logIn(store, "--a--", `named-${SESSION}.jsonl`, "another"),
+			// pi names each log it writes with its id, so only those are read.
+			logIn(store, "--a--", "renamed-by-hand.jsonl"),
+			logIn(folder(made, "elsewhere"), "--c--"),
 		];
 		mkdirSync(join(store, "--b--", NAME), { recursive: true });
 		symlinkSync(placed, join(store, "--b--", `link_${SESSION}.jsonl`));
-		symlinkSync(join(store, "--a--"), join(store, "--linked--"));
+		symlinkSync(join(others.at(-1) ?? "", ".."), join(store, "--linked--"));
 		writeFileSync(join(store, "a-file"), "");
 
 		expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
@@ -98,10 +101,12 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		const left = logIn(store, "--home--");
 		writeFileSync(`${left}${ASIDE}`, "an earlier one\n");
 		writeFileSync(`${left}${ASIDE}-2`, "and another\n");
+		const other = logIn(store, "--other--");
+		writeFileSync(`${other}${ASIDE}`, "one\n");
 
 		const { aside } = olderLogsAside(SESSION, placed, store, NOW);
 
-		expect(aside).toEqual([`${left}${ASIDE}-3`]);
+		expect(aside).toEqual([`${left}${ASIDE}-3`, `${other}${ASIDE}-2`]);
 		expect(readFileSync(`${left}${ASIDE}`, "utf8")).toBe("an earlier one\n");
 	});
 

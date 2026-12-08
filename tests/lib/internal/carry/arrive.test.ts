@@ -480,12 +480,13 @@ describe("arriving with a carried session", () => {
 			`${JSON.stringify({ type: "session", id: SESSION })}\nfrom before it left\n`,
 		);
 		const scratch = scratchOf(from);
+		const clock = { now: () => 86_400_000, sleep: async () => {} };
 
-		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+		const { whole, said } = await arriveAt(home, from, clock, [], {
 			sessions: store,
 		});
 
-		const aside = `${left}.aside-19700101T000000000Z`;
+		const aside = `${left}.aside-19700102T000000000Z`;
 		expect(whole, "it arrived whole").toBe(true);
 		expect(said.at(-1)).toEqual({
 			kind: "sessions",
@@ -493,7 +494,7 @@ describe("arriving with a carried session", () => {
 			aside: [aside],
 		});
 		expect(readdirSync(ranIn), "no log pi lists is left there").toEqual([
-			`2026-11-07_${SESSION}.jsonl.aside-19700101T000000000Z`,
+			`2026-11-07_${SESSION}.jsonl.aside-19700102T000000000Z`,
 		]);
 		expect(readFileSync(aside, "utf8")).toContain("from before it left");
 		expect(placedCwd(store, scratch), "the one that came stands").toBe(scratch);
