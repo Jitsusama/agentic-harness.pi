@@ -293,23 +293,24 @@ describe("spawn into a host", () => {
 	});
 
 	// A spawn note is the spawner's order to the new session, read as a
-	// pivot is (lib/orchestration/unasked-limits.ts).
-	it("opens nothing for a note narrowing a verdict the person didn't limit", async () => {
+	// pivot is (lib/orchestration/unasked-limits.ts): it starts, and
+	// the spawner is told which sentence to mend.
+	it("opens a session on a note narrowing a verdict the person didn't limit, and says which sentence to mend", async () => {
 		await serveHost("home", "background");
 		const { state, id } = await questNamed("Alpha");
 
-		const refused = await handle(state, fakePi(), fakeCtx("spawner"), {
+		const opened = await handle(state, fakePi(), fakeCtx("spawner"), {
 			action: "spawn",
 			id,
 			host: "background",
 			note: "Review Jon's PR in Joel's name. Post no approval or block: a comment review.",
 		});
 
-		expect(refused).toMatchObject({ ok: false });
-		expect(said(refused)).toContain(
-			'this limits a verdict the person didn\'t ask to limit ("Post no approval or block: a comment review.")',
+		expect(opened).toMatchObject({ ok: true });
+		expect(said(opened)).toContain(
+			'Its note limits a verdict the person didn\'t ask to limit ("Post no approval or block: a comment review.")',
 		);
-		expect(received).toEqual([]);
+		expect(received.map((r) => r.op)).toEqual(["open"]);
 	});
 
 	it("hands a fresh session the first stage's token, listed, so it starts fenced", async () => {
