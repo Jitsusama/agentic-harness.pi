@@ -9,6 +9,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -110,7 +111,10 @@ async function carriedOn(home: string, records: string, cwd: string) {
 		trees: await treesHeldByNow(SESSION, records),
 	});
 	const handover = readHandover(doneFileOf(into, SESSION));
-	return handover?.trees.map((tree) => [tree.path, tree.head]);
+	return {
+		trees: handover?.trees.map((tree) => [tree.path, tree.head]),
+		cwd: handover?.cwd,
+	};
 }
 
 describe("a session that arrives with a tree", () => {
@@ -124,7 +128,9 @@ describe("a session that arrives with a tree", () => {
 		const head = await commitHere(tree);
 
 		expect(whole, "it arrived whole").toBe(true);
-		expect(await carriedOn(home, records, tree)).toEqual([["~/src/app", head]]);
+		expect((await carriedOn(home, records, tree)).trees).toEqual([
+			["~/src/app", head],
+		]);
 	});
 
 	it("names a tree made in a room's shared trees as it lies under the room's home", async () => {
@@ -140,9 +146,37 @@ describe("a session that arrives with a tree", () => {
 		const head = await commitHere(tree);
 
 		expect(whole, "it arrived whole").toBe(true);
-		expect(await carriedOn(room.home, records, tree)).toEqual([
+		expect((await carriedOn(room.home, records, tree)).trees).toEqual([
 			[`~/${PLACE.join("/")}`, head],
 		]);
+	});
+
+	it("names the folder its pi ran in on a room as it lies under home, though a pi reads a folder by its real path", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const { from } = await carriedFrom(made, origin, PLACE);
+		const records = join(folder(made, "records"), "cut");
+		await arriveWith(room.home, from, records, {
+			room: { trees: room.trees, store: room.store, making: room.making },
+		});
+		const ranIn = join(realpathSync(join(room.home, ...PLACE)), "lib");
+		mkdirSync(ranIn);
+
+		const { cwd } = await carriedOn(room.home, records, ranIn);
+
+		expect(cwd).toBe(`~/${PLACE.join("/")}/lib`);
+	});
+
+	it("names a folder outside every tree it holds as it stands", async () => {
+		const { from } = await carried();
+		const home = folder(made, "arriving");
+		const records = join(folder(made, "records"), "cut");
+		await arriveWith(home, from, records);
+		const outside = folder(made, "outside");
+
+		const { cwd } = await carriedOn(home, records, outside);
+
+		expect(cwd).toBe(outside);
 	});
 
 	it("is written down as the work tool writes a tree a session took up, under no process's name", async () => {
@@ -248,6 +282,43 @@ describe("a session that arrives with a tree", () => {
 		const { trees } = await arriveWith(home, from, records);
 
 		expect(trees).toEqual([expect.objectContaining({ did: "refused" })]);
+		expect(written(records)).toEqual([]);
+	});
+
+	it("writes none for trees carried under the quest's own id, which no session held", async () => {
+		const origin = await bareOrigin(made);
+		const leaving = folder(made, "leaving");
+		const tree = await cloneAt(origin, join(leaving, "src", "app"));
+		await git(tree, "checkout", "-q", "-b", "topic");
+		const from = join(folder(made, "scratch"), QUEST, "handover", "desk");
+		await carryAway({
+			exec,
+			into: from,
+			home: leaving,
+			quest: QUEST,
+			session: { id: QUEST, cwd: "~" },
+			trees: [tree],
+		});
+		const home = folder(made, "arriving");
+		const records = join(folder(made, "records"), "cut");
+		const said: ArrivalLine[] = [];
+
+		await arrive({
+			exec,
+			from,
+			session: QUEST,
+			home,
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: (line) => said.push(line),
+			timed: () => {},
+			takeNotes: async (_quest, notes) => notes.length,
+			trees: join(home, TREES),
+			records,
+		});
+
+		expect(said).toContainEqual(expect.objectContaining({ did: "cloned" }));
 		expect(written(records)).toEqual([]);
 	});
 
