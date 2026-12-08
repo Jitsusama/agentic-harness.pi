@@ -67,6 +67,14 @@ machine first leaves a carried note, so each window viewing it joins
 it there. Where the close fails, the conversation stays open and
 turned away, and says why at each prompt it swallows.
 
+A session carrying itself is turned away the same way by its own
+carry, from the time its run is ended until the carry fails, and for
+as long as it stays open once it has carried (mesh-workflow's
+`carrying.ts`). It stays open, so it too says why at each prompt it
+swallows. What that keeps: nothing is written here later than the
+carry, which would be in no copy that left and would have its next
+start read it as living here.
+
 ## Where It Doesn't Apply
 
 - A session that came back: an arrival here was recorded since it
@@ -85,9 +93,9 @@ turned away, and says why at each prompt it swallows.
   says a word home, and for a carry to a machine the node can't see
   that says none, the session is known only as away, so its start is
   turned away with the way through.
-- A prompt typed into a session in the moments its carry closes it is
-  a message later than the carry, so its next start opens here. So is
-  a run a peer's message starts in those moments.
+- A resting session that `pi-carry` carries, which no pi runs, can be
+  started by id while its bundle is written. What it then takes is a
+  message later than the carry, so its next start opens here.
 - The node's row for a session may be one a machine it passed through
   left behind. A row that says it runs is taken first, then a machine
   that said its arrival came whole, then one that said an arrival is

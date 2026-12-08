@@ -36,6 +36,18 @@
  * asked for takes its own. A second carry of a session already being
  * carried refuses, since the first one's success closes it; one that
  * carried keeps its hold until its close lands, or its time is up.
+ *
+ * From the time its run is ended, a session being carried takes
+ * nothing here: it is marked as a start turned away is
+ * (lib/internal/session/turned-away.ts), so a prompt comes to nothing,
+ * a run another extension begins on it is stopped as it starts, and
+ * whoever prompts it is told why. What that gives the person: nothing
+ * they type is left in a log the session is leaving, in no copy that
+ * went, where it would also have a later start read the session as
+ * living here beside its copy. A carry that fails takes the mark back
+ * before it says so, so the session goes on as before; one that
+ * carried keeps it, since its done file is written whatever becomes
+ * of its close.
  */
 
 import { existsSync } from "node:fs";
@@ -74,6 +86,7 @@ import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
+import { letIn, turnAway } from "../../lib/internal/session/turned-away.ts";
 import { cutTreeDir, treesHeldByNow } from "../../lib/internal/work-records.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 
@@ -213,6 +226,40 @@ async function carryOut(
 	// nothing.
 	const untaken = await untakenBy(id, to, from);
 	if (untaken !== undefined) throw new Error(`${untaken}.`);
+	// Its run is ended from here, so it takes nothing until the carry
+	// fails; once it has carried, nothing for as long as it stays open.
+	turnAway(id, leaving(to), "open");
+	try {
+		const file = await carriedOut(ctx, to, places, from);
+		turnAway(id, left(to), "open");
+		return file;
+	} catch (error) {
+		letIn(id);
+		throw error;
+	}
+}
+
+/** What keeping a prompt out of a log the session leaves gives, as each line says it. */
+const KEPT = "what it took now would stay in a log it";
+
+/** What a session is turned away with while its carry to `to` is under way. */
+function leaving(to: string): string {
+	return `This session is being carried to ${to}, so it takes nothing here until that ends: ${KEPT} is leaving.`;
+}
+
+/** What a session is turned away with once it has carried to `to`. */
+function left(to: string): string {
+	return `This session was carried to ${to} and is closing here, so it takes nothing here: ${KEPT} has left. \`mycelium sessions\` says where each session runs.`;
+}
+
+/** The carry itself, once its session takes nothing: its run wound down, its work gathered and written. */
+async function carriedOut(
+	ctx: CarriedContext,
+	to: string,
+	places: CarryingPlaces,
+	from: LeavingFrom | undefined,
+): Promise<string> {
+	const id = ctx.sessionManager.getSessionId();
 	await windDown(ctx, places.windDownMs ?? WIND_DOWN_MS);
 	const quest = await questLoadedIn(id);
 	if (quest === undefined) {

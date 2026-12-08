@@ -57,6 +57,7 @@ import { askQuit } from "../../lib/internal/session/quit-asker.ts";
 import { refuseStart } from "../../lib/internal/session/refuse-start.ts";
 import {
 	letIn,
+	staysOpen,
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
@@ -148,13 +149,18 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 		});
 		// A prompt given on the command line, or typed before the end lands.
 		pi.on("input", (_event, ctx) => {
-			const line = turnedAway(ctx.sessionManager.getSessionId());
+			const session = ctx.sessionManager.getSessionId();
+			const line = turnedAway(session);
 			if (line === undefined) return undefined;
 			// A conversation its host couldn't close stays open, so whoever
 			// prompts it is told why nothing came of it.
 			if (hosted()) {
 				process.stderr.write(`pi-host: ${line}\n`);
 				if (ctx.hasUI) ctx.ui.notify(line, "error");
+			} else if (staysOpen(session) && ctx.hasUI) {
+				// As does a session its own carry turned away, which no
+				// start ever told.
+				ctx.ui.notify(line, "error");
 			}
 			return { action: "handled" as const };
 		});

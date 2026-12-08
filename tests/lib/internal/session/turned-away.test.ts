@@ -18,10 +18,14 @@ afterEach(() => {
 describe("a session turned away while it stays open here", () => {
 	it("is said to stay open, as one turned away at its start isn't", () => {
 		turnAway(SESSION, "It is being carried to penelope.", "open");
-		turnAway("another", "It runs on laptop.");
 
 		expect(turnedAway(SESSION)).toBe("It is being carried to penelope.");
 		expect(staysOpen(SESSION), "the one being carried").toBe(true);
+		expect(staysOpen("another"), "a session nothing turned away").toBe(false);
+
+		// A plain pi holds one mark, so this takes the first one's place.
+		turnAway("another", "It runs on laptop.");
+
 		expect(staysOpen("another"), "the one turned away at its start").toBe(
 			false,
 		);

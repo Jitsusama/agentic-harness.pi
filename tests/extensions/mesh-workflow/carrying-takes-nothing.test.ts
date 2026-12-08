@@ -19,7 +19,10 @@ import {
 	staysOpen,
 	turnedAway,
 } from "../../../lib/internal/session/turned-away.ts";
-import { folder, removeAll } from "../../lib/internal/carry/support/machines.ts";
+import {
+	folder,
+	removeAll,
+} from "../../lib/internal/carry/support/machines.ts";
 
 const QUEST = "QEST-20261208-TAKES0";
 const IDS = ["s-leaving", "s-stuck", "s-questless", "s-twice"];

@@ -57,7 +57,8 @@ function nodeAt(env: NodeJS.ProcessEnv): () => string | undefined {
  * an extension that starts before that one, by what its carry left
  * here, read as that one reads it. A reload goes by the mark alone, as
  * that one passes a reload by: a session opened here before its carry
- * stays a peer until its close lands.
+ * is a peer until that carry marks it (carrying.ts), so one reloaded
+ * after it has carried, its close not landed, is no peer either.
  */
 function carriedAway(
 	env: NodeJS.ProcessEnv,
