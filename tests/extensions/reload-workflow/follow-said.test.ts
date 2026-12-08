@@ -116,11 +116,13 @@ async function started({
 	const link = join(install, "current");
 	symlinkSync(join("versions", "bbbb"), link);
 	const events = createEventBus();
-	const said: (Omit<SaidCode, "at"> & { session: string })[] = [];
+	const said: (Omit<SaidCode, "at" | "loaded"> & { session: string })[] = [];
 	const times: number[] = [];
-	onCode(events, ({ session, code: { at, ...code } }) => {
+	const loads: (number | undefined)[] = [];
+	onCode(events, ({ session, code: { at, loaded, ...code } }) => {
 		said.push({ session, ...code });
 		times.push(at);
+		loads.push(loaded);
 	});
 	events.on(RESTART_ASK, (data) => {
 		if (isRestartAsk(data)) answer?.(data);
@@ -155,19 +157,21 @@ async function started({
 		}),
 		{ env, quietMs: QUIET_MS, spreadMs: 0, extensions, startedAt },
 	);
-	return { follower, said, times };
+	return { follower, said, times, loads };
 }
 
 describe("what a session says of its code", () => {
 	it("is that it follows, and the version it runs, as it starts", async () => {
 		const before = Date.now();
-		const { said, times } = await started({ current: true });
+		const { said, times, loads } = await started({ current: true });
 
 		expect(said).toEqual([
 			{ session: SESSION, runs: "bbbb", follow: "following" },
 		]);
 		expect(times[0]).toBeGreaterThanOrEqual(before);
 		expect(times[0]).toBeLessThanOrEqual(Date.now());
+		expect(loads[0], "its load").toBeGreaterThanOrEqual(before);
+		expect(loads[0], "its load").toBeLessThanOrEqual(times[0] ?? 0);
 	});
 
 	it("is the version alone where nobody sits at it, since it follows nothing", async () => {
@@ -283,7 +287,7 @@ describe("what a session says of its code", () => {
 	});
 
 	it("is that it waits once its install is heard to have moved, while its run goes on", async () => {
-		const { follower, said } = await started({ idle: false });
+		const { follower, said, loads } = await started({ idle: false });
 
 		follower?.consider();
 		follower?.consider();
@@ -298,6 +302,8 @@ describe("what a session says of its code", () => {
 				why: "its install moved",
 			},
 		]);
+		expect(loads[0], "a load is said").toEqual(expect.any(Number));
+		expect(loads[1], "the load, which waiting doesn't move").toBe(loads[0]);
 	});
 
 	it("is that it cannot follow, and why, where its links moved and nothing starts it again", async () => {
