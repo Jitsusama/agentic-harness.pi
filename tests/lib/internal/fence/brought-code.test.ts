@@ -22,7 +22,9 @@ import {
 	broughtHeld,
 	codeBrought,
 	liftBrought,
+	markArrived,
 	markBrought,
+	namedBrought,
 } from "../../../../lib/internal/fence/brought-code.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -391,5 +393,70 @@ describe("the mark an arrival leaves of the .pi code a carry brought", () => {
 		expect(broughtHeld(tree, [".pi/extensions"], marks)).toEqual({
 			files: [".pi/extensions/brought.ts"],
 		});
+	});
+});
+
+describe("an arrival marking the tree it brought", () => {
+	/** A tree whose .pi holds an extension and words, and where marks go. */
+	function arrived() {
+		const tree = join(folder(made, "home"), "src", "app");
+		put(tree, ".pi/extensions/brought.ts");
+		put(tree, ".pi/skills/own/SKILL.md");
+		put(tree, "pkg/.pi/mcp.json");
+		return { tree, marks: join(folder(made, "state"), "brought") };
+	}
+
+	it("leaves the mark and answers what a plain pi at the tree's root would be told", () => {
+		const { tree, marks } = arrived();
+
+		const told = markArrived(
+			tree,
+			{ files: [".pi/extensions/brought.ts", "pkg/.pi/mcp.json"] },
+			marks,
+		);
+
+		expect(told).toEqual({ files: [".pi/extensions/brought.ts"] });
+		expect(broughtHeld(join(tree, "pkg"), [".pi/mcp.json"], marks)).toEqual({
+			files: [".pi/mcp.json"],
+		});
+	});
+
+	it("answers why for a tree marked whole whose .pi holds code", () => {
+		const { tree, marks } = arrived();
+
+		expect(markArrived(tree, { whole: "no trunk" }, marks)).toEqual({
+			whole: "no trunk",
+		});
+	});
+
+	it("answers nothing for a tree marked whole whose .pi holds no code, the mark kept for folders below", () => {
+		const { tree, marks } = arrived();
+		rmSync(join(tree, ".pi", "extensions"), { recursive: true });
+
+		expect(markArrived(tree, { whole: "no trunk" }, marks)).toBeUndefined();
+		expect(broughtHeld(join(tree, "pkg"), [".pi/mcp.json"], marks)).toEqual({
+			whole: "no trunk",
+		});
+	});
+
+	it("takes an earlier mark away and answers nothing where this carry brought none", () => {
+		const { tree, marks } = arrived();
+		markArrived(tree, { files: [".pi/extensions/brought.ts"] }, marks);
+
+		expect(markArrived(tree, { files: [] }, marks)).toBeUndefined();
+		expect(broughtHeld(tree, [".pi/extensions"], marks)).toBeUndefined();
+	});
+});
+
+describe("the brought files as a line names them", () => {
+	const files = (count: number) =>
+		["a", "b", "c", "d", "e", "f", "g"].slice(0, count).map((n) => `${n}.ts`);
+
+	it.each([
+		[1, "a.ts"],
+		[6, "a.ts, b.ts, c.ts, d.ts, e.ts, f.ts"],
+		[7, "a.ts, b.ts, c.ts, d.ts, e.ts and 2 more"],
+	])("names %i as they are, or five and a count", (count, named) => {
+		expect(namedBrought(files(count))).toBe(named);
 	});
 });
