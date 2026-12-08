@@ -467,7 +467,7 @@ describe("a name's shape", () => {
 		"skiff.reef_2",
 		"a".repeat(64),
 	])("takes %j, as a start, a hold or a machine is named", (text) => {
-		expect(shapedAsName(text)).toBe(true);
+		expect(shapedAsName(text), `${JSON.stringify(text)} taken`).toBe(true);
 	});
 
 	it.each([
@@ -480,7 +480,7 @@ describe("a name's shape", () => {
 		".hidden",
 		"a".repeat(65),
 	])("takes no %j, which says more than a name does", (text) => {
-		expect(shapedAsName(text)).toBe(false);
+		expect(shapedAsName(text), `${JSON.stringify(text)} taken`).toBe(false);
 	});
 });
 
