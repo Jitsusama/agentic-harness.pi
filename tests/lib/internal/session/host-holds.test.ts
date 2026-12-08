@@ -227,10 +227,12 @@ describe("the rosters that are there and can't be read", () => {
 			roster("work-background", [kept]);
 			chmodSync(rosters, 0o000);
 
-			const unread = rostersUnread(rosters);
-			chmodSync(rosters, 0o700);
-
-			expect(unread).toEqual([rosters]);
+			try {
+				expect(rostersUnread(rosters)).toEqual([rosters]);
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(rosters, 0o700);
+			}
 		},
 	);
 });

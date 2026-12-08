@@ -205,49 +205,6 @@ describe("the log a session left here, once the one a carry brought is placed", 
 		expect(existsSync(left), "it is left where it was").toBe(true);
 	});
 
-	// The session arrived: what failed is said in the line, and pi starts.
-	it("is said as it may be left, with why, by an arrival whose putting aside failed part-way", async () => {
-		const { from, home, store, left, scratch } = await leftBehind();
-		const clock = fakeClock();
-		// The clock is read next for the name each is put aside under.
-		let asked = false;
-		let failed = false;
-
-		const { whole, said } = await arriveAt(
-			home,
-			from,
-			{
-				...clock,
-				now: () => {
-					if (asked && !failed) {
-						failed = true;
-						throw new Error("the clock stopped");
-					}
-					return clock.now();
-				},
-			},
-			[],
-			{
-				sessions: store,
-				inUse: () => {
-					asked = true;
-					return undefined;
-				},
-			},
-		);
-
-		expect(whole, "it arrived whole").toBe(true);
-		expect(said.at(-1)).toEqual({
-			kind: "sessions",
-			sessions: [{ id: SESSION, cwd: scratch }],
-			notAside: [
-				`${store}: putting this session's older logs aside failed part-way (the clock stopped), so some may be left where they were, and any put aside before it aren't named here`,
-			],
-		});
-		expect(failed, "the fault was the put-aside's").toBe(true);
-		expect(existsSync(left), "it is left where it was").toBe(true);
-	});
-
 	// Nothing then says a rename is safe.
 	it("is left where it was by an arrival that isn't told how to ask what uses it", async () => {
 		const { from, home, store, left, scratch } = await leftBehind();

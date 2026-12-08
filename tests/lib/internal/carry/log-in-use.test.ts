@@ -6,14 +6,15 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rosterDir, rosterPath } from "../../../../lib/core/session/roster.ts";
+import { currentBootToken } from "../../../../lib/internal/boot-token.ts";
 import {
+	type AskingHere,
 	HOSTED_HERE,
-	logInUse,
 	logInUseAmong,
 	PARKED_HERE,
 	RUNS_HERE,
@@ -29,7 +30,10 @@ import {
 	closeRecord,
 	openRecord,
 } from "../../../../lib/internal/quest/sessions/session-registry.ts";
-import { writeParked } from "../../../../lib/internal/session/park.ts";
+import {
+	parkedPath,
+	writeParked,
+} from "../../../../lib/internal/session/park.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
@@ -52,6 +56,16 @@ const ITS_PI: ProcessIdentity = {
 	pid: 4242,
 	startToken: "2026-12-08T13:00:00.000Z",
 };
+
+/** Asks of one realm's registry, as an arrival asks of each. */
+const logInUse = (session: string, registry: string, asking?: AskingHere) =>
+	logInUseAmong(session, [registry], undefined, asking);
+
+/** What the rosters here keep, where every one was read: `kept`, or nothing. */
+const rostersKeep = (...kept: string[]) => ({
+	holds: new Map(kept.map((session) => [session, "work-background"])),
+	unread: [] as string[],
+});
 
 /** How it ends where it couldn't be told. */
 const UNTOLD = "so whether a pi here runs this session isn't known";
@@ -98,11 +112,11 @@ function asked(
 			return found;
 		},
 		parked: () => false,
-		hosted: () => false,
-		unread: () => [],
+		rosters: () => rostersKeep(),
 		space: () => here,
 		keepsSpaces: here !== undefined,
 		boot: () => boot,
+		host: () => ITS_PI.hostId,
 	});
 	return { why, probed };
 }
@@ -293,8 +307,7 @@ describe("whether the logs a session left here may be renamed", () => {
 		const unreadHere = {
 			probe: () => "gone" as const,
 			parked: () => false,
-			hosted: () => false,
-			unread: () => [],
+			rosters: () => rostersKeep(),
 			space: () => undefined,
 			keepsSpaces: true,
 			boot: () => undefined,
@@ -372,11 +385,11 @@ describe("whether the logs a session left here may be renamed", () => {
 
 		const why = logInUse(SESSION, registry, {
 			probe: () => "gone",
-			parked: () => false,
-			hosted: (session) => {
+			parked: (session) => {
 				sessions.push(session);
-				return true;
+				return false;
 			},
+			rosters: () => rostersKeep("01b2-another", SESSION),
 		});
 
 		expect(why).toBe(HOSTED_HERE);
@@ -388,8 +401,10 @@ describe("whether the logs a session left here may be renamed", () => {
 		const unreadable = {
 			probe: () => "gone" as const,
 			parked: () => false,
-			hosted: () => false,
-			unread: () => ["work-background.json", "home-attended.json"],
+			rosters: () => ({
+				...rostersKeep(),
+				unread: ["work-background.json", "home-attended.json"],
+			}),
 		};
 		const why =
 			"a host's roster here couldn't be read (work-background.json, home-attended.json), so whether a host keeps this session isn't known";
@@ -405,7 +420,7 @@ describe("whether the logs a session left here may be renamed", () => {
 		expect(
 			logInUse(SESSION, registryWith(), {
 				...unreadable,
-				hosted: () => true,
+				rosters: () => ({ ...unreadable.rosters(), ...rostersKeep(SESSION) }),
 			}),
 			"one a roster that was read keeps is said as kept",
 		).toBe(HOSTED_HERE);
@@ -465,7 +480,7 @@ describe("whether the logs a session left here may be renamed", () => {
 		const gone = {
 			probe: () => "gone" as const,
 			parked: () => false,
-			hosted: () => false,
+			rosters: () => rostersKeep(),
 		};
 
 		expect(
@@ -520,8 +535,7 @@ describe("whether the logs a session left here may be renamed", () => {
 		const quiet = {
 			probe: () => "matching" as const,
 			parked: () => false,
-			hosted: () => false,
-			unread: () => [],
+			rosters: () => rostersKeep(),
 		};
 
 		expect(logInUseAmong(SESSION, [none, runs], undefined, quiet)).toBe(
@@ -543,20 +557,16 @@ describe("whether the logs a session left here may be renamed", () => {
 				asks.push("parked");
 				return false;
 			},
-			hosted: () => {
-				asks.push("hosted");
-				return false;
-			},
-			unread: () => {
-				asks.push("unread");
-				return [];
+			rosters: () => {
+				asks.push("rosters");
+				return rostersKeep();
 			},
 		};
 
 		expect(
 			logInUseAmong(SESSION, [none, none, none], undefined, counting),
 		).toBeUndefined();
-		expect(asks).toEqual(["parked", "hosted", "unread"]);
+		expect(asks).toEqual(["parked", "rosters"]);
 		expect(
 			logInUseAmong(SESSION, [], undefined, {
 				...counting,
@@ -567,13 +577,16 @@ describe("whether the logs a session left here may be renamed", () => {
 		expect(
 			logInUseAmong(SESSION, [], undefined, {
 				...counting,
-				hosted: () => true,
+				rosters: () => rostersKeep(SESSION),
 			}),
 		).toBe(HOSTED_HERE);
 		expect(
 			logInUseAmong(SESSION, [], undefined, {
 				...counting,
-				unread: () => ["work-background.json"],
+				rosters: () => ({
+					...rostersKeep(),
+					unread: ["work-background.json"],
+				}),
 			}),
 		).toBe(
 			"a host's roster here couldn't be read (work-background.json), so whether a host keeps this session isn't known",
@@ -588,13 +601,106 @@ describe("whether the logs a session left here may be renamed", () => {
 		);
 	});
 
-	it("asks this machine itself where it isn't told how", () => {
+	// A record may be another machine's, or this one's under the name it
+	// had before: its boot is no evidence either way.
+	it("says which machine its record names where that isn't this one's name now, whatever boot it names", () => {
 		const registry = registryWith(
-			JSON.stringify(opened({ ...ITS_PI, hostId: "no machine by this name" })),
+			JSON.stringify(
+				opened({
+					...ITS_PI,
+					hostId: "no machine\nby this name",
+					bootToken: "a-boot-that-has-since-ended",
+				}),
+			),
 		);
 
 		expect(logInUse(SESSION, registry)).toBe(
+			`its record here names a process on no machine by this name and this machine is ${hostname()}, so that process can't be asked after here and whether a pi here runs this session isn't known`,
+		);
+		expect(
+			asked(
+				registryWith(
+					JSON.stringify(opened({ ...ITS_PI, bootToken: "boot-a" })),
+				),
+				"unknown",
+				A_SPACE,
+				"boot-b",
+			).why,
+			"one this machine's name is on, of another boot, that couldn't be asked after",
+		).toBe(
 			`this machine couldn't say whether the process its record names still runs, ${UNTOLD}`,
 		);
+	});
+
+	// The one way a record an older harness wrote, which says no pid
+	// namespace, is let go on a machine that keeps them.
+	it.skipIf(currentBootToken() === undefined)(
+		"reads this machine's own boot where it isn't told, believing a process of another gone",
+		() => {
+			const before = {
+				...ITS_PI,
+				hostId: hostname(),
+				bootToken: "a-boot-that-has-since-ended",
+				pidSpace: "pid:[1]",
+			};
+			const registry = registryWith(JSON.stringify(opened(before)));
+			const quiet = { parked: () => false, rosters: () => rostersKeep() };
+
+			expect(logInUse(SESSION, registry, quiet)).toBeUndefined();
+			expect(
+				logInUse(SESSION, registry, { ...quiet, boot: () => undefined }),
+				"where the boot can't be read",
+			).toBe(
+				`the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`,
+			);
+		},
+	);
+
+	// A marker that is there and can't be looked at may be a park, and
+	// its holder starts the session again by its log's path.
+	it.skipIf(process.getuid?.() === 0)(
+		"says it can't tell where this machine's park markers can't be looked at",
+		() => {
+			const parked = join(parkedPath(SESSION), "..");
+			mkdirSync(parked, { recursive: true });
+			chmodSync(parked, 0o000);
+
+			try {
+				expect(logInUse(SESSION, registryWith())).toMatch(
+					/^whether it is held parked here couldn't be looked at \(.*EACCES.*\), so whether a holder starts it again by its log's path isn't known$/,
+				);
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(parked, 0o700);
+			}
+		},
+	);
+
+	it("says what the asker says of a park that couldn't be looked at", () => {
+		expect(
+			logInUse(SESSION, registryWith(), {
+				parked: () => "the disk said no",
+				rosters: () => rostersKeep(SESSION),
+			}),
+		).toBe(
+			"whether it is held parked here couldn't be looked at (the disk said no), so whether a holder starts it again by its log's path isn't known",
+		);
+	});
+
+	// Asked apart, a roster replaced between two readings could keep a
+	// conversation to neither.
+	it("reads the rosters once for what they keep and which couldn't be read", () => {
+		let readings = 0;
+		const rosters = () => {
+			readings += 1;
+			return readings === 1
+				? rostersKeep()
+				: { ...rostersKeep(), unread: ["work-background.json"] };
+		};
+
+		expect(
+			logInUse(SESSION, registryWith(), { parked: () => false, rosters }),
+		).toBeUndefined();
+		expect(readings, "how often the rosters were read").toBe(1);
 	});
 });

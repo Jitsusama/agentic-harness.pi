@@ -175,7 +175,7 @@ describe("pi-carry, arriving where the session left an older log in another fold
 			notAside: [left],
 		});
 		expect(arrived.stderr).toBe(
-			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. Until it is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
+			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
 		);
 		expect(existsSync(older), "it is left where it was").toBe(true);
 		// Nothing reads an arrival's streams once its hold ends, so the
@@ -187,6 +187,44 @@ describe("pi-carry, arriving where the session left an older log in another fold
 				text: `This session arrived here, and 1 older log of it on this machine was left where it was: ${left}. Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log. Carry on where you left off, and say so to the person where it matters to what they do next.`,
 			}),
 		]);
+	});
+
+	// The session arrived: what couldn't be told to it is said, and pi starts.
+	it("arrives whole, saying so, where the session can't be told of the log left", {
+		timeout: 60_000,
+	}, async () => {
+		const { state, before, older, arrive, tree } = await carriedToWhereItRan();
+		const registry = join(state("quest-workflow"), "sessions");
+		const itsPi = currentProcessIdentity();
+		if (itsPi === undefined) throw new Error("this process can't be named");
+		mkdirSync(registry, { recursive: true });
+		writeFileSync(
+			join(registry, `${SESSION}.json`),
+			JSON.stringify(
+				openRecord({
+					sessionId: SESSION,
+					instanceId: "i-1",
+					cwd: before,
+					process: itsPi,
+					now: new Date(),
+				}),
+			),
+		);
+		// A plain file where the steer inboxes would be made.
+		writeFileSync(state("steer"), "no folder");
+
+		const arrived = await arrive();
+
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: tree }],
+			notAside: [`${older}: ${RUNS_HERE}`],
+		});
+		expect(arrived.stderr).toContain(
+			"pi-carry: couldn't tell the session of the older logs left: ",
+		);
+		expect(existsSync(older), "it is left where it was").toBe(true);
 	});
 
 	// A realm unseen may keep the record of a pi that runs it.

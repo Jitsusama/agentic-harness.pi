@@ -190,4 +190,26 @@ describe("the folder a resumed session's record names", () => {
 			process: { ...before, pidSpace: "pid:[4026532901]" },
 		});
 	});
+
+	// A reading under load can miss the boot or the ticks, and the boot
+	// is what Restore finds a lost session by.
+	it("keeps what its record said of the process where the reading now says less", () => {
+		const running = currentProcessIdentity();
+		if (running === undefined) throw new Error("this process can't be named");
+		const { bootToken: _missed, startTicks: _unread, ...now } = running;
+		const before = { ...now, bootToken: "the-boot-it-started-in" };
+		saveRecord(ranBefore(before));
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/arrived",
+			instanceId: "inst-1",
+			process: { ...now, pidSpace: "pid:[4026532901]" },
+		});
+
+		expect(readRecord(SESSION)?.process).toEqual({
+			...before,
+			pidSpace: "pid:[4026532901]",
+		});
+	});
 });
