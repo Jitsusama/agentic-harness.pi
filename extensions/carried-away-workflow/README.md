@@ -21,10 +21,12 @@ machine (`lib/internal/carry/went.ts`). A session no carry from here
 names costs a few file times and nothing more. One that left and
 hasn't come back is looked for in the machine's node, and then:
 
-- **It runs on another machine.** A pi its holder runs itself names
-  the carried join for that machine (`scripts/carried-join.ts`) as what
-  its holder starts next, goes quiet and ends as a park, so the window
-  shows the session where it lives. Any other pi says where it runs
+- **It runs on another machine**, or a machine said its arrival there
+  is under way, no longer ago than an arrival may take, since the join
+  waits for one. A pi its holder runs itself names the carried join
+  for that machine (`scripts/carried-join.ts`) as what its holder
+  starts next, goes quiet and ends as a park, so the window shows the
+  session where it lives. Any other pi says where it runs
   and the command that joins it, takes no prompt, and ends with exit
   code 78, the code a start on a conversation a host holds ends with.
   It says so too where a prompt was given at start-up, which the join
@@ -57,12 +59,15 @@ first leaves a carried note, so each window viewing it joins it there.
 
 ## What It Can't Tell
 
-- A done file names no machine. Between a carry and its arrival, and
-  for a carry to a machine the node can't see, the session is known
-  only as away, so its start is turned away with the way through.
+- A done file names no machine. Until the machine a session went to
+  says a word home, and for a carry to a machine the node can't see
+  that says none, the session is known only as away, so its start is
+  turned away with the way through.
+- A prompt typed into a session in the moments its carry closes it is
+  a message later than the carry, so its next start opens here.
 - The node's row for a session may be one a machine it passed through
   left behind. A row that says how to join the session is taken first,
-  then a machine that said its arrival came whole, and only then a row
-  with no such words.
+  then a machine that said its arrival came whole, then one that said
+  an arrival is under way, and only then a row with no such words.
 - A start that is turned away still loads every other extension, so
   it is on the mesh for the moment before it ends.
