@@ -706,7 +706,9 @@ describe("a gate's refusal of a head its checkout doesn't hold", () => {
 		expect(said, "the gate's own words follow").toContain(
 			`no such commit here: ${HEAD}`,
 		);
-		expect(said, "the gate's exit is kept").toContain("exit 66");
+		expect(said?.split("\n")[0], "the gate's exit is kept").toContain(
+			"(exit 66)",
+		);
 	});
 
 	it("sends the merge to a machine that holds the head, and warns off fetching it here", async () => {
