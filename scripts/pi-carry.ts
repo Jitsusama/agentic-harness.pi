@@ -123,6 +123,7 @@ import {
 	getSection,
 	loadPackageConfig,
 } from "../lib/internal/config/loader.ts";
+import { markArrived } from "../lib/internal/fence/brought-code.ts";
 import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
 import { dataDir, sessionsDir } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
@@ -325,6 +326,7 @@ if (arriving) {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
+		brought: (tree, brought) => markArrived(tree, brought),
 		say: sayKept,
 		signal,
 		timed: (timed) =>

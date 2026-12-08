@@ -27,6 +27,7 @@ import { cutTreeDir } from "../work-records.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
+	type MarksBrought,
 	secondsLeft,
 	type TreeLine,
 } from "./arrive-tree.ts";
@@ -127,6 +128,12 @@ export interface Arriving extends Placing {
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
 	/**
+	 * Marks each tree that came with the .pi code the carry brought, so
+	 * a plain pi started there loads none of it unasked; no tree is read
+	 * for it where this isn't given.
+	 */
+	readonly brought?: MarksBrought;
+	/**
 	 * Stops the wait for the done file once it aborts, so an arrival
 	 * told to stop still ends, refused at the wait, and is timed. It is
 	 * read before each look, so a stop wins over a done file already
@@ -168,6 +175,9 @@ async function arriveTimed(
 				home,
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
+				...(arriving.brought === undefined
+					? {}
+					: { brought: arriving.brought }),
 			}),
 		);
 		say(line);

@@ -16,6 +16,11 @@
 import { existsSync, realpathSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
+import {
+	type Brought,
+	codeBrought,
+	namedBrought,
+} from "../fence/brought-code.ts";
 import { within } from "../sandbox/tree-git.ts";
 import { placeRefused } from "./arrival-place.ts";
 import { andLeft, claimed, letGoOf } from "./clone-aside.ts";
@@ -56,7 +61,23 @@ export interface TreeLine {
 	 * origin holds, so a carry onward may bundle more.
 	 */
 	readonly unsure?: string;
+	/**
+	 * For a tree that arrived, what a plain pi started there leaves out
+	 * of its .pi for the code the carry brought, and how the person
+	 * loads it; or that what was brought couldn't be marked.
+	 */
+	readonly piCode?: string;
 }
+
+/**
+ * Marks a tree that arrived with what the carry brought of its .pi
+ * code, answering what a plain pi started at its root would be told of
+ * it, or nothing where it would be told nothing.
+ */
+export type MarksBrought = (
+	tree: string,
+	brought: Brought,
+) => Brought | undefined;
 
 /** git run in one tree, three ways of hearing it, and its refs set. */
 type TreeGit = ViewGit;
@@ -74,6 +95,8 @@ interface Here {
 	readonly home: string;
 	readonly trees: string;
 	readonly left: () => number;
+	/** Where given, each tree that came is read for what it brought. */
+	readonly brought?: MarksBrought;
 }
 
 /** The whole seconds left of `seconds` from now, as `clock` reads it. */
@@ -88,8 +111,55 @@ export function secondsLeft(
 /** Why a call to origin isn't made: its tree's time ran out. */
 const OUT_OF_TIME = `the ${CATCHING_UP} seconds its tree had to reach origin all told ran out`;
 
+/** What a plain pi leaves out of a tree's .pi where it is answered no. */
+const UNTIL_APPROVED =
+	"a plain pi started there loads none of the folder's own extensions, settings, skills or prompts until it is started with --approve.";
+
+/**
+ * What a tree's line says of the .pi code the carry brought, once it
+ * stands as carried: read against its repository's trunk, marked by
+ * `marks`, and said as a plain pi there would find it. A tree that
+ * can't be marked still arrived, so that is said and nothing refused.
+ */
+async function piCodeOf(
+	git: TreeGit,
+	path: string,
+	patch: string | undefined,
+	marks: MarksBrought,
+): Promise<string | undefined> {
+	let told: Brought | undefined;
+	try {
+		told = marks(path, await codeBrought(git.run, patch));
+	} catch (error) {
+		return `What the carry brought of its .pi code couldn't be marked (${messageOf(error)}), so a plain pi started there loads its .pi as pi's trust store says.`;
+	}
+	if (told === undefined) return undefined;
+	if ("files" in told && told.files.length === 0) return undefined;
+	return "whole" in told
+		? `The carry may have brought the code its .pi holds: ${told.whole}. So ${UNTIL_APPROVED}`
+		: `The carry brought .pi code its repository's trunk doesn't hold (${namedBrought(told.files)}), so ${UNTIL_APPROVED}`;
+}
+
 /** One tree put in place here, or refused with why. */
 export async function arriveTree(
+	exec: Exec,
+	tree: HandedTree,
+	from: string,
+	here: Here,
+): Promise<TreeLine> {
+	const line = await placeTree(exec, tree, from, here);
+	if (line.did === "refused" || here.brought === undefined) return line;
+	const piCode = await piCodeOf(
+		gitIn(exec, line.path),
+		line.path,
+		tree.patch === undefined ? undefined : join(from, tree.patch),
+		here.brought,
+	);
+	return piCode === undefined ? line : { ...line, piCode };
+}
+
+/** The tree put in place, as its line says before what it brought is read. */
+async function placeTree(
 	exec: Exec,
 	tree: HandedTree,
 	from: string,

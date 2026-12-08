@@ -35,7 +35,7 @@
  * to.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	lstatSync,
 	mkdirSync,
@@ -50,7 +50,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { isGone } from "../files/errno.ts";
 import { stateDir } from "../paths.ts";
 import { isRecord } from "../record.ts";
-import { CODE_ENTRIES } from "./folder-code.ts";
+import { CODE_ENTRIES, codeHeld } from "./folder-code.ts";
 
 /**
  * What a carry brought of a tree's .pi code: the files, each as its
@@ -238,9 +238,35 @@ export function markBrought(
 		}
 	}
 	// Written beside and renamed, so a reader never finds half a mark.
-	const writing = `${file}.${process.pid}.writing`;
+	const writing = `${file}.${randomUUID()}.writing`;
 	writeFileSync(writing, `${JSON.stringify({ tree: named, ...brought })}\n`);
 	renameSync(writing, file);
+}
+
+/**
+ * Marks `tree` with what its arrival found the carry brought, and
+ * answers what a plain pi started at its root would now be told of it:
+ * nothing where its own .pi holds none of that code.
+ */
+export function markArrived(
+	tree: string,
+	brought: Brought,
+	dir: string = broughtDir(),
+): Brought | undefined {
+	markBrought(tree, brought, dir);
+	const held = codeHeld(tree);
+	return held.length === 0 ? undefined : broughtHeld(tree, held, dir);
+}
+
+/** The most brought files a line names before it counts the rest. */
+const MOST_NAMED = 5;
+
+/** The brought `files` as a line names them: all, or five and a count. */
+export function namedBrought(files: readonly string[]): string {
+	// One file counted saves no words over naming it.
+	return files.length > MOST_NAMED + 1
+		? `${files.slice(0, MOST_NAMED).join(", ")} and ${files.length - MOST_NAMED} more`
+		: files.join(", ");
 }
 
 /** A mark as written: the tree it is of, and what was brought. */

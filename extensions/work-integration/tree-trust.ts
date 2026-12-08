@@ -40,8 +40,8 @@
  * carry brought that the checkout's own trunk doesn't hold
  * (lib/internal/fence/brought-code.ts), and the answer is no only for
  * a folder whose .pi still holds one, naming them. A plain pi the
- * person starts there with `--approve` lifts the mark, their word on
- * that code; the next arrival that brings code marks it again.
+ * person starts a session in there with `--approve` lifts the mark,
+ * their word on that code; the next arrival that brings code marks it again.
  *
  * Not closed here. A folder answered yes, or one that held nothing pi
  * asks trust for, is trusted for that process, so code written there
@@ -59,6 +59,7 @@ import {
 	type Brought,
 	broughtHeld,
 	liftBrought,
+	namedBrought,
 } from "../../lib/internal/fence/brought-code.ts";
 import { codeHeld } from "../../lib/internal/fence/folder-code.ts";
 import { cutTreeDir, isAgentCut } from "../../lib/internal/work-records.ts";
@@ -81,8 +82,6 @@ export interface TreeTrustFacts {
 	) => Brought | undefined;
 	/** Whether the person started this pi with `--approve`. */
 	readonly approved: () => boolean;
-	/** The folder this pi was started in. */
-	readonly here: () => string;
 	/** Lifts the mark of what a carry brought to the tree `cwd` lies in. */
 	readonly lift: (cwd: string) => void;
 }
@@ -96,7 +95,6 @@ const HERE: TreeTrustFacts = {
 	hosted: () => hosted() !== undefined,
 	brought: (cwd, held) => broughtHeld(cwd, held),
 	approved: () => process.argv.some((word) => APPROVING.has(word)),
-	here: () => process.cwd(),
 	lift: (cwd) => {
 		liftBrought(cwd);
 	},
@@ -149,9 +147,6 @@ function leftOutSaying(held: readonly string[]): string {
 	return `This tree's .pi holds code pi would run outside the fence (${held.join(", ")}), and a tree an agent cut is one a fenced command or a carry can write, so this pi loaded none of the folder's own extensions, settings, skills or prompts: pi trusts a folder whole or not at all. Start pi here with --approve to load them.`;
 }
 
-/** The most brought files a line names before it counts the rest. */
-const MOST_NAMED = 5;
-
 /** What a no leaves out, and how the person loads it. */
 const LOADED_NONE =
 	"pi would run that code outside the fence, so this pi loaded none of the folder's own extensions, settings, skills or prompts: pi trusts a folder whole or not at all. Start pi here with --approve to load them.";
@@ -165,13 +160,7 @@ function broughtSaying(brought: Brought, held: readonly string[]): string {
 	if ("whole" in brought) {
 		return `This tree came here by a carry, which may have brought the code its .pi holds (${held.join(", ")}): ${brought.whole}. ${LOADED_NONE}`;
 	}
-	const { files } = brought;
-	// One file counted saves no words over naming it.
-	const named =
-		files.length > MOST_NAMED + 1
-			? `${files.slice(0, MOST_NAMED).join(", ")} and ${files.length - MOST_NAMED} more`
-			: files.join(", ");
-	return `This tree came here by a carry, which brought .pi code its repository's trunk doesn't hold (${named}). ${LOADED_NONE}`;
+	return `This tree came here by a carry, which brought .pi code its repository's trunk doesn't hold (${namedBrought(brought.files)}). ${LOADED_NONE}`;
 }
 
 /** Answers pi's trust question for trees the work tool cut, and says what a no left out. */
@@ -179,15 +168,6 @@ export function registerTreeTrust(
 	pi: ExtensionAPI,
 	facts: TreeTrustFacts = HERE,
 ): void {
-	if (facts.approved() && !facts.hosted()) {
-		try {
-			facts.lift(facts.here());
-		} catch {
-			// pi loads the folder on the person's word either way; a mark
-			// left standing costs them the same word at the next start.
-		}
-	}
-
 	pi.on("project_trust", async (event, ctx) => {
 		const cut = recorded(facts, event.cwd);
 		const held = facts.hosted() ? [] : codeHeld(event.cwd);
@@ -218,6 +198,16 @@ export function registerTreeTrust(
 	});
 
 	pi.on("session_start", (_event, ctx) => {
+		// With --approve pi asks no trust, so the person's word is taken
+		// here, where a session starts in the folder, never for its help.
+		if (facts.approved() && !facts.hosted()) {
+			try {
+				facts.lift(ctx.cwd);
+			} catch {
+				// pi loaded the folder on the person's word either way; a mark
+				// left standing costs them the same word at the next start.
+			}
+		}
 		// A hosted conversation's cell is its own, and nothing is put there.
 		const cell = sessionCell<LeftOut>(LEFT_OUT, ctx);
 		const left = cell.get();
