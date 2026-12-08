@@ -227,6 +227,22 @@ describe("a change whose commits the checkout doesn't hold", () => {
 			},
 			"could not be asked (gh: not signed in)",
 		],
+		// A host's failure may run to pages and carry what it was sent:
+		// its first line is said, and no more of that than fits a line.
+		[
+			"its host fails in several lines",
+			async () => {
+				throw new Error("gh: HTTP 502\nwhat the host was sent");
+			},
+			"could not be asked (gh: HTTP 502)",
+		],
+		[
+			"its host fails at length",
+			async () => {
+				throw new Error(`${"x".repeat(250)}\nwhat the host was sent`);
+			},
+			`could not be asked (${"x".repeat(200)})`,
+		],
 	] as const)(
 		"says it can't be told, and that its host was asked, when %s",
 		async (_, listed, how) => {
