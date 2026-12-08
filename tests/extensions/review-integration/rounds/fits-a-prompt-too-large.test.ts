@@ -66,7 +66,7 @@ describe("a round whose material is past what a reviewer can be sent", () => {
 			const making = body.slice(from, body.indexOf("tooLargeFitted("));
 
 			expect(times(making, "Prompt({")).toBeGreaterThan(0);
-			expect(times(making, "{ unsent }")).toBe(times(making, "Prompt({"));
+			expect(times(making, ": { unsent }")).toBe(times(making, "Prompt({"));
 		});
 	}
 

@@ -291,7 +291,9 @@ describe("a round too large with every file's lines left out", () => {
 
 		const fitted = fitToSend({ proposal, diff, findings }, judgePrompt);
 
-		expect(fitted.unsent).toEqual(["gen/a.ts", "src/b.ts"]);
+		// The rewritten one first, since the added one alone couldn't
+		// make up what is over.
+		expect(fitted.unsent).toEqual(["src/b.ts", "gen/a.ts"]);
 		expect(fitted.prompt.length).toBeGreaterThan(MOST_PROMPT_CHARS);
 	});
 

@@ -77,8 +77,6 @@ export {
 	COUNCILS_BEFORE_ASKING_WHY,
 	councilNotEarned,
 } from "./ask/earned.ts";
-export type { Fitted } from "./ask/fit.ts";
-export { fitToSend, saidOfUnsent } from "./ask/fit.ts";
 export type { Harvest } from "./ask/harvest.ts";
 export { alsoRecorded, harvestFindings } from "./ask/harvest.ts";
 // Asking other models about a change: who is asked, and keeping

@@ -11,17 +11,27 @@
  * So a prompt past the bound leaves the lines of whole files out
  * until it fits, and says so: to the reviewer, ahead of the diff and
  * where each file would stand, so it reads them in the tree it was
- * given, and to whoever asked, in the round's answer. The ranges a
- * finding may anchor to still name the lines each of those files
- * changed, where a round says them.
+ * given; on the round's run, so its answer says it whoever reads the
+ * run and whenever; and in a refusal, where leaving every file's out
+ * wasn't enough. The ranges a finding may anchor to still name the
+ * lines each of those files changed, where a round says them.
  *
- * Files the change adds whole go first, since the tree holds every
- * line of one and nothing is lost by reading it there. A changed
- * file's removed lines are in no tree, so those go only when the
- * added ones weren't enough. Within each, the largest goes first,
- * which leaves the fewest files out.
+ * Files the change adds whole go first, the largest first, since the
+ * tree holds every line of one and nothing is lost by reading it
+ * there. A changed file's removed lines are in no tree, so those go
+ * only where the added ones can't make up what is over, and then
+ * ahead of them and only as far as they fall short: one huge
+ * rewritten file, a lockfile say, then costs the round its own lines
+ * and not every new file's as well. A file lighter than the note that
+ * would stand for it stays, since leaving it out saves nothing.
+ *
+ * The bound is the caller's to give: a council whose reviewers a room
+ * would take is fitted to what a room's start carries, which is less
+ * than a reviewer can be sent, so a fitted round isn't left between
+ * the two with no room to run on.
  */
 
+import { count } from "../../result/counts.ts";
 import type { DiffFile, DiffModel } from "../diff.ts";
 import { changeCounts, filePath } from "../diff.ts";
 import { MOST_PROMPT_CHARS, tooLargeToAsk } from "./prompt.ts";
@@ -52,48 +62,84 @@ export interface Fitted {
 	unsent: readonly string[];
 }
 
+/** A file whose lines can be left out, and what that saves. */
+interface Leavable {
+	path: string;
+	saves: number;
+	added: boolean;
+}
+
+/** How far `prompt` is past what a reviewer can be sent. */
+function pastMost(prompt: string): number {
+	return prompt.length - MOST_PROMPT_CHARS;
+}
+
 /**
  * The prompt `make` gives for `input`, with whole files' lines left
- * out until it is within what a reviewer can be sent. The prompt is
- * still too large when leaving every file's lines out wasn't enough,
- * which is the caller's to refuse.
+ * out until `past` says it is no longer over: by default, within what
+ * a reviewer can be sent. The prompt is still too large when leaving
+ * out every file that saves anything wasn't enough, which is the
+ * caller's to refuse ({@link tooLargeFitted}).
  */
 export function fitToSend<I extends Fittable>(
 	input: I,
 	make: (input: I & Pick<Fittable, "unsent">) => string,
-	_past?: (prompt: string) => number,
+	past: (prompt: string) => number = pastMost,
 ): Fitted {
 	let prompt = make(input);
-	const order = leavingOrder(input.diff.files);
+	const files = leavable(input.diff.files);
 	const unsent: string[] = [];
-	while (prompt.length > MOST_PROMPT_CHARS && unsent.length < order.length) {
-		let over = prompt.length - MOST_PROMPT_CHARS;
-		while (over > 0 && unsent.length < order.length) {
-			const next = order[unsent.length];
-			if (next === undefined) break;
-			unsent.push(next.path);
-			over -= next.weight - NOTE_ROOM;
-		}
+	// Made again and measured after each leaving, since what a file's
+	// note takes is only guessed at.
+	for (
+		let over = past(prompt);
+		over > 0 && unsent.length < files.length;
+		over = past(prompt)
+	) {
+		const left = files.filter(({ path }) => !unsent.includes(path));
+		unsent.push(...nextToLeave(left, over));
 		prompt = make({ ...input, unsent: new Set(unsent) });
 	}
 	return { prompt, unsent };
 }
 
 /**
- * The files whose lines can be left out, in the order they go: those
- * the change adds whole, then the rest, the largest first in each.
+ * The files whose lines can be left out, the largest first: those
+ * whose lines take more than the note that would stand for them.
  */
-function leavingOrder(
-	files: readonly DiffFile[],
-): { path: string; weight: number }[] {
+function leavable(files: readonly DiffFile[]): Leavable[] {
 	return files
 		.map((file) => ({
 			path: filePath(file),
-			weight: weightOf(file),
+			saves: weightOf(file) - NOTE_ROOM,
 			added: file.status === "added",
 		}))
-		.filter(({ weight }) => weight > 0)
-		.sort((a, b) => Number(b.added) - Number(a.added) || b.weight - a.weight);
+		.filter(({ saves }) => saves > 0)
+		.sort((a, b) => b.saves - a.saves);
+}
+
+/**
+ * Which of `left`, at least one, go next to make up `over`: the added
+ * files, the largest first, after as many of the others as it takes
+ * for the added ones to make up the rest.
+ */
+function nextToLeave(left: readonly Leavable[], over: number): string[] {
+	const added = left.filter((file) => file.added);
+	const others = left.filter((file) => !file.added);
+	const reach = added.reduce((sum, file) => sum + file.saves, 0);
+	const going: string[] = [];
+	let still = over;
+	for (const file of others) {
+		if (still <= reach) break;
+		going.push(file.path);
+		still -= file.saves;
+	}
+	for (const file of added) {
+		if (still <= 0) break;
+		going.push(file.path);
+		still -= file.saves;
+	}
+	return going;
 }
 
 /** About how many characters a file's lines take in a prompt. */
@@ -105,55 +151,71 @@ function weightOf(file: DiffFile): number {
 	return weight;
 }
 
-/** What a run records of the files in `unsent`. */
-export function unsentGiven(
-	_unsent: readonly string[],
-	_files: readonly DiffFile[],
-): RoundGiven["unsent"] {
-	return undefined;
-}
-
-/** What a round's answer says of the files `left` records. */
-export function saidOfLeftOut(_left: RoundGiven["unsent"]): string | undefined {
-	return undefined;
-}
-
-/** Why a fitted prompt is still too large to ask, or nothing. */
+/**
+ * Why a fitted prompt is still too large to put to a reviewer, or
+ * nothing when it can be sent. Where files' lines were left out and
+ * it is too large even so, it says that, since the advice to ask
+ * about less of the diff would send the person after the wrong thing.
+ */
 export function tooLargeFitted(
 	fitted: Fitted,
 	narrower: string,
 ): string | undefined {
-	return tooLargeToAsk(fitted.prompt, narrower);
+	const why = tooLargeToAsk(fitted.prompt, narrower);
+	if (why === undefined || fitted.unsent.length === 0) return why;
+	const sized = why.slice(0, why.length - narrower.length);
+	return `${sized}That is with the lines of the ${count(fitted.unsent.length)} files it could leave out already left out, so the diff isn't what makes it too large. ${narrower}`;
 }
 
 /**
- * What a round's answer says of the files whose lines it left out, or
- * nothing when it sent them all.
+ * What a run records of the files in `unsent`, the paths a fitting
+ * left out of the change's `files`, or nothing when it left none.
  */
-export function saidOfUnsent(
+export function unsentGiven(
 	unsent: readonly string[],
 	files: readonly DiffFile[],
-): string | undefined {
+): RoundGiven["unsent"] {
 	if (unsent.length === 0) return undefined;
 	const byPath = new Map(files.map((file) => [filePath(file), file]));
-	const named = unsent.slice(0, MOST_NAMED).map((path) => {
-		const file = byPath.get(path);
-		return file === undefined ? path : `${path} (${sizeOf(file)})`;
-	});
-	const more = unsent.length - named.length;
-	const rest = more > 0 ? ` and ${count(more)} more` : "";
-	return `The diff was past what a reviewer can be sent, so the lines of ${count(unsent.length)} of its ${count(files.length)} files were left out of it and the reviewers were told to read those in the tree: ${named.join(", ")}${rest}.`;
+	return {
+		files: unsent.flatMap((path) => {
+			const file = byPath.get(path);
+			if (file === undefined) return [];
+			const { additions, deletions } = changeCounts(file);
+			return [{ path, status: file.status, additions, deletions }];
+		}),
+		of: files.length,
+	};
+}
+
+/**
+ * What a round's answer says of the files `left` records as left out
+ * of what it sent, or nothing when it sent them all.
+ */
+export function saidOfLeftOut(left: RoundGiven["unsent"]): string | undefined {
+	if (left === undefined || left.files.length === 0) return undefined;
+	const named = left.files
+		.slice(0, MOST_NAMED)
+		.map((file) => `${file.path} (${sizeOf(file)})`);
+	const more = left.files.length - named.length;
+	const rest =
+		more > 0
+			? ` and ${count(more)} more, each named in the round's record`
+			: "";
+	// The tree is at the head, so it holds no line the change took out.
+	const taken = left.files.some((file) => file.deletions > 0);
+	const unheld = taken
+		? ", which holds what the change put in: the lines it took out of these were in front of nobody"
+		: "";
+	return `What the round sent was past what a reviewer can be sent, so the lines of ${count(left.files.length)} of the change's ${count(left.of)} files were left out of it: ${named.join(", ")}${rest}. The reviewers were told to read each in the tree they were given${unheld}.`;
 }
 
 /** A file's status and how many lines the change put in and took out. */
-function sizeOf(file: DiffFile): string {
-	const { additions, deletions } = changeCounts(file);
-	if (file.status === "added") return `added, ${count(additions)} lines`;
-	if (file.status === "deleted") return `deleted, ${count(deletions)} lines`;
-	return `${file.status}, ${count(additions)} in and ${count(deletions)} out`;
-}
-
-/** A count as a person reads one. */
-function count(n: number): string {
-	return n.toLocaleString("en-CA");
+function sizeOf(
+	file: NonNullable<RoundGiven["unsent"]>["files"][number],
+): string {
+	const { status, additions, deletions } = file;
+	if (status === "added") return `added, ${count(additions)} lines`;
+	if (status === "deleted") return `deleted, ${count(deletions)} lines`;
+	return `${status}, ${count(additions)} in and ${count(deletions)} out`;
 }

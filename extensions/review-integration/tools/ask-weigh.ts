@@ -9,8 +9,11 @@
  * that material is put to the one weighing it and what it may conclude.
  */
 
-import { fitToSend, saidOfUnsent } from "../../../lib/core/review/ask/fit.ts";
-import { tooLargeToAsk } from "../../../lib/core/review/ask/prompt.ts";
+import {
+	fitToSend,
+	tooLargeFitted,
+	unsentGiven,
+} from "../../../lib/core/review/ask/fit.ts";
 import type { CouncilStart } from "../../../lib/core/review/ask/start-spacing.ts";
 import {
 	auditPrompt,
@@ -107,7 +110,7 @@ export async function askJudge(
 	if ("refusal" in tree) return refuse(tree.refusal);
 	const charters = await chartersFor(roster, tree, "judge", diff);
 	const conventions = await guidanceFor(tree, diff);
-	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+	const fitted = fitToSend({ diff }, ({ unsent }) =>
 		judgePrompt({
 			proposal,
 			diff,
@@ -117,16 +120,17 @@ export async function askJudge(
 			...(unsent === undefined ? {} : { unsent }),
 		}),
 	);
-	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
+	const tooLarge = tooLargeFitted(fitted, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
-	const leftOut = saidOfUnsent(unsent, diff.files);
+	const { prompt } = fitted;
+	const left = unsentGiven(fitted.unsent, diff.files);
 	const { run, warnings } = await runJudge(
 		{
 			judge: roster.judge,
 			prompt,
 			seq: nextSeq(),
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		deps(change, tree.path, watch, charters),
 	);
@@ -141,11 +145,7 @@ export async function askJudge(
 		[
 			...collected.said,
 			`It consolidated ${council.id}.`,
-			answerFor(
-				run,
-				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
-				saidOfTree(tree),
-			),
+			answerFor(run, warnings, saidOfTree(tree)),
 			...judgeHandOff(run),
 		].join("\n"),
 		{ run, warnings },
@@ -191,7 +191,7 @@ export async function askCritique(
 	const charters = await chartersFor(roster, tree, "reviewers", diff);
 	const conventions = await guidanceFor(tree, diff);
 
-	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+	const fitted = fitToSend({ diff }, ({ unsent }) =>
 		critiquePrompt({
 			proposal,
 			diff,
@@ -201,9 +201,10 @@ export async function askCritique(
 			...(unsent === undefined ? {} : { unsent }),
 		}),
 	);
-	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
+	const tooLarge = tooLargeFitted(fitted, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
-	const leftOut = saidOfUnsent(unsent, diff.files);
+	const { prompt } = fitted;
+	const left = unsentGiven(fitted.unsent, diff.files);
 	// Nothing to challenge asks nobody (runCritique), so it takes no
 	// start for the record to name.
 	const start: CouncilStart =
@@ -220,7 +221,7 @@ export async function askCritique(
 			seq: nextSeq(),
 			findingIds: raised.map((finding) => finding.id),
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		{
 			ask: askNamingItsStart(asking.ask, start),
@@ -235,11 +236,7 @@ export async function askCritique(
 		[
 			`It pushed back on ${judged.id}.`,
 			...(start.said === undefined ? [] : [start.said]),
-			answerFor(
-				run,
-				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
-				saidOfTree(tree),
-			),
+			answerFor(run, warnings, saidOfTree(tree)),
 			...(critiques.length === 0
 				? ["Nobody took a position."]
 				: ["", ...describeCritiques(critiques)]),
@@ -312,7 +309,7 @@ export async function askAudit(
 	});
 
 	const conventions = await guidanceFor(tree, diff);
-	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+	const fitted = fitToSend({ diff }, ({ unsent }) =>
 		auditPrompt({
 			proposal,
 			diff,
@@ -322,9 +319,10 @@ export async function askAudit(
 			...(unsent === undefined ? {} : { unsent }),
 		}),
 	);
-	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
+	const tooLarge = tooLargeFitted(fitted, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
-	const leftOut = saidOfUnsent(unsent, diff.files);
+	const { prompt } = fitted;
+	const left = unsentGiven(fitted.unsent, diff.files);
 	const { run, audits, warnings } = await runAudit(
 		{
 			auditor,
@@ -332,7 +330,7 @@ export async function askAudit(
 			seq: nextSeq(),
 			threadIndices,
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		{
 			ask: deps(change, tree.path, watch, charters).ask,
@@ -344,11 +342,7 @@ export async function askAudit(
 	await createRunStore(runDir()).record(change, run);
 	return say(
 		[
-			answerFor(
-				run,
-				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
-				saidOfTree(tree),
-			),
+			answerFor(run, warnings, saidOfTree(tree)),
 			...(audits.length === 0
 				? ["No thread was judged."]
 				: ["", ...describeAudits(audits)]),

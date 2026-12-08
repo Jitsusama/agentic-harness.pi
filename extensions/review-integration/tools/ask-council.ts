@@ -10,8 +10,12 @@
  */
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
-import { fitToSend, saidOfUnsent } from "../../../lib/core/review/ask/fit.ts";
-import { lensFor, tooLargeToAsk } from "../../../lib/core/review/ask/prompt.ts";
+import {
+	fitToSend,
+	tooLargeFitted,
+	unsentGiven,
+} from "../../../lib/core/review/ask/fit.ts";
+import { lensFor } from "../../../lib/core/review/ask/prompt.ts";
 import { substituteInRound } from "../../../lib/core/review/ask/store.ts";
 import {
 	type AskRound,
@@ -58,7 +62,7 @@ import {
 	keepsItsOwnClocks,
 	substituting,
 } from "./ask-reviewer.ts";
-import { briefFitsARoom, roomFor, roomHarness } from "./ask-room.ts";
+import { briefFitsARoom, pastARoom, roomFor, roomHarness } from "./ask-room.ts";
 import { type RoundSeat, rosterOrThrow } from "./ask-roster.ts";
 import {
 	type AskParams,
@@ -87,7 +91,7 @@ export async function askCouncil(
 	const set = await councilRound(bound, change, params, seat);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
-	const { said, room, leftOut } = set;
+	const { said, room, left } = set;
 
 	const asking = deps(change, tree.path, watch, charters, undefined, room);
 	const { run, warnings } = await runCouncil(
@@ -96,7 +100,7 @@ export async function askCouncil(
 			prompt,
 			seq: nextSeq(),
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		{ ...asking, ask: askNamingItsStart(asking.ask, set) },
 	);
@@ -113,11 +117,7 @@ export async function askCouncil(
 		[
 			`Asked ${chosen}.`,
 			...(said === undefined ? [] : [said]),
-			answerFor(
-				run,
-				[...warnings, ...kept, ...(leftOut === undefined ? [] : [leftOut])],
-				saidOfTree(tree),
-			),
+			answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
 		].join("\n"),
 		{ run, warnings },
 	);
@@ -162,32 +162,41 @@ async function councilRound(
 		// findings under a specialist's name.
 		const charters = await chartersFor(roster, tree, "reviewers", diff);
 		const conventions = await guidanceFor(tree, diff);
+		// Asked before the prompt is made, since a round a room would
+		// take is fitted to what a room's start carries: fitted only to
+		// what a reviewer can be sent, it lands past that, where no room
+		// takes it and a machine that runs no rounds refuses it again.
+		const taker = await roomFor(change, proposal.headCommit, () =>
+			roomHarness(tree.path),
+		);
 		// A diff past what a reviewer can be sent goes with whole files'
 		// lines left out, each said where it stands in the tree, and is
 		// refused only when leaving every file's out isn't enough.
-		const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
-			councilPrompt({
-				proposal,
-				diff,
-				...(params.intent === undefined ? {} : { intent: params.intent }),
-				...conventions,
-				...(unsent === undefined ? {} : { unsent }),
-			}),
+		const fitted = fitToSend(
+			{ diff },
+			({ unsent }) =>
+				councilPrompt({
+					proposal,
+					diff,
+					...(params.intent === undefined ? {} : { intent: params.intent }),
+					...conventions,
+					...(unsent === undefined ? {} : { unsent }),
+				}),
+			taker === undefined ? undefined : pastARoom,
 		);
-		const tooLarge = tooLargeToAsk(prompt, NARROWER_COUNCIL);
+		const tooLarge = tooLargeFitted(fitted, NARROWER_COUNCIL);
 		if (tooLarge !== undefined) return { refused: refuse(tooLarge) };
-		const leftOut = saidOfUnsent(unsent, diff.files);
-		return { proposal, tree, charters, conventions, prompt, leftOut };
+		const { prompt } = fitted;
+		const left = unsentGiven(fitted.unsent, diff.files);
+		return { proposal, tree, charters, conventions, prompt, left, taker };
 	};
 	const built = await build(await material(bound));
 	if (built.refused !== undefined) return { refused: built.refused };
 	// Before the start, since a round whose reviewers run on a room says
 	// nothing of this machine's memory or CPU, and one this machine
 	// refuses to run here still starts there.
-	const { prompt, proposal, tree } = built;
-	const room = briefFitsARoom(prompt)
-		? await roomFor(change, proposal.headCommit, () => roomHarness(tree.path))
-		: undefined;
+	const { prompt, proposal } = built;
+	const room = briefFitsARoom(prompt) ? built.taker : undefined;
 	const start = await awaitRosterStart(
 		change.label,
 		seat.signal,
@@ -265,7 +274,7 @@ export async function startRound(
 	const set = await councilRound(bound, change, params, seat);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
-	const { room, leftOut } = set;
+	const { room, left } = set;
 	const bounding = await boundsForRound();
 	const starter = reviewerStarter(getParentPiInstall(), runArtifactDir());
 	const store = createRunStore(runDir());
@@ -279,7 +288,7 @@ export async function startRound(
 			prompt,
 			seq: nextSeq(),
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
-			...givenBy(ISOLATED, conventions),
+			...givenBy(ISOLATED, conventions, left),
 		},
 		{
 			now: () => new Date(),
@@ -401,11 +410,7 @@ export async function startRound(
 				: [
 						`Held in the background as ${watched.id}: you will be told when no reviewer is left running, so do not poll. Collect it then. /jobs stops it.`,
 					]),
-		answerFor(
-			run,
-			[...warnings, ...kept, ...(leftOut === undefined ? [] : [leftOut])],
-			saidOfTree(tree),
-		),
+		answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
 	].join("\n");
 	return started === 0 ? refuse(text) : say(text, { run, warnings });
 }
@@ -530,7 +535,6 @@ export async function retryOne(
 	// may have been recorded before any of this existed, and writing
 	// today's conditions onto that round would claim them for reviewers
 	// who never ran under them.
-	const given = givenBy(ISOLATED, conventions);
 	// Retried in the role the round asked under, not always as a
 	// reviewer. Re-running a judge through the council path would
 	// record its findings with a reviewer's origin, and the
@@ -540,41 +544,51 @@ export async function retryOne(
 		asked.role === "judge"
 			? renderFindings(await councilFindingsBehind(change, store, held.basis))
 			: undefined;
-	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
-		behind === undefined
-			? councilPrompt({
-					proposal,
-					diff,
-					...intent,
-					...conventions,
-					...(unsent === undefined ? {} : { unsent }),
-				})
-			: judgePrompt({
-					proposal,
-					diff,
-					findings: behind,
-					...intent,
-					...conventions,
-					...(unsent === undefined ? {} : { unsent }),
-				}),
+	// A reviewer goes to the room a round would take now, since one no
+	// room took is retried for it, and one sent here would be load its
+	// round never read this machine for. A judge runs here, as a weighing
+	// does. Asked before the prompt is made, as a council's is, since a
+	// prompt a room would take is fitted to what a room's start carries.
+	const taker =
+		asked.role === "judge"
+			? undefined
+			: await roomFor(change, proposal.headCommit, () =>
+					roomHarness(tree.path),
+				);
+	const fitted = fitToSend(
+		{ diff },
+		({ unsent }) =>
+			behind === undefined
+				? councilPrompt({
+						proposal,
+						diff,
+						...intent,
+						...conventions,
+						...(unsent === undefined ? {} : { unsent }),
+					})
+				: judgePrompt({
+						proposal,
+						diff,
+						findings: behind,
+						...intent,
+						...conventions,
+						...(unsent === undefined ? {} : { unsent }),
+					}),
+		taker === undefined ? undefined : pastARoom,
 	);
-	const leftOut = saidOfUnsent(unsent, diff.files);
 	// A retry is asked what its round was, so one too large to send then
 	// is too large now, and waiting out a reviewer's clock says nothing.
 	// A judge's is made large by its findings too, so it is told what a
 	// judge is.
-	const tooLarge = tooLargeToAsk(
-		prompt,
+	const tooLarge = tooLargeFitted(
+		fitted,
 		asked.role === "judge" ? NARROWER_WEIGHING : NARROWER_COUNCIL,
 	);
 	if (tooLarge !== undefined) return refuse(tooLarge);
-	// A reviewer goes to the room a round would take now, since one no
-	// room took is retried for it, and one sent here would be load its
-	// round never read this machine for. A judge runs here, as a weighing does.
-	const room =
-		asked.role !== "judge" && briefFitsARoom(prompt)
-			? await roomFor(change, proposal.headCommit, () => roomHarness(tree.path))
-			: undefined;
+	const { prompt } = fitted;
+	const left = unsentGiven(fitted.unsent, diff.files);
+	const given = givenBy(ISOLATED, conventions, left);
+	const room = briefFitsARoom(prompt) ? taker : undefined;
 	const watch = watchFor(asked.role === "judge" ? "judge" : "council");
 	const { run: fresh, warnings } =
 		asked.role === "judge"
@@ -629,12 +643,9 @@ export async function retryOne(
 			// the last place that should withhold the one diagnosis
 			// saying a retry cannot work, and the first place to stop
 			// saying it once the retry has disproved it.
-			answerFor(
-				updated,
-				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
-				saidOfTree(tree),
-				{ sessionAnswered: outcome.failure === undefined },
-			),
+			answerFor(updated, warnings, saidOfTree(tree), {
+				sessionAnswered: outcome.failure === undefined,
+			}),
 		].join("\n"),
 		{ run: updated, warnings },
 	);

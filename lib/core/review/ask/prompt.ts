@@ -12,6 +12,7 @@
  * template string at the call site.
  */
 
+import { count } from "../../result/counts.ts";
 import type { Change } from "../change.ts";
 import type { DiffFile, DiffModel } from "../diff.ts";
 import { changeCounts, filePath, hunkHeader } from "../diff.ts";
@@ -461,7 +462,7 @@ function diffSection(diff: DiffModel, unsent?: ReadonlySet<string>): string {
 		left.length === 0
 			? []
 			: [
-					`The whole diff is past what a reviewer can be sent, so the lines of ${count(left.length)} of its ${count(diff.files.length)} files are not sent below; each is marked where it would stand. Read those files in the tree you were given before you say anything of them, and say which of them you did not read.`,
+					`This round's material is past what a reviewer can be sent, so the lines of ${count(left.length)} of its ${count(diff.files.length)} files are not sent below; each is marked where it would stand. Read those files in the tree you were given before you say anything of them, and where a finding rests on one you did not read, say so in that finding.`,
 				];
 	return ["## The diff", ...head, ...files].join("\n\n");
 }
@@ -496,12 +497,7 @@ function unsentSection(file: DiffFile): string {
 		file.status === "added"
 			? "Read it in the tree you were given."
 			: file.status === "deleted"
-				? "It is in no tree you were given, so say that you did not read it."
+				? "It is in no tree you were given: its lines are in front of nobody, so judge nothing by them."
 				: "Read it in the tree you were given, which holds the lines put in; the lines taken out are not there.";
-	return `### ${filePath(file)}\n(${did}: not sent, since the whole diff is past what a reviewer can be sent. ${where})`;
-}
-
-/** A count as a person reads one. */
-function count(n: number): string {
-	return n.toLocaleString("en-CA");
+	return `### ${filePath(file)}\n(${did}: not sent, since this round's material is past what a reviewer can be sent. ${where})`;
 }

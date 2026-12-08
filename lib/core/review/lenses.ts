@@ -220,7 +220,7 @@ export async function guidanceFor(
 export function givenBy(
 	isolated: boolean,
 	conventions: { guidance?: RepoGuidance },
-	_unsent?: RoundGiven["unsent"],
+	unsent?: RoundGiven["unsent"],
 ): { given: RoundGiven } {
 	const guidance = conventions.guidance;
 	return {
@@ -242,6 +242,8 @@ export function givenBy(
 							...(quotable(guidance.text) ? {} : { withheld: true as const }),
 						},
 					}),
+			// The files a prompt past what can be sent left the lines of.
+			...(unsent === undefined ? {} : { unsent }),
 		},
 	};
 }
