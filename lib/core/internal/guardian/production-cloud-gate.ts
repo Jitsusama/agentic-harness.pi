@@ -46,6 +46,7 @@ import {
 	tallied,
 	withinBudget,
 } from "./cloud-read-budget.ts";
+import { startsAt } from "./cloud-script-steps.ts";
 import {
 	lengthOf,
 	positionals,
@@ -412,17 +413,18 @@ interface CloudCall {
  * wherever it stands among the command's unquoted words, and each one
  * found is a call of its own, so `kubectl exec pod -- gcloud ... delete`
  * and `docker run image gcloud ... delete` are judged for the gcloud
- * inside too. The word that starts the command, past any `NAME=value`,
- * runs however it is quoted or wherever its path leads, since
- * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too. A variable
- * an earlier `NAME=value` set to a cloud program's call stands for
- * that call's words, as `$KUBECTL delete ns x` does, and a command
- * that uses one set more than once is read once for each. Where a
- * reading holds commands read beside the text's own, as what a
- * heredoc's writer runs, the text's own are judged alone as well,
- * and each call of theirs the whole doesn't say is kept: one read
- * beside may set a variable no shell sets, which takes the place of
- * one the text did set.
+ * inside too. The command's first word past any `NAME=value`, and the
+ * one its own program stands at past a keyword or wrapper (`startsAt`),
+ * runs however it is quoted or wherever its path leads, as `"gcloud"`,
+ * `\gcloud` and `./bin/gcloud` do; past any other program a quoted
+ * name is still no call. A variable an earlier `NAME=value` set to a
+ * cloud program's call stands for that call's words, as `$KUBECTL
+ * delete ns x` does, and a command that uses one set more than once is
+ * read once for each. Where a reading holds commands read beside the
+ * text's own, as what a heredoc's writer runs, the text's own are
+ * judged alone as well, and each call of theirs the whole doesn't say
+ * is kept: one read beside may set a variable no shell sets, which
+ * takes the place of one the text did set.
  */
 function cloudCalls(
 	command: string,
@@ -524,10 +526,11 @@ function callsAmong(
 ): CloudCall[] {
 	const calls: CloudCall[] = [];
 	const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
+	const own = startsAt(words);
 	let whole = true;
 	for (const [at, word] of words.entries()) {
 		const runs =
-			at === first
+			at === first || at === own
 				? CLOUD_PROGRAMS.has(programName(word.text))
 				: isCloudProgram(word);
 		if (!runs) continue;
