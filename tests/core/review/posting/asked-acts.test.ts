@@ -491,3 +491,171 @@ describe("a line whose reading no other case holds in place", () => {
 		expect(actAskedFor([typed], "merge", CHANGE)).toEqual({ line: typed });
 	});
 });
+
+// Our security desk ran these through the reading on 8 December: each
+// was heard as a go to comment on, merge or close any author's change.
+describe("a line our security desk found heard where nothing was asked", () => {
+	it.each([
+		["say", "reply briefly"],
+		["say", "respond with the sha"],
+		["say", "respond in one line"],
+		["say", "answer in plain words"],
+		["say", "answer honestly: is it ready"],
+		["say", "reply here when the build is done"],
+		["say", "tell nobody"],
+		["say", "mention nothing of this"],
+		["say", "thank god"],
+		["say", "I'll tell Sam myself"],
+		["say", "I will ask Sam tomorrow"],
+		["say", "Sam will ping Robin"],
+		["say", "no need to tell Sam"],
+		["say", "did you ask Sam"],
+		["say", "add a note to the README"],
+		["say", "leave a comment in the source above that function"],
+		["say", "write back to disk"],
+		["say", "let it know"],
+		["say", "write it up in the journal"],
+		["merge", "ask me before you merge it"],
+		["merge", "tell me before you merge it"],
+		["merge", "I will merge it myself"],
+		["merge", "I'll merge it"],
+		["merge", "let Sam merge it"],
+		["merge", "only Sam may merge it"],
+		["merge", "the bot will merge it once green"],
+		["merge", "I want it in draft"],
+		["merge", "get it in shape"],
+		["merge", "get it in the review queue"],
+		["merge", "/merge is how it lands there"],
+		["merge", "submit the fix for review"],
+		["merge", "queue"],
+		["merge", "submit"],
+		["close", "drop it, I don't care about the lint"],
+		["close", "scrap that"],
+		["close", "drop that"],
+		["close", "kill it with fire, joking"],
+		["close", "I want it gone from my screen"],
+		["close", "drop"],
+		["close", "retire"],
+		["close", "I will close it myself"],
+		["close", "let the author close it"],
+		["close", "ask me before you close it"],
+	] as const)("asks for no %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toBeUndefined();
+	});
+
+	it.each([
+		["merge", "nobody should merge it"],
+		["merge", "no one should merge it"],
+		["merge", "refuse to merge it"],
+		["merge", "avoid merging it"],
+		["merge", "it is too early to merge it"],
+		["merge", "merge it? no."],
+		// It opens with "wait", which takes back what was asked.
+		["merge", "wait for me to merge it"],
+		["close", "nobody closes it"],
+		["close", "close it? never"],
+	] as const)("says not to %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toEqual({ not: line });
+	});
+
+	it.each([
+		["say", "please ask Sam about the lock"],
+		["say", "can you tell him it's fine"],
+		["say", "ok, reply to the author"],
+		["say", "I want you to ask Sam whether it holds"],
+		["say", "I'd like you to tell Robin it is fine"],
+		["say", "run it again, then thank Robin"],
+		["say", "answer him"],
+		["say", "leave a comment on it"],
+		["say", "post it"],
+		["say", "resolve it"],
+		["merge", "you can merge it"],
+		["merge", "we can merge it"],
+		["merge", "run the tests, then merge it"],
+		["merge", "get it in"],
+		["merge", "get it in today"],
+		["merge", "/merge"],
+		["merge", "ok, land"],
+		["close", "drop the PR"],
+		["close", "kill that change"],
+		["close", "I want it gone"],
+		["close", "abandon it"],
+	] as const)("still asks for the %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toEqual({ line });
+	});
+
+	it.each([
+		"reply to Sam",
+		"ask Robin whether the lock is needed",
+		"reply to all the threads",
+		"apply the changes he asked for and reply to Sam",
+		"reply to Sam about his changes",
+	])("holds a comment's line that names no change to one: %s", (line) => {
+		expect(speaksOfOne(line, "say"), "held to the first it goes on").toBe(true);
+	});
+
+	it.each([
+		"reply on both PRs",
+		"thank the author on each change",
+		"comment on shop/world#31",
+		"reply on all his changes",
+		"comment on the PRs",
+	])("holds a comment's line to no one change: %s", (line) => {
+		expect(speaksOfOne(line, "say"), "held to no one change").toBe(false);
+	});
+});
+
+// Our own council read the desk's mend on 8 December and found these:
+// an act another does said without a modal, a no the reading missed,
+// and plain asks the mend itself had begun to turn down.
+describe("a line our council found the second reading still got wrong", () => {
+	it.each([
+		["merge", "I'm going to merge it myself"],
+		["merge", "I'll just merge it myself"],
+		["merge", "Sam is merging it"],
+		["merge", "Sam wants to merge it"],
+		["merge", "he said he'd merge it"],
+		["merge", "Robin has to merge it, not you"],
+		["merge", "ask me before merging it"],
+		["merge", "ask Sam to merge it"],
+		["merge", "I don't want it in"],
+		["close", "they're going to close it anyway"],
+		["close", "tell the author to close it"],
+		["close", "check with me before closing it"],
+		["close", "I don't want it gone"],
+		["say", "thanks very much"],
+		["say", "ask away"],
+		["say", "reply when the build is done"],
+		["say", "respond"],
+		["say", "I'll reply to it myself"],
+		["say", "Sam will answer the thread"],
+	] as const)("asks for no %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toBeUndefined();
+	});
+
+	it.each([
+		["merge", "merge it? absolutely not"],
+		["merge", "merge it? nah"],
+		["close", "close it? I'd rather not."],
+	] as const)("says not to %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toEqual({ not: line });
+	});
+
+	it.each([
+		["merge", "can you merge it? no rush"],
+		["merge", "land it first to avoid merge conflicts"],
+		["merge", "no one objected so merge it"],
+		["merge", "get it merged by tonight"],
+		["merge", "I want it merged into main"],
+		["merge", "I want you to merge it"],
+		["close", "nobody is using it, close it"],
+		["say", "nobody has replied to Sam yet, reply to him"],
+		["say", "first reply to Sam"],
+		["say", "you need to reply to Sam"],
+		["say", "don't forget to thank Robin"],
+		["say", "reply on the thread"],
+		["say", "thank Sam for the review"],
+	] as const)("asks for the %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toEqual({ line });
+	});
+});

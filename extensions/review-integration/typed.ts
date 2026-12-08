@@ -224,12 +224,16 @@ export function forgetTypedWords(session: ExtensionContext): void {
  * line that says a merge or a close of one change and names none is
  * held to the first change it is asked of here, and of any other it
  * is said as `spent`, with the change it went `on`: "merge it", typed
- * of one change at ten, lands no other at noon.
+ * of one change at ten, lands no other at noon. A read asks with
+ * `peek`, which holds the line to nothing: on 8 December a read of
+ * one change would have spent a comment's line there, and the comment
+ * the person asked for, on another, been refused.
  */
 export function typedAsk(
 	ctx: ExtensionContext,
 	change: { label: string; url?: string },
 	act: Act,
+	peek = false,
 ):
 	| { line: string }
 	| { not: string }
@@ -249,9 +253,8 @@ export function typedAsk(
 	const asked = [...lines].reverse().find((line) => line.text === ask.line);
 	if (asked === undefined) return ask;
 	const key = (change.url ?? change.label).toLowerCase();
-	asked.went ??= {};
-	asked.went[act] ??= { key, label: change.label };
-	const first = asked.went[act];
+	const first = asked.went?.[act] ?? { key, label: change.label };
+	if (!peek) asked.went = { ...asked.went, [act]: first };
 	return first.key === key ? ask : { spent: ask.line, on: first.label };
 }
 
