@@ -98,13 +98,16 @@ describe("a gh body the footer can't be spliced into", () => {
 
 	it("runs when it sits in a shape that can't be read", async () => {
 		const { call, result } = interceptor();
-		const wrapped = `echo "$(gh issue create --title Rename --body 'renamed')"`;
+		const wrapped =
+			"for t in one two; do gh issue create --title $t --body 'renamed'; done";
 
 		const { verdict, ran } = await call(wrapped);
 
 		expect(verdict, "not refused").toBeUndefined();
 		expect(ran).toBe(wrapped);
-		expect((await result())?.[1]).toMatch(/^This gh issue command ran without/);
+		expect((await result())?.[1]).toMatch(
+			/^This gh issue command ran without.*Why: shell control flow \(for\) is not supported\./,
+		);
 	});
 
 	it("runs when its body file can't be read from here", async () => {
