@@ -19,9 +19,12 @@ import {
 	context,
 	doneFileIn,
 	failedCarry,
+	LEFT,
 	loaded,
+	logWith,
 	putBack,
 	SESSION,
+	saidHome,
 	start,
 	takesInput,
 } from "./support/pi.ts";
@@ -128,6 +131,61 @@ describe("a start on a session whose carry from here failed before it left", () 
 
 		expect(existsSync(doneFileIn(away)), "turned away").toBe(true);
 		expect(existsSync(doneFileIn(named)), "opened by the variable").toBe(true);
+	});
+});
+
+// A word that was wrong outweighs what the session took here since
+// (went.ts), so nothing but his variable opens it. He chose this
+// machine by it, and the start after is not to ask him again.
+describe("a start the person's variable opens on a session whose carry's word was wrong", () => {
+	const naming = { env: { [OPEN_HERE_ENV]: SESSION }, pid: 1, args: [] };
+	/** Quests' scratch where a machine said home of a carry its node said failed. */
+	const wrong = () =>
+		saidHome(failedCarry(carried()), "kestrel", { arriving: true });
+
+	it("sets that carry's done file aside under a name nothing reads, so the start after is let in without it", async () => {
+		const workspaces = wrong();
+		const file = doneFileIn(workspaces);
+		await start(loaded({ workspaces, process: naming }), context("tui").ctx);
+		const handlers = loaded({ workspaces });
+		const { ctx, said } = context("tui", logWith(LEFT + 120_000));
+
+		await start(handlers, ctx);
+
+		expect(existsSync(file), "its done file stands").toBe(false);
+		expect(
+			existsSync(join(dirname(file), `${SESSION}.carry-opened.json`)),
+			"set aside beside where it stood",
+		).toBe(true);
+		expect(turnedAway(SESSION)).toBeUndefined();
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+		expect(said).toEqual([]);
+	});
+
+	it("is turned away without the variable, whatever it took here since", async () => {
+		const handlers = loaded({ workspaces: wrong() });
+		const { ctx } = context("tui", logWith(LEFT + 120_000));
+
+		await start(handlers, ctx);
+
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
+	});
+
+	it("opens it all the same where that done file can't be set aside, and says a start without the variable is turned away again", async () => {
+		const workspaces = wrong();
+		const handover = dirname(doneFileIn(workspaces));
+		const real = join(dirname(handover), "real");
+		renameSync(handover, real);
+		symlinkSync(real, handover);
+		const handlers = loaded({ workspaces, process: naming });
+		const { ctx, said } = context("tui");
+
+		await start(handlers, ctx);
+
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+		expect(said.map(({ line }) => line).slice(1)).toEqual([
+			`carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand.`,
+		]);
 	});
 });
 

@@ -9,6 +9,7 @@ import {
 	closeLanded,
 	type HoldTiming,
 	holdForCarry,
+	lapsedWords,
 	sessionOpened,
 } from "../../../../lib/internal/carry/under-way.ts";
 
@@ -39,6 +40,18 @@ describe("a carry under way", () => {
 
 		expect(during).toBe("penelope");
 		expect(carryUnderWay(session)).toBeUndefined();
+	});
+
+	// A second carry after a close that never landed writes the work twice.
+	it("says of one that lapsed what may now go, and of one that carried that a second carry writes its work again", () => {
+		const carry = hold("penelope");
+
+		expect(lapsedWords(carry, false)).toBe(
+			"a carry to penelope has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.",
+		);
+		expect(lapsedWords(carry, true)).toBe(
+			"a carry to penelope carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.",
+		);
 	});
 
 	it("holds only its own session", () => {

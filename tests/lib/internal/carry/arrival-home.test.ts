@@ -18,9 +18,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	arrivalHomeOf,
 	arrivalSaidHome,
-	saidHomeSince,
 	sayArrivalHome,
 	sayArriving,
+	startedSince,
 } from "../../../../lib/internal/carry/arrival-home.ts";
 import {
 	arrivalLeftOf,
@@ -445,17 +445,19 @@ describe("what a worker said home of an arrival", () => {
 	});
 
 	// A word that a carry failed before anything started is weighed
-	// against this: any machine saying anything of the session's arrival
-	// since that carry says something did start.
-	describe("whether any machine said anything home since a carry", () => {
+	// against this: a machine saying since that carry that the session's
+	// arrival is under way, or came whole, says a pi did start.
+	describe("whether any machine said home since a carry that a pi started there", () => {
 		const since = (scratch: string, over: { now?: number } = {}) =>
-			saidHomeSince(scratch, SESSION, CARRIED, over.now ?? NOW);
+			startedSince(scratch, SESSION, CARRIED, over.now ?? NOW);
+		/** A word that the session came whole. */
+		const CAME = { session: SESSION, at: AT, whole: true };
 
 		it.each([
 			["its arrival is under way", { arriving: true }],
 			["it came whole", { whole: true }],
-			["it didn't come whole", { whole: false, why: "No file came." }],
 			["nothing of how it went", {}],
+			["something else than whether it came whole", { whole: "no" }],
 		])("is so where one said %s, whichever machine", (_, said) => {
 			const scratch = carried(folder(made, "workspaces"));
 			taken(scratch, { session: SESSION, at: AT, ...said }, "skiff");
@@ -463,13 +465,30 @@ describe("what a worker said home of an arrival", () => {
 			expect(since(scratch), "said since").toBe(true);
 		});
 
+		// An arrival that didn't come whole started no pi, which is what
+		// the word it is weighed against says too.
+		it("isn't where all that was said is that it didn't come whole", () => {
+			const scratch = carried(folder(made, "workspaces"));
+			taken(scratch, WORD, "skiff");
+
+			expect(since(scratch), "said since").toBe(false);
+		});
+
+		it("is so where one machine said it didn't come whole and another that it did", () => {
+			const scratch = carried(folder(made, "workspaces"));
+			taken(scratch, WORD, "skiff");
+			taken(scratch, CAME, "kestrel");
+
+			expect(since(scratch), "said since").toBe(true);
+		});
+
 		it("isn't where none said anything, or only of another session or an earlier carry", () => {
 			const none = carried(folder(made, "workspaces"));
 			const other = carried(folder(made, "workspaces"));
-			taken(other, { ...WORD, session: "01a19111-another" });
+			taken(other, { ...CAME, session: "01a19111-another" });
 			const earlier = carried(folder(made, "workspaces"));
 			taken(earlier, {
-				...WORD,
+				...CAME,
 				at: new Date(CARRIED - 61_000).toISOString(),
 			});
 
@@ -481,11 +500,11 @@ describe("what a worker said home of an arrival", () => {
 		it("is so within a minute before the carry, and isn't more than a minute ahead of this clock", () => {
 			const behind = carried(folder(made, "workspaces"));
 			taken(behind, {
-				...WORD,
+				...CAME,
 				at: new Date(CARRIED - 59_000).toISOString(),
 			});
 			const ahead = carried(folder(made, "workspaces"));
-			taken(ahead, { ...WORD, at: new Date(NOW + 61_000).toISOString() });
+			taken(ahead, { ...CAME, at: new Date(NOW + 61_000).toISOString() });
 
 			expect(since(behind), "a clock behind").toBe(true);
 			expect(since(ahead), "stamped ahead").toBe(false);
@@ -493,15 +512,14 @@ describe("what a worker said home of an arrival", () => {
 
 		it("reads nothing through a folder that is a link, or for a session no file is named for", () => {
 			const elsewhere = folder(made, "elsewhere");
-			const real = taken(elsewhere, WORD, "real");
+			const real = taken(elsewhere, CAME, "real");
 			const scratch = carried(folder(made, "workspaces"));
 			symlinkSync(dirname(real), join(scratch, "outbox.from-kestrel"));
 
 			expect(since(scratch), "the folder a link").toBe(false);
-			expect(
-				saidHomeSince(scratch, "../x", CARRIED, NOW),
-				"no file named",
-			).toBe(false);
+			expect(startedSince(scratch, "../x", CARRIED, NOW), "no file named").toBe(
+				false,
+			);
 		});
 	});
 });

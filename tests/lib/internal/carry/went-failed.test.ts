@@ -25,6 +25,7 @@ import {
 	carriedAway,
 	carryFailedHere,
 	dropFailedCarries,
+	dropWrongCarries,
 	neverLeft,
 	startTurnedAway,
 } from "../../../../lib/internal/carry/went.ts";
@@ -206,18 +207,48 @@ describe("whether a session whose carry from this machine failed is away", () =>
 		expect(carryFailedHere(asked(workspaces))).toBeUndefined();
 	});
 
-	// The word says nothing started there. A machine that said anything
-	// home of the session's arrival since says something did: the same
-	// done file pushed again and gone through, or a word that is wrong.
+	// The word says nothing started there. A machine that said home
+	// since that the session's arrival is under way, or came whole, says
+	// something did: the same done file pushed again and gone through,
+	// or a word that is wrong.
 	it.each([
 		["its arrival is under way", { arriving: true }],
 		["it came whole", { whole: true }],
-		["it didn't come whole", { whole: false, why: "No file came." }],
 	])("is still away where a machine said home since that %s", (_, word) => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, LEFT);
 		failed(workspaces, LEFT);
 		saidHome(workspaces, LEFT + 90_000, word, "osprey");
+
+		expect(carriedAway(asked(workspaces))?.at).toBe(LEFT);
+		expect(carryFailedHere(asked(workspaces))).toBeUndefined();
+	});
+
+	// A share that fails part-way may hand over the done file without
+	// its bundles. The arrival that finds it so starts no pi, which is
+	// what the node's word says too.
+	it("isn't, where all a machine said home since is that its arrival didn't come whole", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT, "share");
+		saidHome(
+			workspaces,
+			LEFT + 90_000,
+			{ whole: false, why: "No file came." },
+			"osprey",
+		);
+
+		expect(carriedAway(asked(workspaces))).toBeUndefined();
+		expect(carryFailedHere(asked(workspaces))).toBe("share");
+		expect(neverLeft(asked(workspaces))).toBe("share");
+	});
+
+	it("is still away where one machine's arrival didn't come whole and another's is under way", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		saidHome(workspaces, LEFT + 90_000, { whole: false }, "osprey");
+		saidHome(workspaces, LEFT + 95_000, { arriving: true }, "kestrel");
 
 		expect(carriedAway(asked(workspaces))?.at).toBe(LEFT);
 		expect(carryFailedHere(asked(workspaces))).toBeUndefined();
@@ -444,6 +475,78 @@ describe("setting aside the done file of each carry of a session that failed", (
 		},
 	);
 
+	// An arrival that didn't come whole started no pi, so the word was
+	// right, and what the session took here since is its own.
+	it("lives here once it took a message, where all a machine said home is that its arrival didn't come whole", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT, "share");
+		dropFailedCarries(asked(workspaces));
+		saidHome(workspaces, LEFT + 90_000, { whole: false });
+		const log = join(folder(made, "logs"), `${SESSION}.jsonl`);
+		writeFileSync(
+			log,
+			`${JSON.stringify({ type: "message", timestamp: stampOf(LEFT + 120_000) })}\n`,
+		);
+
+		expect(carriedAway(asked(workspaces, log))).toBeUndefined();
+		expect(carriedAway(asked(workspaces))).toBeUndefined();
+	});
+
+	// Its node tries again under the same quest, and that carry truly
+	// fails: set aside over the first, the first's done file would be
+	// gone, and with it all that the other machine's word answers.
+	it("is away for a carry whose word was wrong, though a later carry of the same quest then failed", () => {
+		const workspaces = folder(made, "workspaces");
+		const first = LEFT - 5 * 60_000;
+		done(workspaces, first);
+		failed(workspaces, first);
+		dropFailedCarries(asked(workspaces));
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		saidHome(workspaces, first + 90_000, { whole: true });
+
+		expect(carriedAway(asked(workspaces))).toEqual({
+			at: first,
+			quests: [QUEST],
+		});
+		expect(neverLeft(asked(workspaces))).toBeUndefined();
+	});
+
+	// Its quest then holds two carries of it, and is named once.
+	it("is away for its next carry of the same quest, the quest named once, where the one set aside went after all", () => {
+		const workspaces = folder(made, "workspaces");
+		const first = LEFT - 5 * 60_000;
+		done(workspaces, first);
+		const word = failed(workspaces, first);
+		dropFailedCarries(asked(workspaces));
+		rmSync(word);
+		done(workspaces, LEFT);
+		saidHome(workspaces, first + 90_000, { whole: true });
+
+		expect(carriedAway(asked(workspaces))).toEqual({
+			at: LEFT,
+			quests: [QUEST],
+		});
+	});
+
+	// Only its newest carry's wrong word outweighs what it took since.
+	it("lives here once it took a message after a later carry that went, whatever word was wrong before it", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT - 60_000);
+		failed(workspaces, LEFT - 60_000);
+		saidHome(workspaces, LEFT - 30_000, { arriving: true });
+		done(workspaces, LEFT, OTHER);
+		const log = join(folder(made, "logs"), `${SESSION}.jsonl`);
+		writeFileSync(
+			log,
+			`${JSON.stringify({ type: "message", timestamp: stampOf(LEFT + 120_000) })}\n`,
+		);
+
+		expect(carriedAway(asked(workspaces))?.at, "with no log").toBe(LEFT);
+		expect(carriedAway(asked(workspaces, log))).toBeUndefined();
+	});
+
 	// One no word was ever said of lives here once it took a message.
 	it("still reads as run here since where no word said its carry failed", () => {
 		const workspaces = folder(made, "workspaces");
@@ -558,5 +661,74 @@ describe("setting aside the done file of each carry of a session that failed", (
 		expect(existsSync(later), "a word of the carry before").toBe(true);
 		expect(existsSync(there), "said home of since").toBe(true);
 		expect(existsSync(above), "one an id climbing out would name").toBe(true);
+	});
+});
+
+// A word that was wrong outweighs what the session took here since, so
+// a start the person's variable opened would be turned away again the
+// next time without it. He chose this machine: the carry is settled.
+describe("setting aside each carry of a session whose word was wrong, opened here by the person's variable", () => {
+	const openedIn = (workspaces: string) =>
+		join(workspaces, QUEST, "handover", HERE, `${SESSION}.carry-opened.json`);
+
+	it("sets its standing done file aside under a name nothing reads, so the session is away no more", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		saidHome(workspaces, LEFT + 90_000, { arriving: true });
+
+		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([]);
+
+		expect(existsSync(file), "its done file stands").toBe(false);
+		expect(existsSync(openedIn(workspaces)), "set aside as opened").toBe(true);
+		expect(carriedAway(asked(workspaces))).toBeUndefined();
+	});
+
+	it("sets aside again the one a start that was let in had set aside", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		dropFailedCarries(asked(workspaces));
+		saidHome(workspaces, LEFT + 90_000, { whole: true });
+
+		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([]);
+
+		expect(existsSync(asideIn(workspaces)), "what was set aside").toBe(false);
+		expect(existsSync(openedIn(workspaces)), "set aside as opened").toBe(true);
+		expect(carriedAway(asked(workspaces))).toBeUndefined();
+	});
+
+	it("leaves a carry no word said failed, and one whose word stands", () => {
+		const went = folder(made, "workspaces");
+		const gone = done(went, LEFT);
+		saidHome(went, LEFT + 90_000, { arriving: true });
+		const stayed = folder(made, "workspaces");
+		const here = done(stayed, LEFT);
+		failed(stayed, LEFT);
+
+		expect(dropWrongCarries(asked(went))).toEqual([]);
+		expect(dropWrongCarries(asked(stayed))).toEqual([]);
+
+		expect(existsSync(gone), "the carry that went").toBe(true);
+		expect(existsSync(here), "the carry that failed").toBe(true);
+	});
+
+	it("moves nothing through a handover that is a link, and says what it left standing", () => {
+		const unwritable = folder(made, "workspaces");
+		const real = done(unwritable, LEFT);
+		failed(unwritable, LEFT);
+		const workspaces = folder(made, "workspaces");
+		mkdirSync(join(workspaces, QUEST, "handover"), { recursive: true });
+		symlinkSync(
+			join(unwritable, QUEST, "handover", HERE),
+			join(workspaces, QUEST, "handover", HERE),
+		);
+		saidHome(workspaces, LEFT + 90_000, { arriving: true });
+
+		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([
+			join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
+		]);
+
+		expect(existsSync(real), "the done file the link led to").toBe(true);
 	});
 });
