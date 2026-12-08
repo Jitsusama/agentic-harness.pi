@@ -207,7 +207,7 @@ describe("a lease", () => {
 
 		expect(first).toBeUndefined();
 		expect(said?.[1]).toMatch(
-			/^`git reset --hard` rewrote the files of .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. /,
+			/^`git reset --hard` rewrites the files of .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. /,
 		);
 		expect(again).toBeUndefined();
 		expect(await resultOf(fire, "b")).toBeUndefined();
