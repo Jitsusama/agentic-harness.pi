@@ -33,7 +33,24 @@ describe("a repo's merge gate, looked for on a forge that reads names without ca
 		}
 	});
 
-	it("is refused where two keys name the repo, saying both as written", () => {
+	it("is found where two keys name the repo and both say the one gate", () => {
+		const twice = {
+			merge: {
+				gates: {
+					"github:jitsusama/agentic-harness.pi": { command: "one", minutes: 9 },
+					[HARNESS]: { command: "one", minutes: 9 },
+				},
+			},
+		};
+
+		expect(gateFor(twice, HARNESS)).toEqual({
+			kind: "gate",
+			command: "one",
+			minutes: 9,
+		});
+	});
+
+	it("is refused where two keys name the repo with gates that differ, saying both as written", () => {
 		const twice = gateFor(
 			{
 				merge: {
@@ -48,8 +65,33 @@ describe("a repo's merge gate, looked for on a forge that reads names without ca
 
 		expect(twice).toEqual({
 			kind: "malformed",
-			problem: `review.merge.gates names ${HARNESS} twice, as "github:jitsusama/agentic-harness.pi" and "${HARNESS}", and github reads a repo's name without case, so which gate is its can't be told.`,
+			problem: `review.merge.gates names ${HARNESS} twice, as "github:jitsusama/agentic-harness.pi" and "${HARNESS}", with gates that differ, and github reads a repo's name without case, so which gate is its can't be told: keep one.`,
 		});
+	});
+
+	it.each([
+		["has no forge before it", "Jitsusama/agentic-harness.pi"],
+		["has space before it", ` ${HARNESS}`],
+		["has space after it", `${HARNESS}\n`],
+	])(
+		"is refused where a key %s, since it names no repo and its gate would never run",
+		(_how, written) => {
+			for (const repo of [HARNESS, "github:Jitsusama/core.nix"]) {
+				expect(
+					gateFor({ merge: { gates: { [written]: "pnpm gate" } } }, repo),
+					`while ${repo} merges`,
+				).toEqual({
+					kind: "malformed",
+					problem: `review.merge.gates holds ${JSON.stringify(written)}, which names no repo: a repo's key is written as "${repo}" is, its forge first and no space around it, so a gate written another way isn't one that never runs.`,
+				});
+			}
+		},
+	);
+
+	it("is found under a key with no forge where that is the repo's whole key", () => {
+		expect(
+			gateFor({ merge: { gates: { plain: "pnpm gate" } } }, "plain"),
+		).toEqual(gate("pnpm gate"));
 	});
 
 	it("says a gate named wrongly by its key as written", () => {
@@ -111,7 +153,7 @@ describe("merge settings out of shape", () => {
 		["a word", "gates"],
 		["a list", []],
 		["a number", 3],
-		["nothing", null],
+		["null", null],
 	])(
 		"are refused where the review section is %s, never read as naming no gate",
 		(_what, review) => {
@@ -127,6 +169,34 @@ describe("merge settings out of shape", () => {
 		expect(gateFor(undefined, HARNESS)).toEqual({ kind: "none" });
 		expect(gateFor({}, HARNESS)).toEqual({ kind: "none" });
 		expect(gateFor({ merge: {} }, HARNESS)).toEqual({ kind: "none" });
+	});
+
+	it.each([
+		[
+			"merge in another case",
+			{ Merge: { gates: { [HARNESS]: "pnpm gate" } } },
+			'"Merge"',
+		],
+		["gates one level up", { gates: { [HARNESS]: "pnpm gate" } }, '"gates"'],
+		[
+			"both, beside a merge that names a gate",
+			{ MERGE: {}, Gates: {}, merge: { gates: { [HARNESS]: "pnpm gate" } } },
+			'"MERGE", "Gates"',
+		],
+	])("are refused for %s under review, naming it", (_what, review, named) => {
+		expect(gateFor(review, HARNESS)).toEqual({
+			kind: "malformed",
+			problem: `review holds ${named}, which nothing reads: a repo's gate is written as review.merge.gates, so a key spelt or placed another way doesn't leave every merge unread by its gate.`,
+		});
+	});
+
+	it("leave the review section's other keys to their own readers", () => {
+		expect(
+			gateFor(
+				{ own: {}, repos: {}, ask: {}, merges: {}, merge: { gates: {} } },
+				HARNESS,
+			),
+		).toEqual({ kind: "none" });
 	});
 
 	it("are refused for a key under merge that nothing reads, naming it", () => {

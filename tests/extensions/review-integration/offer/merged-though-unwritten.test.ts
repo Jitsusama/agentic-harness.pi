@@ -28,6 +28,7 @@ import {
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
 import { stateDir } from "../../../../lib/internal/paths.ts";
+import { SESSION_LANDED } from "../../../../lib/internal/session/landings.ts";
 import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
 	activate,
@@ -112,6 +113,9 @@ function backend(ending: "merged" | "enqueued") {
 	return { provider, merges };
 }
 
+/** Root is held back by no folder's mode, so a detach can't be made to fail by one. */
+const asRoot = process.getuid?.() === 0;
+
 const shut: string[] = [];
 
 /** Makes every folder directly under `dir` one nothing can be taken out of. */
@@ -124,12 +128,13 @@ function shutUnder(dir: string): void {
 
 /**
  * Merge 438, attached first where `attached` says so; `between` runs
- * once it is attached and before the merge is asked.
+ * once it is attached and before the merge is asked. Answers what the
+ * tool said and the landings said on the bus.
  */
 async function merged({
 	attached = false,
 	between = () => {},
-} = {}): Promise<{ text: string; details: unknown }> {
+} = {}): Promise<{ text: string; details: unknown; landings: unknown[] }> {
 	const stub = activate();
 	if (attached) {
 		await toolNamed(stub, "review").execute(
@@ -151,6 +156,9 @@ async function merged({
 	return {
 		text: answer.content.map((part) => part.text).join(""),
 		details: answer.details,
+		landings: stub.emitted
+			.filter((said) => said.event === SESSION_LANDED)
+			.map((said) => said.data),
 	};
 }
 
@@ -162,11 +170,11 @@ afterEach(() => {
 });
 
 describe("a change that merged where its attachment can't be let go", () => {
-	it("is said merged, then that it is still attached and what to do", async () => {
+	it.skipIf(asRoot)("is said merged, landed and still attached", async () => {
 		const { provider, merges } = backend("merged");
 		registerReviewProvider(provider);
 
-		const { text, details } = await merged({
+		const { text, details, landings } = await merged({
 			attached: true,
 			between: () => shutUnder(join(stateDir("review"), "attached")),
 		});
@@ -182,7 +190,32 @@ describe("a change that merged where its attachment can't be let go", () => {
 			ok: true,
 			merged: true,
 			detached: false,
+			stillAttached: true,
 			commit: "deadbeefcafe",
+		});
+		expect(
+			landings,
+			"its landing is said once on the bus all the same",
+		).toEqual([
+			expect.objectContaining({
+				ref: "shop/world#438",
+				commit: "deadbeefcafe",
+			}),
+		]);
+	});
+
+	it("says nothing of an attachment where it was never attached", async () => {
+		const { provider } = backend("merged");
+		registerReviewProvider(provider);
+
+		const { details } = await merged();
+
+		expect(details).toEqual({
+			ok: true,
+			merged: true,
+			detached: false,
+			commit: "deadbeefcafe",
+			mergeGate: "none",
 		});
 	});
 });
@@ -194,7 +227,7 @@ describe("a change a queue took where that can't be noted", () => {
 		mkdirSync(stateDir("review"), { recursive: true });
 		writeFileSync(join(stateDir("review"), "queued"), "no folder\n");
 
-		const { text, details } = await merged();
+		const { text, details, landings } = await merged();
 
 		expect(merges, "the queue took it once").toEqual(["enqueued"]);
 		expect(text).toMatch(
@@ -203,6 +236,27 @@ describe("a change a queue took where that can't be noted", () => {
 				"u",
 			),
 		);
-		expect(details).toMatchObject({ ok: true, merged: false, enqueued: true });
+		expect(details).toEqual({
+			ok: true,
+			merged: false,
+			enqueued: true,
+			noted: false,
+			mergeGate: "none",
+		});
+		expect(landings, "nothing has landed yet").toEqual([]);
+	});
+
+	it("says nothing of its note where that was written", async () => {
+		const { provider } = backend("enqueued");
+		registerReviewProvider(provider);
+
+		const { details } = await merged();
+
+		expect(details).toEqual({
+			ok: true,
+			merged: false,
+			enqueued: true,
+			mergeGate: "none",
+		});
 	});
 });
