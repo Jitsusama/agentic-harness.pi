@@ -270,7 +270,8 @@ request before ended on, copied from the request's own. It is left
 off where that block is gone or changed, as after a compaction; where
 the request marks nothing; and where it already carries four markers,
 the most a request may. A marked request the provider refuses ends
-the marking until the session starts again.
+the marking for its session, and three sessions refused end it for
+every session, until the host starts again.
 
 ## Keeping the Head
 

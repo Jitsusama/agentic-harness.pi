@@ -8,10 +8,13 @@
  * kept by session, since one process may hold several, and for the
  * newest few alone.
  *
- * A marked request the API refuses (a 400) ends the marking for this
- * runtime: a marker too many refuses the request whole, every request
+ * A marked request the API refuses (a 400) ends the marking for its
+ * session: a marker too many refuses the request whole, every request
  * after it would be refused the same way, and a session left alone
- * can't switch it off itself.
+ * can't switch it off itself. The answer carries no reason, and a
+ * request is refused for others too (one grown too long), so one
+ * session's refusal stops that session alone. Three sessions refused
+ * is taken as the marker's doing, and ends it for all.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -27,6 +30,9 @@ const MOST_SESSIONS = 64;
 /** The status the API answers a request it won't take with. */
 const BAD_REQUEST = 400;
 
+/** How many sessions refused ends the marking for every session. */
+const MOST_REFUSED = 3;
+
 /**
  * Mark each request where the session's request before it ended.
  * Registered before the conversation is kept and warmed, so both send
@@ -36,14 +42,15 @@ export function registerLastEnd(pi: ExtensionAPI): void {
 	const ends = new Map<string, RequestEnd>();
 	// The sessions whose last request went with a marker put here.
 	const marked = new Set<string>();
-	let refused = false;
+	const refused = new Set<string>();
 	pi.on("before_provider_request", (event, ctx) => {
-		if (refused) return undefined;
+		if (refused.size >= MOST_REFUSED) return undefined;
 		const session = ctx.sessionManager.getSessionId();
+		if (refused.has(session)) return undefined;
 		const sent = withLastEnd(event.payload, ends.get(session));
 		if (sent === undefined) marked.delete(session);
 		else marked.add(session);
-		const end = endOf(sent ?? event.payload);
+		const end = endOf(event.payload);
 		// Set again, so the newest stay when the oldest go.
 		ends.delete(session);
 		if (end !== undefined) ends.set(session, end);
@@ -55,6 +62,7 @@ export function registerLastEnd(pi: ExtensionAPI): void {
 	});
 	pi.on("after_provider_response", (event, ctx) => {
 		if (event.status !== BAD_REQUEST) return;
-		if (marked.has(ctx.sessionManager.getSessionId())) refused = true;
+		const session = ctx.sessionManager.getSessionId();
+		if (marked.has(session)) refused.add(session);
 	});
 }

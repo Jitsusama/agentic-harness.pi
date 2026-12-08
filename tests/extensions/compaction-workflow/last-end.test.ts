@@ -136,7 +136,7 @@ describe("the last request's end", () => {
 		sends(heard, "one more", opening);
 
 		expect(sends(heard, "a", later), "heard from since").toBeDefined();
-		expect(sends(heard, "s0", next), "the oldest").toBeUndefined();
 		expect(sends(heard, "s1", next), "the next oldest").toBeDefined();
+		expect(sends(heard, "s0", next), "the oldest").toBeUndefined();
 	});
 });

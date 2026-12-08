@@ -37,9 +37,6 @@ export interface RequestEnd {
 /** The most cache markers one request may carry. */
 const MOST_MARKERS = 4;
 
-/** The kinds of block a marker may sit on here. */
-const MARKABLE = new Set(["text", "image", "tool_result"]);
-
 /** The last marked block of `payload`'s messages, or nothing when none is. */
 export function endOf(payload: unknown): RequestEnd | undefined {
 	return lastMarked(payload)?.end;
@@ -83,7 +80,6 @@ export function withLastEnd(
 	const block = content[last.block];
 	if (!isRecord(message) || !isRecord(block)) return undefined;
 	if (block.cache_control !== undefined) return undefined;
-	if (!MARKABLE.has(String(block.type))) return undefined;
 	if (printOf(block) !== last.print) return undefined;
 	if (markersIn(payload) >= MOST_MARKERS) return undefined;
 	const messages = [...payload.messages];

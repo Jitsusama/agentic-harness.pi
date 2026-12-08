@@ -143,6 +143,17 @@ describe("withLastEnd", () => {
 			request(user(text("a summary")), answered(text("so")), user(text("on"))),
 			endOf(first),
 		],
+		[
+			"that holds another block there now",
+			request(
+				user(text("go")),
+				answered(toolUse("a")),
+				user(result("z")),
+				answered(text("so")),
+				user(text("on")),
+			),
+			endOf(first),
+		],
 		["shorter than the one before", request(user(text("go"))), endOf(first)],
 		[
 			"with no room for another marker",
