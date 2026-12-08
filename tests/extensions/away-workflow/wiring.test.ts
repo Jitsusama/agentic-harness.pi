@@ -353,6 +353,69 @@ describe("a session on a room", () => {
 		});
 	});
 
+	// On 7 December a seat on a room was sent back to work, run after
+	// run, against a goal another seat there had said days before: the
+	// room's word carried it to every session, and a room's absence
+	// never ends to clear it.
+	it("keeps a goal said in it to itself: the room's word says the absence alone", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+
+		await room.goAway("carry on my own order");
+
+		expect(snapshot().goal).toBe("carry on my own order");
+		expect(readMachineWord()?.away?.goal).toBe(ROOM_GOAL);
+	});
+
+	it("takes the absence from the room's word, never the goal another seat said", async () => {
+		publishMachineWord({
+			since: "2026-12-04T10:40:02.649Z",
+			goal: "another seat's order",
+		});
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+
+		await room.fire("session_start");
+
+		expect(isAway(), "it is away as the room is").toBe(true);
+		expect(snapshot().goal).toBe(ROOM_GOAL);
+	});
+
+	it("keeps its own goal through a reload, whatever the room's word says", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		await room.goAway("carry on my own order");
+		publishMachineWord({
+			since: "2026-12-04T10:40:02.649Z",
+			goal: "another seat's order",
+		});
+
+		await room.fire("session_start", { reason: "reload" });
+
+		expect(snapshot().goal).toBe("carry on my own order");
+	});
+
+	// A harness before this one handed the word's goal to every session
+	// on the room, so one a session holds that the word says too is not
+	// known to be its own.
+	it("lets go of a goal the room's word says too, for the room's own", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		await room.goAway("an order from days ago");
+		publishMachineWord({
+			since: "2026-12-04T10:40:02.649Z",
+			goal: "an order from days ago",
+		});
+
+		await room.fire("session_start", { reason: "reload" });
+
+		expect(isAway(), "it stays away").toBe(true);
+		expect(snapshot().goal).toBe(ROOM_GOAL);
+	});
+
 	it("stays away through the brief its start types as a line", async () => {
 		// On 3 December two room lanes hung on a dialog: the brief their
 		// start typed ended away mode as a line of the person's (HBZALA).
