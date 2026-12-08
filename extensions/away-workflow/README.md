@@ -134,10 +134,14 @@ window on would otherwise hold it for good.
 
 A message saved as a draft for you to send asks you nothing, and
 the model is taught so in a line of its own: on 8 December sessions
-ended on `Needs you:` for a Slack draft and laid a row for it. It is
-yours to send when you like, so it is said once, with where it is,
-and the run goes on by another road; it is never a `Needs you:`
-line, a `Blocked:` line or a closing question. It is taught, not
+ended on `Needs you:` for a Slack draft and laid a row for it, and
+a mail draft could end a run the same way. Whatever tool holds it,
+it is yours to send when you like, so it is said once, in the reply
+that ends the run, with where it is and that nothing was sent, and
+the run goes on by another road; it is never a `Needs you:` line, a
+`Blocked:` line or a closing question, and nothing asks later
+whether you sent it. Work that needs its answer stays undone, and
+the reply says so. It is taught, not
 refused: whether a reply's only ask is sending a draft is a reading
 of prose, and a wrong reading would drop an ask you do need to see.
 
