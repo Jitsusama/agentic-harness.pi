@@ -82,21 +82,43 @@ export interface TreeTrustFacts {
 	) => Brought | undefined;
 	/** Whether the person started this pi with `--approve`. */
 	readonly approved: () => boolean;
-	/** Lifts the mark of what a carry brought to the tree `cwd` lies in. */
-	readonly lift: (cwd: string) => void;
+	/** When this pi began, in the clock's milliseconds. */
+	readonly began: () => number;
+	/**
+	 * Lifts what a carry brought to `cwd`'s own .pi, where its tree was
+	 * marked before `began`.
+	 */
+	readonly lift: (cwd: string, began: number) => void;
 }
 
 /** The flags that start pi trusting its folder, as pi reads them. */
 const APPROVING = new Set(["--approve", "-a"]);
+
+/** The flags that start pi leaving its folder's own files out. */
+const REFUSING = new Set(["--no-approve", "-na"]);
+
+/**
+ * Whether the words `argv` started pi trusting its folder: the last of
+ * its approving and refusing flags decides, as pi reads them.
+ */
+export function approving(argv: readonly string[]): boolean {
+	let approved = false;
+	for (const word of argv) {
+		if (APPROVING.has(word)) approved = true;
+		else if (REFUSING.has(word)) approved = false;
+	}
+	return approved;
+}
 
 const HERE: TreeTrustFacts = {
 	cut: (cwd) => isAgentCut(cwd),
 	inTrees: (cwd) => inBrokerTrees(cwd),
 	hosted: () => hosted() !== undefined,
 	brought: (cwd, held) => broughtHeld(cwd, held),
-	approved: () => process.argv.some((word) => APPROVING.has(word)),
-	lift: (cwd) => {
-		liftBrought(cwd);
+	approved: () => approving(process.argv),
+	began: () => Date.now() - process.uptime() * 1000,
+	lift: (cwd, began) => {
+		liftBrought(cwd, undefined, began);
 	},
 };
 
@@ -197,12 +219,14 @@ export function registerTreeTrust(
 		return { trusted: "no" as const, remember: false };
 	});
 
-	pi.on("session_start", (_event, ctx) => {
+	pi.on("session_start", (event, ctx) => {
 		// With --approve pi asks no trust, so the person's word is taken
 		// here, where a session starts in the folder, never for its help.
-		if (facts.approved() && !facts.hosted()) {
+		// Only at the start the flag was typed for: a reload, or a session
+		// opened later in this pi, is no word on what a carry brought since.
+		if (event.reason === "startup" && facts.approved() && !facts.hosted()) {
 			try {
-				facts.lift(ctx.cwd);
+				facts.lift(ctx.cwd, facts.began());
 			} catch {
 				// pi loaded the folder on the person's word either way; a mark
 				// left standing costs them the same word at the next start.

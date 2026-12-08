@@ -118,6 +118,9 @@ export function secondsLeft(
 /** Why a call to origin isn't made: its tree's time ran out. */
 const OUT_OF_TIME = `the ${CATCHING_UP} seconds its tree had to reach origin all told ran out`;
 
+/** The seconds origin has to say which branch is its trunk. */
+const ASKING = 60;
+
 /** What a plain pi leaves out of a tree's .pi where it is answered no. */
 const UNTIL_APPROVED =
 	"a plain pi started there loads none of the folder's own extensions, settings, skills or prompts until it is started with --approve.";
@@ -136,7 +139,12 @@ async function piCodeOf(
 ): Promise<string | undefined> {
 	let told: Brought | undefined;
 	try {
-		told = marks(path, await codeBrought(git.run, patch));
+		told = marks(
+			path,
+			await codeBrought(git.run, patch, (...args) =>
+				git.within(ASKING).run(...BOUNDED, ...args),
+			),
+		);
 	} catch (error) {
 		return `What the carry brought of its .pi code couldn't be marked (${messageOf(error)}), so a plain pi started there loads its .pi as pi's trust store says.`;
 	}
@@ -154,8 +162,9 @@ export async function arriveTree(
 	from: string,
 	here: Here,
 ): Promise<TreeLine> {
-	const line = await placeTree(exec, tree, from, here);
-	if (line.did === "refused" || here.brought === undefined) return line;
+	const { line, stands } = await placeTree(exec, tree, from, here);
+	// A tree refused once its checkout ran holds the carried code too.
+	if (!stands || here.brought === undefined) return line;
 	const piCode = await piCodeOf(
 		gitIn(exec, line.path),
 		line.path,
@@ -165,31 +174,43 @@ export async function arriveTree(
 	return piCode === undefined ? line : { ...line, piCode };
 }
 
+/**
+ * A tree's line before what it brought is read, and whether the tree
+ * stands at its place holding the carried head: so for each tree that
+ * came, and for one refused after its checkout.
+ */
+interface Placed {
+	readonly line: TreeLine;
+	readonly stands: boolean;
+}
+
 /** The tree put in place, as its line says before what it brought is read. */
 async function placeTree(
 	exec: Exec,
 	tree: HandedTree,
 	from: string,
 	here: Here,
-): Promise<TreeLine> {
+): Promise<Placed> {
 	const path = underHome(tree.path, here.home);
 	const git = gitIn(exec, path);
 	const line = { kind: "tree" as const, path, branch: tree.branch };
+	const refused = (why: string, stands = false): Placed => ({
+		line: { ...line, did: "refused", why },
+		stands,
+	});
 	const flag = flagIn(tree);
 	if (flag !== undefined) {
-		return {
-			...line,
-			did: "refused",
-			why: `Its done file names ${flag}, which git could read as an option, so it isn't given to git.`,
-		};
+		return refused(
+			`Its done file names ${flag}, which git could read as an option, so it isn't given to git.`,
+		);
 	}
 	const astray = placeRefused(path, here.home, here.trees);
-	if (astray !== undefined) return { ...line, did: "refused", why: astray };
+	if (astray !== undefined) return refused(astray);
 	const readied = await readyTree(exec, git, tree, from, path, here);
-	if (readied.kind === "refused") {
-		return { ...line, did: "refused", why: readied.why };
+	if (readied.kind === "refused") return refused(readied.why);
+	if (readied.kind === "already") {
+		return { line: { ...line, did: "fetched" }, stands: true };
 	}
-	if (readied.kind === "already") return { ...line, did: "fetched" };
 	const made = readied.kind === "cloned" || readied.kind === "cut";
 	// Only a tree made here takes the sparse checkout it left in; one
 	// already here keeps its own.
@@ -197,12 +218,19 @@ async function placeTree(
 		made && tree.sparse !== undefined
 			? await standSparse(git.run, tree.sparse)
 			: undefined;
-	const why = unsparse ?? (await settleTree(git, tree, from, here.left));
+	const settled =
+		unsparse === undefined
+			? await settleTree(git, tree, from, here.left)
+			: { why: unsparse, out: false };
+	const why = settled.why;
 	if (why === undefined) {
-		if (readied.kind === "cut") return { ...line, did: "cloned" };
-		return readied.kind === "cloned" && readied.unsure !== undefined
-			? { ...line, did: readied.kind, unsure: readied.unsure }
-			: { ...line, did: readied.kind };
+		const came: TreeLine =
+			readied.kind === "cut"
+				? { ...line, did: "cloned" }
+				: readied.kind === "cloned" && readied.unsure !== undefined
+					? { ...line, did: readied.kind, unsure: readied.unsure }
+					: { ...line, did: readied.kind };
+		return { line: came, stands: true };
 	}
 	// A tree made here holds nothing of anyone's, so arriving again starts
 	// afresh; one cut leaves the checkout's branch where it stood.
@@ -218,9 +246,7 @@ async function placeTree(
 		const left = [unreadHead(on, tree, readied.before), cutLeft].filter(
 			(one) => one !== undefined,
 		);
-		if (left.length > 0) {
-			return { ...line, did: "refused", why: andLeft(why, ...left) };
-		}
+		if (left.length > 0) return refused(andLeft(why, ...left));
 	}
 	// A clone left at the tree's own place is what the next arrival finds
 	// there, whether it refuses it or takes it up: say to take it out first.
@@ -231,7 +257,9 @@ async function placeTree(
 					"take it out before arriving again, since the next arrival finds it there",
 				)
 			: undefined;
-	return { ...line, did: "refused", why: andLeft(why, atPlace) };
+	// A tree cut was taken out again, and lay among the broker's trees,
+	// which a plain pi runs no code of in any case.
+	return refused(andLeft(why, atPlace), readied.kind !== "cut" && settled.out);
 }
 
 /**
@@ -487,9 +515,9 @@ async function settleTree(
 	tree: HandedTree,
 	from: string,
 	left: () => number,
-): Promise<string | undefined> {
+): Promise<{ why?: string; out: boolean }> {
 	const why = await takeCommits(git, tree, from, left);
-	if (why !== undefined) return why;
+	if (why !== undefined) return { why, out: false };
 	const local = await git.said(
 		"rev-parse",
 		"--verify",
@@ -500,7 +528,10 @@ async function settleTree(
 		local !== undefined &&
 		!(await git.ok("merge-base", "--is-ancestor", local, tree.head))
 	) {
-		return `Its branch ${tree.branch} here has commits the carried one lacks.`;
+		return {
+			why: `Its branch ${tree.branch} here has commits the carried one lacks.`,
+			out: false,
+		};
 	}
 	const checkedOut = await git.run(
 		"checkout",
@@ -510,13 +541,16 @@ async function settleTree(
 		tree.head,
 	);
 	if (checkedOut.code !== 0) {
-		return `git couldn't check out ${tree.branch}: ${checkedOut.stderr.trim()}`;
+		return {
+			why: `git couldn't check out ${tree.branch}: ${checkedOut.stderr.trim()}`,
+			out: false,
+		};
 	}
-	if (tree.patch === undefined) return undefined;
+	if (tree.patch === undefined) return { out: true };
 	const applied = await git.run("apply", "--binary", join(from, tree.patch));
 	return applied.code === 0
-		? undefined
-		: `Its changes didn't apply: ${applied.stderr.trim()}`;
+		? { out: true }
+		: { why: `Its changes didn't apply: ${applied.stderr.trim()}`, out: true };
 }
 
 /**

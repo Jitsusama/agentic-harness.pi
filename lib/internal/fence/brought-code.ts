@@ -9,30 +9,47 @@
  * repository's own is the person's code, and leaving it out at every
  * carry home would cost them their skills, prompts and settings for
  * nothing. So an arrival compares: the files of any folder's .pi code
- * (folder-code.ts) that the tree's head changed since the commit it
- * shares with the trunk the checkout itself tracks, and those the
- * carried changes write. Only those are marked, by name, and a plain pi
- * answers no only for a folder whose own .pi still holds one
- * (extensions/work-integration/tree-trust.ts).
+ * (folder-code.ts) that the tree holds, committed or not, past the
+ * commit its head shares with the trunk the checkout itself tracks,
+ * and those the carried changes write. Only those are marked, by name,
+ * and a plain pi answers no only for a folder whose own .pi still holds
+ * one (extensions/work-integration/tree-trust.ts).
  *
- * The trunk is origin's as this checkout reads it: `origin/HEAD`, else
- * `origin/main`, else `origin/master`. A carry's bundle is fetched to a
- * branch of the tree's own and never to a ref of origin's, and the done
- * file's words are not asked, so what the trunk holds is not the
- * carry's to say. Where no trunk can be read, or the head shares no
- * commit with it, nothing tells the carry's code from the repository's,
- * and the tree is marked whole: every code entry a folder holds counts.
+ * The trunk is origin's as this checkout reads it: the branch its
+ * `origin/HEAD` names, or where it names none, the one origin itself
+ * says is its trunk when asked. It is never guessed by a name such as
+ * main, which any session that pushes branches can give one, and each
+ * ref is read as written, never as a branch of the tree's own that the
+ * done file named after it. Where no trunk can be read, or the head
+ * shares no commit with it, nothing tells the carry's code from the
+ * repository's, and the tree is marked whole: every code entry a folder
+ * holds counts.
+ *
+ * A mark only grows at an arrival, since what an earlier carry brought
+ * may still stand on another branch or in a file git doesn't track.
+ * Only the person's `--approve` takes from it, for the folder they gave
+ * it in: that is the .pi pi then loaded.
  *
  * The mark is the arrival's own, under the work state beside the
  * broker's records and never one of them: a sweep removes the trees
  * those name. A fenced command can't write it, since the fence keeps
  * pi's state from it.
  *
- * Not told apart: a trunk ref older than the tree's base reads the
- * trunk's own later .pi changes as brought, which costs one line and
- * one `--approve`; and a .pi entry that is on trunk a link to code
- * elsewhere in the tree is compared as the link, not as what it leads
- * to.
+ * Not told apart, so still open:
+ * - code outside any .pi that the trunk's own .pi runs: a file an
+ *   extension imports, a path its settings name, a command its
+ *   mcp.json starts, or what a .pi entry links to. A carry that
+ *   changes only those is marked as having brought nothing;
+ * - a tree cloned here from an origin only the done file names, whose
+ *   trunk is then that origin's to say;
+ * - what anything but a carry writes into the checkout afterwards, the
+ *   arrived session's own commands among it: a brought file renamed
+ *   is no longer the file marked;
+ * - an arrival stopped between placing the tree and marking it;
+ * - a trunk ref older than the tree's base reads the trunk's own
+ *   later .pi changes as brought, and a mark is not read against the
+ *   trunk again once the branch has merged: each costs one line and
+ *   one `--approve`.
  */
 
 import { createHash, randomUUID } from "node:crypto";
@@ -44,6 +61,7 @@ import {
 	realpathSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -60,18 +78,21 @@ export type Brought =
 	| { readonly files: readonly string[] }
 	| { readonly whole: string };
 
-/** git run in the tree, as an arrival hears it. */
-export type BroughtGit = (
-	...args: string[]
-) => Promise<{ code: number; stdout: string; stderr: string }>;
+/** What git answers a command with. */
+interface GitSaid {
+	readonly code: number;
+	readonly stdout: string;
+	readonly stderr: string;
+}
 
-/** The most files a mark keeps by name; a carry that brought more is marked whole. */
+/** git run in the tree, as an arrival hears it. */
+export type BroughtGit = (...args: string[]) => Promise<GitSaid>;
+
+/** The most files a mark keeps by name; a tree with more is marked whole. */
 export const MOST_BROUGHT = 200;
 
-/** The refs origin's trunk is read from, first found first. */
-const TRUNKS = ["HEAD", "main", "master"].map(
-	(name) => `refs/remotes/origin/${name}`,
-);
+/** The ref a checkout keeps origin's trunk under. */
+const ORIGINS_HEAD = "refs/remotes/origin/HEAD";
 
 /** Every path with a `.pi` in it, at any depth, as git matches them. */
 const IN_A_PI = [":(glob,icase)**/.pi", ":(glob,icase)**/.pi/**"];
@@ -98,20 +119,99 @@ function isPiCode(file: string): boolean {
 	);
 }
 
+/** The longest a failed git's words run in a reason. */
+const MOST_SAID = 200;
+
 /**
- * The ref origin's trunk is read from here, by the branch it names
- * where git can say it; nothing where no such ref holds a commit.
+ * What a failed git said, on one line, without what a screen would act
+ * on: its words may quote a file the carry wrote.
  */
-async function trunkOf(git: BroughtGit): Promise<string | undefined> {
-	for (const ref of TRUNKS) {
-		const read = await git("rev-parse", "-q", "--verify", `${ref}^{commit}`);
-		if (read.code !== 0) continue;
-		const named = await git("symbolic-ref", "-q", ref);
-		return named.code === 0 && named.stdout.trim() !== ""
-			? named.stdout.trim()
-			: ref;
+function saidBy(git: GitSaid): string {
+	const words = git.stderr
+		.replace(/[^\x20-\x7e]+/gu, " ")
+		.replace(/ +/gu, " ")
+		.trim();
+	if (words === "") return `it ended ${git.code}`;
+	return words.length > MOST_SAID ? `${words.slice(0, MOST_SAID)}...` : words;
+}
+
+/** A trunk read: the commit it is at and how it is said, or why not. */
+type Trunk =
+	| { readonly commit: string; readonly name: string }
+	| { readonly whole: string };
+
+/**
+ * The commit the ref `ref` is at, read as written and never as a
+ * branch or tag whose name it is; nothing where no such ref stands.
+ */
+async function commitAt(
+	git: BroughtGit,
+	ref: string,
+): Promise<string | undefined | { whole: string }> {
+	const read = await git(
+		"for-each-ref",
+		"--format=%(objectname) %(refname)",
+		ref,
+	);
+	if (read.code !== 0) {
+		return {
+			whole: `git couldn't read its repository's trunk: ${saidBy(read)}`,
+		};
+	}
+	// A pattern also matches every ref under it, so only its own line counts.
+	for (const line of read.stdout.split("\n")) {
+		const [commit, name] = line.trim().split(" ");
+		if (name === ref && commit !== undefined) return commit;
 	}
 	return undefined;
+}
+
+/**
+ * The branch the `ref: <target>\tHEAD` line of an `ls-remote --symref`
+ * names, if any. Only HEAD's own line counts.
+ */
+function headIn(said: string): string | undefined {
+	for (const line of said.split("\n")) {
+		if (!line.startsWith("ref: ")) continue;
+		const [target, ref] = line.slice("ref: ".length).trim().split(/\s+/u);
+		if (ref === "HEAD" && target?.startsWith("refs/heads/")) {
+			return target.slice("refs/heads/".length);
+		}
+	}
+	return undefined;
+}
+
+/**
+ * Origin's trunk as the checkout holds it: what `origin/HEAD` is at,
+ * or where the checkout names none, the branch origin says when
+ * `asks` asks it.
+ */
+async function trunkOf(git: BroughtGit, asks: BroughtGit): Promise<Trunk> {
+	const head = await commitAt(git, ORIGINS_HEAD);
+	if (typeof head === "object") return head;
+	if (head !== undefined) {
+		const named = await git("symbolic-ref", "-q", ORIGINS_HEAD);
+		const name = named.code === 0 ? named.stdout.trim() : "";
+		return {
+			commit: head,
+			name: (name === "" ? ORIGINS_HEAD : name).slice("refs/remotes/".length),
+		};
+	}
+	const asked = await asks("ls-remote", "--symref", "origin", "HEAD");
+	if (asked.code !== 0) {
+		return {
+			whole: `its origin wouldn't say which branch is its trunk: ${saidBy(asked)}`,
+		};
+	}
+	const branch = headIn(asked.stdout);
+	if (branch === undefined) {
+		return { whole: "its origin names no branch as its trunk" };
+	}
+	const at = await commitAt(git, `refs/remotes/origin/${branch}`);
+	if (typeof at === "object") return at;
+	return at === undefined
+		? { whole: `its origin's trunk (${plain(branch)}) isn't fetched here` }
+		: { commit: at, name: `origin/${branch}` };
 }
 
 /** The names in git's NUL-ended listing `said`. */
@@ -121,59 +221,80 @@ function namesIn(said: string): string[] {
 
 /**
  * What the carry brought of the tree's .pi code, read once the tree
- * stands as carried: what its head changed since the commit it shares
- * with origin's trunk, and what the changes in `patch` write.
+ * stands as carried: what it holds, committed or not, past the commit
+ * its head shares with origin's trunk, and what the changes in `patch`
+ * write. The tree is read as well as the patch, since the handover the
+ * patch lies in is a fenced session's to write again, and the patch as
+ * well as the tree, since a file git ignores shows in no listing.
+ * Origin is asked through `asks`, and only where the checkout doesn't
+ * name its trunk.
  */
 export async function codeBrought(
 	git: BroughtGit,
 	patch?: string,
+	asks: BroughtGit = git,
 ): Promise<Brought> {
-	const trunk = await trunkOf(git);
-	if (trunk === undefined) {
+	const trunk = await trunkOf(git, asks);
+	if ("whole" in trunk) return trunk;
+	const shared = await git("merge-base", "HEAD", trunk.commit);
+	if (shared.code !== 0) {
+		// git answers 1 and says nothing where there is none.
 		return {
 			whole:
-				"its repository's trunk couldn't be read here (no origin/HEAD, origin/main or origin/master)",
+				shared.code === 1 && shared.stderr.trim() === ""
+					? `its head shares no commit with its repository's trunk (${plain(trunk.name)})`
+					: `git couldn't find the commit it shares with its repository's trunk: ${saidBy(shared)}`,
 		};
 	}
-	const shared = await git("merge-base", "HEAD", trunk);
-	if (shared.code !== 0) {
-		return {
-			whole: `its head shares no commit with its repository's trunk (${trunk.slice("refs/remotes/".length)})`,
-		};
-	}
-	const changed = await git(
+	const base = shared.stdout.trim();
+	const past = [
 		"diff",
 		"--name-only",
 		"-z",
 		"--no-renames",
 		"--no-ext-diff",
 		"--diff-filter=d",
-		shared.stdout.trim(),
-		"HEAD",
+		base,
+	];
+	const found: string[] = [];
+	// Its commits, then the files as they stand, which a sparse tree
+	// doesn't all hold.
+	for (const against of [["HEAD"], []]) {
+		const changed = await git(...past, ...against, "--", ...IN_A_PI);
+		if (changed.code !== 0) {
+			return {
+				whole: `git couldn't compare it with its repository's trunk: ${saidBy(changed)}`,
+			};
+		}
+		found.push(...namesIn(changed.stdout));
+	}
+	const untracked = await git(
+		"ls-files",
+		"--others",
+		"--exclude-standard",
+		"-z",
 		"--",
 		...IN_A_PI,
 	);
-	if (changed.code !== 0) {
+	if (untracked.code !== 0) {
 		return {
-			whole: `git couldn't compare it with its repository's trunk: ${changed.stderr.trim()}`,
+			whole: `git couldn't list the files it holds that git doesn't track: ${saidBy(untracked)}`,
 		};
 	}
-	const written: string[] = [];
+	found.push(...namesIn(untracked.stdout));
 	if (patch !== undefined) {
 		const read = await git("apply", "--numstat", "-z", patch);
 		if (read.code !== 0) {
 			return {
-				whole: `git couldn't read the changes the carry brought: ${read.stderr.trim()}`,
+				whole: `git couldn't read the changes the carry brought: ${saidBy(read)}`,
 			};
 		}
 		// Each is "added, removed, name", and a rename is said by its new name.
 		for (const row of namesIn(read.stdout)) {
-			written.push(row.split("\t").slice(2).join("\t"));
+			found.push(row.split("\t").slice(2).join("\t"));
 		}
 	}
-	const files = [
-		...new Set([...namesIn(changed.stdout), ...written].filter(isPiCode)),
-	].sort();
+	const files = [...new Set(found.filter(isPiCode))].sort();
 	return files.length > MOST_BROUGHT
 		? {
 				whole: `the carry brought ${files.length} files of .pi code, more than the ${MOST_BROUGHT} kept by name`,
@@ -181,10 +302,13 @@ export async function codeBrought(
 		: { files };
 }
 
-/** `folder` as the disk names it, or as written where the disk can't say. */
+/**
+ * `folder` as the disk names it, in the case the disk keeps, or as
+ * written where the disk can't say.
+ */
 function asNamed(folder: string): string {
 	try {
-		return realpathSync(folder);
+		return realpathSync.native(folder);
 	} catch {
 		// Gone or unreadable: its written form is all there is to compare.
 		return resolve(folder);
@@ -206,41 +330,154 @@ function there(path: string): boolean {
 	}
 }
 
-/** Takes the mark at `file` away; whether one stood there. */
-function unmark(file: string): boolean {
-	const stood = there(file);
-	rmSync(file, { force: true });
-	return stood;
+/**
+ * A mark as kept: the tree it is of; the files its carries brought;
+ * why every entry counts, where one of them couldn't be read by its
+ * files; the folders, each as its place in the tree, the person
+ * approved while it counted whole; and when its last carry came.
+ */
+interface Mark {
+	readonly tree: string;
+	readonly files: readonly string[];
+	readonly whole?: string;
+	readonly lifted: readonly string[];
+	readonly at: number;
+}
+
+/** Why a mark that can't be read counts whole. */
+const UNREAD = "the mark its arrival left of what was brought can't be read";
+
+/** `said` where it is a list of strings, else none. */
+function strings(said: unknown): string[] {
+	return Array.isArray(said) &&
+		said.every((one): one is string => typeof one === "string")
+		? said
+		: [];
 }
 
 /**
- * Leaves the arrival's mark of what a carry brought to `tree`, in place
- * of any earlier one, or takes it away where it brought nothing. The
- * marks of trees that have since gone are dropped on the way.
+ * The mark at `file`, which is of `tree`: one that counts whole where
+ * it can't be read, since an arrival left it for a reason.
+ */
+function readMark(file: string, tree: string): Mark {
+	const unread: Mark = { tree, files: [], whole: UNREAD, lifted: [], at: 0 };
+	try {
+		const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+		if (!isRecord(parsed) || typeof parsed.tree !== "string") return unread;
+		if (parsed.whole === undefined && !Array.isArray(parsed.files)) {
+			return unread;
+		}
+		return {
+			tree: parsed.tree,
+			files: strings(parsed.files),
+			...(typeof parsed.whole === "string" ? { whole: parsed.whole } : {}),
+			lifted: strings(parsed.lifted),
+			at: typeof parsed.at === "number" ? parsed.at : 0,
+		};
+	} catch {
+		return unread;
+	}
+}
+
+/**
+ * The names in the marks' folder `dir`: none where it can't be listed,
+ * as where no arrival ever left a mark, so a pi that can't read its
+ * own state leaves no folder's .pi out for it.
+ */
+function marksIn(dir: string): Set<string> {
+	try {
+		return new Set(readdirSync(dir));
+	} catch {
+		return new Set();
+	}
+}
+
+/** Writes `mark` at `file`, beside and renamed, so a reader never finds half of one. */
+function writeMark(file: string, mark: Mark): void {
+	const writing = `${file}.${randomUUID()}${WRITING}`;
+	writeFileSync(writing, `${JSON.stringify(mark)}\n`);
+	renameSync(writing, file);
+}
+
+/** What a mark being written ends in. */
+const WRITING = ".writing";
+
+/** How long a half-written mark is left for the arrival writing it. */
+const WRITING_MS = 60_000;
+
+/**
+ * Drops the marks in `dir` of trees that have gone, and marks left
+ * half written long ago. Nothing it fails at is this arrival's to
+ * answer for.
+ */
+function tidy(dir: string, now: number): void {
+	try {
+		for (const name of readdirSync(dir)) {
+			const other = join(dir, name);
+			if (name.endsWith(WRITING)) {
+				const half = statSync(other, { throwIfNoEntry: false });
+				if (half !== undefined && now - half.mtimeMs > WRITING_MS) {
+					rmSync(other, { force: true });
+				}
+				continue;
+			}
+			const read = readMark(other, "");
+			if (read.tree !== "" && !there(read.tree)) {
+				rmSync(other, { force: true });
+			}
+		}
+	} catch {
+		// Another tree's mark that can't be tidied costs this one nothing.
+	}
+}
+
+/**
+ * Leaves the arrival's mark of what a carry brought to `tree` at
+ * `now`, beside what earlier carries brought there: a mark is never
+ * made smaller by an arrival, since what an earlier one brought may
+ * still stand. A carry that brought nothing leaves the mark as it was,
+ * and none where none stood. The marks of trees that have since gone
+ * are dropped once this one is written.
  */
 export function markBrought(
 	tree: string,
 	brought: Brought,
 	dir: string = broughtDir(),
+	now: number = Date.now(),
 ): void {
+	if ("files" in brought && brought.files.length === 0) return;
 	const named = asNamed(tree);
 	const file = markOf(named, dir);
-	if ("files" in brought && brought.files.length === 0) {
-		unmark(file);
-		return;
-	}
 	mkdirSync(dir, { recursive: true });
-	for (const name of readdirSync(dir)) {
-		const other = join(dir, name);
-		const read = readMark(other);
-		if (read !== undefined && "tree" in read && !there(read.tree)) {
-			rmSync(other, { force: true });
-		}
-	}
-	// Written beside and renamed, so a reader never finds half a mark.
-	const writing = `${file}.${randomUUID()}.writing`;
-	writeFileSync(writing, `${JSON.stringify({ tree: named, ...brought })}\n`);
-	renameSync(writing, file);
+	const earlier = there(file) ? readMark(file, named) : undefined;
+	const files = [
+		...new Set([
+			...(earlier?.files ?? []),
+			...("files" in brought ? brought.files : []),
+		]),
+	].sort();
+	const many = files.length > MOST_BROUGHT;
+	const whole =
+		"whole" in brought
+			? brought.whole
+			: (earlier?.whole ??
+				(many
+					? `its carries brought ${files.length} files of .pi code, more than the ${MOST_BROUGHT} kept by name`
+					: undefined));
+	// A folder approved while the tree counted whole counts again once a
+	// carry is marked whole after: its word was on what stood then.
+	const lifted =
+		"whole" in brought || (many && earlier?.whole === undefined)
+			? []
+			: (earlier?.lifted ?? []);
+	writeMark(file, {
+		tree: named,
+		files: many ? [] : files,
+		...(whole === undefined ? {} : { whole }),
+		lifted,
+		at: now,
+	});
+	tidy(dir, now);
 }
 
 /**
@@ -261,106 +498,129 @@ export function markArrived(
 /** The most brought files a line names before it counts the rest. */
 const MOST_NAMED = 5;
 
-/** The brought `files` as a line names them: all, or five and a count. */
-export function namedBrought(files: readonly string[]): string {
-	// One file counted saves no words over naming it.
-	return files.length > MOST_NAMED + 1
-		? `${files.slice(0, MOST_NAMED).join(", ")} and ${files.length - MOST_NAMED} more`
-		: files.join(", ");
-}
-
-/** A mark as written: the tree it is of, and what was brought. */
-type Mark = Brought & { readonly tree: string };
-
-/** Why a mark that can't be read counts whole. */
-const UNREAD = "the mark its arrival left of what was brought can't be read";
+/** The longest a name is said. */
+const LONGEST_NAME = 120;
 
 /**
- * The mark at `file`: nothing where none stands, and one that counts
- * whole where it can't be read, since an arrival left it for a reason.
+ * `name` as a line says it: as it is where it holds only what a path
+ * usually does, and otherwise cut, quoted and escaped, since a carry
+ * chose it and a line is read by a person at a screen.
  */
-function readMark(file: string): Mark | { whole: string } | undefined {
-	let text: string;
-	try {
-		text = readFileSync(file, "utf8");
-	} catch (error) {
-		return isGone(error) ? undefined : { whole: UNREAD };
-	}
-	try {
-		const parsed: unknown = JSON.parse(text);
-		if (!isRecord(parsed) || typeof parsed.tree !== "string") {
-			return { whole: UNREAD };
-		}
-		if (typeof parsed.whole === "string") {
-			return { tree: parsed.tree, whole: parsed.whole };
-		}
-		const files = parsed.files;
-		return Array.isArray(files) &&
-			files.every((one): one is string => typeof one === "string")
-			? { tree: parsed.tree, files }
-			: { whole: UNREAD };
-	} catch {
-		return { whole: UNREAD };
-	}
+function plain(name: string): string {
+	if (name.length <= LONGEST_NAME && /^[\w./@+ -]+$/u.test(name)) return name;
+	const cut =
+		name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME)}...` : name;
+	return JSON.stringify(cut).replace(
+		/[^\x20-\x7e]/gu,
+		(one) => `\\u${(one.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`,
+	);
+}
+
+/** The brought `files` as a line names them: all, or five and a count. */
+export function namedBrought(files: readonly string[]): string {
+	const named = files.map(plain);
+	// One file counted saves no words over naming it.
+	return named.length > MOST_NAMED + 1
+		? `${named.slice(0, MOST_NAMED).join(", ")} and ${named.length - MOST_NAMED} more`
+		: named.join(", ");
 }
 
 /** The marked tree `folder` is or lies in, as the disk names it, with its mark. */
 function markedAbove(
 	folder: string,
 	dir: string,
-): { tree: string; file: string; mark: Brought } | undefined {
-	let tree = asNamed(folder);
+): { file: string; mark: Mark; below: string } | undefined {
+	const names = marksIn(dir);
+	if (names.size === 0) return undefined;
+	const from = asNamed(folder);
+	let tree = from;
 	for (;;) {
 		const file = markOf(tree, dir);
-		const mark = readMark(file);
-		if (mark !== undefined) return { tree, file, mark };
+		if (names.has(file.slice(dir.length + 1))) {
+			return {
+				file,
+				mark: readMark(file, tree),
+				below: relative(tree, from).split(sep).join("/"),
+			};
+		}
 		const above = dirname(tree);
 		if (above === tree) return undefined;
 		tree = above;
 	}
 }
 
+/** Whether `file`, in small letters, is or lies in the .pi of the folder at `below`. */
+function inPiOf(file: string, below: string): boolean {
+	const pi = `${below === "" ? "" : `${below}/`}.pi`.toLowerCase();
+	return file === pi || file.startsWith(`${pi}/`);
+}
+
 /**
- * Lifts the mark of the tree `folder` is or lies in, as the person's
- * `--approve` there does; whether one stood.
+ * Lifts what a carry brought to `folder`'s own .pi from the mark of
+ * the tree it is or lies in, as the person's `--approve` there does,
+ * and whether anything was lifted. Only that folder's: it is the .pi
+ * pi then loaded, and the rest of the tree stays marked. A mark an
+ * arrival left after `began`, when the pi asking started, stays whole:
+ * the person's word was on what stood when they gave it.
  */
 export function liftBrought(
 	folder: string,
 	dir: string = broughtDir(),
+	began: number = Number.POSITIVE_INFINITY,
 ): boolean {
 	const marked = markedAbove(folder, dir);
-	return marked === undefined ? false : unmark(marked.file);
+	if (marked === undefined || marked.mark.at > began) return false;
+	const { mark, below, file } = marked;
+	const small = below.toLowerCase();
+	const files = mark.files.filter((one) => !inPiOf(one.toLowerCase(), below));
+	const wasWhole = mark.whole !== undefined && !mark.lifted.includes(small);
+	if (files.length === mark.files.length && !wasWhole) return false;
+	if (mark.whole === undefined && files.length === 0) {
+		rmSync(file, { force: true });
+		return true;
+	}
+	writeMark(file, {
+		...mark,
+		files,
+		lifted: wasWhole ? [...mark.lifted, small] : mark.lifted,
+	});
+	return true;
 }
 
 /**
  * What a carry brought of the code `cwd`'s own .pi holds now, where
  * `held` names its code entries as folder-code.ts says them: the
  * brought files still there whose entry is among them, each as its
- * place in `cwd`; why every entry counts, for a tree marked whole; and
- * nothing where no marked tree holds `cwd` or none of it is left.
+ * place in `cwd`; why every entry counts, for a tree marked whole that
+ * the person hasn't approved this folder of; and nothing where no
+ * marked tree holds `cwd` or none of it is left. `stands` says whether
+ * a file is there, as the disk does.
  */
 export function broughtHeld(
 	cwd: string,
 	held: readonly string[],
 	dir: string = broughtDir(),
+	stands: (path: string) => boolean = there,
 ): Brought | undefined {
 	const marked = markedAbove(cwd, dir);
 	if (marked === undefined) return undefined;
-	if ("whole" in marked.mark) return { whole: marked.mark.whole };
+	const { mark, below } = marked;
+	if (mark.whole !== undefined && !mark.lifted.includes(below.toLowerCase())) {
+		return { whole: mark.whole };
+	}
 	const entries = new Set(
 		held.map((entry) => (entry.split(" ")[0] ?? "").toLowerCase()),
 	);
-	const below = relative(marked.tree, asNamed(cwd)).split(sep).join("/");
 	const pi = `${below === "" ? "" : `${below}/`}.pi`.toLowerCase();
-	const files = marked.mark.files
+	const files = mark.files
 		.filter((file) => {
 			const small = file.toLowerCase();
 			if (small === pi) return true;
-			if (!small.startsWith(`${pi}/`)) return false;
+			if (!inPiOf(small, below)) return false;
 			const entry = small.slice(pi.length + 1).split("/")[0] ?? "";
 			return entries.has(`.pi/${entry}`);
 		})
-		.filter((file) => there(join(marked.tree, file)))
+		.filter((file) => stands(join(mark.tree, file)))
 		.map((file) => (below === "" ? file : file.slice(below.length + 1)));
 	return files.length === 0 ? undefined : { files };
 }
