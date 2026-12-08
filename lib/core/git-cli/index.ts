@@ -2,8 +2,6 @@
  * Git CLI violation detection: patterns that should be
  * blocked before reaching guardians.
  *
- * - Amend ban: `git commit --amend` is blocked
- *   unconditionally (git-commit-convention skill).
  * - Unquoted heredoc: `<<EOF` instead of `<<'EOF'`
  *   allows variable expansion that corrupts content
  *   (commit-format skill).

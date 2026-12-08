@@ -44,7 +44,8 @@ probably two commits.
   a new commit: it keeps the work trail, and a mistake in the
   previous commit is fixed forward. Never amend a commit that
   is already pushed unless they say so, since it then needs a
-  force push.
+  force push; when they ask and it is pushed, amend it and
+  tell them so.
 - Avoid WIP commits on shared branches; squash locally
   with interactive rebase before pushing.
 

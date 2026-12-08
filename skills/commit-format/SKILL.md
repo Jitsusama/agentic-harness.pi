@@ -115,7 +115,8 @@ call, and so does any state change like `git push` or `git
 checkout`. Guardians rewrite the command they are reviewing, and a
 compound call risks losing the parts that were not the target.
 
-Use `--amend` only when the person asks for an amend; unasked, a
-new commit is cleaner and keeps the work trail. It is no longer
-refused: until 8 December it was, with no way past, which blocked
-an amend they had asked for.
+Use `--amend` only when the person asks for an amend; unasked,
+make a new commit, which keeps the work trail. Never amend a
+commit that is already pushed unless they say so: it then needs a
+force push. When they ask and it is pushed, amend it and tell
+them so.

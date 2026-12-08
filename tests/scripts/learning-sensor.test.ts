@@ -55,13 +55,13 @@ describe("reading a tool's answer", () => {
 		expect(
 			signalsFromResult(
 				"bash",
-				"Blocked: --amend is not allowed. Make a new commit instead.",
+				"Blocked: multiple guardable commands in one bash call.",
 				true,
 			),
 		).toEqual([
 			expect.objectContaining({
 				kind: "guard",
-				key: "Blocked: --amend is not allowed. Make a new commit instead.",
+				key: "Blocked: multiple guardable commands in one bash call.",
 			}),
 		]);
 		expect(
