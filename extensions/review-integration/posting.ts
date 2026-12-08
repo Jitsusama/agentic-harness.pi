@@ -41,8 +41,11 @@ import {
 } from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
-import { startUnasked } from "../../lib/internal/session/started-ask.ts";
-import { askedGrant, isAsked, isPointedAt } from "./asked.ts";
+import {
+	startUnasked,
+	type Unasked,
+} from "../../lib/internal/session/started-ask.ts";
+import { askedGrant, isAsked, pointedAtBy } from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
@@ -121,16 +124,26 @@ const STILL = {
 	asked:
 		"The person asked for a review of this change, and that posts on their ask: put what there is to say in a draft with review_draft and publish that.",
 	pointed:
-		"The person's last line asks for a review of what a link leads to. Where this change is what it leads to, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their ask.",
+		"asks for a review of what a link leads to. Where this change is what it leads to, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their ask.",
 	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
 };
 
+/** What every {@link UNTYPED} line ends with: what the rule gives the person. */
+const NOBODYS = "so it isn't posted in their name.";
+
 /**
- * What a refusal adds in a session started with words its node calls
- * nobody's: what the rule gives the person there.
+ * What a refusal adds in a session started with words that are
+ * nobody's ask, by why they are, where nothing the person typed since
+ * stands for the change: what holds the review, and for an ask of
+ * theirs that can't be taken, that they be told where they asked.
  */
-const UNTYPED =
-	"This session was started with words its node doesn't say the person asked: nobody typed for this review, so it isn't posted in their name.";
+const UNTYPED: Record<Unasked, string> = {
+	node: `This session was started with words its node doesn't say the person asked: nobody typed for this review, ${NOBODYS}`,
+	other: `This session's node says the person asked for a start, but with other words than this one's: nobody typed for this review, ${NOBODYS}`,
+	lapsed: `This session's node says the person asked for its start at a time more than a day from this machine's clock, and an ask stands a day: nobody typed for this review since, ${NOBODYS}`,
+	taken: `The person's ask this session was started with was taken before, by an earlier pi started with the same words, and an ask posts once: nobody typed for this review since, ${NOBODYS} Say so to the person where they asked.`,
+	unwritten: `This machine couldn't write down that the person's ask this session was started with was taken, and an ask that can't be held to once is no ask, ${NOBODYS} Say so to the person where they asked.`,
+};
 
 /** The most of a host's own failure a refusal passes on. */
 const UNSAID_MOST = 200;
@@ -186,11 +199,12 @@ export async function postingFor(
 	}
 	const said = await byTheList(bound, proposal);
 	if (said.may) return said;
-	// A start whose words its node calls nobody's is told what that holds.
-	const listed =
-		startUnasked(session) !== undefined
-			? { ...said, why: `${said.why} ${UNTYPED}` }
-			: said;
+	const listed = said;
+	// A start whose words are nobody's ask is told what that holds, only
+	// where nothing the person typed since stands for this change: beside
+	// a line of theirs it would say nobody typed.
+	const unasked = startUnasked(session);
+	const nobodys = unasked === undefined ? "" : ` ${UNTYPED[unasked]}`;
 	// What goes on the person's word is a draft the tool showed them.
 	const change = bound.target.change;
 	if (asking.draft === undefined) {
@@ -215,10 +229,12 @@ export async function postingFor(
 			return { may: false, why: `${why} ${STILL.asked}`, asked: true };
 		}
 		// Of a change the session picked nothing says the person asked.
-		const still = isPointedAt(session, change, proposal.url)
-			? STILL.pointed
-			: STILL.draft;
-		return { may: false, why: `${why} ${still}` };
+		const pointer = pointedAtBy(session, change, proposal.url);
+		if (pointer !== undefined) {
+			return { may: false, why: `${why} ${pointer} ${STILL.pointed}` };
+		}
+		const untyped = ask === undefined ? nobodys : "";
+		return { may: false, why: `${why}${untyped} ${STILL.draft}` };
 	}
 	// The person's own ask for a review of this change is their word.
 	const ask = askedGrant(session, {
@@ -237,9 +253,11 @@ export async function postingFor(
 	const draft = asItStands(asking.draft, proposal.headCommit);
 	const typed = typedGrant(session, change, draft);
 	if ("done" in typed) return { may: true, granted: typed };
+	// Shown a draft, the person is at this window, whatever started it.
+	const untyped = ask === undefined && typed.lacks === "showing" ? nobodys : "";
 	return {
 		may: false,
-		why: `${listed.why} ${ask?.unread ?? STILL[typed.lacks]}`,
+		why: `${listed.why}${untyped} ${ask?.unread ?? STILL[typed.lacks]}`,
 	};
 }
 

@@ -73,8 +73,10 @@
  * they name, or of each change read in the run the start's first
  * words begin, once, and never past a day from when he asked. What
  * it holds that a typed line can't: it is taken by one process, once,
- * so a second pi started with the same seed posts nothing on it. No
- * window of his shows it, so the session is told to say what went.
+ * so a second pi started with the same seed posts nothing on it, and
+ * it lives in that process, so a pi that starts again holds none and
+ * says the ask was taken before. No window of his shows it, so the
+ * session is told to say what went, or that its send failed.
  * Any other start's words stay nobody's, and its review goes by a
  * showing and his word (typed.ts).
  *
@@ -402,19 +404,26 @@ export function isAsked(
 }
 
 /**
- * Whether no ask of `change` stands in `session` and a pointing line
- * may yet reach it, once its diff is read. Nothing says the person
+ * Where no ask of `change` stands in `session` and a pointing ask may
+ * yet reach it, once its diff is read: what that ask was, their last
+ * line or what they started the session with. Nothing says the person
  * asked for a review of such a change: the session picked it.
  */
-export function isPointedAt(
+export function pointedAtBy(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url?: string,
-): boolean {
-	return (
-		standing(session, change, url) === undefined &&
-		pointingAt(asked(session), keyOf(change, url)) !== undefined
-	);
+): string | undefined {
+	if (standing(session, change, url) !== undefined) return undefined;
+	const pointing = pointingAt(asked(session), keyOf(change, url));
+	return pointing === undefined ? undefined : whosePointing(pointing);
+}
+
+/** What a pointing ask was, as a refusal opens with it. */
+function whosePointing(pointing: Ask): string {
+	return pointing.started === undefined
+		? "The person's last line"
+		: "What the person started this session with";
 }
 
 /** What an ask held to a head says of a change whose host says none. */
@@ -464,11 +473,7 @@ export function askedGrant(
 	if (ask === undefined || key === undefined) {
 		const pointing = pointingAt(state, key);
 		if (pointing === undefined) return undefined;
-		const whose =
-			pointing.started === undefined
-				? "The person's last line"
-				: "What the person started this session with";
-		const line = `${whose} ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
+		const line = `${whosePointing(pointing)} ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
 		return {
 			unread:
 				review.head === undefined
@@ -523,7 +528,12 @@ export function askedGrant(
 				tells(
 					`Nothing of the review on ${change.label} is known to have posted: its send failed.`,
 				);
-				return `The person's ask for a review of ${change.label} is used, though nothing is known to have landed: a send that failed may have. So ${again}.`;
+				// No window here is one they read, where they asked elsewhere.
+				const say =
+					ask.started === undefined
+						? ""
+						: ` Say so to the person now, with ${review.url ?? change.label}: they asked on another machine, and no window here is one they read.`;
+				return `The person's ask for a review of ${change.label} is used, though nothing is known to have landed: a send that failed may have. So ${again}.${say}`;
 			}
 			reportGuard({
 				guard,

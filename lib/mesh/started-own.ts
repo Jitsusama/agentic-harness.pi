@@ -33,8 +33,13 @@ export interface PersonAsked {
 	readonly from: string;
 }
 
-/** How long a node gets to say who asked a start. */
-export const STARTED_WITHIN_MS = 3000;
+/**
+ * How long a node gets to say who asked a start: as long as any ask of
+ * a seat's own hold, since a session starts when its machine is
+ * busiest and a node that answers late would leave a review waiting.
+ * A node from before it said who asked answers at once all the same.
+ */
+export const STARTED_WITHIN_MS = 10_000;
 
 /**
  * The person's ask in what a node answered `StartedOwn`, or nothing

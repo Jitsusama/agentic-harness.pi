@@ -220,6 +220,22 @@ describe("a review asked for where the session was started", () => {
 		expect(posts()).toBe(0);
 	});
 
+	it("says of a change not yet read that their start, not a line of theirs, may reach it", async () => {
+		const { begins, call } = startedWith([304], `heavily review ${message}`);
+		begins();
+
+		const said = await call("review_say", 304, {
+			action: "comment",
+			body: "This sinks where it is deep.",
+		});
+
+		expect(said).toMatch(REFUSED);
+		expect(said).toContain(
+			"What the person started this session with asks for a review of what a link leads to.",
+		);
+		expect(said).not.toContain("The person's last line");
+	});
+
 	it("says no read is waited on once a pointing ask has lapsed", async () => {
 		const { begins, drafts, publishes } = startedWith(
 			[299],

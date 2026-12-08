@@ -29,6 +29,7 @@ import type {
 import { removeAliasesFromQuest } from "../../../lib/core/quest/front-matter.ts";
 import { aliasAdd } from "../../../lib/core/quest/verbs/alias.ts";
 import type { QuestResult } from "../../../lib/core/quest/verbs/shared.ts";
+import type { LaunchHints } from "../../../lib/core/session/index.ts";
 import {
 	automatedText,
 	START_WORDS_REASON,
@@ -52,6 +53,7 @@ import {
 } from "../../../lib/internal/quest/fields/split-from.ts";
 import {
 	type SproutSeed,
+	seedAskText,
 	sproutAlias,
 	sproutedWords,
 	sproutSeedFrom,
@@ -109,9 +111,7 @@ export interface SproutStartDeps {
 	 * The person's ask of the start whose seed this is, as this
 	 * machine's node says it; none where it is left out.
 	 */
-	readonly asked?: (
-		raw: string,
-	) => Promise<PersonAsked | Unasked | undefined>;
+	readonly asked?: (raw: string) => Promise<PersonAsked | Unasked | undefined>;
 }
 
 /**
@@ -131,7 +131,30 @@ export async function startSprouted(
 	},
 ): Promise<void> {
 	const hints = pendingWords(ctx).hints;
-	if (!hints?.sprout?.trim()) return;
+	const raw = hints?.sprout;
+	if (!hints || !raw?.trim()) return;
+	// A start told its work is done takes on nothing, its ask included.
+	const work = { over: false };
+	try {
+		await sprouted(state, ctx, deps, hints, work);
+	} finally {
+		// Whatever the start came to, a seed it couldn't use, a quest never
+		// made or a throw, the words it leaves are still said and still
+		// begin the work, so the ask is kept beside them.
+		if (!work.over) {
+			await keepPersonsAsk(ctx, deps.asked, raw, hints.firstWords);
+		}
+	}
+}
+
+/** {@link startSprouted}'s quest work, leaving its first words in `hints`. */
+async function sprouted(
+	state: QuestState,
+	ctx: ExtensionContext,
+	deps: SproutStartDeps,
+	hints: LaunchHints,
+	work: { over: boolean },
+): Promise<void> {
 	// The node's prose is marked before anything here can fail, so a seed
 	// that won't read, a quest never made or loaded, or a throw still
 	// leaves it the start's. Words under another header are marked too,
@@ -152,6 +175,7 @@ export async function startSprouted(
 		// This start restored its quest: the prose would only ask for a
 		// second one.
 		hints.firstWords = "";
+		work.over = true;
 		return;
 	}
 	const alias = sproutAlias(seed);
@@ -168,6 +192,7 @@ export async function startSprouted(
 		hints.firstWords = started(
 			`This session was sprouted for quest ${replayed.id}, which has since ended, so its work is done. Take on nothing new; say so in a line.`,
 		);
+		work.over = true;
 		return;
 	}
 	// A sealed quest holding the link is finished work, never carried on:
@@ -294,8 +319,15 @@ export async function startSprouted(
 	hints.firstWords = started(
 		`${sproutedWords(id, seed, tied, joined, linkIs)}${unrecordedSaid(unrecorded)}${toldSaid(seed)}`,
 	);
-	await keepPersonsAsk(ctx, deps.asked, hints.sprout, seed, hints.firstWords);
 }
+
+/** Why a node's word that the person asked a start is not taken, for the log. */
+const NOT_TAKEN: Record<Exclude<Unasked, "node">, string> = {
+	other: "with other words than its seed's",
+	lapsed: "at a time more than a day from this machine's clock",
+	taken: "that ask was taken before",
+	unwritten: "its taking couldn't be written down",
+};
 
 /**
  * Keep, for the hearing of typed words, whose ask this start was: the
@@ -303,17 +335,19 @@ export async function startSprouted(
  * (`asked`), with the first words about to be said, so the words the
  * work was asked with are their ask in the run those start and no
  * other (lib/internal/session/started-ask.ts). Anything else, a node
- * that can't be asked among it, is noted as nobody's, so a refusal
- * can say what it holds.
+ * that can't be asked among it, is noted as nobody's with why, so a
+ * refusal can say what it holds; a node that said the person asked,
+ * yet not so that it can be taken, goes in the host's log too, since
+ * that is the case a person would want looked into. A start that says
+ * no first words begins no run, and keeps none.
  */
 async function keepPersonsAsk(
 	ctx: ExtensionContext,
 	asked: SproutStartDeps["asked"],
 	raw: string,
-	seed: SproutSeed,
-	firstWords: string,
+	firstWords: string | undefined,
 ): Promise<void> {
-	if (asked === undefined) return;
+	if (asked === undefined || !firstWords) return;
 	let said: PersonAsked | Unasked | undefined;
 	try {
 		said = await asked(raw);
@@ -321,14 +355,19 @@ async function keepPersonsAsk(
 		// A node that can't be asked says nothing of who asked.
 		said = undefined;
 	}
-	if (said === undefined || typeof said === "string") {
-		noteStartUnasked(ctx, said);
+	const text = seedAskText(raw);
+	if (said === undefined || typeof said === "string" || text === undefined) {
+		const why = typeof said === "string" ? said : "node";
+		noteStartUnasked(ctx, why);
+		if (why !== "node") {
+			process.stderr.write(
+				`[quest-workflow] a sprout's node says the person asked its start, but ${NOT_TAKEN[why]}, so its words are taken as nobody's ask\n`,
+			);
+		}
 		return;
 	}
-	const words = seed.words ?? "";
-	const link = seed.link && !words.includes(seed.link) ? seed.link : "";
 	keepStartedAsk(ctx, {
-		text: [words, link].filter((part) => part !== "").join(" "),
+		text,
 		at: said.at,
 		from: said.from,
 		words: said.words,

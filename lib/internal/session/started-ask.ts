@@ -16,10 +16,22 @@
  * ask's second and hash, and an ask whose file stands is taken by
  * nobody. A session its own shell starts with the same seed runs in
  * the same hold, so its node answers it the same; the file is what
- * keeps the second from posting on the first's ask.
+ * keeps the second from posting on the first's ask. A file is cleared
+ * once its ask is past standing, when the next ask is taken.
+ *
+ * An ask taken lives in its process: a pi that starts again finds the
+ * file and takes nothing, and its refusal says the ask was taken
+ * before. Why a start's words are nobody's is kept for that refusal
+ * ({@link Unasked}), so a review left waiting says what holds it.
  */
 
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import {
+	closeSync,
+	mkdirSync,
+	openSync,
+	readdirSync,
+	unlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import { type SessionRef, sessionSlot } from "../../core/session/index.ts";
 import { type PersonAsked, personAskedStart } from "../../mesh/started-own.ts";
@@ -92,7 +104,7 @@ export function takeStartedAsk(
 	session: SessionRef,
 	text: string,
 	dir: string = takenDir(),
-	_now: number = Date.now(),
+	now: number = Date.now(),
 ): StartedAsk | undefined {
 	const kept = started(session);
 	const ask = kept.ask;
@@ -100,22 +112,49 @@ export function takeStartedAsk(
 	delete kept.ask;
 	try {
 		mkdirSync(dir, { recursive: true });
+		clearLapsed(dir, now);
 		// Made only where none stands: the second to ask finds the first's.
 		closeSync(openSync(join(dir, `${ask.at}-${ask.words}`), "wx"));
-	} catch {
+	} catch (error) {
 		// Taken already, or its taking can't be written down: an ask that
 		// can't be held to once is no ask.
+		kept.unasked =
+			(error as NodeJS.ErrnoException).code === "EEXIST"
+				? "taken"
+				: "unwritten";
 		return undefined;
 	}
 	return ask;
 }
 
+/** A taken ask's file: the millisecond it was asked at, and its hash. */
+const TAKEN = /^(\d{1,16})-[0-9a-f]{64}$/u;
+
+/**
+ * Remove from `dir` the file of each ask past standing at `now`, which
+ * no node's word could bring back: one asked more than
+ * {@link STARTED_ASK_FOR_MS} before, by any clock taken here. One that
+ * won't go is left for the next taking.
+ */
+function clearLapsed(dir: string, now: number): void {
+	const since = now - STARTED_ASK_FOR_MS - CLOCKS_APART_MS;
+	for (const name of readdirSync(dir)) {
+		const at = TAKEN.exec(name)?.[1];
+		if (at === undefined || Number(at) > since) continue;
+		try {
+			unlinkSync(join(dir, name));
+		} catch {
+			// Gone already, or not this process's to remove.
+		}
+	}
+}
+
 /** Note that `session` was started with words that are nobody's ask. */
 export function noteStartUnasked(
 	session: SessionRef,
-	_why: Unasked = "node",
+	why: Unasked = "node",
 ): void {
-	started(session).unasked = "node";
+	started(session).unasked = why;
 }
 
 /** Why `session`'s start is nobody's ask, where that was noted. */
@@ -145,8 +184,9 @@ export async function startAskedByPerson(
 		// A node that can't be asked says nothing: the words are nobody's.
 		return "node";
 	}
-	if (asked === undefined || asked.words !== hash) return "node";
+	if (asked === undefined) return "node";
+	if (asked.words !== hash) return "other";
 	const since = now - STARTED_ASK_FOR_MS;
-	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return "node";
+	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return "lapsed";
 	return asked;
 }

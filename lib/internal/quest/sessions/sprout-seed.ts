@@ -142,6 +142,33 @@ export function sproutSeedFrom(
  * a seed.
  */
 export function seedAskHash(raw: string | undefined): string | undefined {
+	const asked = seedAsked(raw);
+	if (asked === undefined) return undefined;
+	return createHash("sha256")
+		.update(`${asked.words}\n${asked.link}`, "utf8")
+		.digest("hex");
+}
+
+/**
+ * What the seed in `raw` was asked with, as a line to read: its words,
+ * then its link where the words don't already hold it. Nothing of a
+ * seed {@link seedAskHash} hashes nothing of. Read from the seed as it
+ * came, so a start that can use no more of it still knows its ask.
+ */
+export function seedAskText(raw: string | undefined): string | undefined {
+	const asked = seedAsked(raw);
+	if (asked === undefined) return undefined;
+	const words = asked.words.trim();
+	const link = asked.link.trim();
+	return [words, words.includes(link) ? "" : link]
+		.filter((part) => part !== "")
+		.join(" ");
+}
+
+/** The words and link of the seed in `raw`, each empty where absent. */
+function seedAsked(
+	raw: string | undefined,
+): { words: string; link: string } | undefined {
 	if (raw === undefined) return undefined;
 	let parsed: unknown;
 	try {
@@ -156,7 +183,7 @@ export function seedAskHash(raw: string | undefined): string | undefined {
 	const words = member(parsed.words);
 	const link = member(parsed.link);
 	if (words === undefined || link === undefined) return undefined;
-	return createHash("sha256").update(`${words}\n${link}`, "utf8").digest("hex");
+	return { words, link };
 }
 
 /**
