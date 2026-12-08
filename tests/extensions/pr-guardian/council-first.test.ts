@@ -250,6 +250,16 @@ describe("a shape the gate can't read that may ask people", () => {
 		"for n in 12; do PATH=/tmp/x gh pr view $n; done",
 		"for n in 12; do gh pr view $n; g\\h pr ready $n; done",
 		"(gh pr view 1 | sort --compress-program='sh')",
+		// A redirect the shell takes out from between gh's words.
+		"for n in 12; do gh -R > log o/r pr ready $n; done",
+		"for n in 12; do gh -R>log pr ready $n; done",
+		"(PATH=/tmp/x; gh pr view 1)",
+		"(gh pr view 1 > run.sh; . run.sh)",
+		"for n in 12; do gh pr view $n & gh pr ready $n; done",
+		"(gh pr view 1) && gh pr ready 2 || (true)",
+		"while gh pr ready 12; do sleep 1; done",
+		"(gh pr\tready 12)",
+		"(gh pr view\vready 12)",
 	];
 
 	for (const command of unread) {
