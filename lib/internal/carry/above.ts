@@ -4,27 +4,38 @@
  *
  * A carry takes one quest, and what a session is told of its place,
  * its orchestrator, that quest's standing rules and the groups above
- * it, is read from each README up its `parent` chain
- * (quest/workspace/above.ts). So the carry takes those READMEs too,
- * the nearest first, each whole, and the arrival lays them beside the
- * quests' scratches as copies.
+ * it, is read from each README up its `parent` chain, and from the
+ * orchestrator any of them names from outside it
+ * (quest/workspace/above.ts, quest/fields/orchestration.ts). So the
+ * carry takes those READMEs too, the nearest first, each whole, and
+ * the arrival lays them beside the quests' scratches as copies.
  *
- * The chain stops at a quest whose README isn't here, names another
- * quest, is longer than {@link ABOVE_LARGEST}, or keeps its documents
+ * A chain stops at a quest whose README isn't here, names another
+ * quest, names a parent or an orchestrator by anything but a quest's
+ * id, is longer than {@link ABOVE_LARGEST}, or keeps its documents
  * home (kept-home.ts): of such a quest no more than its id leaves its
  * machine, so neither it nor what is above it goes.
  *
  * Read on the other machine, what a done file names is trusted for
  * nothing: a fenced command can write the handover, so each is checked
  * again there, and one that doesn't hold up is left out, never
- * turning the done file away.
+ * turning the done file away. That check is of its shape: whose words
+ * a README holds, nothing on the machine arriving can tell.
  */
 
-import { lstatSync, mkdirSync, readFileSync } from "node:fs";
+import {
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+} from "node:fs";
 import { join } from "node:path";
+import type { QuestFrontMatter } from "../../quest/types.ts";
 import { removeTree } from "../files/remove-tree.ts";
 import { parseQuestFrontMatter } from "../quest/documents/frontmatter.ts";
 import { readmeKeepsHome } from "../quest/documents/kept-home.ts";
+import { namedOrchestrator } from "../quest/fields/orchestration.ts";
 import {
 	ABOVE,
 	aboveOf,
@@ -42,12 +53,20 @@ export interface CarriedAbove {
 /** How many quests above one a carry takes, as far as presence follows parents. */
 export const MOST_ABOVE = 8;
 
+/**
+ * How many of those a done file names are looked at for the ones that
+ * hold up: a done file may be 64 MiB of them, and each is parsed.
+ */
+const MOST_LOOKED_AT = MOST_ABOVE * 4;
+
 /** The longest README a carry takes, in characters. */
 export const ABOVE_LARGEST = 1024 * 1024;
 
 /**
  * The README of each quest above `quest`, the nearest first, as `read`
- * gives each by id.
+ * gives each by id: the orchestrator a README names, which wins over
+ * its parents while it orchestrates, then its parent, and so on up
+ * from each one taken.
  */
 export function readmesAbove(
 	quest: string,
@@ -55,13 +74,15 @@ export function readmesAbove(
 ): CarriedAbove[] {
 	const above: CarriedAbove[] = [];
 	const seen = new Set([quest]);
-	let next = parentIn(read(quest));
-	while (next !== undefined && !seen.has(next) && above.length < MOST_ABOVE) {
-		const readme = read(next);
-		if (readme === undefined || !holdsUp({ quest: next, readme })) break;
-		above.push({ quest: next, readme });
-		seen.add(next);
-		next = parentIn(readme);
+	const next = namedIn(read(quest));
+	for (let at = 0; at < next.length && above.length < MOST_ABOVE; at++) {
+		const id = next[at] ?? "";
+		if (seen.has(id)) continue;
+		seen.add(id);
+		const readme = read(id);
+		if (readme === undefined || !holdsUp({ quest: id, readme })) continue;
+		above.push({ quest: id, readme });
+		next.push(...namedIn(readme));
 	}
 	return above;
 }
@@ -90,33 +111,41 @@ export function readmesAboveHere(
 	});
 }
 
-/** The parent a README names, where it is a quest's id. */
-function parentIn(readme: string | undefined): string | undefined {
-	const parent = readme
-		? parseQuestFrontMatter(readme)?.frontMatter.parent
-		: undefined;
-	return parent && isQuest(parent) ? parent : undefined;
+/** The quests a README names above its own: its orchestrator, then its parent. */
+function namedIn(readme: string | undefined): string[] {
+	const said = readme ? parseQuestFrontMatter(readme)?.frontMatter : undefined;
+	return said ? namedAbove(said).filter(isQuest) : [];
 }
 
-/** Whether `one` may go, and be laid: a README of that quest, not kept home. */
-function holdsUp(one: CarriedAbove): boolean {
-	return (
-		isQuest(one.quest) &&
-		one.readme.length <= ABOVE_LARGEST &&
-		!readmeKeepsHome(one.readme) &&
-		parseQuestFrontMatter(one.readme)?.frontMatter.id === one.quest
+/** What a README's front matter names above it, whatever it is named by. */
+function namedAbove(said: QuestFrontMatter): string[] {
+	return [namedOrchestrator(said), said.parent].flatMap((one) =>
+		one ? [one] : [],
 	);
 }
 
 /**
+ * Whether `one` may go, and be laid: a README of that quest, not kept
+ * home, naming nothing above it by anything but a quest's id, since a
+ * reader follows those names into the quests root.
+ */
+function holdsUp(one: CarriedAbove): boolean {
+	if (!isQuest(one.quest) || one.readme.length > ABOVE_LARGEST) return false;
+	if (readmeKeepsHome(one.readme)) return false;
+	const said = parseQuestFrontMatter(one.readme)?.frontMatter;
+	return said?.id === one.quest && namedAbove(said).every(isQuest);
+}
+
+/**
  * The READMEs a done file's `above` names that hold up, each quest
- * once, at most {@link MOST_ABOVE}; nothing where it names none, as
- * one from an older harness.
+ * once, at most {@link MOST_ABOVE}, looked for among the first
+ * {@link MOST_LOOKED_AT} it names; nothing where it names none, as one
+ * from an older harness.
  */
 export function aboveIn(said: unknown): CarriedAbove[] | undefined {
 	if (!Array.isArray(said)) return undefined;
 	const above: CarriedAbove[] = [];
-	for (const one of said) {
+	for (const one of said.slice(0, MOST_LOOKED_AT)) {
 		if (above.length === MOST_ABOVE) break;
 		if (!isCarriedAbove(one) || !holdsUp(one)) continue;
 		if (above.some((had) => had.quest === one.quest)) continue;
@@ -136,6 +165,11 @@ function isCarriedAbove(value: unknown): value is CarriedAbove {
  * `workspaces`, in place of any an earlier carry laid. Throws, laying
  * nothing, where `quest` is no quest's id or the folder they go in, or
  * the one above it, is a link or no folder.
+ *
+ * They are laid whole in a folder beside the one they go in, which
+ * then takes its place: where one can't be written, what the earlier
+ * carry laid stands as it was, since sessions of the quest are reading
+ * their lead's rules from it.
  */
 export function layAbove(
 	workspaces: string,
@@ -147,15 +181,38 @@ export function layAbove(
 	mkdirSync(root, { recursive: true, mode: 0o700 });
 	folderItself(root);
 	const into = aboveOf(workspaces, quest);
-	if (lstatSync(into, { throwIfNoEntry: false })) {
-		folderItself(into);
-		removeTree(into);
+	const had = lstatSync(into, { throwIfNoEntry: false }) !== undefined;
+	if (had) folderItself(into);
+	// No quest's id opens with a dot, so no reader takes either for copies.
+	const fresh = mkdtempSync(join(root, `.${quest}.new-`));
+	const old = `${fresh}.old`;
+	try {
+		for (const one of above) {
+			mkdirSync(join(fresh, one.quest), { mode: 0o700 });
+			writeWhole(join(fresh, one.quest, "README.md"), one.readme);
+		}
+		if (had) renameSync(into, old);
+		if (above.length > 0) putInPlace(fresh, into, had ? old : undefined);
+	} finally {
+		removeTree(fresh);
+		removeTree(old);
 	}
-	if (above.length === 0) return;
-	mkdirSync(into, { mode: 0o700 });
-	for (const one of above) {
-		mkdirSync(join(into, one.quest), { mode: 0o700 });
-		writeWhole(join(into, one.quest, "README.md"), one.readme);
+}
+
+/**
+ * Moves `fresh` to `into`, and where that fails puts back `old`, which
+ * stood there, before throwing why.
+ */
+function putInPlace(
+	fresh: string,
+	into: string,
+	old: string | undefined,
+): void {
+	try {
+		renameSync(fresh, into);
+	} catch (error) {
+		if (old !== undefined) renameSync(old, into);
+		throw error;
 	}
 }
 

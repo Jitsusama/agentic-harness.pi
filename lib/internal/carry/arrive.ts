@@ -334,20 +334,29 @@ async function notesTaken(
  * Lays the READMEs of the quests above the carried one, as the done
  * file names them, beside the scratches its own lies in (above.ts),
  * so the session wakes inside its lead's orchestration. None is laid
- * where the arrival names no place for them, as off a room. A done
+ * where the arrival names no place for them, as off a room, or where
+ * the done file names another quest than the one whose scratch it
+ * arrived in: one quest's handover never sets another's rules. A done
  * file that says none, as an older harness's, leaves what an earlier
  * carry laid. One that can't be laid is told to whoever asked and
  * fails nothing: a session without its lead's rules still starts.
  */
 function aboveLaid(arriving: Arriving, handover: Handover): void {
 	const { aboveInto } = arriving;
-	const above = aboveInto === undefined ? undefined : aboveIn(handover.above);
-	if (aboveInto === undefined || above === undefined) return;
+	if (aboveInto === undefined || handover.above === undefined) return;
+	const arrivedFor = basename(arriving.scratch);
+	if (handover.quest !== arrivedFor) {
+		arriving.aboveLeft?.(
+			`Its done file names ${handover.quest}, not ${arrivedFor} it arrived for, so the READMEs of the quests above it weren't laid.`,
+		);
+		return;
+	}
 	try {
-		layAbove(aboveInto, handover.quest, above);
+		const above = aboveIn(handover.above);
+		if (above !== undefined) layAbove(aboveInto, arrivedFor, above);
 	} catch (error) {
 		arriving.aboveLeft?.(
-			`The READMEs of the ${above.length} quests above ${handover.quest} weren't laid: ${messageOf(error)}`,
+			`The READMEs of the quests above ${arrivedFor} weren't laid: ${messageOf(error)}`,
 		);
 	}
 }
