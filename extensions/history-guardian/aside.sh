@@ -5,7 +5,8 @@
 # it only where this ends well, so where the copy can't be kept nothing
 # is thrown away.
 #
-# A reset or a checkout loses what tracked files hold uncommitted: that
+# A reset, a checkout, a restore or a forced switch loses what tracked
+# files hold uncommitted, in every file or the ones it names: all of it
 # is kept as a stash commit no stash list names, so nothing can drop or
 # pop it by accident, or, where the index is left unmerged or there is
 # no commit yet and no stash can be made, as a commit of the tracked
@@ -89,7 +90,7 @@ standing() {
 }
 
 keep_work() {
-	local kept back more why ref what="the uncommitted work in tracked files"
+	local kept back more one why ref what="the uncommitted work in tracked files"
 	ref=refs/kept-aside/$stamp/work
 	if ! flagged | grep -qz . &&
 		kept=$(named stash create "Set aside before $asked" 2>/dev/null); then
@@ -98,12 +99,15 @@ keep_work() {
 	else
 		kept=$(standing) || failed "$what" "git could write neither a stash nor a commit of it"
 		back="git checkout $ref -- :/"
-		more="That puts every tracked file back as it stood then; name one file in place of :/ for that file alone."
+		more="That puts every tracked file back as it stood then."
 	fi
+	# Said for both, since a stash is not applied over a file that has
+	# changed again, and a command that named one file lost only that.
+	one="One file alone comes back with: git checkout $ref -- FILE"
 	[ -n "$kept" ] || return 0
 	why=$(git update-ref "$ref" "$kept" "" 2>&1) ||
 		failed "$what" "$ref couldn't be written: ${why//$'\n'/ }"
-	printf '%s\n' "Set aside first: $what, as $ref." "To bring it back: $back" "$more"
+	printf '%s\n' "Set aside first: $what, as $ref." "To bring it back: $back" "$more" "$one"
 }
 
 keep_branches() {
@@ -253,7 +257,7 @@ keep_untracked() {
 }
 
 case $verb in
-reset | checkout) keep_work ;;
+reset | checkout | restore | switch) keep_work ;;
 branch) keep_branches "$@" ;;
 clean) keep_untracked "$@" ;;
 esac
