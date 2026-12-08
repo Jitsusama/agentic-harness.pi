@@ -296,6 +296,8 @@ export function createPausing(host: PausingHost): Pausing {
 	// The close asked once carried, which says where this session's work
 	// went though it couldn't close here, as each run it then stops says.
 	let closing: CarriedClose | undefined;
+	// Whether a Carry is at its carrying, between its latch and its close.
+	let leaving = false;
 	// Whether a pause waits in its inbox, unread, as it starts.
 	let pauseAhead = false;
 	// When the run in progress began, unknown until one begins here.
@@ -554,12 +556,15 @@ export function createPausing(host: PausingHost): Pausing {
 			}
 			callOffPark("a Carry came after it");
 			carrying = true;
+			leaving = true;
 			if (!host.idle()) host.abort();
 			host.tell(
 				`Carrying this session's work to ${to}, from outside this window.`,
 			);
 			try {
-				await host.carry(to);
+				await host.carry(to).finally(() => {
+					leaving = false;
+				});
 			} catch (error) {
 				carrying = false;
 				host.tell(
@@ -593,7 +598,10 @@ export function createPausing(host: PausingHost): Pausing {
 			});
 		},
 		neverLeft() {
-			carrying = false;
+			// A Carry under way looks at the mark of the one before it, which
+			// is the one that never left: its own latch stays.
+			if (!leaving) carrying = false;
+			closing?.neverLeft();
 			closing = undefined;
 		},
 		started() {

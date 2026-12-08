@@ -31,9 +31,12 @@
  * The folder takes files from commands run under a fence, as the
  * arrival record that also says a session is back does, so the word
  * adds no trust that wasn't there: only a plain file is read, never
- * what a link leads to. All it does is let a start in (went.ts): no
- * command, path or flag is taken from it, and nothing is started on
- * its say-so here.
+ * what a link leads to. It lets a start in (went.ts), and lets a
+ * session its close left open here take prompts again, which lets go
+ * its hold on its doors and sets its done file aside (mesh-workflow's
+ * carrying.ts), as removing the done file never did. No command, path
+ * or flag is taken from it, and nothing is started on its say-so
+ * here.
  */
 
 import { join } from "node:path";

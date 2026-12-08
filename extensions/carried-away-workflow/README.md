@@ -56,8 +56,13 @@ left in a shell opens no other. Where the carry it opens past is one
 whose word that it failed was wrong, that start renames the carry's
 file to `<session>.carry-opened.json`, which nothing reads, so the
 starts after open without the variable: nothing the session takes
-here outweighs such a carry, and he would be asked at each. Where the
-file can't be moved, the start says so, naming it.
+here outweighs such a carry, and he would be asked at each. The line
+that turned the start away says a machine said the session's arrival
+began there and that the variable lets every later start open here,
+and the line of the start it opens says the carry is set aside for
+good. It is settled as that start opens, before anything is typed, so
+a start made only to read the log settles it too. Where the file
+can't be moved, the start says so and why, naming it.
 
 A start that is turned away takes no prompt, a command typed with `!`
 is refused before it runs, and any run another extension starts on it
@@ -118,8 +123,9 @@ would have its next start read the session as living here.
   session starts here as one never carried, and that start sets the
   done file aside as `<session>.carry-dropped.json`, so a later carry
   of its quest doesn't push it again; where it can't be moved, the
-  start says so on its screen, or on standard error where it has
-  none, naming the file. Set aside, it is
+  start says so and why on its screen, or on standard error where
+  it has none, naming the file; one another start of the session set
+  aside a moment before is no failure. Set aside, it is
   still what the word answers, so a window that looks after that
   start still ends, and still what a machine's later word home is
   weighed against, so a word that was wrong stops letting starts in
@@ -163,7 +169,9 @@ would have its next start read the session as living here.
   carry, saying so.
 - A session let in while it stays open keeps what was asked of it
   before the word came. A close already asked may still land and end
-  it, and its node may start it again after. What the done file set
+  it, and its node may start it again after; one that fails or hangs
+  from then on says nothing more, and a window handed to the join is
+  taken back. What the done file set
   aside named, its bundles and patches, stays in the handover: the
   session's next carry writes over those of the trees it still holds,
   and nothing here takes the rest out, which no done file names.
@@ -172,8 +180,20 @@ would have its next start read the session as living here.
   home. A session let in while it stays open is not turned away again
   by that word: only its next start is, and what it took here
   meanwhile is in no copy there. A start so turned away names the
-  machine only where the node's row does: a done file set aside is
-  not read for where it went.
+  machine where the node's row does, or where that machine's word
+  home still reads as arrived or arriving; past that it says only
+  that a machine said the arrival began.
+- Only a room says a word home. A carry to a machine a person sits
+  at says none, so a word that was wrong of such a carry is unsaid
+  by nothing here: the session is let in for good while its copy
+  runs there. A room whose clock runs more than a minute behind this
+  one's has its word read as an earlier carry's, with the same end.
+- One word lets in both a session still open here and its node's
+  start of the same session. Only the node keeps the two apart, by
+  starting the session once no hold names it; whether a host's
+  conversation whose close failed counts as such a hold is the
+  node's to say, and nothing here refuses a start because the
+  session is open in another process on this machine.
 - A session reloaded while its mark stood, whose word comes after,
   takes prompts again but is no peer until it is reloaded once more:
   what is steered to it meanwhile waits in its inbox.
@@ -190,9 +210,17 @@ would have its next start read the session as living here.
 - The window says its node starts the session within a minute. That
   minute is a copy of the node's own wait, not read from it.
 - A word is taken back by nothing here. Its node removes it before it
-  pushes that handover again; were a done file pushed again with its
-  word still beside it, a start here would be let in until the other
-  machine's first word of the arrival came home.
+  pushes that handover again, and where it finds the session may run
+  elsewhere after all; were a done file pushed again with its word
+  still beside it, a start here would be let in until the other
+  machine's first word of the arrival came home. A start let in on
+  the word, and a session still open, look once more as they set the
+  done file aside: where the word went in between, the done file
+  stands, the start is turned away and the open session keeps its
+  mark. A word taken back once the done file is set aside is past
+  that look: the file set aside says nothing without its word, so
+  the session stays let in, and only its node's own hold on a second
+  start keeps it from running twice.
 - A done file names no machine. Until the machine a session went to
   says a word home, and for a carry to a machine the node can't see
   that says none, the session is known only as away, so its start is
@@ -222,7 +250,10 @@ would have its next start read the session as living here.
   writes one that does, or removes one, decides what a start here
   finds. The word that a carry failed lies in the same folder, so
   such a command can also have a session that did leave start here
-  beside its copy, as it could by removing the done file. The word
+  beside its copy, as it could by removing the done file; and, as
+  removing it couldn't, have a session its close left open here take
+  prompts again, let go its hold on its doors and set its done file
+  aside, under whichever quest the command writes. The word
   starts nothing by itself: no window acts on it but to end, and one
   written with a newer done file under another quest ends the window
   that waits on a carry of the session, which then says its node

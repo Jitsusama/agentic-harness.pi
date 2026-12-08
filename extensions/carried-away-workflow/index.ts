@@ -17,12 +17,14 @@
  * the log here all the same. That variable opens it, saying what was
  * known of where the session is, and sets aside for good a carry whose
  * word that it failed was wrong, which nothing the session takes here
- * outweighs: he is asked once, and the starts after open without it.
- * One that has run here since its carry opens as it always did. So does one whose carry its node said failed
- * before anything started elsewhere (lib/internal/carry/carry-failed.ts),
- * and that start sets the failed carry's done file aside, so a later
- * carry of its quest doesn't push it again; where it can't be moved,
- * the start says so on standard error, since that carry would.
+ * outweighs: he is asked once, told so, and the starts after open
+ * without it. One that has run here since its carry opens as it always
+ * did. So does one whose carry its node said failed before anything
+ * started elsewhere (lib/internal/carry/carry-failed.ts), and that
+ * start sets the failed carry's done file aside, so a later carry of
+ * its quest doesn't push it again; where it can't be moved, the start
+ * says so and why, on its screen or with none on standard error, and
+ * under a host in its journal too, since that carry would.
  *
  * A start turned away is marked on the process
  * (lib/internal/session/turned-away.ts) until a later start of the
@@ -58,9 +60,10 @@ import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import {
 	type Away,
 	carriedAway,
-	dropFailedCarries,
 	dropWrongCarries,
+	letInHere,
 	OPEN_HERE_ENV,
+	type Stood,
 	type Where,
 	whereItWent,
 } from "../../lib/internal/carry/went.ts";
@@ -130,22 +133,27 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const env = looking.env ?? process.env;
 			const asked = askedOf(ctx);
 			const { session, log, now } = asked;
-			const away = log === undefined ? undefined : carriedAway(asked);
+			let away = log === undefined ? undefined : carriedAway(asked);
 			if (away === undefined) {
 				// A carry still under way keeps its own mark: its done file
 				// isn't written yet, and what the session took now would stay
 				// in a log it is leaving.
 				if (awayForNow(session)) return;
-				letIn(session);
-				// It runs here again, so a carry that failed is none of its.
-				if (log === undefined) return;
-				for (const file of dropFailedCarries(asked)) {
-					const stood = stoodOf(session, file);
-					// A screen draws over standard error; a host's is its journal.
-					if (ctx.hasUI) ctx.ui.notify(stood, "warning");
-					if (!ctx.hasUI || hosted()) process.stderr.write(`${stood}\n`);
+				// It runs here again, so a carry that failed is none of its:
+				// unless, looked at afresh, its node took that word back.
+				const settled =
+					log === undefined ? { stood: [] } : letInHere(askedOf(ctx));
+				if ("stood" in settled) {
+					letIn(session);
+					for (const left of settled.stood) {
+						const stood = stoodOf(session, left);
+						// A screen draws over standard error; a host's is its journal.
+						if (ctx.hasUI) ctx.ui.notify(stood, "warning");
+						if (!ctx.hasUI || hosted()) process.stderr.write(`${stood}\n`);
+					}
+					return;
 				}
-				return;
+				away = settled.away;
 			}
 			const rows = await (
 				looking.rows ?? (() => nodeSessionsAt(nodeSocket(env)))
@@ -155,9 +163,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				letIn(session);
 				// He chose this machine, so a carry whose word was wrong, which
 				// nothing it takes here outweighs, turns no later start away.
+				const unsettled = dropWrongCarries(asked);
 				const lines = [
-					openedOf(session, away, where),
-					...dropWrongCarries(asked).map((file) => unsettledOf(session, file)),
+					openedOf(session, away, where, unsettled.length === 0),
+					...unsettled.map((left) => unsettledOf(session, left)),
 				];
 				for (const line of lines) {
 					// With no screen, standard error: a host's journal, or a script's.
@@ -246,8 +255,8 @@ const LOOK = "`mycelium sessions` says where each session runs.";
  * carry pushes that file as it stands, which would start the session
  * a second time on the machine it was for.
  */
-function stoodOf(session: string, file: string): string {
-	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.`;
+function stoodOf(session: string, { file, why }: Stood): string {
+	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${why}`;
 }
 
 /**
@@ -255,9 +264,17 @@ function stoodOf(session: string, file: string): string {
  * couldn't set aside, where that carry's word was wrong: the start
  * after is turned away again, whatever the session took here.
  */
-function unsettledOf(session: string, file: string): string {
-	return `carried-away: ${session}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${file}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand.`;
+function unsettledOf(session: string, { file, why }: Stood): string {
+	return `carried-away: ${session}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${file}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand. What moving it said: ${why}`;
 }
+
+/**
+ * What is said of a carry whose word that it failed was wrong, where
+ * nothing else says where the session is: why a start is turned away
+ * whatever the log holds, which the lines around it don't say.
+ */
+const WORD_WAS_WRONG =
+	"Its node said that carry failed before it left, but a machine said home since that its arrival there began";
 
 /** How long ago `ms` was, in whole minutes, as a line says it. */
 function agoOf(ms: number): string {
@@ -297,6 +314,9 @@ function refusalOf(
 			if (now - away.at <= ARRIVAL_WAIT_MS) {
 				return `Session ${session} was carried from this machine ${agoOf(now - away.at)} and its arrival may still be under way, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, only once it runs nowhere: ${through}`;
 			}
+			if (away.wrong) {
+				return `Session ${session} ${left}. ${WORD_WAS_WRONG}, and nothing here says it came back or where it runs now, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, only once it runs nowhere, which also lets every later start of it open here: ${through}`;
+			}
 			return `Session ${session} ${left} and nothing here says it came back or where it runs, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, as when it runs nowhere: ${through}`;
 	}
 }
@@ -304,18 +324,31 @@ function refusalOf(
 /**
  * What a start the person's variable opened says: that the variable
  * opened the log, and what was known of where the session is, since
- * he typed it and is owed what it may cost.
+ * he typed it and is owed what it may cost; and, where the carry's
+ * word was wrong and `settled` says its file was set aside, that
+ * later starts open unasked.
  */
-function openedOf(session: string, away: Away, where: Where): string {
+function openedOf(
+	session: string,
+	away: Away,
+	where: Where,
+	settled: boolean,
+): string {
 	const opened = `Session ${session}'s log was opened here because ${OPEN_HERE_ENV} names it`;
+	// The one carry the variable settles for good, so he is told it did.
+	const wrong = !away.wrong
+		? ""
+		: settled
+			? ` ${WORD_WAS_WRONG}, so that carry is now set aside for good: later starts of this session open here without ${OPEN_HERE_ENV}.`
+			: ` ${WORD_WAS_WRONG}.`;
 	if (where.kind === "there" || where.kind === "listed") {
 		const seen =
 			where.kind === "there" && where.seen === "runs"
 				? `it runs on ${where.to} now`
 				: `it was last said to be on ${where.to}`;
-		return `${opened}, though ${seen}: whichever of the two is carried next writes over the other's lines. To join it there instead: ${carriedJoinWords(session, where.to).join(" ")}`;
+		return `${opened}, though ${seen}: whichever of the two is carried next writes over the other's lines.${wrong} To join it there instead: ${carriedJoinWords(session, where.to).join(" ")}`;
 	}
-	return `${opened}. It was carried from this machine at ${new Date(away.at).toISOString()}, and nothing here says it came back.`;
+	return `${opened}. It was carried from this machine at ${new Date(away.at).toISOString()}, and nothing here says it came back.${wrong}`;
 }
 
 /**

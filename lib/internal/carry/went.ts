@@ -93,6 +93,7 @@ import { namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
 import { carryFailedOf, type FailedStep } from "./carry-failed.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
+import { messageOf } from "./message.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 import { unlinked } from "./stage.ts";
 
@@ -126,6 +127,12 @@ export interface Away {
 	readonly at: number;
 	/** Each quest a carry of it from this machine was for, in order. */
 	readonly quests: readonly string[];
+	/**
+	 * Set where its node said that carry failed before anything started,
+	 * and a machine said home since that a pi started there: the word
+	 * was wrong, and nothing the session took here on its say counts.
+	 */
+	readonly wrong?: true;
 }
 
 /** When the plain file at `path` was last written, or nothing where none is. */
@@ -346,7 +353,9 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		if (aside === undefined) return carries;
 		const { at } = aside;
 		// Only a carry with a word was ever set aside, so a pi started
-		// since says that word was wrong.
+		// since reads as that word having been wrong. The word home may
+		// answer a later carry of the quest instead, whose own done file
+		// is then the newer and the one weighed.
 		if (startedSince(scratch, session, at, now)) {
 			carries.push({
 				quest,
@@ -427,6 +436,7 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 	return {
 		at: left,
 		quests: [...new Set(carries.map((carry) => carry.quest))],
+		...(wrong ? { wrong: true as const } : {}),
 	};
 }
 
@@ -453,19 +463,63 @@ export function neverLeft(asked: AwayAsked): FailedStep | undefined {
  * file, and {@link carriesOf} still does. The word stays beside it.
  * Nothing is moved through a handover that is a link, which a fenced
  * command can make of its own quest's to reach another's. Answers the
- * done files left standing, which the next start tries again.
+ * done files left standing, each with why, which the next start tries
+ * again; one gone meanwhile, as another start of the session sets it
+ * aside a moment before, is none.
  */
-export function dropFailedCarries(asked: AwayAsked): string[] {
-	const stood: string[] = [];
+export function dropFailedCarries(asked: AwayAsked): Stood[] {
+	return setAside(
+		asked,
+		(carry) => carry.failed !== undefined && !carry.aside,
+		DROPPED,
+	);
+}
+
+/**
+ * Sets aside each failed carry's done file, as {@link dropFailedCarries}
+ * does for a session let in here, and looks once more: answers what
+ * was left standing, or the carry the session is away by after all.
+ * Its node may take a word back between the look that let the session
+ * in and the move, where it finds the session started elsewhere, and a
+ * done file whose word went is a carry that left: nothing is set
+ * aside for it, and the session is turned away as for any other.
+ */
+export function letInHere(
+	asked: AwayAsked,
+): { readonly stood: Stood[] } | { readonly away: Away } {
+	const stood = dropFailedCarries(asked);
+	const away = carriedAway(asked);
+	return away === undefined ? { stood } : { away };
+}
+
+/** A carry's file that couldn't be set aside, and why it stands. */
+export interface Stood {
+	readonly file: string;
+	readonly why: string;
+}
+
+/**
+ * Renames the file of each carry of `asked.session` that `which`
+ * picks to the session's file `named`, in its own handover; answers
+ * those left where they were.
+ */
+function setAside(
+	asked: AwayAsked,
+	which: (carry: Carry) => boolean,
+	named: string,
+): Stood[] {
+	const stood: Stood[] = [];
 	for (const carry of carriesOf(asked, namesIn(asked.workspaces))) {
-		if (carry.failed === undefined || carry.aside) continue;
+		if (!which(carry)) continue;
 		const handover = dirname(carry.file);
 		try {
 			unlinked(handover);
-			renameSync(carry.file, join(handover, `${asked.session}${DROPPED}`));
-		} catch {
-			// It stands: this start is let in all the same, and is told.
-			stood.push(carry.file);
+			renameSync(carry.file, join(handover, `${asked.session}${named}`));
+		} catch (error) {
+			// One gone since it was read stands nowhere; any other stands, and
+			// its start goes on all the same, told why.
+			if (writtenAt(carry.file) === undefined) continue;
+			stood.push({ file: carry.file, why: messageOf(error) });
 		}
 	}
 	return stood;
@@ -481,22 +535,10 @@ export function dropFailedCarries(asked: AwayAsked): string[] {
  * he chose this machine once, knowing a machine said the session
  * started there, and what he was told then stands. Nothing is moved
  * through a handover that is a link, as {@link dropFailedCarries}
- * moves none. Answers the files left where they were.
+ * moves none. Answers the files left where they were, each with why.
  */
-export function dropWrongCarries(asked: AwayAsked): string[] {
-	const stood: string[] = [];
-	for (const carry of carriesOf(asked, namesIn(asked.workspaces))) {
-		if (!carry.wrong) continue;
-		const handover = dirname(carry.file);
-		try {
-			unlinked(handover);
-			renameSync(carry.file, join(handover, `${asked.session}${OPENED}`));
-		} catch {
-			// It stands: this start is opened all the same, and is told.
-			stood.push(carry.file);
-		}
-	}
-	return stood;
+export function dropWrongCarries(asked: AwayAsked): Stood[] {
+	return setAside(asked, (carry) => carry.wrong === true, OPENED);
 }
 
 /** What asking whether a start on a session is turned away needs. */
@@ -581,8 +623,11 @@ export function whereItWent(away: Away, asked: WhereAsked): Where {
 	);
 	let unstarted: Where | undefined;
 	let arriving: Where | undefined;
+	// The carry is named, since one whose done file a start set aside
+	// stands under no name a word home is otherwise weighed against.
+	const carry = { at: away.at, quests: away.quests };
 	for (const to of [...workers].sort()) {
-		const word = { workspaces, session, to, here, now };
+		const word = { workspaces, session, to, here, now, carry };
 		const said = arrivalSaidHome(word);
 		if (said?.whole) return { kind: "there", to, seen: "arrived" };
 		if (said !== undefined) {

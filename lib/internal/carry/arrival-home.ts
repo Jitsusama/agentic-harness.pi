@@ -166,6 +166,13 @@ interface ArrivalAsked {
 	readonly here: string;
 	/** Now, in epoch milliseconds. */
 	readonly now: number;
+	/**
+	 * The carry asked of, where the asker knows which: when its done
+	 * file was written and the quests it was for. One whose done file a
+	 * start set aside (went.ts) stands under no name looked for here, so
+	 * a word home that answers it is found only this way.
+	 */
+	readonly carry?: { readonly at: number; readonly quests: readonly string[] };
 }
 
 /** When the file at `path` was last written, or nothing where none is. */
@@ -271,15 +278,19 @@ function latestWord(
 ): { at: number; word: Record<string, unknown> } | undefined {
 	const name = nameOf(asked.session);
 	if (!NODE_TAKES.test(name)) return undefined;
-	const carries = namesIn(asked.workspaces).flatMap((quest) => {
-		const at = writtenAt(
-			doneFileOf(
-				handoverOf(asked.workspaces, quest, asked.here),
-				asked.session,
-			),
-		);
-		return at === undefined ? [] : [{ quest, at }];
-	});
+	const known = asked.carry;
+	const carries =
+		known !== undefined
+			? known.quests.map((quest) => ({ quest, at: known.at }))
+			: namesIn(asked.workspaces).flatMap((quest) => {
+					const at = writtenAt(
+						doneFileOf(
+							handoverOf(asked.workspaces, quest, asked.here),
+							asked.session,
+						),
+					);
+					return at === undefined ? [] : [{ quest, at }];
+				});
 	if (carries.length === 0) return undefined;
 	const carried = Math.max(...carries.map((carry) => carry.at));
 	let latest: { at: number; word: Record<string, unknown> } | undefined;

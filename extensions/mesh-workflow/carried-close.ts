@@ -13,6 +13,13 @@
  * standing, and one that fails past it says its own reason once, which
  * the deadline's couldn't.
  *
+ * A close whose session is then said never to have left, as where its
+ * node said the carry failed before anything started elsewhere, says
+ * nothing more: its deadline is put down and its window's hand-over
+ * taken back, since a line that the session's runs are stopped, said
+ * once it takes them again, is the newest one its journal's reader
+ * believes. The close itself was asked and may still land.
+ *
  * Nothing here asks a person to end the session: a host's later close
  * joins the one that hangs (SessionHost.finish), so it couldn't.
  *
@@ -34,6 +41,11 @@ export const CLOSE_WAIT_MS = 2 * 60_000;
 export interface CarriedClose {
 	/** The machine its work went to, once its close failed; else nothing. */
 	readonly goneTo: () => string | undefined;
+	/**
+	 * The session never left: this close says nothing more of failing,
+	 * and a window handed to the join is taken back.
+	 */
+	readonly neverLeft: () => void;
 }
 
 /** What closing a carried session needs. */
@@ -74,6 +86,7 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 	let saidLate = false;
 	let timedOut = false;
 	let saidWhyLate = false;
+	let stoodDown = false;
 	let goneTo: string | undefined;
 	// Told before the close, so the quit it ends in is a park its holder
 	// answers with the join; untold, the close ends the window as before.
@@ -87,6 +100,8 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 		return true;
 	};
 	const failed = (error: unknown): void => {
+		// The session takes runs here again: nothing says they are stopped.
+		if (stoodDown) return;
 		if (!settle()) {
 			// Only the deadline's failure lacks a reason, and a close that
 			// landed since has nothing left to fail.
@@ -121,7 +136,14 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 	} catch (error) {
 		failed(error);
 	}
-	return { goneTo: () => goneTo };
+	return {
+		goneTo: () => goneTo,
+		neverLeft: () => {
+			stoodDown = true;
+			// One that failed already took its hand-over back as it said so.
+			if (settle() && handedOver) closing.handOver?.untell();
+		},
+	};
 }
 
 /**

@@ -639,6 +639,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		},
 		neverLeft() {
 			carried = false;
+			closing?.neverLeft();
 			closing = undefined;
 		},
 	};

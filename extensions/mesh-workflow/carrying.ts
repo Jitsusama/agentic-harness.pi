@@ -101,7 +101,11 @@ import {
 	type HoldTiming,
 	holdForCarry,
 } from "../../lib/internal/carry/under-way.ts";
-import { dropFailedCarries, neverLeft } from "../../lib/internal/carry/went.ts";
+import {
+	letInHere,
+	neverLeft,
+	type Stood,
+} from "../../lib/internal/carry/went.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questsDir } from "../../lib/internal/paths.ts";
@@ -167,6 +171,8 @@ export interface CarryingPlaces {
 	 * the session as carried takes its runs and its orders again.
 	 */
 	readonly neverLeft?: () => void;
+	/** The time each look at its carries reads; this machine's clock by default. */
+	readonly now?: () => number;
 }
 
 /** What a note a carry writes into its conversation is typed as. */
@@ -324,16 +330,20 @@ function unleft(
 	const session = sessions.getSessionId();
 	const log = sessions.getSessionFile();
 	return () => {
-		const asked = {
+		const asked = () => ({
 			workspaces: questWorkspacesRoot(),
 			session,
 			here: thisMachine(places.env ?? process.env),
 			...(log === undefined ? {} : { log }),
-			now: Date.now(),
-		};
-		const step = neverLeft(asked);
+			now: (places.now ?? Date.now)(),
+		});
+		const step = neverLeft(asked());
 		if (step === undefined) return false;
-		const stood = dropFailedCarries(asked);
+		// Its node may take that word back before the done file is moved:
+		// asked again, a carry whose word went is one that left.
+		const settled = letInHere(asked());
+		if ("away" in settled) return false;
+		const { stood } = settled;
 		carryNeverLeft(session);
 		places.neverLeft?.();
 		const line = `${stayed(to, step)}${stood.map(standsYet).join("")}`;
@@ -358,9 +368,9 @@ function stayed(to: string, step: string): string {
 	return `This session's carry to ${to} failed at its ${step}, as its node said, before anything started there, so it never left: it takes prompts here again.`;
 }
 
-/** What is said of a failed carry's done file, `file`, that couldn't be set aside. */
-function standsYet(file: string): string {
-	return ` Its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.`;
+/** What is said of a failed carry's done file that couldn't be set aside, and why. */
+function standsYet({ file, why }: Stood): string {
+	return ` Its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${why}`;
 }
 
 /** The carry itself, once its session takes nothing: its run wound down, its work gathered and written. */
