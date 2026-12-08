@@ -130,6 +130,12 @@ describe("whether a session was carried from this machine and hasn't come back",
 	it("looks up no session whose id could lead out of a folder", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
+		// What each such id would reach, were it joined to the folder.
+		const handover = join(workspaces, QUEST, "handover");
+		writtenAt(join(handover, "x.done.json"), LEFT);
+		writtenAt(join(handover, HERE, "a", "b.done.json"), LEFT);
+		writtenAt(join(handover, HERE, ".done.json"), LEFT);
+		writtenAt(join(handover, HERE, "a b.done.json"), LEFT);
 
 		for (const id of ["", ".", "..", "a/b", "../x", "a b"]) {
 			expect(away(workspaces, id), JSON.stringify(id)).toBeUndefined();
@@ -242,10 +248,11 @@ describe("where a session carried from this machine went", () => {
 	const where = (
 		workspaces: string,
 		rows: readonly NodeSession[] | undefined,
+		now = NOW,
 	) =>
 		whereItWent(
 			{ at: LEFT, quests: [QUEST] },
-			{ workspaces, session: SESSION, here: HERE, now: NOW, rows },
+			{ workspaces, session: SESSION, here: HERE, now, rows },
 		);
 
 	it("is the machine the node holds it on, where that is another than this one", () => {
@@ -253,7 +260,7 @@ describe("where a session carried from this machine went", () => {
 		done(workspaces, HERE, LEFT);
 
 		expect(
-			where(workspaces, [row("penelope", "another"), row("penelope")]),
+			where(workspaces, [row("laptop", "another"), row("penelope")]),
 		).toEqual({ kind: "there", to: "penelope" });
 	});
 
@@ -266,8 +273,8 @@ describe("where a session carried from this machine went", () => {
 		expect(
 			where(workspaces, [
 				row("laptop"),
-				row("penelope", SESSION, ["ssh", "penelope"]),
 				row("v2s-gcp-provider-lane-1", SESSION, []),
+				row("penelope", SESSION, ["ssh", "penelope"]),
 			]),
 		).toEqual({ kind: "there", to: "penelope" });
 	});
@@ -356,14 +363,45 @@ describe("where a session carried from this machine went", () => {
 		});
 	});
 
-	it("isn't known where no machine holds it and no worker said how it arrived, or one said only that it is under way", () => {
+	it("isn't known where no machine holds it and no worker said a word of its arrival", () => {
 		const workspaces = folder(made, "workspaces");
 		done(workspaces, HERE, LEFT);
 
-		expect(where(workspaces, []), "no word").toEqual({ kind: "unknown" });
+		expect(where(workspaces, [])).toEqual({ kind: "unknown" });
+		expect(where(workspaces, undefined)).toEqual({ kind: "unknown" });
+	});
+
+	// The join there waits for an arrival, so the window lands in the
+	// session once it is up rather than being turned away meanwhile.
+	it("is the worker that said its arrival is under way, for as long as an arrival may take", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
 		said(workspaces, "v2s-gcp-provider-lane-1", { arriving: true });
-		expect(where(workspaces, undefined), "under way").toEqual({
-			kind: "unknown",
+		const stamped = LEFT + 60_000;
+
+		expect(
+			where(workspaces, [row("laptop")]),
+			"over a row with no words",
+		).toEqual({ kind: "there", to: "v2s-gcp-provider-lane-1" });
+		expect(where(workspaces, [], stamped + 20 * 60_000), "at its end").toEqual({
+			kind: "there",
+			to: "v2s-gcp-provider-lane-1",
+		});
+		expect(
+			where(workspaces, [], stamped + 20 * 60_000 + 1),
+			"past it, an arrival that never said how it ended",
+		).toEqual({ kind: "unknown" });
+	});
+
+	it("is a worker whose arrival came whole over one whose arrival is under way", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		said(workspaces, "v2s-gcp-provider-lane-1", { arriving: true });
+		said(workspaces, "v2s-gcp-provider-lane-2", { whole: true });
+
+		expect(where(workspaces, [])).toEqual({
+			kind: "there",
+			to: "v2s-gcp-provider-lane-2",
 		});
 	});
 
