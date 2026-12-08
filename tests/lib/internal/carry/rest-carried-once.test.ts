@@ -15,9 +15,9 @@
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/exec.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import { readHandover } from "../../../../lib/internal/carry/handover.ts";
-import type { Exec } from "../../../../lib/core/exec/exec.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { commit, exec, removeAll } from "./support/machines.ts";
 import {
@@ -183,33 +183,36 @@ describe("a snapshot carried once, whose checkout has gone since", () => {
 		["it was released", true, [] as string[]],
 		["only another snapshot is pinned", true, ["/elsewhere/pinned"]],
 		["its checkout still stands", false, undefined],
-	])("lets a session's next carry take its earlier work out where %s", async (_, gone, pins) => {
-		const { home, trees, into } = await restingHome(made, "kept");
-		const kept = trees.kept ?? "";
-		await worked(kept, "bundle");
-		const going = {
-			exec,
-			into,
-			home,
-			quest: QUEST,
-			session: { id: "s-read", cwd: home },
-			whole: true,
-		};
-		await carryAway({ ...going, trees: [kept], pinned: [kept] });
-		const carried = work(into);
-		if (gone) checkoutGoes(home, kept);
+	])(
+		"lets a session's next carry take its earlier work out where %s",
+		async (_, gone, pins) => {
+			const { home, trees, into } = await restingHome(made, "kept");
+			const kept = trees.kept ?? "";
+			await worked(kept, "bundle");
+			const going = {
+				exec,
+				into,
+				home,
+				quest: QUEST,
+				session: { id: "s-read", cwd: home },
+				whole: true,
+			};
+			await carryAway({ ...going, trees: [kept], pinned: [kept] });
+			const carried = work(into);
+			if (gone) checkoutGoes(home, kept);
 
-		const next = await carryAway({
-			...going,
-			trees: [],
-			pinned: pins ?? [kept],
-		});
+			const next = await carryAway({
+				...going,
+				trees: [],
+				pinned: pins ?? [kept],
+			});
 
-		expect(carried, "the first went with a bundle").toHaveLength(1);
-		expect(next.trees).toEqual([]);
-		expect(work(into), "the earlier carry's work").toEqual([]);
-		expect(namedIn(into, "s-read.done.json")).toEqual([]);
-	});
+			expect(carried, "the first went with a bundle").toHaveLength(1);
+			expect(next.trees).toEqual([]);
+			expect(work(into), "the earlier carry's work").toEqual([]);
+			expect(namedIn(into, "s-read.done.json")).toEqual([]);
+		},
+	);
 
 	// The checkout's path is read from the tree's own `.git`, which
 	// whatever ran in the tree wrote: it is said bounded, and with each

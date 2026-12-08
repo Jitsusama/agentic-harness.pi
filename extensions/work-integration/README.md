@@ -770,14 +770,22 @@ that may be the last copy of the snapshot's work on the machine.
 For the same reason no carry places anything while its owner's
 earlier done file names work of such a snapshot it didn't carry,
 whichever carry tried the tree or none: a session's own carry is
-then refused whole, and the quest's holds its trees back. That
-ends once the earlier carry has arrived, or its work is fetched
-from the handover, and the snapshot is released. Another
+then refused whole, and the quest's holds its trees back, each
+before anything is staged where no tree it carries is the
+snapshot. The why names the done file and the way on: once the
+earlier carry has arrived, or its work is fetched from beside
+that file, the snapshot's folder is removed by hand, since the
+work tool's release runs git in the tree and so never lets such
+a snapshot go. Nothing here tells that the earlier carry
+arrived, so the hold stands until that is done. Another
 owner's carry leaves the snapshot, since it takes nothing of
 that done file out. A done file that can't be read names no
-work, and a snapshot that was released is weighed no more, so
-the next carry of its owner takes its earlier bundle out as it
-does any tree's it no longer holds. A session
+work, and a snapshot whose folder is gone, or that the records
+no longer pin, is weighed no more, so the next carry of its
+owner takes its earlier bundle out as it does any tree's it no
+longer holds. That holds as far as the carry knows its
+snapshots: a session that let one go and whose process doesn't
+list it as pinned places as it did before this. A session
 carrying itself learns which are snapshots from the listing its
 process already keeps: one whose record that listing doesn't
 hold yet, as one cut by another process a moment before or

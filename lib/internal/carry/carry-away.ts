@@ -13,11 +13,15 @@
  * wanted. Refusing them closed live sessions and failed whole carries on
  * 23 November, for 2, 11 and 87 such trees, and judging each one clean
  * took seconds a tree in World. One gone from this machine, whose record
- * outlived it, is skipped too; one that can't be read, or that git can't
- * read as a tree, is refused. Any other tree that can't go is refused
- * and named, and the rest still goes, unless the carry is asked to go
- * whole: a session carrying itself is, since the node closes it once its
- * done file is written, and a tree left behind would lose its session.
+ * outlived it, is skipped too, as is a snapshot the work tool pinned
+ * whose checkout is gone, which git reads no tree in
+ * ({@link carryTreeAway}); one that can't be read, or any other that
+ * git can't read as a tree, is refused. Any other tree that can't go is
+ * refused and named, and the rest still goes, unless the carry is asked
+ * to go whole: a session carrying itself is, since the node closes it
+ * once its done file is written, and a tree left behind would lose its
+ * session. Whole or not, no carry places anything where placing would
+ * take out the last copy of a snapshot's work ({@link lastCopyOf}).
  *
  * A session file larger than the largest a mycelium share carries goes
  * gzipped, named with `.gz`, which arriving unzips; any other goes as
@@ -184,13 +188,17 @@ async function carryAll(
 	// The file first, so one refused takes no tree's time.
 	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
 	const { file } = session;
+	const pins = pinsOf(carrying.pinned ?? [], into, home, session.id);
+	// Said before anything is staged, which could change none of it: a
+	// carry held so is tried again and again until a person acts.
+	const held = lastCopyOf(pins, [], carrying.trees);
+	if (held !== undefined) throw new CarryNotWhole([held]);
 	const sessionFile =
 		file === undefined
 			? undefined
 			: await watch.step("session", () =>
 					copyBeside(file, stage.folder, largest),
 				);
-	const pins = pinsOf(carrying.pinned ?? [], into, home, session.id);
 	const trees = await stageTrees(
 		exec,
 		carrying.trees,
@@ -204,7 +212,8 @@ async function carryAll(
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
 	}
-	// Whole or not: placing would take the earlier done file out.
+	// Whole or not: placing would take the earlier done file out, where
+	// a tree this carry tried was refused for it.
 	const last = lastCopyOf(pins, trees);
 	if (last !== undefined) {
 		throw new CarryNotWhole(trees.includes(last) ? trees : [...trees, last]);
@@ -287,7 +296,7 @@ function earlierOf(into: string, home: string, owner: string): string[] {
 interface Pins {
 	/** Whether the work tool pinned the tree at `path` as a snapshot. */
 	readonly pinned: (path: string) => boolean;
-	/** The owner's earlier done file, by its name in the handover. */
+	/** The owner's earlier done file, which says where its work lies. */
 	readonly done: string;
 	/**
 	 * The trees that done file names a bundle or a patch of. Read once,
@@ -315,7 +324,7 @@ function pinsOf(
 	let worked: readonly string[] | undefined;
 	return {
 		pinned: (path) => all.has(path),
-		done: basename(done),
+		done,
 		worked: () => {
 			if (all.size === 0) return [];
 			worked ??= (readHandover(done)?.trees ?? []).flatMap((tree) =>
@@ -335,34 +344,44 @@ const MOST_CHECKOUT_SAID = 240;
 const checkoutSaid = (gone: string) =>
 	codesShown(cutMiddle(gone, MOST_CHECKOUT_SAID));
 
-/** What ends a carry being kept here for a snapshot's last copy. */
+/**
+ * What ends a carry being kept here for a snapshot's last copy, said
+ * after the done file that names its work. The work tool's release
+ * runs git in the tree, which reads none there, so it never lets such
+ * a snapshot go, and the why first sent whoever followed it back to
+ * the same refusal. With its folder gone the snapshot is weighed no
+ * more, and the next carry takes the earlier work out as it does any
+ * tree's its owner no longer holds.
+ */
 const WAY_ON =
-	"once that carry has arrived, or its work is fetched from what it left in the handover, release the snapshot and carry again";
+	"Once that carry has arrived, or its work is fetched from what it left beside that file, remove the snapshot's folder by hand, since the work tool can't release one whose checkout is gone, and carry again.";
 
 /**
- * The snapshot a carry that staged `trees` must not place for: one its
- * owner's earlier done file names work of, pinned still, whose
- * checkout is gone and which this carry didn't carry. Placing takes
- * that done file out with the bundle or patch it names, whichever
- * carry tried the tree, or none: the quest's follows a session's that
- * left the tree here, and a session that let it go names it no more.
- * Answers the tree as it was refused, or refused here with why.
+ * The snapshot a carry must not place for: one its owner's earlier
+ * done file names work of, pinned still, whose checkout is gone.
+ * Placing takes that done file out with the bundle or patch it names,
+ * whichever carry tried the tree, or none: the quest's follows a
+ * session's that left the tree here, and a session that let it go
+ * names it no more. Asked before staging with the trees `yetToTry`,
+ * which are passed over, and after it with the `trees` staged, none
+ * left to try. Answers the tree as it was refused, or refused here
+ * with why. A snapshot git could carry has a checkout that stands.
  */
 function lastCopyOf(
 	pins: Pins,
 	trees: readonly TreeCarried[],
+	yetToTry: readonly string[] = [],
 ): TreeCarried | undefined {
 	for (const path of pins.worked()) {
-		if (!pins.pinned(path)) continue;
-		const tried = trees.find((one) => one.path === path);
-		if (tried?.kind === "carried") continue;
+		if (!pins.pinned(path) || yetToTry.includes(path)) continue;
 		const gone = goneCheckoutOf(path);
 		if (gone === undefined) continue;
+		const tried = trees.find((one) => one.path === path);
 		if (tried?.kind === "refused") return tried;
 		return {
 			kind: "refused",
 			path,
-			why: `${codesShown(pins.done)} in the handover names work of ${codesShown(path)} from an earlier carry, a snapshot whose checkout, ${checkoutSaid(gone)}, is gone since, so this carry would take what may be the last copy of that work on this machine out with it: ${WAY_ON}.`,
+			why: `${codesShown(pins.done)} names work of ${codesShown(path)} from an earlier carry, a snapshot whose checkout, ${checkoutSaid(gone)}, is gone since, so this carry would take what may be the last copy of that work on this machine out with it. ${WAY_ON}`,
 		};
 	}
 	return undefined;
@@ -466,6 +485,15 @@ export async function carryQuestTrees(
 	handoverMade(into);
 	const pins = pinsOf(pinned, into, home, quest);
 	return staged(into, quest, async (stage) => {
+		// One no tree here names, as where a session's carry left it before
+		// this: said before anything is staged, which could change none of
+		// it, so no tree was tried and each is held back.
+		const last = lastCopyOf(pins, [], paths);
+		if (last !== undefined) {
+			// A carry held is one that failed, to whoever reads its timing.
+			watch.fail("tree");
+			return { trees: [...heldBackWith(last.path, paths, []), last] };
+		}
 		const trees = await stageTrees(
 			exec,
 			paths,
@@ -480,11 +508,6 @@ export async function carryQuestTrees(
 		const refused = trees.find((one) => one.kind === "refused");
 		if (refused !== undefined) {
 			return { trees: heldBackWith(refused.path, paths, trees) };
-		}
-		// One no tree here named: a session's carry left it before this.
-		const last = lastCopyOf(pins, trees);
-		if (last !== undefined) {
-			return { trees: [...heldBackWith(last.path, paths, trees), last] };
 		}
 		const handed = trees.flatMap((one) =>
 			one.kind === "carried" ? [one.tree] : [],
@@ -561,7 +584,8 @@ async function stageTrees(
  * Each of `paths` as a quest's carry refused for `refused` answers it:
  * that one with its own why, one skipped (gone, or on no branch) with
  * its own, since it would never have gone, and every other held back
- * with it, whether it was staged or not yet tried.
+ * with it, whether it was staged or not yet tried. Where the carry is
+ * held before any is staged, each is held back.
  */
 function heldBackWith(
 	refused: string,
@@ -645,7 +669,7 @@ async function carryTreeAway(
 		const checkout = checkoutSaid(gone);
 		if (pins?.worked().includes(path)) {
 			return no(
-				`git couldn't read it as a tree: the checkout it was cut from, ${checkout}, is gone. It is refused rather than left here, since ${codesShown(pins.done)} in the handover names work of it from an earlier carry, which may be the last copy on this machine: ${WAY_ON}.`,
+				`git couldn't read it as a tree: the checkout it was cut from, ${checkout}, is gone. It is refused rather than left here, since ${codesShown(pins.done)} names work of it from an earlier carry, which may be the last copy on this machine. ${WAY_ON}`,
 			);
 		}
 		return {

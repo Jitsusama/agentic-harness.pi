@@ -188,7 +188,11 @@ checkout lies in its `src`, and by the count how many of a list
 do, and chooses up to the line's length of words said in those
 sessions' presence. Listing a path no room takes keeps the
 quest's sessions here, which is what the carry itself would do
-with such a tree. And the line
+with such a tree. The sessions the README lists are taken as
+its quest's on its word too: listing the id of a session of
+another quest names a tree that session holds here outside the
+places a room takes, and counts the rest, in this quest's
+sessions' presence. And the line
 stands only while the quest's README reads: one that can't be
 read at a refresh drops what was said of the quest's trees
 until it reads again, and nothing is said of them before the
