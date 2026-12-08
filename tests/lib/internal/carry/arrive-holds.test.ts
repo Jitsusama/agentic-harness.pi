@@ -5,16 +5,19 @@
  */
 
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
+import { holdArrived } from "../../../../lib/internal/carry/arrival-holds.ts";
 import {
 	type ArrivalLine,
 	type Arriving,
@@ -57,7 +60,7 @@ async function arriveWith(
 	home: string,
 	from: string,
 	records: string,
-	where: Pick<Arriving, "room"> = {},
+	where: Partial<Pick<Arriving, "room" | "session">> = {},
 ) {
 	const said: ArrivalLine[] = [];
 	// Spread in, since an arrival from before this took no records.
@@ -167,6 +170,30 @@ describe("a session that arrives with a tree", () => {
 		expect(cwd).toBe(`~/${PLACE.join("/")}/lib`);
 	});
 
+	it("names that folder so however it is written, and one outside the room's trees as it stands", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const { from } = await carriedFrom(made, origin, PLACE);
+		const records = join(folder(made, "records"), "cut");
+		await arriveWith(room.home, from, records, {
+			room: { trees: room.trees, store: room.store, making: room.making },
+		});
+		const tree = realpathSync(join(room.home, ...PLACE));
+		mkdirSync(join(tree, "lib"));
+		// Another way to the tree, lying outside home as the tree does.
+		const other = join(folder(made, "other"), "way");
+		symlinkSync(tree, other);
+		const outside = folder(made, "outside");
+
+		const through = await carriedOn(room.home, records, join(other, "lib"));
+		const beside = await carriedOn(room.home, records, outside);
+
+		expect(through.cwd, "through another link").toBe(
+			`~/${PLACE.join("/")}/lib`,
+		);
+		expect(beside.cwd, "outside the room's trees").toBe(outside);
+	});
+
 	it("names a folder outside every tree it holds as it stands", async () => {
 		const { from } = await carried();
 		const home = folder(made, "arriving");
@@ -246,6 +273,29 @@ describe("a session that arrives with a tree", () => {
 		]);
 	});
 
+	it("files a tree among the work tool's as the carry's where git won't say what it is", async () => {
+		const home = folder(made, "arriving");
+		const records = join(folder(made, "records"), "cut");
+		const tree = join(home, TREES, "app-topic");
+
+		const unheld = await holdArrived(
+			{
+				// Git fails, having said two folders that differ all the same.
+				exec: async () => ({ code: 128, stdout: "/a\n/b\n", stderr: "" }),
+				records,
+				trees: join(home, TREES),
+				home,
+				session: SESSION,
+			},
+			tree,
+		);
+
+		expect(unheld, "it was written").toBeUndefined();
+		expect(written(records)).toEqual([
+			expect.objectContaining({ path: tree, providerId: "carried" }),
+		]);
+	});
+
 	it("joins the record a tree already has here, keeping who cut it and who else holds it", async () => {
 		const { origin, from } = await carried();
 		const home = folder(made, "arriving");
@@ -294,6 +344,21 @@ describe("a session that arrives with a tree", () => {
 
 		expect(written(records).map((record) => record.sessions)).toEqual([
 			[SESSION],
+		]);
+	});
+
+	// The session placed is the one the done file names, so its record
+	// names that one too, whatever name the file was asked for under.
+	it("names the session its done file names, where the file lies under another's name", async () => {
+		const { from } = await carried();
+		copyFileSync(doneFileOf(from, SESSION), doneFileOf(from, "s-asked"));
+		const home = folder(made, "arriving");
+		const records = join(folder(made, "records"), "cut");
+
+		await arriveWith(home, from, records, { session: "s-asked" });
+
+		expect(written(records)).toEqual([
+			expect.objectContaining({ sessions: [SESSION] }),
 		]);
 	});
 
