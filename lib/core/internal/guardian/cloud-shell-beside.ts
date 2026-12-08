@@ -223,6 +223,19 @@ const FLAT_REDIRECTS =
 	/(?:(?<![^\s;&|(){}`])\d+)?(?:[<>]&-|&?(?<![<>])(?!<<<)[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*)/g;
 
 /**
+ * A redirection that names a word, read wider than
+ * {@link FLAT_REDIRECTS} reads one: its number may be a `{name}`,
+ * the word it names holds a quoted part, a `${NAME}` and a letter
+ * behind a backslash whole, and a `<<<` with its word is one too.
+ * `kubectl >"my log" delete` had `log"` where its verb is looked
+ * for, and `terraform <<<y destroy` had `y`. A quote left open is
+ * a letter of the word, and one that closes is passed once, so no
+ * run of quotes is walked again from each.
+ */
+const FLAT_WHOLE_REDIRECTS =
+	/(?:(?<![^\s;&|(){}`])(?:\d+|\{\w+\}))?&?(?<![<>])[<>]+[&|]?[ \t]*(?:"(?:[^"\\]|\\.)*"|'[^']*'|\$\{\w+\}|\\.|[^\s;&|(){}<>`])*/gs;
+
+/**
  * A `<` or `>` behind backslashes, which is a word's letter and no
  * mark. It is looked for only from a run's first backslash, so a
  * long run of them is walked once.
@@ -266,6 +279,60 @@ function decodedThrough(script: string): string[] {
 	return [ended, dropped];
 }
 
+/** Where a double quote's body ends: at the `"` no backslash holds. */
+const DOUBLE_ENDS = /(?:[^"\\]|\\.)*/sy;
+
+/** Where a `$'...'`'s body ends, as {@link FLAT_DOLLAR_QUOTE} pairs it. */
+const DOLLAR_ENDS = /(?:[^'\\]|\\.)*/sy;
+
+/**
+ * `script` with its quotes paired as bash pairs one level of them,
+ * and each read as the word's part it is: a `'...'` and a `"..."`
+ * as written, a `$'...'` as bash reads its forms, to its NUL, and
+ * a letter behind a backslash as itself. A `#` that opens a word starts a comment, kept as
+ * written to its line's end, so a quote in one pairs with nothing
+ * below it. `decodedThrough` pairs a `$'` from the first one met:
+ * after `echo "$'"`, a `$'g\0x\'y'cloud` was read as closed at
+ * its second quote and said no program. What a quote held stays,
+ * every letter of it, so a script it holds is read still.
+ */
+function pairedOnce(script: string): string {
+	let out = "";
+	for (let at = 0; at < script.length; ) {
+		const met = script[at];
+		const next = script[at + 1] ?? "";
+		if (met === "\\") {
+			if (next !== "\n") out += next;
+			at += 2;
+		} else if (met === "'") {
+			const ends = script.indexOf("'", at + 1);
+			const to = ends < 0 ? script.length : ends;
+			out += script.slice(at + 1, to);
+			at = to + 1;
+		} else if (met === "$" && next === "'") {
+			DOLLAR_ENDS.lastIndex = at + 2;
+			const body = DOLLAR_ENDS.exec(script)?.[0] ?? "";
+			out += ansiDecoded(body);
+			at += body.length + 3;
+		} else if (met === '"' || (met === "$" && next === '"')) {
+			const from = at + (met === "$" ? 2 : 1);
+			DOUBLE_ENDS.lastIndex = from;
+			const body = DOUBLE_ENDS.exec(script)?.[0] ?? "";
+			out += body;
+			at = from + body.length + 1;
+		} else if (met === "#" && (at === 0 || /\s/.test(script[at - 1] ?? ""))) {
+			const ends = script.indexOf("\n", at);
+			const to = ends < 0 ? script.length : ends;
+			out += script.slice(at, to);
+			at = to;
+		} else {
+			out += met;
+			at += 1;
+		}
+	}
+	return out;
+}
+
 /**
  * Each text `script` is read flat as, none twice, and whether its
  * marks were read as blanks: its marks as ends, with the names bash
@@ -275,26 +342,40 @@ function decodedThrough(script: string): string[] {
  * as a word and once with the redirection gone with the word it
  * names; and all of them again with each `$'...'` read as bash
  * reads it, and with every backslash's form read so
- * ({@link decodedThrough}). The reading that takes a redirection
+ * ({@link decodedThrough}), and once with its quotes paired
+ * ({@link pairedOnce}), its marks blanks. The reading that takes a redirection
  * away stands beside the one that leaves its word and never in
- * its place: what the word held may be the command.
+ * its place: what the word held may be the command. So do the two
+ * that take a redirection away whole ({@link FLAT_WHOLE_REDIRECTS}):
+ * one as it is written, and one with each backslash taken off
+ * first, since `eval terraform \>/dev/null destroy` hands a shell
+ * a redirection.
  */
 function flatTexts(script: string): [string, boolean][] {
 	const decoded = script.replace(FLAT_DOLLAR_QUOTE, (whole, text: string) =>
 		text.includes("\\") ? `'${ansiDecoded(text)}'` : whole,
 	);
 	const texts: [string, boolean][] = [];
-	for (const text of [script, decoded, ...decodedThrough(script)]) {
+	const written = new Set([script, decoded, ...decodedThrough(script)]);
+	for (const text of new Set([...written, pairedOnce(script)])) {
 		const plain = text.replace(/\\\n?/g, "");
 		const gone = text
 			.replace(FLAT_ESCAPED_MARK, "")
 			.replace(/\\\n?/g, "")
 			.replace(FLAT_REDIRECTS, " ");
+		const whole = text
+			.replace(FLAT_ESCAPED_MARK, "")
+			.replace(FLAT_WHOLE_REDIRECTS, " ")
+			.replace(/\\\n?/g, "");
 		const readings: [string, boolean][] = [
-			[plain, false],
 			[plain, true],
 			[gone, true],
+			[whole, true],
+			[plain.replace(FLAT_WHOLE_REDIRECTS, " "), true],
 		];
+		// The text with its quotes paired holds no quote to read as an
+		// end, so it is read with its marks as blanks alone.
+		if (written.has(text)) readings.unshift([plain, false]);
 		for (const [read, gaps] of readings) {
 			const cut = read
 				.replace(FLAT_ENDS, (met) => flatEnd(met, gaps))
