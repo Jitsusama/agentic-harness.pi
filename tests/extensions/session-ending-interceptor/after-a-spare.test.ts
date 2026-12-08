@@ -10,6 +10,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sessionEndingInterceptor } from "../../../extensions/session-ending-interceptor/index.ts";
 import { forgetRedirects } from "../../../lib/guardian/apply.ts";
 import { setSessionMode } from "../../../lib/guardian/policy.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../lib/guardian/report.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import type { NodeSession } from "../../../lib/mesh/node.ts";
 import { type FakePi, fakePi } from "../../support/fake-pi.ts";
@@ -44,7 +48,12 @@ let pi: FakePi;
 let unread = false;
 
 /** The interceptor over a machine where `node` holds these sessions. */
-function interceptorOver(node: readonly NodeSession[] = [parked, me]): void {
+function interceptorOver(
+	node: readonly NodeSession[] | { partly: readonly NodeSession[] } = [
+		parked,
+		me,
+	],
+): void {
 	pi = fakePi();
 	sessionEndingInterceptor({
 		onMesh: () => true,
@@ -431,6 +440,17 @@ describe("what follows a spare in the same run", () => {
 			await reply("Next, run sudo rm -rf /run/user/1000."),
 			"another line with the same word is refused",
 		).toBeDefined();
+	});
+
+	it("says an ask a spare let through was counted in part where another node couldn't be read", async () => {
+		const reported: GuardReport[] = [];
+		setGuardReportSink((report) => reported.push(report));
+		interceptorOver({ partly: [parked, me] });
+
+		expect(await look("Reboot optimus to install it")).toBeUndefined();
+
+		expect(reported).toMatchObject([{ guard: GUARD, kind: "said" }]);
+		expect(reported[0]?.body).toContain("may not all have been counted");
 	});
 
 	it("still refuses a later ask naming a command once the node can't be read", async () => {
