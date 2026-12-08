@@ -1,7 +1,7 @@
 # Mesh Library Tests
 
 The tests of `lib/mesh`, a file for each of its modules, and for
-`need-route` six more:
+`need-route` seven more:
 
 - `need-route-subject-words`: the words a cell's declared subjects give it.
 - `need-route-subjects`: routing by the subjects cells declare.
@@ -9,6 +9,9 @@ The tests of `lib/mesh`, a file for each of its modules, and for
 - `need-route-ids`: needs found by an id a cell holds, as leg-26.
 - `need-route-plain-words`: the words that name no work, left out.
 - `need-route-reach`: a need's owner, an ended cell it would reach.
+- `need-at-a-workers-door`: a need and a cell's ties read at the door
+  a worker machine's node serves its sessions, `node`'s `tiesAmong`
+  among it.
 
 For `sprout` one more:
 

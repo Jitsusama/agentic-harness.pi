@@ -134,7 +134,102 @@ describe("a need asked on a worker machine", () => {
 			cells: 0,
 			door: "worker",
 			unlisted: true,
+			refused: true,
 		});
+	});
+
+	it("says no door refused it where none answered, so a node from before the lists is told from a door that is down", async () => {
+		await needAt(join(root, "none.sock"), asked("AAAAAA", "carry"), {
+			...everyone,
+			keep: root,
+			worker: join(root, "down.sock"),
+		});
+
+		const kept = JSON.parse(
+			readFileSync(needsFile(root, AT), "utf8").trim(),
+		) as Record<string, unknown>;
+		expect(kept).toMatchObject({ unlisted: true });
+		expect(kept.refused, "whether a door refused the lists").toBeUndefined();
+	});
+
+	it("goes on to the node's own socket at once where the door speaks no daemon interface", async () => {
+		// A door answering as a worker's other asks are answered, with no
+		// id: it is left as soon as it says so, not waited out.
+		const socket = join(root, "plain.sock");
+		const server = createServer((client) => {
+			client.on("data", () =>
+				client.write('{"Err":"not asked of a worker"}\n'),
+			);
+		});
+		servers.push(server);
+		await new Promise<void>((listening) => server.listen(socket, listening));
+		const own = await serving("own.sock", REALM);
+		const began = Date.now();
+
+		const found = await needAt(own, asked("AAAAAA", "carry"), {
+			...everyone,
+			keep: root,
+			worker: socket,
+		});
+
+		expect(found).toMatchObject({ fit: "BBBBBB" });
+		expect(Date.now() - began).toBeLessThan(1000);
+	});
+
+	it("keeps none of the asker's words on a line never looked for", async () => {
+		// A need keeps only the words some cell works on, so a token in
+		// what was said never reaches the file; with no cell listed, no
+		// word is one.
+		const worker = await serving("worker.sock", {});
+		const token = `ghp_${"Ab3".repeat(12)}`;
+
+		await needAt(join(root, "none.sock"), asked("AAAAAA", "carry", token), {
+			...everyone,
+			keep: root,
+			worker,
+		});
+
+		const file = readFileSync(needsFile(root, AT), "utf8");
+		expect(JSON.parse(file.trim())).toMatchObject({
+			words: [],
+			unlisted: true,
+		});
+		expect(file).not.toContain("ghp_");
+		expect(file).not.toContain("carry");
+	});
+
+	it("keeps each ask never looked for, as any need with no word a cell works on", async () => {
+		// One counted as the same ask sent again would go by its fit and
+		// words, which a need looked for and lost shares: either would
+		// hide the other for ten minutes.
+		const worker = await serving("worker.sock", {});
+		const how = { ...everyone, keep: root, worker };
+
+		await needAt(join(root, "none.sock"), asked("AAAAAA", "carry"), how);
+		await needAt(join(root, "none.sock"), asked("AAAAAA", "carry"), how);
+
+		const lines = readFileSync(needsFile(root, AT), "utf8").trim().split("\n");
+		expect(lines).toHaveLength(2);
+	});
+
+	it("is routed at the door, not the node's own socket, where both list", async () => {
+		const worker = await serving("worker.sock", REALM);
+		const own = await serving("own.sock", {
+			...REALM,
+			cell: [
+				{ key: "cell:AAAAAA", title: "A Web, Not a Funnel" },
+				{ key: "cell:CCCCCC", title: "Carry a Session" },
+			],
+			tie: [{ ...REALM.tie[0], key: "tie:AAAAAA~CCCCCC" }],
+		});
+
+		const found = await needAt(own, asked("AAAAAA", "carry"), {
+			...everyone,
+			keep: root,
+			worker,
+		});
+
+		expect(found).toMatchObject({ fit: "BBBBBB", door: "worker" });
 	});
 
 	it("keeps nothing of a need no node lists where no door is named, as before", async () => {
