@@ -173,6 +173,12 @@ describe("whether the logs a session left here may be renamed", () => {
 		);
 		expect(asked(registry, "matching", true).why).toBe(RUNS_HERE);
 		expect(
+			asked(registry, "unknown", true).why,
+			"one that can't be asked after is said as that",
+		).toBe(
+			`this machine couldn't say whether the process its record names still runs, ${UNTOLD}`,
+		);
+		expect(
 			asked(registryWith(), "gone", true).why,
 			"one with no record here was loaded by no pi",
 		).toBeUndefined();
