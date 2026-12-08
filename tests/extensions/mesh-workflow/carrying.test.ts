@@ -47,6 +47,7 @@ import {
 
 const made: string[] = [];
 afterEach(() => {
+	vi.restoreAllMocks();
 	// A carried hold stays until its session's close lands, so each test's
 	// lets go here rather than lingering in this process for its quarter
 	// hour (PV3TE0's round 10, F2).
@@ -391,6 +392,9 @@ describe("carrying a steered session's work", () => {
 		recordedTrees(treeRecordDir());
 		const { tree, pinned, file } = await holdingSnapshot("s-pinned", home);
 		const notified: string[] = [];
+		const unseen = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
 
 		const done = await carryThisSession(
 			{
@@ -409,6 +413,10 @@ describe("carrying a steered session's work", () => {
 			"its done file names the tree that went, and not the snapshot",
 		).toEqual(["~/src/app"]);
 		expect(notified).toEqual([`Carried to penelope, ${STAYS(pinned)}`]);
+		expect(
+			unseen.mock.calls.filter(([text]) => String(text).includes("stay here")),
+			"said once, on its screen alone",
+		).toEqual([]);
 	});
 
 	// A hosted conversation may have no screen, and its session ends
@@ -422,19 +430,15 @@ describe("carrying a steered session's work", () => {
 			.spyOn(process.stderr, "write")
 			.mockImplementation(() => true);
 
-		try {
-			await carryThisSession(session("s-unseen", tree, file), "penelope", {
-				home,
-			});
+		await carryThisSession(session("s-unseen", tree, file), "penelope", {
+			home,
+		});
 
-			expect(
-				said.mock.calls
-					.map(([text]) => String(text))
-					.filter((text) => text.includes("stay here")),
-			).toEqual([`carry: s-unseen: Carried to penelope, ${STAYS(pinned)}\n`]);
-		} finally {
-			said.mockRestore();
-		}
+		expect(
+			said.mock.calls
+				.map(([text]) => String(text))
+				.filter((text) => text.includes("stay here")),
+		).toEqual([`carry: s-unseen: Carried to penelope, ${STAYS(pinned)}\n`]);
 	});
 
 	// A carry never waits on a first reading of the records, so with no

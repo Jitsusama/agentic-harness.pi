@@ -503,44 +503,124 @@ describe("carrying what a quest's steered sessions left", () => {
 	// A carry takes the quest's earlier done file out with what it names.
 	// Where that names a bundle of the snapshot, and its checkout has gone
 	// since, the bundle is the last copy of its commits here.
-	it("still refuses a snapshot whose checkout is gone that the quest's earlier carry holds a bundle of", async () => {
-		const { home, trees, into } = await homeWith("kept");
-		const kept = trees.kept ?? "";
-		await git(kept, "checkout", "-q", "-b", "wide");
-		await commit(kept, "kept.txt", "unpushed\n");
-		const here = questHere({
-			sessions: new Set(["s-read"]),
-			held: [{ path: kept, sessions: ["s-read"], snapshot: true }],
+	describe("a snapshot carried once, whose checkout has gone since", () => {
+		/** What a tree's work is carried in: a bundle, or a patch. */
+		const work = (into: string) =>
+			readdirSync(into).filter((name) => /\.(bundle|patch)$/.test(name));
+
+		/** The clone at `kept` made a worktree whose checkout is gone. */
+		function checkoutGoes(home: string, kept: string): void {
+			rmSync(join(kept, ".git"), { recursive: true });
+			writeFileSync(
+				join(kept, ".git"),
+				`gitdir: ${join(home, "gone", ".git", "worktrees", "kept")}\n`,
+			);
+		}
+
+		/** The quest holding the snapshot at `kept`. */
+		const holding = (kept: string) =>
+			questHere({
+				sessions: new Set(["s-read"]),
+				held: [{ path: kept, sessions: ["s-read"], snapshot: true }],
+			});
+
+		/** The clone at `kept` given work of `kind` nothing else has. */
+		async function worked(kept: string, kind: string): Promise<void> {
+			if (kind === "patch") {
+				writeFileSync(join(kept, "kept.txt"), "never committed\n");
+				return;
+			}
+			await git(kept, "checkout", "-q", "-b", "wide");
+			await commit(kept, "kept.txt", "unpushed\n");
+		}
+
+		it.each(["bundle", "patch"])(
+			"is still refused where the quest's earlier carry holds a %s of it",
+			async (kind) => {
+				const { home, trees, into } = await homeWith("kept");
+				const kept = trees.kept ?? "";
+				await worked(kept, kind);
+				const first = await carry(home, into, holding(kept));
+				const carried = work(into);
+				checkoutGoes(home, kept);
+
+				const { whole, said } = await carry(home, into, holding(kept));
+
+				expect(first.whole, "the first carry went").toBe(true);
+				expect(carried, `with a ${kind} alone`).toEqual([
+					expect.stringMatching(new RegExp(`\\.${kind}$`)),
+				]);
+				expect(whole, "the second is not whole").toBe(false);
+				expect(said).toContainEqual(
+					expect.objectContaining({
+						path: kept,
+						did: "refused",
+						why: "git couldn't read it as a tree.",
+					}),
+				);
+				expect(work(into), "the earlier carry's work stays").toEqual(carried);
+				expect(
+					readHandover(join(into, `${QUEST}.done.json`))?.trees.map(
+						(tree) => tree.path,
+					),
+					"and its done file still names the tree",
+				).toEqual(["~/src/kept"]);
+			},
+		);
+
+		// A session carries itself again once it has started here again, as
+		// after a carry that closed it and then failed.
+		it("keeps a session that carries itself again here, where its own earlier carry holds a bundle of it", async () => {
+			const { home, trees, into } = await homeWith("kept");
+			const kept = trees.kept ?? "";
+			await worked(kept, "bundle");
+			const going = {
+				exec,
+				into,
+				home,
+				quest: QUEST,
+				session: { id: "s-read", cwd: kept },
+				trees: [kept],
+				pinned: [kept],
+				whole: true,
+			};
+			await carryAway(going);
+			const carried = work(into);
+			checkoutGoes(home, kept);
+
+			await expect(carryAway(going)).rejects.toThrow(
+				`a tree can't go, so nothing was carried:\n${kept}: git couldn't read it as a tree.`,
+			);
+
+			expect(carried, "the first went with a bundle").toHaveLength(1);
+			expect(work(into), "which stays").toEqual(carried);
+			expect(
+				readHandover(join(into, "s-read.done.json"))?.trees.map(
+					(tree) => tree.path,
+				),
+				"and its done file still names the tree",
+			).toEqual(["~/src/kept"]);
 		});
-		const first = await carry(home, into, here);
-		const bundles = () =>
-			readdirSync(into).filter((name) => name.endsWith(".bundle"));
-		const carried = bundles();
-		rmSync(join(kept, ".git"), { recursive: true });
-		writeFileSync(
-			join(kept, ".git"),
-			`gitdir: ${join(home, "gone", ".git", "worktrees", "kept")}\n`,
-		);
 
-		const { whole, said } = await carry(home, into, here);
+		// Its head is on the remote and nothing in it was changed, so the
+		// earlier carry holds no work of it that could be lost.
+		it("is left here where the earlier carry holds no work of it", async () => {
+			const { home, trees, into } = await homeWith("kept");
+			const kept = trees.kept ?? "";
+			const here = holding(kept);
+			const first = await carry(home, into, here);
+			const carried = work(into);
+			checkoutGoes(home, kept);
 
-		expect(first.whole, "the first carry went").toBe(true);
-		expect(carried, "with a bundle of its commit").toHaveLength(1);
-		expect(whole, "the second is not whole").toBe(false);
-		expect(said).toContainEqual(
-			expect.objectContaining({
-				path: kept,
-				did: "refused",
-				why: "git couldn't read it as a tree.",
-			}),
-		);
-		expect(bundles(), "the earlier carry's bundle stays").toEqual(carried);
-		expect(
-			readHandover(join(into, `${QUEST}.done.json`))?.trees.map(
-				(tree) => tree.path,
-			),
-			"and its done file still names the tree",
-		).toEqual(["~/src/kept"]);
+			const { whole, said } = await carry(home, into, here);
+
+			expect(first.whole, "the first carry went").toBe(true);
+			expect(carried, "with no bundle and no patch").toEqual([]);
+			expect(said).toContainEqual(
+				expect.objectContaining({ path: kept, did: "skipped" }),
+			);
+			expect(whole, "the second is whole").toBe(true);
+		});
 	});
 
 	// A git that was stopped, or never started, says nothing of the tree:
