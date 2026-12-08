@@ -99,7 +99,6 @@ export function createScreenSaying(): ScreenSaying {
 		onMesh(peer) {
 			const report = kept;
 			kept = undefined;
-			beforePark = undefined;
 			if (report !== undefined) say(peer, report.focused, report.at);
 		},
 		shownAnew(peer) {
