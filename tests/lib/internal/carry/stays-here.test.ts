@@ -188,7 +188,8 @@ describe("the checkout a worktree was cut from, where it is gone", () => {
 
 	it("isn't, where its .git names nothing, is a folder, is a link or isn't there", () => {
 		const elsewhere = folder(made, "elsewhere");
-		const pointer = `gitdir: ${join(elsewhere, "gone")}\n`;
+		// One that would answer were the link followed.
+		const pointer = `gitdir: ${join(elsewhere, "gone", ".git", "worktrees", "tree")}\n`;
 		const unnamed = worktree("not a pointer\n");
 		const empty = worktree("gitdir: \n");
 		const clone = join(folder(made, "home"), "clone");

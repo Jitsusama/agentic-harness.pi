@@ -46,7 +46,8 @@ export function questHere(over: Partial<QuestHere>): QuestHere {
 
 /**
  * What is left of the quest `here` carried into `into`: whether the
- * carry was whole, and each line it said. A file past `largestFile` is
+ * carry was whole, each line it said, and what each carry that was
+ * timed failed at, by whose it was. A file past `largestFile` is
  * refused, and `ran` stands in for git.
  */
 export async function carryResting(
@@ -57,6 +58,7 @@ export async function carryResting(
 	ran: Exec = exec,
 ) {
 	const said: RestLine[] = [];
+	const failed: Array<{ subject: string; failed: string | undefined }> = [];
 	const whole = await carryRest({
 		exec: ran,
 		into,
@@ -64,8 +66,11 @@ export async function carryResting(
 		here,
 		say: (line) => said.push(line),
 		clock: { now: () => 0 },
-		timed: () => {},
+		timed: (subject, timed) => {
+			failed.push({ subject, failed: timed.failed });
+			return undefined;
+		},
 		...(largestFile === undefined ? {} : { largestFile }),
 	});
-	return { whole, said };
+	return { whole, said, failed };
 }
