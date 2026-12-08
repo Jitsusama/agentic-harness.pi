@@ -17,7 +17,7 @@ import {
 } from "../../../lib/mesh/lease.ts";
 import { NOTED } from "../delivery.ts";
 import {
-	createEditNotes,
+	createCallNotes,
 	createHeavyCalls,
 	takeHeavyCalls,
 	takeWaitingCalls,
@@ -63,10 +63,10 @@ export function watchHeavyWork(m: MeshState) {
 		takeHeavyCalls(),
 		m.waitingCalls,
 	);
-	const editNotes = createEditNotes();
+	const callNotes = createCallNotes();
 
 	// A change claims its file, and a peer reaching for a file another is
-	// changing is told who, once, before it goes ahead beside them. A git
+	// changing goes ahead beside them, told who on its result. A git
 	// command that rewrites a checkout claims it the same way, and a heavy
 	// command claims its kind of work. Never throws: pi blocks a tool
 	// whose handler fails.
@@ -88,11 +88,12 @@ export function watchHeavyWork(m: MeshState) {
 									called?.signal,
 								)) ?? written)
 							: written;
-					const why =
-						typeof command === "string"
-							? await m.leasing.rewrite(command, cwd)
-							: undefined;
-					if (why) return { block: true, reason: why };
+					if (typeof command === "string") {
+						callNotes.met(
+							event.toolCallId,
+							await m.leasing.rewrite(command, cwd),
+						);
+					}
 					if (m.own && m.peer) heavyCalls.called(event.toolCallId, command);
 					return undefined;
 				}
@@ -102,10 +103,11 @@ export function watchHeavyWork(m: MeshState) {
 						? event.input.path
 						: undefined;
 				if (typeof path !== "string" || path === "") return undefined;
-				return editNotes.met(
+				callNotes.met(
 					event.toolCallId,
 					await m.leasing.reach(path, sessionCwd(called)),
 				);
+				return undefined;
 			} catch {
 				return undefined;
 			}
@@ -114,13 +116,13 @@ export function watchHeavyWork(m: MeshState) {
 
 	m.pi.on("tool_result", async (event) => {
 		heavyCalls.answered(event.toolCallId, event.content);
-		const content = editNotes.noted(event.toolCallId, event.content);
+		const content = callNotes.noted(event.toolCallId, event.content);
 		return content ? { content } : undefined;
 	});
 	// A call another handler refused ends with no tool_result.
 	m.pi.on("tool_execution_end", async (event) => {
 		heavyCalls.closed(event.toolCallId);
-		editNotes.closed(event.toolCallId);
+		callNotes.closed(event.toolCallId);
 	});
 	if (m.pi.events) {
 		onJobFinished(m.pi.events, ({ toolCallId }) => {
@@ -148,7 +150,7 @@ export function watchHeavyWork(m: MeshState) {
 		if (event) heavy(event);
 	});
 
-	return { heavy, claim, heavyCalls, editNotes };
+	return { heavy, claim, heavyCalls, callNotes };
 }
 
 /** What watchHeavyWork gives the modules after it. */

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-	createEditNotes,
+	createCallNotes,
 	createHeavyCalls,
 } from "../../../../extensions/mesh-workflow/leases.ts";
 import type { LeaseEvent } from "../../../../lib/mesh/lease.ts";
@@ -64,9 +64,9 @@ describe("a heavy call", () => {
 	});
 });
 
-describe("an edit's note", () => {
+describe("a call's note", () => {
 	it("goes when another handler refuses the edit, so a later call of that id carries none", () => {
-		const notes = createEditNotes();
+		const notes = createCallNotes();
 		notes.met("1", { note: "a peer edits this file too" });
 
 		notes.closed("1");
@@ -75,7 +75,7 @@ describe("an edit's note", () => {
 	});
 
 	it("stays for the result of an edit that ran", () => {
-		const notes = createEditNotes();
+		const notes = createCallNotes();
 		notes.met("1", { note: "a peer edits this file too" });
 
 		expect(notes.noted("1", text("edited"))).toEqual([

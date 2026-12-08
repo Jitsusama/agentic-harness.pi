@@ -137,13 +137,15 @@ export interface LeaseSurroundings {
 }
 
 /**
- * What an edit meets when another peer is changing the same file: a
- * stop, once, when that peer works in this checkout, or a note for the
- * edit's result when it works in another worktree of the repository,
- * where its copy of the file is its own and only a later merge can
- * clash.
+ * What a call meets beside another peer's work: a note for its result,
+ * saying who is changing the same file or works in the checkout it
+ * rewrites. It never stops the call. It did once, and the same call
+ * sent again went through, which held the person's work for a second
+ * word and gave nothing the result can't say.
  */
-export type Reached = { readonly stop: string } | { readonly note: string };
+export interface Reached {
+	readonly note: string;
+}
 
 export interface Leasing {
 	/**
@@ -152,11 +154,11 @@ export interface Leasing {
 	 */
 	reach(path: string, cwd: string): Promise<Reached | undefined>;
 	/**
-	 * Before this peer runs a shell command: nothing when it may, or why
-	 * not yet, once, when it rewrites the files of a checkout another
-	 * peer is changing files in.
+	 * Before this peer runs a shell command: nothing, or what it meets
+	 * when it rewrites the files of a checkout another peer is changing
+	 * files in.
 	 */
-	rewrite(command: string, cwd: string): Promise<string | undefined>;
+	rewrite(command: string, cwd: string): Promise<Reached | undefined>;
 	/** Claim the questions a turn of this peer's carries. */
 	answering(messages: readonly Message[]): void;
 	/**
@@ -276,24 +278,23 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 							one.holder,
 							one,
 							claimsCheckout(one.lease)
-								? `${peer.signature} reached for ${subject}, in the checkout this peer rewrote. It was told who did, and may go ahead beside this peer.`
-								: `${peer.signature} reached for ${subject}, which this peer is changing. It was told who is, and may go ahead beside this peer.`,
+								? `${peer.signature} reached for ${subject}, in the checkout this peer rewrote. It was told who did, and goes ahead beside this peer.`
+								: `${peer.signature} reached for ${subject}, which this peer is changing. It was told who is, and goes ahead beside this peer.`,
 						);
 					}
 					const rewrote = here.filter(({ lease }) => claimsCheckout(lease));
 					const changing = here.filter(({ lease }) => !claimsCheckout(lease));
 					const said = [
 						changing.length > 0
-							? `${holders(changing)} changing ${subject}. Two peers changing one file risk a conflict, so look at what is there first, or ${asking}.`
+							? `${holders(changing)} changing ${subject} too, and ${changing.length > 1 ? "have" : "has"} been told. Two peers changing one file risk a conflict, so read what is there now, or ${asking}.`
 							: "",
 						...rewrote.map(
 							(one) =>
-								`${holders([one])} ${changingText([one.lease])} in ${leaseSubject(one.lease.subject)}, so what is there may not be what this peer read: look at it first, or ${asking}.`,
+								`${holders([one])} ${changingText([one.lease])} in ${leaseSubject(one.lease.subject)}, so what is there may not be what this peer read: read it now, or ${asking}.`,
 						),
 					].filter(Boolean);
-					return {
-						stop: `Not changed yet: ${said.join(" ")} Reaching for it again goes ahead beside them; they have been told.`,
-					};
+					own.take("change", subject, RUN_LEASE_MS, undefined, now, checkout);
+					return { note: said.join(" ") };
 				}
 			}
 			own.take("change", subject, RUN_LEASE_MS, undefined, now, checkout);
@@ -314,6 +315,11 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 			const overlapping = await untold(
 				othersIn(at.board.all(), peer.session, checkout, now),
 			);
+			const claim = () => {
+				if (!found.catchesUp) {
+					own.take("change", checkout, RUN_LEASE_MS, run, now, checkout);
+				}
+			};
 			if (overlapping.length > 0) {
 				const byHolder = new Map<string, typeof overlapping>();
 				for (const one of overlapping) {
@@ -329,16 +335,17 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 						tell(
 							first.holder,
 							first,
-							`${peer.signature} is about to run \`${run}\` in ${checkout}, which rewrites its files while this peer is ${changingText(held.map(({ lease }) => lease))}. It was told, and running it again goes ahead.`,
+							`${peer.signature} is running \`${run}\` in ${checkout}, which rewrites its files while this peer is ${changingText(held.map(({ lease }) => lease))}. It was told who is there.`,
 						);
 					}
 					return `${holders(held.slice(0, 1), false)} ${changingText(held.map(({ lease }) => lease))}`;
 				});
-				return `Not run yet: \`${run}\` rewrites the files of ${checkout}, where ${each.join("; and ")}. What they changed could be lost or switched out from under them, so look first, or ${asking}. Running it again goes ahead; they have been told.`;
+				claim();
+				return {
+					note: `\`${run}\` rewrites the files of ${checkout}, where ${each.join("; and ")}, and ${each.length > 1 ? "have" : "has"} been told. What they changed may be lost or switched out from under them, so read what is there now, or ${asking}.`,
+				};
 			}
-			if (!found.catchesUp) {
-				own.take("change", checkout, RUN_LEASE_MS, run, now, checkout);
-			}
+			claim();
 			return undefined;
 		},
 
@@ -570,7 +577,7 @@ function heldByGone(
 /**
  * Whether a change lease is held in another checkout than this one: a
  * lease that names none, from an older harness, counts as this one, so
- * it still stops the edit.
+ * its holder is still told.
  */
 function inAnotherCheckout(lease: Lease, checkout: string | undefined) {
 	return (
@@ -624,35 +631,29 @@ function changingText(leases: readonly Lease[]): string {
 		.join(", and ");
 }
 
-/** What an edit meets, said to pi: a stop before it runs, or a note after. */
-export interface EditNotes {
-	/** What the edit's tool_call answers: a block, or nothing, keeping a note. */
-	met(
-		toolCallId: string,
-		reached: Reached | undefined,
-	): { block: true; reason: string } | undefined;
-	/** The edit's result content with its note added, when one was kept. */
+/** What a call met beside another peer's work, kept for its result. */
+export interface CallNotes {
+	/** Keep what the call met, when it met anything. */
+	met(toolCallId: string, reached: Reached | undefined): void;
+	/** The call's result content with its note added, when one was kept. */
 	noted<T>(
 		toolCallId: string,
 		content: readonly T[],
 	): (T | { type: "text"; text: string })[] | undefined;
-	/** The edit's run is over: a note it never answered for goes. */
+	/** The call's run is over: a note it never answered for goes. */
 	closed(toolCallId: string): void;
 }
 
 /**
- * The notes edits' results carry, kept by call from when the edit is let
- * through until its result comes back, so an edit that overlaps a peer
- * in another worktree runs at once and is told of it in the same turn.
+ * The notes results carry, kept by call from when an edit or a command
+ * starts until its result comes back, so one that overlaps another
+ * peer runs at once and is told of it in the same turn.
  */
-export function createEditNotes(): EditNotes {
+export function createCallNotes(): CallNotes {
 	const notes = new Map<string, string>();
 	return {
 		met(toolCallId, reached) {
-			if (reached === undefined) return undefined;
-			if ("stop" in reached) return { block: true, reason: reached.stop };
-			notes.set(toolCallId, reached.note);
-			return undefined;
+			if (reached !== undefined) notes.set(toolCallId, reached.note);
 		},
 		noted(toolCallId, content) {
 			const note = notes.get(toolCallId);

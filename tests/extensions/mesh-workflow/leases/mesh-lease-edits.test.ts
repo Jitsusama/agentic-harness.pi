@@ -231,14 +231,14 @@ describe("a lease", () => {
 	// and none floods what the rewrite is refused with. Files in one
 	// checkout share its long head, so the cut keeps each one's tail
 	// (#2243's fourth council, F4 and F19).
-	it("says a long file another peer changes cut short when a rewrite is stopped", async () => {
+	it("says a long file another peer changes cut short on a rewrite's result", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);
 		const subject = join(fixture.root, `${"x".repeat(300)}.ts`);
 		leased("session-w", { checkout: fixture.root, subject });
 		const { fire } = await startSession();
 
-		const first = (await fire(
+		await fire(
 			"tool_call",
 			{
 				type: "tool_call",
@@ -247,13 +247,14 @@ describe("a lease", () => {
 				input: { command: "git reset --hard" },
 			},
 			{ cwd: fixture.root },
-		)) as { reason?: string } | undefined;
+		);
+		const said = (await resultOf(fire, "b"))?.[1];
 
 		const half = LEASE_WORDS_CHARS / 2;
-		expect(first?.reason).toContain(
+		expect(said).toContain(
 			`is changing ${subject.slice(0, half)}...${subject.slice(-half)}`,
 		);
-		expect(first?.reason).not.toContain(subject);
+		expect(said).not.toContain(subject);
 	});
 
 	it("lets a rewrite go ahead beside a peer in another checkout, or one that has ended", async () => {
@@ -312,9 +313,9 @@ describe("a lease", () => {
 		});
 		const { fire } = await startSession();
 
-		const first = (await fire(...editing("a.ts"))) as { reason?: string };
+		await fire(...editing("a.ts"));
 
-		expect(first.reason).toContain(
+		expect((await resultOf(fire, "t1"))?.[1]).toContain(
 			`is working on what \`git checkout main OWNERQ: 'yes' 'no'\` left in ${fixture.root},`,
 		);
 	});

@@ -56,7 +56,7 @@ import { keptByAnother } from "../../lib/mesh/worker-tidies.ts";
 import { NOTED } from "./delivery.ts";
 import { type MeshPaths, machinePaths, registerHands } from "./index.ts";
 import {
-	createEditNotes,
+	createCallNotes,
 	createHeavyCalls,
 	createLeasing,
 	heavySaid,
@@ -154,7 +154,7 @@ export function meshHand(
 					.catch(() => {}),
 			(command) => `${whatOf(command)}, by a subagent`,
 		);
-		const editNotes = createEditNotes();
+		const callNotes = createCallNotes();
 
 		// The holds this hand was told of, and those a heavy command was
 		// stopped for, each once.
@@ -250,11 +250,12 @@ export function meshHand(
 							for (const { hold } of unheard) stoppedFor.add(hold.id);
 							return { block: true, reason: heldBack(unheard, work) };
 						}
-						const why =
-							typeof command === "string"
-								? await leasing.rewrite(command, sessionCwd(called))
-								: undefined;
-						if (why) return { block: true, reason: why };
+						if (typeof command === "string") {
+							callNotes.met(
+								event.toolCallId,
+								await leasing.rewrite(command, sessionCwd(called)),
+							);
+						}
 						if (own) heavyCalls.called(event.toolCallId, command);
 						return undefined;
 					}
@@ -266,10 +267,11 @@ export function meshHand(
 							? event.input.path
 							: undefined;
 					if (typeof path !== "string" || path === "") return undefined;
-					return editNotes.met(
+					callNotes.met(
 						event.toolCallId,
 						await leasing.reach(path, sessionCwd(called)),
 					);
+					return undefined;
 				} catch {
 					return undefined;
 				}
@@ -277,13 +279,13 @@ export function meshHand(
 		);
 		pi.on("tool_result", async (event) => {
 			heavyCalls.answered(event.toolCallId, event.content);
-			const content = editNotes.noted(event.toolCallId, event.content);
+			const content = callNotes.noted(event.toolCallId, event.content);
 			return content ? { content } : undefined;
 		});
 		// A call another handler refused ends with no tool_result.
 		pi.on("tool_execution_end", async (event) => {
 			heavyCalls.closed(event.toolCallId);
-			editNotes.closed(event.toolCallId);
+			callNotes.closed(event.toolCallId);
 		});
 		if (pi.events) {
 			onJobFinished(pi.events, ({ toolCallId }) => {
