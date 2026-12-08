@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The step the rewrite runs, so a change to it picks this file.
@@ -62,7 +69,11 @@ describe("a forced clean under the shipped policy", () => {
 		expect(ran.code, ran.out).toBe(0);
 		expect(existsSync(here("notes.txt")), "left in place").toBe(false);
 		expect(existsSync(here("scratch")), "left in place").toBe(false);
-		expect(ran.out).toMatch(/^Set aside first: 2 untracked paths, moved to /m);
+		// Where they go is said before the first move, so a step stopped
+		// part way has still named the folder.
+		expect(ran.out).toMatch(
+			/^Moving 2 untracked paths aside, into \S+\.\nSet aside first: 2 untracked paths, moved to /,
+		);
 		const back = await runIn(repo, bringsBack(ran.out));
 		expect(back.code, back.out).toBe(0);
 		expect(read("notes.txt")).toBe("an afternoon of notes\n");
@@ -76,13 +87,55 @@ describe("a forced clean under the shipped policy", () => {
 		const again = await runIn(repo, "git clean -ffdx");
 
 		expect(again.code, again.out).toBe(0);
-		expect(movedTo(ran.out).startsWith(join(repo, ".git", "kept-aside"))).toBe(
-			true,
-		);
+		expect(movedTo(ran.out)).toContain(join(repo, ".git", "kept-aside/"));
 		expect(
 			readFileSync(join(movedTo(ran.out), "notes.txt"), "utf8"),
 			"the copy",
 		).toBe("notes\n");
+	});
+
+	it("keeps them in a folder only its owner can read", async () => {
+		write("notes.txt", "notes\n");
+
+		const ran = await cleaned("git clean -fd");
+
+		expect(statSync(movedTo(ran.out)).mode & 0o777).toBe(0o700);
+	});
+
+	// Moved, it would stop ignoring, and the clean would then remove
+	// what it ignored with no copy kept.
+	it("copies an untracked ignore file and leaves it for the clean, so what it ignores stays", async () => {
+		write(".gitignore", "*.log\n");
+		write("build.log", "ignored\n");
+		write("notes.txt", "notes\n");
+
+		const ran = await cleaned("git clean -fd");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(read("build.log")).toBe("ignored\n");
+		expect(existsSync(here(".gitignore")), "left in place").toBe(false);
+		expect(existsSync(here("notes.txt")), "left in place").toBe(false);
+		const back = await runIn(repo, bringsBack(ran.out));
+		expect(back.code, back.out).toBe(0);
+		expect(read(".gitignore")).toBe("*.log\n");
+		expect(read("notes.txt")).toBe("notes\n");
+	});
+
+	it("moves what a clean run in a folder of the repository removes, and brings it back there", async () => {
+		write("my sub/kept.txt", "tracked\n");
+		await git(repo, "add", "my sub/kept.txt");
+		await git(repo, "commit", "-qm", "a folder");
+		write("my sub/notes.txt", "notes\n");
+		write("top.txt", "above\n");
+
+		const ran = await cleaned("git clean -fd", "my sub");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(existsSync(here("my sub/notes.txt")), "left in place").toBe(false);
+		expect(read("top.txt")).toBe("above\n");
+		const back = await runIn(repo, bringsBack(ran.out));
+		expect(back.code, back.out).toBe(0);
+		expect(read("my sub/notes.txt")).toBe("notes\n");
 	});
 
 	it("leaves tracked files, and what git is told to ignore, where they are", async () => {
@@ -117,6 +170,30 @@ describe("a forced clean under the shipped policy", () => {
 		],
 		["one named path", "git clean -fd -- other", ["other"], ["notes.txt"]],
 		["files and no folders", "git clean -f", ["notes.txt"], ["other"]],
+		[
+			"a path named with nothing before it",
+			"git clean -fd other",
+			["other"],
+			["notes.txt"],
+		],
+		[
+			"all but a name excluded in a long word",
+			"git clean -fd --exclude notes.txt",
+			["other"],
+			["notes.txt"],
+		],
+		[
+			"a force said after another flag",
+			"git clean -d -f",
+			["notes.txt", "other"],
+			[],
+		],
+		[
+			"a force said in a long word",
+			"git clean -d --force",
+			["notes.txt", "other"],
+			[],
+		],
 		["a clean told to say nothing", "git clean -fdq", ["notes.txt"], []],
 		[
 			"a clean told so in a long word",
@@ -226,6 +303,40 @@ describe("a forced clean under the shipped policy", () => {
 		expect(read("café/señal.txt")).toBe("notes\n");
 	});
 
+	it.each([
+		["named after --", "git clean -f -- -n.txt"],
+		[
+			"named after the long word that ends the options",
+			"git clean -f --end-of-options -n.txt",
+		],
+	])(
+		"moves a file whose name starts as a flag does, %s",
+		async (_how, command) => {
+			write("-n.txt", "notes\n");
+
+			const ran = await cleaned(command);
+
+			expect(ran.code, ran.out).toBe(0);
+			expect(existsSync(here("-n.txt")), "left in place").toBe(false);
+			expect(readFileSync(join(movedTo(ran.out), "-n.txt"), "utf8")).toBe(
+				"notes\n",
+			);
+		},
+	);
+
+	it("reads what follows an excluded name's flag as the name, whatever it starts with", async () => {
+		write("-n.txt", "kept out\n");
+		write("notes.txt", "notes\n");
+
+		const ran = await cleaned("git clean -f -e -n.txt");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(read("-n.txt")).toBe("kept out\n");
+		expect(readFileSync(join(movedTo(ran.out), "notes.txt"), "utf8")).toBe(
+			"notes\n",
+		);
+	});
+
 	it("moves nothing and does not clean where the copy has nowhere to go", async () => {
 		write("notes.txt", "notes\n");
 		writeFileSync(join(repo, ".git", "kept-aside"), "a file in its place\n");
@@ -234,8 +345,60 @@ describe("a forced clean under the shipped policy", () => {
 
 		expect(ran.code, ran.out).not.toBe(0);
 		expect(ran.out).toMatch(/^Not run: `git clean -fd` throws away /m);
-		expect(ran.out).toMatch(/notes\.txt couldn't be moved/);
+		expect(ran.out).toMatch(/no folder to keep them in could be made/);
 		expect(read("notes.txt")).toBe("notes\n");
+	});
+
+	// Root moves a file out of a folder nobody may write.
+	it.skipIf(process.getuid?.() === 0)(
+		"stops at a path it can't move, the clean not run, and says how the ones before it come back",
+		async () => {
+			write("shut/kept.txt", "tracked\n");
+			await git(repo, "add", "shut/kept.txt");
+			await git(repo, "commit", "-qm", "a folder");
+			write("a.txt", "first\n");
+			write("shut/b.txt", "second\n");
+			chmodSync(here("shut"), 0o555);
+			try {
+				const ran = await cleaned("git clean -f");
+
+				expect(ran.code, ran.out).not.toBe(0);
+				expect(ran.out).toMatch(/shut\/b\.txt couldn't be moved/);
+				expect(read("shut/b.txt")).toBe("second\n");
+				const named =
+					/the 1 moved before it come back with: (cp -a .*)\)\. Nothing/.exec(
+						ran.out,
+					);
+				const back = await runIn(repo, named?.[1] ?? "false");
+				expect(back.code, ran.out).toBe(0);
+				expect(read("a.txt")).toBe("first\n");
+			} finally {
+				chmodSync(here("shut"), 0o755);
+			}
+		},
+	);
+
+	// Git then lists names from that other tree, and one of the same
+	// name here would be moved in its place.
+	it("moves nothing and does not clean where git is pointed at a tree this folder is not in", async () => {
+		const other = `${repo}-other`;
+		mkdirSync(other);
+		try {
+			writeFileSync(join(other, "notes.txt"), "theirs\n");
+			write("notes.txt", "ours\n");
+
+			const ran = await runIn(
+				repo,
+				await rewritten(`export GIT_WORK_TREE=${other} && git clean -fd`),
+			);
+
+			expect(ran.code, ran.out).not.toBe(0);
+			expect(ran.out).toMatch(/^Not run: `git clean -fd` throws away /m);
+			expect(read("notes.txt")).toBe("ours\n");
+			expect(readFileSync(join(other, "notes.txt"), "utf8")).toBe("theirs\n");
+		} finally {
+			disposeRepo(other);
+		}
 	});
 
 	it("moves nothing and does not clean where git writes a name it would remove in quotes", async () => {
@@ -276,10 +439,30 @@ describe("a forced clean under the shipped policy", () => {
 			const ran = await runIn(tree, await rewritten("git clean -fd"));
 
 			expect(ran.code, ran.out).toBe(0);
-			expect(
-				movedTo(ran.out).startsWith(join(repo, ".git", "kept-aside")),
-				movedTo(ran.out),
-			).toBe(true);
+			expect(movedTo(ran.out)).toContain(join(repo, ".git", "kept-aside/"));
+			const back = await runIn(tree, bringsBack(ran.out));
+			expect(back.code, back.out).toBe(0);
+			expect(readFileSync(join(tree, "notes.txt"), "utf8")).toBe("notes\n");
+		} finally {
+			disposeRepo(tree);
+		}
+	});
+
+	// As inside a fence that lets a session write its own worktree's
+	// entry and not the repository's folder around it.
+	it("keeps a worktree's files in its own entry where the repository's folder can't be written, and says so", async () => {
+		const tree = `${repo}-tree`;
+		await git(repo, "worktree", "add", "-q", tree);
+		try {
+			writeFileSync(join(tree, "notes.txt"), "notes\n");
+			writeFileSync(join(repo, ".git", "kept-aside"), "a file in its place\n");
+
+			const ran = await runIn(tree, await rewritten("git clean -fd"));
+
+			expect(ran.code, ran.out).toBe(0);
+			expect(movedTo(ran.out)).toContain(join(repo, ".git", "worktrees/"));
+			expect(ran.out).toMatch(/goes when this worktree is removed/);
+			expect(existsSync(join(tree, "notes.txt")), "left in place").toBe(false);
 			const back = await runIn(tree, bringsBack(ran.out));
 			expect(back.code, back.out).toBe(0);
 			expect(readFileSync(join(tree, "notes.txt"), "utf8")).toBe("notes\n");
@@ -315,6 +498,35 @@ describe("a forced clean under the shipped policy", () => {
 		expect(destructiveHistoryGuardian.said?.(found)).toMatch(/kept-aside/);
 		expect(destructiveHistoryGuardian.said?.(found)).toMatch(
 			/untracked files a forced clean removes are moved/,
+		);
+	});
+
+	// The shell reads a pattern once for the step and again for git,
+	// and after the step has moved what it matched the second reading
+	// can hand git the pattern itself, which reaches into folders.
+	it("refuses a clean whose words hold a pattern the shell reads, naming the shape that runs", async () => {
+		const reason = await refused("git clean -f *.o");
+
+		expect(reason).toMatch(/What this gives: /);
+		expect(reason).toMatch(/in quotes/);
+	});
+
+	it("moves what a pattern in quotes matches, as git reads it", async () => {
+		write("sub/kept.txt", "tracked\n");
+		await git(repo, "add", "sub/kept.txt");
+		await git(repo, "commit", "-qm", "a folder");
+		write("a.o", "built\n");
+		write("sub/b.o", "built\n");
+		write("notes.txt", "notes\n");
+
+		const ran = await cleaned("git clean -f '*.o'");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(existsSync(here("a.o")), "left in place").toBe(false);
+		expect(existsSync(here("sub/b.o")), "left in place").toBe(false);
+		expect(read("notes.txt")).toBe("notes\n");
+		expect(readFileSync(join(movedTo(ran.out), "sub/b.o"), "utf8")).toBe(
+			"built\n",
 		);
 	});
 
