@@ -85,6 +85,7 @@ import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
 	askAgainAt,
 	giveTurnBack,
+	giveTurnBackAfter,
 	OWED_RETRY_MS,
 	passTurnOn,
 	SETTLE_MS,
@@ -273,14 +274,7 @@ export async function follow(
 	// first moments, which cost the most, then gives it back; one that
 	// holds none gives nothing back. Only a turn taken before `since`
 	// goes: one this runtime takes later is its next reload's.
-	const settle = (since: number) => {
-		const settling = setTimeout(
-			() => giveTurnBack(holder, undefined, 1, since - 1),
-			settleMs,
-		);
-		settling.unref?.();
-	};
-	settle(Date.now());
+	giveTurnBackAfter(holder, Date.now(), settleMs);
 	// Set as the follower is stopped, after which it asks for no turn
 	// and arms no look of its own.
 	let stopped = false;
@@ -447,7 +441,7 @@ export async function follow(
 				);
 				// Reloaded, the runtime it started gives the turn back, and so
 				// does this one, in case that one follows nothing.
-				if (reloaded) settle(asked + 1);
+				if (reloaded) giveTurnBackAfter(holder, asked + 1, settleMs);
 				if (!(reloaded || carried() || moveNow() !== undefined)) {
 					retryAt = Date.now() + HELD_MS;
 					// The host's own words stay in its notice; these are the follower's.
