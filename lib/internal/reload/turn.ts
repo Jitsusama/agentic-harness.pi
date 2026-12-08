@@ -55,9 +55,9 @@ export const OWED_RETRY_MS = 1_000;
 /**
  * Arm the next ask for a turn that was refused: at `at`, epoch ms, or
  * sooner where `sooner` says so at one of the looks taken every
- * `lookMs` on the way there. With no `lookMs` it looks at `at` alone
- * and never asks `sooner`. Each timer it arms is handed to `armed`, so
- * its caller can call the ask off.
+ * `lookMs` on the way there. With no `lookMs` its one look is at `at`,
+ * where it asks without asking `sooner`. Each timer it arms is handed
+ * to `armed`, so its caller can call the ask off.
  */
 export function askAgainAt(
 	at: number,
@@ -76,7 +76,7 @@ export function askAgainAt(
 		armed(timer);
 	};
 	const look = () => {
-		if (Date.now() >= at || (lookMs !== undefined && sooner())) ask();
+		if (Date.now() >= at || sooner()) ask();
 		else wait();
 	};
 	wait();
