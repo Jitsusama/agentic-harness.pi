@@ -7,7 +7,9 @@
  * through when sent again. On 7 December the person said a guard may
  * not hold their work for a second word, and a stop the same call
  * passes gives nothing its result can't say. So it runs at once, the
- * other peer is told, and the result carries who is there.
+ * other peer is told, and the result carries who is there. A command
+ * that throws away uncommitted work beside another peer is the one
+ * still stopped, since its note would come after that work was gone.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -334,13 +336,13 @@ describe("a lease", () => {
 
 		expect(await run("git status")).toBeUndefined();
 		expect(await resultOf(fire, "b")).toBeUndefined();
-		const first = await run("git reset --hard");
+		const first = await run("git rebase main");
 		const said = await resultOf(fire, "b");
-		const again = await run("git reset --hard");
+		const again = await run("git rebase main");
 
 		expect(first).toBeUndefined();
 		expect(said?.[1]).toMatch(
-			/^`git reset --hard` rewrites the files of .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. /,
+			/^`git rebase main` rewrites the files of .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. /,
 		);
 		expect(again).toBeUndefined();
 		expect(await resultOf(fire, "b")).toBeUndefined();
@@ -349,14 +351,14 @@ describe("a lease", () => {
 				kind: "change",
 				subject: fixture.root,
 				checkout: fixture.root,
-				why: "git reset --hard",
+				why: "git rebase main",
 			},
 		]);
 		const told = sentOut();
 		expect(told).toHaveLength(1);
 		expect(told[0]).toMatchObject({ to: ["@WCJQSG"], intent: "fyi" });
 		expect(told[0]?.text).toMatch(
-			/is running `git reset --hard` in .*, which rewrites its files while this peer is changing /,
+			/is running `git rebase main` in .*, which rewrites its files while this peer is changing /,
 		);
 	});
 
@@ -377,7 +379,7 @@ describe("a lease", () => {
 				type: "tool_call",
 				toolName: "bash",
 				toolCallId: "b",
-				input: { command: "git reset --hard" },
+				input: { command: "git rebase main" },
 			},
 			{ cwd: fixture.root },
 		);

@@ -251,10 +251,11 @@ export function meshHand(
 							return { block: true, reason: heldBack(unheard, work) };
 						}
 						if (typeof command === "string") {
-							callNotes.met(
+							const stopped = callNotes.met(
 								event.toolCallId,
 								await leasing.rewrite(command, sessionCwd(called)),
 							);
+							if (stopped) return stopped;
 						}
 						if (own) heavyCalls.called(event.toolCallId, command);
 						return undefined;

@@ -89,10 +89,11 @@ export function watchHeavyWork(m: MeshState) {
 								)) ?? written)
 							: written;
 					if (typeof command === "string") {
-						callNotes.met(
+						const stopped = callNotes.met(
 							event.toolCallId,
 							await m.leasing.rewrite(command, cwd),
 						);
+						if (stopped) return stopped;
 					}
 					if (m.own && m.peer) heavyCalls.called(event.toolCallId, command);
 					return undefined;

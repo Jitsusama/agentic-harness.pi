@@ -139,13 +139,17 @@ export interface LeaseSurroundings {
 /**
  * What a call meets beside another peer's work: a note for its result,
  * saying who is changing the same file or works in the checkout it
- * rewrites. It never stops the call. It did once, and the same call
- * sent again went through, which held the person's work for a second
- * word and gave nothing the result can't say.
+ * rewrites. Every such call was stopped once, and the same call sent
+ * again went through, which held the person's work for a second word
+ * and gave nothing the result can't say.
+ *
+ * One stop is kept, for a command that throws away uncommitted work
+ * in a checkout another peer changes files in: a note on its result
+ * comes after that peer's unsaved work is gone. What it gives is that
+ * another session's unsaved work is not thrown away unheard. It goes
+ * once such a command sets that work aside before it runs.
  */
-export interface Reached {
-	readonly note: string;
-}
+export type Reached = { readonly note: string } | { readonly stop: string };
 
 export interface Leasing {
 	/**
@@ -185,9 +189,9 @@ export interface Leasing {
 
 export function createLeasing(at: LeaseSurroundings): Leasing {
 	const asking = at.asking ?? "ask with mesh_send";
-	// Each overlap is refused once in this process: a lease another peer
+	// Each overlap is said once in this process: a lease another peer
 	// took is known by its holder and when it was taken, so a new run's
-	// claim is refused again. Whether its holder is sent word is kept
+	// claim is said again. Whether its holder is sent word is kept
 	// apart, on disk for every process of this peer (`at.told`).
 	const told = new Set<string>();
 	const key = (held: Held) =>
@@ -218,10 +222,11 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 		});
 	};
 
-	const tell = (holder: Presence, about: Held, text: string) => {
+	/** Whether the holder has word of it: sent now, or within the hour. */
+	const tell = (holder: Presence, about: Held, text: string): boolean => {
 		const peer = at.peer();
 		const address = holder.addresses[0];
-		if (!peer || !address) return;
+		if (!peer || !address) return false;
 		const telling = {
 			teller: peer.signature,
 			holder: holder.session,
@@ -229,7 +234,7 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 			subject: about.lease.subject,
 		};
 		const now = Date.now();
-		if (at.told?.already(telling, now)) return;
+		if (at.told?.already(telling, now)) return true;
 		at.told?.note(telling, now);
 		at.sent(
 			at.transport.send({
@@ -240,6 +245,7 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 				...senderIdentity(),
 			}),
 		);
+		return true;
 	};
 
 	return {
@@ -272,21 +278,23 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 					};
 				}
 				if (here.length > 0) {
+					const heard = new Set<Held>();
 					for (const one of here) {
 						told.add(key(one));
-						tell(
+						const sent = tell(
 							one.holder,
 							one,
 							claimsCheckout(one.lease)
 								? `${peer.signature} reached for ${subject}, in the checkout this peer rewrote. It was told who did, and goes ahead beside this peer.`
 								: `${peer.signature} reached for ${subject}, which this peer is changing. It was told who is, and goes ahead beside this peer.`,
 						);
+						if (sent) heard.add(one);
 					}
 					const rewrote = here.filter(({ lease }) => claimsCheckout(lease));
 					const changing = here.filter(({ lease }) => !claimsCheckout(lease));
 					const said = [
 						changing.length > 0
-							? `${holders(changing)} changing ${subject} too, and ${changing.length > 1 ? "have" : "has"} been told. Two peers changing one file risk a conflict, so read what is there now, or ${asking}.`
+							? `${holders(changing)} changing ${subject} too, and ${toldSaid(changing.map((one) => heard.has(one)))}. Two peers changing one file risk a conflict, so read what is there now, or ${asking}.`
 							: "",
 						...rewrote.map(
 							(one) =>
@@ -315,7 +323,8 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 			const overlapping = await untold(
 				othersIn(at.board.all(), peer.session, checkout, now),
 			);
-			if (!found.catchesUp) {
+			const stops = found.discards && overlapping.length > 0;
+			if (!found.catchesUp && !stops) {
 				own.take("change", checkout, RUN_LEASE_MS, run, now, checkout);
 			}
 			if (overlapping.length > 0) {
@@ -327,19 +336,29 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 						one,
 					]);
 				}
+				const heard: boolean[] = [];
 				const each = [...byHolder.values()].map((held) => {
 					const [first] = held;
-					if (first) {
-						tell(
-							first.holder,
-							first,
-							`${peer.signature} is running \`${run}\` in ${checkout}, which rewrites its files while this peer is ${changingText(held.map(({ lease }) => lease))}. It was told who is there.`,
-						);
-					}
-					return `${holders(held.slice(0, 1), false)} ${changingText(held.map(({ lease }) => lease))}`;
+					const theirs = changingText(held.map(({ lease }) => lease));
+					heard.push(
+						first !== undefined &&
+							tell(
+								first.holder,
+								first,
+								stops
+									? `${peer.signature} is about to run \`${run}\` in ${checkout}, which throws away uncommitted work there while this peer is ${theirs}. It was told, and running it again goes ahead.`
+									: `${peer.signature} is running \`${run}\` in ${checkout}, which rewrites its files while this peer is ${theirs}. It was told who is there.`,
+							),
+					);
+					return `${holders(held.slice(0, 1), false)} ${theirs}`;
 				});
+				if (stops) {
+					return {
+						stop: `Not run yet: \`${run}\` throws away uncommitted work in ${checkout}, where ${each.join("; and ")}. Another session's unsaved work is not thrown away unheard, so look first, or ${asking}. Running it again goes ahead. ${heard.every(Boolean) ? "They have been told" : heard.some(Boolean) ? "Not all could be told" : "They could not be told"}.`,
+					};
+				}
 				return {
-					note: `\`${run}\` rewrites the files of ${checkout}, where ${each.join("; and ")}, and ${each.length > 1 ? "have" : "has"} been told. What they changed may be lost or switched out from under them, so read what is there now, or ${asking}.`,
+					note: `\`${run}\` rewrites the files of ${checkout}, where ${each.join("; and ")}, and ${toldSaid(heard)}. What they changed may be lost or switched out from under them, so read what is there now, or ${asking}.`,
 				};
 			}
 			return undefined;
@@ -584,6 +603,17 @@ function inAnotherCheckout(lease: Lease, checkout: string | undefined) {
 }
 
 /**
+ * How a result says who has word of the overlap: a holder naming no
+ * address can be sent none, and "has been told" of it was not so.
+ */
+function toldSaid(heard: readonly boolean[]): string {
+	if (heard.every(Boolean)) {
+		return `${heard.length > 1 ? "have" : "has"} been told`;
+	}
+	return heard.some(Boolean) ? "not all could be told" : "could not be told";
+}
+
+/**
  * Who holds these, for the peer reaching: "5GV2AH (since 00:31, working
  * on x) is". A presence's addresses are read only in an address's shape
  * (lib/mesh/presence.ts), but a paused one may name none, so a holder
@@ -629,14 +659,23 @@ function changingText(leases: readonly Lease[]): string {
 
 /** What a call met beside another peer's work, kept for its result. */
 export interface CallNotes {
-	/** Keep what the call met, when it met anything. */
-	met(toolCallId: string, reached: Reached | undefined): void;
+	/**
+	 * Keep what the call met, when it met anything. What it answers is
+	 * the call's stop, for the one kind of call still stopped.
+	 */
+	met(
+		toolCallId: string,
+		reached: Reached | undefined,
+	): { block: true; reason: string } | undefined;
 	/** The call's result content with its note added, when one was kept. */
 	noted<T>(
 		toolCallId: string,
 		content: readonly T[],
 	): (T | { type: "text"; text: string })[] | undefined;
-	/** The call's run is over: a note it never answered for goes. */
+	/**
+	 * The call's run is over: a note it never answered for is kept for
+	 * the next result, whichever call's it is.
+	 */
 	closed(toolCallId: string): void;
 }
 
@@ -644,22 +683,43 @@ export interface CallNotes {
  * The notes results carry, kept by call from when an edit or a command
  * starts until its result comes back, so one that overlaps another
  * peer runs at once and is told of it in the same turn.
+ *
+ * A call a later handler refused has no result to carry its note. The
+ * leasing says an overlap once, so dropped there it was never said and
+ * the same call sent again met nothing: it rides the next result that
+ * comes instead. There are as many as overlaps met, so none is cut.
  */
 export function createCallNotes(): CallNotes {
 	const notes = new Map<string, string>();
+	const late = new Set<string>();
 	return {
 		met(toolCallId, reached) {
-			if (reached !== undefined) notes.set(toolCallId, reached.note);
+			if (reached === undefined) return undefined;
+			if ("stop" in reached) return { block: true, reason: reached.stop };
+			notes.set(toolCallId, reached.note);
+			return undefined;
 		},
 		noted(toolCallId, content) {
-			const note = notes.get(toolCallId);
-			if (note === undefined) return undefined;
+			const own = notes.get(toolCallId);
 			notes.delete(toolCallId);
-			return [...content, { type: "text", text: note }];
+			const said = [
+				...(own === undefined ? [] : [own]),
+				...[...late].map((note) => `${LATE_NOTE}${note}`),
+			];
+			late.clear();
+			if (said.length === 0) return undefined;
+			return [
+				...content,
+				...said.map((text) => ({ type: "text" as const, text })),
+			];
 		},
-		// A later handler refused it, so no result came to carry the note.
 		closed: (toolCallId) => {
+			const note = notes.get(toolCallId);
+			if (note !== undefined) late.add(note);
 			notes.delete(toolCallId);
 		},
 	};
 }
+
+/** What opens a note said on another call's result than its own. */
+const LATE_NOTE = "Kept from a call that gave no result: ";

@@ -39,10 +39,21 @@ doing only when it is the easy thing:
   runs at once, its result says who and what, and each such
   peer is sent an fyi. An edit in a checkout another peer
   rewrote in its run is said on its result the same way, since
-  the files may not be what the editor read. One shared
-  checkout is where a hard reset or a stash takes another
-  peer's edits with it: the shell's own guards answer for
-  those, and the lease only says who was there.
+  the files may not be what the editor read. A holder
+  naming no address can be sent nothing, and the result says
+  it could not be told. A note whose call another handler
+  refused has no result to ride, so it rides the next one
+  that comes: an overlap is said once, and dropped there
+  the same call sent again met nothing.
+  One stop is kept. A command that throws away uncommitted
+  work (`restore` of the worktree, `checkout` of paths or
+  forced, a forced `switch`, `reset --hard` or `--merge`,
+  `clean -f`) in a checkout another peer changes files in
+  is stopped once, and the same call again goes ahead. A
+  note on its result would come after that peer's unsaved
+  work was gone; what the stop gives is that another
+  session's unsaved work is not thrown away unheard. It
+  goes once such a command sets that work aside first.
 - **answer:** a turn claims the questions it carries, so a
   machine-wide question another peer has a turn for is only noted,
   "being answered by" that peer. Each turn's end renews it, so
