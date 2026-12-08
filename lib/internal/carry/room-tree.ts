@@ -98,6 +98,9 @@ const NEVER_WRITTEN =
 const ONLY_FROM_STORE =
 	"and a tree in a room's shared trees is only made from its store, so it isn't made.";
 
+/** What git reads as a setting said to be off; anything else it reads as on. */
+const SAID_OFF = /^(false|no|off|0|)$/i;
+
 /** How long a clone may lie in the arrivals' folder before it counts as left. */
 const LEFT_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -302,17 +305,21 @@ async function storeOf(
 		"--file",
 		join(store, "config"),
 		"--list",
+		"-z",
 	]);
 	if (listed.code !== 0) {
 		return no(
 			`The settings of the room's store at ${store} couldn't be read: ${saidOf(listed)}`,
 		);
 	}
-	const settings = listed.stdout.split("\n").flatMap((line) => {
-		const cut = line.indexOf("=");
+	// Each as git says it: a section's and a key's name in small letters,
+	// a remote's name as written, which is the name its view lies under,
+	// and a key with no value, which git reads as on, with none.
+	const settings = listed.stdout.split("\0").map((said) => {
+		const cut = said.indexOf("\n");
 		return cut < 0
-			? []
-			: [[line.slice(0, cut).toLowerCase(), line.slice(cut + 1)] as const];
+			? ([said, "true"] as const)
+			: ([said.slice(0, cut), said.slice(cut + 1)] as const);
 	});
 	const remotes = settings.flatMap(([key, value]) => {
 		const name = /^remote\.(.+)\.url$/.exec(key)?.[1];
@@ -334,7 +341,7 @@ async function storeOf(
 		([key, value]) =>
 			key === "extensions.partialclone" ||
 			/^remote\..+\.partialclonefilter$/.test(key) ||
-			(/^remote\..+\.promisor$/.test(key) && value === "true"),
+			(/^remote\..+\.promisor$/.test(key) && !SAID_OFF.test(value)),
 	);
 	if (partial || existsSync(join(store, "shallow"))) {
 		return no(
@@ -478,10 +485,14 @@ async function heldByName(
 			};
 }
 
-/** The branch a remote's branch `on` names, past the remote's own name; nothing where it names none. */
+/**
+ * The branch a remote's branch `on` names, past the remote's own name;
+ * nothing where it names no remote. One that ends at its remote's name
+ * names a branch of no letters, which no store holds.
+ */
 function branchOf(on: string): string | undefined {
 	const cut = on.indexOf("/");
-	return cut <= 0 || cut === on.length - 1 ? undefined : on.slice(cut + 1);
+	return cut <= 0 ? undefined : on.slice(cut + 1);
 }
 
 /**
