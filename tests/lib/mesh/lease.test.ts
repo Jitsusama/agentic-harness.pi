@@ -460,6 +460,7 @@ describe("a command that rewrites a checkout", () => {
 			"restore --staged a.ts",
 			"checkout main",
 			"checkout -B fix origin/main",
+			"checkout -b a.ts origin/main",
 			"switch main",
 			"stash",
 			"rebase main",

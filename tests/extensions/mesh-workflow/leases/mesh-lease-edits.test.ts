@@ -191,9 +191,11 @@ describe("a lease", () => {
 			) as Promise<{ block?: boolean; reason?: string } | undefined>;
 
 		const first = await run("git restore a.ts");
+		const heldWhileStopped = ownBoard();
 		const again = await run("git restore a.ts");
 
 		expect(first?.block, "the first is stopped").toBe(true);
+		expect(heldWhileStopped, "a stopped call claims nothing").toEqual([]);
 		expect(first?.reason).toMatch(
 			/^Not run yet: `git restore a\.ts` throws away uncommitted work in .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts\. Another session's unsaved work is not thrown away unheard, so look first, or .* Running it again goes ahead\. They have been told\.$/,
 		);
