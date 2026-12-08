@@ -133,6 +133,8 @@ export function onRuns(
 	// Whether a peer is mid-run is part of what others see of it.
 	m.pi.on("agent_start", async () => {
 		runStarted();
+		// It reads what a waiting reload had put off, so no turn is owed.
+		f.runBegan();
 		m.peer?.setBusy(true);
 		// Whatever woke a paused session, it sleeps on.
 		m.pausing.started();
