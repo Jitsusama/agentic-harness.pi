@@ -405,7 +405,7 @@ export function createState(
 	const lapsed = (hold: CarryHold, carried: boolean) => {
 		const text = carried
 			? `a carry to ${hold.to} carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.`
-			: `a carry to ${hold.to} has held this session its whole time and lets it go; a park, a restart or a second carry may now go beside it.`;
+			: `a carry to ${hold.to} has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.`;
 		try {
 			journal(text);
 		} catch {

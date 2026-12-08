@@ -20,13 +20,22 @@
  *
  * A start turned away is marked on the process
  * (lib/internal/session/turned-away.ts) until a later start of the
- * session is let in: it takes no prompt, any run that starts on it is
- * stopped, and the mesh makes no peer of it, through a reload too.
+ * session is let in: it takes no prompt, a command typed with `!` is
+ * refused before it runs, any run that starts on it is stopped, and
+ * the mesh makes no peer of it, through a reload too. A session its
+ * own carry marked is held to the same (mesh-workflow's carrying.ts),
+ * and a start of it again, as a host opens a conversation closed
+ * part-way through its carry, leaves the mark of a carry still under
+ * way.
  *
  * A host's conversation is closed by its host instead, with a carried
  * note left for the windows viewing it
  * (lib/internal/session/carried-note.ts). Where that close fails it
- * stays open and turned away, and says why at each prompt it swallows.
+ * stays open and turned away, and says why at each prompt it swallows
+ * that somebody gave it. What an extension sent comes to nothing
+ * without a word: nobody typed it, a job's result is sent again every
+ * half minute, and a person's talk from outside the window is answered
+ * where it is taken (mesh-workflow's steerer).
  */
 
 import type {
@@ -56,7 +65,9 @@ import { holderFiles, promptIn } from "../../lib/internal/session/park.ts";
 import { askQuit } from "../../lib/internal/session/quit-asker.ts";
 import { refuseStart } from "../../lib/internal/session/refuse-start.ts";
 import {
+	awayForNow,
 	letIn,
+	staysOpen,
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
@@ -106,7 +117,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			};
 			const away = log === undefined ? undefined : carriedAway(asked);
 			if (away === undefined) {
-				letIn(session);
+				// A carry still under way keeps its own mark: its done file
+				// isn't written yet, and what the session took now would stay
+				// in a log it is leaving.
+				if (!awayForNow(session)) letIn(session);
 				return;
 			}
 			const rows = await (
@@ -147,16 +161,36 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			);
 		});
 		// A prompt given on the command line, or typed before the end lands.
-		pi.on("input", (_event, ctx) => {
-			const line = turnedAway(ctx.sessionManager.getSessionId());
+		pi.on("input", (event, ctx) => {
+			const session = ctx.sessionManager.getSessionId();
+			const line = turnedAway(session);
 			if (line === undefined) return undefined;
+			// What an extension sent, nobody typed: it comes to nothing as
+			// any prompt does, and is told to nobody.
+			if (event.source === "extension") return { action: "handled" as const };
 			// A conversation its host couldn't close stays open, so whoever
 			// prompts it is told why nothing came of it.
 			if (hosted()) {
 				process.stderr.write(`pi-host: ${line}\n`);
 				if (ctx.hasUI) ctx.ui.notify(line, "error");
+			} else if (staysOpen(session)) {
+				// As does a session its own carry turned away, which no
+				// start ever told: on its screen, or with none on standard
+				// error, where whatever ran it reads why nothing came back.
+				if (ctx.hasUI) ctx.ui.notify(line, "error");
+				else process.stderr.write(`${line}\n`);
 			}
 			return { action: "handled" as const };
+		});
+		// A command typed with `!` is no prompt, yet pi writes its result
+		// into the log as a message, which a later start would read as the
+		// session having run here since its carry. A result answered here
+		// would be written all the same, so it is refused by throwing, which
+		// pi shows as this extension's error and runs nothing after.
+		pi.on("user_bash", (_event, ctx) => {
+			const line = turnedAway(ctx.sessionManager.getSessionId());
+			if (line === undefined) return undefined;
+			throw new Error(line);
 		});
 		// A turn another extension starts is no prompt, and pi has no way
 		// to refuse one before it begins, so it is stopped as it does. All

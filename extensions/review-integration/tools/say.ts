@@ -73,7 +73,7 @@ export async function saySomething(
 		// Before anything is read or gated: on a change the person did not
 		// write, by an author not on their list, nothing is said at all:
 		// their typed word reaches only a draft they were shown.
-		const posting = await postingFor(bound, ctx);
+		const posting = await postingFor(bound, ctx, { sends: true });
 		if (!posting.may) {
 			return postRefused(GUARDS.reviewSay.name, change.label, posting.why);
 		}

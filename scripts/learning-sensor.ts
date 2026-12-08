@@ -112,7 +112,7 @@ const QUEST_DOCUMENT =
 /**
  * The habits counted, each named by the rule it breaks. A shell edit
  * of a tracked file, a long sleep and git stash are not here: their
- * guards refuse them, so the guard and override rows count them.
+ * guards report them, so the guard and override rows count them.
  */
 export const HABITS: readonly Habit[] = [
 	{
