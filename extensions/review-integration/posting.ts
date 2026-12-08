@@ -100,6 +100,9 @@ export interface Asking {
 	draft?: Marked;
 }
 
+/** How much of a spent line a refusal says back. */
+const SPENT_MOST = 120;
+
 /** What a refusal says of the way a review still goes, by what it lacks. */
 const STILL = {
 	draft:
@@ -169,6 +172,14 @@ export async function postingFor(
 		const ask = typedAsk(session, spelled(change, proposal), "say");
 		if (ask !== undefined && "line" in ask) {
 			return { may: true, onLine: ask.line };
+		}
+		// A line held to the change it first went on is said, so the
+		// session can tell the person which, and not that none was typed.
+		if (ask !== undefined && "spent" in ask) {
+			return {
+				may: false,
+				why: `${proposal.author.id} wrote this change, and the line the person typed ("${ask.spent.slice(0, SPENT_MOST)}") spoke of one change and went on ${ask.on}, so it asks for no comment here. A comment goes here once a line they type in this session's window names this change or speaks of several.`,
+			};
 		}
 		return isAsked(session, change, proposal.url)
 			? { may: false, why: `${listed.why} ${STILL.asked}`, asked: true }
