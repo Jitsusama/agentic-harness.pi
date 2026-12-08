@@ -123,9 +123,10 @@ export const GUARDS = {
 	stash: declare({
 		name: "stash",
 		class: "form",
-		description: "Refuses git stash saving work, pointing at a branch instead",
-		// A stash is undone by popping it, so the agent hears the remedy
-		// and a repeat goes ahead.
+		description:
+			"Says on a stash's result that nothing else sees it, and how to bring it back",
+		// It runs: a stash is undone by popping it, and the person asks
+		// for one. Block refuses it, pointing at a branch instead.
 		defaultMode: "redirect",
 		groups: ["git", "shell"],
 	}),

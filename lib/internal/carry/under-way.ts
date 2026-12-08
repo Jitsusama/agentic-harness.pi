@@ -66,6 +66,13 @@ export interface CarryHold {
 	 * has landed already, as a person's Close mid-carry lands, it goes.
 	 */
 	carried(): void;
+	/**
+	 * Whether it holds its session's doors yet: not let go, and within
+	 * its time on its own clock. What a carry marks its session with
+	 * for as long as it is under way asks this, so the mark lapses with
+	 * the hold (lib/internal/session/turned-away.ts).
+	 */
+	holds(): boolean;
 }
 
 /** How a hold is timed, given in tests. */
@@ -129,6 +136,7 @@ export function holdForCarry(
 		held?.delete(entry);
 		if (held?.size === 0) all.delete(session);
 	};
+	const since = now();
 	const hold: CarryHold = {
 		session,
 		to,
@@ -140,8 +148,8 @@ export function holdForCarry(
 			if (closed) letGo();
 			else closing = true;
 		},
+		holds: () => !released && now() < since + mostMs,
 	};
-	const since = now();
 	const entry: Entry = {
 		hold,
 		since,

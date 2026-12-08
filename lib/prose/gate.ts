@@ -39,5 +39,6 @@ export function proseGateDecision(
 		formatProseBlock,
 		RELENT_PREFIX,
 		artifact,
+		"so that what goes out under the person's name reads in their spelling and punctuation.",
 	);
 }

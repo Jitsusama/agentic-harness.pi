@@ -16,12 +16,16 @@ import { tellAwaited } from "../../../lib/internal/priority/awaited.ts";
 import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import { sessionLeft } from "../../../lib/internal/session/left.ts";
 import { carriedBy } from "../../../lib/internal/session/rollover.ts";
-import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
+import {
+	awayForNow,
+	turnedAway,
+} from "../../../lib/internal/session/turned-away.ts";
 import { writerHold } from "../../../lib/internal/session/writer-hold.ts";
 import { carryLeases } from "../../../lib/mesh/lease.ts";
 import { nodeSocket } from "../../../lib/mesh/node.ts";
 import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
 import { createReadFront } from "../../../lib/mesh/reading.ts";
+import { markCarriedStill } from "../carrying.ts";
 import { type Entry, leftToIn } from "../glances.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
 import { uncountedToldIn } from "../uncounted-told.ts";
@@ -57,7 +61,12 @@ function nodeAt(env: NodeJS.ProcessEnv): () => string | undefined {
  * an extension that starts before that one, by what its carry left
  * here, read as that one reads it. A reload goes by the mark alone, as
  * that one passes a reload by: a session opened here before its carry
- * stays a peer until its close lands.
+ * is a peer until that carry has carried (carrying.ts), so one
+ * reloaded after it has carried, its close not landed, is no peer
+ * either. While its carry is under way yet it is the session it was,
+ * marked only for now, and a peer as before: a host's conversation
+ * closed part-way and opened again would else be left open and unheard
+ * by a carry that then failed.
  */
 function carriedAway(
 	env: NodeJS.ProcessEnv,
@@ -65,7 +74,7 @@ function carriedAway(
 	reload: boolean,
 ): boolean {
 	const session = started.sessionManager.getSessionId();
-	if (turnedAway(session) !== undefined) return true;
+	if (turnedAway(session) !== undefined && !awayForNow(session)) return true;
 	if (reload) return false;
 	const away = startTurnedAway({
 		workspaces: questWorkspacesRoot(),
@@ -101,6 +110,9 @@ export function onSessionStart(
 		// the host's: on 10 November one wrote its pid over it.
 		if (!hosted() && (await writerHold(started.sessionManager.getSessionId())))
 			return;
+		// One a host closed part-way through its carry and opened again
+		// lost its mark with that close, and takes nothing still.
+		markCarriedStill(started.sessionManager.getSessionId());
 		// A start on a session carried to another machine is turned away
 		// (carried-away-workflow), and is no peer meanwhile: it would catch
 		// up on what the session's copy there is owed, and start a turn on
