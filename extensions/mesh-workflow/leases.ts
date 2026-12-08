@@ -351,7 +351,7 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 								stops
 									? `${peer.signature} is about to run \`${run}\` in ${checkout}, which throws away uncommitted work there while this peer is ${theirs}. It was told, and running it again goes ahead.`
 									: kept
-										? `${peer.signature} is running \`${run}\` in ${checkout}, which throws away uncommitted work there while this peer is ${theirs}. A copy is kept first, under refs/kept-aside or in kept-aside/ of the git folder there, and it was told the command that brings the work back.`
+										? `${peer.signature} is running \`${run}\` in ${checkout}, which throws away uncommitted work there while this peer is ${theirs}. A copy is kept first, under refs/kept-aside or in kept-aside/ of the git folder there, and it was told the command that brings the work back. An untracked file a reset or checkout writes over is not kept.`
 										: `${peer.signature} is running \`${run}\` in ${checkout}, which rewrites its files while this peer is ${theirs}. It was told who is there.`,
 							),
 					);
@@ -364,7 +364,7 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 				}
 				if (kept) {
 					return {
-						note: `\`${run}\` throws away uncommitted work in ${checkout}, where ${each.join("; and ")}, and ${toldSaid(heard)}. A copy is kept before it runs, and its output names the command that brings the work back.`,
+						note: `\`${run}\` throws away uncommitted work in ${checkout}, where ${each.join("; and ")}, and ${toldSaid(heard)}. A copy is kept before it runs, and its output names the command that brings the work back. An untracked file a reset or checkout writes over is not kept.`,
 					};
 				}
 				return {

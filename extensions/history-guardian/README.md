@@ -94,12 +94,25 @@ A restore, a checkout of paths or a forced one, a forced
 switch and a reset that merges throw away uncommitted work
 too, in the files they name. They were never refused and are
 not now. The same step goes before each where it can, in block
-mode as well, and where it can't they run as written, as they
-did. A checkout names a branch or a path in the same place, so
-a word that is a path in the session's folder is read as a
-path, and once the line has moved folder every word is: that
-keeps a copy too often, never too seldom. One given an option
-of git's own before its verb (`git -C`) takes no step.
+mode as well and beside a force push that is leased, and where
+it can't they run as written, as they did. Where the step runs
+and can't write its copy, the command is not run and the step
+says why: what that gives is that nothing is thrown away with
+no copy kept.
+
+A checkout names a branch or a path in the same place, so a
+word that is a path in the folder the command runs in is read
+as a path, and so is one the shell works out: a variable, a
+pattern, a word in quotes. That folder is the session's, then
+wherever a plain `cd` to an unquoted path that is there moves
+the line; after any other move every word is read as a path.
+That keeps a copy too often, never too seldom. One given an
+option of git's own before its verb (`git -C`) takes no step.
+
+A copy holds whatever the files held. A secret pasted into a
+tracked file and then restored away stays in the repository
+until its ref is removed (`git update-ref -d REF`) and git
+prunes what no ref holds.
 
 A forced clean is not run, and nothing is moved, where git
 writes a name it would remove in quotes (one holding a tab, a

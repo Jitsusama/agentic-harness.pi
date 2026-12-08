@@ -29,6 +29,7 @@
  * a lone `&` is one find to it and two commands to the shell.
  */
 
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
 	applyEdits,
@@ -41,7 +42,7 @@ import {
 	type DestructiveMatch,
 	detectDestructiveCommand,
 } from "../../lib/core/internal/guardian/history-gate.ts";
-import { discardsWork } from "../../lib/mesh/lease.ts";
+import { discardsWork, movedTo } from "../../lib/mesh/lease.ts";
 import { stripShellData } from "../../lib/shell/index.ts";
 
 /** The step itself, a script beside this file. */
@@ -86,8 +87,9 @@ const asWritten = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
  * already leased, since a lease changes no other command.
  *
  * The step also goes before each command that throws away uncommitted
- * work without being one of `matches`, read in `cwd` until the line
- * moves folder; one written where the step can't go is left as it is.
+ * work without being one of `matches`, read in `cwd` and then where
+ * a plain `cd` on the line moves to; one written where the step can't
+ * go is left as it is.
  * Nothing is answered where no step was put anywhere.
  */
 export function setAsideFirst(
@@ -111,7 +113,12 @@ export function setAsideFirst(
 		const [first] = words;
 		const last = words.at(-1);
 		if (first === undefined || last === undefined) continue;
-		if (MOVES.has(first.text)) dir = undefined;
+		if (MOVES.has(first.text)) {
+			const next = line.connectors.find(
+				({ span }) => span.start >= one.span.end,
+			);
+			dir = movedBy(words, next ? [...joins, next] : joins, dir);
+		}
 		const text = line.source.slice(first.span.start, last.span.end);
 		const found = detectDestructiveCommand(stripShellData(text));
 		const must = found?.severity === "irrecoverable";
@@ -134,6 +141,30 @@ export function setAsideFirst(
 	}
 	if (kept !== wanted || edits.length === 0) return null;
 	return applyEdits(command, edits);
+}
+
+/**
+ * The folder the line is in after a command that moves it, or unknown.
+ * Known only for a `cd` to one plain path that is a folder now, run
+ * where the shell itself moves: joined on both sides by what runs one
+ * command after another, since in a pipeline or the background it
+ * moves a shell of its own. A path in quotes is unknown too, where a
+ * `~` would be read as home though the shell leaves it as written.
+ */
+function movedBy(
+	words: readonly Word[],
+	joins: readonly { readonly op: string }[],
+	dir: string | undefined,
+): string | undefined {
+	const [program, ...args] = words;
+	if (program?.text !== "cd") return undefined;
+	if (!joins.every(({ op }) => PLAIN_JOINS.has(op))) return undefined;
+	if (args.some(({ quoting }) => quoting !== "none")) return undefined;
+	const to = movedTo(
+		dir,
+		args.map(({ text }) => text),
+	);
+	return to !== undefined && existsSync(to) ? to : undefined;
 }
 
 /**

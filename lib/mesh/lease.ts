@@ -224,6 +224,9 @@ export interface Rewrite {
 	readonly keptFirst: boolean;
 }
 
+/** What marks a word the shell works out before the command sees it. */
+const WORKED_OUT = /[$`'"*?[\\]/;
+
 /** Where a shell command's parts end, so each is read on its own. */
 const PARTS = /(&&|\|\||[;|\n])/;
 
@@ -241,6 +244,24 @@ const KEPT = "\u0000kept";
 
 /** A part's words, however they were spaced. */
 const worded = (part: string) => part.trim().split(/\s+/).join(" ");
+
+/** What may follow a command's words that the step is not handed. */
+const AFTER_WORDS = /^(?:\d*[<>]|&>|#)/;
+
+/**
+ * Whether `step` is the guard's step for `command`: the step's mark,
+ * then the command's words, the command going on at most with where
+ * its output is sent or a comment, neither of which the step is given.
+ */
+function stepFor(step: string, command: string): boolean {
+	if (!step.startsWith(`${KEPT} `)) return false;
+	const words = step.slice(KEPT.length + 1);
+	if (command === words) return true;
+	return (
+		command.startsWith(`${words} `) &&
+		AFTER_WORDS.test(command.slice(words.length + 1))
+	);
+}
 
 /** What stash does that leaves the files alone. */
 const STASH_READS = new Set(["list", "show", "drop", "clear", "create"]);
@@ -299,7 +320,7 @@ export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
 				discards: discardsWork(words[at] ?? "", words.slice(at + 1), runsIn),
 				keptFirst:
 					pieces[index - 1] === "&&" &&
-					worded(pieces[index - 2] ?? "") === `${KEPT} ${worded(part)}`,
+					stepFor(worded(pieces[index - 2] ?? ""), worded(part)),
 			};
 		}
 	}
@@ -341,7 +362,8 @@ function rewrites(verb: string, args: readonly string[]): boolean {
  * that is a path in `dir` is read as one: a branch named as a folder
  * is then read as discarding, which claims too much, never too little.
  * Where `dir` isn't known, every argument that is no option is read
- * as a path, for the same reason.
+ * as a path, for the same reason, and so is one the shell works out
+ * wherever it is: a variable, a pattern or a word in quotes.
  */
 export function discardsWork(
 	verb: string,
@@ -363,7 +385,9 @@ export function discardsWork(
 					arg === "--" ||
 					arg === "." ||
 					(!arg.startsWith("-") &&
-						(dir === undefined || existsSync(resolve(dir, arg)))),
+						(dir === undefined ||
+							WORKED_OUT.test(arg) ||
+							existsSync(resolve(dir, arg)))),
 			);
 		case "switch":
 			return forced || args.includes("--discard-changes");
@@ -382,13 +406,13 @@ export function discardsWork(
  * substitution, a glob, quotes (blanked to `''` by then), `-`, or more
  * than one argument. A plain absolute path is known from anywhere.
  */
-function movedTo(
+export function movedTo(
 	dir: string | undefined,
 	args: readonly string[],
 ): string | undefined {
 	const [path] = args;
 	if (args.length !== 1 || !path || path === "-") return undefined;
-	if (/[$`'"*?[\\]/.test(path)) return undefined;
+	if (WORKED_OUT.test(path)) return undefined;
 	const expanded = expandHome(path);
 	if (isAbsolute(expanded)) return resolve(expanded);
 	return dir === undefined ? undefined : resolve(dir, expanded);

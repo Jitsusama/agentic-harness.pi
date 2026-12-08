@@ -256,14 +256,19 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 			return ALLOW;
 		}
 
-		const rewritten = rewriteAll(parsed);
-		if (rewritten) {
+		const leased = rewriteAll(parsed);
+		if (leased) {
+			// A lease changes no other command, so one beside it that
+			// throws away uncommitted work takes its step as it would alone.
+			const stepped = setAsideFirst(leased, [], parsed.cwd);
+			const rewritten = stepped ?? leased;
 			reportGuard({
 				guard,
 				kind: "fixed",
 				title: "Leased the force push",
-				body: `\`\`\`bash\n${rewritten}\n\`\`\`\n\nA bare force push overwrites whatever the remote holds; the lease refuses when it has moved since the last fetch.`,
+				body: `\`\`\`bash\n${rewritten}\n\`\`\`\n\nA bare force push overwrites whatever the remote holds; the lease refuses when it has moved since the last fetch.${stepped === null ? "" : " The uncommitted work a command beside it throws away is kept by the step before it, under `refs/kept-aside/`."}`,
 			});
+			if (stepped !== null) keptAhead.add(parsed);
 			return { rewrite: rewritten };
 		}
 

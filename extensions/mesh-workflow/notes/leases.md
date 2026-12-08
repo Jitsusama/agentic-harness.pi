@@ -56,7 +56,10 @@ doing only when it is the easy thing:
   Where the history guard's step stands before the command,
   a copy of that work is kept first, so the stop has nothing
   left to give: the command runs, and both are told a copy
-  is kept and where. The step is read off the command as it
+  is kept and where, and that an untracked file a reset or
+  checkout writes over is not kept. The step is known before
+  a command that goes on only with where its output is sent
+  or a comment. It is read off the command as it
   reaches this handler, and load order between extensions
   is nobody's choice: where this one reads the call before
   the guard has put the step, the stop holds once as before.
