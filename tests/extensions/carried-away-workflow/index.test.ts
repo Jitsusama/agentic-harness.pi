@@ -302,6 +302,44 @@ describe("a start on a session that runs on another machine now", () => {
 		expect(added, "it ends as a park, with no code of its own").toEqual([]);
 	});
 
+	it("hands its window over at a later start too, whatever prompt its first start was given", async () => {
+		const holder = holderFor(4242);
+		const handlers = loaded({
+			rows: [on("penelope")],
+			process: {
+				env: holder.env,
+				pid: 4242,
+				args: ["--session", SESSION, "carry on"],
+			},
+		});
+		const { ctx, said } = context("tui");
+
+		await start(handlers, ctx, "resume");
+
+		expect(existsSync(holder.again), "its holder is told the join").toBe(true);
+		expect(said).toEqual([]);
+		expect(quieted).toBe(1);
+	});
+
+	it("hands no window over outside a terminal, though its holder runs it", async () => {
+		const holder = holderFor(4242);
+		const handlers = loaded({
+			rows: [on("penelope")],
+			process: { env: holder.env, pid: 4242, args: [] },
+		});
+		const { ctx } = context("print");
+		const exit = vi.spyOn(process, "exit").mockImplementation((() => {
+			// Kept from ending the test run; the code is what's checked.
+		}) as never);
+		vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+		await start(handlers, ctx);
+
+		expect(existsSync(holder.again), "its holder is told nothing").toBe(false);
+		expect(exit).toHaveBeenCalledWith(HELD_ELSEWHERE_EXIT);
+		expect(quieted).toBe(0);
+	});
+
 	it("keeps a prompt given at its start out of the join, and says where the session is instead", async () => {
 		const holder = holderFor(4242);
 		const handlers = loaded({
@@ -391,7 +429,8 @@ describe("a start on a session carried away that no machine says it holds", () =
 });
 
 describe("a start on a session whose arrival never started it", () => {
-	it("opens it here, saying where it was carried and what that machine said", async () => {
+	/** Quests' scratch where a worker said the session's arrival didn't come whole. */
+	function unstarted(): string {
 		const workspaces = carried();
 		writtenAt(
 			join(
@@ -409,7 +448,29 @@ describe("a start on a session whose arrival never started it", () => {
 				lacking: [],
 			}),
 		);
-		const handlers = loaded({ workspaces });
+		return workspaces;
+	}
+
+	it("says so on standard error where it has no screen, and opens all the same", async () => {
+		const handlers = loaded({ workspaces: unstarted() });
+		const { ctx, said } = context("print");
+		const exit = vi.spyOn(process, "exit").mockImplementation((() => {
+			// Kept from ending the test run, should it ever be asked.
+		}) as never);
+		const write = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+		await start(handlers, ctx);
+
+		expect(write).toHaveBeenCalledWith(
+			expect.stringMatching(/so it never started there and opens here.*\n$/),
+		);
+		expect(said, "a screen it doesn't have is told nothing").toEqual([]);
+		expect(exit).not.toHaveBeenCalled();
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+	});
+
+	it("opens it here, saying where it was carried and what that machine said", async () => {
+		const handlers = loaded({ workspaces: unstarted() });
 		const { ctx, said } = context("tui");
 
 		await start(handlers, ctx);
@@ -447,7 +508,9 @@ describe("a host's start on a session carried away", () => {
 	it("leaves its windows a note of where it runs, and has its host close it", async () => {
 		const runtime = folder("runtime");
 		const { closed, uninstall } = host();
-		const exit = vi.spyOn(process, "exit");
+		const exit = vi.spyOn(process, "exit").mockImplementation((() => {
+			// Kept from ending the test run, should it ever be asked.
+		}) as never);
 		try {
 			const handlers = loaded({
 				rows: [on("penelope")],
