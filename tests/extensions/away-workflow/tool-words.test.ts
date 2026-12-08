@@ -85,23 +85,34 @@ describe("what the away tool teaches of a push of a branch", () => {
 	it("says in one line of its own that it needs nobody's word, away or not", () => {
 		expect(taught).toHaveLength(1);
 		expect(taught[0]).toMatch(
-			/^A push of a branch to its work remote needs nobody's word, away or not: push it, and say what went where\./,
+			/^A push of a branch to the remote its checkout fetches from needs nobody's word, away or not: push it, and say what went where\./,
 		);
 	});
 
 	// Each of these lists the session as needing them, or leaves the
-	// branch unpushed until they answer.
-	it("names every way of making one wait on them", () => {
+	// branch unpushed until they answer. A council, the same day: the
+	// ask tool was left out, and "hold" read as overriding a gate.
+	it("names every way of making one wait on them by its own judgement", () => {
 		expect(taught[0]).toContain(
-			"Never hold one for the user, and never end on a `Needs you:` line, a `Blocked:` line or a closing question over one, or lay a wait or a look for one.",
+			"Never keep one back for the user by your own judgement, and never end on a `Needs you:` line, a `Blocked:` line or a closing question over one, or lay an ask, a wait or a look for one.",
 		);
 	});
 
-	// What they kept by name, so the line is not read as leave for
-	// more than a push.
-	it("leaves theirs what they kept by name", () => {
+	// The same council: a push a guard, a check or the remote refuses
+	// had no word in the line, which read as leave to force it.
+	it("leaves a refused push to its refusal", () => {
+		expect(taught[0]).toContain(
+			"A push that a tool or the remote refuses is done as its refusal says.",
+		);
+	});
+
+	// The same council: the limits stood in the skill alone, and what
+	// stays the person's was said by whether it was asked for, which
+	// read as leave for the asked-for kind. It is said as what does
+	// not change.
+	it("leaves out a replacing push and a push to trunk, and gives leave for nothing else", () => {
 		expect(taught[0]).toMatch(
-			/What stays theirs is a merge of work they did not ask for, a post in their name they did not ask for, and a go to production\.$/,
+			/A push that replaces what the remote holds, and a push to trunk, are not this; nor is a merge, a post in the user's name or a go to production, which are as they were\.$/,
 		);
 	});
 });
