@@ -189,7 +189,10 @@ Pieces, so a change to one piece touches that piece's note.
   for that machine to cut a tree. The answer is the lane's hold
   and machine, each taken only in a name's shape, and wherever
   mycelium ran under a name, that name: asked again under it, a
-  lane that did begin is joined and none begun twice. A call that
+  lane that did begin is joined and none begun twice. A start
+  below its own hold is answered before the lane's program
+  stands, so it is said to be asked, not begun, and the node's
+  finding says if it ends at once. A call that
   brings a name where none is taken starts nothing, since
   mycelium would drop it without a word and the start would read
   as safe to ask again. Loaded on demand.

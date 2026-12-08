@@ -130,11 +130,26 @@ function unstarted(answered: Extract<SproutAnswer, { ok: false }>): Answer {
 	return answer(`⊘ Nothing was sprouted: ${answered.reason}${retry}`, named);
 }
 
-/** What the `lane` a worker's sprout began says, asked under `name`. */
+/**
+ * What the `lane` a sprout was answered with says. Asked under `name`,
+ * on a machine beside a worker's session's own, the answer waited for
+ * the lane's session, so it began. Asked under none it came before the
+ * lane's program stood, and one that exited in the second it was asked
+ * was answered the same: such a start is said to be asked, no more.
+ */
 function began(lane: Lane, name: string | undefined): Answer {
+	const reached =
+		"It runs in no window, and nothing here opens it: it is reached over the mesh once it joins, like any peer.";
+	const at = `on ${lane.machine}, held there as ${lane.held}`;
+	if (!name) {
+		return answer(
+			`Asked ${at}: its node took the ask to begin a lane of its own from this session's cell, and answered before the lane's program stood, so this says it was asked, not that it runs. The node tells this session in a finding if it ends at once. ${reached}`,
+			{ sprouted: lane },
+		);
+	}
 	return answer(
-		`Sprouted on ${lane.machine}, held there as ${lane.held}: a lane of its own starts on the work, begun from this session's cell as its node has it. It runs in no window, and nothing here opens it: it is reached over the mesh once it joins, like any peer.`,
-		{ sprouted: lane, ...(name ? { name } : {}) },
+		`Sprouted ${at}: a lane of its own starts on the work, begun from this session's cell as its node has it. ${reached}`,
+		{ sprouted: lane, name },
 	);
 }
 
