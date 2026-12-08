@@ -94,6 +94,14 @@ describe("a carry to a room", () => {
 			`it holds ~/src/an odd name, which ${ROOM} doesn't take`,
 		);
 	});
+
+	// A room is known by how its name opens, so the rest of one a
+	// caller never checked may hold anything.
+	it("says the room's name on one line too", () => {
+		expect(roomRefuses(`${ROOM}\nand more`, [checkout], here)).toBe(
+			`it holds ~/src/app, which ${ROOM} and more doesn't take`,
+		);
+	});
 });
 
 describe("a carry to a machine that is no room", () => {
