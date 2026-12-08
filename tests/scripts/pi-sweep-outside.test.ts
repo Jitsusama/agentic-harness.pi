@@ -79,6 +79,7 @@ const seen = vi.hoisted(() => ({
 		| undefined
 		| { kind: "missing" | "refused" | "broken"; why: string },
 	callAsks: 0,
+	callAsked: [] as { args?: readonly string[]; timeoutMs?: number }[],
 	rested: undefined as string | undefined,
 	waitedMs: undefined as number | undefined,
 	fails: undefined as string | undefined,
@@ -117,9 +118,16 @@ vi.mock("../../extensions/work-integration/sweep.ts", async (original) => ({
 vi.mock("../../lib/internal/calls/probe.ts", () => ({
 	askCall: async (asking: {
 		args?: readonly string[];
+		timeoutMs?: number;
 		cannotAsk?: (trouble: { kind: string; why: string }) => void;
 	}) => {
 		seen.callAsks += 1;
+		seen.callAsked.push({
+			...(asking.args === undefined ? {} : { args: asking.args }),
+			...(asking.timeoutMs === undefined
+				? {}
+				: { timeoutMs: asking.timeoutMs }),
+		});
 		if (seen.callTrouble !== undefined) asking.cannotAsk?.(seen.callTrouble);
 		return seen.onCall;
 	},
@@ -240,6 +248,7 @@ beforeEach(() => {
 	seen.onCall = false;
 	seen.callTrouble = undefined;
 	seen.callAsks = 0;
+	seen.callAsked.length = 0;
 	seen.rested = undefined;
 	seen.waitedMs = undefined;
 	seen.fails = undefined;
@@ -903,7 +912,7 @@ it("doesn't sweep while the person is on a call, saying so, and leaves no stamp 
 	]);
 });
 
-it("has its sweep ask, before each tree and each take, whether a call has begun since", async () => {
+it("asks of a call on this machine alone, giving the answer five seconds, and tells its sweep of none while none is on", async () => {
 	vi.useFakeTimers();
 	try {
 		await sweepOutside({ env: {} });
@@ -912,6 +921,9 @@ it("has its sweep ask, before each tree and each take, whether a call has begun 
 
 		expect(asks?.(), "with no call on").toBeUndefined();
 		expect(asked, "asks of the call before the sweep began").toBe(1);
+		expect(seen.callAsked, "how it asked").toEqual([
+			{ args: ["--here"], timeoutMs: 5_000 },
+		]);
 	} finally {
 		vi.useRealTimers();
 	}
@@ -966,6 +978,32 @@ it("says once a run that it can't ask about a call, and sweeps", async () => {
 			"what it said of the call",
 		).toEqual([
 			"pi-sweep: can't ask whether the person is on a call (a-call-is-on isn't on the PATH), so this run sweeps through one\n",
+		]);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("says once a run that a call's answer never came, and sweeps", async () => {
+	seen.onCall = undefined;
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	vi.useFakeTimers();
+	try {
+		seen.runs = async () => {
+			await vi.advanceTimersByTimeAsync(15_000);
+		};
+
+		const ran = await sweepOutside({ env: {} });
+
+		expect(ran.end, "how its sweep ended").toBe("ran");
+		expect(seen.callAsks, "times it asked").toBeGreaterThan(1);
+		expect(
+			said.mock.calls
+				.map(([line]) => String(line))
+				.filter((line) => line.includes("call")),
+			"what it said of the call",
+		).toEqual([
+			"pi-sweep: can't ask whether the person is on a call (a-call-is-on didn't say within 5 s), so this run sweeps through one\n",
 		]);
 	} finally {
 		vi.useRealTimers();

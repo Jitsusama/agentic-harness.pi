@@ -7,7 +7,15 @@
  * 546 MB index of one repository's trees, a hundred times over.
  */
 
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
@@ -20,7 +28,15 @@ import {
 	walkedLine,
 	whyTooHeavy,
 } from "../../../../lib/core/work/sweep-light.ts";
-import { disposeAll, exec, machine, setUp } from "../support/sweep-live.ts";
+import { restingSince } from "../../../../lib/core/work/sweep-rest.ts";
+import {
+	disposeAll,
+	ENDED,
+	exec,
+	machine,
+	REST_MS,
+	setUp,
+} from "../support/sweep-live.ts";
 
 afterEach(disposeAll);
 
@@ -29,6 +45,10 @@ const MIB = 1024 * 1024;
 /** Why a tree of 546 MiB of index is kept. */
 const KEPT_HEAVY =
 	"its index is 546 MB, more than a sweep reads to judge one tree, so it is kept unjudged";
+
+/** Why a tree whose index can't be found plainly is kept. */
+const KEPT_UNPLAIN =
+	"where its index lies can't be read plainly, so it is kept unjudged";
 
 /** The tree a git command is run in. */
 const treeOf = (args: readonly string[]) => args[args.indexOf("-C") + 1] ?? "";
@@ -61,6 +81,53 @@ describe("a tree's index size", () => {
 		expect(indexBytes(state), "a folder of no repository").toBeUndefined();
 		writeFileSync(join(state, ".git"), "not a gitdir line\n");
 		expect(indexBytes(state), "a git file that names none").toBeUndefined();
+	});
+
+	it("counts a split index's shared file beside it", async () => {
+		const { main, cut } = await setUp();
+		const linked = await cut("linked", ["-b", "linked", "@", "main"]);
+		const gitDir = (
+			await exec("git", ["-C", linked, "rev-parse", "--absolute-git-dir"])
+		).stdout.trim();
+		const own = statSync(join(gitDir, "index")).size;
+		writeFileSync(join(gitDir, "sharedindex.0a1b2c"), "x".repeat(5_000));
+		writeFileSync(join(main, ".git", "sharedindex.0a1b2c"), "x".repeat(7_000));
+
+		expect(indexBytes(linked), "a linked worktree's").toBe(own + 5_000);
+		expect(indexBytes(main), "the checkout's").toBe(
+			statSync(join(main, ".git", "index")).size + 7_000,
+		);
+	});
+
+	it("keeps a tree whose git folder can't be read plainly, rather than ask git", async () => {
+		const { main, state } = await setUp();
+		const linked = join(state, "by-a-link");
+		mkdirSync(linked);
+		symlinkSync(join(main, ".git"), join(linked, ".git"));
+		const padded = join(state, "padded");
+		mkdirSync(padded);
+		writeFileSync(
+			join(padded, ".git"),
+			`gitdir: ${join(main, ".git")}${"\n".repeat(5_000)}`,
+		);
+		const piped = join(state, "piped");
+		mkdirSync(piped);
+		execFileSync("mkfifo", [join(piped, ".git")]);
+		const linkedIndex = join(state, "linked-index");
+		mkdirSync(join(linkedIndex, ".git"), { recursive: true });
+		symlinkSync(
+			join(main, ".git", "index"),
+			join(linkedIndex, ".git", "index"),
+		);
+
+		for (const [tree, what] of [
+			[linked, "a .git that is a link"],
+			[padded, "a .git file past what is read"],
+			[piped, "a .git that is a pipe"],
+			[linkedIndex, "an index that is a link"],
+		] as const) {
+			expect(whyTooHeavy(tree), what).toBe(KEPT_UNPLAIN);
+		}
 	});
 
 	it("is heavy past the bound and at no size under it", () => {
@@ -122,6 +189,63 @@ describe("reads kept light", () => {
 			{ path: "/heavy", passed: KEPT_HEAVY },
 			{ path: "/light", said: "clean", ms: 0 },
 		]);
+	});
+
+	it("refuse a heavy tree every other git command that reads an index, wherever its options stand", async () => {
+		const ran: string[] = [];
+		const under: Exec = async (_command, args) => {
+			ran.push(args.join(" "));
+			return { code: 0, stdout: "", stderr: "" };
+		};
+		const light = lightReads(under, { bytes: () => 546 * MIB });
+		const readers = [
+			["--attr-source=0a1b2c", "check-attr", "-z", "merge", "--", "a.ts"],
+			["check-ignore", "a.ts"],
+			["diff", "--quiet"],
+			["diff-index", "HEAD"],
+			["diff-files"],
+			["read-tree", "HEAD"],
+			["update-index", "--refresh"],
+			["write-tree"],
+			["add", "-A"],
+			["reset", "--mixed"],
+			["clean", "-n"],
+			["grep", "x"],
+		];
+		const others = [
+			["rev-parse", "HEAD"],
+			["reflog", "show", "HEAD"],
+			["for-each-ref"],
+			["config", "--get", "remote.origin.url"],
+			["stash", "list"],
+			["rev-list", "-1", "HEAD"],
+			["symbolic-ref", "HEAD"],
+			["worktree", "list", "--porcelain"],
+			["merge-base", "HEAD", "main"],
+			["log", "-1"],
+		];
+
+		const refused: string[] = [];
+		for (const args of readers) {
+			const answer = await light("git", ["-C", "/heavy", ...args]);
+			if (answer.code === 1 && answer.stderr === KEPT_HEAVY) {
+				refused.push(args.join(" "));
+			}
+		}
+		for (const args of others) await light("git", ["-C", "/heavy", ...args]);
+
+		expect(refused, "the index readers refused").toEqual(
+			readers.map((args) => args.join(" ")),
+		);
+		expect(ran, "what ran").toEqual(
+			others.map((args) => ["-C", "/heavy", ...args].join(" ")),
+		);
+	});
+
+	it("say a tree's path on one line, whatever its name holds", () => {
+		expect(
+			walkedLine({ path: "/trees/a\nasked /etc: clean\u001b[2K", passed: "x" }),
+		).toBe("passed over /trees/a?asked /etc: clean?[2K: x");
 	});
 
 	it("say what each status answered and how long it took", async () => {
@@ -380,5 +504,161 @@ describe("a sweep of ended trees", () => {
 			...fromFirst.slice(0, 1),
 		]);
 		expect(round, "a walk begun past the last goes round").toEqual(fromSecond);
+	});
+
+	it("gives each repository its turn at the front, so one that fills the asking time never hides the next", async () => {
+		const { memory, lockPath, cut, state } = await setUp();
+		const ended: string[] = [];
+		for (const key of ["one", "two", "three"]) {
+			ended.push(await cut(key, ["-b", key, "@", "main"]));
+		}
+		const second = join(state, "second-repository");
+		const quiet = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+		await exec("git", ["init", "-q", "-b", "main", second]);
+		await exec("git", [
+			"-C",
+			second,
+			...quiet,
+			"-c",
+			"commit.gpgsign=false",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"begin",
+		]);
+		for (const key of ["four", "five"]) {
+			const path = join(state, key);
+			await exec("git", [
+				"-C",
+				second,
+				"worktree",
+				"add",
+				"-q",
+				"-b",
+				key,
+				path,
+				"main",
+			]);
+			memory.remember({
+				identity: { key, shareable: false },
+				path,
+				providerId: "git-worktree",
+				owners: [ENDED],
+			});
+			ended.push(path);
+		}
+		// Changed, so each is kept and every walk meets all five.
+		for (const tree of ended) writeFileSync(join(tree, "notes.txt"), "x\n");
+		const walk = async (walkFrom: number): Promise<string[]> => {
+			// A minute passes with each status, and a run asks for ninety seconds.
+			let awake = 10 * 60 * 60 * 1000;
+			const asked: string[] = [];
+			const slow: Exec = async (command, args) => {
+				const answer = await exec(command, args);
+				if (
+					command === "git" &&
+					args.includes("status") &&
+					ended.includes(treeOf(args))
+				) {
+					asked.push(treeOf(args));
+					awake += 60_000;
+				}
+				return answer;
+			};
+			await sweepEndedTrees({
+				exec: slow,
+				memory,
+				claims: [],
+				lockPath,
+				facts: machine,
+				awake: () => awake,
+				asksWithinMs: 90_000,
+				judgesWithinMs: 10 * 60_000,
+				walkFrom,
+			});
+			return asked;
+		};
+
+		const asked = new Set<string>();
+		for (const from of [0, 1, 2, 3, 4, 5]) {
+			for (const tree of await walk(from)) asked.add(tree);
+		}
+
+		expect([...asked].sort(), "the trees six runs asked between them").toEqual(
+			[...ended].sort(),
+		);
+	});
+
+	it("counts its asking time from the first tree it asks, not from what came before", async () => {
+		const { memory, lockPath, cut } = await setUp();
+		const ended: string[] = [];
+		for (const key of ["one", "two"]) {
+			ended.push(await cut(key, ["-b", key, "@", "main"]));
+		}
+		// Finding each tree's repository takes two minutes of the run's clock.
+		let awake = 10 * 60 * 60 * 1000;
+		const asked: string[] = [];
+		const slow: Exec = async (command, args) => {
+			if (command === "git" && args.includes("--git-common-dir")) {
+				awake += 2 * 60_000;
+			}
+			if (command === "git" && args.includes("status")) {
+				asked.push(treeOf(args));
+			}
+			return await exec(command, args);
+		};
+
+		const outcome = await sweepEndedTrees({
+			exec: slow,
+			memory,
+			claims: [],
+			lockPath,
+			facts: machine,
+			awake: () => awake,
+			asksWithinMs: 90_000,
+			judgesWithinMs: 10 * 60_000,
+		});
+
+		expect(
+			ended.filter((tree) => asked.includes(tree)),
+			"the trees asked their status",
+		).toEqual(ended);
+		expect(outcome.endedLeft, "how many it left").toBeUndefined();
+	});
+
+	it("rests the machine ten minutes, not the whole rest, after a run that stood down part way", async () => {
+		const { memory, lockPath, cut } = await setUp();
+		for (const key of ["one", "two"]) {
+			await cut(key, ["-b", key, "@", "main"]);
+		}
+		let stood: string | undefined;
+		const callBegins: Exec = async (command, args) => {
+			if (command === "git" && args.includes("status")) stood = "a call";
+			return await exec(command, args);
+		};
+		const now = Date.now();
+
+		const outcome = await sweepEndedTrees({
+			exec: callBegins,
+			memory,
+			claims: [],
+			lockPath,
+			facts: machine,
+			now: () => now,
+			restMs: REST_MS * 5,
+			standsDownFor: () => stood,
+		});
+
+		expect(outcome.stoodDownFor, "why it stood down").toBe("a call");
+		expect(
+			restingSince(lockPath, now + 9 * 60_000, REST_MS * 5),
+			"nine minutes on",
+		).toBeDefined();
+		expect(
+			restingSince(lockPath, now + 11 * 60_000, REST_MS * 5),
+			"eleven minutes on",
+		).toBeUndefined();
+		rmSync(`${lockPath}.ended`, { force: true });
 	});
 });

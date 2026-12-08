@@ -7,7 +7,7 @@
  * minutes, each status gigabytes of memory, and held a switch off its
  * quiet read.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
@@ -32,6 +32,8 @@ const seen = {
 	given: [] as Given[],
 	/** What a sweep does while it runs. */
 	runs: undefined as undefined | ((deps: Given) => Promise<void>),
+	/** Why a sweep says it stood down part way, where it does. */
+	stoodDown: undefined as string | undefined,
 };
 
 vi.mock("../../../lib/internal/calls/probe.ts", () => ({
@@ -45,7 +47,14 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 	sweepEndedTrees: async (deps: Given) => {
 		seen.given.push(deps);
 		await seen.runs?.(deps);
-		return { taken: [], refused: [], kept: [], dropped: [], branches: [] };
+		return {
+			taken: [],
+			refused: [],
+			kept: [],
+			dropped: [],
+			branches: [],
+			...(seen.stoodDown === undefined ? {} : { stoodDownFor: seen.stoodDown }),
+		};
 	},
 }));
 
@@ -66,6 +75,7 @@ beforeEach(() => {
 	seen.callAsks = 0;
 	seen.given.length = 0;
 	seen.runs = undefined;
+	seen.stoodDown = undefined;
 	host = installTestHost();
 });
 afterEach(() => {
@@ -109,7 +119,7 @@ function logLines(): Record<string, unknown>[] {
 	}
 }
 
-it("gives its sweep two minutes to ask and five to judge, from its turn, and a tree to begin at", async () => {
+it("gives its sweep two minutes to ask and five to judge, from its turn", async () => {
 	await firstSweep();
 
 	expect(seen.given, "the sweeps it ran").toHaveLength(1);
@@ -121,10 +131,39 @@ it("gives its sweep two minutes to ask and five to judge, from its turn, and a t
 		seen.given[0]?.judgesWithinMs,
 		"how long it judges and takes for",
 	).toBe(5 * 60 * 1000);
+});
+
+it("begins each sweep's walk at a tree picked by chance, so no spacing of runs keeps one from its turn", async () => {
+	const chance = vi.spyOn(Math, "random").mockReturnValue(0.25);
+	try {
+		await firstSweep();
+	} finally {
+		chance.mockRestore();
+	}
+
+	expect(seen.given[0]?.walkFrom, "the tree its walk begins at").toBe(
+		Math.floor(0.25 * 2 ** 31),
+	);
+});
+
+it("saves what a sweep that stood down part way learnt of the trees it asked", async () => {
+	seen.stoodDown = "a call the person is on";
+
+	await firstSweep();
+
 	expect(
-		seen.given[0]?.walkFrom,
-		"the tree its walk begins at, by the minute",
-	).toBe(Math.floor(Date.now() / 60_000));
+		existsSync(
+			join(
+				root,
+				"state",
+				"pi",
+				"agentic-harness.pi",
+				"work",
+				"sweep-status.json",
+			),
+		),
+		"whether its statuses were saved",
+	).toBe(true);
 });
 
 it("doesn't sweep while the person is on a call, and says so in the sweep's log", async () => {

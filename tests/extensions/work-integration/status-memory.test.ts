@@ -299,6 +299,27 @@ describe("the sweep's memory of trees' statuses", () => {
 		expect(ran.length, "statuses git ran").toBe(2);
 	});
 
+	it("keeps what a sweep that saved while this one waited its turn learnt", async () => {
+		const { ran, exec } = counting();
+		const other = join(state, "other");
+		await git(main, "worktree", "add", "-q", "-b", "other", other);
+		// Made before the other sweep saves, as a run waiting on the lock is.
+		const waiting = rememberStatuses(
+			exec,
+			join(state, "sweep-status.json"),
+			() => 1_000_000,
+		);
+		await sweep(exec, other);
+		const args = [...STATUS];
+		args[1] = tree;
+		await waiting.exec("git", args);
+		waiting.save();
+
+		await sweep(exec, other);
+
+		expect(ran.length, "statuses git ran").toBe(2);
+	});
+
 	it("forgets a tree no sweep reached within its day", async () => {
 		const { exec } = counting();
 		const other = join(state, "other");
