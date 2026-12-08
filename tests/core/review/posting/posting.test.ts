@@ -16,6 +16,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	actingOn,
+	asksOfALink,
 	asksToPost,
 	changeKey,
 	isNamed,
@@ -432,6 +433,16 @@ describe("reading which changes a typed line asks a review of", () => {
 		["says a review is done", "I reviewed Shopify/world#12 yesterday"],
 		["says not to review it", "don't review Shopify/world#12 after all"],
 		["says to stop", "stop reviewing Shopify/world#12"],
+		["says not to look at it", "don't look at Shopify/world#12 yet"],
+		[
+			"says not to take a look at it",
+			"do not take a look at https://github.com/Shopify/world/pull/12",
+		],
+		["says to stop looking at it", "stop looking at Shopify/world#12"],
+		[
+			"says there is no need to look",
+			"Shopify/world#12: no need to look at it",
+		],
 		[
 			"says not to post the review",
 			"Do not post a review on Shopify/world#12 yet",
@@ -440,10 +451,69 @@ describe("reading which changes a typed line asks a review of", () => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});
 
+	it.each([
+		"take a look at https://github.com/Shopify/world/pull/12",
+		"have a look: https://github.com/Shopify/world/pull/12",
+		"look at https://github.com/Shopify/world/pull/12 when you can",
+		"look at https://github.com/Shopify/world/pull/12, and don't look at the generated files",
+		"don't just look at the tests in https://github.com/Shopify/world/pull/12",
+	])("takes a change they say to look at: %s", (line) => {
+		expect(reviewsAskedFor(line)).toEqual([world("12")]);
+	});
+
+	it.each([
+		"that looks fine: Shopify/world#12",
+		"I looked at Shopify/world#12 already",
+		"overlook Shopify/world#12",
+	])("takes none from a line where look asks nothing: %s", (line) => {
+		expect(reviewsAskedFor(line)).toEqual([]);
+	});
+
 	it("leaves a quoted line's change out of an ask made outside it", () => {
 		expect(
 			reviewsAskedFor("> Shopify/world#12\nreview Shopify/world#13"),
 		).toEqual([{ repo: "shopify/world", number: "13" }]);
+	});
+});
+
+describe("reading whether a typed line asks a review of what a link leads to", () => {
+	const message = "https://chat.example/archives/C1/p1796742949475689";
+
+	it.each([
+		`take a look at ${message}`,
+		`review what ${message} asks for`,
+		`Feedback please:\n${message}`,
+		"review https://github.com/Shopify/world/issues/12",
+		`look at ${message}, but don't look at its tests`,
+		// Which link leads to a change to review is not the program's to
+		// tell: what bounds this is the run the line starts.
+		"look at why https://builds.example/runs/7 is red",
+	])(
+		"is so of a line that asks and holds a link that is no change: %s",
+		(line) => {
+			expect(asksOfALink(line), line).toBe(true);
+		},
+	);
+
+	it.each([
+		["holds no link", "take a look"],
+		["asks for nothing", `see ${message}`],
+		["asks only in a link's own letters", "see https://chat.example/review/17"],
+		["asks only in a quoted line", `> take a look at ${message}\nok`],
+		["says not to", `don't review ${message} yet`],
+		["says not to look at it", `don't look at ${message} yet`],
+		["says to hold off on looking", `hold off on looking at ${message}`],
+		["says not to post", `look at ${message} but don't post it`],
+		[
+			"is beside one that takes every review back",
+			`stop the review\nlook at ${message}`,
+		],
+		[
+			"names a change, which is asked for by its name",
+			`look at ${message} and https://github.com/Shopify/world/pull/12`,
+		],
+	])("is not so of a line that %s", (_what, line) => {
+		expect(asksOfALink(line), line).toBe(false);
 	});
 });
 
@@ -461,6 +531,8 @@ describe("reading which changes a typed line takes a review back from", () => {
 		"Don't leave feedback on Shopify/world#12",
 		"no need to give feedback on Shopify/world#12",
 		"don\u2019t review Shopify/world#12",
+		"don't look at Shopify/world#12",
+		"no need to take another look at Shopify/world#12",
 	])("takes back each change named in: %s", (line) => {
 		expect(reviewsTakenBack(line)).toEqual(twelve);
 	});
