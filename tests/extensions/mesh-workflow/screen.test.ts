@@ -186,13 +186,16 @@ describe("a session drawn to a terminal", () => {
 
 	it("hears resizes once, however often it reloads", async () => {
 		const before = process.stdout.listenerCount("resize");
-		const { reloads } = await inTerminal();
+		const { fire, restart } = await inTerminal();
 		const hearing = () => process.stdout.listenerCount("resize") - before;
 		expect(hearing(), "as it runs").toBe(1);
 
-		await reloads();
+		// What starts next is made afresh, so only its end can stop it.
+		await fire("session_shutdown", { reason: "reload" });
+		expect(hearing(), "once it has ended").toBe(0);
 
-		expect(hearing(), "after a reload").toBe(1);
+		await restart();
+		expect(hearing(), "started again").toBe(1);
 	});
 
 	it("keeps saying it has focus as its window is resized", async () => {

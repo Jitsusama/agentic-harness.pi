@@ -1091,7 +1091,7 @@ export function watch(
 			// went, so its presence may say it is out of sight, which is all
 			// a node reads of a sleeper. One left open says nothing: what the
 			// desktop said before may no longer be so.
-			if (left.open === undefined && left.closed.length === windows.length) {
+			if (left.closed.length === windows.length) {
 				const unseen: ParkOutOfSight = { session };
 				bus.emit(PARK_OUT_OF_SIGHT, unseen);
 			}

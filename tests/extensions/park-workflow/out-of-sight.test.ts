@@ -37,6 +37,8 @@ const WINDOW = {
 	within: SOCKET,
 	app_id: "pi-session.1",
 };
+/** A second window its holder shows the session in. */
+const OTHER = { ...WINDOW, id: "34", app_id: "pi-session.2" };
 
 let folder: string;
 let events: EventBus;
@@ -98,8 +100,10 @@ const onNiri = (): NodeJS.ProcessEnv => ({
 /**
  * A desktop showing a window of `class` on `workspace`, where 1 is the
  * workspace in sight and 3 is not; `fails` has niri answer nothing,
- * `clicked` has the window focused by the time it would close, and
- * `unkept` has the launcher keep no place for it.
+ * `clicked` has the window focused by the time it would close,
+ * `unkept` has the launcher keep no place for it, and `stuck` has kitty
+ * close no window, or only not the one of that id. Each window in
+ * `also` is shown beside it, out of sight.
  */
 function desktop(
 	workspace: number,
@@ -109,7 +113,8 @@ function desktop(
 		fails?: boolean;
 		clicked?: boolean;
 		unkept?: boolean;
-		stuck?: boolean;
+		stuck?: boolean | string;
+		also?: readonly (typeof WINDOW)[];
 	} = {},
 ): { calls: string[]; desk: Desk } {
 	const calls: string[] = [];
@@ -128,6 +133,12 @@ function desktop(
 					workspace_id: workspace,
 					is_focused: given.focused ?? false,
 				},
+				...(given.also ?? []).map(({ app_id }, at) => ({
+					id: 8 + at,
+					app_id,
+					workspace_id: 3,
+					is_focused: false,
+				})),
 			]);
 		}
 		if (call === "niri msg --json workspaces") {
@@ -140,12 +151,22 @@ function desktop(
 			return given.clicked ? JSON.stringify({ app_id: WINDOW.app_id }) : "null";
 		}
 		if (program === "qs") return given.unkept ? "no such session" : "kept";
-		if (given.stuck && args.includes("close-window")) {
+		const id = args.at(-1)?.replace("id:", "");
+		if (
+			args.includes("close-window") &&
+			(given.stuck === true || given.stuck === id)
+		) {
 			throw new Error("kitty is gone");
 		}
 		if (call.startsWith(`kitten @ --to ${SOCKET} ls --match id:`)) {
+			const shown = [WINDOW, ...(given.also ?? [])].find(
+				(window) => window.id === id,
+			);
 			return JSON.stringify([
-				{ wm_class: WINDOW.app_id, tabs: [{ windows: [{ id: 33 }] }] },
+				{
+					wm_class: shown?.app_id,
+					tabs: [{ windows: [{ id: Number(id) }] }],
+				},
 			]);
 		}
 		return "";
@@ -230,6 +251,25 @@ describe("a park under niri", () => {
 			expect(parkedByRule(shown().desk)).toEqual(NOTHING_OF_SIGHT);
 		},
 	);
+
+	it("says so of two windows once both have closed", () => {
+		holds([WINDOW, OTHER]);
+
+		expect(parkedByRule(desktop(3, { also: [OTHER] }).desk)).toEqual(
+			OUT_OF_SIGHT,
+		);
+	});
+
+	it("says nothing of sight where one of two windows closed and the other stayed open", () => {
+		holds([WINDOW, OTHER]);
+		const shown = desktop(3, { also: [OTHER], stuck: OTHER.id });
+
+		expect(parkedByRule(shown.desk)).toEqual(NOTHING_OF_SIGHT);
+		expect(
+			shown.calls.filter((call) => call.includes("close-window")),
+			"the first closed before the second stuck",
+		).toHaveLength(2);
+	});
 
 	it.each([
 		["niri can't be read", () => desktop(3, { fails: true })],
