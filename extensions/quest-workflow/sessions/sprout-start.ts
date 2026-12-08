@@ -67,6 +67,7 @@ import {
 	keepStartedAsk,
 	noteStartUnasked,
 	startAskedByPerson,
+	type Unasked,
 } from "../../../lib/internal/session/started-ask.ts";
 import { shownLines } from "../../../lib/mesh/shown-line.ts";
 import { type RunProgram, runProgram } from "../../../lib/mesh/sprout.ts";
@@ -108,7 +109,9 @@ export interface SproutStartDeps {
 	 * The person's ask of the start whose seed this is, as this
 	 * machine's node says it; none where it is left out.
 	 */
-	readonly asked?: (raw: string) => Promise<PersonAsked | undefined>;
+	readonly asked?: (
+		raw: string,
+	) => Promise<PersonAsked | Unasked | undefined>;
 }
 
 /**
@@ -311,15 +314,15 @@ async function keepPersonsAsk(
 	firstWords: string,
 ): Promise<void> {
 	if (asked === undefined) return;
-	let said: PersonAsked | undefined;
+	let said: PersonAsked | Unasked | undefined;
 	try {
 		said = await asked(raw);
 	} catch {
 		// A node that can't be asked says nothing of who asked.
 		said = undefined;
 	}
-	if (said === undefined) {
-		noteStartUnasked(ctx);
+	if (said === undefined || typeof said === "string") {
+		noteStartUnasked(ctx, said);
 		return;
 	}
 	const words = seed.words ?? "";

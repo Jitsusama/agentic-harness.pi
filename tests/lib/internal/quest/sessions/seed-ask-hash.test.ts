@@ -11,6 +11,10 @@ import { seedAskHash } from "../../../../../lib/internal/quest/sessions/sprout-s
 const sha = (text: string) =>
 	createHash("sha256").update(text, "utf8").digest("hex");
 
+/** SHA-256 of "heavily review", a line feed, "https://chat.example/p1". */
+const VECTOR =
+	"2d4e34fa01dac9da68d6b7d7fba42b81ec407b0ad5529f7e4672940348cc09de";
+
 const seed = (fields: Record<string, unknown>): string =>
 	JSON.stringify({ v: 1, ...fields });
 
@@ -21,6 +25,16 @@ describe("the hash of what a start was asked with", () => {
 				seed({ words: "heavily review", link: "https://chat.example/p1" }),
 			),
 		).toBe(sha("heavily review\nhttps://chat.example/p1"));
+	});
+
+	it("is this one for these words and this link, as a node's must be", () => {
+		// Said as letters, not made by the formula here: the node makes
+		// its own, and the two must agree for an ask to be taken.
+		expect(
+			seedAskHash(
+				seed({ words: "heavily review", link: "https://chat.example/p1" }),
+			),
+		).toBe(VECTOR);
 	});
 
 	it("takes each as it stands, untrimmed", () => {

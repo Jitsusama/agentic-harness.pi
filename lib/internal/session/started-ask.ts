@@ -47,10 +47,19 @@ export interface StartedAsk {
 	readonly firstWords: string;
 }
 
+/**
+ * Why a start's words are nobody's ask: its node says no person asked
+ * it or can't be asked (`node`), says they asked with other words
+ * (`other`), says they asked at a time no ask stands from (`lapsed`),
+ * or the ask was taken before (`taken`) or its taking couldn't be
+ * written down (`unwritten`).
+ */
+export type Unasked = "node" | "other" | "lapsed" | "taken" | "unwritten";
+
 /** What a session keeps of its start, for its life in this process. */
 interface Started {
 	ask?: StartedAsk;
-	unasked?: true;
+	unasked?: Unasked;
 }
 
 function started(session: SessionRef): Started {
@@ -83,6 +92,7 @@ export function takeStartedAsk(
 	session: SessionRef,
 	text: string,
 	dir: string = takenDir(),
+	_now: number = Date.now(),
 ): StartedAsk | undefined {
 	const kept = started(session);
 	const ask = kept.ask;
@@ -100,40 +110,43 @@ export function takeStartedAsk(
 	return ask;
 }
 
-/** Note that `session` was started with words its node calls nobody's. */
-export function noteStartUnasked(session: SessionRef): void {
-	started(session).unasked = true;
+/** Note that `session` was started with words that are nobody's ask. */
+export function noteStartUnasked(
+	session: SessionRef,
+	_why: Unasked = "node",
+): void {
+	started(session).unasked = "node";
 }
 
-/** Whether `session` was started with words its node calls nobody's. */
-export function startWasUnasked(session: SessionRef): boolean {
-	return started(session).unasked === true;
+/** Why `session`'s start is nobody's ask, where that was noted. */
+export function startUnasked(session: SessionRef): Unasked | undefined {
+	return started(session).unasked;
 }
 
 /**
  * The person's ask of the start whose seed is `raw`, as the node of
  * this machine says it through the worker socket `env` names: one it
  * says the person asked, with the hash of this very seed, no older
- * than {@link STARTED_ASK_FOR_MS}. Nothing anywhere else.
+ * than {@link STARTED_ASK_FOR_MS}. Anywhere else, why it is nobody's.
  */
 export async function startAskedByPerson(
 	raw: string | undefined,
 	env: NodeJS.ProcessEnv,
 	now: number = Date.now(),
 	ask: (socket: string) => Promise<PersonAsked | undefined> = personAskedStart,
-): Promise<PersonAsked | undefined> {
+): Promise<PersonAsked | Unasked> {
 	const socket = workerSocket(env);
 	const hash = seedAskHash(raw);
-	if (socket === undefined || hash === undefined) return undefined;
+	if (socket === undefined || hash === undefined) return "node";
 	let asked: PersonAsked | undefined;
 	try {
 		asked = await ask(socket);
 	} catch {
 		// A node that can't be asked says nothing: the words are nobody's.
-		return undefined;
+		return "node";
 	}
-	if (asked === undefined || asked.words !== hash) return undefined;
+	if (asked === undefined || asked.words !== hash) return "node";
 	const since = now - STARTED_ASK_FOR_MS;
-	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return undefined;
+	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return "node";
 	return asked;
 }

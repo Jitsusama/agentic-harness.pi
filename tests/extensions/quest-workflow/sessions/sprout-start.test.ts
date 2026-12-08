@@ -53,8 +53,9 @@ import { harnessLogPath } from "../../../../lib/internal/quest/documents/harness
 import { wroteSaid } from "../../../../lib/internal/quest/sessions/sprout-seed.ts";
 import { isPersonWords } from "../../../../lib/internal/session/driven.ts";
 import {
-	startWasUnasked,
+	startUnasked,
 	takeStartedAsk,
+	type Unasked,
 } from "../../../../lib/internal/session/started-ask.ts";
 import type { RunProgram } from "../../../../lib/mesh/sprout.ts";
 import type { PersonAsked } from "../../../../lib/mesh/started-own.ts";
@@ -200,7 +201,7 @@ async function start(
 		run?: RunProgram;
 		asked?: unknown[];
 		/** What this machine's node says of who asked the start. */
-		personAsked?: (raw: string) => Promise<PersonAsked | undefined>;
+		personAsked?: (raw: string) => Promise<PersonAsked | Unasked | undefined>;
 		sessionId?: string;
 		linkFails?: boolean;
 		/** The quest the real create names when it refuses a held link. */
@@ -454,7 +455,57 @@ describe("a sprouted session's start, where its node says who asked it", () => {
 		);
 
 		expect(taken(words)).toBeUndefined();
-		expect(startWasUnasked(ref), "noted").toBe(true);
+		expect(startUnasked(ref), "noted").toBe("node");
+	});
+
+	it("notes why its node's word is no ask, where it says they asked with other words", async () => {
+		const { words } = await start(
+			{ words: "heavily review", id: "A6" },
+			{ personAsked: async () => "other" },
+		);
+
+		expect(taken(words)).toBeUndefined();
+		expect(startUnasked(ref), "noted").toBe("other");
+	});
+
+	it("keeps the person's ask though no quest could be made, with the words said instead", async () => {
+		const { words } = await start(
+			{ words: "heavily review", link: "https://chat.example/p1", id: "A7" },
+			{ personAsked: async () => persons, createFails: "refused" },
+		);
+
+		expect(words, "what is said instead").toContain("the node's prose");
+		expect(taken(words)).toMatchObject({
+			text: "heavily review https://chat.example/p1",
+			firstWords: words,
+		});
+	});
+
+	it("keeps the person's ask though the start threw, with the words it left", async () => {
+		const { words, threw } = await start(
+			{ words: "heavily review", link: "https://chat.example/p1", id: "A8" },
+			{ personAsked: async () => persons, createFails: "throws" },
+		);
+
+		expect(threw, "the throw still goes on").toBeInstanceOf(Error);
+		expect(taken(words)).toMatchObject({
+			text: "heavily review https://chat.example/p1",
+			firstWords: words,
+		});
+	});
+
+	it("keeps the person's ask of a seed the start can't read whole", async () => {
+		// A seed whose id is none still holds words and a link a node
+		// hashed, and the session goes on to the work its prose asks.
+		const { words } = await start(
+			{ words: "heavily review", link: "https://chat.example/p1", id: 7 },
+			{ personAsked: async () => persons },
+		);
+
+		expect(taken(words)).toMatchObject({
+			text: "heavily review https://chat.example/p1",
+			firstWords: words,
+		});
 	});
 
 	it("keeps none where its node can't be asked, and still says its words", async () => {
@@ -470,6 +521,7 @@ describe("a sprouted session's start, where its node says who asked it", () => {
 		expect(threw).toBeUndefined();
 		expect(words).toMatch(/is made and loaded for it/u);
 		expect(taken(words)).toBeUndefined();
+		expect(startUnasked(ref), "noted").toBe("node");
 	});
 });
 

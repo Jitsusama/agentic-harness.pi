@@ -41,7 +41,7 @@ import {
 } from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
-import { startWasUnasked } from "../../lib/internal/session/started-ask.ts";
+import { startUnasked } from "../../lib/internal/session/started-ask.ts";
 import { askedGrant, isAsked, isPointedAt } from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
@@ -187,9 +187,10 @@ export async function postingFor(
 	const said = await byTheList(bound, proposal);
 	if (said.may) return said;
 	// A start whose words its node calls nobody's is told what that holds.
-	const listed = startWasUnasked(session)
-		? { ...said, why: `${said.why} ${UNTYPED}` }
-		: said;
+	const listed =
+		startUnasked(session) !== undefined
+			? { ...said, why: `${said.why} ${UNTYPED}` }
+			: said;
 	// What goes on the person's word is a draft the tool showed them.
 	const change = bound.target.change;
 	if (asking.draft === undefined) {

@@ -4,7 +4,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ import {
 	noteStartUnasked,
 	type StartedAsk,
 	startAskedByPerson,
-	startWasUnasked,
+	startUnasked,
 	takeStartedAsk,
 } from "../../../../lib/internal/session/started-ask.ts";
 import { WORKER_SOCKET_VARIABLE } from "../../../../lib/mesh/worker-socket.ts";
@@ -63,49 +63,47 @@ describe("whose ask a start was, held to its seed", () => {
 			return { at: NOW, words: HASH, from: "home" };
 		});
 
-		expect(answer).toBeUndefined();
+		expect(answer).toBe("node");
 		expect(asked).toBe(0);
 	});
 
 	it("is nobody's where the node hashed other words", async () => {
 		const other = JSON.stringify({ v: 1, words: "review everything" });
 
-		expect(await startAskedByPerson(other, ROOM, NOW, says())).toBeUndefined();
+		expect(await startAskedByPerson(other, ROOM, NOW, says())).toBe("other");
 	});
 
 	it("is nobody's where the seed is none a node would hash", async () => {
-		expect(
-			await startAskedByPerson("review it", ROOM, NOW, says()),
-		).toBeUndefined();
-		expect(
-			await startAskedByPerson(undefined, ROOM, NOW, says()),
-		).toBeUndefined();
+		expect(await startAskedByPerson("review it", ROOM, NOW, says())).toBe(
+			"node",
+		);
+		expect(await startAskedByPerson(undefined, ROOM, NOW, says())).toBe("node");
 	});
 
 	it("is nobody's where the node says none", async () => {
 		expect(
 			await startAskedByPerson(RAW, ROOM, NOW, async () => undefined),
-		).toBeUndefined();
+		).toBe("node");
 	});
 
 	it("lapses a day after it was asked", async () => {
 		expect(
 			await startAskedByPerson(RAW, ROOM, NOW, says(23 * HOUR)),
 			"within the day",
-		).toBeDefined();
-		expect(
-			await startAskedByPerson(RAW, ROOM, NOW, says(25 * HOUR)),
-		).toBeUndefined();
+		).toMatchObject({ from: "home" });
+		expect(await startAskedByPerson(RAW, ROOM, NOW, says(25 * HOUR))).toBe(
+			"lapsed",
+		);
 	});
 
 	it("takes a clock a few minutes ahead, and none further", async () => {
 		expect(
 			await startAskedByPerson(RAW, ROOM, NOW, says(-2 * 60 * 1000)),
 			"two minutes ahead",
-		).toBeDefined();
-		expect(
-			await startAskedByPerson(RAW, ROOM, NOW, says(-HOUR)),
-		).toBeUndefined();
+		).toMatchObject({ from: "home" });
+		expect(await startAskedByPerson(RAW, ROOM, NOW, says(-HOUR))).toBe(
+			"lapsed",
+		);
 	});
 
 	it("is nobody's where the node can't be asked", async () => {
@@ -113,7 +111,7 @@ describe("whose ask a start was, held to its seed", () => {
 			await startAskedByPerson(RAW, ROOM, NOW, async () => {
 				throw new Error("no socket");
 			}),
-		).toBeUndefined();
+		).toBe("node");
 	});
 });
 
@@ -164,6 +162,7 @@ describe("an ask kept from a start until its first words arrive", () => {
 		keepStartedAsk(session, ask);
 
 		expect(takeStartedAsk(session, ask.firstWords, dir)).toBeUndefined();
+		expect(startUnasked(session), "why it is nobody's now").toBe("taken");
 	});
 
 	it("is taken by nobody where its use can't be written down", () => {
@@ -172,6 +171,23 @@ describe("an ask kept from a start until its first words arrive", () => {
 		expect(
 			takeStartedAsk(session, ask.firstWords, join(dir, "none\0such")),
 		).toBeUndefined();
+		expect(startUnasked(session), "why it is nobody's now").toBe("unwritten");
+	});
+
+	it("clears away what was taken more than a day before, which guards nothing", () => {
+		const DAY = 24 * HOUR;
+		const old = `${NOW - DAY - HOUR}-${"a".repeat(64)}`;
+		const recent = `${NOW - HOUR}-${"b".repeat(64)}`;
+		for (const name of [old, recent, "notes.txt"]) {
+			writeFileSync(join(dir, name), "");
+		}
+		keepStartedAsk(session, ask);
+
+		takeStartedAsk(session, ask.firstWords, dir, NOW);
+
+		expect(readdirSync(dir).sort()).toEqual(
+			[`${ask.at}-${ask.words}`, recent, "notes.txt"].sort(),
+		);
 	});
 
 	it("is nothing where none was kept", () => {
@@ -179,10 +195,14 @@ describe("an ask kept from a start until its first words arrive", () => {
 	});
 
 	it("says a start was nobody's ask only once that is noted", () => {
-		expect(startWasUnasked(session), "before").toBe(false);
+		expect(startUnasked(session), "before").toBeUndefined();
 
 		noteStartUnasked(session);
 
-		expect(startWasUnasked(session), "after").toBe(true);
+		expect(startUnasked(session), "after").toBe("node");
+
+		noteStartUnasked(session, "lapsed");
+
+		expect(startUnasked(session), "with why").toBe("lapsed");
 	});
 });

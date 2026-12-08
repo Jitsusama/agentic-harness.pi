@@ -35,8 +35,13 @@ const HOUR = 60 * 60 * 1000;
 let asks = 0;
 
 /** A session whose start its node says the person asked with `text`. */
-const startedWith = (pulls: number[], text: string, ago = HOUR) => {
-	const made = session(pulls);
+const startedWith = (
+	pulls: number[],
+	text: string,
+	ago = HOUR,
+	more: object = {},
+) => {
+	const made = session(pulls, more);
 	asks += 1;
 	keepStartedAsk(WINDOW, {
 		text,
@@ -46,9 +51,20 @@ const startedWith = (pulls: number[], text: string, ago = HOUR) => {
 		firstWords: FIRST,
 	});
 	const begins = () => made.hears(FIRST, "extension");
+	/** The first words sent to wait for the run already going to end. */
+	const beginsAfter = () =>
+		made.stub.lifecycle.get("input")?.(
+			{
+				type: "input",
+				text: FIRST,
+				source: "extension",
+				streamingBehavior: "followUp",
+			},
+			WINDOW,
+		);
 	const ends = () =>
 		made.stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
-	return { ...made, begins, ends };
+	return { ...made, begins, beginsAfter, ends };
 };
 
 describe("a review asked for where the session was started", () => {
@@ -175,6 +191,87 @@ describe("a review asked for where the session was started", () => {
 		expect(posts()).toBe(0);
 	});
 
+	it("reaches the run its first words start where they wait for one going to end", async () => {
+		const { beginsAfter, ends, reviews, posts } = startedWith(
+			[297],
+			`heavily review ${message}`,
+		);
+		beginsAfter();
+		await ends();
+
+		expect(await reviews(297)).toContain(STARTED);
+		expect(posts()).toBe(1);
+	});
+
+	it("says whose ask waits on a read, where the change is published before it is read", async () => {
+		const { begins, drafts, publishes, posts } = startedWith(
+			[298],
+			`heavily review ${message}`,
+		);
+		begins();
+		await drafts(298);
+
+		const held = await publishes(298);
+
+		expect(held).toMatch(REFUSED);
+		expect(held).toContain(
+			`What the person started this session with ("heavily review ${message}") asks for a review of what a link leads to`,
+		);
+		expect(posts()).toBe(0);
+	});
+
+	it("says no read is waited on once a pointing ask has lapsed", async () => {
+		const { begins, drafts, publishes } = startedWith(
+			[299],
+			`heavily review ${message}`,
+			25 * HOUR,
+		);
+		begins();
+		await drafts(299);
+
+		const held = await publishes(299);
+
+		expect(held).toMatch(REFUSED);
+		expect(held).not.toContain("publish again");
+	});
+
+	it("has the session say so to the person where its send fails, since no window here is one they read", async () => {
+		const { begins, reviews } = startedWith(
+			[300],
+			`review ${link(300)}`,
+			HOUR,
+			{
+				"--method POST repos/Shopify/world/pulls/300/reviews": {
+					code: 1,
+					stderr: "HTTP 422",
+				},
+			},
+		);
+		begins();
+
+		const went = await reviews(300);
+
+		expect(went).toContain("nothing is known to have landed");
+		expect(went).toContain(
+			`Say so to the person now, with ${link(300)}: they asked on another machine, and no window here is one they read.`,
+		);
+	});
+
+	it("goes when the session becomes another", async () => {
+		const { stub, begins, reviews, posts } = startedWith(
+			[301],
+			`heavily review ${message}`,
+		);
+		await stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason: "new" },
+			WINDOW,
+		);
+		begins();
+
+		expect(await reviews(301)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
 	it("lapses a day after the person asked", async () => {
 		const { begins, reviews, posts } = startedWith(
 			[292],
@@ -200,6 +297,38 @@ describe("a session started with words its node calls nobody's", () => {
 		expect(held).toContain(
 			"nobody typed for this review, so it isn't posted in their name",
 		);
+		expect(posts()).toBe(0);
+	});
+
+	it("says nothing of it beside a line the person has since typed for the change", async () => {
+		const { hears, drafts, publishes } = session([302]);
+		noteStartUnasked(WINDOW);
+		hears(`review ${link(302)}`);
+		await drafts(302);
+
+		const held = await publishes(302);
+
+		expect(held).toMatch(REFUSED);
+		expect(held, "their line stands").toContain(
+			"The person asked for a review",
+		);
+		expect(held).not.toContain("nobody typed for this review");
+	});
+
+	it.each([
+		["other", "with other words than this one's"],
+		["lapsed", "an ask stands a day"],
+		["taken", "was taken before"],
+		["unwritten", "couldn't write down"],
+	] as const)("says why where the start's ask was %s", async (why, words) => {
+		const { reviews, posts } = session([303]);
+		noteStartUnasked(WINDOW, why);
+
+		const held = await reviews(303);
+
+		expect(held).toMatch(REFUSED);
+		expect(held).toContain(words);
+		expect(held).toContain("so it isn't posted in their name");
 		expect(posts()).toBe(0);
 	});
 
