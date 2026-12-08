@@ -131,6 +131,9 @@ const CHANGE_LINK =
 /** A change as its host labels it: `owner/name#12`. */
 const CHANGE_LABEL = /(?<![\w./-])([\w.-]+\/[\w.-]+)#(\d+)\b/g;
 
+/** A change's name as a line holds it, by either: the source of a pattern. */
+export const CHANGE_NAME = `(?:${CHANGE_LINK.source}|${CHANGE_LABEL.source})`;
+
 /** A change a person named, by its link or as its host labels it. */
 export interface NamedChange {
 	/** The host its link named, in small letters; none for a label. */

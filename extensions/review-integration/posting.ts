@@ -295,14 +295,19 @@ function actingAs(
 			why: "This change couldn't be read, so who wrote it can't be told, and nothing is done to it here.",
 		};
 	}
+	const facts = {
+		author: proposal.author.id,
+		signedIn: who.id,
+		...(who.unsaid === undefined ? {} : { unsaid: who.unsaid }),
+		...ownOf(loaded),
+	};
+	// Their own change needs no line, so it uses none up: asked first,
+	// a line that spoke of one change would be held to this one.
+	const own = actingOn(facts);
+	if (own.may) return own;
 	const ask = typedAsk(session, spelled(change, proposal), act);
 	const acting = actingOn(
-		{
-			author: proposal.author.id,
-			signedIn: who.id,
-			...(who.unsaid === undefined ? {} : { unsaid: who.unsaid }),
-			...ownOf(loaded),
-		},
+		facts,
 		ask !== undefined && !("line" in ask) ? ask : undefined,
 	);
 	if (acting.may) return acting;

@@ -19,6 +19,7 @@ import { composePrBody } from "../../../lib/core/sections/compose.ts";
 import { PR_SHAPE } from "../../../lib/core/sections/sanctioned.ts";
 import { usesDepth } from "../../../lib/core/sections/shape.ts";
 import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
+import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { sayProposed } from "../../../lib/internal/session/landings.ts";
 import { count } from "../../../lib/ui/count.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
@@ -26,6 +27,7 @@ import { isOwnRepository, withOwnListUnread } from "../own.ts";
 import { actingForEach } from "../posting.ts";
 import { GLYPH, proposalLine } from "../render.ts";
 import { councilFirst } from "../reviewed-first.ts";
+import { toldOfLine } from "../typed.ts";
 import { checkoutSize } from "./change-size.ts";
 import { checkoutFacts, tipSubject } from "./offer-checkout.ts";
 import { confirmWrite, missingMethod } from "./offer-gates.ts";
@@ -323,6 +325,14 @@ export async function retargetStack(
 	const acting = await actingForEach(bound, ctx, moving);
 	if (!acting.may) {
 		return refuse(`${acting.why} No change in the stack was moved.`);
+	}
+	if (acting.onLine !== undefined) {
+		toldOfLine(
+			ctx,
+			GUARDS.reviewOffer.name,
+			`review_offer retarget-stack on ${change.label}`,
+			acting.onLine,
+		);
 	}
 
 	const decision = await confirmWrite(

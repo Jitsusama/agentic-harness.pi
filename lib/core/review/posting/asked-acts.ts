@@ -45,7 +45,7 @@
  * is told are the caller's (extensions/review-integration/typed.ts).
  */
 
-import { APOSTROPHE, isNamed, NO, namedOn } from "./posting.ts";
+import { APOSTROPHE, CHANGE_NAME, isNamed, NO, namedOn } from "./posting.ts";
 
 /** An act on a change, as far as a typed line asks for one. */
 export type Act =
@@ -86,11 +86,12 @@ const WORDS: Record<Act, { does: string; of?: string }> = {
 	},
 	close: {
 		does: "clos(?:e|es|ed|ing)|abandon\\w*|drop\\w*|withdr[ae]w\\w*|kill\\w*|retir\\w*|scrap\\w*",
+		of: "(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:closed|dropped|abandoned|withdrawn|gone)",
 	},
 	reopen: { does: "re-?open\\w*|open\\w*|restor\\w*|reviv\\w*" },
 	merge: {
 		does: "merg\\w*|land\\w*|queu\\w*|ship\\w*|submit\\w*",
-		of: "\\/merge|get\\s+(?:it|them|this|that|these|those)\\s+(?:in|through)",
+		of: "\\/merge|(?:get|want|need|like)\\s+(?:it|them|this|that|these|those)\\s+(?:in|through|merged|landed|shipped|queued|submitted)",
 	},
 	retarget: {
 		does: "retarget\\w*|restack\\w*|rebas\\w*|re-?point\\w*|mov(?:e|es|ed|ing)",
@@ -98,15 +99,8 @@ const WORDS: Record<Act, { does: string; of?: string }> = {
 	},
 	say: {
 		does: "comment\\w*|repl(?:y|ies|ied|ying)|respon\\w*|answer\\w*|say|tell|post\\w*|ask\\w*|thank\\w*|(?:un)?resolv\\w*|react\\w*|writ(?:e|es|ing)|address\\w*|annotat\\w*|mention\\w*|nudg\\w*|ping\\w*|send\\w*",
-		of: "threads?|remarks?",
 	},
 };
-
-/**
- * The acts a line that only names the change does not ask for: each
- * takes a word of its own.
- */
-const TAKES_ITS_WORD: ReadonlySet<Act> = new Set(["merge", "close", "say"]);
 
 /** A whole word of `words`, in any case. */
 const whole = (words: string) => `(?<![\\w-])(?:${words})(?![\\w-])`;
@@ -119,24 +113,131 @@ const SAYS = Object.fromEntries(
 	]),
 ) as Record<Act, RegExp>;
 
+/**
+ * An act's word as it asks: whole, and not as a thing done ("merged",
+ * "closed", "posted"), which tells of the act and asks for none.
+ */
+const asking = (does: string) => `(?<![\\w-])(?:${does})(?<!ed)(?![\\w-])`;
+
+/** A change, or what stands on one, as an act is said of it. */
+const THING =
+	"prs?|mrs?|changes?|pull\\s+requests?|patch(?:es)?|fix(?:es)?|stacks?|ones?|drafts?|reviews?|comments?|threads?|remarks?|repl(?:y|ies)|two|three|four|five";
+
+/** What follows "it" or "that" standing for a change, where a noun of its own would not. */
+const THEN =
+	"now|please|pls|too|then|once|when|whenever|after|before|if|unless|until|as|and|or|but|so|for|to|on|in|into|onto|of|with|up|out|off|back|through|first|today|tonight|tomorrow|already|yet|again|since|because|while|anyway|also|instead|straight|right|immediately|asap|thanks|myself|yourself|that|which|both|all";
+
+/** "It" and its like, standing for a change: not "that table". */
+const IT = `(?:it|them|this|that|these|those|both|all|everything)(?=[\\s.!]*$|\\s*[.,;:!?)]|\\s+(?:${THEN})(?![\\w-]))`;
+
+/** A word that stands before a thing: "the", "his", "Sam's". */
+const WHOSE =
+	"(?:the|this|that|these|those|his|her|their|my|our|your|a|an|each|every|all|both|[\\w.-]+['\u2019]s)";
+
+/** A word between an act and what it is said of: "reply to", "comment on". */
+const TO = "(?:(?:to|on|for|in|with|up|out|off|back|about|at)\\s+){0,2}";
+
+/**
+ * What an act is said of: "it", or a change and what stands on one,
+ * with at most two words to tell which ("the posting guard change").
+ */
+const OF_A_CHANGE = `${TO}(?:${IT}|(?:${WHOSE}\\s+)?(?:[\\w'\u2019-]+\\s+){0,2}?(?:${THING})(?![\\w-]))`;
+
+/** Words a command opens with, which ask as it does: "ok", "go ahead and", "you can". */
+const OPENS =
+	"yes|yep|yeah|ok|okay|sure|alright|right|now|please|pls|just|also|then|so|and|go\\s+ahead(?:\\s+and)?|you\\s+(?:can|may|should|could)|we\\s+(?:can|should|could)|can\\s+you|could\\s+you|would\\s+you|will\\s+you|let['\u2019]?s|feel\\s+free\\s+to|i\\s+think|i\\s+guess|do|go|to|lgtm|approved|great|good|perfect|cool|nice|fine";
+
+/** Words a command goes on with, which say when or how and name no other thing. */
+const GOES_ON =
+	"please|pls|now|then|too|already|away|ahead|when|whenever|once|after|if|as|tonight|today|tomorrow|first|anyway|again|and|but|so|before|while|until|unless|straight|right|immediately|asap|thanks|on\\s+green|at\\s+will";
+
+/**
+ * An act's word as the command itself: where a clause opens with it,
+ * and it is said of nothing else ("merge", "ok, ship", "merge when CI
+ * is green"; not "merge main into the branch").
+ */
+const command = (does: string) =>
+	`(?:^|[.;!?,:]\\s*|(?<![\\w-])(?:and|then|but|or)\\s+)(?:(?:${OPENS})[,\\s]+)*(?:${does})(?<!ed)(?=[\\s.!]*$|\\s*[.;!?,:]|\\s+(?:${GOES_ON})(?![\\w-]))`;
+
+/** A word that speaks to someone on a change: "tell him", "ask Sam", "reply to the author". */
+const SPEAKS_TO =
+	"tell|ask(?:s|ing)?|thank(?:s|ing)?|ping(?:s|ing)?|nudg(?:e|es|ing)|mention(?:s|ing)?|answer(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?|cc";
+
+/** Who such a word is not said to on a change: the session, or no one. */
+const NO_ONE =
+	"me|us|myself|yourself|you|if|whether|what|why|how|when|where|about|for|the|a|an|this|that|these|those|my|our|your|some|any|it|to|and|or|again|first|before|after|once|then|now|please|back";
+
+/** Someone on a change: its author, or whoever the line names. */
+const SOMEONE = `(?:the\\s+(?:authors?|reviewers?|owners?|maintainers?|team)|(?!(?:${NO_ONE})(?![\\w-]))[\\w@][\\w'\u2019.-]*)`;
+
+/**
+ * The acts a line that only names the change does not ask for, each
+ * taking a word of its own, and what that word is said with: the
+ * words that are the command by themselves where not every word of
+ * the act is (a bare "say" or "write" commands nothing on a change),
+ * and the words said to someone.
+ */
+const ITS_WORD: Partial<Record<Act, { command?: string; to?: string }>> = {
+	merge: {},
+	close: {},
+	say: {
+		command:
+			"comment(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?|post(?:s|ing)?|react(?:s|ing)?",
+		to: SPEAKS_TO,
+	},
+};
+
+/**
+ * Whether a line's words ask for each act that takes its own word:
+ * the word said of a change ("merge it", "close that", "reply to
+ * Sam's thread"), said to someone ("ask Sam whether"), as the command
+ * ("ok, ship"), or in a turn of phrase that is the ask ("get it in").
+ * Until 8 December the word anywhere in the line was the ask, and our
+ * own council read "tell me what you find" as a go to comment on any
+ * author's change for twelve hours.
+ */
+const ASKS = Object.fromEntries(
+	Object.entries(ITS_WORD).map(([act, its]) => {
+		const { does, of } = WORDS[act as Act];
+		return [
+			act,
+			new RegExp(
+				[
+					`${asking(does)}\\s+${OF_A_CHANGE}`,
+					command(its.command ?? does),
+					...(its.to === undefined
+						? []
+						: [
+								`(?<![\\w-])(?:${its.to})\\s+(?:(?:back\\s+)?to\\s+)?${SOMEONE}`,
+							]),
+					...(of === undefined ? [] : [whole(of)]),
+				].join("|"),
+				"i",
+			),
+		];
+	}),
+) as Partial<Record<Act, RegExp>>;
+
 /** The words between a no and what it turns down: a few, and only words. */
 const BETWEEN = "(?:[\\w'\u2019-]+\\s+)";
 
 /**
  * Whether a line's words say not to do each act: a word that says no,
  * then the act's word with at most four words between, as posting.ts
- * hears "don't post them yet"; "stop", "cancel", "pause", "hold off"
- * or "wait before", then the act's word with at most two between;
- * "no" and the act's word with at most one between ("no merging until
- * Sam approves"); or "don't" that ends what it says. Not where the no
- * is of something that speeds the act along ("don't forget to merge
- * it") or asks why not.
+ * hears "don't post them yet", and as it is said of what is done
+ * ("this must not be merged") or past a comma ("never, ever merge
+ * it"); "stop", "cancel", "pause", "hold off" or "wait before", then
+ * the act's word with at most two between; "no" and the act's word
+ * with at most one between ("no merging until Sam approves"); or
+ * "don't" that ends what it says. Not where the no is of something
+ * that speeds the act along ("don't forget to merge it") or asks why
+ * not.
  */
 const SAYS_NOT = Object.fromEntries(
 	Object.entries(WORDS).map(([act, { does }]) => [
 		act,
 		new RegExp(
-			`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|be)\\b)\\s+${BETWEEN}{0,4}?(?:${does})(?![\\w-])` +
+			`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|be\\s+(?:lazy|shy|afraid|scared|slow|timid))\\b)[\\s,]+${BETWEEN}{0,4}?(?:${does})(?![\\w-])` +
 				`|\\b(?:stop|cancel|pause|hold\\s+off|wait\\s+(?:before|on|with|to))\\s+${BETWEEN}{0,2}?(?:${does})(?![\\w-])` +
 				`|\\bno\\s+${BETWEEN}{0,1}?(?:${does})(?![\\w-])` +
 				`|\\b(?:don${APOSTROPHE}?t|do\\s+not)\\s*(?:[.!,;]|$)`,
@@ -144,6 +245,25 @@ const SAYS_NOT = Object.fromEntries(
 		),
 	]),
 ) as Record<Act, RegExp>;
+
+/**
+ * A line that takes back what was asked and says no act: "stop",
+ * "wait", "not yet", "never mind", "no". It is the whole of the line,
+ * so "wait, merge it now" takes nothing back.
+ */
+const TAKES_BACK = new RegExp(
+	`^(?:(?:no+|nope|stop|wait|hold\\s+(?:on|off|it|up)|not\\s+(?:yet|now)|cancel|abort|never\\s*mind|scratch\\s+that|forget\\s+(?:it|that)|don${APOSTROPHE}?t|do\\s+not|leave\\s+(?:it|that|this|them)(?:\\s+alone)?|hands\\s+off)(?:\\s+(?:that|it|this|please|yet|now|for\\s+now|a\\s+(?:sec|second|minute|moment|bit)|everything|all|there))*[\\s.!,]*)+$`,
+	"i",
+);
+
+/** Words that say to leave a change be, whatever the act. */
+const LEAVES = new RegExp(
+	`(?<![\\w-])leave\\b[^.;!?]*\\balone\\b|(?<![\\w-])hands\\s+off\\b|\\b${NO}\\s+touch\\b|(?<![\\w-])(?:stay|keep)\\s+(?:away|off|out)\\b`,
+	"i",
+);
+
+/** A word that says no, anywhere in a line. */
+const HOLDS_A_NO = new RegExp(`(?<![\\w-])${NO}(?![\\w-])`, "i");
 
 /** A change as a line is held to it: its label, and its page where it has one. */
 interface Change {
@@ -154,13 +274,29 @@ interface Change {
 /** The acts a line that names no change is held to one change for. */
 const TAKES_ONE: ReadonlySet<Act> = new Set(["merge", "close"]);
 
-/** Words that speak of more than one change. */
-const SEVERAL = new RegExp(
-	whole(
-		"them|these|those|all|both|each|every|everything|stacks?|changes|prs|mrs|pull\\s+requests|ones|two|three|four|five",
-	),
-	"i",
-);
+/** Words that stand for more than one change. */
+const MANY = "them|these|those|both|all|everything|each|every";
+
+/** More than one change, or what holds several. */
+const THINGS =
+	"prs|mrs|changes|pull\\s+requests|patch(?:es)|fix(?:es)|stacks?|ones|drafts|two|three|four|five";
+
+/**
+ * Whether a line's words say each one-change act of several: by what
+ * the act is said of ("merge them", "land the stack", "close Sam's
+ * two"), never by a word elsewhere in the line ("merge it once all
+ * the checks pass").
+ */
+const OF_SEVERAL = Object.fromEntries(
+	[...TAKES_ONE].map((act) => [
+		act,
+		new RegExp(
+			`${asking(WORDS[act].does)}\\s+${TO}(?:(?:${MANY})(?![\\w-])|(?:${WHOSE}\\s+)?(?:[\\w'\u2019-]+\\s+){0,2}?(?:${THINGS})(?![\\w-]))` +
+				"|(?<![\\w-])(?:get|want|need|like)\\s+(?:them|these|those)(?![\\w-])",
+			"i",
+		),
+	]),
+) as Partial<Record<Act, RegExp>>;
 
 /**
  * How a question that asks nothing done opens: one of whether it was
@@ -168,27 +304,91 @@ const SEVERAL = new RegExp(
  * for it, as do "how about" and "what about".
  */
 const ASKS_NOTHING = new RegExp(
-	`^(?:(?:so|and|but|wait|ok|okay|hmm)[,\\s]+)*(?:did|have|has|had|is|are|was|were|should|shall|do|does|when|which|who|whether|how(?!\\s+about\\b)|what(?!\\s+about\\b)|why(?!\\s+(?:not|don${APOSTROPHE}?t|do\\s+not)\\b))\\b`,
+	`^(?:(?:so|and|but|wait|ok|okay|hmm)[,\\s]+)*(?:did|have|has|had|is|are|was|were|should|shall|do|does|when|which|who|whether|how(?!\\s+about\\b)|what(?!\\s+about\\b)|why(?!\\s+(?:don${APOSTROPHE}?t|do\\s+not|not)\\b))\\b`,
 	"i",
 );
 
+/** Words that ask for a thing done, in a question however it opens. */
+const ASKS_ANYWAY = /\b(?:can|could|will|would)\s+you\b|\bplease\b/i;
+
 /**
- * The lines of what the person typed that are theirs to read, each
- * with the changes it names: none quoted, and none inside a fence,
- * which is how a thing pasted from elsewhere is set off.
+ * A word after which a change named is what the line waits on or
+ * points to, not what it speaks of: "until", "superseded by".
  */
-function ownLines(typed: string): ReturnType<typeof namedOn>[] {
-	const lines: ReturnType<typeof namedOn>[] = [];
-	let fenced = false;
+const POINTS_TO =
+	"until|till|before|after|once|when|whenever|unless|while|if|since|because|superseded\\s+by|replaced\\s+by|in\\s+favou?r\\s+of|instead\\s+of|blocked\\s+(?:by|on)|depends?\\s+on|on\\s+top\\s+of|behind|like|as\\s+in|same\\s+as|duplicate\\s+of|dupe?\\s+of|covered\\s+by|fixed\\s+(?:by|in)|done\\s+in|part\\s+of|see|per|unlike|than|against|versus|vs";
+
+/**
+ * Each change a line names only to point to, with the words that
+ * point: at most one word between ("once both shop/world#32").
+ */
+const POINTED_TO = new RegExp(
+	`((?<![\\w-])(?:${POINTS_TO})\\s+(?:[\\w'\u2019-]+\\s+)?)${CHANGE_NAME}(?:\\s*(?:,|and|or|&|\\+)\\s*${CHANGE_NAME})*`,
+	"gi",
+);
+
+/** A change's name, wherever it stands in a line. */
+const NAMED = new RegExp(CHANGE_NAME, "gi");
+
+/** A change named by its number alone: "#32". */
+const NUMBER = /(?<![\w/#-])#(\d+)\b/g;
+
+/** A run of marks that opens or closes a fence. */
+const FENCE = /`{3,}|~{3,}/g;
+
+/** One line of the person's own, as far as an act is read from it. */
+interface OwnLine {
+	/** Each change it speaks of, by its link or as `owner/name#12`. */
+	named: ReturnType<typeof namedOn>["named"];
+	/** Each change it speaks of by its number alone. */
+	numbers: string[];
+	/** Its words, each name blanked. */
+	said: string;
+	/** Its words, each change it speaks of said as "it". */
+	asIt: string;
+}
+
+/**
+ * The lines of what the person typed that are theirs to read: none
+ * quoted, and none inside a fence, which is how a thing pasted from
+ * elsewhere is set off. A fence closes on a line that is a run of its
+ * own mark at least as long, so one pasted inside a longer one closes
+ * nothing.
+ */
+function ownLines(typed: string): OwnLine[] {
+	const lines: OwnLine[] = [];
+	let fence: string | undefined;
 	for (const line of typed.split("\n")) {
 		const text = line.trim();
-		const marks = text.split(/```|~~~/).length - 1;
-		if (marks > 0) {
-			// One that opens and closes on its line leaves what follows alone.
-			if (marks % 2 === 1) fenced = !fenced;
+		const runs = text.match(FENCE) ?? [];
+		if (fence !== undefined) {
+			const [run] = runs;
+			if (
+				run !== undefined &&
+				run === text &&
+				run[0] === fence[0] &&
+				run.length >= fence.length
+			) {
+				fence = undefined;
+			}
 			continue;
 		}
-		if (!fenced && !text.startsWith(">")) lines.push(namedOn(line));
+		if (runs.length > 0) {
+			// One that opens and closes on its line leaves what follows alone.
+			if (runs.length % 2 === 1) fence = runs.at(-1);
+			continue;
+		}
+		if (text.startsWith(">")) continue;
+		const spoken = line.replace(POINTED_TO, (_all, points: string) => points);
+		const { named, said } = namedOn(spoken);
+		lines.push({
+			named,
+			numbers: [...said.matchAll(NUMBER)].flatMap(([, number]) =>
+				number === undefined ? [] : [number],
+			),
+			said: said.replace(NUMBER, " "),
+			asIt: spoken.replace(NAMED, " it ").replace(NUMBER, " it "),
+		});
 	}
 	return lines;
 }
@@ -205,11 +405,16 @@ function told(said: string): string {
 		.filter(
 			(sentence) =>
 				!(
-					sentence.trimEnd().endsWith("?") && ASKS_NOTHING.test(sentence.trim())
+					sentence.trimEnd().endsWith("?") &&
+					ASKS_NOTHING.test(sentence.trim()) &&
+					!ASKS_ANYWAY.test(sentence)
 				),
 		)
 		.join(" ");
 }
+
+/** Whether a line names any change. */
+const names = (line: OwnLine) => line.named.length + line.numbers.length > 0;
 
 /**
  * Whether what the person typed, asking for `act`, speaks of one
@@ -217,11 +422,11 @@ function told(said: string): string {
  * holds such a line to the first change it goes on.
  */
 export function speaksOfOne(typed: string, act: Act): boolean {
-	if (!TAKES_ONE.has(act)) return false;
+	const several = OF_SEVERAL[act];
+	if (several === undefined) return false;
 	const lines = ownLines(typed);
 	return (
-		lines.every((line) => line.named.length === 0) &&
-		!lines.some((line) => SEVERAL.test(line.said))
+		!lines.some(names) && !lines.some((line) => several.test(told(line.said)))
 	);
 }
 
@@ -232,23 +437,36 @@ function heard(
 	change: Change,
 ): "asks" | "not" | undefined {
 	const lines = ownLines(typed);
-	const names = lines.flatMap((line) => line.named);
+	const number = /#(\d+)$/.exec(change.label)?.[1];
+	const about = (line: OwnLine) =>
+		line.named.some((one) => isNamed(one, change)) ||
+		(number !== undefined && line.numbers.includes(number));
 	// What names other changes alone speaks of those, every line of it.
-	if (names.length > 0 && !names.some((one) => isNamed(one, change))) {
-		return undefined;
-	}
+	if (lines.some(names) && !lines.some(about)) return undefined;
+	const itsWord = ASKS[act];
 	let asks = false;
-	for (const { named, said } of lines) {
-		const here = named.some((one) => isNamed(one, change));
+	let back = false;
+	for (const line of lines) {
+		const here = about(line);
 		// A line that names other changes alone speaks of those.
-		if (named.length > 0 && !here) continue;
-		const words = told(said);
-		if (SAYS_NOT[act].test(words)) return "not";
-		if (SAYS[act].test(words) || (here && !TAKES_ITS_WORD.has(act))) {
+		if (names(line) && !here) continue;
+		const words = told(line.said);
+		if (SAYS_NOT[act].test(words) || LEAVES.test(words)) return "not";
+		if (TAKES_BACK.test(words.trim())) {
+			// What a later line of the same words asks stands.
+			back = true;
+			asks = false;
+		} else if (
+			itsWord === undefined
+				? SAYS[act].test(words) ||
+					(here && words.trim() !== "" && !HOLDS_A_NO.test(words))
+				: itsWord.test(told(line.asIt))
+		) {
 			asks = true;
 		}
 	}
-	return asks ? "asks" : undefined;
+	if (asks) return "asks";
+	return back ? "not" : undefined;
 }
 
 /**
