@@ -27,8 +27,11 @@ import {
 
 const message = "https://chat.example/archives/C1/p1796742949475689";
 const FIRST = "This session was sprouted, and quest QEST-1 is made for it.";
+// Whose word the ask is goes with every post on it: the node's reading
+// of its asker is a machine's word, which one that drops its marks at
+// that machine passes, and never proof.
 const STARTED =
-	"because the person asked for a review of it where they started this session, on home";
+	"because the person asked for a review of it, by home's node's reading of who asked this session's start";
 const HOUR = 60 * 60 * 1000;
 
 /** Each case's ask is its own: one taken is taken for good. */
