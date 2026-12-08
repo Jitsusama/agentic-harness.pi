@@ -44,7 +44,7 @@ import {
 	rmSync,
 	statSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { constants, createGzip } from "node:zlib";
 import type { Exec } from "../../core/exec/index.ts";
@@ -191,13 +191,16 @@ async function carryAll(
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
 	}
+	const handed = trees.flatMap((one) =>
+		one.kind === "carried" ? [one.tree] : [],
+	);
 	const said: Handover = {
 		session: session.id,
 		quest: carrying.quest,
-		cwd: withinHome(session.cwd, home),
+		cwd: ranIn(session.cwd, home, handed),
 		...(session.title ? { title: session.title } : {}),
 		...(sessionFile === undefined ? {} : { sessionFile }),
-		trees: trees.flatMap((one) => (one.kind === "carried" ? [one.tree] : [])),
+		trees: handed,
 		...(carrying.fence === undefined ? {} : { fence: carrying.fence }),
 		...(carrying.notes === undefined || carrying.notes.length === 0
 			? {}
@@ -235,6 +238,47 @@ async function carryAll(
 		handover,
 		trees,
 	};
+}
+
+/**
+ * The folder a session ran in as its done file names it: as it lies
+ * within `home`, or, lying outside, as it lies within the tree among
+ * `trees` that holds it by its real path. A pi reads its folder by its
+ * real path, and a room's home reaches the trees its sessions share by
+ * a link, so a session's folder there lies outside home while its tree
+ * is named within it. Named as it stands, no tree would hold it where
+ * it arrives next, and the session would start in its quest's scratch.
+ * The deepest such tree names it; a folder no tree holds, or one that
+ * can't be read, is named as it stands.
+ */
+function ranIn(
+	cwd: string,
+	home: string,
+	trees: readonly HandedTree[],
+): string {
+	const named = withinHome(cwd, home);
+	if (named.startsWith("~")) return named;
+	const real = realOf(cwd);
+	const holding = trees
+		.map((tree) => {
+			const path = underHome(tree.path, home);
+			return { path, inside: relative(realOf(path), real) };
+		})
+		.filter(({ inside }) => !inside.startsWith("..") && !isAbsolute(inside))
+		.sort((one, two) => one.inside.length - two.inside.length)[0];
+	return holding === undefined
+		? named
+		: withinHome(join(holding.path, holding.inside), home);
+}
+
+/** `path` with every link in it followed, or as it stands where it can't be read. */
+function realOf(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		// Gone or out of reach: it is compared as it was named.
+		return path;
+	}
 }
 
 /**
