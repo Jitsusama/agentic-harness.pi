@@ -10,6 +10,8 @@
  * and goes on.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AWAY_TOOL } from "../../../extensions/away-workflow/tool-words.ts";
 
@@ -21,7 +23,23 @@ describe("what the away tool teaches of a message saved as a draft", () => {
 	it("says in one line of its own that it is the person's to send when they like", () => {
 		expect(taught).toHaveLength(1);
 		expect(taught[0]).toMatch(
-			/^A message saved as a draft for the user to send \(a Slack draft, say\) is theirs to send when they like, away or not: say once where it is and carry on by a road of your own\./,
+			/^A message saved as a draft for the user to send \(a Slack draft, a mail draft or any other tool's\) is theirs to send when they like, away or not: /,
+		);
+	});
+
+	// The same day, of a mail draft: nothing named it, so a session
+	// could still end on "send the email draft". The ruling covers any
+	// message written for him to send, said once as the run ends, with
+	// that nothing was sent, and never asked after.
+	it("says once, as the run ends, where it is and that nothing was sent", () => {
+		expect(taught[0]).toContain(
+			": say once, in the reply that ends the run, where it is and that nothing was sent, and carry on by a road of your own.",
+		);
+	});
+
+	it("never asks after it, and leaves undone what needs its answer, saying so", () => {
+		expect(taught[0]).toContain(
+			"Never ask later whether it was sent; work that needs its answer stays undone, and the reply says so.",
 		);
 	});
 
@@ -42,5 +60,26 @@ describe("what the away tool teaches of a message saved as a draft", () => {
 		);
 
 		expect(others).toEqual([]);
+	});
+});
+
+// The skill that makes a mail draft is read as the draft is made, so
+// it carries the same words where the draft is taught.
+describe("what the mail skill says of a draft it made", () => {
+	const skill = readFileSync(
+		join(
+			import.meta.dirname,
+			"../../../skills/google-workspace-guide/SKILL.md",
+		),
+		"utf8",
+	);
+
+	it("says it is said once as the run ends, and is no wait on the person", () => {
+		expect(skill).toContain(
+			"A draft is the person's to send when they like. Say once, in the reply that ends the run, where it is and that nothing was sent.",
+		);
+		expect(skill).toContain(
+			"Never end on `Needs you:` for it, lay no row for it and never ask later whether it was sent; work that needs its answer stays undone, and the reply says so.",
+		);
 	});
 });
