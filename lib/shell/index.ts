@@ -8,7 +8,6 @@
 
 export {
 	extractBody,
-	extractBodyFilePath,
 	extractFlag,
 	hasUnquotedHeredoc,
 	quote,

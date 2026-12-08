@@ -10,13 +10,21 @@
  * reads the short forms (-t, -b) as well as the long ones. Editing a
  * body for attribution is a splice (attribution-edit), not a rebuild,
  * so this module no longer reconstructs commands.
+ *
+ * A body the command names by path is read where the caller says how
+ * to read a file, so the content gates see it as they see a heredoc.
  */
 
 import { type FlagSpec, findFlag } from "../../../command/flags.ts";
 import { tokenize } from "../../../command/tokenize.ts";
-import type { SimpleCommand } from "../../../command/types.ts";
+import type { CommandLine, SimpleCommand } from "../../../command/types.ts";
 import { unquote } from "../../../shell/index.ts";
-import { GH_BODY_SPEC, isGhCommand } from "../../github-cli/index.ts";
+import {
+	type BodyFileReader,
+	GH_BODY_SPEC,
+	isGhCommand,
+	readBodyFile,
+} from "../../github-cli/index.ts";
 
 /** The title flag of gh pr/issue, in its long and short forms. */
 const GH_TITLE_SPEC: FlagSpec = {
@@ -35,10 +43,10 @@ interface GhEntity {
 
 /** Locate a gh pr/issue create or edit command in the token stream. */
 function findGhEntity(
-	command: string,
+	line: CommandLine,
 	kind: "pr" | "issue",
 ): SimpleCommand | undefined {
-	return tokenize(command).commands.find(
+	return line.commands.find(
 		(c) =>
 			c.argv[0]?.text === "gh" &&
 			c.argv[1]?.text === kind &&
@@ -59,9 +67,20 @@ function readFlagValue(
 
 /**
  * Read the body: the heredoc body verbatim when the command has
- * one, otherwise the inline --body (or -b) value, unquoted.
+ * one, otherwise the inline --body (or -b) value, unquoted, and
+ * failing both the file --body-file (or -F) names, its closing
+ * newlines dropped. A file nothing here can read is no body.
  */
-function readBody(command: string, gh: SimpleCommand): string | null {
+function readBody(
+	command: string,
+	line: CommandLine,
+	gh: SimpleCommand,
+	files?: BodyFileReader,
+): string | null {
+	// A path is read first: gh sends the file it names and never
+	// reads a heredoc beside it.
+	const file = files && readBodyFile(line, gh, files);
+	if (file) return file.text?.replace(/\n+$/, "") ?? null;
 	if (gh.heredoc)
 		return command.slice(gh.heredoc.bodySpan.start, gh.heredoc.bodySpan.end);
 	return readFlagValue(gh, GH_BODY_SPEC, "body");
@@ -83,13 +102,18 @@ function readNumber(gh: SimpleCommand): string | null {
  * or a metadata-only edit, carries no reviewable content here, so
  * leave it ungated.
  */
-function parseGhEntity(command: string, kind: "pr" | "issue"): GhEntity | null {
-	const gh = findGhEntity(command, kind);
+function parseGhEntity(
+	command: string,
+	kind: "pr" | "issue",
+	files?: BodyFileReader,
+): GhEntity | null {
+	const line = tokenize(command);
+	const gh = findGhEntity(line, kind);
 	if (!gh) return null;
 
 	const action = gh.argv[2]?.text === "create" ? "create" : "edit";
 	const title = readFlagValue(gh, GH_TITLE_SPEC, "title");
-	const body = readBody(command, gh);
+	const body = readBody(command, line, gh, files);
 	const number = action === "edit" ? readNumber(gh) : null;
 
 	if (!body && !(action === "edit" && title)) return null;
@@ -115,8 +139,11 @@ export function isPrCommand(command: string): boolean {
 }
 
 /** Extract PR details from a bash command. Returns null if nothing to gate. */
-export function parsePrCommand(command: string): PrCommand | null {
-	const entity = parseGhEntity(command, "pr");
+export function parsePrCommand(
+	command: string,
+	files?: BodyFileReader,
+): PrCommand | null {
+	const entity = parseGhEntity(command, "pr", files);
 	if (!entity) return null;
 	return {
 		action: entity.action,
@@ -144,8 +171,11 @@ export function isIssueCommand(command: string): boolean {
 }
 
 /** Extract issue details from a bash command. Returns null if nothing to gate. */
-export function parseIssueCommand(command: string): IssueCommand | null {
-	const entity = parseGhEntity(command, "issue");
+export function parseIssueCommand(
+	command: string,
+	files?: BodyFileReader,
+): IssueCommand | null {
+	const entity = parseGhEntity(command, "issue", files);
 	if (!entity) return null;
 	return {
 		action: entity.action,
