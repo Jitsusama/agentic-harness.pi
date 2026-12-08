@@ -72,7 +72,8 @@ and a job's result is sent again every half minute.
 
 A session carrying itself is turned away the same way by its own
 carry (mesh-workflow's `carrying.ts`), and stays open, so it too says
-why at each prompt somebody gave it:
+why at each prompt somebody gave it, on standard error where it has
+no screen:
 
 - **While the carry is under way**, from the time its run is ended.
   The mark lasts as long as the carry's hold on the session, a quarter
@@ -80,7 +81,8 @@ why at each prompt somebody gave it:
   hasn't left taking nothing for good. A carry that fails puts back
   what the session was marked with before it, which is nothing for one
   that never left. A host's conversation closed part-way and opened
-  again keeps the mark, and is a peer as it was.
+  again is marked anew as it starts, since its host freed the mark
+  with the close, and is a peer as it was.
 - **Once it has carried**, for as long as it stays open: its done file
   is written whatever becomes of its close.
 

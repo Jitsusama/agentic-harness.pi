@@ -173,10 +173,12 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			if (hosted()) {
 				process.stderr.write(`pi-host: ${line}\n`);
 				if (ctx.hasUI) ctx.ui.notify(line, "error");
-			} else if (staysOpen(session) && ctx.hasUI) {
+			} else if (staysOpen(session)) {
 				// As does a session its own carry turned away, which no
-				// start ever told.
-				ctx.ui.notify(line, "error");
+				// start ever told: on its screen, or with none on standard
+				// error, where whatever ran it reads why nothing came back.
+				if (ctx.hasUI) ctx.ui.notify(line, "error");
+				else process.stderr.write(`${line}\n`);
 			}
 			return { action: "handled" as const };
 		});

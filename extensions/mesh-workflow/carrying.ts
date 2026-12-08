@@ -89,7 +89,10 @@ import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
-import { turnAway } from "../../lib/internal/session/turned-away.ts";
+import {
+	turnAway,
+	turnedAway,
+} from "../../lib/internal/session/turned-away.ts";
 import { cutTreeDir, treesHeldByNow } from "../../lib/internal/work-records.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 
@@ -244,6 +247,19 @@ async function carryOut(
 		back();
 		throw error;
 	}
+}
+
+/**
+ * Marks the session `id` as being carried where a carry holds it and
+ * nothing marks it, for as long as one does. A host frees a
+ * conversation's marks as it closes, and a person's Close goes through
+ * a carry, so one opened again before that carry ended would take
+ * prompts into the log it is leaving.
+ */
+export function markCarriedStill(id: string): void {
+	const to = carryUnderWay(id);
+	if (to === undefined || turnedAway(id) !== undefined) return;
+	turnAway(id, leaving(to), { while: () => carryUnderWay(id) !== undefined });
 }
 
 /** What keeping a prompt out of a log the session leaves gives, as each line says it. */

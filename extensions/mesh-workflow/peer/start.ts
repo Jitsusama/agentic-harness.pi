@@ -25,6 +25,7 @@ import { carryLeases } from "../../../lib/mesh/lease.ts";
 import { nodeSocket } from "../../../lib/mesh/node.ts";
 import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
 import { createReadFront } from "../../../lib/mesh/reading.ts";
+import { markCarriedStill } from "../carrying.ts";
 import { type Entry, leftToIn } from "../glances.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
 import { uncountedToldIn } from "../uncounted-told.ts";
@@ -109,6 +110,9 @@ export function onSessionStart(
 		// the host's: on 10 November one wrote its pid over it.
 		if (!hosted() && (await writerHold(started.sessionManager.getSessionId())))
 			return;
+		// One a host closed part-way through its carry and opened again
+		// lost its mark with that close, and takes nothing still.
+		markCarriedStill(started.sessionManager.getSessionId());
 		// A start on a session carried to another machine is turned away
 		// (carried-away-workflow), and is no peer meanwhile: it would catch
 		// up on what the session's copy there is owed, and start a turn on
