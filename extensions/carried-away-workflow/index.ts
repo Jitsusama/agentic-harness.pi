@@ -110,10 +110,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				rows,
 			});
 			if (where.kind === "unstarted") {
-				ctx.ui.notify(
-					`Session ${session} was carried to ${where.to}, which said its arrival didn't come whole (${JSON.stringify(where.why)}), so it never started there and opens here, on its only log.`,
-					"warning",
-				);
+				const opens = `Session ${session} was carried to ${where.to}, which said its arrival didn't come whole (${JSON.stringify(where.why)}), so it never started there and opens here, on its only log.`;
+				// With no screen, standard error: a host's journal, or a script's.
+				if (ctx.hasUI) ctx.ui.notify(opens, "warning");
+				else process.stderr.write(`${opens}\n`);
 				return;
 			}
 			refused.add(session);
