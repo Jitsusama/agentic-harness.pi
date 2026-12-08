@@ -22,13 +22,19 @@
  *   one.
  * - Or it names this change, by its link or as `owner/name#12`, and
  *   the act is one that posts nothing and lands nothing: an edit, draft
- *   and ready, reviewers, a rerun, a reopen, a move in a stack. A
- *   merge, a close and a comment each take their own word, so that a
- *   line asking for a look at a change is never read as a go to land
- *   it, end it, or speak on it in his name.
+ *   and ready, reviewers, a rerun, a reopen, a move in a stack.
+ * - A merge, a close and a comment each take their own word, and the
+ *   word is said of a change ("merge it", "close that one", "reply to
+ *   the thread"), to someone ("tell Robin"), or as the command a
+ *   clause opens with ("ok, merge"). Said of something else ("close
+ *   the file", "merged main into the branch") or of what is done ("it
+ *   merged"), it asks nothing: our own council's read of 8 December
+ *   found the word anywhere in a line heard as the ask, so that "tell
+ *   me what you find" let comments go on any author's change.
  * - A line that says not to do the act is heard over every older line:
  *   an act done against his word can't always be taken back, and one
- *   not done costs him a line.
+ *   not done costs him a line. One that asks nothing itself and opens
+ *   "stop", "wait", "not yet" or "no" takes back what an older asked.
  * - What he did not say himself says nothing: a quoted line, a fenced
  *   block he pasted, and a question that asks nothing done ("did you
  *   merge it?", "should we merge it?"). And what he typed that names
@@ -39,9 +45,11 @@
  *   lands no other at noon. One that speaks of several ("merge
  *   them", "land the stack") is held to none.
  *
- * The words are listed wide, since a word missing here refuses work he
- * asked for, and a word too many lets by only what a session then does
- * in a window he is told in. Whose line counts, how long, and what he
+ * The words of an act that posts and lands nothing are listed wide,
+ * since a word missing here refuses work he asked for. A merge, a
+ * close and a comment are read narrow, since a word too many lands,
+ * ends or speaks on a colleague's change, and a line of his not heard
+ * costs him a second line. Whose line counts, how long, and what he
  * is told are the caller's (extensions/review-integration/typed.ts).
  */
 
@@ -121,14 +129,24 @@ const asking = (does: string) => `(?<![\\w-])(?:${does})(?<!ed)(?![\\w-])`;
 
 /** A change, or what stands on one, as an act is said of it. */
 const THING =
-	"prs?|mrs?|changes?|pull\\s+requests?|patch(?:es)?|fix(?:es)?|stacks?|ones?|drafts?|reviews?|comments?|threads?|remarks?|repl(?:y|ies)|two|three|four|five";
+	"prs?|mrs?|changes?|pull\\s+requests?|patch(?:es)?|fix(?:es)?|hotfix(?:es)?|follow-?ups?|reverts?|backports?|bumps?|branch(?:es)?|stacks?|ones?|drafts?";
+
+/** What is said on a change, as a comment's word is said of it. */
+const SAID =
+	"comments?|threads?|remarks?|repl(?:y|ies)|reviews?|reactions?|conversations?|discussions?|thanks";
 
 /** What follows "it" or "that" standing for a change, where a noun of its own would not. */
 const THEN =
 	"now|please|pls|too|then|once|when|whenever|after|before|if|unless|until|as|and|or|but|so|for|to|on|in|into|onto|of|with|up|out|off|back|through|first|today|tonight|tomorrow|already|yet|again|since|because|while|anyway|also|instead|straight|right|immediately|asap|thanks|myself|yourself|that|which|both|all";
 
+/** Where a word standing for a change ends: with its clause, or before when and how. */
+const STANDS = `(?=[\\s.!]*$|\\s*[.,;:!?)]|\\s+(?:${THEN})(?![\\w-]))`;
+
 /** "It" and its like, standing for a change: not "that table". */
-const IT = `(?:it|them|this|that|these|those|both|all|everything)(?=[\\s.!]*$|\\s*[.,;:!?)]|\\s+(?:${THEN})(?![\\w-]))`;
+const IT = `(?:it|them|this|that|these|those|both|all|everything)${STANDS}`;
+
+/** A count standing for changes: "the two", not "the two comments". */
+const COUNT = `(?:two|three|four|five)${STANDS}`;
 
 /** A word that stands before a thing: "the", "his", "Sam's". */
 const WHOSE =
@@ -138,10 +156,11 @@ const WHOSE =
 const TO = "(?:(?:to|on|for|in|with|up|out|off|back|about|at)\\s+){0,2}";
 
 /**
- * What an act is said of: "it", or a change and what stands on one,
- * with at most two words to tell which ("the posting guard change").
+ * What an act is said of: "it", or one of `things`, with at most two
+ * words to tell which ("the posting guard change").
  */
-const OF_A_CHANGE = `${TO}(?:${IT}|(?:${WHOSE}\\s+)?(?:[\\w'\u2019-]+\\s+){0,2}?(?:${THING})(?![\\w-]))`;
+const saidOf = (things: string) =>
+	`${TO}(?:${IT}|(?:${WHOSE}\\s+)?(?:${COUNT}|(?:[\\w'\u2019-]+\\s+){0,2}?(?:${things})(?![\\w-])))`;
 
 /** Words a command opens with, which ask as it does: "ok", "go ahead and", "you can". */
 const OPENS =
@@ -177,13 +196,21 @@ const SOMEONE = `(?:the\\s+(?:authors?|reviewers?|owners?|maintainers?|team)|(?!
  * the act is (a bare "say" or "write" commands nothing on a change),
  * and the words said to someone.
  */
-const ITS_WORD: Partial<Record<Act, { command?: string; to?: string }>> = {
-	merge: {},
-	close: {},
+const ITS_WORD: Partial<
+	Record<Act, { of: string; command?: string; also?: string }>
+> = {
+	merge: { of: THING },
+	close: { of: THING },
 	say: {
+		of: SAID,
 		command:
 			"comment(?:s|ing)?|repl(?:y|ies|ying)|respond(?:s|ing)?|post(?:s|ing)?|react(?:s|ing)?",
-		to: SPEAKS_TO,
+		also:
+			`(?:${SPEAKS_TO})\\s+(?:(?:back\\s+)?to\\s+)?${SOMEONE}` +
+			"|writ(?:e|es|ing)\\s+back(?![\\w-])" +
+			"|let\\s+(?!(?:me|us)\\s)[\\w'\u2019.-]+\\s+know(?![\\w-])" +
+			"|react(?:s|ing)?\\s+with(?![\\w-])" +
+			"|(?:leav(?:e|es|ing)|add(?:s|ing)?|drop(?:s|ping)?|put(?:s|ting)?)\\s+(?:(?:him|her|them)\\s+)?an?\\s+(?:[\\w-]+\\s+)?(?:comment|reply|remark|note|reaction|review)(?![\\w-])",
 	},
 };
 
@@ -203,13 +230,9 @@ const ASKS = Object.fromEntries(
 			act,
 			new RegExp(
 				[
-					`${asking(does)}\\s+${OF_A_CHANGE}`,
+					`${asking(does)}\\s+${saidOf(its.of)}`,
 					command(its.command ?? does),
-					...(its.to === undefined
-						? []
-						: [
-								`(?<![\\w-])(?:${its.to})\\s+(?:(?:back\\s+)?to\\s+)?${SOMEONE}`,
-							]),
+					...(its.also === undefined ? [] : [`(?<![\\w-])(?:${its.also})`]),
 					...(of === undefined ? [] : [whole(of)]),
 				].join("|"),
 				"i",
@@ -247,14 +270,13 @@ const SAYS_NOT = Object.fromEntries(
 ) as Record<Act, RegExp>;
 
 /**
- * A line that takes back what was asked and says no act: "stop",
- * "wait", "not yet", "never mind", "no". It is the whole of the line,
- * so "wait, merge it now" takes nothing back.
+ * How a line opens that takes back what was asked and says no act:
+ * "stop", "wait for CI", "not yet", "never mind", "no". It is heard
+ * where the line asks for nothing itself, so "wait, merge it now"
+ * takes nothing back.
  */
-const TAKES_BACK = new RegExp(
-	`^(?:(?:no+|nope|stop|wait|hold\\s+(?:on|off|it|up)|not\\s+(?:yet|now)|cancel|abort|never\\s*mind|scratch\\s+that|forget\\s+(?:it|that)|don${APOSTROPHE}?t|do\\s+not|leave\\s+(?:it|that|this|them)(?:\\s+alone)?|hands\\s+off)(?:\\s+(?:that|it|this|please|yet|now|for\\s+now|a\\s+(?:sec|second|minute|moment|bit)|everything|all|there))*[\\s.!,]*)+$`,
-	"i",
-);
+const TAKES_BACK =
+	/^(?:no+(?!\s+(?:problem|worries|rush|need|idea|doubt|wonder|pressure)\b)|nope|stop|wait|hold\s+(?:on|off|it|up)|not\s+(?:yet|now)|cancel|abort|never\s*mind|scratch\s+that|forget\s+(?:it|that)|leave\s+(?:it|that|this|them))(?![\w-])/i;
 
 /** Words that say to leave a change be, whatever the act. */
 const LEAVES = new RegExp(
@@ -330,8 +352,12 @@ const POINTED_TO = new RegExp(
 /** A change's name, wherever it stands in a line. */
 const NAMED = new RegExp(CHANGE_NAME, "gi");
 
-/** A change named by its number alone: "#32". */
-const NUMBER = /(?<![\w/#-])#(\d+)\b/g;
+/**
+ * A change named by its number alone: "#32". Not where the number
+ * counts something else: "my #1 priority" names none.
+ */
+const NUMBER =
+	/(?<![\w/#-])#(\d+)\b(?!\s+(?:priority|reason|rule|goal|thing|concern|choice|pick|problem|cause|spot|place|item)\b)/g;
 
 /** A run of marks that opens or closes a fence. */
 const FENCE = /`{3,}|~{3,}/g;
@@ -452,16 +478,23 @@ function heard(
 		if (names(line) && !here) continue;
 		const words = told(line.said);
 		if (SAYS_NOT[act].test(words) || LEAVES.test(words)) return "not";
-		if (TAKES_BACK.test(words.trim())) {
+		if (
+			itsWord === undefined
+				? SAYS[act].test(words)
+				: itsWord.test(told(line.asIt))
+		) {
+			asks = true;
+		} else if (TAKES_BACK.test(words.trim())) {
 			// What a later line of the same words asks stands.
 			back = true;
 			asks = false;
 		} else if (
-			itsWord === undefined
-				? SAYS[act].test(words) ||
-					(here && words.trim() !== "" && !HOLDS_A_NO.test(words))
-				: itsWord.test(told(line.asIt))
+			itsWord === undefined &&
+			here &&
+			words.trim() !== "" &&
+			!HOLDS_A_NO.test(words)
 		) {
+			// It names the change, and the act posts and lands nothing.
 			asks = true;
 		}
 	}

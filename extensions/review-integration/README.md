@@ -179,13 +179,23 @@ you typed: ..."). What the program reads the line for:
   line that names other changes alone says nothing of this one.
 - Or it names the change, by its link or as `owner/name#12`, and
   the act posts nothing and lands nothing: an edit, draft and
-  ready, reviewers, a rerun, a reopen, a move in a stack. A
-  merge, a close and a comment each take their own word, so a
-  line asking for a look is never a go to land a change, end it
-  or speak on it.
+  ready, reviewers, a rerun, a reopen, a move in a stack.
+- A merge, a close and a comment each take their own word, said
+  of a change ("merge it", "close that one", "reply to the
+  thread", "leave a comment"), to someone ("tell Robin"), or as
+  the command a clause opens with ("ok, merge"). Our own council
+  read the first cut on 8 December: the act's word anywhere in a
+  line was the ask, so "tell me what you find" let comments go
+  on any author's change for twelve hours. A word said of
+  something else ("close the file", "merged main into the
+  branch") or of what is done ("it merged") now asks nothing,
+  so a line asking for a look is never a go to land a change,
+  end it or speak on it.
 - The newest line that speaks of the act decides, and one that
-  says not to ("don't merge it yet", "hold off closing it") is
-  heard over every older line.
+  says not to ("don't merge it yet", "hold off closing it", "it
+  shouldn't be merged") is heard over every older line. A line
+  that asks nothing itself and opens "stop", "wait", "not yet",
+  "no" or "never mind" takes back what an older line asked.
 - What they did not say themselves says nothing: a quoted line
   (`>`), a fenced block, and a question that asks nothing done
   ("did you merge it?", "should we merge it?"). What they typed
@@ -202,8 +212,10 @@ the act. It never tells a session to have the person do it by
 hand.
 
 Not told apart: a thing pasted with no fence or quote mark reads
-as their own words. Not heard yet: "approve it" is no ask for a
-review, which goes by
+as their own words. Heard as an ask where it may be none: a
+question with no question mark ("should we merge it or wait")
+and a bare "merge?". Not heard yet: "send it" is no merge;
+"approve it" is no ask for a review, which goes by
 the ask or the showing above; a line typed before a session
 reloaded onto this is known only where it was the last; and an
 ask typed in one session does not travel to another it hands the
