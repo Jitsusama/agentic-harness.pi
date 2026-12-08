@@ -106,6 +106,15 @@ export interface Carrying {
 	 */
 	readonly whole?: boolean;
 	/**
+	 * No pi runs this session, as `pi-carry` finds one resting: its file
+	 * must stand as it was copied until the carry is placed. One written
+	 * meanwhile was started by a pi here, so the carry throws and sends
+	 * nothing of it. That keeps the session from running on from two
+	 * machines, each with turns the other never sees. A session carrying
+	 * itself writes its file as it goes, and never asks this.
+	 */
+	readonly resting?: boolean;
+	/**
 	 * Times the carry's steps: its session file, each tree and its done
 	 * file, a refused tree said to have failed. A carry no one times keeps
 	 * a stopwatch of its own that nothing reads.
@@ -173,6 +182,8 @@ async function carryAll(
 	// The file first, so one refused takes no tree's time.
 	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
 	const { file } = session;
+	const copied =
+		carrying.resting && file !== undefined ? stampOf(file) : undefined;
 	const sessionFile =
 		file === undefined
 			? undefined
@@ -212,6 +223,14 @@ async function carryAll(
 	return {
 		// Placing is the done step's, so its time and any failure land there.
 		file: await watch.step("done", () => {
+			if (file !== undefined && copied !== undefined) {
+				const now = stampOf(file);
+				if (now !== undefined && now !== copied) {
+					throw new Error(
+						`its file ${basename(file)} was written while it was being carried, so a pi has started it here: nothing of it is sent, since it would otherwise run on from two machines.`,
+					);
+				}
+			}
 			// An earlier done file of this session goes aside first, so the
 			// share never finds it naming a bundle this carry replaced, and
 			// with it what it names, so none this carry doesn't name again is
@@ -585,6 +604,17 @@ async function copyBeside(
 		);
 	}
 	return zipped;
+}
+
+/**
+ * What says `file` is as it was: which file it is, its size and its last
+ * write. Nothing for one that is gone.
+ */
+function stampOf(file: string): string | undefined {
+	const found = statSync(file, { throwIfNoEntry: false });
+	return found === undefined
+		? undefined
+		: `${found.ino}:${found.size}:${found.mtimeMs}`;
 }
 
 /** `bytes` in MiB, to one place. */
