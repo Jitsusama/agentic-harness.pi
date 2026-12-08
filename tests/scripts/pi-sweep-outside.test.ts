@@ -264,6 +264,16 @@ function stamp(): unknown {
 	}
 }
 
+/** What the sweeper said of its start, or nothing where it said none. */
+function word(): unknown {
+	try {
+		return JSON.parse(readFileSync(join(work(), "sweep.lock.sweeper"), "utf8"));
+	} catch {
+		// No word, which is what a case may expect.
+		return undefined;
+	}
+}
+
 /** The sweep log's lines, each as the object it was written from. */
 function logLines(): Record<string, unknown>[] {
 	return readFileSync(join(work(), "sweep.log"), "utf8")
@@ -508,6 +518,11 @@ it("leaves out of its stamp a provider that couldn't judge a tree", async () => 
 	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
 
 	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
+	// Its trees stay this sweeper's, since a session's judging of them
+	// would fail the same way on a thread that has a person waiting.
+	expect(word(), "what it said of its start").toEqual({
+		loads: ["git-worktree", "world-dev-tree"],
+	});
 	expect(ran.troubles, "what went wrong beside").toEqual([
 		"world-dev-tree couldn't judge or take every tree",
 	]);
@@ -516,7 +531,7 @@ it("leaves out of its stamp a provider that couldn't judge a tree", async () => 
 		said.mock.calls.map((call) => String(call[0])),
 		"what its unit's journal was told",
 	).toContain(
-		"pi-sweep: world-dev-tree couldn't judge or take every tree, so the hosts sweep its trees; sweep.log counts the commonest reasons kept and names each tree refused\n",
+		"pi-sweep: world-dev-tree couldn't judge or take every tree, so they wait for a run of it that can; sweep.log counts the commonest reasons kept and names each tree refused\n",
 	);
 });
 
@@ -664,7 +679,7 @@ it("leaves out of its stamp a provider that couldn't take a tree", async () => {
 		said.mock.calls.map((call) => String(call[0])),
 		"what its unit's journal was told",
 	).toContain(
-		"pi-sweep: world-dev-tree couldn't judge or take every tree, so the hosts sweep its trees; sweep.log counts the commonest reasons kept and names each tree refused\n",
+		"pi-sweep: world-dev-tree couldn't judge or take every tree, so they wait for a run of it that can; sweep.log counts the commonest reasons kept and names each tree refused\n",
 	);
 });
 
@@ -737,7 +752,7 @@ it("logs what a run its moment stopped left for the next, stamped as a run that 
 
 // On 6 December a switch waited twice in one evening on a pass that
 // read the disk for most of an hour.
-it("doesn't sweep while an act is armed, saying which, and leaves no stamp", async () => {
+it("doesn't sweep while an act is armed, saying which, and leaves no stamp but says it starts here", async () => {
 	const armed = join(root, "armed");
 	writeFileSync(armed, "switch 1796598316 the day's fixes\n");
 	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
@@ -748,6 +763,10 @@ it("doesn't sweep while an act is armed, saying which, and leaves no stamp", asy
 	expect(exitCodeOf(ran), "the code the run exits with").toBe(0);
 	expect(seen.claims, "the sweeps it started").toHaveLength(0);
 	expect(stamp(), "the stamp it left").toBeUndefined();
+	// So no session sweeps in its place, however long the act stays armed.
+	expect(word(), "what it said of its start").toEqual({
+		loads: ["git-worktree"],
+	});
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({
 			stoodDownFor: "an armed switch (the day's fixes)",
@@ -1033,14 +1052,21 @@ it("passes over a module that won't load, one named by a relative path, and one 
 	});
 });
 
-it("fails before sweeping when git won't run, leaving the hosts sweeping", async () => {
+it("fails before sweeping when git won't run, having said it starts here", async () => {
 	vi.stubEnv("PATH", join(root, "no-git"));
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 
 	const ran = await sweepOutside({ env: {} });
 
 	expect(ran.end, "how the run ended").toBe("failed");
 	expect(seen.claims, "the sweeps it ran").toEqual([]);
 	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(word(), "what it said of its start").toEqual({
+		loads: ["git-worktree"],
+	});
+	expect(told.mock.calls.join(""), "what it told the journal").toContain(
+		"; no session sweeps in its place while it starts here, so mend that\n",
+	);
 });
 
 it("fails before sweeping when it can't see every process", async () => {
@@ -1166,9 +1192,10 @@ it("fails before sweeping when a quest's README won't parse", async () => {
 	expect(String(logLines()[0]?.failed), "the line it logged").toContain(
 		`the quest at ${quest} can't be read for its claims: Front-matter invalid`,
 	);
-	// The hosts take sweeping back, but miss the same quest's claims.
+	// A host with a provider this sweeper doesn't load sweeps on, and
+	// misses the same quest's claims.
 	expect(told.mock.calls.join(""), "what it told the journal").toContain(
-		"the hosts sweep again once the last stamp is 2 hours old, and their claims miss the same quests",
+		"no session sweeps in its place while it starts here, so mend that; a host that sweeps beside it misses the same quests' claims",
 	);
 });
 
@@ -1395,6 +1422,20 @@ it("leaves the install's own imports, and every other package, to node", () => {
 			module,
 		);
 	}
+});
+
+it("says a word of its start it couldn't write, and sweeps", async () => {
+	// A folder where the word goes, which no file can be renamed over.
+	mkdirSync(join(work(), "sweep.lock.sweeper"), { recursive: true });
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(ran.troubles, "what went wrong beside").toEqual([
+		expect.stringMatching(/^couldn't say it starts here: /),
+	]);
+	expect(logLines()[0], "the first line it logged").toHaveProperty("unsaid");
+	expect(exitCodeOf(ran), "the code it exits with").toBe(1);
 });
 
 it("says a stamp it couldn't write", async () => {

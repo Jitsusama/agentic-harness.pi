@@ -44,7 +44,10 @@ import {
 	registerTreeProvider,
 } from "../../../lib/core/work/register.ts";
 import type { SweepClaims } from "../../../lib/core/work/sweep.ts";
-import { markSweptOutside } from "../../../lib/core/work/sweep-rest.ts";
+import {
+	markSweeperHere,
+	markSweptOutside,
+} from "../../../lib/core/work/sweep-rest.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
 /** The claims each sweep was given. */
@@ -385,6 +388,27 @@ it("stands a host's sweep down for two hours after a sweep outside the hosts", a
 	expect(rests, "the sweeps a host started once the hold ran out").toHaveLength(
 		1,
 	);
+});
+
+it("never sweeps in a host where the sweeper outside has started, though none of its runs reached its end", async () => {
+	// As where an armed act stood every run of it down for a night.
+	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+
+	await sweepOn(createEventBus());
+	await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000);
+
+	expect(rests, "the sweeps a host started in twelve hours").toEqual([]);
+});
+
+it("sweeps in a host with a provider the sweeper outside doesn't load", async () => {
+	registerTreeProvider(providerJudging("world-dev-tree"));
+	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+
+	await sweepOn(createEventBus());
+
+	expect(rests, "the sweeps a host with World's provider started").toEqual([
+		20 * 60 * 1000,
+	]);
 });
 
 it("sweeps in a host with a provider the sweep outside didn't judge", async () => {
