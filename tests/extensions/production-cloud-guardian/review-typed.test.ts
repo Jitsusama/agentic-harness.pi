@@ -75,11 +75,7 @@ describe("the production cloud guardian, of a delete the person typed", () => {
 		const reports: GuardReport[] = [];
 		setGuardReportSink((report) => reports.push(report));
 		const { ctx, told, asked } = window();
-		keepTypedLine(
-			ctx,
-			"That one is idle. Delete the cp-1 instance in acme-prod.",
-			Date.now(),
-		);
+		keepTypedLine(ctx, "Delete the cp-1 instance in acme-prod.", Date.now());
 
 		expect(await guardian.review(parsed(DELETE), ctx)).toBeUndefined();
 
@@ -116,7 +112,7 @@ describe("the production cloud guardian, of a delete the person typed", () => {
 
 		expect(result).toEqual({
 			block: true,
-			reason: `${refusalLine(parsed(DELETE))}\nIt runs unasked only as one plain delete the person typed for in this session, by the thing's name: no line the person typed here says to delete cp-1 by name. Typing that is the person's; a relayed message is no such line.`,
+			reason: `${refusalLine(parsed(DELETE))}\nIt runs unasked only as one plain delete the person typed for in this session, by the thing's name: the last lines the person typed aren't an order to delete cp-1 by name and nothing more. Typing that is the person's; a relayed message is no such line.`,
 		});
 		expect(recorded).toEqual([]);
 	});
@@ -132,9 +128,50 @@ describe("the production cloud guardian, of a delete the person typed", () => {
 		expect(result).toHaveProperty(
 			"reason",
 			expect.stringContaining(
-				"no line the person typed here says to delete cp-1 by name",
+				"the last lines the person typed aren't an order to delete cp-1 by name",
 			),
 		);
+	});
+
+	it("takes a line for the command it first ran and for no other", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const elsewhere = `${DELETE} --zone us-east1-b`;
+		keepTypedLine(headless, "delete instance cp-1", Date.now());
+
+		expect(await guardian.review(parsed(DELETE), headless)).toBeUndefined();
+		expect(
+			await guardian.review(parsed(elsewhere), headless),
+			"one order is one delete, not one in each place",
+		).toMatchObject({ block: true });
+		expect(
+			await guardian.review(parsed(DELETE), headless),
+			"the same command again, as after a failure",
+		).toBeUndefined();
+	});
+
+	it("takes no line where only this machine's pointing reaches production", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const pointing = createProductionCloudGuardian(
+			() => ({
+				projects: [{ id: "acme-prod", number: "111122223333" }],
+				ambient: { gcloudProject: "acme-prod" },
+			}),
+			(findings) => recorded.push(findings),
+		);
+		const bare = "gcloud compute instances delete cp-1";
+		const findings = pointing.parse(bare);
+		keepTypedLine(headless, "delete instance cp-1", Date.now());
+
+		expect(findings?.pointed).toEqual(["acme-prod"]);
+		const result = findings && (await pointing.review(findings, headless));
+
+		expect(result).toHaveProperty(
+			"reason",
+			expect.stringContaining(
+				"it names no project or context of its own, and reaches acme-prod only by where this machine points now",
+			),
+		);
+		expect(recorded).toEqual([]);
 	});
 
 	it("still asks at a screen where no line of theirs asked for it", async () => {
@@ -172,11 +209,11 @@ describe("the production cloud guardian, of a delete the person typed", () => {
 		});
 	});
 
-	it("keeps the twenty newest lines and no more", async () => {
+	it("takes the last line typed, whatever was typed before it", async () => {
 		declareGuards(GUARDS.productionCloud);
-		keepTypedLine(headless, "delete instance cp-1", Date.now() - 60_000);
-		for (let line = 0; line < 19; line += 1)
-			keepTypedLine(headless, `note ${line}`, Date.now());
+		for (let line = 0; line < 30; line += 1)
+			keepTypedLine(headless, `note ${line}`, Date.now() - 60_000);
+		keepTypedLine(headless, "delete instance cp-1", Date.now());
 		expect(await guardian.review(parsed(DELETE), headless)).toBeUndefined();
 		keepTypedLine(headless, "one more", Date.now());
 		expect(await guardian.review(parsed(DELETE), headless)).toMatchObject({

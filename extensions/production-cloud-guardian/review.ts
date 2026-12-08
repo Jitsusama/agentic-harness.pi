@@ -46,7 +46,7 @@ import {
 import { approvalUnder } from "../../lib/guardian/apply.ts";
 import { formatRedirectBlock } from "../../lib/guardian/redirect.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
-import { typedLines } from "../../lib/guardian/typed-lines.ts";
+import { spendTypedLines, typedLines } from "../../lib/guardian/typed-lines.ts";
 import {
 	ALLOW,
 	type CommandGuardian,
@@ -238,6 +238,12 @@ function typedFor(
 		return { lacking: "it runs a script file, which no line names" };
 	if (unsure(parsed.command) !== undefined)
 		return { lacking: "one of its calls isn't read for sure" };
+	// Where gcloud or kubectl points is this machine's word of the
+	// moment, in no line and no command: any terminal moves it.
+	if (parsed.pointed.length > 0)
+		return {
+			lacking: `it names no project or context of its own, and reaches ${parsed.pointed.join(", ")} only by where this machine points now`,
+		};
 	return typedYes(parsed.command, parsed.grave, typedLines(ctx), Date.now());
 }
 
@@ -296,6 +302,7 @@ export function createProductionCloudGuardian(
 				// Each sentence it went on and the command it ran: the one
 				// look the person has left at a yes read wrongly.
 				const line = typed.orders.join(" / ").slice(0, LINE_SHOWN);
+				spendTypedLines(ctx, typed.ats, parsed.command);
 				record(parsed);
 				if (ctx.hasUI && !process.env.SUBAGENT_RUN_ID)
 					ctx.ui.notify(

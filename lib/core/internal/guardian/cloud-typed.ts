@@ -7,29 +7,36 @@
  * A wrong yes is the cost here, a missed one only today's panel, so
  * the reading is narrow on purpose. The command is one plain call
  * and nothing else; the call is a delete whose every option this
- * file knows; and for each thing it deletes, the newest message the
- * person typed that names it holds no word of doubt anywhere, and
- * the sentence naming it is an order and nothing more: a word to
- * delete, then the things by name with their kind, then at most
- * where they are, in the command's own places. A sentence with any
- * other word in it ("delete the old logs and restart cp-1", "remove
- * cp-1 from the load balancer", "delete the cp-1 instance template")
- * orders nothing, and a newer message that stops, wherever its stop
- * stands, shuts every order before it.
+ * file knows; and the last messages the person typed are orders to
+ * delete these things and nothing more, in every sentence: a word
+ * to delete, then the things by name with their kind, then at most
+ * where they are, in the command's own places by their own kind. A
+ * sentence with any other word in it ("delete the old logs and
+ * restart cp-1", "remove cp-1 from the load balancer", "check with
+ * me first") makes its whole message no order, and no message typed
+ * before one that is no order is read: what the person said last is
+ * what stands. This reads words it knows and nothing by a list of
+ * words to fear, so a way of taking an order back that nobody
+ * thought of still takes it back.
  */
 
-/** A line the person typed, and when. */
+/** A line the person typed, when, and the command it has run. */
 export interface TypedLine {
 	readonly text: string;
 	readonly at: number;
+	readonly ran?: string;
 }
 
 /**
- * The line a delete goes ahead on with the sentences that order it,
- * or what no line of theirs said.
+ * The line a delete goes ahead on with the sentences that order it
+ * and when each line of them was typed, or what no line said.
  */
 export type TypedYes =
-	| { readonly line: string; readonly orders: readonly string[] }
+	| {
+			readonly line: string;
+			readonly orders: readonly string[];
+			readonly ats: readonly number[];
+	  }
 	| { readonly lacking: string };
 
 /** How long a typed line stands, as a typed act's does. */
@@ -41,16 +48,37 @@ const PROGRAMS = new Set(["gcloud", "kubectl", "helm", "gsutil"]);
 /** A word a shell hands on as written: no quote, glob or expansion. */
 const PLAIN = /^[\w@%+=:,./-]+$/;
 
-/** Options that say where: a place the line names is one of their values. */
-const WHERE = new Set([
+/**
+ * Options that say where a thing is or what holds it, each with the
+ * words a line may say its value's kind by: "the prod namespace"
+ * is no word for `--context prod`.
+ */
+const PLACE: Readonly<Record<string, readonly string[]>> = {
+	"--project": ["project"],
+	"--zone": ["zone"],
+	"--region": ["region"],
+	"--location": ["location", "region", "zone"],
+	"--namespace": ["namespace", "ns"],
+	"-n": ["namespace", "ns"],
+	"--context": ["context", "cluster"],
+	"--kube-context": ["context", "cluster"],
+	"--cluster": ["cluster"],
+	"--instance": ["instance"],
+	"--service": ["service"],
+	"--database": ["database", "db"],
+	"--dataset": ["dataset"],
+	"--network": ["network"],
+	"--router": ["router"],
+};
+
+/** Places a line may name with no kind beside: the rest say theirs. */
+const UNKINDED = new Set([
 	"--project",
 	"--zone",
 	"--region",
 	"--location",
 	"--namespace",
 	"-n",
-	"--context",
-	"--kube-context",
 ]);
 
 /** Options that name what holds the thing: their value is typed too. */
@@ -64,7 +92,11 @@ const PARENT = new Set([
 	"--router",
 ]);
 
-/** Options that take no value and widen no delete. */
+/**
+ * Options that take no value and widen no delete. None that reaches
+ * under a name is here: "rm gs://b/reports" names one object, and
+ * `-r` would take all that lies beneath it.
+ */
 const BARE = new Set([
 	"--quiet",
 	"-q",
@@ -72,9 +104,6 @@ const BARE = new Set([
 	"--wait",
 	"--now",
 	"--ignore-not-found",
-	"--recursive",
-	"-r",
-	"-R",
 	"-m",
 ]);
 
@@ -98,7 +127,10 @@ const KINDS: Readonly<Record<string, string>> = {
 	crd: "customresourcedefinition",
 };
 
-/** The gcloud product a kind is taken to be of when none is typed. */
+/**
+ * The gcloud product a kind is taken to be of when none is typed.
+ * A kind not here is typed with its product, or with one of GCLOUD.
+ */
 const HOME: Readonly<Record<string, string>> = {
 	instances: "compute",
 	disks: "compute",
@@ -107,8 +139,24 @@ const HOME: Readonly<Record<string, string>> = {
 	networks: "compute",
 	addresses: "compute",
 	routers: "compute",
+	"firewall-rules": "compute",
+	"instance-templates": "compute",
 	clusters: "container",
+	"node-pools": "container",
+	buckets: "storage",
 };
+
+/** Words that say a thing is gcloud's, whatever its product. */
+const GCLOUD = ["gcloud", "gcp", "google"];
+
+/** Words that say a thing is Kubernetes's. */
+const KUBE = ["kubernetes", "k8s", "kube", "kubectl"];
+
+/**
+ * Kinds gcloud has as well, by their first word: a Kubernetes one is
+ * typed with a word of KUBE, as "secret db-pass" may be either's.
+ */
+const SHARED = new Set(["secret", "service", "job"]);
 
 /** Other words a gcloud product goes by. */
 const ALSO: Readonly<Record<string, readonly string[]>> = {
@@ -152,10 +200,7 @@ const OPENS = new Set([
 ]);
 
 /** Words that, before "you", make the order a request. */
-const ASKED = new Set(["can", "could", "would"]);
-
-/** An asking word with the "you" it asks, which is no doubt by itself. */
-const ASKED_YOU = new RegExp(`\\b(?:${[...ASKED].join("|")})\\s+you\\b`, "g");
+const ASKED = new Set(["can", "could"]);
 
 /** Words that may stand before a thing's name or its kind. */
 const ARTICLES = new Set([
@@ -176,22 +221,7 @@ const JOINS = new Set(["and", "plus"]);
 const PLACED = new Set(["in", "from", "on", "under", "of", "within", "inside"]);
 
 /** The kinds of place a line may say beside a place's name. */
-const PLACES = new Set([
-	"project",
-	"zone",
-	"region",
-	"location",
-	"namespace",
-	"ns",
-	"context",
-	"cluster",
-	"instance",
-	"service",
-	"database",
-	"dataset",
-	"network",
-	"router",
-]);
+const PLACES = new Set(Object.values(PLACE).flat());
 
 /** Words that may close an order. */
 const CLOSES = new Set([
@@ -206,128 +236,16 @@ const CLOSES = new Set([
 	"asap",
 ]);
 
-/**
- * Words that stop every order typed before the message they stand
- * in, wherever in it they stand.
- */
-const SHUTS = new Set([
-	"stop",
-	"wait",
-	"hold",
-	"cancel",
-	"abort",
-	"pause",
-	"halt",
-	"not",
-	"no",
-	"never",
-	"dont",
-	"cannot",
-	"leave",
-	"keep",
-	"actually",
-	"undo",
-	"nevermind",
-	"nvm",
-	"forget",
-	"disregard",
-	"ignore",
-	"changed",
-	"mind",
-	"mistake",
-	"wrong",
-	"oops",
-	"sorry",
-	"back",
-	"off",
-]);
-
-/**
- * Words that make a whole message no order, wherever they stand: a
- * condition, a time, a doubt, a choice, another doer, a report of
- * what someone or something else said.
- */
-const DOUBTS = new Set([
-	...SHUTS,
-	...ASKED,
-	"if",
-	"unless",
-	"until",
-	"till",
-	"when",
-	"whenever",
-	"once",
-	"after",
-	"before",
-	"while",
-	"whether",
-	"nor",
-	"neither",
-	"without",
-	"but",
-	"however",
-	"though",
-	"although",
-	"except",
-	"instead",
-	"rather",
-	"or",
-	"either",
-	"maybe",
-	"perhaps",
-	"possibly",
-	"probably",
-	"might",
-	"may",
-	"should",
-	"shall",
-	"spare",
-	"skip",
-	"avoid",
-	"later",
-	"tomorrow",
-	"eventually",
-	"soon",
-	"myself",
-	"i",
-	"we",
-	"he",
-	"she",
-	"they",
-	"someone",
-	"says",
-	"said",
-	"say",
-	"saying",
-	"told",
-	"tells",
-	"asked",
-	"suggests",
-	"suggested",
-	"example",
-	"etc",
-	"like",
-	"safer",
-	"think",
-	"wonder",
-	"consider",
-	"how",
-	"why",
-	"what",
-	"which",
-	"who",
-]);
-
 /** Words no thing is taken to be named by: the reading's own. */
 const NO_NAME = new Set([
 	...DELETES,
 	...OPENS,
+	...ASKED,
 	...ARTICLES,
 	...JOINS,
 	...PLACED,
 	...PLACES,
 	...CLOSES,
-	...DOUBTS,
 	"you",
 	"a",
 	"an",
@@ -335,16 +253,25 @@ const NO_NAME = new Set([
 	"new",
 	"all",
 	"it",
+	"them",
 	"for",
 ]);
+
+/** A place a delete's option gives: its value and how a line says it. */
+interface Place {
+	readonly value: string;
+	readonly kinds: readonly string[];
+	/** Whether a line may name it with no kind beside. */
+	readonly bare: boolean;
+}
 
 /** What a delete names, and the kinds of thing it says they are. */
 interface Delete {
 	readonly names: readonly string[];
 	/** What holds them, named by an option: typed too, as where. */
 	readonly parents: readonly string[];
-	/** Where it runs, by its options: a place typed is one of these. */
-	readonly wheres: readonly string[];
+	/** Where it runs and what holds its things, by its options. */
+	readonly places: readonly Place[];
 	/** Each name's kind as the words that say it; empty with no kind. */
 	readonly kinds: readonly (readonly string[])[];
 	/** The words that say its product, and whether one must be typed. */
@@ -355,10 +282,10 @@ interface Delete {
 /** The words of a call past its options, or which option isn't read. */
 function positionals(
 	words: readonly string[],
-): { plain: string[]; parents: string[]; wheres: string[] } | string {
+): { plain: string[]; parents: string[]; places: Place[] } | string {
 	const plain: string[] = [];
 	const parents: string[] = [];
-	const wheres: string[] = [];
+	const places: Place[] = [];
 	for (let at = 0; at < words.length; at += 1) {
 		const word = words[at] ?? "";
 		if (!word.startsWith("-")) {
@@ -372,16 +299,18 @@ function positionals(
 			if (joined === undefined || /^(?:true|false)$/.test(joined)) continue;
 			return `the option ${flag} is given a value this guard doesn't read`;
 		}
-		if (!WHERE.has(flag) && !PARENT.has(flag) && flag !== "--format")
+		const kinds = Object.hasOwn(PLACE, flag) ? PLACE[flag] : undefined;
+		if (kinds === undefined && flag !== "--format")
 			return `the option ${flag} isn't one a typed line is read for`;
 		const value = joined ?? words[at + 1];
 		if (joined === undefined) at += 1;
 		if (value === undefined || value === "" || value.startsWith("-"))
 			return `the option ${flag} has no value`;
+		if (kinds === undefined) continue;
 		if (PARENT.has(flag)) parents.push(value);
-		if (WHERE.has(flag)) wheres.push(value);
+		places.push({ value, kinds, bare: UNKINDED.has(flag) });
 	}
-	return { plain, parents, wheres };
+	return { plain, parents, places };
 }
 
 /** The words that say `kind`: itself, singular, and kubectl's long name. */
@@ -408,7 +337,7 @@ const NOT_A_DELETE = "it isn't a delete a typed line is read for";
 function deleteOf(program: string, words: readonly string[]): Delete | string {
 	const read = positionals(words);
 	if (typeof read === "string") return read;
-	const { plain, parents, wheres } = read;
+	const { plain, parents, places } = read;
 	const named = (
 		names: string[],
 		kinds: string[][],
@@ -418,7 +347,7 @@ function deleteOf(program: string, words: readonly string[]): Delete | string {
 		if (names.length === 0) return "it names nothing to delete";
 		if (kinds.some((forms) => forms.length === 0)) return NOT_A_DELETE;
 		const each = kinds.length === 1 ? names.map(() => kinds[0] ?? []) : kinds;
-		return { names, parents, wheres, kinds: each, products, product };
+		return { names, parents, places, kinds: each, products, product };
 	};
 	if (program === "gcloud") {
 		const verb = plain.findIndex((word) => word === "delete" || word === "rm");
@@ -433,25 +362,32 @@ function deleteOf(program: string, words: readonly string[]): Delete | string {
 		const forms = kindWords(kind);
 		const of = groups[0] ?? "";
 		if (of === "compute" && kind === "instances") forms.push("vm");
-		const products = [...groups.slice(0, -1), ...(ALSO[of] ?? [])];
-		// A kind several products have is its home product's unless
-		// the line says the product: "instance db-1" is no sql instance.
-		const home = HOME[kind];
-		return named(names, [forms], products, home !== undefined && home !== of);
+		// A kind is its home product's unless the line says the product:
+		// "instance db-1" is no sql instance, "secret db-pass" no word
+		// for Secret Manager's until "gcp" or the like stands beside it.
+		const home = Object.hasOwn(HOME, kind) ? HOME[kind] : undefined;
+		const own = [...groups.slice(0, -1), ...(ALSO[of] ?? [])];
+		const products = home === undefined ? [...own, ...GCLOUD] : own;
+		return named(names, [forms], products, home !== of);
 	}
 	if (program === "kubectl") {
 		if (plain[0] !== "delete") return NOT_A_DELETE;
 		const rest = plain.slice(1);
 		if (rest.some((word) => word.includes(","))) return NOT_A_DELETE;
+		const shared = (kind: string): boolean =>
+			kindWords(kind).some((form) => SHARED.has(form));
 		if (rest.length > 0 && rest.every((word) => /^[^/]+\/[^/]+$/.test(word))) {
 			const pairs = rest.map((word) => word.split("/"));
 			return named(
 				pairs.map((pair) => pair[1] ?? ""),
 				pairs.map((pair) => kindWords(pair[0] ?? "")),
+				KUBE,
+				pairs.some((pair) => shared(pair[0] ?? "")),
 			);
 		}
 		if (rest.some((word) => word.includes("/"))) return NOT_A_DELETE;
-		return named(rest.slice(1), [kindWords(rest[0] ?? "")]);
+		const kind = rest[0] ?? "";
+		return named(rest.slice(1), [kindWords(kind)], KUBE, shared(kind));
 	}
 	if (program === "helm") {
 		if (!/^(?:uninstall|delete|del|un)$/.test(plain[0] ?? ""))
@@ -463,24 +399,10 @@ function deleteOf(program: string, words: readonly string[]): Delete | string {
 	return named(plain.slice(1), []);
 }
 
-/** A typed word without the marks around it, as a name is written. */
-function bare(word: string): string {
-	return word.replace(/^["'`([{<*]+/, "").replace(/["'`)\]}>*,.;:!?]+$/, "");
-}
-
-/** What of `text` is the person's own: no fenced block, no quoted line. */
-function own(text: string): string {
-	return text
-		.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, "\n\n")
-		.split("\n")
-		.filter((line) => !line.trimStart().startsWith(">"))
-		.join("\n");
-}
-
 /**
- * The sentences of a person's own text, in order. A line break
- * inside a paragraph ends none, so an order can't be cut from the
- * words on the line above it.
+ * The sentences of a person's text, in order. A line break inside a
+ * paragraph ends none, so an order can't be cut from the words on
+ * the line above it.
  */
 function sentences(text: string): string[] {
 	return text
@@ -492,50 +414,12 @@ function sentences(text: string): string[] {
 		.filter((sentence) => sentence !== "");
 }
 
-/** The words of `text`, lowered: "don't" as "not", "I'll" as "i". */
-function wordsOf(text: string): string[] {
-	const lower = text.toLowerCase().replace(/\u2019/g, "'");
-	return (lower.match(/[a-z][a-z']*/g) ?? []).map((word) =>
-		/n't$/.test(word) ? "not" : word.replace(/'.*$/, ""),
-	);
-}
-
-/** A stop said in two words, the first of which a thing may be named. */
-const STRUCK = /\b(?:scratch|strike)\s+(?:that|it|this)\b/i;
-
-/** Whether `text` stops what was typed before it. */
-function shuts(text: string): boolean {
-	return STRUCK.test(text) || wordsOf(text).some((word) => SHUTS.has(word));
-}
-
-/**
- * Whether `text` holds a word or mark of doubt anywhere past the
- * words of `named`, the command's own names: a message that does is
- * no order in any of its sentences.
- */
-function doubted(text: string, named: ReadonlySet<string>): boolean {
-	// A list is choices; quotes, brackets and a colon report others' words.
-	if (/^\s*(?:\d+[.)]|[-*+\u2022])\s/m.test(text)) return true;
-	if (/["\u201c\u201d\u2018\u00ab\u00bb()[\]{}<>]/.test(text)) return true;
-	if (/(?<![A-Za-z])['\u2019]|['\u2019](?![A-Za-z])/.test(text)) return true;
-	if (/:(?=\s|$)/.test(text) || /\b(?:e\.g|i\.e)\b/i.test(text)) return true;
-	if (STRUCK.test(text)) return true;
-	const rest = text
+/** Whether `sentence` is only words that open or close an order. */
+function filler(sentence: string): boolean {
+	return sentence
 		.split(/\s+/)
-		.filter((word) => !named.has(bare(word)))
-		.join(" ")
-		.toLowerCase()
-		.replace(ASKED_YOU, " ");
-	return wordsOf(rest).some((word) => DOUBTS.has(word));
-}
-
-/** The names a text's words may say: each word, and a `kind/name`'s halves. */
-function said(text: string): Set<string> {
-	const words = text.split(/\s+/).map(bare);
-	const halves = words
-		.filter((word) => !word.includes("://"))
-		.flatMap((word) => word.split("/"));
-	return new Set([...words, ...halves]);
+		.map((word) => word.replace(/[,.!]+$/, "").toLowerCase())
+		.every((word) => OPENS.has(word) || CLOSES.has(word));
 }
 
 /** Whether `text`, a word or two, is one of `forms`, singular or plural. */
@@ -615,7 +499,7 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
 		names.push(deletes.names[index] ?? "");
 	}
 	if (names.length === 0 || awaiting.length > 0 || !product) return undefined;
-	const allowed = [...deletes.wheres, ...deletes.parents];
+	const values = deletes.places.map((place) => place.value);
 	const places: string[] = [];
 	while (at < raw.length) {
 		if (CLOSES.has(low[at] ?? "")) {
@@ -625,12 +509,27 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
 		if (!PLACED.has(low[at] ?? "")) return undefined;
 		at += 1;
 		while (ARTICLES.has(low[at] ?? "")) at += 1;
-		if (PLACES.has(low[at] ?? "") && !allowed.includes(raw[at] ?? "")) at += 1;
+		// The kind said beside a place, before it or after, is the kind
+		// of the option that gives it; some places are said with none.
+		let kind: string | undefined;
+		if (PLACES.has(low[at] ?? "") && !values.includes(raw[at] ?? "")) {
+			kind = low[at];
+			at += 1;
+		}
 		const place = raw[at] ?? "";
-		if (!allowed.includes(place)) return undefined;
-		places.push(place);
 		at += 1;
-		if (PLACES.has(low[at] ?? "")) at += 1;
+		if (kind === undefined && PLACES.has(low[at] ?? "")) {
+			kind = low[at];
+			at += 1;
+		}
+		const said = kind;
+		const its = deletes.places.some(
+			(one) =>
+				one.value === place &&
+				(said === undefined ? one.bare : one.kinds.includes(said)),
+		);
+		if (!its) return undefined;
+		places.push(place);
 	}
 	return { names, places };
 }
@@ -640,8 +539,10 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
  * grave call is `grave`, at `now`, with the sentences that order it;
  * or what is lacking for one, said so the agent can tell the person's
  * steward what wasn't typed. `lines` come in the order they were
- * typed, which is the order they are read in, newest first: a clock
- * that stepped back hides no newer stop.
+ * typed, which is the order they are read in, newest first and
+ * whatever their clocks say. A line that already ran another command
+ * is spent: one order is one delete, not one in each place a thing of
+ * that name stands.
  */
 export function typedYes(
 	command: string,
@@ -662,8 +563,7 @@ export function typedYes(
 		return notPlain;
 	const deletes = deleteOf(words[0] ?? "", words.slice(1));
 	if (typeof deletes === "string") return { lacking: deletes };
-	const all = [...deletes.names, ...deletes.parents];
-	const unnamed = all.find(
+	const unnamed = [...deletes.names, ...deletes.parents].find(
 		(name) =>
 			NO_NAME.has(name.toLowerCase()) ||
 			deletes.products.includes(name.toLowerCase()) ||
@@ -671,47 +571,35 @@ export function typedYes(
 	);
 	if (unnamed !== undefined)
 		return { lacking: `"${unnamed}" is no name a typed line is read for` };
-	const needed = new Set(all);
-	const given = new Set([...all, ...deletes.wheres]);
+	const names = new Set(deletes.names);
+	const parents = new Set(deletes.parents);
 	const orders: string[] = [];
+	const ats: number[] = [];
 	let line: string | undefined;
-	const standing = lines.filter(
-		(typed) => typed.at > now - TYPED_STANDS_MS && typed.at <= now,
-	);
+	const standing = lines.filter((typed) => typed.at > now - TYPED_STANDS_MS);
 	for (const typed of [...standing].reverse()) {
-		const text = own(typed.text);
-		const names = said(text);
-		const here = [...needed].filter((name) => names.has(name));
-		if (here.length === 0) {
-			if (shuts(text)) break;
-			continue;
+		if (typed.ran !== undefined && typed.ran !== command) break;
+		const said = sentences(typed.text);
+		const read = said.map((sentence) =>
+			filler(sentence) ? null : ordered(sentence, deletes),
+		);
+		// Anything in it but orders for these things, and neither it nor
+		// a line before it is read: the last word typed is what stands.
+		if (read.includes(undefined) || read.every((order) => order === null))
+			break;
+		for (const order of read) {
+			for (const name of order?.names ?? []) names.delete(name);
+			for (const place of order?.places ?? []) parents.delete(place);
 		}
-		const unplain = {
-			lacking: `the newest line that names ${here[0]} doesn't plainly say to delete it`,
-		};
-		if (doubted(text, given)) return unplain;
-		for (const sentence of sentences(text).reverse()) {
-			const its = said(sentence);
-			const named = [...needed].filter((name) => its.has(name));
-			const order = ordered(sentence, deletes);
-			if (sentence.includes("?") && !order) return unplain;
-			if (named.length === 0) continue;
-			const plainly = named.every((name) =>
-				deletes.names.includes(name)
-					? order?.names.includes(name) === true
-					: order?.places.includes(name) === true,
-			);
-			if (!plainly) return unplain;
-			for (const name of named) needed.delete(name);
-			orders.unshift(sentence);
-			line ??= typed.text;
-		}
-		if (needed.size === 0) break;
+		orders.unshift(...said);
+		ats.push(typed.at);
+		line ??= typed.text;
+		if (names.size + parents.size === 0) break;
 	}
-	const missing = [...needed][0];
+	const missing = [...names, ...parents][0];
 	if (missing !== undefined || line === undefined)
 		return {
-			lacking: `no line the person typed here says to delete ${missing} by name`,
+			lacking: `the last lines the person typed aren't an order to delete ${missing} by name and nothing more`,
 		};
-	return { line, orders };
+	return { line, orders, ats };
 }

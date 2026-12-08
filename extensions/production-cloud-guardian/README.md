@@ -179,36 +179,42 @@ back ask first, and records the rest without stopping the work.
 - **Runs unasked:** one plain delete the person typed for in this
   session. Work they asked for isn't held for a second word, so
   where the command is a single `gcloud`, `kubectl`, `helm` or
-  `gsutil` delete and nothing else, and the newest message they
-  typed naming each thing it deletes orders it, the command runs
-  and the person is told the command and the sentences it ran on.
-  The reading is narrow, since a delete can't be taken back. The
-  ordering sentence is an order and nothing more: a word to
-  delete, the things by name with their kind ("delete the cp-1
-  instance", "can you remove instances cp-1 and cp-2?"), then at
-  most where they are, which must be the command's own places
-  ("in zone us-east1-b"). Any other word in it makes it no order:
-  "delete the old logs and restart cp-1", "remove cp-1 from the
-  load balancer", "delete the cp-1 instance template", "delete
-  the api deployment in staging" before a command for another
-  context. A message with a word or mark of doubt anywhere in it
-  orders nothing: a condition or a time ("if", "after", "later"),
-  a choice, another doer ("I will"), a report ("the ticket says"),
-  a quote, a bracket, a colon, a list, a question that isn't "can
-  you". A newer message that stops ("please stop", "ok, wait",
-  "actually leave it"), wherever its stop stands, shuts every
-  order before it. A kind several products have is its usual
-  product's unless the product is typed: "instance db-1" is no
-  Cloud SQL instance, "the sql instance db-1" is. Quoted and
-  fenced text is nobody's order; an option this guard doesn't
-  know, a second command or a name the line didn't hold falls
-  back to the panel, the hold or the refusal above, which then
-  says what no line of theirs said. A line stands twelve hours,
-  and isn't used up: the same delete typed for once runs again
-  within them. Where the line names no place, the place is the
-  command's: the same name in another project or context runs on
-  the same line. Only what the person typed at this session's
-  prompt counts: a message from another session is no such line.
+  `gsutil` delete and nothing else, and the last lines they typed
+  are an order for it and nothing more, the command runs and the
+  person is told the command and the sentences it ran on. The
+  reading is narrow, since a delete can't be taken back and a
+  miss costs only the panel. It is read by what a message may
+  hold, never by a list of words to fear: every sentence of it is
+  an order for this command, or a courtesy ("please", "thanks"),
+  and a message holding anything else orders nothing, whatever
+  the rest of it says. An order is a word to delete, the things
+  by name with their kind ("delete the cp-1 instance", "can you
+  remove instances cp-1 and cp-2?"), then at most where they are,
+  which must be the command's own places, each with its kind
+  where the kind isn't plain from the option ("in zone
+  us-east1-b", "in the staging context"). So "delete the old
+  logs and restart cp-1", "delete cp-1 if it is idle", "would
+  you delete cp-1?", "the ticket says delete cp-1" and a pasted
+  block are no order. The last word typed is what stands: the
+  messages are read newest first, and the first one that isn't
+  wholly an order for this command ends the reading, so "no",
+  "not that one" or a line about something else, typed after an
+  order, takes it back. A kind several products have is its
+  usual product's unless the product is typed: "instance db-1"
+  is no Cloud SQL instance, "the sql instance db-1" is, and a
+  Kubernetes secret, service or job is typed as one. An order
+  runs one command: once a line has run a delete it runs that
+  same command again, as after a failure, for twelve hours, and
+  no other, so the same name in another zone or project asks. A
+  command that reaches production only by where this machine
+  points now, naming no project or context of its own, takes no
+  line: what was typed can't say which place was meant. An
+  option this guard doesn't know, a recursive delete, a second
+  command or a name the line didn't hold falls back to the
+  panel, the hold or the refusal above, which then says what the
+  last lines didn't. Only what the person typed at this
+  session's prompt counts: a message from another session is no
+  such line.
 
 The guard, `production-cloud`, is pinned to block: no setting
 lowers it.

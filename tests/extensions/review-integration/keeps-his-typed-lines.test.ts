@@ -6,7 +6,11 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { typedLines } from "../../../lib/guardian/typed-lines.ts";
+import {
+	keepTypedLine,
+	spendTypedLines,
+	typedLines,
+} from "../../../lib/guardian/typed-lines.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
 import { activate, HEADLESS } from "../support/review-extension.ts";
 
@@ -83,5 +87,17 @@ describe("the lines kept for a guard that takes one as the person's yes", () => 
 
 		expect(reloaded).toEqual(["delete the cp-1 instance"]);
 		expect(kept()).toEqual([]);
+	});
+
+	it("are marked with the first command each ran, and with no later one", () => {
+		const ran = () => typedLines(WINDOW as never).map((line) => line.ran);
+		keepTypedLine(WINDOW as never, "delete the cp-1 instance", 1);
+		keepTypedLine(WINDOW as never, "in acme-prod", 2);
+		keepTypedLine(WINDOW as never, "thanks", 3);
+
+		spendTypedLines(WINDOW as never, [1, 2], "the first");
+		spendTypedLines(WINDOW as never, [2, 3], "the second");
+
+		expect(ran()).toEqual(["the first", "the first", "the second"]);
 	});
 });

@@ -9,10 +9,11 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionSlot } from "../core/session/index.ts";
 
-/** A line the person typed, and when. */
+/** A line the person typed, when, and the command it has run. */
 export interface KeptLine {
 	readonly text: string;
 	readonly at: number;
+	ran?: string;
 }
 
 /** How many lines are kept, the newest. */
@@ -36,6 +37,20 @@ export function keepTypedLine(
 /** The lines the person typed in `session`, oldest first. */
 export function typedLines(session: ExtensionContext): readonly KeptLine[] {
 	return [...kept(session)];
+}
+
+/**
+ * Mark the lines of `session` typed at `ats` as having run `command`,
+ * so a guard takes none of them as a yes to another: one order is
+ * one command, though the same command may run on it again.
+ */
+export function spendTypedLines(
+	session: ExtensionContext,
+	ats: readonly number[],
+	command: string,
+): void {
+	for (const line of kept(session))
+		if (ats.includes(line.at)) line.ran ??= command;
 }
 
 /** Forget what `session` heard typed, as it becomes another session. */

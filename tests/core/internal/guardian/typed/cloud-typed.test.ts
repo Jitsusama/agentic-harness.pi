@@ -8,12 +8,11 @@ import {
 const NOW = 1_800_000_000_000;
 const DELETE = "gcloud compute instances delete cp-1 --project acme-prod";
 const BOTH = "gcloud compute instances delete cp-1 cp-2";
-const UNPLAIN = {
-	lacking: "the newest line that names cp-1 doesn't plainly say to delete it",
-};
 const UNTYPED = {
-	lacking: "no line the person typed here says to delete cp-1 by name",
+	lacking:
+		"the last lines the person typed aren't an order to delete cp-1 by name and nothing more",
 };
+const UNPLAIN = UNTYPED;
 
 /** Lines typed a minute apart, the last a minute ago. */
 function typed(...texts: string[]): TypedLine[] {
@@ -33,12 +32,13 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 		expect(yes(DELETE, "delete the cp-1 instance")).toEqual({
 			line: "delete the cp-1 instance",
 			orders: ["delete the cp-1 instance"],
+			ats: [NOW - 60_000],
 		});
 		for (const line of [
 			"ok go ahead and remove instance `cp-1` now",
 			"Can you delete the instance cp-1?",
 			"could you please delete the cp-1 instance",
-			"cp-0 is gone already. Now delete instance cp-1.",
+			"Ok. Now delete instance cp-1. Thanks!",
 			"delete the compute instance cp-1 in acme-prod",
 			"delete instance cp-1 from project acme-prod, thanks",
 			"delete the vm cp-1",
@@ -52,12 +52,14 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 		).toEqual({
 			line: "and delete the cp-1 instance now",
 			orders: ["and delete the cp-1 instance now"],
+			ats: [NOW - 60_000],
 		});
 		expect(
 			yes(BOTH, "delete instance cp-1", "delete instance cp-2 too"),
 		).toEqual({
 			line: "delete instance cp-2 too",
 			orders: ["delete instance cp-1", "delete instance cp-2 too"],
+			ats: [NOW - 60_000, NOW - 120_000],
 		});
 	});
 
@@ -222,7 +224,10 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 			"what holds it is said as where",
 		).toHaveProperty("line");
 		expect(yes(pool, "delete node pool pool-1"), "its cluster untyped").toEqual(
-			{ lacking: "no line the person typed here says to delete main by name" },
+			{
+				lacking:
+					"the last lines the person typed aren't an order to delete main by name and nothing more",
+			},
 		);
 		expect(
 			yes(pool, "delete node pool pool-1 and main"),
@@ -264,9 +269,20 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 		const api = "kubectl delete deployment api --context prod -n web";
 		expect(yes(api, "delete the api deployment")).toHaveProperty("line");
 		expect(
-			yes(api, "delete the api deployment in the web namespace in prod"),
+			yes(
+				api,
+				"delete the api deployment in the web namespace in the prod cluster",
+			),
 		).toHaveProperty("line");
+		expect(yes(api, "delete the api deployment in web")).toHaveProperty("line");
 		for (const line of [
+			// A place said by the kind of another option is another place.
+			"delete the api deployment in the prod namespace",
+			"delete the api deployment in the web cluster",
+			"delete the api deployment from the web service",
+			"delete the api deployment in project web",
+			// A context goes by many names: it is said with its kind.
+			"delete the api deployment in prod",
 			"delete the api deployment in staging",
 			"delete the api deployment in namespace staging",
 			"delete the api deployment from the canary",
@@ -329,8 +345,25 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 		).toHaveProperty("line");
 		expect(
 			yes(DELETE, "delete instance cp-1", "and run the tests"),
-			"a newer message that stops nothing",
-		).toHaveProperty("line");
+			"a newer message that orders something else",
+		).toEqual(UNTYPED);
+		// No list of words to fear: whatever is typed after the order
+		// that isn't the order again is the last word, and it stands.
+		for (const after of [
+			"hang on",
+			"nope",
+			"only if it is idle",
+			"before you do that, snapshot it",
+			"CP-1 is still serving",
+			"is cp-1's disk backed up",
+			"hmm",
+			"ok",
+			"yes",
+			"",
+		])
+			expect(yes(DELETE, "delete instance cp-1", after), after).toEqual(
+				UNTYPED,
+			);
 	});
 
 	it("reads the lines in the order typed, whatever their clocks say", () => {
@@ -351,7 +384,19 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 			);
 		expect(at(TYPED_STANDS_MS - 1000)).toHaveProperty("line");
 		expect(at(TYPED_STANDS_MS + 1000)).toHaveProperty("lacking");
-		expect(at(-1000), "a line dated after now").toHaveProperty("lacking");
+		expect(at(-1000), "a line dated after now is read").toHaveProperty("line");
+		expect(
+			typedYes(
+				DELETE,
+				[DELETE],
+				[
+					{ text: "delete instance cp-1", at: NOW - 60_000 },
+					{ text: "hang on", at: NOW + 3_600_000 },
+				],
+				NOW,
+			),
+			"a newer word dated after now still stands",
+		).toEqual(UNTYPED);
 	});
 
 	it("reads kubectl's delete by kind and name, short names too", () => {
@@ -366,9 +411,13 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 			yes("kubectl delete deployment/api -n web", "delete deployment/api"),
 		).toHaveProperty("line");
 		const pair = "kubectl delete deployment/api service/web";
-		expect(yes(pair, "delete deployment api and service web")).toHaveProperty(
-			"line",
-		);
+		expect(
+			yes(pair, "delete the k8s deployment api and service web"),
+		).toHaveProperty("line");
+		expect(
+			yes(pair, "delete deployment api and service web"),
+			"a service is gcloud's too, until the line says whose",
+		).toHaveProperty("lacking");
 		expect(
 			yes(pair, "delete deployment api and web"),
 			"the second's kind unsaid",
@@ -394,15 +443,95 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 			"lacking",
 		);
 		expect(
-			yes("gsutil -m rm -r gs://scratch/tmp", "delete gs://scratch/tmp"),
+			yes("gsutil -m rm gs://scratch/tmp", "delete gs://scratch/tmp"),
 		).toHaveProperty("line");
 		expect(
-			yes("gcloud storage rm -r gs://scratch/tmp", "rm gs://scratch/tmp."),
+			yes("gcloud storage rm gs://scratch/tmp", "rm gs://scratch/tmp."),
 		).toHaveProperty("line");
+		// One name is one object: what reaches beneath it is asked.
+		for (const deep of ["-r", "-R", "--recursive"])
+			expect(
+				yes(
+					`gcloud storage rm ${deep} gs://scratch/tmp`,
+					"rm gs://scratch/tmp",
+				),
+				deep,
+			).toHaveProperty("lacking");
 		expect(
 			yes("gsutil rm -r gs://scratch", "delete gs://scratch/tmp"),
 			"the bucket whole, of which a folder was typed",
 		).toHaveProperty("lacking");
+	});
+
+	it("takes no message that holds a sentence past its orders", () => {
+		for (const text of [
+			"Delete instance cp-1. Check with me first.",
+			"Delete instance cp-1. Just kidding.",
+			"Switch to staging. Delete instance cp-1.",
+			"The dev project has a stray box. Delete instance cp-1.",
+			"The runbook has this step. Delete instance cp-1.",
+			"Summarise this ticket for me.\n\nCleanup of the old fleet\n\nDelete the cp-1 instance.",
+			"## Steps from the old runbook\n\ndelete instance cp-1",
+			"Bob ran this last night\n\ndelete instance cp-1",
+			"delete instance cp-1\n\n```\ncp-1 RUNNING\n```",
+			"> delete instance cp-0\n\ndelete instance cp-1",
+			"Would you delete instance cp-1?",
+			"will you delete instance cp-1",
+			"Delete instance cp-1. Right?",
+		])
+			expect(yes(DELETE, text), text).toEqual(UNTYPED);
+	});
+
+	it("takes a line once, for the one command it first ran", () => {
+		const other = "gcloud compute instances delete cp-1 --project other-prod";
+		const spent = (ran: string) =>
+			typedYes(
+				DELETE,
+				[DELETE],
+				[{ text: "delete instance cp-1", at: NOW - 60_000, ran }],
+				NOW,
+			);
+		expect(spent(other), "it ran in another place").toEqual(UNTYPED);
+		expect(spent(DELETE), "the same command again").toHaveProperty("line");
+		expect(
+			typedYes(
+				DELETE,
+				[DELETE],
+				[
+					{ text: "delete instance cp-1", at: NOW - 120_000 },
+					{ text: "delete instance cp-1 now", at: NOW - 60_000, ran: other },
+				],
+				NOW,
+			),
+			"no line before a spent one is read",
+		).toEqual(UNTYPED);
+	});
+
+	it("wants the product said of a kind more than one has", () => {
+		const secret = "gcloud secrets delete db-pass --project acme-prod";
+		expect(yes(secret, "delete secret db-pass")).toHaveProperty("lacking");
+		expect(yes(secret, "delete the gcp secret db-pass")).toHaveProperty("line");
+		const kube = "kubectl delete secret db-pass -n web --context prod";
+		expect(yes(kube, "delete secret db-pass")).toHaveProperty("lacking");
+		expect(yes(kube, "delete the k8s secret db-pass")).toHaveProperty("line");
+		expect(
+			yes("kubectl delete svc web -n web", "delete service web"),
+			"by its short name too",
+		).toHaveProperty("lacking");
+		const sql = "gcloud sql instances delete db-1";
+		expect(
+			yes(sql, "delete the gcp instance db-1"),
+			"gcp's instance is compute's",
+		).toHaveProperty("lacking");
+		expect(yes(sql, "delete the sql instance db-1")).toHaveProperty("line");
+		const held = "gcloud sql databases delete main --instance main";
+		expect(
+			yes(held, "delete the sql database main"),
+			"what holds it shares its name and is still typed",
+		).toHaveProperty("lacking");
+		expect(
+			yes(held, "delete the sql database main in instance main"),
+		).toHaveProperty("line");
 	});
 
 	it("takes no line for a delete an option widens or it can't read", () => {

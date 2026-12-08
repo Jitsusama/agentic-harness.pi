@@ -94,7 +94,7 @@ describe("the production cloud guardian", () => {
 		expect(why).toContain("acme-prod");
 		expect(why).toContain("list");
 		expect(typed).toContain(
-			"no line the person typed here says to delete cp-1 by name",
+			"the last lines the person typed aren't an order to delete cp-1 by name",
 		);
 		expect(more).toEqual([]);
 	});
