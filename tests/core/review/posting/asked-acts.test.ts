@@ -197,6 +197,18 @@ describe("what the person never typed for", () => {
 		expect(actAskedFor([typed], "merge", CHANGE)).toBeUndefined();
 	});
 
+	it("is asked by a line under a fenced block that closed", () => {
+		const typed = "the log:\n```\nall green\n```\nmerge it";
+
+		expect(actAskedFor([typed], "merge", CHANGE)).toEqual({ line: typed });
+	});
+
+	it("is asked by a line that names it, whatever a line beside it says of another", () => {
+		const typed = "merge shop/world#31\ndon't merge shop/world#32";
+
+		expect(actAskedFor([typed], "merge", CHANGE)).toEqual({ line: typed });
+	});
+
 	it("is not asked by a line beside one that names another change", () => {
 		const typed = "For shop/world#32:\nmerge it";
 

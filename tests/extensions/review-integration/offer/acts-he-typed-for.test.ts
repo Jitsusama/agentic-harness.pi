@@ -16,7 +16,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type GuardReport,
 	setGuardReportSink,
@@ -134,6 +134,7 @@ beforeEach(() => {
 	told.length = 0;
 });
 afterEach(() => {
+	vi.useRealTimers();
 	process.argv = started;
 	setGuardReportSink(undefined);
 	rmSync(packageConfigPath(), { force: true });
@@ -282,6 +283,25 @@ describe("an act on another's change that no line of the person's asked for", ()
 		expect(writes()).toEqual([]);
 	});
 
+	it("is refused on a line typed more than twelve hours ago", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const { hears, offer, writes } = over("morgan");
+		hears("close it");
+		vi.setSystemTime(Date.now() + 12 * 60 * 60 * 1000 + 1);
+
+		expect(await offer({ action: "close" })).toMatch(UNASKED);
+		expect(writes()).toEqual([]);
+	});
+
+	it("is refused on a line with twenty typed since", async () => {
+		const { hears, offer, writes } = over("morgan");
+		hears("close it");
+		for (let line = 1; line <= 20; line++) hears(`note ${line} on the plan`);
+
+		expect(await offer({ action: "close" })).toMatch(UNASKED);
+		expect(writes()).toEqual([]);
+	});
+
 	it("is refused on a line typed where there is no window", async () => {
 		const { hears, offer, writes } = over("morgan");
 		hears("close it", "interactive", HEADLESS);
@@ -302,6 +322,22 @@ describe("an act on another's change that no line of the person's asked for", ()
 });
 
 describe("a change one of the person's own accounts wrote", () => {
+	it("is refused where their list of accounts doesn't read, which the refusal says", async () => {
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({
+				sections: { review: { posting: { own: "river-bot" } } },
+			}),
+		);
+		const { offer, writes } = over("river-bot");
+
+		expect(await offer({ action: "close" })).toContain(
+			"review.posting.own should be a list of account names",
+		);
+		expect(writes()).toEqual([]);
+	});
+
 	it("is acted on and posted on as their own, with no line typed", async () => {
 		mkdirSync(dirname(packageConfigPath()), { recursive: true });
 		writeFileSync(
