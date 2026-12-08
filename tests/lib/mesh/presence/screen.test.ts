@@ -103,6 +103,36 @@ describe("whether its window has focus, as this session's peer says it", () => {
 		);
 	});
 
+	it("says nothing in a later process that was given the same pid", () => {
+		const at = here();
+		// Killed, it left its presence as it stood.
+		localPeer(at).setScreen(false, NOON);
+
+		localPeer({ ...at, owner: { pid: 4100, startedAt: 1000 + 60 * MINUTE } });
+
+		expect(at.presences.of(session), "it is on the mesh").toBeDefined();
+		expect(at.presences.of(session)).not.toHaveProperty("screen");
+	});
+
+	it("says again exactly what it is handed back, or nothing", () => {
+		const at = here();
+		const peer = localPeer(at);
+		peer.setScreen(true, NOON);
+		const before = peer.screen;
+		peer.setScreen(false, NOON + MINUTE);
+
+		peer.sayScreen(before);
+		expect(at.presences.of(session)?.screen, "handed back").toEqual({
+			focused: true,
+			since: "2026-12-08T12:00:00.000Z",
+		});
+
+		peer.sayScreen(undefined);
+		expect(at.presences.of(session), "it is on the mesh").toBeDefined();
+		expect(at.presences.of(session)).not.toHaveProperty("screen");
+		expect(peer.screen, "as the peer holds it").toBeUndefined();
+	});
+
 	it("still says it once parked, which is what a node reads of a sleeper", () => {
 		const at = here();
 		const peer = localPeer(at);

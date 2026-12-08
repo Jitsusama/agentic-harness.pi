@@ -1,13 +1,16 @@
 /**
- * What a hosted conversation's park leaves in its presence of its
- * window: a host keeps its conversations' windows, so the desktop is
- * asked nothing, and what is said is whether a window views it.
+ * What a hosted conversation says of its windows in its presence. Every
+ * window on it sends down one stream, so focus leaving one says nothing
+ * of the others: it says it has focus, or nothing. And what its park
+ * leaves there: a host keeps its conversations' windows, so the desktop
+ * is asked nothing, and what is said is whether a window views it.
  */
 
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { PARKING } from "../../../lib/internal/session/park.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
+import { FOCUS_IN, FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
 import { hosted, inHost, peer } from "./support/hosted.ts";
 
 vi.mock("../../../lib/mesh/present.ts", () => ({
@@ -19,6 +22,94 @@ const ALPHA = "alpha-AAAAAAAA";
 
 const presence = () =>
 	createPresences(join(hosted.paths.mesh, "presence")).of(ALPHA);
+
+/** Alpha with windows on it, and the way to say what they send. */
+async function viewedAlpha() {
+	let heard: ((data: string) => unknown) | undefined;
+	const ui = new Proxy(
+		{},
+		{
+			get: (_, name) =>
+				name === "onTerminalInput"
+					? (handler: (data: string) => unknown) => {
+							heard = handler;
+							return () => {};
+						}
+					: () => undefined,
+		},
+	);
+	const alpha = await peer(ALPHA, [], { hasUI: true, ui });
+	return {
+		...alpha,
+		sends: (data: string) => {
+			expect(heard, "it listens to its windows").toBeDefined();
+			heard?.(data);
+		},
+	};
+}
+
+it("says it has focus when a window on it reports it", async () => {
+	await inHost();
+	const { sends } = await viewedAlpha();
+
+	sends(FOCUS_IN);
+
+	expect(presence()?.screen).toMatchObject({ focused: true });
+});
+
+it("says nothing of its windows once one reports focus left, which says nothing of the others", async () => {
+	await inHost();
+	const { sends } = await viewedAlpha();
+	sends(FOCUS_IN);
+
+	sends(FOCUS_OUT);
+
+	expect(presence(), "it is on the mesh").toBeDefined();
+	expect(presence()).not.toHaveProperty("screen");
+});
+
+it("never says no focus for two windows whose reports cross as focus moves between them", async () => {
+	await inHost();
+	const { sends } = await viewedAlpha();
+	sends(FOCUS_IN);
+
+	// Focus moves from one window to another: the second's report lands
+	// before the first's.
+	sends(FOCUS_IN);
+	sends(FOCUS_OUT);
+
+	expect(presence(), "it is on the mesh").toBeDefined();
+	expect(presence()).not.toHaveProperty("screen");
+});
+
+it("says no focus as it parks where no window views it, whatever a window last reported", async () => {
+	const { host } = await inHost();
+	host.viewed = () => false;
+	const { sends, emit } = await viewedAlpha();
+	// Closed while focused, a window reports nothing more.
+	sends(FOCUS_IN);
+
+	emit(PARKING, { session: ALPHA, addresses: [] });
+
+	expect(presence()).toMatchObject({
+		state: "parked",
+		screen: { focused: false },
+	});
+});
+
+it("says the focus last reported as it parks where a window views it", async () => {
+	const { host } = await inHost();
+	host.viewed = () => true;
+	const { sends, emit } = await viewedAlpha();
+	sends(FOCUS_IN);
+
+	emit(PARKING, { session: ALPHA, addresses: [] });
+
+	expect(presence()).toMatchObject({
+		state: "parked",
+		screen: { focused: true },
+	});
+});
 
 it("says its window has no focus, since the park, where no window views it", async () => {
 	const from = Date.now();

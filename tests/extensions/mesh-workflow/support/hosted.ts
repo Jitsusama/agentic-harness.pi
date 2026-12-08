@@ -64,8 +64,15 @@ export type Tool = {
 	execute: (...args: unknown[]) => Promise<{ content: { text: string }[] }>;
 };
 
-/** A conversation `id` on the mesh workflow, started in its own folder. */
-export async function peer(id: string, branch: readonly unknown[] = []) {
+/**
+ * A conversation `id` on the mesh workflow, started in its own folder;
+ * `given` is what its context holds besides, as a screen of its own.
+ */
+export async function peer(
+	id: string,
+	branch: readonly unknown[] = [],
+	given: Record<string, unknown> = {},
+) {
 	const handlers = new Map<string, Handler>();
 	const tools = new Map<string, Tool>();
 	const messages: { content: string }[] = [];
@@ -100,6 +107,7 @@ export async function peer(id: string, branch: readonly unknown[] = []) {
 			getSessionName: () => undefined,
 			getCwd: () => cwd,
 		},
+		...given,
 	};
 	const fire = (name: string, event: unknown = {}) =>
 		withSession(id, () => handlers.get(name)?.(event, ctx));

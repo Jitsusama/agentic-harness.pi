@@ -1,8 +1,9 @@
 /**
- * What a park says on the bus of its session's window: that the desktop
- * put it out of sight, where niri placed every window it shows in and
- * none was focused or on a workspace in sight. The mesh reads it into
- * the presence the park leaves, which is all a node knows of a sleeper.
+ * What a park says on the bus of its session's window: that it is out
+ * of sight, once every window its holder shows it in has closed, each
+ * found unfocused as it went. The mesh reads it into the presence the
+ * park leaves, which is all a node knows of a sleeper. A window that
+ * stays open, whatever kept it, says nothing.
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,12 +16,11 @@ import {
 	watch,
 } from "../../../extensions/park-workflow/watch.ts";
 import {
-	isParking,
 	NAMED_PARK_AFTER_MS,
 	PARK_NOW_ASK,
+	PARK_OUT_OF_SIGHT,
 	PARKED_EXIT,
 	PARKING,
-	type Parking,
 	parkSwitch,
 } from "../../../lib/internal/session/park.ts";
 import type { Desk } from "../../../lib/internal/session/park-desktop.ts";
@@ -42,17 +42,20 @@ let folder: string;
 let events: EventBus;
 let clock: number;
 let exits: number[];
-let parkings: Parking[];
+/** What the park said on the bus, in the order it said it. */
+let said: unknown[];
+/** How much the desktop had been asked by the time the park said it parks. */
+let askedByParking: number | undefined;
 
 beforeEach(() => {
 	folder = mkdtempSync(join(tmpdir(), "park-sight-"));
 	events = createEventBus();
 	clock = 0;
 	exits = [];
-	parkings = [];
-	events.on(PARKING, (data) => {
-		if (isParking(data)) parkings.push(data);
-	});
+	said = [];
+	askedByParking = undefined;
+	events.on(PARKING, () => said.push("parks"));
+	events.on(PARK_OUT_OF_SIGHT, (data) => said.push(data));
 	writeFileSync(parkSwitch(folder), `${SESSION}\n`);
 	holds([WINDOW]);
 	writeFileSync(join(folder, "session.jsonl"), "");
@@ -94,13 +97,25 @@ const onNiri = (): NodeJS.ProcessEnv => ({
 
 /**
  * A desktop showing a window of `class` on `workspace`, where 1 is the
- * workspace in sight and 3 is not; `fails` has niri answer nothing.
+ * workspace in sight and 3 is not; `fails` has niri answer nothing,
+ * `clicked` has the window focused by the time it would close, and
+ * `unkept` has the launcher keep no place for it.
  */
 function desktop(
 	workspace: number,
-	given: { focused?: boolean; class?: string; fails?: boolean } = {},
+	given: {
+		focused?: boolean;
+		class?: string;
+		fails?: boolean;
+		clicked?: boolean;
+		unkept?: boolean;
+		stuck?: boolean;
+	} = {},
 ): { calls: string[]; desk: Desk } {
 	const calls: string[] = [];
+	events.on(PARKING, () => {
+		askedByParking = calls.length;
+	});
 	const run = (program: string, args: readonly string[]) => {
 		const call = [program, ...args].join(" ");
 		calls.push(call);
@@ -121,8 +136,13 @@ function desktop(
 				{ id: 3, is_active: false, is_focused: false, output: "eDP-1" },
 			]);
 		}
-		if (call === "niri msg --json focused-window") return "null";
-		if (program === "qs") return "kept";
+		if (call === "niri msg --json focused-window") {
+			return given.clicked ? JSON.stringify({ app_id: WINDOW.app_id }) : "null";
+		}
+		if (program === "qs") return given.unkept ? "no such session" : "kept";
+		if (given.stuck && args.includes("close-window")) {
+			throw new Error("kitty is gone");
+		}
 		if (call.startsWith(`kitten @ --to ${SOCKET} ls --match id:`)) {
 			return JSON.stringify([
 				{ wm_class: WINDOW.app_id, tabs: [{ windows: [{ id: 33 }] }] },
@@ -147,33 +167,41 @@ const watching = (desk: Desk, env: NodeJS.ProcessEnv = onNiri()) =>
 	});
 
 /** Park by the idle rule, answering what the park said on the bus. */
-function parkedByRule(desk: Desk, env?: NodeJS.ProcessEnv): Parking {
+function parkedByRule(desk: Desk, env?: NodeJS.ProcessEnv): unknown[] {
 	const watched = watching(desk, env);
 	clock = NAMED_PARK_AFTER_MS;
 	expect(watched.look(), "nothing holds the park").toBeUndefined();
-	return said();
+	expect(exits, "it parked").toEqual([PARKED_EXIT]);
+	return said;
 }
 
 /** Park now, as its person asks from outside the window. */
-function parkedByHand(desk: Desk): Parking {
+function parkedByHand(desk: Desk): unknown[] {
 	watching(desk);
 	events.emit(PARK_NOW_ASK, { session: SESSION });
-	return said();
+	expect(exits, "it parked").toEqual([PARKED_EXIT]);
+	return said;
 }
 
-function said(): Parking {
-	expect(exits, "it parked").toEqual([PARKED_EXIT]);
-	expect(parkings, "and said so once").toHaveLength(1);
-	return parkings[0] as Parking;
-}
+/** A park that said it parks and then that its window is out of sight. */
+const OUT_OF_SIGHT = ["parks", { session: SESSION }];
+/** A park that said it parks and nothing of its window. */
+const NOTHING_OF_SIGHT = ["parks"];
 
 describe("a park under niri", () => {
-	it("says the desktop put its window out of sight, where it is on a workspace not shown", () => {
-		expect(parkedByRule(desktop(3).desk)).toMatchObject({ outOfSight: true });
+	it("says its window is out of sight once it has closed it, after saying it parks", () => {
+		expect(parkedByRule(desktop(3).desk)).toEqual(OUT_OF_SIGHT);
 	});
 
-	it("says so for a park its person asked for too, the window out of sight all the same", () => {
-		expect(parkedByHand(desktop(3).desk)).toMatchObject({ outOfSight: true });
+	it("says so for a park its person asked for too, the window closed all the same", () => {
+		expect(parkedByHand(desktop(3).desk)).toEqual(OUT_OF_SIGHT);
+	});
+
+	it("asks the desktop nothing before a park its person asked for says it parks", () => {
+		parkedByHand(desktop(3).desk);
+
+		// Their asking is the moment: only leaving the screen reads it.
+		expect(askedByParking).toBe(0);
 	});
 
 	it.each([
@@ -183,9 +211,25 @@ describe("a park under niri", () => {
 		"says nothing of sight for a park its person asked for with its window %s",
 		(_, shown) => {
 			// Their asking is the moment, so the window stays in front of them.
-			expect(parkedByHand(shown().desk)).not.toHaveProperty("outOfSight");
+			expect(parkedByHand(shown().desk)).toEqual(NOTHING_OF_SIGHT);
 		},
 	);
+
+	it.each([
+		[
+			"it was clicked into by the time it would close",
+			() => desktop(3, { clicked: true }),
+		],
+		[
+			"the launcher kept no place for it",
+			() => desktop(3, { unkept: true }),
+		],
+		["kitty didn't close it", () => desktop(3, { stuck: true })],
+	])("says nothing of sight for a window that stays open since %s", (_, shown) => {
+		// What the desktop said as the park began is not what a node reads:
+		// a window still open may be in front of its person by now.
+		expect(parkedByRule(shown().desk)).toEqual(NOTHING_OF_SIGHT);
+	});
 
 	it.each([
 		["niri can't be read", () => desktop(3, { fails: true })],
@@ -194,7 +238,7 @@ describe("a park under niri", () => {
 			() => desktop(3, { class: "another.app" }),
 		],
 	])("says nothing of sight where %s", (_, shown) => {
-		expect(parkedByRule(shown().desk)).not.toHaveProperty("outOfSight");
+		expect(parkedByRule(shown().desk)).toEqual(NOTHING_OF_SIGHT);
 	});
 
 	it.each([
@@ -203,7 +247,7 @@ describe("a park under niri", () => {
 	])("says nothing of sight where its holder names %s", (_, windows) => {
 		holds(windows);
 
-		expect(parkedByRule(desktop(3).desk)).not.toHaveProperty("outOfSight");
+		expect(parkedByRule(desktop(3).desk)).toEqual(NOTHING_OF_SIGHT);
 	});
 });
 
@@ -211,7 +255,7 @@ describe("a park the desktop is asked nothing of", () => {
 	it("says nothing of sight off niri", () => {
 		const { calls, desk } = desktop(3);
 
-		expect(parkedByRule(desk, holder())).not.toHaveProperty("outOfSight");
+		expect(parkedByRule(desk, holder())).toEqual(NOTHING_OF_SIGHT);
 		expect(calls, "nothing is asked of the desktop").toEqual([]);
 	});
 
@@ -227,8 +271,9 @@ describe("a park the desktop is asked nothing of", () => {
 			host.dispose();
 		}
 
-		expect(parkings, "it said it parks").toHaveLength(1);
-		expect(parkings[0]).not.toHaveProperty("outOfSight");
+		expect(said, "it said it parks, and nothing of sight").toEqual(
+			NOTHING_OF_SIGHT,
+		);
 		expect(calls, "nothing is asked of the desktop").toEqual([]);
 	});
 });

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	closeWindow,
 	type Desk,
+	inSight,
 	keepPlaceAsleep,
 	leaveScreen,
 	leftOf,
@@ -17,7 +18,6 @@ import {
 	type Run,
 	readScreen,
 	runProgram,
-	sightOf,
 } from "../../../../lib/internal/session/park-desktop.ts";
 import type { HeldWindow } from "../../../../lib/internal/session/park-window.ts";
 
@@ -226,15 +226,11 @@ describe("with the screen off", () => {
 	it("keeps the workspace shown before it went off in sight", () => {
 		// Read once while on, with workspace 1 shown and focused.
 		const on = desk({ workspace: 1 });
-		expect(sightOf([WINDOW], on)).toEqual({
-			kind: "in-sight",
-			why: "its window is on a workspace in sight",
-		});
+		expect(inSight([WINDOW], on)).toBe("its window is on a workspace in sight");
 		const off = desk({ off: true, workspace: 1 });
-		expect(sightOf([WINDOW], off)).toEqual({
-			kind: "in-sight",
-			why: "its window is on a workspace shown as the screen went off",
-		});
+		expect(inSight([WINDOW], off)).toBe(
+			"its window is on a workspace shown as the screen went off",
+		);
 	});
 
 	it("closes nothing with nothing remembered from the screen on", () => {
@@ -249,16 +245,15 @@ describe("with the screen off", () => {
 	});
 
 	it("keeps the last focused window's workspace in sight", () => {
-		sightOf([WINDOW], desk({ workspace: 3 }));
+		inSight([WINDOW], desk({ workspace: 3 }));
 		const off = desk({ off: true, workspace: 4 });
-		expect(sightOf([WINDOW], off)).toEqual({
-			kind: "in-sight",
-			why: "its window is on a workspace shown as the screen went off",
-		});
+		expect(inSight([WINDOW], off)).toBe(
+			"its window is on a workspace shown as the screen went off",
+		);
 	});
 
 	it("closes a window on a workspace neither shown last nor focused last", () => {
-		sightOf([WINDOW], desk({ workspace: 3 }));
+		inSight([WINDOW], desk({ workspace: 3 }));
 		const off = desk({ off: true, workspace: 3, focusedLate: null });
 		expect(leaveScreen("s-1", [WINDOW], off)).toEqual({
 			kind: "parks",
@@ -267,24 +262,9 @@ describe("with the screen off", () => {
 	});
 });
 
-describe("sightOf", () => {
-	it("lets a session park when niri can't be read, its sight untold", () => {
-		expect(sightOf([WINDOW], desk({ fails: "niri msg" }))).toEqual({
-			kind: "untold",
-		});
-	});
-
-	it("says a window on a workspace not shown is out of sight", () => {
-		expect(sightOf([WINDOW], desk({ workspace: 3 }))).toEqual({
-			kind: "out-of-sight",
-		});
-	});
-
-	it("leaves untold a session whose holder names no window", () => {
-		const at = desk({ workspace: 3 });
-
-		expect(sightOf([], at)).toEqual({ kind: "untold" });
-		expect(at.calls, "the desktop is asked nothing").toEqual([]);
+describe("inSight", () => {
+	it("lets a session park when niri can't be read", () => {
+		expect(inSight([WINDOW], desk({ fails: "niri msg" }))).toBeUndefined();
 	});
 });
 
