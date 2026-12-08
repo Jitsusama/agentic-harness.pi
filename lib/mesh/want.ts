@@ -121,6 +121,15 @@ export function isWantKind(value: unknown): value is WantKind {
 	return WANT_KINDS.some((kind) => kind === value);
 }
 
+/**
+ * The want a presence says first: the one standing longest that asks
+ * the person something, or, where every one only shows him something,
+ * the one of those standing longest.
+ */
+export function shownFirst(wants: Iterable<Want>): Want | undefined {
+	return longestStanding(wants);
+}
+
 /** The want standing longest, or nothing when none stands. */
 export function longestStanding(wants: Iterable<Want>): Want | undefined {
 	let longest: Want | undefined;

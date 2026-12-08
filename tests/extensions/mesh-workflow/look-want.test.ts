@@ -10,7 +10,6 @@ import {
 	forgetLookTeller,
 	lowerLook,
 	raiseLook,
-	SEEN,
 	tellLooksThrough,
 } from "../../../extensions/mesh-workflow/look-want.ts";
 import {
@@ -18,6 +17,7 @@ import {
 	LOOK_PART_CHARS,
 	lookFrom,
 	onWants,
+	SEEN,
 	type WantEvent,
 	wantId,
 } from "../../../lib/internal/session/wants.ts";
@@ -153,6 +153,46 @@ describe("a look said as a want", () => {
 		expect(told).toEqual([
 			'The person saw the look "The room\'s page" (https://example.test/c) from the launcher.',
 		]);
+	});
+
+	// A launcher lists a look that asks nothing back among his looks and
+	// its session as wanting nothing, so over a gate it hid the gate.
+	it("stands beneath a gate's approval when it asks nothing back", () => {
+		const { heard, wants, told, tell } = bound();
+		wants.raise("approval", "Send the draft?", new Date(), {
+			choices: [{ value: "allow", label: "Allow" }],
+			take: () => {},
+		});
+		const said = heard.length;
+
+		raiseLook(lookAt("https://example.test/g"), tell, wants);
+
+		expect(heard.length, "the gate still says its line").toBe(said);
+		expect(
+			wants.answer?.(standingId(heard), { value: SEEN }),
+			"the gate offers no such answer",
+		).toBe(false);
+		expect(told).toEqual([]);
+	});
+
+	it("stands over a gate's approval when it offers choices of its own", () => {
+		const { heard, wants, tell } = bound();
+		wants.raise("approval", "Send the draft?", new Date(), {
+			choices: [{ value: "allow", label: "Allow" }],
+			take: () => {},
+		});
+
+		raiseLook(
+			lookAt("https://example.test/h", {
+				choices: [{ value: "keep", label: "Keep It" }],
+			}),
+			tell,
+			wants,
+		);
+
+		expect(heard.at(-1)).toMatchObject({
+			ask: { choices: [{ value: "Keep It", label: "Keep It" }] },
+		});
 	});
 
 	// Council 000024, E: a look that wants his words was told he saw it.

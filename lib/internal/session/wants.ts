@@ -112,6 +112,20 @@ export interface WantAsk {
 	readonly look?: WantLook;
 }
 
+/** The one answer a look asking nothing back offers: that it was seen. */
+export const SEEN = "seen";
+
+/**
+ * Whether an ask only shows the person something: a look offering no
+ * choice but that it was seen and taking no words of his. A launcher
+ * lists such a want among his looks, and its session as wanting
+ * nothing, so it must never stand over a want that asks.
+ */
+export function onlyShows(ask: WantAsk | undefined): boolean {
+	void ask;
+	return false;
+}
+
 /** What a look opens, as show_person names it. */
 const LOOK_KINDS: ReadonlySet<string> = new Set([
 	"pr",

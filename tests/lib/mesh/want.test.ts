@@ -9,6 +9,7 @@ import {
 } from "../../../lib/internal/session/wants.ts";
 import {
 	longestStanding,
+	shownFirst,
 	wantFrom,
 	wantId,
 	wantsThePerson,
@@ -119,6 +120,37 @@ describe("a want", () => {
 			])?.since,
 		).toBe("2026-10-22T07:00:00.000Z");
 		expect(longestStanding([])).toBeUndefined();
+	});
+
+	// A launcher takes a session whose one want only shows something as
+	// wanting nothing, so such a want must never be the one said while
+	// another asks: a look raised before a question hid the question.
+	it("says first the one that asks, though one that only shows stood longer", () => {
+		const look = {
+			id: wantId("approval", "2026-10-22T07:00:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-10-22T07:00:00.000Z",
+			said: "Look: the page",
+			ask: { choices: [{ value: "seen", label: "Just See" }] },
+		};
+		const older = { ...look, since: "2026-10-22T06:00:00.000Z" };
+		const question = {
+			id: wantId("question", "2026-10-22T08:00:00.000Z"),
+			kind: "question" as const,
+			since: "2026-10-22T08:00:00.000Z",
+			said: "Which launcher?",
+		};
+		const blocked = {
+			id: wantId("blocked", "2026-10-22T09:00:00.000Z"),
+			kind: "blocked" as const,
+			since: "2026-10-22T09:00:00.000Z",
+			said: "No disk left",
+		};
+
+		expect(shownFirst([look, blocked, question])).toBe(question);
+		expect(shownFirst([look, older]), "none asks").toBe(older);
+		expect(shownFirst([question, blocked])).toBe(question);
+		expect(shownFirst([])).toBeUndefined();
 	});
 
 	it("is a secret ask sent home when read from outside, and never the person's to see as a want", () => {

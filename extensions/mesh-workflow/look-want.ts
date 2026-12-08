@@ -22,6 +22,7 @@ import {
 	type GivenAnswer,
 	LOOK_PART_CHARS,
 	lookFrom,
+	SEEN,
 	sessionWants,
 	type WantChoice,
 	type Wants,
@@ -57,9 +58,6 @@ export function crossingRefusal(look: Crossing): string | undefined {
 	if (lookFrom(parts) !== undefined) return undefined;
 	return `A look from this machine reaches the person only with its title, target and thread in plain characters, with no control or format marks (an emoji joined from several among them), each at most ${LOOK_PART_CHARS} characters.`;
 }
-
-/** The choice a look that asks nothing back offers, saying it was seen. */
-export const SEEN = "seen";
 
 /** The customType of the message telling a session the person's pick. */
 export const LOOK_PICKED = "mesh-look-picked";

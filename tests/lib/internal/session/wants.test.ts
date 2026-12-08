@@ -14,9 +14,11 @@ import {
 	forgetWants,
 	type GivenAnswer,
 	givenFrom,
+	onlyShows,
 	onWants,
 	ownWants,
 	SAID_CHARS,
+	SEEN,
 	sessionWants,
 	showWants,
 	type WantEvent,
@@ -515,12 +517,12 @@ describe("an ask answered from away", () => {
 			take: (given) => gate.push(given),
 		});
 		const lowerLook = wants.raise("approval", "Look: the page", LATER, {
-			choices: [{ value: "seen", label: "Seen" }],
+			choices: [{ value: "keep", label: "Keep It" }],
 			take: () => lowerLook(),
 		});
 		const id = wantId("approval", AT.toISOString());
 
-		expect(answerWant(id, { value: "seen" }, wants), "the look").toBe(true);
+		expect(answerWant(id, { value: "keep" }, wants), "the look").toBe(true);
 
 		expect(heard.at(-1), "the gate's line and choices are back").toEqual({
 			kind: "approval",
@@ -538,7 +540,7 @@ describe("an ask answered from away", () => {
 		const { heard, wants } = bound();
 		const taken: GivenAnswer[] = [];
 		const lowerLook = wants.raise("approval", "Look: the page", AT, {
-			choices: [{ value: "seen", label: "Seen" }],
+			choices: [{ value: "keep", label: "Keep It" }],
 			take: (given) => taken.push(given),
 		});
 		const id = wantId("approval", AT.toISOString());
@@ -547,7 +549,7 @@ describe("an ask answered from away", () => {
 		const lowerMark = wants.raiseBeneath?.("approval", "Refusing here");
 
 		expect(heard.length, "nothing new said").toBe(said);
-		expect(answerWant(id, { value: "seen" }, wants), "the look").toBe(true);
+		expect(answerWant(id, { value: "keep" }, wants), "the look").toBe(true);
 		lowerLook();
 		expect(heard.at(-1), "the mark, once the look is lowered").toMatchObject({
 			kind: "approval",
@@ -555,6 +557,126 @@ describe("an ask answered from away", () => {
 		});
 		lowerMark?.();
 		expect(wants.stands?.("approval"), "with both lowered").toBe(false);
+	});
+
+	// A launcher lists a want whose one choice is that it was seen among
+	// the person's looks, and its session as wanting nothing, so such a
+	// look raised over a gate hid the gate from him (8 December).
+	describe("that only shows something", () => {
+		const shows = (take: (given: GivenAnswer) => void = () => {}) => ({
+			choices: [{ value: SEEN, label: "Just See" }],
+			take,
+		});
+		const gate = {
+			choices: [{ value: "allow", label: "Allow" }],
+			take: () => {},
+		};
+
+		it("is told from an ask by its one choice, that it was seen, taking no words", () => {
+			expect(onlyShows(shows()), "seen alone").toBe(true);
+			expect(onlyShows({ ...shows(), allowOther: true }), "his words").toBe(
+				false,
+			);
+			expect(onlyShows(gate), "a choice of its own").toBe(false);
+			expect(
+				onlyShows({ choices: [...shows().choices, ...gate.choices] }),
+				"seen among others",
+			).toBe(false);
+			expect(onlyShows(undefined), "no ask").toBe(false);
+		});
+
+		it("stands beneath an ask raised before it, which keeps its line and choices", () => {
+			const { heard, wants } = bound();
+			wants.raise("approval", "Send the draft?", AT, gate);
+			const said = heard.length;
+
+			wants.raise("approval", "Look: the page", LATER, shows());
+
+			expect(heard.length, "nothing new said").toBe(said);
+			expect(
+				answerWant(
+					wantId("approval", AT.toISOString()),
+					{ value: SEEN },
+					wants,
+				),
+				"the gate offers no such answer",
+			).toBe(false);
+		});
+
+		it("is said once the ask above it is lowered, and answers then", () => {
+			const { heard, wants } = bound();
+			const seen: GivenAnswer[] = [];
+			const lowerGate = wants.raise("approval", "Send the draft?", AT, gate);
+			wants.raise(
+				"approval",
+				"Look: the page",
+				LATER,
+				shows((given) => seen.push(given)),
+			);
+
+			lowerGate();
+
+			expect(heard.at(-1)).toEqual({
+				kind: "approval",
+				since: AT.toISOString(),
+				said: "Look: the page",
+				ask: { choices: [{ value: SEEN, label: "Just See" }] },
+			});
+			expect(
+				answerWant(
+					wantId("approval", AT.toISOString()),
+					{ value: SEEN },
+					wants,
+				),
+				"the look",
+			).toBe(true);
+			expect(seen).toEqual([{ value: SEEN }]);
+		});
+
+		it("stands beneath a mark raised beneath, which says the session waits", () => {
+			const { heard, wants } = bound();
+			wants.raise("approval", "Look: the page", AT, shows());
+
+			const lowerMark = wants.raiseBeneath?.("approval", "Refusing here");
+
+			expect(heard.at(-1), "the mark covers the look").toEqual({
+				kind: "approval",
+				since: AT.toISOString(),
+				said: "Refusing here",
+			});
+			lowerMark?.();
+			expect(heard.at(-1), "the look again").toMatchObject({
+				said: "Look: the page",
+			});
+		});
+
+		it("says the newer of two that only show", () => {
+			const { heard, wants } = bound();
+			wants.raise("approval", "Look: the page", AT, shows());
+
+			const lowerNewer = wants.raise(
+				"approval",
+				"Look: the chart",
+				LATER,
+				shows(),
+			);
+
+			expect(heard.at(-1)).toMatchObject({ said: "Look: the chart" });
+			lowerNewer();
+			expect(heard.at(-1)).toMatchObject({ said: "Look: the page" });
+		});
+
+		it("is covered by an ask raised after it", () => {
+			const { heard, wants } = bound();
+			wants.raise("approval", "Look: the page", AT, shows());
+
+			wants.raise("approval", "Send the draft?", LATER, gate);
+
+			expect(heard.at(-1)).toMatchObject({
+				said: "Send the draft?",
+				ask: { choices: [{ value: "allow", label: "Allow" }] },
+			});
+		});
 	});
 
 	it("says a raising beneath at once where nothing else stands", () => {
