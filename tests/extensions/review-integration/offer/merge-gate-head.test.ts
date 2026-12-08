@@ -39,12 +39,15 @@ function answered(part: Partial<GateRun>): GateRun {
 function runs(
 	gate: Partial<GateRun>,
 	look: Partial<GateRun>,
-): { run: RunGate; asked: string[] } {
+): { run: RunGate; asked: string[]; given: number[] } {
 	const asked: string[] = [];
+	const given: number[] = [];
 	return {
 		asked,
-		run: async (line) => {
+		given,
+		run: async (line, _cwd, timeoutMs) => {
 			asked.push(line);
+			given.push(timeoutMs);
 			return answered(asked.length === 1 ? gate : look);
 		},
 	};
@@ -239,6 +242,14 @@ describe("a gate's refusal of a head its checkout doesn't hold", () => {
 
 		expect(said).toContain("isn't a commit in the checkout");
 		expect(asked).toHaveLength(2);
+	});
+
+	it("gives the look half a minute, whatever time the gate has", async () => {
+		const { run, given } = runs({ code: 1 }, { stdout: "absent\n" });
+
+		await gateRefusal({ ...GATE, minutes: 30 }, HEAD, repo, run);
+
+		expect(given).toEqual([30 * 60_000, 30_000]);
 	});
 
 	it.each([
