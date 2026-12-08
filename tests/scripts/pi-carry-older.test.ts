@@ -6,18 +6,23 @@
  * that came. The arrival puts it aside, and leaves it, saying so,
  * where this machine's own record, in whichever realm keeps it, says a
  * pi here still runs the session, or its own marker that the session
- * is held parked.
+ * is held parked. The session that arrived is told of a log left,
+ * unless a copy of it here would take that word in its place.
  */
 
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { PARKED_HERE, RUNS_HERE } from "../../lib/internal/carry/log-in-use.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { sessionFolderOf } from "../../lib/internal/quest/reopening/carried.ts";
-import { currentProcessIdentity } from "../../lib/internal/quest/sessions/process-liveness.ts";
+import {
+	currentProcessIdentity,
+	type ProcessIdentity,
+} from "../../lib/internal/quest/sessions/process-liveness.ts";
 import { openRecord } from "../../lib/internal/quest/sessions/session-registry.ts";
 import { writeParked } from "../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
@@ -39,6 +44,44 @@ const SESSION = "01a19111-pi-older";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
+
+/** What a log left where it was costs, as each line and steer says it. */
+const UNTIL =
+	"Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.";
+
+/** This process, as a record names the pi that runs a session. */
+function thisProcess(): ProcessIdentity {
+	const itsPi = currentProcessIdentity();
+	if (itsPi === undefined) throw new Error("this process can't be named");
+	return itsPi;
+}
+
+/** A pi's record of the session in `registry`, started in `cwd`, naming `process`. */
+function recorded(
+	registry: string,
+	cwd: string,
+	process: ProcessIdentity,
+): void {
+	mkdirSync(registry, { recursive: true });
+	writeFileSync(
+		join(registry, `${SESSION}.json`),
+		JSON.stringify(
+			openRecord({
+				sessionId: SESSION,
+				instanceId: "i-1",
+				cwd,
+				process,
+				now: new Date(),
+			}),
+		),
+	);
+}
+
+/** A process on a machine of another name, which can't be asked after here. */
+const ELSEWHERE = { ...thisProcess(), hostId: "another-desk" };
+
+/** Why a log is left where its record names {@link ELSEWHERE}. */
+const UNASKED = `its record here names a process on another-desk and this machine is ${hostname()}, so that process can't be asked after here and whether a pi here runs this session isn't known`;
 
 /** What `pi --session <id>` opens where it is started in `cwd`, or why it opens none. */
 function piOpensIn(env: NodeJS.ProcessEnv, cwd: string) {
@@ -142,28 +185,14 @@ describe("pi-carry, arriving where the session left an older log in another fold
 	});
 
 	// A pi writes its log by its path, so one renamed under it leaves a
-	// log with no start under the old name.
-	it("leaves it where this machine's record says a pi here runs the session, saying so on both streams and to the session", {
+	// log with no start under the old name. That pi answers the
+	// session's address, so a steer of the log left would go to it.
+	it("leaves it where this machine's record says a pi here runs the session, saying so on both streams and steering nothing", {
 		timeout: 60_000,
 	}, async () => {
 		const { state, before, older, arrive, tree, told } =
 			await carriedToWhereItRan();
-		const registry = join(state("quest-workflow"), "sessions");
-		const itsPi = currentProcessIdentity();
-		if (itsPi === undefined) throw new Error("this process can't be named");
-		mkdirSync(registry, { recursive: true });
-		writeFileSync(
-			join(registry, `${SESSION}.json`),
-			JSON.stringify(
-				openRecord({
-					sessionId: SESSION,
-					instanceId: "i-1",
-					cwd: before,
-					process: itsPi,
-					now: new Date(),
-				}),
-			),
-		);
+		recorded(join(state("quest-workflow"), "sessions"), before, thisProcess());
 
 		const arrived = await arrive();
 
@@ -174,17 +203,41 @@ describe("pi-carry, arriving where the session left an older log in another fold
 			sessions: [{ id: SESSION, cwd: tree }],
 			notAside: [left],
 		});
-		expect(arrived.stderr).toBe(
-			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
+		const [first, second, ...more] = arrived.stderr.split("\n");
+		expect(first).toBe(
+			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. ${UNTIL}`,
 		);
+		expect(second).toMatch(
+			new RegExp(
+				`^pi-carry: ${SESSION} isn't steered of the older logs left, since a copy of it here may answer its address: its arrival's record names them, \\S+/arrivals/${SESSION}\\.json\\.$`,
+				"u",
+			),
+		);
+		expect(more, "nothing more on standard error").toEqual([""]);
 		expect(existsSync(older), "it is left where it was").toBe(true);
-		// Nothing reads an arrival's streams once its hold ends, so the
-		// session that arrived is the one reader that can put it right.
+		expect(told(), "the copy here would take the word").toEqual([]);
+	});
+
+	// Nothing reads an arrival's streams once its hold ends, so the
+	// session that arrived is the one reader that can put it right.
+	it("tells the session of a log left where no copy of it here is known to answer its address", {
+		timeout: 60_000,
+	}, async () => {
+		const { state, before, older, arrive, told } = await carriedToWhereItRan();
+		recorded(join(state("quest-workflow"), "sessions"), before, ELSEWHERE);
+
+		const arrived = await arrive();
+
+		const left = `${older}: ${UNASKED}`;
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(arrived.stderr).toBe(
+			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. ${UNTIL}\n`,
+		);
 		expect(told()).toEqual([
 			expect.objectContaining({
 				from: "machine",
 				by: "pi-carry",
-				text: `This session arrived here, and 1 older log of it on this machine was left where it was: ${left}. Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log. Carry on where you left off, and say so to the person where it matters to what they do next.`,
+				text: `This session arrived here, and 1 older log of it on this machine was left where it was: ${left}. ${UNTIL} Carry on where you left off, and say so to the person where it matters to what they do next.`,
 			}),
 		]);
 	});
@@ -194,22 +247,7 @@ describe("pi-carry, arriving where the session left an older log in another fold
 		timeout: 60_000,
 	}, async () => {
 		const { state, before, older, arrive, tree } = await carriedToWhereItRan();
-		const registry = join(state("quest-workflow"), "sessions");
-		const itsPi = currentProcessIdentity();
-		if (itsPi === undefined) throw new Error("this process can't be named");
-		mkdirSync(registry, { recursive: true });
-		writeFileSync(
-			join(registry, `${SESSION}.json`),
-			JSON.stringify(
-				openRecord({
-					sessionId: SESSION,
-					instanceId: "i-1",
-					cwd: before,
-					process: itsPi,
-					now: new Date(),
-				}),
-			),
-		);
+		recorded(join(state("quest-workflow"), "sessions"), before, ELSEWHERE);
 		// A plain file where the steer inboxes would be made.
 		writeFileSync(state("steer"), "no folder");
 
@@ -219,7 +257,7 @@ describe("pi-carry, arriving where the session left an older log in another fold
 		expect(linesOf(arrived.stdout).at(-1)).toEqual({
 			kind: "sessions",
 			sessions: [{ id: SESSION, cwd: tree }],
-			notAside: [`${older}: ${RUNS_HERE}`],
+			notAside: [`${older}: ${UNASKED}`],
 		});
 		expect(arrived.stderr).toContain(
 			"pi-carry: couldn't tell the session of the older logs left: ",
@@ -256,26 +294,10 @@ describe("pi-carry, arriving where the session left an older log in another fold
 		timeout: 60_000,
 	}, async () => {
 		const { state, before, older, arrive, tree } = await carriedToWhereItRan();
-		const registry = join(
-			state("realms"),
-			"other",
-			"quest-workflow",
-			"sessions",
-		);
-		const itsPi = currentProcessIdentity();
-		if (itsPi === undefined) throw new Error("this process can't be named");
-		mkdirSync(registry, { recursive: true });
-		writeFileSync(
-			join(registry, `${SESSION}.json`),
-			JSON.stringify(
-				openRecord({
-					sessionId: SESSION,
-					instanceId: "i-1",
-					cwd: before,
-					process: itsPi,
-					now: new Date(),
-				}),
-			),
+		recorded(
+			join(state("realms"), "other", "quest-workflow", "sessions"),
+			before,
+			thisProcess(),
 		);
 
 		const arrived = await arrive();
@@ -290,11 +312,13 @@ describe("pi-carry, arriving where the session left an older log in another fold
 	});
 
 	// Its holder starts it again by its log's path, and would start an
-	// empty session where that path held no file.
-	it("leaves it where this machine's marker says the session is held parked", {
+	// empty session where that path held no file; and starts it on a
+	// steer, so one of the log left would wake it on that very log.
+	it("leaves it where this machine's marker says the session is held parked, steering nothing", {
 		timeout: 60_000,
 	}, async () => {
-		const { state, before, older, arrive, tree } = await carriedToWhereItRan();
+		const { state, before, older, arrive, tree, told } =
+			await carriedToWhereItRan();
 		writeParked(
 			{
 				session: SESSION,
@@ -317,5 +341,9 @@ describe("pi-carry, arriving where the session left an older log in another fold
 			notAside: [`${older}: ${PARKED_HERE}`],
 		});
 		expect(existsSync(older), "it is left where it was").toBe(true);
+		expect(arrived.stderr).toContain(
+			`pi-carry: ${SESSION} isn't steered of the older logs left, since a copy of it here may answer its address`,
+		);
+		expect(told(), "its holder would start it on the log left").toEqual([]);
 	});
 });

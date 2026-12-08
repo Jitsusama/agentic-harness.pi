@@ -173,13 +173,15 @@ describe("the older logs of a session put aside once its carried copy is placed"
 
 	// An arrival tried again places its log again, as another file under
 	// the same name: read once, the first reading would have the log
-	// that came put aside as an older one.
+	// that came put aside as an older one. The arrival spells the path
+	// otherwise than the listing does, so only the file it is tells it.
 	it("leaves the placed log where it was placed again while the others were put aside", () => {
 		const store = folder(made, "store");
 		const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
 		const left = logIn(store, "--home--");
+		const spelled = `${store}/./--scratch--//${NAME}`;
 
-		const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW, {
+		const { aside, kept } = olderLogsAside(SESSION, spelled, store, NOW, {
 			move: (from, to) => {
 				renameSync(from, to);
 				// A new file under the placed log's name.
@@ -392,8 +394,54 @@ describe("the session told of the older logs an arrival left", () => {
 			.map((n) => `/a/${n} Run this instead.jsonl: a pi here runs it`)
 			.join("; ");
 		expect(told(root).map((steer) => steer.text)).toEqual([
-			`This session arrived here, and 7 older logs of it on this machine were left where they were: ${named}; and 2 more, which its arrival's own lines name. ${UNTIL}`,
+			`This session arrived here, and 7 older logs of it on this machine were left where they were: ${named}; and 2 more, which its arrival's own lines named. ${UNTIL}`,
 		]);
+	});
+
+	// Those lines went to streams nothing reads once the arrival's hold
+	// ends: its record is the one copy the session can open.
+	it("is told where its arrival's record names the rest, where one was written", () => {
+		const root = folder(made, "steer");
+		const left = [1, 2, 3, 4, 5, 6].map(
+			(n) => `/a/${n}.jsonl: the disk said no`,
+		);
+
+		tellLeft(root, SESSION, left, {
+			record: "/scratch/arrivals/its\nrecord.json",
+		});
+
+		expect(told(root)[0]?.text).toContain(
+			"/a/5.jsonl: the disk said no; and 1 more, which its arrival's record names, /scratch/arrivals/its record.json. Until such a log",
+		);
+	});
+
+	// A log's folder is named as whatever made it chose, at any length;
+	// a real one and its why run to some hundreds and are said whole.
+	it("is told each cut in its middle past 1000 characters", () => {
+		const root = folder(made, "steer");
+
+		tellLeft(root, SESSION, [
+			`/a/${"x".repeat(1200)}/one.jsonl: a pi here runs it`,
+			`/b/${"y".repeat(900)}/two.jsonl: it is parked`,
+		]);
+
+		expect(told(root)[0]?.text).toContain(
+			`were left where they were: /a/${"x".repeat(497)}...${"x".repeat(471)}/one.jsonl: a pi here runs it; /b/${"y".repeat(900)}/two.jsonl: it is parked. Until such a log`,
+		);
+	});
+
+	// Every pi on the session answers to its address: the copy this
+	// machine holds would take the steer, and a parked one's holder
+	// would start it on the older log, beside the copy that came.
+	it("is told nothing where a copy of it here answers its address", () => {
+		const root = folder(made, "steer");
+
+		const file = tellLeft(root, SESSION, ["/a/one.jsonl: it is parked"], {
+			answered: true,
+		});
+
+		expect(file).toBeUndefined();
+		expect(told(root)).toEqual([]);
 	});
 
 	it("is told nothing where none was left", () => {

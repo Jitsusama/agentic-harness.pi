@@ -59,7 +59,11 @@ const ITS_PI: ProcessIdentity = {
 
 /** Asks of one realm's registry, as an arrival asks of each. */
 const logInUse = (session: string, registry: string, asking?: AskingHere) =>
-	logInUseAmong(session, [registry], undefined, asking);
+	logInUseAmong(session, [registry], undefined, asking)?.why;
+
+/** Why its logs are left, asked of each registry as an arrival asks. */
+const whyAmong = (...asking: Parameters<typeof logInUseAmong>) =>
+	logInUseAmong(...asking)?.why;
 
 /** What the rosters here keep, where every one was read: `kept`, or nothing. */
 const rostersKeep = (...kept: string[]) => ({
@@ -177,8 +181,10 @@ describe("whether the logs a session left here may be renamed", () => {
 			expect(asked(registry, "gone", A_SPACE).why).toBeUndefined();
 			expect(
 				asked(registry, "unknown").why,
-				"its own word stands where the process can't be asked after",
-			).toBeUndefined();
+				"where this machine's probe of it failed",
+			).toBe(
+				"its own pi recorded that it ended and this machine couldn't say whether the process its record names still runs, so it may still be writing its log",
+			);
 			expect(
 				asked(
 					registryWith(JSON.stringify(closeRecord(opened(), reason, NOW))),
@@ -538,13 +544,9 @@ describe("whether the logs a session left here may be renamed", () => {
 			rosters: () => rostersKeep(),
 		};
 
-		expect(logInUseAmong(SESSION, [none, runs], undefined, quiet)).toBe(
-			RUNS_HERE,
-		);
-		expect(
-			logInUseAmong(SESSION, [none, none], undefined, quiet),
-		).toBeUndefined();
-		expect(logInUseAmong(SESSION, [], undefined, quiet)).toBeUndefined();
+		expect(whyAmong(SESSION, [none, runs], undefined, quiet)).toBe(RUNS_HERE);
+		expect(whyAmong(SESSION, [none, none], undefined, quiet)).toBeUndefined();
+		expect(whyAmong(SESSION, [], undefined, quiet)).toBeUndefined();
 	});
 
 	// Parks and rosters are the machine's, not a realm's.
@@ -564,24 +566,24 @@ describe("whether the logs a session left here may be renamed", () => {
 		};
 
 		expect(
-			logInUseAmong(SESSION, [none, none, none], undefined, counting),
+			whyAmong(SESSION, [none, none, none], undefined, counting),
 		).toBeUndefined();
 		expect(asks).toEqual(["parked", "rosters"]);
 		expect(
-			logInUseAmong(SESSION, [], undefined, {
+			whyAmong(SESSION, [], undefined, {
 				...counting,
 				parked: () => true,
 			}),
 			"with no registry to ask",
 		).toBe(PARKED_HERE);
 		expect(
-			logInUseAmong(SESSION, [], undefined, {
+			whyAmong(SESSION, [], undefined, {
 				...counting,
 				rosters: () => rostersKeep(SESSION),
 			}),
 		).toBe(HOSTED_HERE);
 		expect(
-			logInUseAmong(SESSION, [], undefined, {
+			whyAmong(SESSION, [], undefined, {
 				...counting,
 				rosters: () => ({
 					...rostersKeep(),
@@ -594,9 +596,7 @@ describe("whether the logs a session left here may be renamed", () => {
 	});
 
 	it("says it can't tell, and why, where the realms here couldn't all be named", () => {
-		expect(
-			logInUseAmong(SESSION, [registryWith()], "/state/realms is a link"),
-		).toBe(
+		expect(whyAmong(SESSION, [registryWith()], "/state/realms is a link")).toBe(
 			`the realms this machine keeps records for couldn't all be named (/state/realms is a link), ${UNTOLD}`,
 		);
 	});
@@ -634,27 +634,30 @@ describe("whether the logs a session left here may be renamed", () => {
 
 	// The one way a record an older harness wrote, which says no pid
 	// namespace, is let go on a machine that keeps them.
-	it.skipIf(currentBootToken() === undefined)(
-		"reads this machine's own boot where it isn't told, believing a process of another gone",
-		() => {
-			const before = {
-				...ITS_PI,
-				hostId: hostname(),
-				bootToken: "a-boot-that-has-since-ended",
-				pidSpace: "pid:[1]",
-			};
-			const registry = registryWith(JSON.stringify(opened(before)));
-			const quiet = { parked: () => false, rosters: () => rostersKeep() };
+	it("reads this machine's own boot where it isn't told, believing a process of another gone", () => {
+		const before = {
+			...ITS_PI,
+			hostId: hostname(),
+			bootToken: "a-boot-that-has-since-ended",
+			pidSpace: "pid:[1]",
+		};
+		const registry = registryWith(JSON.stringify(opened(before)));
+		const quiet = {
+			probe: () => "gone" as const,
+			parked: () => false,
+			rosters: () => rostersKeep(),
+		};
+		const elsewhere = `the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`;
 
-			expect(logInUse(SESSION, registry, quiet)).toBeUndefined();
-			expect(
-				logInUse(SESSION, registry, { ...quiet, boot: () => undefined }),
-				"where the boot can't be read",
-			).toBe(
-				`the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`,
-			);
-		},
-	);
+		// A machine that can't name its boot believes none of another.
+		expect(logInUse(SESSION, registry, quiet)).toBe(
+			currentBootToken() === undefined ? elsewhere : undefined,
+		);
+		expect(
+			logInUse(SESSION, registry, { ...quiet, boot: () => undefined }),
+			"where the boot can't be read",
+		).toBe(elsewhere);
+	});
 
 	// A marker that is there and can't be looked at may be a park, and
 	// its holder starts the session again by its log's path.
