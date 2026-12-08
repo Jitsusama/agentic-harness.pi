@@ -777,6 +777,15 @@ one line each, `{"kind": "tree", "path",
 folder with another origin or changes of its own, or a branch
 holding commits the carried one lacks, is refused, never written
 over; a tree that already stands as carried is left as it is. Each
+tree that came is written down in the broker's records as held by
+the session, as the work tool writes one a session takes up but
+naming no process, so a carry onward from here takes it and a
+sweep reads it as held; a tree with a record keeps it and gains the
+session. A worktree among the broker's trees is filed as git's, and
+any other, a clone or a room's tree among them, as cut by
+`carried`, which no sweep and no release takes. Where the record
+can't be written the tree still arrives, and its line says so in
+`unheld`. Trees carried under the quest's own id get none. Each
 note the memory store here lacks for the quest, judged by its text,
 is added, so arriving twice adds nothing. The session's file is
 placed where pi finds it from its folder here, by that folder's real

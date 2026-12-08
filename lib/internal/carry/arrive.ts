@@ -11,6 +11,9 @@
  * come may take. Each tree is then put in
  * place as [`arrive-tree.ts`](arrive-tree.ts) says, cloned or fetched,
  * and refused, never written over, where something of its own stands.
+ * Each that came is written down in the work broker's records as held
+ * by the session ([`arrival-holds.ts`](arrival-holds.ts)), so a carry
+ * onward from here takes it.
  *
  * The session is placed for its own folder only where a tree it brought
  * holds that folder, and otherwise for its quest's scratch, so it never
@@ -23,7 +26,8 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
-import { cutTreeDir } from "../work-records.ts";
+import { cutTreeDir, treeRecordDir } from "../work-records.ts";
+import { holdArrived } from "./arrival-holds.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
@@ -127,6 +131,8 @@ export interface Arriving extends Placing {
 	) => Promise<number>;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
+	/** The work broker's records; its own folder unless a test names one. */
+	readonly records?: string;
 	/**
 	 * On a room, the trees folder its sessions share and the store they
 	 * borrow, where a tree placed in that folder is made; left out on any
@@ -169,15 +175,30 @@ async function arriveTimed(
 	}
 	const trees = arriving.trees ?? cutTreeDir();
 	const brought: HandedTree[] = [];
+	// Trees carried under the quest's own id are ones no session held:
+	// its README names them, and no session's record does.
+	const holding =
+		handover.session === handover.quest
+			? undefined
+			: {
+					exec: arriving.exec,
+					records: arriving.records ?? treeRecordDir(),
+					trees,
+					home,
+					session: handover.session,
+				};
 	for (const tree of handover.trees) {
-		const line = await watch.step("tree", () =>
-			arriveTree(arriving.exec, tree, from, {
+		const line = await watch.step("tree", async () => {
+			const came = await arriveTree(arriving.exec, tree, from, {
 				home,
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
 				room: arriving.room,
-			}),
-		);
+			});
+			if (came.did === "refused" || holding === undefined) return came;
+			const unheld = await holdArrived(holding, came.path);
+			return unheld === undefined ? came : { ...came, unheld };
+		});
 		say(line);
 		if (line.did === "refused") watch.fail("tree");
 		else brought.push(tree);

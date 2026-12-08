@@ -1,0 +1,135 @@
+/**
+ * The work broker's record of each tree an arrival put in place, naming
+ * the session that came with it.
+ *
+ * A carry takes the trees the broker's records name for its session
+ * (work-records.ts). An arrival wrote none, so a session that arrived
+ * with a tree and was carried on named no tree in its done file, and
+ * the commits it made stayed on the machine it left, a room among
+ * them. So each tree an arrival made or fetched is written down as the
+ * work tool writes one a session takes up, by the broker's own memory
+ * (lib/core/work/memory.ts): under the record's lock, added to whoever
+ * else holds the tree, and never while a sweep removes it.
+ *
+ * It names the session and no process. The process arriving ends
+ * before the session's pi starts, and a record all of whose processes
+ * have ended reads as spent, which a sweep may take. One naming no
+ * process reads as held, until the session's pi names itself on it as
+ * it lists its trees.
+ *
+ * A tree with a record here keeps it, with its key and who cut it.
+ * One with none is filed under its folder's name where it lies among
+ * the broker's trees, as the broker files one there, and under a name
+ * made of its place anywhere else. Who cut it is read from the tree. A
+ * worktree of a checkout, lying among the broker's trees, is git's
+ * (`git-worktree`), released and swept as any the broker cut: its
+ * branch stays in the checkout. Any other is the carry's
+ * ({@link CARRIED}), which no broker loads, so no sweep and no release
+ * takes it: a clone's or a room tree's branches lie nowhere else, and a
+ * tree outside the broker's trees may be the person's own.
+ * `pi-carry settle` lets go of what a carry made.
+ */
+
+import { createHash } from "node:crypto";
+import { dirname, resolve } from "node:path";
+import type { Exec } from "../../core/exec/index.ts";
+import { type ProcessFacts, systemFacts } from "../../core/process/index.ts";
+import type { HeldTree } from "../../core/work/broker.ts";
+import { createTreeMemory } from "../../core/work/memory.ts";
+import { withinHome } from "./handover.ts";
+import { messageOf } from "./message.ts";
+
+/** Who cut a tree the carry made, as its record says: no broker's provider. */
+export const CARRIED = "carried";
+
+/** Who cut a worktree of a checkout, as the broker's git provider names itself. */
+const GIT_WORKTREE = "git-worktree";
+
+/** Where an arrival's trees are written down, and for whom. */
+export interface Holding {
+	readonly exec: Exec;
+	/** The folder of the work broker's records. */
+	readonly records: string;
+	/** Where the work broker cuts this machine's trees. */
+	readonly trees: string;
+	readonly home: string;
+	readonly session: string;
+}
+
+/**
+ * This machine's processes, but for when this one started, which goes
+ * unsaid: the broker's memory then writes a tree down for the session
+ * alone, naming no process.
+ */
+const NO_PROCESS: ProcessFacts = {
+	...systemFacts,
+	startedAt: async () => undefined,
+};
+
+/** Characters a record's file name doesn't take, as the broker's keys leave out. */
+const UNSAFE_IN_KEY = /[^a-zA-Z0-9._-]+/g;
+
+/**
+ * The key a tree at `path` with no record is filed under: its folder's
+ * name directly within the broker's `trees`, where the broker names
+ * each tree's folder for its key, and elsewhere its place under `home`
+ * with a print of the whole path, so two places that read alike once
+ * slashes go are still two records.
+ */
+function keyOf(path: string, trees: string, home: string): string {
+	if (dirname(resolve(path)) === resolve(trees)) {
+		return path.slice(dirname(path).length + 1);
+	}
+	const named = withinHome(path, home).replace(/^~\//, "");
+	const print = createHash("sha256").update(path).digest("hex").slice(0, 8);
+	return `carried-${named.replace(UNSAFE_IN_KEY, "-")}-${print}`;
+}
+
+/**
+ * Who cut the tree at `path`, read from it: git's worktree provider
+ * for a worktree of a checkout directly within the broker's `trees`,
+ * and the carry for anything else, or where git won't say.
+ */
+async function cutBy(exec: Exec, path: string, trees: string): Promise<string> {
+	if (dirname(resolve(path)) !== resolve(trees)) return CARRIED;
+	const said = await exec("git", [
+		"-C",
+		path,
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-dir",
+		"--git-common-dir",
+	]);
+	if (said.code !== 0) return CARRIED;
+	const [gitDir, common] = said.stdout.trim().split("\n");
+	return gitDir !== undefined && common !== undefined && gitDir !== common
+		? GIT_WORKTREE
+		: CARRIED;
+}
+
+/**
+ * Writes the tree at `path` down as held by the arriving session, or
+ * adds the session to the record the tree has. Answers nothing once it
+ * is written, and otherwise why it couldn't be, never throwing: a tree
+ * that arrived stays arrived, and its line says what the missing
+ * record costs.
+ */
+export async function holdArrived(
+	holding: Holding,
+	path: string,
+): Promise<string | undefined> {
+	const { exec, records, trees, home, session } = holding;
+	try {
+		const memory = createTreeMemory(records, { sessions: () => [session] });
+		const found = memory.recall().find((tree) => tree.path === path);
+		const held: HeldTree = found ?? {
+			identity: { key: keyOf(path, trees, home), shareable: false },
+			path,
+			providerId: await cutBy(exec, path, trees),
+		};
+		await memory.rememberHeldByUs(held, NO_PROCESS);
+		return undefined;
+	} catch (error) {
+		return `The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind until they can: ${messageOf(error)}`;
+	}
+}

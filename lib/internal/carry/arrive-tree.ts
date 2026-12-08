@@ -60,6 +60,11 @@ export interface TreeLine {
 	 * origin holds, so a carry onward may bundle more.
 	 */
 	readonly unsure?: string;
+	/**
+	 * For a tree that arrived, why the work broker's records don't say
+	 * its session holds it, and what that costs (arrival-holds.ts).
+	 */
+	readonly unheld?: string;
 }
 
 /** git run in one tree, three ways of hearing it, and its refs set. */
