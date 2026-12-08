@@ -67,6 +67,18 @@ async function councilOn(change: ChangeRef, witness: string) {
 	});
 }
 
+/** A finished round on the stack `tip` tops, one commit read per change. */
+async function stackRoundOn(tip: ChangeRef, witnesses: string[]) {
+	await createRunStore(runDir()).record(tip, {
+		id: `stack-${tip.id}`,
+		round: "stack",
+		startedAt: new Date().toISOString(),
+		participants: [{ id: "hawk", role: "reviewer" }],
+		outcomes: [{ participantId: "hawk", findingIds: [] }],
+		witnesses,
+	});
+}
+
 describe("a change whose commits the checkout doesn't hold", () => {
 	let repo: string;
 	let asked: number;
@@ -114,28 +126,35 @@ describe("a change whose commits the checkout doesn't hold", () => {
 		expect(await councilFirst(exec, topic(), "marked ready")).toBeUndefined();
 	});
 
-	it("is held, as read by no council, when none held on it read any", async () => {
+	it("is held when the council read a commit it holds no longer, saying how many its host lists", async () => {
+		await councilOn(change, GONE);
+
 		const refusal = await councilFirst(exec, topic(), "marked ready");
 
 		expect(refusal).toContain(
-			"No council of ours held on example/tools#7 has read a commit it holds, so it isn't marked ready",
+			"No council of ours held on example/tools#7 itself has read any of the 2 commits its host lists for it, so it isn't marked ready",
 		);
 		expect(refusal).not.toContain("can't be told");
 		expect(refusal).not.toContain("Push the branch");
 	});
 
 	it("says its commits were asked of its host, and why", async () => {
+		await councilOn(change, GONE);
+
 		expect(await councilFirst(exec, topic(), "marked ready")).toContain(
 			`Its commits were asked of its host, since main..${HEAD} can't be read in ${repo}.`,
 		);
 	});
 
-	it("is held when the council read a commit it holds no longer", async () => {
-		await councilOn(change, GONE);
+	// Nothing the host lists can let it through then, so it isn't asked.
+	it("is held without asking its host when no council was held on it", async () => {
+		const refusal = await councilFirst(exec, topic(), "marked ready");
 
-		expect(await councilFirst(exec, topic(), "marked ready")).toContain(
-			"No council of ours held on example/tools#7",
+		expect(refusal).toContain(
+			"No council of ours has been held on example/tools#7 itself, so it isn't marked ready",
 		);
+		expect(refusal).toContain(`main..${HEAD} can't be read in ${repo}`);
+		expect(asked).toBe(0);
 	});
 
 	// A commit two changes hold is the lower one's work: the council that
@@ -144,8 +163,32 @@ describe("a change whose commits the checkout doesn't hold", () => {
 		await councilOn(hostedChange("8"), EARLIER);
 
 		expect(await councilFirst(exec, topic(), "marked ready")).toContain(
-			"No council of ours held on example/tools#7",
+			"No council of ours has been held on example/tools#7 itself",
 		);
+		expect(asked).toBe(0);
+	});
+
+	// A round on a stack is kept on its tip with the head of every change
+	// below, and a tip that merges into the trunk lists those commits as
+	// its own: the lower change's read would pass as the tip's.
+	it("is held when only a round on its stack read a commit it lists, which may be the change below's", async () => {
+		await stackRoundOn(change, [EARLIER, GONE]);
+
+		const refusal = await councilFirst(exec, topic(), "marked ready");
+
+		expect(refusal).toContain(
+			"No council of ours has been held on example/tools#7 itself",
+		);
+		expect(refusal).toContain(
+			"A round on its whole stack counts here only for the head it read",
+		);
+	});
+
+	it("goes through on a round on its stack that read its head", async () => {
+		await stackRoundOn(change, [EARLIER, HEAD]);
+
+		expect(await councilFirst(exec, topic(), "marked ready")).toBeUndefined();
+		expect(asked).toBe(0);
 	});
 
 	it("goes through on a council at its head without asking its host", async () => {
@@ -171,25 +214,27 @@ describe("a change whose commits the checkout doesn't hold", () => {
 	});
 
 	it.each([
-		["its host lists no commit", async () => []],
-		["its host lists only what is no commit", async () => ["HEAD", "abc"]],
+		["its host lists no commit", async () => [], "listed none"],
+		[
+			"its host lists only what is no commit",
+			async () => ["HEAD", "abc"],
+			"listed none",
+		],
 		[
 			"its host can't be asked",
 			async () => {
 				throw new Error("gh: not signed in");
 			},
+			"could not be asked (gh: not signed in)",
 		],
-		["its host has no way to list them", undefined],
 	] as const)(
-		"says it can't be told, as before, when %s",
-		async (_, listed) => {
+		"says it can't be told, and that its host was asked, when %s",
+		async (_, listed, how) => {
 			await councilOn(change, EARLIER);
 
 			const refusal = await councilFirst(
 				exec,
-				topic({
-					listed: listed as (() => Promise<readonly string[]>) | undefined,
-				}),
+				topic({ listed: listed as () => Promise<readonly string[]> }),
 				"marked ready",
 			);
 
@@ -197,8 +242,26 @@ describe("a change whose commits the checkout doesn't hold", () => {
 				"so whether our own council read it can't be told",
 			);
 			expect(refusal).toContain("Push the branch, or pass repo");
+			expect(refusal).toContain(
+				`Its host was asked for its commits as well, and ${how}.`,
+			);
 		},
 	);
+
+	it("says it can't be told, as before, when its host has no way to list them", async () => {
+		await councilOn(change, EARLIER);
+
+		const refusal = await councilFirst(
+			exec,
+			topic({ listed: undefined }),
+			"marked ready",
+		);
+
+		expect(refusal).toContain(
+			"so whether our own council read it can't be told",
+		);
+		expect(refusal).not.toContain("Its host was asked");
+	});
 
 	it("says it can't be told when the change itself isn't named", async () => {
 		await councilOn(change, EARLIER);
