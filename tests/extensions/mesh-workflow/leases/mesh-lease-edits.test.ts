@@ -115,6 +115,96 @@ describe("a lease", () => {
 		expect(sentOut()).toHaveLength(2);
 	});
 
+	// A paused presence may name no address, so nothing can be sent it.
+	it("says a peer naming no address could not be told", async () => {
+		peer("session-w", [], []);
+		leased("session-w", {});
+		const { fire } = await startSession();
+
+		await fire(...editing("a.ts"));
+
+		expect((await resultOf(fire, "t1"))?.[1]).toMatch(
+			/^A peer naming no address \(since \d\d:\d\d\) is changing .*a\.ts too, and could not be told\. /,
+		);
+		expect(sentOut()).toHaveLength(0);
+	});
+
+	it("says of two peers, one naming no address, that not both could be told", async () => {
+		peer("session-w", ["WCJQSG"], []);
+		peer("session-p", [], []);
+		leased("session-w", {});
+		leased("session-p", {});
+		const { fire } = await startSession();
+
+		await fire(...editing("a.ts"));
+
+		expect((await resultOf(fire, "t1"))?.[1]).toMatch(
+			/ are changing .*a\.ts too, and not all could be told\. /,
+		);
+		expect(sentOut()).toHaveLength(1);
+	});
+
+	it("says of a rewrite beside a peer naming no address that it could not be told", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", [], []);
+		leased("session-w", { checkout: fixture.root });
+		const { fire } = await startSession();
+
+		await fire(
+			"tool_call",
+			{
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "b",
+				input: { command: "git rebase main" },
+			},
+			{ cwd: fixture.root },
+		);
+
+		expect((await resultOf(fire, "b"))?.[1]).toMatch(
+			/ is changing \S+\.ts, and could not be told\. /,
+		);
+	});
+
+	// A restore beside another session throws away work that session
+	// has not saved, and a note on the result comes after it is gone.
+	// So this one stop is kept: another session's unsaved work is not
+	// thrown away unheard. It goes once such a command sets that work
+	// aside before it runs.
+	it("stops a command that throws away uncommitted work beside another peer, once", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		leased("session-w", { checkout: fixture.root });
+		const { fire } = await startSession();
+		const run = (command: string) =>
+			fire(
+				"tool_call",
+				{
+					type: "tool_call",
+					toolName: "bash",
+					toolCallId: "b",
+					input: { command },
+				},
+				{ cwd: fixture.root },
+			) as Promise<{ block?: boolean; reason?: string } | undefined>;
+
+		const first = await run("git restore a.ts");
+		const again = await run("git restore a.ts");
+
+		expect(first?.block, "the first is stopped").toBe(true);
+		expect(first?.reason).toMatch(
+			/^Not run yet: `git restore a\.ts` throws away uncommitted work in .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts\. Another session's unsaved work is not thrown away unheard, so look first, or .* Running it again goes ahead\. They have been told\.$/,
+		);
+		expect(again, "the same call again").toBeUndefined();
+		expect(await resultOf(fire, "b"), "nothing more to say").toBeUndefined();
+		const told = sentOut();
+		expect(told).toHaveLength(1);
+		expect(told[0]?.text).toMatch(
+			/is about to run `git restore a\.ts` in .*, which throws away uncommitted work there while this peer is changing /,
+		);
+		expect(ownBoard().map(({ why }) => why)).toEqual(["git restore a.ts"]);
+	});
+
 	it("says of two peers in a checkout a command rewrites that both have been told", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);
@@ -271,7 +361,7 @@ describe("a lease", () => {
 	});
 
 	// A holder names the files it changes as it likes, so each is cut,
-	// and none floods what the rewrite is refused with. Files in one
+	// and none floods what the rewrite's result says. Files in one
 	// checkout share its long head, so the cut keeps each one's tail
 	// (#2243's fourth council, F4 and F19).
 	it("says a long file another peer changes cut short on a rewrite's result", async () => {
