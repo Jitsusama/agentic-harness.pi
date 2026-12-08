@@ -6,6 +6,7 @@
  */
 
 import {
+	type BodyFiles,
 	type GhFooterInsertion,
 	insertGhBodyFooter,
 } from "../../lib/internal/github/attribution-edit.ts";
@@ -28,14 +29,20 @@ function ghFooter(modelId: string | null): string {
  * every other flag survive untouched. Returns a rewritten, blocked
  * or skip verdict; the caller fails closed on a blocked command so
  * a gh entity command in an unsupported shape never runs
- * un-attributed.
+ * un-attributed. A body named by path is sent from a footed copy
+ * that `files` keeps.
  */
 export function attributeGh(
 	command: string,
 	entity: "pr" | "issue",
 	modelId: string | null,
+	files?: BodyFiles,
 ): GhFooterInsertion {
-	return insertGhBodyFooter(command, entity, ghFooter(modelId), (body) =>
-		ATTRIBUTION_PATTERN.test(body),
+	return insertGhBodyFooter(
+		command,
+		entity,
+		ghFooter(modelId),
+		(body) => ATTRIBUTION_PATTERN.test(body),
+		files,
 	);
 }

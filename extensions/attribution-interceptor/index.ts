@@ -36,6 +36,7 @@ import { effectiveCwd } from "../../lib/command/cwd.ts";
 import { tokenize } from "../../lib/command/tokenize.ts";
 import { sessionEnv } from "../../lib/core/session/index.ts";
 import { refusalUnder } from "../../lib/guardian/apply.ts";
+import { bodyFiles } from "../../lib/internal/github/body-files.ts";
 import { ensureCommitHook } from "../../lib/internal/guardian/commit-hook.ts";
 import { coAuthorTrailer } from "../../lib/internal/guardian/commit-trailer.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
@@ -83,7 +84,7 @@ export default function attributionExtension(pi: ExtensionAPI) {
 			sessionEnv(ctx).set("PI_CO_AUTHOR", coAuthorTrailer(modelId));
 
 			for (const entity of GH_ENTITIES) {
-				const result = attributeGh(command, entity, modelId);
+				const result = attributeGh(command, entity, modelId, bodyFiles(ctx));
 				if (result.kind === "rewritten") {
 					(event.input as { command: string }).command = result.command;
 					return;
