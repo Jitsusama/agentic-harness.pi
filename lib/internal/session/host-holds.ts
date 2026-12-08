@@ -104,32 +104,50 @@ export function conversationsIn(
 		.map(({ entry }) => entry.sessionId);
 }
 
+/** What one reading of the rosters found. */
+export interface RostersRead {
+	/** Every conversation a roster that was read keeps, by session id to host key. */
+	readonly holds: Map<string, string>;
+	/**
+	 * The rosters that are there and hold no roster this harness reads,
+	 * by file name in order, or the folder itself where it is there and
+	 * can't be listed.
+	 */
+	readonly unread: string[];
+}
+
 /**
- * The rosters that are there and hold no roster this harness reads, by
- * file name in order, or the folder itself where it is there and can't
- * be listed. `rosterHolds` reads each of them as keeping nothing, so
- * where any is named, a conversation it finds on no roster may still
- * be on one. No folder, and a roster gone since it was listed, are no
- * roster at all.
+ * What the rosters keep and which of them couldn't be read, from one
+ * reading of each. A roster that can't be read keeps nothing to
+ * `holds`, so where any is named, a conversation found on no roster
+ * may still be on one; asked apart, a roster replaced between the two
+ * readings could keep a conversation to neither. No folder, and a
+ * roster gone since it was listed, are no roster at all.
  */
-export function rostersUnread(dir: string = rosterDir()): string[] {
+export function rostersRead(dir: string = rosterDir()): RostersRead {
+	const holds = new Map<string, string>();
 	let names: string[];
 	try {
 		names = readdirSync(dir).filter((name) => name.endsWith(ROSTER_SUFFIX));
 	} catch (error) {
 		// No folder: no host has kept anything on this machine.
-		return isGone(error) ? [] : [dir];
+		return { holds, unread: isGone(error) ? [] : [dir] };
 	}
-	return names.sort().filter((name) => {
+	const unread: string[] = [];
+	for (const name of names.sort()) {
+		const key = name.slice(0, -ROSTER_SUFFIX.length);
+		let roster: ReturnType<typeof parseRoster>;
 		try {
-			const text = readFileSync(join(dir, name), "utf8");
-			const key = name.slice(0, -ROSTER_SUFFIX.length);
-			return parseRoster(text, key) === undefined;
+			roster = parseRoster(readFileSync(join(dir, name), "utf8"), key);
 		} catch (error) {
 			// Gone since it was listed: it keeps nothing now.
-			return !isGone(error);
+			if (!isGone(error)) unread.push(name);
+			continue;
 		}
-	});
+		if (roster === undefined) unread.push(name);
+		for (const entry of roster?.sessions ?? []) holds.set(entry.sessionId, key);
+	}
+	return { holds, unread };
 }
 
 /** A path with its links resolved, or as given once it is gone. */

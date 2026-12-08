@@ -14,7 +14,14 @@
  * machine's own, that pid is another process, which reads as gone. So
  * a process is believed gone only where its record says it was counted
  * in the namespace asked from. A record an older harness wrote says
- * none, and on a machine that keeps namespaces reads as not known.
+ * none, and on a machine that keeps namespaces reads as not known, as
+ * does any record where the namespace asked from can't be read. A
+ * boot's end takes every process with it, whichever namespace counted
+ * it, so a process of another boot than this one is gone all the same.
+ *
+ * A pi writes that it ended before it stops, so its word is believed
+ * unless the process it names still runs: one told to end has moments
+ * left in which it may add to its log.
  *
  * Anything short of knowing reads as in use, since a log left where it
  * was is said and costs only what the arrival found, and one renamed
@@ -30,6 +37,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { currentBootToken } from "../boot-token.ts";
 import { isGone } from "../files/errno.ts";
 import { pidNamespaceHere } from "../process/pid-namespace.ts";
 import {
@@ -42,7 +50,7 @@ import {
 	parseSessionRecord,
 	type SessionRecord,
 } from "../quest/sessions/session-registry.ts";
-import { rosterHolds, rostersUnread } from "../session/host-holds.ts";
+import { type RostersRead, rostersRead } from "../session/host-holds.ts";
 import { isParked } from "../session/park.ts";
 import { messageOf } from "./message.ts";
 
@@ -56,8 +64,12 @@ export interface AskingHere {
 	readonly hosted?: (session: string) => boolean;
 	/** The host rosters here that are there and couldn't be read, by name. */
 	readonly unread?: () => readonly string[];
-	/** The pid namespace asked from, as Linux names it, or none where there are none. */
+	/** The pid namespace asked from, as Linux names it, or none where none is read. */
 	readonly space?: () => string | undefined;
+	/** Whether this machine counts its processes in pid namespaces, as Linux does. */
+	readonly keepsSpaces?: boolean;
+	/** The boot asked from, or none where it can't be read. */
+	readonly boot?: () => string | undefined;
 }
 
 /** Why a log is left where a pi here runs its session. */
@@ -72,6 +84,10 @@ export const PARKED_HERE =
 export const HOSTED_HERE =
 	"a pi host here keeps this session on its roster and takes it up again by its log's path, so it would find no log there";
 
+/** Why a log is left where the pi that said it ended hasn't stopped yet. */
+const STILL_ENDING =
+	"its own pi recorded that it ended and the process its record names still runs, so it may still be writing its log";
+
 /** How each why ends where it couldn't be told whether a pi here runs the session. */
 const UNTOLD = "so whether a pi here runs this session isn't known";
 
@@ -82,27 +98,60 @@ const UNTOLD = "so whether a pi here runs this session isn't known";
  * was read, and it has no record in `registry`, so no pi of that realm
  * loaded it, or its own pi recorded that it ended, or its record names
  * a process this machine says is gone. Each realm here keeps a
- * registry of its own, and the caller asks of each.
+ * registry of its own: `logInUseAmong` asks of each.
  */
 export function logInUse(
 	session: string,
 	registry: string,
-	{
-		probe = (process) => probeProcess(process, localProcessDeps()),
-		parked = (one) => isParked(one),
-		hosted = (one) => rosterHolds().has(one),
-		unread = rostersUnread,
-		space = pidNamespaceHere,
-	}: AskingHere = {},
+	asking: AskingHere = {},
 ): string | undefined {
+	return heldHere(session, asking) ?? recordSays(session, registry, asking);
+}
+
+/**
+ * Why the logs of `session` can't be renamed for what this machine
+ * holds of it whatever realm ran it: a park marker, or a place on a
+ * host's roster. Parks and rosters are the machine's, so this is asked
+ * once however many registries are, and the rosters are read once for
+ * both what they keep and which couldn't be read.
+ */
+function heldHere(
+	session: string,
+	{ parked = (one) => isParked(one), hosted, unread }: AskingHere,
+): string | undefined {
+	let read: RostersRead | undefined;
+	const rosters = () => {
+		read ??= rostersRead();
+		return read;
+	};
 	if (parked(session)) return PARKED_HERE;
 	// Its host's even while that host is down, whatever pid its record names.
-	if (hosted(session)) return HOSTED_HERE;
-	// One that couldn't be read keeps nothing to `hosted`, and may keep it.
-	const rosters = unread();
-	if (rosters.length > 0) {
-		return `a host's roster here couldn't be read (${rosters.join(", ")}), so whether a host keeps this session isn't known`;
+	if (hosted ? hosted(session) : rosters().holds.has(session)) {
+		return HOSTED_HERE;
 	}
+	// One that couldn't be read keeps nothing to `hosted`, and may keep it.
+	const missed = unread ? unread() : rosters().unread;
+	if (missed.length > 0) {
+		return `a host's roster here couldn't be read (${missed.join(", ")}), so whether a host keeps this session isn't known`;
+	}
+	return undefined;
+}
+
+/**
+ * Why the logs of `session` can't be renamed for what its record in
+ * `registry` says, or nothing where it has none there, or the record
+ * says its pi is gone.
+ */
+function recordSays(
+	session: string,
+	registry: string,
+	{
+		probe = (process) => probeProcess(process, localProcessDeps()),
+		space = pidNamespaceHere,
+		keepsSpaces = process.platform === "linux",
+		boot = currentBootToken,
+	}: AskingHere,
+): string | undefined {
 	let written: string;
 	try {
 		written = readFileSync(join(registry, `${session}.json`), "utf8");
@@ -118,24 +167,47 @@ export function logInUse(
 	// Its own pi recorded that it ended; a start since would have opened
 	// the record again. One that swapped to another session runs on under
 	// the same process, so that process is never asked after.
-	if (endedItself(record)) return undefined;
+	const ended = endedItself(record);
+	if (ended && record.endReason === "swapped") return undefined;
 	// A reader closes only a record that names a process, so one that
 	// names none says nothing of whether its pi is gone, closed or not.
 	if (record.process === undefined) {
-		return `its record here names no process, ${UNTOLD}`;
+		return ended ? undefined : `its record here names no process, ${UNTOLD}`;
 	}
 	const found = probe(record.process);
-	if (found === "matching") return RUNS_HERE;
+	if (found === "matching") return ended ? STILL_ENDING : RUNS_HERE;
+	// Its own word that it ended stands wherever nothing shows it running.
+	if (ended) return undefined;
 	if (found === "unknown") {
 		return `this machine couldn't say whether the process its record names still runs, ${UNTOLD}`;
 	}
+	if (ofAnotherBoot(record.process, boot())) return undefined;
 	// Gone, as counted here: believed only of a pid counted here too.
 	const here = space();
+	if (here === undefined && keepsSpaces) {
+		return `the pid namespace asked from couldn't be read, ${UNTOLD}`;
+	}
 	const counted = record.process.pidSpace;
 	if (counted === here) return undefined;
 	return counted === undefined
 		? `its record here doesn't say which pid namespace its process was counted in, ${UNTOLD}`
 		: `the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`;
+}
+
+/**
+ * Whether `named` is known to be of another boot than `here`, which
+ * needs both said: a record from before boots were kept, or a machine
+ * whose boot can't be read, is no evidence of one.
+ */
+function ofAnotherBoot(
+	named: ProcessIdentity,
+	here: string | undefined,
+): boolean {
+	return (
+		named.bootToken !== undefined &&
+		here !== undefined &&
+		named.bootToken !== here
+	);
 }
 
 /**
@@ -155,8 +227,10 @@ export function logInUseAmong(
 	if (unlisted !== undefined) {
 		return `the realms this machine keeps records for couldn't all be named (${unlisted}), ${UNTOLD}`;
 	}
+	const held = heldHere(session, asking);
+	if (held !== undefined) return held;
 	for (const registry of registries) {
-		const why = logInUse(session, registry, asking);
+		const why = recordSays(session, registry, asking);
 		if (why !== undefined) return why;
 	}
 	return undefined;

@@ -26,7 +26,13 @@
  * Where the placed log can't be found, none is put aside, since none
  * can then be told from it. One that is gone by the time it would be
  * renamed, as where another arrival of the same carry renamed it, is
- * neither put aside nor kept: nothing is there to open.
+ * neither put aside nor kept: nothing is there to open. One that
+ * can't be looked at again is kept, since it may still stand.
+ *
+ * Nothing reads what an arrival writes once its hold ends, so the
+ * session that arrived is told of each log left (`tellLeft`), by a
+ * steer of its own from the machine's pi-carry: it is the one reader
+ * that can put one right, or say so to the person.
  *
  * What it leaves as it found it: a start that names an older log by its
  * path finds no file there, and pi then starts an empty session under
@@ -39,6 +45,9 @@
 
 import { lstatSync, readdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { sessionAddress } from "../../mesh/address.ts";
+import { giveSteer } from "../../mesh/steer.ts";
+import { FROM_MACHINE } from "../../mesh/steer-who.ts";
 import { headerId } from "../quest/reopening/carried.ts";
 import { messageOf } from "./message.ts";
 
@@ -100,12 +109,43 @@ export function olderLogsAside(
 			aside.push(to);
 		} catch (error) {
 			// Gone since it was listed: nothing is left there to open.
-			if (!standsAt(older)) continue;
+			if (goneFrom(older)) continue;
 			kept.push(`${older}: ${messageOf(error)}`);
 		}
 	}
 	return { aside, kept };
 }
+
+/** What a log left where it was costs, and what puts it right. */
+const UNTIL_RENAMED =
+	"Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.";
+
+/**
+ * Tells the arriving `session`, through its own steer inbox under
+ * `root`, of each older log `left` where it was and why, as the
+ * machine's pi-carry rather than the person; answers the steer's file
+ * name, or nothing where none was left and nothing is told.
+ */
+export function tellLeft(
+	root: string,
+	session: string,
+	left: readonly string[],
+): string | undefined {
+	if (left.length === 0) return undefined;
+	const how =
+		left.length === 1
+			? "1 older log of it on this machine was left where it was"
+			: `${left.length} older logs of it on this machine were left where they were`;
+	return giveSteer(root, sessionAddress(session), {
+		text: `This session arrived here, and ${how}: ${left.join("; ")}. ${UNTIL_RENAMED} Carry on where you left off, and say so to the person where it matters to what they do next.`,
+		from: FROM_MACHINE,
+		by: PI_CARRY,
+		at: new Date().toISOString(),
+	});
+}
+
+/** The program a machine steer names as its writer here. */
+const PI_CARRY = "pi-carry";
 
 /**
  * Which file lies at `path`, as the disk tells files apart, or nothing
@@ -138,6 +178,16 @@ function freeName(name: string): string {
 /** Whether anything lies at `path`, a link that leads nowhere included. */
 function standsAt(path: string): boolean {
 	return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+}
+
+/** Whether it is known that nothing lies at `path` any more. */
+function goneFrom(path: string): boolean {
+	try {
+		return !standsAt(path);
+	} catch {
+		// It can't be looked at, so it may still stand there.
+		return false;
+	}
 }
 
 /**

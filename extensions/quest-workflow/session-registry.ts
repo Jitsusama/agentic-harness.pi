@@ -11,6 +11,7 @@
  * from their own files.
  */
 
+import { isAbsolute } from "node:path";
 import { sessionSlot } from "../../lib/core/session/slot.ts";
 import {
 	namesAnotherProcess,
@@ -185,7 +186,9 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		// one this pi runs in, since one opened by its file and gone on
 		// with elsewhere keeps its log where it was. Where two pis hold
 		// the session, the record names the folder of the last to say so.
-		const folder = resumed ? folderNamedBy(input.sessionFile) : undefined;
+		const folder = resumed
+			? folderNamedBy(input.sessionFile, input.sessionId)
+			: undefined;
 		const live = resumed
 			? {
 					...reopenRecord(existing, {
@@ -196,7 +199,7 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 					}),
 					...(folder ? { cwd: folder } : {}),
 				}
-			: startedAs(existing, input.env);
+			: startedAs(existing, input.env, input.process);
 		// A session that reaches this code is running a process that
 		// keeps the registry, so it has a shutdown hook and is no longer
 		// merely adopted. Leaving the flag on would keep treating its
@@ -219,21 +222,40 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 	);
 }
 
-/** The folder the log at `file` names, or nothing where none can be read. */
-function folderNamedBy(file: string | undefined): string | undefined {
-	return file === undefined ? undefined : sessionLogHeader(file)?.cwd;
+/**
+ * The folder the log of `session` at `file` names, or nothing where
+ * none can be read. Restore starts a session in the folder its record
+ * names, so only a whole path is taken, and only from a log whose
+ * header says it is this session's.
+ */
+function folderNamedBy(
+	file: string | undefined,
+	session: string,
+): string | undefined {
+	if (file === undefined) return undefined;
+	const header = sessionLogHeader(file);
+	if (header?.id !== session || header.cwd === undefined) return undefined;
+	return isAbsolute(header.cwd) ? header.cwd : undefined;
 }
 
 /**
- * `record`, saying it runs with `env`: this process's own start, which
- * a record it opened before it kept the variables doesn't say yet.
+ * `record`, saying it runs with `env` as the process `running`: this
+ * process's own start, which a record it opened before it kept the
+ * variables doesn't say yet, and what it reads of itself now, which a
+ * record it opened under a harness that read less doesn't say either,
+ * as the pid namespace its pid is counted in.
  */
 function startedAs(
 	record: SessionRecord,
 	env: CarriedEnvironment | undefined,
+	running: SessionRecord["process"],
 ): SessionRecord {
 	const { env: _was, ...rest } = record;
-	return env ? { ...rest, env } : rest;
+	return {
+		...rest,
+		...(running ? { process: running } : {}),
+		...(env ? { env } : {}),
+	};
 }
 
 /**

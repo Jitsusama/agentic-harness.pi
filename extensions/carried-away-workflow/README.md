@@ -154,12 +154,17 @@ would have its next start read the session as living here.
   parked or on a host's roster, or a roster here can't be read, or a
   record of it here, in whichever realm keeps one, is unreadable, or
   closed by another than its own pi, or names a process that runs, or
-  one that can't be asked after. A process is believed gone only where
-  its record says its pid was counted in the pid namespace asked from:
-  a room's pi is counted in one of its own, and a record written
-  before that was kept says none, so on Linux a session whose pi was
-  killed under an older harness keeps its older log until it is
-  renamed by hand. Nothing looks at a log left
+  one that can't be asked after. A pi that recorded its own end is
+  believed unless that process still runs, as one told to end does
+  for a moment. A process of another boot is gone. One of this boot is
+  believed gone only where its record says its pid was counted in the
+  pid namespace asked from, and that one can be read: a room's pi is
+  counted in one of its own, and a record written before that was kept
+  says none until its pi records itself again under this harness, so
+  on Linux a session whose pi was killed under an older harness keeps
+  its older log until a reboot, or until it is renamed by hand. That
+  namespace stays in the session's record and out of the quest's
+  README, which other machines read. Nothing looks at a log left
   again: until it is renamed by hand to end otherwise than `.jsonl`,
   it opens in place of the one that came, and a carry of the session
   at rest may take it for the session's log. Not seen: a pi that keeps
@@ -172,7 +177,9 @@ would have its next start read the session as living here.
   though pi started in its folder opens it.
 - Only a whole arrival's last line names the logs it renamed, under
   `aside`, and those it left, each with why, under `notAside`; the
-  ones left are said on stderr too. The line is kept under `arrivals/`
+  ones left are said on stderr too, and to the session that arrived,
+  in one steer from the machine's pi-carry, since nothing else reads
+  an arrival's words once its hold ends. The line is kept under `arrivals/`
   in the quest's scratch until the session's next arrival writes over
   it, after which a log's `.aside-<time>` name is all that says it was
   renamed. Each is a whole copy that nothing removes or lists:

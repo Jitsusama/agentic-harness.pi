@@ -111,6 +111,7 @@ import {
 import { logInUseAmong } from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
+import { tellLeft } from "../lib/internal/carry/older-logs.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
 import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
@@ -374,13 +375,24 @@ if (arriving) {
 	// A log left where it was is the one a start in its folder opens, and
 	// nothing here looks at it again, so each is said where the other
 	// things that didn't go are said, with what puts it right.
+	const leftWhere: string[] = [];
 	for (const line of said) {
 		if (line.kind !== "sessions") continue;
 		for (const left of line.notAside ?? []) {
+			leftWhere.push(left);
 			process.stderr.write(
 				`pi-carry: an older log of ${session} is left where it was: ${left}. Until it is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
 			);
 		}
+	}
+	// Nothing reads these streams once the hold that ran this ends, so
+	// the session that arrived is told too: it alone can put one right.
+	try {
+		tellLeft(steerRoot(), session, leftWhere);
+	} catch (error) {
+		process.stderr.write(
+			`pi-carry: couldn't tell the session of the older logs left: ${messageOf(error)}\n`,
+		);
 	}
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.

@@ -703,10 +703,21 @@ function inOrder(
 	return Object.fromEntries(fields);
 }
 
+/**
+ * A process as a README says it. The pid namespace a session's record
+ * keeps beside its pid is left out: a README is shared between
+ * machines, where a namespace's name means nothing, and one read back
+ * says none, so written it would have every attach on a machine that
+ * keeps namespaces find the session changed and write it again.
+ */
 function processToPlain(
 	process: NonNullable<QuestSession["process"]>,
 ): Record<string, unknown> {
-	const out = inOrder(process, PROCESS_KEYS);
+	const { pidSpace: _thisMachinesOwn, ...shared } =
+		process as typeof process & {
+			pidSpace?: string;
+		};
+	const out = inOrder(shared, PROCESS_KEYS);
 	if (process.hosted !== undefined) {
 		out.hosted = {
 			...inOrder(process.hosted, HOSTED_KEYS),
