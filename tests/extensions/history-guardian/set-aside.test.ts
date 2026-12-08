@@ -471,6 +471,20 @@ describe("a destructive git command under the shipped policy", () => {
 		expect(read("README.md")).toBe("unsaved\n");
 	});
 
+	it("keeps the work in a file git was told to assume unchanged, which a stash never sees", async () => {
+		await git(repo, "update-index", "--assume-unchanged", "README.md");
+		write("README.md", "unsaved\n");
+
+		const ran = await run(await rewritten("git reset --hard"));
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(read("README.md")).toBe("scratch repo\n");
+		expect(await kept()).toHaveLength(1);
+		const back = await run(bringsBack(ran.out));
+		expect(back.code, back.out).toBe(0);
+		expect(read("README.md")).toBe("unsaved\n");
+	});
+
 	it("leases a push and keeps a copy in the one chain", async () => {
 		const made = await rewritten(
 			"git reset --hard origin/main && git push --force origin topic",
