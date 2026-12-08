@@ -97,6 +97,9 @@ export async function untilStill(
 	}
 }
 
+/** What a reload writes into the still moment it takes. */
+export const TAKEN_BY_RELOAD = "a reload";
+
 /** The command the request is handed to, and its argument for a reload. */
 export const COMMAND = "harness";
 export const RELOAD_ARG = "reload";

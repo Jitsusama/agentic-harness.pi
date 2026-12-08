@@ -58,6 +58,14 @@ export interface ReloadSlot {
 	 * a command that finds this set does nothing.
 	 */
 	performing?: boolean;
+	/** The session that command runs in, while it runs. */
+	performingIn?: string;
+	/**
+	 * The session whose still moment the command took at a compaction's
+	 * end (lib/internal/session/still.ts), until its reload lands or it
+	 * gives the moment back.
+	 */
+	tookStill?: string;
 	/**
 	 * A rollover is switching the session to a fresh log. pi's reload
 	 * waits on loading before it starts the new runtime, and on 3 November

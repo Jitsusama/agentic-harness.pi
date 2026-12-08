@@ -33,6 +33,7 @@ import {
 	LINKS_MOVED_AS_IT_WAITED,
 	RELOAD_CALLED_OFF,
 	STILL_MS,
+	TAKEN_BY_RELOAD,
 } from "../../../extensions/reload-workflow/transitions.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { linksMovedSince } from "../../../lib/internal/reload/extension-links.ts";
@@ -46,6 +47,11 @@ import {
 	letMoveGo,
 	moveWaiting,
 } from "../../../lib/internal/session/move-waiting.ts";
+import {
+	STILL_MOMENT,
+	STILL_RETURNED,
+	type StillMoment,
+} from "../../../lib/internal/session/still.ts";
 import { announceJobHost, type Job } from "../../../lib/jobs/index.ts";
 import { FOOTER_GLYPH } from "../../../lib/ui/footer-mark.ts";
 import { quietFor, until } from "../../support/until.ts";
@@ -263,6 +269,8 @@ beforeEach(() => {
 	slot.dispatched = undefined;
 	slot.reloading = undefined;
 	slot.performing = undefined;
+	slot.performingIn = undefined;
+	slot.tookStill = undefined;
 	slot.rolling = undefined;
 	slot.landed = undefined;
 	slot.unsaid = undefined;
@@ -905,6 +913,164 @@ describe("a reload nobody asked the agent for", LANDS, () => {
 
 		expect(next.sentToPrompt).toEqual([]);
 		expect(next.hidden).toHaveLength(1);
+	});
+});
+
+describe("a reload waiting for the session to be still", LANDS, () => {
+	// A session nobody is at ends no run by itself: the compaction that
+	// cuts its run resumes it as it lands, so the wait never ends unless
+	// the reload takes the moment the compaction offers.
+
+	/** The follower's reload, handed to its command as a run goes on. */
+	async function waiting(reload: () => Promise<void> = async () => {}) {
+		const now = await startedOnTheInstall();
+		dispatchedForTheInstall();
+		await now.fire("agent_start");
+		const returned: unknown[] = [];
+		events.on(STILL_RETURNED, (data) => returned.push(data));
+		const command = now.command("reload", { start: reload });
+		return { now, command, returned };
+	}
+
+	/** Say a still moment of `session`, and answer what the bus left on it. */
+	function moment(session = SESSION_ID, taken?: string): StillMoment {
+		const said: StillMoment = { session, ...(taken ? { taken } : {}) };
+		events.emit(STILL_MOMENT, said);
+		return said;
+	}
+
+	/** The compaction's stop of the run, which the command then sees end. */
+	const cut = (now: ReturnType<typeof runtime>) =>
+		now.fire("agent_settled", { aborted: true });
+
+	it("takes the still moment its session's compaction offers", async () => {
+		const { now, command } = await waiting();
+
+		const said = moment();
+
+		expect(said.taken).toBe(TAKEN_BY_RELOAD);
+		await cut(now);
+		await command;
+	});
+
+	it("leaves the moment of another session", async () => {
+		const { now, command } = await waiting();
+
+		const said = moment("another-session");
+
+		expect(said.taken).toBeUndefined();
+		await cut(now);
+		await command;
+	});
+
+	it("leaves a moment something else took first", async () => {
+		const { now, command, returned } = await waiting();
+
+		const said = moment(SESSION_ID, "a rollover");
+		await cut(now);
+		await command;
+
+		expect(said.taken).toBe("a rollover");
+		expect(returned, "none was its to give back").toEqual([]);
+	});
+
+	it("leaves the moment where no reload waits", async () => {
+		await startedOnTheInstall();
+
+		expect(moment().taken).toBeUndefined();
+	});
+
+	it("leaves the moment where one is asked for and not yet at its command", async () => {
+		await startedOnTheInstall();
+		dispatchedForTheInstall();
+
+		expect(moment().taken).toBeUndefined();
+	});
+
+	it("leaves a moment said once the reload is under way", async () => {
+		let said: StillMoment | undefined;
+		const { now, command } = await waiting(async () => {
+			said = moment();
+		});
+		await cut(now);
+		await command;
+
+		expect(said, "a moment was said as the reload loaded").toBeDefined();
+		expect(said?.taken).toBeUndefined();
+	});
+
+	it("leaves every moment once its runtime has shut down", async () => {
+		// pi's bus outlives a reload, and the runtime that came next
+		// listens for itself.
+		const { now, command } = await waiting();
+		await now.fire("session_shutdown");
+
+		const said = moment();
+
+		expect(said.taken).toBeUndefined();
+		await cut(now);
+		await command;
+	});
+
+	it("gives nothing back once it has landed: the new runtime reads the log", async () => {
+		const { now, command, returned } = await waiting();
+		moment();
+
+		await cut(now);
+		await command;
+
+		expect(returned).toEqual([]);
+		expect(reloadSlot().tookStill).toBeUndefined();
+	});
+
+	it("gives the moment back when its reload is called off", async () => {
+		const hold = holdForCarry(SESSION_ID, "penelope");
+		try {
+			const { now, command, returned } = await waiting();
+			moment();
+
+			await cut(now);
+			await command;
+
+			expect(returned).toEqual([{ session: SESSION_ID }]);
+		} finally {
+			hold.release();
+		}
+	});
+
+	it("gives the moment back when its reload throws, which still throws", async () => {
+		const { now, command, returned } = await waiting(async () => {
+			throw new Error("the reload failed");
+		});
+		moment();
+		await cut(now);
+
+		await expect(command).rejects.toThrow("the reload failed");
+
+		expect(returned).toEqual([{ session: SESSION_ID }]);
+	});
+
+	it("gives it back once, and nothing where it took none", async () => {
+		const hold = holdForCarry(SESSION_ID, "penelope");
+		try {
+			const { now, command, returned } = await waiting();
+			await cut(now);
+			await command;
+			expect(returned, "it took none").toEqual([]);
+
+			dispatchedForTheInstall();
+			await now.fire("agent_start");
+			const again = now.command("reload", { start: async () => {} });
+			moment();
+			await cut(now);
+			await again;
+			dispatchedForTheInstall();
+			await now.command("reload", { start: async () => {} });
+
+			expect(returned).toEqual([{ session: SESSION_ID }]);
+		} finally {
+			hold.release();
+		}
 	});
 });
 
