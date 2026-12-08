@@ -123,8 +123,11 @@ describe("the production cloud guardian, of a delete the person typed", () => {
 		const result = await guardian.review(parsed(DELETE), headless);
 
 		expect(heldCalls().map((held) => held.guard)).toEqual(["production-cloud"]);
-		expect(result?.reason).toContain(
-			"no line the person typed here says to delete cp-1 by name",
+		expect(result).toHaveProperty(
+			"reason",
+			expect.stringContaining(
+				"no line the person typed here says to delete cp-1 by name",
+			),
 		);
 	});
 
