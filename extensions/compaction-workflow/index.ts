@@ -699,10 +699,12 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	});
 
 	// A summary finished while nobody is working is applied at once: a
-	// compaction between runs interrupts nothing.
+	// compaction between runs interrupts nothing. One the conversation
+	// outgrew is left for the next turn's end, which writes it ahead again.
 	host.whenReady((ctx) => {
 		if (compacting || !ctx.isIdle()) return;
-		compactNow(ctx, contextUsageOf(ctx)?.tokens ?? 0, false);
+		const tokens = contextUsageOf(ctx)?.tokens ?? 0;
+		if (!host.outgrew(ctx, tokens)) compactNow(ctx, tokens, false);
 	});
 
 	function compactIdle(ctx: ExtensionContext) {
