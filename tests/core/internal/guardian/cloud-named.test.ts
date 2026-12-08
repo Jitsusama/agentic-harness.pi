@@ -29,6 +29,12 @@ describe("a project's name as a server reads it", () => {
 		["projects/acme-prod%41", "as written alone"],
 		["projects/acme%2Dprod%2541", "read once alone"],
 		["gsutil ls -pacme%2Dprod", "run on with gsutil's flag"],
+		['{"q":"x\\nacme-prod"}', "after JSON's line end"],
+		['{"q":"\\tacme-prod"}', "after JSON's tab"],
+		['{"q":"100%acme\\u002dprod"}', "JSON beside a percent sign"],
+		['{"b":"{\\"n\\":\\"acme\\\\u002dprod\\"}"}', "JSON inside JSON"],
+		['{"q":"acme\\\\u002dprod"}', "a backslash and a code, read twice"],
+		['{"q":"9%acme\\u002dprod\\\\u0041"}', "read as JSON once alone"],
 	])("is found in `%s`, %s", (text) => {
 		expect(named(text)).toEqual(["acme-prod"]);
 	});
@@ -44,6 +50,8 @@ describe("a project's name as a server reads it", () => {
 		["projects/acme%2Gprod", "no code at all"],
 		["projects/acme\\u02dprod", "a JSON code cut short"],
 		["projects/1%31%31%31122223333", "a longer number, coded"],
+		['{"q":"acme\\\\\\\\u002dprod"}', "a backslash written three deep"],
+		['{"q":"x\\nacme-prod-staging"}', "a longer name after a line end"],
 	])("isn't found in `%s`, %s", (text) => {
 		expect(named(text)).toEqual([]);
 	});
@@ -65,6 +73,9 @@ describe("a call that names a project its command as written doesn't", () => {
 		["gcloud compute instances delete i --project acme-pr''od", "a gap"],
 		["gcloud compute instances delete i --project acme\\-prod", "escaped"],
 		[`curl -X DELETE ${COMPUTE}/acme-"prod"/zones/z/instances/i`, "curl's"],
+		['CLOUDSDK_CORE_PROJECT=acme-"prod" gcloud compute disks delete d', "set"],
+		['export P=acme-"prod"; gcloud compute disks delete d', "said before"],
+		['gcloud compute disks delete d --project "acme-\\\nprod"', "over lines"],
 	])("is judged by its words as the shell hands them: `%s`, %s", (command) => {
 		expect(judged(command)).toEqual(["acme-prod"]);
 	});
@@ -76,6 +87,21 @@ describe("a call that names a project its command as written doesn't", () => {
 		[`-d'{"logName":"projects/acme-' -d'prod/logs/x"}'`, "run on"],
 	])("is judged by curl's body pieces run together: `%s`, %s", (body) => {
 		expect(judged(`curl ${body} ${LOGS}`)).toEqual(["acme-prod"]);
+	});
+
+	it("is still judged by the command as written, quotes and all", () => {
+		const command = "echo 'x'acme-prod; gcloud compute disks delete d";
+
+		expect(judged(command)).toEqual(["acme-prod"]);
+	});
+
+	it("is judged by a coded name the program is pointed at", () => {
+		const pointed = judgeProductionCloud("gcloud compute disks delete d", {
+			projects: PROJECTS,
+			ambient: { gcloudProject: "acme%2Dprod" },
+		});
+
+		expect(pointed?.projects).toEqual(["acme-prod"]);
 	});
 
 	it("is asked about for nothing where curl parts the pieces by an `&`", () => {
@@ -94,5 +120,40 @@ describe("a call that names a project its command as written doesn't", () => {
 		expect(
 			judged(`curl --json '{"logName":"projects/dev-x"}' ${LOGS}`),
 		).toBeUndefined();
+	});
+});
+
+// A room's ask makes a server's readings itself and refuses on what
+// it finds, so there a reading of a reading turns work away.
+describe("a command judged as written", () => {
+	const written = (command: string, gcloudProject?: string) =>
+		judgeProductionCloud(command, {
+			projects: PROJECTS,
+			ambient: { gcloudProject },
+			asWritten: true,
+		})?.projects;
+
+	it("names no project by a coded address, which the session's guard does", () => {
+		const command = `curl -X DELETE ${COMPUTE}/acme%2Dprod/zones/z/instances/i`;
+
+		expect([written(command), judged(command)]).toEqual([
+			undefined,
+			["acme-prod"],
+		]);
+	});
+
+	it("is pointed at no project by a coded name where it says none", () => {
+		expect(
+			written("gcloud compute instances delete i", "acme%2Dprod"),
+		).toBeUndefined();
+	});
+
+	it("still names the project it writes out", () => {
+		const command = `curl -X DELETE ${COMPUTE}/acme-prod/zones/z/instances/i`;
+
+		expect([
+			written(command),
+			written("gcloud compute instances delete i", "acme-prod"),
+		]).toEqual([["acme-prod"], ["acme-prod"]]);
 	});
 });

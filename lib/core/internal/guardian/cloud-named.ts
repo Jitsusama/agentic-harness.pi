@@ -5,9 +5,13 @@
  * do: this reads only what a text says.
  *
  * A text is read as written and as a server reads it: each `%XX` of
- * an address or a form, and each `\uXXXX` of a JSON string, as its
- * character, once and once more, since one may hold the other (a
- * batch's address inside a JSON body). Until 8 December 2026 only
+ * an address or a form as its character, each escape of a JSON
+ * string as what it stands for, and each once more or one after
+ * the other, since one may hold itself or the other (a batch's
+ * address inside a JSON body, a JSON string inside another). The
+ * two are read apart as well as together: a JSON
+ * server leaves `%ac` alone, and read as a byte it would eat the
+ * head of `%acme-prod`. Until 8 December 2026 only
  * the text as written was read, so a delete at
  * `.../projects/acme%2Dprod/...` named no project and ran unasked.
  * Reading more ways only adds names: a text that names a project in
@@ -23,8 +27,15 @@ export function namedProjects(
 	text: string,
 	projects: readonly Named[],
 ): string[] {
-	const once = decoded(text);
-	const read = [text, once, decoded(once)];
+	const [json, form] = [unescaped(text), unpercented(text)];
+	const read = [
+		text,
+		json,
+		unescaped(json),
+		unpercented(json),
+		unescaped(form),
+		unpercented(form),
+	];
 	return projects
 		.filter((project) => read.some((one) => names(one, project)))
 		.map((project) => project.id);
@@ -54,13 +65,29 @@ function names(text: string, { id, number }: Named): boolean {
 	);
 }
 
-/** A `%XX`, or a `\uXXXX` as JSON writes one. */
-const CODED = /%([0-9a-f]{2})|\\u([0-9a-f]{4})/gi;
+/** `text` with each `%XX` as its character. */
+function unpercented(text: string): string {
+	return text.replace(/%([0-9a-f]{2})/gi, (_, byte: string) =>
+		String.fromCharCode(Number.parseInt(byte, 16)),
+	);
+}
 
-/** `text` with each `%XX` and each `\uXXXX` as its character. */
-function decoded(text: string): string {
-	return text.replace(CODED, (_, byte: string | undefined, unit = "") =>
-		String.fromCharCode(Number.parseInt(byte ?? unit, 16)),
+/**
+ * `text` with each escape a JSON string writes as what it stands
+ * for: `\uXXXX` as its character, `\n` and its like as a space, so
+ * the letter is no part of the name after it, and an escaped quote,
+ * slash or backslash as itself, so `\\u002d` is a backslash and no
+ * dash until it is read once more.
+ */
+function unescaped(text: string): string {
+	return text.replace(
+		/\\(?:u([0-9a-f]{4})|([nrtbf])|(["/\\]))/gi,
+		(_, unit?: string, space?: string, mark = "") =>
+			unit
+				? String.fromCharCode(Number.parseInt(unit, 16))
+				: space
+					? " "
+					: mark,
 	);
 }
 

@@ -351,6 +351,10 @@ interface Called {
 /**
  * The production projects `command` names, or its `calls` do beside
  * it (`saidBeside`), read as a server reads them (`namedProjects`).
+ * The command is read once more with each quote, backslash and
+ * line it carries on over taken out, for a name quoted in pieces
+ * where no call is read: inside the words handed to a shell
+ * (`sh -c 'gcloud ... acme-"prod"'`), a heredoc or an `eval`.
  * A caller that makes a server's readings itself and refuses on
  * what is found, as a room's ask does, says `asWritten`: each
  * reading it hands over is read as it stands, with curl's addresses
@@ -366,7 +370,8 @@ export function namedBy(
 	},
 ): string[] {
 	if (!judgement.asWritten) {
-		const said = [command, ...calls.flatMap(saidBeside)];
+		const bare = command.replace(/\\\n/g, "").replace(/["'\\]/g, "");
+		const said = [command, bare, ...calls.flatMap(saidBeside)];
 		return namedProjects(said.join("\n"), judgement.projects);
 	}
 	const spread = calls.flatMap((call) =>

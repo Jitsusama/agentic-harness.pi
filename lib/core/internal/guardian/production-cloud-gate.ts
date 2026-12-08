@@ -277,7 +277,7 @@ export function judgeProductionCloud(
 	const pointedText = calls.flatMap((call) =>
 		pointedAt(call, judgement.ambient),
 	);
-	const pointed = namedProjects(
+	const pointed = (judgement.asWritten ? namedAsWritten : namedProjects)(
 		pointedText.join("\n"),
 		judgement.projects,
 	).filter((id) => !named.includes(id));
