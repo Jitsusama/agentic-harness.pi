@@ -65,10 +65,11 @@ afterEach(() => {
 });
 
 describe("commit guardian review gate", () => {
-	it("blocks with the problems when verification is failing, even headless, and never sends the agent to the person", async () => {
+	it("blocks with the problems when verification is failing and its guard is set to block, even headless, and never sends the agent to the person", async () => {
 		// Asking Joel to clear a guard by slash command once stopped him
 		// in the middle of a publish; the way on is the guard mode's to say.
 		failingWith(["/repo/a.ts:3:1 Cannot find name 'x'."]);
+		setSessionMode("commit-verification", "block");
 
 		const result = await review("feat: x\n\nbody", fakeCtx(false));
 
@@ -106,24 +107,66 @@ describe("commit guardian review gate", () => {
 		expect(asked).toEqual([]);
 	});
 
-	it("lets a failing verification through when the same commit comes back unchanged", async () => {
-		// The errors it names are sometimes stale. The agent has heard them;
-		// making the same commit again is it saying so, and the person sees.
+	// The commit was refused once and went through when sent again
+	// unchanged. On 7 December the person said a guard may not hold
+	// their work for a second word, and "commit what we have" is work
+	// they ask for. So it is made, and its result names the errors.
+	it("makes a commit the first time while verification is failing, and has its result name the errors", async () => {
 		declareGuards(GUARDS.commitVerification);
 		failingWith(["/repo/a.ts:1:0 broken"]);
 		const seen: GuardReport[] = [];
 		setGuardReportSink((r) => seen.push(r));
-		const message = "docs: clarify setup\n\nThis explains the steps.";
+		const guardian = createCommitGuardian(fakePi());
+		const parsed = {
+			message: "docs: clarify setup\n\nThis explains the steps.",
+			isAmend: false,
+		};
 
-		const first = await review(message, fakeCtx(false));
-		const again = await review(message, fakeCtx(false));
+		const result = await guardian.review(parsed, fakeCtx(false), "redirect");
+		const said = guardian.said?.(parsed);
 
-		expect(first).toMatchObject({ block: true });
-		expect((first as { reason: string }).reason).toMatch(/same call again/);
-		expect(again).toBeUndefined();
+		expect(result, "the commit goes").toBeUndefined();
+		expect(said).toBe(
+			[
+				"This commit was made while verification finds errors in the trees this session changed, checked just before it:",
+				"- /repo/a.ts:1:0 broken",
+				"The commit stands. Fix them in a commit after it, or say they are known.",
+			].join("\n"),
+		);
 		expect(
 			seen.filter((r) => r.guard === "commit-verification").map((r) => r.kind),
-		).toEqual(["refused", "overridden"]);
+		).toEqual(["said"]);
+		expect(guardian.said?.(parsed), "said once").toBeUndefined();
+	});
+
+	it("says nothing of errors in a commit a later check refuses", async () => {
+		declareGuards(GUARDS.commitVerification);
+		failingWith(["/repo/a.ts:1:0 broken"]);
+		const seen: GuardReport[] = [];
+		setGuardReportSink((r) => seen.push(r));
+
+		const result = await review(
+			"feat: x\n\nthis body uses an emdash \u2014 which prose bans",
+			fakeCtx(false),
+			"redirect",
+		);
+
+		expect(result).toMatchObject({ block: true });
+		expect(
+			seen.filter((r) => r.guard === "commit-verification"),
+			"not reported as a commit that was made",
+		).toEqual([]);
+	});
+
+	it("has nothing to say of a commit from a tree that passes", async () => {
+		declareGuards(GUARDS.commitVerification);
+		provideVerificationCheck(async () => undefined);
+		const guardian = createCommitGuardian(fakePi());
+		const parsed = { message: "docs: x\n\nThis explains.", isAmend: false };
+
+		await guardian.review(parsed, fakeCtx(false), "redirect");
+
+		expect(guardian.said?.(parsed)).toBeUndefined();
 	});
 
 	it("reports the message and its marks outside block", async () => {
