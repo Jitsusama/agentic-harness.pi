@@ -14,7 +14,9 @@
  * as condition 3 asks, by a steer of its own from the machine's
  * pi-carry, never as the person: `pi-carry arrive --by --why` writes it
  * once the session's work is in place. A carry the node of the machine
- * it left chose is said as that node's, never as an orchestrator's.
+ * it left chose is said as that node's, never as an orchestrator's, and
+ * one the session asked of itself, which the node stamps with the
+ * session's own address, as its own.
  */
 
 import { join } from "node:path";
@@ -104,8 +106,9 @@ export interface CarriedBy {
 	/** The machine it left. */
 	readonly from: string;
 	/**
-	 * The orchestrator's address that ordered it, or `node@<from>` for a
-	 * carry the node of the machine it left chose ([`carriedBy`]).
+	 * The orchestrator's address that ordered it, the session's own for
+	 * a carry it asked of itself, or `node@<from>` for a carry the node
+	 * of the machine it left chose ([`carriedBy`]).
 	 */
 	readonly by: string;
 	readonly why: string;
@@ -130,16 +133,21 @@ const PI_CARRY = "pi-carry";
 /**
  * Tells the arriving session, through its own steer inbox under `root`,
  * who carried it and why, as the machine's pi-carry rather than the
- * person; answers the steer's file name.
+ * person; answers the steer's file name. A session carried by its own
+ * address asked the carry itself, so no orchestrator is named for it.
  */
 export function tellCarried(root: string, carried: CarriedBy): string {
+	const own = sessionAddress(carried.session);
+	const itself = carried.by.toUpperCase() === own;
 	const node = nodeMachine(carried.by);
-	const whose =
-		node === undefined
+	const whose = itself
+		? "The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking."
+		: node === undefined
 			? `The person didn't carry it: ${carried.by}, the orchestrator above its quest, ordered it, and the mycelium node checked that it may.`
 			: `The person didn't carry it, and no orchestrator ordered it: the mycelium node on ${node} chose to, on its own.`;
-	return giveSteer(root, sessionAddress(carried.session), {
-		text: `This session was carried here from ${carried.from} by ${carried.by}, for ${carried.why}. ${whose} Carry on where you left off.`,
+	const how = itself ? "at its own asking" : `by ${carried.by}`;
+	return giveSteer(root, own, {
+		text: `This session was carried here from ${carried.from} ${how}, for ${carried.why}. ${whose} Carry on where you left off.`,
 		from: FROM_MACHINE,
 		by: PI_CARRY,
 		at: new Date().toISOString(),
