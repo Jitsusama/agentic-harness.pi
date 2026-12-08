@@ -57,8 +57,9 @@ export function restingSince(
 /**
  * How long a sweep run outside any pi host keeps the hosts' own sweeps
  * standing down: two of its hourly runs, so one missed run changes
- * nothing, while a timer that stops for good hands sweeping back to the
- * hosts within two hours.
+ * nothing. Only a session on code from before the sweeper's word reads
+ * it alone; one that reads the word stands down by that for as long as
+ * it stands ({@link sweeperHereSince}).
  */
 export const OUTSIDE_SWEEP_HOLDS_MS = 2 * 60 * 60 * 1000;
 
@@ -218,14 +219,88 @@ export function markSweptOutside(
  * Say that a sweeper outside every host starts here, loading the
  * providers in `loads`, for {@link sweeperHereSince}, dated `at` by its
  * own clock, and say why when it couldn't. Said at each start, before
- * the run finds whether it may sweep.
+ * the run finds whether it may sweep. `keeping`, as a run that passed
+ * a module over says it, the word names what a word still standing
+ * names too: a module that failed to load once, as on a machine too
+ * busy to load it in time, hands its provider's sessions no sweep, and
+ * only a run that loads all it is given without a provider does.
  */
 export function markSweeperHere(
 	lockPath: string,
 	at: number,
 	loads: readonly string[],
+	{ keeping = false }: { keeping?: boolean } = {},
 ): string | undefined {
-	return stampedAt(sweeperWord(lockPath), at, { loads });
+	const word = sweeperWord(lockPath);
+	const kept = keeping ? standingLoads(word, at) : [];
+	return stampedAt(word, at, { loads: [...new Set([...loads, ...kept])] });
+}
+
+/** The providers the word at `word` names, where it still stands at `now`. */
+function standingLoads(word: string, now: number): string[] {
+	const read = readStamp(word, "loads");
+	if (read === undefined || !Array.isArray(read.named)) return [];
+	const ago = now - read.stamped;
+	if (ago < 0 || ago >= SWEEPER_HERE_STANDS_MS) return [];
+	return read.named.filter((one) => typeof one === "string");
+}
+
+/**
+ * Take back the word that a sweeper starts here, as one that finds it
+ * can't work in this place does, so the sessions sweep as they did.
+ */
+export function unmarkSweeperHere(lockPath: string): void {
+	try {
+		rmSync(sweeperWord(lockPath), { force: true });
+	} catch {
+		// What stands there is no word of its writing, and it stands
+		// nobody down (readStamp).
+	}
+}
+
+/**
+ * How long the sweeper may start here with no sweep of it reaching its
+ * end before a session that stands down for it says so in the sweep's
+ * log, and how often that is said on one machine.
+ */
+const UNSWEPT_SAID_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** The mark beside a sweep's lock that the machine was said to go unswept. */
+function unsweptMark(lockPath: string): string {
+	return `${lockPath}.unswept`;
+}
+
+/**
+ * What a session that stands down for the sweeper's word says in the
+ * sweep's log, or nothing: that no sweep outside reached its end
+ * within a day of `now`, with when the last did. Said once a day for
+ * the machine, by whichever session finds it first, since a sweeper
+ * that starts and never sweeps is otherwise told by its unit's state
+ * alone, and a week of that is some thousands of trees.
+ */
+export function unsweptToSay(
+	lockPath: string,
+	now: number,
+): { sweptOutsideLast: string | null } | undefined {
+	const last = readStamp(outsideStamp(lockPath), "judged")?.stamped;
+	const since = (at: number) =>
+		now - at >= 0 && now - at < UNSWEPT_SAID_AFTER_MS;
+	if (last !== undefined && since(last)) return undefined;
+	const mark = unsweptMark(lockPath);
+	try {
+		if (since(statSync(mark).mtimeMs)) return undefined;
+	} catch {
+		// Not said yet.
+	}
+	try {
+		writeFileSync(mark, "");
+		utimesSync(mark, now / 1000, now / 1000);
+	} catch {
+		// Unmarked, the next session to stand down says it again.
+	}
+	return {
+		sweptOutsideLast: last === undefined ? null : new Date(last).toISOString(),
+	};
 }
 
 /**

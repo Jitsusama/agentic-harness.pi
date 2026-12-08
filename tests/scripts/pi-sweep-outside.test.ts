@@ -522,8 +522,8 @@ it("leaves out of its stamp a provider that couldn't judge a tree", async () => 
 	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
 
 	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
-	// Its trees stay this sweeper's, since a session's judging of them
-	// would fail the same way on a thread that has a person waiting.
+	// Its trees stay this sweeper's: a session would judge them on a
+	// thread that has a person waiting, which is worth more than they are.
 	expect(word(), "what it said of its start").toEqual({
 		loads: ["git-worktree", "world-dev-tree"],
 	});

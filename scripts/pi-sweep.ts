@@ -57,8 +57,8 @@
  * nothing more that run, and left out of the stamp, as is one whose
  * judging or taking failed for every tree it tried. Its trees wait for a
  * run of this sweeper that can judge them, and the unit's state says so:
- * a session's judging would fail the same way, on a thread a person
- * waits on. One that failed for only some keeps them and stays in the
+ * a session would judge them on a thread a person waits on, with no
+ * clock at all, and that thread is worth more than those trees. One that failed for only some keeps them and stays in the
  * stamp. Taking a tree has no clock, as in a host, since
  * one cut off may still be removing it while the sweep's lock stands,
  * and a take that fails leaves its mark stopped, for the next sweep or
@@ -76,6 +76,12 @@
  * Node runs it as it stands, stripping the types:
  *
  *   PI_SWEEP_PROVIDERS=/path/to/providers.ts node scripts/pi-sweep.ts
+ *
+ * Run by hand, set PI_SWEEP_BY_HAND too: a run without it says a
+ * sweeper starts here, which stands every session's own sweeps down for
+ * a week, on a machine with no timer as well. Removing
+ * `sweep.lock.sweeper` from the work state folder hands them back at
+ * once.
  */
 
 import { readFileSync } from "node:fs";
@@ -106,6 +112,7 @@ import { armedAct } from "../lib/core/work/sweep-armed.ts";
 import {
 	markSweeperHere,
 	markSweptOutside,
+	unmarkSweeperHere,
 } from "../lib/core/work/sweep-rest.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import { within as liesWithin } from "../lib/internal/sandbox/tree-git.ts";
@@ -114,6 +121,13 @@ import { cutTreeDir } from "../lib/internal/work-records.ts";
 
 /** The setting that names the modules giving providers other than git. */
 const PROVIDER_MODULES = "PI_SWEEP_PROVIDERS";
+
+/**
+ * Set to anything by whoever runs it by hand, so the run says nothing
+ * of starting here: the word stands sessions down for a week, on a
+ * machine with no timer too.
+ */
+const BY_HAND = "PI_SWEEP_BY_HAND";
 
 /** This package's name, as a provider module imports it. */
 const HARNESS = "agentic-harness.pi";
@@ -322,25 +336,42 @@ export async function sweepOutside({
 		calls,
 	);
 	if (troubles.length > 0) logSweep({ passedOver: troubles });
-	// Said before it finds whether it may sweep: a run that stands down,
-	// fails or is never started by its timer hands no session its work.
-	const unsaid = markSweeperHere(
-		sweepLockPath(),
-		Date.now(),
-		judgedProviders(),
-	);
-	if (unsaid !== undefined) {
-		logSweep({ unsaid });
-		tell(`couldn't say it starts here: ${unsaid}`);
-		troubles.push(`couldn't say it starts here: ${unsaid}`);
-	}
+	let saidHere = false;
 	const refused = (why: string, hostsToo = ""): SweptOutside => {
 		logSweep({ ms: 0, failed: why });
-		tell(
-			`didn't sweep: ${why}; no session sweeps in its place while it starts here, so mend that${hostsToo}`,
-		);
+		const left = saidHere
+			? "no session sweeps in its place while it starts here, so mend that"
+			: "it says nothing of starting here, so sessions sweep as they did";
+		tell(`didn't sweep: ${why}; ${left}${hostsToo}`);
 		return { end: "failed", troubles };
 	};
+	// A sweeper that can't work in this place silences no session that
+	// can: a host on a Mac sweeps by other means, and this one never will.
+	const untrusted = await whyUntrusted();
+	if (untrusted !== undefined) {
+		unmarkSweeperHere(sweepLockPath());
+		return refused(untrusted);
+	}
+	if ((env[BY_HAND] ?? "") !== "") {
+		tell("run by hand, so it says nothing of starting here");
+	} else {
+		// Said before it finds whether it may sweep: a run that stands
+		// down, fails or is never started by its timer hands no session
+		// its work. A module passed over this once keeps its providers in
+		// the word, where an earlier start named them.
+		const unsaid = markSweeperHere(
+			sweepLockPath(),
+			Date.now(),
+			judgedProviders(),
+			{ keeping: troubles.length > 0 },
+		);
+		if (unsaid !== undefined) {
+			logSweep({ unsaid });
+			tell(`couldn't say it starts here: ${unsaid}`);
+			troubles.push(`couldn't say it starts here: ${unsaid}`);
+		}
+		saidHere = unsaid === undefined;
+	}
 	// A switch or a node's take waits on a quiet disk, and this run would
 	// read it hard for most of an hour. Nothing is stamped, and no session
 	// sweeps in its place: the next run asks the same.
@@ -350,8 +381,6 @@ export async function sweepOutside({
 		tell(`didn't sweep: stood down for ${armed}; a run after it sweeps`);
 		return { end: "skipped", troubles };
 	}
-	const untrusted = await whyUntrusted();
-	if (untrusted !== undefined) return refused(untrusted);
 	let questsRoot: string;
 	try {
 		questsRoot = await questsRootNow();

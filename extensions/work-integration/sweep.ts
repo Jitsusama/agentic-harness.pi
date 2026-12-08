@@ -49,6 +49,7 @@ import { sweepLine } from "../../lib/core/work/sweep-line.ts";
 import {
 	sweeperHereSince,
 	sweptOutsideSince,
+	unsweptToSay,
 } from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
@@ -172,9 +173,16 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 	const lock = sweepLockPath();
 	const judged = judgedProviders();
 	const now = Date.now();
-	const outside =
-		sweeperHereSince(lock, now, judged) ?? sweptOutsideSince(lock, now, judged);
-	if (outside !== undefined) return;
+	const here = sweeperHereSince(lock, now, judged);
+	if (here !== undefined) {
+		// A sweeper that starts and never sweeps leaves a line here too.
+		const unswept = unsweptToSay(lock, now);
+		if (unswept !== undefined) {
+			logSweep({ unsweptOutside: true, stoodDownFor: here, ...unswept }, now);
+		}
+		return;
+	}
+	if (sweptOutsideSince(lock, now, judged) !== undefined) return;
 	await sweepAndLog({
 		// Asked only by a sweep that runs, as the sweep says why, and
 		// waited on, so a quest answers from its tree as it stands now.
