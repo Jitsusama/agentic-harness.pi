@@ -395,6 +395,18 @@ it("keeps nothing from a word past its week", () => {
 	).toBeUndefined();
 });
 
+it("keeps nothing from a word dated in the future, as a clock set back leaves", () => {
+	const lock = lockInNewFolder();
+	markSweeperHere(lock, NOW + 5000, GIT_AND_WORLD);
+
+	markSweeperHere(lock, NOW, GIT, { keeping: true });
+
+	expect(
+		sweeperHereSince(lock, NOW + 1000, GIT_AND_WORLD),
+		"a session with a provider only a word from the future named",
+	).toBeUndefined();
+});
+
 it("takes the sweeper's word back, and is quiet where none stands", () => {
 	const lock = lockInNewFolder();
 	markSweeperHere(lock, NOW, GIT);
