@@ -77,8 +77,13 @@ describe("the refusal where a host could neither write nor clear its record", ()
 		expect(FENCE_UNSAID).toContain("It ends once");
 	});
 
-	it("no longer says every tool is refused whenever a write fails", () => {
+	it("says the record could be neither written nor cleared", () => {
 		expect(FENCE_UNSAID).toContain("nor clear");
+	});
+
+	it("names where the cause is said, not a full disk, which mostly clears", () => {
+		expect(FENCE_UNSAID).toContain("the host's journal");
+		expect(FENCE_UNSAID).not.toContain("frees room");
 	});
 });
 
