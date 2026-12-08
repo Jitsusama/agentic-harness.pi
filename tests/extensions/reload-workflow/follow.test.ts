@@ -21,12 +21,14 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	follow,
-	HELD_ENTRY,
-	HELD_MS,
 	MOVE_TAKEN_AS_ASKED,
 	RESTARTING_ENTRY,
 	WAITING_ENTRY,
 } from "../../../extensions/reload-workflow/follow.ts";
+import {
+	HELD_ENTRY,
+	HELD_MS,
+} from "../../../extensions/reload-workflow/held.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";

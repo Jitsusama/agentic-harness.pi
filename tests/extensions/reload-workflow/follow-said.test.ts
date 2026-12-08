@@ -15,9 +15,9 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	follow,
-	HELD_MS,
 	stopFollowing,
 } from "../../../extensions/reload-workflow/follow.ts";
+import { HELD_MS } from "../../../extensions/reload-workflow/held.ts";
 import { installHost, withSession } from "../../../lib/core/session/index.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";

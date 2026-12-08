@@ -58,6 +58,7 @@ import {
 	type LinkChange,
 	linkChanges,
 	linksMovedSince,
+	namedWithVerdicts,
 } from "../../lib/internal/reload/extension-links.ts";
 import {
 	cameIn,
@@ -80,6 +81,7 @@ import {
 import type { PackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
+	askAgainAt,
 	giveTurnBack,
 	OWED_RETRY_MS,
 	passTurnOn,
@@ -95,6 +97,7 @@ import {
 } from "../../lib/internal/session/park.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { codeTeller } from "./code-said.ts";
+import { HELD_MS, lettingGoOfHeld } from "./held.ts";
 import {
 	hostedReloadAsker,
 	hostReloads,
@@ -111,16 +114,6 @@ import { COMMAND, RELOAD_ARG, RESTART_ARG } from "./transitions.ts";
  * was lost.
  */
 const RECHECK_MS = 30_000;
-
-/**
- * How long the session's own reload may wait, handed to the command and
- * with no reload under way, before it is asked again. Nine sessions on
- * 29 October heard the install move and never reloaded, silently.
- */
-export const HELD_MS = 10 * 60_000;
-
-/** The entry that says why the session's own reload was held. */
-export const HELD_ENTRY = "reload-held";
 
 /**
  * The entry that says, once for each reason, why a session that heard
@@ -319,21 +312,15 @@ export async function follow(
 		// so while one is owed the turn is asked for again much sooner,
 		// and the hold pays at the next turn given back. A host's
 		// conversation puts none off, and its slot is no timer's to read.
-		const at = Date.now() + turnRetryMs + spreadOf(holder, turnRetryMs);
-		const wait = () => {
-			const left = Math.max(0, at - Date.now());
-			recheck = setTimeout(
-				lookAgain,
-				inHost ? left : Math.min(left, owedRetryMs),
-			);
-			recheck.unref?.();
-		};
-		const lookAgain = () => {
-			const owed = !inHost && reloadSlot().turnOwed === true;
-			if (owed || Date.now() >= at) consider();
-			else wait();
-		};
-		wait();
+		askAgainAt(
+			Date.now() + turnRetryMs + spreadOf(holder, turnRetryMs),
+			() => consider(),
+			(timer) => {
+				recheck = timer;
+			},
+			inHost ? undefined : owedRetryMs,
+			() => reloadSlot().turnOwed === true,
+		);
 		return false;
 	};
 
@@ -516,10 +503,7 @@ export async function follow(
 	 * asks for the start.
 	 */
 	const turnOwedOver = (changes: LinkChange[], same: boolean): boolean => {
-		const links = changes.map((change) => change.name);
-		const verdicts = Object.fromEntries(
-			changes.map((change) => [change.name, change.verdict]),
-		);
+		const { links, verdicts } = namedWithVerdicts(changes);
 		sayWhy(
 			same
 				? `its extension links were made again onto the same code (${links.join(", ")}), and a turn put off waits on it, which a start again would lose, so it reloads`
@@ -545,11 +529,7 @@ export async function follow(
 		reason: string,
 		{ orReload = false }: { orReload?: boolean } = {},
 	): boolean => {
-		const links = changes.map((change) => change.name);
-		// Why each link counts, so a log says whether its code changed.
-		const verdicts = Object.fromEntries(
-			changes.map((change) => [change.name, change.verdict]),
-		);
+		const { links, verdicts } = namedWithVerdicts(changes);
 		let ask: RestartAsk;
 		try {
 			const sessionFile = ctx.sessionManager.getSessionFile();
@@ -619,7 +599,6 @@ export async function follow(
 	// Read at start, and again while unread: a read that failed as thirty
 	// sessions started at once would leave nothing to follow for good.
 	let roots = installedRoots(settings);
-	let heldNoted = false;
 	const waitingNoted = new Set<string>();
 	// Each reason once, and one a host gave once for each thing it said,
 	// so a later failure waited out under a move is logged too. Its
@@ -662,39 +641,8 @@ export async function follow(
 		return named ? { ...loaded, install: loaded.root } : loaded;
 	};
 
-	/**
-	 * Let go of the session's own reload once it has waited past
-	 * {@link HELD_MS} with none under way, so it is asked again, and say
-	 * once why it was held. One under way is left alone: two reloads that
-	 * overlap leave a runtime that never goes stale.
-	 */
-	const letGoIfHeld = (): boolean => {
-		const slot = reloadSlot();
-		const since = slot.dispatchedAt;
-		if (slot.request?.by !== "self" || since === undefined) return false;
-		const heldMs = Date.now() - since;
-		if (heldMs < HELD_MS) return false;
-		const stuck = slot.performing === true || slot.reloading === true;
-		if (!heldNoted) {
-			heldNoted = true;
-			try {
-				pi.appendEntry(HELD_ENTRY, {
-					heldMs,
-					dispatched: slot.dispatched === true,
-					performing: slot.performing === true,
-					reloading: slot.reloading === true,
-					at: new Date().toISOString(),
-				});
-			} catch {
-				// A stale runtime has no log to write to.
-			}
-		}
-		if (stuck) return false;
-		slot.request = undefined;
-		slot.dispatched = false;
-		slot.dispatchedAt = undefined;
-		return true;
-	};
+	// Its own reload, handed on and never run, is asked again (held.ts).
+	const letGoIfHeld = lettingGoOfHeld(pi);
 
 	const considerNow = (settled = false) => {
 		if (roots.length === 0) roots = installedRoots(settings);
