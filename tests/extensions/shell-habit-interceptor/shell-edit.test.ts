@@ -119,6 +119,21 @@ describe("a shell rewrite of a tracked file", () => {
 		expect(await result(handlers, root), "a later result").toBeUndefined();
 	});
 
+	it("forgets what it would say when another guard blocks the call", async () => {
+		// A blocked call has no result, only its end, so the note would
+		// wait for a call that never answers.
+		const root = checkout();
+		const handlers = interceptor();
+
+		await call(handlers, REWRITE, root);
+		await handlers.get("tool_execution_end")?.(
+			{ type: "tool_execution_end", toolCallId: "t1" },
+			{ cwd: root },
+		);
+
+		expect(await result(handlers, root), "after its end").toBeUndefined();
+	});
+
 	it("adds nothing to a call that wrote no tracked file", async () => {
 		const root = checkout();
 		const handlers = interceptor();
