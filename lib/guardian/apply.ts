@@ -140,6 +140,39 @@ export function mendUnder<R extends GuardianResult>(
 }
 
 /**
+ * A gate's verdict under the named guard's mode, for a guard whose
+ * call is the person's to make and whose worth is what it tells the
+ * session: it changes nothing and holds nothing.
+ *
+ * - redirect: the call goes. `say` reports what the guard saw and
+ *   answers `line` for the tool's result; the caller calls it once
+ *   every later check has let the call through, so a call another
+ *   check refuses is never reported as one that ran.
+ * - block: the refusal is returned as it is, every time.
+ * - off: the refusal is reported to the person and the call goes ahead
+ *   with nothing said.
+ */
+export function sayUnder<R extends GuardianResult>(
+	guard: string,
+	verdict: R,
+	title: string,
+	line: string,
+	subject?: string,
+): { readonly refusal?: R; readonly say?: () => string } {
+	if (!verdict || !("block" in verdict)) return {};
+	if (guardMode(guard) !== "redirect") {
+		const refusal = refusalUnder(guard, verdict, title, subject);
+		return refusal === undefined ? {} : { refusal };
+	}
+	return {
+		say: () => {
+			reportGuard({ guard, kind: "said", title, body: line });
+			return line;
+		},
+	};
+}
+
+/**
  * Whether an approval should ask a person. A blocking guard asks. Any
  * other puts what it would have shown in the transcript and lets the
  * action go: the agent wrote what the panel shows, so there is nothing

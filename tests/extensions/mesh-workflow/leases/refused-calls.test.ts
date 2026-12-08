@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-	createEditNotes,
+	createCallNotes,
 	createHeavyCalls,
 } from "../../../../extensions/mesh-workflow/leases.ts";
 import type { LeaseEvent } from "../../../../lib/mesh/lease.ts";
@@ -64,18 +64,52 @@ describe("a heavy call", () => {
 	});
 });
 
-describe("an edit's note", () => {
-	it("goes when another handler refuses the edit, so a later call of that id carries none", () => {
-		const notes = createEditNotes();
+describe("a call's note", () => {
+	// The leasing says an overlap once, so a note dropped with a call
+	// another handler refused was never said at all: the same call sent
+	// again met nothing.
+	it("rides the next result when another handler refuses its call, said once", () => {
+		const notes = createCallNotes();
 		notes.met("1", { note: "a peer edits this file too" });
 
 		notes.closed("1");
 
-		expect(notes.noted("1", text("edited"))).toBeUndefined();
+		expect(notes.noted("2", text("edited"))).toEqual([
+			...text("edited"),
+			...text(
+				"Kept from a call that gave no result: a peer edits this file too",
+			),
+		]);
+		expect(notes.noted("3", text("read")), "said once").toBeUndefined();
+	});
+
+	it("is not kept twice when the refused call is closed again", () => {
+		const notes = createCallNotes();
+		notes.met("1", { note: "a peer edits this file too" });
+
+		notes.closed("1");
+		notes.closed("1");
+
+		expect(notes.noted("2", text("edited"))).toHaveLength(2);
+	});
+
+	it("stays with its own call when two are in flight", () => {
+		const notes = createCallNotes();
+		notes.met("1", { note: "a peer edits a.ts too" });
+		notes.met("2", { note: "a peer edits b.ts too" });
+
+		expect(notes.noted("2", text("edited"))).toEqual([
+			...text("edited"),
+			...text("a peer edits b.ts too"),
+		]);
+		expect(notes.noted("1", text("edited"))).toEqual([
+			...text("edited"),
+			...text("a peer edits a.ts too"),
+		]);
 	});
 
 	it("stays for the result of an edit that ran", () => {
-		const notes = createEditNotes();
+		const notes = createCallNotes();
 		notes.met("1", { note: "a peer edits this file too" });
 
 		expect(notes.noted("1", text("edited"))).toEqual([

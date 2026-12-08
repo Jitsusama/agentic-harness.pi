@@ -76,8 +76,9 @@ lands in, which is all its refusal ever asked for.
 
 `/guards` lists every guard with its class, mode, where the mode
 came from and what it last did. Under a guard that reported in the
-last week it says how often it refused, fixed, was overridden or
-let a call through, over the last 24 hours and the last seven days,
+last week it says how often it refused, fixed, said what it saw
+on a call it let run, was overridden or let a call through, over
+the last 24 hours and the last seven days,
 each on a line of its own. The panel opens, before the first guard,
 on the same for every guard together and on the five guards that
 made most reports in the week, of any kind, those this session

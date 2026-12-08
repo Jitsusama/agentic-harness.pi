@@ -31,12 +31,20 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   `/dev/urandom`, or `yes` into `/dev/null`. On 2026-11-12 one
   background watch paused with `read -t 120 < /dev/zero` and held 82%
   of a core for 28 minutes, where a sleep would have rested.
-- **`shell-edit`** refuses a redirect, `tee`, `sed -i`, `perl -i`, or
-  a `cp`, `tar` or other copy onto a file git tracks, pointing at the
-  edit and write tools. A shell
+- **`shell-edit`** lets a redirect, `tee`, `sed -i`, `perl -i`, or
+  a `cp`, `tar` or other copy onto a file git tracks run, and its
+  result names the files written and points at the edit and write
+  tools. A shell
   rewrite skips the edit path and leaves the language server answering
   from a stale copy; the learning sensor saw it in 45 sessions in the
-  week to 2026-10-26. Each target is placed where the command's own
+  week to 2026-10-26. Until 2026-12-08 it refused the command once and
+  let the same command through when sent again, which held work the
+  person asked for until a second word and told the session nothing
+  the result can't say. It is said only once the checks after it
+  have let the call through, and the person sees it as said, not
+  fixed, since nothing was changed. Set to `block`, it refuses
+  every time.
+  Each target is placed where the command's own
   `cd` puts it, and a new file, scratch or `/dev/null` goes ahead. So
   does a `touch`, which changes when a file changed but not what it
   holds: from 4 to 8 November, 15 of 38 overrides were one, made to
@@ -49,8 +57,8 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   VM-test jobs did on the night of 2026-10-28, 9.6 of 10.6 slot hours.
   One build naming VM checks among others is one step, and goes ahead.
 
-Each of the others redirects: the agent hears what to do instead, and
-sending the same command again goes ahead. Each reads the command with heredoc
-bodies and quoted text stripped, so a script or a message that only
-mentions one of these is left alone. The detectors are in
+`stash` and `mixed-turn` redirect: the agent hears what to do instead,
+and sending the same command again goes ahead. Every check here
+reads the command with heredoc bodies and quoted text stripped, so a
+script or a message that only mentions one of these is left alone. The detectors are in
 [`lib/internal/shell/shell-habits.ts`](../../lib/internal/shell/shell-habits.ts).
