@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	fenceRuntimeDir,
+	macNodeFolders,
 	plainRuntimeDir,
 } from "../../../../lib/internal/fence/fence-runtime-dir.ts";
 
@@ -31,5 +35,37 @@ describe("the runtime folder the fence lays", () => {
 			"/run/user/1000",
 		);
 		expect(fenceRuntimeDir({})).toBeUndefined();
+	});
+});
+
+describe("the folders a Mac's node keeps its holds in", () => {
+	it("are each runtime folder's own, past its links and named once", () => {
+		const base = realpathSync(mkdtempSync(join(tmpdir(), "nr-")));
+		const cache = join(base, "C");
+		mkdirSync(cache);
+		symlinkSync(cache, join(base, "link"));
+
+		const folders = macNodeFolders({}, () => [
+			cache,
+			`${cache}/`,
+			join(base, "link"),
+			undefined,
+			join(base, "gone"),
+		]);
+
+		expect(folders).toEqual([
+			join(cache, "mycelium"),
+			join(base, "gone", "mycelium"),
+		]);
+	});
+
+	it("take in the runtime folder the environment names", () => {
+		expect(macNodeFolders({ AGENTS_RUNTIME_DIR: "/srv/run/" })).toContain(
+			"/srv/run/mycelium",
+		);
+	});
+
+	it("are none where no runtime folder is known", () => {
+		expect(macNodeFolders({}, () => [undefined])).toEqual([]);
 	});
 });

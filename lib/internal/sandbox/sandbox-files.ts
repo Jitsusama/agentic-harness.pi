@@ -151,6 +151,11 @@ interface FilePlace {
 	served?: boolean;
 	/** Whether on a Mac, whose volumes fold case; this process's by default. */
 	mac?: boolean;
+	/**
+	 * On a Mac, the folders the node keeps its holds in, closed to
+	 * reading and writing; the system's own unless given.
+	 */
+	nodeFolders?: readonly string[];
 }
 
 /**

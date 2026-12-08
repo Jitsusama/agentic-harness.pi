@@ -22,6 +22,17 @@ export function plainRuntimeDir(named: string | undefined): string | undefined {
 	return plain === "" ? undefined : plain;
 }
 
+/**
+ * The folders a Mac's node keeps its holds in, to close to a fenced
+ * command and to pi's file tools in a fenced session.
+ */
+export function macNodeFolders(
+	_env: NodeJS.ProcessEnv,
+	_runtimes?: () => readonly (string | undefined)[],
+): readonly string[] {
+	return [];
+}
+
 /** The runtime folder `env` names, as the fence lays it, or none. */
 export function fenceRuntimeDir(env: {
 	readonly XDG_RUNTIME_DIR?: string;

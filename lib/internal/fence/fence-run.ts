@@ -337,6 +337,11 @@ export interface FenceRunPlace {
 	 */
 	readonly fleetRuns?: readonly string[];
 	/**
+	 * On a Mac, the folders the node keeps its holds in, hidden whole;
+	 * the system's own unless given.
+	 */
+	readonly nodeFolders?: readonly string[];
+	/**
 	 * Where the nest journals its runs, where its programs must lie and
 	 * what it hides, its own unless given (`fence-nest.ts`).
 	 */
