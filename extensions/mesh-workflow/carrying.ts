@@ -313,7 +313,8 @@ async function carriedOut(
 		(timed) => keepTiming(WHO, handover, timed),
 		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
-	// Only skipped trees can stay now: on no branch, or gone from here.
+	// Only skipped trees can stay now: on no branch, gone from here, or a
+	// snapshot git reads no tree in. None holds work a carry could take.
 	const stayed = carried.trees.flatMap((one) =>
 		one.kind === "skipped" ? [`${one.path}: ${one.why}`] : [],
 	);
@@ -398,7 +399,7 @@ async function carryWatched(
 			...(file !== undefined && existsSync(file) ? { file } : {}),
 		},
 		trees,
-		// A snapshot that can't be carried stays here and keeps nothing back.
+		// A snapshot git reads no tree in stays here and keeps nothing back.
 		pinned: keptSnapshots(),
 		fence: fenceKindOf(places.env ?? process.env),
 		notes,

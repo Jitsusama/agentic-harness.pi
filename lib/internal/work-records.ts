@@ -35,6 +35,7 @@ import {
 	standingOf,
 	standingOff,
 } from "../core/work/memory.ts";
+import { pinnedCommit } from "../core/work/tree.ts";
 import { isGone, isPassingFault } from "./files/errno.ts";
 import { stateDir, workDir } from "./paths.ts";
 import { processGlobal } from "./process/process-global.ts";
@@ -54,11 +55,28 @@ export interface RecordedTree {
 	readonly path: string;
 	readonly sessions: readonly string[];
 	/**
-	 * Set where the broker pinned it as a snapshot: it was cut to be read
-	 * at a commit and holds no work of its own, so a carry that can't
-	 * take it leaves it here rather than keep a quest's other trees back.
+	 * Set where this record says the broker pinned it as a snapshot at a
+	 * commit, as a sweep reads one (`pinnedCommit`). One record's word:
+	 * ask {@link snapshotsAmong} whether a folder is one.
 	 */
 	readonly snapshot?: true;
+}
+
+/**
+ * The folders among `trees` that are snapshots the broker pinned:
+ * every record of the folder must say so, as a sweep asks, since a
+ * record is a file anybody may edit and one folder may be filed under
+ * two keys, a worktree's among them.
+ */
+export function snapshotsAmong(trees: readonly RecordedTree[]): string[] {
+	const every = new Map<string, boolean>();
+	for (const tree of trees) {
+		every.set(
+			tree.path,
+			(every.get(tree.path) ?? true) && tree.snapshot === true,
+		);
+	}
+	return [...every].flatMap(([path, pinned]) => (pinned ? [path] : []));
 }
 
 /** The records as one reading found them. */
@@ -154,9 +172,13 @@ const ASKED_ONCE_WITHIN_MS = 60_000;
 // for each session, and that read runs off the thread. Kept under the
 // folder as the disk names it (recordDirKey), so callers spelling it
 // two ways share one listing. The key names the shape; a change to
-// Kept or Listing takes a new one.
+// Kept or Listing takes a new one. A record's `snapshot` took none: it
+// is optional, a listing read by code from before it names no
+// snapshot, which is the answer from before, and it is read again
+// within a minute; a new key would have cost every running host a
+// first reading on the thread.
 const listings = processGlobal(
-	"agentic-harness.internal/work-records/listings.v5",
+	"agentic-harness.internal/work-records/listings.v4",
 	() => new Map<string, Kept>(),
 );
 
@@ -239,7 +261,9 @@ function recordedOf(tree: HeldTree): RecordedTree {
 				? tree.sessions.filter((one): one is string => typeof one === "string")
 				: [],
 		),
-		...(tree.identity?.shareable === true ? { snapshot: true as const } : {}),
+		...(tree.identity !== undefined && pinnedCommit(tree.identity) !== undefined
+			? { snapshot: true as const }
+			: {}),
 	});
 }
 
@@ -636,15 +660,14 @@ export function keptTreesHeldBy(
  * The trees the kept listing of `dir` names as snapshots the broker
  * pinned; none before the process has a listing, and never a reading
  * on the thread, as `keptTreesHeldBy` says why. For a carry, which
- * leaves a snapshot it can't take here rather than refuse for it: one
- * this answer misses is refused as any other tree, as it was before.
+ * leaves a snapshot git reads no tree in here rather than refuse for
+ * it: one this answer misses is refused as any other tree, as it was
+ * before.
  */
 export function keptSnapshots(dir: string = treeRecordDir()): string[] {
 	const kept = listings.get(recordDirKey(dir));
 	if (kept === undefined) return [];
-	return laidOver(dir, kept.listing)
-		.filter((tree) => tree.snapshot === true)
-		.map((tree) => tree.path);
+	return snapshotsAmong(laidOver(dir, kept.listing));
 }
 
 /**

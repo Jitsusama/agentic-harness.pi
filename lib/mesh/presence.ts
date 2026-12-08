@@ -594,7 +594,9 @@ export interface PeerWork {
 	 * Its quest keeps its documents home, so its presence says the
 	 * quest's id alone: no title, summary or window title, nothing its
 	 * README declares in words, and nothing of what it is doing, which
-	 * is a line of its plan and of its Journey.
+	 * is a line of its plan and of its Journey. What it says of rooms
+	 * may still name the path of a tree its README lists
+	 * (presence-rooms.ts): a place, as its own trees' are, not words.
 	 */
 	readonly home?: true;
 }

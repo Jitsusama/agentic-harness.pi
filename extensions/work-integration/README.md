@@ -748,11 +748,14 @@ index so the tree's own index and files are never touched, and is
 absent when it was clean. A tree on no branch, or one gone from
 the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
-A tree the broker's records name a snapshot is never refused:
-one that can't be carried, as when the checkout it was cut from
-is gone, is passed over with why, since it was cut to be read
-and one such snapshot kept every other tree of its quest from
-going on 8 December. Whatever was changed in it stays here. A
+A tree every record of its folder names a snapshot pinned at a
+commit, and that git reads no tree in, as when the checkout it
+was cut from is gone, is passed over with why: nothing of it
+could go, and one such snapshot kept every other tree of its
+quest from going on 8 December. Only git's own giving up counts,
+so a git that was stopped or never started still refuses the
+tree. A snapshot git can read is carried or refused as any
+tree: one put on a branch may hold commits nothing else has. A
 session carrying itself learns which are snapshots from the
 listing its process already keeps, so one cut by another
 process a moment before may still be refused.

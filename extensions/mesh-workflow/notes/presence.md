@@ -153,14 +153,25 @@ it says
 `its quest holds ~/src/app, which no room takes, and a carry takes its quest's trees too`,
 its own tree first where both refuse, since that is the one
 its person can release. The quest is read as each refresh
-last read its README, and judged again when the README reads
-differently or the half minute is up; what a room keeps of
-the quest's sessions beside the README is seen that late. A
-session whose record names the quest and that the README
-doesn't list is not counted, since finding one would read
-every session's record at each judging: its trees are refused
-at the ask. Only where a tree lies is judged, never whether
-git can carry it.
+last read its README, and judged again when the README lists
+other trees or sessions or the half minute is up; what a room
+keeps of the quest's sessions beside the README is seen that
+late. Only where a tree lies is judged, never whether git can
+carry it.
+
+This line is the only word of a quest's trees before a carry.
+Nothing at the ask judges them: a person's Carry, or an ordered
+one, is refused where it stands only for the session's own
+trees, so a session this line names for its quest's tree still
+goes when asked, and the room refuses that tree on arrival,
+after the session has ended where it left. Two kinds of
+session the carry counts as the quest's are not counted here,
+since finding them would read every session's record at each
+judging: one whose record names the quest and that the README
+doesn't list, and one that moved on to another quest. Their
+trees are refused on arrival too. A quest kept home says this
+line as any other: the path of a tree, never its README's
+words.
 
 ## The Presence Folder
 
