@@ -21,6 +21,18 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 
+/**
+ * How long the machine rests after any sweep ends, whichever session
+ * or timer ran it. Each session sweeps hourly on its own timer, so a
+ * hundred of them would otherwise keep one sweep or another running
+ * all the time, and one sweep reads every tree. Twenty minutes until
+ * 8 December, when one session walked 532 trees for fifteen minutes,
+ * took none, and walked them again 48 minutes after its last ended,
+ * with a person at the keys; the sweep a timer runs rested after none.
+ * Past the hour between a timer's runs, so it sweeps every second one.
+ */
+export const SWEEP_REST_MS = 90 * 60 * 1000;
+
 /** The stamp beside a sweep's lock that says when the last sweep ended. */
 function endedStamp(lockPath: string): string {
 	return `${lockPath}.ended`;

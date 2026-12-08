@@ -600,7 +600,18 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		outcome.waitedMs = waitedMs;
 		// The clock its cut-offs and ages read from, as of its turn.
 		now = deps.now?.() ?? Date.now();
+		// What it waited on may have been a sweep, whose end rests this
+		// one as it would had it come a moment later: two walks of every
+		// tree back to back are what the rest is there to stop.
+		const restingNow = restingSince(deps.lockPath, now, deps.restMs);
+		if (restingNow !== undefined) {
+			release();
+			return { ...outcome, rested: restingNow };
+		}
 	}
+	// Whether it got past standing down: only then is there an end to
+	// rest after.
+	let pastStandingDown = false;
 	try {
 		// Asked once its turn is won, before anything is asked, read or
 		// removed: a run that begins under an armed act does none of its
@@ -610,6 +621,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			outcome.stoodDownFor = armed;
 			return outcome;
 		}
+		pastStandingDown = true;
 		// Asked at once, before any wait, so a conversation that closes
 		// while the sweep runs has already said what its quests hold.
 		const ask = async () =>
@@ -943,7 +955,10 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		}
 		await dropIdleRoots(deps, outcome);
 	} finally {
-		markEnded(deps.lockPath, deps.now?.() ?? Date.now());
+		// A run that stood down before it began read nothing, so it
+		// rests nobody: stamped, each session's would put off the run
+		// after the act by the whole rest.
+		if (pastStandingDown) markEnded(deps.lockPath, deps.now?.() ?? Date.now());
 		release();
 	}
 	return outcome;
@@ -1657,6 +1672,21 @@ async function sweepRepository(
 		return;
 	}
 	const pins = await neverLeftPins(deps.exec, trees);
+	// The trees whose status went unasked, the run having stood down or
+	// passed its moment part-way through the listing.
+	const unasked = new Set<string>();
+	const asksStatus = deps.statusExec ?? deps.exec;
+	// Asked before each tree's status rather than once before them all:
+	// on 8 December a session's sweep read 532 trees' for fifteen minutes
+	// through a switch armed just after it began, nine of them a
+	// gigabyte or more of memory each. An unasked tree reads as unread,
+	// never as clean.
+	const statusExec: Exec = async (command, args) => {
+		if (!held.past()) return asksStatus(command, args);
+		const tree = args[args.indexOf("-C") + 1];
+		if (tree !== undefined) unasked.add(resolved(tree));
+		return { code: 1, stdout: "", stderr: "not asked" };
+	};
 	let plan: ReturnType<typeof orphanedTrees>;
 	try {
 		const trunk = await trunkOf(deps.exec, main);
@@ -1686,7 +1716,7 @@ async function sweepRepository(
 				claimed: (path) => spendable.has(resolved(path)),
 				kept: (path) => !ours.has(resolved(path)),
 				atOnce: SWEEP_STATUS_AT_ONCE,
-				...(deps.statusExec ? { statusExec: deps.statusExec } : {}),
+				statusExec,
 			},
 		);
 		// The others were asked nothing, so they would read as clean: the
@@ -1721,6 +1751,10 @@ async function sweepRepository(
 	for (const tree of trees) {
 		const path = resolved(tree.path);
 		const offer = offered(tree);
+		if (offer === undefined && unasked.has(path)) {
+			leftForTheNextRun(tree, outcome);
+			continue;
+		}
 		if (offer === undefined) {
 			const retained = plan.retained.find((one) => one.path === path);
 			outcome.kept.push({

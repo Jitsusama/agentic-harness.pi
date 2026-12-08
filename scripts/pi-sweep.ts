@@ -19,8 +19,12 @@
  * whose trees the run judged, for a session on code from before the
  * word. It takes
  * its turn at the same lock as every other sweep, waiting up to half an
- * hour for a host's to end rather than standing down, but never rests
- * after one, as its timer already spaces its runs. The lock, the stamp and the
+ * hour for a host's to end rather than standing down, and rests ninety
+ * minutes after any sweep's end as a session's does, by the one mark
+ * every sweep leaves beside the lock, saying so in its unit's journal
+ * (a run by hand, which a person asked for, rests after none):
+ * so it sweeps at every second of its hourly runs, and never straight
+ * after a session's that it waited on. The lock, the stamp and the
  * log are found by the same XDG folders as the hosts', so its timer sets
  * none of them.
  *
@@ -112,6 +116,7 @@ import { armedAct } from "../lib/core/work/sweep-armed.ts";
 import {
 	markSweeperHere,
 	markSweptOutside,
+	SWEEP_REST_MS,
 	unmarkSweeperHere,
 } from "../lib/core/work/sweep-rest.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
@@ -402,6 +407,12 @@ export async function sweepOutside({
 		swept: (paths, branchesGone) =>
 			forgetTrees(questsRoot, paths, branchesGone),
 		fencedGit: true,
+		// A run by hand is one a person asked for, and rests after none.
+		...((env[BY_HAND] ?? "") === "" ? { restMs: SWEEP_REST_MS } : {}),
+		rested: (why) =>
+			tell(
+				`didn't sweep: ${why}, and every sweep rests ${SWEEP_REST_MS / 60_000} minutes after one; a run after the rest sweeps`,
+			),
 		idleTakes: OUTSIDE_IDLE_TAKES,
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
 		othersFirstWithinMs: OUTSIDE_OTHERS_FIRST_WITHIN_MS,

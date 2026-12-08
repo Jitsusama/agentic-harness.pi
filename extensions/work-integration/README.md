@@ -419,10 +419,17 @@ is moved. A taken tree's branch stays,
 unless origin's trunk holds every commit on it, as on release; a
 branch kept for a live session's taken worktree stays regardless,
 as below.
-One sweep runs at a time on a machine, and none starts within 20
-minutes of one ending, told by `sweep.lock.ended` beside the lock:
-each session sweeps on its own timer, and on 18 November about 120
-of them kept one sweep or another running without a break. The
+One sweep runs at a time on a machine, and none starts within 90
+minutes of one ending, a session's or the outside runner's, told by
+`sweep.lock.ended` beside the lock: each session sweeps on its own
+timer, and on 18 November about 120 of them kept one sweep or
+another running without a break. It was 20 minutes, and none for
+the outside runner, until 8 December, when one session walked 532
+trees for fifteen minutes, took none, and walked them again 48
+minutes after. The outside runner so sweeps at every second of its
+hourly runs, and says in its journal when it rested. A sweep that
+stood down before it began leaves no such mark, and one that waited
+its turn rests on a mark left while it waited. The
 outside runner alone waits up to half an hour, looking every ten
 seconds, for another sweep to end, where a host's sweep stands down
 at once: on 25 November its 09:00 and 10:00 runs stood down in about
@@ -443,8 +450,9 @@ new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms
 the act lays a file named armed in the integration folder under the
 user's runtime folder, or where `PI_SWEEP_ARMED` names, and it counts
-for two hours from its writing. A sweep asks before every take, and
-once the file stands takes nothing more: it ends logged and stamped,
+for two hours from its writing. A sweep asks before every take and
+before each tree's status, and
+once the file stands takes and asks nothing more: it ends logged and stamped,
 its line saying `stood down for an armed switch` with the file's why
 and what that left for the next run, each tree it left kept for that
 reason. A run that wins its turn under one does nothing at all, and no
