@@ -78,6 +78,21 @@ describe("a session turned away only while something holds it", () => {
 		expect(turnedAway(SESSION)).toBeUndefined();
 	});
 
+	// A carry of a session an earlier carry left open, hung past its hold:
+	// the earlier one's done file is written all the same.
+	it("is turned away as it was before, once what held it lets go", () => {
+		let held = true;
+		turnAway(SESSION, "It was carried to penelope.", "open");
+		turnAway(SESSION, "It is being carried to laptop.", {
+			while: () => held,
+		});
+
+		held = false;
+
+		expect(turnedAway(SESSION)).toBe("It was carried to penelope.");
+		expect(awayForNow(SESSION), "for good, as before").toBe(false);
+	});
+
 	it("isn't away only for now where it was turned away for good", () => {
 		turnAway(SESSION, "It was carried to penelope.", "open");
 
