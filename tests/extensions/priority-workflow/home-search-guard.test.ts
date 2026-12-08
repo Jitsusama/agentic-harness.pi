@@ -76,7 +76,7 @@ describe("a search of the whole home folder", () => {
 		expect(verdict, "not refused").toBeUndefined();
 		expect(said).toHaveLength(2);
 		expect(said?.[1]).toMatch(
-			/^This rg searched every folder from ~, which takes in .*\. It ran, waiting its turn as a build does\. Search a narrower folder next time, such as /,
+			/^This rg searched every folder from ~, which takes in .*\. It was not held for that\. Search a narrower folder next time, such as /,
 		);
 		expect(reports).toMatchObject([{ guard: "home-search", kind: "said" }]);
 	});

@@ -297,9 +297,13 @@ describe("registerGuardian pipeline", () => {
 				ctx(true),
 			)) as { content?: unknown[]; block?: boolean } | undefined;
 		return {
-			call: () => fire("tool_call", bashEvent("git commit -m x")),
-			result: () =>
-				fire("tool_result", { content: [{ type: "text", text: "done" }] }),
+			call: (toolCallId = "t1", command = "git commit -m x") =>
+				fire("tool_call", { ...bashEvent(command), toolCallId }),
+			result: (toolCallId = "t1") =>
+				fire("tool_result", {
+					content: [{ type: "text", text: "done" }],
+					toolCallId,
+				}),
 			ended: () => fire("tool_execution_end", {}),
 		};
 	}
@@ -329,6 +333,26 @@ describe("registerGuardian pipeline", () => {
 			{ type: "text", text: "The tree had errors." },
 		]);
 		expect(again, "said once").toBeUndefined();
+	});
+
+	it("puts each line on the result of the call that drew it, whichever ends first", async () => {
+		const { call, result } = handlers({
+			said: (parsed) => `said of ${parsed}`,
+		});
+
+		await call("a", "git commit -m one");
+		await call("b", "git commit -m two");
+		const second = await result("b");
+		const first = await result("a");
+
+		expect(second?.content).toEqual([
+			{ type: "text", text: "done" },
+			{ type: "text", text: "said of git commit -m two" },
+		]);
+		expect(first?.content).toEqual([
+			{ type: "text", text: "done" },
+			{ type: "text", text: "said of git commit -m one" },
+		]);
 	});
 
 	it("asks a guardian for nothing to say of a call it blocked", async () => {

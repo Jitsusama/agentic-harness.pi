@@ -130,13 +130,29 @@ describe("commit guardian review gate", () => {
 			[
 				"Verification finds errors in the trees this session changed, checked just before this commit ran:",
 				"- /repo/a.ts:1:0 broken",
-				"The commit was not held for them. Fix them in a commit after it, or say they are known.",
+				"The command was not held for them. Fix them, in a commit after this one if it was made, or say they are known.",
 			].join("\n"),
 		);
 		expect(
 			seen.filter((r) => r.guard === "commit-verification").map((r) => r.kind),
 		).toEqual(["said"]);
 		expect(guardian.said?.(parsed), "said once").toBeUndefined();
+	});
+
+	it("names ten of the errors and counts the rest, so the line stays short", async () => {
+		declareGuards(GUARDS.commitVerification);
+		failingWith(
+			Array.from({ length: 12 }, (_, n) => `/repo/a.ts:${n + 1}:0 broken`),
+		);
+		const guardian = createCommitGuardian(fakePi());
+		const parsed = { message: "docs: clarify setup", isAmend: false };
+
+		await guardian.review(parsed, fakeCtx(false), "redirect");
+		const lines = guardian.said?.(parsed)?.split("\n") ?? [];
+
+		expect(lines).toHaveLength(13);
+		expect(lines[10]).toBe("- /repo/a.ts:10:0 broken");
+		expect(lines[11]).toBe("- and 2 more");
 	});
 
 	it("says nothing of errors in a commit a later check refuses", async () => {
