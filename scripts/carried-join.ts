@@ -35,15 +35,17 @@
  * comes. Under none it waits for a key typed after that, so the window
  * isn't gone before the person reads it: keys typed while it waited
  * answer nothing.
- * It never starts plain pi on a session that went: the log here is of
- * one that runs elsewhere now. The one carry it does take back is one
- * this machine's node said failed before anything started there
- * (lib/internal/carry/carry-failed.ts): no arrival ever comes of it and
- * the session is still this machine's. The first window then starts
- * plain pi on the session, by its holder's next command or by itself,
- * with no flag the session's first start had beyond its id. The second
- * says so and ends at once, with no key: its node starts the session
- * here once no hold names it, and waits only a minute for that.
+ * It never starts plain pi on a session: the log here is of one that
+ * runs elsewhere now, or of one its node starts. Where this machine's
+ * node said the carry failed before anything started there
+ * (lib/internal/carry/carry-failed.ts), no arrival ever comes of it and
+ * the session is still this machine's: either window says so and ends
+ * at once, with no key, naming its holder no next start. Its node
+ * starts the session here once no hold names it, under the fence it
+ * kept for it, and waits only so long for that
+ * (`NODE_STARTS_WITHIN_MS`); a pi this window started, or named to its
+ * holder, would run in an environment that isn't the session's, with
+ * none of the fence it was started under.
  * Its words are read by later versions than the one
  * that wrote them, as host-join's are: keep every flag above accepted.
  */
@@ -57,7 +59,6 @@ import {
 	failedSays,
 	gaveUpSays,
 	keysWhileWaiting,
-	takenBackWords,
 } from "../lib/internal/carry/carried-join.ts";
 import { carryFailedHere } from "../lib/internal/carry/went.ts";
 import { thisMachine } from "../lib/internal/machine/machine.ts";
@@ -75,7 +76,6 @@ import {
 	sayParked,
 	WAKE_ENV,
 } from "../lib/internal/session/park.ts";
-import { restartProgram } from "../lib/internal/session/restart-program.ts";
 import { nodeSessionsAt, nodeSocket } from "../lib/mesh/node.ts";
 
 const args = process.argv.slice(2);
@@ -133,28 +133,8 @@ const arrival = await arrivalOf(
 );
 if ("failed" in arrival) {
 	keys.release();
-	if (noted !== "") {
-		say(failedSays(to, arrival.failed, "ends"));
-		process.exit(0);
-	}
-	say(failedSays(to, arrival.failed, "opens"));
-	const back = takenBackWords(session, restartProgram());
-	if (held) {
-		writeFileSync(again, JSON.stringify(back));
-		writeFileSync(
-			wake,
-			JSON.stringify({
-				session,
-				carryFailed: arrival.failed,
-				at: new Date().toISOString(),
-			}),
-		);
-		sayParked(process.env, process.pid);
-		process.exit(PARKED_EXIT);
-	}
-	const [program = "", ...words] = back;
-	const ran = spawnSync(program, words, { stdio: "inherit" });
-	process.exit(ran.status ?? 1);
+	say(failedSays(to, arrival.failed));
+	process.exit(0);
 }
 if ("gaveUp" in arrival) {
 	const parks =

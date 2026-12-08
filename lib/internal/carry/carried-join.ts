@@ -14,11 +14,12 @@
  * The carry may also fail after it closed the session and before
  * anything started there, which its node says in a word beside the
  * done file (carry-failed.ts). No row ever comes of that, so the look
- * that finds the word ends the wait, and the session is taken up here
- * again ({@link takenBackWords}).
+ * that finds the word ends the wait, and the window ends: the node
+ * starts the session here again once no hold names it, under the fence
+ * it kept for it ({@link failedSays}).
  */
 
-import type { NodeSession } from "../../mesh/node.ts";
+import { NODE_PATIENCE_MS, type NodeSession } from "../../mesh/node.ts";
 import { count } from "../../ui/count.ts";
 import type { ArrivalSaid } from "./arrival-home.ts";
 import type { FailedStep } from "./carry-failed.ts";
@@ -31,6 +32,18 @@ const FIRST_PAUSE_MS = 1000;
 
 /** The longest wait between looks. */
 const LONGEST_PAUSE_MS = 15_000;
+
+/** The longest one look takes: its wait, then its node's answer. */
+export const LONGEST_LOOK_MS = LONGEST_PAUSE_MS + NODE_PATIENCE_MS;
+
+/**
+ * How long a node waits, once it said a carry failed, for no hold to
+ * name the session before it starts it here again; past that it starts
+ * nothing. A window that waits on the carry holds the session until it
+ * ends, so it must end well inside this: {@link LONGEST_LOOK_MS} is
+ * held under half of it.
+ */
+export const NODE_STARTS_WITHIN_MS = 60_000;
 
 /** The most files an arrival lacked that the window names; the rest it counts. */
 const MOST_LACKING_NAMED = 5;
@@ -153,29 +166,15 @@ export function gaveUpSays(gaveUp: string, parks: boolean): string {
 }
 
 /**
- * The command that takes up here again a session whose carry failed
- * before it left: `program`, the pi a restart names, on the session by
- * its id, as its node starts one no window takes back.
- */
-export function takenBackWords(session: string, program: string): string[] {
-	return [program, "--session", session];
-}
-
-/**
  * What a window says of a carry to `to` that failed at `step` before
- * anything started there. One that `opens` the session takes it back
- * itself; one that `ends` leaves it to its node, which starts it here
- * once no hold names it.
+ * anything started there, as it ends. It starts nothing itself: a
+ * holder runs what it is named in its own environment, and a window's
+ * pi would run in the window's, neither under the fence the session
+ * was started with, which its node kept and starts it under.
  */
-export function failedSays(
-	to: string,
-	step: FailedStep,
-	does: "opens" | "ends",
-): string {
-	const failed = `Its carry to ${to} failed at the ${step}, before anything started there, so the session is still this machine's.`;
-	return does === "opens"
-		? `${failed} This window opens it here again.`
-		: `${failed} Its node starts it here again; \`mycelium sessions\` says where it is.`;
+export function failedSays(to: string, step: FailedStep): string {
+	const within = count(Math.round(NODE_STARTS_WITHIN_MS / 60_000), "minute");
+	return `Its carry to ${to} failed at the ${step}, before anything started there, so the session is still this machine's. Its node starts it here again within ${within}; \`mycelium sessions\` says where it is.`;
 }
 
 /**

@@ -67,10 +67,10 @@ In place of words ([Steer](steer.md)), a steer may carry an
   in time is said; the window then parks under its holder and
   looks again once woken, or waits for a key where no holder
   runs the join itself. One whose carry its node says failed
-  before anything started there is taken up here again: the
-  join starts plain pi on the session in that window, and a
-  window that viewed a hosted conversation ends, its node
-  starting the session here
+  before anything started there is taken up here again by its
+  node: the join says so and ends, starting nothing, so no hold
+  names the session and the node starts it here under the fence
+  it kept for it
   ([`carry-failed.ts`](../../../lib/internal/carry/carry-failed.ts)).
   A close that
   fails takes the join back and the window draws again; a pi no

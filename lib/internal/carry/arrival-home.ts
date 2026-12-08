@@ -284,22 +284,64 @@ function latestWord(
 	const carried = Math.max(...carries.map((carry) => carry.at));
 	let latest: { at: number; word: Record<string, unknown> } | undefined;
 	for (const { quest } of carries) {
-		const scratch = join(asked.workspaces, quest);
-		for (const folder of namesIn(scratch)) {
-			if (!folder.startsWith(TAKEN_FROM)) continue;
-			const worker = folder.slice(TAKEN_FROM.length);
-			if (!namesAFile(worker) || !sameMachine(worker, asked.to)) continue;
-			// A link planted for a reader to follow holds nothing of a worker's.
-			if (!isFolder(join(scratch, folder))) continue;
-			const word = recordIn(join(scratch, folder, name));
-			if (word === undefined || word.session !== asked.session) continue;
-			const at = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
-			if (!(at > carried - CLOCKS_DIFFER_MS)) continue;
-			if (at > asked.now + CLOCKS_DIFFER_MS) continue;
+		const words = wordsSince(
+			join(asked.workspaces, quest),
+			asked.session,
+			carried,
+			asked.now,
+		);
+		for (const { worker, at, word } of words) {
+			if (!sameMachine(worker, asked.to)) continue;
 			if (latest === undefined || at > latest.at) latest = { at, word };
 		}
 	}
 	return latest;
+}
+
+/**
+ * Each word a worker said home of `session`'s arrival that lies in the
+ * quest's scratch at `scratch` and counts for a carry whose done file
+ * was written at `carried`, as {@link arrivalSaidHome} says one does,
+ * with the worker whose folder holds it and when it was stamped.
+ */
+function wordsSince(
+	scratch: string,
+	session: string,
+	carried: number,
+	now: number,
+): { worker: string; at: number; word: Record<string, unknown> }[] {
+	const name = nameOf(session);
+	if (!NODE_TAKES.test(name)) return [];
+	return namesIn(scratch).flatMap((folder) => {
+		if (!folder.startsWith(TAKEN_FROM)) return [];
+		const worker = folder.slice(TAKEN_FROM.length);
+		if (!namesAFile(worker)) return [];
+		// A link planted for a reader to follow holds nothing of a worker's.
+		if (!isFolder(join(scratch, folder))) return [];
+		const word = recordIn(join(scratch, folder, name));
+		if (word === undefined || word.session !== session) return [];
+		const at = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
+		if (!(at > carried - CLOCKS_DIFFER_MS)) return [];
+		if (at > now + CLOCKS_DIFFER_MS) return [];
+		return [{ worker, at, word }];
+	});
+}
+
+/**
+ * Whether any worker said anything home of `session`'s arrival, in the
+ * quest's scratch at `scratch`, since the carry whose done file was
+ * written at `carried`: that it is under way, or how it ended. Any of
+ * them says something started on that machine by that carry, which a
+ * word that the carry failed before anything started (carry-failed.ts)
+ * is weighed against.
+ */
+export function saidHomeSince(
+	scratch: string,
+	session: string,
+	carried: number,
+	now: number,
+): boolean {
+	return wordsSince(scratch, session, carried, now).length > 0;
 }
 
 /** A worker's word of an arrival that wasn't whole, as it is said on. */

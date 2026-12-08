@@ -101,14 +101,17 @@ would have its next start read the session as living here.
   session before its node pushes and shares what it wrote, and where
   that push or share fails nothing starts anywhere, though the done
   file stands. The node then writes a word beside the done file
-  (`lib/internal/carry/carry-failed.ts`), and a carry with such a
-  word, written no earlier than its done file, is none: the session
-  starts here as one never carried. The window its carry left stops
-  waiting at the look that finds the word (`scripts/carried-join.ts`):
-  plain pi's window starts `pi --session ID` again, with no flag of
-  its first start beyond the id, and a window that viewed a hosted
-  conversation says so and ends, since its node starts the session
-  here once no hold names it.
+  (`lib/internal/carry/carry-failed.ts`) that quotes the stamp that
+  done file holds, and a carry with such a word is none, unless a
+  machine said anything home of the session's arrival since: the
+  session starts here as one never carried, and that start takes the
+  done file away, so a later carry of its quest doesn't push it
+  again. The window its carry left stops waiting at the look that
+  finds the word (`scripts/carried-join.ts`), says so and ends,
+  starting nothing: its node starts the session here once no hold
+  names it, under the fence it kept for it, which a pi the window
+  started wouldn't run under. A session its close left open here
+  takes its next prompt once the word stands.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
@@ -120,7 +123,18 @@ would have its next start read the session as living here.
 
 - A carry that failed at any other step than its push or its share
   has no word: something may have started there, so its start here
-  is turned away as before, with the way through.
+  is turned away as before, with the way through. Nor has a done
+  file an older harness wrote, which holds no stamp for a word to
+  quote.
+- The window is told of the session's newest carry alone. Where that
+  one failed and an earlier carry of it, under another quest, still
+  reads as not come back from, the window says its node starts the
+  session here and the start is then turned away for the earlier
+  carry, saying so.
+- A word is taken back by nothing here. Its node removes it before it
+  pushes that handover again; were a done file pushed again with its
+  word still beside it, a start here would be let in until the other
+  machine's first word of the arrival came home.
 - A done file names no machine. Until the machine a session went to
   says a word home, and for a carry to a machine the node can't see
   that says none, the session is known only as away, so its start is
@@ -148,9 +162,10 @@ would have its next start read the session as living here.
   done file is believed only where it reads as a handover of the
   session and isn't stamped ahead of this clock, but a command that
   writes one that does, or removes one, decides what a start here
-  finds. The word that a carry failed lies in the same folder and
-  is believed the same way, so such a command can also have a
-  session that did leave start here beside its copy.
+  finds. The word that a carry failed lies in the same folder, so
+  such a command can also have a session that did leave start here
+  beside its copy, as it could by removing the done file. The word
+  starts nothing by itself: no window acts on it but to end.
 - While a carry back to this machine is arriving, a start that was
   turned away and wrote to the old log makes it read as placed, so the
   next start in those minutes would open it.

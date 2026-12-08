@@ -16,7 +16,10 @@
  * the pi says so and ends the same way, naming the variable that opens
  * the log here all the same. That variable opens it, saying what was
  * known of where the session is. One that has run here since its carry
- * opens as it always did.
+ * opens as it always did. So does one whose carry its node said failed
+ * before anything started elsewhere (lib/internal/carry/carry-failed.ts),
+ * and that start takes the failed carry's done file away, so a later
+ * carry of its quest doesn't push it again.
  *
  * A start turned away is marked on the process
  * (lib/internal/session/turned-away.ts) until a later start of the
@@ -26,7 +29,9 @@
  * own carry marked is held to the same (mesh-workflow's carrying.ts),
  * and a start of it again, as a host opens a conversation closed
  * part-way through its carry, leaves the mark of a carry still under
- * way.
+ * way. Such a session, left open by a close that failed, takes its
+ * next prompt once its node said that carry failed: it never left, and
+ * no start comes to ask.
  *
  * A host's conversation is closed by its host instead, with a carried
  * note left for the windows viewing it
@@ -48,6 +53,8 @@ import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import {
 	type Away,
 	carriedAway,
+	carryFailedHere,
+	dropFailedCarries,
 	OPEN_HERE_ENV,
 	type Where,
 	whereItWent,
@@ -100,27 +107,46 @@ export interface CarriedLooking {
 /** The extension, looking where `looking` says. */
 export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 	return (pi: ExtensionAPI) => {
+		/** What the session's carries are asked of, for this pi's `ctx`. */
+		const askedOf = (ctx: ExtensionContext) => {
+			const env = looking.env ?? process.env;
+			return {
+				workspaces: looking.workspaces ?? questWorkspacesRoot(),
+				session: ctx.sessionManager.getSessionId(),
+				here: looking.here ?? thisMachine(env),
+				log: ctx.sessionManager.getSessionFile(),
+				now: (looking.now ?? Date.now)(),
+			};
+		};
+		/**
+		 * Whether the session, turned away for good by its own carry and
+		 * still open here, never left: its node said that carry failed
+		 * before anything started elsewhere, and nothing else says it is
+		 * away. A carry under way is no such mark, nor is a start's.
+		 */
+		const neverLeft = (ctx: ExtensionContext): boolean => {
+			const asked = askedOf(ctx);
+			if (!staysOpen(asked.session) || awayForNow(asked.session)) return false;
+			return (
+				carryFailedHere(asked) !== undefined && carriedAway(asked) === undefined
+			);
+		};
 		pi.on("session_start", async (event, ctx) => {
 			// A reload is of a session this pi already opened, or one it
 			// turned away, which the process still holds as such.
 			if (event.reason === "reload") return;
-			const session = ctx.sessionManager.getSessionId();
-			const log = ctx.sessionManager.getSessionFile();
 			const env = looking.env ?? process.env;
-			const now = (looking.now ?? Date.now)();
-			const asked = {
-				workspaces: looking.workspaces ?? questWorkspacesRoot(),
-				session,
-				here: looking.here ?? thisMachine(env),
-				log,
-				now,
-			};
+			const asked = askedOf(ctx);
+			const { session, log, now } = asked;
 			const away = log === undefined ? undefined : carriedAway(asked);
 			if (away === undefined) {
 				// A carry still under way keeps its own mark: its done file
 				// isn't written yet, and what the session took now would stay
 				// in a log it is leaving.
-				if (!awayForNow(session)) letIn(session);
+				if (awayForNow(session)) return;
+				letIn(session);
+				// It runs here again, so a carry that failed is none of its.
+				if (log !== undefined) dropFailedCarries(asked);
 				return;
 			}
 			const rows = await (
@@ -165,6 +191,15 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const session = ctx.sessionManager.getSessionId();
 			const line = turnedAway(session);
 			if (line === undefined) return undefined;
+			// Only a start asks what its carries left, and this session is
+			// still open: its close failed, and then its carry did. Its node
+			// starts nothing beside it and sends it a word to go on, so that
+			// word, or the person's, is where it learns it never left.
+			if (neverLeft(ctx)) {
+				letIn(session);
+				dropFailedCarries(askedOf(ctx));
+				return undefined;
+			}
 			// What an extension sent, nobody typed: it comes to nothing as
 			// any prompt does, and is told to nobody.
 			if (event.source === "extension") return { action: "handled" as const };

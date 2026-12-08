@@ -96,7 +96,7 @@ describe("the word that a session's carry from here failed", () => {
 		["a stamp that is no word", 1_796_000_000_000],
 	])("says nothing where the done file holds %s", (_, stamp) => {
 		const dir = folder(made, "handover");
-		word(dir, failedAt("push", SESSION, stamp));
+		word(dir, { ...failedAt("push"), done: stamp });
 
 		expect(carryFailedOf(dir, SESSION, stamp)).toBeUndefined();
 	});
@@ -119,7 +119,8 @@ describe("the word that a session's carry from here failed", () => {
 		["a step a start may follow", failedAt("arrive")],
 		["no step", failedAt(undefined)],
 		["a step that is no word", failedAt(["push"])],
-		["no done file's stamp", failedAt("push", SESSION, undefined)],
+		["no done file's stamp", { ...failedAt("push"), done: undefined }],
+		["a stamp that is no word", { ...failedAt("push"), done: [DONE] }],
 		["a list", [failedAt("push")]],
 		["nothing", null],
 		["no JSON", "push"],

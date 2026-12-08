@@ -12,30 +12,33 @@
  *
  * So the node says it. Where a carry it ordered fails at its push or
  * its share, it writes `<session>.carry-failed.json` beside each done
- * file that carry wrote, in this machine's own handover folder
- * (handover.ts): one JSON object naming the `session` and the `step`,
- * `push` or `share`, with the `carry`, the machine it was `to` and the
- * time `at` for whoever reads it. Nothing removes it.
+ * file that carry pushed, in this machine's own handover folder
+ * (handover.ts): one JSON object naming the `session`, the `step`,
+ * `push` or `share`, and as `done` the stamp that done file holds as
+ * when it was written (its `at`), with the `carry`, the machine it was
+ * `to` and the time `at` for whoever reads it. The node takes every
+ * such word in the folder away before it pushes that folder again.
  *
  * It is believed where it names the session, its step is one of those
- * two, after which nothing was started, and the file was written no
- * earlier than the done file it lies beside: a later carry of the
- * session writes a newer done file, which an old word doesn't answer.
- * Both are this machine's own files, so their times are compared as
- * they stand, as the done file's own is read; a word stamped ahead of
- * this clock by more than clocks differ answers nothing, since it
- * would outlast the done file of every carry after it.
+ * two, after which nothing was started, and its `done` is the stamp of
+ * the done file it lies beside, letter for letter. File times tie no
+ * word to a carry: a push that times out says so late, after a later
+ * carry of the session wrote its own done file and went; a clock set
+ * back, or a done file put back by copy, turns the two round. A done
+ * file with no stamp, as an older harness wrote one, is answered by no
+ * word.
  *
  * The folder takes files from commands run under a fence, as the
  * arrival record that also says a session is back does, so the word
  * adds no trust that wasn't there: only a plain file is read, never
- * what a link leads to.
+ * what a link leads to. All it does is let a start in (went.ts): no
+ * command, path or flag is taken from it, and nothing is started on
+ * its say-so here.
  */
 
-import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { readPlain } from "../../core/work/plain-file.ts";
-import { CLOCKS_DIFFER_MS } from "./arrival-home.ts";
+import { isRecord } from "../record.ts";
 
 /** What the word's file is named after its session's id. */
 const CARRY_FAILED = ".carry-failed.json";
@@ -54,42 +57,29 @@ export function carryFailedFileOf(dir: string, session: string): string {
 	return join(dir, `${session}${CARRY_FAILED}`);
 }
 
-/** When the plain file at `path` was last written, or nothing where none is. */
-function writtenAt(path: string): number | undefined {
-	try {
-		const stats = lstatSync(path);
-		return stats.isFile() ? stats.mtimeMs : undefined;
-	} catch {
-		// No such file.
-		return undefined;
-	}
-}
-
 /**
- * The step the word in `dir` says the carry of `session` whose done
- * file was written at `left` failed at, where it is believed; nothing
- * where none lies there, or it answers another carry, another session
- * or a step a start may have followed.
+ * The step the word in `dir` says the carry of `session` failed at,
+ * where it is believed of the done file beside it, whose stamp is
+ * `done`; nothing where none lies there, the done file holds no stamp,
+ * or the word answers another done file, another session or a step a
+ * start may have followed.
  */
-export function carryFailedSince(
+export function carryFailedOf(
 	dir: string,
 	session: string,
-	left: number,
-	now: number,
+	done: unknown,
 ): FailedStep | undefined {
-	const path = carryFailedFileOf(dir, session);
-	const at = writtenAt(path);
-	if (at === undefined || at < left || at > now + CLOCKS_DIFFER_MS)
-		return undefined;
+	if (typeof done !== "string" || done === "") return undefined;
 	let word: unknown;
 	try {
-		word = JSON.parse(readPlain(path, WORD_LIMIT) ?? "");
+		word = JSON.parse(
+			readPlain(carryFailedFileOf(dir, session), WORD_LIMIT) ?? "",
+		);
 	} catch {
 		// No word that can be read.
 		return undefined;
 	}
-	if (typeof word !== "object" || word === null) return undefined;
-	const said = word as { session?: unknown; step?: unknown };
-	if (said.session !== session) return undefined;
-	return STEPS.find((step) => step === said.step);
+	if (!isRecord(word)) return undefined;
+	if (word.session !== session || word.done !== done) return undefined;
+	return STEPS.find((step) => step === word.step);
 }
