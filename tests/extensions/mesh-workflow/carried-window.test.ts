@@ -3,7 +3,8 @@
  * carried join as what its holder starts next, goes quiet and closes,
  * so the window joins the session where it went; a close that fails
  * takes the telling back and lets the window draw again, and a pi no
- * holder keeps closes as before.
+ * holder keeps closes as before. One whose holder can't be told says why
+ * before it closes.
  */
 import {
 	existsSync,
@@ -151,13 +152,16 @@ describe("a carried host's conversation", () => {
 	});
 });
 
-/** A hand-over recording what was done to it, in order. */
-function recorded(why?: string) {
+/**
+ * A hand-over recording what was done to it, in order; each tell answers
+ * the next of `whys`, the last for every tell after.
+ */
+function recorded(...whys: (string | undefined)[]) {
 	const done: string[] = [];
 	const over: HandOver = {
 		tell: () => {
 			done.push("tell");
-			return why;
+			return whys.length > 1 ? whys.shift() : whys[0];
 		},
 		untell: () => done.push("untell"),
 		quiet: () => done.push("quiet"),
@@ -173,23 +177,79 @@ describe("closing a carried session with its window kept", () => {
 			close: () => done.push("close"),
 			unclosed: () => done.push("unclosed"),
 			closedLate: () => done.push("late"),
+			unhanded: (why) => done.push(`unhanded: ${why}`),
 			handOver: over,
 		});
 
 		expect(done).toEqual(["tell", "quiet", "close"]);
 	});
 
-	it("closes its window as before when its holder can't be told", () => {
+	it("says why its window closes, before it closes, when its holder can't be told", () => {
 		const { over, done } = recorded("its holder couldn't be told the join");
 		closeCarried({
 			to: "kestrel",
 			close: () => done.push("close"),
 			unclosed: () => done.push("unclosed"),
 			closedLate: () => done.push("late"),
+			unhanded: (why) => done.push(`unhanded: ${why}`),
 			handOver: over,
 		});
 
-		expect(done).toEqual(["tell", "close"]);
+		expect(done).toEqual([
+			"tell",
+			"unhanded: its holder couldn't be told the join",
+			"close",
+		]);
+	});
+
+	it("says why when a close that landed late can't hand its window over again", () => {
+		const { over, done } = recorded(undefined, "its carried note couldn't be written");
+		closeCarried({
+			to: "kestrel",
+			close: (failed, closed) => {
+				failed(new Error("the engine is gone"));
+				closed();
+			},
+			unclosed: () => done.push("unclosed"),
+			closedLate: () => done.push("late"),
+			unhanded: (why) => done.push(`unhanded: ${why}`),
+			handOver: over,
+		});
+
+		expect(done).toEqual([
+			"tell",
+			"quiet",
+			"untell",
+			"unclosed",
+			"tell",
+			"late",
+			"unhanded: its carried note couldn't be written",
+		]);
+	});
+
+	it("hands its window over again when a close lands late", () => {
+		const { over, done } = recorded();
+		closeCarried({
+			to: "kestrel",
+			close: (failed, closed) => {
+				failed(new Error("the engine is gone"));
+				closed();
+			},
+			unclosed: () => done.push("unclosed"),
+			closedLate: () => done.push("late"),
+			unhanded: (why) => done.push(`unhanded: ${why}`),
+			handOver: over,
+		});
+
+		expect(done).toEqual([
+			"tell",
+			"quiet",
+			"untell",
+			"unclosed",
+			"tell",
+			"late",
+			"quiet",
+		]);
 	});
 
 	it("takes the telling back before saying a close failed", () => {
@@ -202,6 +262,7 @@ describe("closing a carried session with its window kept", () => {
 			},
 			unclosed: (why) => done.push(`unclosed: ${why}`),
 			closedLate: () => done.push("late"),
+			unhanded: (why) => done.push(`unhanded: ${why}`),
 			handOver: over,
 		});
 

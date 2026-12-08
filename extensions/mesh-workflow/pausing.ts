@@ -85,6 +85,7 @@ import { isFromPerson } from "../../lib/mesh/steer-who.ts";
 import {
 	type CarriedClose,
 	closeCarried,
+	unhandedWindow,
 	handingOver,
 	stoppedRun,
 } from "./carried-close.ts";
@@ -544,6 +545,11 @@ export function createPausing(host: PausingHost): Pausing {
 				},
 				closedLate: () => {
 					const line = `Carried to ${to}, and it closed here after all.`;
+					sayAnyway(() => host.tell(line));
+					sayAnyway(() => host.journal(line));
+				},
+				unhanded: (why) => {
+					const line = unhandedWindow(to, why);
 					sayAnyway(() => host.tell(line));
 					sayAnyway(() => host.journal(line));
 				},

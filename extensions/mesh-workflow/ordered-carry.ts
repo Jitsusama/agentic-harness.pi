@@ -92,6 +92,7 @@ import {
 import {
 	type CarriedClose,
 	closeCarried,
+	unhandedWindow,
 	handingOver,
 	stoppedRun,
 } from "./carried-close.ts";
@@ -529,6 +530,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 				sayAndKeep(
 					`Carried to ${ordered.to}, ${carryOf(ordered).as} for ${ordered.why}, and it closed here after all.`,
 				),
+			unhanded: (why) => sayAndKeep(unhandedWindow(ordered.to, why)),
 			...(host.closeMs === undefined ? {} : { closeMs: host.closeMs }),
 			...handingOver(host.carriedHandOver, ordered.to),
 		});
