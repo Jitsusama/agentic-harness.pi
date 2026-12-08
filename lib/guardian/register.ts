@@ -74,7 +74,8 @@ export interface RegisterGuardianOptions {
  *
  * Handles the full pipeline: detect → parse → review → apply.
  * If the review returns a rewrite, the command is mutated
- * before allowing execution. Blocks are returned directly.
+ * before allowing execution. Blocks are returned directly. What the
+ * guardian has to say of a call it let run rides that call's result.
  */
 export function registerGuardian<T>(
 	pi: ExtensionAPI,
@@ -87,6 +88,12 @@ export function registerGuardian<T>(
 	if (trackedName) register(trackedName);
 	const modeNow = () =>
 		declaration ? guardMode(declaration.name) : ("block" as const);
+	// What each call the review let run is to say on its result, by id.
+	const saying = new Map<string, string>();
+	const letRun = (toolCallId: string, parsed: T) => {
+		const line = guardian.said?.(parsed);
+		if (line !== undefined) saying.set(toolCallId, line);
+	};
 
 	pi.on(
 		"tool_call",
@@ -154,6 +161,7 @@ export function registerGuardian<T>(
 			const result = await guardian.review(parsed, ctx, mode);
 			if (!result) {
 				if (trackedName) record(trackedName, { kind: "allowed" });
+				letRun(event.toolCallId, parsed);
 				return;
 			}
 
@@ -163,6 +171,7 @@ export function registerGuardian<T>(
 			if ("rewrite" in result) {
 				(event.input as { command: string }).command = result.rewrite;
 				if (trackedName) record(trackedName, { kind: "rewritten" });
+				letRun(event.toolCallId, parsed);
 				return;
 			}
 
@@ -171,4 +180,18 @@ export function registerGuardian<T>(
 			return result;
 		},
 	);
+
+	pi.on("tool_result", async (event) => {
+		const text = saying.get(event.toolCallId);
+		if (text === undefined) return undefined;
+		saying.delete(event.toolCallId);
+		return {
+			content: [...event.content, { type: "text" as const, text }],
+		};
+	});
+
+	// A call another guard blocked has no tool_result, only this.
+	pi.on("tool_execution_end", async (event) => {
+		saying.delete(event.toolCallId);
+	});
 }

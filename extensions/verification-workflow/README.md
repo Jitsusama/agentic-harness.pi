@@ -126,8 +126,8 @@ never read from an earlier pass:
 
 It used to publish a flag that only the end of a turn refreshed,
 and a verify run in the wrong directory could set it, so a commit
-was refused for errors fixed minutes before. The refusal now
-names each problem it confirmed. It is the `commit-verification`
-guard, which redirects by default: the agent hears each problem,
-and the same commit made again goes through as an override you
-see. `/guards commit-verification off` stops it checking at all.
+was refused for errors fixed minutes before. It is the
+`commit-verification` guard, which now lets the commit run and
+names each problem it confirmed on the commit's result, as a
+report you see. `/guards commit-verification block` refuses the
+commit instead, and `off` stops it checking at all.

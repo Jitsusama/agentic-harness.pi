@@ -39,10 +39,10 @@ export const GUARDS = {
 	commitVerification: declare({
 		name: "commit-verification",
 		class: "form",
-		description: "Refuses a commit while verification reports errors",
-		// A commit stays on this machine and is amended in a moment, and
-		// the errors it names are sometimes stale, so the agent hears them
-		// and may go ahead rather than being stopped outright.
+		description: "Names on a commit's result the errors verification reports",
+		// The commit is made: it stays on this machine, the errors it
+		// names are sometimes stale, and the person asks for commits of
+		// work in progress. Block refuses it while the errors stand.
 		defaultMode: "redirect",
 		groups: ["git"],
 	}),
