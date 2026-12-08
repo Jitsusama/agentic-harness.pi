@@ -103,6 +103,17 @@ export function shellEditRefusal(files: readonly string[]): string {
 	return `This rewrites ${named} from the shell, which git tracks. Use the edit tool for a change in place, or write for a whole file: a shell rewrite skips the edit path, and the language server goes on answering from what it last read.`;
 }
 
+/**
+ * What the result of a command that rewrites tracked files from the
+ * shell says, where the rewrite is let run: what the refusal said, as
+ * something done. It says the command writes them, since it may have
+ * failed.
+ */
+export function shellEditSaid(files: readonly string[]): string {
+	const named = files.map((file) => `\`${file}\``).join(", ");
+	return `This command writes ${named} from the shell, which git tracks. A shell rewrite skips the edit path, so the language server goes on answering from what it last read and no edit gate saw the change: read what it wrote before relying on it, and use edit or write for the next change in place.`;
+}
+
 /** A sleep and its length, with an optional unit. */
 const SLEEP =
 	/(?:^|[\s;&|(]|\b(?:do|then)\s)sleep\s+(\d+(?:\.\d+)?)([smhd]?)\b/g;

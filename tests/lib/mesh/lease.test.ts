@@ -406,17 +406,20 @@ describe("a command that rewrites a checkout", () => {
 			checkout: main,
 			command: "git checkout main",
 			catchesUp: false,
+			discards: false,
 		});
 		expect(rewriteIn(`cd ${other} && git reset --hard HEAD~1`, main)).toEqual({
 			checkout: other,
 			command: "git reset --hard HEAD~1",
 			catchesUp: false,
+			discards: true,
 		});
 		expect(rewriteIn(`git -C ${other} stash`, main)?.checkout).toBe(other);
 		expect(rewriteIn("git pull -q --ff-only origin main", main)).toEqual({
 			checkout: main,
 			command: "git pull -q --ff-only origin main",
 			catchesUp: true,
+			discards: false,
 		});
 		for (const run of [
 			"switch fix",
@@ -429,6 +432,44 @@ describe("a command that rewrites a checkout", () => {
 			"-c core.pager=cat merge fix",
 		]) {
 			expect(rewriteIn(`git ${run}`, main)?.checkout).toBe(main);
+		}
+	});
+
+	it("says which of them throw away work nobody committed", () => {
+		const main = checkout("main");
+		writeFileSync(join(main, "a.ts"), "");
+		const discards = (run: string) => rewriteIn(`git ${run}`, main)?.discards;
+
+		for (const run of [
+			"restore a.ts",
+			"restore --staged --worktree a.ts",
+			"checkout -- a.ts",
+			"checkout a.ts",
+			"checkout main a.ts",
+			"checkout .",
+			"checkout -f main",
+			"switch -f main",
+			"switch --discard-changes main",
+			"reset --merge",
+			"reset --hard",
+			"clean -fd",
+		]) {
+			expect(discards(run), run).toBe(true);
+		}
+		for (const run of [
+			"restore --staged a.ts",
+			"checkout main",
+			"checkout -B fix origin/main",
+			"checkout -b a.ts origin/main",
+			"switch main",
+			"stash",
+			"rebase main",
+			"merge fix",
+			"pull",
+			"reset --keep HEAD~1",
+			"cherry-pick abc1234",
+		]) {
+			expect(discards(run), run).toBe(false);
 		}
 	});
 
