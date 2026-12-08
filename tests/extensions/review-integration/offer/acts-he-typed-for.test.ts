@@ -234,6 +234,28 @@ describe("an act on another's change that the person typed for", () => {
 		).not.toMatch(/^⊘/);
 		expect(writes()).toHaveLength(1);
 	});
+
+	it("is a comment on the first change its line goes on, as often as it takes, and says which on the next", async () => {
+		const { hears, call, writes } = over("morgan");
+		hears("reply to Sam and say we will split it");
+
+		for (const body of ["We will split this.", "The second half follows."]) {
+			expect(await call("review_say", { action: "comment", body })).not.toMatch(
+				/^⊘/,
+			);
+		}
+		const refused = await call("review_say", {
+			action: "comment",
+			change: OTHER,
+			body: "This one too.",
+		});
+
+		expect(refused).toMatch(/^⊘ morgan wrote this change/);
+		expect(refused).toContain(
+			'the line the person typed ("reply to Sam and say we will split it") spoke of one change and went on',
+		);
+		expect(writes()).toHaveLength(2);
+	});
 });
 
 describe("an act on another's change that no line of the person's asked for", () => {
