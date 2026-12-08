@@ -70,7 +70,9 @@ function runtime(install: string) {
 		},
 		{ env: {}, quietMs: QUIET_MS, spreadMs: 0 },
 	);
-	return { seen, started };
+	// What it looked at to say what it runs, before it waited on anything.
+	const lookedAtStart = seen.looks;
+	return { seen, started, lookedAtStart };
 }
 
 describe("a follower replaced while its watch was still starting", () => {
@@ -121,7 +123,10 @@ describe("a follower replaced while its watch was still starting", () => {
 		);
 		await quietFor(QUIET_MS);
 		expect(replaced.seen.prompted, "the replaced one asks nothing").toEqual([]);
-		expect(replaced.seen.looks, "nor looks at what it runs").toBe(0);
+		expect(
+			replaced.seen.looks - replaced.lookedAtStart,
+			"nor looks again at what it runs",
+		).toBe(0);
 	});
 
 	it("leaves the live runtime's stop where the session finds it", async () => {

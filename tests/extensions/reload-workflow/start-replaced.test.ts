@@ -122,8 +122,15 @@ describe("a start that waited on git while its runtime was replaced", () => {
 		seen.waits[0]?.();
 		await first;
 
-		expect(seen.followed, "only the live runtime follows").toEqual([live.pi]);
-		expect(seen.laid, "and only it follows its room").toEqual([live.pi]);
+		// Told apart by identity: each pi here answers any name asked of it.
+		expect(
+			seen.followed.map((pi) => pi === live.pi),
+			"only the live runtime follows",
+		).toEqual([true]);
+		expect(
+			seen.laid.map((pi) => pi === live.pi),
+			"and only it follows its room",
+		).toEqual([true]);
 	});
 
 	it("follows nothing where the same runtime started another session", async () => {
