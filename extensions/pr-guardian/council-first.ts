@@ -319,17 +319,41 @@ export function peopleAsked(command: string): PeopleAsked | null {
 	return null;
 }
 
+/** A `gh pr` verb that only reads, as it stands after `pr`. */
+const READS = "\\s+(?:view|list|diff|checks|status)(?![\\w-])";
+const PR_READ = new RegExp(`\\bpr${READS}`);
+const PR_NOT_READ = new RegExp(`\\bpr\\b(?!${READS})`);
+/** A flag at the end of what comes before, whose value comes next. */
+const FLAG_BEFORE = /(?:^|\s)-[^\s=]+(?:=|\s+)$/;
+
 /**
  * Whether a command line, with its quoted data stripped as the gate
- * hands it over, might hold a `gh pr`. Broader than the reading on
- * purpose: one inside a subshell or control flow, or with its words
- * quoted, has to reach the fail-closed check rather than slip past it.
+ * hands it over, might hold a `gh pr` that asks people. Broader than
+ * the reading on purpose: one inside a subshell or control flow, or
+ * with its words quoted, has to reach the fail-closed check rather
+ * than slip past it. A plain read is left out, so a loop over
+ * `gh pr view` runs: every `pr` on the line is followed by a verb
+ * that only reads, no double-quoted word is there to hold a
+ * substitution, and each single-quoted one is a flag's value or comes
+ * after the read it is given to.
  */
 export function mightAskPeople(stripped: string): boolean {
-	return (
-		/(?:^|[^\w.-])gh(?:$|[^\w.-])/.test(stripped) &&
-		/\bpr\b|''|""/.test(stripped)
-	);
+	if (!/(?:^|[^\w.-])gh(?:$|[^\w.-])/.test(stripped)) return false;
+	if (PR_NOT_READ.test(stripped) || stripped.includes('""')) return true;
+	return stripped.split(/[;&|()\n]/).some(hidesAWord);
+}
+
+/** Whether a single-quoted word of one command could be its `pr` or its verb. */
+function hidesAWord(command: string): boolean {
+	for (
+		let at = command.indexOf("''");
+		at >= 0;
+		at = command.indexOf("''", at + 2)
+	) {
+		const before = command.slice(0, at);
+		if (!PR_READ.test(before) && !FLAG_BEFORE.test(before)) return true;
+	}
+	return false;
 }
 
 /** The refusal, naming the review_offer action to use instead. */
