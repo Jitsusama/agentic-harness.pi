@@ -4,9 +4,16 @@
  * A risky command (rebase, stash drop, leased force push) can be
  * undone with some effort, so by default it is reported and runs. An
  * irrecoverable one (reset --hard, clean -f, branch -D, checkout -- .,
- * a bare force push) cannot, so by default it is refused with the safe
- * form named; a bare force push has a safe form the gate can apply
- * itself, so it is leased and reported instead of refused.
+ * a bare force push) cannot. A bare force push has a safe form the
+ * gate can apply itself, so it is leased and reported. A hard reset, a
+ * checkout of every path and a forced branch delete lose something a
+ * ref can keep, so by default each runs behind a step that keeps it
+ * and says how to bring it back (`aside.ts`); refusing them held work
+ * the person had asked for and gave them the command to run by hand.
+ * What is left is refused every time with the safe form named: a
+ * forced clean, whose untracked files no ref keeps, and a command
+ * written where the step can't go. Set to block, all of them are
+ * refused as before.
  *
  * Each segment of a chained command is judged on its own, since core
  * reports only the first pattern a whole command matches and a rebase
@@ -18,7 +25,7 @@ import {
 	type DestructiveMatch,
 	detectDestructiveCommand,
 } from "../../lib/core/internal/guardian/history-gate.ts";
-import { approvalUnder, refusalUnder } from "../../lib/guardian/apply.ts";
+import { approvalUnder } from "../../lib/guardian/apply.ts";
 import { formatRedirectBlock } from "../../lib/guardian/redirect.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import {
@@ -30,6 +37,7 @@ import { GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { stripHeredocBodies, stripShellData } from "../../lib/shell/index.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { promptSingle } from "../../lib/ui/panel.ts";
+import { setAsideFirst } from "./aside.ts";
 
 const DESTRUCTIVE_ACTIONS = [{ key: "r", label: "Reject" }];
 
@@ -159,6 +167,33 @@ export const riskyHistoryGuardian: CommandGuardian<HistoryFindings> = {
 	},
 };
 
+/**
+ * The command with its force pushes leased and a set-aside step before
+ * every other match, or null where any match has neither.
+ */
+export function keptFirst(findings: HistoryFindings): string | null {
+	let command = findings.command;
+	for (const match of findings.matches) {
+		if (match.keeps !== undefined) continue;
+		if (!match.rewrite || !command.includes(match.command)) return null;
+		command = command.replace(match.command, match.rewrite);
+	}
+	return setAsideFirst(command, findings.matches);
+}
+
+const DESTRUCTIVE_TITLE = "Destructive Command";
+
+/** What the result of a call says once a set-aside step ran before it. */
+const KEPT_SAID =
+	"History guard: a step ran first that keeps what this throws away, the uncommitted work in tracked files or a deleted branch's tip, and where it kept anything the output names the command that brings it back. `git for-each-ref refs/kept-aside` lists every copy kept in this repository. Untracked files are not kept.";
+
+/** What a refusal gives, said where the guard could have kept a copy. */
+const REFUSAL_GIVES =
+	"What this gives: work no commit holds is not thrown away with no copy kept. A `git reset --hard`, `git checkout -- .` or `git branch -D` has its copy kept first and runs when it is a plain step: first on the line or after `&&`, `;` or a newline, with nothing set before it, nothing substituted into it and no group or loop around it.";
+
+/** The calls a set-aside step was put before. */
+const keptAhead = new WeakSet<HistoryFindings>();
+
 /** Guardian for history commands that cannot be brought back. */
 export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 	detect(command) {
@@ -179,8 +214,8 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 			reportGuard({
 				guard,
 				kind: "waved",
-				title: "Destructive Command",
-				body: explain(parsed, "Destructive Command"),
+				title: DESTRUCTIVE_TITLE,
+				body: explain(parsed, DESTRUCTIVE_TITLE),
 			});
 			return ALLOW;
 		}
@@ -196,21 +231,40 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 			return { rewrite: rewritten };
 		}
 
+		const kept = mode === "redirect" ? keptFirst(parsed) : null;
+		if (kept) {
+			keptAhead.add(parsed);
+			reportGuard({
+				guard,
+				kind: "fixed",
+				title: "Kept a copy first",
+				body: `\`\`\`bash\n${kept}\n\`\`\`\n\nWhat this throws away, uncommitted work in tracked files or a branch's tip, is kept under \`refs/kept-aside/\` by the step before it, which says the command that brings it back.`,
+			});
+			return { rewrite: kept };
+		}
+
+		// Refused every time, in either mode: said twice, a command that
+		// loses work with no copy kept loses it all the same.
 		const reasons = parsed.matches.map(
 			(m) => `${m.command}: ${m.description}${m.remedy ? ` ${m.remedy}` : ""}`,
 		);
-		return refusalUnder(
+		const reason = [
+			"History guard: this cannot be undone once it runs.",
+			...reasons,
+			mode === "redirect"
+				? REFUSAL_GIVES
+				: "If the user wants it run as it is, they can run it themselves or switch the guard with `/guards history-destructive off`.",
+		].join("\n");
+		reportGuard({
 			guard,
-			{
-				block: true,
-				reason: [
-					"History guard: this cannot be undone once it runs.",
-					...reasons,
-					"If the user wants it run as it is, they can run it themselves or switch the guard with `/guards history-destructive off`.",
-				].join("\n"),
-			},
-			"Destructive Command",
-			parsed.command,
-		);
+			kind: "refused",
+			title: DESTRUCTIVE_TITLE,
+			body: reason,
+		});
+		return { block: true, reason };
+	},
+
+	said(parsed: HistoryFindings): string | undefined {
+		return keptAhead.has(parsed) ? KEPT_SAID : undefined;
 	},
 };
