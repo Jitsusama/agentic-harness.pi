@@ -10,7 +10,7 @@
  * from getting shit done?" The guard exists to stop a session posting
  * with no word from him, and his ask is that word. So a line he types
  * in the session's window that names a change and asks for a review of
- * it (lib/core/review/posting.ts) lets that session publish its review
+ * it (lib/core/review/posting/posting.ts) lets that session publish its review
  * of that change when it is ready, with whatever verdict it reached,
  * with no showing and no second word, and tells him what went.
  *
@@ -57,7 +57,7 @@ import {
 	reviewsAskedFor,
 	reviewsTakenBack,
 	takesEveryReviewBack,
-} from "../../lib/core/review/posting.ts";
+} from "../../lib/core/review/posting/posting.ts";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { count } from "../../lib/ui/count.ts";

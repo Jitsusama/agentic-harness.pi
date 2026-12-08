@@ -87,6 +87,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
+import { type ScreenFocus, screenSaid } from "./presence-screen.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
 import { type Strip, stripSaid } from "./presence-strip.ts";
 import {
@@ -387,6 +388,13 @@ export interface Presence {
 	 * doesn't say.
 	 */
 	readonly driven?: boolean;
+	/**
+	 * Whether the window showing it has its person's focus, and since
+	 * when (presence-screen.ts); missing while that is unknown: before its
+	 * terminal reports focus, with no terminal, or from a peer whose
+	 * harness doesn't say. A parked session's is what its park left.
+	 */
+	readonly screen?: ScreenFocus;
 	/**
 	 * How its commands are fenced: as they are (`none`), in the fence, or
 	 * in the strict sandbox, as its `PI_SANDBOX` asks. A mycelium node
@@ -1309,6 +1317,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
+		...screenSaid(one.screen),
 		...(isFenceKind(one.fence) ? { fence: one.fence } : {}),
 		...(isPresenceLeases(one.leases)
 			? { leases: { background: one.leases.background } }

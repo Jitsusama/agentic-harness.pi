@@ -1,10 +1,12 @@
 /**
- * Nothing is done in the person's name to a change he did not write:
- * review_offer's edit, ready, unready, close, reopen, rerun, merge,
- * reviewers and retarget-stack are refused for every author but
- * himself, whatever the list of authors his sessions post on says,
- * since he gave that list for reviewing and a merge or a close is a
- * larger act than a review. Refused before any gate is drawn.
+ * Nothing is done in the person's name to a change he did not write
+ * that no line of his asked for: review_offer's edit, ready, unready,
+ * close, reopen, rerun, merge, reviewers and retarget-stack are
+ * refused for every author but himself, whatever the list of authors
+ * his sessions post on says, since he gave that list for reviewing
+ * and a merge or a close is a larger act than a review. Refused before
+ * any gate is drawn, in words that send the session to him. What a
+ * line of his does ask for is acts-he-typed-for.test.ts's.
  */
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -79,7 +81,7 @@ const over = (author: string, more: ExecAnswers = {}) => {
 };
 
 const ANOTHERS =
-	/^⊘ morgan wrote this change, so nothing is done to it in the person's name/;
+	/^⊘ morgan wrote this change, and no line the person typed in this session's window asks for this of it, so it isn't done in their name/;
 
 describe("a change the person did not write", () => {
 	it.each([
@@ -115,7 +117,8 @@ describe("a change the person did not write", () => {
 		const refused = await offer({ action: "close", comment: "Not this way." });
 
 		expect(refused).toMatch(ANOTHERS);
-		expect(refused).toContain("whatever the list");
+		expect(refused).toContain("mesh_send to: person");
+		expect(refused).not.toContain("by hand");
 		expect(writes()).toEqual([]);
 	});
 

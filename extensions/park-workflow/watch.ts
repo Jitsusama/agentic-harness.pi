@@ -45,11 +45,13 @@ import {
 	PARK_ASK,
 	PARK_ENV,
 	PARK_NOW_ASK,
+	PARK_OUT_OF_SIGHT,
 	PARKED_EXIT,
 	PARKING,
 	type ParkAsk,
 	type Parked,
 	type Parking,
+	type ParkOutOfSight,
 	parkAfterMs,
 	RESTART_ASK,
 	type RestartAsk,
@@ -1085,6 +1087,14 @@ export function watch(
 			const left = leftOf(leaveScreen(session, windows, desk()));
 			closedWindows = left.closed.length;
 			writeParked({ ...marker, windows: left }, folder);
+			// Every window it showed in is closed, each found unfocused as it
+			// went, so its presence may say it is out of sight, which is all
+			// a node reads of a sleeper. One left open says nothing: what the
+			// desktop said before may no longer be so.
+			if (left.closed.length === windows.length) {
+				const unseen: ParkOutOfSight = { session };
+				bus.emit(PARK_OUT_OF_SIGHT, unseen);
+			}
 		}
 	};
 	// Whether its person may be looking: the blank a restart leaves for
