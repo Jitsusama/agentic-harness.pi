@@ -75,19 +75,25 @@ describe("the production cloud guardian, of a delete the person typed", () => {
 		const reports: GuardReport[] = [];
 		setGuardReportSink((report) => reports.push(report));
 		const { ctx, told, asked } = window();
-		keepTypedLine(ctx, "delete the cp-1 instance in prod", Date.now());
+		keepTypedLine(
+			ctx,
+			"That one is idle. Delete the cp-1 instance in acme-prod.",
+			Date.now(),
+		);
 
 		expect(await guardian.review(parsed(DELETE), ctx)).toBeUndefined();
 
 		expect(asked(), "no panel").toBe(0);
 		expect(told).toEqual([
-			'Running a production cloud delete because you typed: "delete the cp-1 instance in prod"',
+			`Running \`${DELETE}\` in production because you typed: "Delete the cp-1 instance in acme-prod."`,
 		]);
 		expect(recorded.map((found) => found.command)).toEqual([DELETE]);
 		expect(reports.map((report) => [report.guard, report.kind])).toEqual([
 			["production-cloud", "waved"],
 		]);
-		expect(reports[0]?.body).toContain("delete the cp-1 instance in prod");
+		expect(reports[0]?.body).toContain(
+			"Typed: Delete the cp-1 instance in acme-prod.",
+		);
 		expect(reports[0]?.body).toContain(DELETE);
 	});
 

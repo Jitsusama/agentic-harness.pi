@@ -293,11 +293,13 @@ export function createProductionCloudGuardian(
 			// would hold their own work for a second word.
 			const typed = typedFor(parsed, ctx);
 			if ("line" in typed) {
-				const line = typed.line.slice(0, LINE_SHOWN);
+				// Each sentence it went on and the command it ran: the one
+				// look the person has left at a yes read wrongly.
+				const line = typed.orders.join(" / ").slice(0, LINE_SHOWN);
 				record(parsed);
 				if (ctx.hasUI && !process.env.SUBAGENT_RUN_ID)
 					ctx.ui.notify(
-						`Running a production cloud delete because you typed: "${line}"`,
+						`Running \`${parsed.command.slice(0, LINE_SHOWN)}\` in production because you typed: "${line}"`,
 						"info",
 					);
 				reportGuard({
