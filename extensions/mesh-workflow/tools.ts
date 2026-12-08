@@ -622,7 +622,7 @@ export function registerTools(
 			folder: Type.Optional(
 				Type.String({
 					description:
-						"The folder it works in: a repository's, or one within it such as a World zone's, which it starts in as named; left out, the link's repository under ~/src, else this session's folder when it is a repository. Never home. From a cloud room's session naming a room beside it, the zone alone, as a path within that room's checkout, never an absolute folder",
+						"The folder it works in: a repository's, or one within it such as a World zone's, which it starts in as named; left out, the link's repository under ~/src, else this session's folder when it is a repository. Never home. From a cloud room's session naming a room beside it, the zone alone, as a path of plain parts within that room's checkout, such as areas/reef, never an absolute folder or ~",
 				}),
 			),
 			machine: Type.Optional(

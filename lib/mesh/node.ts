@@ -349,6 +349,26 @@ const SENT_UNANSWERED = [
 	/\bdidn't answer within\b/,
 ];
 
+/**
+ * What a node says of a start it began whose session never showed
+ * (mycelium's `never_present`): it opens with where it started, and it
+ * is ended only where the words say so. "so it is left on M", "so
+ * ending it failed" and "so ending it stopped" each leave it running.
+ */
+const BEGAN = /^it started\b/;
+const BEGAN_AND_ENDED = [
+	/, so it was ended\b/,
+	/\bbefore a session of it was present\b/,
+];
+
+/** Whether a refusal's words say a start that may still run somewhere. */
+function mayStillRun(refused: string): boolean {
+	if (SENT_UNANSWERED.some((said) => said.test(refused))) return true;
+	return (
+		BEGAN.test(refused) && !BEGAN_AND_ENDED.some((said) => said.test(refused))
+	);
+}
+
 /** A start's answer read: started, or the node's reason it didn't. */
 export function startedFrom(line: string): StartAnswer {
 	let reply: unknown;
@@ -360,9 +380,7 @@ export function startedFrom(line: string): StartAnswer {
 	const refused = isRecord(reply) ? reply.Err : undefined;
 	if (typeof refused === "string") {
 		const reason = shownLines(refused, MOST_REASON);
-		if (SENT_UNANSWERED.some((said) => said.test(refused))) {
-			return { ok: false, reason, mayLand: true };
-		}
+		if (mayStillRun(refused)) return { ok: false, reason, mayLand: true };
 		return {
 			ok: false,
 			reason: reason || `the node refused and said ${NOTHING_SHOWN}`,

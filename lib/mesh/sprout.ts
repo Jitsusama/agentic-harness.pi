@@ -47,6 +47,13 @@ export interface Sprouting {
 	 */
 	readonly once?: string;
 	/**
+	 * This ask is itself an ask again, under a name an earlier answer
+	 * gave. Where it too may have started, a third ask would join the
+	 * same lane and be answered the same, at up to five minutes a lap,
+	 * so it is sent to look and to tell the person, not round again.
+	 */
+	readonly again?: boolean;
+	/**
 	 * A worker's session asks: one that reaches its node through the
 	 * worker socket. Mycelium refuses its whole ask where it names the
 	 * cell it comes from, since its node ties the lane to the session's
@@ -71,9 +78,11 @@ export type SproutAnswer =
 	| { readonly ok: true; readonly sprouted: Lane }
 	| (Unstarted & {
 			/**
-			 * The name it was asked under, where mycelium took one and ran:
-			 * whatever it came to, its ask may have reached the node, and
-			 * only an ask under this name is sure to begin no second lane.
+			 * The name it was asked under, where mycelium took one and ran,
+			 * and the node didn't itself say nothing started: its ask may
+			 * have reached the node, and only an ask under this name is sure
+			 * to begin no second lane. The node's own refusal began nothing,
+			 * so what is mended and asked afresh is another start.
 			 */
 			readonly under?: string;
 	  });
@@ -141,6 +150,15 @@ export const BESIDE_PATIENCE_MS = 5 * 60_000;
 const MOST_SAID = 500;
 
 /**
+ * How `mycelium sprout` opens each line it says of a start itself: the
+ * name it asked under, and where it started. Beside an answer that
+ * says what to do next, only these are kept, since any other line on
+ * stderr may relay a node's or a peer's words, which would then read
+ * as part of what to do.
+ */
+const ITS_OWN = "mycelium sprout: ";
+
+/**
  * What a sprout that may have started says to do where it was asked
  * under no name to join it by, so another ask starts a second cell.
  */
@@ -154,6 +172,26 @@ const LOOK_FIRST =
  */
 const LOOK_ON_THE_MESH =
 	"look for it on the mesh before asking again, since another ask begins a second lane";
+
+/**
+ * The same from a worker's session asked under no name on a machine
+ * beside its own: there mycelium names the start itself and says so
+ * before it waits, so the name it said is the one to ask again under.
+ */
+const ITS_NAME_OR_LOOK =
+	"ask again under the name mycelium said it asked under, where it said one, and otherwise look for it on the mesh first, since an ask under no name begins a second lane";
+
+/** What an ask that was itself an ask again says to do, where it too may have started. */
+const LOOK_AND_TELL =
+	"look for it on the mesh, and tell the person where it isn't there, rather than asking again: this ask was itself asked again under its name, and another would be answered the same";
+
+/**
+ * What a lane the node says began is said as where its hold or its
+ * machine isn't in a name's shape: a far machine's words, quoted
+ * nowhere.
+ */
+const NO_NAMES_SHAPE =
+	"the node answered that a lane began, with a hold or a machine that isn't shaped as a name and isn't said here";
 
 /** Whether a worker's session asks for a lane on a machine beside its own. */
 function beside(sprouting: Sprouting): boolean {
@@ -179,10 +217,12 @@ const LOOK_NOT_AGAIN =
  */
 function lookFirst(sprouting: Sprouting, unread = false): string {
 	const name = nameOf(sprouting);
+	if (name && sprouting.again) return LOOK_AND_TELL;
 	if (name && unread) return LOOK_NOT_AGAIN;
 	if (name) {
 		return `ask again under its name, ${name}, which joins the lane if it began and begins no second`;
 	}
+	if (beside(sprouting)) return ITS_NAME_OR_LOOK;
 	return sprouting.worker ? LOOK_ON_THE_MESH : LOOK_FIRST;
 }
 
@@ -239,10 +279,13 @@ export async function sprout(
 	if (never) return { ok: false, reason: never };
 	const answer = answered(ran, sprouting, patience);
 	// It ran, so its ask may be with the node whatever it came to: the
-	// name goes back with every ending, since a fresh one on the next
-	// ask would begin a second lane beside one this ask did begin.
+	// name goes back with every ending but the node's own word that
+	// nothing started, since a fresh one on the next ask would begin a
+	// second lane beside one this ask did begin.
 	const name = nameOf(sprouting);
-	return answer.ok || !name ? answer : { ...answer, under: name };
+	return answer.ok || !name || answer.nothingStarted
+		? answer
+		: { ...answer, under: name };
 }
 
 /** Why `sprouting` is refused here before mycelium is asked, if it is. */
@@ -254,10 +297,13 @@ function refusedUnasked(sprouting: Sprouting): string | undefined {
 	if (!(on && /^~(?:\/|$)/u.test(sprouting.folder?.trim() ?? ""))) {
 		return undefined;
 	}
-	// ~ here is this machine's home, which another's may not be; and a
-	// machine beside a worker's takes a folder only within its checkout.
+	// ~ here is this machine's home, which another's may not be, so it
+	// is never sent on as this one's: the person gets the folder they
+	// meant, not a path that names nothing there. A machine beside a
+	// worker's takes a zone within its checkout, and what else is no
+	// zone its node refuses in its own words.
 	return sprouting.worker
-		? `name the folder as a path within the repository on ${on}, since a machine beside this one takes no ~ and no path from its root`
+		? `name the zone it works in on ${on} as a path of plain parts within its checkout, such as areas/reef, since ~ is read as this machine's home and a room beside this one takes a zone alone`
 		: `name the folder in full as it is on ${on}, since ~ is read as this machine's home`;
 }
 
@@ -293,10 +339,11 @@ function answered(
 ): SproutAnswer {
 	const look = lookFirst(sprouting);
 	const said = shownLines(ran.stderr, MOST_SAID);
-	// What it said before it was cut off is kept: asked under no name,
-	// mycelium names the start itself and says so before it waits, the
-	// one line that says how to ask again and begin nothing twice.
-	const aside = said ? ` (${said})` : "";
+	// What it said itself before it was cut off is kept: asked under no
+	// name, mycelium names the start itself and says so before it waits,
+	// the one line that says how to ask again and begin nothing twice.
+	const own = shownLines(ran.stderr, MOST_SAID, ITS_OWN);
+	const aside = own ? ` (${own})` : "";
 	if (ran.timedOut) {
 		return {
 			ok: false,
@@ -312,6 +359,14 @@ function answered(
 		};
 	}
 	const line = replyIn(ran.stdout);
+	// Asked again, under a name or none, it would be answered the same.
+	if (line && laneIn(line) === "unshaped") {
+		return {
+			ok: false,
+			reason: `${NO_NAMES_SHAPE}${aside}, so ${lookFirst(sprouting, true)}`,
+			mayLand: true,
+		};
+	}
 	// A failed run whose last line isn't the node's JSON says why on
 	// stderr, which beats saying its stdout can't be read.
 	const then = `${aside}, so ${look}`;
@@ -393,14 +448,29 @@ function startedOrMayLand(
  * reads as (node.ts).
  */
 function answeredBy(line: string): SproutAnswer {
+	const lane = laneIn(line);
+	if (lane === "unshaped") {
+		return { ok: false, reason: NO_NAMES_SHAPE, mayLand: true };
+	}
+	return lane ? { ok: true, sprouted: lane } : startedFrom(line);
+}
+
+/**
+ * The lane `line` says began, "unshaped" where it says one began whose
+ * hold or machine isn't in a name's shape, or nothing where it says no
+ * lane.
+ */
+function laneIn(line: string): Lane | "unshaped" | undefined {
 	let reply: unknown;
 	try {
 		reply = JSON.parse(line);
 	} catch {
 		// Not JSON, which a start's reader says it can't read.
 	}
-	const lane =
-		isRecord(reply) && isRecord(reply.Ok) ? reply.Ok.Sprouted : undefined;
+	if (!(isRecord(reply) && isRecord(reply.Ok) && "Sprouted" in reply.Ok)) {
+		return undefined;
+	}
+	const lane = reply.Ok.Sprouted;
 	if (
 		isRecord(lane) &&
 		typeof lane.machine === "string" &&
@@ -408,9 +478,9 @@ function answeredBy(line: string): SproutAnswer {
 		shapedAsName(lane.machine) &&
 		shapedAsName(lane.held)
 	) {
-		return { ok: true, sprouted: { machine: lane.machine, held: lane.held } };
+		return { machine: lane.machine, held: lane.held };
 	}
-	return startedFrom(line);
+	return "unshaped";
 }
 
 /** Whether `line` is the node's own refusal, `{ "Err": ... }`. */
