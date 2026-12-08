@@ -6,9 +6,14 @@
 import { randomBytes } from "node:crypto";
 import {
 	appendFileSync,
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
+	renameSync,
+	rmSync,
+	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
@@ -58,18 +63,46 @@ function sessionFile(id: string, messages = 0): string {
 }
 
 /**
- * `exec`, which first writes one more message to `file`: as a pi that
- * started the session after its file was copied would.
+ * `exec`, which first does `act` once: what happens to a session's file
+ * after it was copied, before its trees are bundled.
  */
-function writingOnce(file: string): typeof exec {
-	let wrote = false;
+function meanwhile(act: () => void): typeof exec {
+	let did = false;
 	return (command, args) => {
-		if (!wrote) {
-			wrote = true;
-			appendFileSync(file, '{"type":"message"}\n');
+		if (!did) {
+			did = true;
+			act();
 		}
 		return exec(command, args);
 	};
+}
+
+/** A time of whole seconds, which a file can be given again exactly. */
+const WHOLE = new Date("2026-11-07T12:00:00Z");
+
+/** `meanwhile`, writing one more message to `file` as a pi that started it would. */
+function writingOnce(file: string): typeof exec {
+	return meanwhile(() => appendFileSync(file, '{"type":"message"}\n'));
+}
+
+/** What carrying the resting session `id` of `file` says, `exec` doing the work. */
+async function carryResting(id: string, file: string, doing: typeof exec) {
+	const { home, trees, into } = await homeWith("app");
+	const said: RestLine[] = [];
+	const whole = await carryRest({
+		exec: doing,
+		into,
+		home,
+		here: questHere({
+			resting: [{ id, cwd: trees.app ?? "", file }],
+			held: [{ path: trees.app ?? "", sessions: [id] }],
+			trees: [trees.app ?? ""],
+		}),
+		say: (line) => said.push(line),
+		clock: { now: () => 0 },
+		timed: () => {},
+	});
+	return { whole, said, into };
 }
 
 function questHere(over: Partial<QuestHere>): QuestHere {
@@ -297,23 +330,13 @@ describe("carrying what a quest's steered sessions left", () => {
 	});
 
 	it("refuses a resting session whose file was written while it was carried, sending nothing of it", async () => {
-		const { home, trees, into } = await homeWith("app");
 		const file = sessionFile("s-woke");
-		const said: RestLine[] = [];
 
-		const whole = await carryRest({
-			exec: writingOnce(file),
-			into,
-			home,
-			here: questHere({
-				resting: [{ id: "s-woke", cwd: trees.app ?? "", file }],
-				held: [{ path: trees.app ?? "", sessions: ["s-woke"] }],
-				trees: [trees.app ?? ""],
-			}),
-			say: (line) => said.push(line),
-			clock: { now: () => 0 },
-			timed: () => {},
-		});
+		const { whole, said, into } = await carryResting(
+			"s-woke",
+			file,
+			writingOnce(file),
+		);
 
 		expect(whole, "a session a pi started is not whole").toBe(false);
 		expect(said.at(-1)).toEqual({
@@ -324,6 +347,72 @@ describe("carrying what a quest's steered sessions left", () => {
 			readdirSync(into),
 			"neither its file, its tree nor a done file is in the handover",
 		).toEqual([]);
+	});
+
+	it("refuses one whose file was written to the same size, by its later time", async () => {
+		const file = sessionFile("s-same");
+		const later = new Date(statSync(file).mtimeMs + 5000);
+
+		const { whole, said } = await carryResting(
+			"s-same",
+			file,
+			meanwhile(() => utimesSync(file, later, later)),
+		);
+
+		expect(whole, "a later write of the same size is a write").toBe(false);
+		const failed = said.at(-1);
+		expect(failed?.kind === "failed" ? failed.why : "").toContain(
+			"was written while it was being carried",
+		);
+	});
+
+	it("refuses one whose file was replaced by another of its size and time", async () => {
+		const file = sessionFile("s-swap");
+		utimesSync(file, WHOLE, WHOLE);
+
+		const { whole } = await carryResting(
+			"s-swap",
+			file,
+			meanwhile(() => {
+				// Written beside and renamed over it, as a rewrite lands.
+				copyFileSync(file, `${file}.new`);
+				utimesSync(`${file}.new`, WHOLE, WHOLE);
+				renameSync(`${file}.new`, file);
+			}),
+		);
+
+		expect(whole, "another file under its name is a write").toBe(false);
+	});
+
+	it("refuses one whose file grew though its time was put back", async () => {
+		const file = sessionFile("s-grew");
+		utimesSync(file, WHOLE, WHOLE);
+
+		const { whole } = await carryResting(
+			"s-grew",
+			file,
+			meanwhile(() => {
+				appendFileSync(file, '{"type":"message"}\n');
+				utimesSync(file, WHOLE, WHOLE);
+			}),
+		);
+
+		expect(whole, "a longer file is a written one").toBe(false);
+	});
+
+	it("carries one whose file went meanwhile, as it did before", async () => {
+		const file = sessionFile("s-gone");
+
+		const { whole, into } = await carryResting(
+			"s-gone",
+			file,
+			meanwhile(() => rmSync(file)),
+		);
+
+		expect(whole, "a file that went stops no carry").toBe(true);
+		expect(readHandover(join(into, "s-gone.done.json"))).toMatchObject({
+			sessionFile: basename(file),
+		});
 	});
 
 	it("carries a session that carries itself though its file is written meanwhile", async () => {
