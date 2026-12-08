@@ -19,7 +19,8 @@ import type { GuardMode } from "./policy.ts";
  *
  * A rewrite is applied by register.ts, the one sanctioned mutation
  * site for guardians; the history guardian uses it to lease a bare
- * force push. A guardian never touches event.input.command directly.
+ * force push and to keep a copy before a command that throws work
+ * away. A guardian never touches event.input.command directly.
  */
 export type GuardianResult = undefined | GuardianBlock | { rewrite: string };
 
