@@ -15,9 +15,12 @@
  * one is answered, then the other again. A look that asks nothing back
  * stands beneath the gate's approval instead, and is said once that is
  * answered: a launcher lists such a want among the person's looks and
- * its session as wanting nothing, so over the gate it hid the gate. A
- * look that takes the person's own words takes them here too. The want's ask carries the look itself, what it opens and
- * its title, so a launcher can draw it as a look.
+ * its session as wanting nothing, so over the gate it hid the gate. It
+ * stands beneath a mark or an owner's standing want as well, which ask
+ * for him at the session itself, and its raiser is told it waits. A
+ * look that takes the person's own words takes them here too. The
+ * want's ask carries the look itself, what it opens and its title, so
+ * a launcher can draw it as a look.
  */
 
 import { sessionCell } from "../../lib/core/session/index.ts";
@@ -158,10 +161,23 @@ export function pickedText(look: Look, given: GivenAnswer): string {
 }
 
 /**
+ * What the pointing agent reads of where a look stands: on the person's
+ * list, or, where it was raised as a want that waits beneath another
+ * (see {@link raiseLook}), kept behind that, which no launcher lists.
+ */
+export function whereSaid(title: string, listed: boolean): string {
+	return listed
+		? `On the person's look list: ${title}.`
+		: `Kept for the person, behind what this session already asks of them: ${title}. It reaches their look list once that is answered or taken back, and they are not shown it until then.`;
+}
+
+/**
  * Raise `look` as an approval on the session's wants, telling `tell` the
  * person's pick, which lowers it; a look raised again replaces the one
  * standing at the same thing, or on the same thread, as the look list
- * folds them.
+ * folds them. Answers whether the want says it now: a look that asks
+ * nothing back waits beneath whatever else the session asks of him,
+ * and reaches no launcher until that is answered or lowered.
  */
 export function raiseLook(
 	look: Look,
@@ -207,7 +223,8 @@ export function raiseLook(
 		...(thread === undefined ? {} : { thread }),
 		lower,
 	});
-	return true;
+	// Wants kept by a copy from before they could say are taken as saying it.
+	return wants.saidNow?.(lower) ?? true;
 }
 
 /** Lower the want a look at this thing raised, if one stands. */

@@ -132,14 +132,9 @@ export function isWantKind(value: unknown): value is WantKind {
 export function shownFirst(wants: Iterable<Want>): Want | undefined {
 	const all = [...wants];
 	return (
-		longestStanding(all.filter((one) => !showsOnly(one))) ??
+		longestStanding(all.filter((one) => !onlyShows(one.kind, one.ask))) ??
 		longestStanding(all)
 	);
-}
-
-/** Whether a want only shows the person something, as a launcher reads it. */
-function showsOnly(want: Want): boolean {
-	return want.kind === "approval" && onlyShows(want.kind, want.ask);
 }
 
 /** The want standing longest, or nothing when none stands. */

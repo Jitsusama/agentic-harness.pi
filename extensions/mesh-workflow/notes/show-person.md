@@ -69,4 +69,8 @@ that is answered or lowered, the want says the other again, its
 choices with it. A look that asks nothing back stands beneath
 whatever asks, the gate's approval or a question, and is said once
 that is answered, since a launcher takes a session whose want only
-shows something as wanting nothing.
+shows something as wanting nothing. It waits the same way beneath
+a mark that a panel went unanswered and beneath calls held while he
+is away, which he answers at the session itself; the tool's answer
+then says the look is kept behind what the session already asks,
+never that it is on his list.
