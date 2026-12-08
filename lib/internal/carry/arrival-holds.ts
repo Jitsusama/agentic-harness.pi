@@ -26,8 +26,11 @@
  * branch stays in the checkout. Any other is the carry's
  * ({@link CARRIED}), which no broker loads, so no sweep and no release
  * takes it: a clone's or a room tree's branches lie nowhere else, and a
- * tree outside the broker's trees may be the person's own.
- * `pi-carry settle` lets go of what a carry made.
+ * tree outside the broker's trees may be the person's own. Nothing
+ * lets such a tree go yet: `pi-carry settle` leaves a repository of
+ * its own where it stands, so a session that returns to a room with
+ * work since finds the tree it left there and is refused
+ * ([`room-tree.ts`](room-tree.ts)).
  */
 
 import { createHash } from "node:crypto";
