@@ -13,4 +13,6 @@ test's hands, a look and a to-do to raise, and the steward above it;
 and `passes.ts`, which keeps each pass that session began, so a case
 waits for the pass to end. The tests of pausing share
 `pausing.ts`: a session on a host that records what pausing did to
-it and told it.
+it and told it. The tests of a steered session's carry share
+`carrying.ts`: a session as its carry reads it, the quest it is
+loaded on, and one holding a snapshot whose checkout is gone.

@@ -85,7 +85,16 @@ export function roomHarness(folder: string): RoomHarness {
  * asked on a room never runs here instead.
  */
 export function briefFitsARoom(prompt: string): boolean {
-	return Buffer.byteLength(prompt) <= MAX_ROOM_BRIEF_BYTES;
+	return pastARoom(prompt) <= 0;
+}
+
+/**
+ * How far `prompt` is past what the command line that starts a
+ * reviewer on a room carries, in bytes: what a round too large to send
+ * whole is fitted to where a room would take its reviewers.
+ */
+export function pastARoom(prompt: string): number {
+	return Buffer.byteLength(prompt) - MAX_ROOM_BRIEF_BYTES;
 }
 
 /**

@@ -136,6 +136,10 @@ describe("the cloud guard's catches", () => {
 				"4, 3 throwing nothing on",
 			"extensions/production-cloud-guardian/record.ts":
 				"1, 1 throwing nothing on",
+			// Around the report of files unread alone, whose words are
+			// made of paths and read no call; a change found is thrown on.
+			"extensions/production-cloud-guardian/review.ts":
+				"1, 0 throwing nothing on",
 			"extensions/production-cloud-guardian/scripts.ts":
 				"1, 1 throwing nothing on",
 			"lib/core/internal/guardian/cloud-ambient.ts": "1, 1 throwing nothing on",

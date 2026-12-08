@@ -128,7 +128,7 @@ export default async function questWorkflow(pi: ExtensionAPI) {
 	// The rules the orchestrator above this quest sets for every quest
 	// below it, so a session starts with them rather than reading that
 	// quest's whole README.
-	const rulesFor = standingRules(() => state.questsRoot);
+	const rulesFor = standingRules(() => state.questsRoot, defaultWorkspaceRoot);
 	registerStandingContext(pi, STANDING_RULES, () => rulesFor(state.questId));
 
 	// What Joel put on top, said to every session as it next works.

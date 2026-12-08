@@ -166,6 +166,143 @@ describe("the standing rules for the loaded quest", () => {
 		expect(rulesFor(CHILD)).toBeNull();
 	});
 
+	describe("on a machine its session was carried to", () => {
+		let scratches: string;
+		beforeEach(() => {
+			scratches = mkdtempSync(join(tmpdir(), "standing-rules-above-"));
+			rmSync(join(root, MISSION), { recursive: true });
+			const copy = join(scratches, ".above", CHILD, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(join(copy, "README.md"), store[MISSION] ?? "");
+		});
+		afterEach(() => rmSync(scratches, { recursive: true, force: true }));
+
+		it("are none where the orchestrator's README isn't here and no copy is read", () => {
+			expect(standingRules(() => root)(CHILD)).toBeNull();
+		});
+
+		it("are read from the copy its carry brought, saying how old that is", () => {
+			const rules = standingRules(
+				() => root,
+				() => scratches,
+			)(CHILD);
+
+			expect(rules).toContain("Canadian spelling. Never send Slack messages.");
+			expect(rules).toContain("as old as that carry");
+		});
+
+		it("are the quests root's, said as any other, where the orchestrator lives here too", () => {
+			mkdirSync(join(root, MISSION));
+			writeFileSync(
+				join(root, MISSION, "README.md"),
+				readme(
+					MISSION,
+					{ orchestrator: true },
+					MISSION_BODY.replace("Canadian", "British"),
+				),
+			);
+
+			const rules = standingRules(
+				() => root,
+				() => scratches,
+			)(CHILD);
+
+			expect(rules).toContain("British spelling.");
+			expect(rules).not.toContain("as old as that carry");
+		});
+
+		it("follow a later carry's copy", () => {
+			const rulesFor = standingRules(
+				() => root,
+				() => scratches,
+			);
+			expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+
+			const path = join(scratches, ".above", CHILD, MISSION, "README.md");
+			writeFileSync(
+				path,
+				readme(
+					MISSION,
+					{ orchestrator: true },
+					MISSION_BODY.replace("Canadian", "British"),
+				),
+			);
+			const later = new Date(Date.now() + 5_000);
+			utimesSync(path, later, later);
+
+			expect(rulesFor(CHILD)).toContain("British spelling.");
+		});
+
+		it("say how old the copy is of the orchestrator's rules alone, before the quest's own", () => {
+			const rules =
+				standingRules(
+					() => root,
+					() => scratches,
+				)(ROUTER) ?? "";
+
+			expect(rules, "the copy was brought for another quest").not.toContain(
+				"as old as that carry",
+			);
+
+			const copy = join(scratches, ".above", ROUTER, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(join(copy, "README.md"), store[MISSION] ?? "");
+			const carried =
+				standingRules(
+					() => root,
+					() => scratches,
+				)(ROUTER) ?? "";
+
+			expect(carried.indexOf("as old as that carry")).toBeGreaterThan(
+				carried.indexOf("Canadian spelling."),
+			);
+			expect(carried.indexOf("as old as that carry")).toBeLessThan(
+				carried.indexOf(`This quest, ${ROUTER}, sets these`),
+			);
+		});
+
+		it("say nothing of a copy that sets no rules, where the quest's own Context stands", () => {
+			const copy = join(scratches, ".above", ROUTER, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(
+				join(copy, "README.md"),
+				readme(MISSION, { orchestrator: true }),
+			);
+
+			const rules = standingRules(
+				() => root,
+				() => scratches,
+			)(ROUTER);
+
+			expect(rules).toContain("Route each line to its owner.");
+			expect(rules).not.toContain("as old as that carry");
+		});
+
+		it("take up copies a carry lays after the session first asked", () => {
+			rmSync(join(scratches, ".above"), { recursive: true });
+			const rulesFor = standingRules(
+				() => root,
+				() => scratches,
+			);
+			expect(rulesFor(CHILD)).toBeNull();
+
+			const copy = join(scratches, ".above", CHILD, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(join(copy, "README.md"), store[MISSION] ?? "");
+
+			expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+		});
+
+		it("read no copy brought for another quest", () => {
+			expect(
+				standingRules(
+					() => root,
+					() => scratches,
+				)(GRANDCHILD),
+			).toBeNull();
+		});
+	});
+
 	it("are none with no quest loaded", () => {
 		expect(standingRules(() => root)(null)).toBeNull();
 	});

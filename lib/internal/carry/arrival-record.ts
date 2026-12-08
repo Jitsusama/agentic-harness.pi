@@ -33,6 +33,12 @@ export interface ArrivalRecord {
 	readonly from: string;
 	readonly whole: boolean;
 	readonly said: readonly ArrivalLine[];
+	/**
+	 * Why the READMEs of the quests above its own weren't laid, where
+	 * they weren't (carry/above.ts): it came whole without them, with
+	 * none of its lead's standing rules, and no line it said tells so.
+	 */
+	readonly unlaid?: string;
 }
 
 /** The file `session`'s last arrival is recorded in. */

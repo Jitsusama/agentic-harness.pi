@@ -147,6 +147,60 @@ here. A tree gone from this machine is not named, since a
 carry leaves it; one on no branch still is, though a carry
 leaves that too, since only the carry asks git.
 
+A carry takes its quest's trees with it, all or none, so they
+are judged too: the trees the quest's README lists on this
+machine, each by the folder its checkout stands in, and those
+the records say a session the README lists holds. Where every
+tree of its own is one a room takes and one of those is not,
+it says
+`its quest holds ~/src/app, which no room takes, and a carry takes its quest's trees too`,
+its own tree first where both refuse, since that is the one
+its person can release. The quest is read as each refresh
+last read its README, and judged again when the README lists
+other trees or sessions or the half minute is up; a tree
+another session of the quest took up or let go, and what a room
+keeps of the quest's sessions beside the README, are seen that
+late. Only where a tree lies is judged, never whether git can
+carry it.
+
+This line is the only word of a quest's trees before a carry.
+Nothing at the ask judges them: a person's Carry, or an ordered
+one, is refused where it stands only for the session's own
+trees, so a session this line names for its quest's tree still
+goes when asked, and what becomes of that tree is settled on
+arrival, after the session has ended where it left. The line
+may say more than a room would refuse: it judges a place with
+no room's own folders in hand, so a tree under a room's shared
+trees reads as one no room takes though a room that keeps that
+folder takes it, and a tree on no branch is named though a
+carry leaves it here. Two kinds of
+session the carry counts as the quest's are not counted here,
+since finding them would read every session's record at each
+judging: one whose record names the quest and that the README
+doesn't list, and one that moved on to another quest. Their
+trees are settled on arrival too. A quest kept home says this
+line as any other: the path of a tree, never its README's
+words. A README is a file a share brings and any session of
+the quest edits, so a path it lists is named only whole, from
+the root, and where something is seen to stand at it. The line
+still tells its reader that such a path stands, and it is read
+from afar and said for every session of the quest on the
+machine: whoever edits the README, from any machine, learns
+whether a path of their choosing stands here, whether a
+checkout lies in its `src`, and by the count how many of a list
+do, and chooses up to the line's length of words said in those
+sessions' presence. Listing a path no room takes keeps the
+quest's sessions here, which is what the carry itself would do
+with such a tree. The sessions the README lists are taken as
+its quest's on its word too: listing the id of a session of
+another quest names a tree that session holds here outside the
+places a room takes, and counts the rest, in this quest's
+sessions' presence. And the line
+stands only while the quest's README reads: one that can't be
+read at a refresh drops what was said of the quest's trees
+until it reads again, and nothing is said of them before the
+process has first read the records.
+
 ## The Presence Folder
 
 Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`,

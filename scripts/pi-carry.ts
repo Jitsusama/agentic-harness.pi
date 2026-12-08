@@ -300,6 +300,8 @@ if (arriving) {
 		process.exit(0);
 	}
 	const said: ArrivalLine[] = [];
+	// Why the READMEs above its quest weren't laid, kept in its record.
+	let unlaid: string | undefined;
 	const sayKept = (line: ArrivalLine) => {
 		said.push(line);
 		say(line);
@@ -324,6 +326,13 @@ if (arriving) {
 		scratch,
 		sessions: sessionsDir(home),
 		room: roomShared(),
+		// A machine with the person's desk holds its own quests, and takes
+		// no README from a done file a room wrote.
+		...(onRoom() ? { aboveInto: workspaces } : {}),
+		aboveLeft: (why) => {
+			unlaid = why;
+			process.stderr.write(`pi-carry: ${why}\n`);
+		},
 		clock: {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -356,7 +365,13 @@ if (arriving) {
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();
 	try {
-		recordArrival(scratch, session, { at, from, whole, said });
+		recordArrival(scratch, session, {
+			at,
+			from,
+			whole,
+			said,
+			...(unlaid === undefined ? {} : { unlaid }),
+		});
 	} catch (error) {
 		process.stderr.write(
 			`pi-carry: couldn't record this arrival: ${messageOf(error)}\n`,
@@ -426,6 +441,7 @@ const here = questHere(
 		quests: resolveQuestsRoot(section.value, dataDir("quest-workflow")),
 		treeRecords: treeRecordDir(),
 		sessionStore: sessionsDir(home),
+		workspaces,
 	},
 	{ runs: runsHere, parked: (session) => isParked(session) },
 );

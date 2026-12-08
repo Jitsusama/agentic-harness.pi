@@ -6,7 +6,9 @@
  * that records what it was asked about.
  */
 
+import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { runDir } from "../../../../extensions/review-integration/engine.ts";
 import { witnessCouncilsWith } from "../../../../extensions/review-integration/reviewed-first.ts";
 import {
 	type AuthoringCapabilities,
@@ -14,6 +16,7 @@ import {
 	type ChangeRef,
 	clearReviewProviders,
 	clearTargetBindings,
+	createRunStore,
 	type RepoLocator,
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
@@ -70,8 +73,12 @@ function changeAt(id: string, head: string, draft: boolean): Change {
 }
 
 /** A backend that can do every gated thing, and records each it did. */
-function recordingProvider(options: { fetches?: boolean } = {}) {
+function recordingProvider(
+	options: { fetches?: boolean; commits?: readonly string[] } = {},
+) {
 	const did: string[] = [];
+	/** The changes whose commits the host was asked for. */
+	const listed: string[] = [];
 	const provider = stubProvider({
 		id: "meteorite",
 		priority: 50,
@@ -91,6 +98,14 @@ function recordingProvider(options: { fetches?: boolean } = {}) {
 						changes: {
 							fetch: async (ref: ChangeRef) => changeAt(ref.id, "topic", true),
 							diff: unused("diff a change"),
+							...(options.commits
+								? {
+										commits: async (ref: ChangeRef) => {
+											listed.push(ref.label);
+											return [...(options.commits ?? [])];
+										},
+									}
+								: {}),
 						},
 					}),
 			authoring: {
@@ -116,7 +131,7 @@ function recordingProvider(options: { fetches?: boolean } = {}) {
 			},
 		},
 	});
-	return { provider, did };
+	return { provider, did, listed };
 }
 
 /**
@@ -173,6 +188,8 @@ const proposal = {
 afterEach(() => {
 	clearReviewProviders();
 	clearTargetBindings();
+	// A case that read the real ledgers leaves the stand-in for the next.
+	witnessCouncilsWith(async () => true);
 });
 
 describe("waiting for our own council", () => {
@@ -322,6 +339,52 @@ describe("waiting for our own council", () => {
 
 		expect(did).toEqual(["ask someone"]);
 	});
+
+	// 8 December: a move to ready he had asked for was refused because the
+	// folder the session stood in held none of the change's commits.
+	it.each([
+		["marks ready", { action: "ready" }, ["ready"]],
+		[
+			"asks reviewers of",
+			{ action: "reviewers", reviewers: ["someone"] },
+			["ask someone"],
+		],
+	])(
+		"%s a change whose commits only its host holds, once a council held on it read one",
+		async (_, asking, done) => {
+			const { provider, did, listed } = recordingProvider({
+				commits: ["c".repeat(40), ONE],
+			});
+			registerReviewProvider(provider);
+			const stub = activate({ "rev-list": { code: 128 } });
+			rmSync(runDir(), { recursive: true, force: true });
+			witnessCouncilsWith(undefined);
+			await createRunStore(runDir()).record(
+				{ provider: "meteorite", repo: world, id: "7", label: "shop/world#7" },
+				{
+					id: "council-on-seven",
+					round: "council",
+					startedAt: new Date().toISOString(),
+					participants: [{ id: "hawk", role: "reviewer" }],
+					outcomes: [{ participantId: "hawk", findingIds: [] }],
+					witness: ONE,
+				},
+			);
+
+			await toolNamed(stub, "review_offer").execute(
+				"1",
+				{ ...asking, change: "7" },
+				undefined,
+				undefined,
+				HEADLESS,
+			);
+
+			expect(did).toEqual(done);
+			expect(listed, "the change its host was asked about").toEqual([
+				"shop/world#7",
+			]);
+		},
+	);
 
 	// Refused a step sooner than the council's hold since whose change
 	// it is can't be read either: nothing is done to it in his name.

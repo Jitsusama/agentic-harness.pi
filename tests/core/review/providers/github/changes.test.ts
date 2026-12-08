@@ -309,6 +309,54 @@ describe("materializing a change locally", () => {
 	});
 });
 
+describe("the commits a change holds, as its host lists them", () => {
+	const ONE = "1".repeat(40);
+	const TWO = "2".repeat(40);
+
+	it("asks for every page of the pull request's commits, and gives each id", async () => {
+		const { provider: gh, calls } = provider([
+			{
+				when: ["repos/Shopify/world/pulls/123/commits"],
+				stdout: `${ONE}\n${TWO}\n`,
+			},
+		]);
+
+		expect(await gh.changes?.commits?.(ref)).toEqual([ONE, TWO]);
+		const asked = callMatching(calls, "commits");
+		expect(asked?.command).toBe("gh");
+		expect(asked?.args).toEqual([
+			"api",
+			"--paginate",
+			"repos/Shopify/world/pulls/123/commits?per_page=100",
+			"--jq",
+			".[].sha",
+		]);
+	});
+
+	it("gives nothing that is no commit's full id", async () => {
+		const { provider: gh } = provider([
+			{
+				when: ["repos/Shopify/world/pulls/123/commits"],
+				stdout: `${ONE}\nnull\n\nabc1234\n`,
+			},
+		]);
+
+		expect(await gh.changes?.commits?.(ref)).toEqual([ONE]);
+	});
+
+	it("fails where the host can't be asked, rather than listing none", async () => {
+		const { provider: gh } = provider([
+			{
+				when: ["repos/Shopify/world/pulls/123/commits"],
+				code: 1,
+				stderr: "gh: Not Found (HTTP 404)",
+			},
+		]);
+
+		await expect(gh.changes?.commits?.(ref)).rejects.toThrow(/Not Found/);
+	});
+});
+
 describe("what a node's receptors name a change", () => {
 	it("is its host, owner, name and number, under changes", () => {
 		const { provider: gh, calls } = provider([]);

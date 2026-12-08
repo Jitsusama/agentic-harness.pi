@@ -66,8 +66,22 @@ The rule is there to stop a session posting with no word from the
 person, so their own ask for a review is that word (`asked.ts`). A
 line they type in the session's window that names a change, by its
 link or as `owner/name#12`, and asks for a review of it ("review",
-"feedback") lets that session publish its review of that change
-when it is ready: any verdict, no showing first and no second word.
+"feedback", "take a look at") lets that session publish its review
+of that change when it is ready: any verdict, no showing first and
+no second word. A line that asks the same and names no change but
+holds a link, as one to a message that asks them for a review, is
+their ask for each change whose diff the session reads in the
+run that line started. Which change a message means is the
+session's reading, so the program bounds when: the read begins
+after the line was typed and before that run ends or anything
+else arrives, be it their next line, a command to pi, an
+extension's message or words over rpc; a line typed to wait for
+the run going reaches the run it starts. Until its diff is read
+nothing says they asked for a review of a change, and one they
+said not to review is out of reach until they name it. A peer's
+message read inside that run is not told apart, so a change it
+speaks of may be read there. Words with no change and no link
+ask for nothing.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
@@ -78,7 +92,8 @@ once `review_see diff` has read the change's diff at the head it
 still has, and after a push the session reads again, which asks
 nothing of them. A change whose host says no head can be held to
 no read, so an ask posts nothing on it. A later line that says not
-to review a change ("don't review", "stop the review") settles
+to review a change ("don't review", "stop the review", "don't
+look at" it) settles
 every ask of it made before, with nothing posted, and one that
 names no change settles every ask there is. A line that says not
 to post ("don't post it yet", "review it, but don't post it")
@@ -374,10 +389,27 @@ since the range would be empty. A base off the trunk that the head
 holds, such as a stack's parent, is read as named, or from its upstream's tip when the local
 branch is only behind it. A base neither holds is refused before
 anyone is asked, naming the merge base to ask with. A checkout with
-no origin reads every base as named. A round of any kind whose
-prompt passes 1,200,000 characters is refused before anyone is
-asked, since no reviewer answers one that large (`lib/core/review/upstream-base.ts`,
-`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`).
+no origin reads every base as named
+(`lib/core/review/upstream-base.ts`).
+
+No reviewer answers a prompt past 1,200,000 characters, and a
+change of 884 files could once be put to no round at all. A round
+on one change whose prompt would pass that leaves whole files'
+lines out until it fits (`lib/core/review/ask/fit.ts`): the files
+the change adds whole go first, the largest first, and a file it
+only alters goes ahead of them only as far as they fall short. A
+file lighter than its own note stays. A council a room would take
+is fitted to what a room's start carries, which is less, so it is
+not left too large for a room and refused by a machine that runs
+no rounds. Each file left out keeps its place in the diff with a
+note of its size, saying to read it in the tree, and the line
+ahead of the diff says how many were left out. The round's run
+records them (`given.unsent`), so its answer names them whenever
+it is read, a collect's and a later session's too. A prompt still
+too large with every file's lines left out is refused before
+anyone is asked, saying that (`tooLargeFitted`), as a stack's
+round is (`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`),
+which reads several changes and says to ask about fewer.
 
 Every participant reads a change a stranger may have written, so
 each runs under `PI_SANDBOX=strict` and loads the sandbox file
@@ -657,6 +689,33 @@ and only when this machine's ledger has no council for the change;
 a unit outside the harness fills it. A refusal names the mirrors it
 asked and any it couldn't read. Whatever fills the folder is
 trusted as this machine's own ledger is.
+
+### A Change the Checkout Doesn't Hold
+
+The gate reads a change's commits from a checkout: the one `repo`
+names, the repository's own, or the folder the session stands in.
+Where that checkout can't read the range, as for a change
+proposed from another clone or asked about in a folder that is
+some other repository, the change's host is asked which commits
+it holds (`commits` on a provider's changes; GitHub lists a pull
+request's, at most 250). The change then goes through when a
+council held on the change alone read one of them. A council
+held on a bare range, or on another change, doesn't count there:
+with no checkout to say which commits the change below holds too,
+it would lend that one's council to this. Nor does a round on a
+stack, which is kept on its tip with the head of every change
+below: a tip that merges into the trunk lists those commits as
+its own. Such a round still counts for the head it read, which
+is judged before the checkout is. The host is asked only once a
+council held on the change is on the ledgers, since nothing it
+lists could let the change through otherwise, and the refusal
+says how many commits it listed, never that the change holds no
+commit a council read. Nothing is fetched or written. Where the
+host has no such reading, can't be asked or lists none, the
+refusal is the checkout's own, push the branch or pass `repo`,
+and says the host was asked and what came of it. On 8 December a
+move to ready the person had asked for was refused this way from
+a folder that held none of the change's commits.
 
 ### Slow Calls Written Down
 

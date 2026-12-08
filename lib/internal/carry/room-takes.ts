@@ -144,14 +144,20 @@ export function toThePerson(why: string): string {
 /**
  * What a session holding `held` says of rooms where it can be read
  * from afar: why a carry to any room would be refused, or nothing
- * where none would.
+ * where none would. A carry takes its quest's trees with it, all or
+ * none, so `quest`, the trees of its quest here, are judged too, and
+ * said only where every tree of its own is taken: its own is the one
+ * its person can release.
  */
 export function refusesRooms(
 	held: readonly string[],
 	from: LeavingFrom = thisMachine(),
+	quest: readonly string[] = [],
 ): string | undefined {
-	const tree = named(untaken(held, from), from);
-	return tree === undefined
+	const own = named(untaken(held, from), from);
+	if (own !== undefined) return `it holds ${own}, which no room takes`;
+	const others = named(untaken(quest, from), from);
+	return others === undefined
 		? undefined
-		: `it holds ${tree}, which no room takes`;
+		: `its quest holds ${others}, which no room takes, and a carry takes its quest's trees too`;
 }

@@ -64,6 +64,7 @@ import {
 	repoOfPushUrls,
 	repoOfUrl,
 } from "../../lib/internal/pineapple/writes.ts";
+import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { isPersonText } from "../../lib/internal/session/driven.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
@@ -138,6 +139,7 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 					id,
 					join(stateDir("quest-workflow"), "sessions"),
 					quests,
+					questWorkspacesRoot(),
 				),
 				repos: asks
 					? await reposOf(dirs, (dir) => gitFacts.repoOf(dir, "origin"))
@@ -174,7 +176,7 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 					send: (draft) => transport.send(draft),
 					shadowLog: join(records, "would-hold.jsonl"),
 					realm: sessionRealmName(),
-					chainOf: (quest) => questChain(quest, quests),
+					chainOf: (quest) => questChain(quest, quests, questWorkspacesRoot()),
 					pid: senderIdentity().pid,
 					now: Date.now,
 				});
@@ -243,6 +245,7 @@ function judging(
 				session,
 				join(stateDir("quest-workflow"), "sessions"),
 				questsDir(),
+				questWorkspacesRoot(),
 			),
 		}),
 		trees: cutTreeDir(),

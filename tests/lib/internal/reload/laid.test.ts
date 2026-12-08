@@ -20,6 +20,9 @@ import {
 	fromBeforeAgain,
 	laidElsewhere,
 	nameAgain,
+	START_MISSES,
+	START_UNREAD,
+	startMisses,
 	takeBackAgain,
 } from "../../../../lib/internal/reload/laid.ts";
 import { until } from "../../../support/until.ts";
@@ -455,5 +458,77 @@ describe("the command a seat names to be started again with", () => {
 		expect(
 			againCommand("the-session", ["-e", "/a/path", "--name", "x", "--model"]),
 		).toEqual(["pi", "--session", "the-session"]);
+	});
+});
+
+describe("a conversation a start made again on a room would miss", () => {
+	/** A sessions folder as a room's launcher names it, and one beneath. */
+	function sessions() {
+		const root = mkdtempSync(join(tmpdir(), "sessions-"));
+		made.push(root);
+		const reads = join(root, "sessions");
+		const arrived = join(reads, "--world-trees-a-tree--");
+		mkdirSync(arrived, { recursive: true });
+		return { root, reads, arrived };
+	}
+
+	it("is none lying directly in the folder that start reads", () => {
+		const { reads } = sessions();
+
+		expect(startMisses(join(reads, "one.jsonl"), reads)).toBeUndefined();
+	});
+
+	it("is one a carry laid in a folder of its own beneath it", () => {
+		const { reads, arrived } = sessions();
+
+		expect(startMisses(join(arrived, "one.jsonl"), reads)).toBe(START_MISSES);
+	});
+
+	it("is none in that folder reached through a link", () => {
+		const { root, reads } = sessions();
+		symlinkSync(reads, join(root, "linked"));
+
+		expect(
+			startMisses(join(root, "linked", "one.jsonl"), reads),
+		).toBeUndefined();
+	});
+
+	it("is one anywhere else", () => {
+		const { root, reads } = sessions();
+
+		expect(startMisses(join(root, "one.jsonl"), reads)).toBe(START_MISSES);
+	});
+
+	it("is none where the folder that start reads is a link to where it lies", () => {
+		const { root, reads } = sessions();
+		symlinkSync(reads, join(root, "linked"));
+
+		expect(
+			startMisses(join(reads, "one.jsonl"), join(root, "linked")),
+		).toBeUndefined();
+	});
+
+	it("is one that can't be told, where either folder isn't there or no record is named", () => {
+		const { root, reads } = sessions();
+
+		expect(startMisses(join(reads, "one.jsonl"), join(root, "gone"))).toBe(
+			START_UNREAD,
+		);
+		expect(startMisses(join(root, "gone", "one.jsonl"), reads)).toBe(
+			START_UNREAD,
+		);
+		expect(startMisses(undefined, reads)).toBe(START_UNREAD);
+	});
+
+	it("is read, where no folder is named, against pi's sessions folder itself, as a room's launcher names it", () => {
+		const { root, reads, arrived } = sessions();
+		vi.stubEnv("PI_CODING_AGENT_DIR", root);
+
+		try {
+			expect(startMisses(join(reads, "one.jsonl"))).toBeUndefined();
+			expect(startMisses(join(arrived, "one.jsonl"))).toBe(START_MISSES);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });

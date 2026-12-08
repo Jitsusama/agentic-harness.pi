@@ -12,6 +12,7 @@
 
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
+import { join } from "node:path";
 import type { QuestTree } from "../../../quest/types.ts";
 
 /**
@@ -46,6 +47,19 @@ export function treesHere(
 	sight: PlaceSight = {},
 ): QuestTree[] {
 	return trees.filter((tree) => treePlace(tree, sight) === "here");
+}
+
+/**
+ * The folder a tree's checkout stands in: the tree itself where it has a
+ * git of its own, else its `src` where that has one, as a World dev-tree
+ * stands as `trees/<name>/src` while tree-add names `trees/<name>`; else
+ * the tree as named, so one gone or unreadable is judged as it is.
+ */
+export function checkoutFolder(path: string): string {
+	const src = join(path, "src");
+	return !existsSync(join(path, ".git")) && existsSync(join(src, ".git"))
+		? src
+		: path;
 }
 
 /** A tree as this machine records it: naming this machine. */

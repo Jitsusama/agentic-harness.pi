@@ -14,11 +14,34 @@
  * of that change when it is ready, with whatever verdict it reached,
  * with no showing and no second word, and tells him what went.
  *
+ * On 8 December he typed "take a look at" and a link to a message
+ * that asked him to review a colleague's change. The review was
+ * written and then waited on a second line from him, since his line
+ * said no "review" and named no change. A line of his that points the
+ * session at a change is his ask for it, whatever its verb; and where
+ * it points at a message, by a link that is no change's, the change
+ * is each one whose diff the session reads in the run that line
+ * started. What that still gives him: nothing is posted in his name
+ * on a change read once that run is over, or after anything else
+ * arrives, whoever sent it; nor on one he said not to review.
+ *
  * What the program holds it to, since the session's own word for any
  * of it would be the model's:
  *
  * - The change he named, and no other: by its link, or as its host
- *   labels it. Words that name no change grant nothing.
+ *   labels it. Where his line names none and points at a link, each
+ *   change this session read the diff of in the run that line
+ *   started, the read begun after it was typed: which change a
+ *   message means is the session's reading, so the program bounds
+ *   when it may be read, and says of no change that he asked for it
+ *   until it is. The reach ends with that run, and at whatever
+ *   arrives first: his next line, a command to pi, an extension's
+ *   message, words over rpc. A line typed to wait for the run going
+ *   reaches the run it starts. A change he said not to review is out
+ *   of its reach until he names it. Words that name no change and
+ *   hold no link grant nothing. Not held: a peer's message that
+ *   reaches the session inside that run is read by it as any other,
+ *   so a change it speaks of may be read there.
  * - Once: a review published settles every ask of that change made
  *   before it, however many lines asked and however the change is
  *   spelled to the tool. A remark sent outside a draft is no review
@@ -51,6 +74,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
 import {
+	asksOfALink,
 	changeKey,
 	isNamed,
 	type NamedChange,
@@ -81,6 +105,12 @@ interface Ask {
 	readonly order: number;
 	readonly at: number;
 	readonly names: readonly NamedChange[];
+	/**
+	 * For an ask that points at a link and names no change: each change,
+	 * by its key, whose diff the session read while this was the last
+	 * line typed.
+	 */
+	readonly read?: Set<string>;
 }
 
 /** What a session was asked to review, and what it has read. */
@@ -95,6 +125,17 @@ interface Asked {
 	read: Map<string, string>;
 	/** How many asks, posts and takings back there have been. */
 	order: number;
+	/**
+	 * The ask that points at a link, while the run it started goes: a
+	 * change read now is one read in answering it. It outlives `runs`
+	 * run ends: one where it was typed to wait for the run going.
+	 */
+	pointing?: { readonly ask: Ask; runs: number };
+	/**
+	 * Each change, by its key, the person said not to review and has
+	 * not named in an ask since: no pointing line reaches it.
+	 */
+	declined?: Set<string>;
 }
 
 /** What `session` was asked and has read, kept for its life in this process. */
@@ -121,27 +162,72 @@ export function hasPersonsWindow(ctx: ExtensionContext): boolean {
  * Hear `text`, a line the person typed: first settling every earlier
  * ask of each change it says not to review, or every ask there is
  * where it says so and names none; then kept as an ask where it names
- * a change and asks for a review of it. The caller has told whose
- * words these are.
+ * a change and asks for a review of it, or asks for one of what a link
+ * leads to. Any line ends the reach of a pointing line before it to
+ * changes not yet read. The caller has told whose words these are,
+ * and whether they `wait` for the run going to end before they start
+ * one.
  */
-export function noteAsk(session: ExtensionContext, text: string): void {
+export function noteAsk(
+	session: ExtensionContext,
+	text: string,
+	waits = false,
+): void {
 	const state = asked(session);
+	delete state.pointing;
 	if (takesEveryReviewBack(text)) state.asks.length = 0;
 	const back = reviewsTakenBack(text);
 	if (back.length > 0) {
 		state.order += 1;
-		for (const named of back) state.settled.set(keyOfNamed(named), state.order);
+		state.declined ??= new Set();
+		for (const named of back) {
+			state.settled.set(keyOfNamed(named), state.order);
+			state.declined.add(keyOfNamed(named));
+		}
 	}
 	const names = reviewsAskedFor(text);
-	if (names.length === 0) return;
+	for (const named of names) state.declined?.delete(keyOfNamed(named));
+	// Never so of a line that names a change.
+	const points = asksOfALink(text);
+	if (names.length === 0 && !points) return;
 	state.order += 1;
-	state.asks.push({
+	const ask: Ask = {
 		text: text.trim(),
 		order: state.order,
 		at: Date.now(),
 		names,
-	});
+		...(points ? { read: new Set<string>() } : {}),
+	};
+	state.asks.push(ask);
+	if (points) state.pointing = { ask, runs: waits ? 1 : 0 };
 	if (state.asks.length > ASKS_MOST) state.asks.shift();
+}
+
+/**
+ * Something reached `session` that may not be the person's line: a
+ * pointing line before it reaches no change read from here on.
+ */
+export function endReach(session: ExtensionContext): void {
+	delete asked(session).pointing;
+}
+
+/**
+ * A run of `session` ended: a pointing line reaches no change read
+ * after the run it started, which for one typed to wait is the next.
+ */
+export function noteRunEnd(session: ExtensionContext): void {
+	const state = asked(session);
+	if (state.pointing === undefined) return;
+	if (state.pointing.runs > 0) state.pointing.runs -= 1;
+	else delete state.pointing;
+}
+
+/** The pointing line whose reach a read begun now is in, as {@link noteRead} is told it. */
+export type Reach = object | undefined;
+
+/** The reach a read of a diff begun now in `session` is in. */
+export function reachNow(session: ExtensionContext): Reach {
+	return asked(session).pointing?.ask;
 }
 
 /** Forget what `session` was asked and read, as it becomes another session. */
@@ -150,22 +236,43 @@ export function forgetAsks(session: ExtensionContext): void {
 	state.asks.length = 0;
 	state.settled.clear();
 	state.read.clear();
+	state.declined?.clear();
+	delete state.pointing;
 }
 
 /**
  * The session read `change`'s diff with the tool, the diff having
- * come, when the change stood at `head`.
+ * come, when the change stood at `head`; the read began in `reach`,
+ * and is one made in answering a pointing line only where that line's
+ * reach still stands: a line typed while a diff was on its way did
+ * not ask for it.
  */
 export function noteRead(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url: string | undefined,
 	head: string | undefined,
+	reach: Reach,
 ): void {
 	const key = keyOf(change, url);
-	if (key !== undefined && head !== undefined) {
-		asked(session).read.set(key, head);
-	}
+	if (key === undefined || head === undefined) return;
+	const state = asked(session);
+	state.read.set(key, head);
+	const pointing = state.pointing?.ask;
+	if (pointing === undefined || pointing !== reach) return;
+	if (state.declined?.has(key) !== true) pointing.read?.add(key);
+}
+
+/**
+ * The pointing line that may yet reach the change of this key: its
+ * run still going, no review sent on the change since, and the change
+ * not one the person said not to review.
+ */
+function pointingAt(state: Asked, key: string | undefined): Ask | undefined {
+	const pointing = state.pointing?.ask;
+	if (pointing === undefined || key === undefined) return undefined;
+	if (state.declined?.has(key) === true) return undefined;
+	return (state.settled.get(key) ?? 0) > pointing.order ? undefined : pointing;
 }
 
 /** The key `change` is kept by, from its label or else its page. */
@@ -208,12 +315,17 @@ function standing(
 			(ask) =>
 				ask.at > since &&
 				ask.order > settled &&
-				ask.names.some((named) => isNamed(named, here)),
+				(ask.names.some((named) => isNamed(named, here)) ||
+					ask.read?.has(key) === true),
 		)
 		.at(-1);
 }
 
-/** Whether the person's ask for a review of `change` stands in `session`. */
+/**
+ * Whether the person's ask for a review of `change` stands in
+ * `session`: they named it, or the session read its diff in answering
+ * a line of theirs that points at a link.
+ */
 export function isAsked(
 	session: ExtensionContext,
 	change: ChangeRef,
@@ -221,6 +333,26 @@ export function isAsked(
 ): boolean {
 	return standing(session, change, url) !== undefined;
 }
+
+/**
+ * Whether no ask of `change` stands in `session` and a pointing line
+ * may yet reach it, once its diff is read. Nothing says the person
+ * asked for a review of such a change: the session picked it.
+ */
+export function isPointedAt(
+	session: ExtensionContext,
+	change: ChangeRef,
+	url?: string,
+): boolean {
+	return (
+		standing(session, change, url) === undefined &&
+		pointingAt(asked(session), keyOf(change, url)) !== undefined
+	);
+}
+
+/** What an ask held to a head says of a change whose host says none. */
+const NO_HEAD =
+	"is held to the head this session read: its host says no head for it, so the ask posts nothing here. Show the draft with review_draft render, and it goes once they say to post it.";
 
 /** What a review of this verdict is, said to a person. */
 function called(verdict: Verdict | undefined): string {
@@ -261,12 +393,21 @@ export function askedGrant(
 	const { change } = review;
 	const ask = standing(ctx, change, review.url);
 	const key = keyOf(change, review.url);
-	if (ask === undefined || key === undefined) return undefined;
 	const state = asked(ctx);
-	if (review.head === undefined) {
+	if (ask === undefined || key === undefined) {
+		const pointing = pointingAt(state, key);
+		if (pointing === undefined) return undefined;
+		const line = `The person's last line ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
 		return {
 			unread:
-				"The person asked for a review of this change, and that ask is held to the head this session read: its host says no head for it, so the ask posts nothing here. Show the draft with review_draft render, and it goes once they say to post it.",
+				review.head === undefined
+					? `${line} ask ${NO_HEAD}`
+					: `${line} posts a review of a change this session read in answering it. Where this change is that one, read its diff with review_see diff and publish again: nothing more is asked of the person.`,
+		};
+	}
+	if (review.head === undefined) {
+		return {
+			unread: `The person asked for a review of this change, and that ask ${NO_HEAD}`,
 		};
 	}
 	const read = state.read.get(key);

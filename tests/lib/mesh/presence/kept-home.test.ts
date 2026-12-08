@@ -12,7 +12,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { questSharesRoot } from "../../../../lib/internal/quest/workspace/workspace-root.ts";
@@ -434,6 +434,34 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 		peer.refresh();
 
 		expect(at.presences.of(session)?.title).toBeUndefined();
+	});
+
+	// The one line its README reaches its presence by: where a tree it
+	// lists lies, which whoever moves sessions reads before a carry.
+	it("says of rooms the path of a tree its README lists, and none of its words", () => {
+		const home = join(root, "home");
+		const tree = join(home, "src", "app");
+		mkdirSync(tree, { recursive: true });
+		loaded(
+			`documents: home\ntrees:\n  - path: ${tree}\n    providerId: git\n    host: ${hostname()}\n`,
+		);
+		const about = around();
+		const at = {
+			...about,
+			records: { ...about.records, trees: join(root, "cut") },
+			leaving: { home, trees: join(home, "state", "trees") },
+		};
+		const peer = localPeer(at);
+
+		const said = at.presences.of(session);
+		peer.dispose();
+		expect(said?.refusesRooms).toBe(
+			"its quest holds ~/src/app, which no room takes, and a carry takes its quest's trees too",
+		);
+		expect(said?.worksOn, "and still its id alone").toBe(HOME);
+		for (const word of ITS_WORDS) {
+			expect(JSON.stringify(said), `nothing says ${word}`).not.toContain(word);
+		}
 	});
 
 	it("reads no mark in the README's body", () => {
