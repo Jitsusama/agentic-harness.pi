@@ -55,7 +55,7 @@ import {
 } from "../../../lib/mesh/thread.ts";
 import { senderOf, stampedAt } from "../../../lib/mesh/transport.ts";
 import { doneAlreadyRefusal } from "../../../lib/orchestration/done-acts.ts";
-import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
+import { unaskedLimit } from "../../../lib/orchestration/unasked-limits.ts";
 import { handsRefusal } from "../joels-hands.ts";
 import { type Found, findAbove, orKept } from "./above.ts";
 import { questionAsk } from "./ask.ts";
@@ -390,18 +390,13 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	);
 	// An orchestrator's order to its sessions, as a pivot or a question,
 	// says whose limit it puts on a verdict (lib/orchestration/unasked-limits.ts).
-	// It is read from the words alone, so before the person is asked to
-	// confirm a hold's end, which a refusal would throw away.
+	// An unsourced one is said to its sender and the order goes: refused
+	// whole, a pivot carrying the person's own rule cost a turn he watched.
 	const limits =
 		at.peer.orchestrates !== undefined &&
 		(params.intent === "pivot" || intent.intent === "question")
-			? limitsRefusal(params.text)
+			? unaskedLimit(params.text)
 			: undefined;
-	if (limits !== undefined) {
-		return answer(`Not sent: ${limits}`, {
-			sent: false,
-		} satisfies SendDetails);
-	}
 	const ended = endedOnWord(at, params.endsHold, answersNamed);
 	const needed = await needRead(at, params);
 	if ("refused" in needed) return needed.refused;
@@ -479,6 +474,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		intent.why ?? "",
 	].filter(Boolean);
 	const notes: string[] = [
+		...(limits === undefined ? [] : [`It ${limits}`]),
 		...(needed.note ? [needed.note] : []),
 		...(said.length > 0
 			? [

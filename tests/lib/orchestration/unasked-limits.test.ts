@@ -4,19 +4,19 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
+import { unaskedLimit } from "../../../lib/orchestration/unasked-limits.ts";
 
-/** Each of `texts` refused, named by its own words when it isn't. */
+/** Each of `texts` said to limit, named by its own words when it isn't. */
 function refusesEach(texts: string[]): void {
 	for (const text of texts) {
-		expect(limitsRefusal(text), text).toBeDefined();
+		expect(unaskedLimit(text), text).toBeDefined();
 	}
 }
 
-/** Each of `texts` let go, named by its own words when it isn't. */
+/** Each of `texts` let go unsaid, named by its own words when it isn't. */
 function letsEachGo(texts: string[]): void {
 	for (const text of texts) {
-		expect(limitsRefusal(text), text).toBeUndefined();
+		expect(unaskedLimit(text), text).toBeUndefined();
 	}
 }
 
@@ -24,7 +24,7 @@ describe("an orchestrator's limit on what is done in the person's name", () => {
 	it("is refused when it narrows his verdict and cites no source", () => {
 		// 16 November, 22:26: Joel said "I want it posted", and the review
 		// cell was told this, which he never asked; at 22:29 he asked why.
-		const refused = limitsRefusal(
+		const refused = unaskedLimit(
 			"Then post it on the PR, in Joel's name. Post no approval or block that Joel didn't ask for: a comment review.",
 		);
 		expect(refused).toContain(
@@ -158,7 +158,7 @@ describe("an orchestrator's limit on what is done in the person's name", () => {
 	});
 
 	it("names no source in its refusal that would itself pass", () => {
-		const refused = limitsRefusal("Post no approval or block.") ?? "";
+		const refused = unaskedLimit("Post no approval or block.") ?? "";
 		const advice = refused.split('block.").')[1] ?? "";
 		expect(advice).toMatch(/quote his words/);
 		expect(advice).not.toMatch(/\b[0-9A-Z]{6}\b|"|\b[0-9a-f]{8}\b/);

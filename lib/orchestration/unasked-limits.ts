@@ -7,19 +7,28 @@
  * posted", and the orchestrator told the review cell "Post no approval
  * or block that Joel didn't ask for: a comment review." He had asked
  * for no such limit, and at 22:29 asked why it was there. A filed rule
- * didn't stop the next one; this does. A sentence that limits a
- * verdict (approve, request changes, block, comment-only) goes only
- * when it cites its source: his words quoted just after his name, a
- * message's id, a standing rule on something, a document or a skill by
- * its name, or an owner's ruling by address.
+ * didn't stop the next one; this names it. A sentence that limits a
+ * verdict (approve, request changes, block, comment-only) is said back
+ * to its sender unless it cites its source: his words quoted just after
+ * his name, a message's id, a standing rule on something, a document or
+ * a skill by its name, or an owner's ruling by address.
+ *
+ * It is said, and the order goes. Until 8 December the order was
+ * refused whole. On 7 December that met a pivot carrying a rule of the
+ * person's own to every session, over one sentence saying what the rule
+ * did not loosen, and cost a turn while he watched: "more useless
+ * blocks". What the rule gives him is the limit he never set, caught
+ * and named to the one who wrote it; holding his own order back gave
+ * him nothing. So the sender's answer names the sentence and what
+ * would source it, and the sender mends it with a second message.
  *
  * The rule was narrowed by replaying a day of one orchestrator's pivots,
  * questions and spawn notes, and every orchestrator's spawn notes, 287
- * in all. Refusing any unsourced limit on an act refused 52, nearly all
+ * in all. Naming any unsourced limit on an act named 52, nearly all
  * sound: hardware and network safety, owners' fences, descriptions. So
  * limits on anything but a verdict are left alone, as are a ban on
  * publishing outright and a review kept a draft, both his standing
- * rule, and questions, which order nothing. The rule refuses 2 of the
+ * rule, and questions, which order nothing. The rule names 2 of the
  * 287: the 22:26 sentence, and one sound one that limited a verdict
  * without naming why.
  */
@@ -242,12 +251,13 @@ function narrowsVerdict(sentence: string): boolean {
 }
 
 /**
- * Why an orchestrator's message can't go as written, when a sentence
- * narrows the verdict of something done in the person's name and cites
- * no source; undefined when it may go.
+ * What an orchestrator's message is said to do, for its sender to
+ * mend, when a sentence narrows the verdict of something done in the
+ * person's name and cites no source; undefined when none does. It
+ * reads on from what went: "It", or "Its note".
  */
-export function limitsRefusal(text: string): string | undefined {
+export function unaskedLimit(text: string): string | undefined {
 	const unasked = sentences(text).find(narrowsVerdict);
 	if (unasked === undefined) return undefined;
-	return `this limits a verdict the person didn't ask to limit ("${unasked}"). A limit on what's approved, blocked or left a comment is his to set: quote his words and say they are his, give the id of the message it comes from, name the standing rule or document, or the owner whose ruling it is by address; or take the limit out.`;
+	return `limits a verdict the person didn't ask to limit ("${unasked}"). A limit on what's approved, blocked or left a comment is his to set. It went as written, so mend it now with a second message: quote his words and say they are his, give the id of the message it comes from, name the standing rule or document, or the owner whose ruling it is by address; or take the limit back.`;
 }

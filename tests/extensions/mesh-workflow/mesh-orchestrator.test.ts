@@ -590,7 +590,7 @@ describe("an orchestrator", () => {
 		}
 		expect(transport.ids()).toHaveLength(2);
 
-		for (const sourced of [
+		for (const [intent, sourced] of [
 			[
 				"pivot",
 				"Post it in Joel's name, approving or blocking as it deserves.",
@@ -598,9 +598,10 @@ describe("an orchestrator", () => {
 			["pivot", 'Post no approval: Joel said "a comment only on this one".'],
 			["fyi", unasked],
 		] as const) {
-			expect(await send(tools, "85PKB2", ...sourced), sourced[1]).not.toContain(
-				"limits a verdict",
-			);
+			expect(
+				await send(tools, "85PKB2", intent, sourced),
+				sourced,
+			).not.toContain("limits a verdict");
 		}
 		expect(transport.ids()).toHaveLength(5);
 	});
