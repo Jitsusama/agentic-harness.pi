@@ -83,18 +83,20 @@ describe("the production cloud guardian", () => {
 		).toBe(false);
 	});
 
-	it("refuses with no screen, in one line naming a read", async () => {
+	it("refuses with no screen, in one line naming a read and one on what wasn't typed", async () => {
 		declareGuards(GUARDS.productionCloud);
 		const result = await guardian.review(parsed(DELETE), headless);
 
-		expect(result).toEqual({
-			block: true,
-			reason: refusalLine(parsed(DELETE)),
-		});
 		const reason = result && "reason" in result ? result.reason : "";
-		expect(reason.split("\n")).toHaveLength(1);
-		expect(reason).toContain("acme-prod");
-		expect(reason).toContain("list");
+		const [why, typed, ...more] = reason.split("\n");
+		expect(result).toMatchObject({ block: true });
+		expect(why).toBe(refusalLine(parsed(DELETE)));
+		expect(why).toContain("acme-prod");
+		expect(why).toContain("list");
+		expect(typed).toContain(
+			"no line the person typed here says to delete cp-1 by name",
+		);
+		expect(more).toEqual([]);
 	});
 
 	it("is held while the person is away", async () => {

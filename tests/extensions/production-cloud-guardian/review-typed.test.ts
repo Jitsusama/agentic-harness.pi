@@ -1,0 +1,177 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	createProductionCloudGuardian,
+	refusalLine,
+} from "../../../extensions/production-cloud-guardian/review.ts";
+import type { ProductionFindings } from "../../../lib/core/internal/guardian/production-cloud-gate.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../lib/guardian/report.ts";
+import {
+	forgetTypedLines,
+	keepTypedLine,
+} from "../../../lib/guardian/typed-lines.ts";
+import { resetUnanswered } from "../../../lib/guardian/unanswered.ts";
+import {
+	goAway,
+	heldCalls,
+	resetAway,
+} from "../../../lib/internal/away/state.ts";
+import {
+	declareGuards,
+	GUARDS,
+} from "../../../lib/internal/guardian/guards.ts";
+import { clear } from "../../../lib/internal/guardian/registry.ts";
+
+// A made-up production project, as the person's settings would name one.
+const recorded: ProductionFindings[] = [];
+const guardian = createProductionCloudGuardian(
+	() => ({ projects: [{ id: "acme-prod", number: "111122223333" }] }),
+	(findings) => recorded.push(findings),
+);
+
+type Ctx = Parameters<typeof guardian.review>[1];
+const headless = { hasUI: false } as unknown as Ctx;
+
+/** The person's window, keeping what it is told and how often it asks. */
+function window(): { ctx: Ctx; told: string[]; asked: () => number } {
+	const told: string[] = [];
+	let asked = 0;
+	const ctx = {
+		hasUI: true,
+		ui: {
+			setStatus: () => {},
+			notify: (text: string) => told.push(text),
+			custom: async () => {
+				asked += 1;
+				return undefined;
+			},
+		},
+	} as unknown as Ctx;
+	return { ctx, told, asked: () => asked };
+}
+
+const DELETE = "gcloud compute instances delete cp-1 --project acme-prod";
+
+function parsed(command: string) {
+	const findings = guardian.parse(command);
+	if (!findings) throw new Error(`nothing found in ${command}`);
+	return findings;
+}
+
+afterEach(() => {
+	recorded.length = 0;
+	forgetTypedLines(headless);
+	setGuardReportSink(undefined);
+	resetAway();
+	resetUnanswered();
+	clear();
+});
+
+describe("the production cloud guardian, of a delete the person typed", () => {
+	it("runs it unasked, tells them which line it went on and records it", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+		const { ctx, told, asked } = window();
+		keepTypedLine(ctx, "delete the cp-1 instance in prod", Date.now());
+
+		expect(await guardian.review(parsed(DELETE), ctx)).toBeUndefined();
+
+		expect(asked(), "no panel").toBe(0);
+		expect(told).toEqual([
+			'Running a production cloud delete because you typed: "delete the cp-1 instance in prod"',
+		]);
+		expect(recorded.map((found) => found.command)).toEqual([DELETE]);
+		expect(reports.map((report) => [report.guard, report.kind])).toEqual([
+			["production-cloud", "waved"],
+		]);
+		expect(reports[0]?.body).toContain("delete the cp-1 instance in prod");
+		expect(reports[0]?.body).toContain(DELETE);
+	});
+
+	it("runs it while they are away, and with no screen, held for nobody", async () => {
+		declareGuards(GUARDS.productionCloud);
+		keepTypedLine(headless, "delete instance cp-1", Date.now());
+		goAway("finish the plan");
+
+		expect(await guardian.review(parsed(DELETE), headless)).toBeUndefined();
+
+		expect(heldCalls()).toEqual([]);
+		expect(recorded.map((found) => found.command)).toEqual([DELETE]);
+	});
+
+	it("holds one no line of theirs asked for, saying what wasn't typed", async () => {
+		declareGuards(GUARDS.productionCloud);
+		keepTypedLine(headless, "delete instance cp-2", Date.now());
+
+		const result = await guardian.review(parsed(DELETE), headless);
+
+		expect(result).toEqual({
+			block: true,
+			reason: `${refusalLine(parsed(DELETE))}\nIt runs unasked only as one plain delete the person typed for in this session, by the thing's name: no line the person typed here says to delete cp-1 by name. Typing that is the person's; a relayed message is no such line.`,
+		});
+		expect(recorded).toEqual([]);
+	});
+
+	it("says what wasn't typed of one held while they are away", async () => {
+		declareGuards(GUARDS.productionCloud);
+		keepTypedLine(headless, "delete instance cp-2", Date.now());
+		goAway("finish the plan");
+
+		const result = await guardian.review(parsed(DELETE), headless);
+
+		expect(heldCalls().map((held) => held.guard)).toEqual(["production-cloud"]);
+		expect(result?.reason).toContain(
+			"no line the person typed here says to delete cp-1 by name",
+		);
+	});
+
+	it("still asks at a screen where no line of theirs asked for it", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const { ctx, told, asked } = window();
+		keepTypedLine(ctx, "look at instance cp-1", Date.now());
+
+		expect(await guardian.review(parsed(DELETE), ctx)).toMatchObject({
+			block: true,
+		});
+		expect(asked(), "the panel").toBe(1);
+		expect(told).toEqual([]);
+	});
+
+	it("takes no line for a call in a script file, or one it isn't sure of", async () => {
+		declareGuards(GUARDS.productionCloud);
+		keepTypedLine(headless, "delete instance cp-1", Date.now());
+		const scripted = { ...parsed(DELETE), scripts: ["deploy.sh"] };
+		const within = { ...parsed(DELETE), graveIn: ["deploy.sh"] };
+
+		for (const findings of [scripted, within])
+			expect(await guardian.review(findings, headless)).toMatchObject({
+				block: true,
+			});
+		expect(recorded).toEqual([]);
+	});
+
+	it("forgets a line with its session", async () => {
+		declareGuards(GUARDS.productionCloud);
+		keepTypedLine(headless, "delete instance cp-1", Date.now());
+		forgetTypedLines(headless);
+
+		expect(await guardian.review(parsed(DELETE), headless)).toMatchObject({
+			block: true,
+		});
+	});
+
+	it("keeps the twenty newest lines and no more", async () => {
+		declareGuards(GUARDS.productionCloud);
+		keepTypedLine(headless, "delete instance cp-1", Date.now() - 60_000);
+		for (let line = 0; line < 19; line += 1)
+			keepTypedLine(headless, `note ${line}`, Date.now());
+		expect(await guardian.review(parsed(DELETE), headless)).toBeUndefined();
+		keepTypedLine(headless, "one more", Date.now());
+		expect(await guardian.review(parsed(DELETE), headless)).toMatchObject({
+			block: true,
+		});
+	});
+});

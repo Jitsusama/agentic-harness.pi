@@ -1,0 +1,44 @@
+/**
+ * The lines the person typed to a session, kept for a guard that
+ * takes one as their yes. Whoever hears what is typed decides whose
+ * words they are and keeps them here (`review-integration/typed.ts`:
+ * interactive input in the person's own window, never a start prompt,
+ * a relayed message or a command to pi); a guard only reads.
+ */
+
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { sessionSlot } from "../core/session/index.ts";
+
+/** A line the person typed, and when. */
+export interface KeptLine {
+	readonly text: string;
+	readonly at: number;
+}
+
+/** How many lines are kept, the newest. */
+const LINES_MOST = 20;
+
+function kept(session: ExtensionContext): KeptLine[] {
+	return sessionSlot<KeptLine[]>("pi:persons-typed-lines", session, () => []);
+}
+
+/** Keep `text`, which the person typed in `session` at `at`. */
+export function keepTypedLine(
+	session: ExtensionContext,
+	text: string,
+	at: number,
+): void {
+	const lines = kept(session);
+	lines.push({ text, at });
+	if (lines.length > LINES_MOST) lines.shift();
+}
+
+/** The lines the person typed in `session`, oldest first. */
+export function typedLines(session: ExtensionContext): readonly KeptLine[] {
+	return [...kept(session)];
+}
+
+/** Forget what `session` heard typed, as it becomes another session. */
+export function forgetTypedLines(session: ExtensionContext): void {
+	kept(session).length = 0;
+}

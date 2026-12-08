@@ -176,6 +176,24 @@ back ask first, and records the rest without stopping the work.
 - **Refuses:** a command that asks, with no screen to ask on, in
   one line saying why and what a read would look like. At the
   screen, only Enter runs it.
+- **Runs unasked:** one plain delete the person typed for in this
+  session. Work they asked for isn't held for a second word, so
+  where the command is a single `gcloud`, `kubectl`, `helm` or
+  `gsutil` delete and nothing else, and the newest sentence they
+  typed naming each thing it deletes is a plain order to delete
+  it, by its name and its kind, the command runs and the person is
+  told which line it ran on. The reading is narrow, since a delete
+  can't be taken back: a question, a doubt or a turn ("if", "not",
+  "but") is no order; a name said as where another thing is ("the
+  disk of instance cp-1") orders no delete of it; a later line
+  that opens by stopping shuts
+  the ones before it; quoted and fenced text is nobody's order; an
+  option this guard doesn't know, a second command or a name the
+  line didn't hold falls back to the panel, the hold or the
+  refusal above, which then says what no line of theirs said. A
+  line stands twelve hours. Only what the person typed at this
+  session's prompt counts: a message from another session is no
+  such line.
 
 The guard, `production-cloud`, is pinned to block: no setting
 lowers it.

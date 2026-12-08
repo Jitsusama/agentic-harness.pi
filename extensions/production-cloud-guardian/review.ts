@@ -14,6 +14,10 @@
  * line why, and what a read would look like, so work that only needed
  * to look carries on. Only Enter runs it: anything else the panel
  * hands back, Escape and a note included, leaves it unrun.
+ *
+ * A delete the person typed for in this session, by the thing's name,
+ * is their yes already (`cloud-typed.ts`): it runs unasked, away or
+ * not, they are told which line it went on, and it is recorded.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -27,6 +31,10 @@ import {
 	judgeWithScripts,
 	type ScriptedFindings,
 } from "../../lib/core/internal/guardian/cloud-scripts.ts";
+import {
+	type TypedYes,
+	typedYes,
+} from "../../lib/core/internal/guardian/cloud-typed.ts";
 import { unreadSaid } from "../../lib/core/internal/guardian/cloud-unread.ts";
 import {
 	type CloudJudgement,
@@ -38,6 +46,7 @@ import {
 import { approvalUnder } from "../../lib/guardian/apply.ts";
 import { formatRedirectBlock } from "../../lib/guardian/redirect.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
+import { typedLines } from "../../lib/guardian/typed-lines.ts";
 import {
 	ALLOW,
 	type CommandGuardian,
@@ -55,6 +64,9 @@ const REJECT = [{ key: "r", label: "Reject" }];
 const TITLE = "Production Cloud Change";
 
 const RECORDED = "Production Cloud Change, Recorded";
+
+/** How much of a typed line the person is shown back. */
+const LINE_SHOWN = 200;
 
 /** How many script files a refusal names. */
 const MOST_NAMED = 3;
@@ -212,6 +224,30 @@ function fenced(text: string, language: string): string[] {
 }
 
 /**
+ * The line the person typed in `ctx`'s session that is their yes to
+ * `parsed`, or what is lacking for one. A call found in a script file,
+ * or one not read for sure, takes no line: what would run isn't in
+ * the words a line could name.
+ */
+function typedFor(
+	parsed: ProductionFindings & Partial<ScriptedFindings>,
+	ctx: ExtensionContext,
+): TypedYes {
+	const files = [parsed.scripts, parsed.graveIn, parsed.unread];
+	if (files.some((paths) => (paths?.length ?? 0) > 0))
+		return { lacking: "it runs a script file, which no line names" };
+	if (unsure(parsed.command) !== undefined)
+		return { lacking: "one of its calls isn't read for sure" };
+	return typedYes(parsed.command, parsed.grave, typedLines(ctx), Date.now());
+}
+
+/** What a refusal says of the typed line that would have let it run. */
+function typedLacking(typed: TypedYes): string {
+	const lacking = "lacking" in typed ? typed.lacking : "";
+	return `It runs unasked only as one plain delete the person typed for in this session, by the thing's name: ${lacking}. Typing that is the person's; a relayed message is no such line.`;
+}
+
+/**
  * A guardian judging against what `judgement` says at each command: the
  * person's production projects and where gcloud and kubectl point. A
  * change that goes ahead unasked is kept through `record`.
@@ -253,6 +289,25 @@ export function createProductionCloudGuardian(
 				});
 				return ALLOW;
 			}
+			// What the person typed for is theirs already: asking again
+			// would hold their own work for a second word.
+			const typed = typedFor(parsed, ctx);
+			if ("line" in typed) {
+				const line = typed.line.slice(0, LINE_SHOWN);
+				record(parsed);
+				if (ctx.hasUI && !process.env.SUBAGENT_RUN_ID)
+					ctx.ui.notify(
+						`Running a production cloud delete because you typed: "${line}"`,
+						"info",
+					);
+				reportGuard({
+					guard: GUARDS.productionCloud.name,
+					kind: "waved",
+					title: "Production cloud delete on the person's typed line",
+					body: `Typed: ${line}\n\n${explain(parsed)}`,
+				});
+				return ALLOW;
+			}
 			// Enter approves the whole command, so nothing is asked of the
 			// person that holds a call they aren't shown.
 			if (parsed.grave.length > MOST_SHOWN) {
@@ -278,9 +333,13 @@ export function createProductionCloudGuardian(
 			if (approval.kind === "held")
 				return {
 					block: true,
-					reason: `${refusalLine(parsed)}\n${approval.reason}`,
+					reason: `${refusalLine(parsed)}\n${approval.reason}\n${typedLacking(typed)}`,
 				};
-			if (!ctx.hasUI) return refused;
+			if (!ctx.hasUI)
+				return {
+					block: true,
+					reason: `${refusalLine(parsed)}\n${typedLacking(typed)}`,
+				};
 
 			const asked = await approval.asked((closer) =>
 				promptSingle(ctx, {
