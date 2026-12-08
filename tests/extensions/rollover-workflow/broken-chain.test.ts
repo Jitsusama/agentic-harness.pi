@@ -34,6 +34,10 @@ import {
 	TOOLS_GIVEN_BACK,
 } from "../../../extensions/rollover-workflow/broken-chain.ts";
 import rolloverWorkflow from "../../../extensions/rollover-workflow/index.ts";
+import {
+	holdKeptHistory,
+	leftOutOf,
+} from "../../../host/engine/kept-history.ts";
 import { typesLeftInParentLog } from "../../../lib/internal/session/rollover.ts";
 
 /** The tools pi declares by itself, which only the first system message names. */
@@ -258,25 +262,31 @@ describe("a log that lost an entry, resumed by pi", () => {
 	// The round on the mend: a tool put down after the break has only
 	// its removal left in the log, and was given back with the rest.
 	it("leaves down an extension's tool put down after the break", async () => {
-		const path = await written();
+		const sessions = SessionManager.create(dir, dir);
+		const session = await open(sessions);
+		await turn(session, "first");
+		await turn(session, "second");
+		session.setActiveToolsByName(
+			session.getActiveToolNames().filter((name) => name !== "kept_tool"),
+		);
+		await turn(session, "third");
+		session.dispose();
+		const path = fileOf(sessions);
 		tear(path);
-		const before = await open(SessionManager.open(path));
-		before.setActiveToolsByName(
-			before.getActiveToolNames().filter((name) => name !== "kept_tool"),
-		);
-		await turn(before, "fifth");
-		before.dispose();
+		const plain = await open(SessionManager.open(path));
+		const reopened = SessionManager.open(path);
 
-		const sessions = SessionManager.open(path);
-		const restarted = await open(sessions, { start: true });
+		const restarted = await open(reopened, { start: true });
 
+		expect(
+			plain.getActiveToolNames(),
+			"pi itself leaves it down",
+		).not.toContain("kept_tool");
 		expect(restarted.getActiveToolNames()).not.toContain("kept_tool");
-		expect(restarted.getActiveToolNames()).toEqual(
-			expect.arrayContaining(BUILT_IN),
-		);
-		expect(givenBack(sessions)).toEqual([
+		expect(givenBack(reopened)).toEqual([
 			{ tools: BUILT_IN, missingParent: expect.stringMatching(/\S/) },
 		]);
+		plain.dispose();
 		restarted.dispose();
 	});
 
@@ -375,6 +385,35 @@ describe("a log that lost an entry, resumed by pi", () => {
 		expect(started.getActiveToolNames()).not.toContain("bash");
 		expect(started.getActiveToolNames()).toContain("read");
 		started.dispose();
+	});
+
+	// A host holds a compacted log as a shorter view chained afresh,
+	// which read a torn log as whole, so nothing was given back there.
+	it("gets them back in a host, which holds only what a compaction kept", async () => {
+		const path = await written();
+		const whole = SessionManager.open(path);
+		const fourth = whole
+			.getBranch()
+			.find(
+				(entry) =>
+					entry.type === "message" &&
+					entry.message.role === "user" &&
+					JSON.stringify(entry.message.content).includes("fourth"),
+			);
+		whole.appendCompaction("what came before", fourth?.id ?? "", 1000);
+		const after = await open(whole);
+		await turn(after, "fifth");
+		after.dispose();
+		tear(path);
+
+		const held = holdKeptHistory(SessionManager.open(path));
+		const restarted = await open(held, { start: true });
+
+		expect(leftOutOf(held), "the host holds its shorter view").toBeDefined();
+		expect(restarted.getActiveToolNames()).toEqual(
+			expect.arrayContaining(BUILT_IN),
+		);
+		restarted.dispose();
 	});
 
 	it("names its record as one a rollover leaves in the parent log", async () => {

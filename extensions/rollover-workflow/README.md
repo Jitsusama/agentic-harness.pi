@@ -165,24 +165,35 @@ ends there. Only a session's first system message names the tools pi
 declares by itself, so such a session starts without `read`, `bash`,
 `edit` and `write`, and its first run writes their removal into the
 log for every later start to replay. On 8 December a cloud session
-came back from a restart that way: three days before, two writes had
-run together into one line of its log and swallowed an entry, and it
-had run on with its tools in memory until that start.
+came back from a restart that way: three days before, a write had
+stopped part way, the next ran into it on one line of its log, and
+both entries were gone. It had run on with its tools in memory until
+that start.
 
 When a session starts, or reloads, on a branch whose first entry
-names a parent the log does not hold, the workflow gives back each
-tool a fresh session would declare that no system message it can
-still read ever added, says which in the window, and writes a
-`tools-given-back` entry naming them and the missing parent. A tool
-the readable log added and later removed stays down, as do tools
-loaded on demand, a server's tools and the three pi declares only
-when asked. A start that names its tools by one of pi's flags is left
-as it asked.
+names a parent the log does not hold, the workflow gives back each of
+those four that this start registers, that is not active, and that no
+system message it can still read ever added. It says which in the
+window and writes a `tools-given-back` entry naming them and the
+missing parent, once; a record that can't be written stops nothing.
+One of the four the readable log added and later removed stays down.
+No other tool is touched: pi declares an extension's tool that
+nothing readable names, so the break costs a session none of those.
+A start that sets its tools by `--tools`, `--no-tools` or
+`--no-builtin-tools` is left as it asked; one that excludes tools is
+still mended, since pi never registers an excluded tool.
 
-One thing it cannot tell: pi writes a tool lost to the break as
-removed, exactly as it writes one an earlier start's flag took away.
-Where the log lost the tool's adding, the two read alike, and the
-tool comes back.
+The first run after writes the tools into the log, so later starts
+read them there, and until then each start gives them back again. A
+shared host holds a compacted log as a shorter view, whose first
+entry keeps naming the lost parent, so the break is read there too.
+
+Two things it cannot do. pi writes a tool lost to the break as
+removed, exactly as it writes one an earlier start's flag took away:
+where the log lost the tool's adding, the two read alike, and the
+tool comes back. And a rollover asked for before that first run
+writes a fresh log holding neither the tools nor the break, so the
+session it starts is without them again.
 
 ## The Log Left Behind
 
