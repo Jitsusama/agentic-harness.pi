@@ -1058,7 +1058,10 @@ gets past. It also misses:
   and a command holding one is read once more as bash has it:
   a `$'...'` ended past an apostrophe a backslash stands before
   and taken for its text, every backslash's form read as bash
-  reads it; a `$"..."` without its `$`; a `$$` whole; and a
+  reads it; a `$"..."` without its `$`; a `$$` whole; a
+  `{name}` hard before a redirection dropped, as bash takes
+  the `{fd}` of `kubectl {fd}>log delete` for the descriptor
+  it opens where another shell hands it to kubectl; and a
   backslash inside double quotes kept where bash keeps it. That
   reading only adds to the others. Where a stranger's words
   make it cost more than may be read, a door stops the call and

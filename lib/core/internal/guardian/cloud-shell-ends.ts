@@ -247,6 +247,23 @@ export function pastJoins(s: string, at: number): number {
 }
 
 /**
+ * Whether `word`, unquoted and hard before a redirection, names the
+ * descriptor it moves and is no word of its command: the `2` of
+ * `2>&1` in any shell, and in bash a `{name}`, which gives the
+ * descriptor it opens to that name. Another shell leaves a `{name}`
+ * a word, so a `reading` not made as bash has it keeps it and says
+ * it met one, and the reading made for that drops it: a
+ * `kubectl {fd}>log delete` deletes in bash, and is read so beside
+ * the reading that takes `{fd}` for what kubectl is asked.
+ */
+export function descriptor(word: string, reading: Reading): boolean {
+	if (/^\d+$/.test(word)) return true;
+	if (!/^\{[A-Za-z_]\w*\}$/.test(word)) return false;
+	if (!reading.asBash) reading.met = true;
+	return reading.asBash === true;
+}
+
+/**
  * The character before `at` of `s`, back past each line a lone
  * backslash ends there, which bash joins to the next.
  */

@@ -54,6 +54,7 @@ import {
 	closing,
 	closingSoon,
 	commandsEnd,
+	descriptor,
 	dollarQuote,
 	heredocNamed,
 	mayEnd,
@@ -772,8 +773,7 @@ class Reader {
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
 	private redirection(): void {
-		// The `2` of `2>&1` is a file descriptor, not a word.
-		if (this.inWord && !this.quoted && /^\d+$/.test(this.text)) {
+		if (this.inWord && !this.quoted && descriptor(this.text, this.reading)) {
 			this.text = "";
 			this.inWord = false;
 		}
