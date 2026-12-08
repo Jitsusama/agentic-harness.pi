@@ -394,6 +394,114 @@ describe("a review the person asked for, typed in the session's window", () => {
 	});
 });
 
+/**
+ * Joel, 8 December, typed "take a look at" and a link to a message
+ * that asked him to review a colleague's change. The review was
+ * written, and then held for a second line from him, since his line
+ * named no change and said no "review". What points the session at a
+ * change is his ask for it, whatever the verb; and where his line
+ * points at a message, the change is the one the session reads in
+ * answering that line.
+ */
+describe("a line that points the session at a change, whatever its verb", () => {
+	const message = "https://chat.example/archives/C1/p1796742949475689";
+
+	it("is their ask where it says to take a look at the change", async () => {
+		const { hears, reviews, posts } = session([260]);
+		hears(`take a look at ${link(260)}`);
+
+		expect(await reviews(260, "approve")).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is their ask for the change the session reads next, where it points at a message", async () => {
+		const { hears, reviews, posts } = session([261]);
+		hears(`take a look at ${message}`);
+
+		expect(await reviews(261, "approve")).toContain(
+			`Posted an approval on Shopify/world#261 ${ASKED}: "take a look at ${message}".`,
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("is their ask for each change read in answering it, once each", async () => {
+		const { hears, reviews, publishes, drafts, posts } = session([262, 263]);
+		hears(`review what ${message} asks for`);
+
+		expect(await reviews(262)).toContain(ASKED);
+		expect(await reviews(263)).toContain(ASKED);
+		await drafts(262);
+		expect(await publishes(262)).toMatch(REFUSED);
+		expect(posts()).toBe(2);
+	});
+
+	it("says no refusal on a read of a change while that line is their last", async () => {
+		const { hears, call } = session([264]);
+		hears(`take a look at ${message}`);
+
+		expect(await call("review_see", 264, { action: "change" })).not.toContain(
+			"⊘",
+		);
+	});
+
+	it("says to read the diff where a review is published with none read since", async () => {
+		const { hears, reads, drafts, publishes, posts } = session([265]);
+		await reads(265);
+		hears(`take a look at ${message}`);
+		await drafts(265);
+
+		const unread = await publishes(265);
+
+		expect(unread).toMatch(REFUSED);
+		expect(unread).toContain(
+			"read its diff with review_see diff and publish again: nothing more is asked of the person.",
+		);
+		expect(posts()).toBe(0);
+	});
+
+	it("reaches no change read after their next line", async () => {
+		const { hears, reviews, posts } = session([266]);
+		hears(`take a look at ${message}`);
+		hears("and tell me what the build did");
+
+		expect(await reviews(266)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("still reaches a change read before their next line", async () => {
+		const { hears, reads, drafts, publishes, posts } = session([267]);
+		hears(`take a look at ${message}`);
+		await reads(267);
+		hears("be thorough");
+		await drafts(267);
+
+		expect(await publishes(267)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is taken back by a later line that says not to post", async () => {
+		const { hears, reads, drafts, publishes, posts } = session([268]);
+		hears(`take a look at ${message}`);
+		await reads(268);
+		hears("don't post it yet");
+		await drafts(268);
+
+		expect(await publishes(268)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it.each([
+		["holds no link", "take a look"],
+		["asks for nothing of the link", `see ${message}`],
+	])("is no ask where it %s", async (_what, line) => {
+		const { hears, reviews, posts } = session([269]);
+		hears(line);
+
+		expect(await reviews(269)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+});
+
 describe("what is no ask of theirs for a review of this change", () => {
 	it("is an ask that names another change", async () => {
 		const { hears, reviews, posts } = session([220, 221]);

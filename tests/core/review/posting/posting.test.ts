@@ -16,6 +16,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	actingOn,
+	asksOfALink,
 	asksToPost,
 	changeKey,
 	isNamed,
@@ -440,10 +441,60 @@ describe("reading which changes a typed line asks a review of", () => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});
 
+	it.each([
+		"take a look at https://github.com/Shopify/world/pull/12",
+		"have a look: https://github.com/Shopify/world/pull/12",
+		"look at https://github.com/Shopify/world/pull/12 when you can",
+	])("takes a change they say to look at: %s", (line) => {
+		expect(reviewsAskedFor(line)).toEqual([world("12")]);
+	});
+
+	it.each([
+		"that looks fine: Shopify/world#12",
+		"I looked at Shopify/world#12 already",
+		"overlook Shopify/world#12",
+	])("takes none from a line where look asks nothing: %s", (line) => {
+		expect(reviewsAskedFor(line)).toEqual([]);
+	});
+
 	it("leaves a quoted line's change out of an ask made outside it", () => {
 		expect(
 			reviewsAskedFor("> Shopify/world#12\nreview Shopify/world#13"),
 		).toEqual([{ repo: "shopify/world", number: "13" }]);
+	});
+});
+
+describe("reading whether a typed line asks a review of what a link leads to", () => {
+	const message = "https://chat.example/archives/C1/p1796742949475689";
+
+	it.each([
+		`take a look at ${message}`,
+		`review what ${message} asks for`,
+		`Feedback please:\n${message}`,
+		"review https://github.com/Shopify/world/issues/12",
+	])(
+		"is so of a line that asks and holds a link that is no change: %s",
+		(line) => {
+			expect(asksOfALink(line), line).toBe(true);
+		},
+	);
+
+	it.each([
+		["holds no link", "take a look"],
+		["asks for nothing", `see ${message}`],
+		["asks only in a quoted line", `> take a look at ${message}\nok`],
+		["says not to", `don't review ${message} yet`],
+		["says not to post", `look at ${message} but don't post it`],
+		[
+			"is beside one that takes every review back",
+			`stop the review\nlook at ${message}`,
+		],
+		[
+			"names a change, which is asked for by its name",
+			`look at ${message} and https://github.com/Shopify/world/pull/12`,
+		],
+	])("is not so of a line that %s", (_what, line) => {
+		expect(asksOfALink(line), line).toBe(false);
 	});
 });
 

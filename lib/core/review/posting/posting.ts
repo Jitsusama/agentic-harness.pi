@@ -255,6 +255,14 @@ export function reviewsAskedFor(typed: string): NamedChange[] {
 }
 
 /**
+ * Whether a person's typed words ask for a review of what a link
+ * leads to, naming no change themselves.
+ */
+export function asksOfALink(_typed: string): boolean {
+	return false;
+}
+
+/**
  * The changes a person's typed words take a review back from: each
  * change named in a line that says not to review ("don't review",
  * "stop the review", "do not post a review") or not to post ("review
