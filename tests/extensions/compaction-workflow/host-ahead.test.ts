@@ -241,6 +241,60 @@ describe("the conversation summariser", () => {
 			expect(entries).toEqual([]);
 		});
 
+		it("logs a summary counted as outgrown once, whichever compaction comes next", async () => {
+			const { fire, summary, entries } = await writtenAhead();
+			completeSimple.mockResolvedValue(reply("## Goal"));
+			const ctx = context([userEntry, replyEntry], "a1");
+			summary.prepare(asContext(ctx));
+			await settle();
+			expect(
+				summary.outgrew(asContext(ctx), 420_000),
+				"not counted as outgrown",
+			).toBe(true);
+			expect(summary.state()).toBe("failed");
+
+			// pi compacts at the window's edge before the next try ahead.
+			const event = compactEvent();
+			event.preparation.tokensBefore = 420_000;
+			const result = (await fire("session_before_compact", event, ctx)) as {
+				compaction: { details: Record<string, unknown> };
+			};
+
+			expect(entries.filter(([type]) => type === AHEAD_UNUSED_ENTRY)).toEqual([
+				[
+					AHEAD_UNUSED_ENTRY,
+					{
+						reason:
+							"the conversation grew from 300,000 to 420,000 tokens since it was written",
+						tries: 1,
+						halved: false,
+					},
+				],
+			]);
+			expect(result.compaction.details).toMatchObject({
+				written: "on the spot",
+			});
+		});
+
+		it("forgets a summary counted as outgrown once the branch leaves its point", async () => {
+			const { fire, summary } = await writtenAhead();
+			completeSimple.mockResolvedValue(reply("## Goal"));
+			const ctx = context([userEntry, replyEntry], "a1");
+			summary.prepare(asContext(ctx));
+			await settle();
+			summary.outgrew(asContext(ctx), 420_000);
+			expect(summary.failedAhead()).toBe(1);
+
+			const elsewhere = [userEntry, { ...replyEntry, id: "b1" }];
+			await fire(
+				"session_tree",
+				{ newLeafId: "b1", oldLeafId: "a1" },
+				context(elsewhere, "b1"),
+			);
+
+			expect(summary.failedAhead()).toBe(0);
+		});
+
 		it("discards a summary of a point the branch has left, and writes one on the spot", async () => {
 			const { fire, summary, entries } = await writtenAhead();
 			completeSimple.mockResolvedValue(reply("## Goal"));
