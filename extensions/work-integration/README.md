@@ -152,11 +152,12 @@ it brought with the trunk the checkout itself tracks, and marks the
 tree with the files of `.pi` code that differ
 (`lib/internal/fence/brought-code.ts`). A plain pi started in a
 folder whose `.pi` still holds one of those files is answered no,
-and is told which files the carry brought. Where the comparison
+and is told which files the carry brought; the arrival's own line
+for the tree says the same. Where the comparison
 can't be made, the tree is marked whole and the line says why.
-Starting pi there with `--approve` lifts the mark, since that is the
-person's word on that code, and later plain starts load the folder
-as pi's trust store says; an arrival that again brings such code
+Starting a session there with `--approve` lifts the mark, since that
+is the person's word on that code, and later plain starts load the
+folder as pi's trust store says; an arrival that again brings such code
 marks it again. What it gives the person: code a session on another
 machine wrote into `.pi` isn't run on this one, outside the fence,
 before they have said so, and a checkout whose `.pi` is only the
