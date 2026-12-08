@@ -100,6 +100,49 @@ describe("a lease", () => {
 		expect(told[0]?.text).toContain("reached for");
 	});
 
+	it("says of two peers changing the file that both have been told", async () => {
+		peer("session-w", ["WCJQSG"], []);
+		peer("session-p", ["P9R1KI"], []);
+		leased("session-w", {});
+		leased("session-p", {});
+		const { fire } = await startSession();
+
+		await fire(...editing("a.ts"));
+
+		expect((await resultOf(fire, "t1"))?.[1]).toMatch(
+			/ are changing .*a\.ts too, and have been told\. /,
+		);
+		expect(sentOut()).toHaveLength(2);
+	});
+
+	it("says of two peers in a checkout a command rewrites that both have been told", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		peer("session-p", ["P9R1KI"], []);
+		leased("session-w", { checkout: fixture.root });
+		leased("session-p", {
+			checkout: fixture.root,
+			subject: join(fixture.root, "b.ts"),
+		});
+		const { fire } = await startSession();
+
+		await fire(
+			"tool_call",
+			{
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "b",
+				input: { command: "git rebase main" },
+			},
+			{ cwd: fixture.root },
+		);
+
+		expect((await resultOf(fire, "b"))?.[1]).toMatch(
+			/ is changing \S+\.ts; and \w+ \(since \d\d:\d\d\) is changing \S+\.ts, and have been told\. /,
+		);
+		expect(sentOut()).toHaveLength(2);
+	});
+
 	it("tells the holder once in the hour, across processes and its retaken claims", async () => {
 		// Each process kept its own memory, keyed by when the holder took
 		// its lease, so subagents, reloads and the holder's every new run
