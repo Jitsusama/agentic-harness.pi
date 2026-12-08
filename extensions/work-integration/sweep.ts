@@ -69,6 +69,13 @@ import { census } from "../../lib/mesh/liveness.ts";
 import { createPresences, type Presence } from "../../lib/mesh/presence.ts";
 import { listedOpenFiles } from "./open-files.ts";
 import { rememberStatuses } from "./status-memory.ts";
+import {
+	ON_A_CALL,
+	SWEEP_ASKS_WITHIN_MS,
+	SWEEP_JUDGES_WITHIN_MS,
+	standsDownNow,
+	sweepCallWatch,
+} from "./sweep-call.ts";
 
 /** How long after a session starts its first sweep runs. */
 const FIRST_SWEEP_MS = 3 * 60 * 1000;
@@ -178,6 +185,16 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 		return;
 	}
 	if (sweptOutsideSince(lock, now, judged) !== undefined) return;
+	// Held as the outside runner's is (`sweep-call.ts`): none begins
+	// under a call, one begun since stands it down at its next tree, and
+	// it asks and judges for minutes from its turn. On 8 December a
+	// session's sweep walked 564 trees for twenty minutes.
+	const call = sweepCallWatch();
+	if (await call.look()) {
+		logSweep({ ms: 0, stoodDownFor: ON_A_CALL }, now);
+		return;
+	}
+	call.start();
 	await sweepAndLog({
 		// Asked only by a sweep that runs, as the sweep says why, and
 		// waited on, so a quest answers from its tree as it stands now.
@@ -207,7 +224,10 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 		},
 		restMs: SWEEP_REST_MS,
 		stopsJudgingAt: performance.now() + HOST_SWEEP_JUDGES_FOR_MS,
-	});
+		standsDownFor: () => standsDownNow(call),
+		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
+		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
+	}).finally(() => call.stop());
 }
 
 /** Where every sweep on the machine takes its turn. */

@@ -50,8 +50,9 @@ interface Remembered {
 export interface StatusMemory {
 	exec: Exec;
 	/**
-	 * Writes what this sweep asked, dropping trees it didn't and the
-	 * `refused` ones, whose take found the answer out of date.
+	 * Writes what this sweep asked and, for the rest of its day, what
+	 * an earlier one learnt of a tree this one didn't reach, dropping
+	 * the `refused` ones, whose take found the answer out of date.
 	 */
 	save(refused?: readonly string[]): void;
 }
@@ -67,10 +68,13 @@ export function rememberStatuses(
 ): StatusMemory {
 	const before = readRemembered(file);
 	const after: Record<string, Remembered> = {};
+	// The trees this sweep asked of, answered from memory or by git.
+	const asked = new Set<string>();
 	return {
 		exec: async (command, args) => {
 			const path = statusOf(command, args);
 			if (path === undefined) return await exec(command, args);
+			asked.add(path);
 			const look = lookOf(path);
 			// The question is part of what was seen: clean to one status's
 			// flags isn't clean to another's.
@@ -104,6 +108,16 @@ export function rememberStatuses(
 			const forgotten = new Set(refused.map(samePath));
 			for (const path of Object.keys(after)) {
 				if (forgotten.has(samePath(path))) delete after[path];
+			}
+			// What an earlier sweep learnt of a tree this one never reached
+			// stands for the rest of its day: a run asks for a few minutes
+			// from its turn, and one that forgot the trees it left would
+			// have each asked afresh by the run that reaches it.
+			for (const [path, old] of Object.entries(before)) {
+				if (asked.has(path) || forgotten.has(samePath(path))) continue;
+				if (old.stdout.trim() === "") continue;
+				if (now() - old.at >= STATUS_REMEMBERED_MS) continue;
+				after[path] = old;
 			}
 			// A name of its own, so two sweeps saving at once can't tear it.
 			const aside = `${file}.${process.pid}.writing`;

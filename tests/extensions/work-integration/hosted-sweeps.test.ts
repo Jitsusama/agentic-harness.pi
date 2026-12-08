@@ -41,6 +41,11 @@ const judgesFor: (number | undefined)[] = [];
 /** What each sweep was told to stand down for, asked as it ran. */
 const stoodDownFor: (string | undefined)[] = [];
 
+// No call is on: the machine's own program is never asked.
+vi.mock("../../../lib/internal/calls/probe.ts", () => ({
+	askCall: async () => false,
+}));
+
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
 	sweepEndedTrees: async (deps: {
 		stopsJudgingAt?: number;

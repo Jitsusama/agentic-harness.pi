@@ -580,7 +580,9 @@ folder, changes none of those, so a remembered answer can be stale,
 and only a dirty one is kept: it can keep a tree a day longer, never
 offer one. A tree that reads clean is asked each sweep, so no take
 begins on a stale answer. Only a sweep that ran saves, never one that
-rested or found another running.
+rested or found another running, and it keeps, for the rest of its
+day, what an earlier sweep learnt of a tree it didn't reach, since a
+run asks for two minutes and the next begins elsewhere.
 
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
