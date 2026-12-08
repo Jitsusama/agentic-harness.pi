@@ -767,15 +767,15 @@ export async function follow(
 	};
 	// A host's slots are found by the conversation each call runs in, and
 	// a watch or a timer may call back outside it, where a slot read
-	// would throw and take every conversation down with the host.
+	// would throw and take every conversation down with the host. Once
+	// stopped, nothing that calls back is heard.
 	const key = inHost ? sessionKeyOf(ctx) : undefined;
 	const within = (fn: () => void) =>
-		key === undefined ? fn() : withSession(key, fn);
+		stopped || (key === undefined ? fn() : withSession(key, fn));
 	const consider = (settled = false) => within(() => considerNow(settled));
 
-	// In place before the watch is, which takes a moment to start: a
-	// runtime that replaces this one meanwhile stops it, and the watch
-	// that then starts is closed here rather than left open for good.
+	// In place before the watch starts, which takes a moment: a runtime
+	// that replaces this one meanwhile stops it, and it closes the watch.
 	sessionCell<Unwatch>(FOLLOWER_CELL, ctx).set(stop);
 	unwatch = await watchHeads(
 		roots,

@@ -166,7 +166,7 @@ it(
 			// one left: later versions holding as many is a copy kept at each
 			// reload, and the first alone is what one load keeps for good.
 			const heap = grew < GROWTH_BOUND ? "" : await inspecting.snapshot();
-			const held = VERSIONS.slice(0, heap === "" ? 0 : 3).flatMap((name, at) =>
+			const held = VERSIONS.slice(0, heap === "" ? 0 : -1).flatMap((name, at) =>
 				retainersOf(heap, `/versions/${name}/`, at === 0 ? 5 : 0),
 			);
 			expect(
