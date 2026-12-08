@@ -168,8 +168,17 @@ export interface NeedRecord extends Omit<NeedAsked, "fromText" | "selves"> {
 	 * Set where a worker machine's need was never looked for, neither
 	 * its door nor its node's own socket listing cells and ties: kept so
 	 * the measure sees it, and told apart from one looked for and lost.
+	 * Such a line keeps none of its asker's words, since a need keeps
+	 * only those some cell works on and no cell was listed.
 	 */
 	readonly unlisted?: true;
+	/**
+	 * Set on an `unlisted` line where the door answered and held no list
+	 * of cells or ties, as a node from before those lists does. Left out
+	 * where nothing answered, so a door that is down or slow is told
+	 * from a node yet to be upgraded.
+	 */
+	readonly refused?: true;
 }
 
 /** What a need is routed over. */
@@ -1356,7 +1365,11 @@ export const NEED_AGAIN_MS = 10 * 60 * 1000;
  * messages make, so a need lost there may want a far tie. A need asked
  * there that neither lists is still nothing to its asker, and keeps a
  * line marked `unlisted`, since a machine whose needs all go nowhere
- * must show in the measure. Who stopped
+ * must show in the measure; that line keeps no word of the ask, none
+ * being one a cell works on, so each such ask is kept, and says
+ * `refused` where the door answered that it holds no such list. The
+ * door goes first where both list, as the one its node means a session
+ * there to ask. Who stopped
  * the asker is always said here, since it alone keeps such a cell from
  * being taken: `live` names it too, as one a need may be found through.
  * A record the folder won't take is left unkept rather than refusing the send: the
@@ -1380,6 +1393,7 @@ export async function needAt(
 		[how.worker, true],
 		[socket, false],
 	];
+	let refused = false;
 	for (const [door, workers] of doors) {
 		if (door === undefined) continue;
 		const [cells, ties, hubs] = await Promise.all([
@@ -1387,7 +1401,10 @@ export async function needAt(
 			listAt(door, "tie", ["strength", "heard", "today"], LIST_PATIENCE_MS),
 			listAt(door, "hub", HUB_FIELDS, LIST_PATIENCE_MS),
 		]);
-		if (!lists(cells) || !lists(ties)) continue;
+		if (!lists(cells) || !lists(ties)) {
+			if (workers) refused = cells !== undefined || ties !== undefined;
+			continue;
+		}
 		const routed = routeNeed(asked, {
 			foragers: foragersFrom(cells),
 			ties: tieGraphFrom(ties, asked.at),
@@ -1403,13 +1420,14 @@ export async function needAt(
 		await keep({
 			need: asked.need,
 			asker: asked.asker,
-			words: asked.words,
+			words: [],
 			at: asked.at,
 			path: [],
 			fit: null,
 			cells: 0,
 			door: "worker",
 			unlisted: true,
+			...(refused ? { refused: true as const } : {}),
 		});
 	}
 	return undefined;
