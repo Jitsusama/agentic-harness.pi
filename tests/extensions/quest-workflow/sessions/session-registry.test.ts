@@ -291,41 +291,6 @@ describe("following a session onto its quests", () => {
 		expect(observeRecords(loadRecords()).repaired).toEqual([]);
 	});
 
-	// As a session that left for another machine and came back: its log
-	// is placed in the folder its tree arrived in, and it is started
-	// there. A record still naming the folder it left has Restore start
-	// it where pi finds no log of it.
-	it("names the folder a resumed session runs in now, in place of the one it ended in", () => {
-		recordSession(
-			{ sessionId: "sess-1", cwd: "/before", instanceId: "inst-1" },
-			NOW,
-		);
-		const record = readRecord("sess-1");
-		if (record === undefined) throw new Error("no record was written");
-		saveRecord(closeRecord(record, "quit", NOW));
-
-		recordSession({
-			sessionId: "sess-1",
-			cwd: "/arrived",
-			instanceId: "inst-2",
-		});
-
-		expect(readRecord("sess-1")).toMatchObject({
-			cwd: "/arrived",
-			instanceId: "inst-2",
-			openedAt: NOW.toISOString(),
-		});
-		// One that names no folder leaves the record's as it was.
-		const back = readRecord("sess-1");
-		if (back === undefined) throw new Error("no record was written");
-		saveRecord(closeRecord(back, "quit", NOW));
-		recordSession({ sessionId: "sess-1", cwd: "", instanceId: "inst-3" });
-		expect(readRecord("sess-1")).toMatchObject({
-			cwd: "/arrived",
-			instanceId: "inst-3",
-		});
-	});
-
 	it("puts right on its heartbeat a record a reader stamped died while it runs", () => {
 		const running = currentProcessIdentity();
 		const input = {

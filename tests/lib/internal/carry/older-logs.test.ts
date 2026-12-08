@@ -10,6 +10,7 @@ import {
 	readdirSync,
 	readFileSync,
 	renameSync,
+	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -71,31 +72,47 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		);
 	});
 
-	it("takes only plain files that pi would open as this session's log", () => {
+	it("takes no file that isn't this session's log, or that pi doesn't list", () => {
 		const store = folder(made, "store");
 		const placed = logIn(store, "--scratch--");
 		const others = [
 			logIn(store, "--a--", `2026-11-07_${SESSION}x.jsonl`, `${SESSION}x`),
 			logIn(store, "--a--", "2026-11-07_other.jsonl", "other"),
 			logIn(store, "--a--", `${NAME}.bak`),
-			// pi names each log it writes `<time>_<id>.jsonl`, so only those
-			// are read, and an id that is short takes in no other session's.
-			logIn(store, "--a--", `named-${SESSION}.jsonl`),
-			logIn(store, "--a--", `2026-11-07_${SESSION}_.jsonl`),
-			logIn(store, "--a--", "renamed-by-hand.jsonl"),
 			// Named as this session's, and another's by what it holds.
 			logIn(store, "--a--", `2026-10-01_${SESSION}.jsonl`, "another"),
 			logIn(store, "--a--", `2026-10-02_x_${SESSION}.jsonl`, `x_${SESSION}`),
 			logIn(folder(made, "elsewhere"), "--c--"),
 		];
 		mkdirSync(join(store, "--b--", NAME), { recursive: true });
-		// A link to a log of this session that lies outside the store.
-		symlinkSync(
-			others.at(-1) ?? "",
-			join(store, "--b--", `link_${SESSION}.jsonl`),
-		);
-		symlinkSync(join(others.at(-1) ?? "", ".."), join(store, "--linked--"));
 		writeFileSync(join(store, "a-file"), "");
+
+		expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
+			aside: [],
+			kept: [],
+		});
+		for (const other of others) {
+			expect(existsSync(other), `${other} is left`).toBe(true);
+		}
+	});
+
+	// What it passes by though pi started in that folder would open it:
+	// only names as pi gives one are read outside the placed log's
+	// folder, so a store of thousands costs a listing and not a read of
+	// each, and nothing is renamed through a link. None of these is said.
+	it("passes by, unsaid, a log of the session under a name pi didn't give it or reached through a link", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--");
+		const outside = logIn(folder(made, "elsewhere"), "--c--");
+		const others = [
+			logIn(store, "--a--", `named-${SESSION}.jsonl`),
+			logIn(store, "--a--", `2026-11-07_${SESSION}_.jsonl`),
+			logIn(store, "--a--", "renamed-by-hand.jsonl"),
+			outside,
+		];
+		mkdirSync(join(store, "--b--"));
+		symlinkSync(outside, join(store, "--b--", `link_${SESSION}.jsonl`));
+		symlinkSync(join(outside, ".."), join(store, "--linked--"));
 
 		expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
 			aside: [],
@@ -263,6 +280,24 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		});
 
 		expect(kept).toEqual([`${stuck}: the disk said no`]);
+		expect(aside).toEqual([`${moved}${ASIDE}`]);
+	});
+
+	// As where another arrival of the same carry renamed it first.
+	it("says nothing of one that is gone by the time it would be renamed", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+		const gone = logIn(store, "--a--");
+		const moved = logIn(store, "--b--");
+
+		const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW, {
+			move: (from, to) => {
+				if (from === gone) rmSync(gone);
+				renameSync(from, to);
+			},
+		});
+
+		expect(kept).toEqual([]);
 		expect(aside).toEqual([`${moved}${ASIDE}`]);
 	});
 

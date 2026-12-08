@@ -1,0 +1,167 @@
+/**
+ * The folder a session's record names once the session is resumed.
+ *
+ * A session that left for another machine and came back has its log
+ * placed in the folder its tree arrived in, and pi opens an id's log
+ * only where it is started in the folder that log names. Restore
+ * starts a session in the folder its record names, so a record still
+ * naming the folder the session left has Restore start it where pi
+ * finds no log of it.
+ */
+
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { recordSession } from "../../../../extensions/quest-workflow/session-registry.ts";
+import {
+	readRecord,
+	saveRecord,
+} from "../../../../extensions/quest-workflow/sessions/records.ts";
+import { currentProcessIdentity } from "../../../../lib/internal/quest/sessions/process-liveness.ts";
+import {
+	closeRecord,
+	openRecord,
+} from "../../../../lib/internal/quest/sessions/session-registry.ts";
+
+const NOW = new Date("2026-07-28T18:00:00.000Z");
+const SESSION = "sess-1";
+
+let stateHome: string;
+let savedStateHome: string | undefined;
+
+beforeEach(() => {
+	savedStateHome = process.env.XDG_STATE_HOME;
+	stateHome = mkdtempSync(join(tmpdir(), "session-registry-folder-"));
+	process.env.XDG_STATE_HOME = stateHome;
+});
+
+afterEach(() => {
+	if (savedStateHome !== undefined) process.env.XDG_STATE_HOME = savedStateHome;
+	else delete process.env.XDG_STATE_HOME;
+	rmSync(stateHome, { recursive: true, force: true });
+});
+
+/** The session's log, whose header names the folder `cwd`, or none. */
+function logNaming(cwd?: string): string {
+	const path = join(stateHome, `${SESSION}.jsonl`);
+	writeFileSync(
+		path,
+		`${JSON.stringify({ type: "session", id: SESSION, ...(cwd ? { cwd } : {}) })}\n`,
+	);
+	return path;
+}
+
+/** The session's record as it ran in `/before`, naming `process` if any. */
+function ranBefore(process?: ReturnType<typeof currentProcessIdentity>) {
+	return openRecord({
+		sessionId: SESSION,
+		instanceId: "inst-1",
+		cwd: "/before",
+		...(process ? { process } : {}),
+		now: NOW,
+	});
+}
+
+/** The folder the session's record names now. */
+function folderRecorded(): string | undefined {
+	return readRecord(SESSION)?.cwd;
+}
+
+describe("the folder a resumed session's record names", () => {
+	it("is the one its log names now, in place of the one it ended in", () => {
+		saveRecord(closeRecord(ranBefore(), "quit", NOW));
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/arrived",
+			instanceId: "inst-2",
+			sessionFile: logNaming("/arrived"),
+		});
+
+		expect(readRecord(SESSION)).toMatchObject({
+			cwd: "/arrived",
+			instanceId: "inst-2",
+			openedAt: NOW.toISOString(),
+		});
+	});
+
+	// As one whose folder is gone, opened by its file and gone on with
+	// in another: its log stays where it was, and pi asked by id in the
+	// new folder finds none there and offers a fork.
+	it("is the one its log names, where its pi runs in another", () => {
+		saveRecord(closeRecord(ranBefore(), "quit", NOW));
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/gone-on-in",
+			instanceId: "inst-2",
+			sessionFile: logNaming("/before"),
+		});
+
+		expect(folderRecorded()).toBe("/before");
+	});
+
+	it.each([
+		["its log isn't named", () => undefined],
+		["its log can't be read", () => join(stateHome, "no-such.jsonl")],
+		["its log names no folder", () => logNaming()],
+	])("stays as it was where %s", (_, file) => {
+		saveRecord(closeRecord(ranBefore(), "quit", NOW));
+		const sessionFile = file();
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/arrived",
+			instanceId: "inst-2",
+			...(sessionFile ? { sessionFile } : {}),
+		});
+
+		expect(readRecord(SESSION)).toMatchObject({
+			cwd: "/before",
+			instanceId: "inst-2",
+		});
+	});
+
+	// A power-off leaves the record open under the process it took away.
+	it("is the one its log names where the record was left open under another process", () => {
+		const running = currentProcessIdentity();
+		if (running === undefined) throw new Error("this process can't be named");
+		saveRecord(
+			ranBefore({
+				hostId: hostname(),
+				pid: process.pid,
+				startToken: "Tue Jul 28 10:00:00 2026",
+				bootToken: "a-boot-that-has-since-ended",
+			}),
+		);
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/arrived",
+			instanceId: "inst-2",
+			process: running,
+			sessionFile: logNaming("/arrived"),
+		});
+
+		expect(folderRecorded()).toBe("/arrived");
+	});
+
+	// Recorded again by the process that runs it, as when its quest is
+	// loaded: it was not resumed, and nothing moved its log.
+	it("stays as it was for a session recorded again by the process that runs it", () => {
+		const running = currentProcessIdentity();
+		if (running === undefined) throw new Error("this process can't be named");
+		saveRecord(ranBefore(running));
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/arrived",
+			instanceId: "inst-1",
+			process: running,
+			sessionFile: logNaming("/arrived"),
+		});
+
+		expect(folderRecorded()).toBe("/before");
+	});
+});

@@ -183,6 +183,28 @@ describe("the log a session left here, once the one a carry brought is placed", 
 		expect(existsSync(left), "it is left where it was").toBe(true);
 	});
 
+	// The log that came is placed by then, and that is short of knowing.
+	it("is left where it was, with why, by an arrival whose question of what uses it failed", async () => {
+		const { from, home, store, left, scratch } = await leftBehind();
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+			inUse: () => {
+				throw new Error("the registry is locked");
+			},
+		});
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+			notAside: [
+				`${left}: what uses it here couldn't be asked (the registry is locked)`,
+			],
+		});
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
 	// Nothing then says a rename is safe.
 	it("is left where it was by an arrival that isn't told how to ask what uses it", async () => {
 		const { from, home, store, left, scratch } = await leftBehind();
