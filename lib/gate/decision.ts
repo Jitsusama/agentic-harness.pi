@@ -76,7 +76,11 @@ export function violationSignature(
  * the signatures already blocked this session. format renders
  * the block body; relentPrefix is prepended to that body when
  * the gate relents, to explain why the violation is being let
- * through.
+ * through. A gate that passes `gives` has its first refusal open
+ * with that and with the way past: a guard holding work the person
+ * may have asked for owes them what the hold is for, and a session
+ * whose person dictated the text as it stands should not have to
+ * find the repeat by trying.
  */
 export function decideGate<T extends Violation>(
 	violations: T[],
@@ -84,6 +88,7 @@ export function decideGate<T extends Violation>(
 	format: (violations: T[]) => string,
 	relentPrefix: string,
 	artifact: string,
+	gives?: string,
 ): GateDecision {
 	if (violations.length === 0) {
 		return { action: "allow", signature: "", message: "" };
@@ -98,5 +103,8 @@ export function decideGate<T extends Violation>(
 		};
 	}
 
-	return { action: "block", signature, message: format(violations) };
+	const held = gives
+		? `Held once, ${gives} If the person asked for it as it stands, send it again unchanged and it goes.\n\n`
+		: "";
+	return { action: "block", signature, message: held + format(violations) };
 }
