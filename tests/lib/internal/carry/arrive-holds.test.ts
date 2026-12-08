@@ -230,6 +230,22 @@ describe("a session that arrives with a tree", () => {
 		]);
 	});
 
+	it("files a worktree lying outside the work tool's trees as the carry's, since it may be the person's own", async () => {
+		const { origin, from } = await carried();
+		const home = folder(made, "arriving");
+		const checkout = await cloneAt(origin, join(home, "src", "origin"));
+		const tree = join(home, "src", "app");
+		await git(checkout, "worktree", "add", "-q", "--detach", tree);
+		const records = join(folder(made, "records"), "cut");
+
+		const { trees } = await arriveWith(home, from, records);
+
+		expect(trees).toEqual([expect.objectContaining({ did: "fetched" })]);
+		expect(written(records)).toEqual([
+			expect.objectContaining({ path: tree, providerId: "carried" }),
+		]);
+	});
+
 	it("joins the record a tree already has here, keeping who cut it and who else holds it", async () => {
 		const { origin, from } = await carried();
 		const home = folder(made, "arriving");
@@ -243,11 +259,20 @@ describe("a session that arrives with a tree", () => {
 			owners: [owner],
 			sessions: ["s-other"],
 		});
+		// Another tree's record, filed first, which the arrival leaves alone.
+		const beside = {
+			identity: { key: "a-tree-beside", shareable: false },
+			path: home,
+			providerId: "git-worktree",
+			sessions: ["s-beside"],
+		};
+		createTreeMemory(records).remember(beside);
 
 		const { trees } = await arriveWith(home, from, records);
 
 		expect(trees).toEqual([expect.objectContaining({ did: "fetched" })]);
 		expect(written(records)).toEqual([
+			beside,
 			{
 				identity: { key: "worktree-app-main", shareable: false },
 				path: tree,

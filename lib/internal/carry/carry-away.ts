@@ -248,8 +248,9 @@ async function carryAll(
  * a link, so a session's folder there lies outside home while its tree
  * is named within it. Named as it stands, no tree would hold it where
  * it arrives next, and the session would start in its quest's scratch.
- * The deepest such tree names it; a folder no tree holds, or one that
- * can't be read, is named as it stands.
+ * No carried tree lies inside another, so at most one holds it; a
+ * folder no tree holds, or one that can't be read, is named as it
+ * stands.
  */
 function ranIn(
 	cwd: string,
@@ -264,8 +265,7 @@ function ranIn(
 			const path = underHome(tree.path, home);
 			return { path, inside: relative(realOf(path), real) };
 		})
-		.filter(({ inside }) => !inside.startsWith("..") && !isAbsolute(inside))
-		.sort((one, two) => one.inside.length - two.inside.length)[0];
+		.find(({ inside }) => !inside.startsWith("..") && !isAbsolute(inside));
 	return holding === undefined
 		? named
 		: withinHome(join(holding.path, holding.inside), home);
