@@ -20,6 +20,7 @@ import {
 	readSync,
 } from "node:fs";
 import { join } from "node:path";
+import { isGone } from "../files/errno.ts";
 
 /** The entries of a folder's .pi that pi runs as code, as pi names them. */
 export const CODE_ENTRIES = ["extensions", "mcp.json", "npm", "git"] as const;
@@ -70,9 +71,10 @@ export function codeHeld(cwd: string): string[] {
 function there(path: string): boolean {
 	try {
 		return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
-	} catch {
-		// Unreadable counts as there: pi may still load what lies behind it.
-		return true;
+	} catch (error) {
+		// A .pi that is a file holds nothing. Anything else unreadable
+		// counts as there: pi may still load what lies behind it.
+		return !isGone(error);
 	}
 }
 
@@ -110,7 +112,7 @@ function smallFile(
 	try {
 		fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+		if (isGone(error)) return undefined;
 		throw error;
 	}
 	try {
