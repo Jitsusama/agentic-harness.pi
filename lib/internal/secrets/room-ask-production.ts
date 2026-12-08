@@ -46,7 +46,7 @@ import {
 	type CloudJudgement,
 	cloudCallReads,
 	cloudCallsFound,
-	namedProjects,
+	namedAsWritten,
 	type ProductionProject,
 	takesNoValue,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
@@ -621,7 +621,7 @@ function sentToProduction(
 		return PAST_CAPITALS;
 	}
 	const named = [...[argv, ...readings].map(commandOf), ...joinedUp].flatMap(
-		(text) => namedProjects(text, judged.projects),
+		(text) => namedAsWritten(text, judged.projects),
 	);
 	if (named.length === 0) return undefined;
 	if (method === undefined) {

@@ -7,6 +7,12 @@
  * each behind a step (`aside.sh`) that keeps what it would lose, under
  * a ref or moved aside, and says the command that brings it back.
  *
+ * A restore, a checkout of paths or a forced one, a forced switch and
+ * a reset that merges throw away uncommitted work too, in the files
+ * they name, and were never refused. The same step goes before each
+ * where it can, and where it can't they run as written, as they did:
+ * nothing is refused that ran before.
+ *
  * The step goes before the command as a command of its own, joined by
  * `&&`, and the command is left exactly as written after it, so
  * whatever reads the line later reads the same git command. That holds
@@ -23,6 +29,7 @@
  * a lone `&` is one find to it and two commands to the shell.
  */
 
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
 	applyEdits,
@@ -35,6 +42,7 @@ import {
 	type DestructiveMatch,
 	detectDestructiveCommand,
 } from "../../lib/core/internal/guardian/history-gate.ts";
+import { discardsWork, movedTo } from "../../lib/mesh/rewrite.ts";
 import { stripShellData } from "../../lib/shell/index.ts";
 
 /** The step itself, a script beside this file. */
@@ -52,6 +60,9 @@ const PLAIN_JOINS = new Set([";", "&&", "\n"]);
  */
 const READ_ANEW =
 	/\$\(|`|[<>]\(|\$\{?(?:RANDOM|SRANDOM|SECONDS|EPOCHSECONDS|EPOCHREALTIME|LINENO|\?|_(?![A-Za-z0-9_]))/;
+
+/** What moves the shell to another folder for the commands after it. */
+const MOVES = new Set(["cd", "pushd", "popd"]);
 
 /**
  * A pattern the shell matches against the folder's files. The step
@@ -74,16 +85,24 @@ const asWritten = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
  * says can be set aside for, or nothing where any of them is written
  * where the step can't go. `command` is the line with its force pushes
  * already leased, since a lease changes no other command.
+ *
+ * The step also goes before each command that throws away uncommitted
+ * work without being one of `matches`, read in `cwd` and then where
+ * a plain `cd` on the line moves to; one written where the step can't
+ * go is left as it is.
+ * Nothing is answered where no step was put anywhere.
  */
 export function setAsideFirst(
 	command: string,
 	matches: readonly DestructiveMatch[],
+	cwd?: string,
 ): string | null {
 	const wanted = matches.filter((match) => match.keeps !== undefined).length;
-	if (wanted === 0) return null;
 	const line = tokenize(command);
 	if (!line.supported) return null;
 	const edits: Edit[] = [];
+	let kept = 0;
+	let dir = cwd;
 	let before = 0;
 	for (const one of line.commands) {
 		const joins = line.connectors.filter(
@@ -94,19 +113,69 @@ export function setAsideFirst(
 		const [first] = words;
 		const last = words.at(-1);
 		if (first === undefined || last === undefined) continue;
+		if (MOVES.has(first.text)) {
+			const next = line.connectors.find(
+				({ span }) => span.start >= one.span.end,
+			);
+			dir = movedBy(words, next ? [...joins, next] : joins, dir);
+		}
 		const text = line.source.slice(first.span.start, last.span.end);
 		const found = detectDestructiveCommand(stripShellData(text));
-		if (found?.severity !== "irrecoverable") continue;
-		if (found.keeps === undefined) return null;
-		if (joins.some(({ op }) => !PLAIN_JOINS.has(op))) return null;
-		if (!takesStep(one, first, last) || READ_ANEW.test(text)) return null;
-		if (found.keeps === "untracked" && holdsPattern(text)) return null;
+		const must = found?.severity === "irrecoverable";
+		if (must && found.keeps === undefined) return null;
+		if (!must && !discards(words, dir)) continue;
+		const fits =
+			joins.every(({ op }) => PLAIN_JOINS.has(op)) &&
+			takesStep(one, first, last) &&
+			!READ_ANEW.test(text) &&
+			!(found?.keeps === "untracked" && holdsPattern(text));
+		if (!fits) {
+			if (must) return null;
+			continue;
+		}
+		if (must) kept += 1;
 		edits.push({
 			span: { start: first.span.start, end: first.span.start },
 			text: `bash ${asWritten(STEP)} ${text} && `,
 		});
 	}
-	return edits.length === wanted ? applyEdits(command, edits) : null;
+	if (kept !== wanted || edits.length === 0) return null;
+	return applyEdits(command, edits);
+}
+
+/**
+ * The folder the line is in after a command that moves it, or unknown.
+ * Known only for a `cd` to one plain path that is a folder now, run
+ * where the shell itself moves: joined on both sides by what runs one
+ * command after another, since in a pipeline or the background it
+ * moves a shell of its own. A path in quotes is unknown too, since a
+ * word is read here with its quotes on it: a `~` inside them would
+ * be read as home though the shell leaves it as written.
+ */
+function movedBy(
+	words: readonly Word[],
+	joins: readonly { readonly op: string }[],
+	dir: string | undefined,
+): string | undefined {
+	const [program, ...args] = words;
+	if (program?.text !== "cd") return undefined;
+	if (!joins.every(({ op }) => PLAIN_JOINS.has(op))) return undefined;
+	const to = movedTo(
+		dir,
+		args.map(({ text }) => text),
+	);
+	return to !== undefined && existsSync(to) ? to : undefined;
+}
+
+/**
+ * Whether a command's words are a plain `git` and a verb that throws
+ * away uncommitted work. One given an option of git's own before its
+ * verb is not read: the step reads the verb in the same place.
+ */
+function discards(words: readonly Word[], dir: string | undefined): boolean {
+	const [program, verb, ...args] = words.map(({ text }) => text);
+	if (program !== "git" || verb === undefined) return false;
+	return discardsWork(verb, args, dir);
 }
 
 /**

@@ -171,8 +171,7 @@ describe("a lease", () => {
 	// A restore beside another session throws away work that session
 	// has not saved, and a note on the result comes after it is gone.
 	// So this one stop is kept: another session's unsaved work is not
-	// thrown away unheard. It goes once such a command sets that work
-	// aside before it runs.
+	// thrown away unheard. It holds only where no copy is kept first.
 	it("stops a command that throws away uncommitted work beside another peer, once", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);
@@ -207,6 +206,67 @@ describe("a lease", () => {
 			/is about to run `git restore a\.ts` in .*, which throws away uncommitted work there while this peer is changing /,
 		);
 		expect(ownBoard().map(({ why }) => why)).toEqual(["git restore a.ts"]);
+	});
+
+	// With the copy kept there is nothing left for the stop to give,
+	// so the command runs and both sessions are told where the copy is.
+	it("lets one run that sets the work aside first, and tells both where the copy is", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		leased("session-w", { checkout: fixture.root });
+		const { fire } = await startSession();
+		const command =
+			"bash '/pkg/extensions/history-guardian/aside.sh' git restore a.ts && git restore a.ts";
+
+		const first = await fire(
+			"tool_call",
+			{
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "b",
+				input: { command },
+			},
+			{ cwd: fixture.root },
+		);
+
+		expect(first, "not stopped").toBeUndefined();
+		expect((await resultOf(fire, "b"))?.[1]).toMatch(
+			/^`git restore a\.ts` throws away uncommitted work in .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. A copy is kept before it runs, and its output names the command that brings the work back\. An untracked file a reset or checkout writes over is not kept\.$/,
+		);
+		const told = sentOut();
+		expect(told).toHaveLength(1);
+		expect(told[0]?.text).toMatch(
+			/is running `git restore a\.ts` in .*, which throws away uncommitted work there while this peer is changing .*\. A copy is kept first, under refs\/kept-aside or in kept-aside\/ of the git folder there, and it was told the command that brings the work back\. An untracked file a reset or checkout writes over is not kept\.$/,
+		);
+		expect(ownBoard().map(({ why }) => why)).toEqual(["git restore a.ts"]);
+	});
+
+	// The guard puts its step before a checkout whose word may be a
+	// file, once the line has moved folder. Read where it runs, the
+	// word is a branch, and nothing is said to be thrown away or kept.
+	it("says a plain rewrite of one that carries the step and throws nothing away", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		leased("session-w", { checkout: fixture.root });
+		const { fire } = await startSession();
+
+		await fire(
+			"tool_call",
+			{
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "b",
+				input: {
+					command:
+						"bash '/pkg/extensions/history-guardian/aside.sh' git checkout main && git checkout main",
+				},
+			},
+			{ cwd: fixture.root },
+		);
+
+		expect((await resultOf(fire, "b"))?.[1]).toMatch(
+			/^`git checkout main` rewrites the files of /,
+		);
 	});
 
 	it("says of two peers in a checkout a command rewrites that both have been told", async () => {
