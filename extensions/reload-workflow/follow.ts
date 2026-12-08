@@ -38,7 +38,9 @@
  * (lib/internal/session/code.ts), for its presence: as it starts, once
  * a move is heard, with each reason it waits for, and that it cannot
  * follow where only a start again would bring it up. A session that
- * follows nothing says the version alone, as does a room's seat.
+ * follows nothing says the version alone, as does a room's seat. Each
+ * saying carries when the code was loaded (code-said.ts), which only a
+ * reload moves.
  */
 
 import { join } from "node:path";
