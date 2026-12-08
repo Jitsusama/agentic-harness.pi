@@ -29,7 +29,6 @@ import {
 	listTreeProviders,
 	registerTreeProvider,
 } from "../../lib/core/work/register.ts";
-import { isAgentCut } from "../../lib/internal/work-records.ts";
 import {
 	forgetTreeBroker,
 	registerBuiltinTreeProviders,
@@ -39,6 +38,7 @@ import {
 } from "./broker.ts";
 import { registerTreeSweeps } from "./sweep.ts";
 import { registerWorkTool } from "./tools.ts";
+import { registerTreeTrust } from "./tree-trust.ts";
 
 export default function workIntegration(pi: ExtensionAPI) {
 	registerBuiltinTreeProviders(pi);
@@ -47,15 +47,9 @@ export default function workIntegration(pi: ExtensionAPI) {
 
 	registerTreeSweeps(pi);
 
-	// A tree the work tool cut is trusted without asking, as Joel ruled on
-	// 8 November: an agent made it for its own work, and pi's folder-trust
-	// prompt stopped three spawned sessions' notes at 20:20 the day before.
-	// Only for this process, so no decision is saved for a folder that goes.
-	pi.on("project_trust", async (event) =>
-		isAgentCut(event.cwd)
-			? { trusted: "yes" as const, remember: false }
-			: { trusted: "undecided" as const },
-	);
+	// A tree the work tool cut is trusted without asking, but for code its
+	// .pi holds where no host pins it (tree-trust.ts).
+	registerTreeTrust(pi);
 
 	const api: WorkApi = {
 		registerTreeProvider(provider: TreeProvider) {

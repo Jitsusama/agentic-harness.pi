@@ -243,6 +243,10 @@ would miss what another binds over it.
 - **`fence-log.ts`**: the line each sandbox refusal in pi's own
   process leaves in the system's log under `pi-fence`, naming the
   tool, sandbox and session but never what was asked for.
+- **`folder-code.ts`**: which entries of a folder's own `.pi` hold
+  code pi would run outside the fence, as against words it reads:
+  the one list a host pins by and a plain pi asks of a tree an
+  agent cut before it trusts it.
 - **`offload-exemption.ts`**: the fence's one exemption, a
   `nix-offload there` call let out to run as the person: what may go
   out, and the environment and git it is given there, through

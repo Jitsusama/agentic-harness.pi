@@ -44,9 +44,10 @@ import {
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-/** The entries of a folder's .pi that pi runs as code, as pi names them. */
-const CODE_ENTRIES = ["extensions", "mcp.json", "npm", "git"] as const;
+import {
+	CODE_ENTRIES,
+	CODE_SETTINGS,
+} from "../../lib/internal/fence/folder-code.ts";
 
 /** The entries of a folder's .pi that are words pi reads, never code. */
 const WORDS_ENTRIES = [
@@ -57,26 +58,13 @@ const WORDS_ENTRIES = [
 	"APPEND_SYSTEM.md",
 ] as const;
 
-/** The folder's own settings, of which only CODE_SETTINGS count. */
-const SETTINGS = "settings.json";
-
 /**
- * The settings that start a program outside the sandbox, or say where
- * pi sends its traffic or keeps its conversations. The rest, such as
- * compaction's, change how pi behaves, not what runs, so they stay
- * under pi's own trust alone.
+ * The folder's own settings, of which only CODE_SETTINGS count: the
+ * ones that start a program, name code, or say where pi sends its
+ * traffic or keeps its conversations (lib/internal/fence/folder-code.ts,
+ * which a plain pi reads too).
  */
-const CODE_SETTINGS = [
-	"packages",
-	"extensions",
-	"shellPath",
-	"shellCommandPrefix",
-	"npmCommand",
-	"selfUpdateCommand",
-	"externalEditor",
-	"httpProxy",
-	"sessionDir",
-] as const;
+const SETTINGS = "settings.json";
 
 /** The settings whose entries name extensions or packages on the disk. */
 const PATH_SETTINGS = ["packages", "extensions"] as const;
