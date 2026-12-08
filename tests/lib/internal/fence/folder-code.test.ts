@@ -101,6 +101,30 @@ describe("the code a folder's .pi holds, by its entries", () => {
 		]);
 	});
 
+	// The host counts by the same list, so a key dropped from it is one
+	// neither reader calls code: each is named here by hand.
+	it("counts every setting that runs a program, routes traffic or moves the sessions", () => {
+		write(
+			".pi/settings.json",
+			JSON.stringify({
+				sessionDir: "x",
+				httpProxy: "x",
+				externalEditor: "x",
+				selfUpdateCommand: "x",
+				npmCommand: "x",
+				shellCommandPrefix: "x",
+				shellPath: "x",
+				extensions: [],
+				packages: [],
+				theme: "dark",
+			}),
+		);
+
+		expect(codeHeld(folder)).toEqual([
+			".pi/settings.json (packages, extensions, shellPath, shellCommandPrefix, npmCommand, selfUpdateCommand, externalEditor, httpProxy, sessionDir)",
+		]);
+	});
+
 	it("counts settings pi can't read as settings, whole", () => {
 		write(".pi/settings.json", "{ not json");
 		expect(codeHeld(folder), "not JSON").toEqual([".pi/settings.json"]);
