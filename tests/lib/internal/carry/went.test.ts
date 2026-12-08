@@ -198,6 +198,39 @@ describe("whether a session was carried from this machine and hasn't come back",
 		expect(away(workspaces, SESSION, log)?.at, "in the very tick").toBe(LEFT);
 	});
 
+	// pi itself adds an entry as it starts, before anything can ask: a
+	// thinking level that differs from the log's is one. That write is
+	// the start's own, on the old log, and no arrival's.
+	it("is still away where all its log took since the other machine's done file is an entry added here", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, HERE, LEFT);
+		done(workspaces, "penelope", LEFT + 1000);
+		const entry = (type: string, at: number) =>
+			JSON.stringify({ type, timestamp: new Date(at).toISOString() });
+		const log = (...lines: string[]) =>
+			writtenAt(
+				join(folder(made, "logs"), `${SESSION}.jsonl`),
+				LEFT + 2000,
+				lines.map((one) => `${one}\n`).join(""),
+			);
+		const old = entry("message", LEFT - 1000);
+		const added = entry("thinking_level_change", LEFT + 1001);
+
+		expect(away(workspaces, SESSION, log(old, added))?.at).toBe(LEFT);
+		expect(
+			away(workspaces, SESSION, log(old, added, "cut sho"))?.at,
+			"with a line cut short after it",
+		).toBe(LEFT);
+		expect(
+			away(workspaces, SESSION, log(old, entry("custom", LEFT + 1000))),
+			"placed since, its last entry from the done file's own tick",
+		).toBeUndefined();
+		expect(
+			away(workspaces, SESSION, log(added, entry("custom", LEFT + 999))),
+			"placed since, only an earlier entry stamped later",
+		).toBeUndefined();
+	});
+
 	// A carry writes its done file by this machine's clock. One stamped
 	// ahead would outlast every message the log takes, and turn the
 	// session away for good.
