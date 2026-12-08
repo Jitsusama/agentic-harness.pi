@@ -4,13 +4,20 @@
  *
  * A carry takes its owner's earlier done file out with the bundle or
  * patch it names, and writes its own. Where that earlier file names
- * work of a snapshot the work tool still pins, and the checkout the
- * snapshot was cut from has gone since, git reads no tree there: this
- * carry can't take the work again, so the earlier bundle or patch may
- * be all that is left of it here. Such a tree is refused rather than
- * left (carry-away.ts's carryTreeAway), and no carry of that owner's
- * places anything while it stands so, whichever carry tried the tree
- * or none ({@link lastCopiesOf}).
+ * work of a snapshot the work tool still pins, and git reads no tree
+ * there, as where the checkout the snapshot was cut from has gone
+ * since, this carry can't take the work again, so the earlier bundle
+ * or patch may be all that is left of it here. Such a tree is refused
+ * rather than left (carry-away.ts's carryTreeAway), and no carry of
+ * that owner's places anything while it stands so, whichever carry
+ * tried the tree or none ({@link lastCopiesOf}).
+ *
+ * Git is what says so, asked of each such snapshot, tried or not: the
+ * tree's `.git` is written by whatever ran in it and read here less
+ * exactly than git reads it, and a disk that can't say whether the
+ * checkout stands says nothing of the work. What is read here only
+ * words the why: the checkout is gone ({@link WAY_ON}), or it isn't
+ * known to be ({@link UNREAD_WAY_ON}).
  *
  * What that gives the person: work a session did in a snapshot is not
  * deleted from this machine by the carry after the one that took it,
@@ -19,10 +26,11 @@
  * ({@link WAY_ON}).
  */
 
+import type { Exec } from "../../core/exec/index.ts";
 import { codesShown, cutMiddle, plainQuotes } from "../../mesh/one-line.ts";
 import type { TreeCarried } from "./carry-away.ts";
 import { doneFileOf, readHandover, underHome } from "./handover.ts";
-import { goneCheckoutOf } from "./stays-here.ts";
+import { goneCheckoutOf, standing } from "./stays-here.ts";
 
 /**
  * The snapshots the work tool pinned, as one owner's carry weighs
@@ -111,8 +119,37 @@ export function refusedAsLastCopy(pins: Pins, gone: string): string {
 }
 
 /**
+ * What ends a carry being kept here for a snapshot git reads no tree
+ * in while its checkout isn't known to be gone: a folder stands where
+ * the checkout was that isn't it, or the disk can't say. Whatever
+ * keeps git from reading it is mended, which loses nothing; else the
+ * folder is removed, as for one whose checkout is gone.
+ */
+const UNREAD_WAY_ON =
+	"Mend what keeps git from reading it, which loses nothing, and carry again. Otherwise it is for a person, not the session, to remove the snapshot's folder by hand, once that carry has arrived or its work is fetched from what it left beside that file: removing it drops anything changed in it since that carry. Then carry again.";
+
+/**
+ * Why a snapshot git read no tree in is refused where its checkout
+ * isn't known to be gone and the done file of `pins` names work of it.
+ */
+export function refusedAsUnread(pins: Pins): string {
+	return `git couldn't read it as a tree, and the checkout it was cut from isn't known to be gone. No carry places while it stands so, since ${codesShown(pins.done)} names work of it from an earlier carry, which may be the last copy on this machine. ${UNREAD_WAY_ON}`;
+}
+
+/** Why a carry that never tried the snapshot at `path` is kept from placing. */
+function keptFor(pins: Pins, path: string): string {
+	const names = `${codesShown(pins.done)} names work of ${codesShown(path)} from an earlier carry`;
+	const costs =
+		"so this carry would take what may be the last copy of that work on this machine out with it.";
+	const gone = goneCheckoutOf(path);
+	return gone === undefined
+		? `${names}, a snapshot git reads no tree in now, though the checkout it was cut from isn't known to be gone, ${costs} ${UNREAD_WAY_ON}`
+		: `${names}, a snapshot whose checkout, ${checkoutSaid(gone)}, is gone since, ${costs} ${WAY_ON}`;
+}
+
+/**
  * The snapshots a carry must not place for: each its owner's earlier
- * done file names work of, pinned still, whose checkout is gone.
+ * done file names work of, pinned still, that git reads no tree in.
  * Placing takes that done file out with the bundle or patch it names,
  * whichever carry tried the tree, or none: the quest's follows a
  * session's that left the tree here, and a session that let it go
@@ -120,27 +157,31 @@ export function refusedAsLastCopy(pins: Pins, gone: string): string {
  * which are passed over, and after it with the `trees` staged, none
  * left to try. Answers each as it was refused, or refused here with
  * why, and all of them, so the way on is followed once. One git
- * carried, or left for being on no branch, is none: git read a tree
- * there, whatever its `.git` is read to name here.
+ * carried, or left for being on no branch, is none, and nor is one
+ * whose own folder is gone: git read a tree there, or there is no
+ * snapshot left to weigh.
  */
-export function lastCopiesOf(
+export async function lastCopiesOf(
+	exec: Exec,
 	pins: Pins,
 	trees: readonly TreeCarried[],
 	yetToTry: readonly string[] = [],
-): TreeCarried[] {
-	return pins.worked().flatMap((path): TreeCarried[] => {
-		if (!pins.pinned(path) || yetToTry.includes(path)) return [];
+): Promise<TreeCarried[]> {
+	const held: TreeCarried[] = [];
+	for (const path of pins.worked()) {
+		if (!pins.pinned(path) || yetToTry.includes(path)) continue;
 		const tried = trees.find((one) => one.path === path);
-		if (tried !== undefined && tried.kind !== "refused") return [];
-		const gone = goneCheckoutOf(path);
-		if (gone === undefined) return [];
-		if (tried !== undefined) return [tried];
-		return [
-			{
-				kind: "refused",
-				path,
-				why: `${codesShown(pins.done)} names work of ${codesShown(path)} from an earlier carry, a snapshot whose checkout, ${checkoutSaid(gone)}, is gone since, so this carry would take what may be the last copy of that work on this machine out with it. ${WAY_ON}`,
-			},
-		];
-	});
+		if (tried !== undefined && tried.kind !== "refused") continue;
+		if (standing(path).kind === "gone") continue;
+		// As a tree is first asked for as it is carried (carryTreeAway).
+		const asked = await exec("git", [
+			"-C",
+			path,
+			"rev-parse",
+			"--show-toplevel",
+		]);
+		if (asked.code === 0) continue;
+		held.push(tried ?? { kind: "refused", path, why: keptFor(pins, path) });
+	}
+	return held;
 }

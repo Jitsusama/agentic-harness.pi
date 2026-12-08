@@ -72,6 +72,7 @@ import {
 	type Pins,
 	pinsOf,
 	refusedAsLastCopy,
+	refusedAsUnread,
 } from "./last-copy.ts";
 import type { CarriedNote } from "./notes.ts";
 import { sparseOf } from "./sparse.ts";
@@ -98,10 +99,13 @@ export interface Carrying {
 	/** The trees it holds, by their folders here. */
 	readonly trees: readonly string[];
 	/**
-	 * Those of them the work tool pinned as snapshots, as its records say
-	 * (work-records.ts's `snapshotsAmong`): one git reads no tree in,
-	 * its checkout gone, stays here, said with why, where any other tree
-	 * would be refused.
+	 * The trees the work tool pinned as snapshots, as its records say
+	 * (work-records.ts's `snapshotsAmong`): those among `trees`, and any
+	 * other this machine's records name, since a snapshot its owner let
+	 * go may still be the one its earlier carry took work of
+	 * (last-copy.ts). One of `trees` git reads no tree in, its checkout
+	 * gone, stays here, said with why, where any other tree would be
+	 * refused.
 	 */
 	readonly pinned?: readonly string[];
 	/** The fence its commands ran under; unknown for sessions no pi runs. */
@@ -199,7 +203,7 @@ async function carryAll(
 	// each snapshot this carry doesn't take: a carry held so is tried
 	// again and again until a person acts. One it takes is tried, so git
 	// says whether it reads a tree there.
-	const held = lastCopiesOf(pins, [], carrying.trees);
+	const held = await lastCopiesOf(exec, pins, [], carrying.trees);
 	if (held.length > 0) throw new CarryNotWhole(held);
 	const sessionFile =
 		file === undefined
@@ -222,7 +226,7 @@ async function carryAll(
 	}
 	// Whole or not: placing would take the earlier done file out, where
 	// a tree this carry tried was refused for it.
-	const last = lastCopiesOf(pins, trees);
+	const last = await lastCopiesOf(exec, pins, trees);
 	if (last.length > 0) {
 		const untried = last.filter((one) => !trees.includes(one));
 		throw new CarryNotWhole([...trees, ...untried]);
@@ -400,7 +404,7 @@ export async function carryQuestTrees(
 		// this: said before anything is staged, which could change none of
 		// it, so no tree was tried and each is held back. What holds them
 		// comes first, since the line that says why is read from its start.
-		const last = lastCopiesOf(pins, [], paths);
+		const last = await lastCopiesOf(exec, pins, [], paths);
 		const first = last[0];
 		if (first !== undefined) {
 			// A carry held is one that failed, to whoever reads its timing.
@@ -578,8 +582,15 @@ async function carryTreeAway(
 			pins !== undefined && asked.code === GIT_GAVE_UP
 				? goneCheckoutOf(path)
 				: undefined;
-		if (gone === undefined) return no("git couldn't read it as a tree.");
-		if (pins?.worked().includes(path)) {
+		const worked = pins?.worked().includes(path) === true;
+		if (gone === undefined) {
+			return no(
+				pins !== undefined && worked
+					? refusedAsUnread(pins)
+					: "git couldn't read it as a tree.",
+			);
+		}
+		if (pins !== undefined && worked) {
 			return no(refusedAsLastCopy(pins, gone));
 		}
 		return {
