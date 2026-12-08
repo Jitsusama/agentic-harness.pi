@@ -57,7 +57,7 @@ When the person makes a natural language request, extract the core intent and pa
 - `subject`: infer from topic or ask user
 - `body`: compose based on user's description
 
-A draft is the person's to send when they like. Say once, in the reply that ends the run, where it is and that nothing was sent. Never end on `Needs you:` for it, lay no row for it and never ask later whether it was sent; work that needs its answer stays undone, and the reply says so.
+A draft is the person's to send when they like. Carry on by a road of your own, and say once, in the reply that ends the run, where it is and that nothing was sent. Never end on `Needs you:` or `Blocked:` for it, never close on a question about it, lay no `mesh_wait` row for it and never ask later whether it was sent; work that needs its answer stays undone, and the reply says so.
 
 ### "Send email to [person] saying..."
 → `send_email` with:
