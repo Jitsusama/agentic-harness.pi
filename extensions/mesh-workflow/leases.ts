@@ -315,11 +315,9 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 			const overlapping = await untold(
 				othersIn(at.board.all(), peer.session, checkout, now),
 			);
-			const claim = () => {
-				if (!found.catchesUp) {
-					own.take("change", checkout, RUN_LEASE_MS, run, now, checkout);
-				}
-			};
+			if (!found.catchesUp) {
+				own.take("change", checkout, RUN_LEASE_MS, run, now, checkout);
+			}
 			if (overlapping.length > 0) {
 				const byHolder = new Map<string, typeof overlapping>();
 				for (const one of overlapping) {
@@ -340,12 +338,10 @@ export function createLeasing(at: LeaseSurroundings): Leasing {
 					}
 					return `${holders(held.slice(0, 1), false)} ${changingText(held.map(({ lease }) => lease))}`;
 				});
-				claim();
 				return {
 					note: `\`${run}\` rewrites the files of ${checkout}, where ${each.join("; and ")}, and ${each.length > 1 ? "have" : "has"} been told. What they changed may be lost or switched out from under them, so read what is there now, or ${asking}.`,
 				};
 			}
-			claim();
 			return undefined;
 		},
 
