@@ -26,7 +26,7 @@ import {
 	ownLeases,
 	RUN_KINDS,
 } from "../../../lib/mesh/lease.ts";
-import { discardsWork, rewriteIn } from "../../../lib/mesh/rewrite.ts";
+import { rewriteIn } from "../../../lib/mesh/rewrite.ts";
 import { senderOf } from "../../../lib/mesh/transport.ts";
 
 let root: string;
@@ -436,26 +436,6 @@ describe("a command that rewrites a checkout", () => {
 		]) {
 			expect(rewriteIn(`git ${run}`, main)?.checkout).toBe(main);
 		}
-	});
-
-	it("says a later command on the line throws work away, where the first does not", () => {
-		const main = checkout("main");
-
-		expect(rewriteIn("git checkout main; git reset --hard", main)).toEqual({
-			checkout: main,
-			command: "git reset --hard",
-			catchesUp: false,
-			discards: true,
-			keptFirst: false,
-		});
-	});
-
-	it.each([
-		["with no force, which git refuses", ["-d"], false],
-		["that only lists", ["-n", "-f"], false],
-		["forced", ["-fd"], true],
-	] as const)("reads a clean %s", (_what, args, discards) => {
-		expect(discardsWork("clean", args, checkout("main"))).toBe(discards);
 	});
 
 	it("says where the history guard's step goes before one, keeping that work first", () => {

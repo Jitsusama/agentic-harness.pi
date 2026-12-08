@@ -162,10 +162,6 @@ describe("a git command that throws away uncommitted work in the files it names"
 		["a new branch named as a file is", "git checkout -b notes.txt"],
 		["a plain switch", "git switch main"],
 		["a reset that keeps the files", "git reset HEAD"],
-		["a clean git itself refuses, with no force", "git clean"],
-		["a clean of folders with no force", "git clean -d"],
-		["a clean that asks first", "git clean -i"],
-		["a clean that only lists", "git clean -n"],
 		["a commit named back from another", "git checkout main~1"],
 		["a commit named from the log of moves", "git checkout main@{1}"],
 	])("puts nothing before %s", async (_what, command) => {
@@ -214,8 +210,27 @@ describe("a git command that throws away uncommitted work in the files it names"
 		await destructiveHistoryGuardian.review(found, ctx, "redirect");
 
 		expect(destructiveHistoryGuardian.said?.(found)).toMatch(
-			/before each command on this line that it could go before.*ran as written, with no copy kept/,
+			/1 command on this line that throws work away ran as written, with no copy kept/,
 		);
+		expect(reports.map((report) => report.body)).toEqual([
+			expect.stringMatching(/1 command here .* runs with no copy kept/),
+		]);
+	});
+
+	it("says on the result no word of a copy not kept where every command took the step", async () => {
+		const ctx = session();
+		const found = destructiveHistoryGuardian.parse(
+			"git restore notes.txt; git restore other.txt",
+			ctx,
+		);
+		if (!found) throw new Error("nothing found");
+
+		await destructiveHistoryGuardian.review(found, ctx, "redirect");
+
+		expect(destructiveHistoryGuardian.said?.(found)).not.toMatch(/no copy/);
+		expect(reports.map((report) => report.body)).toEqual([
+			expect.not.stringMatching(/no copy/),
+		]);
 	});
 
 	it("puts none before a switch of branch on a line with a restore", async () => {
@@ -292,12 +307,37 @@ describe("a git command that throws away uncommitted work in the files it names"
 	it("moves no untracked file for a clean git itself refuses", async () => {
 		write("scratch.txt", "not yet added\n");
 
-		const left = await leftHolding("git restore notes.txt; git clean");
-		const ran = await runIn(repo, left);
+		const ran = await guarded("git restore notes.txt; git clean");
 
-		expect(left).toMatch(/ && git restore notes\.txt; git clean$/);
 		expect(ran.code, ran.out).not.toBe(0);
 		expect(read("scratch.txt")).toBe("not yet added\n");
+	});
+
+	it.each([
+		["that only lists, forced", "git clean -n -f"],
+		["that asks first, with no force", "git clean -i </dev/null"],
+	])("moves no untracked file for a clean %s", async (_what, clean) => {
+		write("scratch.txt", "not yet added\n");
+
+		await guarded(`git restore notes.txt; ${clean}`);
+
+		expect(read("scratch.txt")).toBe("not yet added\n");
+	});
+
+	it("keeps the files of a clean with no force where git's own setting lets it remove them", async () => {
+		await git(repo, "config", "clean.requireForce", "false");
+		write("scratch.txt", "not yet added\n");
+
+		const ran = await guarded("git restore notes.txt; git clean");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(ran.out).toMatch(/Set aside first: 1 untracked file, moved to /);
+	});
+
+	it("leaves a clean with no force and a pattern the shell reads as written", async () => {
+		expect(await leftHolding("git restore notes.txt; git clean *.o")).toMatch(
+			/ && git restore notes\.txt; git clean \*\.o$/,
+		);
 	});
 
 	it.each([
@@ -312,7 +352,7 @@ describe("a git command that throws away uncommitted work in the files it names"
 		},
 	);
 
-	it("keeps the work in each file braces name, then brings both back", async () => {
+	it("keeps a copy where braces name the files, and the checkout then runs", async () => {
 		write("notes.txt", "an afternoon of work\n");
 		write("other.txt", "and an evening\n");
 
@@ -338,6 +378,10 @@ describe("a git command that throws away uncommitted work in the files it names"
 			await leftHolding("cd sub && git checkout main"),
 			"a branch, where that folder holds no such file",
 		).toBe("cd sub && git checkout main");
+		expect(
+			await leftHolding("true && cd sub && git checkout main"),
+			"still known inside the run of ands after it",
+		).toBe("true && cd sub && git checkout main");
 		expect(reports).toEqual([]);
 	});
 
