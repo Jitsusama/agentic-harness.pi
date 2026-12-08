@@ -440,6 +440,8 @@ export interface WatchOptions {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly switchPath?: string;
 	readonly folder?: string;
+	/** The folder a room's start made again reads its conversation from. */
+	readonly startReads?: string;
 	readonly now?: () => number;
 	/** pi's own arguments, which a holder naming no restart runs again. */
 	readonly args?: readonly string[];

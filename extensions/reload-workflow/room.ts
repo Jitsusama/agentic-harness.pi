@@ -101,6 +101,8 @@ export interface RoomOptions {
 	readonly env?: NodeJS.ProcessEnv;
 	/** The node's harness link. */
 	readonly link?: string;
+	/** The folder a start made again reads its conversation from. */
+	readonly startReads?: string;
 	readonly spreadMs?: number;
 	readonly lookMs?: number;
 	/** How long a refusal that may pass holds off the next ask. */

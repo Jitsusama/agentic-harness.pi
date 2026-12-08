@@ -7,6 +7,7 @@
 
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -26,6 +27,7 @@ import {
 	watch,
 } from "../../../extensions/park-workflow/watch.ts";
 import { installHost } from "../../../lib/core/session/index.ts";
+import { START_MISSES } from "../../../lib/internal/reload/laid.ts";
 import {
 	type HolderSteers,
 	isParking,
@@ -66,6 +68,8 @@ let ended: NodeJS.ProcessEnv[];
 let endWhy: string | undefined;
 /** What the node is asked, in order, with what stood as it was. */
 let kept: { command: readonly string[]; cwd: string; marked: boolean }[];
+/** The folder the seat's log lies in: the one a start reads, or beneath it. */
+let lies: string;
 /** What the node answers: what stands, or why it refuses. */
 let node: () => Promise<string | undefined>;
 
@@ -79,6 +83,7 @@ beforeEach(() => {
 	ended = [];
 	endWhy = undefined;
 	kept = [];
+	lies = folder;
 	node = async () => STANDS;
 	writeFileSync(join(folder, "session.jsonl"), "");
 });
@@ -96,7 +101,7 @@ const session = (): Parkable => ({
 	ui: { getEditorText: () => typed },
 	sessionManager: {
 		getSessionId: () => SESSION,
-		getSessionFile: () => join(folder, "session.jsonl"),
+		getSessionFile: () => join(lies, "session.jsonl"),
 	} as unknown as Parkable["sessionManager"],
 });
 
@@ -118,6 +123,7 @@ const watching = (
 		args,
 		switchPath: parkSwitch(folder),
 		folder,
+		startReads: folder,
 		now: () => 1_000,
 		exitWith: (code) => exits.push(code),
 		clock: false,
@@ -640,6 +646,31 @@ describe("a room's seat parking as its person asks", () => {
 
 		expect(ask().why).toBe("its log isn't written yet");
 		expect(kept).toEqual([]);
+	});
+
+	it("refuses a seat a carry brought, whose wake wouldn't find its conversation", () => {
+		lies = join(folder, "--world-trees-a-tree--");
+		mkdirSync(lies);
+		writeFileSync(join(lies, "session.jsonl"), "");
+		watching();
+
+		expect(ask().why).toBe(START_MISSES);
+		expect(ask(true)).toEqual({
+			session: SESSION,
+			check: true,
+			why: START_MISSES,
+		});
+		expect(kept).toEqual([]);
+		expect(exits).toEqual([]);
+	});
+
+	it("parks that seat off a room, where its host wakes it from its log", () => {
+		lies = join(folder, "--world-trees-a-tree--");
+		mkdirSync(lies);
+		writeFileSync(join(lies, "session.jsonl"), "");
+		watching({});
+
+		expect(ask().why).not.toBe(START_MISSES);
 	});
 
 	it("refuses on a room that keeps no conversation across a start, which a wake would open empty", () => {

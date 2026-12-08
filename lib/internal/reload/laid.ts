@@ -88,6 +88,24 @@ function real(path: string): string {
 	}
 }
 
+/**
+ * Why a room's seat is neither started again nor parked where a start
+ * made again wouldn't find its conversation.
+ */
+export const START_MISSES =
+	"its conversation lies where a start made again on its room doesn't read it, as one a carry brought does";
+
+/**
+ * Why a start made again on a room wouldn't find the conversation in
+ * `sessionFile`, or nothing where it would.
+ */
+export function startMisses(
+	_sessionFile: string,
+	_startReads?: string,
+): string | undefined {
+	return undefined;
+}
+
 /** What the node answered an ask to start a hold again. */
 export type AgainAnswer =
 	| { readonly ok: true; readonly held: string }

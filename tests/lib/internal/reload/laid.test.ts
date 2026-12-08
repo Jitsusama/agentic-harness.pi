@@ -20,6 +20,8 @@ import {
 	fromBeforeAgain,
 	laidElsewhere,
 	nameAgain,
+	START_MISSES,
+	startMisses,
 	takeBackAgain,
 } from "../../../../lib/internal/reload/laid.ts";
 import { until } from "../../../support/until.ts";
@@ -455,5 +457,47 @@ describe("the command a seat names to be started again with", () => {
 		expect(
 			againCommand("the-session", ["-e", "/a/path", "--name", "x", "--model"]),
 		).toEqual(["pi", "--session", "the-session"]);
+	});
+});
+
+describe("a conversation a start made again on a room would miss", () => {
+	/** A sessions folder as a room's launcher names it, and one beneath. */
+	function sessions() {
+		const root = mkdtempSync(join(tmpdir(), "sessions-"));
+		made.push(root);
+		const reads = join(root, "sessions");
+		const arrived = join(reads, "--world-trees-a-tree--");
+		mkdirSync(arrived, { recursive: true });
+		return { root, reads, arrived };
+	}
+
+	it("is none lying directly in the folder that start reads", () => {
+		const { reads } = sessions();
+
+		expect(startMisses(join(reads, "one.jsonl"), reads)).toBeUndefined();
+	});
+
+	it("is one a carry laid in a folder of its own beneath it", () => {
+		const { reads, arrived } = sessions();
+
+		expect(startMisses(join(arrived, "one.jsonl"), reads)).toBe(START_MISSES);
+	});
+
+	it("is none in that folder reached through a link", () => {
+		const { root, reads } = sessions();
+		symlinkSync(reads, join(root, "linked"));
+
+		expect(
+			startMisses(join(root, "linked", "one.jsonl"), reads),
+		).toBeUndefined();
+	});
+
+	it("is one anywhere else, and one where that folder isn't there", () => {
+		const { root, reads } = sessions();
+
+		expect(startMisses(join(root, "one.jsonl"), reads)).toBe(START_MISSES);
+		expect(startMisses(join(reads, "one.jsonl"), join(root, "gone"))).toBe(
+			START_MISSES,
+		);
 	});
 });
