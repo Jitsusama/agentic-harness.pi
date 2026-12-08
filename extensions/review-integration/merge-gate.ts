@@ -163,7 +163,6 @@ export function gateFor(review: unknown, repo: string): GateFor {
 		};
 	}
 	const named = gates[key];
-	if (named === undefined) return { kind: "none" };
 	const stray = isRecord(named)
 		? Object.keys(named).filter((key) => !GATE_KEYS.has(key))
 		: [];
@@ -218,11 +217,11 @@ function forgeOf(repo: string): string {
  * it but for case.
  */
 function keysNaming(gates: Record<string, unknown>, repo: string): string[] {
-	if (!CASELESS_FORGES.has(forgeOf(repo))) {
-		return Object.hasOwn(gates, repo) ? [repo] : [];
-	}
+	const caseless = CASELESS_FORGES.has(forgeOf(repo));
 	const small = repo.toLowerCase();
-	return Object.keys(gates).filter((key) => key.toLowerCase() === small);
+	return Object.keys(gates).filter(
+		(key) => key === repo || (caseless && key.toLowerCase() === small),
+	);
 }
 
 /**
