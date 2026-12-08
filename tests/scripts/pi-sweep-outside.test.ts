@@ -66,6 +66,7 @@ const seen = vi.hoisted(() => ({
 	idleMs: undefined as number | undefined,
 	stopped: false,
 	stoodDown: undefined as string | undefined,
+	rested: undefined as string | undefined,
 	waitedMs: undefined as number | undefined,
 	fails: undefined as string | undefined,
 	claims: [] as SweepClaims[],
@@ -169,6 +170,8 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 				? {}
 				: { stoodDownFor: seen.stoodDown, endedLeft: 3 }),
 			...(seen.waitedMs === undefined ? {} : { waitedMs: seen.waitedMs }),
+			// As a run inside the rest another sweep's end left.
+			...(seen.rested === undefined ? {} : { rested: seen.rested }),
 		};
 	},
 }));
@@ -196,6 +199,7 @@ beforeEach(() => {
 	seen.idleMs = undefined;
 	seen.stopped = false;
 	seen.stoodDown = undefined;
+	seen.rested = undefined;
 	seen.waitedMs = undefined;
 	seen.fails = undefined;
 	seen.claims.length = 0;
@@ -785,6 +789,22 @@ it("doesn't sweep while an act is armed, saying which, and leaves no stamp but s
 		"what it said",
 	).toEqual([
 		"pi-sweep: didn't sweep: stood down for an armed switch (the day's fixes); a run after it sweeps\n",
+	]);
+});
+
+it("says that a run rested after another sweep's end, and stamps nothing", async () => {
+	seen.rested = "a sweep ended 2400 s ago";
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran, "how the run ended").toEqual({ end: "rested", troubles: [] });
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what its unit's journal was told",
+	).toEqual([
+		"pi-sweep: didn't sweep: a sweep ended 2400 s ago, and every sweep rests 90 minutes after one; a run after the rest sweeps\n",
 	]);
 });
 
