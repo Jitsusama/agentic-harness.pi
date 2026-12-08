@@ -302,15 +302,86 @@ const GOES: Readonly<Record<WorldBuild["by"], string>> = {
 };
 
 /**
- * `command` as it is sent to a lent builder, or nothing where it
- * can't be sent for the session.
+ * A call that is one plain `nix build` and nothing else: after a
+ * `cd` to a folder written plainly, if any, its words free of quotes,
+ * variables and patterns, and its errors joined to its output at
+ * most. Anything else on the line would have to be carried round the
+ * build that is sent, and is left refused.
+ */
+const PLAIN_NIX_BUILD =
+	/^\s*(?<cd>cd[ \t]+[\w./~+@-]+[ \t]*&&[ \t]*)?nix[ \t]+build(?<words>(?:[ \t]+[\w./~+@:#=-]+)+)(?<both>[ \t]+2>&1)?\s*$/;
+
+/** One attribute of one flake, as `nix build` is given it. */
+const ONE_ATTRIBUTE = /^[\w./~+@:-]+#[\w.+-]+$/;
+
+/**
+ * The options of `nix build` a build sent away keeps, each as
+ * `nix-offload there` takes it. `--no-link` is met by sending it: no
+ * link is made. Any other option leaves the build refused, since what
+ * it means there is not known here.
+ */
+const SENT_OPTIONS: ReadonlyMap<string, string | undefined> = new Map([
+	["-L", "-L"],
+	["--print-build-logs", "-L"],
+	["--keep-going", "--keep-going"],
+	["--print-out-paths", "--print-out-paths"],
+	["--no-link", undefined],
+]);
+
+/**
+ * `command` as it is sent to a lent builder in its place, or nothing
+ * where it can't be sent for the session: it is no Nix build of World
+ * on a machine that sends them away, or more than one plain
+ * `nix build` of one attribute ({@link PLAIN_NIX_BUILD}).
+ *
+ * It goes by the form the refusal has named since it was written: the
+ * attribute's derivation is evaluated here, which is a read, and the
+ * derivation is handed to `nix-offload there` with every output asked
+ * for. No lent builder can fetch World, so the flake itself is never
+ * handed over. Where the evaluation fails nothing is sent.
  */
 export function lentBuilderCall(
-	_command: string,
-	_where: MachineWhere,
+	command: string,
+	where: MachineWhere,
 ): string | undefined {
-	return undefined;
+	if (!BUILDS_SENT_FROM.has(where.machine)) return undefined;
+	if (worldBuildOf(command, where)?.by !== "nix") return undefined;
+	const plain = PLAIN_NIX_BUILD.exec(command)?.groups;
+	if (plain === undefined) return undefined;
+	const options = new Set<string>();
+	const named: string[] = [];
+	for (const word of (plain.words ?? "").trim().split(/[ \t]+/)) {
+		if (!word.startsWith("-")) {
+			named.push(word);
+			continue;
+		}
+		if (!SENT_OPTIONS.has(word)) return undefined;
+		const kept = SENT_OPTIONS.get(word);
+		if (kept !== undefined) options.add(kept);
+	}
+	const [attribute] = named;
+	if (named.length !== 1 || attribute === undefined) return undefined;
+	if (!ONE_ATTRIBUTE.test(attribute)) return undefined;
+	const sent = ["nix-offload there", ...options, '"$drv^*"'].join(" ");
+	return `${plain.cd ?? ""}drv=$(nix eval --raw ${attribute}.drvPath) && ${sent}${plain.both === undefined ? "" : " 2>&1"}`;
 }
+
+/**
+ * What a build sent to a lent builder says on its result, whether or
+ * not it ended well: what was run in its place, and what that leaves
+ * undone that the build as written would have done.
+ */
+export function sentToLentBuilder(command: string, machine: string): string {
+	return `Run as a build on a lent builder, in place of \`${command.trim()}\`, which would have built World on ${machine}, the person's own machine: the attribute's derivation is evaluated here and handed to \`nix-offload there\`. Nothing is built here and no ./result link is made; \`--print-out-paths\` brings what was built into this machine's store and prints where.`;
+}
+
+/** How the refusal of a World build ends where a plain Nix build is sent away. */
+export const WORLD_BUILD_GIVES =
+	"What this gives: the person's own machine keeps its cores and its home line for their programs. A plain `nix build FLAKE#ATTRIBUTE` of one attribute is sent to a lent builder for you.";
+
+/** How it ends where the guard is set to refuse every one. */
+export const WORLD_BUILD_BLOCKED =
+	"The guard is set to block, so nothing is sent for you. The person can set it with `/guards world-build-here redirect`, or turn it off.";
 
 /**
  * Why `command` is refused on `where.machine`, or nothing: it builds

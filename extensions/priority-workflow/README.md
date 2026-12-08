@@ -252,11 +252,24 @@ and a home held in a variable go unread.
 
 On optimus, a `tec build`, `tec install` or `tec test`, and a `nix
 build`, `nix flake check` or `nix-build` run in a World folder or
-naming one, are refused by the `world-build-here` guard, in block
-mode. The machine is the person's, and saying so didn't hold: on 3
+naming one, are kept off the machine by the `world-build-here`
+guard. The machine is the person's, and saying so didn't hold: on 3
 December three World builds there took the load to 38 and the CPU
-pressure to 58%. The refusal names a lent builder (`nix-offload there`
-from the tree) for a Nix build and a cloud room (mesh_sprout) for tec.
+pressure to 58%. A plain `nix build FLAKE#ATTRIBUTE` of one
+attribute, alone on its line or after a `cd`, is sent to a lent
+builder in its place: the attribute's derivation is evaluated on
+the machine, which is a read, and handed to `nix-offload there`,
+and the result says so. Until 2026-12-08 it was refused with that
+command written in the refusal, which held a build the person
+asked for behind a second call. Any other is refused every time:
+the refusal names a lent builder (`nix-offload there` from the
+tree) for a Nix build and a cloud room (mesh_sprout) for tec, and
+ends with what it gives, that the machine keeps its cores and its
+home line. A build with an option other than `-L`,
+`--keep-going`, `--print-out-paths` or `--no-link`, of more than
+one attribute, or with anything else on its line is not sent.
+`/guards world-build-here block` refuses every one, and `off` runs
+them on the machine as written.
 A zone's dev environment is refused there too: `dev up`, under any
 wrapper, in a World folder, and `nix develop`, `nix print-dev-env` or
 `nix shell` of the flake where it stands, since the Nix daemon sends

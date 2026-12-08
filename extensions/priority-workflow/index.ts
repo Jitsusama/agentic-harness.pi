@@ -37,7 +37,7 @@ import {
 	type ExtensionAPI,
 	isToolCallEventType,
 } from "@earendil-works/pi-coding-agent";
-import { refusalUnder, sayUnder } from "../../lib/guardian/apply.ts";
+import { keepUnder, refusalUnder, sayUnder } from "../../lib/guardian/apply.ts";
 import { saidOnResults } from "../../lib/guardian/said.ts";
 import { isAutomatedText } from "../../lib/internal/automated.ts";
 import { currentBootToken } from "../../lib/internal/boot-token.ts";
@@ -119,6 +119,10 @@ import {
 import { waitedResults } from "../../lib/internal/priority/waited-results.ts";
 import {
 	BUILDS_SENT_FROM,
+	lentBuilderCall,
+	sentToLentBuilder,
+	WORLD_BUILD_BLOCKED,
+	WORLD_BUILD_GIVES,
 	worldBuildRefusal,
 } from "../../lib/internal/priority/world-builds.ts";
 import { homeSearchWords } from "../../lib/internal/priority/world-walk.ts";
@@ -189,28 +193,51 @@ export function refuseHomeSearches(pi: Pick<ExtensionAPI, "on">): void {
 }
 
 /**
- * Refuse a build, install or test of World on a machine that sends
- * World's builds away, naming a lent builder or a cloud room.
+ * Keep a build, install or test of World off a machine that sends
+ * World's builds away. A plain Nix build of one attribute is sent to
+ * a lent builder in its place, its result saying so: it was refused
+ * with that very command written in the refusal, which held a build
+ * the person asked for behind a second call. Any other is refused,
+ * naming a lent builder or a cloud room, since no call here stands
+ * in for a tec build or a dev environment. Set to block, every one is
+ * refused; set to off, they run here as written.
  */
 export function refuseWorldBuildsHere(
 	pi: Pick<ExtensionAPI, "on">,
 	machine: string = thisMachine(),
 ): void {
 	declareGuards(GUARDS.worldBuildHere);
+	const say = saidOnResults(pi);
 	pi.on("tool_call", async (event, ctx) => {
 		if (!isToolCallEventType("bash", event)) return;
 		const command = event.input.command;
-		const reason = worldBuildRefusal(command, {
-			cwd: ctx.cwd,
-			home: homedir(),
-			machine,
-		});
-		return refusalUnder(
+		const where = { cwd: ctx.cwd, home: homedir(), machine };
+		const reason = worldBuildRefusal(command, where);
+		if (reason === undefined) return undefined;
+		const { kept, refusal } = keepUnder(
 			GUARDS.worldBuildHere.name,
-			reason ? { block: true, reason } : undefined,
-			"A World build on this machine",
-			command,
+			{
+				title: "A World build on this machine",
+				reason,
+				gives: WORLD_BUILD_GIVES,
+				blocked: WORLD_BUILD_BLOCKED,
+			},
+			() => {
+				const call = lentBuilderCall(command, where);
+				if (call === undefined) return undefined;
+				return {
+					call,
+					title: "Sent to a lent builder",
+					body: `\`\`\`bash\n${call}\n\`\`\`\n\n${sentToLentBuilder(command, machine)}`,
+				};
+			},
 		);
+		if (refusal !== undefined) return refusal;
+		if (kept !== undefined) {
+			event.input.command = kept;
+			say(event.toolCallId, sentToLentBuilder(command, machine));
+		}
+		return undefined;
 	});
 }
 

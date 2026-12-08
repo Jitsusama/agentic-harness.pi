@@ -87,7 +87,7 @@ describe("a World build on the person's machine", () => {
 		);
 		expect(said?.content.map(({ text }) => text)).toEqual([
 			"built",
-			"Sent to a lent builder in place of `nix build .#x`, which would have built World on optimus, the person's own machine. Nothing was built here and no ./result link was made: `--print-out-paths` brings what was built into this machine's store and prints where.",
+			"Run as a build on a lent builder, in place of `nix build .#x`, which would have built World on optimus, the person's own machine: the attribute's derivation is evaluated here and handed to `nix-offload there`. Nothing is built here and no ./result link is made; `--print-out-paths` brings what was built into this machine's store and prints where.",
 		]);
 	});
 
