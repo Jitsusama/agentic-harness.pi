@@ -7,13 +7,13 @@
  * a bare force push) cannot. A bare force push has a safe form the
  * gate can apply itself, so it is leased and reported. A hard reset, a
  * checkout of every path and a forced branch delete lose something a
- * ref can keep, so by default each runs behind a step that keeps it
- * and says how to bring it back (`aside.ts`); refusing them held work
- * the person had asked for and gave them the command to run by hand.
- * What is left is refused every time with the safe form named: a
- * forced clean, whose untracked files no ref keeps, and a command
- * written where the step can't go. Set to block, all of them are
- * refused as before.
+ * ref can keep, and a forced clean loses files that can be moved, so
+ * by default each runs behind a step that keeps it and says how to
+ * bring it back (`aside.ts`); refusing them held work the person had
+ * asked for and gave them the command to run by hand. What is left
+ * is refused every time with the safe form named: a command written
+ * where the step can't go. Set to block, all of them are refused as
+ * before.
  *
  * Each segment of a chained command is judged on its own, since core
  * reports only the first pattern a whole command matches and a rebase
@@ -185,11 +185,11 @@ const DESTRUCTIVE_TITLE = "Destructive Command";
 
 /** What the result of a call says once a set-aside step ran before it. */
 const KEPT_SAID =
-	"History guard: a step ran first that keeps what this throws away, the uncommitted work in tracked files or a deleted branch's tip, and where it kept anything the output names the command that brings it back. `git for-each-ref refs/kept-aside` lists every copy kept in this repository. Untracked files are not kept.";
+	"History guard: a step ran first that keeps what this throws away, and where it kept anything the output names the command that brings it back. The uncommitted work in tracked files and a deleted branch's tip are kept under a ref: `git for-each-ref refs/kept-aside` lists every one kept in this repository. The untracked files a forced clean removes are moved into `kept-aside/` in the repository's own folder. Untracked files a reset or checkout overwrites are not kept.";
 
 /** What a refusal gives, said where the guard could have kept a copy. */
 const REFUSAL_GIVES =
-	"What this gives: work no commit holds is not thrown away with no copy kept. A `git reset --hard`, `git checkout -- .` or `git branch -D` has its copy kept first and runs when it is a plain step: first on the line or after `&&`, `;` or a newline, with nothing set before it, nothing substituted into it and no group or loop around it.";
+	"What this gives: work no commit holds is not thrown away with no copy kept. A `git reset --hard`, `git checkout -- .`, `git branch -D` or `git clean -f` has its copy kept first and runs when it is a plain step: first on the line or after `&&`, `;` or a newline, with nothing set before it, nothing substituted into it and no group or loop around it.";
 
 /** The calls a set-aside step was put before. */
 const keptAhead = new WeakSet<HistoryFindings>();
@@ -253,7 +253,7 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 					: {
 							call,
 							title: "Keeps a copy first",
-							body: `\`\`\`bash\n${call}\n\`\`\`\n\nWhat this throws away, uncommitted work in tracked files or a branch's tip, is kept under \`refs/kept-aside/\` by the step before it, which says the command that brings it back.`,
+							body: `\`\`\`bash\n${call}\n\`\`\`\n\nWhat this throws away is kept by the step before it, which says the command that brings it back: uncommitted work in tracked files and a branch's tip under \`refs/kept-aside/\`, the untracked files a clean removes moved into the repository's own \`kept-aside/\` folder.`,
 						};
 			},
 		);

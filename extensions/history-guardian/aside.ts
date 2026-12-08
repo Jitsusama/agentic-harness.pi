@@ -1,11 +1,11 @@
 /**
  * Putting a set-aside step before a git command that throws work away.
  *
- * A hard reset, a checkout of every path and a forced branch delete
- * were refused every time, which held work the person asked for and
- * handed it back to them to run by hand. They run now, each behind a
- * step (`aside.sh`) that keeps what it would lose under a ref and says
- * the command that brings it back.
+ * A hard reset, a checkout of every path, a forced branch delete and
+ * a forced clean were refused every time, which held work the person
+ * asked for and handed it back to them to run by hand. They run now,
+ * each behind a step (`aside.sh`) that keeps what it would lose, under
+ * a ref or moved aside, and says the command that brings it back.
  *
  * The step goes before the command as a command of its own, joined by
  * `&&`, and the command is left exactly as written after it, so
@@ -20,7 +20,7 @@
  * that can't be brought back must take the step, or none is given.
  * A count of steps against what the guard found is not enough: the
  * guard splits a line its own way, and a clean sent after a reset by
- * a lone `&` was one find to it and two commands to the shell.
+ * a lone `&` is one find to it and two commands to the shell.
  */
 
 import { fileURLToPath } from "node:url";

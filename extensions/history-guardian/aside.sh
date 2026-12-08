@@ -15,6 +15,10 @@
 # Kept under refs/kept-aside/, one folder per run, where no push, fetch
 # or prune reaches and no sweep of unreachable objects takes them.
 # Untracked files a reset or checkout would overwrite are not kept.
+#
+# A forced clean loses untracked files, which no ref holds: those are
+# moved, laid out as they were, into kept-aside/ in the repository's
+# own folder, one folder per run, where no clean or checkout reaches.
 set -u
 [ "${1-}" = git ] || exit 0
 verb=${2-}
@@ -130,8 +134,98 @@ keep_branches() {
 	done
 }
 
+# Whether `$1` is the long word `$2` or that word cut short, as git
+# takes one while it is still only that word's.
+cut_short() {
+	case $2 in "$1"*) return 0 ;; esac
+	return 1
+}
+
+# What a forced clean would remove is what git lists in a dry run
+# given the same words, so the judgement of what goes stays git's.
+# Every name is read before any is moved, so where one can't be
+# followed nothing has moved. A clean that is itself a dry run moves
+# nothing.
+keep_untracked() {
+	local what="untracked files" words=() names=() arg rest one flags
+	local dry=0 value=0 paths=0 listed line path held here why sofar moved=0
+	for arg in "$@"; do
+		if [ "$paths" = 1 ] || [ "$value" = 1 ]; then
+			words+=("$arg")
+			value=0
+			continue
+		fi
+		case $arg in
+		--) paths=1 && words+=("$arg") ;;
+		--*=*) words+=("$arg") ;;
+		--no-d*) cut_short "$arg" --no-dry-run && dry=0 || words+=("$arg") ;;
+		--d*) cut_short "$arg" --dry-run && dry=1 || words+=("$arg") ;;
+		# Asked nothing and told nothing, the dry run lists every path.
+		--i*) cut_short "$arg" --interactive || words+=("$arg") ;;
+		--q*) cut_short "$arg" --quiet || words+=("$arg") ;;
+		--e*)
+			cut_short "$arg" --exclude && value=1
+			words+=("$arg")
+			;;
+		--*) words+=("$arg") ;;
+		-?*)
+			# Letter by letter, since what follows an e is a name to
+			# leave out and no flag, whatever letters it holds.
+			flags=- rest=${arg#-}
+			while [ -n "$rest" ]; do
+				one=${rest%"${rest#?}"} rest=${rest#?}
+				case $one in
+				n) dry=1 ;;
+				i | q) ;;
+				e)
+					flags+=e$rest
+					[ -n "$rest" ] || value=1
+					rest=
+					;;
+				*) flags+=$one ;;
+				esac
+			done
+			[ "$flags" = - ] || words+=("$flags")
+			;;
+		*) words+=("$arg") ;;
+		esac
+	done
+	[ "$dry" = 0 ] || return 0
+	listed=$(LC_ALL=C git -c core.quotePath=false clean -n ${words[@]+"${words[@]}"} 2>&1) ||
+		failed "$what" "git couldn't list what it would remove: ${listed//$'\n'/ }"
+	while IFS= read -r line; do
+		case $line in
+		'Would remove '*) path=${line#Would remove } path=${path%/} ;;
+		*) continue ;;
+		esac
+		case $path in
+		'"'*) failed "$what" "git writes one name in quotes, $path, which can't be read back for certain; none was moved, so move that one by hand or name the others after --" ;;
+		'' | /* | .. | ../* | */.. | */../*) failed "$what" "$path lies outside this folder; none was moved, so run it from the top of the repository" ;;
+		esac
+		names+=("$path")
+	done <<<"$listed"
+	[ "${#names[@]}" -gt 0 ] || return 0
+	held=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && [ -d "$held" ] ||
+		failed "$what" "where the repository keeps its own files couldn't be told"
+	held=$held/kept-aside/$stamp
+	here=$(pwd -P) || failed "$what" "this folder couldn't be named"
+	for path in "${names[@]}"; do
+		why=$({ mkdir -p -- "$(dirname -- "$held/$path")" && mv -- "$path" "$held/$path"; } 2>&1) || {
+			sofar=
+			[ "$moved" = 0 ] || sofar=$(printf '; the %s moved before it come back with: cp -a %q/. %q/' "$moved" "$held" "$here")
+			failed "$what" "$path couldn't be moved to $held: ${why//$'\n'/ }$sofar"
+		}
+		moved=$((moved + 1))
+	done
+	[ "$moved" = 1 ] && one=path || one=paths
+	printf 'Set aside first: %s untracked %s, moved to %s.\n' "$moved" "$one" "$held"
+	printf 'To bring them back: cp -a %q/. %q/\n' "$held" "$here"
+	printf '%s\n' "That writes over a file of the same name made since. The copy stays until that folder is removed."
+}
+
 case $verb in
 reset | checkout) keep_work ;;
 branch) keep_branches "$@" ;;
+clean) keep_untracked "$@" ;;
 esac
 exit 0
