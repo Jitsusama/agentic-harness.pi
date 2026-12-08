@@ -278,7 +278,6 @@ export function handOverSession(
 	const successor: OnQuestInput = {
 		sessionId: header.id,
 		cwd: header.cwd ?? from.cwd,
-		sessionFile: targetSessionFile,
 		instanceId: from.instanceId,
 		...(carriesQuest && from.questId ? { questId: from.questId } : {}),
 		...(from.process ? { process: from.process } : {}),
