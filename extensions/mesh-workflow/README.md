@@ -189,7 +189,19 @@ Pieces, so a change to one piece touches that piece's note.
   for that machine to cut a tree. The answer is the lane's hold
   and machine, each taken only in a name's shape, and wherever
   mycelium ran under a name, that name: asked again under it, a
-  lane that did begin is joined and none begun twice. A start
+  lane that did begin is joined and none begun twice. No name
+  rides on the node's own refusal, which says nothing began, and
+  a call that was itself an ask again and may still have started
+  is sent to look on the mesh and tell the person, not to ask a
+  third time. A lane answered out of a name's shape is said to
+  have begun, quoting none of the answer. A refusal that opens
+  with where the start began is read as ended only where its
+  words say so. Beside what to do next, only the lines
+  `mycelium sprout` says itself are kept from its stderr, since
+  any other may relay a node's or a peer's words. A folder
+  opening with `~` is refused before mycelium is asked, since it
+  would be read as this machine's home; what else is no zone the
+  room's node refuses in its own words. A start
   below its own hold is answered before the lane's program
   stands, so it is said to be asked, not begun, and the node's
   finding says if it ends at once. A call that
