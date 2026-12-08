@@ -987,6 +987,20 @@ describe("a reload waiting for the session to be still", LANDS, () => {
 		expect(moment().taken).toBeUndefined();
 	});
 
+	it("leaves the moment once its command has ended, though one is asked for again", async () => {
+		const hold = holdForCarry(SESSION_ID, "penelope");
+		try {
+			const { now, command } = await waiting();
+			await cut(now);
+			await command;
+			dispatchedForTheInstall();
+
+			expect(moment().taken).toBeUndefined();
+		} finally {
+			hold.release();
+		}
+	});
+
 	it("leaves a moment said once the reload is under way", async () => {
 		let said: StillMoment | undefined;
 		const { now, command } = await waiting(async () => {
