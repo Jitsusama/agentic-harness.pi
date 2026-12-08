@@ -427,9 +427,14 @@ another running without a break. It was 20 minutes, and none for
 the outside runner, until 8 December, when one session walked 532
 trees for fifteen minutes, took none, and walked them again 48
 minutes after. The outside runner so sweeps at every second of its
-hourly runs, and says in its journal when it rested. A sweep that
-stood down before it began leaves no such mark, and one that waited
-its turn rests on a mark left while it waited. The
+hourly runs where a sweep ends within half an hour, and says in its
+journal when it rested. It rests after none once no sweep of its own
+has reached its end in two hours, since a session that still sweeps
+leaves the same mark and only the runner finishes the removals a
+sweep stopped at; nor does a run by hand. A sweep that stood down
+before it began leaves no such mark, and each looks at the mark
+again once it holds the lock, so one that ended since its first
+look, or that it waited on, rests it. The
 outside runner alone waits up to half an hour, looking every ten
 seconds, for another sweep to end, where a host's sweep stands down
 at once: on 25 November its 09:00 and 10:00 runs stood down in about
@@ -452,7 +457,8 @@ the act lays a file named armed in the integration folder under the
 user's runtime folder, or where `PI_SWEEP_ARMED` names, and it counts
 for two hours from its writing. A sweep asks before every take and
 before each tree's status, and
-once the file stands takes and asks nothing more: it ends logged and stamped,
+once the file stands takes and asks nothing more (a run past its
+moment alone asks on, to save what it remembers): it ends logged and stamped,
 its line saying `stood down for an armed switch` with the file's why
 and what that left for the next run, each tree it left kept for that
 reason. A run that wins its turn under one does nothing at all, and no

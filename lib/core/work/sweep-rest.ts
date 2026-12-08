@@ -29,7 +29,9 @@ import { dirname } from "node:path";
  * 8 December, when one session walked 532 trees for fifteen minutes,
  * took none, and walked them again 48 minutes after its last ended,
  * with a person at the keys; the sweep a timer runs rested after none.
- * Past the hour between a timer's runs, so it sweeps every second one.
+ * Past the hour between a timer's runs, so it sweeps at every second
+ * one where a sweep ends within half an hour, and later after a
+ * longer one.
  */
 export const SWEEP_REST_MS = 90 * 60 * 1000;
 
