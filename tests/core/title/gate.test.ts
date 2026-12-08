@@ -22,6 +22,15 @@ describe("titleGateDecision", () => {
 		expect(decision.message).toContain("chore(monitoring):");
 	});
 
+	it("opens a refusal with what holding the title gives the person, and the way past", () => {
+		const { message } = titleGateDecision(cc, [], PR_CONFIG);
+
+		expect(message).toMatch(
+			/^Held once, so that the person's titles read the same way in every list\./,
+		);
+		expect(message).toContain("send it again unchanged and it goes");
+	});
+
 	it("relents when the identical title was already blocked", () => {
 		const sig = violationSignature(detectTitleViolations(cc), cc);
 		const decision = titleGateDecision(cc, [sig], PR_CONFIG);

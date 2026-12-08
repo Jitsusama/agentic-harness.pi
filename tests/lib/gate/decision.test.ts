@@ -27,6 +27,32 @@ describe("decideGate", () => {
 		expect(decision.message).not.toContain(RELENT);
 	});
 
+	it("opens a first refusal with what it gives, where the gate says so", () => {
+		const violations = [{ kind: "emdash", found: "\u2014" }];
+
+		const held = decideGate(
+			violations,
+			[],
+			format,
+			RELENT,
+			"body one",
+			"so that it reads well.",
+		);
+		const again = decideGate(
+			violations,
+			[held.signature],
+			format,
+			RELENT,
+			"body one",
+			"so that it reads well.",
+		);
+
+		expect(held.message).toBe(
+			"Held once, so that it reads well. If the person asked for it as it stands, send it again unchanged and it goes.\n\nemdash:\u2014",
+		);
+		expect(again.message).toBe("relenting: emdash:\u2014");
+	});
+
 	it("relents when the identical artifact was already blocked", () => {
 		const violations = [{ kind: "emdash", found: "\u2014" }];
 		const artifact = "the cat\u2014dog ran";
