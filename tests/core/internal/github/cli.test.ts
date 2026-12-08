@@ -35,6 +35,15 @@ describe("a body the command names by path", () => {
 		).toBe("from the file");
 	});
 
+	it("is what the gates read when a heredoc sits beside the path, since gh sends the file", () => {
+		const parsed = parsePrCommand(
+			"gh pr create --title 'A Title' --body-file docs/draft.md <<'B'\nfrom the heredoc\nB",
+			FILES,
+		);
+
+		expect(parsed?.body).toBe("from the file");
+	});
+
 	it("leaves nothing to gate when the file cannot be read", () => {
 		expect(
 			parsePrCommand("gh pr create --body-file docs/gone.md", FILES),

@@ -97,6 +97,99 @@ describe("a body the command names by path", () => {
 		expect(result.reason).toContain("every pull request and issue");
 	});
 
+	it("is footed on the file when a heredoc sits beside the path, since gh sends the file", () => {
+		const { files, kept } = folder({ "docs/pr.md": "The file." });
+
+		const result = insertGhBodyFooter(
+			"gh pr create --body-file docs/pr.md <<'EOF'\nThe heredoc.\nEOF",
+			"pr",
+			FOOTER,
+			never,
+			files,
+		);
+
+		expect(kept).toEqual(["The file.\n\n---\nattributed\n"]);
+		expect(result.kind).toBe("rewritten");
+		if (result.kind !== "rewritten") return;
+		expect(result.command).toContain("The heredoc.\nEOF");
+	});
+
+	it("is turned down when the line runs anything but a cd before the gh, since the file is read before the line runs", () => {
+		const { files, kept, asked } = folder({ "docs/pr.md": "Yesterday's." });
+
+		const result = insertGhBodyFooter(
+			"printf 'Today.' > docs/pr.md && gh pr create --body-file docs/pr.md",
+			"pr",
+			FOOTER,
+			never,
+			files,
+		);
+
+		expect(result.kind).toBe("blocked");
+		if (result.kind !== "blocked") return;
+		expect(result.reason).toContain(
+			"the body file docs/pr.md is read before the line runs, and the line runs printf before the gh, so what the file holds by then could differ from the text that was checked and footed",
+		);
+		expect(result.reason).toContain("send the gh command in a call of its own");
+		expect(kept).toEqual([]);
+		expect(asked).toEqual([]);
+	});
+
+	it("is turned down, never guessed at, when the folder the line moves to cannot be told", () => {
+		const { files, kept, asked } = folder({ "pr.md": "Another folder's." });
+
+		const result = insertGhBodyFooter(
+			'cd "$REPO" && gh pr create --body-file pr.md',
+			"pr",
+			FOOTER,
+			never,
+			files,
+		);
+
+		expect(result.kind).toBe("blocked");
+		if (result.kind !== "blocked") return;
+		expect(result.reason).toContain(
+			"the body file pr.md sits in a folder that cannot be told from here",
+		);
+		expect(kept).toEqual([]);
+		expect(asked).toEqual([]);
+	});
+
+	it("is read by its whole path whatever folder the line moves to", () => {
+		const { files, kept } = folder({ "/drafts/pr.md": "The body." });
+
+		const result = insertGhBodyFooter(
+			'cd "$REPO" && gh pr create --body-file /drafts/pr.md',
+			"pr",
+			FOOTER,
+			never,
+			files,
+		);
+
+		expect(result.kind).toBe("rewritten");
+		expect(kept).toEqual(["The body.\n\n---\nattributed\n"]);
+	});
+
+	it("is turned down, saying why, when the footed copy cannot be kept", () => {
+		const { files } = folder({ "docs/pr.md": "The body." });
+		files.keep = () => {
+			throw new Error("ENOSPC: no space left on device");
+		};
+
+		const result = insertGhBodyFooter(
+			"gh pr create --body-file docs/pr.md",
+			"pr",
+			FOOTER,
+			never,
+			files,
+		);
+
+		expect(result.kind).toBe("blocked");
+		if (result.kind !== "blocked") return;
+		expect(result.reason).toContain("docs/pr.md");
+		expect(result.reason).toContain("ENOSPC: no space left on device");
+	});
+
 	it("leaves stdin to the heredoc that feeds it", () => {
 		const { files, asked } = folder({});
 
