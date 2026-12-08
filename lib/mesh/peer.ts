@@ -29,6 +29,7 @@
  * pass that state around. Pure readers it uses stand outside it, above.
  */
 
+import { sameProcess } from "../core/process/process.ts";
 import type { TickedOwner } from "../internal/process-ticks.ts";
 import type { Orchestration } from "../internal/quest/fields/orchestration.ts";
 import type { Served } from "../internal/quest/fields/serves.ts";
@@ -300,6 +301,12 @@ export interface Peer {
 	 * (see Presence's `screen`).
 	 */
 	setScreen(focused: boolean, at: number): void;
+	/**
+	 * Say of its window exactly `said`, its time as it was, or nothing:
+	 * what it said before a park that was taken back, or nothing once
+	 * what it last said may be of another window than the one showing it.
+	 */
+	sayScreen(said: ScreenFocus | undefined): void;
 	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
@@ -609,11 +616,15 @@ export function localPeer(at: Surroundings): Peer {
 	// What it said of its window stands through a reload, which leaves
 	// its process and so its window as they were. A park ends the process
 	// or the screen, and what wakes is shown wherever it is opened next.
+	// A process killed leaves its presence as it stood, and a later one
+	// given its pid is told apart by when it started.
 	let screen =
 		before?.screen !== undefined &&
 		before.state !== "parked" &&
 		before.owner !== undefined &&
-		before.owner.pid === at.owner?.pid
+		at.owner !== undefined &&
+		before.owner.pid === at.owner.pid &&
+		sameProcess(before.owner.startedAt, at.owner.startedAt)
 			? before.screen
 			: undefined;
 	// Words a person wrote stay in its log, whichever process holds it,
@@ -1198,6 +1209,13 @@ export function localPeer(at: Surroundings): Peer {
 			const next = screenToSay(focused, since);
 			if (next === undefined) return;
 			screen = next;
+			publish();
+		},
+		sayScreen(said) {
+			if (screen?.focused === said?.focused && screen?.since === said?.since) {
+				return;
+			}
+			screen = said;
 			publish();
 		},
 		get yieldedTo() {

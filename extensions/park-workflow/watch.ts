@@ -45,11 +45,13 @@ import {
 	PARK_ASK,
 	PARK_ENV,
 	PARK_NOW_ASK,
+	PARK_OUT_OF_SIGHT,
 	PARKED_EXIT,
 	PARKING,
 	type ParkAsk,
 	type Parked,
 	type Parking,
+	type ParkOutOfSight,
 	parkAfterMs,
 	RESTART_ASK,
 	type RestartAsk,
@@ -70,11 +72,11 @@ import {
 } from "../../lib/internal/session/park.ts";
 import {
 	type Desk,
+	inSight,
 	leaveScreen,
 	leftOf,
 	machineDesk,
 	onNiri,
-	sightOf,
 } from "../../lib/internal/session/park-desktop.ts";
 import {
 	type HeldWindow,
@@ -987,8 +989,8 @@ export function watch(
 		// Its person asking is the moment, as a restart they ask for is,
 		// though leaving the screen still keeps a window they clicked into.
 		const windows = closable();
-		const sight = sightOf(windows, desk());
-		if (!asked && sight.kind === "in-sight") return sight.why;
+		const seen = asked ? undefined : inSight(windows, desk());
+		if (seen !== undefined) return seen;
 		// Woken as it parks: a drain or a stale host holds the wake until it
 		// ends, and the next start carries the run on. Written before the
 		// park, since the host reads a wake written ahead of its watch.
@@ -1006,13 +1008,7 @@ export function watch(
 		}
 		try {
 			judge(asked, afterMs);
-			mark(
-				goesOn,
-				afterMs,
-				sessionFile,
-				windows,
-				sight.kind === "out-of-sight",
-			);
+			mark(goesOn, afterMs, sessionFile, windows);
 			end();
 		} catch (error) {
 			takeBack(error);
@@ -1057,17 +1053,13 @@ export function watch(
 		afterMs: number | undefined,
 		sessionFile: string,
 		windows: readonly HeldWindow[],
-		outOfSight = false,
 	): void => {
 		closedWindows = 0;
 		// Its room's node wakes its hold itself, so no wake file is said.
-		// What the desktop said of its windows goes into the presence the
-		// park leaves, which is all a node reads of a sleeper.
 		const parking: Parking = {
 			session,
 			addresses: [],
 			...(room ? {} : { wake }),
-			...(outOfSight ? { outOfSight: true as const } : {}),
 		};
 		bus.emit(PARKING, parking);
 		// A host watches its conversations' inboxes itself (host/engine),
@@ -1095,6 +1087,14 @@ export function watch(
 			const left = leftOf(leaveScreen(session, windows, desk()));
 			closedWindows = left.closed.length;
 			writeParked({ ...marker, windows: left }, folder);
+			// Every window it showed in is closed, each found unfocused as it
+			// went, so its presence may say it is out of sight, which is all
+			// a node reads of a sleeper. One left open says nothing: what the
+			// desktop said before may no longer be so.
+			if (left.open === undefined && left.closed.length === windows.length) {
+				const unseen: ParkOutOfSight = { session };
+				bus.emit(PARK_OUT_OF_SIGHT, unseen);
+			}
 		}
 	};
 	// Whether its person may be looking: the blank a restart leaves for

@@ -220,16 +220,16 @@ describe("a park under niri", () => {
 			"it was clicked into by the time it would close",
 			() => desktop(3, { clicked: true }),
 		],
-		[
-			"the launcher kept no place for it",
-			() => desktop(3, { unkept: true }),
-		],
+		["the launcher kept no place for it", () => desktop(3, { unkept: true })],
 		["kitty didn't close it", () => desktop(3, { stuck: true })],
-	])("says nothing of sight for a window that stays open since %s", (_, shown) => {
-		// What the desktop said as the park began is not what a node reads:
-		// a window still open may be in front of its person by now.
-		expect(parkedByRule(shown().desk)).toEqual(NOTHING_OF_SIGHT);
-	});
+	])(
+		"says nothing of sight for a window that stays open since %s",
+		(_, shown) => {
+			// What the desktop said as the park began is not what a node reads:
+			// a window still open may be in front of its person by now.
+			expect(parkedByRule(shown().desk)).toEqual(NOTHING_OF_SIGHT);
+		},
+	);
 
 	it.each([
 		["niri can't be read", () => desktop(3, { fails: true })],

@@ -204,28 +204,19 @@ export function closeWindow(window: HeldWindow, run: Run): string | undefined {
 }
 
 /**
- * Where a parking session's windows stand to its person: one is focused
- * or in sight, which keeps it awake; every one is placed and none is,
- * so they are out of sight; or it can't be told, with no window named,
- * a screen that can't be read or a window that can't be placed.
- */
-export type Sight =
-	| { readonly kind: "in-sight"; readonly why: string }
-	| { readonly kind: "out-of-sight" }
-	| { readonly kind: "untold" };
-
-/**
- * Where `windows` stand as their session parks. Only one in sight holds
- * a park back: anything else, even a screen that can't be read, lets it
+ * Why a parking session must stay awake for its windows: one is focused
+ * or in sight. Anything else, even a screen that can't be read, lets it
  * park, leaving open what can't be closed.
  */
-export function sightOf(windows: readonly HeldWindow[], desk: Desk): Sight {
-	if (windows.length === 0) return { kind: "untold" };
+export function inSight(
+	windows: readonly HeldWindow[],
+	desk: Desk,
+): string | undefined {
+	if (windows.length === 0) return undefined;
 	const screen = readScreen(desk);
-	if (screen === undefined) return { kind: "untold" };
+	if (screen === undefined) return undefined;
 	const verdict = windowVerdict(windows, screen);
-	if (verdict.kind === "in-sight") return verdict;
-	return { kind: verdict.kind === "close" ? "out-of-sight" : "untold" };
+	return verdict.kind === "in-sight" ? verdict.why : undefined;
 }
 
 /**

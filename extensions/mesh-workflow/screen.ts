@@ -8,15 +8,30 @@
  * runs, its terminal's focus reports do, which pi asks for in
  * fullscreen. As it parks, what the park learned of its window does,
  * since a parked session's presence stands as the park left it and is
- * all a node reads of a sleeper: the desktop put the window out of
- * sight, or it is a hosted conversation no window views. Where neither
- * is known the last focus heard stands, so a window left open in front
- * of its person is never said to be out of sight.
+ * all a node reads of a sleeper: the park closed every window showing
+ * it, or it is a hosted conversation no window views.
+ *
+ * Saying no focus of a window in front of its person is the costly
+ * mistake, since a node acts on it, so wherever the last word heard may
+ * no longer be of the window showing the session, it says nothing:
+ *
+ * - A hosted conversation's windows all send down one stream, which
+ *   doesn't say which window spoke. Focus leaving one says nothing of
+ *   the others, and a window joining reports nothing until its focus
+ *   changes, so a hosted conversation says it has focus or says
+ *   nothing, and only its park says it has none.
+ * - A held session is shown by whichever terminal joins it, and the one
+ *   sign of a join is a resize. A terminal reports focus only as it
+ *   changes, so after a resize a window that had lost focus is unsaid.
+ * - A park taken back puts back what stood before it.
+ * - A report that comes as a session reloads, before it is on the mesh
+ *   again, is kept for the presence it makes.
  */
 
 import { hosted } from "../../lib/core/session/index.ts";
 import type { Parking } from "../../lib/internal/session/park.ts";
 import type { Peer } from "../../lib/mesh/peer.ts";
+import type { ScreenFocus } from "../../lib/mesh/presence-screen.ts";
 import { focusReport, isReply } from "../../lib/ui/terminal-reports.ts";
 import { focusFrom } from "../../lib/ui/working-spinner.ts";
 
@@ -33,32 +48,76 @@ export function focusHeard(data: string, known: boolean): boolean | undefined {
 	return focusFrom(data);
 }
 
-/**
- * Take `data`, which the terminal showing `peer`'s session sent at
- * `at`, into what its presence says of its window. A terminal is known
- * to report focus once the presence says anything of it.
- */
-export function hearScreen(
-	peer: Peer | undefined,
-	data: string,
-	at: number,
-): void {
-	if (!peer) return;
-	const focused = focusHeard(data, peer.screen !== undefined);
-	if (focused !== undefined) peer.setScreen(focused, at);
+/** What one session's presence says of its window, as it is heard. */
+export interface ScreenSaying {
+	/**
+	 * Take `data`, which the terminal showing the session sent at `at`.
+	 * A terminal is known to report focus once the presence says
+	 * anything of it. With no `peer` yet, a focus report is kept for
+	 * {@link ScreenSaying.onMesh}.
+	 */
+	heard(peer: Peer | undefined, data: string, at: number): void;
+	/** The session is on the mesh as `peer`: say the report kept for it. */
+	onMesh(peer: Peer): void;
+	/** Another terminal may show the session now, as after a resize. */
+	shownAnew(peer: Peer | undefined): void;
+	/**
+	 * Its park, said at `at`, begins, before the presence says it
+	 * parked: no focus, where its host says no window views it.
+	 */
+	parking(peer: Peer, parking: Parking, at: number): void;
+	/** Its park closed every window showing it, as of `at`. */
+	outOfSight(peer: Peer, at: number): void;
+	/** Its park is taken back: what it said before it stands again. */
+	parkUndone(peer: Peer): void;
 }
 
-/**
- * Say in `peer`'s presence what its park, said at `at`, learned of its
- * window, before the presence says it parked: no focus, where the
- * desktop put the window out of sight or its host says no window views
- * it. Anything else leaves what the terminal last said, or nothing.
- */
-export function sayParkedScreen(
-	peer: Peer,
-	parking: Parking,
-	at: number,
-): void {
-	const unviewed = hosted()?.viewed?.(parking.session) === false;
-	if (parking.outOfSight === true || unviewed) peer.setScreen(false, at);
+/** What a session says of its window, nothing heard yet. */
+export function createScreenSaying(): ScreenSaying {
+	// The last focus report heard while the session had no peer.
+	let kept: { readonly focused: boolean; readonly at: number } | undefined;
+	// What the presence said as its park began, nothing included.
+	let beforePark: { readonly said: ScreenFocus | undefined } | undefined;
+
+	const say = (peer: Peer, focused: boolean, at: number) => {
+		// One stream for every window on a hosted conversation: focus
+		// leaving one of them says nothing of the rest.
+		if (!focused && hosted()) peer.sayScreen(undefined);
+		else peer.setScreen(focused, at);
+	};
+
+	return {
+		heard(peer, data, at) {
+			if (!peer) {
+				const report = focusReport(data);
+				if (report !== undefined) kept = { focused: report === "in", at };
+				return;
+			}
+			const focused = focusHeard(data, peer.screen !== undefined);
+			if (focused !== undefined) say(peer, focused, at);
+		},
+		onMesh(peer) {
+			const report = kept;
+			kept = undefined;
+			beforePark = undefined;
+			if (report !== undefined) say(peer, report.focused, report.at);
+		},
+		shownAnew(peer) {
+			if (peer?.screen?.focused === false) peer.sayScreen(undefined);
+		},
+		parking(peer, parking, at) {
+			beforePark = { said: peer.screen };
+			if (hosted()?.viewed?.(parking.session) === false) {
+				peer.setScreen(false, at);
+			}
+		},
+		outOfSight(peer, at) {
+			peer.setScreen(false, at);
+		},
+		parkUndone(peer) {
+			if (beforePark === undefined) return;
+			peer.sayScreen(beforePark.said);
+			beforePark = undefined;
+		},
+	};
 }

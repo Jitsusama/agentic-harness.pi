@@ -21,9 +21,11 @@ import { onNoModel } from "../../../lib/internal/session/no-model.ts";
 import {
 	isParkAsk,
 	isParking,
+	isParkOutOfSight,
 	isParkUndone,
 	isRestartAsk,
 	PARK_ASK,
+	PARK_OUT_OF_SIGHT,
 	PARK_UNDONE,
 	PARKING,
 	RESTART_ASK,
@@ -58,7 +60,6 @@ import {
 import { waitingOf } from "../../../lib/mesh/waiting.ts";
 import { wantFrom } from "../../../lib/mesh/want.ts";
 import { tellRepository } from "../landing-notes.ts";
-import { sayParkedScreen } from "../screen.ts";
 import { ended } from "../talks.ts";
 import { tellAsker } from "../tells.ts";
 import { meshWakers, type Own } from "../wakers.ts";
@@ -268,7 +269,7 @@ export function onBus(m: MeshState, f: Handing) {
 	// they send it and wake it; one that holds others off stays.
 	m.pi.events?.on(PARKING, (data: unknown) => {
 		if (!isParking(data) || !m.peer || data.session !== m.peer.session) return;
-		sayParkedScreen(m.peer, data, Date.now());
+		m.screen.parking(m.peer, data, Date.now());
 		m.peer.park(data.wake);
 		data.addresses = m.peer.addresses;
 		// A holder that watches them wakes it as a steer lands there.
@@ -278,10 +279,18 @@ export function onBus(m: MeshState, f: Handing) {
 		const quest = m.presences.of(m.peer.session)?.quest;
 		if (quest) data.quest = quest;
 	});
-	// A park that failed part-way, taken back, leaves it awake again.
+	// Its park closed every window showing it: its presence, which is
+	// all a node reads of a sleeper, says its window has no focus.
+	m.pi.events?.on(PARK_OUT_OF_SIGHT, (data: unknown) => {
+		if (!isParkOutOfSight(data) || data.session !== m.peer?.session) return;
+		m.screen.outOfSight(m.peer, Date.now());
+	});
+	// A park that failed part-way, taken back, leaves it awake again,
+	// saying of its window what it said before the park.
 	m.pi.events?.on(PARK_UNDONE, (data: unknown) => {
 		if (!isParkUndone(data) || !m.peer || data.session !== m.peer.session)
 			return;
+		m.screen.parkUndone(m.peer);
 		m.peer.unpark();
 	});
 	// Parking says so as it starts a session it woke, which may be before

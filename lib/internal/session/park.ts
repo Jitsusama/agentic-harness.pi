@@ -500,6 +500,29 @@ export function isParkUndone(data: unknown): data is ParkUndone {
 }
 
 /**
+ * Said on the bus after {@link PARKING}, naming the session, once the
+ * park has closed every window its holder showed it in, each found
+ * unfocused as it went: its window is out of sight, which the mesh
+ * says in the presence the park leaves. Never said from a reading of
+ * the desktop alone, which a click outruns: a window that stays open,
+ * whatever kept it, may be in front of its person by then. So it is
+ * unsaid off niri, in a host, with no window named, and for any window
+ * left open.
+ */
+export const PARK_OUT_OF_SIGHT = "session:park-out-of-sight:v1";
+
+/** What {@link PARK_OUT_OF_SIGHT} carries. */
+export interface ParkOutOfSight {
+	readonly session: string;
+}
+
+/** Whether a payload is a {@link ParkOutOfSight}. */
+export function isParkOutOfSight(data: unknown): data is ParkOutOfSight {
+	if (typeof data !== "object" || data === null) return false;
+	return typeof (data as Record<string, unknown>).session === "string";
+}
+
+/**
  * Said on the bus as a session starts again from a park, naming it, so
  * the mesh runs a turn over what waited for it once it has caught up:
  * a key that wakes it brings no message of its own.
@@ -604,13 +627,6 @@ export interface Parking {
 	readonly wake?: string;
 	/** Its steer inboxes and which steers wake it, as the mesh says. */
 	steers?: HolderSteers;
-	/**
-	 * The desktop placed every window its holder shows it in, and none
-	 * was focused or on a workspace in sight. Left out wherever that
-	 * isn't known: off niri, in a host, with no window named, or one the
-	 * desktop couldn't place.
-	 */
-	readonly outOfSight?: true;
 }
 
 /** Whether a payload is a {@link ParkAsk}. */

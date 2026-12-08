@@ -43,7 +43,7 @@ once read out of the end of each log. It is held as a strip's
 line is, said as of the session's last publish, so a parked
 session's is what it ran, and gone once the session ends.
 Its `screen` is whether the window showing it has its
-person's focus and since when ([`screen.ts`](../screen.ts),
+person's keyboard focus and since when ([`screen.ts`](../screen.ts),
 `lib/mesh/presence-screen.ts`): `focused`, and `since`, the
 time focus last changed, which telling it the same again
 never moves. A machine's node reads it to tell a session its
@@ -52,14 +52,33 @@ or carries only the second. It is said from the terminal's
 focus reports, which pi asks for in fullscreen; a key or a
 click counts as focus only once the terminal has reported
 any, since a terminal that reports none never says focus
-left. It is left out while that is unknown: before the first
-report, with no terminal, and as a session starts again after
-a park, shown wherever it is opened next. A reload keeps it.
-As a session parks it says no focus, since the park, where
-niri placed its windows out of sight (park-workflow) or its
-host says no window views it; anywhere else the last focus
-heard stands, so a window left open in front of its person
-is never said to be out of sight. An ended session says none.
+left. It is focus, not sight: a window in plain view beside
+the one typed in says it has none. It is left out while that
+is unknown: before the first report, with no terminal, and as
+a session starts again after a park, shown wherever it is
+opened next. A reload keeps it, where the process is the same
+one by its start as well as its pid, and a report that comes
+while the session is off the mesh in a reload is said by the
+presence it makes next.
+
+Saying no focus of a window in front of its person is the
+costly mistake, since a node acts on it, so it says nothing
+wherever the last word heard may be of another window than
+the one showing it. A hosted conversation's windows all send
+down one stream, which doesn't say which spoke, and a window
+joining reports nothing until its focus changes: so awake it
+says it has focus or says nothing. A held session is shown by
+whichever terminal joins it, a resize being the one sign of a
+join, after which a window that had lost focus is unsaid.
+
+As a session parks it says no focus, since the park, in two
+cases only: the park closed every window showing it, each
+found unfocused as it went (park-workflow says so on the bus,
+after it says the park), or its host says no window views it.
+Anywhere else the last focus heard stands, so a window left
+open in front of its person is never said to be out of sight.
+A park taken back puts back what stood before it, nothing
+included. An ended session says none.
 A parked peer is taken as there while its
 marker stands, so what is sent to it waits on disk, and a
 message that would give it a turn wakes it through its

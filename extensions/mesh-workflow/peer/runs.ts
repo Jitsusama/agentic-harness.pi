@@ -227,6 +227,8 @@ export function onRuns(
 		m.moving.stop();
 		m.unhearKeys?.();
 		m.unhearKeys = undefined;
+		m.unhearResize?.();
+		m.unhearResize = undefined;
 		// What still waits is not marked read, so the next start has it.
 		m.acts?.stop();
 		clearInterval(m.lookClock);

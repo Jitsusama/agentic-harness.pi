@@ -20,7 +20,6 @@ import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
 import { createReadFront } from "../../../lib/mesh/reading.ts";
 import { type Entry, leftToIn } from "../glances.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
-import { hearScreen } from "../screen.ts";
 import { uncountedToldIn } from "../uncounted-told.ts";
 import { carryOwnChanges } from "./bus.ts";
 import type { Handing } from "./handing.ts";
@@ -83,10 +82,20 @@ export function onSessionStart(
 		m.unhearKeys = started.hasUI
 			? started.ui.onTerminalInput((data) => {
 					m.keyedAt = Date.now();
-					hearScreen(m.peer, data, m.keyedAt);
+					m.screen.heard(m.peer, data, m.keyedAt);
 					return undefined;
 				})
 			: undefined;
+		// A held session is shown by whichever terminal joins it, and a
+		// resize is the one sign of a join (terminal-modes-widget). A host
+		// keeps its conversations' windows, which resize no process.
+		m.unhearResize?.();
+		m.unhearResize = undefined;
+		if (started.hasUI && !hosted()) {
+			const resized = () => m.screen.shownAnew(m.peer);
+			process.stdout.on("resize", resized);
+			m.unhearResize = () => process.stdout.off("resize", resized);
+		}
 		m.startCaughtUp = false;
 		m.turnAsked = false;
 		m.handedNow = 0;
@@ -127,6 +136,8 @@ export function onSessionStart(
 			owner,
 			previous,
 		});
+		// A focus report that came before it was on the mesh again.
+		m.screen.onMesh(peer);
 		// Watches other extensions run may ask this load's watcher from
 		// here on (sensing.ts).
 		f.startSensing();
