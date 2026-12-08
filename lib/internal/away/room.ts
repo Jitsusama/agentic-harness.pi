@@ -22,6 +22,17 @@ export function onRoom(env: NodeJS.ProcessEnv = process.env): boolean {
 	return workerSocket(env) !== undefined;
 }
 
+/**
+ * How the cloud provider names each room it seats, so a machine named
+ * so is a room, whoever asked for it and whatever it said it needed.
+ */
+const ROOM_MACHINE_PREFIX = "v2s-gcp-provider-";
+
+/** Whether the machine named `machine` is a room, told from afar. */
+export function isRoom(machine: string): boolean {
+	return machine.startsWith(ROOM_MACHINE_PREFIX);
+}
+
 /** What a session on a room does with a call it held. */
 export const ROOM_HELD =
 	"Nobody sits at this machine: tell your orchestrator in one line what is held and why (mesh_send to orchestrator), so it reaches the person; then carry on.";

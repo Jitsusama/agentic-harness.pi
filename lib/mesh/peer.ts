@@ -30,6 +30,7 @@
  */
 
 import { sameProcess } from "../core/process/process.ts";
+import type { LeavingFrom } from "../internal/carry/room-takes.ts";
 import type { TickedOwner } from "../internal/process-ticks.ts";
 import type { Orchestration } from "../internal/quest/fields/orchestration.ts";
 import type { Served } from "../internal/quest/fields/serves.ts";
@@ -81,6 +82,7 @@ import {
 	workOf,
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
+import { roomsRefusedOf } from "./presence-rooms.ts";
 import { type ScreenFocus, screenToSay } from "./presence-screen.ts";
 import type { Share } from "./presence-shares.ts";
 import { type Strip, stripToSay } from "./presence-strip.ts";
@@ -330,6 +332,12 @@ export interface Surroundings {
 	readonly cwd: string;
 	readonly records: QuestRecords;
 	readonly presences: Presences;
+	/**
+	 * The machine it would leave for a room, whose folders say which of
+	 * its trees a room takes (presence-rooms.ts); this machine's home and
+	 * the work broker's trees when not given.
+	 */
+	readonly leaving?: LeavingFrom;
 	/** The process holding this session, when the machine would say. */
 	readonly owner?: TickedOwner;
 	readonly hosted?: Presence["hosted"];
@@ -590,6 +598,13 @@ export function localPeer(at: Surroundings): Peer {
 	// The trees it holds, read again at each publish (scope.ts), those it
 	// said before standing until the process has read the records.
 	const held = heldTreesOf(at.session, at.records.trees, before?.trees);
+	// Why no room would take it for one of those trees, read as they are.
+	const refused = roomsRefusedOf(
+		at.session,
+		at.records.trees,
+		before?.refusesRooms,
+		at.leaving,
+	);
 	// A pause outlasts a reload, as its person left it, and a park: a
 	// paused session is idle, so it parks, and the wake after it is no
 	// resume. Until 6 December a park lost the pause, since a parked
@@ -915,6 +930,7 @@ export function localPeer(at: Surroundings): Peer {
 				events.filter((event) => !kept(event.at)),
 			),
 			...held(),
+			...refused(),
 			...(at.owner ? { owner: at.owner } : {}),
 			...(at.hosted ? { hosted: at.hosted } : {}),
 			// A quest kept home names its session, so its window says it, and

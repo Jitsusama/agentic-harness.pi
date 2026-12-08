@@ -117,6 +117,32 @@ folded, found by the keywords; an optional `what`, a sentence,
 says in its drawer what it is for. Presence leaves the key out
 otherwise.
 
+Its `trees` are the trees its session holds, as the work
+broker's records say. Its `refusesRooms` is why a carry to any
+room would be refused for one of them, on one line, in the
+words the carry refuses with
+(`lib/mesh/presence-rooms.ts`, `lib/internal/carry/room-takes.ts`):
+`it holds ~/src/app, which no room takes`, the first such tree
+by its path and how many more. A room puts a carried tree only
+in the work broker's trees, so a session holding one anywhere
+else would arrive without it; the carry is refused where it
+stands, and whoever chooses what to move to a room reads here
+that it stays without ordering one. It is written again as the
+trees change and stands through a park. The key is absent,
+never `null`, where no room would refuse it, where the records
+folder is out of reach, which reads as holding nothing, and
+from a harness that doesn't say, so absent says nothing either
+way and the refusal at the ask is the answer. A process just
+started says what its presence last said until its first read
+of the records lands, a refusal among it. The same trees are
+judged once in half a minute, so a tree that came or went on
+disk is said as it was for that long. It is judged by this
+machine's own folders: a room whose broker keeps its trees
+elsewhere than under home may still refuse what reads clear
+here. A tree gone from this machine is not named, since a
+carry leaves it; one on no branch still is, though a carry
+leaves that too, since only the carry asks git.
+
 ## The Presence Folder
 
 Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`,

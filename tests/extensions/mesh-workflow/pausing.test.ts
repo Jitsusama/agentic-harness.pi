@@ -23,6 +23,92 @@ describe("carrying a session from code its install has left", () => {
 	});
 });
 
+describe("carrying a session to a machine that wouldn't take what it holds", () => {
+	const ROOM = "v2s-gcp-provider-lane-1";
+	const UNTAKEN = `it holds ~/src/app, which ${ROOM} doesn't take`;
+
+	it("refuses before it ends the run under way, saying what it holds, so the person's run goes on", async () => {
+		const asked: string[] = [];
+		const one = session(false, async () => {}, {
+			untakenBy: async (to) => {
+				asked.push(to);
+				return UNTAKEN;
+			},
+		});
+
+		await one.pausing.carry(ROOM, "launcher");
+
+		expect(asked, "asked of the machine it would go to").toEqual([ROOM]);
+		expect(one.did, "neither its run nor the carry is touched").toEqual([]);
+		expect(one.told).toEqual([
+			`This session's work couldn't be carried to ${ROOM}, so it stays open: ${UNTAKEN}.`,
+		]);
+	});
+
+	it("refuses, touching nothing, where what it holds couldn't be looked at", async () => {
+		const one = session(false, async () => {}, {
+			untakenBy: async () => {
+				throw new Error("the records folder is gone");
+			},
+		});
+
+		await one.pausing.carry(ROOM, "launcher");
+
+		expect(one.did).toEqual([]);
+		expect(one.told).toEqual([
+			`This session's work couldn't be carried to ${ROOM}, so it stays open: what it holds couldn't be looked at: the records folder is gone.`,
+		]);
+	});
+
+	it("carries where that machine takes everything it holds", async () => {
+		const one = session(false, async () => {}, {
+			untakenBy: async () => undefined,
+		});
+
+		await one.pausing.carry(ROOM, "launcher");
+
+		expect(one.did).toEqual(["abort", `carry to ${ROOM}`, "close"]);
+	});
+
+	// Only a Carry to a room waits; a second, waiting on nothing, finds it.
+	it("leaves a second Carry, asked while the first looks at what it holds, to the first", async () => {
+		let looked: (() => void) | undefined;
+		const looking = new Promise<void>((done) => {
+			looked = done;
+		});
+		let carried: (() => void) | undefined;
+		const asked: string[] = [];
+		const one = session(
+			true,
+			() =>
+				new Promise<void>((done) => {
+					carried = done;
+				}),
+			{
+				untakenBy: (to) => {
+					asked.push(to);
+					return to === ROOM ? looking.then(() => undefined) : undefined;
+				},
+			},
+		);
+
+		const first = one.pausing.carry(ROOM, "launcher");
+		await one.pausing.carry("penelope", "launcher");
+		const meanwhile = [...one.did];
+		looked?.();
+		await vi.waitFor(() => expect(carried).toBeDefined());
+
+		expect(meanwhile, "the second carries nothing").toEqual([]);
+		expect(asked, "nor looks at what it holds").toEqual([ROOM]);
+		expect(one.told[0]).toContain(
+			`was left to the carry to ${ROOM} already under way`,
+		);
+		expect(one.did, "only the first carries").toEqual([`carry to ${ROOM}`]);
+		carried?.();
+		await first;
+	});
+});
+
 describe("pausing a session", () => {
 	it("lets the turn under way finish, then ends every run until resumed", () => {
 		const one = session(false);
