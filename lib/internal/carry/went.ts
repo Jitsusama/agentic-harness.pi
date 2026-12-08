@@ -10,27 +10,40 @@
  * other's lines. So whoever starts a session asks here first.
  *
  * It left where a done file names it in a quest's handover for this
- * machine (handover.ts). It came back where, since the newest of them,
- * an arrival here was recorded (arrival-record.ts) or another
- * machine's done file for it was written here: an arrival starts pi
- * though its record couldn't be written, and the done file it read
- * lies here either way. Both are this machine's own files, so their
- * times are compared as they stand. It also counts as back where its
- * log here holds a message later than it left: it has run here since,
- * as sessions did before anything asked, so it lives here whatever a
- * done file says, and turning it away would only stop work under way.
- * Only a message counts, since a start that was turned away may still
- * write an entry of another kind.
+ * machine (handover.ts). A quest's scratch takes files from commands
+ * run under a fence, so a done file is believed only where it reads as
+ * a handover of this very session, and not where it is stamped ahead
+ * of this machine's clock by more than clocks differ, which no carry
+ * from here writes and which would outlast every message the log
+ * takes.
+ *
+ * It came back where, since the newest of them, an arrival here was
+ * recorded that doesn't say it failed to come whole
+ * (arrival-record.ts): one that did started no pi. It also came back
+ * where another machine's done file for it lies here and its log here
+ * was written since that file: an arrival starts pi though its record
+ * couldn't be written, and places the log last, so until then the log
+ * here is the old one, which that arrival is about to write over.
+ * These are this machine's own files, so their times are compared as
+ * they stand. It counts as back too where its log here holds a message
+ * later than it left: it has run here since, as sessions did before
+ * anything asked, so it lives here whatever a done file says, and
+ * turning it away would only stop work under way. Only a message
+ * counts, since a start that was turned away may still write an entry
+ * of another kind; and no assistant message that says its run was
+ * aborted, which is all a run stopped on a session turned away leaves.
  *
  * Where it went is the machine whose row in the node says how to join
- * it; else the worker that said home its arrival came whole
- * (arrival-home.ts), or that it is under way, for as long as an arrival
- * may take, since the join there waits for it; else a machine whose
- * row has no such words, which may be one it only passed through. One
- * that said the arrival didn't come whole never
- * started pi, so the log here is the only one. A done file names no
- * machine, so a carry not yet arrived, or one to a machine the node
- * can't see, is known only as away.
+ * it and that it is busy or idle there, which alone says it runs; else
+ * the worker that said home its arrival came whole (arrival-home.ts),
+ * or that it is under way, for as long as an arrival may take, since
+ * the join there waits for it. Any other row only lists it: one with
+ * no words to join by may be a machine it passed through, and one that
+ * ended or can't be reached says where it was. A worker that said the
+ * arrival didn't come whole started no pi then, but the same carry's
+ * arrival is tried again there, so it is no word that the session runs
+ * nowhere. A done file names no machine, so a carry not yet arrived,
+ * or one to a machine the node can't see, is known only as away.
  */
 
 import {
@@ -42,17 +55,30 @@ import {
 	readSync,
 } from "node:fs";
 import { join } from "node:path";
+import { readPlain } from "../../core/work/plain-file.ts";
 import type { NodeSession } from "../../mesh/node.ts";
 import { joinableMachine } from "../session/carried-note.ts";
-import { arrivalSaidHome, arrivalUnderWay } from "./arrival-home.ts";
+import {
+	arrivalSaidHome,
+	arrivalUnderWay,
+	CLOCKS_DIFFER_MS,
+} from "./arrival-home.ts";
 import { arrivalRecordOf } from "./arrival-record.ts";
 import { namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
-import { doneFileOf, HANDOVER, handoverOf } from "./handover.ts";
+import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 
 /** A session's id as a file may be named for it: no path, no flag. */
 const PLAIN_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+
+/**
+ * The variable that opens a carried session's log here all the same,
+ * set to that session's id: for one that runs nowhere, as when its
+ * carry never reached the machine it was for. It names one session, so
+ * a value left in a shell opens no other.
+ */
+export const OPEN_HERE_ENV = "PI_CARRIED_OPEN_HERE";
 
 /** What asking whether a session left this machine needs. */
 export interface AwayAsked {
@@ -63,6 +89,8 @@ export interface AwayAsked {
 	readonly here: string;
 	/** The session's log on this machine, where it has one. */
 	readonly log?: string;
+	/** Now, in epoch milliseconds. */
+	readonly now: number;
 }
 
 /** A session's newest carry from this machine, not come back from. */
@@ -93,11 +121,55 @@ function namesIn(path: string): string[] {
 	}
 }
 
-/** How much of a log's end is read for its last message. */
-const LOG_END_BYTES = 1024 * 1024;
+/**
+ * When the done file at `path` was written, where it is believed: one
+ * that reads as a handover of `session`, stamped no further ahead of
+ * `now` than clocks differ.
+ */
+function handedAt(
+	path: string,
+	session: string,
+	now: number,
+): number | undefined {
+	const at = writtenAt(path);
+	if (at === undefined || at > now + CLOCKS_DIFFER_MS) return undefined;
+	return readHandover(path)?.session === session ? at : undefined;
+}
 
-/** The end of the file at `path`, or nothing where it can't be read. */
-function endOf(path: string, most: number): string | undefined {
+/** The most of an arrival's record read: far past any it writes. */
+const RECORD_LIMIT = 1024 * 1024;
+
+/**
+ * Whether the arrival record at `path` says the arrival didn't come
+ * whole. One that can't be read says nothing against it, so an arrival
+ * recorded there counts as one that came.
+ */
+function saysNotWhole(path: string): boolean {
+	try {
+		const record: unknown = JSON.parse(readPlain(path, RECORD_LIMIT) ?? "");
+		return (record as { whole?: unknown } | null)?.whole === false;
+	} catch {
+		// No record that can be read.
+		return false;
+	}
+}
+
+/**
+ * How much of a log's end is read for its last message, each time
+ * more: one entry can be megabytes on its line, as a tool's result
+ * that holds an image is, and a log ends on one wherever its run
+ * stopped there. Past the last of these it reads as not run since.
+ */
+const LOG_END_BYTES = [1, 4, 16, 64].map((mebibytes) => mebibytes * 2 ** 20);
+
+/**
+ * The last `most` bytes of the file at `path` in whole lines, and
+ * whether that is all of it; nothing where it can't be read.
+ */
+function endOf(
+	path: string,
+	most: number,
+): { lines: string[]; whole: boolean } | undefined {
 	let fd: number;
 	try {
 		fd = openSync(path, "r");
@@ -112,7 +184,10 @@ function endOf(path: string, most: number): string | undefined {
 		const read = readSync(fd, end, 0, end.length, from);
 		const text = end.toString("utf8", 0, read);
 		// Begun part-way, its first line is one cut short.
-		return from === 0 ? text : text.slice(text.indexOf("\n") + 1);
+		const lines = (
+			from === 0 ? text : text.slice(text.indexOf("\n") + 1)
+		).split("\n");
+		return { lines, whole: from === 0 };
 	} catch {
 		// A folder, or a file that went as it was read.
 		return undefined;
@@ -121,7 +196,11 @@ function endOf(path: string, most: number): string | undefined {
 	}
 }
 
-/** When the log line `line` says a message was written, or nothing for any other line. */
+/**
+ * When the log line `line` says a message was written that shows the
+ * session ran: nothing for any other entry, nor for an assistant
+ * message whose run was aborted.
+ */
 function messageAt(line: string): number | undefined {
 	let entry: unknown;
 	try {
@@ -131,8 +210,11 @@ function messageAt(line: string): number | undefined {
 		return undefined;
 	}
 	if (typeof entry !== "object" || entry === null) return undefined;
-	const { type, timestamp } = entry as Record<string, unknown>;
+	const { type, timestamp, message } = entry as Record<string, unknown>;
 	if (type !== "message" || typeof timestamp !== "string") return undefined;
+	const said = (message ?? {}) as { role?: unknown; stopReason?: unknown };
+	if (said.role === "assistant" && said.stopReason === "aborted")
+		return undefined;
 	const at = Date.parse(timestamp);
 	return Number.isNaN(at) ? undefined : at;
 }
@@ -143,10 +225,14 @@ function messageAt(line: string): number | undefined {
  * newest.
  */
 function ranSince(path: string, left: number): boolean {
-	const lines = endOf(path, LOG_END_BYTES)?.split("\n") ?? [];
-	for (let i = lines.length - 1; i >= 0; i -= 1) {
-		const at = messageAt(lines[i] ?? "");
-		if (at !== undefined) return at > left;
+	for (const most of LOG_END_BYTES) {
+		const end = endOf(path, most);
+		if (end === undefined) return false;
+		for (let i = end.lines.length - 1; i >= 0; i -= 1) {
+			const at = messageAt(end.lines[i] ?? "");
+			if (at !== undefined) return at > left;
+		}
+		if (end.whole) return false;
 	}
 	return false;
 }
@@ -157,28 +243,36 @@ function ranSince(path: string, left: number): boolean {
  * back or has run here since, or an id no file could be named for.
  */
 export function carriedAway(asked: AwayAsked): Away | undefined {
-	const { workspaces, session, here } = asked;
+	const { workspaces, session, here, now } = asked;
 	if (!PLAIN_ID.test(session)) return undefined;
 	const every = namesIn(workspaces);
 	const carries = every.flatMap((quest) => {
-		const at = writtenAt(
+		const at = handedAt(
 			doneFileOf(handoverOf(workspaces, quest, here), session),
+			session,
+			now,
 		);
 		return at === undefined ? [] : [{ quest, at }];
 	});
 	if (carries.length === 0) return undefined;
 	const left = Math.max(...carries.map((carry) => carry.at));
 	if (asked.log !== undefined && ranSince(asked.log, left)) return undefined;
+	const placed = asked.log === undefined ? undefined : writtenAt(asked.log);
 	const back = every.some((quest) => {
 		const scratch = join(workspaces, quest);
-		const arrived = writtenAt(arrivalRecordOf(scratch, session));
-		if (arrived !== undefined && arrived >= left) return true;
+		const record = arrivalRecordOf(scratch, session);
+		const arrived = writtenAt(record);
+		if (arrived !== undefined && arrived >= left && !saysNotWhole(record))
+			return true;
+		if (placed === undefined) return false;
 		return namesIn(join(scratch, HANDOVER)).some((machine) => {
 			if (sameMachine(machine, here)) return false;
-			const came = writtenAt(
+			const came = handedAt(
 				doneFileOf(handoverOf(workspaces, quest, machine), session),
+				session,
+				now,
 			);
-			return came !== undefined && came > left;
+			return came !== undefined && came > left && placed > came;
 		});
 	});
 	return back
@@ -186,31 +280,60 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 		: { at: left, quests: carries.map((carry) => carry.quest) };
 }
 
+/** What asking whether a start on a session is turned away needs. */
+export interface StartAsked extends AwayAsked {
+	/** The starting pi's environment. */
+	readonly env: NodeJS.ProcessEnv;
+}
+
+/**
+ * The carry a start on `asked.session` is turned away for: its newest
+ * from this machine, not come back from. Nothing for a session with no
+ * log here, which has nothing to run beside its copy, or for one the
+ * person's variable names. It reads file times alone, so whichever
+ * extension starts first answers as the one that turns it away will.
+ */
+export function startTurnedAway(asked: StartAsked): Away | undefined {
+	if (asked.log === undefined) return undefined;
+	if (asked.env[OPEN_HERE_ENV] === asked.session) return undefined;
+	return carriedAway(asked);
+}
+
 /** What asking where a session that left went needs. */
 export interface WhereAsked extends AwayAsked {
-	/** Now, in epoch milliseconds. */
-	readonly now: number;
 	/** Every session the node holds, or nothing where it didn't answer. */
 	readonly rows: readonly NodeSession[] | undefined;
 }
 
 /** Where a session carried from this machine stands. */
 export type Where =
-	/** It runs, or arrived whole, on the machine `to`. */
-	| { readonly kind: "there"; readonly to: string }
-	/** Its arrival on `to` didn't come whole, so pi never started there. */
+	/**
+	 * It is on the machine `to`: a row says it `runs` there, the machine
+	 * said it `arrived` whole, or said its arrival is under way.
+	 */
+	| {
+			readonly kind: "there";
+			readonly to: string;
+			readonly seen: "runs" | "arrived" | "arriving";
+	  }
+	/** A row lists it on `to`, and nothing says it runs there. */
+	| { readonly kind: "listed"; readonly to: string }
+	/** Its arrival on `to` said it didn't come whole. */
 	| { readonly kind: "unstarted"; readonly to: string; readonly why: string }
 	/** No machine says it holds it. */
 	| { readonly kind: "unknown" };
 
+/** The states of a node's row that say its session runs. */
+const RUNS: ReadonlySet<NodeSession["state"]> = new Set(["busy", "idle"]);
+
 /**
  * Where the session that left by `away` went. First the machine whose
- * row in the node says how to join it, where that is another than this
- * one and a window could join it there; then the worker that said home
- * its arrival since came whole; then one that said it is under way, no
- * longer ago than an arrival may take; then a machine whose row has no
- * such words; then a worker that said its arrival didn't come whole;
- * else unknown.
+ * row in the node says how to join it and that it runs, where that is
+ * another than this one and a window could join it there; then the
+ * worker that said home its arrival since came whole; then one that
+ * said it is under way, no longer ago than an arrival may take; then a
+ * machine any other row lists it on; then a worker that said its
+ * arrival didn't come whole; else unknown.
  */
 export function whereItWent(away: Away, asked: WhereAsked): Where {
 	const { workspaces, session, here, now, rows } = asked;
@@ -218,11 +341,17 @@ export function whereItWent(away: Away, asked: WhereAsked): Where {
 		row.id === session &&
 		joinableMachine(row.machine) &&
 		!sameMachine(row.machine, here)
-			? [{ to: row.machine, joins: (row.attach?.length ?? 0) > 0 }]
+			? [
+					{
+						to: row.machine,
+						runs: (row.attach?.length ?? 0) > 0 && RUNS.has(row.state),
+					},
+				]
 			: [],
 	);
-	const joined = elsewhere.find((row) => row.joins);
-	if (joined !== undefined) return { kind: "there", to: joined.to };
+	const running = elsewhere.find((row) => row.runs);
+	if (running !== undefined)
+		return { kind: "there", to: running.to, seen: "runs" };
 	const workers = new Set(
 		away.quests.flatMap((quest) =>
 			namesIn(join(workspaces, quest))
@@ -236,18 +365,18 @@ export function whereItWent(away: Away, asked: WhereAsked): Where {
 	for (const to of [...workers].sort()) {
 		const word = { workspaces, session, to, here, now };
 		const said = arrivalSaidHome(word);
-		if (said?.whole) return { kind: "there", to };
+		if (said?.whole) return { kind: "there", to, seen: "arrived" };
 		if (said !== undefined) {
 			unstarted ??= { kind: "unstarted", to, why: said.why };
 			continue;
 		}
 		const since = arrivalUnderWay(word);
 		if (since !== undefined && now - since <= ARRIVAL_WAIT_MS) {
-			arriving ??= { kind: "there", to };
+			arriving ??= { kind: "there", to, seen: "arriving" };
 		}
 	}
 	if (arriving !== undefined) return arriving;
-	const [passed] = elsewhere;
-	if (passed !== undefined) return { kind: "there", to: passed.to };
+	const [listed] = elsewhere;
+	if (listed !== undefined) return { kind: "listed", to: listed.to };
 	return unstarted ?? { kind: "unknown" };
 }

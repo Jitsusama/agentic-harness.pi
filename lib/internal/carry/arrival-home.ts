@@ -149,7 +149,7 @@ const MOST_NAME_SAID = 120;
 const MOST_NAMES_SAID = 50;
 
 /** How far a worker's clock and this one may differ, either way. */
-const CLOCKS_DIFFER_MS = 60_000;
+export const CLOCKS_DIFFER_MS = 60_000;
 
 /** How a taken file is opened: no link followed, no pipe waited on. */
 const READ_AS_FILE =
