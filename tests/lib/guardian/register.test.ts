@@ -348,6 +348,20 @@ describe("registerGuardian pipeline", () => {
 		expect(await result()).toBeUndefined();
 	});
 
+	it("says it of a call it rewrote too, which also runs", async () => {
+		const { call, result } = handlers({
+			review: async () => ({ rewrite: "git commit -m safe" }),
+			said: () => "The tree had errors.",
+		});
+
+		await call();
+
+		expect((await result())?.content).toEqual([
+			{ type: "text", text: "done" },
+			{ type: "text", text: "The tree had errors." },
+		]);
+	});
+
 	it("forgets what it would say of a call another guard blocked", async () => {
 		const { call, result, ended } = handlers({ said: () => "kept too long" });
 
