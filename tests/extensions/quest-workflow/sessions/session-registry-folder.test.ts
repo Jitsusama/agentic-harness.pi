@@ -102,6 +102,40 @@ describe("the folder a resumed session's record names", () => {
 		expect(folderRecorded()).toBe("/before");
 	});
 
+	// The sweep holds the folders sessions work in by their records, and
+	// one gone on with elsewhere works in a folder its log doesn't name.
+	it("is kept beside the one its pi runs in, where that is another", () => {
+		saveRecord(closeRecord(ranBefore(), "quit", NOW));
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/gone-on-in",
+			instanceId: "inst-2",
+			sessionFile: logNaming("/before"),
+		});
+
+		expect(readRecord(SESSION)).toMatchObject({
+			cwd: "/before",
+			ranIn: "/gone-on-in",
+		});
+	});
+
+	it("is kept alone once its pi is resumed in the folder its log names", () => {
+		saveRecord(
+			closeRecord({ ...ranBefore(), ranIn: "/gone-on-in" }, "quit", NOW),
+		);
+
+		recordSession({
+			sessionId: SESSION,
+			cwd: "/arrived",
+			instanceId: "inst-2",
+			sessionFile: logNaming("/arrived"),
+		});
+
+		expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+		expect(readRecord(SESSION)).not.toHaveProperty("ranIn");
+	});
+
 	it.each([
 		["its log isn't named", () => undefined],
 		["its log can't be read", () => join(stateHome, "no-such.jsonl")],

@@ -132,4 +132,21 @@ describe("the sessions nobody closed", () => {
 			"the folders sessions may work in again",
 		).toEqual(["/work/died", "/work/open", "/work/parked"]);
 	});
+
+	// One resumed by its log's file and gone on with in another folder
+	// is recorded in its log's folder, which Restore starts it in, and
+	// the tree it works in is at the other.
+	it("work too in the folder their pi ran in, where their record names another for their log", async () => {
+		const dir = await registry({
+			open: { ...record("open"), cwd: "/logs/open", ranIn: "/work/open" },
+			odd: { ...record("odd"), cwd: "/work/odd", ranIn: 7 },
+			quit: { ...closed("quit", "quit"), ranIn: "/work/quit" },
+		});
+
+		expect((await foldersOfSessionsNobodyClosed(dir)).sort()).toEqual([
+			"/logs/open",
+			"/work/odd",
+			"/work/open",
+		]);
+	});
 });

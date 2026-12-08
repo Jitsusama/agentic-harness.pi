@@ -11,12 +11,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type AskingHere,
 	HOSTED_HERE,
+	keepingLooks,
 	logInUseAmong,
 	PARKED_HERE,
 	RUNS_HERE,
 } from "../../../../lib/internal/carry/log-in-use.ts";
 import { machineBooted } from "../../../../lib/internal/machine/booted.ts";
-import type { ProcessIdentity } from "../../../../lib/internal/quest/sessions/process-liveness.ts";
+import type {
+	ProcessIdentity,
+	ProcessProbe,
+} from "../../../../lib/internal/quest/sessions/process-liveness.ts";
 import {
 	closeRecord,
 	openRecord,
@@ -104,12 +108,6 @@ describe("whether a copy of a session here answers its address", () => {
 			undefined,
 			HOSTED_HERE,
 		],
-		[
-			"a roster couldn't be read",
-			{ rosters: () => ({ ...rostersKeep(), unread: ["a.json"] }) },
-			undefined,
-			/^a host's roster here couldn't be read/u,
-		],
 		["a pi here runs it", { probe: () => "matching" }, opened(), RUNS_HERE],
 	])("says one does, or may, where %s", (_, asking, record, why) => {
 		const held = logInUseAmong(SESSION, [registryWith(record)], undefined, {
@@ -148,6 +146,15 @@ describe("whether a copy of a session here answers its address", () => {
 			undefined,
 			"/state/realms is a link",
 		],
+		// One roster that can't be read is every session's on this machine:
+		// read as a copy that may answer, it kept each arrival here from
+		// telling its session of what it left.
+		[
+			"a roster couldn't be read",
+			{ rosters: () => ({ ...rostersKeep(), unread: ["a.json"] }) },
+			undefined,
+			undefined,
+		],
 	])("says none does where %s", (_, asking, record, unlisted) => {
 		const held = logInUseAmong(SESSION, [registryWith(record)], unlisted, {
 			...QUIET,
@@ -166,6 +173,119 @@ describe("whether a copy of a session here answers its address", () => {
 		});
 
 		expect(held).toEqual({ why: PARKED_HERE, answers: true });
+	});
+
+	// What couldn't be told of one thing says nothing of the next: a pi
+	// that runs the session answers its address whatever came before it.
+	it.each<[string, AskingHere, readonly unknown[], string | undefined]>([
+		[
+			"an earlier realm's record couldn't be read as one",
+			{},
+			[{ sessionId: SESSION }, opened()],
+			undefined,
+		],
+		[
+			"the realms here couldn't all be named",
+			{},
+			[opened()],
+			"/state/realms is a link",
+		],
+		[
+			"a roster couldn't be read",
+			{ rosters: () => ({ ...rostersKeep(), unread: ["a.json"] }) },
+			[opened()],
+			undefined,
+		],
+	])("says a pi here runs it though %s", (_, asking, records, unlisted) => {
+		const held = logInUseAmong(
+			SESSION,
+			records.map((record) => registryWith(record)),
+			unlisted,
+			{ ...QUIET, probe: () => "matching", ...asking },
+		);
+
+		expect(held).toEqual({
+			why: "a pi here runs this session and writes its log by name, so it would make another under the name this one left",
+			answers: true,
+		});
+	});
+
+	it("says the first thing that couldn't be told, where no copy here answers", () => {
+		const unread = {
+			rosters: () => ({ ...rostersKeep(), unread: ["a.json"] }),
+		};
+		const unreadable = registryWith({ sessionId: SESSION });
+		const open = registryWith(opened());
+		const unlisted = "/state/realms is a link";
+		const noRecord = `its record here is none this harness reads, ${UNTOLD}`;
+
+		expect(
+			logInUseAmong(SESSION, [unreadable, open], unlisted, {
+				...QUIET,
+				...unread,
+				probe: () => "unknown",
+			})?.why,
+			"a roster, before any record",
+		).toBe(
+			"a host's roster here couldn't be read (a.json), so whether a host keeps this session isn't known",
+		);
+		expect(
+			logInUseAmong(SESSION, [unreadable, open], unlisted, {
+				...QUIET,
+				probe: () => "unknown",
+			})?.why,
+			"the first record, before a later one and the realms unnamed",
+		).toBe(noRecord);
+		expect(
+			logInUseAmong(SESSION, [registryWith()], unlisted, QUIET)?.why,
+			"the realms unnamed, where every record seen lets it go",
+		).toBe(
+			`the realms this machine keeps records for couldn't all be named (${unlisted}), ${UNTOLD}`,
+		);
+	});
+
+	// A wording changed here changes what a person reads in a steer.
+	it("says each standing in the words an arrival's lines carry", () => {
+		expect({ RUNS_HERE, PARKED_HERE, HOSTED_HERE }).toEqual({
+			RUNS_HERE:
+				"a pi here runs this session and writes its log by name, so it would make another under the name this one left",
+			PARKED_HERE:
+				"this session is held parked here, and its holder starts it again by its log's path, so it would start an empty one",
+			HOSTED_HERE:
+				"a pi host here keeps this session on its roster and takes it up again by its log's path, so it would find no log there",
+		});
+	});
+});
+
+describe("the looks an arrival keeps for what it tells afterwards", () => {
+	it("say why a log is left, and whether any look said a copy here answers", () => {
+		const looks = keepingLooks((session) =>
+			session === "kept"
+				? { why: "it is parked", answers: true }
+				: session === "unknown"
+					? { why: "it isn't known", answers: false }
+					: undefined,
+		);
+
+		expect(looks.inUse("gone")).toBeUndefined();
+		expect(looks.inUse("unknown")).toBe("it isn't known");
+		expect(looks.answered(), "before any said a copy answers").toBe(false);
+		expect(looks.inUse("kept")).toBe("it is parked");
+		expect(looks.inUse("gone")).toBeUndefined();
+		expect(looks.answered(), "once one said a copy answers").toBe(true);
+	});
+
+	// A look that failed saw nothing: no park, no roster and no record,
+	// so a copy here may answer, and its holder wake it on the log left.
+	it("count a look that couldn't be made as a copy that may answer, and pass its fault on", () => {
+		const looks = keepingLooks(() => {
+			throw new Error("the realms folder is no folder");
+		});
+
+		expect(() => looks.inUse(SESSION)).toThrow(
+			"the realms folder is no folder",
+		);
+		expect(looks.answered(), "whether a copy here may answer").toBe(true);
 	});
 });
 
@@ -214,24 +334,45 @@ describe("a session whose own pi recorded that it parked", () => {
 		expect(held).toBeUndefined();
 	});
 
-	it("is the only ending its park is looked at twice for", () => {
+	// Its record is read, then its process asked after: one that parks
+	// between the two is read as open and found gone, with its marker
+	// written since the look before its record.
+	it.each<[string, unknown, ProcessProbe]>([
+		["an open record whose pi is gone by then", opened(), "gone"],
+		["a record of another ending", closeRecord(opened(), "quit", NOW), "gone"],
+		["a record whose pi couldn't be asked after", opened(), "unknown"],
+	])("is found held parked after %s", (_, record, found) => {
 		let looks = 0;
-		const held = logInUseAmong(
-			SESSION,
-			[registryWith(closeRecord(opened(), "quit", NOW))],
-			undefined,
-			{
-				...QUIET,
-				probe: () => "gone",
-				parked: () => {
-					looks += 1;
-					return false;
-				},
+		const held = logInUseAmong(SESSION, [registryWith(record)], undefined, {
+			...QUIET,
+			probe: () => found,
+			parked: () => {
+				looks += 1;
+				return looks > 1;
 			},
-		);
+		});
 
-		expect(held).toBeUndefined();
-		expect(looks, "how often its park was looked at").toBe(1);
+		expect(held).toEqual({ why: PARKED_HERE, answers: true });
+	});
+
+	it("isn't asked after again where a pi here runs it, or it has no record", () => {
+		const looks: string[] = [];
+		const counting: AskingHere = {
+			...QUIET,
+			probe: () => "matching",
+			parked: () => {
+				looks.push("parked");
+				return false;
+			},
+		};
+
+		logInUseAmong(SESSION, [registryWith(opened())], undefined, counting);
+		logInUseAmong(SESSION, [registryWith()], undefined, counting);
+
+		expect(looks, "how often its park was looked at").toEqual([
+			"parked",
+			"parked",
+		]);
 	});
 });
 
@@ -322,6 +463,11 @@ describe("the looks a rename rests on", () => {
 		["a pid that is no number", { pid: "4242" }],
 		["a pid that names no process", { pid: 0 }],
 		["no start", { startToken: undefined }],
+		["an empty start", { startToken: "" }],
+		["start ticks that are text", { startTicks: "12345" }],
+		["start ticks that are nothing", { startTicks: null }],
+		["start ticks below none", { startTicks: -1 }],
+		["start ticks that are no whole number", { startTicks: 1.5 }],
 		["a pid namespace that is no name", { pidSpace: 4026531836 }],
 	])("reads a record whose process says %s as none", (_, wrong) => {
 		const record = { ...opened(), process: { ...ITS_PI, ...wrong } };

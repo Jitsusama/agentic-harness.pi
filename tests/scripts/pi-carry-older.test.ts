@@ -10,7 +10,7 @@
  * unless a copy of it here would take that word in its place.
  */
 
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,7 +23,10 @@ import {
 	currentProcessIdentity,
 	type ProcessIdentity,
 } from "../../lib/internal/quest/sessions/process-liveness.ts";
-import { openRecord } from "../../lib/internal/quest/sessions/session-registry.ts";
+import {
+	closeRecord,
+	openRecord,
+} from "../../lib/internal/quest/sessions/session-registry.ts";
 import { writeParked } from "../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
 import { inboxOf, takeSteers } from "../../lib/mesh/steer.ts";
@@ -56,25 +59,37 @@ function thisProcess(): ProcessIdentity {
 	return itsPi;
 }
 
-/** A pi's record of the session in `registry`, started in `cwd`, naming `process`. */
+/**
+ * A pi's record of the session in `registry`, started in `cwd`, naming
+ * `process`: open, or closed as its own pi closes it on a quit.
+ */
 function recorded(
 	registry: string,
 	cwd: string,
 	process: ProcessIdentity,
+	stands: "open" | "quit" = "open",
 ): void {
+	const open = openRecord({
+		sessionId: SESSION,
+		instanceId: "i-1",
+		cwd,
+		process,
+		now: new Date(),
+	});
 	mkdirSync(registry, { recursive: true });
 	writeFileSync(
 		join(registry, `${SESSION}.json`),
 		JSON.stringify(
-			openRecord({
-				sessionId: SESSION,
-				instanceId: "i-1",
-				cwd,
-				process,
-				now: new Date(),
-			}),
+			stands === "open" ? open : closeRecord(open, "quit", new Date()),
 		),
 	);
+}
+
+/** A process of this machine that has ended, as the record of the pi it was names it. */
+function endedProcess(): ProcessIdentity {
+	const { pid } = spawnSync("true");
+	if (pid === 0) throw new Error("no process could be started");
+	return { ...thisProcess(), pid };
 }
 
 /** A process on a machine of another name, which can't be asked after here. */
@@ -120,7 +135,7 @@ async function carriedToWhereItRan() {
 	);
 	const carried = await piCarry(from.env, QUEST, "--to", "elsewhere-machine");
 	expect(carried.code, "it left whole").toBe(0);
-	const arrive = () =>
+	const arrive = (...more: string[]) =>
 		piCarrySaid(
 			to.env,
 			"arrive",
@@ -129,6 +144,7 @@ async function carriedToWhereItRan() {
 			thisMachine(),
 			"--session",
 			SESSION,
+			...more,
 		);
 	const tree = join(to.home, "src", "app");
 	return {
@@ -157,8 +173,15 @@ describe("pi-carry, arriving where the session left an older log in another fold
 	it("puts it aside, so pi started in that folder opens it no more and names the one that came", {
 		timeout: 60_000,
 	}, async () => {
-		const { to, before, older, arrive, tree, placed, told } =
+		const { to, state, before, older, arrive, tree, placed, told } =
 			await carriedToWhereItRan();
+		// As it was left here: its pi recorded that it quit, and is gone.
+		recorded(
+			join(state("quest-workflow"), "sessions"),
+			before,
+			endedProcess(),
+			"quit",
+		);
 		const opened = await piOpensIn(to.env, before);
 
 		const arrived = await arrive();
@@ -314,6 +337,57 @@ describe("pi-carry, arriving where the session left an older log in another fold
 	// Its holder starts it again by its log's path, and would start an
 	// empty session where that path held no file; and starts it on a
 	// steer, so one of the log left would wake it on that very log.
+	// A steer of who carried it goes to the same address: the copy here
+	// would read it as its own carry, and a parked one wake for it.
+	it("tells the session nothing of who carried it either where a copy of it here is held parked, saying so", {
+		timeout: 60_000,
+	}, async () => {
+		const { state, before, older, arrive, told } = await carriedToWhereItRan();
+		writeParked(
+			{
+				session: SESSION,
+				sessionFile: older,
+				cwd: before,
+				addresses: [],
+				parkedAt: new Date().toISOString(),
+				pid: 1,
+				wake: join(state("park-workflow"), "wake"),
+			},
+			state("park-workflow"),
+		);
+
+		const arrived = await arrive(
+			"--by",
+			"Z9Y8X7",
+			"--why",
+			"its camera work\nneeds the Mac",
+		);
+
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(told(), "its holder would start it on the log left").toEqual([]);
+		expect(arrived.stderr.split("\n")).toContain(
+			`pi-carry: ${SESSION} isn't steered of who carried it, since a copy of it here may answer its address and would take that word as its own: it was carried by Z9Y8X7, for its camera work needs the Mac.`,
+		);
+	});
+
+	// With no copy here to take it, the word of who carried it goes.
+	it("tells the session who carried it where a log is left and no copy of it here is known to answer", {
+		timeout: 60_000,
+	}, async () => {
+		const { state, before, arrive, told } = await carriedToWhereItRan();
+		recorded(join(state("quest-workflow"), "sessions"), before, ELSEWHERE);
+
+		const arrived = await arrive("--by", "Z9Y8X7", "--why", "its camera work");
+
+		expect(arrived.code, "it arrived whole").toBe(0);
+		const texts = told().map((steer) => steer.text);
+		expect(texts).toHaveLength(2);
+		expect(texts[0]).toMatch(/^This session arrived here, and 1 older log /u);
+		expect(texts[1]).toMatch(
+			/^This session was carried here from \S+ by Z9Y8X7, for its camera work\. /u,
+		);
+	});
+
 	it("leaves it where this machine's marker says the session is held parked, steering nothing", {
 		timeout: 60_000,
 	}, async () => {

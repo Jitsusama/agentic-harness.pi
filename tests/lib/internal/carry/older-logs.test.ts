@@ -337,8 +337,50 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		},
 	);
 
-	it("finds none where the store can't be listed", () => {
+	it("finds none where there is no store", () => {
 		const store = join(folder(made, "store"), "none");
+
+		expect(olderLogsAside(SESSION, join(store, "x", NAME), store, NOW)).toEqual(
+			{ aside: [], kept: [] },
+		);
+	});
+
+	// A folder that is there and can't be listed may hold the very log
+	// pi opens first: passed by unsaid, the arrival read as one that
+	// left none. Root lists any folder, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"says a folder of the store it couldn't list, since that may hold an older log, and puts the others aside",
+		() => {
+			const store = folder(made, "store");
+			const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+			const moved = logIn(store, "--a--");
+			logIn(store, "--b--");
+			const shut = join(store, "--b--");
+			chmodSync(shut, 0o000);
+
+			try {
+				const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW);
+
+				expect(aside).toEqual([`${moved}${ASIDE}`]);
+				expect(kept).toEqual([
+					expect.stringMatching(
+						new RegExp(
+							`^${shut}: this folder of pi's store couldn't be listed \\(EACCES: .+\\), so whether it holds an older log of the session isn't known$`,
+							"u",
+						),
+					),
+				]);
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(shut, 0o700);
+			}
+		},
+	);
+
+	// A plain file holds no log, so it is no folder left unlisted.
+	it("finds none where the store is no folder", () => {
+		const store = join(folder(made, "store"), "a-file");
+		writeFileSync(store, "no folder");
 
 		expect(olderLogsAside(SESSION, join(store, "x", NAME), store, NOW)).toEqual(
 			{ aside: [], kept: [] },
@@ -438,6 +480,20 @@ describe("the session told of the older logs an arrival left", () => {
 
 		const file = tellLeft(root, SESSION, ["/a/one.jsonl: it is parked"], {
 			answered: true,
+		});
+
+		expect(file).toBeUndefined();
+		expect(told(root)).toEqual([]);
+	});
+
+	// One that didn't end whole starts no pi here, and a later arrival
+	// asks again: told now, the session would read of logs that arrival
+	// may have put aside since.
+	it("is told nothing by an arrival that didn't end whole", () => {
+		const root = folder(made, "steer");
+
+		const file = tellLeft(root, SESSION, ["/a/one.jsonl: a pi here runs it"], {
+			whole: false,
 		});
 
 		expect(file).toBeUndefined();
