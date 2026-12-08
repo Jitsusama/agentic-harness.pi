@@ -17,6 +17,7 @@ import { stripHeredocBodies, stripShellData } from "../shell/index.ts";
 import { blockIfUnsupported } from "./enforce.ts";
 import { declareGuard, type GuardDeclaration, guardMode } from "./policy.ts";
 import { reportGuard } from "./report.ts";
+import { saidOnResults } from "./said.ts";
 import type { CommandGuardian } from "./types.ts";
 
 /** Options for guardian registration. */
@@ -74,7 +75,8 @@ export interface RegisterGuardianOptions {
  *
  * Handles the full pipeline: detect → parse → review → apply.
  * If the review returns a rewrite, the command is mutated
- * before allowing execution. Blocks are returned directly.
+ * before allowing execution. Blocks are returned directly. What the
+ * guardian has to say of a call it let run rides that call's result.
  */
 export function registerGuardian<T>(
 	pi: ExtensionAPI,
@@ -87,6 +89,13 @@ export function registerGuardian<T>(
 	if (trackedName) register(trackedName);
 	const modeNow = () =>
 		declaration ? guardMode(declaration.name) : ("block" as const);
+	// What the guardian says of a call its review let run rides the
+	// call's result.
+	const say = saidOnResults(pi);
+	const letRun = (toolCallId: string, parsed: T) => {
+		const line = guardian.said?.(parsed);
+		if (line !== undefined) say(toolCallId, line);
+	};
 
 	pi.on(
 		"tool_call",
@@ -154,6 +163,7 @@ export function registerGuardian<T>(
 			const result = await guardian.review(parsed, ctx, mode);
 			if (!result) {
 				if (trackedName) record(trackedName, { kind: "allowed" });
+				letRun(event.toolCallId, parsed);
 				return;
 			}
 
@@ -163,6 +173,7 @@ export function registerGuardian<T>(
 			if ("rewrite" in result) {
 				(event.input as { command: string }).command = result.rewrite;
 				if (trackedName) record(trackedName, { kind: "rewritten" });
+				letRun(event.toolCallId, parsed);
 				return;
 			}
 

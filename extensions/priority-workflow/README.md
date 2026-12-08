@@ -227,25 +227,27 @@ form above for a stacked one. On 6 November 5 sessions had pushed World that way
 
 A `find`, `rg`, recursive `grep` or `fd` started from the whole home
 folder, the disk or a folder holding the home (`~`, `$HOME`, `/`, or
-the folder it runs in when it names none) is refused by the
+the folder it runs in when it names none) is spoken to by the
 `home-search` guard, on every platform. Such a search walks every
 World checkout and every cache: at 18:56 on 23 November one agent's
 `find ~ -maxdepth 6 -path '*cadence*'` held its call 60 s and ran on
 past its timeout. pi's installed packages
 (`~/.local/share/pi-packages`) and session logs (`~/.pi/agent/sessions`),
-or a folder holding either, are refused the same way: on 24 November
+or a folder holding either, are spoken to the same way: on 24 November
 they held 4.7 GB and 15.5 GB on the Mac, and an rg over them held the
 person for 94 s. One package's `current` or one of its `versions`, pi's
-own `dist` and one folder's logs are narrow enough. The refusal names
-a narrower folder, or a depth of 2 or less, which only lists folders
-and is left alone unless it runs
-a deeper search on each folder. The tool is read past `sudo`, `env`,
+own `dist` and one folder's logs are narrow enough. The search
+runs, and its result says what it took in and names a narrower
+folder, or a depth of 2 or less, which only lists folders and is
+left alone unless it runs a deeper search on each folder. The tool is read past `sudo`, `env`,
 assignments, subshells, substitutions, `xargs` and time limits, and as
 `egrep`, `fgrep`, `rgrep` or `fdfind` too; an rg reading a pipe or a
 file, and a call that only asks for help or the version, walk nothing.
-The guard redirects, so the same search made again goes ahead, and the
-queue reads it as a build, as it does a search of a whole World
-checkout. Other walkers (`ag`, `ack`, `ugrep`, `tree`, `du`), `bash -c`
+Until 2026-12-08 the guard refused the search once and let the same
+search through when made again, which held a search the person asked
+for until a second word. The queue reads it as a build, as it does a
+search of a whole World checkout, so it waits its turn.
+`/guards home-search block` refuses it every time. Other walkers (`ag`, `ack`, `ugrep`, `tree`, `du`), `bash -c`
 and a home held in a variable go unread.
 
 On optimus, a `tec build`, `tec install` or `tec test`, and a `nix

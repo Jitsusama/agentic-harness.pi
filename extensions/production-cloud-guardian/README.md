@@ -1069,6 +1069,22 @@ gets past. It also misses:
   A call written out in a default, as in
   `${RUN:-kubectl delete ns x}`, is a word of its command and
   no call, past a `${ }` inside the default too.
+  A `{name}` or `{name[element]}` hard before a redirection or
+  a here-document is the descriptor it opens in bash and a word
+  in another shell, and a number of two digits or more there is
+  a word in dash and zsh, or in bash where it is too wide: bash
+  hands kubectl `delete` for `kubectl {fd}>log delete` where
+  another hands it `{fd}` first, and one shell takes the number
+  and hands the braces on. So every reading holds such a command
+  once for each choice of those words kept and gone, and one
+  digit is dropped in all. Past four such words in one command
+  they are chosen by kind alone, every number one way and every
+  name in braces one way, so a command that only a mix within
+  one kind makes grave may go unread. Before `&>` bash keeps
+  each as a word, ash takes a number there and zsh one digit or
+  braces, so each is read both ways there, one digit too. A
+  script read flat is read with each kind gone and with it
+  left.
   A `$'...'` and a `$"..."` are read as a `$` before a quote,
   and a command holding one is read once more as bash has it:
   a `$'...'` ended past an apostrophe a backslash stands before

@@ -498,18 +498,19 @@ function searchOf(typed: string, words: readonly string[]): Search | undefined {
 }
 
 /**
- * Why a search of a whole home folder, the disk, or pi's packages or
- * session logs is refused, naming a narrower folder to search, or
- * nothing for any other command. It says
- * nothing of a repeat: under the guard's redirect mode the guardian adds
- * that one goes ahead, waiting its turn as a build does (queue.ts's
- * `kindOf`), since a search of everything is sometimes what is wanted,
- * and under block mode none does.
+ * What a search of a whole home folder, the disk, or pi's packages or
+ * session logs is told, or nothing for any other command: the refusal
+ * for a guard set to block, and the line its result carries where it
+ * ran, since a search of everything is sometimes what is wanted. Both
+ * name what it takes in and a narrower folder to search. The line is
+ * written before the search runs and cannot know how it ran, so it
+ * says only that it was not held; where the machine has a queue the
+ * search waits its turn as a build does (queue.ts's `kindOf`).
  */
-export function homeSearchRefusal(
+export function homeSearchWords(
 	command: string,
 	where: Where,
-): string | undefined {
+): { refusal: string; said: string } | undefined {
 	const search = searchesHomeWhole(command, where);
 	if (search === undefined) return undefined;
 	const whole = whatItTakesIn(search.root, where.home);
@@ -523,10 +524,17 @@ export function homeSearchRefusal(
 	const shallow = atSessions(search.root, where.home)
 		? `or find a log by its name: find ${root} -maxdepth 2 -name '<id>*'.`
 		: `or keep it shallow: find ${root} -maxdepth 2, or --max-depth 2 for rg and fd.`;
-	if (underHome) {
-		return `This ${search.tool} searches every folder from ${root}, which takes in ${whole}, gigabytes of files: on 24 November one such rg held Joel for 94 seconds. Search a narrower folder instead, such as one package's ~/${PI_PACKAGES}/<host>/<org>/<repo>/current, pi's own ~/.pi/pkg/<pi>/dist, or one folder's logs in ~/${PI_SESSIONS}, ${shallow}`;
-	}
-	return `This ${search.tool} searches every folder from ${root}, which takes in ${whole}, World's checkouts and every cache with it: on 23 November one such find held its call for 60 seconds and ran on past its timeout. Search a narrower folder instead, such as the repository you mean (~/src/<host>/<org>/<repo>) or one World zone, ${shallow}`;
+	const cost = underHome
+		? "gigabytes of files: on 24 November one such rg held Joel for 94 seconds"
+		: "World's checkouts and every cache with it: on 23 November one such find held its call for 60 seconds and ran on past its timeout";
+	const narrower = underHome
+		? `such as one package's ~/${PI_PACKAGES}/<host>/<org>/<repo>/current, pi's own ~/.pi/pkg/<pi>/dist, or one folder's logs in ~/${PI_SESSIONS}, ${shallow}`
+		: `such as the repository you mean (~/src/<host>/<org>/<repo>) or one World zone, ${shallow}`;
+	const from = `every folder from ${root}, which takes in ${whole}, ${cost}`;
+	return {
+		refusal: `This ${search.tool} searches ${from}. Search a narrower folder instead, ${narrower}`,
+		said: `This ${search.tool} searched ${from}. It was not held for that. Search a narrower folder next time, ${narrower}`,
+	};
 }
 
 /**
