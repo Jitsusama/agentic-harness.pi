@@ -15,7 +15,7 @@ describe("mesh_wait", () => {
 		const started = await startSession();
 
 		expect(started.tools.get("mesh_wait")?.description).toMatch(
-			/Not for a message saved as a draft for them to send \(a Slack draft, say\): say once in the reply where it is and carry on\.$/,
+			/Not for a message saved as a draft for them to send \(a Slack draft, a mail draft or any other tool's; not a review's draft\): carry on, and say once, in the reply that ends the run, where it is and that nothing was sent\.$/,
 		);
 	});
 

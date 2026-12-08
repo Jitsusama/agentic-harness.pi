@@ -21,7 +21,31 @@ describe("what the away tool teaches of a message saved as a draft", () => {
 	it("says in one line of its own that it is the person's to send when they like", () => {
 		expect(taught).toHaveLength(1);
 		expect(taught[0]).toMatch(
-			/^A message saved as a draft for the user to send \(a Slack draft, say\) is theirs to send when they like, away or not: say once where it is and carry on by a road of your own\./,
+			/^A message saved as a draft for the user to send \(a Slack draft, a mail draft or any other tool's; not a review's draft, which waits on their word to post\) is theirs to send when they like, away or not: /,
+		);
+	});
+
+	// The same day, of a mail draft: nothing named it, so a session
+	// could still end on "send the email draft". The ruling covers any
+	// message written for him to send, said once as the run ends, with
+	// that nothing was sent, and never asked after.
+	//
+	// A second council: "say it in the reply that ends the run, and
+	// carry on" asked for two things in an order that can't hold.
+	it("carries on first, and says once, as the run ends, where it is and that nothing was sent", () => {
+		expect(taught[0]).toContain(
+			": carry on by a road of your own, and say once, in the reply that ends the run, where it is and that nothing was sent.",
+		);
+	});
+
+	// The same council: with everything left needing the draft's answer,
+	// an away run had no ending it was let use. `Blocked:` is forbidden
+	// here, a `Waiting:` on a reply nothing wakes is sent back to end
+	// `Blocked:`, and `Done:` was taught as the goal met. `Done:` is the
+	// one the run rests on, so the words name it.
+	it("never asks after it, and leaves undone what needs its answer, saying so on the ending an away run rests on", () => {
+		expect(taught[0]).toContain(
+			"Never ask later whether it was sent; work that needs its answer stays undone, and the reply says so: while away, on a `Done:` line that names what is left.",
 		);
 	});
 
@@ -35,12 +59,16 @@ describe("what the away tool teaches of a message saved as a draft", () => {
 	});
 
 	// The same council: "a draft" is also a draft pull request and a
-	// review's draft, and a review's draft does wait on his word.
-	it("speaks of a message, not of every draft", () => {
+	// review's draft, and a review's draft does wait on his word. With
+	// "any other tool's" beside it, the words leave that one out by name.
+	it("speaks of a message, not of every draft, and leaves a review's draft out by name", () => {
 		const others = AWAY_TOOL.promptGuidelines.filter(
 			(line) => /\bdraft\b/.test(line) && !line.includes("message saved"),
 		);
 
 		expect(others).toEqual([]);
+		expect(taught[0]).toContain(
+			"not a review's draft, which waits on their word to post",
+		);
 	});
 });
