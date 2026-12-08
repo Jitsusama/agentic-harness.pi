@@ -7,6 +7,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+	answerTypedLines,
 	keepTypedLine,
 	spendTypedLines,
 	typedLines,
@@ -99,5 +100,18 @@ describe("the lines kept for a guard that takes one as the person's yes", () => 
 		spendTypedLines(WINDOW as never, [2, 3], "the second");
 
 		expect(ran()).toEqual(["the first", "the first", "the second"]);
+	});
+
+	it("are spent by an answer at a panel where they ran nothing yet", () => {
+		keepTypedLine(WINDOW as never, "delete the cp-1 instance", 1);
+		keepTypedLine(WINDOW as never, "thanks", 2);
+		spendTypedLines(WINDOW as never, [1], "the first");
+
+		answerTypedLines(WINDOW as never, "the asked");
+
+		expect(typedLines(WINDOW as never)).toEqual([
+			{ text: "delete the cp-1 instance", at: 1, ran: "the first" },
+			{ text: "thanks", at: 2, ran: "the asked", answered: true },
+		]);
 	});
 });

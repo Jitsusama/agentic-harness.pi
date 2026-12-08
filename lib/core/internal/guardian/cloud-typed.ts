@@ -15,7 +15,10 @@
  * restart cp-1", "remove cp-1 from the load balancer", "check with
  * me first") makes its whole message no order, and no message typed
  * before one that is no order is read: what the person said last is
- * what stands. This reads words it knows and nothing by a list of
+ * what stands. A line typed before is read on only where the newer
+ * one says it adds to it, and a line typed in the same breath as
+ * the order, a condition on a line of its own, takes it back. This
+ * reads words it knows and nothing by a list of
  * words to fear, so a way of taking an order back that nobody
  * thought of still takes it back.
  */
@@ -25,6 +28,8 @@ export interface TypedLine {
 	readonly text: string;
 	readonly at: number;
 	readonly ran?: string;
+	/** Whether a panel's answer spent it, not an order read in it. */
+	readonly answered?: boolean;
 }
 
 /**
@@ -41,6 +46,14 @@ export type TypedYes =
 
 /** How long a typed line stands, as a typed act's does. */
 export const TYPED_STANDS_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * How close two lines are typed to be one breath: "if the tests
+ * pass", Enter, "then delete cp-1" is one thought on two lines.
+ * Short, so a question the agent answered isn't read as one with
+ * the order typed after its answer.
+ */
+export const TYPED_BREATH_MS = 30 * 1000;
 
 /** The programs whose delete a typed line is read for. */
 const PROGRAMS = new Set(["gcloud", "kubectl", "helm", "gsutil"]);
@@ -71,15 +84,12 @@ const PLACE: Readonly<Record<string, readonly string[]>> = {
 	"--router": ["router"],
 };
 
-/** Places a line may name with no kind beside: the rest say theirs. */
-const UNKINDED = new Set([
-	"--project",
-	"--zone",
-	"--region",
-	"--location",
-	"--namespace",
-	"-n",
-]);
+/**
+ * Places a line may name with no kind beside: the rest say theirs.
+ * No namespace is here: "in staging" is where the person thinks the
+ * thing is, and a namespace of that name in production isn't it.
+ */
+const UNKINDED = new Set(["--project", "--zone", "--region", "--location"]);
 
 /** Options that name what holds the thing: their value is typed too. */
 const PARENT = new Set([
@@ -173,11 +183,14 @@ const DELETES = new Set([
 	"drop",
 	"uninstall",
 	"rm",
-	"purge",
-	"prune",
-	"wipe",
 	"nuke",
 ]);
+
+/** Openers and a closer that say a line adds to the one before. */
+const ADDS = new Set(["and", "also", "too"]);
+
+/** gcloud's release tracks, which stand before a product and are none. */
+const TRACKS = new Set(["alpha", "beta", "preview"]);
 
 /** Words that may stand before the order. */
 const OPENS = new Set([
@@ -255,6 +268,8 @@ const NO_NAME = new Set([
 	"it",
 	"them",
 	"for",
+	"no",
+	"not",
 ]);
 
 /** A place a delete's option gives: its value and how a line says it. */
@@ -307,6 +322,10 @@ function positionals(
 		if (value === undefined || value === "" || value.startsWith("-"))
 			return `the option ${flag} has no value`;
 		if (kinds === undefined) continue;
+		// One place of a kind: of two, the program takes the one it likes
+		// and a line that names the other would be read as naming both.
+		if (places.some((place) => place.kinds.join() === kinds.join()))
+			return `the option ${flag} gives a second ${kinds[0]}`;
 		if (PARENT.has(flag)) parents.push(value);
 		places.push({ value, kinds, bare: UNKINDED.has(flag) });
 	}
@@ -328,7 +347,8 @@ function kindWords(kind: string): string[] {
 		for (const [brief, full] of Object.entries(KINDS))
 			if (full === form) forms.add(brief);
 	}
-	return [...forms].filter((form) => form.length >= 2);
+	// "no" is kubectl's short for a node and the person's word for no.
+	return [...forms].filter((form) => form.length >= 2 && form !== "no");
 }
 
 const NOT_A_DELETE = "it isn't a delete a typed line is read for";
@@ -352,7 +372,7 @@ function deleteOf(program: string, words: readonly string[]): Delete | string {
 	if (program === "gcloud") {
 		const verb = plain.findIndex((word) => word === "delete" || word === "rm");
 		if (verb < 1) return NOT_A_DELETE;
-		const groups = plain.slice(0, verb);
+		const groups = plain.slice(TRACKS.has(plain[0] ?? "") ? 1 : 0, verb);
 		if (!groups.every((group) => /^[a-z][a-z0-9-]*$/.test(group)))
 			return NOT_A_DELETE;
 		const names = plain.slice(verb + 1);
@@ -392,7 +412,8 @@ function deleteOf(program: string, words: readonly string[]): Delete | string {
 	if (program === "helm") {
 		if (!/^(?:uninstall|delete|del|un)$/.test(plain[0] ?? ""))
 			return NOT_A_DELETE;
-		return named(plain.slice(1), [["helm", "release", "chart"]]);
+		// A chart is what a release is made from, and no release.
+		return named(plain.slice(1), [["helm", "release"]]);
 	}
 	// gsutil, the one program left.
 	if (!/^(?:rm|rb)$/.test(plain[0] ?? "")) return NOT_A_DELETE;
@@ -433,6 +454,8 @@ function isKind(text: string, forms: readonly string[]): boolean {
 interface Order {
 	readonly names: readonly string[];
 	readonly places: readonly string[];
+	/** Whether it says it adds to what was typed before it. */
+	readonly adds: boolean;
 }
 
 /**
@@ -453,6 +476,9 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
 		return undefined;
 	let at = asked ? 2 : 0;
 	while (OPENS.has(low[at] ?? "")) at += 1;
+	const adds =
+		low.slice(0, at).some((word) => ADDS.has(word)) ||
+		ADDS.has(low.at(-1) ?? "");
 	if (!DELETES.has(low[at] ?? "")) return undefined;
 	at += 1;
 	const names: string[] = [];
@@ -463,17 +489,34 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
 	let last: string | undefined;
 	let awaiting: string[] = [];
 	let product = !deletes.product;
+	const kindAt = (from: number) => {
+		const pair = `${low[from] ?? ""} ${low[from + 1] ?? ""}`;
+		const two = kinds.find(([, forms]) => isKind(pair, forms));
+		const one = kinds.find(([, forms]) => isKind(low[from] ?? "", forms));
+		return { two, kind: two ?? one };
+	};
+	const nameAt = (from: number): boolean =>
+		deletes.names.some(
+			(name) => raw[from] === name || raw[from]?.endsWith(`/${name}`),
+		);
+	// A word left hanging, "cp-1 and", says more was to come.
+	let hanging = false;
 	for (; at < raw.length; at += 1) {
 		const word = raw[at] ?? "";
 		const lower = low[at] ?? "";
-		if (ARTICLES.has(lower) || JOINS.has(lower)) continue;
-		if (deletes.products.includes(lower)) {
+		hanging = ARTICLES.has(lower) || JOINS.has(lower);
+		if (hanging) continue;
+		// A product's word says whose the thing is only before the
+		// thing: "the q1 queue tasks" are tasks, and no queue.
+		const whose =
+			deletes.products.includes(low[at + 1] ?? "") ||
+			kindAt(at + 1).kind !== undefined ||
+			nameAt(at + 1);
+		if (deletes.products.includes(lower) && whose) {
 			product = true;
 			continue;
 		}
-		const pair = `${lower} ${low[at + 1] ?? ""}`;
-		const two = kinds.find(([, forms]) => isKind(pair, forms));
-		const kind = two ?? kinds.find(([, forms]) => isKind(lower, forms));
+		const { two, kind } = kindAt(at);
 		if (kind) {
 			if (awaiting.some((awaited) => awaited !== kind[0])) return undefined;
 			awaiting = [];
@@ -495,7 +538,8 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
 			awaiting.push(key(forms));
 		names.push(deletes.names[index] ?? "");
 	}
-	if (names.length === 0 || awaiting.length > 0 || !product) return undefined;
+	if (names.length === 0 || awaiting.length > 0 || !product || hanging)
+		return undefined;
 	const values = deletes.places.map((place) => place.value);
 	const places: string[] = [];
 	while (at < raw.length) {
@@ -528,7 +572,40 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
 		if (!its) return undefined;
 		places.push(place);
 	}
-	return { names, places };
+	return { names, places, adds };
+}
+
+/** What each sentence of `text` orders: null for a courtesy. */
+function reading(
+	text: string,
+	deletes: Delete,
+): { said: string[]; read: (Order | null | undefined)[] } {
+	const said = sentences(text);
+	const read = said.map((sentence) =>
+		filler(sentence) ? null : ordered(sentence, deletes),
+	);
+	return { said, read };
+}
+
+/**
+ * Whether a line typed in one breath with `standing[oldest]`, the
+ * oldest line an order was read in, is something other than an order
+ * for these things: a condition typed on a line of its own. A line
+ * an order was already read in and run on ends the breath.
+ */
+function breathTakesBack(
+	standing: readonly TypedLine[],
+	oldest: number,
+	deletes: Delete,
+): boolean {
+	for (let at = oldest - 1; at >= 0; at -= 1) {
+		const typed = standing[at];
+		const after = standing[at + 1];
+		if (!typed || !after || after.at - typed.at > TYPED_BREATH_MS) return false;
+		if (typed.ran !== undefined && !typed.answered) return false;
+		if (reading(typed.text, deletes).read.includes(undefined)) return true;
+	}
+	return false;
 }
 
 /**
@@ -539,7 +616,9 @@ function ordered(sentence: string, deletes: Delete): Order | undefined {
  * typed, which is the order they are read in, newest first and
  * whatever their clocks say. A line that already ran another command
  * is spent: one order is one delete, not one in each place a thing of
- * that name stands.
+ * that name stands. So is a line typed before the person answered a
+ * panel, yes or no: the answer is their last word on what stood
+ * before it.
  */
 export function typedYes(
 	command: string,
@@ -569,17 +648,20 @@ export function typedYes(
 	if (unnamed !== undefined)
 		return { lacking: `"${unnamed}" is no name a typed line is read for` };
 	const names = new Set(deletes.names);
+	// Two things of one name: a line that names one would cover both.
+	if (names.size !== deletes.names.length)
+		return { lacking: "it deletes two things of one name" };
 	const parents = new Set(deletes.parents);
 	const orders: string[] = [];
 	const ats: number[] = [];
 	let line: string | undefined;
 	const standing = lines.filter((typed) => typed.at > now - TYPED_STANDS_MS);
-	for (const typed of [...standing].reverse()) {
-		if (typed.ran !== undefined && typed.ran !== command) break;
-		const said = sentences(typed.text);
-		const read = said.map((sentence) =>
-			filler(sentence) ? null : ordered(sentence, deletes),
-		);
+	let oldest = standing.length;
+	for (let at = standing.length - 1; at >= 0; at -= 1) {
+		const typed = standing[at];
+		const spent = typed?.answered || (typed?.ran ?? command) !== command;
+		if (!typed || spent) break;
+		const { said, read } = reading(typed.text, deletes);
 		// Anything in it but orders for these things, and neither it nor
 		// a line before it is read: the last word typed is what stands.
 		if (read.includes(undefined) || read.every((order) => order === null))
@@ -591,12 +673,21 @@ export function typedYes(
 		orders.unshift(...said);
 		ats.push(typed.at);
 		line ??= typed.text;
+		oldest = at;
 		if (names.size + parents.size === 0) break;
+		// The line before is read on only where this one says it adds:
+		// "delete cp-2" after "delete cp-1" may be a change of mind.
+		if (!read.some((order) => order?.adds)) break;
 	}
 	const missing = [...names, ...parents][0];
 	if (missing !== undefined || line === undefined)
 		return {
 			lacking: `the last lines the person typed aren't an order to delete ${missing} by name and nothing more`,
+		};
+	if (breathTakesBack(standing, oldest, deletes))
+		return {
+			lacking:
+				"a line typed in the same breath as the order is no order to delete these things",
 		};
 	return { line, orders, ats };
 }

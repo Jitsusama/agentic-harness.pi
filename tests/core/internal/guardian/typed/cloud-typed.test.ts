@@ -303,8 +303,9 @@ describe("a typed line as the person's yes to a cloud delete", () => {
 				"delete the api deployment in the web namespace in the prod cluster",
 			),
 		).toHaveProperty("line");
-		expect(yes(api, "delete the api deployment in web")).toHaveProperty("line");
 		for (const line of [
+			// A namespace is said with its kind: "in web" may be anywhere.
+			"delete the api deployment in web",
 			// A place said by the kind of another option is another place.
 			"delete the api deployment in the prod namespace",
 			"delete the api deployment in the web cluster",

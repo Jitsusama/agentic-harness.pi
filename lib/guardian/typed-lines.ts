@@ -14,6 +14,8 @@ export interface KeptLine {
 	readonly text: string;
 	readonly at: number;
 	ran?: string;
+	/** Whether a panel's answer spent it, not an order read in it. */
+	answered?: boolean;
 }
 
 /** How many lines are kept, the newest. */
@@ -51,6 +53,23 @@ export function spendTypedLines(
 ): void {
 	for (const line of kept(session))
 		if (ats.includes(line.at)) line.ran ??= command;
+}
+
+/**
+ * Mark the lines of `session` that have run nothing as spent by the
+ * person's answer at a panel over `command`. What they said there,
+ * yes or no, is newer than any line typed before it, so none of those
+ * is their yes to a command that comes after.
+ */
+export function answerTypedLines(
+	session: ExtensionContext,
+	command: string,
+): void {
+	for (const line of kept(session))
+		if (line.ran === undefined) {
+			line.ran = command;
+			line.answered = true;
+		}
 }
 
 /** Forget what `session` heard typed, as it becomes another session. */

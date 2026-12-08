@@ -46,7 +46,11 @@ import {
 import { approvalUnder } from "../../lib/guardian/apply.ts";
 import { formatRedirectBlock } from "../../lib/guardian/redirect.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
-import { spendTypedLines, typedLines } from "../../lib/guardian/typed-lines.ts";
+import {
+	answerTypedLines,
+	spendTypedLines,
+	typedLines,
+} from "../../lib/guardian/typed-lines.ts";
 import {
 	ALLOW,
 	type CommandGuardian,
@@ -365,6 +369,9 @@ export function createProductionCloudGuardian(
 					reason: `${refusalLine(parsed)}\n${asked.takenBack}`,
 				};
 			const result = asked.answer;
+			// Their answer here is newer than anything typed before it: a
+			// no must not be followed by a delete on an older line.
+			answerTypedLines(ctx, parsed.command);
 			const context = `Original command:\n${parsed.command}`;
 			if (result?.type === "redirect")
 				return formatRedirectBlock(result.note, context);

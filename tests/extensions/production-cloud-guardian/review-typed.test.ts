@@ -23,6 +23,7 @@ import {
 	GUARDS,
 } from "../../../lib/internal/guardian/guards.ts";
 import { clear } from "../../../lib/internal/guardian/registry.ts";
+import { ENTER_ACTION } from "../../../lib/ui/prompt/prompt-single.ts";
 
 // A made-up production project, as the person's settings would name one.
 const recorded: ProductionFindings[] = [];
@@ -34,8 +35,15 @@ const guardian = createProductionCloudGuardian(
 type Ctx = Parameters<typeof guardian.review>[1];
 const headless = { hasUI: false } as unknown as Ctx;
 
-/** The person's window, keeping what it is told and how often it asks. */
-function window(): { ctx: Ctx; told: string[]; asked: () => number } {
+/**
+ * The person's window, keeping what it is told and how often it asks;
+ * its panel is answered with `answer`, a rejection when none is given.
+ */
+function window(answer?: unknown): {
+	ctx: Ctx;
+	told: string[];
+	asked: () => number;
+} {
 	const told: string[] = [];
 	let asked = 0;
 	const ctx = {
@@ -45,7 +53,7 @@ function window(): { ctx: Ctx; told: string[]; asked: () => number } {
 			notify: (text: string) => told.push(text),
 			custom: async () => {
 				asked += 1;
-				return undefined;
+				return answer;
 			},
 		},
 	} as unknown as Ctx;
@@ -188,6 +196,27 @@ describe("the production cloud guardian, of a delete the person typed", () => {
 		});
 		expect(asked(), "the panel").toBe(1);
 		expect(told).toEqual([]);
+	});
+
+	it("takes no line typed before their answer at a panel, yes or no", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const other = "gcloud compute instances delete cp-2 --project acme-prod";
+		const enter = { type: "action", key: ENTER_ACTION };
+		for (const answer of [undefined, enter]) {
+			const { ctx, told, asked } = window(answer);
+			keepTypedLine(ctx, "delete instance cp-2", Date.now() - 120_000);
+
+			await guardian.review(parsed(DELETE), ctx);
+			expect(asked(), "cp-1 was never typed for").toBe(1);
+			await guardian.review(parsed(other), ctx);
+
+			expect(asked(), "their answer came after the line").toBe(2);
+			expect(told).toEqual([]);
+			keepTypedLine(ctx, "delete instance cp-2", Date.now());
+			expect(await guardian.review(parsed(other), ctx)).toBeUndefined();
+			expect(asked(), "a line typed after the answer stands").toBe(2);
+			forgetTypedLines(ctx);
+		}
 	});
 
 	it("takes no line for a call in a script file, or one it isn't sure of", async () => {
