@@ -416,6 +416,36 @@ describe("a session on a room", () => {
 		expect(snapshot().goal).toBe(ROOM_GOAL);
 	});
 
+	it("leaves the room's word as it stands, by which the others tell a goal they were handed", async () => {
+		const stands = {
+			since: "2026-12-04T10:40:02.649Z",
+			goal: "an order from days ago",
+		};
+		publishMachineWord(stands);
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+
+		await room.goAway("carry on my own order");
+
+		expect(readMachineWord()?.away).toEqual(stands);
+	});
+
+	it("stays back once told, as the word it wrote comes round to it", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		aSecondLater();
+		await room.fire("input", { text: "I'm back", source: "interactive" });
+
+		await room.sayBack();
+		vi.useRealTimers();
+		// Long enough for the watch on the word to have told this session.
+		await new Promise((done) => setTimeout(done, 150));
+
+		expect(isAway(), "its own word sends it nowhere").toBe(false);
+	});
+
 	it("stays away through the brief its start types as a line", async () => {
 		// On 3 December two room lanes hung on a dialog: the brief their
 		// start typed ended away mode as a line of the person's (HBZALA).
