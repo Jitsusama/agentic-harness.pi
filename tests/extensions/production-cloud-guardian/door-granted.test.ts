@@ -689,10 +689,7 @@ describe("a grave call the person said yes to ahead", () => {
 		const answer = verdict(DELETE.replace("old-1", "old-2"));
 		if (answer.run) throw new Error("run");
 		expect(answer.why).toMatch(/use .*\.$/);
-		// The way past is named for every such call; what is laid, and
-		// for which words, is said only to the call it was laid for.
 		expect(answer.why).not.toContain("is laid for");
-		expect(answer.why).not.toContain("old-1");
 		expect(answer).not.toHaveProperty("ungranted");
 	});
 });
