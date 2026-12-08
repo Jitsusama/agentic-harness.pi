@@ -82,7 +82,13 @@ import { reportGuard } from "../../lib/guardian/report.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
-import { forgetAsks, hasPersonsWindow, noteAsk } from "./asked.ts";
+import {
+	endReach,
+	forgetAsks,
+	hasPersonsWindow,
+	noteAsk,
+	noteRunEnd,
+} from "./asked.ts";
 
 /** How long a typed word stands: a working day's review, not a week's. */
 const TYPED_FOR_MS = 12 * 60 * 60 * 1000;
@@ -181,7 +187,11 @@ function isStartPrompt(state: Heard, text: string): boolean {
 
 /** Keep the last thing the person types to a session. */
 export function hearTypedWords(pi: ExtensionAPI): void {
+	pi.on("agent_end", (_event, ctx) => noteRunEnd(ctx));
 	pi.on("input", (event, ctx) => {
+		// Whatever arrives, heard below or not, a line before it that
+		// points at a link reaches nothing read from here on.
+		endReach(ctx);
 		if (event.source !== "interactive") return;
 		const state = heard(ctx);
 		// Asked of every input, heard or not, so the first is told from
@@ -193,7 +203,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		const text = event.text.trim();
 		// A command is said to pi, not to the session.
 		if (text.startsWith("/") || text.startsWith("!")) return;
-		noteAsk(ctx, text);
+		noteAsk(ctx, text, event.streamingBehavior === "followUp");
 		const lines = linesOf(state);
 		lines.push({ text, at: Date.now() });
 		if (lines.length > LINES_MOST) lines.shift();

@@ -130,6 +130,23 @@ const SAYS_NOT_TO_REVIEW = new RegExp(
 	"i",
 );
 
+/** What stands for a change's name, or a link, where a line is read for {@link SAYS_NOT_TO_LOOK}. */
+const A_NAME = "\u0000";
+
+/**
+ * Words that say not to look at a change: "don't", "do not", "no need
+ * to", "stop" or "hold off on", then "look" or "take a look", then
+ * the change itself: its name, a link, "it", "this", "them", or
+ * nothing more. So "don't look at" a link "yet" and "stop looking at
+ * it" are heard, and "don't look at the generated files" and "don't
+ * just look at the tests" are not: those say how to look, and a line
+ * read as turning a review down costs the person one more.
+ */
+const SAYS_NOT_TO_LOOK = new RegExp(
+	`\\b(?:don${APOSTROPHE}?t|do\\s+not|no\\s+need\\s+to|stop|hold\\s+off\\s+on)\\s+(?:(?:take|taking|have|having)\\s+(?:a|another)\\s+)?look(?:ing)?\\b(?:\\s+(?:at|into|over))?\\s*(?:${A_NAME}|(?:it|that|this|them|those|these|yet|now)\\b|[.,;:!?]|$)`,
+	"i",
+);
+
 /** A change's page on a host: the host, the repository and the number. */
 const CHANGE_LINK =
 	/https?:\/\/([^\s/]+)\/([^\s?#]+?)\/(?:-\/)?(?:pull|pulls|merge_requests|pull-requests)\/(\d+)[^\s]*/gi;
@@ -205,7 +222,8 @@ interface TypedLine {
  * ("don't review it yet, I want feedback from Sam first", "review it,
  * but don't post it yet"): his ask is what posts a review with no
  * showing, a review posted against his word can't be taken back, and
- * an ask lost costs him one more line. No shape of such a line is kept
+ * an ask lost costs him one more line. So does one that says not to
+ * look at a change, since "look" asks as "review" does. No shape of such a line is kept
  * as an ask, since the words that mean the change itself ("the diff",
  * "the changes", "it") can't be listed.
  */
@@ -214,7 +232,14 @@ function read(typed: string): TypedLine[] {
 	for (const line of typed.split("\n")) {
 		if (line.trim().startsWith(">")) continue;
 		const { named, said } = namedOn(line);
-		const turnsDown = SAYS_NOT_TO_REVIEW.test(said) || saysNotToPost(said);
+		const marked = line
+			.replace(CHANGE_LINK, A_NAME)
+			.replace(CHANGE_LABEL, A_NAME)
+			.replace(A_LINK, A_NAME);
+		const turnsDown =
+			SAYS_NOT_TO_REVIEW.test(said) ||
+			saysNotToPost(said) ||
+			SAYS_NOT_TO_LOOK.test(marked);
 		const words = said.replace(A_LINK, " ");
 		lines.push({
 			named,

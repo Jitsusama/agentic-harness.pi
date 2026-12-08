@@ -70,10 +70,18 @@ link or as `owner/name#12`, and asks for a review of it ("review",
 of that change when it is ready: any verdict, no showing first and
 no second word. A line that asks the same and names no change but
 holds a link, as one to a message that asks them for a review, is
-their ask for each change whose diff the session reads while that
-line is the last they typed; their next line ends its reach to
-changes not yet read. Words with no change and no link ask for
-nothing.
+their ask for each change whose diff the session reads in the
+run that line started. Which change a message means is the
+session's reading, so the program bounds when: the read begins
+after the line was typed and before that run ends or anything
+else arrives, be it their next line, a command to pi, an
+extension's message or words over rpc; a line typed to wait for
+the run going reaches the run it starts. Until its diff is read
+nothing says they asked for a review of a change, and one they
+said not to review is out of reach until they name it. A peer's
+message read inside that run is not told apart, so a change it
+speaks of may be read there. Words with no change and no link
+ask for nothing.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
@@ -84,7 +92,8 @@ once `review_see diff` has read the change's diff at the head it
 still has, and after a push the session reads again, which asks
 nothing of them. A change whose host says no head can be held to
 no read, so an ask posts nothing on it. A later line that says not
-to review a change ("don't review", "stop the review") settles
+to review a change ("don't review", "stop the review", "don't
+look at" it) settles
 every ask of it made before, with nothing posted, and one that
 names no change settles every ask there is. A line that says not
 to post ("don't post it yet", "review it, but don't post it")
