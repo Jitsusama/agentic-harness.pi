@@ -307,6 +307,7 @@ describe("a git command that throws away uncommitted work in the files it names"
 		["after an or", "false || cd sub; git checkout notes.txt"],
 		["to a folder that is not there", "cd nosuch; git checkout notes.txt"],
 		["to a folder in quotes", "cd 'sub' && git checkout notes.txt"],
+		["to a folder in double quotes", 'cd "sub" && git checkout notes.txt'],
 		["and back", "cd sub && cd .. && git checkout notes.txt"],
 		["with a path out of it", "cd sub && git checkout ../notes.txt"],
 	])(

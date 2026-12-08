@@ -148,8 +148,9 @@ export function setAsideFirst(
  * Known only for a `cd` to one plain path that is a folder now, run
  * where the shell itself moves: joined on both sides by what runs one
  * command after another, since in a pipeline or the background it
- * moves a shell of its own. A path in quotes is unknown too, where a
- * `~` would be read as home though the shell leaves it as written.
+ * moves a shell of its own. A path in quotes is unknown too, since a
+ * word is read here with its quotes on it: a `~` inside them would
+ * be read as home though the shell leaves it as written.
  */
 function movedBy(
 	words: readonly Word[],
@@ -159,7 +160,6 @@ function movedBy(
 	const [program, ...args] = words;
 	if (program?.text !== "cd") return undefined;
 	if (!joins.every(({ op }) => PLAIN_JOINS.has(op))) return undefined;
-	if (args.some(({ quoting }) => quoting !== "none")) return undefined;
 	const to = movedTo(
 		dir,
 		args.map(({ text }) => text),
