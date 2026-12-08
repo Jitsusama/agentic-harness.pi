@@ -68,11 +68,11 @@ import { findJobHost } from "../../lib/jobs/host.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import {
 	type Follower,
-	HELD_MS,
 	isSubagent,
 	RESTARTING_ENTRY,
 	WAITING_ENTRY,
 } from "./follow.ts";
+import { HELD_MS } from "./held.ts";
 
 /** How often the seat reads its node's harness link. */
 const LOOK_EVERY_MS = 30_000;

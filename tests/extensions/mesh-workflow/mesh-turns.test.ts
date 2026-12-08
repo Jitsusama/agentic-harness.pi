@@ -7,7 +7,6 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GLANCE, NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
-import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import { SESSION_WOKEN } from "../../../lib/internal/session/park.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
@@ -54,24 +53,6 @@ describe("a turn", () => {
 		} finally {
 			process.argv = argv;
 			uptime.mockRestore();
-		}
-	});
-
-	it("puts a question's turn off for a waiting reload, owing it to the landing", async () => {
-		const slot = reloadSlot();
-		slot.request = { reason: "the install moved", by: "self" };
-		try {
-			const { sent } = await startSession({}, { isIdle: () => true });
-
-			fromElsewhere({ intent: "question", to: ["@7M6JKG"], text: "why?" });
-
-			await vi.waitFor(() => expect(sent).toHaveLength(1));
-			expect(sent[0]?.options).toEqual({ triggerTurn: false });
-			expect(JSON.stringify(sent[0]?.message)).toContain("why?");
-			expect(slot).toMatchObject({ turnOwed: true });
-		} finally {
-			slot.request = undefined;
-			slot.turnOwed = undefined;
 		}
 	});
 

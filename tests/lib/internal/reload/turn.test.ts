@@ -14,8 +14,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	askAgainAt,
 	giveTurnBack,
 	passTurnOn,
 	TURN_MS,
@@ -264,5 +265,28 @@ console.log(takeTurn(session, { folder, now: 5, alive: () => true }));`;
 			() => giveTurnBack("first", join(file, "turns")),
 			"and giving back there",
 		).not.toThrow();
+	});
+});
+
+describe("the next ask for a turn that was refused", () => {
+	afterEach(() => vi.useRealTimers());
+
+	it("hands each timer it arms to its caller, who can call the ask off", () => {
+		vi.useFakeTimers();
+		const asks: number[] = [];
+		const armed: NodeJS.Timeout[] = [];
+
+		askAgainAt(
+			Date.now() + 5_000,
+			() => asks.push(Date.now()),
+			(timer) => armed.push(timer),
+			1_000,
+		);
+		vi.advanceTimersByTime(1_000);
+		expect(armed, "the first look's timer and the second's").toHaveLength(2);
+		for (const timer of armed) clearTimeout(timer);
+		vi.advanceTimersByTime(60_000);
+
+		expect(asks, "once every timer is cleared").toEqual([]);
 	});
 });

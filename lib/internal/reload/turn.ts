@@ -45,6 +45,44 @@ export const SETTLE_MS = 10_000;
 export const TURN_RETRY_MS = 5_000;
 
 /**
+ * How soon it asks again while a turn put off waits on its reload
+ * (hold.ts): the hold is thirty seconds long, and a session that asked
+ * every five to ten took the turn after the one being taken only by
+ * luck where several waited.
+ */
+export const OWED_RETRY_MS = 1_000;
+
+/**
+ * Arm the next ask for a turn that was refused: at `at`, epoch ms, or
+ * sooner where `sooner` says so at one of the looks taken every
+ * `lookMs` on the way there. With no `lookMs` its one look is at `at`,
+ * where it asks without asking `sooner`. Each timer it arms is handed
+ * to `armed`, so its caller can call the ask off.
+ */
+export function askAgainAt(
+	at: number,
+	ask: () => void,
+	armed: (timer: NodeJS.Timeout) => void,
+	lookMs?: number,
+	sooner: () => boolean = () => false,
+): void {
+	const wait = () => {
+		const left = Math.max(0, at - Date.now());
+		const timer = setTimeout(
+			look,
+			lookMs === undefined ? left : Math.min(left, lookMs),
+		);
+		timer.unref?.();
+		armed(timer);
+	};
+	const look = () => {
+		if (Date.now() >= at || sooner()) ask();
+		else wait();
+	};
+	wait();
+}
+
+/**
  * The process a turn names once its holder is being started again: no
  * process at all, so the turn outlives the one that ends and is kept
  * until the new one gives it back or it lapses.

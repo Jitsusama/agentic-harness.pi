@@ -4,11 +4,7 @@
  */
 
 import type { ConcludedEvent } from "../../../lib/internal/quest/fields/concluded.ts";
-import {
-	HOLD_FOR_RELOAD_MS,
-	oweTurnToReload,
-	takeOwedTurn,
-} from "../../../lib/internal/reload/hold.ts";
+import { createPutOff } from "../../../lib/internal/reload/hold.ts";
 import { firstPromptPending } from "../../../lib/internal/session/first-prompt.ts";
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
 import { asksEach, type Message } from "../../../lib/mesh/message.ts";
@@ -160,40 +156,20 @@ export function createHanding(m: MeshState) {
 		}
 	};
 
-	/**
-	 * Whether the turn a note would start is put off for a waiting
-	 * reload. If no reload takes it within the hold, the note's own turn
-	 * starts then; a run under way by then reads the note, so the turn is
-	 * taken and nothing more is started.
-	 */
-	const putOffTurn = (): boolean => {
-		if (!m.holdTurn()) return false;
-		oweTurnToReload();
-		const due = () => {
-			let idle = false;
-			try {
-				idle = m.ctx?.isIdle?.() ?? false;
-			} catch {
-				// A stale context: the reload landed, and its landing took the turn.
-				return;
-			}
-			if (!takeOwedTurn() || !idle) return;
-			try {
-				m.pi.sendMessage(
-					{
-						customType: NOTED,
-						content: TURN_PUT_OFF,
-						display: false,
-					},
-					{ triggerTurn: true },
-				);
-			} catch {
-				// A stale pi: a reload replaced it, and its landing starts the turn.
-			}
-		};
-		setTimeout(due, HOLD_FOR_RELOAD_MS).unref?.();
-		return true;
-	};
+	// The turn a note would start is put off for a waiting reload, and
+	// for one waiting its turn in the machine's line: the note is said
+	// now, without it, and the landing starts it. If no reload takes it
+	// within the hold, one turn starts then for every note put off
+	// (hold.ts).
+	const putOff = createPutOff({
+		idle: () => m.ctx?.isIdle?.() ?? false,
+		start: () =>
+			m.pi.sendMessage(
+				{ customType: NOTED, content: TURN_PUT_OFF, display: false },
+				{ triggerTurn: true },
+			),
+	});
+	const putOffTurn = putOff.put;
 
 	/** These were handed over, or need nothing more: the marker follows. */
 	const handedOver = (messages: readonly Message[]) => {
@@ -517,6 +493,7 @@ export function createHanding(m: MeshState) {
 		tellNoModel,
 		tellConcluded,
 		putOffTurn,
+		runBegan: putOff.ran,
 		handedOver,
 		say,
 		glance,

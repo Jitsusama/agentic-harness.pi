@@ -83,6 +83,24 @@ loads the install and the install is `main`.
     turn it would start, which the landing starts instead, or mesh
     itself ten seconds on (`lib/internal/reload/hold.ts`). A
     compaction's resume is never held so.
+  - A reload the session's install asks of it goes only on the
+    session's turn in the machine's line, and until that turn comes
+    nothing is asked for. Both are held then too, for up to thirty
+    seconds, and the session asks for its turn again every few
+    seconds without waiting its place in the spread, since its run
+    had ended; every second while a note's turn is put off, so the
+    hold pays at the next turn given back. Not over a link moved
+    onto other code, which no reload can follow, and not in a host;
+    over a link made again onto the same code it is held as over
+    none. Every note put off shares one clock, which a run begun
+    some other way ends: that run reads them. Only a note that
+    finds pi at rest is put off, and one put off as a compaction
+    runs is started once pi rests.
+  - With a turn put off, the session asks its holder for no start
+    again, which would lose that turn: over links made again onto
+    the same code it reloads, and over links moved onto other code
+    the note starts its turn first and the look after that run
+    asks for the start.
   - A session nobody is at has no such second at all: each run ends
     in a compaction, which resumes it as it lands. So a reload
     already waiting there takes the still moment the compaction
