@@ -3,7 +3,7 @@
  * one on no branch, each told without guessing from a git that failed.
  */
 
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
@@ -111,9 +111,36 @@ describe("the checkout a worktree was cut from, where it is gone", () => {
 		});
 
 		expect(goneCheckoutOf(gone), "none beside it").toBe(
-			join(gone, "..", "checkout"),
+			join(realpathSync(gone), "..", "checkout"),
 		);
 		expect(goneCheckoutOf(stands), "one beside it").toBeUndefined();
+	});
+
+	// Git reads a pointer from the folder as the disk names it, so a
+	// checkout that stands beside the tree isn't gone for a link's sake.
+	it("reads such an entry from the tree as its links lead, not as its path is written", () => {
+		const real = folder(made, "real");
+		mkdirSync(join(real, "a", "tree"), { recursive: true });
+		writeFileSync(
+			join(real, "a", "tree", ".git"),
+			"gitdir: ../checkout/.git/worktrees/tree\n",
+		);
+		mkdirSync(join(real, "a", "checkout", ".git"), { recursive: true });
+		const linked = join(folder(made, "links"), "tree");
+		symlinkSync(join(real, "a", "tree"), linked);
+
+		expect(goneCheckoutOf(linked)).toBeUndefined();
+	});
+
+	// Git takes a pointer only where the file begins with it.
+	it("is none where the pointer isn't what its .git begins with", () => {
+		const elsewhere = folder(made, "elsewhere");
+		const entry = join(elsewhere, "gone", ".git", "worktrees", "tree");
+		const later = worktree(`not a pointer\ngitdir: ${entry}\n`);
+		const twice = worktree(`gitdir: ${entry}\ngitdir: ${entry}\n`);
+
+		expect(goneCheckoutOf(later), "on its second line").toBeUndefined();
+		expect(goneCheckoutOf(twice), "two lines of it").toBeUndefined();
 	});
 
 	// `git worktree prune` takes the entry and leaves the checkout, and

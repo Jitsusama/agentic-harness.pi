@@ -618,8 +618,11 @@ describe("the work broker's records", () => {
 			providerId: "git",
 			sessions: ["s-2"],
 		});
+		// A snapshot's record is written again at each ask of it, so the
+		// worktree's is two writes back by the second.
 		for (const [repo, path, sessions] of [
 			["a", both, ["s-1"]],
+			["a", both, ["s-1", "s-3"]],
 			["b", again, ["s-1"]],
 			["b", again, ["s-1", "s-2"]],
 		] as const) {

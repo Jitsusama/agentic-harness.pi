@@ -11,6 +11,7 @@ import {
 	type CarriedContext,
 	carryThisSession,
 } from "../../../extensions/mesh-workflow/carrying.ts";
+import { type Host, installHost } from "../../../lib/core/session/index.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import {
 	handoverOf,
@@ -45,7 +46,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	// A carried hold stays until its session's close lands, so each
 	// test's lets go here rather than lingering in this process.
-	for (const id of ["s-thrown", "s-lines", "s-roomed", "s-astray"])
+	for (const id of ["s-thrown", "s-hosted", "s-lines", "s-roomed", "s-astray"])
 		closeLanded(id);
 	vi.unstubAllEnvs();
 	removeAll(made);
@@ -96,6 +97,45 @@ describe("what a carry says of a tree it left here", () => {
 
 		expect(written()).toEqual([
 			`carry: s-thrown: Carried to penelope, but this tree stays here: ${pinned}: ${snapshotLeft(home)}\n`,
+		]);
+	});
+
+	// A hosted conversation's screen may have nobody at it, and it goes
+	// with the session: the host's journal outlasts both.
+	it("goes to standard error as well as its screen, in a host", async () => {
+		const home = folder(made, "home");
+		listed();
+		const { tree, pinned, file } = await holdingSnapshot(
+			made,
+			QUEST,
+			"s-hosted",
+			home,
+		);
+		const shown: string[] = [];
+		const written = standardError();
+		const unhosted = installHost({} as Host);
+
+		try {
+			await carryThisSession(
+				{
+					...session("s-hosted", tree, file),
+					hasUI: true,
+					ui: {
+						notify: (text: string) => shown.push(text),
+					} as unknown as CarriedContext["ui"],
+				},
+				"penelope",
+				{ home },
+			);
+		} finally {
+			unhosted();
+		}
+
+		expect(shown, "what its screen was told").toEqual([
+			`Carried to penelope, but these trees stay here:\n${pinned}: ${snapshotLeft(home)}`,
+		]);
+		expect(written()).toEqual([
+			`carry: s-hosted: Carried to penelope, but this tree stays here: ${pinned}: ${snapshotLeft(home)}\n`,
 		]);
 	});
 

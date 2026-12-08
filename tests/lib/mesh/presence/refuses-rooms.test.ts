@@ -8,7 +8,7 @@
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serializeQuestFrontMatter } from "../../../../lib/internal/quest/documents/frontmatter.ts";
 import { keepSeatSessions } from "../../../../lib/internal/quest/sessions/seat-sessions.ts";
@@ -227,10 +227,14 @@ describe("what a peer's presence says of rooms", () => {
 	// A README is a file a share brings and any session of the quest
 	// edits: a path it lists is named only whole, and seen to stand.
 	it.each([
-		["that isn't whole, though a folder stands there from here", "tests"],
-		["that can't be seen to stand", `/${"x".repeat(300)}`],
+		[
+			"that isn't whole, though a folder stands there from here",
+			// From wherever the tests run, so it stands by its making.
+			() => relative(process.cwd(), treeAt("src", "from-here")),
+		],
+		["that can't be seen to stand", () => `/${"x".repeat(300)}`],
 	])("is nothing of a path its quest's README lists %s", async (_, path) => {
-		onQuest([path]);
+		onQuest([path()]);
 		const { presences, peer } = await peerHavingRead();
 
 		expect(presences.of(session)?.refusesRooms).toBeUndefined();
