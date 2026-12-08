@@ -33,8 +33,8 @@ import {
 const URL = "https://github.com/Shopify/world/pull/31";
 const OTHER = "https://github.com/Shopify/world/pull/32";
 
-/** Two open changes by `author`, read by joel. */
-const answers = (author: string): ExecAnswers => ({
+/** Two open changes, the first by `author` and the second by `other`, read by joel. */
+const answers = (author: string, other = author): ExecAnswers => ({
 	"Shopify/world/pulls/32": {
 		stdout: JSON.stringify({
 			number: 32,
@@ -43,7 +43,7 @@ const answers = (author: string): ExecAnswers => ({
 			state: "open",
 			draft: false,
 			merged_at: null,
-			user: { login: author },
+			user: { login: other },
 			base: { ref: "main" },
 			head: { ref: "other", sha: "def5678" },
 			html_url: OTHER,
@@ -87,9 +87,9 @@ const WINDOW = {
 	ui: { notify: (line: string) => void told.push(line) },
 };
 
-/** The tools over one change by `author`, and what a person types there. */
-const over = (author: string) => {
-	const stub = activate(answers(author));
+/** The tools over two changes, by `author` and by `other`, and what a person types there. */
+const over = (author: string, other = author) => {
+	const stub = activate(answers(author, other));
 	const hears = (text: string, source = "interactive", ctx: object = WINDOW) =>
 		stub.lifecycle.get("input")?.({ type: "input", text, source }, ctx);
 	const call = async (tool: string, params: object, ctx: object = HEADLESS) => {
@@ -199,6 +199,17 @@ describe("an act on another's change that the person typed for", () => {
 		expect(await offer({ action: "close", change: OTHER })).toMatch(
 			/^⊘ morgan wrote this change, and the line the person typed \("close it, we went another way"\) spoke of one change and went on Shopify\/world#31/,
 		);
+	});
+
+	it("is not used up by their own change, which needed no line", async () => {
+		const { hears, offer } = over("joel", "morgan");
+		hears("close it, we went another way");
+
+		expect(await offer({ action: "close" }), "their own").toContain("closed");
+		expect(
+			await offer({ action: "close", change: OTHER }),
+			"the first of another's it is asked of",
+		).not.toContain("wrote this change");
 	});
 
 	it("is done on each change where the line spoke of several", async () => {

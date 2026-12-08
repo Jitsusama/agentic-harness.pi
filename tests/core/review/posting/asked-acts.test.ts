@@ -60,8 +60,86 @@ describe("a line that says the act", () => {
 	});
 });
 
+// Our own council's read of 8 December: the act's word anywhere in a
+// line was the ask, so a working line about something else stood as a
+// go to land, end or speak on a colleague's change for twelve hours.
+describe("a line that says a merge, a close or a comment's word of something else", () => {
+	it.each([
+		["merge", "I merged main into the branch, rebase on it"],
+		["merge", "fix the merge conflicts first"],
+		["merge", "the queue is slow today"],
+		["merge", "submit the form in the test"],
+		["merge", "it is ready to merge"],
+		["merge", "can it be merged yet?"],
+		["merge", "I merged it an hour ago"],
+		["close", "kill the dev server"],
+		["close", "close the file when you are done"],
+		["close", "drop that table from the fixture"],
+		["close", "we closed it yesterday"],
+		["say", "tell me what you find"],
+		["say", "write the tests for the change"],
+		["say", "ask me first"],
+		["say", "answer my question"],
+		["say", "the thread pool is slow"],
+		["say", "say when you are done"],
+		["say", "ask the seat to run it again"],
+	] as const)("asks for no %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toBeUndefined();
+	});
+
+	it.each([
+		["merge", "merge"],
+		["merge", "ok, ship"],
+		["merge", "looks good, go ahead and merge"],
+		["merge", "you can merge now"],
+		["merge", "merge when CI is green"],
+		["merge", "when CI is green, can you merge it?"],
+		["merge", "merge the posting guard change"],
+		["merge", "land Sam's two"],
+		["merge", "merge all of them"],
+		["merge", "I want it merged tonight"],
+		["merge", "ok to merge"],
+		["close", "close that"],
+		["close", "drop the PR, it went another way"],
+		["close", "scrap this one"],
+		["say", "post them"],
+		["say", "comment on it that the lock is not needed"],
+		["say", "reply to Sam"],
+		["say", "ask Christian whether the lock is needed"],
+		["say", "tell him it reads well"],
+		["say", "thank them"],
+		["say", "resolve the thread"],
+		["say", "post a comment saying we will split it"],
+	] as const)(
+		"asks for the %s where the word is said of a change or is the command: %s",
+		(act, line) => {
+			expect(actAskedFor([line], act, CHANGE)).toEqual({ line });
+		},
+	);
+});
+
 describe("a line that names the change and says no act", () => {
 	const line = "get https://github.com/shop/world/pull/31 into shape";
+
+	it.each([
+		"is shop/world#31 ready?",
+		"don't forget shop/world#31",
+		"see shop/world#31",
+	])(
+		"asks for nothing where it asks nothing done or holds a no: %s",
+		(other) => {
+			expect(actAskedFor([other], "edit", CHANGE)).toBeUndefined();
+		},
+	);
+
+	it.each(["leave shop/world#31 alone", "hands off shop/world#31"])(
+		"turns every act down where it says to leave it: %s",
+		(other) => {
+			expect(actAskedFor(["fix the title", other], "edit", CHANGE)).toEqual({
+				not: other,
+			});
+		},
+	);
 
 	it.each([
 		"edit",
@@ -97,6 +175,61 @@ describe("a line that says not to", () => {
 		["close", "I don't think we should close it"],
 	] as const)("is no ask for the %s: %s", (act, line) => {
 		expect(actAskedFor([line], act, CHANGE)).toEqual({ not: line });
+	});
+
+	it.each([
+		"this must not be merged",
+		"it shouldn't be merged yet",
+		"never, ever merge it",
+	])("is heard said of what is done to it, or past a comma: %s", (line) => {
+		expect(actAskedFor(["merge it", line], "merge", CHANGE)).toEqual({
+			not: line,
+		});
+	});
+
+	it.each([
+		"stop",
+		"wait",
+		"not yet",
+		"hold on",
+		"cancel that",
+		"never mind",
+		"no",
+		"Stop!",
+		"leave it alone",
+	])("is heard with no act said, of every act: %s", (line) => {
+		expect(actAskedFor(["merge it", line], "merge", CHANGE)).toEqual({
+			not: line,
+		});
+		expect(actAskedFor(["fix the title", line], "edit", CHANGE)).toEqual({
+			not: line,
+		});
+	});
+
+	it.each([
+		"wait, merge it now",
+		"no, merge it instead",
+		"stop asking, merge it",
+	])("is not heard where the line goes on to ask: %s", (line) => {
+		expect(actAskedFor([line], "merge", CHANGE)).toEqual({ line });
+	});
+
+	it("is heard of this change where the change it names is what it waits on", () => {
+		const line = "don't merge it until shop/world#32 lands";
+
+		expect(actAskedFor(["merge it", line], "merge", CHANGE)).toEqual({
+			not: line,
+		});
+	});
+
+	it("is not passed by a newer line that says the act's word of something else", () => {
+		expect(
+			actAskedFor(
+				["don't merge it yet", "I merged main into my branch, rebase on it"],
+				"merge",
+				CHANGE,
+			),
+		).toEqual({ not: "don't merge it yet" });
 	});
 
 	it("is heard over an older line that said to", () => {
@@ -152,6 +285,29 @@ describe("a line that says a merge or a close and names no change", () => {
 		expect(speaksOfOne(line, act), "held to no one change").toBe(false);
 	});
 
+	it.each([
+		["merge", "merge it once all the checks pass"],
+		["merge", "merge it, that's all for today"],
+		["merge", "merge"],
+		["close", "close it, superseded by shop/world#40"],
+	] as const)(
+		"speaks of one change whatever else the line says, as a %s: %s",
+		(act, line) => {
+			expect(speaksOfOne(line, act), "held to the first it goes on").toBe(true);
+		},
+	);
+
+	it.each([
+		["merge", "merge every change in it"],
+		["merge", "get them in"],
+		["close", "close Sam's two"],
+	] as const)(
+		"speaks of several by what the act is said of, as a %s: %s",
+		(act, line) => {
+			expect(speaksOfOne(line, act), "held to no one change").toBe(false);
+		},
+	);
+
 	it("is held to nothing where it names its change, or the act is another", () => {
 		expect(speaksOfOne("merge shop/world#31", "merge"), "named").toBe(false);
 		expect(speaksOfOne("fix the title", "edit"), "an edit").toBe(false);
@@ -190,6 +346,29 @@ describe("what the person never typed for", () => {
 			expect(actAskedFor([line], "merge", CHANGE)).toEqual({ line });
 		},
 	);
+
+	it("is not asked by a fence pasted inside a longer fence", () => {
+		const typed =
+			"from the thread:\n````\n```\nplease merge this\n```\nmerge it\n````";
+
+		expect(actAskedFor([typed], "merge", CHANGE)).toBeUndefined();
+	});
+
+	it("is asked of the change a bare number names, and of no other", () => {
+		expect(actAskedFor(["close #31"], "close", CHANGE)).toEqual({
+			line: "close #31",
+		});
+		expect(
+			actAskedFor(["close #32"], "close", CHANGE),
+			"another's number",
+		).toBeUndefined();
+	});
+
+	it("is asked of this change by a line that names another only as what replaced it", () => {
+		const line = "close it, superseded by shop/world#40";
+
+		expect(actAskedFor([line], "close", CHANGE)).toEqual({ line });
+	});
 
 	it("is not asked by what they pasted in a fenced block", () => {
 		const typed = "from the thread:\n```\nplease merge this\n```";
