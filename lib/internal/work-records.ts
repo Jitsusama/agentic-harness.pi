@@ -53,6 +53,12 @@ export function cutTreeDir(): string {
 export interface RecordedTree {
 	readonly path: string;
 	readonly sessions: readonly string[];
+	/**
+	 * Set where the broker pinned it as a snapshot: it was cut to be read
+	 * at a commit and holds no work of its own, so a carry that can't
+	 * take it leaves it here rather than keep a quest's other trees back.
+	 */
+	readonly snapshot?: true;
 }
 
 /** The records as one reading found them. */
@@ -150,7 +156,7 @@ const ASKED_ONCE_WITHIN_MS = 60_000;
 // two ways share one listing. The key names the shape; a change to
 // Kept or Listing takes a new one.
 const listings = processGlobal(
-	"agentic-harness.internal/work-records/listings.v4",
+	"agentic-harness.internal/work-records/listings.v5",
 	() => new Map<string, Kept>(),
 );
 
@@ -233,6 +239,7 @@ function recordedOf(tree: HeldTree): RecordedTree {
 				? tree.sessions.filter((one): one is string => typeof one === "string")
 				: [],
 		),
+		...(tree.identity?.shareable === true ? { snapshot: true as const } : {}),
 	});
 }
 
@@ -623,6 +630,21 @@ export function keptTreesHeldBy(
 	}
 	readFirstOff(dir, folder);
 	return undefined;
+}
+
+/**
+ * The trees the kept listing of `dir` names as snapshots the broker
+ * pinned; none before the process has a listing, and never a reading
+ * on the thread, as `keptTreesHeldBy` says why. For a carry, which
+ * leaves a snapshot it can't take here rather than refuse for it: one
+ * this answer misses is refused as any other tree, as it was before.
+ */
+export function keptSnapshots(dir: string = treeRecordDir()): string[] {
+	const kept = listings.get(recordDirKey(dir));
+	if (kept === undefined) return [];
+	return laidOver(dir, kept.listing)
+		.filter((tree) => tree.snapshot === true)
+		.map((tree) => tree.path);
 }
 
 /**

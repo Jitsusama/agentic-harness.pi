@@ -87,7 +87,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
-import { refusesRoomsSaid } from "./presence-rooms.ts";
+import { type QuestRead, refusesRoomsSaid } from "./presence-rooms.ts";
 import { type ScreenFocus, screenSaid } from "./presence-screen.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
 import { type Strip, stripSaid } from "./presence-strip.ts";
@@ -568,6 +568,8 @@ export interface PeerWork {
 	readonly quest?: string;
 	/** That quest as the launcher draws it. */
 	readonly questInfo?: QuestInfo;
+	/** That quest as read, for what it says of rooms (presence-rooms.ts). */
+	readonly questRead?: QuestRead;
 	/** The repository its folder is a checkout of, by name, when it is one. */
 	readonly repo?: string;
 	/** The groups the work puts it in (see scope.ts). */
@@ -665,6 +667,10 @@ export function workOf(
 			title: parsed.title,
 			short: questAddress(quest),
 			status: parsed.frontMatter.status,
+		},
+		questRead: {
+			dir: join(records.quests, quest),
+			frontMatter: parsed.frontMatter,
 		},
 		...(repo ? { repo } : {}),
 		worksOn: parsed.worksOn,

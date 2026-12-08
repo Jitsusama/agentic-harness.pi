@@ -10,6 +10,11 @@
  * file whose session file the share refuses as too large, as an earlier
  * harness left one, counts as not written, so that session goes again.
  *
+ * A tree the broker's records name a snapshot is never refused: where
+ * it can't be carried it stays here, said with why (carry-away.ts's
+ * `pinned`), so it keeps neither its session nor the quest's other
+ * trees back.
+ *
  * Each done file's carry is timed step by step and handed back under the
  * done file's name, the session's id or the quest's, so a line in
  * mycelium's timings log pairs with the arrival that takes it up.
@@ -114,6 +119,9 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 		}
 	};
 	const unhandled = (path: string) => !handled.has(withinHome(path, home));
+	const pinned = here.held
+		.filter((tree) => tree.snapshot === true)
+		.map((tree) => tree.path);
 	for (const session of here.resting) {
 		if (already.includes(session.id)) continue;
 		const trees = here.held
@@ -130,6 +138,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					quest: here.quest,
 					session,
 					trees,
+					pinned,
 					largestFile: largest,
 					watch,
 				}),
@@ -159,7 +168,16 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 			carrying,
 			here.quest,
 			(watch: Stopwatch) =>
-				carryQuestTrees(exec, left, into, home, here.quest, largest, watch),
+				carryQuestTrees(
+					exec,
+					left,
+					into,
+					home,
+					here.quest,
+					largest,
+					watch,
+					pinned,
+				),
 			(carried) => carried.file !== undefined,
 		);
 		tell(here.quest, quest.trees);

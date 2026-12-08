@@ -748,6 +748,14 @@ index so the tree's own index and files are never touched, and is
 absent when it was clean. A tree on no branch, or one gone from
 the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
+A tree the broker's records name a snapshot is never refused:
+one that can't be carried, as when the checkout it was cut from
+is gone, is passed over with why, since it was cut to be read
+and one such snapshot kept every other tree of its quest from
+going on 8 December. Whatever was changed in it stays here. A
+session carrying itself learns which are snapshots from the
+listing its process already keeps, so one cut by another
+process a moment before may still be refused.
 `fence` is how the session's commands were fenced (its
 `PI_SANDBOX`), and `notes` are its quest's remembered facts,
 which live in each machine's own memory store; older harnesses

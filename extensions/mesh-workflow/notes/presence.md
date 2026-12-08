@@ -144,6 +144,24 @@ here. A tree gone from this machine is not named, since a
 carry leaves it; one on no branch still is, though a carry
 leaves that too, since only the carry asks git.
 
+A carry takes its quest's trees with it, all or none, so they
+are judged too: the trees the quest's README lists on this
+machine, each by the folder its checkout stands in, and those
+the records say a session the README lists holds. Where every
+tree of its own is one a room takes and one of those is not,
+it says
+`its quest holds ~/src/app, which no room takes, and a carry takes its quest's trees too`,
+its own tree first where both refuse, since that is the one
+its person can release. The quest is read as each refresh
+last read its README, and judged again when the README reads
+differently or the half minute is up; what a room keeps of
+the quest's sessions beside the README is seen that late. A
+session whose record names the quest and that the README
+doesn't list is not counted, since finding one would read
+every session's record at each judging: its trees are refused
+at the ask. Only where a tree lies is judged, never whether
+git can carry it.
+
 ## The Presence Folder
 
 Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`,

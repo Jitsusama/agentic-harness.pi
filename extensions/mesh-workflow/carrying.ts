@@ -93,7 +93,11 @@ import {
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
-import { cutTreeDir, treesHeldByNow } from "../../lib/internal/work-records.ts";
+import {
+	cutTreeDir,
+	keptSnapshots,
+	treesHeldByNow,
+} from "../../lib/internal/work-records.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 
 /** How long an ended run may take to wind down before the carry gives up. */
@@ -394,6 +398,8 @@ async function carryWatched(
 			...(file !== undefined && existsSync(file) ? { file } : {}),
 		},
 		trees,
+		// A snapshot that can't be carried stays here and keeps nothing back.
+		pinned: keptSnapshots(),
 		fence: fenceKindOf(places.env ?? process.env),
 		notes,
 		// The node closes this session once its done file is written, so a

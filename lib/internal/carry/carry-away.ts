@@ -86,6 +86,12 @@ export interface Carrying {
 	};
 	/** The trees it holds, by their folders here. */
 	readonly trees: readonly string[];
+	/**
+	 * Those of them the work tool pinned as snapshots, as its records say
+	 * (work-records.ts's `snapshot`): one that can't be carried stays
+	 * here, said with why, where any other tree would be refused.
+	 */
+	readonly pinned?: readonly string[];
 	/** The fence its commands ran under; unknown for sessions no pi runs. */
 	readonly fence?: FenceKind;
 	/** Its quest's remembered facts. */
@@ -187,6 +193,7 @@ async function carryAll(
 		session.id,
 		largest,
 		watch,
+		new Set(carrying.pinned),
 	);
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
@@ -336,7 +343,11 @@ function writtenAt(notBefore?: Date): string {
  * no tree after it is staged: each other tree is answered as held back
  * with it, since its bundle goes with the staging. A bundle or patch
  * larger than `largest` refuses its tree, since the share would refuse
- * it. `watch` times each tree and the done file, as a session's carry
+ * it. One of `pinned`, the trees the work tool pinned as snapshots, is
+ * never refused: where it can't be carried it stays here, skipped with
+ * why, since it holds no work of the quest's and one unreadable
+ * snapshot kept every other tree of a quest here on 8 December.
+ * `watch` times each tree and the done file, as a session's carry
  * does; where no done file is written, it times taking the earlier one
  * out as a place step of its own.
  */
@@ -348,6 +359,7 @@ export async function carryQuestTrees(
 	quest: string,
 	largest = SHARE_LARGEST_FILE,
 	watch: Stopwatch = stopwatch(Date),
+	pinned: readonly string[] = [],
 ): Promise<QuestTreesCarried> {
 	handoverMade(into);
 	return staged(into, quest, async (stage) => {
@@ -359,6 +371,7 @@ export async function carryQuestTrees(
 			quest,
 			largest,
 			watch,
+			new Set(pinned),
 			true,
 		);
 		const refused = trees.find((one) => one.kind === "refused");
@@ -397,7 +410,8 @@ export async function carryQuestTrees(
 
 /**
  * Each tree at `paths` carried into the staging folder `stage`, each
- * timed on `watch`, which hears of every one refused.
+ * timed on `watch`, which hears of every one refused; one of `pinned`
+ * that would be refused stays here instead ({@link snapshotStays}).
  */
 async function stageTrees(
 	exec: Exec,
@@ -407,15 +421,19 @@ async function stageTrees(
 	owner: string,
 	largest: number,
 	watch: Stopwatch,
+	pinned: ReadonlySet<string>,
 	untilRefused = false,
 ): Promise<TreeCarried[]> {
 	const trees: TreeCarried[] = [];
 	for (const path of paths) {
 		const within = await watch.step("tree", async () =>
-			withinShare(
-				await carryTreeAway(exec, path, stage, home, owner),
-				stage,
-				largest,
+			snapshotStays(
+				withinShare(
+					await carryTreeAway(exec, path, stage, home, owner),
+					stage,
+					largest,
+				),
+				pinned,
 			),
 		);
 		trees.push(within);
@@ -424,6 +442,26 @@ async function stageTrees(
 		if (untilRefused) break;
 	}
 	return trees;
+}
+
+/**
+ * A refused tree among `pinned`, the snapshots the work tool pinned,
+ * left here instead with the refusal's why. A snapshot is cut to be
+ * read at a commit, so it holds no work a carry must take, and one on
+ * no branch is skipped already; this is that same answer for one git
+ * can't read or can't carry, so a snapshot never holds a session, or
+ * its quest's other trees, here. Any other tree is refused as before.
+ */
+function snapshotStays(
+	one: TreeCarried,
+	pinned: ReadonlySet<string>,
+): TreeCarried {
+	if (one.kind !== "refused" || !pinned.has(one.path)) return one;
+	return {
+		kind: "skipped",
+		path: one.path,
+		why: `The work tool pinned it as a snapshot, and it can't be carried as it stands (${one.why}), so it stays here: one is cut again there when it is wanted, and anything changed in it stays here.`,
+	};
 }
 
 /**
