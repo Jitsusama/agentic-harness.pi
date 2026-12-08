@@ -79,6 +79,10 @@ import {
 import { asksToPost } from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
+import {
+	forgetTypedLines,
+	keepTypedLine,
+} from "../../lib/guardian/typed-lines.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
@@ -204,6 +208,8 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		// A command is said to pi, not to the session.
 		if (text.startsWith("/") || text.startsWith("!")) return;
 		noteAsk(ctx, text, event.streamingBehavior === "followUp");
+		// Kept for the guards that take a typed line as the person's yes.
+		keepTypedLine(ctx, text, Date.now());
 		const lines = linesOf(state);
 		lines.push({ text, at: Date.now() });
 		if (lines.length > LINES_MOST) lines.shift();
@@ -224,6 +230,7 @@ export function forgetTypedWords(session: ExtensionContext): void {
 	delete state.last;
 	delete state.lines;
 	forgetAsks(session);
+	forgetTypedLines(session);
 }
 
 /**
