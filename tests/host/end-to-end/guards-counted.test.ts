@@ -1,7 +1,8 @@
 /**
  * E33: a guard that refuses a call is counted where the person reads
- * it. A plain pi in a terminal is told to stash, the harness's stash
- * guard refuses the command, and /guards, typed in the same window,
+ * it. A plain pi in a terminal is told to pause by spinning a core,
+ * the harness's sleep guard refuses the command, and /guards, typed in
+ * the same window,
  * opens on that refusal: in every guard's sum, and beside the guard's
  * name as the one that reported most.
  *
@@ -23,7 +24,7 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
-import { stashRefusal } from "../../../lib/internal/shell/shell-habits.ts";
+import { spinningPauseRefusal } from "../../../lib/internal/shell/shell-habits.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -32,7 +33,7 @@ import {
 	untilAnswered,
 } from "./support/hosted-case.ts";
 import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
-import { SCRIPTED, STASH, STASHING } from "./support/scripted-model.ts";
+import { SCRIPTED, SPIN, SPINNING } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import {
 	START_MS,
@@ -71,8 +72,8 @@ async function trustedFolder(): Promise<string> {
 	const agent = join(sealed.home, ".pi", "agent");
 	const cwd = join(sealed.home, "w");
 	await mkdir(cwd, { recursive: true });
-	// A repository of its own, so a stash the guard let through would
-	// find nothing to save and never look above the seal.
+	// A repository of its own, so git run here never looks above the
+	// seal.
 	execFileSync("git", ["init", "--quiet", cwd], { stdio: "ignore" });
 	await mkdir(agent, { recursive: true });
 	await writeFile(
@@ -114,11 +115,11 @@ async function tallyRows(): Promise<string> {
 	}
 }
 
-/** The stash guard's words for what the model runs. */
+/** The sleep guard's words for what the model runs. */
 function refusal(): string {
-	const why = stashRefusal(STASHING);
+	const why = spinningPauseRefusal(SPINNING);
 	if (why === undefined)
-		throw new Error(`the stash guard refuses "${STASHING}" no more`);
+		throw new Error(`the sleep guard refuses "${SPINNING}" no more`);
 	return why;
 }
 
@@ -139,7 +140,7 @@ onLinux(
 				});
 				plain = started;
 
-				await started.prompt(STASH);
+				await started.prompt(SPIN);
 				await untilAnswered("the turn the guard refused in ends", async () =>
 					turnEnded(started.file()),
 				);
@@ -149,7 +150,7 @@ onLinux(
 				// The sink never waits on the tally's write, and the panel
 				// reads the tally once, so the row lands before it opens.
 				await untilAnswered("the refusal's row lands in the tally", async () =>
-					(await tallyRows()).includes('"guard":"stash"'),
+					(await tallyRows()).includes('"guard":"sleep"'),
 				);
 				started.type("/guards");
 
@@ -158,7 +159,7 @@ onLinux(
 					/Every guard, in every session on this machine\W+24 h: 1 refused\W+7 d: 1 refused/,
 					ROUND_TRIP_MS,
 				);
-				await started.shows("Most reports in 7 d: stash 1", ROUND_TRIP_MS);
+				await started.shows("Most reports in 7 d: sleep 1", ROUND_TRIP_MS);
 			},
 		);
 	},
