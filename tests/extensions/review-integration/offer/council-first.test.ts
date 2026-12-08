@@ -6,7 +6,9 @@
  * that records what it was asked about.
  */
 
+import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { runDir } from "../../../../extensions/review-integration/engine.ts";
 import { witnessCouncilsWith } from "../../../../extensions/review-integration/reviewed-first.ts";
 import {
 	type AuthoringCapabilities,
@@ -14,6 +16,7 @@ import {
 	type ChangeRef,
 	clearReviewProviders,
 	clearTargetBindings,
+	createRunStore,
 	type RepoLocator,
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
@@ -70,7 +73,9 @@ function changeAt(id: string, head: string, draft: boolean): Change {
 }
 
 /** A backend that can do every gated thing, and records each it did. */
-function recordingProvider(options: { fetches?: boolean } = {}) {
+function recordingProvider(
+	options: { fetches?: boolean; commits?: readonly string[] } = {},
+) {
 	const did: string[] = [];
 	const provider = stubProvider({
 		id: "meteorite",
@@ -91,6 +96,9 @@ function recordingProvider(options: { fetches?: boolean } = {}) {
 						changes: {
 							fetch: async (ref: ChangeRef) => changeAt(ref.id, "topic", true),
 							diff: unused("diff a change"),
+							...(options.commits
+								? { commits: async () => [...(options.commits ?? [])] }
+								: {}),
 						},
 					}),
 			authoring: {
@@ -321,6 +329,39 @@ describe("waiting for our own council", () => {
 		);
 
 		expect(did).toEqual(["ask someone"]);
+	});
+
+	// 8 December: a move to ready he had asked for was refused because the
+	// folder the session stood in held none of the change's commits.
+	it("marks ready a change whose commits only its host holds, once a council held on it read one", async () => {
+		const { provider, did } = recordingProvider({
+			commits: ["c".repeat(40), ONE],
+		});
+		registerReviewProvider(provider);
+		const stub = activate({ "rev-list": { code: 128 } });
+		rmSync(runDir(), { recursive: true, force: true });
+		witnessCouncilsWith(undefined);
+		await createRunStore(runDir()).record(
+			{ provider: "meteorite", repo: world, id: "7", label: "shop/world#7" },
+			{
+				id: "council-on-seven",
+				round: "council",
+				startedAt: new Date().toISOString(),
+				participants: [{ id: "hawk", role: "reviewer" }],
+				outcomes: [{ participantId: "hawk", findingIds: [] }],
+				witness: ONE,
+			},
+		);
+
+		await toolNamed(stub, "review_offer").execute(
+			"1",
+			{ action: "ready", change: "7" },
+			undefined,
+			undefined,
+			HEADLESS,
+		);
+
+		expect(did).toEqual(["ready"]);
 	});
 
 	// Refused a step sooner than the council's hold since whose change

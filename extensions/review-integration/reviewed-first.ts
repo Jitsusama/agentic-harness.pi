@@ -400,6 +400,11 @@ export interface ChangeCommits {
 	readonly headCommit?: string;
 	/** The hosted change, whose own rounds recall its earlier heads. */
 	readonly change?: ChangeRef;
+	/**
+	 * Its own commits as its host lists them, asked only where the
+	 * checkout can't read its range.
+	 */
+	readonly listed?: () => Promise<readonly string[]>;
 }
 
 /**
