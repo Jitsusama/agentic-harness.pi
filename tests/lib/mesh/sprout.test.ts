@@ -8,38 +8,12 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	type Ran,
-	type RunProgram,
 	runProgram,
+	shapedAsName,
 	sprout,
 	sproutArguments,
 } from "../../../lib/mesh/sprout.ts";
-
-/** A runner that answers `ran` and keeps what it was asked. */
-function answering(ran: Ran): {
-	run: RunProgram;
-	asked: { program: string; args: readonly string[]; cwd: string }[];
-} {
-	const asked: { program: string; args: readonly string[]; cwd: string }[] = [];
-	return {
-		asked,
-		run: async (program, args, options) => {
-			asked.push({ program, args, cwd: options.cwd });
-			return ran;
-		},
-	};
-}
-
-const STARTED = JSON.stringify({
-	Ok: {
-		Started: {
-			machine: "skiff",
-			held: "01JHELD",
-			folder: "/home/joel/src/core.nix",
-			attach: ["mycelium", "attach", "01JHELD"],
-		},
-	},
-});
+import { answering, STARTED } from "./support/sprout.ts";
 
 describe("a sprout's arguments", () => {
 	it("asks for JSON and puts the words after two dashes, so a dash starts none", () => {
@@ -482,6 +456,31 @@ describe("sprouting", () => {
 		const answer = await sprout({ words: "  " }, "/", run);
 		expect(answer).toMatchObject({ ok: false });
 		expect(asked).toEqual([]);
+	});
+});
+
+describe("a name's shape", () => {
+	it.each([
+		"sprout-17-4bca",
+		"221afaaf",
+		"01JHELD",
+		"skiff.reef_2",
+		"a".repeat(64),
+	])("takes %j, as a start, a hold or a machine is named", (text) => {
+		expect(shapedAsName(text), `${JSON.stringify(text)} taken`).toBe(true);
+	});
+
+	it.each([
+		"",
+		"two words",
+		"one,two",
+		"one;two",
+		"one\ntwo",
+		"-o",
+		".hidden",
+		"a".repeat(65),
+	])("takes no %j, which says more than a name does", (text) => {
+		expect(shapedAsName(text), `${JSON.stringify(text)} taken`).toBe(false);
 	});
 });
 
