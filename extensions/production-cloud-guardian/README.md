@@ -1069,16 +1069,20 @@ gets past. It also misses:
   A call written out in a default, as in
   `${RUN:-kubectl delete ns x}`, is a word of its command and
   no call, past a `${ }` inside the default too.
+  A `{name}` or `{name[element]}` hard before a redirection or
+  a here-document is the descriptor it opens in bash and a word
+  in another shell, and a number of two digits or more there is
+  a word in dash, or in bash where it is too wide: bash hands
+  kubectl `delete` for `kubectl {fd}>log delete` where another
+  hands it `{fd}` first. So every reading holds such a command
+  twice, with those words and without them, and one digit is
+  dropped in all. Before `&>` each is a word alone, as bash
+  keeps it.
   A `$'...'` and a `$"..."` are read as a `$` before a quote,
   and a command holding one is read once more as bash has it:
   a `$'...'` ended past an apostrophe a backslash stands before
   and taken for its text, every backslash's form read as bash
-  reads it; a `$"..."` without its `$`; a `$$` whole; a
-  `{name}` or `{name[element]}` hard before a redirection or a
-  here-document dropped, as bash takes the `{fd}` of
-  `kubectl {fd}>log delete` for the descriptor it opens where
-  another shell hands it to kubectl, though never before `&>`,
-  where bash keeps it, and a number too, as a word; and a
+  reads it; a `$"..."` without its `$`; a `$$` whole; and a
   backslash inside double quotes kept where bash keeps it. That
   reading only adds to the others. Where a stranger's words
   make it cost more than may be read, a door stops the call and

@@ -247,35 +247,44 @@ export function pastJoins(s: string, at: number): number {
 }
 
 /**
- * Whether `word`, hard before a redirection or a here-document
- * whose mark opens with `op`, names the descriptor it moves and is
- * no word of its command: unquoted, the `2` of `2>&1` in any
- * shell, and in bash a `{name}` or a `{name[element]}`, which gives
- * the descriptor it opens to that name. Another shell leaves the
- * braces a word, so a `reading` not made as bash has it keeps them
- * and says it met one, and the reading made for that drops them: a
- * `kubectl {fd}>log delete` deletes in bash, and is read so beside
- * the reading that takes `{fd}` for what kubectl is asked.
+ * What `word` is, hard before a redirection or a here-document
+ * whose mark opens with `op`: `gone` where it names the descriptor
+ * the mark moves and is no word of its command in any shell, as
+ * the `2` of `2>&1` is; `kept` where it is a word in every one;
+ * and `either` where shells part, so the command is read both
+ * with it and without. Bash gives the descriptor it opens to a
+ * `{name}` or a `{name[element]}` and hands on a number too wide
+ * for one; a shell without that hands the braces on, and dash a
+ * number of two digits. So `kubectl {fd}>log delete` deletes in
+ * bash, and is read so beside the reading that takes `{fd}` for
+ * what kubectl is asked, whatever else either shell does with
+ * the text: a `$'...'` is bash's in a shell that has no `{fd}`.
  *
  * Before `&>` and `&>>` bash names no descriptor, so a number or
- * braces there are a word in every reading: dropped, the word after
- * was taken for what a flag before names. An element may hold
- * quotes, as `{a["0"]}` does, and `quoted` says only that some
- * letter of the word was: braces quoted whole with an element in
- * them are dropped as bash too, beside the reading that keeps them.
+ * braces there are a word alone: dropped, the word after was
+ * taken for what a flag before names. `quoted` says only that
+ * some letter of the word was, and an element may hold quotes,
+ * as `{a["0"]}` and `{a[""]}` do: braces with an element are
+ * read both ways though bash keeps some, as `{a[0][1]}` and
+ * `"{a[0]}"`, and a bare name in quotes, or an element of
+ * nothing outside them, is a word, as bash has it.
  */
 export function descriptor(
 	word: string,
 	quoted: boolean,
 	op: string,
-	reading: Reading,
-): boolean {
-	if (op === "&") return false;
-	if (/^\d+$/.test(word)) return !quoted;
-	const named = /^\{[A-Za-z_]\w*(\[.+\])?\}$/s.exec(word);
-	if (!named || (quoted && !named[1])) return false;
-	if (!reading.asBash) reading.met = true;
-	return reading.asBash === true;
+): "gone" | "kept" | "either" {
+	if (op === "&") return "kept";
+	if (/^\d+$/.test(word)) {
+		if (quoted) return "kept";
+		return word.length === 1 ? "gone" : "either";
+	}
+	const named = /^\{[A-Za-z_]\w*(\[.*\])?\}$/s.exec(word);
+	if (!named) return "kept";
+	const [, element] = named;
+	const bare = element === undefined;
+	const taken = bare ? !quoted : element !== "[]" || quoted;
+	return taken ? "either" : "kept";
 }
 
 /**

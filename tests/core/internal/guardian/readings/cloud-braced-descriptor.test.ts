@@ -13,6 +13,12 @@ const commands = (script: string) =>
 		reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 	);
 
+/** The same, apart: what each reading of `script` runs. */
+const perReading = (script: string) =>
+	shellReadings(script).map((reading) =>
+		reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
+	);
+
 /** How many grave calls the gate finds in `script`, asked of prod. */
 const grave = (script: string) =>
 	judgeProductionCloud(`${script} ${THERE}`, LISTED)?.grave?.length ?? 0;
@@ -146,6 +152,94 @@ describe("a name in braces hard before a redirection", () => {
 	});
 });
 
+// Shells part on these. Each row was run with a stand-in that said
+// its words: bash 5.3.20 gave it `delete` for the braces, where
+// dash 0.5.13.3 and busybox 1.37.0's ash gave it the braces too;
+// dash gave it `12`, which bash and busybox took for a descriptor,
+// and bash a number too wide for one. What else a shell does with
+// the text says nothing of which it is, as that dash and that ash
+// read a `$'...'` and no `{fd}`, so no reading stands for one
+// shell: each holds the command both ways.
+describe("a word one shell takes for a descriptor and another hands on", () => {
+	it.each([
+		["braces", "kubectl {fd}>log delete ns prod", "{fd}"],
+		["an element", "kubectl {a[0]}>log delete ns prod", "{a[0]}"],
+		["an element of quotes", 'kubectl {a[""]}>log delete ns prod', "{a[]}"],
+		["two digits", "kubectl 12>log delete ns prod", "12"],
+		[
+			"a number too wide",
+			"kubectl 99999999999>log delete ns prod",
+			"99999999999",
+		],
+		["braces by bash's quote", "kubectl {fd}>log $'delete' ns prod", "{fd}"],
+	])(
+		"is read with it and without in every reading, as %s",
+		(_, script, word) => {
+			const readings = perReading(script);
+			const both = readings.filter(
+				(all) =>
+					all.some((one) => one.startsWith(`kubectl ${word} `)) &&
+					all.some((one) => one.startsWith("kubectl ") && !one.includes(word)),
+			);
+			expect(both).toEqual(readings);
+			expect(grave(script)).toBeGreaterThan(0);
+		},
+	);
+
+	// The delete here is the one a shell that hands the word on
+	// runs, in the namespace of that word: without the word, the
+	// verb is what `-n` names and nothing is deleted.
+	it.each([
+		["braces", "kubectl -n {fd}>log delete ns prod"],
+		["braces by bash's quote", "kubectl -n {fd}>log $'delete' ns prod"],
+		["an element in quotes", `kubectl -n "{a[0]}">log $'delete' ns prod`],
+		["two digits", "kubectl -n 12>log delete ns prod"],
+		["a number too wide", "kubectl -n 99999999999>log delete ns prod"],
+	])("has the delete read where the word is kept, as %s", (_, script) => {
+		expect(grave(script)).toBeGreaterThan(0);
+	});
+
+	it("reads two of them with both and with neither", () => {
+		expect(commands("kubectl {fd}>log {gd}>log2 delete ns prod")).toEqual([
+			"kubectl {fd} {gd} delete ns prod",
+			DELETE,
+		]);
+	});
+
+	it("reads a here-document's both ways too", () => {
+		const script = `kubectl -n 12<<EOF delete ns prod ${THERE}\nx\nEOF`;
+		expect(commands(script)).toContain(`kubectl -n 12 delete ns prod ${THERE}`);
+		expect(graveAsIs(script)).toBeGreaterThan(0);
+	});
+
+	it("drops one digit in every reading, as every shell does", () => {
+		const script = "kubectl -n 2>log delete ns prod";
+		expect(commands(script)).toEqual(["kubectl -n delete ns prod"]);
+		expect(grave(script)).toBe(0);
+	});
+
+	it("keeps a command that is such a word alone", () => {
+		expect(commands("{fd}>log")).toEqual(["{fd}"]);
+	});
+
+	it("reads no command where a descriptor is all there is", () => {
+		expect(commands("echo a; 2>log; echo b")).toEqual(["echo a", "echo b"]);
+	});
+
+	// The shell that writes a here-document's body runs what the
+	// body asks for before the command the body feeds.
+	it("puts what a here-document's writer runs before both", () => {
+		const script =
+			"kubectl {fd}>log get pods <<EOF; echo after\n$(echo x)\nEOF";
+		expect(commands(script)).toEqual([
+			"echo x",
+			"kubectl {fd} get pods",
+			"kubectl get pods",
+			"echo after",
+		]);
+	});
+});
+
 // Below the deepest script read, a text is read flat, by rules of
 // its own: they took a number before a redirection away and left
 // the braces, whose name was then read as the command's verb.
@@ -157,6 +251,11 @@ describe("a name in braces before a redirection, read flat", () => {
 		["an append", "gcloud projects {fd}>>log delete acme-prod"],
 		["a closing", "gcloud projects {fd}>&- delete acme-prod"],
 		["an array's element", "gcloud projects {a[0]}>log delete acme-prod"],
+		["an element by a name", "gcloud projects {a[$i]}>log delete acme-prod"],
+		[
+			"an element by a name in braces",
+			"gcloud projects {a[${i}]}>log delete acme-prod",
+		],
 	])("is the descriptor of %s", (_, script) => {
 		expect(flat(script)).toContain(GONE);
 		expect(judgeProductionCloud(within(script, 9), LISTED)).not.toBeNull();

@@ -51,14 +51,14 @@ export interface Reading {
 	readonly asMain?: boolean;
 	/**
 	 * Whether what only bash reads otherwise is read as bash has it:
-	 * a `$'...'` and a `$"..."`, not a `$` before a quote, and a
-	 * `{name}` hard before a redirection as its descriptor, not a
-	 * word ({@link descriptor}).
+	 * a `$'...'` and a `$"..."`, not a `$` before a quote. A
+	 * `{name}` hard before a redirection is read both ways in every
+	 * reading, this one or not ({@link descriptor}).
 	 */
 	readonly asBash?: boolean;
 	/**
 	 * Whether it met one of them, however deep, so the reading as
-	 * bash has them is owed: the quotes or the braces alike.
+	 * bash has them is owed.
 	 */
 	met?: boolean;
 	/** Whether a `$( )` in a text ends where bash may end it sooner. */
@@ -223,7 +223,7 @@ function flatEnd(met: string, gaps: boolean): string {
  * Before `&>` bash keeps either as a word, and so does this.
  */
 const FLAT_DESCRIPTOR =
-	/(?<![^\s;&|(){}`])(?:\d+|\{[A-Za-z_]\w*(?:\[[^\s;&|(){}<>`]*\])?\})(?=[<>])/g;
+	/(?<![^\s;&|(){}`])(?:\d+|\{[A-Za-z_]\w*(?:\[[^\s;&|()<>`]*\])?\})(?=[<>])/g;
 
 /**
  * A redirection as it stands inside one command: its

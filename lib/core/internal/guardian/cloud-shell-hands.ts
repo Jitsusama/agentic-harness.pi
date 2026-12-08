@@ -20,6 +20,42 @@ export interface ShellCommand {
 	readonly piped: boolean;
 }
 
+/** The words one shell takes for a descriptor and another hands on. */
+const EITHER = new WeakSet<ShellWord>();
+
+/**
+ * A command's word of `text`, marked where it is one in `either`
+ * shell alone ({@link eitherWay}).
+ */
+export function wordOf(
+	text: string,
+	quoted: boolean,
+	either: boolean,
+): ShellWord {
+	const word = { text, quoted };
+	if (either) EITHER.add(word);
+	return word;
+}
+
+/**
+ * The command of `words` as each shell runs it, none where it has
+ * no word: whole, and where some shell takes a word of it for the
+ * descriptor a redirection moves, once more without each such
+ * word, where any is left. The whole one keeps `words` itself,
+ * which a heredoc names its command by.
+ */
+export function eitherWay(words: ShellWord[], piped: boolean): ShellCommand[] {
+	if (words.length === 0) return [];
+	const fewer = words.filter((word) => !EITHER.has(word));
+	const both = fewer.length > 0 && fewer.length < words.length;
+	return both
+		? [
+				{ words, piped },
+				{ words: fewer, piped },
+			]
+		: [{ words, piped }];
+}
+
 /** A heredoc waiting for its body, which starts at the next line. */
 export interface Heredoc extends HeredocNaming {
 	/** The command the heredoc feeds, filled in as it is read. */

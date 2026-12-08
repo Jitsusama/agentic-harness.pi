@@ -63,12 +63,14 @@ import {
 	ticked,
 } from "./cloud-shell-ends.ts";
 import {
+	eitherWay,
 	feedsAShell,
 	type Heredoc,
 	runsItsFile,
 	type ShellCommand,
 	type ShellWord,
 	scriptsWithin,
+	wordOf,
 } from "./cloud-shell-hands.ts";
 import { fileAt, heldTo, mayOpen, onFrom } from "./cloud-shell-quoted.ts";
 
@@ -299,13 +301,13 @@ class Reader {
 
 	/** Ends the word, which hard before the mark `op` may name a descriptor. */
 	private endWord(op = ""): void {
-		const { text, quoted, reading } = this;
-		if (op && descriptor(text, quoted, op, reading)) this.inWord = false;
+		const named = op ? descriptor(this.text, this.quoted, op) : "kept";
+		if (named === "gone") this.inWord = false;
 		const kept = this.inWord && this.target === undefined;
 		const brace = this.braced && !this.quoted && this.text === "{";
 		if (kept && brace && this.group.opens) this.open += 1;
 		if (kept) {
-			this.words.push({ text: this.text, quoted: this.quoted });
+			this.words.push(wordOf(this.text, this.quoted, named === "either"));
 			this.group.word(this.text, this.quoted);
 		} else if (this.inWord && this.target === "string") {
 			if (feedsAShell(this.words)) this.inner(this.text);
@@ -321,9 +323,7 @@ class Reader {
 	private endCommand(pipedNext: boolean): void {
 		this.endWord();
 		this.target = undefined;
-		if (this.words.length > 0) {
-			this.commands.push({ words: this.words, piped: this.piped });
-		}
+		this.commands.push(...eitherWay(this.words, this.piped));
 		// A heredoc keeps the array of the command it feeds, which is
 		// whole by now, so the next command starts a fresh one.
 		this.words = [];
