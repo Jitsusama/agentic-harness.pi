@@ -404,3 +404,55 @@ describe("what the person never typed for", () => {
 		).toBeUndefined();
 	});
 });
+
+// What we read of the mended reading on 8 December, a line at a time:
+// words he would type for the act that it did not yet hear, and a
+// taking back it heard only where the line was the bare word.
+describe("a line that says the act in the words he would type", () => {
+	it.each([
+		["merge", "merge the follow-up"],
+		["merge", "the fix landed, merge the hotfix"],
+		["merge", "it's my #1 priority, merge it"],
+		["close", "it's my #1 priority, close it"],
+		["say", "leave a comment"],
+		["say", "add a comment that we split it"],
+		["say", "write back to Sam"],
+		["say", "say thanks"],
+		["say", "react with a thumbs up"],
+		["say", "let him know it's fine"],
+	] as const)("asks for the %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toEqual({ line });
+	});
+
+	it.each([
+		["close", "close the thread"],
+		["close", "drop the comment about the lock"],
+		["merge", "merge the two comments into one"],
+		["say", "say when you are done"],
+		["say", "let me know when it lands"],
+	] as const)("asks for no %s: %s", (act, line) => {
+		expect(actAskedFor([line], act, CHANGE)).toBeUndefined();
+	});
+
+	it.each([
+		"wait for CI",
+		"no, wait for the gate",
+		"not yet, the gate is still running",
+		"hold on, I want to read it first",
+		"don't",
+	])("takes back what an older line asked: %s", (line) => {
+		expect(actAskedFor(["merge it", line], "merge", CHANGE)).toEqual({
+			not: line,
+		});
+	});
+
+	it.each([
+		"no problem, thanks",
+		"don't worry about the flaky test",
+		"now run the tests",
+	])("takes nothing back in words that turn nothing down: %s", (line) => {
+		expect(actAskedFor(["merge it", line], "merge", CHANGE)).toEqual({
+			line: "merge it",
+		});
+	});
+});
