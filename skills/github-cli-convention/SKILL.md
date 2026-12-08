@@ -145,9 +145,10 @@ attribution footer spliced into its body before it runs. Both of
 those need to find the command, so it has to be issued plainly:
 not wrapped in command substitution (`$(gh pr create ...)`), not
 inside a subshell, and not on either side of a pipe. A wrapped
-command is blocked rather than run unattributed, and the message
-says so, but the reason reads oddly if you did not know
-attribution was happening at all.
+command that may ask people is refused until it is plain. Any
+other wrapped one runs without the footer, and its result says
+so: send the body again in the plain form, which gets the
+footer.
 
 This is also why a commit and a `gh` command never share a bash
 call.

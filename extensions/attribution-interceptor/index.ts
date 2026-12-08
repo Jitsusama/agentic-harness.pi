@@ -20,11 +20,12 @@
  * are a sanctioned mutation site for silent command enrichment
  * (see docs/architecture.md "One Mutation Site for Command Rewriting").
  *
- * Attribution is unconditional: there is no opt-out flag. A gh
- * entity command in a shape we cannot parse well enough to
- * attribute is blocked, with a reason that asks the agent to
- * reissue it in a simpler form, rather than allowed to run
- * un-attributed.
+ * A gh entity command in a shape we cannot parse well enough to
+ * attribute runs as written, and its result says it went up without
+ * the footer and why: a pull request the person asked for is their
+ * work, and a refusal turned it down. With the `attribution` guard
+ * set to block it is refused, with a reason that asks for a simpler
+ * form.
  */
 
 import {
@@ -35,7 +36,8 @@ import {
 import { effectiveCwd } from "../../lib/command/cwd.ts";
 import { tokenize } from "../../lib/command/tokenize.ts";
 import { sessionEnv } from "../../lib/core/session/index.ts";
-import { refusalUnder } from "../../lib/guardian/apply.ts";
+import { sayUnder } from "../../lib/guardian/apply.ts";
+import { saidOnResults } from "../../lib/guardian/said.ts";
 import { bodyFiles } from "../../lib/internal/github/body-files.ts";
 import { ensureCommitHook } from "../../lib/internal/guardian/commit-hook.ts";
 import { coAuthorTrailer } from "../../lib/internal/guardian/commit-trailer.ts";
@@ -48,8 +50,14 @@ const GH_ENTITIES = ["pr", "issue"] as const;
 /** The process's folders whose repo already has the hook, or has none. */
 const HOOKED_REPOS = "agentic-harness.attribution.hooked-repos.v1";
 
+/** What an unfooted command's result says: that it ran, and why bare. */
+function unfooted(entity: string, reason: string): string {
+	return `This gh ${entity} command ran without the footer that says an agent wrote it, and was not held for that. Why: ${reason}. Say so to the person, or send the body again in a simple form, which gets the footer.`;
+}
+
 export default function attributionExtension(pi: ExtensionAPI) {
 	declareGuards(GUARDS.attribution);
+	const say = saidOnResults(pi);
 	// The prepare-commit-msg hook is how every commit path pi cannot
 	// intercept at the command (cherry-pick, revert, rebase, merge,
 	// editor) gets attributed. Install it once per repo the process
@@ -90,14 +98,21 @@ export default function attributionExtension(pi: ExtensionAPI) {
 					return;
 				}
 				if (result.kind === "blocked") {
-					return refusalUnder(
+					const unspliced = sayUnder(
 						GUARDS.attribution.name,
 						{
 							block: true,
 							reason: `Attribution cannot be applied to this gh ${entity} command: ${result.reason}. Reissue it in a simple form, without wrapping it in command substitution, a subshell or a pipe, so it can be reviewed and attributed.`,
 						},
 						`Unattributed gh ${entity}`,
+						unfooted(entity, result.reason),
 					);
+					if (unspliced.refusal) return unspliced.refusal;
+					// Said before the guardians that load after this one
+					// have read the call; one they block ends with no result,
+					// and the line is dropped with it.
+					if (unspliced.say) say(event.toolCallId, unspliced.say());
+					return undefined;
 				}
 			}
 			return undefined;
