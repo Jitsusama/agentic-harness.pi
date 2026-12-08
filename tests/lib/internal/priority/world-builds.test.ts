@@ -465,6 +465,8 @@ describe("a World build on the person's machine", () => {
 	it.each([
 		["with nothing named", "nix build"],
 		["of two attributes", "nix build .#x .#y"],
+		["of a flake with no attribute named", "nix build ."],
+		["of an attribute with a second mark in it", "nix build .#x#y"],
 		["with a link named", "nix build -o out .#x"],
 		["with an option it does not know", "nix build --impure .#x"],
 		["with a step after it", "nix build .#x && echo done"],
