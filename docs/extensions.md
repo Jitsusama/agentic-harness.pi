@@ -40,7 +40,8 @@ folder. All but `advisor`, `convention-context` and
   `panel-lifecycle-workflow`, `job-workflow`,
   `session-recall-workflow`, `install-check-workflow`,
   `reload-workflow`, `rollover-workflow`, `park-workflow`,
-  `one-writer-workflow`, `shell-workflow`, `codemode-workflow`,
+  `one-writer-workflow`, `carried-away-workflow`, `shell-workflow`,
+  `codemode-workflow`,
   `mesh-workflow`, `priority-workflow`, `stray-output-workflow`,
   `model-retry-workflow`, `crash-record-workflow`,
   `secret-run-workflow`, `pineapple-workflow`.
@@ -123,6 +124,13 @@ folder. All but `advisor`, `convention-context` and
   holds it and ends with code 78, taking no prompt. Pi has no lock on
   a log, and on 10 November a plain pi and the background host both
   appended to one.
+
+  `carried-away-workflow` keeps a session's log from opening on the
+  machine it was carried from: a start on a session whose carry left
+  and hasn't come back hands its window to the join on the machine
+  where it runs, or says where it is and ends with code 78, taking no
+  prompt. A carry leaves the log behind, so a start by id would run it
+  beside its copy, and the next carry would write one over the other.
 
   `pineapple-workflow` holds Joel's safe word at the tool call.
   While a stop core's pineapple reader wrote stands, it refuses the
