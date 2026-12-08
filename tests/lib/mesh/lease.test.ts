@@ -495,6 +495,8 @@ describe("a command that rewrites a checkout", () => {
 			"restore a.ts",
 			"restore --staged --worktree a.ts",
 			"checkout -- a.ts",
+			// A file removed from the folder, which the checkout writes again.
+			"checkout -- gone.ts",
 			"checkout a.ts",
 			"checkout main a.ts",
 			"checkout .",
