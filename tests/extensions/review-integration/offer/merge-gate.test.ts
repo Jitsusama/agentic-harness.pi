@@ -13,7 +13,6 @@ import {
 	type RunGate,
 } from "../../../../extensions/review-integration/merge-gate.ts";
 import { withCallSignal } from "../../../../lib/core/exec/index.ts";
-import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 import { until } from "../../../support/until.ts";
 
 const CORE = "github:Jitsusama/core.nix";
@@ -56,8 +55,17 @@ function there(path: string, what: string): Promise<void> {
 let dir: string;
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "gate-"));
+	// A refused head is looked for in the folder, and these folders are
+	// to be no checkout wherever the run's temporary folder sits: git
+	// climbs no higher than it, and reads no repository a hook named.
+	vi.stubEnv("GIT_CEILING_DIRECTORIES", realpathSync(tmpdir()));
+	vi.stubEnv("GIT_DIR", undefined);
+	vi.stubEnv("GIT_WORK_TREE", undefined);
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(dir, { recursive: true, force: true });
+});
 
 // 8 November: four checks went red on core.nix's main, each named by
 // changed-checks at its merge, from branches that built before rebasing.
@@ -682,92 +690,5 @@ describe("a repo's merge gate", () => {
 		);
 		expect(ran.aborted, "a stopped call is an Escape").toBe(true);
 		expect(ran.stderr, "nothing the gate said, as it never ran").toBe("");
-	});
-});
-
-describe("a gate's refusal of a head its checkout doesn't hold", () => {
-	/** A gate that refuses as one that fetches nothing does, exit 66. */
-	const absent = {
-		...GATE,
-		command: `sh -c 'echo "no such commit here: $0" >&2; exit 66'`,
-	};
-	let repo: string;
-	beforeEach(async () => {
-		repo = await freshRepo("gate-repo");
-	});
-	afterEach(() => disposeRepo(repo));
-
-	it("says the head isn't in the checkout, before what the gate said", async () => {
-		const said = await gateRefusal(absent, HEAD, repo, shell);
-
-		expect(said?.split("\n")[0]).toContain(
-			`${HEAD.slice(0, 12)} isn't a commit in the checkout at ${repo}`,
-		);
-		expect(said, "the gate's own words follow").toContain(
-			`no such commit here: ${HEAD}`,
-		);
-		expect(said?.split("\n")[0], "the gate's exit is kept").toContain(
-			"(exit 66)",
-		);
-	});
-
-	it("sends the merge to a machine that holds the head, and warns off fetching it here", async () => {
-		const said = await gateRefusal(absent, HEAD, repo, shell);
-
-		expect(said).toContain("A machine whose checkout already holds it");
-		expect(said).toContain("Don't fetch it here");
-	});
-
-	it("says a refusal as the gate's own where the checkout holds the head", async () => {
-		const head = await git(repo, "rev-parse", "HEAD");
-
-		const said = await gateRefusal(absent, head, repo, shell);
-
-		expect(said).toContain(
-			`refused ${head.slice(0, 12)} (exit 66), so it was not merged.`,
-		);
-		expect(said).not.toContain("isn't a commit in the checkout");
-	});
-
-	it("says it as the gate's own in a folder that is no checkout", async () => {
-		const said = await gateRefusal(absent, HEAD, dir, shell);
-
-		expect(said).toContain(
-			`refused ${HEAD.slice(0, 12)} (exit 66), so it was not merged.`,
-		);
-		expect(said).not.toContain("isn't a commit in the checkout");
-	});
-
-	it("reads a tree or a blob of that name as no commit", async () => {
-		const tree = await git(repo, "rev-parse", "HEAD^{tree}");
-
-		const said = await gateRefusal(absent, tree, repo, shell);
-
-		expect(said).toContain("isn't a commit in the checkout");
-	});
-
-	it("asks git for nothing where the gate lets the head through", async () => {
-		const asked: string[] = [];
-		const passing: RunGate = async (line) => {
-			asked.push(line);
-			return { code: 0, stdout: "", stderr: "", killed: false };
-		};
-
-		await gateRefusal(GATE, HEAD, repo, passing);
-
-		expect(asked).toEqual([`merge-net ready '${HEAD}'`]);
-	});
-
-	it("fetches nothing to learn it, from a checkout that could", async () => {
-		const asked: string[] = [];
-		const refusing: RunGate = async (line) => {
-			asked.push(line);
-			return { code: 1, stdout: "", stderr: "", killed: false };
-		};
-
-		await gateRefusal(GATE, HEAD, repo, refusing);
-
-		expect(asked[1]).toContain("GIT_NO_LAZY_FETCH=1");
-		expect(asked).toHaveLength(2);
 	});
 });

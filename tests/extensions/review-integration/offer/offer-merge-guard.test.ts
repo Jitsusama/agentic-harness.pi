@@ -648,6 +648,58 @@ describe("merging behind a head guard", () => {
 		expect(merges, "nothing merges").toEqual([]);
 	});
 
+	it("says, of a refused head its checkout doesn't hold, that it isn't there and what the gate's word then means", async () => {
+		const { checkout, root } = checkoutWithOrigin();
+		const { provider, merges } = mergingProvider(() => proposal, "delta");
+		registerReviewProvider(provider);
+		gateIs("echo not ready >&2; false", "delta", true);
+
+		let answer: unknown;
+		try {
+			answer = await offer({ action: "merge", change: "438", repo: checkout });
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+
+		const said = JSON.stringify(answer);
+		expect(said).toContain(
+			`${AT.slice(0, 12)} isn't a commit in the checkout at`,
+		);
+		expect(said, "the change is not cleared").toContain(
+			"what it said below is its judgement",
+		);
+		expect(said).toContain("not ready");
+		expect(merges, "nothing merges").toEqual([]);
+	});
+
+	it("says a queued gate's refusal as its own where the checkout holds the head", async () => {
+		const { checkout, root } = checkoutWithOrigin();
+		execFileSync("git", ["-C", checkout, "fetch", "-q", "origin", "main"]);
+		const held = execFileSync(
+			"git",
+			["-C", checkout, "rev-parse", "FETCH_HEAD"],
+			{ encoding: "utf8" },
+		).trim();
+		const { provider, merges } = mergingProvider(
+			() => ({ ...proposal, headCommit: held }),
+			"delta",
+		);
+		registerReviewProvider(provider);
+		gateIs("echo not ready >&2; false", "delta", true);
+
+		let answer: unknown;
+		try {
+			answer = await offer({ action: "merge", change: "438", repo: checkout });
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+
+		const said = JSON.stringify(answer);
+		expect(said).toContain(`refused ${held.slice(0, 12)} (exit 1)`);
+		expect(said).not.toContain("isn't a commit in the checkout");
+		expect(merges, "nothing merges").toEqual([]);
+	});
+
 	it("refuses a queued change that names no base, before its gate runs", async () => {
 		const { checkout, root } = checkoutWithOrigin();
 		const ran = join(root, "ran");
