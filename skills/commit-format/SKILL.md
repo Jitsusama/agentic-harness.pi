@@ -115,8 +115,7 @@ call, and so does any state change like `git push` or `git
 checkout`. Guardians rewrite the command they are reviewing, and a
 compound call risks losing the parts that were not the target.
 
-Never `--amend`. It is refused outright rather than reviewed: a
-new commit is cleaner and keeps the work trail. This used to be
-documented in a skill that also carried an `--amend` example, which
-is how a rule and its counterexample lived three files apart for
-months.
+Use `--amend` only when the person asks for an amend; unasked, a
+new commit is cleaner and keeps the work trail. It is no longer
+refused: until 8 December it was, with no way past, which blocked
+an amend they had asked for.

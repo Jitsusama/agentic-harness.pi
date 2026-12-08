@@ -310,7 +310,7 @@ Command syntax for `gh` operations.
 
 Getting a commit message into git. These rules lived in a
 `git-cli-convention` skill until an audit found it teaching a
-`git commit --amend` example that the interceptor blocks
+`git commit --amend` example that the interceptor then blocked
 unconditionally, three files away from the rule forbidding it. The
 live content moved into `commit-format`, which already owned the
 message, and the skill was retired: the command that carries a
@@ -325,7 +325,7 @@ is what let a rule and its counterexample drift apart.
 | Guardable command in a reviewable shape | n/a (enforcement) | 🟢 | `lib/guardian/enforce.ts` `blockIfUnsupported`, wired into the guardian pipeline, blocks a detected git commit (including `git -C dir commit` and other global-option forms) or gh pr/issue create/edit wrapped in command substitution, a subshell, a brace group or control flow, so it is reissued in a shape the gates can review. |
 | Quoted heredoc delimiter | Shell Quoting | 🟢 | Same `hasUnquotedHeredoc` check applies to commit heredocs through the guardian |
 | One concern per bash call | Getting the Message Into Git | 🟢 | The `git-cli` guard, which follows the commit, pr and issue guards: it blocks while any of them blocks and reports while they all report, since the rule exists so each panel sees one command. Core's `detectCompoundViolation` blocks two reviewable commands in one call, and a reviewable command chained with a state change (`push`, `checkout`, `switch`, `pull`, `merge`, `rebase`, `reset`, `stash`, `fetch`). Recorded as ⚪ judgment until an audit read the code. Staging alongside a commit stays allowed, which is the judgment the old note was reaching for: what counts as one concern is decided by the pattern list, not left open. |
-| Never `--amend` | Getting the Message Into Git | 🟢 | Core's `detectAmendViolation`, run by the `commit-shape` guard, refuses it in block mode, the default. Stated in `git-commit-convention` as well, and the retired `git-cli-convention` contradicted both with a worked example. |
+| `--amend` only when the person asks | Getting the Message Into Git | ⚪ | Stated in `commit-format` and `git-commit-convention`; nothing in code tells an asked amend from an unasked one. The `commit-shape` guard refused every amend until 8 December, with no way past, which blocked an amend the person had asked for. The commit report still says a commit amends. |
 
 ### quest-format
 
