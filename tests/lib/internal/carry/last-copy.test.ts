@@ -535,6 +535,27 @@ describe("a snapshot git reads no tree in, whose checkout isn't known to be gone
 		).toHaveLength(1);
 	});
 
+	// A tree git names that can't be found is none known to be the
+	// snapshot's own.
+	it("holds a carry where the tree git names for the snapshot can't be found", async () => {
+		const { home, trees, into } = await restingHome(made, "kept");
+		const kept = trees.kept ?? "";
+		await worked(kept, "bundle");
+		const going = { ...sessionGoing(home, into), pinned: [kept] };
+		const done = join(into, "s-read.done.json");
+		await carryAway({ ...going, trees: [kept] });
+		const nowhere: Exec = async (command, args) =>
+			args.includes("--show-toplevel")
+				? { code: 0, stdout: `${join(home, "nowhere")}\n`, stderr: "" }
+				: exec(command, args);
+
+		const untried = carryAway({ ...going, exec: nowhere, trees: [] });
+
+		await expect(untried).rejects.toThrow(
+			`a tree can't go, so nothing was carried:\n${kept}: ${unreadKeptFor(kept, done)}`,
+		);
+	});
+
 	// A fenced command can write the done file, up to the most one may
 	// hold, and it is asked after for each pinned tree git gives up on.
 	it("reads its owner's done file once, however often it is asked what it names", () => {
