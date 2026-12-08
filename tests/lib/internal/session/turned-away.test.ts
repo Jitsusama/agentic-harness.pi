@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Host, installHost } from "../../../../lib/core/session/host.ts";
 import {
 	letIn,
+	staysOpen,
 	turnAway,
 	turnedAway,
 } from "../../../../lib/internal/session/turned-away.ts";
@@ -12,6 +13,31 @@ const SESSION = "01a19111-turned";
 afterEach(() => {
 	letIn(SESSION);
 	letIn("another");
+});
+
+describe("a session turned away while it stays open here", () => {
+	it("is said to stay open, as one turned away at its start isn't", () => {
+		turnAway(SESSION, "It is being carried to penelope.", "open");
+		turnAway("another", "It runs on laptop.");
+
+		expect(turnedAway(SESSION)).toBe("It is being carried to penelope.");
+		expect(staysOpen(SESSION), "the one being carried").toBe(true);
+		expect(staysOpen("another"), "the one turned away at its start").toBe(
+			false,
+		);
+	});
+
+	it("is no longer said to once it is let in, or turned away at a start", () => {
+		turnAway(SESSION, "It is being carried to penelope.", "open");
+		letIn(SESSION);
+
+		expect(staysOpen(SESSION), "once let in").toBe(false);
+
+		turnAway(SESSION, "It is being carried to penelope.", "open");
+		turnAway(SESSION, "It runs on penelope.");
+
+		expect(staysOpen(SESSION), "once a start turned it away").toBe(false);
+	});
 });
 
 describe("a session turned away at its start", () => {
