@@ -1,0 +1,534 @@
+/**
+ * A carried tree made in the trees folder a room's sessions share, as
+ * [`arrive-tree.ts`](arrive-tree.ts) asks where its done file places it
+ * there ([`arrival-place.ts`](arrival-place.ts)).
+ *
+ * A room keeps one store of a repository's objects, which the trees
+ * seated in it borrow, and its sessions share one trees folder. So such
+ * a tree is made as a repository of its own that borrows the store's
+ * objects, where the store names the tree's origin as a remote: never a
+ * clone of origin, which for a repository the size the store is kept
+ * for is refused or takes an hour, and never a worktree of the store,
+ * which would add a branch and a checkout to what every session there
+ * shares. The store is only read: nothing is written to it, so nothing
+ * there keeps what the tree stands on, as nothing does for the trees
+ * the room seats.
+ *
+ * It asks origin for nothing. What its bundle left out must already be
+ * in the store, and where it isn't the tree is refused, to arrive again
+ * once the store has caught up. A commit the bundle left out is held as
+ * the tree's view of origin's branch only where the store holds it
+ * under a branch of that name, its own or its view of a remote at the
+ * tree's origin: the store is the room's copy of origin, and a done
+ * file is one a fenced command may have written. Any other is held
+ * aside, claimed as no remote's, and the tree's line says so, since a
+ * carry onward then bundles it and nothing in the store keeps it.
+ *
+ * Every fenced command on a room can write its shared trees, and the
+ * arrival's git runs outside any fence. So the tree is made where no
+ * fenced command writes, in the room's folder for arriving trees, on
+ * its branch with its changes, and only then renamed into its place:
+ * no hook or setting is planted in it while git works there, and it is
+ * whole or not there. What already stands at its place is never written
+ * into. It is taken where it stands exactly as carried, as arriving
+ * again finds it, read with its own settings put aside
+ * ([`own-settings.ts`](../sandbox/own-settings.ts)), and refused
+ * otherwise.
+ *
+ * What it doesn't do: let go of a tree it made once its session has
+ * been carried on, so a carry back to the same place finds that tree
+ * with work since and is refused; and tell a store that prunes from one
+ * that doesn't.
+ */
+
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	renameSync,
+	writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
+import type { Exec } from "../../core/exec/index.ts";
+import { ownSettingsAside } from "../sandbox/own-settings.ts";
+import { within } from "../sandbox/tree-git.ts";
+import { andLeft, claimed, emptied, letGoOf } from "./clone-aside.ts";
+import type { HandedTree } from "./handover.ts";
+import { messageOf } from "./message.ts";
+import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
+import { standOnBranch, standsAsCarried, takeBundle } from "./settle-tree.ts";
+import { standSparse } from "./sparse.ts";
+import { cloneMadeAt, cloningAt } from "./twin.ts";
+
+/** A room's own folders, as an arrival on it reads them. */
+export interface Room {
+	/** The trees folder its sessions share. */
+	readonly trees: string;
+	/** The store of objects its trees borrow: a git folder. */
+	readonly store: string;
+	/**
+	 * The folder its arrivals make trees in before each is put in place,
+	 * which no fenced command on the room writes.
+	 */
+	readonly making: string;
+}
+
+/** How making a tree went, as arriving says it of the tree. */
+type Made =
+	| { readonly did: "cloned"; readonly unsure?: string }
+	| { readonly did: "fetched" }
+	| { readonly did: "refused"; readonly why: string };
+
+/** Where a commit the bundle left out waits, claimed as no remote's. */
+const NEEDED = "refs/carry/needed/";
+
+/** What a tree made here is told, so nothing in it prunes or packs by itself. */
+const SETTINGS: readonly (readonly [string, string])[] = [
+	["gc.auto", "0"],
+	["maintenance.auto", "false"],
+	["remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"],
+];
+
+/** How every refusal of what stands at a tree's place ends. */
+const NEVER_WRITTEN =
+	"and in a room's shared trees an arrival only makes a tree, never writes into one.";
+
+/** How every refusal of a store ends. */
+const ONLY_FROM_STORE =
+	"and a tree in a room's shared trees is only made from its store, so it isn't made.";
+
+/** What git reads as a setting said to be off; anything else it reads as on. */
+const SAID_OFF = /^(false|no|off|0|)$/i;
+
+/** How long a clone may lie in the arrivals' folder before it counts as left. */
+const LEFT_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The tree made at `path`, its place as its links lead, from the room's
+ * store, or left where it stands there as carried; or why not. `astray`
+ * judges its place again once it is made, since a link above it may
+ * have moved meanwhile, or another's work come to lie beside it.
+ */
+export async function roomTree(
+	exec: Exec,
+	tree: HandedTree,
+	from: string,
+	path: string,
+	room: Room,
+	astray: () => string | undefined,
+): Promise<Made> {
+	if (existsSync(path)) {
+		const other = await notAsCarried(exec, tree, from, path, room);
+		return other === undefined
+			? { did: "fetched" }
+			: { did: "refused", why: other };
+	}
+	const store = await storeOf(exec, room.store, tree.origin);
+	if ("refused" in store) return { did: "refused", why: store.refused };
+	const unheld = unmade(room.making);
+	if (unheld !== undefined) return { did: "refused", why: unheld };
+	const making = cloningAt(join(room.making, basename(path)), Date.now());
+	const unclaimed = claimed(making);
+	if (unclaimed !== undefined) return { did: "refused", why: unclaimed };
+	// From here the clone is this arrival's own, so it goes with a refusal.
+	const no = (why: string, ...left: (string | undefined)[]): Made => ({
+		did: "refused",
+		why: andLeft(why, letGoOf(making), ...left),
+	});
+	const git = gitIn(exec, making);
+	const settling =
+		(await borrowing(exec, git, making, room.store, tree.origin)) ??
+		(tree.sparse === undefined
+			? undefined
+			: await standSparse(git.run, tree.sparse)) ??
+		(await settled(exec, git, tree, from, store));
+	if (typeof settling === "string") return no(settling);
+	// Another arrival of the same carry may have put it there meanwhile.
+	const taken = async (): Promise<Made | undefined> => {
+		if (!existsSync(path)) return undefined;
+		if ((await notAsCarried(exec, tree, from, path, room)) !== undefined) {
+			return no("Something arrived there while it was made.");
+		}
+		// Its own clone goes; one the disk won't let go is taken out by a
+		// later arrival, as any left there is.
+		letGoOf(making);
+		return { did: "fetched" };
+	};
+	const there = await taken();
+	if (there !== undefined) return there;
+	const moved = astray();
+	if (moved !== undefined) return no(moved);
+	// The folder a tree's src lies in is made only now, so it stands
+	// empty in the shared trees for no longer than the rename takes.
+	const folder = dirname(path);
+	const madeFolder = makes(folder);
+	try {
+		renameSync(making, path);
+	} catch (error) {
+		const gone = madeFolder ? emptied(folder) : undefined;
+		return (
+			(await taken()) ??
+			no(`It couldn't be put in place: ${messageOf(error)}`, gone)
+		);
+	}
+	// A link put at its folder after that look took the rename wherever
+	// it leads: the tree is taken out from there, and said.
+	const sent = astray();
+	if (sent !== undefined) {
+		return { did: "refused", why: andLeft(sent, letGoOf(path)) };
+	}
+	return settling?.unsure === undefined
+		? { did: "cloned" }
+		: { did: "cloned", unsure: settling.unsure };
+}
+
+/**
+ * Why no tree is made in the arrivals' folder at `making`: it, or the
+ * folder it lies in, is no folder of its own, so a link there would
+ * send the arrival's writes wherever it leads; or it can't be made.
+ * Nothing where it stands ready. Clones left there over a day ago, by
+ * arrivals that were killed, are taken out first, so a room's disk
+ * isn't filled by them: only arrivals write there.
+ */
+function unmade(making: string): string | undefined {
+	for (const level of [dirname(making), making]) {
+		try {
+			mkdirSync(level);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+				return `The room's folder for arriving trees couldn't be made at ${level}: ${messageOf(error)}`;
+			}
+		}
+		if (!isFolder(level)) {
+			return `The room's folder for arriving trees lies past a link at ${level}, which would send what an arrival writes wherever it leads, so no tree is made through it.`;
+		}
+	}
+	try {
+		const before = Date.now() - LEFT_AFTER_MS;
+		for (const name of readdirSync(making)) {
+			const at = cloneMadeAt(name);
+			// One the disk won't let go is tried again by the next arrival.
+			if (at !== undefined && at < before) letGoOf(join(making, name));
+		}
+	} catch (error) {
+		return `The room's folder for arriving trees at ${making} couldn't be read: ${messageOf(error)}`;
+	}
+	return undefined;
+}
+
+/** Makes `folder` where nothing stands; whether this made it. */
+function makes(folder: string): boolean {
+	try {
+		mkdirSync(folder);
+		return true;
+	} catch {
+		// It stands already, or can't be made, which the rename into it says.
+		return false;
+	}
+}
+
+/**
+ * Why what stands at `path` isn't the tree as carried: a git tree of
+ * its own with the same origin, on its branch at its head with its
+ * changes, as an arrival before left it; nothing where it is. A fenced
+ * command on the room can write what stands there, its settings and
+ * hooks included, so git reads it with those put aside, and reads
+ * nothing of one whose settings name a program that can't be. It is
+ * another session's as far as an arrival knows, so nothing in it is
+ * written, git's own index included.
+ */
+async function notAsCarried(
+	exec: Exec,
+	tree: HandedTree,
+	from: string,
+	path: string,
+	room: Room,
+): Promise<string | undefined> {
+	const own = join(path, ".git");
+	if (!isFolder(own) || existsSync(join(own, "commondir"))) {
+		return `What stands there is no git tree of its own, ${NEVER_WRITTEN}`;
+	}
+	const aside = ownSettingsAside(path, [`--git-dir=${own}`], {
+		written: (named) => within(named, room.trees),
+	});
+	if ("refused" in aside) {
+		return `${aside.refused} So what stands there isn't read, ${NEVER_WRITTEN}`;
+	}
+	// Read only: git would else write its index afresh as it looks.
+	const reading = [...aside.args, "--no-optional-locks"];
+	const git = gitIn(
+		(command, args) =>
+			exec(command, command === "git" ? [...reading, ...args] : args),
+		path,
+	);
+	if ((await git.said("config", "--get", "remote.origin.url")) !== tree.origin)
+		return `The tree that stands there has another origin, ${NEVER_WRITTEN}`;
+	return (await standsAsCarried(git, tree, from))
+		? undefined
+		: `The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN}`;
+}
+
+/** Whether `path` is a folder, not a link to one. */
+function isFolder(path: string): boolean {
+	try {
+		return lstatSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
+/** A room's store that trees of one origin are made from. */
+interface Store {
+	/** Its git folder. */
+	readonly at: string;
+	/** The names it gives the remotes at that origin's address. */
+	readonly remotes: readonly string[];
+}
+
+/**
+ * The room's store as one to make a tree of `origin` from, with the
+ * remotes it names at that address; or why it is none: its settings
+ * can't be read, none of the remotes they name is at that address, or
+ * it keeps only part of its repository, so a tree borrowing it would
+ * lack what it left out and fail later in git's own words. Its
+ * settings are read as a file.
+ */
+async function storeOf(
+	exec: Exec,
+	store: string,
+	origin: string,
+): Promise<Store | { readonly refused: string }> {
+	const no = (why: string) => ({ refused: `${why}, ${ONLY_FROM_STORE}` });
+	const listed = await exec("git", [
+		"config",
+		"--file",
+		join(store, "config"),
+		"--list",
+		"-z",
+	]);
+	if (listed.code !== 0) {
+		return no(
+			`The settings of the room's store at ${store} couldn't be read: ${saidOf(listed)}`,
+		);
+	}
+	// Each as git says it: a section's and a key's name in small letters,
+	// a remote's name as written, which is the name its view lies under,
+	// and a key with no value, which git reads as on, with none.
+	const settings = listed.stdout.split("\0").map((said) => {
+		const cut = said.indexOf("\n");
+		return cut < 0
+			? ([said, "true"] as const)
+			: ([said.slice(0, cut), said.slice(cut + 1)] as const);
+	});
+	const remotes = settings.flatMap(([key, value]) => {
+		const name = /^remote\.(.+)\.url$/.exec(key)?.[1];
+		return name === undefined ? [] : [{ name, url: value }];
+	});
+	const there = remotes
+		.filter(({ url }) => addressOf(url) === addressOf(origin))
+		.map(({ name }) => name);
+	if (there.length === 0) {
+		const named =
+			remotes.length === 0
+				? ""
+				: `, only ${remotes.map(({ name }) => name).join(" and ")}`;
+		return no(
+			`The room's store at ${store} names no remote at ${origin}${named}`,
+		);
+	}
+	const partial = settings.some(
+		([key, value]) =>
+			key === "extensions.partialclone" ||
+			/^remote\..+\.partialclonefilter$/.test(key) ||
+			(/^remote\..+\.promisor$/.test(key) && !SAID_OFF.test(value)),
+	);
+	if (partial || existsSync(join(store, "shallow"))) {
+		return no(
+			`The room's store at ${store} keeps only part of its repository, so a tree borrowing it would lack what it left out`,
+		);
+	}
+	return { at: store, remotes: there };
+}
+
+/**
+ * A remote's address as the machine and path it names, so one
+ * repository reads the same however it is reached: with or without a
+ * login, over https, ssh or git's own protocol, with or without a last
+ * `.git` or slash. Any other address, as a folder's path is, is taken
+ * letter for letter.
+ */
+function addressOf(url: string): string {
+	const scp = /^(?:[^@/:]+@)?([^/:@]+):(?!\/)(.+)$/.exec(url);
+	const web = /^(?:https?|ssh|git):\/\/(?:[^@/]*@)?([^/]+)\/(.+)$/i.exec(url);
+	const [, machine, path] = web ?? scp ?? [];
+	if (machine === undefined || path === undefined) return url;
+	return `${machine.toLowerCase()}/${path.replace(/\/+$/, "").replace(/\.git$/, "")}`;
+}
+
+/**
+ * Makes the empty folder at `making` a repository of its own that
+ * borrows the store's objects, with `origin` its remote; why not, or
+ * nothing.
+ */
+async function borrowing(
+	exec: Exec,
+	git: ViewGit,
+	making: string,
+	store: string,
+	origin: string,
+): Promise<string | undefined> {
+	const made = await exec("git", ["init", "-q", making]);
+	if (made.code !== 0) {
+		return `git couldn't make a repository at ${making}: ${saidOf(made)}`;
+	}
+	try {
+		const info = join(making, ".git", "objects", "info");
+		mkdirSync(info, { recursive: true });
+		writeFileSync(join(info, "alternates"), `${join(store, "objects")}\n`);
+	} catch (error) {
+		return `It couldn't be told to borrow the room's store: ${messageOf(error)}`;
+	}
+	for (const [key, value] of [...SETTINGS, ["remote.origin.url", origin]]) {
+		const set = await git.run("config", key, value);
+		if (set.code !== 0) return `git couldn't set its ${key}: ${saidOf(set)}`;
+	}
+	return undefined;
+}
+
+/** A tree that stands as carried, and what it claims less of than its done file said. */
+interface Settled {
+	readonly unsure?: string;
+}
+
+/**
+ * Gives the tree what its bundle left out, from the store alone, then
+ * its bundle, its branch at its head and its changes; why not, or how
+ * it stands once it stands as carried.
+ */
+async function settled(
+	exec: Exec,
+	git: ViewGit,
+	tree: HandedTree,
+	from: string,
+	store: Store,
+): Promise<string | Settled> {
+	for (const need of tree.needs) {
+		if (await git.ok("cat-file", "-e", `${need.commit}^{commit}`)) continue;
+		return `It needs ${need.commit}${need.on ? ` from ${need.on}` : ""}, which the room's store doesn't hold yet, so arrive again once the store has caught up with origin.`;
+	}
+	const held = await heldByName(exec, git, tree, store);
+	if (typeof held === "string") return held;
+	return (
+		(await takeBundle(git, tree, from)) ??
+		(await standOnBranch(git, tree, from)) ??
+		held
+	);
+}
+
+/**
+ * Holds each commit the bundle left out under a name in the tree, which
+ * a bundle needs of what it stands on: as the tree's view of origin's
+ * branch where the done file names a remote's branch and the store
+ * holds the commit under a branch of that name, at the latest of
+ * several on one branch; and aside, claiming nothing, otherwise.
+ * Answers why not,
+ * or which it could only hold aside though the done file named a
+ * branch for them.
+ */
+async function heldByName(
+	exec: Exec,
+	git: ViewGit,
+	tree: HandedTree,
+	store: Store,
+): Promise<string | Settled> {
+	const view = new Map<string, string>();
+	const aside: string[] = [];
+	const unclaimed: string[] = [];
+	for (const need of tree.needs) {
+		const branch = need.on === undefined ? undefined : branchOf(need.on);
+		const kept =
+			branch !== undefined &&
+			(await storeHolds(exec, git, store, branch, need.commit));
+		if (!kept) {
+			aside.push(need.commit);
+			if (need.on !== undefined) {
+				unclaimed.push(
+					`${need.commit}, which its done file says ${need.on} held`,
+				);
+			}
+			continue;
+		}
+		const ref = `refs/remotes/origin/${branch}`;
+		const at = view.get(ref);
+		if (at === undefined || (await ancestor(git, at, need.commit))) {
+			view.set(ref, need.commit);
+		} else if (!(await ancestor(git, need.commit, at))) {
+			// Both on the branch, neither before the other: one name holds one.
+			aside.push(need.commit);
+		}
+	}
+	const held = [
+		...view,
+		...aside.map((commit) => [`${NEEDED}${commit}`, commit] as const),
+	];
+	for (const [ref, commit] of held) {
+		const set = await git.run("update-ref", ref, commit);
+		if (set.code !== 0) {
+			return `git couldn't hold ${commit} as ${ref}: ${saidOf(set)}`;
+		}
+	}
+	return unclaimed.length === 0
+		? {}
+		: {
+				unsure: `The room's store holds under no branch of that name ${unclaimed.join(", nor ")}, so it is held aside as no remote's: a carry onward bundles it, and nothing in the store keeps it.`,
+			};
+}
+
+/**
+ * The branch a remote's branch `on` names, past the remote's own name;
+ * nothing where it names no remote. One that ends at its remote's name
+ * names a branch of no letters, which no store holds.
+ */
+function branchOf(on: string): string | undefined {
+	const cut = on.indexOf("/");
+	return cut <= 0 ? undefined : on.slice(cut + 1);
+}
+
+/**
+ * Whether the store holds `commit` under a branch named `branch`: its
+ * own, as the image it came with left it, or its view of a remote at
+ * the tree's origin, which is what a room's fetches move. The store is
+ * read for where each stands, and the tree, which borrows its objects,
+ * for whether that holds the commit.
+ */
+async function storeHolds(
+	exec: Exec,
+	git: ViewGit,
+	store: Store,
+	branch: string,
+	commit: string,
+): Promise<boolean> {
+	const names = [
+		`refs/heads/${branch}`,
+		...store.remotes.map((remote) => `refs/remotes/${remote}/${branch}`),
+	];
+	for (const name of names) {
+		const tip = await exec("git", [
+			`--git-dir=${store.at}`,
+			"rev-parse",
+			"--verify",
+			"-q",
+			`${name}^{commit}`,
+		]);
+		if (tip.code === 0 && (await ancestor(git, commit, tip.stdout.trim()))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Whether `commit` is `tip` or a commit before it. */
+function ancestor(git: ViewGit, commit: string, tip: string): Promise<boolean> {
+	return git.ok("merge-base", "--is-ancestor", commit, tip);
+}

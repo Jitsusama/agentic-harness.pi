@@ -1,16 +1,19 @@
 /**
  * What a session holds that a room wouldn't take, judged where it
- * stands, before a carry there ends it. A room's arrival puts a tree
- * only directly within the work broker's trees (arrival-place.ts), and
+ * stands, before a carry there ends it. Every room's arrival puts a
+ * tree directly within the work broker's trees (arrival-place.ts), and
  * a done file names each tree by where it lies under home, so a tree
- * lying anywhere else here is refused there, after the session has
+ * lying anywhere else here may be refused there, after the session has
  * ended here: it arrives without the tree, or starts nowhere. Asked
  * first, the carry is refused while the session still runs, naming the
  * tree, and nothing has ended.
  *
  * The rule is the arrival's own, run over this machine's home and
- * trees, so the two can't drift: what widens where a room puts a tree
- * widens what may leave for one. It can't see the room, so a room whose
+ * trees, so the two can't drift, but for one place. A room's arrival
+ * now also makes a tree in the trees folder its sessions share
+ * (room-tree.ts), and this still passes no tree for there: a room on a
+ * harness from before would refuse on arrival what passed here, after
+ * the session had ended. It can't see the room, so a room whose
  * broker cuts its trees elsewhere than under home refuses on arrival
  * what passed here. A tree lying outside this machine's home is
  * refused too, the broker's own among them: a done file names it as it

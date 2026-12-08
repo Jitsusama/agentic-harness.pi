@@ -4,8 +4,10 @@
  * It may not while the machine's mycelium node says any session other
  * than the asker's is on that machine in any state but ended: an idle
  * session ends with a log-out as surely as a busy one, and one whose
- * link dropped may still be running. Nor may it when the node can't be
- * read, since then nothing says whom it would end. This is the rule of
+ * link dropped may still be running. When a node can't be read, what
+ * the others named is still counted, and an ask that names nobody
+ * they read goes, said to have gone uncounted; a check a wait runs
+ * stays refused then, since nobody is asked before it runs. This is the rule of
  * EWUL44's se7_guard_no_live_sessions, which refuses its pairing
  * script's log-out the same way.
  *
@@ -33,7 +35,6 @@
  */
 
 import type { NodeSession } from "../../mesh/node.ts";
-import { GUARDS } from "../guardian/guards.ts";
 import { isMachineName } from "../machine/machine.ts";
 import type { SessionEndingAsk } from "./asks.ts";
 
@@ -69,6 +70,19 @@ export function machinesKnown(
 export interface Refusal {
 	readonly reason: string;
 	readonly key: string;
+	/**
+	 * Set where the node couldn't be read, so no session was counted:
+	 * the ask goes, and `reason` is said beside it rather than refused.
+	 */
+	readonly uncounted?: true;
+}
+
+/**
+ * What the nodes that answered named, where another on the machine
+ * couldn't be read.
+ */
+export interface PartRead {
+	readonly partly: readonly NodeSession[];
 }
 
 /** What this machine knows of itself that spares its own sessions. */
@@ -99,13 +113,11 @@ const ENDS_THE_BOOT: ReadonlySet<SessionEndingAsk["act"]> = new Set([
 	"shut down",
 ]);
 
-/** The guard a person sets off to let such an ask through. */
-const GUARD_NAME = GUARDS.noSessionEndingAskWhileLive.name;
-
 /**
  * Why `asks` may not go to the person, or nothing when they may: the
- * sessions each would end, other than `self` and those `here` spares,
- * or that the node, whose answer is `sessions`, couldn't be read.
+ * sessions each would end, other than `self` and those `here` spares.
+ * Where the node, whose answer is `sessions`, couldn't be read, what
+ * is to be said beside the asks, which go ({@link uncountedOf}).
  */
 export function refusalOf(
 	asks: readonly SessionEndingAsk[],
@@ -113,12 +125,8 @@ export function refusalOf(
 	self: string | undefined,
 	here?: Here,
 ): Refusal | undefined {
-	const [first] = asks;
-	if (!first) return undefined;
-	if (!sessions) {
-		const reason = `Not asked: this asks the person to ${first.act}${onMachines(first.machines)}${alsoOf(asks.slice(1))}, and the machine's mycelium node couldn't be read to say which sessions that would end. Ask again once the node answers; where no node runs at all, the person can turn the ${GUARD_NAME} guard off.`;
-		return { reason, key: keyOf(asks, "unread") };
-	}
+	if (asks.length === 0) return undefined;
+	if (!sessions) return uncountedOf(asks);
 	const refused = asks.flatMap((ask) => {
 		const live = liveFor(ask, sessions, self, here);
 		return live.length === 0 ? [] : [{ ask, live }];
@@ -139,6 +147,41 @@ export function refusalOf(
 			"live",
 		),
 	};
+}
+
+/**
+ * What is said beside `asks` that go though a node couldn't be read,
+ * or nothing where there are none: that the sessions they would end
+ * weren't counted, or, where another node was read and `partly` is
+ * set, may not all have been. The line lands on the call's result,
+ * after the ask has gone, so it is to be said before the act is done.
+ */
+export function uncountedOf(
+	asks: readonly SessionEndingAsk[],
+	partly = false,
+): Refusal | undefined {
+	const [first] = asks;
+	if (!first) return undefined;
+	const missed = partly
+		? "one of the machine's mycelium nodes couldn't be read, so the sessions that would end may not all have been counted"
+		: "the machine's mycelium node couldn't be read, so the sessions that would end weren't counted";
+	const reason = `Uncounted: this asks the person to ${first.act}${onMachines(first.machines)}${alsoOf(asks.slice(1))}, and ${missed}. Say so to the person before the act is done.`;
+	return { reason, key: keyOf(asks, "unread"), uncounted: true };
+}
+
+/**
+ * Why a check that would do what `asks` name may not be put while a
+ * node can't be read, or nothing where there are none. A check runs
+ * with nobody asked, so nothing said beside it reaches the person
+ * before the sessions end.
+ */
+export function unreadCheckOf(
+	asks: readonly SessionEndingAsk[],
+): Refusal | undefined {
+	const [first] = asks;
+	if (!first) return undefined;
+	const reason = `Not put: the check this is done by would ${first.act}${onMachines(first.machines)}${alsoOf(asks.slice(1))}, a check runs with nobody asked, and a mycelium node of the machine couldn't be read, so the sessions it would end can't be counted. That keeps a check from ending sessions nobody counted and nobody was asked about. Ask the person in words instead, which goes, or put the check once the node answers.`;
+	return { reason, key: keyOf(asks, "unread") };
 }
 
 /** A session a spare let an ask past, by address, and which spare. */

@@ -19,10 +19,13 @@ import {
 import {
 	type Here,
 	machinesKnown,
+	type PartRead,
 	type Refusal,
 	refusalOf,
 	type Spared,
 	sparedBy,
+	uncountedOf,
+	unreadCheckOf,
 } from "../../lib/internal/session-ending/judge.ts";
 import {
 	checksNamedIn,
@@ -39,8 +42,14 @@ export interface SessionEndingDeps {
 	 * refused.
 	 */
 	readonly onMesh: () => boolean;
-	/** Every session the node holds, or nothing when it can't be read. */
-	readonly sessions: () => Promise<readonly NodeSession[] | undefined>;
+	/**
+	 * Every session the nodes hold; what those that answered hold, as a
+	 * part read, when another can't be read; or nothing when none
+	 * that was read named any.
+	 */
+	readonly sessions: () => Promise<
+		readonly NodeSession[] | PartRead | undefined
+	>;
 	/**
 	 * Every machine the realm holds, sessions on it or not, so an ask of
 	 * an empty one reads as naming it, with those its nodes named before;
@@ -318,11 +327,14 @@ export async function refusalFor(
 	const commands = said.commands ?? [];
 	const all = [...said.prose, ...said.labels, ...commands];
 	if (!all.some(mayAsk) || !deps.onMesh()) return undefined;
-	const [sessions, listed] = await Promise.all([
+	const [answered, listed] = await Promise.all([
 		deps.sessions(),
 		deps.machines(),
 	]);
+	const partly = answered !== undefined && "partly" in answered;
+	const sessions = partly ? answered.partly : answered;
 	const machines = machinesSoFar(deps, sessions, listed);
+	const checked = commands.flatMap((line) => asksInCommand(line, machines));
 	const read: SessionEndingAsk[] = [
 		...said.prose.flatMap((text) => asksInProse(text, machines)),
 		...said.labels.flatMap((text) =>
@@ -330,15 +342,21 @@ export async function refusalFor(
 				onItsMachine(ask, said.on, machines),
 			),
 		),
-		...commands.flatMap((line) => asksInCommand(line, machines)),
+		...checked,
 	];
 	// Code in one field asks beside the words of another said with it.
 	const asks = [
 		...read,
 		...codeBesideAsks([...said.prose, ...said.labels], read, machines),
 	];
+	// What a node that went unread leaves of asks nothing read refuses:
+	// a check, which runs with nobody asked, stays refused; an ask of
+	// the person goes, said to have gone uncounted.
+	const unseen = () => unreadCheckOf(checked) ?? uncountedOf(asks, partly);
+	if (!sessions) return unseen();
 	const refusal = refusalOf(asks, sessions, self);
-	if (!refusal || !sessions || !deps.spares) return refusal;
+	if (!refusal) return partly ? unseen() : undefined;
+	if (!deps.spares) return refusal;
 	const named = tracedAsks(asks);
 	let notPlain: string | undefined | null = null;
 	const shownNotPlain = () => {
@@ -390,7 +408,7 @@ export async function refusalFor(
 	}
 	const spared = sparedBy(asks, sessions, self, here);
 	traced({ outcome: "spared", asks: named, spared });
-	return undefined;
+	return partly ? unseen() : undefined;
 }
 
 /**

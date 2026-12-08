@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	cloneMadeAt,
+	cloningAt,
 	guardedCheckoutOf,
 	twinOf,
 } from "../../../../lib/internal/carry/twin.ts";
@@ -26,6 +28,29 @@ const run = promisify(execFile);
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
+
+describe("the name an arrival clones a tree under", () => {
+	it("says when the clone was begun, and nothing of any other name", () => {
+		expect(cloneMadeAt("src.cloning-4242-1765000000000")).toBe(1765000000000);
+		expect(
+			cloneMadeAt(cloningAt("src", 1765000000001)),
+			"as an arrival names one",
+		).toBe(1765000000001);
+		expect(cloneMadeAt("src.cloning-4242"), "half an ending").toBeUndefined();
+		expect(
+			cloneMadeAt("src.cloning-mine"),
+			"a name of its own",
+		).toBeUndefined();
+		expect(
+			cloneMadeAt(".cloning-4242-1765000000000"),
+			"no tree's name before it",
+		).toBeUndefined();
+		expect(
+			cloneMadeAt("src.cloning-4242-1765000000000-kept"),
+			"more after it",
+		).toBeUndefined();
+	});
+});
 
 describe("a carried tree's twin", () => {
 	it("is a sibling tree's repository in World's trees/<name>/src layout", async () => {
