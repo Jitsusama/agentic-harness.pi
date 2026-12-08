@@ -425,15 +425,27 @@ describe("pi-carry", () => {
 	// ISXEG8's condition 5 (15 November), as KP0L6A placed it: nothing
 	// travels but the work, wherever a secret sits on the leaving machine.
 	it.each([
-		["an orchestrator", "WCJQSG", "the orchestrator above its quest"],
+		[
+			"an orchestrator",
+			"WCJQSG",
+			"by WCJQSG",
+			"the orchestrator above its quest",
+		],
 		[
 			"the node of the machine it left",
 			`node@${thisMachine()}`,
+			`by node@${thisMachine()}`,
 			"no orchestrator ordered it",
+		],
+		[
+			"the session itself",
+			sessionAddress(SESSION).toLowerCase(),
+			"at its own asking",
+			"this session asked to be carried itself",
 		],
 	])(
 		"carries no secret planted beside the work, and tells the arrival that %s carried it and why",
-		async (_whom, by, said) => {
+		async (_whom, by, how, said) => {
 			const cache = folder(made, "cache");
 			const from = await leaving(cache);
 			const to = machine("arriving", cache);
@@ -510,7 +522,7 @@ describe("pi-carry", () => {
 			const [told] = takeSteers(inbox, "1").steers;
 			expect(told).toMatchObject({ from: "machine", by: "pi-carry" });
 			expect(told?.text).toContain(
-				`carried here from ${thisMachine()} by ${by}, for its camera work needs the Mac`,
+				`carried here from ${thisMachine()} ${how}, for its camera work needs the Mac`,
 			);
 			expect(told?.text).toContain(said);
 		},
