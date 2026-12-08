@@ -10,7 +10,8 @@
  * host's heap through its inspector after a forced collection each time,
  * and holds the heap after the third within a bound of the first: well
  * under one copy's worth. Failing, it names what holds the first version's
- * scripts, from a heap snapshot of the sealed host. The second holds that
+ * scripts and counts those each later version left, from a heap snapshot
+ * of the sealed host. The second holds that
  * each old runtime's session_shutdown ends what mesh-workflow leaves
  * running process-wide: its teller in priority's awaited registry and
  * the clock of its minute's look, either of which would keep its copy's
@@ -161,10 +162,13 @@ it(
 
 			const read = heaps.map((bytes) => `${(bytes / MB).toFixed(1)} MB`);
 			const grew = (heaps.at(-1) ?? 0) - (heaps[0] ?? 0);
-			const held =
-				grew < GROWTH_BOUND
-					? []
-					: retainersOf(await inspecting.snapshot(), "/versions/one/");
+			// What holds the first version, and how many scripts each later
+			// one left: later versions holding as many is a copy kept at each
+			// reload, and the first alone is what one load keeps for good.
+			const heap = grew < GROWTH_BOUND ? "" : await inspecting.snapshot();
+			const held = VERSIONS.slice(0, heap === "" ? 0 : 3).flatMap((name, at) =>
+				retainersOf(heap, `/versions/${name}/`, at === 0 ? 5 : 0),
+			);
 			expect(
 				grew,
 				`the heap after each reload read ${read.join(", ")}; ${held.join("\n")}`,
