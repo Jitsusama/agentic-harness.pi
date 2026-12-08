@@ -319,8 +319,10 @@ mutates anything:
   `force` reopens the lost ones, and `id` (session ids or
   unique prefixes, comma-separated) narrows it to named
   sessions from either list, which `force` then reopens.
-  Confirm with the person before `force`, since it opens a
-  terminal per session. The listing says which terminal and
+  Pass `force` when the person asked for their sessions
+  back; unasked, list first, since it opens a terminal per
+  session. One call opens sixteen and names any left, which
+  the next call opens. The listing says which terminal and
   layout `force` would use; pass `layout` (window, tab or
   pane), `terminal` or `nesting` to change it for this call,
   and leave them out to follow the person's settings.

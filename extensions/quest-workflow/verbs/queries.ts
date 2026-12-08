@@ -275,7 +275,10 @@ export async function sessions(
  *
  * Sized above a heavy but real working set, since the crash this
  * exists for took twelve tabs, and well below the point where the
- * screen fills with windows nobody asked for.
+ * screen fills with windows nobody asked for. Past it the first of
+ * them are opened and the rest are said, for the next call: until
+ * 8 December none were opened and every line was handed back to run
+ * by hand, which did nothing of what was asked.
  */
 const MAX_REOPEN_AT_ONCE = 16;
 
@@ -564,24 +567,14 @@ export async function restore(
 			restore: { toRestore, recipe, recentlyClosed: closed, planned },
 		});
 	}
-	if (toRestore.length > MAX_REOPEN_AT_ONCE) {
-		// Refuse whole rather than stopping halfway. A registry that has
-		// gone wrong, or a machine off for a month, should not be able
-		// to turn one verb into a screenful of windows, and a partial
-		// reopen would leave the user working out which half happened.
-		return ok(
-			[
-				`${toRestore.length} sessions to restore, more than the ${MAX_REOPEN_AT_ONCE} reopen-sessions will open at once.`,
-				"Reopen the ones you want by hand:",
-				"",
-				...recipe,
-			].join("\n"),
-			{ restore: { toRestore, recipe, refused: "too-many" } },
-		);
-	}
-	const outcome = await reopenLostSessions(toRestore, reopenWith);
+	// A registry that has gone wrong, or a machine off for a month,
+	// should not turn one verb into a screenful of windows, so one call
+	// opens so many and names the rest, which the next call opens.
+	const opening = toRestore.slice(0, MAX_REOPEN_AT_ONCE);
+	const left = toRestore.slice(MAX_REOPEN_AT_ONCE);
+	const outcome = await reopenLostSessions(opening, reopenWith);
 	const lines = [
-		`Reopened ${outcome.reopened.length + outcome.fresh.length} of ${count(toRestore.length, "session")}${outcome.used ? `, through ${outcome.used}` : ""}.`,
+		`Reopened ${outcome.reopened.length + outcome.fresh.length} of ${count(opening.length, "session")}${outcome.used ? `, through ${outcome.used}` : ""}.`,
 		...outcome.notes.map((note) => `Note: ${note}.`),
 	];
 	if (outcome.woken.length > 0) {
@@ -630,14 +623,27 @@ export async function restore(
 			"Could not reopen these; run the lines by hand:",
 			...outcome.failed.map((f) => `- ${f.sessionId}: ${f.reason}`),
 			...restoreRecipe(
-				toRestore.filter((r) =>
+				opening.filter((r) =>
 					outcome.failed.some((f) => f.sessionId === r.sessionId),
 				),
 				saved,
 			),
 		);
 	}
-	return ok(lines.join("\n"), { restore: { ...outcome, recipe } });
+	if (left.length > 0) {
+		lines.push(
+			"",
+			`${left.length} more ${left.length === 1 ? "session was" : "sessions were"} lost, past the ${MAX_REOPEN_AT_ONCE} one call opens. Call reopen-sessions with force again for them, or run:`,
+			...restoreRecipe(left, saved),
+		);
+	}
+	return ok(lines.join("\n"), {
+		restore: {
+			...outcome,
+			recipe,
+			left: left.map((record) => record.sessionId),
+		},
+	});
 }
 
 export async function recent(state: QuestState): Promise<QuestResult> {
