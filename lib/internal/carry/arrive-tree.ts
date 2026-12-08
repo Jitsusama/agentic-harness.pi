@@ -11,13 +11,15 @@
  * origin or work of its own is refused, never written over; and so is a
  * branch here holding commits the carried one lacks. A tree that already
  * stands as carried is left as it is, so arriving again does no harm.
+ *
+ * A tree placed in the trees a room's sessions share is made another
+ * way, from the room's own store ([`room-tree.ts`](room-tree.ts)).
  */
 
 import { existsSync, realpathSync, renameSync } from "node:fs";
-import { join } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
 import { within } from "../sandbox/tree-git.ts";
-import { placeRefused } from "./arrival-place.ts";
+import { placeJudged, placeRefused } from "./arrival-place.ts";
 import { andLeft, claimed, letGoOf } from "./clone-aside.ts";
 import { type Cut, cutFrom, holderOf, uncut } from "./cut.ts";
 import { flagIn, type HandedTree, underHome } from "./handover.ts";
@@ -32,6 +34,8 @@ import {
 	timed,
 	type ViewGit,
 } from "./origin-view.ts";
+import { type Room, roomTree } from "./room-tree.ts";
+import { standOnBranch, standsAsCarried, takeBundle } from "./settle-tree.ts";
 import { standSparse } from "./sparse.ts";
 import { cloningAt, guardedCheckoutOf, twinOf } from "./twin.ts";
 
@@ -74,6 +78,8 @@ interface Here {
 	readonly home: string;
 	readonly trees: string;
 	readonly left: () => number;
+	/** On a room, the trees its sessions share and the store they borrow. */
+	readonly room?: Room;
 }
 
 /** The whole seconds left of `seconds` from now, as `clock` reads it. */
@@ -106,8 +112,27 @@ export async function arriveTree(
 			why: `Its done file names ${flag}, which git could read as an option, so it isn't given to git.`,
 		};
 	}
-	const astray = placeRefused(path, here.home, here.trees);
-	if (astray !== undefined) return { ...line, did: "refused", why: astray };
+	const judge = () =>
+		placeJudged(path, here.home, here.trees, undefined, here.room?.trees);
+	const placed = judge();
+	if ("refused" in placed) {
+		return { ...line, did: "refused", why: placed.refused };
+	}
+	if (here.room !== undefined && placed.lies === "room") {
+		// The tree is made where its place leads now, and put there only
+		// while its place still leads there and is still taken.
+		const astray = () => {
+			const again = judge();
+			if ("refused" in again) return again.refused;
+			return again.at === placed.at
+				? undefined
+				: "Its place came to lead elsewhere while it was made, so it isn't put there.";
+		};
+		return {
+			...line,
+			...(await roomTree(exec, tree, from, placed.at, here.room, astray)),
+		};
+	}
 	const readied = await readyTree(exec, git, tree, from, path, here);
 	if (readied.kind === "refused") {
 		return { ...line, did: "refused", why: readied.why };
@@ -411,35 +436,10 @@ async function settleTree(
 	from: string,
 	left: () => number,
 ): Promise<string | undefined> {
-	const why = await takeCommits(git, tree, from, left);
-	if (why !== undefined) return why;
-	const local = await git.said(
-		"rev-parse",
-		"--verify",
-		"-q",
-		`refs/heads/${tree.branch}`,
+	return (
+		(await takeCommits(git, tree, from, left)) ??
+		(await standOnBranch(git, tree, from))
 	);
-	if (
-		local !== undefined &&
-		!(await git.ok("merge-base", "--is-ancestor", local, tree.head))
-	) {
-		return `Its branch ${tree.branch} here has commits the carried one lacks.`;
-	}
-	const checkedOut = await git.run(
-		"checkout",
-		"-q",
-		"-B",
-		tree.branch,
-		tree.head,
-	);
-	if (checkedOut.code !== 0) {
-		return `git couldn't check out ${tree.branch}: ${checkedOut.stderr.trim()}`;
-	}
-	if (tree.patch === undefined) return undefined;
-	const applied = await git.run("apply", "--binary", join(from, tree.patch));
-	return applied.code === 0
-		? undefined
-		: `Its changes didn't apply: ${applied.stderr.trim()}`;
 }
 
 /**
@@ -480,41 +480,5 @@ async function takeCommits(
 			? `${needs}, which no remote here gave.`
 			: `${needs}, but git couldn't fetch it: ${saidOf(fetched)}`;
 	}
-	if (tree.bundle !== undefined) {
-		const fetched = await git.run(
-			"fetch",
-			"-q",
-			join(from, tree.bundle),
-			`refs/heads/${tree.branch}`,
-		);
-		if (fetched.code !== 0)
-			return `git couldn't take its bundle: ${fetched.stderr.trim()}`;
-	}
-	return (await has(tree.head))
-		? undefined
-		: `Its head ${tree.head} didn't come.`;
-}
-
-/**
- * Whether the tree already stands as carried: on its branch at its head,
- * with its changes in place, as arriving left it before.
- */
-async function standsAsCarried(
-	git: TreeGit,
-	tree: HandedTree,
-	from: string,
-): Promise<boolean> {
-	if (
-		(await git.said("symbolic-ref", "-q", "--short", "HEAD")) !== tree.branch
-	) {
-		return false;
-	}
-	if ((await git.said("rev-parse", "HEAD")) !== tree.head) return false;
-	const changed =
-		(await git.said("status", "--porcelain", "--untracked-files=all")) !== "";
-	if (tree.patch === undefined) return !changed;
-	return (
-		changed &&
-		git.ok("apply", "--binary", "--reverse", "--check", join(from, tree.patch))
-	);
+	return takeBundle(git, tree, from);
 }

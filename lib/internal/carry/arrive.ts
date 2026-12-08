@@ -41,6 +41,7 @@ import {
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
+import type { Room } from "./room-tree.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
 
 /**
@@ -127,6 +128,12 @@ export interface Arriving extends Placing {
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
 	/**
+	 * On a room, the trees folder its sessions share and the store they
+	 * borrow, where a tree placed in that folder is made; left out on any
+	 * other machine, which takes no tree there.
+	 */
+	readonly room?: Room;
+	/**
 	 * Stops the wait for the done file once it aborts, so an arrival
 	 * told to stop still ends, refused at the wait, and is timed. It is
 	 * read before each look, so a stop wins over a done file already
@@ -168,6 +175,7 @@ async function arriveTimed(
 				home,
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
+				room: arriving.room,
 			}),
 		);
 		say(line);
