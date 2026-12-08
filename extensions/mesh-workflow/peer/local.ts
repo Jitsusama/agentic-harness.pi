@@ -16,10 +16,11 @@ import { goneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
 import { isCurrent, ownerOf } from "../../../lib/mesh/lease.ts";
 import { answeredByName } from "../../../lib/mesh/named-answer.ts";
 import { needAt } from "../../../lib/mesh/need-route.ts";
-import { nodeSocket, servedAt, tiesAt } from "../../../lib/mesh/node.ts";
+import { nodeSocket, servedAt, tiesAmong } from "../../../lib/mesh/node.ts";
 import { wakeParked } from "../../../lib/mesh/parked.ts";
 import { questEnded } from "../../../lib/mesh/presence.ts";
 import { answeredBy } from "../../../lib/mesh/thread.ts";
+import { workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import {
 	liveProbes,
 	PROBE_WITHIN_MS,
@@ -74,7 +75,11 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 					queue: () => queueJobs(m.env),
 					flows: () => m.flows,
 					cross: (crossing) => crossAt(nodeSocket(m.env), crossing),
-					ties: () => tiesAt(nodeSocket(m.env), m.peer?.addresses ?? []),
+					ties: () =>
+						tiesAmong(
+							[workerSocket(m.env), nodeSocket(m.env)],
+							m.peer?.addresses ?? [],
+						),
 					keptHub: (gone) => m.hub?.current(gone),
 					nodeAnswered: () => m.hub?.nodeAnswered(),
 					need: (asked, live, stopped) =>
@@ -82,6 +87,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 							live,
 							stopped,
 							keep: m.paths.mesh,
+							worker: workerSocket(m.env),
 						}),
 					served: (ids) => servedAt(nodeSocket(m.env), ids),
 					goneElsewhere: (address) => {

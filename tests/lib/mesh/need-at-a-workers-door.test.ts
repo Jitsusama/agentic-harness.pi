@@ -70,7 +70,15 @@ const REALM = {
 		{ key: "cell:AAAAAA", title: "A Web, Not a Funnel" },
 		{ key: "cell:BBBBBB", title: "Carry a Session", repo: "mycelium" },
 	],
-	tie: [{ key: "tie:AAAAAA~BBBBBB", strength: 2, heard: AT }],
+	tie: [
+		{
+			key: "tie:AAAAAA~BBBBBB",
+			strength: 2,
+			heard: AT,
+			hour: [1, 1],
+			today: [1, 1],
+		},
+	],
 	hub: [],
 };
 

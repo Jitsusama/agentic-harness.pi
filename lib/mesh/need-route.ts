@@ -1349,7 +1349,14 @@ export const NEED_AGAIN_MS = 10 * 60 * 1000;
  * ties and hubs, and keeps it in `keep`, found or lost, once an ask
  * (`keepNeedOnce`). Nothing, and nothing kept, when
  * no node lists its cells and ties there, since a need routed over half
- * of them would read as lost when it was never looked for. Who stopped
+ * of them would read as lost when it was never looked for. On a worker
+ * machine, whose node's own socket is not a session's to open, the door
+ * its node serves its sessions (`how.worker`) is asked first, and the
+ * line kept says so: that door lists only the ties its own machine's
+ * messages make, so a need lost there may want a far tie. A need asked
+ * there that neither lists is still nothing to its asker, and keeps a
+ * line marked `unlisted`, since a machine whose needs all go nowhere
+ * must show in the measure. Who stopped
  * the asker is always said here, since it alone keeps such a cell from
  * being taken: `live` names it too, as one a need may be found through.
  * A record the folder won't take is left unkept rather than refusing the send: the
@@ -1361,27 +1368,51 @@ export async function needAt(
 	how: Required<Pick<Reach, "live" | "stopped">> & {
 		readonly keep: string;
 		/** A worker machine's door for its sessions, asked first. */
-		readonly worker?: string;
+		readonly worker?: string | undefined;
 	},
 ): Promise<NeedRecord | undefined> {
-	const [cells, ties, hubs] = await Promise.all([
-		listAt(socket, "cell", CELL_FIELDS, LIST_PATIENCE_MS),
-		listAt(socket, "tie", ["strength", "heard", "today"], LIST_PATIENCE_MS),
-		listAt(socket, "hub", HUB_FIELDS, LIST_PATIENCE_MS),
-	]);
-	if (!lists(cells) || !lists(ties)) return undefined;
-	const record = routeNeed(asked, {
-		foragers: foragersFrom(cells),
-		ties: tieGraphFrom(ties, asked.at),
-		hubs: hubs === undefined ? [] : hubsFrom(hubs),
-		live: how.live,
-		stopped: how.stopped,
-	});
-	await keepNeedOnce(how.keep, record).catch(() => {
-		// A full or unwritable folder costs the measure this one line;
-		// the send it routes still goes, as the doc above says.
-	});
-	return record;
+	const keep = (record: NeedRecord) =>
+		keepNeedOnce(how.keep, record).catch(() => {
+			// A full or unwritable folder costs the measure this one line;
+			// the send it routes still goes, as the doc above says.
+		});
+	const doors: [string | undefined, boolean][] = [
+		[how.worker, true],
+		[socket, false],
+	];
+	for (const [door, workers] of doors) {
+		if (door === undefined) continue;
+		const [cells, ties, hubs] = await Promise.all([
+			listAt(door, "cell", CELL_FIELDS, LIST_PATIENCE_MS),
+			listAt(door, "tie", ["strength", "heard", "today"], LIST_PATIENCE_MS),
+			listAt(door, "hub", HUB_FIELDS, LIST_PATIENCE_MS),
+		]);
+		if (!lists(cells) || !lists(ties)) continue;
+		const routed = routeNeed(asked, {
+			foragers: foragersFrom(cells),
+			ties: tieGraphFrom(ties, asked.at),
+			hubs: hubs === undefined ? [] : hubsFrom(hubs),
+			live: how.live,
+			stopped: how.stopped,
+		});
+		const record: NeedRecord = workers ? { ...routed, door: "worker" } : routed;
+		await keep(record);
+		return record;
+	}
+	if (how.worker !== undefined) {
+		await keep({
+			need: asked.need,
+			asker: asked.asker,
+			words: asked.words,
+			at: asked.at,
+			path: [],
+			fit: null,
+			cells: 0,
+			door: "worker",
+			unlisted: true,
+		});
+	}
+	return undefined;
 }
 
 /**

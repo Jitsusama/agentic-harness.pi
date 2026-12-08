@@ -748,14 +748,23 @@ export async function tiesAt(
 
 /**
  * The ties of the cell going by any of `cells` from the first of
- * `sockets` whose node lists its ties.
+ * `sockets` whose node lists its ties, as {@link tiesAt} reads one:
+ * on a worker machine the door its node serves its sessions comes
+ * first, then the node's own socket, which a node from before the door
+ * listed ties still answers where a session can open it. A door that
+ * lists none has answered, and nothing further is asked.
  */
 export async function tiesAmong(
 	sockets: readonly (string | undefined)[],
 	cells: readonly string[],
 	now: number = Date.now(),
 ): Promise<Tie[] | undefined> {
-	return await tiesAt(sockets[0], cells, now);
+	for (const socket of sockets) {
+		if (socket === undefined) continue;
+		const ties = await tiesAt(socket, cells, now);
+		if (ties !== undefined) return ties;
+	}
+	return undefined;
 }
 
 /**
