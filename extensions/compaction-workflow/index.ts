@@ -705,7 +705,7 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	host.whenReady((ctx) => {
 		if (compacting || !ctx.isIdle()) return;
 		const tokens = contextUsageOf(ctx)?.tokens ?? 0;
-		if (host.outgrew(ctx, tokens) && host.prepare(ctx, tokens).ok) return;
+		if (host.failOutgrown(ctx, tokens) && host.prepare(ctx, tokens).ok) return;
 		compactNow(ctx, tokens, false);
 	});
 
@@ -950,7 +950,7 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		// One the conversation outgrew while it was written goes on below
 		// as a try ahead that failed, and to the spot only once the
 		// shorter one written in its place is outgrown too.
-		if (host.state() === "ready" && !host.outgrew(ctx, tokens)) {
+		if (host.state() === "ready" && !host.failOutgrown(ctx, tokens)) {
 			compactNow(ctx, tokens, resume);
 			return;
 		}

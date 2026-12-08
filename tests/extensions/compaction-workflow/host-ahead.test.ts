@@ -253,7 +253,7 @@ describe("the conversation summariser", () => {
 				summary.prepare(asContext(ctx));
 				await settle();
 				expect(
-					summary.outgrew(asContext(ctx), 420_000),
+					summary.failOutgrown(asContext(ctx), 420_000),
 					"not counted as outgrown",
 				).toBe(true);
 				expect(summary.state()).toBe("failed");
@@ -296,14 +296,14 @@ describe("the conversation summariser", () => {
 			const ctx = context([userEntry, replyEntry], "a1");
 			summary.prepare(asContext(ctx));
 			await settle();
-			summary.outgrew(asContext(ctx), 420_000);
+			summary.failOutgrown(asContext(ctx), 420_000);
 			summary.takeFailure();
 			summary.prepare(asContext(ctx));
 			await settle();
 			expect(summary.state()).toBe("ready");
 
 			expect(
-				summary.outgrew(asContext(ctx), 900_000),
+				summary.failOutgrown(asContext(ctx), 900_000),
 				"counted as a try ahead again",
 			).toBe(false);
 			expect(summary.state()).toBe("ready");
@@ -316,7 +316,7 @@ describe("the conversation summariser", () => {
 			const ctx = context([userEntry, replyEntry], "a1");
 			summary.prepare(asContext(ctx));
 			await settle();
-			summary.outgrew(asContext(ctx), 420_000);
+			summary.failOutgrown(asContext(ctx), 420_000);
 			expect(summary.failedAhead()).toBe(1);
 
 			const elsewhere = [userEntry, { ...replyEntry, id: "b1" }];
