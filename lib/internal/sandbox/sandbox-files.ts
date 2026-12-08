@@ -296,7 +296,7 @@ function fenceRefusal(
 			return `${SANDBOX_VARIABLE}=${FENCE} keeps the Mac's own secrets out of reach, as its commands' seatbelt does: the keychains, 1Password's, the browsers' profiles and cookies, Mail, Messages, and gh's and op's settings. ${path} leads to ${real}, so ${toolName} didn't run. A command that needs a key or token gets it through secret_run, which asks the person to release it to that one command.`;
 		}
 		if (macRefusal === "kept") {
-			return `${SANDBOX_VARIABLE}=${FENCE} keeps what the Mac runs later as the person read-only, as its commands' seatbelt does: the launch agents, preferences, services, scripts, apps' containers, the apps, Homebrew, /usr/local and every folder on the commands' PATH outside the work. ${path} leads to ${real}, so ${toolName} didn't run. Change them through core and a switch, or put a program the session makes in its own work.`;
+			return `${SANDBOX_VARIABLE}=${FENCE} keeps what the Mac runs later as the person read-only, as its commands' seatbelt does: the launch agents, preferences, services, scripts, apps' containers, the apps, Homebrew, /usr/local and every folder on the commands' PATH outside the work. ${path} leads to ${real}, so ${toolName} didn't run. That keeps text a stranger wrote, which the session may have read, from writing code the Mac runs later as the person. Change them through core and a switch, or put a program the session makes in its own work.`;
 		}
 		// The path as named counts as well as where it leads: writing a
 		// link in a read-only place may replace the link itself.
@@ -306,7 +306,7 @@ function fenceRefusal(
 				[named, sits, real].some((path) => fenceRefusesWrite(path, each)),
 			)
 		) {
-			return `${SANDBOX_VARIABLE}=${FENCE} keeps the settings and startup files that run as the person, the checkouts under ~/src and ~/world, the work tool's trees but the session's own, the folders the person browses in the home folder but the one the session works in, and other quests' scratch and shared folders read-only, and the runtime folder out of reach, so that text a stranger wrote, which the session may have read, can't get code written where the person's own shell runs it later: ${path} leads to ${real}, so ${toolName} didn't run. Work in a tree the work tool cuts (\`work tree\`), change settings through core and a switch, and another quest's files through its sessions.`;
+			return `${SANDBOX_VARIABLE}=${FENCE} keeps the settings and startup files that run as the person, the checkouts under ~/src and ~/world, the work tool's trees but the session's own, the folders the person browses in the home folder but the one the session works in, and other quests' scratch and shared folders read-only, and the runtime folder out of reach: ${path} leads to ${real}, so ${toolName} didn't run. That keeps text a stranger wrote, which the session may have read, from changing the person's own files or another session's work, or writing code where the person's shell runs it later. Work in a tree the work tool cuts (\`work tree\`), change settings through core and a switch, and another quest's files through its sessions.`;
 		}
 		if (fences.some((each) => fenceRefusesRead(real, each))) {
 			return `${SANDBOX_VARIABLE}=${FENCE} keeps other processes, the runtime folder and the files holding keys or registry tokens out of reach: ${path} leads to ${real}, so ${toolName} didn't run. ${readRoute(real, place)}`;

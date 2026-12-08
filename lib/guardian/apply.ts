@@ -223,7 +223,7 @@ const GO: Approval = { kind: "go" };
  * saying so ahead of time.
  */
 export function unattendedRefusal(what: string): string {
-	return `Not done: ${what} waits on the person's yes, and no one is at this session to give it, since it has no screen. It is refused so that nothing goes out in the person's name from a run nobody is watching. Hand what you would have sent to the session's person, or to your orchestrator, for them to send.`;
+	return `Not done: ${what} waits on the person's yes, and no one is at this session to give it, since it has no screen. It is refused so that nothing is done in the person's name by a run nobody is watching. Hand what you would have sent to the session's person, or to your orchestrator, for them to send.`;
 }
 
 /**
