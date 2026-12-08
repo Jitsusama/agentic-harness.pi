@@ -550,9 +550,11 @@ describe("a text read flat", () => {
 		expect(Date.now() - began).toBeLessThan(10_000);
 	}, 30_000);
 
-	// A redirection's quoted word is looked for to a bound, and a
-	// quote is paired in one walk, so no run of marks, of quotes
-	// left open or of names left open is walked again from each.
+	// A redirection's quote that closes is passed once and one left
+	// open is a letter of its word, and a quote is paired in one
+	// walk, so no run of marks, of quotes left open or of names
+	// left open is walked again from each. One clock bounds them
+	// all, so a slow machine fails it together, not by one row.
 	it("walks a long run of marks before quotes or of quotes left open once", () => {
 		const began = Date.now();
 
@@ -570,7 +572,7 @@ describe("a text read flat", () => {
 		expect(flat(`"a\\0b" 'x'`)).toContain("ab x");
 	});
 
-	it("leaves a here-string's word and takes a closing alone", () => {
+	it("reads a here-string's word left and gone, and takes a closing alone", () => {
 		expect(flat("a <<<b c")).toEqual(["a", "b c", "a b c", "a c"]);
 		expect(flat("a 2>&-b")).toContain("a b");
 	});
