@@ -8,13 +8,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus, type EventBus } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type Parkable,
+	type WatchOptions,
 	watch,
 } from "../../../extensions/park-workflow/watch.ts";
-import { START_MISSES } from "../../../lib/internal/reload/laid.ts";
 import {
+	START_MISSES,
+	START_UNREAD,
+} from "../../../lib/internal/reload/laid.ts";
+import {
+	NAMED_PARK_AFTER_MS,
 	PARK_NOW_ASK,
 	type ParkNowAsk,
 	parkSwitch,
@@ -46,10 +51,16 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	rmSync(folder, { recursive: true, force: true });
 });
 
-const watching = (env: NodeJS.ProcessEnv) =>
+/** The seat watched on a machine of `env`, its log where `file` says. */
+const watching = (
+	env: NodeJS.ProcessEnv,
+	over: Partial<WatchOptions> = {},
+	file: () => string | undefined = () => join(lies, "session.jsonl"),
+) =>
 	watch(
 		{
 			hasUI: true,
@@ -60,7 +71,7 @@ const watching = (env: NodeJS.ProcessEnv) =>
 			ui: { getEditorText: () => "" },
 			sessionManager: {
 				getSessionId: () => SESSION,
-				getSessionFile: () => join(lies, "session.jsonl"),
+				getSessionFile: file,
 			} as unknown as Parkable["sessionManager"],
 		},
 		events,
@@ -79,6 +90,7 @@ const watching = (env: NodeJS.ProcessEnv) =>
 				return "its hold here is marked parked and named";
 			},
 			endOwn: async () => undefined,
+			...over,
 		},
 	);
 
@@ -99,6 +111,41 @@ describe("a room's seat that a carry brought", () => {
 			check: true,
 			why: START_MISSES,
 		});
+		expect(kept, "its node was asked nothing").toBe(0);
+		expect(exits).toEqual([]);
+	});
+
+	it("is refused by the idle clock too, where the switch names it", () => {
+		writeFileSync(parkSwitch(folder), `${SESSION}\n`);
+		let at = 1_000;
+		const watched = watching(ROOM, { now: () => at });
+
+		at += NAMED_PARK_AFTER_MS;
+
+		expect(watched.look()).toBe(START_MISSES);
+		expect(kept, "its node was asked nothing").toBe(0);
+		expect(exits).toEqual([]);
+	});
+
+	it("is told from where pi's own sessions folder lies, where no folder is named", () => {
+		const agent = join(folder, "agent");
+		const arrived = join(agent, "sessions", "--world-trees-a-tree--");
+		mkdirSync(arrived, { recursive: true });
+		writeFileSync(join(arrived, "session.jsonl"), "");
+		vi.stubEnv("PI_CODING_AGENT_DIR", agent);
+		watching(ROOM, { startReads: undefined }, () =>
+			join(arrived, "session.jsonl"),
+		);
+
+		expect(ask().why).toBe(START_MISSES);
+		expect(kept, "its node was asked nothing").toBe(0);
+	});
+
+	it("is refused where no record of it is named, whose wake nothing could find", () => {
+		watching(ROOM, {}, () => undefined);
+
+		expect(ask().why).toBe(START_UNREAD);
+		expect(ask(true).why).toBe(START_UNREAD);
 		expect(kept, "its node was asked nothing").toBe(0);
 		expect(exits).toEqual([]);
 	});

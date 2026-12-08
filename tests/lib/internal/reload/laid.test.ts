@@ -21,6 +21,7 @@ import {
 	laidElsewhere,
 	nameAgain,
 	START_MISSES,
+	START_UNREAD,
 	startMisses,
 	takeBackAgain,
 } from "../../../../lib/internal/reload/laid.ts";
@@ -492,12 +493,42 @@ describe("a conversation a start made again on a room would miss", () => {
 		).toBeUndefined();
 	});
 
-	it("is one anywhere else, and one where that folder isn't there", () => {
+	it("is one anywhere else", () => {
 		const { root, reads } = sessions();
 
 		expect(startMisses(join(root, "one.jsonl"), reads)).toBe(START_MISSES);
+	});
+
+	it("is none where the folder that start reads is a link to where it lies", () => {
+		const { root, reads } = sessions();
+		symlinkSync(reads, join(root, "linked"));
+
+		expect(
+			startMisses(join(reads, "one.jsonl"), join(root, "linked")),
+		).toBeUndefined();
+	});
+
+	it("is one that can't be told, where either folder isn't there or no record is named", () => {
+		const { root, reads } = sessions();
+
 		expect(startMisses(join(reads, "one.jsonl"), join(root, "gone"))).toBe(
-			START_MISSES,
+			START_UNREAD,
 		);
+		expect(startMisses(join(root, "gone", "one.jsonl"), reads)).toBe(
+			START_UNREAD,
+		);
+		expect(startMisses(undefined, reads)).toBe(START_UNREAD);
+	});
+
+	it("is read, where no folder is named, against pi's sessions folder itself, as a room's launcher names it", () => {
+		const { root, reads, arrived } = sessions();
+		vi.stubEnv("PI_CODING_AGENT_DIR", root);
+
+		try {
+			expect(startMisses(join(reads, "one.jsonl"))).toBeUndefined();
+			expect(startMisses(join(arrived, "one.jsonl"))).toBe(START_MISSES);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });

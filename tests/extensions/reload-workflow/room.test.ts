@@ -471,6 +471,11 @@ describe("a room's seat that stays on the code it runs", () => {
 			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
 		]);
 		expect(room.entries[0]?.data.laid).toBe(room.laid);
+		expect(
+			room.entries[0]?.data.lies,
+			"where its record lies, for whoever reads the log after",
+		).toMatch(/sessions\/--world-trees-a-tree--\/log\.jsonl$/);
+		expect(room.entries[0]?.data.reads).toMatch(/sessions$/);
 	});
 
 	it("never asks it as its run ends either", async () => {

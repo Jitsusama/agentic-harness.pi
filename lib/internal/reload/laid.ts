@@ -96,6 +96,10 @@ function real(path: string): string {
 export const START_MISSES =
 	"its conversation lies where a start made again on its room doesn't read it, as one a carry brought does";
 
+/** Why neither is done where that can't be told. */
+export const START_UNREAD =
+	"where its conversation lies, or where a start made again on its room would read it, can't be told";
+
 /**
  * Why a start made again on a room wouldn't find the conversation in
  * `sessionFile`, or nothing where it would.
@@ -114,9 +118,10 @@ export const START_MISSES =
  * directly in that folder.
  */
 export function startMisses(
-	sessionFile: string,
-	startReads: string,
+	sessionFile: string | undefined,
+	startReads = "",
 ): string | undefined {
+	if (sessionFile === undefined) return undefined;
 	let reads: string;
 	let lies: string;
 	try {
