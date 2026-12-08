@@ -35,6 +35,7 @@ import {
 	standingOf,
 	standingOff,
 } from "../core/work/memory.ts";
+import { pinnedCommit } from "../core/work/tree.ts";
 import { isGone, isPassingFault } from "./files/errno.ts";
 import { stateDir, workDir } from "./paths.ts";
 import { processGlobal } from "./process/process-global.ts";
@@ -53,6 +54,29 @@ export function cutTreeDir(): string {
 export interface RecordedTree {
 	readonly path: string;
 	readonly sessions: readonly string[];
+	/**
+	 * Set where this record says the broker pinned it as a snapshot at a
+	 * commit, as a sweep reads one (`pinnedCommit`). One record's word:
+	 * ask {@link snapshotsAmong} whether a folder is one.
+	 */
+	readonly snapshot?: true;
+}
+
+/**
+ * The folders among `trees` that are snapshots the broker pinned:
+ * every record of the folder must say so, as a sweep asks, since a
+ * record is a file anybody may edit and one folder may be filed under
+ * two keys, a worktree's among them.
+ */
+export function snapshotsAmong(trees: readonly RecordedTree[]): string[] {
+	const every = new Map<string, boolean>();
+	for (const tree of trees) {
+		every.set(
+			tree.path,
+			(every.get(tree.path) ?? true) && tree.snapshot === true,
+		);
+	}
+	return [...every].flatMap(([path, pinned]) => (pinned ? [path] : []));
 }
 
 /** The records as one reading found them. */
@@ -148,7 +172,12 @@ const ASKED_ONCE_WITHIN_MS = 60_000;
 // for each session, and that read runs off the thread. Kept under the
 // folder as the disk names it (recordDirKey), so callers spelling it
 // two ways share one listing. The key names the shape; a change to
-// Kept or Listing takes a new one.
+// Kept or Listing takes a new one. A record's `snapshot` took none: it
+// is optional, and a listing read by code from before it names no
+// snapshot, which is the answer from before, until the folder is next
+// written and read again by a copy of this module that knows it; a
+// new key would have cost every running host a first reading on the
+// thread.
 const listings = processGlobal(
 	"agentic-harness.internal/work-records/listings.v4",
 	() => new Map<string, Kept>(),
@@ -233,6 +262,9 @@ function recordedOf(tree: HeldTree): RecordedTree {
 				? tree.sessions.filter((one): one is string => typeof one === "string")
 				: [],
 		),
+		...(tree.identity !== undefined && pinnedCommit(tree.identity) !== undefined
+			? { snapshot: true as const }
+			: {}),
 	});
 }
 
@@ -623,6 +655,43 @@ export function keptTreesHeldBy(
 	}
 	readFirstOff(dir, folder);
 	return undefined;
+}
+
+/**
+ * Every tree the kept listing of `dir` names, with this process's own
+ * writes since laid over it; none before the process has a listing,
+ * and never a reading on the thread, as `keptTreesHeldBy` says why.
+ */
+export function keptTrees(dir: string = treeRecordDir()): RecordedTree[] {
+	const kept = listings.get(recordDirKey(dir));
+	return kept === undefined ? [] : laidOver(dir, kept.listing);
+}
+
+/**
+ * The trees the kept listing of `dir` names as snapshots the broker
+ * pinned; none before the process has a listing, and never a reading
+ * on the thread, as `keptTreesHeldBy` says why. For a carry, which
+ * leaves a snapshot whose checkout is gone here rather than refuse for
+ * it: one this answer misses is refused as any other tree, as it was
+ * before. Every record of a folder must say so, in the listing as it
+ * was read and in this process's writes since alike: laid over, a
+ * write stands in for every listed record of its folder and for each
+ * earlier write to it, so a snapshot record written after a
+ * worktree's, listed or written since, would else speak alone. A
+ * record another process filed since the listing was read is not
+ * weighed until the next reading.
+ */
+export function keptSnapshots(dir: string = treeRecordDir()): string[] {
+	const kept = listings.get(recordDirKey(dir));
+	if (kept === undefined) return [];
+	const stoodOver = [
+		...recordWritesSince(dir, kept.listing.through).values(),
+	].flatMap((write) => (write.beside ?? []).map(recordedOf));
+	return snapshotsAmong([
+		...kept.listing.trees,
+		...laidOver(dir, kept.listing),
+		...stoodOver,
+	]);
 }
 
 /**

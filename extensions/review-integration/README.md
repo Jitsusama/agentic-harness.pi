@@ -389,10 +389,27 @@ since the range would be empty. A base off the trunk that the head
 holds, such as a stack's parent, is read as named, or from its upstream's tip when the local
 branch is only behind it. A base neither holds is refused before
 anyone is asked, naming the merge base to ask with. A checkout with
-no origin reads every base as named. A round of any kind whose
-prompt passes 1,200,000 characters is refused before anyone is
-asked, since no reviewer answers one that large (`lib/core/review/upstream-base.ts`,
-`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`).
+no origin reads every base as named
+(`lib/core/review/upstream-base.ts`).
+
+No reviewer answers a prompt past 1,200,000 characters, and a
+change of 884 files could once be put to no round at all. A round
+on one change whose prompt would pass that leaves whole files'
+lines out until it fits (`lib/core/review/ask/fit.ts`): the files
+the change adds whole go first, the largest first, and a file it
+only alters goes ahead of them only as far as they fall short. A
+file lighter than its own note stays. A council a room would take
+is fitted to what a room's start carries, which is less, so it is
+not left too large for a room and refused by a machine that runs
+no rounds. Each file left out keeps its place in the diff with a
+note of its size, saying to read it in the tree, and the line
+ahead of the diff says how many were left out. The round's run
+records them (`given.unsent`), so its answer names them whenever
+it is read, a collect's and a later session's too. A prompt still
+too large with every file's lines left out is refused before
+anyone is asked, saying that (`tooLargeFitted`), as a stack's
+round is (`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`),
+which reads several changes and says to ask about fewer.
 
 Every participant reads a change a stranger may have written, so
 each runs under `PI_SANDBOX=strict` and loads the sandbox file

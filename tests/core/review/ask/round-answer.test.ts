@@ -58,6 +58,36 @@ describe("what a round says when it is over", () => {
 		expect(lines[1]).toBe("[refused] read the working tree, not the change");
 	});
 
+	it("says which files' lines the round left out, from the run", () => {
+		// Said only as a round started, a background round's collect and
+		// a later session read it as one that sent every file.
+		const lines = said(
+			roundAnswer(
+				run({
+					outcomes: [{ participantId: "hawk", findingIds: [1] }],
+					given: {
+						isolated: true,
+						unsent: {
+							files: [
+								{
+									path: "gen/a.ts",
+									status: "added",
+									additions: 30,
+									deletions: 0,
+								},
+							],
+							of: 3,
+						},
+					},
+				}),
+			),
+		);
+
+		expect(lines[1]).toBe(
+			"What the round sent was past what a reviewer can be sent, so the lines of 1 of the change's 3 files were left out of it: gen/a.ts (added, 30 lines). The reviewers were told to read each in the tree they were given.",
+		);
+	});
+
 	it("says the round could not read the commit it names, from the run", () => {
 		// The caveat used to live only in the answer the starting
 		// session was handed, and the run recorded a witness commit

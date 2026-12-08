@@ -216,4 +216,30 @@ describe("what a session says of rooms", () => {
 			"it holds ~/src/app and 1 more, which no room takes",
 		);
 	});
+
+	// A carry takes its quest's trees with it, and all or none, so one
+	// of those no room takes keeps the session here as its own would.
+	it("says the tree of its quest no room takes, where every tree of its own is taken", () => {
+		const other = standing(join(here.home, "src", "other"));
+
+		expect(refusesRooms([cut], here, [cut, checkout, other])).toBe(
+			"its quest holds ~/src/app and 1 more, which no room takes, and a carry takes its quest's trees too",
+		);
+		expect(
+			refusesRooms([], here, [cut]),
+			"a quest whose trees a room takes",
+		).toBeUndefined();
+		expect(
+			refusesRooms([], here, [join(here.home, "src", "gone")]),
+			"a tree of its quest gone from here",
+		).toBeUndefined();
+	});
+
+	it("says its own tree first, where its quest holds another", () => {
+		const other = standing(join(here.home, "src", "other"));
+
+		expect(refusesRooms([checkout], here, [other])).toBe(
+			"it holds ~/src/app, which no room takes",
+		);
+	});
 });

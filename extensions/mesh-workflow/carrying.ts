@@ -67,7 +67,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
-import { hosted } from "../../lib/core/session/host.ts";
+import { hosted } from "../../lib/core/session/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
 import {
 	type CarriedAbove,
@@ -111,8 +111,13 @@ import {
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
-import { cutTreeDir, treesHeldByNow } from "../../lib/internal/work-records.ts";
+import {
+	cutTreeDir,
+	keptSnapshots,
+	treesHeldByNow,
+} from "../../lib/internal/work-records.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
+import { codesShown, oneLine } from "../../lib/mesh/one-line.ts";
 
 /** How long an ended run may take to wind down before the carry gives up. */
 const WIND_DOWN_MS = 30_000;
@@ -392,24 +397,70 @@ async function carriedOut(
 		(timed) => keepTiming(WHO, handover, timed),
 		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
-	// Only skipped trees can stay now: on no branch, or gone from here.
+	// Only skipped trees can stay now: on no branch, gone from here, or a
+	// snapshot whose checkout is gone. A carry could take nothing of any.
 	const stayed = carried.trees.flatMap((one) =>
-		one.kind === "skipped" ? [`${one.path}: ${one.why}`] : [],
+		one.kind === "skipped" ? [{ path: one.path, why: one.why }] : [],
 	);
-	// Its done file is written, so it has carried: a stale screen that
-	// throws here would report a carry that went as refused, and let a
-	// second carry write its work again.
-	try {
-		if (stayed.length > 0 && ctx.hasUI) {
-			ctx.ui.notify(
-				`Carried to ${to}, but these trees stay here:\n${stayed.join("\n")}`,
-				"warning",
-			);
-		}
-	} catch {
-		// The screen is gone with its context; the carry went either way.
+	if (stayed.length > 0) {
+		const seen = saidOnScreen(ctx, to, stayed);
+		// A host's screen may have nobody at it, and it goes with the
+		// session: its journal is told too. Plain pi's is its terminal.
+		if (!seen || hosted() !== undefined) saidUnseen(id, to, stayed);
 	}
 	return carried.file;
+}
+
+/** A tree a carry left here, and why. */
+interface Stayed {
+	readonly path: string;
+	readonly why: string;
+}
+
+/**
+ * Tells the session's screen which trees its carry to `to` left here,
+ * answering whether it took them: not where it has none, nor where it
+ * throws. Its done file is written by now, so the carry went: a stale
+ * screen that threw past here would report it as refused, and let a
+ * second carry write its work again.
+ */
+function saidOnScreen(
+	ctx: CarriedContext,
+	to: string,
+	stayed: readonly Stayed[],
+): boolean {
+	try {
+		if (!ctx.hasUI) return false;
+		ctx.ui.notify(
+			`Carried to ${to}, but these trees stay here:\n${stayed.map((one) => `${one.path}: ${one.why}`).join("\n")}`,
+			"warning",
+		);
+		return true;
+	} catch {
+		// The screen is gone with its context, so it took nothing.
+		return false;
+	}
+}
+
+/**
+ * Says on standard error which trees `id`'s carry to `to` left here,
+ * where no screen took them or the pi is a host: a host's journal,
+ * which outlasts the session, so a tree left behind is said somewhere
+ * that stays. A line a tree,
+ * each naming the carry and the session, since a journal is searched
+ * by the line; a path is written with its breaks as codes, so one
+ * named with a line break forges no line of another session's.
+ */
+function saidUnseen(id: string, to: string, stayed: readonly Stayed[]): void {
+	for (const one of stayed) {
+		try {
+			process.stderr.write(
+				`${WHO}: ${id}: Carried to ${oneLine(to)}, but this tree stays here: ${codesShown(one.path)}: ${one.why}\n`,
+			);
+		} catch {
+			// Standard error is closed; the carry went either way.
+		}
+	}
 }
 
 /**
@@ -479,6 +530,8 @@ async function carryWatched(
 			...(file !== undefined && existsSync(file) ? { file } : {}),
 		},
 		trees,
+		// A snapshot git reads no tree in stays here and keeps nothing back.
+		pinned: keptSnapshots(),
 		fence: fenceKindOf(places.env ?? process.env),
 		notes,
 		above,

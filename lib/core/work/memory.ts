@@ -815,6 +815,13 @@ export interface RecordWrite {
 	/** Where it lands among this process's writes, counting from one. */
 	readonly seq: number;
 	readonly held?: HeldTree;
+	/**
+	 * The records this process wrote of the same tree under other keys
+	 * since any reading held them, which this write stands over: one
+	 * write is kept for a tree, the latest, and whoever asks what every
+	 * record of a folder says needs the others too.
+	 */
+	readonly beside?: readonly HeldTree[];
 }
 
 // The records this process wrote or forgot, by directory and then by
@@ -865,8 +872,28 @@ function noteWrite(dir: string, path: string, held?: HeldTree): void {
 		ourWrites.byDir.set(at, paths);
 	}
 	ourWrites.seq += 1;
+	const beside = held === undefined ? [] : writtenBeside(paths.get(path), held);
 	paths.delete(path);
-	paths.set(path, { seq: ourWrites.seq, ...(held ? { held } : {}) });
+	paths.set(path, {
+		seq: ourWrites.seq,
+		...(held ? { held } : {}),
+		...(beside.length > 0 ? { beside } : {}),
+	});
+}
+
+/**
+ * The records `before`, the write `held` replaces, stood for that
+ * `held` is not a rewrite of: those filed under another key. A write
+ * that forgot the tree stood for none.
+ */
+function writtenBeside(
+	before: RecordWrite | undefined,
+	held: HeldTree,
+): HeldTree[] {
+	if (before?.held === undefined) return [];
+	return [...(before.beside ?? []), before.held].filter(
+		(one) => one.identity?.key !== held.identity?.key,
+	);
 }
 
 /**
