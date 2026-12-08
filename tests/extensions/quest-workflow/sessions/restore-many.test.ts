@@ -98,9 +98,21 @@ function launcher(): { opened: string[]; call: LauncherCall } {
 	return { opened, call };
 }
 
-async function reopenThrough(call: LauncherCall) {
+async function reopenThrough(call: LauncherCall, ids?: string) {
 	const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
-	return succeeded(await restore(state, { act: true, launcher: call }));
+	return succeeded(
+		await restore(state, {
+			act: true,
+			launcher: call,
+			...(ids === undefined ? {} : { ids }),
+		}),
+	);
+}
+
+/** The ids the answer says the next call takes. */
+function leftOf(result: { details?: unknown }): string[] {
+	const details = result.details as { restore: { left: string[] } };
+	return details.restore.left;
 }
 
 const names = Array.from({ length: 18 }, (_, at) => `sess-${at + 10}`);
@@ -115,25 +127,76 @@ describe("reopen-sessions past what one call opens", () => {
 		expect(new Set(shell.opened).size).toBe(16);
 		const left = names.filter((name) => !shell.opened.includes(name));
 		expect(result.message).toContain("Reopened 16 of 16 sessions");
+		expect(leftOf(result).sort()).toEqual(left.sort());
 		expect(result.message).toContain(
-			"2 more sessions were lost, past the 16 one call opens. Call reopen-sessions with force again for them, or run:",
+			`2 more sessions were lost, past the 16 one call opens. Where the person asked for every one back, reopen-sessions with force and id ${leftOf(result).join(",")} opens them, or run:`,
 		);
-		for (const name of left) {
-			expect(result.message).toContain(`pi --session '${name}'`);
+		const [, theirLines = ""] = result.message.split("past the 16");
+		for (const name of names) {
+			expect(
+				theirLines.includes(`pi --session '${name}'`),
+				`${name}'s line is among those left`,
+			).toBe(left.includes(name));
 		}
 		expect(result.message).not.toContain("by hand");
 	});
 
-	it("opens the two left on the next call", async () => {
+	it("opens the two left on the next call, by the ids it was given", async () => {
 		for (const name of names) lost(name);
 		const shell = launcher();
-		await reopenThrough(shell.call);
+		const first = await reopenThrough(shell.call);
 
-		const result = await reopenThrough(shell.call);
+		const result = await reopenThrough(shell.call, leftOf(first).join(","));
 
 		expect([...shell.opened].sort()).toEqual(names);
 		expect(result.message).toContain("Reopened 2 of 2 sessions");
 		expect(result.message).not.toContain("were lost, past the");
+	});
+
+	it("hands none of the first sixteen out again though some are lost once more", async () => {
+		// Our council found the next call took whatever was still lost,
+		// so any of the sixteen that had not come back went to the
+		// launcher a second time, ahead of the two it was called for.
+		for (const name of names) lost(name);
+		const shell = launcher();
+		const first = await reopenThrough(shell.call);
+		for (const name of shell.opened.slice(0, 3)) lost(name);
+
+		await reopenThrough(shell.call, leftOf(first).join(","));
+
+		expect(shell.opened).toHaveLength(18);
+		expect([...shell.opened].sort()).toEqual(names);
+	});
+
+	it("names the next sixteen when more than that are left", async () => {
+		const many = Array.from({ length: 40 }, (_, at) => `many-${at + 10}`);
+		for (const name of many) lost(name);
+		const shell = launcher();
+
+		const result = await reopenThrough(shell.call);
+
+		const left = leftOf(result);
+		expect(left).toHaveLength(24);
+		expect(result.message).toContain(
+			`24 more sessions were lost, past the 16 one call opens. Where the person asked for every one back, reopen-sessions with force and id ${left.slice(0, 16).join(",")} opens the next 16, or run:`,
+		);
+	});
+
+	it("lists every one without force, and says how many force opens", async () => {
+		for (const name of names) lost(name);
+		const shell = launcher();
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+
+		const result = succeeded(await restore(state, { launcher: shell.call }));
+
+		expect(shell.opened).toEqual([]);
+		expect(result.message).toContain("18 sessions to reopen:");
+		for (const name of names) {
+			expect(result.message).toContain(`(session ${name}, lost`);
+		}
+		expect(result.message).toContain(
+			"force opens the first 16 of them and names the rest for the next call.",
+		);
 	});
 
 	it("says one left as one", async () => {
