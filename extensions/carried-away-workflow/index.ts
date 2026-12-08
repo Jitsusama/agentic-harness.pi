@@ -15,8 +15,10 @@
  * it didn't come whole, or where no machine says it holds the session,
  * the pi says so and ends the same way, naming the variable that opens
  * the log here all the same. That variable opens it, saying what was
- * known of where the session is. One that has run here since its carry
- * opens as it always did. So does one whose carry its node said failed
+ * known of where the session is, and sets aside for good a carry whose
+ * word that it failed was wrong, which nothing the session takes here
+ * outweighs: he is asked once, and the starts after open without it.
+ * One that has run here since its carry opens as it always did. So does one whose carry its node said failed
  * before anything started elsewhere (lib/internal/carry/carry-failed.ts),
  * and that start sets the failed carry's done file aside, so a later
  * carry of its quest doesn't push it again; where it can't be moved,
@@ -57,6 +59,7 @@ import {
 	type Away,
 	carriedAway,
 	dropFailedCarries,
+	dropWrongCarries,
 	OPEN_HERE_ENV,
 	type Where,
 	whereItWent,
@@ -150,10 +153,17 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const where = whereItWent(away, { ...asked, rows });
 			if (env[OPEN_HERE_ENV] === session) {
 				letIn(session);
-				const opened = openedOf(session, away, where);
-				// With no screen, standard error: a host's journal, or a script's.
-				if (ctx.hasUI) ctx.ui.notify(opened, "warning");
-				else process.stderr.write(`${opened}\n`);
+				// He chose this machine, so a carry whose word was wrong, which
+				// nothing it takes here outweighs, turns no later start away.
+				const lines = [
+					openedOf(session, away, where),
+					...dropWrongCarries(asked).map((file) => unsettledOf(session, file)),
+				];
+				for (const line of lines) {
+					// With no screen, standard error: a host's journal, or a script's.
+					if (ctx.hasUI) ctx.ui.notify(line, "warning");
+					else process.stderr.write(`${line}\n`);
+				}
 				return;
 			}
 			const line = refusalOf(session, away, where, now);
@@ -238,6 +248,15 @@ const LOOK = "`mycelium sessions` says where each session runs.";
  */
 function stoodOf(session: string, file: string): string {
 	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.`;
+}
+
+/**
+ * What a start the person's variable opened says of a carry's file it
+ * couldn't set aside, where that carry's word was wrong: the start
+ * after is turned away again, whatever the session took here.
+ */
+function unsettledOf(session: string, file: string): string {
+	return `carried-away: ${session}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${file}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand.`;
 }
 
 /** How long ago `ms` was, in whole minutes, as a line says it. */

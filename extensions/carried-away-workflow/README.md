@@ -52,7 +52,12 @@ session that runs nowhere. It opens the log here, with a line saying
 that the variable opened it and what was known of where the session
 is: the person typed it, so it isn't refused, and what it may cost is
 said where it is read. The variable names one session, so a value
-left in a shell opens no other.
+left in a shell opens no other. Where the carry it opens past is one
+whose word that it failed was wrong, that start renames the carry's
+file to `<session>.carry-opened.json`, which nothing reads, so the
+starts after open without the variable: nothing the session takes
+here outweighs such a carry, and he would be asked at each. Where the
+file can't be moved, the start says so, naming it.
 
 A start that is turned away takes no prompt, a command typed with `!`
 is refused before it runs, and any run another extension starts on it
@@ -108,7 +113,8 @@ would have its next start read the session as living here.
   file stands. The node then writes a word beside the done file
   (`lib/internal/carry/carry-failed.ts`) that quotes the stamp that
   done file holds, and a carry with such a word is none, unless a
-  machine said anything home of the session's arrival since: the
+  machine said home since that the session's arrival is under way or
+  came whole: the
   session starts here as one never carried, and that start sets the
   done file aside as `<session>.carry-dropped.json`, so a later carry
   of its quest doesn't push it again; where it can't be moved, the
@@ -117,7 +123,8 @@ would have its next start read the session as living here.
   still what the word answers, so a window that looks after that
   start still ends, and still what a machine's later word home is
   weighed against, so a word that was wrong stops letting starts in
-  once that machine says anything. The window its carry left stops
+  once that machine says a pi started there, whatever carry of the
+  same quest came after it. The window its carry left stops
   waiting at the look that
   finds the word (`scripts/carried-join.ts`), says so and ends,
   starting nothing: its node starts the session here once no hold
@@ -126,17 +133,19 @@ would have its next start read the session as living here.
   takes prompts again once the word stands: its carry sets the done
   file aside as a start would, lets its hold on the session's doors
   go, so the node's next carry of it isn't refused as a second one,
-  and tells whichever asked for the carry, a person's Carry or an
-  order, that the session is no longer closing, so its runs are no
-  longer stopped and a later order is taken. A carry steered in, its
-  node's next order or a person's Carry, looks at the mark before it
-  is weighed, so neither waits on a prompt to find the word.
+  and tells both of what may have carried it, a person's Carry and
+  an order, that the session is no longer closing, whichever did
+  last, so its runs are no longer stopped and a later order is taken. A
+  carry steered in, its node's next order or a person's Carry, looks
+  at the mark before it is weighed, and a run looks at it as it
+  starts, so none waits on a prompt to find the word.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
   as it began doesn't count. Nor does anything it took on a word that
   was wrong: a carry its node said failed, which a machine then said
-  a word home of, turns its starts away whatever its log holds.
+  started a pi there, turns its starts away whatever its log holds,
+  until the person's variable opens it once.
 - A reload, which is of a session this pi already opened or already
   turned away, and a session with no log.
 
@@ -168,9 +177,16 @@ would have its next start read the session as living here.
 - A session reloaded while its mark stood, whose word comes after,
   takes prompts again but is no peer until it is reloaded once more:
   what is steered to it meanwhile waits in its inbox.
-- Any word home in the quest's outboxes since the carry, whichever
-  machine wrote it, keeps a failed carry's session shut, with the way
-  through.
+- A word home in the quest's outboxes since the carry that an arrival
+  is under way or came whole, whichever machine wrote it, keeps a
+  failed carry's session shut, with the way through. One that an
+  arrival didn't come whole unsays nothing, since that arrival
+  started no pi: the session is let in here though its done file
+  reached that machine, and an arrival tried again there says it is
+  under way, which turns the next start here away.
+- One file is kept set aside for each quest. A machine's word home
+  that comes only after a later carry of the same quest failed, and
+  was set aside over the first, is weighed against nothing.
 - The window says its node starts the session within a minute. That
   minute is a copy of the node's own wait, not read from it.
 - A word is taken back by nothing here. Its node removes it before it

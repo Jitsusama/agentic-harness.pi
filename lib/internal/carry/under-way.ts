@@ -91,6 +91,18 @@ export interface HoldTiming {
 	readonly lapsed?: (hold: CarryHold, carried: boolean) => void;
 }
 
+/**
+ * What a lapsed hold says, so the park that may end its session next
+ * isn't taken for an ordinary one. One that carried says its close
+ * never landed, as a failed host close leaves it, since a second carry
+ * would now write its work again.
+ */
+export function lapsedWords(hold: CarryHold, carried: boolean): string {
+	return carried
+		? `a carry to ${hold.to} carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.`
+		: `a carry to ${hold.to} has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.`;
+}
+
 interface Entry {
 	readonly hold: CarryHold;
 	readonly since: number;

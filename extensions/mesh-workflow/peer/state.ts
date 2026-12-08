@@ -17,6 +17,7 @@ import {
 	type CarryHold,
 	carryUnderWay,
 	holdForCarry,
+	lapsedWords,
 } from "../../../lib/internal/carry/under-way.ts";
 import { packageRoot } from "../../../lib/internal/fence/installed-only.ts";
 import { machineBooted } from "../../../lib/internal/machine/booted.ts";
@@ -400,12 +401,8 @@ export function createState(
 	// A carry that outlives its hold is said, so the park that may end it
 	// next isn't taken for an ordinary one. Called from a bare timer, it
 	// never throws: a host would end every conversation for a warning.
-	// One that carried says its close never landed, as a failed host close
-	// leaves it, since a second carry would now write its work again.
 	const lapsed = (hold: CarryHold, carried: boolean) => {
-		const text = carried
-			? `a carry to ${hold.to} carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.`
-			: `a carry to ${hold.to} has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.`;
+		const text = lapsedWords(hold, carried);
 		try {
 			journal(text);
 		} catch {
@@ -416,6 +413,11 @@ export function createState(
 	// The hold an ordered carry took at its order, which its own looks at
 	// what holds the session set aside.
 	let orderedHold: CarryHold | undefined;
+	// What either carry is told once its node said it never left: both
+	// latches, since one left latched leaves every order or stops every run.
+	const neverLeft = () => {
+		for (const latch of [pausing, ordering]) latch.neverLeft();
+	};
 	// A carried session's window joins it where it went (carried-window.ts);
 	// a host's conversation has no window of its own, so it leaves the
 	// windows viewing it a note of where it went.
@@ -457,7 +459,7 @@ export function createState(
 			await carryThisSession(m.ctx, to, {
 				timing: { lapsed },
 				judged: true,
-				neverLeft: () => pausing.neverLeft(),
+				neverLeft,
 			});
 		},
 		carryUnderWay: () => {
@@ -540,7 +542,7 @@ export function createState(
 			await carryThisSession(m.ctx, to, {
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
-				neverLeft: () => ordering.neverLeft(),
+				neverLeft,
 				...(notBefore === undefined ? {} : { notBefore }),
 			});
 		},

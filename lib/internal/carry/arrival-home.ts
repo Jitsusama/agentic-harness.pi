@@ -328,20 +328,25 @@ function wordsSince(
 }
 
 /**
- * Whether any worker said anything home of `session`'s arrival, in the
- * quest's scratch at `scratch`, since the carry whose done file was
- * written at `carried`: that it is under way, or how it ended. Any of
- * them says something started on that machine by that carry, which a
- * word that the carry failed before anything started (carry-failed.ts)
- * is weighed against.
+ * Whether any worker said home, in the quest's scratch at `scratch`,
+ * that a pi started there on `session` since the carry whose done file
+ * was written at `carried`: that its arrival is under way, or came
+ * whole. A word that the carry failed before anything started
+ * (carry-failed.ts) is weighed against this. A word that the arrival
+ * didn't come whole is none: that arrival started no pi, as the word
+ * it would be weighed against says, and one tried again says first
+ * that it is under way. Any other word counts, since only that one
+ * says nothing started.
  */
-export function saidHomeSince(
+export function startedSince(
 	scratch: string,
 	session: string,
 	carried: number,
 	now: number,
 ): boolean {
-	return wordsSince(scratch, session, carried, now).length > 0;
+	return wordsSince(scratch, session, carried, now).some(
+		({ word }) => word.whole !== false,
+	);
 }
 
 /** A worker's word of an arrival that wasn't whole, as it is said on. */
