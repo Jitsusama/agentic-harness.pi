@@ -607,7 +607,7 @@ async function carryTreeAway(
 		return no(
 			pins?.worked().includes(path) === true
 				? refusedAsUnread(pins, top)
-				: `It lies inside another tree, ${top}, not a tree of its own.`,
+				: `It lies inside another tree, ${checkoutSaid(top)}, not a tree of its own.`,
 		);
 	}
 	const on = await headOf(exec, path);
