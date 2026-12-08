@@ -76,6 +76,7 @@ function questHere(over: Partial<QuestHere>): QuestHere {
 		sessions: new Set(),
 		held: [],
 		trees: [],
+		above: [],
 		...over,
 	};
 }

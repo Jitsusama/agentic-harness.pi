@@ -120,6 +120,55 @@ describe("this session's peer", () => {
 			);
 		});
 
+		describe("on a machine its session was carried to", () => {
+			/** Lays `text` as the copy of `id`'s README brought for LOOP. */
+			const brought = (id: string, text: string) => {
+				const copy = join(root, "scratches", ".above", LOOP, id);
+				mkdirSync(copy, { recursive: true });
+				writeFileSync(join(copy, "README.md"), text);
+			};
+			const carriedHere = () => {
+				const at = surroundings();
+				return {
+					...at,
+					records: { ...at.records, above: join(root, "scratches") },
+				};
+			};
+
+			it("joins the orchestration's group from the README its carry brought", () => {
+				write([[LOOP, readme(LOOP, MISSION)]], LOOP);
+				brought(MISSION, readme(MISSION, "null", true));
+
+				const peer = localPeer(carriedHere());
+
+				expect(peer.scopes).toEqual([
+					"#orchestration/wcjqsg",
+					"#quest/wcjqsg/qcxzeb",
+				]);
+				expect(peer.orchestratedBy).toBe("WCJQSG");
+			});
+
+			it("is in no orchestration where no copy is read", () => {
+				write([[LOOP, readme(LOOP, MISSION)]], LOOP);
+				brought(MISSION, readme(MISSION, "null", true));
+
+				expect(localPeer(surroundings()).orchestratedBy).toBeUndefined();
+			});
+
+			it("takes the quests root's README over a copy, where the quest lives here too", () => {
+				write(
+					[
+						[MISSION, readme(MISSION, "null")],
+						[LOOP, readme(LOOP, MISSION)],
+					],
+					LOOP,
+				);
+				brought(MISSION, readme(MISSION, "null", true));
+
+				expect(localPeer(carriedHere()).orchestratedBy).toBeUndefined();
+			});
+		});
+
 		it("names the workspace its window opens on: the topmost orchestrator's, by address", () => {
 			write(
 				[

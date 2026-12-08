@@ -50,6 +50,7 @@ import { constants, createGzip } from "node:zlib";
 import type { Exec } from "../../core/exec/index.ts";
 import { bundleTree, neededFrom } from "../../core/work/carry.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
+import type { CarriedAbove } from "./above.ts";
 import { patchChanges } from "./changes.ts";
 import {
 	doneFileOf,
@@ -90,6 +91,8 @@ export interface Carrying {
 	readonly fence?: FenceKind;
 	/** Its quest's remembered facts. */
 	readonly notes?: readonly CarriedNote[];
+	/** The README of each quest above its own, the nearest first (above.ts). */
+	readonly above?: readonly CarriedAbove[];
 	/** The largest session file that goes as it is; `SHARE_LARGEST_FILE` unless a test names one. */
 	readonly largestFile?: number;
 	/**
@@ -202,6 +205,7 @@ async function carryAll(
 		...(carrying.notes === undefined || carrying.notes.length === 0
 			? {}
 			: { notes: carrying.notes }),
+		...(carrying.above === undefined ? {} : { above: carrying.above }),
 		// Sized where they are staged, before placing moves them.
 		...sizesIn(stage.folder, [
 			...(sessionFile === undefined ? [] : [sessionFile]),
