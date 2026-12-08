@@ -76,7 +76,7 @@ function stepWords(
 	const [first] = one.argv;
 	const last = one.argv.at(-1);
 	if (first === undefined || last === undefined) return undefined;
-	if (first.text !== "git" || first.quoting !== "none") return undefined;
+	if (first.text !== "git") return undefined;
 	if (one.assignments.length > 0 || one.heredoc !== undefined) return undefined;
 	if (one.redirects.some((redirect) => redirect.span.start < last.span.end)) {
 		return undefined;

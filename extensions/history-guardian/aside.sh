@@ -86,12 +86,9 @@ keep_work() {
 keep_branches() {
 	local name tip ref
 	for name in "$@"; do
-		# A remote's branch comes back with a fetch.
-		case $name in -r | --remotes) return 0 ;; esac
-	done
-	for name in "$@"; do
 		case $name in -*) continue ;; esac
-		# One git doesn't know it refuses itself, with nothing lost.
+		# A name that is no branch here git refuses itself, with nothing
+		# lost, and a remote's branch comes back with a fetch.
 		tip=$(git rev-parse -q --verify "refs/heads/$name^{commit}" 2>/dev/null) || continue
 		ref=refs/kept-aside/$stamp/branch/$name
 		git update-ref "$ref" "$tip" 2>/dev/null ||
