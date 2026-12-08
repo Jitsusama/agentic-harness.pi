@@ -260,6 +260,15 @@ it("stands nobody down for a sweeper's word from the future", () => {
 	).toBeUndefined();
 });
 
+it("stands a session down for a sweeper's word said this very moment", () => {
+	const lock = lockInNewFolder();
+	markSweeperHere(lock, NOW, GIT);
+
+	expect(sweeperHereSince(lock, NOW, GIT), "a word dated now").toBe(
+		"the sweeper outside the hosts started 0 s ago",
+	);
+});
+
 it("stands nobody down where no sweeper has said it starts", () => {
 	expect(
 		sweeperHereSince(lockInNewFolder(), NOW, GIT),
