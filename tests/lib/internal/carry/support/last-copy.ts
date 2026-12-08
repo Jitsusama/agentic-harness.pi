@@ -119,7 +119,7 @@ const lastCopyOf = (done: string) =>
  * for it and the done file at `done` names its work.
  */
 export const aboveRefusedFor = (above: string, done: string) =>
-	`It lies inside another tree, ${above}, not a tree of its own: git reads none in it. No carry places while it stands so, ${lastCopyOf(done)} ${UNREAD_WAY_ON}`;
+	`It lies inside another tree, "${above}", not a tree of its own: git reads none in it. No carry places while it stands so, ${lastCopyOf(done)} ${UNREAD_WAY_ON}`;
 
 /**
  * Why a snapshot is refused where git ended `code` before it answered
