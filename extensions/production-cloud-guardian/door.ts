@@ -525,7 +525,7 @@ function readingVerdict(
 			return stopped(
 				"grave",
 				[
-					`this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, and nobody can approve it here; the person runs it themselves. If you only need to look, use ${READ_EXAMPLE}.`,
+					`this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, and nobody can approve it here, so that nothing there is deleted, and no access or key changed, under their sign-in without their yes. The way past is a grant: the person's yes for these exact words, laid beside the door's list by whoever keeps the door. If you only need to look, use ${READ_EXAMPLE}.`,
 					...yes.notes,
 				].join(" "),
 				reading,

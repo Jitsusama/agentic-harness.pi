@@ -338,7 +338,9 @@ function refusal(asked: PeopleAsked): GuardianBlock {
 		block: true,
 		reason:
 			`${asked.move} puts the change in front of people, and the shell ` +
-			"can't tell whether our own council has read it. Use " +
+			"can't tell whether our own council has read it. It is sent to " +
+			"review_offer so that nobody outside is asked to read a change " +
+			"before our own council has. Use " +
 			`${asked.instead}: it goes ahead once a council of ours has read, ` +
 			"or been started on, one of the change's own commits, and says what to run " +
 			"when none has." +

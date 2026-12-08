@@ -178,6 +178,14 @@ describe("a fenced session's file tools", () => {
 		);
 	});
 
+	it("say what keeping a startup file read-only gives the person", () => {
+		expect(
+			refusal("write", { path: "~/.zshrc", content: "x" }, fence),
+		).toContain(
+			"so that text a stranger wrote, which the session may have read, can't get code written where the person's own shell runs it later",
+		);
+	});
+
 	it("refuse a link whose target isn't UTF-8, rather than follow another name", () => {
 		symlinkSync(Buffer.from([0x66, 0xff]), join(work, "odd"));
 		expect(refusal("read", { path: "odd" }, fence)).toContain(
@@ -521,13 +529,6 @@ describe("a strict session's writes", () => {
 	it("never reach what it may only read", () => {
 		expect(refusal("edit", { path: "~/.config/git/config" })).toContain(
 			"may write only",
-		);
-	});
-
-	it("say what keeping a startup file read-only gives the person", () => {
-		symlinkSync(join(home, ".zshrc"), join(work, "startup-said"));
-		expect(refusal("write", { path: "startup-said" })).toContain(
-			"so that text a stranger wrote, which the session may have read, can't get code written where the person's own shell runs it later",
 		);
 	});
 
