@@ -9,6 +9,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -125,6 +126,50 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		for (const other of others) {
 			expect(existsSync(other), `${other} is left`).toBe(true);
 		}
+	});
+
+	// As a home under a link: the arrival names the placed log by the
+	// path it was given, and the store is listed by its own.
+	it("takes a log beside the placed one where the placed one is named through a link", () => {
+		const store = folder(made, "store");
+		logIn(store, "--scratch--", NAME, SESSION, "came");
+		const odd = logIn(store, "--scratch--", "z.jsonl");
+		const linked = join(folder(made, "links"), "store");
+		symlinkSync(store, linked);
+
+		const { aside, kept } = olderLogsAside(
+			SESSION,
+			join(linked, "--scratch--", NAME),
+			store,
+			NOW,
+		);
+
+		expect(aside).toEqual([`${odd}${ASIDE}`]);
+		expect(kept).toEqual([]);
+	});
+
+	// An arrival tried again places its log again, as another file under
+	// the same name: read once, the first reading would have the log
+	// that came put aside as an older one.
+	it("leaves the placed log where it was placed again while the others were put aside", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+		const left = logIn(store, "--home--");
+
+		const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW, {
+			move: (from, to) => {
+				renameSync(from, to);
+				// A new file under the placed log's name.
+				writeFileSync(`${placed}.new`, readFileSync(placed));
+				renameSync(`${placed}.new`, placed);
+			},
+		});
+
+		expect(aside).toEqual([`${left}${ASIDE}`]);
+		expect(kept).toEqual([]);
+		expect(readFileSync(placed, "utf8"), "the placed one stands").toContain(
+			"\ncame\n",
+		);
 	});
 
 	// With no placed log to tell them from, any of them may be the one
