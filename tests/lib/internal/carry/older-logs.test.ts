@@ -82,10 +82,17 @@ describe("the older logs of a session put aside once its carried copy is placed"
 			logIn(store, "--a--", `named-${SESSION}.jsonl`),
 			logIn(store, "--a--", `2026-11-07_${SESSION}_.jsonl`),
 			logIn(store, "--a--", "renamed-by-hand.jsonl"),
+			// Named as this session's, and another's by what it holds.
+			logIn(store, "--a--", `2026-10-01_${SESSION}.jsonl`, "another"),
+			logIn(store, "--a--", `2026-10-02_x_${SESSION}.jsonl`, `x_${SESSION}`),
 			logIn(folder(made, "elsewhere"), "--c--"),
 		];
 		mkdirSync(join(store, "--b--", NAME), { recursive: true });
-		symlinkSync(placed, join(store, "--b--", `link_${SESSION}.jsonl`));
+		// A link to a log of this session that lies outside the store.
+		symlinkSync(
+			others.at(-1) ?? "",
+			join(store, "--b--", `link_${SESSION}.jsonl`),
+		);
 		symlinkSync(join(others.at(-1) ?? "", ".."), join(store, "--linked--"));
 		writeFileSync(join(store, "a-file"), "");
 
@@ -96,6 +103,44 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		for (const other of others) {
 			expect(existsSync(other), `${other} is left`).toBe(true);
 		}
+	});
+
+	// An arrival places a log under the name its done file gives, and pi
+	// in that folder reads every log's header, so one of the session's
+	// there is in the placed one's way whatever it is named.
+	it("takes a log beside the placed one by what it holds, whatever it is named", () => {
+		const store = folder(made, "store");
+		const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+		const odd = logIn(store, "--scratch--", "z.jsonl");
+		const others = [
+			logIn(store, "--scratch--", "another.jsonl", "another"),
+			logIn(store, "--scratch--", "notes.txt"),
+			logIn(store, "--home--", "z.jsonl"),
+		];
+
+		const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW);
+
+		expect(aside).toEqual([`${odd}${ASIDE}`]);
+		expect(kept).toEqual([]);
+		for (const other of others) {
+			expect(existsSync(other), `${other} is left`).toBe(true);
+		}
+	});
+
+	// With no placed log to tell them from, any of them may be the one
+	// that came.
+	it("puts none aside, saying why, where the log that came isn't where it was placed", () => {
+		const store = folder(made, "store");
+		const left = logIn(store, "--home--");
+		const placed = join(store, "--scratch--", NAME);
+
+		expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
+			aside: [],
+			kept: [
+				`${left}: the log that came isn't to be found at ${placed}, so none can be told from it`,
+			],
+		});
+		expect(existsSync(left), "it is left").toBe(true);
 	});
 
 	// The folder pi made may be spelled otherwise than the arrival spells

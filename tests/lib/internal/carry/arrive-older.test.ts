@@ -3,8 +3,9 @@
  * it ran in, through real git: pi opens an id's log in the folder it
  * runs in before any other, so that log would open in place of the one
  * that came. It is put aside where the arrival is whole, and left where
- * it isn't, where a pi here runs the session, and where the done file
- * names another session than the one arriving.
+ * it isn't, where a pi here may still write it, where nothing was
+ * asked of that, and where the done file names another session than
+ * the one arriving.
  */
 
 import {
@@ -141,9 +142,9 @@ describe("the log a session left here, once the one a carry brought is placed", 
 			sessions: store,
 			signal: stop.signal,
 			// Asked after its pi once its log is placed, and stopped there.
-			runs: () => {
+			inUse: () => {
 				stop.abort("a person stopped it");
-				return false;
+				return undefined;
 			},
 		});
 
@@ -160,15 +161,15 @@ describe("the log a session left here, once the one a carry brought is placed", 
 
 	// A pi writes its log by name: one that runs the session would make a
 	// log with no start under the old name once that was renamed.
-	it("is left where it was, which the last line says with why, where a pi here runs the session", async () => {
+	it("is left where it was, which the last line says with why, where a pi here may still write it", async () => {
 		const { from, home, store, left, scratch } = await leftBehind();
 		const asked: string[] = [];
 
 		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
 			sessions: store,
-			runs: (session) => {
+			inUse: (session) => {
 				asked.push(session);
-				return true;
+				return "a pi here runs it";
 			},
 		});
 
@@ -176,11 +177,26 @@ describe("the log a session left here, once the one a carry brought is placed", 
 		expect(said.at(-1)).toEqual({
 			kind: "sessions",
 			sessions: [{ id: SESSION, cwd: scratch }],
-			notAside: [
-				`${left}: a pi here runs this session and writes its log by name, so it would make another under the name this one left`,
-			],
+			notAside: [`${left}: a pi here runs it`],
 		});
 		expect(asked).toEqual([SESSION]);
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
+	// Nothing then says a rename is safe.
+	it("is left where it was by an arrival that isn't told how to ask what uses it", async () => {
+		const { from, home, store, left, scratch } = await leftBehind();
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+			inUse: undefined,
+		});
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+		});
 		expect(existsSync(left), "it is left where it was").toBe(true);
 	});
 
@@ -190,7 +206,7 @@ describe("the log a session left here, once the one a carry brought is placed", 
 	it("is left where it was where the done file names another session than the one arriving", async () => {
 		// As long as the arriving session's, so the file is the size named.
 		const other = "01a19111-others";
-		const { from, home, store, left } = await leftBehind(other);
+		const { from, home, store, left, scratch } = await leftBehind(other);
 		const done = doneFileOf(from, SESSION);
 		const handover = readHandover(done);
 		if (handover?.sessionFile === undefined) throw new Error("none carried");
@@ -201,13 +217,17 @@ describe("the log a session left here, once the one a carry brought is placed", 
 			readFileSync(carriedLog, "utf8").replace(SESSION, other),
 		);
 
-		const { said } = await arriveAt(home, from, fakeClock(), [], {
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
 			sessions: store,
 		});
 
-		const last = said.at(-1);
-		expect(last, "none was put aside").not.toHaveProperty("aside");
-		expect(last, "and none is said to be kept").not.toHaveProperty("notAside");
+		// It arrived, and placed the log that came, with none put aside
+		// and none said to be kept.
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: other, cwd: scratch }],
+		});
 		expect(
 			readFileSync(left, "utf8"),
 			"the other session's own log stands",

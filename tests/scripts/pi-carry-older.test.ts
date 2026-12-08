@@ -1,0 +1,172 @@
+/**
+ * An arrival of a session that left a log on the arriving machine, in
+ * another folder than it arrives in, held to what pi's own session
+ * manager then opens: pi opens an id's log in the folder it is started
+ * in before any other, so that older log opened in place of the one
+ * that came. The arrival puts it aside, and leaves it, saying so,
+ * where this machine's own record says a pi here still runs the
+ * session.
+ */
+
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it } from "vitest";
+import { RUNS_HERE } from "../../lib/internal/carry/log-in-use.ts";
+import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { sessionFolderOf } from "../../lib/internal/quest/reopening/carried.ts";
+import { currentProcessIdentity } from "../../lib/internal/quest/sessions/process-liveness.ts";
+import { openRecord } from "../../lib/internal/quest/sessions/session-registry.ts";
+import { folder, removeAll } from "../lib/internal/carry/support/machines.ts";
+import {
+	leavingWith,
+	linesOf,
+	machineIn,
+	piCarry,
+	piCarrySaid,
+} from "./support/carry-machines.ts";
+
+const run = promisify(execFile);
+/** `pi --session <id>` as pi's own session manager opens it. */
+const PI_RESUME = join(import.meta.dirname, "fixtures", "pi-resume.mts");
+const QUEST = "QEST-20261107-CARRY6";
+const SESSION = "01a19111-pi-older";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+/** What `pi --session <id>` opens where it is started in `cwd`, or why it opens none. */
+function piOpensIn(env: NodeJS.ProcessEnv, cwd: string) {
+	return run(
+		"node",
+		[
+			"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+			PI_RESUME,
+			"--session",
+			SESSION,
+		],
+		{ env, cwd },
+	).then(
+		(done) => ({ file: JSON.parse(done.stdout).file as string }),
+		(failed: { stderr?: string }) => ({ why: failed.stderr ?? "" }),
+	);
+}
+
+/**
+ * The session carried from one machine, and the machine it goes to,
+ * where it once ran in `~/before` and left a log there.
+ */
+async function carriedToWhereItRan() {
+	const cache = folder(made, "cache");
+	const from = await leavingWith(made, cache, QUEST, SESSION);
+	const to = machineIn(made, "arriving", cache);
+	const before = join(to.home, "before");
+	const sessions = join(to.home, ".pi", "agent", "sessions");
+	const store = sessionFolderOf(sessions, before);
+	mkdirSync(before);
+	mkdirSync(store, { recursive: true });
+	const older = join(store, `2026-11-01T10-00-00-000Z_${SESSION}.jsonl`);
+	writeFileSync(
+		older,
+		`${JSON.stringify({ type: "session", id: SESSION, cwd: before })}\n`,
+	);
+	const carried = await piCarry(from.env, QUEST, "--to", "elsewhere-machine");
+	expect(carried.code, "it left whole").toBe(0);
+	const arrive = () =>
+		piCarrySaid(
+			to.env,
+			"arrive",
+			QUEST,
+			"--from",
+			thisMachine(),
+			"--session",
+			SESSION,
+		);
+	const tree = join(to.home, "src", "app");
+	return {
+		to,
+		before,
+		older,
+		arrive,
+		tree,
+		placed: sessionFolderOf(sessions, tree),
+	};
+}
+
+describe("pi-carry, arriving where the session left an older log in another folder", () => {
+	it("puts it aside, so pi started in that folder opens it no more and names the one that came", {
+		timeout: 60_000,
+	}, async () => {
+		const { to, before, older, arrive, tree, placed } =
+			await carriedToWhereItRan();
+		const opened = await piOpensIn(to.env, before);
+
+		const arrived = await arrive();
+
+		expect(opened, "before the arrival pi opens it there").toEqual({
+			file: older,
+		});
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: tree }],
+			aside: [expect.stringMatching(/\.jsonl\.aside-\d{8}T\d{9}Z$/u)],
+		});
+		expect(await piOpensIn(to.env, before)).toEqual({
+			why: `Session found in different project: ${tree}, where pi asks to fork it into ${before}\n`,
+		});
+		const came = await piOpensIn(to.env, tree);
+		expect(
+			"file" in came ? dirname(came.file) : came.why,
+			"in the folder it arrived in pi opens the one placed for it",
+		).toBe(placed);
+		expect(arrived.stderr).toBe("");
+	});
+
+	// A pi writes its log by its path, so one renamed under it leaves a
+	// log with no start under the old name.
+	it("leaves it where this machine's record says a pi here runs the session, saying so on both streams", {
+		timeout: 60_000,
+	}, async () => {
+		const { to, before, older, arrive, tree } = await carriedToWhereItRan();
+		const registry = join(
+			to.home,
+			".local",
+			"state",
+			"pi",
+			"agentic-harness.pi",
+			"quest-workflow",
+			"sessions",
+		);
+		const itsPi = currentProcessIdentity();
+		if (itsPi === undefined) throw new Error("this process can't be named");
+		mkdirSync(registry, { recursive: true });
+		writeFileSync(
+			join(registry, `${SESSION}.json`),
+			JSON.stringify(
+				openRecord({
+					sessionId: SESSION,
+					instanceId: "i-1",
+					cwd: before,
+					process: itsPi,
+					now: new Date(),
+				}),
+			),
+		);
+
+		const arrived = await arrive();
+
+		const left = `${older}: ${RUNS_HERE}`;
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: tree }],
+			notAside: [left],
+		});
+		expect(arrived.stderr).toBe(
+			`pi-carry: an older log of ${SESSION} still opens in place of the one that came, where pi is started in its folder: ${left}\n`,
+		);
+		expect(existsSync(older), "it is left where it was").toBe(true);
+	});
+});

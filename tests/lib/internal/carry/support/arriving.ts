@@ -176,7 +176,7 @@ export function arrivals(made: string[]) {
 		clock: Clock = fakeClock(),
 		taken: CarriedNote[][] = [],
 		given: Partial<
-			Pick<Arriving, "largestUnzipped" | "signal" | "sessions" | "runs">
+			Pick<Arriving, "largestUnzipped" | "signal" | "sessions" | "inUse">
 		> = {},
 		through: Exec = exec,
 	) {
@@ -199,6 +199,8 @@ export function arrivals(made: string[]) {
 			timed: (timed) => {
 				timings.push(timed);
 			},
+			// Known to be written and started by nothing here, unless told.
+			inUse: () => undefined,
 			...given,
 			sessions: store,
 		});
