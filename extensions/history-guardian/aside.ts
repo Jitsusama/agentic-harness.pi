@@ -77,6 +77,17 @@ const SHELL_PATTERN = /[*?[]/;
 const holdsPattern = (text: string) =>
 	SHELL_PATTERN.test(stripShellData(text).replace(/\\./g, ""));
 
+/** A line with the step before each command that can take it. */
+export interface SetAside {
+	/** The line as it runs. */
+	readonly call: string;
+	/**
+	 * How many of its commands throw away uncommitted work and run as
+	 * written, with no copy kept, being written where no step can go.
+	 */
+	readonly asWritten: number;
+}
+
 /** `path` as one shell word, read as it is whatever it holds. */
 const asWritten = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
 
@@ -89,19 +100,20 @@ const asWritten = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
  * The step also goes before each command that throws away uncommitted
  * work without being one of `matches`, read in `cwd` and then where
  * a plain `cd` on the line moves to; one written where the step can't
- * go is left as it is.
+ * go is left as it is, and counted.
  * Nothing is answered where no step was put anywhere.
  */
-export function setAsideFirst(
+export function setAside(
 	command: string,
 	matches: readonly DestructiveMatch[],
 	cwd?: string,
-): string | null {
+): SetAside | null {
 	const wanted = matches.filter((match) => match.keeps !== undefined).length;
 	const line = tokenize(command);
 	if (!line.supported) return null;
 	const edits: Edit[] = [];
 	let kept = 0;
+	let unkept = 0;
 	let dir = cwd;
 	let mayNotHaveMoved = false;
 	let before = 0;
@@ -136,9 +148,10 @@ export function setAsideFirst(
 			joins.every(({ op }) => PLAIN_JOINS.has(op)) &&
 			takesStep(one, first, last) &&
 			!READ_ANEW.test(text) &&
-			!(found?.keeps === "untracked" && holdsPattern(text));
+			!(cleans(found, words) && holdsPattern(text));
 		if (!fits) {
 			if (must) return null;
+			unkept += 1;
 			continue;
 		}
 		if (must) kept += 1;
@@ -148,7 +161,15 @@ export function setAsideFirst(
 		});
 	}
 	if (kept !== wanted || edits.length === 0) return null;
-	return applyEdits(command, edits);
+	return { call: applyEdits(command, edits), asWritten: unkept };
+}
+
+/** Whether a command is a clean, forced or not: the step moves files for either. */
+function cleans(
+	found: DestructiveMatch | null,
+	words: readonly Word[],
+): boolean {
+	return found?.keeps === "untracked" || words[1]?.text === "clean";
 }
 
 /**

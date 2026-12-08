@@ -331,7 +331,7 @@ describe("a git command that throws away uncommitted work in the files it names"
 		const ran = await guarded("git restore notes.txt; git clean");
 
 		expect(ran.code, ran.out).toBe(0);
-		expect(ran.out).toMatch(/Set aside first: 1 untracked file, moved to /);
+		expect(ran.out).toMatch(/Set aside first: 1 untracked path, moved to /);
 	});
 
 	it("leaves a clean with no force and a pattern the shell reads as written", async () => {

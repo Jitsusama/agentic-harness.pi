@@ -42,14 +42,21 @@ export interface Rewrite {
 const WORKED_OUT = /[$`'"*?[\\]/;
 
 /**
- * A word the shell writes out as others before git sees it: one that
- * opens with a tilde, or holds braces around a comma or a range. A
- * commit named `main~1` or `main@{1}` is neither.
+ * A word that is no commit's name: one the shell writes out as others
+ * before git sees it, opening with a tilde or holding braces with a
+ * comma or a range between them, whatever else they hold; or one that
+ * opens with a colon, as git's own words for a path do. A commit named
+ * `main~1` or `main@{1}` is none of these.
  */
-const WRITTEN_OUT = /^~|\{[^{}]*(?:,|\.\.)[^{}]*\}/;
+const WRITTEN_OUT = /^[~:]|\{.*(?:,|\.\.).*\}/;
 
-/** Where a shell command's parts end, so each is read on its own. */
-const PARTS = /(&&|\|\||[;|\n])/;
+/**
+ * Where a shell command's parts end, so each is read on its own: an
+ * and, an or, a semicolon, a pipe, a newline, or the lone ampersand
+ * that sends one to the background, which is none of `2>&1`, `>&2`
+ * or `&>`.
+ */
+const PARTS = /(&&|\|\||[;|\n]|(?<![<>&])&(?![>&]))/;
 
 /**
  * The history guard's step as it is written before a command: its
@@ -105,24 +112,26 @@ const STASH_READS = new Set(["list", "show", "drop", "clear", "create"]);
  * for these very words counts, joined so the command runs only where
  * the step ended well.
  *
- * Of several on one line the first names the checkout, and the one
- * answered is the one in that checkout with most to lose: the first
- * that throws work away with no step before it, else the first that
- * throws work away, else the first. A step before one command keeps
- * nothing for the next, so a line is kept first only where each of
- * them is.
+ * Of several on one line one is answered, the one with most to
+ * lose: the first that throws work away with no step before it,
+ * wherever it runs; else the first that does more than catch up, so a
+ * switch before a kept restore is still told; else the first. A step
+ * before one command keeps nothing for the next, so a line is kept
+ * first only where each that throws work away is. The others are not
+ * answered: a line that rewrites two checkouts claims one.
+ *
+ * A `cd` in a pipeline moves a shell of its own and is not followed.
+ * One after an or may not have run, and one after an and may not have
+ * once its run of ands ends: the folder it names is still taken for
+ * the checkout, and from there on every word of a checkout is read as
+ * a path, until a `cd` that runs whatever came before it.
  */
 export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
-	const [first, ...rest] = rewritesIn(command, cwd);
-	if (!first) return undefined;
-	const there = [
-		first,
-		...rest.filter(({ checkout }) => checkout === first.checkout),
-	];
+	const all = rewritesIn(command, cwd);
 	return (
-		there.find((one) => one.discards && !one.keptFirst) ??
-		there.find((one) => one.discards) ??
-		first
+		all.find((one) => one.discards && !one.keptFirst) ??
+		all.find((one) => !one.catchesUp) ??
+		all[0]
 	);
 }
 
@@ -134,12 +143,24 @@ function rewritesIn(command: string, cwd: string): Rewrite[] {
 		.replace(KEPT_STEP, KEPT)
 		.replace(QUOTED, "''");
 	let dir: string | undefined = cwd;
+	// Whether the shell is surely in `dir`, and whether it stops being
+	// sure once the run of ands a `cd` stands in has ended.
+	let sure = true;
+	let sureInRun = false;
 	const pieces = runs.split(PARTS);
 	for (let index = 0; index < pieces.length; index += 2) {
 		const part = pieces[index] ?? "";
+		const before = pieces[index - 1];
 		const words = part.trim().split(/\s+/);
+		if (sureInRun && before !== "&&") {
+			sure = false;
+			sureInRun = false;
+		}
 		if (words[0] === "cd") {
+			if (before === "|" || pieces[index + 1] === "|") continue;
 			dir = words.length === 1 ? homedir() : movedTo(dir, words.slice(1));
+			sure = before !== "||" && (sure || before !== "&&");
+			sureInRun = sure && before === "&&";
 			continue;
 		}
 		let at = words.findIndex((word) => !/^\w+=/.test(word));
@@ -161,7 +182,11 @@ function rewritesIn(command: string, cwd: string): Rewrite[] {
 				checkout,
 				command: part.trim(),
 				catchesUp: words[at] === "pull",
-				discards: discardsWork(words[at] ?? "", words.slice(at + 1), runsIn),
+				discards: discardsWork(
+					words[at] ?? "",
+					words.slice(at + 1),
+					sure ? runsIn : undefined,
+				),
 				keptFirst:
 					pieces[index - 1] === "&&" &&
 					stepFor(worded(pieces[index - 2] ?? ""), worded(part)),
@@ -208,8 +233,9 @@ function rewrites(verb: string, args: readonly string[]): boolean {
  * Where `dir` isn't known, every argument that is no option is read
  * as a path, for the same reason, and so is one the shell works out
  * wherever it is: a variable, a pattern, a word in quotes, braces or
- * a tilde it opens with. A clean throws work away only where
- * `rewrites` says it removes anything: forced, and no dry run.
+ * a tilde it opens with, and one that opens with a colon. A clean is
+ * always read as throwing work away: which does is git's to say, by
+ * its force, its dry run and its own setting, and the step asks it.
  */
 export function discardsWork(
 	verb: string,
@@ -241,7 +267,7 @@ export function discardsWork(
 		case "reset":
 			return args.some((arg) => /^--(?:hard|merge)$/.test(arg));
 		case "clean":
-			return rewrites(verb, args);
+			return true;
 		default:
 			return false;
 	}

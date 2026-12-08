@@ -57,7 +57,7 @@ describe("a line of several git commands that rewrite a checkout", () => {
 			command: "git rebase origin/main",
 			catchesUp: false,
 		});
-		expect(rewriteIn("git pull", main)?.catchesUp).toBe(true);
+		expect(rewriteIn("git pull", main)).toMatchObject({ catchesUp: true });
 	});
 
 	it("answers one that throws work away in another checkout than the first's", () => {
@@ -107,7 +107,9 @@ describe("a line of several git commands that rewrite a checkout", () => {
 	])(
 		"reads a checkout's word in the folder a cd that ran moved to: %s",
 		(command) => {
-			expect(rewriteIn(command, checkout("main"))?.discards).toBe(false);
+			expect(rewriteIn(command, checkout("main"))).toMatchObject({
+				discards: false,
+			});
 		},
 	);
 });
