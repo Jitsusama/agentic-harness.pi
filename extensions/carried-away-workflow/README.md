@@ -96,7 +96,10 @@ would have its next start read the session as living here.
 
 - A session that came back: an arrival here was recorded since it
   left that doesn't say it failed to come whole, or another machine's
-  done file for it lies here and its log here was written since.
+  done file for it lies here and its log here was written since, by
+  an arrival placing it. A log whose last entry is stamped since that
+  file was written by a pi here, as pi adds an entry when it starts
+  with another thinking level, so it is still the old one.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
