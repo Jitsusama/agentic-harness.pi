@@ -198,8 +198,13 @@ export const GUARDS = {
 	attribution: declare({
 		name: "attribution",
 		class: "form",
-		description: "Refuses a gh command it cannot attribute",
-		defaultMode: "block",
+		description:
+			"Says on a gh command's result what went up without the footer",
+		// An issue for each of several things the person asked for is
+		// their work, and a later edit in a simple form puts the footer
+		// on. Block refuses the command instead. A body file that can't
+		// be read is refused in either, since no content gate read it.
+		defaultMode: "redirect",
 		groups: ["github"],
 	}),
 	prose: declare({

@@ -35,6 +35,7 @@ import {
 	type Answer,
 	declined,
 	type hostedChange,
+	messageOf,
 	refuse,
 	say,
 } from "./shared.ts";
@@ -143,16 +144,25 @@ async function sayMerged(
 /**
  * The package config's `review` section, or why the config couldn't be
  * read: a file that doesn't parse is not one naming no gate, or a stray
- * comma would turn every repo's gate off without a word.
+ * comma would turn every repo's gate off without a word. Nor is one
+ * that holds the section at its root, beside `sections` rather than in
+ * it, where the loader drops it: a gate written there would never run.
+ * With the section comes the file it was read from, for a refusal of
+ * its shape to name.
  */
 export async function reviewSection(): Promise<{
 	review?: unknown;
+	path?: string;
 	unread?: string;
 }> {
 	const loaded = await loadPackageConfig();
-	return loaded.ok
-		? { review: loaded.config.sections[REVIEW_SLUG] }
-		: { unread: loaded.error };
+	if (!loaded.ok) return { unread: loaded.error };
+	if (loaded.strays?.includes(REVIEW_SLUG)) {
+		return {
+			unread: `The package config at ${loaded.path} holds "${REVIEW_SLUG}" at its root, where nothing reads it: a section is read from under "sections".`,
+		};
+	}
+	return { review: loaded.config.sections[REVIEW_SLUG], path: loaded.path };
 }
 
 /**
@@ -161,6 +171,8 @@ export async function reviewSection(): Promise<{
  */
 export interface MergeGating {
 	readonly review?: unknown;
+	/** The file `review` was read from, named where its shape is refused. */
+	readonly path?: string;
 	readonly unread?: string;
 	readonly cwd: string;
 	readonly run: RunGate;
@@ -198,8 +210,15 @@ async function gated(
 	}
 	const gate = gateFor(gating.review, change.repo.key);
 	if (gate.kind === "none") return { unnamed: true };
-	if (gate.kind === "malformed")
-		return { refused: `${gate.problem} Not merged.` };
+	if (gate.kind === "malformed") {
+		// A refusal with no file named leaves a session nobody watches
+		// with nothing to mend, and every merge on the machine stopped.
+		const where =
+			gating.path === undefined
+				? ""
+				: ` It is read from sections.${REVIEW_SLUG} in ${gating.path}: mend it there, then merge again.`;
+		return { refused: `${gate.problem}${where} Not merged.` };
+	}
 	const unreadable = gateMethodRefusal(method, change.repo.key);
 	if (unreadable !== undefined) return { refused: unreadable };
 	// Read here whether or not an expectation was given: one the backend
@@ -392,11 +411,24 @@ export async function merge(
 	// change has been accepted for a batch that may still fail CI. The reader
 	// of that sentence goes on to prune the branch and call the work done.
 	if (outcome.kind === "enqueued") {
-		// It lands when the queue reaches it, which is when it is said landed.
-		noteQueued(change, params.person);
+		// It lands when the queue reaches it, which is when it is said
+		// landed. The queue has it either way, so a note that can't be
+		// written is said after that, never in place of it.
+		let unnoted = "";
+		try {
+			noteQueued(change, params.person);
+		} catch (error) {
+			unnoted = ` It couldn't be noted as queued here (${messageOf(error)}), so nothing here says when it lands: read the change to see.`;
+		}
 		return say(
-			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}.${noGateSaid} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.`,
-			{ ok: true, merged: false, enqueued: true, ...ungated },
+			`${GLYPH.queued} ${change.label} enqueued${outcome.detail ? `: ${outcome.detail}` : ""}.${noGateSaid} It lands when the queue reaches it, and not at all if its checks fail, so do not prune the branch on the strength of this.${unnoted}`,
+			{
+				ok: true,
+				merged: false,
+				enqueued: true,
+				...(unnoted === "" ? {} : { noted: false }),
+				...ungated,
+			},
 		);
 	}
 	// Landing is the moment a change stops being in play, and nothing
@@ -411,14 +443,25 @@ export async function merge(
 	// That one lands when the queue reaches it and not at all if its
 	// checks fail, which is exactly the state in which it is still
 	// yours to watch.
-	const letGo = await attachments().detach(change.label);
+	//
+	// The change has merged by now, whatever the attachment's folder
+	// allows: one that can't be let go is said after that, with what
+	// to do, so the answer never reads as a merge that failed.
+	let letGo = false;
+	let stillAttached = "";
+	try {
+		letGo = await attachments().detach(change.label);
+	} catch (error) {
+		stillAttached = ` It is still attached here, since letting go of it failed (${messageOf(error)}): detach it, or later calls take it for the change in play.`;
+	}
 	if (bus) await sayMerged(bus, bound, change, params.person, outcome.commit);
 	return say(
-		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${noGateSaid}${letGo ? " Detached, since it is no longer what you are working on." : ""}`,
+		`${GLYPH.lands} ${change.label} merged${outcome.commit ? ` at ${outcome.commit.slice(0, 12)}` : ""}.${noGateSaid}${letGo ? " Detached, since it is no longer what you are working on." : ""}${stillAttached}`,
 		{
 			ok: true,
 			merged: true,
 			detached: letGo,
+			...(stillAttached === "" ? {} : { stillAttached: true }),
 			...(outcome.commit === undefined ? {} : { commit: outcome.commit }),
 			...ungated,
 		},

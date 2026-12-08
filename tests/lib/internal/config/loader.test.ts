@@ -37,6 +37,28 @@ describe("loadPackageConfig", () => {
 		});
 	});
 
+	it("names the root's keys that nothing reads, beside what it read", async () => {
+		const path = join(dir, "config.json");
+		const sections = { "quest-workflow": { questsRoot: "/tmp/q" } };
+		await writeFile(
+			path,
+			JSON.stringify({
+				review: { merge: {} },
+				version: 1,
+				sections,
+				Sections: {},
+			}),
+			"utf8",
+		);
+
+		expect(await loadPackageConfig(path)).toEqual({
+			ok: true,
+			path,
+			config: { version: 1, sections },
+			strays: ["review", "Sections"],
+		});
+	});
+
 	it("fails on malformed JSON", async () => {
 		const path = join(dir, "config.json");
 		await writeFile(path, "{ not json", "utf8");

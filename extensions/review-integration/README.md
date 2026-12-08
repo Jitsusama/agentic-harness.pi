@@ -529,9 +529,33 @@ run, and says so twice: on top of what the person is asked, and in
 the answer, after the commit it merged at or the word that a queue
 took it: "No merge gate is named for `github:Jitsusama/core.nix` on
 this machine, so none ran." Its details carry `mergeGate: "none"`.
-A gate is named per machine, under the repo's key exactly as the
-sentence writes it, so a machine laid without the entry otherwise
-merges unread in silence.
+A gate is named per machine, under the repo's key as the sentence
+writes it, so a machine laid without the entry otherwise merges
+unread in silence. On `github:`, which reads a repo's name without
+case, a key that differs from the repo's only by case names the same
+repo; two such keys that say the one gate are read as it, and two
+whose gates differ are refused, since which is meant can't be told.
+Other forges are read letter for letter. Settings out of shape
+refuse the merge too, whatever repo is merging, never read as naming
+no gate, so a slip of a key doesn't leave every merge unread: a
+`review` section that is no object, or written at the file's root
+rather than under `sections`; `merge` in another case, or `gates`
+written straight under `review`; any key under `merge` other than
+`gates`; and a key under `gates` with no forge before its colon or
+with space around it, which can name no repo. Each refusal names the
+file to mend. The file is read by every session on the machine, so a
+key a later version reads under `merge` refuses merges in sessions
+still running this one until they are reloaded.
+
+Once the backend has answered that it merged a change, or that its
+queue took it, the answer says so whatever follows: where the
+attachment then can't be let go, or the change can't be noted as
+queued, that is said after, with what it leaves to do, and the
+details carry `stillAttached: true` or `noted: false`; the landing
+is said on the bus all the same. So a merge the backend said went
+through never reads as one that failed. A backend whose own answer
+is lost after the forge merged still reads as a failure: read the
+change to see.
 
 A merge that asks for a `method` hands it to the gate in
 `REVIEW_MERGE_METHOD`, and a merge that asks for none runs the gate
