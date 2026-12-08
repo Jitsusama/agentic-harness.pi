@@ -25,8 +25,8 @@ import {
 	othersOn,
 	ownLeases,
 	RUN_KINDS,
-	rewriteIn,
 } from "../../../lib/mesh/lease.ts";
+import { rewriteIn } from "../../../lib/mesh/rewrite.ts";
 import { senderOf } from "../../../lib/mesh/transport.ts";
 
 let root: string;

@@ -47,13 +47,13 @@ import {
 	othersIn,
 	othersOn,
 	RUN_LEASE_MS,
-	rewriteIn,
 } from "../../lib/mesh/lease.ts";
 import { census } from "../../lib/mesh/liveness.ts";
 import { clock, type Message, senderIdentity } from "../../lib/mesh/message.ts";
 import { plainQuotes } from "../../lib/mesh/one-line.ts";
 import type { Peer } from "../../lib/mesh/peer.ts";
 import type { Presence, Presences } from "../../lib/mesh/presence.ts";
+import { rewriteIn } from "../../lib/mesh/rewrite.ts";
 import { mayReplace, sentBy } from "../../lib/mesh/thread.ts";
 import type { Told } from "../../lib/mesh/told.ts";
 import type { Transport } from "../../lib/mesh/transport.ts";

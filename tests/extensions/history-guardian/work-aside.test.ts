@@ -13,7 +13,7 @@ import {
 	declareGuards,
 	GUARDS,
 } from "../../../lib/internal/guardian/guards.ts";
-import { rewriteIn } from "../../../lib/mesh/lease.ts";
+import { rewriteIn } from "../../../lib/mesh/rewrite.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import { runIn } from "./guarded.ts";
 

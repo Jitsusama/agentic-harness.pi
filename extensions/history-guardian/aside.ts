@@ -42,7 +42,7 @@ import {
 	type DestructiveMatch,
 	detectDestructiveCommand,
 } from "../../lib/core/internal/guardian/history-gate.ts";
-import { discardsWork, movedTo } from "../../lib/mesh/lease.ts";
+import { discardsWork, movedTo } from "../../lib/mesh/rewrite.ts";
 import { stripShellData } from "../../lib/shell/index.ts";
 
 /** The step itself, a script beside this file. */
