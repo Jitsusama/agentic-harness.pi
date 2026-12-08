@@ -433,6 +433,16 @@ describe("reading which changes a typed line asks a review of", () => {
 		["says a review is done", "I reviewed Shopify/world#12 yesterday"],
 		["says not to review it", "don't review Shopify/world#12 after all"],
 		["says to stop", "stop reviewing Shopify/world#12"],
+		["says not to look at it", "don't look at Shopify/world#12 yet"],
+		[
+			"says not to take a look at it",
+			"do not take a look at https://github.com/Shopify/world/pull/12",
+		],
+		["says to stop looking at it", "stop looking at Shopify/world#12"],
+		[
+			"says there is no need to look",
+			"Shopify/world#12: no need to look at it",
+		],
 		[
 			"says not to post the review",
 			"Do not post a review on Shopify/world#12 yet",
@@ -445,6 +455,8 @@ describe("reading which changes a typed line asks a review of", () => {
 		"take a look at https://github.com/Shopify/world/pull/12",
 		"have a look: https://github.com/Shopify/world/pull/12",
 		"look at https://github.com/Shopify/world/pull/12 when you can",
+		"look at https://github.com/Shopify/world/pull/12, and don't look at the generated files",
+		"don't just look at the tests in https://github.com/Shopify/world/pull/12",
 	])("takes a change they say to look at: %s", (line) => {
 		expect(reviewsAskedFor(line)).toEqual([world("12")]);
 	});
@@ -472,6 +484,10 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 		`review what ${message} asks for`,
 		`Feedback please:\n${message}`,
 		"review https://github.com/Shopify/world/issues/12",
+		`look at ${message}, but don't look at its tests`,
+		// Which link leads to a change to review is not the program's to
+		// tell: what bounds this is the run the line starts.
+		"look at why https://builds.example/runs/7 is red",
 	])(
 		"is so of a line that asks and holds a link that is no change: %s",
 		(line) => {
@@ -485,6 +501,8 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 		["asks only in a link's own letters", "see https://chat.example/review/17"],
 		["asks only in a quoted line", `> take a look at ${message}\nok`],
 		["says not to", `don't review ${message} yet`],
+		["says not to look at it", `don't look at ${message} yet`],
+		["says to hold off on looking", `hold off on looking at ${message}`],
 		["says not to post", `look at ${message} but don't post it`],
 		[
 			"is beside one that takes every review back",
@@ -513,6 +531,8 @@ describe("reading which changes a typed line takes a review back from", () => {
 		"Don't leave feedback on Shopify/world#12",
 		"no need to give feedback on Shopify/world#12",
 		"don\u2019t review Shopify/world#12",
+		"don't look at Shopify/world#12",
+		"no need to take another look at Shopify/world#12",
 	])("takes back each change named in: %s", (line) => {
 		expect(reviewsTakenBack(line)).toEqual(twelve);
 	});

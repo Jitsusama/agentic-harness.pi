@@ -1,0 +1,324 @@
+/**
+ * A line that points a session at a change is the person's ask for a
+ * review of it.
+ *
+ * What the program holds a line that names no change to, since which
+ * change a message means is the session's reading: the changes whose
+ * diff the session reads in the run that line started, each once; no
+ * change the person said not to review; and no word of it said as
+ * theirs of a change the session has not yet read.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+	ASKED,
+	answered,
+	link,
+	REFUSED,
+	session,
+	WINDOW,
+} from "../support/asked-review.ts";
+
+/** What a refusal says while the last line points at a link. */
+const POINTED = "asks for a review of what a link leads to";
+
+/** What only a line that named this change is said to have done. */
+const NAMED = "The person asked for a review of this change";
+
+/**
+ * Joel, 8 December, typed "take a look at" and a link to a message
+ * that asked him to review a colleague's change. The review was
+ * written, and then held for a second line from him, since his line
+ * named no change and said no "review". What points the session at a
+ * change is his ask for it, whatever the verb; and where his line
+ * points at a message, the change is the one the session reads in
+ * answering that line.
+ */
+describe("a line that points the session at a change, whatever its verb", () => {
+	const message = "https://chat.example/archives/C1/p1796742949475689";
+
+	it("is their ask where it says to take a look at the change", async () => {
+		const { hears, reviews, posts } = session([260]);
+		hears(`take a look at ${link(260)}`);
+
+		expect(await reviews(260, "approve")).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is their ask for the change the session reads next, where it points at a message", async () => {
+		const { hears, reviews, posts } = session([261]);
+		hears(`take a look at ${message}`);
+
+		expect(await reviews(261, "approve")).toContain(
+			`Posted an approval on Shopify/world#261 ${ASKED}: "take a look at ${message}".`,
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("is their ask for each change read in answering it, once each", async () => {
+		const { hears, reads, reviews, publishes, drafts, posts } = session([
+			262, 263,
+		]);
+		hears(`review what ${message} asks for`);
+
+		expect(await reviews(262)).toContain(ASKED);
+		expect(await reviews(263)).toContain(ASKED);
+		await reads(262);
+		await drafts(262);
+		const second = await publishes(262);
+		expect(second).toMatch(REFUSED);
+		expect(second, "a second review is not one more read away").not.toContain(
+			"publish again",
+		);
+		expect(posts()).toBe(2);
+	});
+
+	it("says of a change not yet read how its review would post, and never that they asked for it", async () => {
+		const { hears, call } = session([264]);
+		hears(`take a look at ${message}`);
+
+		const seen = await call("review_see", 264, { action: "change" });
+		const said = await call("review_say", 264, {
+			action: "comment",
+			body: "This sinks where it is deep.",
+		});
+
+		for (const answer of [seen, said]) {
+			expect(answer).toContain("⊘ morgan wrote this change");
+			expect(answer).toContain(POINTED);
+			expect(answer).not.toContain(NAMED);
+		}
+	});
+
+	it("says a change is asked for once its diff is read in answering that line", async () => {
+		const { hears, reads, call } = session([274]);
+		hears(`take a look at ${message}`);
+		await reads(274);
+
+		expect(await call("review_see", 274, { action: "change" })).not.toContain(
+			"⊘",
+		);
+	});
+
+	it("says nothing of that line on a read once the run it started is over", async () => {
+		const { stub, hears, call } = session([275]);
+		hears(`take a look at ${message}`);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+
+		const seen = await call("review_see", 275, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).not.toContain(POINTED);
+	});
+
+	it("says to read the diff where a review is published with none read since", async () => {
+		const { hears, reads, drafts, publishes, posts } = session([265]);
+		await reads(265);
+		hears(`take a look at ${message}`);
+		await drafts(265);
+
+		const unread = await publishes(265);
+
+		expect(unread).toMatch(REFUSED);
+		expect(unread).toContain(
+			"read its diff with review_see diff and publish again: nothing more is asked of the person.",
+		);
+		expect(posts()).toBe(0);
+	});
+
+	it("reaches no change read after their next line", async () => {
+		const { hears, reviews, posts } = session([266]);
+		hears(`take a look at ${message}`);
+		hears("and tell me what the build did");
+
+		expect(await reviews(266)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it.each([
+		["the run it started ends", "agent_end", { type: "agent_end" }],
+		[
+			"an extension's message",
+			"input",
+			{
+				type: "input",
+				text: "background work is reporting",
+				source: "extension",
+			},
+		],
+		[
+			"words over rpc",
+			"input",
+			{ type: "input", text: "carry on", source: "rpc" },
+		],
+		[
+			"a command typed to pi",
+			"input",
+			{ type: "input", text: "/reviewing", source: "interactive" },
+		],
+	])("reaches no change read after %s", async (_what, event, sent) => {
+		const { stub, hears, reviews, posts } = session([276]);
+		hears(`take a look at ${message}`);
+		await stub.lifecycle.get(event)?.(sent, WINDOW);
+
+		const after = await reviews(276);
+
+		expect(after).toMatch(REFUSED);
+		expect(after).not.toContain("publish again");
+		expect(posts()).toBe(0);
+	});
+
+	it("reaches the run it starts where it was typed to wait for the run going to end", async () => {
+		const { stub, reviews, posts } = session([277, 278]);
+		const ends = () =>
+			stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		await stub.lifecycle.get("input")?.(
+			{
+				type: "input",
+				text: `take a look at ${message}`,
+				source: "interactive",
+				streamingBehavior: "followUp",
+			},
+			WINDOW,
+		);
+		await ends();
+
+		expect(await reviews(277)).toContain(ASKED);
+		await ends();
+		expect(await reviews(278)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("still reaches a change read before the run it started ended", async () => {
+		const { stub, hears, reads, drafts, publishes, posts } = session([279]);
+		hears(`take a look at ${message}`);
+		await reads(279);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		await drafts(279);
+
+		expect(await publishes(279)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no change whose diff was asked for before that line was typed", async () => {
+		let typed = () => {};
+		const diff = answered(280)["pr diff 280"]?.stdout ?? "";
+		const { hears, reads, drafts, publishes, posts } = session([280], {
+			"diff 280": {
+				// Typed while the diff is on its way.
+				get stdout() {
+					typed();
+					return diff;
+				},
+			},
+		});
+		typed = () => void hears(`take a look at ${message}`);
+		await reads(280);
+		typed = () => {};
+		await drafts(280);
+
+		const begunBefore = await publishes(280);
+		await reads(280);
+
+		expect(begunBefore).toMatch(REFUSED);
+		expect(begunBefore).toContain("publish again");
+		expect(await publishes(280)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no change they said not to review, until they name it again", async () => {
+		const { hears, reviews, publishes, reads, posts } = session([281]);
+		hears(`don't review ${link(281)}`);
+		hears(`take a look at ${message}`);
+
+		const declined = await reviews(281);
+		hears(`ok, review ${link(281)}`);
+		await reads(281);
+
+		expect(declined).toMatch(REFUSED);
+		expect(declined).not.toContain("publish again");
+		expect(await publishes(281)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("posts nothing on a change whose host says no head, and says no read would", async () => {
+		const own = answered(282);
+		const record = own["Shopify/world/pulls/282"] as { stdout: string };
+		record.stdout = JSON.stringify({
+			...JSON.parse(record.stdout),
+			head: { ref: "topic" },
+		});
+		const { hears, reviews, posts } = session([], own);
+		hears(`take a look at ${message}`);
+
+		const headless = await reviews(282);
+
+		expect(headless).toMatch(REFUSED);
+		expect(headless).toContain("its host says no head for it");
+		expect(headless).not.toContain("publish again");
+		expect(posts()).toBe(0);
+	});
+
+	it.each([
+		["not to look at it", (pull: number) => `don't look at ${link(pull)} yet`],
+		["not to take a look", () => `don't take a look at ${message}`],
+		["to stop looking", () => `stop looking at ${message}`],
+	])("is no ask where it says %s", async (_what, line) => {
+		const { hears, reviews, posts } = session([283]);
+		hears(line(283));
+
+		const turnedDown = await reviews(283);
+
+		expect(turnedDown).toMatch(REFUSED);
+		expect(turnedDown).not.toContain("publish again");
+		expect(posts()).toBe(0);
+	});
+
+	it("still reaches a change read before their next line", async () => {
+		const { hears, reads, drafts, publishes, posts } = session([267]);
+		hears(`take a look at ${message}`);
+		await reads(267);
+		hears("be thorough");
+		await drafts(267);
+
+		expect(await publishes(267)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is forgotten as the session becomes another", async () => {
+		const { stub, hears, reviews, posts } = session([270]);
+		hears(`take a look at ${message}`);
+		await stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason: "new" },
+			{ sessionManager: { getSessionId: () => "another" } },
+		);
+
+		const forgotten = await reviews(270);
+
+		expect(forgotten).toMatch(REFUSED);
+		expect(forgotten).not.toContain("publish again");
+		expect(posts()).toBe(0);
+	});
+
+	it("is taken back by a later line that says not to post", async () => {
+		const { hears, reads, drafts, publishes, posts } = session([268]);
+		hears(`take a look at ${message}`);
+		await reads(268);
+		hears("don't post it yet");
+		await drafts(268);
+
+		expect(await publishes(268)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it.each([
+		["holds no link", "take a look"],
+		["asks for nothing of the link", `see ${message}`],
+	])("is no ask where it %s", async (_what, line) => {
+		const { hears, reviews, posts } = session([269]);
+		hears(line);
+
+		expect(await reviews(269)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+});

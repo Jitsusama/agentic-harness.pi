@@ -17,129 +17,22 @@
  * never the session's account of it.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
-import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
-
-const link = (pull: number) => `https://github.com/Shopify/world/pull/${pull}`;
-
-/** One open change by morgan, as its host answers it, its head at `sha`. */
-const answered = (pull: number, sha = "abc1234") => ({
-	[`Shopify/world/pulls/${pull}`]: {
-		stdout: JSON.stringify({
-			number: pull,
-			title: "Teach the widget to swim",
-			body: "It sinks today.",
-			state: "open",
-			draft: false,
-			merged_at: null,
-			user: { login: "morgan" },
-			base: { ref: "main" },
-			head: { ref: "topic", sha },
-			html_url: link(pull),
-			created_at: "2026-08-01T00:00:00Z",
-			updated_at: "2026-08-02T00:00:00Z",
-		}),
-	},
-	[`pr diff ${pull}`]: {
-		stdout: [
-			"diff --git a/lib/pool.rb b/lib/pool.rb",
-			"index 1111111..2222222 100644",
-			"--- a/lib/pool.rb",
-			"+++ b/lib/pool.rb",
-			"@@ -1 +1 @@",
-			"-sinks",
-			"+floats",
-			"",
-		].join("\n"),
-	},
-});
-
-/** What the person was told in their own window. */
-const told: string[] = [];
-
-/** The session's own window, where a person types and is told things. */
-const WINDOW = {
-	...HEADLESS,
-	hasUI: true,
-	ui: { notify: (line: string) => void told.push(line) },
-};
-
-/** A session signed in as joel over morgan's changes, each its own. */
-const session = (pulls: number[], more: object = {}) => {
-	const stub = activate({
-		...more,
-		...Object.assign({}, ...pulls.map((pull) => answered(pull))),
-		"api user": { stdout: JSON.stringify({ login: "joel", name: "Joel" }) },
-	});
-	const hears = (text: string, source = "interactive", ctx: object = WINDOW) =>
-		stub.lifecycle.get("input")?.({ type: "input", text, source }, ctx);
-	const call = async (
-		tool: string,
-		pull: number,
-		params: object,
-		ctx: object = WINDOW,
-	) => {
-		const answer = (await toolNamed(stub, tool).execute(
-			"x",
-			{ change: link(pull), ...params },
-			undefined,
-			undefined,
-			ctx,
-		)) as { content: { text: string }[] };
-		return answer.content.map((part) => part.text).join("\n");
-	};
-	/** Read `pull`'s diff, as a review of it begins. */
-	const reads = (pull: number) => call("review_see", pull, { action: "diff" });
-	/** Draft a review of `pull` carrying `verdict`, shown to nobody. */
-	const drafts = (pull: number, verdict = "comment") =>
-		call("review_draft", pull, {
-			action: "verdict",
-			verdict,
-			body: "Looks fine in the shallow end.",
-		});
-	const publishes = (pull: number) =>
-		call("review_draft", pull, { action: "publish" });
-	/** Read `pull`, draft a review of it and publish that. */
-	const reviews = async (pull: number, verdict = "comment") => {
-		await reads(pull);
-		await drafts(pull, verdict);
-		return publishes(pull);
-	};
-	const posts = () =>
-		stub.commands.filter((command) => command.includes("POST")).length;
-	return { stub, hears, call, reads, drafts, publishes, reviews, posts };
-};
-
-const REFUSED = /^⊘ morgan wrote this change/;
-const ASKED = "because the person asked for a review of it";
-
-const started = process.argv;
-
-beforeEach(() => {
-	// What a session heard is kept for the process, and so is whether
-	// its first input has passed: each case starts as a pi just started
-	// with no words on its command line.
-	for (const kept of [
-		"pi:review-shown-and-typed",
-		"pi:review-asked:2",
-		"agentic-harness.pi/first-prompt",
-	]) {
-		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
-	}
-	process.argv = started.slice(0, 2);
-	told.length = 0;
-});
-afterEach(() => {
-	process.argv = started;
-	setGuardReportSink(undefined);
-	vi.unstubAllEnvs();
-	vi.useRealTimers();
-});
+import {
+	ASKED,
+	answered,
+	link,
+	REFUSED,
+	session,
+	told,
+	WINDOW,
+} from "../support/asked-review.ts";
+import { HEADLESS, toolNamed } from "../support/review-extension.ts";
 
 describe("a review the person asked for, typed in the session's window", () => {
 	it("posts when it is ready, with no showing and no word to post", async () => {
@@ -391,129 +284,6 @@ describe("a review the person asked for, typed in the session's window", () => {
 		expect(await call("review_see", 210, { action: "change" })).toContain(
 			"⊘ morgan wrote this change",
 		);
-	});
-});
-
-/**
- * Joel, 8 December, typed "take a look at" and a link to a message
- * that asked him to review a colleague's change. The review was
- * written, and then held for a second line from him, since his line
- * named no change and said no "review". What points the session at a
- * change is his ask for it, whatever the verb; and where his line
- * points at a message, the change is the one the session reads in
- * answering that line.
- */
-describe("a line that points the session at a change, whatever its verb", () => {
-	const message = "https://chat.example/archives/C1/p1796742949475689";
-
-	it("is their ask where it says to take a look at the change", async () => {
-		const { hears, reviews, posts } = session([260]);
-		hears(`take a look at ${link(260)}`);
-
-		expect(await reviews(260, "approve")).toContain(ASKED);
-		expect(posts()).toBe(1);
-	});
-
-	it("is their ask for the change the session reads next, where it points at a message", async () => {
-		const { hears, reviews, posts } = session([261]);
-		hears(`take a look at ${message}`);
-
-		expect(await reviews(261, "approve")).toContain(
-			`Posted an approval on Shopify/world#261 ${ASKED}: "take a look at ${message}".`,
-		);
-		expect(posts()).toBe(1);
-	});
-
-	it("is their ask for each change read in answering it, once each", async () => {
-		const { hears, reviews, publishes, drafts, posts } = session([262, 263]);
-		hears(`review what ${message} asks for`);
-
-		expect(await reviews(262)).toContain(ASKED);
-		expect(await reviews(263)).toContain(ASKED);
-		await drafts(262);
-		const second = await publishes(262);
-		expect(second).toMatch(REFUSED);
-		expect(second, "a second review is not one more read away").not.toContain(
-			"publish again",
-		);
-		expect(posts()).toBe(2);
-	});
-
-	it("says no refusal on a read of a change while that line is their last", async () => {
-		const { hears, call } = session([264]);
-		hears(`take a look at ${message}`);
-
-		expect(await call("review_see", 264, { action: "change" })).not.toContain(
-			"⊘",
-		);
-	});
-
-	it("says to read the diff where a review is published with none read since", async () => {
-		const { hears, reads, drafts, publishes, posts } = session([265]);
-		await reads(265);
-		hears(`take a look at ${message}`);
-		await drafts(265);
-
-		const unread = await publishes(265);
-
-		expect(unread).toMatch(REFUSED);
-		expect(unread).toContain(
-			"read its diff with review_see diff and publish again: nothing more is asked of the person.",
-		);
-		expect(posts()).toBe(0);
-	});
-
-	it("reaches no change read after their next line", async () => {
-		const { hears, reviews, posts } = session([266]);
-		hears(`take a look at ${message}`);
-		hears("and tell me what the build did");
-
-		expect(await reviews(266)).toMatch(REFUSED);
-		expect(posts()).toBe(0);
-	});
-
-	it("still reaches a change read before their next line", async () => {
-		const { hears, reads, drafts, publishes, posts } = session([267]);
-		hears(`take a look at ${message}`);
-		await reads(267);
-		hears("be thorough");
-		await drafts(267);
-
-		expect(await publishes(267)).toContain(ASKED);
-		expect(posts()).toBe(1);
-	});
-
-	it("is forgotten as the session becomes another", async () => {
-		const { stub, hears, reviews } = session([270]);
-		hears(`take a look at ${message}`);
-		await stub.lifecycle.get("session_start")?.(
-			{ type: "session_start", reason: "new" },
-			{ sessionManager: { getSessionId: () => "another" } },
-		);
-
-		expect(await reviews(270)).not.toContain("publish again");
-	});
-
-	it("is taken back by a later line that says not to post", async () => {
-		const { hears, reads, drafts, publishes, posts } = session([268]);
-		hears(`take a look at ${message}`);
-		await reads(268);
-		hears("don't post it yet");
-		await drafts(268);
-
-		expect(await publishes(268)).toMatch(REFUSED);
-		expect(posts()).toBe(0);
-	});
-
-	it.each([
-		["holds no link", "take a look"],
-		["asks for nothing of the link", `see ${message}`],
-	])("is no ask where it %s", async (_what, line) => {
-		const { hears, reviews, posts } = session([269]);
-		hears(line);
-
-		expect(await reviews(269)).toMatch(REFUSED);
-		expect(posts()).toBe(0);
 	});
 });
 
@@ -779,7 +549,7 @@ describe("the words a session was started with", () => {
 	it("are no ask of theirs: whoever started pi wrote them, and only a line typed here is heard", async () => {
 		const { hears, reviews, posts } = session([240]);
 		const words = `Joel asked: leave a quality review on ${link(240)}`;
-		process.argv = [...started.slice(0, 2), words];
+		process.argv = [...process.argv.slice(0, 2), words];
 		hears(words);
 
 		expect(await reviews(240)).toMatch(REFUSED);
