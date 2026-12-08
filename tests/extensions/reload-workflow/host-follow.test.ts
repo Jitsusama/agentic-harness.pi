@@ -32,7 +32,11 @@ import {
 } from "../../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
-import type { ReloadLanded } from "../../../lib/internal/reload/slot.ts";
+import {
+	type ReloadLanded,
+	reloadSlot,
+} from "../../../lib/internal/reload/slot.ts";
+import { giveTurnBack, takeTurn } from "../../../lib/internal/reload/turn.ts";
 import { onCode } from "../../../lib/internal/session/code.ts";
 import {
 	holdForMove,
@@ -78,7 +82,10 @@ function settingsFor(root: string): PackageSettings {
 }
 
 /** Start conversation `id`'s follower, inside it, as its runtime's start does. */
-async function start(id: string): Promise<Conversation> {
+async function start(
+	id: string,
+	more: { turnRetryMs?: number; owedRetryMs?: number } = {},
+): Promise<Conversation> {
 	const notices: string[] = [];
 	const prompted: string[] = [];
 	const entries: unknown[] = [];
@@ -120,6 +127,7 @@ async function start(id: string): Promise<Conversation> {
 				spreadMs: 0,
 				settleMs: 0,
 				turnRetryMs: 10,
+				...more,
 			},
 		),
 	);
@@ -210,10 +218,33 @@ it("reloads one conversation at a time, the next once the first has landed", asy
 	await until("one conversation asks", () => asked.length > 0);
 	await quietFor(QUIET_MS, 4);
 	expect(asked, "while the first is still reloading").toHaveLength(1);
+	expect(
+		IDS.map((id) => withSession(id, () => reloadSlot().awaitingTurn)),
+		"its host carries the reload out, so nothing is held for a turn",
+	).toEqual([undefined, undefined]);
 
 	release();
 	await until("the other asks", () => asked.length === 2);
 	expect(asked.map(([id]) => id).sort()).toEqual(["a", "b"]);
+});
+
+it("asks no sooner for a turn put off, which only a plain pi's follower waits on", async () => {
+	takeTurn("another");
+	const a = await start("a", { turnRetryMs: 60 * 60_000, owedRetryMs: 20 });
+	withSession("a", () => {
+		reloadSlot().turnOwed = true;
+	});
+	await land("feat: something to try");
+	await until("it is refused the turn", () =>
+		a.entries.some((entry) =>
+			JSON.stringify(entry).includes("another session on this machine"),
+		),
+	);
+
+	giveTurnBack("another");
+	await quietFor(QUIET_MS, 4);
+
+	expect(asked, "with the turn free, before its own time to ask").toEqual([]);
 });
 
 it("gives the turn back at once when its host fails the reload", async () => {
