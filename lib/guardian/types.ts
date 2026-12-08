@@ -44,6 +44,13 @@ export const ALLOW: GuardianResult = undefined;
 export interface CommandGuardian<T> {
 	/** Return true if this guardian should handle the command. */
 	detect(command: string): boolean;
+	/**
+	 * Whether a detected command in a shape the gate can't read holds
+	 * nothing this guardian would hold, so it runs rather than being
+	 * asked for in a simple form. Given what `detect` was, then the
+	 * command as written. Left out, every such command is refused.
+	 */
+	unreadGoes?(detectable: string, command: string): boolean;
 	/** Parse the command into a structured form. Return null to skip. */
 	parse(command: string, ctx?: ExtensionContext): T | null;
 	/**
