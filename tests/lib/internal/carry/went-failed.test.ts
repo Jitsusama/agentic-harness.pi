@@ -315,6 +315,10 @@ describe("whether a session whose carry from this machine failed is away", () =>
 			"a carry before it is not come back from",
 		).toBeUndefined();
 		expect(neverLeft(asked(went)), "no word").toBeUndefined();
+		expect(
+			neverLeft(asked(folder(made, "workspaces"))),
+			"no done file yet, as while its carry is under way",
+		).toBeUndefined();
 	});
 });
 
@@ -405,6 +409,53 @@ describe("setting aside the done file of each carry of a session that failed", (
 		});
 		expect(carryFailedHere(asked(workspaces))).toBeUndefined();
 		expect(neverLeft(asked(workspaces))).toBeUndefined();
+	});
+
+	// A session let in on the word takes messages, which read as its
+	// having run here since it left: they were taken on the word's say,
+	// so they don't answer a machine that says the carry reached it.
+	it.each([
+		["its done file was set aside", "aside"],
+		["its done file still stands", "stands"],
+		// Its node takes the word back before it pushes that handover again.
+		["its done file was set aside and the word taken back since", "unsaid"],
+	])(
+		"is away again though it took a message here once let in, where %s",
+		(_, how) => {
+			const workspaces = folder(made, "workspaces");
+			done(workspaces, LEFT);
+			const word = failed(workspaces, LEFT);
+			if (how !== "stands") dropFailedCarries(asked(workspaces));
+			const log = join(folder(made, "logs"), `${SESSION}.jsonl`);
+			writeFileSync(
+				log,
+				`${JSON.stringify({ type: "message", timestamp: stampOf(LEFT + 120_000) })}\n`,
+			);
+			const before = carriedAway(asked(workspaces, log));
+
+			saidHome(workspaces, LEFT + 90_000, { arriving: true });
+			if (how === "unsaid") rmSync(word);
+
+			expect(before, "while only the word stands").toBeUndefined();
+			expect(carriedAway(asked(workspaces, log))).toEqual({
+				at: LEFT,
+				quests: [QUEST],
+			});
+		},
+	);
+
+	// One no word was ever said of lives here once it took a message.
+	it("still reads as run here since where no word said its carry failed", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		saidHome(workspaces, LEFT + 90_000, { arriving: true });
+		const log = join(folder(made, "logs"), `${SESSION}.jsonl`);
+		writeFileSync(
+			log,
+			`${JSON.stringify({ type: "message", timestamp: stampOf(LEFT + 120_000) })}\n`,
+		);
+
+		expect(carriedAway(asked(workspaces, log))).toBeUndefined();
 	});
 
 	// Its node takes the word away before the next push. What was set

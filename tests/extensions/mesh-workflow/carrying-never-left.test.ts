@@ -11,6 +11,7 @@
  */
 
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
@@ -46,7 +47,15 @@ import {
 
 const QUEST = "QEST-20261208-NEVER0";
 const OTHER = "QEST-20261208-NEVER1";
-const IDS = ["s-failed", "s-went", "s-earlier", "s-screen", "s-linked"];
+const IDS = [
+	"s-failed",
+	"s-went",
+	"s-earlier",
+	"s-screen",
+	"s-linked",
+	"s-ran",
+	"s-stale",
+];
 
 /** What a session that carried to penelope is turned away with. */
 const LEFT =
@@ -102,7 +111,32 @@ function session(id: string, screen = false) {
 			openedAt: "2026-12-08T07:00:00.000Z",
 		}),
 	);
-	return { ctx, home, said };
+	return { ctx, home, said, file };
+}
+
+/** A carry of `id` from here under another quest, an hour ago, that nothing came back from. */
+function carriedEarlier(id: string): number {
+	const earlier = join(
+		questWorkspacesRoot(),
+		OTHER,
+		"handover",
+		thisMachine(),
+		`${id}.done.json`,
+	);
+	mkdirSync(dirname(earlier), { recursive: true });
+	const at = Date.now() - 60 * 60_000;
+	writeFileSync(
+		earlier,
+		JSON.stringify({
+			session: id,
+			quest: OTHER,
+			cwd: "~",
+			trees: [],
+			at: new Date(at).toISOString(),
+		}),
+	);
+	utimesSync(earlier, at / 1000, at / 1000);
+	return at;
 }
 
 /**
@@ -265,26 +299,7 @@ describe("a session that carried and stayed open here", () => {
 	// that nothing came back from still says the session is away.
 	it("takes nothing still where an earlier carry of it hasn't come back", async () => {
 		const { ctx, home } = session("s-earlier");
-		const earlier = join(
-			questWorkspacesRoot(),
-			OTHER,
-			"handover",
-			thisMachine(),
-			"s-earlier.done.json",
-		);
-		mkdirSync(dirname(earlier), { recursive: true });
-		const at = Date.now() - 60 * 60_000;
-		writeFileSync(
-			earlier,
-			JSON.stringify({
-				session: "s-earlier",
-				quest: OTHER,
-				cwd: "~",
-				trees: [],
-				at: new Date(at).toISOString(),
-			}),
-		);
-		utimesSync(earlier, at / 1000, at / 1000);
+		carriedEarlier("s-earlier");
 		let told = 0;
 		const done = await carryThisSession(ctx, "penelope", {
 			home,
@@ -295,5 +310,49 @@ describe("a session that carried and stayed open here", () => {
 		expect(turnedAway("s-earlier")).toBe(LEFT);
 		expect(told).toBe(0);
 		expect(existsSync(done), "the failed carry's done file stands").toBe(true);
+	});
+
+	// Its log says it ran here since that earlier carry, so it came back
+	// from it: the mark asks with the log, as a start does.
+	it("takes prompts again where its log says it ran here since an earlier carry", async () => {
+		const { ctx, home, file } = session("s-ran");
+		const earlier = carriedEarlier("s-ran");
+		appendFileSync(
+			file,
+			`${JSON.stringify({ type: "message", timestamp: new Date(earlier + 60_000).toISOString() })}\n`,
+		);
+		const done = await carryThisSession(ctx, "penelope", { home });
+		nodeSaysFailed("s-ran", done);
+
+		let after: string | undefined = "unasked";
+		stderrOf(() => {
+			after = turnedAway("s-ran");
+		});
+
+		expect(after).toBeUndefined();
+	});
+
+	// A reload leaves the mark with the context of the modules before
+	// it, whose screen is gone: reading it throws.
+	it("is let in at a look after a reload, whose context of the carry is stale, and standard error says why", async () => {
+		const { ctx, home } = session("s-stale");
+		let stale = false;
+		const reloaded = Object.defineProperty({ ...ctx }, "hasUI", {
+			get: () => {
+				if (stale) throw new Error("This extension ctx is stale");
+				return false;
+			},
+		}) as CarriedContext;
+		const done = await carryThisSession(reloaded, "penelope", { home });
+		nodeSaysFailed("s-stale", done);
+		stale = true;
+
+		let after: string | undefined = "unasked";
+		const written = stderrOf(() => {
+			after = turnedAway("s-stale");
+		});
+
+		expect(after).toBeUndefined();
+		expect(written).toEqual([`carry: s-stale: ${STAYED}\n`]);
 	});
 });

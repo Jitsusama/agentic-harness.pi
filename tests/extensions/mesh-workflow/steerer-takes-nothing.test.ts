@@ -4,10 +4,11 @@
  * on as a user's message they would come to nothing unsaid, their talk
  * standing at delivered and their answer said as taken.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createOrderedCarrying } from "../../../extensions/mesh-workflow/ordered-carry.ts";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import { createSteerer } from "../../../extensions/mesh-workflow/peer/steerer.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
@@ -30,8 +31,14 @@ afterEach(() => {
 	roots = [];
 });
 
+/** What a carry steered in reaches: an ordered one, and a person's. */
+interface Carries {
+	readonly order: (ordered: { to: string; why: string; by: string }) => unknown;
+	readonly carry: (to: string) => unknown;
+}
+
 /** An idle session's state with what the steerer reaches, and what reached it. */
-function sessionTaking() {
+function sessionTaking(carries?: Carries) {
 	const sent: string[] = [];
 	const emitted: string[] = [];
 	const turned: [string | undefined, string][] = [];
@@ -45,7 +52,9 @@ function sessionTaking() {
 			talked: () => undefined,
 			ahead: () => undefined,
 			paused: false,
+			carry: (to: string) => carries?.carry(to),
 		},
+		ordering: { order: carries?.order ?? (() => undefined) },
 		moving: { cancel: () => undefined },
 		talks: {
 			opened: () => undefined,
@@ -135,6 +144,137 @@ describe("a talk sent to a session that takes nothing here", () => {
 		expect(one.turned).toEqual([]);
 		expect(one.sent).toHaveLength(1);
 		expect(one.emitted).toContain(PERSON_TALKED);
+	});
+});
+
+/** Hands the session a steer as it is written, through its inbox. */
+async function steeredWith(
+	one: ReturnType<typeof sessionTaking>,
+	body: Record<string, string>,
+) {
+	const root = mkdtempSync(join(tmpdir(), "steerer-away-"));
+	roots.push(root);
+	mkdirSync(inboxOf(root, ADDRESS), { recursive: true });
+	writeFileSync(
+		join(inboxOf(root, ADDRESS), "1-0a1b.json"),
+		JSON.stringify(body),
+	);
+	createSteerer(one.m).steer(root);
+	one.start();
+	await one.m.steering?.look();
+	one.m.steering?.stop();
+}
+
+const ORDERED = {
+	act: "ordered-carry",
+	to: "penelope",
+	why: "its build needs more cores",
+	by: "Z9Y8X7",
+	from: "Z9Y8X7",
+};
+
+/** An ordered carry whose close fails, leaving the session open, and what it did. */
+function orderedHere() {
+	const did: string[] = [];
+	const told: string[] = [];
+	let now = 0;
+	const ordering = createOrderedCarrying({
+		session: () => SESSION,
+		idle: () => true,
+		abort: () => did.push("abort"),
+		holds: async () => undefined,
+		hold: () => ({ release: () => undefined, carried: () => undefined }),
+		carry: async (to) => {
+			did.push(`carry to ${to}`);
+		},
+		refuse: async () => undefined,
+		tell: (text) => {
+			told.push(text);
+		},
+		close: (_by, failed) => failed(new Error("the engine is gone")),
+		carryOn: () => undefined,
+		stopping: () => [],
+		note: () => undefined,
+		waitMs: 10_000,
+		lookMs: 1_000,
+		now: () => now,
+		sleep: async (ms) => {
+			now += ms;
+			await new Promise((done) => setImmediate(done));
+		},
+	});
+	return { ordering, did, told };
+}
+
+// A carry is judged by what the last one latched: an ordered one leaves
+// every order after it, and a person's is left to the one under way.
+// The mark lets both go only as it is looked at, and a session nobody
+// prompts is looked at by nothing but the carry its node tries again.
+describe("a carry steered in to a session whose last carry never left", () => {
+	it("is taken as its node's next order, with nothing having looked at the session since", async () => {
+		const first = orderedHere();
+		let taken: unknown;
+		const one = sessionTaking({
+			order: (ordered) => {
+				taken = first.ordering.order(ordered);
+			},
+			carry: () => undefined,
+		});
+		await first.ordering.order({ to: "penelope", why: "x", by: "Z9Y8X7" });
+		turnAway(SESSION, LINE, {
+			until: () => {
+				first.ordering.neverLeft();
+				return true;
+			},
+		});
+
+		await steeredWith(one, ORDERED);
+		await taken;
+
+		expect(
+			first.did.filter((done) => done === "carry to penelope"),
+			`carried again; it was told ${JSON.stringify(first.told)}`,
+		).toHaveLength(2);
+		expect(turnedAway(SESSION), "the mark is gone").toBeUndefined();
+	});
+
+	it("is left as ever while the mark of that carry stands", async () => {
+		const first = orderedHere();
+		let taken: unknown;
+		const one = sessionTaking({
+			order: (ordered) => {
+				taken = first.ordering.order(ordered);
+			},
+			carry: () => undefined,
+		});
+		await first.ordering.order({ to: "penelope", why: "x", by: "Z9Y8X7" });
+		turnAway(SESSION, LINE, { until: () => false });
+
+		await steeredWith(one, ORDERED);
+		await taken;
+
+		expect(
+			first.did.filter((done) => done === "carry to penelope"),
+		).toHaveLength(1);
+		expect(first.told.at(-1)).toContain("came once this session was carried");
+	});
+
+	it("has its mark looked at before a person's Carry is weighed", async () => {
+		const order: string[] = [];
+		const one = sessionTaking({
+			order: () => undefined,
+			carry: (to) => order.push(`carry to ${to}`),
+		});
+		turnAway(SESSION, LINE, {
+			until: () => {
+				order.push("looked");
+				return true;
+			},
+		});
+
+		await steeredWith(one, { act: "carry", to: "penelope", from: "joel" });
+
+		expect(order).toEqual(["looked", "carry to penelope"]);
 	});
 });
 

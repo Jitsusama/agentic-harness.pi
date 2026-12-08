@@ -61,38 +61,58 @@ describe("a start on a session whose carry from here failed before it left", () 
 		).toBe(true);
 	});
 
-	// A done file left standing is pushed by the quest's next carry, so
-	// whoever reads the start's output is told it couldn't be moved.
-	it("is let in all the same where that done file can't be set aside, and says so on standard error", async () => {
+	// A pi with no log of the session doesn't run it here again.
+	it("leaves that done file where the starting pi has no log of the session", async () => {
 		const workspaces = failedCarry(carried());
-		const handover = dirname(doneFileIn(workspaces));
-		const real = join(dirname(handover), "real");
-		renameSync(handover, real);
-		mkdirSync(dirname(handover), { recursive: true });
-		symlinkSync(real, handover);
-		const handlers = loaded({ workspaces });
 		const { ctx } = context("tui");
-		const written: string[] = [];
-		const stderr = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation((text) => {
-				written.push(String(text));
-				return true;
-			});
-		try {
-			await start(handlers, ctx);
-		} finally {
-			stderr.mockRestore();
-		}
+		Object.assign(ctx.sessionManager, { getSessionFile: () => undefined });
 
-		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
-		expect(existsSync(join(real, `${SESSION}.done.json`)), "it stands").toBe(
+		await start(loaded({ workspaces }), ctx);
+
+		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
 			true,
 		);
-		expect(written).toEqual([
-			`carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.\n`,
-		]);
 	});
+
+	// A done file left standing is pushed by the quest's next carry, so
+	// whoever reads the start's output is told it couldn't be moved: on
+	// its screen where it has one, which draws over standard error.
+	it.each([
+		["tui", "on its screen"],
+		["print", "on standard error"],
+	] as const)(
+		"is let in all the same where that done file can't be set aside, and a %s pi says so %s",
+		async (mode, _where) => {
+			const workspaces = failedCarry(carried());
+			const handover = dirname(doneFileIn(workspaces));
+			const real = join(dirname(handover), "real");
+			renameSync(handover, real);
+			mkdirSync(dirname(handover), { recursive: true });
+			symlinkSync(real, handover);
+			const handlers = loaded({ workspaces });
+			const { ctx, said } = context(mode);
+			const written: string[] = [];
+			const stderr = vi
+				.spyOn(process.stderr, "write")
+				.mockImplementation((text) => {
+					written.push(String(text));
+					return true;
+				});
+			try {
+				await start(handlers, ctx);
+			} finally {
+				stderr.mockRestore();
+			}
+
+			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+			expect(existsSync(join(real, `${SESSION}.done.json`)), "it stands").toBe(
+				true,
+			);
+			const line = `carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.`;
+			expect(said).toEqual(mode === "tui" ? [{ line, kind: "warning" }] : []);
+			expect(written).toEqual(mode === "tui" ? [] : [`${line}\n`]);
+		},
+	);
 
 	it("leaves the done file of a carry nothing says failed, turned away or opened by the person's variable", async () => {
 		const away = carried();

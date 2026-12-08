@@ -36,16 +36,19 @@ describe("a session a person's Carry carried, whose close failed", () => {
 		expect(one.told, "and nothing says a run was stopped").toHaveLength(told);
 	});
 
-	it("is carried again where the person asks once more", async () => {
+	// A run stopped for a pause is said as stopped for the carry while
+	// the session is held as gone: it never went, so nothing says it did.
+	it("has a run a later pause stops said as no carry's", async () => {
 		const one = session(true, async () => {}, { afterwards: unclosed });
 		await one.pausing.carry("penelope");
 
 		one.pausing.neverLeft();
-		await one.pausing.carry("penelope");
+		one.pausing.act("pause");
+		const told = one.told.length;
+		one.pausing.started();
 
-		expect(one.did.filter((done) => done === "carry to penelope")).toHaveLength(
-			2,
-		);
+		expect(aborts(one.did), "the paused run is stopped").toBe(1);
+		expect(one.told.slice(told).join(" ")).not.toContain("carried to penelope");
 	});
 });
 

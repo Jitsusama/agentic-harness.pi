@@ -276,4 +276,22 @@ describe("a session turned away until something says it never left", () => {
 		expect(turnedAway(SESSION)).toBeUndefined();
 		expect(awayForNow(SESSION), "the mark before it").toBe(false);
 	});
+
+	// What it tells as it lifts may carry the session again, which
+	// marks it anew: that mark is the new carry's, and stands.
+	it("leaves a mark made while it was asked", () => {
+		let marked = false;
+		turnAway(SESSION, "It was carried to penelope.", {
+			until: () => {
+				// Once: marking looks at the mark that stands, which asks again.
+				if (!marked) {
+					marked = true;
+					turnAway(SESSION, "It is being carried to kestrel.", "open");
+				}
+				return true;
+			},
+		});
+
+		expect(turnedAway(SESSION)).toBe("It is being carried to kestrel.");
+	});
 });
