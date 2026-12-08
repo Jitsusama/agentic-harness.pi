@@ -4,13 +4,20 @@
  * thread, whose git calls and folder listings held a host's thread for up
  * to 262 s on 19 November, freezing every conversation in it.
  *
- * Once a sweep has run to its end, judging every tree it was asked
- * about, it stamps that beside the sweep's lock, naming the providers
- * whose trees it judged, and while that stamp
- * is under two hours old a host whose providers it names stands its own
- * sweeps down. A run that fails, or finds another sweep running, leaves
- * the stamp as it was, so a timer that stops, or runs and can't sweep,
- * hands sweeping back to the hosts within two hours by itself. It takes
+ * At each start, before it finds whether it may sweep, it says beside
+ * the sweep's lock that it starts here, naming the providers it loaded,
+ * and while that word is under a week old a session whose providers it
+ * names stands its own sweeps down. So a run that stands down for an
+ * armed act, fails, finds no room or is never started hands no session
+ * its work, which a session would do on its own thread and under none
+ * of this unit's bounds: the next run does it. Only a timer taken away
+ * hands sweeping back, within the week. Until 8 December only a stamp
+ * stood the hosts down, left by a run that reached its end and two
+ * hours long: that night a switch stood armed for most of an hour, each
+ * run stood down for it, and a session swept for 14 minutes with a
+ * person at the keys. The stamp is still left, naming the providers
+ * whose trees the run judged, for a session on code from before the
+ * word. It takes
  * its turn at the same lock as every other sweep, waiting up to half an
  * hour for a host's to end rather than standing down, but never rests
  * after one, as its timer already spaces its runs. The lock, the stamp and the
@@ -31,9 +38,9 @@
  * sweep's answers couldn't be trusted: git that won't run, processes it
  * can't all see, a config it can't read, or a realm or quest it can't
  * read, either of the last two having it claim by the wrong quests.
- * That guards only its own sweep: once its stamp is two hours old the
- * hosts sweep again, and a host's claims read the same quests without
- * this check, so such a quest's trees can still go there.
+ * That guards only its own sweep: a host with a provider this run
+ * doesn't load sweeps on, and a host's claims read the same quests
+ * without this check, so such a quest's trees can still go there.
  *
  * Providers other than git come from the modules PI_SWEEP_PROVIDERS
  * names, colon-separated and absolute, each one's default export a
@@ -48,9 +55,11 @@
  * provider that
  * took past fifteen minutes to judge a tree is told to stop, asked
  * nothing more that run, and left out of the stamp, as is one whose
- * judging or taking failed for every tree it tried, so the hosts go on
- * sweeping those trees. One that failed for only some keeps them and
- * stays in the stamp. Taking a tree has no clock, as in a host, since
+ * judging or taking failed for every tree it tried. Its trees wait for a
+ * run of this sweeper that can judge them, and the unit's state says so:
+ * a session's judging would fail the same way, on a thread a person
+ * waits on. One that failed for only some keeps them and stays in the
+ * stamp. Taking a tree has no clock, as in a host, since
  * one cut off may still be removing it while the sweep's lock stands,
  * and a take that fails leaves its mark stopped, for the next sweep or
  * ask to finish before anybody has the tree again; the unit's own two
@@ -95,8 +104,8 @@ import {
 } from "../lib/core/work/register.ts";
 import { armedAct } from "../lib/core/work/sweep-armed.ts";
 import {
+	markSweeperHere,
 	markSweptOutside,
-	OUTSIDE_SWEEP_HOLDS_MS,
 } from "../lib/core/work/sweep-rest.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import { within as liesWithin } from "../lib/internal/sandbox/tree-git.ts";
@@ -159,9 +168,6 @@ function fencedWrites(): string[] {
  * unit's two hours ran out, and every hourly run after it with it.
  */
 const LOAD_WITHIN_MS = 60 * 1000;
-
-/** An hour, to say the hosts' wait in. */
-const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * How many idle snapshots a live session holds one run may take. The
@@ -239,10 +245,11 @@ const OUTSIDE_STALL_WAIT_MS = 30 * 1000;
 
 /**
  * How long a run that finds a host's sweep running waits its turn for
- * the lock. Once the stamp is two hours old the hosts sweep again, and a
- * run that stood down for theirs never stamped: on 25 November the 09:00
- * and 10:00 runs each stood down in about 20 seconds, so the hosts went
- * on sweeping on their threads, and removals only this runner finishes
+ * the lock, as a host with a provider this run doesn't load may hold
+ * it. On 25 November, when a stamp two hours long was all that stood the
+ * hosts down, the 09:00 and 10:00 runs each stood down for a host's
+ * sweep in about 20 seconds and never stamped, so the hosts went on
+ * sweeping on their threads, and removals only this runner finishes
  * waited. Half an hour leaves the unit's two hours room for the sweep.
  */
 const OUTSIDE_LOCK_WAIT_MS = 30 * 60 * 1000;
@@ -293,9 +300,9 @@ export interface SweptOutside {
 
 /**
  * One sweep outside every host: providers loaded from the modules the
- * environment names, the machine checked, then the sweep, stamped for
- * the hosts only when it ran to its end, naming the providers that
- * judged every tree they were asked about.
+ * environment names, its start said for the sessions, the machine
+ * checked, then the sweep, stamped only when it ran to its end, naming
+ * the providers that judged every tree they were asked about.
  */
 export async function sweepOutside({
 	env = process.env,
@@ -315,17 +322,28 @@ export async function sweepOutside({
 		calls,
 	);
 	if (troubles.length > 0) logSweep({ passedOver: troubles });
-	const hours = OUTSIDE_SWEEP_HOLDS_MS / HOUR_MS;
+	// Said before it finds whether it may sweep: a run that stands down,
+	// fails or is never started by its timer hands no session its work.
+	const unsaid = markSweeperHere(
+		sweepLockPath(),
+		Date.now(),
+		judgedProviders(),
+	);
+	if (unsaid !== undefined) {
+		logSweep({ unsaid });
+		tell(`couldn't say it starts here: ${unsaid}`);
+		troubles.push(`couldn't say it starts here: ${unsaid}`);
+	}
 	const refused = (why: string, hostsToo = ""): SweptOutside => {
 		logSweep({ ms: 0, failed: why });
 		tell(
-			`didn't sweep: ${why}; the hosts sweep again once the last stamp is ${hours} hours old${hostsToo}`,
+			`didn't sweep: ${why}; no session sweeps in its place while it starts here, so mend that${hostsToo}`,
 		);
 		return { end: "failed", troubles };
 	};
 	// A switch or a node's take waits on a quiet disk, and this run would
-	// read it hard for most of an hour. Nothing is stamped, so the hosts
-	// sweep once the last stamp is old, and each of theirs asks the same.
+	// read it hard for most of an hour. Nothing is stamped, and no session
+	// sweeps in its place: the next run asks the same.
 	const armed = armedAct(env, Date.now());
 	if (armed !== undefined) {
 		logSweep({ ms: 0, stoodDownFor: armed });
@@ -347,7 +365,7 @@ export async function sweepOutside({
 	if (unseen !== undefined) {
 		return refused(
 			unseen,
-			", and their claims miss the same quests, so mend them first",
+			"; a host that sweeps beside it misses the same quests' claims",
 		);
 	}
 	const end = await sweepAndLog({
@@ -368,16 +386,15 @@ export async function sweepOutside({
 	// Any call that failed shows in the unit's state. A tree whose call
 	// threw is kept, and asked about again next run, so its provider is
 	// stamped still where the same kind of call answered for another
-	// tree: one bad tree mustn't keep every host sweeping on its thread.
-	// One that hung, or whose judging or taking failed every time, as a
-	// provider that can't reach its tools here would, leaves its trees
-	// to the hosts.
+	// tree. One that hung, or whose judging or taking failed every time,
+	// as a provider that can't reach its tools here would, is left out of
+	// it, and its trees wait for a run that can judge them.
 	const failed = new Set([...calls.hung, ...calls.threw.keys()]);
 	for (const id of failed) {
 		const trouble = `${id} couldn't judge or take every tree`;
 		troubles.push(trouble);
 		tell(
-			`${trouble}${unjudgedOf(calls, id) ? ", so the hosts sweep its trees" : ""}; sweep.log counts the commonest reasons kept and names each tree refused`,
+			`${trouble}${unjudgedOf(calls, id) ? ", so they wait for a run of it that can" : ""}; sweep.log counts the commonest reasons kept and names each tree refused`,
 		);
 	}
 	const unjudged = [...failed].filter((id) => unjudgedOf(calls, id));
@@ -471,8 +488,8 @@ async function whyUntrusted(): Promise<string | undefined> {
 	}
 	// As the walk for who works in a tree checks: a /proc mounted to hide
 	// other users' processes lists no first process, and a reading that
-	// misses them keeps every claimed tree while the stamp still stands
-	// the hosts down.
+	// misses them keeps every claimed tree while its word still stands
+	// the sessions down.
 	if (!(await seesEveryProcess()) || !(await listsFirstProcess())) {
 		return "it can't see every process on the machine";
 	}

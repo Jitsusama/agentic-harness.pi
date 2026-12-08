@@ -453,6 +453,20 @@ runner doesn't start under one, says so in its journal, and leaves no
 stamp. Whoever lays the file takes it away once the act is live or
 stood down; a file dated more than a minute ahead counts for nothing,
 and only a plain file of a line's length is read for its why.
+No session sweeps where the outside runner starts. At each start,
+before it finds whether it may sweep, the runner writes
+`sweep.lock.sweeper` beside the lock, naming the providers it
+loaded, and a session whose providers are all named there stands its
+own sweeps down while that file is under a week old, whatever the run
+then did. Until 8 December only a stamp stood sessions down, left by
+a run that reached its end and two hours long: that night a switch
+stood armed for most of an hour, each run stood down for it, and a
+session swept on its own thread for 14 minutes, a provider's reads
+taking 4 to 9.7 GiB each, with a person at the keys. A runner that
+starts and can't sweep says so in its unit's state, and nothing
+sweeps in its place until that is mended; a timer taken away hands
+sweeping back to the sessions within the week. A session with a
+provider the runner doesn't load sweeps as before.
 Each tree in its `taken` says `why`, given where it was taken and
 saying only what that rule read: that every session its record named
 had ended and what holds its commits, which provider judged it, that

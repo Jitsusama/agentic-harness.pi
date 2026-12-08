@@ -12,9 +12,12 @@
  * rests, since one ended within the last 20 minutes, writes none.
  *
  * Where a machine sweeps outside its hosts, as scripts/pi-sweep.ts does
- * from a timer, a host's sweeps stand down for two hours after each of
- * its runs that judged every provider the host has, so a host's one
- * thread never carries a sweep's work.
+ * from a timer, no session sweeps: each stands down for a week after any
+ * start of that sweeper that loaded every provider the session has,
+ * whether or not the run swept, so a host's one thread never carries a
+ * sweep's work and a run stood down or missed waits for the next. The
+ * two hours after a run of it that reached its end, which stood them
+ * down before the sweeper said its starts, still do.
  *
  * Long because a host's sweep is one run from its timer to its log line:
  * the claims it asks, the stand-down beside the outside sweep, and what
@@ -43,7 +46,10 @@ import {
 } from "../../lib/core/work/sweep.ts";
 import { armedAct } from "../../lib/core/work/sweep-armed.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
-import { sweptOutsideSince } from "../../lib/core/work/sweep-rest.ts";
+import {
+	sweeperHereSince,
+	sweptOutsideSince,
+} from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
 import { MACHINES_OWN } from "../../lib/internal/process/pid-namespace.ts";
@@ -158,16 +164,16 @@ function stopSweeps(own: Sweeps): void {
 }
 
 /**
- * One sweep in a host, unless a sweep outside every host has lately
- * judged the trees of every provider this host has, which stands it down
- * before it reads anything.
+ * One sweep in a host, unless a sweeper outside every host starts here
+ * and loads every provider this host has, or has lately judged the trees
+ * of each, either of which stands it down before it reads anything.
  */
 async function sweepOnce(pi: ExtensionAPI): Promise<void> {
-	const outside = sweptOutsideSince(
-		sweepLockPath(),
-		Date.now(),
-		judgedProviders(),
-	);
+	const lock = sweepLockPath();
+	const judged = judgedProviders();
+	const now = Date.now();
+	const outside =
+		sweeperHereSince(lock, now, judged) ?? sweptOutsideSince(lock, now, judged);
 	if (outside !== undefined) return;
 	await sweepAndLog({
 		// Asked only by a sweep that runs, as the sweep says why, and

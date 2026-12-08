@@ -1,4 +1,7 @@
-/** Two conversations in one host each keep their own tree sweeps. */
+/**
+ * Two conversations in one host each keep their own tree sweeps, and a
+ * host's sweep stands down where a sweeper outside the hosts sweeps.
+ */
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -11,8 +14,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { registerTreeSweeps } from "../../../extensions/work-integration/sweep.ts";
+import {
+	registerTreeSweeps,
+	sweepLockPath,
+} from "../../../extensions/work-integration/sweep.ts";
 import { ambientSession } from "../../../lib/core/session/index.ts";
+import type { TreeProvider } from "../../../lib/core/work/broker.ts";
+import {
+	clearTreeProviders,
+	registerTreeProvider,
+} from "../../../lib/core/work/register.ts";
+import {
+	markSweeperHere,
+	markSweptOutside,
+} from "../../../lib/core/work/sweep-rest.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
@@ -97,6 +112,7 @@ beforeEach(() => {
 	host = installTestHost();
 });
 afterEach(() => {
+	clearTreeProviders();
 	host.dispose();
 	vi.useRealTimers();
 	vi.unstubAllEnvs();
@@ -115,6 +131,68 @@ it("sweeps each conversation as itself, B's start and close leaving A's", async 
 	await after(SWEEP_EVERY_MS);
 
 	expect(sweptAs).toEqual(["a"]);
+});
+
+/** A provider other than git's, which says whether its trees are spent. */
+function providerJudging(id: string): TreeProvider {
+	return {
+		id,
+		specificity: 10,
+		appliesTo: () => false,
+		ensure: async () => ({ path: "" }),
+		release: async () => {},
+		whyKept: async () => undefined,
+	};
+}
+
+it("stands a host's sweep down for two hours after a sweep outside the hosts", async () => {
+	// A minute before the host starts, so no sweep lands on the hold's edge.
+	markSweptOutside(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+
+	loaded()("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+	expect(sweptAs, "the sweeps a host started beside one outside").toEqual([]);
+
+	// Its hourly sweeps come 60 and 120 minutes after it starts, 61 and 121
+	// after the stamp: only the second is past the two hours.
+	await after(2 * SWEEP_EVERY_MS);
+	expect(sweptAs, "the sweeps a host started once the hold ran out").toEqual([
+		"a",
+	]);
+});
+
+it("never sweeps in a host where the sweeper outside has started, though none of its runs reached its end", async () => {
+	// As where an armed act stood every run of it down for a night.
+	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+
+	loaded()("session_start", "a");
+	await after(12 * SWEEP_EVERY_MS);
+
+	expect(sweptAs, "the sweeps a host started in twelve hours").toEqual([]);
+});
+
+it("sweeps in a host with a provider the sweeper outside doesn't load", async () => {
+	registerTreeProvider(providerJudging("world-dev-tree"));
+	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+
+	loaded()("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+
+	expect(sweptAs, "the sweeps a host with World's provider started").toEqual([
+		"a",
+	]);
+});
+
+it("sweeps in a host with a provider the sweep outside didn't judge", async () => {
+	registerTreeProvider(providerJudging("world-dev-tree"));
+	markSweptOutside(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
+
+	loaded()("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+
+	expect(sweptAs, "the sweeps a host with World's provider started").toEqual([
+		"a",
+	]);
 });
 
 it("has a host's sweep stand down for an act the machine has armed", async () => {

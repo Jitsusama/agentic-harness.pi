@@ -32,6 +32,7 @@ import type { TreeProvider } from "../../lib/core/work/broker.ts";
 import { clearTreeProviders } from "../../lib/core/work/register.ts";
 import type { SweepClaims } from "../../lib/core/work/sweep.ts";
 import { IDLE_TAKES_PER_SWEEP } from "../../lib/core/work/sweep-idle.ts";
+import { sweeperHereSince } from "../../lib/core/work/sweep-rest.ts";
 import { cutTreeDir } from "../../lib/internal/work-records.ts";
 import {
 	exitCodeOf,
@@ -767,6 +768,10 @@ it("doesn't sweep while an act is armed, saying which, and leaves no stamp but s
 	expect(word(), "what it said of its start").toEqual({
 		loads: ["git-worktree"],
 	});
+	expect(
+		sweeperHereSince(join(work(), "sweep.lock"), Date.now(), ["git-worktree"]),
+		"how a session reads that word now",
+	).toMatch(/^the sweeper outside the hosts started \d+ s ago$/);
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({
 			stoodDownFor: "an armed switch (the day's fixes)",
@@ -1427,6 +1432,7 @@ it("leaves the install's own imports, and every other package, to node", () => {
 it("says a word of its start it couldn't write, and sweeps", async () => {
 	// A folder where the word goes, which no file can be renamed over.
 	mkdirSync(join(work(), "sweep.lock.sweeper"), { recursive: true });
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 
 	const ran = await sweepOutside({ env: {} });
 
@@ -1435,6 +1441,10 @@ it("says a word of its start it couldn't write, and sweeps", async () => {
 		expect.stringMatching(/^couldn't say it starts here: /),
 	]);
 	expect(logLines()[0], "the first line it logged").toHaveProperty("unsaid");
+	expect(
+		String(told.mock.calls[0]?.[0]),
+		"what it told the journal first",
+	).toMatch(/^pi-sweep: couldn't say it starts here: /);
 	expect(exitCodeOf(ran), "the code it exits with").toBe(1);
 });
 

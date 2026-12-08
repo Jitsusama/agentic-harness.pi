@@ -24,7 +24,6 @@ import {
 	registerTreeSweeps,
 	seesEveryProcess,
 	sweepAndLog,
-	sweepLockPath,
 	useSigns,
 } from "../../../extensions/work-integration/sweep.ts";
 import type { Exec } from "../../../lib/core/exec/index.ts";
@@ -44,10 +43,6 @@ import {
 	registerTreeProvider,
 } from "../../../lib/core/work/register.ts";
 import type { SweepClaims } from "../../../lib/core/work/sweep.ts";
-import {
-	markSweeperHere,
-	markSweptOutside,
-} from "../../../lib/core/work/sweep-rest.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
 /** The claims each sweep was given. */
@@ -372,53 +367,6 @@ it("asks every sweep to rest 20 minutes after any sweep ends", async () => {
 		"a host's sweep, on its thread, keeps the library's few idle takes and finishes no stopped removals",
 	).toEqual([
 		{ takes: undefined, within: undefined, paused: false, finishes: false },
-	]);
-});
-
-it("stands a host's sweep down for two hours after a sweep outside the hosts", async () => {
-	// A minute before the host starts, so no sweep lands on the hold's edge.
-	markSweptOutside(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
-
-	await sweepOn(createEventBus());
-	expect(rests, "the sweeps a host started beside one outside").toEqual([]);
-
-	// Its hourly sweeps come 60 and 120 minutes after it starts, 61 and 121
-	// after the stamp: only the second is past the two hours.
-	await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
-	expect(rests, "the sweeps a host started once the hold ran out").toHaveLength(
-		1,
-	);
-});
-
-it("never sweeps in a host where the sweeper outside has started, though none of its runs reached its end", async () => {
-	// As where an armed act stood every run of it down for a night.
-	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
-
-	await sweepOn(createEventBus());
-	await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000);
-
-	expect(rests, "the sweeps a host started in twelve hours").toEqual([]);
-});
-
-it("sweeps in a host with a provider the sweeper outside doesn't load", async () => {
-	registerTreeProvider(providerJudging("world-dev-tree"));
-	markSweeperHere(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
-
-	await sweepOn(createEventBus());
-
-	expect(rests, "the sweeps a host with World's provider started").toEqual([
-		20 * 60 * 1000,
-	]);
-});
-
-it("sweeps in a host with a provider the sweep outside didn't judge", async () => {
-	registerTreeProvider(providerJudging("world-dev-tree"));
-	markSweptOutside(sweepLockPath(), Date.now() - 60 * 1000, ["git-worktree"]);
-
-	await sweepOn(createEventBus());
-
-	expect(rests, "the sweeps a host with World's provider started").toEqual([
-		20 * 60 * 1000,
 	]);
 });
 
