@@ -94,7 +94,9 @@ it("lets its runtime go once stopped, while its turn's give-back still waits", a
 });
 
 it("still gives the turn back as its start settles, stopped or not", async () => {
-	takeTurn("b");
+	// Taken a moment before its runtime starts, as the reload before it
+	// took it: only a turn taken before the start is given back.
+	takeTurn("b", { now: Date.now() - 10 });
 
 	await replaced("b", 60);
 

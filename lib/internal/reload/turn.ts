@@ -259,6 +259,25 @@ export function giveTurnBack(
 }
 
 /**
+ * Give back, `afterMs` on, a turn `session` took before `since`. Armed
+ * here, with the session's id and the time alone, so the timer holds
+ * nothing of the runtime that asked: one replaced inside those moments
+ * is let go at once, where a timer made in its follower kept its whole
+ * copy of the code until it fired.
+ */
+export function giveTurnBackAfter(
+	session: string,
+	since: number,
+	afterMs: number,
+): void {
+	const settling = setTimeout(
+		() => giveTurnBack(session, undefined, 1, since - 1),
+		afterMs,
+	);
+	settling.unref?.();
+}
+
+/**
  * Keep the turn `session` holds through a start of its process: its
  * holder is about to end this process and start another, which gives
  * the turn back as it settles, or leaves it to lapse.
