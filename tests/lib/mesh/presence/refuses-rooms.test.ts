@@ -510,6 +510,35 @@ describe("what a session says of rooms, asked again and again", () => {
 		expect(says(), "its holder listed").toEqual({ refusesRooms: QUESTS_TREE });
 	});
 
+	// Its own trees and its README read the same, so nothing tells it of
+	// a tree another session of the quest took up until the half minute.
+	it("sees a tree another session of its quest took up only when its trees are judged again", async () => {
+		record("taken", treeAt("state", "trees", "w-taken"), [session]);
+		const clock = { at: 1_000 };
+		const cut = join(root, "cut");
+		const says = roomsRefusedOf(
+			session,
+			cut,
+			undefined,
+			leaving(),
+			() => clock.at,
+			questListing({ trees: [], sessions: [other] }),
+		);
+		says();
+		await whenRefreshed(cut);
+		const first = says();
+		record("theirs", treeAt("src", "listed"), [other]);
+		says();
+		await whenRefreshed(cut);
+		clock.at += 29_000;
+		const soon = says();
+		clock.at += 2_000;
+
+		expect(first, "nothing refuses yet").toEqual({});
+		expect(soon, "not judged again yet").toEqual({});
+		expect(says(), "judged again").toEqual({ refusesRooms: QUESTS_TREE });
+	});
+
 	// A room keeps its own sessions beside the README, so the folder the
 	// quest is read from decides its trees as much as what it lists.
 	it("judges at once a quest read from another folder, listing the same", async () => {

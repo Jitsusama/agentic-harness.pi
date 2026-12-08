@@ -3,10 +3,12 @@
  * one on no branch, each told without guessing from a git that failed.
  */
 
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import {
+	checkoutGone,
 	headOf,
 	staysHere,
 } from "../../../../lib/internal/carry/stays-here.ts";
@@ -66,5 +68,74 @@ describe("whether a carry leaves a tree here", () => {
 			await staysHere(exec, folder(made, "home")),
 			"an unread tree is not left",
 		).toBe(false);
+	});
+});
+
+// A worktree's `.git` is a file naming the git folder it was cut
+// under. Read from the disk, since git ends the same way whatever made
+// it give up.
+describe("whether a worktree's checkout is gone", () => {
+	/** A folder whose `.git` is a file saying `pointer`. */
+	function worktree(pointer: string): string {
+		const tree = join(folder(made, "home"), "tree");
+		mkdirSync(tree);
+		writeFileSync(join(tree, ".git"), pointer);
+		return tree;
+	}
+
+	it("is, where its .git names a git folder that isn't there", () => {
+		const elsewhere = folder(made, "elsewhere");
+		const tree = worktree(
+			`gitdir: ${join(elsewhere, "app", ".git", "worktrees", "tree")}\n`,
+		);
+
+		expect(checkoutGone(tree), "its git folder is gone").toBe(true);
+	});
+
+	it("is, where the git folder it names lies under a file", () => {
+		const elsewhere = folder(made, "elsewhere");
+		writeFileSync(join(elsewhere, "app"), "");
+		const tree = worktree(`gitdir: ${join(elsewhere, "app", ".git")}\n`);
+
+		expect(checkoutGone(tree), "nothing can be there").toBe(true);
+	});
+
+	it("reads a git folder named from the tree itself", () => {
+		const gone = worktree("gitdir: ../checkout/.git/worktrees/tree\n");
+		const stands = worktree("gitdir: ../checkout/.git/worktrees/tree\n");
+		mkdirSync(join(stands, "..", "checkout", ".git", "worktrees", "tree"), {
+			recursive: true,
+		});
+
+		expect(checkoutGone(gone), "none beside it").toBe(true);
+		expect(checkoutGone(stands), "one beside it").toBe(false);
+	});
+
+	it("isn't, where the git folder it names stands", () => {
+		const elsewhere = folder(made, "elsewhere");
+		const tree = worktree(`gitdir: ${elsewhere}\n`);
+
+		expect(checkoutGone(tree), "its git folder stands").toBe(false);
+	});
+
+	it("isn't, where its .git names nothing, is a folder, is a link or isn't there", () => {
+		const elsewhere = folder(made, "elsewhere");
+		const pointer = `gitdir: ${join(elsewhere, "gone")}\n`;
+		const unnamed = worktree("not a pointer\n");
+		const empty = worktree("gitdir: \n");
+		const clone = join(folder(made, "home"), "clone");
+		mkdirSync(join(clone, ".git"), { recursive: true });
+		const linked = join(folder(made, "home"), "linked");
+		mkdirSync(linked);
+		writeFileSync(join(elsewhere, "pointer"), pointer);
+		symlinkSync(join(elsewhere, "pointer"), join(linked, ".git"));
+		const bare = folder(made, "bare");
+
+		expect(checkoutGone(unnamed), "no pointer").toBe(false);
+		expect(checkoutGone(empty), "a pointer at nothing").toBe(false);
+		expect(checkoutGone(clone), "a clone of its own").toBe(false);
+		expect(checkoutGone(linked), "a link to a pointer").toBe(false);
+		expect(checkoutGone(bare), "no .git at all").toBe(false);
+		expect(checkoutGone(join(bare, "none")), "no folder").toBe(false);
 	});
 });

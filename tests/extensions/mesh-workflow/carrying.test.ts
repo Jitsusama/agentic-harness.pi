@@ -57,6 +57,7 @@ afterEach(() => {
 		"s-judged",
 		"s-pinned",
 		"s-unlisted",
+		"s-unseen",
 		"s-stale",
 		"s-whole",
 	])
@@ -340,6 +341,10 @@ describe("carrying a steered session's work", () => {
 		expect(carryUnderWay("s-whole")).toBeUndefined();
 	});
 
+	/** What a carry says of the snapshot at `pinned` that it left here. */
+	const STAYS = (pinned: string) =>
+		`but these trees stay here:\n${pinned}: The work tool pinned it as a snapshot and the checkout it was cut from is gone, so git reads no tree in it and there is nothing of it to carry: one is cut again there when it is wanted.`;
+
 	/**
 	 * The session `id` holding a clone under `home` and a snapshot whose
 	 * checkout is gone, which git reads no tree in, as its records say.
@@ -403,9 +408,33 @@ describe("carrying a steered session's work", () => {
 			readHandover(done)?.trees.map((one) => one.path),
 			"its done file names the tree that went, and not the snapshot",
 		).toEqual(["~/src/app"]);
-		expect(notified).toEqual([
-			`Carried to penelope, but these trees stay here:\n${pinned}: The work tool pinned it as a snapshot and git reads no tree in it, so there is nothing of it to carry: one is cut again there when it is wanted.`,
-		]);
+		expect(notified).toEqual([`Carried to penelope, ${STAYS(pinned)}`]);
+	});
+
+	// A hosted conversation may have no screen, and its session ends
+	// with the carry: what stayed is said where it outlasts both.
+	it("says a snapshot it left here on standard error, with no screen to say it on", async () => {
+		const home = folder(made, "home");
+		mkdirSync(treeRecordDir(), { recursive: true });
+		recordedTrees(treeRecordDir());
+		const { tree, pinned, file } = await holdingSnapshot("s-unseen", home);
+		const said = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
+
+		try {
+			await carryThisSession(session("s-unseen", tree, file), "penelope", {
+				home,
+			});
+
+			expect(
+				said.mock.calls
+					.map(([text]) => String(text))
+					.filter((text) => text.includes("stay here")),
+			).toEqual([`carry: s-unseen: Carried to penelope, ${STAYS(pinned)}\n`]);
+		} finally {
+			said.mockRestore();
+		}
 	});
 
 	// A carry never waits on a first reading of the records, so with no

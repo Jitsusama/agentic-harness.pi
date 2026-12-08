@@ -237,6 +237,7 @@ const { createTreeMemory, recallOff } = await import(
 const {
 	isAgentCut,
 	keptSnapshots,
+	keptTrees,
 	keptTreesHeldBy,
 	recordedTrees,
 	snapshotsAmong,
@@ -498,7 +499,7 @@ describe("the work broker's records", () => {
 			});
 		filed(`snapshot-a-repo-${COMMIT}`, true, at("a-pinned"));
 		filed("snapshot-a-repo-0123abc", true, at("b-short"));
-		filed(`snapshot-a-repo-${COMMIT}-x`, false, at("c-unshared"));
+		filed(`snapshot-c-repo-${COMMIT}`, false, at("c-unshared"));
 		filed(`worktree-a-repo-${COMMIT}`, true, at("d-worktree"));
 
 		expect(
@@ -575,6 +576,49 @@ describe("the work broker's records", () => {
 		).toEqual([pinned]);
 		expect(
 			keptSnapshots(join(root, "no-such-folder")),
+			"a folder that isn't there",
+		).toEqual([]);
+	});
+
+	// A write laid over the listing stands in for every listed record of
+	// its folder, so the listed worktree's word is weighed beside it.
+	it("name no folder a snapshot that the kept listing files as a worktree, though a snapshot's record is written since", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const both = join(root, "trees", "both");
+		recorded(dir, both, ["s-2"]);
+		recordedTrees(dir);
+
+		createTreeMemory(dir).remember({
+			identity: { key: `snapshot-a-repo-${COMMIT}`, shareable: true },
+			path: both,
+			providerId: "git",
+			sessions: ["s-1"],
+		});
+
+		expect(keptSnapshots(dir)).toEqual([]);
+	});
+
+	it("name every tree of the kept listing with this process's writes since, and none before it has one", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const one = join(root, "trees", "one");
+		const two = join(root, "trees", "two");
+		recorded(dir, one, ["s-1"]);
+
+		expect(keptTrees(dir), "before any listing is kept").toEqual([]);
+		recordedTrees(dir);
+		recorded(dir, two, ["s-2"]);
+
+		expect(
+			[...keptTrees(dir)].sort((a, b) => a.path.localeCompare(b.path)),
+			"the listed one and the one written since",
+		).toEqual([
+			{ path: one, sessions: ["s-1"] },
+			{ path: two, sessions: ["s-2"] },
+		]);
+		expect(
+			keptTrees(join(root, "no-such-folder")),
 			"a folder that isn't there",
 		).toEqual([]);
 	});
