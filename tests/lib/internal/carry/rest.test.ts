@@ -449,6 +449,28 @@ describe("carrying what a quest's steered sessions left", () => {
 		).toEqual([]);
 	});
 
+	it("still carries a snapshot the records name that can be carried", async () => {
+		const { home, trees, into } = await homeWith("app", "lib");
+		const here = questHere({
+			sessions: new Set(["s-read"]),
+			held: [{ path: trees.lib ?? "", sessions: ["s-read"], snapshot: true }],
+			trees: [trees.app ?? ""],
+		});
+
+		const { whole, said } = await carry(home, into, here);
+
+		expect(said).toContainEqual(
+			expect.objectContaining({ path: trees.lib, did: "carried" }),
+		);
+		expect(whole, "the carry is whole").toBe(true);
+		expect(
+			readHandover(join(into, `${QUEST}.done.json`))?.trees.map(
+				(tree) => tree.path,
+			),
+			"its done file names both",
+		).toEqual(["~/src/app", "~/src/lib"]);
+	});
+
 	it("still refuses a tree git can't read that the records don't name a snapshot", async () => {
 		const { home, trees, into } = await homeWith("app");
 		const worked = join(home, "state", "trees", "worktree-local-gone");
