@@ -17,6 +17,7 @@ import type {
 	CommandGuardian,
 	GuardianResult,
 } from "../../lib/guardian/types.ts";
+import { bodyReader } from "../../lib/internal/github/body-files.ts";
 import { GUARDS } from "../../lib/internal/guardian/guards.ts";
 import {
 	type EntityReviewConfig,
@@ -62,8 +63,9 @@ export function createIssueGuardian(
 			return isIssueCommand(command);
 		},
 
-		parse(command) {
-			return parseIssueCommand(command);
+		parse(command, ctx) {
+			// A body in a file is read too, so the gates see it.
+			return parseIssueCommand(command, ctx && bodyReader(ctx));
 		},
 
 		async review(

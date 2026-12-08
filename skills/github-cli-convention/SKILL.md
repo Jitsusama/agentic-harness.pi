@@ -88,10 +88,12 @@ It won't; the text arrives exactly as written. If you
 need a dynamic value, write the actual value directly
 in the body text.
 
-**Never use `--body-file` with a file path.** Always use
-`--body-file -` to pipe from a heredoc. File-based bodies
-add an unnecessary intermediate artifact and bypass the
-guardian review flow.
+Prefer the heredoc when you write the body yourself: a file
+is an extra artifact to clean up. When the body already sits
+in a file, or the person asks for one to be used, name it
+with `--body-file <path>`. It is read and reviewed as a
+heredoc is, and sent from a copy that ends with the
+attribution footer, so the file itself is left as it was.
 
 The same pattern works for editing:
 
@@ -142,13 +144,13 @@ command is blocked rather than run unattributed, and the message
 says so, but the reason reads oddly if you did not know
 attribution was happening at all.
 
-This is also why metadata goes in separate calls, below, and why a
-commit and a `gh` command never share a bash call.
+This is also why a commit and a `gh` command never share a bash
+call.
 
 ## Metadata in Separate Commands
 
-After creating or editing, assign metadata in separate
-commands; don't pack flags into the create command:
+By default, assign metadata after creating, in separate
+commands:
 
 ```bash
 gh pr edit NUMBER --add-assignee @me
@@ -161,6 +163,11 @@ gh issue edit NUMBER --add-assignee @me
 ```
 
 This keeps the create command focused on title and body.
+When the person asks for labels, an assignee, a project or a
+milestone on the thing being created, put the flags on the
+create: it goes up as written. Reviewers are the exception.
+They are asked through `review_offer reviewers`, once our own
+council has read the change.
 
 ## Line Wrapping in Bodies
 
@@ -185,8 +192,8 @@ The `--body` flag has quoting issues:
 `--body-file -` with heredoc avoids all of these. Always
 prefer it for bodies with any formatting.
 
-Do not use `--body-file` with a file path either. Always
-use `--body-file -` piped from a heredoc.
+`--body-file <path>` has none of these issues either, and
+is the form for a body that already sits in a file.
 
 The `github-pr-format` and `github-issue-format` skills cover the
 *content* of descriptions. This skill covers the command

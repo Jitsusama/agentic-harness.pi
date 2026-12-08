@@ -7,14 +7,29 @@
  * A parse-and-rebuild path was tried before this and dropped the
  * leading cd, GH_HOST and -R when it reconstructed the command;
  * this module never reconstructs one.
+ *
+ * A body the command names by path has no span to splice, so the
+ * footer goes on a copy of the file and the path alone is edited to
+ * name the copy. The file the person named is never written to.
  */
 
 import { applyEdits, type Edit } from "../../command/edit.ts";
 import { findFlag } from "../../command/flags.ts";
 import { tokenize } from "../../command/tokenize.ts";
-import type { SimpleCommand } from "../../command/types.ts";
+import type { CommandLine, SimpleCommand } from "../../command/types.ts";
 import { stripHeredocBodies, stripShellData } from "../../shell/index.ts";
-import { GH_BODY_SPEC, isGhCommand } from "../github-cli/index.ts";
+import {
+	type BodyFileReader,
+	GH_BODY_SPEC,
+	isGhCommand,
+	readBodyFile,
+} from "../github-cli/index.ts";
+
+/** A reader of body files that can keep a copy to send in a file's place. */
+export interface BodyFiles extends BodyFileReader {
+	/** Keep the text in a new file and say its path. */
+	keep(text: string): string;
+}
 
 /** The outcome of attempting to attribute a gh command. */
 export type GhFooterInsertion =
@@ -32,13 +47,15 @@ interface BodyInsertion {
  * Insert a footer into the body of a gh pr or gh issue create/edit
  * command. Skips when the command is not a gh entity command, has
  * no body, or is already attributed; blocks when the command is a
- * gh entity command in a shape outside the supported grammar.
+ * gh entity command in a shape outside the supported grammar. A
+ * body in a file is footed only where `files` says how to read one.
  */
 export function insertGhBodyFooter(
 	command: string,
 	entity: "pr" | "issue",
 	footer: string,
 	alreadyAttributed: (bodyText: string) => boolean,
+	files?: BodyFiles,
 ): GhFooterInsertion {
 	const stripped = stripShellData(stripHeredocBodies(command));
 	if (!isGhCommand(stripped, entity)) return { kind: "skip" };
@@ -62,7 +79,17 @@ export function insertGhBodyFooter(
 				"inline --body is unquoted, so a multi-line footer cannot be spliced safely; use --body-file - with a quoted heredoc",
 		};
 	}
-	if (!insertion) return { kind: "skip" };
+	if (!insertion) {
+		if (!files) return { kind: "skip" };
+		return footedCopy(
+			command,
+			line,
+			ghCommand,
+			footer,
+			alreadyAttributed,
+			files,
+		);
+	}
 	if (alreadyAttributed(insertion.bodyText)) return { kind: "skip" };
 
 	const edit: Edit = {
@@ -70,6 +97,41 @@ export function insertGhBodyFooter(
 		text: footer,
 	};
 	return { kind: "rewritten", command: applyEdits(command, [edit]) };
+}
+
+/**
+ * Send a body file's text from a copy that ends with the footer.
+ *
+ * A file that cannot be read from here is turned down rather than
+ * sent unfooted: it is a path the shell would expand or a file not
+ * yet written, and the session can name a file that exists.
+ */
+function footedCopy(
+	source: string,
+	line: CommandLine,
+	command: SimpleCommand,
+	footer: string,
+	alreadyAttributed: (bodyText: string) => boolean,
+	files: BodyFiles,
+): GhFooterInsertion {
+	const file = readBodyFile(line, command, files);
+	if (!file) return { kind: "skip" };
+	if (file.text === null) {
+		return {
+			kind: "blocked",
+			reason: `the body file ${file.path} cannot be read from here, and the footer is how every pull request and issue an agent wrote says so; name a file that exists by its plain path, or use --body-file - with a quoted heredoc`,
+		};
+	}
+	if (alreadyAttributed(file.text)) return { kind: "skip" };
+
+	const kept = files.keep(`${file.text.replace(/\n+$/, "")}${footer}\n`);
+	const edit: Edit = { span: file.span, text: singleQuoted(kept) };
+	return { kind: "rewritten", command: applyEdits(source, [edit]) };
+}
+
+/** A path as one shell word, whatever it holds. */
+function singleQuoted(path: string): string {
+	return `'${path.replaceAll("'", "'\\''")}'`;
 }
 
 /** Find a gh create/edit command for the entity among the commands. */
