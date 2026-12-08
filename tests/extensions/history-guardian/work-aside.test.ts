@@ -162,6 +162,8 @@ describe("a git command that throws away uncommitted work in the files it names"
 		["a new branch named as a file is", "git checkout -b notes.txt"],
 		["a plain switch", "git switch main"],
 		["a reset that keeps the files", "git reset HEAD"],
+		["a commit named back from another", "git checkout main~1"],
+		["a commit named from the log of moves", "git checkout main@{1}"],
 	])("puts nothing before %s", async (_what, command) => {
 		await git(repo, "branch", "-M", "main");
 
@@ -195,6 +197,40 @@ describe("a git command that throws away uncommitted work in the files it names"
 		).toMatch(
 			/^false \|\| git restore notes\.txt; bash '[^']*aside\.sh' git restore other\.txt && git restore other\.txt$/,
 		);
+	});
+
+	it("says on the result that a command the step can't go before ran with no copy", async () => {
+		const ctx = session();
+		const found = destructiveHistoryGuardian.parse(
+			"false || git restore notes.txt; git restore other.txt",
+			ctx,
+		);
+		if (!found) throw new Error("nothing found");
+
+		await destructiveHistoryGuardian.review(found, ctx, "redirect");
+
+		expect(destructiveHistoryGuardian.said?.(found)).toMatch(
+			/1 command on this line that throws work away ran as written, with no copy kept/,
+		);
+		expect(reports.map((report) => report.body)).toEqual([
+			expect.stringMatching(/1 command here .* runs with no copy kept/),
+		]);
+	});
+
+	it("says on the result no word of a copy not kept where every command took the step", async () => {
+		const ctx = session();
+		const found = destructiveHistoryGuardian.parse(
+			"git restore notes.txt; git restore other.txt",
+			ctx,
+		);
+		if (!found) throw new Error("nothing found");
+
+		await destructiveHistoryGuardian.review(found, ctx, "redirect");
+
+		expect(destructiveHistoryGuardian.said?.(found)).not.toMatch(/no copy/);
+		expect(reports.map((report) => report.body)).toEqual([
+			expect.not.stringMatching(/no copy/),
+		]);
 	});
 
 	it("puts none before a switch of branch on a line with a restore", async () => {
@@ -268,6 +304,66 @@ describe("a git command that throws away uncommitted work in the files it names"
 		expect(read("notes.txt")).toBe("committed\n");
 	});
 
+	it("moves no untracked file for a clean git itself refuses", async () => {
+		write("scratch.txt", "not yet added\n");
+
+		const ran = await guarded("git restore notes.txt; git clean");
+
+		expect(ran.code, ran.out).not.toBe(0);
+		expect(read("scratch.txt")).toBe("not yet added\n");
+	});
+
+	it.each([
+		["that only lists, forced", "git clean -n -f"],
+		["that asks first, with no force", "git clean -i </dev/null"],
+	])("moves no untracked file for a clean %s", async (_what, clean) => {
+		write("scratch.txt", "not yet added\n");
+
+		await guarded(`git restore notes.txt; ${clean}`);
+
+		expect(read("scratch.txt")).toBe("not yet added\n");
+	});
+
+	it("keeps the files of a clean with no force where git's own setting lets it remove them", async () => {
+		await git(repo, "config", "clean.requireForce", "false");
+		write("scratch.txt", "not yet added\n");
+
+		const ran = await guarded("git restore notes.txt; git clean");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(ran.out).toMatch(/Set aside first: 1 untracked path, moved to /);
+	});
+
+	it("leaves a clean with no force and a pattern the shell reads as written", async () => {
+		expect(await leftHolding("git restore notes.txt; git clean *.o")).toMatch(
+			/ && git restore notes\.txt; git clean \*\.o$/,
+		);
+	});
+
+	it.each([
+		["in braces", "git checkout {notes,other}.txt"],
+		["from the home folder", "git checkout ~/notes.txt"],
+	])(
+		"takes the step for a name the shell works out %s",
+		async (_what, command) => {
+			expect(await leftHolding(command)).toMatch(
+				/^bash '[^']*aside\.sh' git checkout /,
+			);
+		},
+	);
+
+	it("keeps a copy where braces name the files, and the checkout then runs", async () => {
+		write("notes.txt", "an afternoon of work\n");
+		write("other.txt", "and an evening\n");
+
+		const ran = await guarded("git checkout {notes,other}.txt");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(await kept()).toHaveLength(1);
+		expect(read("notes.txt")).toBe("committed\n");
+		expect(read("other.txt")).toBe("committed\n");
+	});
+
 	it("is refused with a forced clean beside it that takes no step", async () => {
 		await expect(
 			leftHolding("git restore notes.txt && git clean -f *.o"),
@@ -282,6 +378,10 @@ describe("a git command that throws away uncommitted work in the files it names"
 			await leftHolding("cd sub && git checkout main"),
 			"a branch, where that folder holds no such file",
 		).toBe("cd sub && git checkout main");
+		expect(
+			await leftHolding("true && cd sub && git checkout main"),
+			"still known inside the run of ands after it",
+		).toBe("true && cd sub && git checkout main");
 		expect(reports).toEqual([]);
 	});
 
@@ -305,6 +405,10 @@ describe("a git command that throws away uncommitted work in the files it names"
 	it.each([
 		["in a pipeline", "cd sub | cat; git checkout notes.txt"],
 		["after an or", "false || cd sub; git checkout notes.txt"],
+		[
+			"after an and that may not run it",
+			"false && cd sub; git checkout notes.txt",
+		],
 		["to a folder that is not there", "cd nosuch; git checkout notes.txt"],
 		["to a folder in quotes", "cd 'sub' && git checkout notes.txt"],
 		["to a folder in double quotes", 'cd "sub" && git checkout notes.txt'],
