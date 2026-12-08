@@ -82,8 +82,7 @@ loads the install and the install is `main`.
     seconds after a run ends, and a mesh note is said without the
     turn it would start, which the landing starts instead, or mesh
     itself ten seconds on (`lib/internal/reload/hold.ts`). A
-    compaction's resume is never held, since nothing would say it
-    again.
+    compaction's resume is never held so.
   - A reload the session's install asks of it goes only on the
     session's turn in the machine's line, and until that turn comes
     nothing is asked for. Both are held then too, for up to thirty
@@ -92,6 +91,20 @@ loads the install and the install is `main`.
     had ended. Not over a moved link, which no reload can follow,
     and not in a host. Every note put off shares one clock, which a
     run begun some other way ends: that run reads them.
+  - A session nobody is at has no such second at all: each run ends
+    in a compaction, which resumes it as it lands. So a reload
+    already waiting there takes the still moment the compaction
+    says (`session:still-moment:v1`, see
+    [compaction-workflow](../compaction-workflow/)): the run is not
+    resumed, the second passes, and the runtime the reload starts
+    resumes it from the log. A reload that then loads nothing, called
+    off by a carry or thrown, gives the moment back
+    (`session:still-returned:v1`) and the run resumes where it is.
+    Only a reload whose command is already waiting takes one, and
+    its log says so (`reload-took-still`); a hosted conversation,
+    which its host reloads, listens for none. A reload the person
+    typed is not called off by the run's stop: its command waits for
+    that stillness.
   - Afterwards one line in the model's context, not shown, says it
     reloaded and everything that came in by then: a merged pull
     request by its number and title, anything else by its subject.
