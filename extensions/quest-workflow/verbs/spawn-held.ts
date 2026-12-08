@@ -42,6 +42,7 @@ import { join, posix, relative, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { shellQuote } from "../../../lib/core/internal/terminal/drivers/shared.ts";
+import { isRoom } from "../../../lib/internal/away/room.ts";
 import {
 	type DeclaredFence,
 	FENCE_TESTS,
@@ -925,17 +926,13 @@ const ROOM_TREES = "/world/trees";
 const HOME_CHECKOUTS = "src";
 
 /**
- * How the gcp-provider names each cloud room it seats, so a spawn naming
- * one, or placed on one by the node, is a room's though it said no
- * cloud need (council 000001, A).
+ * Whether a spawn starts on a cloud room, by its needs or its machine:
+ * one naming a room, or placed on one by the node, is a room's though
+ * it said no cloud need (council 000001, A).
  */
-const ROOM_MACHINE_PREFIX = "v2s-gcp-provider-";
-
-/** Whether a spawn starts on a cloud room, by its needs or its machine. */
 function startsOnRoom(asked: HeldSpawn): boolean {
 	return (
-		asked.needs.some((need) => need.kind === "cloud") ||
-		asked.machine.startsWith(ROOM_MACHINE_PREFIX)
+		asked.needs.some((need) => need.kind === "cloud") || isRoom(asked.machine)
 	);
 }
 

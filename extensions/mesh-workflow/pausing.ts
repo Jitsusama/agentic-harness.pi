@@ -79,6 +79,7 @@
  */
 
 import { automatedHeader } from "../../lib/internal/automated.ts";
+import { messageOf } from "../../lib/internal/carry/message.ts";
 import type { Steer, SteerAct } from "../../lib/mesh/steer.ts";
 import { type HeldBy, heldAfter } from "../../lib/mesh/steer-held.ts";
 import { isFromPerson } from "../../lib/mesh/steer-who.ts";
@@ -152,6 +153,15 @@ export interface PausingHost {
 	 * asked before its run is ended, so a refusal costs the person no run.
 	 */
 	readonly behind?: () => string | undefined;
+	/**
+	 * What it holds that the machine `to` wouldn't take, said as why it
+	 * can't go there (lib/internal/carry/room-takes.ts), or nothing:
+	 * asked before its run is ended, so the person's session never ends
+	 * here to arrive without the tree it was working in. Nothing at once
+	 * where `to` is a machine nothing need be looked at for, which leaves
+	 * that carry no wait before it is under way.
+	 */
+	readonly untakenBy?: (to: string) => Promise<string | undefined> | undefined;
 	/**
 	 * Park it now, idle time aside, as its park watch does once nothing
 	 * holds it; answers why not.
@@ -499,6 +509,23 @@ export function createPausing(host: PausingHost): Pausing {
 			callOffPark("the person talked to this session");
 		},
 		async carry(to, from) {
+			// Asked first, the one wait before anything is touched: every
+			// look after it runs on without a pause, so a second Carry asked
+			// meanwhile finds the first under way. A run that starts during
+			// the wait is ended below, as one already under way is.
+			let untaken: string | undefined;
+			try {
+				const looking = host.untakenBy?.(to);
+				if (looking !== undefined) untaken = await looking;
+			} catch (error) {
+				untaken = `what it holds couldn't be looked at: ${messageOf(error)}`;
+			}
+			if (untaken !== undefined) {
+				host.tell(
+					`This session's work couldn't be carried to ${to}, so it stays open: ${untaken}.`,
+				);
+				return;
+			}
 			// One under way may yet be refused, an ordered one by what it
 			// finds, so this one is said as left, not promised a close, and
 			// kept in the journal for a window nobody watches.
