@@ -9,10 +9,11 @@
  * fewer commits is no answer for a change that is one commit.
  *
  * So a prompt past the bound leaves the lines of whole files out
- * until it fits, and says so three times: to the reviewer, where each
- * file would stand, so it reads them in the tree it was given; in the
- * ranges a finding may anchor to, which still name the lines each of
- * those files changed; and to whoever asked, in the round's answer.
+ * until it fits, and says so: to the reviewer, ahead of the diff and
+ * where each file would stand, so it reads them in the tree it was
+ * given, and to whoever asked, in the round's answer. The ranges a
+ * finding may anchor to still name the lines each of those files
+ * changed, where a round says them.
  *
  * Files the change adds whole go first, since the tree holds every
  * line of one and nothing is lost by reading it there. A changed
@@ -22,6 +23,19 @@
  */
 
 import type { DiffFile, DiffModel } from "../diff.ts";
+import { changeCounts, filePath } from "../diff.ts";
+import { MOST_PROMPT_CHARS } from "./prompt.ts";
+
+/**
+ * What a file's note and the line ahead of the diff may take that its
+ * lines didn't, counted against what leaving it out saves. A guess on
+ * the large side only costs another pass, since the prompt is made
+ * again and measured each time.
+ */
+const NOTE_ROOM = 400;
+
+/** How many of the files left out a round's answer names. */
+const MOST_NAMED = 5;
 
 /** What a prompt maker takes that a fitting changes. */
 interface Fittable {
@@ -45,9 +59,48 @@ export interface Fitted {
  */
 export function fitToSend<I extends Fittable>(
 	input: I,
-	make: (input: I) => string,
+	make: (input: I & Pick<Fittable, "unsent">) => string,
 ): Fitted {
-	return { prompt: make(input), unsent: [] };
+	let prompt = make(input);
+	const order = leavingOrder(input.diff.files);
+	const unsent: string[] = [];
+	while (prompt.length > MOST_PROMPT_CHARS && unsent.length < order.length) {
+		let over = prompt.length - MOST_PROMPT_CHARS;
+		while (over > 0 && unsent.length < order.length) {
+			const next = order[unsent.length];
+			if (next === undefined) break;
+			unsent.push(next.path);
+			over -= next.weight - NOTE_ROOM;
+		}
+		prompt = make({ ...input, unsent: new Set(unsent) });
+	}
+	return { prompt, unsent };
+}
+
+/**
+ * The files whose lines can be left out, in the order they go: those
+ * the change adds whole, then the rest, the largest first in each.
+ */
+function leavingOrder(
+	files: readonly DiffFile[],
+): { path: string; weight: number }[] {
+	return files
+		.map((file) => ({
+			path: filePath(file),
+			weight: weightOf(file),
+			added: file.status === "added",
+		}))
+		.filter(({ weight }) => weight > 0)
+		.sort((a, b) => Number(b.added) - Number(a.added) || b.weight - a.weight);
+}
+
+/** About how many characters a file's lines take in a prompt. */
+function weightOf(file: DiffFile): number {
+	let weight = 0;
+	for (const hunk of file.hunks) {
+		for (const line of hunk.lines) weight += line.text.length + 2;
+	}
+	return weight;
 }
 
 /**
@@ -55,8 +108,29 @@ export function fitToSend<I extends Fittable>(
  * nothing when it sent them all.
  */
 export function saidOfUnsent(
-	_unsent: readonly string[],
-	_files: readonly DiffFile[],
+	unsent: readonly string[],
+	files: readonly DiffFile[],
 ): string | undefined {
-	return undefined;
+	if (unsent.length === 0) return undefined;
+	const byPath = new Map(files.map((file) => [filePath(file), file]));
+	const named = unsent.slice(0, MOST_NAMED).map((path) => {
+		const file = byPath.get(path);
+		return file === undefined ? path : `${path} (${sizeOf(file)})`;
+	});
+	const more = unsent.length - named.length;
+	const rest = more > 0 ? ` and ${count(more)} more` : "";
+	return `The diff was past what a reviewer can be sent, so the lines of ${count(unsent.length)} of its ${count(files.length)} files were left out of it and the reviewers were told to read those in the tree: ${named.join(", ")}${rest}.`;
+}
+
+/** A file's status and how many lines the change put in and took out. */
+function sizeOf(file: DiffFile): string {
+	const { additions, deletions } = changeCounts(file);
+	if (file.status === "added") return `added, ${count(additions)} lines`;
+	if (file.status === "deleted") return `deleted, ${count(deletions)} lines`;
+	return `${file.status}, ${count(additions)} in and ${count(deletions)} out`;
+}
+
+/** A count as a person reads one. */
+function count(n: number): string {
+	return n.toLocaleString("en-CA");
 }

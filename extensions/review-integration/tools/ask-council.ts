@@ -10,6 +10,7 @@
  */
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
+import { fitToSend, saidOfUnsent } from "../../../lib/core/review/ask/fit.ts";
 import { lensFor, tooLargeToAsk } from "../../../lib/core/review/ask/prompt.ts";
 import { substituteInRound } from "../../../lib/core/review/ask/store.ts";
 import {
@@ -86,7 +87,7 @@ export async function askCouncil(
 	const set = await councilRound(bound, change, params, seat);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
-	const { said, room } = set;
+	const { said, room, leftOut } = set;
 
 	const asking = deps(change, tree.path, watch, charters, undefined, room);
 	const { run, warnings } = await runCouncil(
@@ -112,7 +113,11 @@ export async function askCouncil(
 		[
 			`Asked ${chosen}.`,
 			...(said === undefined ? [] : [said]),
-			answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
+			answerFor(
+				run,
+				[...warnings, ...kept, ...(leftOut === undefined ? [] : [leftOut])],
+				saidOfTree(tree),
+			),
 		].join("\n"),
 		{ run, warnings },
 	);
@@ -157,15 +162,22 @@ async function councilRound(
 		// findings under a specialist's name.
 		const charters = await chartersFor(roster, tree, "reviewers", diff);
 		const conventions = await guidanceFor(tree, diff);
-		const prompt = councilPrompt({
-			proposal,
-			diff,
-			...(params.intent === undefined ? {} : { intent: params.intent }),
-			...conventions,
-		});
+		// A diff past what a reviewer can be sent goes with whole files'
+		// lines left out, each said where it stands in the tree, and is
+		// refused only when leaving every file's out isn't enough.
+		const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+			councilPrompt({
+				proposal,
+				diff,
+				...(params.intent === undefined ? {} : { intent: params.intent }),
+				...conventions,
+				...(unsent === undefined ? {} : { unsent }),
+			}),
+		);
 		const tooLarge = tooLargeToAsk(prompt, NARROWER_COUNCIL);
 		if (tooLarge !== undefined) return { refused: refuse(tooLarge) };
-		return { proposal, tree, charters, conventions, prompt };
+		const leftOut = saidOfUnsent(unsent, diff.files);
+		return { proposal, tree, charters, conventions, prompt, leftOut };
 	};
 	const built = await build(await material(bound));
 	if (built.refused !== undefined) return { refused: built.refused };
@@ -253,7 +265,7 @@ export async function startRound(
 	const set = await councilRound(bound, change, params, seat);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
-	const { room } = set;
+	const { room, leftOut } = set;
 	const bounding = await boundsForRound();
 	const starter = reviewerStarter(getParentPiInstall(), runArtifactDir());
 	const store = createRunStore(runDir());
@@ -389,7 +401,11 @@ export async function startRound(
 				: [
 						`Held in the background as ${watched.id}: you will be told when no reviewer is left running, so do not poll. Collect it then. /jobs stops it.`,
 					]),
-		answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
+		answerFor(
+			run,
+			[...warnings, ...kept, ...(leftOut === undefined ? [] : [leftOut])],
+			saidOfTree(tree),
+		),
 	].join("\n");
 	return started === 0 ? refuse(text) : say(text, { run, warnings });
 }
@@ -520,18 +536,29 @@ export async function retryOne(
 	// record its findings with a reviewer's origin, and the
 	// consolidation would become indistinguishable from the thing it
 	// consolidated: exactly what the two rounds are kept apart for.
-	const prompt =
+	const behind =
 		asked.role === "judge"
-			? judgePrompt({
+			? renderFindings(await councilFindingsBehind(change, store, held.basis))
+			: undefined;
+	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+		behind === undefined
+			? councilPrompt({
 					proposal,
 					diff,
-					findings: renderFindings(
-						await councilFindingsBehind(change, store, held.basis),
-					),
 					...intent,
 					...conventions,
+					...(unsent === undefined ? {} : { unsent }),
 				})
-			: councilPrompt({ proposal, diff, ...intent, ...conventions });
+			: judgePrompt({
+					proposal,
+					diff,
+					findings: behind,
+					...intent,
+					...conventions,
+					...(unsent === undefined ? {} : { unsent }),
+				}),
+	);
+	const leftOut = saidOfUnsent(unsent, diff.files);
 	// A retry is asked what its round was, so one too large to send then
 	// is too large now, and waiting out a reviewer's clock says nothing.
 	// A judge's is made large by its findings too, so it is told what a
@@ -602,9 +629,12 @@ export async function retryOne(
 			// the last place that should withhold the one diagnosis
 			// saying a retry cannot work, and the first place to stop
 			// saying it once the retry has disproved it.
-			answerFor(updated, warnings, saidOfTree(tree), {
-				sessionAnswered: outcome.failure === undefined,
-			}),
+			answerFor(
+				updated,
+				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
+				saidOfTree(tree),
+				{ sessionAnswered: outcome.failure === undefined },
+			),
 		].join("\n"),
 		{ run: updated, warnings },
 	);

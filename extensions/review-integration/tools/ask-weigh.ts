@@ -9,6 +9,7 @@
  * that material is put to the one weighing it and what it may conclude.
  */
 
+import { fitToSend, saidOfUnsent } from "../../../lib/core/review/ask/fit.ts";
 import { tooLargeToAsk } from "../../../lib/core/review/ask/prompt.ts";
 import type { CouncilStart } from "../../../lib/core/review/ask/start-spacing.ts";
 import {
@@ -106,15 +107,19 @@ export async function askJudge(
 	if ("refusal" in tree) return refuse(tree.refusal);
 	const charters = await chartersFor(roster, tree, "judge", diff);
 	const conventions = await guidanceFor(tree, diff);
-	const prompt = judgePrompt({
-		proposal,
-		diff,
-		findings: renderFindings(raised),
-		...(params.intent === undefined ? {} : { intent: params.intent }),
-		...conventions,
-	});
+	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+		judgePrompt({
+			proposal,
+			diff,
+			findings: renderFindings(raised),
+			...(params.intent === undefined ? {} : { intent: params.intent }),
+			...conventions,
+			...(unsent === undefined ? {} : { unsent }),
+		}),
+	);
 	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
+	const leftOut = saidOfUnsent(unsent, diff.files);
 	const { run, warnings } = await runJudge(
 		{
 			judge: roster.judge,
@@ -136,7 +141,11 @@ export async function askJudge(
 		[
 			...collected.said,
 			`It consolidated ${council.id}.`,
-			answerFor(run, warnings, saidOfTree(tree)),
+			answerFor(
+				run,
+				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
+				saidOfTree(tree),
+			),
 			...judgeHandOff(run),
 		].join("\n"),
 		{ run, warnings },
@@ -182,15 +191,19 @@ export async function askCritique(
 	const charters = await chartersFor(roster, tree, "reviewers", diff);
 	const conventions = await guidanceFor(tree, diff);
 
-	const prompt = critiquePrompt({
-		proposal,
-		diff,
-		findings: renderFindings(raised),
-		...(params.intent === undefined ? {} : { intent: params.intent }),
-		...conventions,
-	});
+	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+		critiquePrompt({
+			proposal,
+			diff,
+			findings: renderFindings(raised),
+			...(params.intent === undefined ? {} : { intent: params.intent }),
+			...conventions,
+			...(unsent === undefined ? {} : { unsent }),
+		}),
+	);
 	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
+	const leftOut = saidOfUnsent(unsent, diff.files);
 	// Nothing to challenge asks nobody (runCritique), so it takes no
 	// start for the record to name.
 	const start: CouncilStart =
@@ -222,7 +235,11 @@ export async function askCritique(
 		[
 			`It pushed back on ${judged.id}.`,
 			...(start.said === undefined ? [] : [start.said]),
-			answerFor(run, warnings, saidOfTree(tree)),
+			answerFor(
+				run,
+				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
+				saidOfTree(tree),
+			),
 			...(critiques.length === 0
 				? ["Nobody took a position."]
 				: ["", ...describeCritiques(critiques)]),
@@ -295,15 +312,19 @@ export async function askAudit(
 	});
 
 	const conventions = await guidanceFor(tree, diff);
-	const prompt = auditPrompt({
-		proposal,
-		diff,
-		threads: renderThreads(open, indexOf),
-		...(params.intent === undefined ? {} : { intent: params.intent }),
-		...conventions,
-	});
+	const { prompt, unsent } = fitToSend({ diff }, ({ unsent }) =>
+		auditPrompt({
+			proposal,
+			diff,
+			threads: renderThreads(open, indexOf),
+			...(params.intent === undefined ? {} : { intent: params.intent }),
+			...conventions,
+			...(unsent === undefined ? {} : { unsent }),
+		}),
+	);
 	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
+	const leftOut = saidOfUnsent(unsent, diff.files);
 	const { run, audits, warnings } = await runAudit(
 		{
 			auditor,
@@ -323,7 +344,11 @@ export async function askAudit(
 	await createRunStore(runDir()).record(change, run);
 	return say(
 		[
-			answerFor(run, warnings, saidOfTree(tree)),
+			answerFor(
+				run,
+				[...warnings, ...(leftOut === undefined ? [] : [leftOut])],
+				saidOfTree(tree),
+			),
 			...(audits.length === 0
 				? ["No thread was judged."]
 				: ["", ...describeAudits(audits)]),
