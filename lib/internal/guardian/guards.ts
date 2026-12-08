@@ -40,9 +40,11 @@ export const GUARDS = {
 		name: "commit-verification",
 		class: "form",
 		description: "Names on a commit's result the errors verification reports",
-		// The commit is made: it stays on this machine, the errors it
-		// names are sometimes stale, and the person asks for commits of
-		// work in progress. Block refuses it while the errors stand.
+		// The commit is made: the errors it names are sometimes stale,
+		// and the person asks for commits of work in progress. One sent
+		// with a push in the same command is published before the errors
+		// are heard, which a commit after it mends. Block refuses it
+		// while the errors stand.
 		defaultMode: "redirect",
 		groups: ["git"],
 	}),
@@ -93,8 +95,7 @@ export const GUARDS = {
 		description:
 			"Says on the result of a find, rg, recursive grep or fd of the whole home folder, the disk, or pi's installed packages or session logs what it took in, naming a narrower folder",
 		// A search reaches nobody else and a search of everything is
-		// sometimes the point, so it runs, waiting its turn as a build
-		// does. Block refuses it.
+		// sometimes the point, so it runs. Block refuses it.
 		defaultMode: "redirect",
 		groups: ["shell"],
 	}),

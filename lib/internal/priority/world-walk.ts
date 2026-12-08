@@ -498,24 +498,14 @@ function searchOf(typed: string, words: readonly string[]): Search | undefined {
 }
 
 /**
- * Why a search of a whole home folder, the disk, or pi's packages or
- * session logs is refused where its guard blocks, naming a narrower
- * folder to search, or nothing for any other command. Elsewhere it
- * runs, waiting its turn as a build does (queue.ts's `kindOf`), since
- * a search of everything is sometimes what is wanted.
- */
-export function homeSearchRefusal(
-	command: string,
-	where: Where,
-): string | undefined {
-	return homeSearchWords(command, where)?.refusal;
-}
-
-/**
  * What a search of a whole home folder, the disk, or pi's packages or
  * session logs is told, or nothing for any other command: the refusal
  * for a guard set to block, and the line its result carries where it
- * ran. Both name what it takes in and a narrower folder to search.
+ * ran, since a search of everything is sometimes what is wanted. Both
+ * name what it takes in and a narrower folder to search. The line is
+ * written before the search runs and cannot know how it ran, so it
+ * says only that it was not held; where the machine has a queue the
+ * search waits its turn as a build does (queue.ts's `kindOf`).
  */
 export function homeSearchWords(
 	command: string,
@@ -543,7 +533,7 @@ export function homeSearchWords(
 	const from = `every folder from ${root}, which takes in ${whole}, ${cost}`;
 	return {
 		refusal: `This ${search.tool} searches ${from}. Search a narrower folder instead, ${narrower}`,
-		said: `This ${search.tool} searched ${from}. It ran, waiting its turn as a build does. Search a narrower folder next time, ${narrower}`,
+		said: `This ${search.tool} searched ${from}. It was not held for that. Search a narrower folder next time, ${narrower}`,
 	};
 }
 

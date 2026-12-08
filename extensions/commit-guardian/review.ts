@@ -290,11 +290,11 @@ async function verificationFailing(
 			].join("\n"),
 		},
 		// Said before git runs, so it claims no commit: a hook may still
-		// refuse it.
+		// refuse it, and the same command may go on to push.
 		said: [
 			`Verification finds errors in ${where}, checked just before this commit ran:`,
 			...problems,
-			"The commit was not held for them. Fix them in a commit after it, or say they are known.",
+			"The command was not held for them. Fix them, in a commit after this one if it was made, or say they are known.",
 		].join("\n"),
 	};
 }
