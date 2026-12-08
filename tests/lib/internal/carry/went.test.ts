@@ -348,6 +348,27 @@ describe("whether a session carried from this machine has run here since", () =>
 		).toBe(LEFT);
 	});
 
+	// A run stopped as it began, on a session turned away, leaves only
+	// this, and the next start must still find the session away.
+	it("counts no assistant message whose run was aborted, reading on to the message before it", () => {
+		const said = (at: number, message: Record<string, unknown>) =>
+			line("message", at, { message });
+		const aborted = said(LEFT + 2, {
+			role: "assistant",
+			stopReason: "aborted",
+		});
+
+		expect(awayWith([said(LEFT, { role: "user" }), aborted])?.at).toBe(LEFT);
+		expect(
+			awayWith([said(LEFT + 1, { role: "user" }), aborted]),
+			"a prompt it took here since",
+		).toBeUndefined();
+		expect(
+			awayWith([said(LEFT + 2, { role: "assistant", stopReason: "stop" })]),
+			"a run that ended by itself",
+		).toBeUndefined();
+	});
+
 	it("finds the message at the end of a log longer than it reads", () => {
 		const old = line("message", LEFT - 1000, { text: "x".repeat(4000) });
 		const long = Array.from({ length: 400 }, () => old);
