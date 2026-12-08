@@ -435,6 +435,19 @@ describe("a destructive git command under the shipped policy", () => {
 		]);
 	});
 
+	it("deletes nothing where it can't tell which branch a name like that is", async () => {
+		await git(repo, "branch", "topic/one");
+
+		const ran = await run(
+			await rewritten("git branch -D topic/one @{-5} && echo after"),
+		);
+
+		expect(ran.code, ran.out).not.toBe(0);
+		expect(ran.out).toMatch(/^Not run: /m);
+		expect(ran.out).not.toMatch(/^after$/m);
+		expect(await git(repo, "branch", "--list", "topic/one")).not.toBe("");
+	});
+
 	it("names a way back that runs as written for a branch named in the shell's own characters", async () => {
 		await git(repo, "branch", "wip;date");
 		const tip = await git(repo, "rev-parse", "HEAD");
