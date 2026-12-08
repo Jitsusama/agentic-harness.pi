@@ -68,10 +68,12 @@ export function createCommitGuardian(
 				(path, shellBase) => readCommitFile(path, dir ?? shellBase),
 				base,
 			);
-			if (!message) return null;
-
 			const isAmend = /--amend\b/.test(command);
-			return { message, isAmend, ...(dir ? { dir } : {}) };
+			// An amend that keeps its message is still shown: with no
+			// message to read it once reached no review at all, and the
+			// report is the only place the person reads that it amends.
+			if (!message && !isAmend) return null;
+			return { message: message ?? "", isAmend, ...(dir ? { dir } : {}) };
 		},
 
 		async review(
@@ -105,7 +107,9 @@ export function createCommitGuardian(
 					kind: "shown",
 					title: parsed.isAmend ? "Amend Commit" : "Commit",
 					body: commitReportBody(parsed.message, parsed.isAmend),
-					notes: validationMarks(validate(parsed.message)).map((m) => m.text),
+					notes: parsed.message
+						? validationMarks(validate(parsed.message)).map((m) => m.text)
+						: [],
 				});
 				return ALLOW;
 			}
@@ -214,8 +218,12 @@ export function validationMarks(v: CommitValidation): ValidationMark[] {
 	return marks;
 }
 
+/** What is said of an amend that carries no message of its own. */
+const KEEPS_MESSAGE = "Amends the previous commit, keeping its message.";
+
 /** The commit message as report markdown, fenced so it reads verbatim. */
 export function commitReportBody(message: string, isAmend: boolean): string {
+	if (message.trim() === "") return KEEPS_MESSAGE;
 	const fenced = `\`\`\`text\n${message.trimEnd()}\n\`\`\``;
 	return isAmend ? `${fenced}\n\nAmends the previous commit.` : fenced;
 }
@@ -273,6 +281,9 @@ function renderCommitContent(
 	const validation = validate(message);
 
 	return (theme, _width) => {
+		if (message.trim() === "") {
+			return [theme.fg("warning", ` ⚠ ${KEEPS_MESSAGE}`)];
+		}
 		const out: string[] = [];
 
 		out.push(theme.fg("text", ` ${subject}`));

@@ -40,11 +40,12 @@ probably two commits.
 - Never force-push shared branches without discussion.
 - Prefer `--force-with-lease` over `--force` when rewriting
   remote.
-- **Never use `--amend`.** Make a new commit instead.
-  Amending rewrites history and is almost never worth it.
-  A new commit is cleaner and preserves the work trail.
-  If the previous commit has a mistake, fix it forward
-  with a new commit.
+- **Amend only when the person asks for it.** Unasked, make
+  a new commit: it keeps the work trail, and a mistake in the
+  previous commit is fixed forward. Never amend a commit that
+  is already pushed unless they say so, since it then needs a
+  force push; when they ask and it is pushed, amend it and
+  tell them so.
 - Avoid WIP commits on shared branches; squash locally
   with interactive rebase before pushing.
 

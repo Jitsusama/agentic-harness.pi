@@ -3,6 +3,7 @@ import {
 	forgetRedirects,
 	mendUnder,
 	refusalUnder,
+	sayUnder,
 } from "../../../lib/guardian/apply.ts";
 import {
 	declareGuard,
@@ -430,6 +431,35 @@ describe("a guard that can mend the call itself", () => {
 
 		expect(mendUnder("t-mend", undefined, "Write", mend)).toEqual({});
 		expect(mend).not.toHaveBeenCalled();
+	});
+
+	it("lets a call run under redirect, reporting nothing until it is said", () => {
+		// A guard with later checks behind it says only once they have
+		// let the call through, or it reports a call that never ran.
+		const seen: GuardReport[] = [];
+		setGuardReportSink((report) => seen.push(report));
+
+		const verdict = sayUnder("t-mend", refusal, "Write", "wrote past the path");
+
+		expect(verdict.refusal).toBeUndefined();
+		expect(seen, "before it is said").toEqual([]);
+		expect(verdict.say?.()).toBe("wrote past the path");
+		expect(seen).toEqual([
+			{
+				guard: "t-mend",
+				kind: "said",
+				title: "Write",
+				body: "wrote past the path",
+			},
+		]);
+	});
+
+	it("refuses under block with nothing to say, and says nothing off", () => {
+		setSessionMode("t-mend", "block");
+		expect(sayUnder("t-mend", refusal, "Write", "wrote")).toEqual({ refusal });
+		setSessionMode("t-mend", "off");
+		expect(sayUnder("t-mend", refusal, "Write", "wrote")).toEqual({});
+		expect(sayUnder("t-mend", undefined, "Write", "wrote")).toEqual({});
 	});
 });
 
