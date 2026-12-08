@@ -257,16 +257,23 @@ describe("guards in two conversations sharing a host", () => {
 			join(root, "b", "message.txt"),
 			"fix: b\n\nBecause b is broken.\n",
 		);
-		const results = await dispatch(b, "tool_call", "b", {
+		// The commit runs, and B's errors are said under its result.
+		const commit = {
 			toolName: "bash",
+			toolCallId: "commit-b",
 			input: { command: "git commit -F message.txt" },
-		});
-		expect(results).toContainEqual(
-			expect.objectContaining({
-				block: true,
-				reason: expect.stringContaining("Broken B"),
-			}),
+		};
+		expect(await dispatch(b, "tool_call", "b", commit)).not.toContainEqual(
+			expect.objectContaining({ block: true }),
 		);
+		const said = await dispatch(b, "tool_result", "b", {
+			...commit,
+			content: [],
+			isError: false,
+		});
+		expect(said).toContainEqual({
+			content: [{ type: "text", text: expect.stringContaining("Broken B") }],
+		});
 	});
 
 	it("reads a commit file from B's git -C directory, not the host or A", async () => {

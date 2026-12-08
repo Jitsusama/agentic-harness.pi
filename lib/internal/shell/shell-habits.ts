@@ -72,6 +72,19 @@ export function stashRefusal(stripped: string): string | undefined {
 }
 
 /**
+ * What the result of a command that stashed work says. The refusal
+ * gave the session one fact, that a stash is where nothing else looks,
+ * and the result gives it with the way back.
+ *
+ * It is said of the command, not of what it did, so it speaks only of
+ * a stash the output says was saved, and names the entry to pop: a
+ * bare pop after a stash that saved nothing takes whichever stash is
+ * on top of a list every worktree shares.
+ */
+export const STASH_SAID =
+	"This command stashes work, which no other session and no quest can see, in a list every worktree of the repo shares. If its output says it saved something and did not bring it back itself, `git stash list` shows which entry it is; the top of the list may be another session's, so bring it back by its entry, `git stash pop stash@{N}`. Work a later session should find belongs on a branch: work's branch action, then record.";
+
+/**
  * The files git tracks that a command rewrites from the shell: the
  * targets of its redirects, `tee`, `sed -i` and `perl -i`, placed in
  * the directory each part of the command runs in. A target whose place
@@ -101,6 +114,17 @@ export async function trackedShellEdits(
 export function shellEditRefusal(files: readonly string[]): string {
 	const named = files.map((file) => `\`${file}\``).join(", ");
 	return `This rewrites ${named} from the shell, which git tracks. Use the edit tool for a change in place, or write for a whole file: a shell rewrite skips the edit path, and the language server goes on answering from what it last read.`;
+}
+
+/**
+ * What the result of a command that rewrites tracked files from the
+ * shell says, where the rewrite is let run: what the refusal said, as
+ * something done. It says the command writes them, since it may have
+ * failed.
+ */
+export function shellEditSaid(files: readonly string[]): string {
+	const named = files.map((file) => `\`${file}\``).join(", ");
+	return `This command writes ${named} from the shell, which git tracks. A shell rewrite skips the edit path, so the language server goes on answering from what it last read and no edit gate saw the change: read what it wrote before relying on it, and use edit or write for the next change in place.`;
 }
 
 /** A sleep and its length, with an optional unit. */

@@ -149,7 +149,7 @@ const MOST_NAME_SAID = 120;
 const MOST_NAMES_SAID = 50;
 
 /** How far a worker's clock and this one may differ, either way. */
-const CLOCKS_DIFFER_MS = 60_000;
+export const CLOCKS_DIFFER_MS = 60_000;
 
 /** How a taken file is opened: no link followed, no pipe waited on. */
 const READ_AS_FILE =
@@ -243,6 +243,32 @@ function recordIn(path: string): Record<string, unknown> | undefined {
  * scratch is looked in for the one file the session's id names.
  */
 export function arrivalSaidHome(asked: ArrivalAsked): ArrivalSaid | undefined {
+	const latest = latestWord(asked);
+	if (latest === undefined || typeof latest.word.whole !== "boolean") {
+		return undefined;
+	}
+	return latest.word.whole ? { whole: true } : notWhole(latest.word);
+}
+
+/**
+ * When the worker `to` said home that `session`'s arrival is under
+ * way, in epoch milliseconds, where that is its latest word since this
+ * machine last carried it; nothing where it said none since, or said
+ * how the arrival ended.
+ */
+export function arrivalUnderWay(asked: ArrivalAsked): number | undefined {
+	const latest = latestWord(asked);
+	return latest?.word.arriving === true ? latest.at : undefined;
+}
+
+/**
+ * The latest word the worker `asked.to` said home of the session's
+ * arrival that counts, as {@link arrivalSaidHome} says one does, with
+ * when it was stamped.
+ */
+function latestWord(
+	asked: ArrivalAsked,
+): { at: number; word: Record<string, unknown> } | undefined {
 	const name = nameOf(asked.session);
 	if (!NODE_TAKES.test(name)) return undefined;
 	const carries = namesIn(asked.workspaces).flatMap((quest) => {
@@ -273,10 +299,7 @@ export function arrivalSaidHome(asked: ArrivalAsked): ArrivalSaid | undefined {
 			if (latest === undefined || at > latest.at) latest = { at, word };
 		}
 	}
-	if (latest === undefined || typeof latest.word.whole !== "boolean") {
-		return undefined;
-	}
-	return latest.word.whole ? { whole: true } : notWhole(latest.word);
+	return latest;
 }
 
 /** A worker's word of an arrival that wasn't whole, as it is said on. */

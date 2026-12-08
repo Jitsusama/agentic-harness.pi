@@ -7,6 +7,10 @@
  * A parse-and-rebuild path was tried before this and dropped the
  * leading cd, GH_HOST and -R when it reconstructed the command;
  * this module never reconstructs one.
+ *
+ * A body the command names by path has no span to splice, so the
+ * footer goes on a copy of the file and the path alone is edited to
+ * name the copy. The file the person named is never written to.
  */
 
 import { applyEdits, type Edit } from "../../command/edit.ts";
@@ -14,7 +18,18 @@ import { findFlag } from "../../command/flags.ts";
 import { tokenize } from "../../command/tokenize.ts";
 import type { SimpleCommand } from "../../command/types.ts";
 import { stripHeredocBodies, stripShellData } from "../../shell/index.ts";
-import { GH_BODY_SPEC, isGhCommand } from "../github-cli/index.ts";
+import {
+	type BodyFileReader,
+	GH_BODY_SPEC,
+	isGhCommand,
+	readBodyFile,
+} from "../github-cli/index.ts";
+
+/** A reader of body files that can keep a copy to send in a file's place. */
+export interface BodyFiles extends BodyFileReader {
+	/** Keep the text in a new file and say its path. */
+	keep(text: string): string;
+}
 
 /** The outcome of attempting to attribute a gh command. */
 export type GhFooterInsertion =
@@ -32,13 +47,15 @@ interface BodyInsertion {
  * Insert a footer into the body of a gh pr or gh issue create/edit
  * command. Skips when the command is not a gh entity command, has
  * no body, or is already attributed; blocks when the command is a
- * gh entity command in a shape outside the supported grammar.
+ * gh entity command in a shape outside the supported grammar. A
+ * body in a file is footed only where `files` says how to read one.
  */
 export function insertGhBodyFooter(
 	command: string,
 	entity: "pr" | "issue",
 	footer: string,
 	alreadyAttributed: (bodyText: string) => boolean,
+	files?: BodyFiles,
 ): GhFooterInsertion {
 	const stripped = stripShellData(stripHeredocBodies(command));
 	if (!isGhCommand(stripped, entity)) return { kind: "skip" };
@@ -53,6 +70,11 @@ export function insertGhBodyFooter(
 
 	const ghCommand = findGhCommand(line.commands, entity);
 	if (!ghCommand) return { kind: "skip" };
+
+	// A path wins over a heredoc beside it: gh sends the file and
+	// never reads the heredoc, so the footer goes where the body is.
+	const file = files && readBodyFile(line, ghCommand, files);
+	if (file) return footedCopy(command, file, footer, alreadyAttributed, files);
 
 	const insertion = locateBodyInsertion(command, ghCommand);
 	if (insertion === "unsafe") {
@@ -70,6 +92,56 @@ export function insertGhBodyFooter(
 		text: footer,
 	};
 	return { kind: "rewritten", command: applyEdits(command, [edit]) };
+}
+
+/**
+ * Send a body file's text from a copy that ends with the footer.
+ *
+ * A file that cannot be read from here is turned down rather than
+ * sent unfooted: it is a path the shell would expand, a file not yet
+ * written, one the fence hides or no regular file at all, and the
+ * session can name a file that exists. So is one that was not read
+ * because the text gh sends could differ from it, and one whose copy
+ * could not be kept.
+ */
+function footedCopy(
+	source: string,
+	file: NonNullable<ReturnType<typeof readBodyFile>>,
+	footer: string,
+	alreadyAttributed: (bodyText: string) => boolean,
+	files: BodyFiles,
+): GhFooterInsertion {
+	if (file.unread !== undefined) {
+		return {
+			kind: "blocked",
+			reason: `the body file ${file.path} ${file.unread}`,
+		};
+	}
+	if (file.text === null) {
+		return {
+			kind: "blocked",
+			reason: `the body file ${file.path} cannot be read from here, and the footer is how every pull request and issue an agent wrote says so; name a file that exists by its plain path, or use --body-file - with a quoted heredoc`,
+		};
+	}
+	if (alreadyAttributed(file.text)) return { kind: "skip" };
+
+	let kept: string;
+	try {
+		kept = files.keep(`${file.text.replace(/\n+$/, "")}${footer}\n`);
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
+		return {
+			kind: "blocked",
+			reason: `a copy of the body file ${file.path} that ends with the footer could not be kept (${why}); use --body-file - with a quoted heredoc`,
+		};
+	}
+	const edit: Edit = { span: file.span, text: singleQuoted(kept) };
+	return { kind: "rewritten", command: applyEdits(source, [edit]) };
+}
+
+/** A path as one shell word, whatever it holds. */
+function singleQuoted(path: string): string {
+	return `'${path.replaceAll("'", "'\\''")}'`;
 }
 
 /** Find a gh create/edit command for the entity among the commands. */

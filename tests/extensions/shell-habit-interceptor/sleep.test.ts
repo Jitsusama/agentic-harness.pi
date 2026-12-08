@@ -160,6 +160,7 @@ describe("the sleep guard", () => {
 	);
 
 	it("mends nothing in a call another check here refuses", async () => {
+		setSessionMode("stash", "block");
 		const handlers = interceptor();
 		const input: Record<string, unknown> = {
 			command: "sleep 120; git stash",

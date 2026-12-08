@@ -223,20 +223,6 @@ export function hasUnquotedHeredoc(command: string): boolean {
 	return matchHeredocs(command).some((heredoc) => !heredoc.quoted);
 }
 
-/**
- * Check whether a `--body-file` flag points to a file path
- * instead of stdin (`-`). Returns the path if found, null
- * if `--body-file -` or no `--body-file` at all.
- */
-export function extractBodyFilePath(command: string): string | null {
-	const match = command.match(/--body-file\s+(\S+)/);
-	if (!match) return null;
-	const target = match[1];
-	if (target === "-") return null;
-	// Strip surrounding quotes if present.
-	return target?.replace(/^['"]|['"]$/g, "") ?? null;
-}
-
 /** Characters that delimit commands in shell syntax. */
 const COMMAND_DELIMITERS = new Set([";", "&", "|", "(", ")"]);
 

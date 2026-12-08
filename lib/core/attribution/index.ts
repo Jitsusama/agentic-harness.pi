@@ -14,6 +14,7 @@ export {
 	installCommitHook,
 } from "./commit-hook.ts";
 export {
+	type BodyFiles,
 	type GhFooterInsertion,
 	insertGhBodyFooter,
 } from "./gh-footer.ts";

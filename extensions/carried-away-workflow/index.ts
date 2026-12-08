@@ -1,0 +1,346 @@
+/**
+ * Carried Away Workflow: a start on a session that was carried from
+ * this machine, with nothing come back, opens no log here, so the log
+ * never runs beside its copy on the machine the session went to.
+ *
+ * At each session start, the session is looked up in what its carries
+ * left here (lib/internal/carry/went.ts): a few file times, and nothing
+ * more for a session that never left. One that left is looked for in
+ * the machine's node. Where it runs on another machine, arrived there
+ * or is arriving, a pi its holder runs itself hands its window to the
+ * carried join there (scripts/carried-join.ts) and ends as a park, so
+ * the person lands in the session where it lives; any other pi says
+ * where it is and how to join it, and ends with HELD_ELSEWHERE_EXIT.
+ * Where a machine is only said to have held it, where its arrival said
+ * it didn't come whole, or where no machine says it holds the session,
+ * the pi says so and ends the same way, naming the variable that opens
+ * the log here all the same. That variable opens it, saying what was
+ * known of where the session is. One that has run here since its carry
+ * opens as it always did.
+ *
+ * A start turned away is marked on the process
+ * (lib/internal/session/turned-away.ts) until a later start of the
+ * session is let in: it takes no prompt, a command typed with `!` is
+ * refused before it runs, any run that starts on it is stopped, and
+ * the mesh makes no peer of it, through a reload too. A session its
+ * own carry marked is held to the same (mesh-workflow's carrying.ts),
+ * and a start of it again, as a host opens a conversation closed
+ * part-way through its carry, leaves the mark of a carry still under
+ * way.
+ *
+ * A host's conversation is closed by its host instead, with a carried
+ * note left for the windows viewing it
+ * (lib/internal/session/carried-note.ts). Where that close fails it
+ * stays open and turned away, and says why at each prompt it swallows
+ * that somebody gave it. What an extension sent comes to nothing
+ * without a word: nobody typed it, a job's result is sent again every
+ * half minute, and a person's talk from outside the window is answered
+ * where it is taken (mesh-workflow's steerer).
+ */
+
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { hosted } from "../../lib/core/session/host.ts";
+import { endConversation } from "../../lib/core/session/owner.ts";
+import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
+import {
+	type Away,
+	carriedAway,
+	OPEN_HERE_ENV,
+	type Where,
+	whereItWent,
+} from "../../lib/internal/carry/went.ts";
+import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
+import {
+	carriedNotePath,
+	noteCarried,
+	unnoteCarried,
+} from "../../lib/internal/session/carried-note.ts";
+import { goQuiet, tellHolder } from "../../lib/internal/session/hand-over.ts";
+import { carriedJoinWords } from "../../lib/internal/session/host-holds.ts";
+import { holderFiles, promptIn } from "../../lib/internal/session/park.ts";
+import { askQuit } from "../../lib/internal/session/quit-asker.ts";
+import { refuseStart } from "../../lib/internal/session/refuse-start.ts";
+import {
+	awayForNow,
+	letIn,
+	staysOpen,
+	turnAway,
+	turnedAway,
+} from "../../lib/internal/session/turned-away.ts";
+import {
+	type NodeSession,
+	nodeSessionsAt,
+	nodeSocket,
+} from "../../lib/mesh/node.ts";
+
+/** Who asks, as a quit or a host's close names it. */
+const WHO = "carried-away";
+
+/** Where a start looks, and its own process; the machine's unless a test sets them. */
+export interface CarriedLooking {
+	/** The folder every quest's scratch lies in. */
+	readonly workspaces?: string;
+	/** This machine, as its carries name their handover. */
+	readonly here?: string;
+	/** Every session the node holds, or nothing where it didn't answer. */
+	readonly rows?: () => Promise<readonly NodeSession[] | undefined>;
+	readonly now?: () => number;
+	readonly env?: NodeJS.ProcessEnv;
+	readonly pid?: number;
+	/** The arguments pi was started with. */
+	readonly args?: readonly string[];
+	/** Go quiet on the terminal and end as a park; a test says otherwise. */
+	readonly quiet?: () => void;
+}
+
+/** The extension, looking where `looking` says. */
+export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
+	return (pi: ExtensionAPI) => {
+		pi.on("session_start", async (event, ctx) => {
+			// A reload is of a session this pi already opened, or one it
+			// turned away, which the process still holds as such.
+			if (event.reason === "reload") return;
+			const session = ctx.sessionManager.getSessionId();
+			const log = ctx.sessionManager.getSessionFile();
+			const env = looking.env ?? process.env;
+			const now = (looking.now ?? Date.now)();
+			const asked = {
+				workspaces: looking.workspaces ?? questWorkspacesRoot(),
+				session,
+				here: looking.here ?? thisMachine(env),
+				log,
+				now,
+			};
+			const away = log === undefined ? undefined : carriedAway(asked);
+			if (away === undefined) {
+				// A carry still under way keeps its own mark: its done file
+				// isn't written yet, and what the session took now would stay
+				// in a log it is leaving.
+				if (!awayForNow(session)) letIn(session);
+				return;
+			}
+			const rows = await (
+				looking.rows ?? (() => nodeSessionsAt(nodeSocket(env)))
+			)();
+			const where = whereItWent(away, { ...asked, rows });
+			if (env[OPEN_HERE_ENV] === session) {
+				letIn(session);
+				const opened = openedOf(session, away, where);
+				// With no screen, standard error: a host's journal, or a script's.
+				if (ctx.hasUI) ctx.ui.notify(opened, "warning");
+				else process.stderr.write(`${opened}\n`);
+				return;
+			}
+			const line = refusalOf(session, away, where, now);
+			turnAway(session, line);
+			if (hosted()) {
+				closeInHost(ctx, session, where, line, env);
+				return;
+			}
+			if (where.kind !== "there" || ctx.mode !== "tui") {
+				refuseStart(ctx, line, WHO);
+				return;
+			}
+			const handing = handedOver(ctx, session, where.to, {
+				...looking,
+				startup: event.reason === "startup",
+			});
+			if (handing.handed) return;
+			// The why comes first, so the command that joins the session still
+			// ends the line, as a person copies it.
+			refuseStart(
+				ctx,
+				handing.why === undefined
+					? line
+					: `Its window couldn't be handed to the join on ${where.to}: ${handing.why}. ${line}`,
+				WHO,
+			);
+		});
+		// A prompt given on the command line, or typed before the end lands.
+		pi.on("input", (event, ctx) => {
+			const session = ctx.sessionManager.getSessionId();
+			const line = turnedAway(session);
+			if (line === undefined) return undefined;
+			// What an extension sent, nobody typed: it comes to nothing as
+			// any prompt does, and is told to nobody.
+			if (event.source === "extension") return { action: "handled" as const };
+			// A conversation its host couldn't close stays open, so whoever
+			// prompts it is told why nothing came of it.
+			if (hosted()) {
+				process.stderr.write(`pi-host: ${line}\n`);
+				if (ctx.hasUI) ctx.ui.notify(line, "error");
+			} else if (staysOpen(session)) {
+				// As does a session its own carry turned away, which no
+				// start ever told: on its screen, or with none on standard
+				// error, where whatever ran it reads why nothing came back.
+				if (ctx.hasUI) ctx.ui.notify(line, "error");
+				else process.stderr.write(`${line}\n`);
+			}
+			return { action: "handled" as const };
+		});
+		// A command typed with `!` is no prompt, yet pi writes its result
+		// into the log as a message, which a later start would read as the
+		// session having run here since its carry. A result answered here
+		// would be written all the same, so it is refused by throwing, which
+		// pi shows as this extension's error and runs nothing after.
+		pi.on("user_bash", (_event, ctx) => {
+			const line = turnedAway(ctx.sessionManager.getSessionId());
+			if (line === undefined) return undefined;
+			throw new Error(line);
+		});
+		// A turn another extension starts is no prompt, and pi has no way
+		// to refuse one before it begins, so it is stopped as it does. All
+		// it leaves is an aborted message, which went.ts counts for nothing.
+		pi.on("agent_start", (_event, ctx) => {
+			if (turnedAway(ctx.sessionManager.getSessionId()) === undefined) return;
+			ctx.abort();
+		});
+	};
+}
+
+/** What not opening the log here keeps, as each refusal says it. */
+const KEEPS =
+	"run here beside its copy, each would take lines the other never sees, and the next carry would write one over the other";
+
+/** Where to look for a session, as each refusal with no sure answer says it. */
+const LOOK = "`mycelium sessions` says where each session runs.";
+
+/** How long ago `ms` was, in whole minutes, as a line says it. */
+function agoOf(ms: number): string {
+	const minutes = Math.round(ms / 60_000);
+	if (minutes < 1) return "under a minute ago";
+	return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+}
+
+/**
+ * What a start turned away says: where the session is, as surely as
+ * it is known and no more, what not opening its log here keeps, and
+ * the way on, last, as a person copies it.
+ */
+function refusalOf(
+	session: string,
+	away: Away,
+	where: Where,
+	now: number,
+): string {
+	const through = `${OPEN_HERE_ENV}=${session} pi --session ${session}`;
+	const left = `was carried from this machine at ${new Date(away.at).toISOString()}`;
+	switch (where.kind) {
+		case "there": {
+			const seen = {
+				runs: " and runs there now",
+				arrived: ", which said it arrived whole",
+				arriving: ", where its arrival is under way",
+			}[where.seen];
+			return `Session ${session} was carried to ${where.to}${seen}, so its log here wasn't opened: ${KEEPS}. Join it there with: ${carriedJoinWords(session, where.to).join(" ")}`;
+		}
+		case "listed":
+			return `Session ${session} ${left} and was last said to be on ${where.to}, though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, only once it runs nowhere: ${through}. To join it on ${where.to}: ${carriedJoinWords(session, where.to).join(" ")}`;
+		case "unstarted":
+			return `Session ${session} was carried to ${where.to}, which said its arrival didn't come whole (${JSON.stringify(where.why)}). Its log here still wasn't opened: an arrival tried again there would run beside it. ${LOOK} To open it here, once it runs nowhere: ${through}`;
+		case "unknown":
+			// An arrival says nothing home until it began, and takes a while.
+			if (now - away.at <= ARRIVAL_WAIT_MS) {
+				return `Session ${session} was carried from this machine ${agoOf(now - away.at)} and its arrival may still be under way, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, only once it runs nowhere: ${through}`;
+			}
+			return `Session ${session} ${left} and nothing here says it came back or where it runs, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, as when it runs nowhere: ${through}`;
+	}
+}
+
+/**
+ * What a start the person's variable opened says: that the variable
+ * opened the log, and what was known of where the session is, since
+ * he typed it and is owed what it may cost.
+ */
+function openedOf(session: string, away: Away, where: Where): string {
+	const opened = `Session ${session}'s log was opened here because ${OPEN_HERE_ENV} names it`;
+	if (where.kind === "there" || where.kind === "listed") {
+		const seen =
+			where.kind === "there" && where.seen === "runs"
+				? `it runs on ${where.to} now`
+				: `it was last said to be on ${where.to}`;
+		return `${opened}, though ${seen}: whichever of the two is carried next writes over the other's lines. To join it there instead: ${carriedJoinWords(session, where.to).join(" ")}`;
+	}
+	return `${opened}. It was carried from this machine at ${new Date(away.at).toISOString()}, and nothing here says it came back.`;
+}
+
+/**
+ * Has the host close its conversation on a session that isn't here,
+ * saying `line` in the host's journal, which is where a conversation
+ * with no terminal of its own says anything. One that is on another
+ * machine leaves the windows viewing it a carried note first, so each
+ * joins it there once the close ends its view; a note that can't be
+ * written only costs them that. A close that fails leaves the note,
+ * since the session is there all the same.
+ */
+function closeInHost(
+	ctx: ExtensionContext,
+	session: string,
+	where: Where,
+	line: string,
+	env: NodeJS.ProcessEnv,
+): void {
+	process.stderr.write(`pi-host: ${line}\n`);
+	if (where.kind === "there") {
+		const note = carriedNotePath(session, env);
+		try {
+			noteCarried(note, where.to);
+		} catch {
+			// Its windows end as they would have; the close still goes.
+			unnoteCarried(note);
+		}
+	}
+	const since =
+		where.kind !== "there"
+			? "it was carried and hasn't come back"
+			: where.seen === "runs"
+				? `it runs on ${where.to}`
+				: `it was carried to ${where.to}`;
+	endConversation(
+		ctx,
+		`${WHO}, since ${since}`,
+		// The host's journal says a close that failed; it stays turned away.
+		() => undefined,
+	);
+}
+
+/**
+ * Hand this pi's window to the carried join for `session` on `to`, and
+ * end as a park, so its holder starts the join at once in the same
+ * window. Only a pi its holder runs itself, with no prompt given at its
+ * start, which the join couldn't take on; not where the holder's files
+ * can't be written, saying why. It goes quiet first, as a move does, so
+ * pi's last frame stays until the join draws over it.
+ */
+function handedOver(
+	ctx: ExtensionContext,
+	session: string,
+	to: string,
+	own: CarriedLooking & { readonly startup: boolean },
+): Handing {
+	const files = holderFiles(own.env ?? process.env, own.pid ?? process.pid);
+	if (files === undefined) return { handed: false };
+	if (own.startup && promptIn(own.args ?? process.argv.slice(2)))
+		return { handed: false };
+	const told = tellHolder(files, carriedJoinWords(session, to), {
+		session,
+		carriedTo: to,
+		at: new Date().toISOString(),
+	});
+	if (!told.told) return { handed: false, why: told.why };
+	(own.quiet ?? goQuiet)();
+	askQuit(`${WHO}, handing its window to the join on ${to}`);
+	ctx.shutdown();
+	return { handed: true };
+}
+
+/** Whether the join took this pi's window, and why not where its holder couldn't be told. */
+type Handing =
+	| { readonly handed: true }
+	| { readonly handed: false; readonly why?: string };
+
+export default carriedAwayWorkflow();

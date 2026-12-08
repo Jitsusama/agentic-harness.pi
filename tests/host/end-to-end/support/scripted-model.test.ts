@@ -18,7 +18,7 @@ import {
 	ownWordsIn,
 } from "../../../../lib/internal/quest/sessions/necromass.ts";
 import { isRecord } from "../../../../lib/internal/record.ts";
-import { stashRefusal } from "../../../../lib/internal/shell/shell-habits.ts";
+import { spinningPauseRefusal } from "../../../../lib/internal/shell/shell-habits.ts";
 import {
 	CARRIED_END,
 	CARRIED_FLEET,
@@ -34,8 +34,8 @@ import {
 	NAP,
 	NECROMASS_LINE,
 	SCRIPTED,
-	STASH,
-	STASHING,
+	SPIN,
+	SPINNING,
 	STORE,
 	scriptedCore,
 	WHOAMI,
@@ -182,14 +182,14 @@ describe("the scripted model", () => {
 		]);
 	});
 
-	it("asks bash to stash when told to stash", async () => {
-		expect(await callsTo([{ role: "user", content: STASH }])).toEqual([
-			{ name: "bash", arguments: { command: STASHING } },
+	it("asks bash to pause by spinning when told to spin", async () => {
+		expect(await callsTo([{ role: "user", content: SPIN }])).toEqual([
+			{ name: "bash", arguments: { command: SPINNING } },
 		]);
 	});
 
-	it("stashes with a command the stash guard refuses", () => {
-		expect(stashRefusal(STASHING)).toMatch(/^git stash keeps work/);
+	it("spins with a command the sleep guard refuses", () => {
+		expect(spinningPauseRefusal(SPINNING)).toMatch(/^This pauses by reading /);
 	});
 
 	// Its own line, so `carry` alone still starts the command that ends.

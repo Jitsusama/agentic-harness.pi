@@ -26,6 +26,7 @@ import {
 	answerAuthored,
 } from "../../../../lib/internal/session/authored.ts";
 import { PARK_ASK } from "../../../../lib/internal/session/park.ts";
+import { letIn } from "../../../../lib/internal/session/turned-away.ts";
 import { ALL } from "../../../../lib/mesh/group.ts";
 import { createBoard, type Lease } from "../../../../lib/mesh/lease.ts";
 import type { Draft, Message } from "../../../../lib/mesh/message.ts";
@@ -78,6 +79,9 @@ beforeEach(() => {
 
 afterEach(async () => {
 	for (const stop of stops) await stop();
+	// A carry that carried marks its session as taking nothing for as long
+	// as the process holds it, and every test here starts the one id.
+	letIn(session);
 	rmSync(fixture.root, { recursive: true, force: true });
 });
 
@@ -255,6 +259,11 @@ export async function startSession(
 	// The same session starting again in this runtime, as after it ends.
 	const restart = () =>
 		lifecycle.get("session_start")?.({ reason: "startup" }, started);
+	// The same session reloading: its shutdown, then its start as one.
+	const reload = async () => {
+		await lifecycle.get("session_shutdown")?.({ reason: "reload" }, {});
+		await lifecycle.get("session_start")?.({ reason: "reload" }, started);
+	};
 	return {
 		sent,
 		said,
@@ -262,6 +271,7 @@ export async function startSession(
 		entries,
 		fire,
 		restart,
+		reload,
 		emit: pi.events.emit,
 		emitted,
 		/** Say from now on what a change's host answers of who wrote it. */

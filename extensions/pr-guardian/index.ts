@@ -17,6 +17,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerGuardian } from "../../lib/guardian/register.ts";
+import { bodyReader } from "../../lib/internal/github/body-files.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { auditPublished, PR_AUDIT_MESSAGE } from "./audit.ts";
 import { councilFirstGuardian } from "./council-first.ts";
@@ -39,11 +40,11 @@ export default function prGuardianExtension(pi: ExtensionAPI) {
 	// Per session: the same description is never audited twice.
 	const said = new Set<string>();
 	pi.on("session_start", () => said.clear());
-	pi.on("tool_result", (event) => {
+	pi.on("tool_result", (event, ctx) => {
 		if (event.toolName !== "bash" || event.isError) return;
 		const command = event.input.command;
 		if (typeof command !== "string") return;
-		const audit = auditPublished(command, said);
+		const audit = auditPublished(command, said, bodyReader(ctx));
 		if (!audit) return;
 		said.add(audit.signature);
 		// A follow-up with no triggerTurn joins the run's own queue, so the

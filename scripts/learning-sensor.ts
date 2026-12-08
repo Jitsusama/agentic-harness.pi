@@ -112,7 +112,7 @@ const QUEST_DOCUMENT =
 /**
  * The habits counted, each named by the rule it breaks. A shell edit
  * of a tracked file, a long sleep and git stash are not here: their
- * guards refuse them, so the guard and override rows count them.
+ * guards report them, so the guard and override rows count them.
  */
 export const HABITS: readonly Habit[] = [
 	{
@@ -204,7 +204,8 @@ export function signalsFromResult(
 
 /**
  * The signal a stored session entry carries: a redirect made again
- * unchanged, which the guard let through and reported; a compaction a
+ * unchanged, which the guard let through and reported; a call a guard
+ * let run and spoke to on its result, which no refusal marks; a compaction a
  * run overtook; or a blocked run with nothing to wake it. Every other
  * entry, and every other kind of report, carries none.
  */
@@ -233,10 +234,11 @@ export function signalsFromEntry(entry: {
 	}
 	if (entry.customType !== GUARD_REPORT_ENTRY) return [];
 	const report = entry.data;
-	if (!isGuardReport(report) || report.kind !== "overridden") return [];
+	if (!isGuardReport(report)) return [];
+	if (report.kind !== "overridden" && report.kind !== "said") return [];
 	return [
 		{
-			kind: "override",
+			kind: report.kind === "said" ? "guard" : "override",
 			key: `${report.guard}: ${report.title}`,
 			sample: (report.body ?? "").slice(0, 300),
 		},
@@ -367,7 +369,7 @@ const HEADINGS: Record<SignalKind, string> = {
 	habit: "Habits",
 	refusal: "Refusals",
 	reason: "Reasons Given in Refusals",
-	guard: "Calls Guards Refused",
+	guard: "Calls Guards Refused, or Let Run and Spoke To",
 	override: "Refusals Made Again, Which Went Through",
 	context: "Context Grown Large",
 	waiting: "Blocked With Nothing to Wake It",

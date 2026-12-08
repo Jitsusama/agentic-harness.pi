@@ -2,22 +2,26 @@
  * Detects gh pr/issue commands that violate the
  * github-cli-convention skill's formatting rules.
  *
- * The convention requires heredoc syntax (--body-file -)
- * with a quoted delimiter for body content, and metadata
- * assignment in separate commands after creation.
+ * The convention asks for heredoc syntax (--body-file -) with a
+ * quoted delimiter for an inline body. A body in a file and labels
+ * on a create were refused too until 8 December 2026: neither
+ * refusal gave the person anything, so both go up as written.
  */
 
 import { findFlag } from "../../command/flags.ts";
 import { tokenize } from "../../command/tokenize.ts";
 import type { SimpleCommand } from "../../command/types.ts";
 import {
-	extractBodyFilePath,
 	hasUnquotedHeredoc,
 	stripHeredocBodies,
 	stripShellData,
 } from "../../shell/parse.ts";
 import { GH_BODY_SPEC } from "./command-spec.ts";
 
+export {
+	type BodyFileReader,
+	readBodyFile,
+} from "./body-file.ts";
 export { GH_BODY_SPEC } from "./command-spec.ts";
 
 /**
@@ -33,7 +37,7 @@ const REQUIRED_FORM =
 	"The required form is:\n\n" +
 	"gh pr create --draft --title '...' --body-file - <<'EOF'\n" +
 	"### \u{1F4A1} TL;DR\n...\nEOF\n\n" +
-	"A quoted delimiter, stdin rather than a path, and nothing piped or wrapped " +
+	"A quoted delimiter, and nothing piped or wrapped " +
 	"around the command. A pull request goes up as a draft from the shell; " +
 	"review_offer puts it in front of people once our own council has read it.";
 
@@ -45,16 +49,6 @@ const BODY_FILE_STDIN = /--body-file\s+-(?:\s|$)/;
 
 /** Matches a heredoc operator. */
 const HEREDOC = /<<-?\s*['"]?\w/;
-
-/**
- * Metadata flags that should be in separate edit commands,
- * not packed into create.
- */
-const METADATA_FLAGS =
-	/--(?:add-)?(?:label|assignee|reviewer|project)\b|--milestone\b/;
-
-/** Matches a gh create (not edit) command. */
-const GH_CREATE = /\bgh\s+(?:pr|issue)\s+create\b/;
 
 /**
  * Check whether a gh command uses --body instead of
@@ -113,44 +107,6 @@ function findGhEntityCommand(command: string): SimpleCommand | undefined {
 			c.argv[0]?.text === "gh" &&
 			(c.argv[1]?.text === "pr" || c.argv[1]?.text === "issue") &&
 			(c.argv[2]?.text === "create" || c.argv[2]?.text === "edit"),
-	);
-}
-
-/**
- * Check whether a gh create command packs metadata flags
- * that should be in separate edit commands. Returns a block
- * reason or null if the command is fine.
- */
-export function detectPackedMetadata(command: string): string | null {
-	if (!GH_CREATE.test(command)) return null;
-	if (!METADATA_FLAGS.test(command)) return null;
-
-	return (
-		"Blocked: gh create command includes metadata flags " +
-		"(labels, assignees, reviewers, milestones, projects). " +
-		"Assign metadata in separate gh edit commands after " +
-		"creation, one concern per call:\n\n" +
-		"gh pr edit <number> --add-label bug\n" +
-		"gh pr edit <number> --add-assignee someone\n\n" +
-		"Reviewers are asked through review_offer reviewers, once our own " +
-		"council has read the change."
-	);
-}
-
-/**
- * Check whether a gh command uses --body-file with a file
- * path instead of stdin. The convention requires
- * `--body-file -` piped from a heredoc, never a file path.
- */
-export function detectBodyFilePath(command: string): string | null {
-	if (!GH_ENTITY_COMMAND.test(command)) return null;
-	const path = extractBodyFilePath(command);
-	if (!path) return null;
-
-	return (
-		"Blocked: --body-file points to a file path " +
-		`(${path}) instead of stdin. Use \`--body-file -\` ` +
-		`with a heredoc to pipe the body content.\n\n${REQUIRED_FORM}`
 	);
 }
 
@@ -215,9 +171,7 @@ export function checkGithubCli(command: string): string | null {
 	const stripped = stripShellData(stripHeredocBodies(command));
 	return (
 		detectInlineBody(command) ??
-		detectPackedMetadata(stripped) ??
 		detectDeleteBranchOnMerge(stripped) ??
-		detectBodyFilePath(stripped) ??
 		detectMissingHeredoc(stripped, command) ??
 		detectUnsafeHeredoc(stripped, command) ??
 		null

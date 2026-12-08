@@ -119,7 +119,7 @@ This is not optional. Every issue must have an assignee.
 ## CLI Format
 
 See `github-cli-convention` for command syntax: heredoc
-patterns, `--body-file -` and metadata in separate commands.
+patterns, `--body-file` and where metadata goes.
 
 ## What Not to Do
 

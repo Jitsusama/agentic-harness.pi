@@ -69,7 +69,8 @@ on every rebase invocation:
 - Never use `git rebase -i` or `--interactive`. If commits
   need reordering, squashing or editing, do it with
   separate non-interactive commands (`git reset`,
-  `git commit --amend`, etc.).
+  `git commit --amend`, etc.), which the ask to clean the
+  history covers.
 - Always set `GIT_TERMINAL_PROMPT=0` so git fails instead
   of blocking on credential or confirmation prompts:
   ```bash

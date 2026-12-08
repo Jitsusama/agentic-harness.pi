@@ -294,7 +294,7 @@ Command syntax for `gh` operations.
 | Rule | Section in skill | Status | Enforced by |
 | --- | --- | --- | --- |
 | `--body-file -` heredoc form, never `--body "..."` | Heredoc Syntax / Why --body-file Over --body | 🟢 | core `github-cli/index.ts` blocks an inline body through the command model, catching both `--body` and the short `-b` |
-| `--body-file -` (stdin), never `--body-file <path>` | Why --body-file Over --body | 🟢 | Same module blocks file-path form |
+| A body in a file (`--body-file <path>`) is read, reviewed and footed | Heredoc Syntax | 🟢 | Refused until 8 December 2026, which gave the person nothing. Core `github-cli/body-file.ts` reads the file for the content gates, and `attribution/gh-footer.ts` sends it from a copy that ends with the footer. Only a regular file the session's fence lets it read, on a line that runs at most a `cd` before the `gh`. |
 | Heredoc must be present when `--body-file -` is used | Heredoc Syntax | 🟢 | Same module blocks bare stdin |
 | Quoted heredoc delimiter (`<<'EOF'`, not `<<EOF`) | Heredoc Syntax | 🟢 | core `shell/parse.ts` `hasUnquotedHeredoc`, blocked in the guardians |
 | Descriptive, not conventional commit | Title Conventions | 🟢 | core `title/detect.ts`, gated in pr-guardian and issue-guardian |
@@ -303,14 +303,14 @@ Command syntax for `gh` operations.
 | Aim for 50+ characters (lower bound) | Title Conventions | ⚪ | Guidance, not enforced. A short descriptive title ("Add Dark Mode Toggle") is fine; blocking would mark legitimate prose wrong. The skill is explicit about which bound is the wall and which is the nudge. |
 | A count is said properly, never `1 tree(s)` | n/a (shared UI) | 🟢 | `tests/package/words/counts-are-said-properly.test.ts` sweeps `lib/` and `extensions/` for both spellings, telling prose from a call so `push(s)` does not trip it. `lib/ui/count.ts` is the one pluralizer; review had a private copy and the other surfaces spelled `(s)` inline in forty-five places. The second spelling was added after this row was already green: banning `(s)` selects for `${n === 1 ? "" : "s"}`, and nineteen sites across ten files had reached for it while the gate reported the rule enforced. |
 | A refusal states its corrective action, not a skill to read | n/a (enforcement) | 🟢 | `tests/package/words/refusals-are-actionable.test.ts`, plus a twin in the private package. Checks no block message hands the reader onward and that both required command forms appear literally. |
-| Metadata in separate commands (not packed into `create`) | Metadata in Separate Commands | 🟢 | core `github-cli/index.ts` `detectPackedMetadata` blocks a `create` carrying labels, assignees, reviewers, milestones or projects. Recorded as ⚪ judgment until an audit read the code: the gate had been there the whole time, and a matrix that says a rule is unenforced when it is blocks somebody's command with no warning and tells the next maintainer not to bother writing the gate they already have. |
+| Metadata in separate commands (not packed into `create`) | Metadata in Separate Commands | ⚪ | Judgment since 8 December 2026: the refusal of labels, assignees, milestones or projects on a `create` was removed, since it turned down what the person asked for and gave nothing a later edit does not. Reviewers on a `create` are still refused, by the council-first guard. Before that, core `github-cli/index.ts` `detectPackedMetadata` blocked them. Recorded as ⚪ judgment until an audit read the code: the gate had been there the whole time, and a matrix that says a rule is unenforced when it is blocks somebody's command with no warning and tells the next maintainer not to bother writing the gate they already have. |
 | Line wrapping in bodies | Line Wrapping in Bodies | ⚪ | Judgment. |
 
 ### commit-format (command syntax)
 
 Getting a commit message into git. These rules lived in a
 `git-cli-convention` skill until an audit found it teaching a
-`git commit --amend` example that the interceptor blocks
+`git commit --amend` example that the interceptor then blocked
 unconditionally, three files away from the rule forbidding it. The
 live content moved into `commit-format`, which already owned the
 message, and the skill was retired: the command that carries a
@@ -325,7 +325,7 @@ is what let a rule and its counterexample drift apart.
 | Guardable command in a reviewable shape | n/a (enforcement) | 🟢 | `lib/guardian/enforce.ts` `blockIfUnsupported`, wired into the guardian pipeline, blocks a detected git commit (including `git -C dir commit` and other global-option forms) or gh pr/issue create/edit wrapped in command substitution, a subshell, a brace group or control flow, so it is reissued in a shape the gates can review. |
 | Quoted heredoc delimiter | Shell Quoting | 🟢 | Same `hasUnquotedHeredoc` check applies to commit heredocs through the guardian |
 | One concern per bash call | Getting the Message Into Git | 🟢 | The `git-cli` guard, which follows the commit, pr and issue guards: it blocks while any of them blocks and reports while they all report, since the rule exists so each panel sees one command. Core's `detectCompoundViolation` blocks two reviewable commands in one call, and a reviewable command chained with a state change (`push`, `checkout`, `switch`, `pull`, `merge`, `rebase`, `reset`, `stash`, `fetch`). Recorded as ⚪ judgment until an audit read the code. Staging alongside a commit stays allowed, which is the judgment the old note was reaching for: what counts as one concern is decided by the pattern list, not left open. |
-| Never `--amend` | Getting the Message Into Git | 🟢 | Core's `detectAmendViolation`, run by the `commit-shape` guard, refuses it in block mode, the default. Stated in `git-commit-convention` as well, and the retired `git-cli-convention` contradicted both with a worked example. |
+| `--amend` only when the person asks | Getting the Message Into Git | ⚪ | Stated in `commit-format` and `git-commit-convention`; nothing in code tells an asked amend from an unasked one. The `commit-shape` guard refused every amend until 8 December, with no way past, which blocked an amend the person had asked for. The commit report still says a commit amends. |
 
 ### quest-format
 

@@ -18,6 +18,7 @@
  * its shape before sending it, whatever the guard policy says.
  */
 
+import type { BodyFileReader } from "../../lib/core/github-cli/index.ts";
 import {
 	detectBodyViolations,
 	formatBodyBlock,
@@ -33,9 +34,10 @@ export const PR_AUDIT_MESSAGE = "pr-audit";
 export function auditPublished(
 	command: string,
 	alreadySaid: ReadonlySet<string>,
+	files?: BodyFileReader,
 ): { signature: string; message: string } | undefined {
 	if (!isPrCommand(command)) return undefined;
-	const parsed = parsePrCommand(command);
+	const parsed = parsePrCommand(command, files);
 	if (!parsed?.body) return undefined;
 
 	const violations = detectBodyViolations(parsed.body, {

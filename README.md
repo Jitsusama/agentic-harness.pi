@@ -76,8 +76,8 @@ production cloud project. Interceptors quietly
 enforce convention as the agent types:
 `attribution-interceptor`, `git-cli-interceptor`,
 `github-cli-interceptor` and `shell-habit-interceptor`, which
-drops a pipe into tail from a build and turns a long sleep or a
-stash toward the harness's way. By default a guard blocks only where
+drops a pipe into tail from a build, sends a long sleep to the
+background and says where a stash leaves the work. By default a guard blocks only where
 a mistake reaches somebody else, cannot be undone, or has one
 right form to retry with. Elsewhere it redirects: the agent
 hears what is wrong and how to fix it, and can make the same

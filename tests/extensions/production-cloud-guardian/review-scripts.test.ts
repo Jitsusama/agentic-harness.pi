@@ -269,10 +269,17 @@ describe("a command that runs a script file", () => {
 		const reports: { kind: string; body?: string }[] = [];
 		setGuardReportSink((report) => reports.push(report));
 
-		expect(await guardian.review(findings, asking)).toMatchObject({
+		const refused = await guardian.review(findings, asking);
+		expect(refused).toMatchObject({
 			block: true,
 			reason: expect.stringContaining(told),
 		});
+		expect(JSON.stringify(refused), "what not asking gives").toContain(
+			"so that their Enter never approves a call they weren't shown",
+		);
+		expect(JSON.stringify(refused), "no hand-back").not.toContain(
+			"leave it to the person to run",
+		);
 		expect(reports).toMatchObject([
 			{
 				kind: "unanswered",
