@@ -517,6 +517,18 @@ describe("the work broker's records", () => {
 		recordedTrees(dir);
 
 		expect(keptSnapshots(dir), "once one is").toEqual([pinned]);
+		const later = join(root, "trees", "later");
+		mkdirSync(later, { recursive: true });
+		createTreeMemory(dir).remember({
+			identity: { key: "snapshot-a-repo-4567def", shareable: true },
+			path: later,
+			providerId: "git",
+			sessions: ["s-1"],
+		});
+		expect(
+			keptSnapshots(dir).sort(),
+			"one this process pinned since, at once",
+		).toEqual([later, pinned].sort());
 		expect(
 			keptSnapshots(join(root, "no-such-folder")),
 			"a folder that isn't there",

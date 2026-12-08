@@ -9,8 +9,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serializeQuestFrontMatter } from "../../../../lib/internal/quest/documents/frontmatter.ts";
+import { keepSeatSessions } from "../../../../lib/internal/quest/sessions/seat-sessions.ts";
 import { whenRefreshed } from "../../../../lib/internal/work-records.ts";
 import { localPeer } from "../../../../lib/mesh/peer.ts";
 import { createPresences } from "../../../../lib/mesh/presence.ts";
@@ -29,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -63,12 +65,14 @@ function record(key: string, path: string, sessions: readonly string[]): void {
 const QUEST = "QEST-20261208-ROOMS1";
 
 /**
- * The session on a quest whose README lists the trees at `trees` here
- * and the sessions `sessions`.
+ * The session on a quest whose README lists the trees at `trees`, on
+ * this machine unless `host` names another, and the sessions
+ * `sessions`.
  */
 function onQuest(
 	trees: readonly string[],
 	sessions: readonly string[] = [],
+	host: string = hostname(),
 ): void {
 	mkdirSync(join(root, "quests", QUEST), { recursive: true });
 	writeFileSync(
@@ -87,7 +91,7 @@ function onQuest(
 			trees: trees.map((path) => ({
 				path,
 				providerId: "git",
-				host: hostname(),
+				host,
 			})),
 		})}\n# Rooms\n`,
 	);
@@ -200,7 +204,66 @@ describe("what a peer's presence says of rooms", () => {
 		peer.dispose();
 	});
 
-	it("names its own tree before its quest's, and counts its quest's apart", async () => {
+	it("names the first of its quest's trees by its path and counts the rest", async () => {
+		record("theirs", treeAt("src", "mid"), [other]);
+		onQuest([treeAt("src", "zed"), treeAt("src", "app")], [other]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBe(
+			"its quest holds ~/src/app and 2 more, which no room takes, and a carry takes its quest's trees too",
+		);
+		peer.dispose();
+	});
+
+	it("is nothing of a tree its quest's README lists on another machine", async () => {
+		onQuest([treeAt("src", "listed")], [], `${hostname()}-elsewhere`);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBeUndefined();
+		peer.dispose();
+	});
+
+	it("is nothing of a tree held by a session its quest doesn't list", async () => {
+		record("theirs", treeAt("src", "theirs"), [other]);
+		onQuest([], [session]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBeUndefined();
+		peer.dispose();
+	});
+
+	// A room keeps the sessions it attached beside the README, not in it.
+	it("names a tree held by a session a room keeps beside its quest's README", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/w.sock");
+		record("theirs", treeAt("src", "theirs"), [other]);
+		onQuest([], [session]);
+		keepSeatSessions(join(root, "quests", QUEST), {
+			sessions: [{ id: other }],
+			gone: [],
+		});
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBe(
+			"its quest holds ~/src/theirs, which no room takes, and a carry takes its quest's trees too",
+		);
+		peer.dispose();
+	});
+
+	it("is nothing of a session kept beside the README where the machine is no room", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "");
+		record("theirs", treeAt("src", "theirs"), [other]);
+		onQuest([], [session]);
+		keepSeatSessions(join(root, "quests", QUEST), {
+			sessions: [{ id: other }],
+			gone: [],
+		});
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBeUndefined();
+		peer.dispose();
+	});
+
+	it("names its own tree before its quest's", async () => {
 		const own = treeAt("src", "own");
 		record("own", own, [session]);
 		record("theirs", treeAt("src", "theirs"), [other]);

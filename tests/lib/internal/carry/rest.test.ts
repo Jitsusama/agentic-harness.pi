@@ -4,7 +4,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
@@ -419,6 +419,34 @@ describe("carrying what a quest's steered sessions left", () => {
 			),
 			"its done file names the tree that went, and not the snapshot",
 		).toEqual(["~/src/app"]);
+	});
+
+	it("leaves a snapshot whose bundle is larger than the share carries where it is", async () => {
+		const { home, trees, into } = await homeWith("app", "big");
+		await git(trees.big ?? "", "checkout", "-q", "-b", "wide");
+		await commit(trees.big ?? "", "big.txt", "unpushed\n".repeat(400));
+		const here = questHere({
+			sessions: new Set(["s-read"]),
+			held: [{ path: trees.big ?? "", sessions: ["s-read"], snapshot: true }],
+			trees: [trees.app ?? ""],
+		});
+
+		const { whole, said } = await carry(home, into, here, 200);
+
+		expect(said).toContainEqual(
+			expect.objectContaining({
+				path: trees.big,
+				did: "skipped",
+				why: expect.stringMatching(
+					/can't be carried as it stands \(Its \S+\.bundle is \d+ bytes, over the 200 bytes the share carries\.\)/,
+				),
+			}),
+		);
+		expect(whole, "the carry is whole").toBe(true);
+		expect(
+			readdirSync(into).filter((name) => name.endsWith(".bundle")),
+			"no bundle of the snapshot is left in the handover",
+		).toEqual([]);
 	});
 
 	it("still refuses a tree git can't read that the records don't name a snapshot", async () => {
