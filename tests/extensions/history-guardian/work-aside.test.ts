@@ -13,6 +13,7 @@ import {
 	declareGuards,
 	GUARDS,
 } from "../../../lib/internal/guardian/guards.ts";
+import { rewriteIn } from "../../../lib/mesh/lease.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import { runIn } from "./guarded.ts";
 
@@ -98,6 +99,11 @@ describe("a git command that throws away uncommitted work in the files it names"
 		["a checkout of one path", "git checkout -- notes.txt"],
 		["a checkout of a file by its name alone", "git checkout notes.txt"],
 		["a checkout of a pattern git reads", "git checkout -- '*.txt'"],
+		["a checkout of a pattern with no dashes", "git checkout '*.txt'"],
+		[
+			"a checkout of a path the shell works out",
+			'F=notes.txt; git checkout "$F"',
+		],
 		["a forced checkout", "git checkout -f"],
 		["a forced switch", "git switch -f main"],
 		["a switch told to discard", "git switch --discard-changes main"],
@@ -238,11 +244,15 @@ describe("a git command that throws away uncommitted work in the files it names"
 
 	it("takes the step before each, on a line that also resets hard", async () => {
 		write("notes.txt", "an afternoon of work\n");
+		write("other.txt", "more of it\n");
 
 		const ran = await guarded("git restore notes.txt && git reset --hard");
 
 		expect(ran.code, ran.out).toBe(0);
-		expect(await kept()).toHaveLength(1);
+		expect(
+			await kept(),
+			"one before the restore, one before the reset",
+		).toHaveLength(2);
 		expect(read("notes.txt")).toBe("committed\n");
 	});
 
@@ -264,14 +274,78 @@ describe("a git command that throws away uncommitted work in the files it names"
 		).rejects.toThrow(/A pattern among a clean's words goes in quotes/);
 	});
 
-	it("reads a checkout's word as a path once the line has moved folder", async () => {
-		write("notes.txt", "an afternoon of work\n");
+	it("reads a checkout's word where a plain cd on the line moved to", async () => {
+		mkdirSync(join(repo, "sub"));
+		await git(repo, "branch", "-M", "main");
 
-		const ran = await guarded("cd . && git checkout notes.txt");
-
-		expect(ran.code, ran.out).toBe(0);
-		expect(await kept()).toHaveLength(1);
+		expect(
+			await leftHolding("cd sub && git checkout main"),
+			"a branch, where that folder holds no such file",
+		).toBe("cd sub && git checkout main");
+		expect(reports).toEqual([]);
 	});
+
+	it.each([
+		["a folder from a variable", 'cd "$PWD" && git checkout main'],
+		["a folder the shell remembers", "pushd . && git checkout main"],
+		["the folder before", "cd - && git checkout main"],
+	])(
+		"reads a checkout's word as a path after a move to %s",
+		async (_what, command) => {
+			await git(repo, "branch", "-M", "main");
+
+			expect(await leftHolding(command)).toMatch(
+				/ && bash '[^']*' git checkout main && git checkout main$/,
+			);
+		},
+	);
+
+	it("leaves one that can't take the step as written beside a hard reset that takes it", async () => {
+		expect(
+			await leftHolding("GIT_DIR=.git git restore notes.txt; git reset --hard"),
+		).toMatch(
+			/^GIT_DIR=\.git git restore notes\.txt; bash '[^']*' git reset --hard && git reset --hard$/,
+		);
+	});
+
+	it("takes the step on a line whose force push is leased", async () => {
+		expect(
+			await leftHolding(
+				"git restore notes.txt && git push --force origin main",
+			),
+		).toMatch(
+			/^bash '[^']*' git restore notes\.txt && git restore notes\.txt && .*--force-with-lease/,
+		);
+	});
+
+	// The one way these are stopped: with no copy made, the work stays.
+	it("is not run where the copy can't be kept, and says why", async () => {
+		write("notes.txt", "an afternoon of work\n");
+		writeFileSync(join(repo, ".git/refs/kept-aside"), "");
+
+		const ran = await guarded("git restore notes.txt");
+
+		expect(ran.code, ran.out).not.toBe(0);
+		expect(ran.out).toMatch(
+			/^Not run: `git restore notes\.txt` throws away the uncommitted work in tracked files, and the copy the history guard keeps first couldn't be made \(.*\)\. Nothing was thrown away\./m,
+		);
+		expect(read("notes.txt")).toBe("an afternoon of work\n");
+	});
+
+	it.each([
+		["plain", "git restore notes.txt"],
+		["with its output sent elsewhere", "git restore notes.txt 2>&1"],
+		["with its output in a file", "git checkout -- notes.txt > out.txt"],
+		["with a comment after it", "git restore 'notes.txt' # as asked"],
+	])(
+		"is read by the leases as keeping the work first, %s",
+		async (_what, command) => {
+			const found = rewriteIn(await leftHolding(command), repo);
+
+			expect(found?.discards, "throws work away").toBe(true);
+			expect(found?.keptFirst, "with the step before it").toBe(true);
+		},
+	);
 
 	it("keeps nothing where the tree is clean, and the command still runs", async () => {
 		const ran = await guarded("git restore notes.txt");

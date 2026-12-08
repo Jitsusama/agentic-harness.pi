@@ -451,6 +451,26 @@ describe("a command that rewrites a checkout", () => {
 			kept(`${step} git reset --hard 'HEAD~1' && git reset --hard 'HEAD~1'`),
 			"words in quotes",
 		).toBe(true);
+		for (const after of ["2>&1", "> out.txt", "&> out.txt", "# as asked"]) {
+			expect(
+				kept(`${step} git restore a.ts && git restore a.ts ${after}`),
+				`the command followed by ${after}`,
+			).toBe(true);
+		}
+		expect(
+			kept(`${step} git restore a.ts && git restore a.ts b.ts`),
+			"a step that names fewer words",
+		).toBe(false);
+		expect(
+			kept(`${step} git restore a.ts && git restore a.tsx`),
+			"a step for a word this one only starts with",
+		).toBe(false);
+		expect(
+			kept(
+				"bash '/pkg/extensions/history-guardian/aside.sh.bak' git restore a.ts && git restore a.ts",
+			),
+			"a script named past the guard's",
+		).toBe(false);
 		expect(kept("git restore a.ts"), "no step").toBe(false);
 		expect(
 			kept(`${step} git restore b.ts && git restore a.ts`),
@@ -479,6 +499,9 @@ describe("a command that rewrites a checkout", () => {
 			"checkout main a.ts",
 			"checkout .",
 			"checkout -f main",
+			"checkout 'a b.ts'",
+			"checkout $FILE",
+			"checkout *.ts",
 			"switch -f main",
 			"switch --discard-changes main",
 			"reset --merge",

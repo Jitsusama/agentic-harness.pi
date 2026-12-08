@@ -231,12 +231,12 @@ describe("a lease", () => {
 
 		expect(first, "not stopped").toBeUndefined();
 		expect((await resultOf(fire, "b"))?.[1]).toMatch(
-			/^`git restore a\.ts` throws away uncommitted work in .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. A copy is kept before it runs, and its output names the command that brings the work back\.$/,
+			/^`git restore a\.ts` throws away uncommitted work in .*, where WCJQSG \(since \d\d:\d\d\) is changing .*a\.ts, and has been told\. A copy is kept before it runs, and its output names the command that brings the work back\. An untracked file a reset or checkout writes over is not kept\.$/,
 		);
 		const told = sentOut();
 		expect(told).toHaveLength(1);
 		expect(told[0]?.text).toMatch(
-			/is running `git restore a\.ts` in .*, which throws away uncommitted work there while this peer is changing .*\. A copy is kept first, under refs\/kept-aside or in kept-aside\/ of the git folder there, and it was told the command that brings the work back\.$/,
+			/is running `git restore a\.ts` in .*, which throws away uncommitted work there while this peer is changing .*\. A copy is kept first, under refs\/kept-aside or in kept-aside\/ of the git folder there, and it was told the command that brings the work back\. An untracked file a reset or checkout writes over is not kept\.$/,
 		);
 		expect(ownBoard().map(({ why }) => why)).toEqual(["git restore a.ts"]);
 	});
