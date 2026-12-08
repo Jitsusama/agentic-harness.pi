@@ -232,6 +232,20 @@ describe("a reload after the install moved", () => {
 		expect(prompted).toEqual(RELOAD);
 	});
 
+	it("asks no sooner than any refused session while no turn is put off", async () => {
+		takeTurn("another");
+		const { follower, prompted } = await behind({
+			turnRetryMs: 60 * 60_000,
+			owedRetryMs: 20,
+		});
+		follower?.consider();
+		giveTurnBack("another");
+
+		await quietFor(QUIET_MS, 4);
+
+		expect(prompted, "with the turn free and none put off").toEqual([]);
+	});
+
 	it("says it waits its turn while another session holds it, so what would start a run is held", async () => {
 		takeTurn("another");
 		const { follower } = await behind();

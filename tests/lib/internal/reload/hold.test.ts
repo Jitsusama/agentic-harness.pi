@@ -476,6 +476,19 @@ describe("a turn put off for a waiting reload", () => {
 		expect(putOff.put(), "the next delivery").toBe(true);
 	});
 
+	it("holds a delivery afresh once a hold has passed with its turn taken by a landing", () => {
+		const slot = reloadSlot();
+		slot.awaitingTurn = true;
+		const { putOff, started, pass } = puttingOff();
+		putOff.put();
+		// As the landing does, in the runtime it starts.
+		slot.turnOwed = undefined;
+		pass(HOLD_FOR_TURN_MS);
+		expect(started, "turns the passed hold started").toEqual([]);
+
+		expect(putOff.put(), "the next delivery").toBe(true);
+	});
+
 	it("leaves the turn to the landing while the reload is under way", () => {
 		const slot = reloadSlot();
 		slot.request = { reason: "the install moved", by: "self" };
