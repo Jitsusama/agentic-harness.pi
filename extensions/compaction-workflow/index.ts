@@ -700,11 +700,13 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 
 	// A summary finished while nobody is working is applied at once: a
 	// compaction between runs interrupts nothing. One the conversation
-	// outgrew is left for the next turn's end, which writes it ahead again.
+	// outgrew gives way to a shorter one, begun now since no turn is
+	// coming to begin it, which is applied here as it lands.
 	host.whenReady((ctx) => {
 		if (compacting || !ctx.isIdle()) return;
 		const tokens = contextUsageOf(ctx)?.tokens ?? 0;
-		if (!host.outgrew(ctx, tokens)) compactNow(ctx, tokens, false);
+		if (host.outgrew(ctx, tokens) && host.prepare(ctx, tokens).ok) return;
+		compactNow(ctx, tokens, false);
 	});
 
 	function compactIdle(ctx: ExtensionContext) {
@@ -946,7 +948,8 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 
 		const resume = event.toolResults.length > 0;
 		// One the conversation outgrew while it was written goes on below
-		// as a try ahead that failed, never to the spot.
+		// as a try ahead that failed, and to the spot only once the
+		// shorter one written in its place is outgrown too.
 		if (host.state() === "ready" && !host.outgrew(ctx, tokens)) {
 			compactNow(ctx, tokens, resume);
 			return;

@@ -192,7 +192,10 @@ export interface CompactionHost {
 	 * summary that is ready. One it has is counted as a try ahead that
 	 * failed, so the next is written ahead and not on the spot, and as
 	 * one that stopped at its cap, since it took too long to write and
-	 * half the size is written in half the time.
+	 * half the size is written in half the time. One asked at half the
+	 * size already is answered as not outgrown: there is no shorter to
+	 * give way to, so the compaction takes it and writes on the spot,
+	 * and a session that keeps outgrowing is still compacted.
 	 */
 	outgrew(ctx: ExtensionContext, contextTokens: number): boolean;
 	/** Called when a summary written ahead is ready to apply. */
@@ -544,6 +547,7 @@ export function registerCompactionHost(
 		outgrew(ctx, contextTokens) {
 			if (!ahead?.result?.written.ok) return false;
 			const { request, result } = ahead;
+			if (request.afterCap === true) return false;
 			const reason = outgrown(request.contextTokens, contextTokens);
 			if (reason === undefined) return false;
 			failed = {
@@ -552,10 +556,7 @@ export function registerCompactionHost(
 				coveredLeafId: request.coveredLeafId,
 			};
 			ahead.result = { written: { ok: false, reason }, ms: result.ms };
-			unused(ctx, reason, {
-				tries: failed.tries,
-				halved: request.afterCap === true,
-			});
+			unused(ctx, reason, { tries: failed.tries, halved: false });
 			return true;
 		},
 		whenReady(listener) {
@@ -739,6 +740,10 @@ async function applicable(
 	event: SessionBeforeCompactEvent,
 	ctx: ExtensionContext,
 ): Promise<Applicable> {
+	// One that failed before the compaction came was recorded then.
+	if (taken.result?.written.ok === false) {
+		return { ok: false, reason: taken.result.written.reason, unused: false };
+	}
 	if (event.customInstructions?.trim()) {
 		taken.controller.abort();
 		return {
@@ -746,10 +751,6 @@ async function applicable(
 			reason: "the compaction asked for a focus it was written without",
 			unused: true,
 		};
-	}
-	// One that failed before the compaction came was recorded then.
-	if (taken.result?.written.ok === false) {
-		return { ok: false, reason: taken.result.written.reason, unused: false };
 	}
 	const stale = outgrown(
 		taken.request.contextTokens,

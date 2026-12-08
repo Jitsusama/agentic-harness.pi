@@ -112,8 +112,12 @@ idle, it counts as a try ahead that failed at its cap, so the next is
 written ahead at half the size and nobody waits: on 8 December six
 summaries of 26k to 41k tokens took five to eight minutes to write,
 each session took in over 100k meanwhile, and each then waited six to
-eight minutes more on one written on the spot. A compaction asked for
-another way writes on the spot, as below.
+eight minutes more on one written on the spot. Landing idle, the
+shorter one is begun at once, since no turn is coming to begin it. A
+summary asked at half the size and outgrown too goes to the
+compaction, which writes on the spot: halving is one step, and a
+session that keeps outgrowing would otherwise run to the window's
+edge. A compaction asked for another way writes on the spot, as below.
 
 A summary that failed ahead is written ahead again when the trigger
 next fires, never on the spot, which holds the session while it
