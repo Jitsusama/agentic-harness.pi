@@ -24,8 +24,10 @@
  *
  * Where it went is the machine whose row in the node says how to join
  * it; else the worker that said home its arrival came whole
- * (arrival-home.ts); else a machine whose row has no such words, which
- * may be one it only passed through. One that said the arrival didn't come whole never
+ * (arrival-home.ts), or that it is under way, for as long as an arrival
+ * may take, since the join there waits for it; else a machine whose
+ * row has no such words, which may be one it only passed through. One
+ * that said the arrival didn't come whole never
  * started pi, so the log here is the only one. A done file names no
  * machine, so a carry not yet arrived, or one to a machine the node
  * can't see, is known only as away.
@@ -42,10 +44,10 @@ import {
 import { join } from "node:path";
 import type { NodeSession } from "../../mesh/node.ts";
 import { joinableMachine } from "../session/carried-note.ts";
-import { arrivalSaidHome } from "./arrival-home.ts";
+import { arrivalSaidHome, arrivalUnderWay } from "./arrival-home.ts";
 import { arrivalRecordOf } from "./arrival-record.ts";
 import { namesAFile } from "./beside-record.ts";
-import { sameMachine } from "./carried-join.ts";
+import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
 import { doneFileOf, HANDOVER, handoverOf } from "./handover.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 
@@ -205,9 +207,10 @@ export type Where =
  * Where the session that left by `away` went. First the machine whose
  * row in the node says how to join it, where that is another than this
  * one and a window could join it there; then the worker that said home
- * its arrival since came whole; then a machine whose row has no such
- * words; then a worker that said its arrival didn't come whole; else
- * unknown.
+ * its arrival since came whole; then one that said it is under way, no
+ * longer ago than an arrival may take; then a machine whose row has no
+ * such words; then a worker that said its arrival didn't come whole;
+ * else unknown.
  */
 export function whereItWent(away: Away, asked: WhereAsked): Where {
 	const { workspaces, session, here, now, rows } = asked;
@@ -229,12 +232,21 @@ export function whereItWent(away: Away, asked: WhereAsked): Where {
 		),
 	);
 	let unstarted: Where | undefined;
+	let arriving: Where | undefined;
 	for (const to of [...workers].sort()) {
-		const said = arrivalSaidHome({ workspaces, session, to, here, now });
-		if (said === undefined) continue;
-		if (said.whole) return { kind: "there", to };
-		unstarted ??= { kind: "unstarted", to, why: said.why };
+		const word = { workspaces, session, to, here, now };
+		const said = arrivalSaidHome(word);
+		if (said?.whole) return { kind: "there", to };
+		if (said !== undefined) {
+			unstarted ??= { kind: "unstarted", to, why: said.why };
+			continue;
+		}
+		const since = arrivalUnderWay(word);
+		if (since !== undefined && now - since <= ARRIVAL_WAIT_MS) {
+			arriving ??= { kind: "there", to };
+		}
 	}
+	if (arriving !== undefined) return arriving;
 	const [passed] = elsewhere;
 	if (passed !== undefined) return { kind: "there", to: passed.to };
 	return unstarted ?? { kind: "unknown" };
