@@ -357,13 +357,14 @@ if (arriving) {
 		});
 		return false;
 	});
-	// A log left where it was is the one a start in its folder opens, so
-	// each is said where the other things that didn't go are said.
+	// A log left where it was is the one a start in its folder opens, and
+	// nothing here looks at it again, so each is said where the other
+	// things that didn't go are said, with what puts it right.
 	for (const line of said) {
 		if (line.kind !== "sessions") continue;
 		for (const left of line.notAside ?? []) {
 			process.stderr.write(
-				`pi-carry: an older log of ${session} still opens in place of the one that came, where pi is started in its folder: ${left}\n`,
+				`pi-carry: an older log of ${session} is left where it was: ${left}. Until it is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
 			);
 		}
 	}

@@ -24,12 +24,17 @@
  * A log is told from the one placed by the file it is, read again at
  * each, so one placed again meanwhile is still the one that came.
  * Where the placed log can't be found, none is put aside, since none
- * can then be told from it.
+ * can then be told from it. One that is gone by the time it would be
+ * renamed, as where another arrival of the same carry renamed it, is
+ * neither put aside nor kept: nothing is there to open.
  *
  * What it leaves as it found it: a start that names an older log by its
  * path finds no file there, and pi then starts an empty session under
- * that path; and a log put aside is in no listing, so whatever backs
- * logs up or removes old ones by their name passes it by.
+ * that path; a log put aside is in no listing, so whatever backs logs
+ * up or removes old ones by their name passes it by, and each is a
+ * whole copy nothing here ever removes; and a log of the session under
+ * another name than pi gives one, in another folder than the placed
+ * one's, or reached through a link, is passed by and not said.
  */
 
 import { lstatSync, readdirSync, renameSync, statSync } from "node:fs";
@@ -94,16 +99,22 @@ export function olderLogsAside(
 			move(older, to);
 			aside.push(to);
 		} catch (error) {
+			// Gone since it was listed: nothing is left there to open.
+			if (!standsAt(older)) continue;
 			kept.push(`${older}: ${messageOf(error)}`);
 		}
 	}
 	return { aside, kept };
 }
 
-/** Which file lies at `path`, as the disk tells files apart, or nothing for none. */
+/**
+ * Which file lies at `path`, as the disk tells files apart, or nothing
+ * for none. Read as whole numbers of any size: a file's number past
+ * what a float holds would otherwise read the same as its neighbour's.
+ */
 function fileAt(path: string): string | undefined {
 	try {
-		const found = statSync(path, { throwIfNoEntry: false });
+		const found = statSync(path, { bigint: true, throwIfNoEntry: false });
 		return found === undefined ? undefined : `${found.dev}:${found.ino}`;
 	} catch {
 		// Unreadable: no file known to be the same as another.

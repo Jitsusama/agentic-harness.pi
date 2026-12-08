@@ -347,7 +347,14 @@ function olderAside(
 ): OlderLogs {
 	if (handover.session !== arriving.session) return NONE_OLDER;
 	if (arriving.inUse === undefined) return NONE_OLDER;
-	const held = arriving.inUse(handover.session);
+	let held: string | undefined;
+	try {
+		held = arriving.inUse(handover.session);
+	} catch (error) {
+		// Short of knowing, so each is left: the log that came is placed,
+		// and its arrival doesn't fail for a question that couldn't be asked.
+		held = `what uses it here couldn't be asked (${messageOf(error)})`;
+	}
 	// A stop told while the log was placed puts none aside: its arrival
 	// fails, and is tried again.
 	if (arriving.signal?.aborted) return NONE_OLDER;

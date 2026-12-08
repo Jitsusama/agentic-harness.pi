@@ -150,17 +150,33 @@ would have its next start read the session as living here.
   the session left is renamed with the rest, kept whole under its new
   name. An arrival that isn't whole leaves the older log where it was
   and names none. So does a whole one that can't tell that no pi here
-  writes that log and no holder starts it by its path: this machine's
-  record of the session is unreadable, or names a process that runs,
-  or one that can't be asked after, or the session is parked. That
-  log then still opens in place of the one that came. A pi that keeps
-  no record of its session, as one run to print, isn't seen.
+  writes that log and no holder starts it by its path: the session is
+  parked or on a host's roster, or this machine's record of it is
+  unreadable, or names a process that runs, or one that can't be asked
+  after, as from a pid namespace apart. Nothing looks at a log left
+  again: until it is renamed by hand to end otherwise than `.jsonl`,
+  it opens in place of the one that came, and a carry of the session
+  at rest may take it for the session's log. Not seen: a pi that keeps
+  no record of its session, as one run to print, and one started on
+  the session in the moments its arrival runs, before it has opened
+  its record.
+- A log of the session under another name than pi gives one
+  (`<time>_<id>.jsonl`), in another folder than the one that came is
+  placed in, or one reached through a link, is passed by and not said,
+  though pi started in its folder opens it.
 - Only a whole arrival's last line names the logs it renamed, under
   `aside`, and those it left, each with why, under `notAside`; the
   ones left are said on stderr too. The line is kept under `arrivals/`
   in the quest's scratch until the session's next arrival writes over
   it, after which a log's `.aside-<time>` name is all that says it was
-  renamed.
+  renamed. Each is a whole copy that nothing removes or lists:
+  `find ~/.pi/agent/sessions -name '*.jsonl.aside-*'` names them, and
+  one is safe to remove once nothing in it is wanted that the
+  session's log doesn't hold.
+- A session that came back is recorded in the folder its log names
+  once a pi here has started it. Until then its record names the
+  folder it left, so Restore run before that start begins it there,
+  where pi asks whether to fork the one that came.
 - A log's last message is looked for in its last 64 MiB. Past that it
   reads as not run since.
 - Under a holder, the window of a start that is turned away may close

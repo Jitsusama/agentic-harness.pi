@@ -137,6 +137,8 @@ export interface OnQuestInput {
 	terminal?: SessionRecord["terminal"];
 	/** What it was started with that says how its commands run. */
 	env?: CarriedEnvironment;
+	/** Its log, whose header names the folder pi opens it in by its id. */
+	sessionFile?: string;
 }
 
 /**
@@ -175,10 +177,15 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		const resumed =
 			existing.closedAt !== undefined ||
 			namesAnotherProcess(existing, input.process);
-		// One resumed is recorded in the folder it runs in now, where it
-		// names one: a session carried back from another machine is placed
-		// where its tree arrived, and pi opens an id's log only from that
-		// log's folder, so Restore must start it there.
+		// One resumed is recorded in the folder its log names now, where
+		// that can be read: a session carried back from another machine is
+		// placed for the folder its tree arrived in, and pi opens an id's
+		// log only where it is started in the folder that log names, so
+		// Restore must start it there. It is the log's folder and not the
+		// one this pi runs in, since one opened by its file and gone on
+		// with elsewhere keeps its log where it was. Where two pis hold
+		// the session, the record names the folder of the last to say so.
+		const folder = resumed ? folderNamedBy(input.sessionFile) : undefined;
 		const live = resumed
 			? {
 					...reopenRecord(existing, {
@@ -187,7 +194,7 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 						...(input.terminal ? { terminal: input.terminal } : {}),
 						...(input.env ? { env: input.env } : {}),
 					}),
-					...(input.cwd ? { cwd: input.cwd } : {}),
+					...(folder ? { cwd: folder } : {}),
 				}
 			: startedAs(existing, input.env);
 		// A session that reaches this code is running a process that
@@ -210,6 +217,11 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 			now,
 		}),
 	);
+}
+
+/** The folder the log at `file` names, or nothing where none can be read. */
+function folderNamedBy(file: string | undefined): string | undefined {
+	return file === undefined ? undefined : sessionLogHeader(file)?.cwd;
 }
 
 /**
@@ -255,7 +267,7 @@ export function trackSession(input: OnQuestInput, release?: () => void): void {
  * do; a resumed conversation from elsewhere says its own on start.
  */
 export function handOverSession(
-	from: OnQuestInput & { sessionFile?: string },
+	from: OnQuestInput,
 	targetSessionFile: string | undefined,
 ): string | undefined {
 	if (!targetSessionFile) return undefined;
@@ -266,6 +278,7 @@ export function handOverSession(
 	const successor: OnQuestInput = {
 		sessionId: header.id,
 		cwd: header.cwd ?? from.cwd,
+		sessionFile: targetSessionFile,
 		instanceId: from.instanceId,
 		...(carriesQuest && from.questId ? { questId: from.questId } : {}),
 		...(from.process ? { process: from.process } : {}),
