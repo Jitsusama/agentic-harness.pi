@@ -54,7 +54,7 @@ export function loaded(id: string, quest: string): void {
 
 /** Why a carry left a snapshot cut from the checkout `home` had here. */
 export const snapshotLeft = (home: string) =>
-	`The work tool pinned it as a snapshot and the checkout it was cut from, ${join(home, "gone")}, is gone, so git reads no tree in it and there is nothing of it to carry: its folder stays here as it is, and one is cut again there when it is wanted.`;
+	`The work tool pinned it as a snapshot and the checkout it was cut from, "${join(home, "gone")}", is gone, so git reads no tree in it and there is nothing of it to carry: its folder stays here as it is, and one is cut again there when it is wanted.`;
 
 /**
  * The session `id`, loaded on `quest`, holding a clone under `home` and

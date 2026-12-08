@@ -1,0 +1,96 @@
+/**
+ * A snapshot an earlier carry took work of, whose checkout goes, and
+ * what a carry kept here for its last copy says: shared by the tests
+ * of that hold (lib/internal/carry/last-copy.ts) through real git.
+ */
+
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Exec } from "../../../../../lib/core/exec/exec.ts";
+import { readHandover } from "../../../../../lib/internal/carry/handover.ts";
+import { git } from "../../../../support/git-fixture.ts";
+import { commit, exec } from "./machines.ts";
+import { questHere } from "./resting.ts";
+
+/** What a tree's work is carried in, in `into`: bundles and patches. */
+export const work = (into: string) =>
+	readdirSync(into).filter((name) => /\.(bundle|patch)$/.test(name));
+
+/**
+ * The clone at `kept` made a worktree whose checkout, at `gone`, is
+ * gone.
+ */
+export function checkoutGoes(
+	home: string,
+	kept: string,
+	gone = join(home, "gone"),
+): void {
+	rmSync(join(kept, ".git"), { recursive: true });
+	writeFileSync(
+		join(kept, ".git"),
+		`gitdir: ${join(gone, ".git", "worktrees", "kept")}\n`,
+	);
+}
+
+/**
+ * A snapshot at `kept` as the work tool cuts one: a worktree of the
+ * checkout at `checkout`, on a branch of its own with a commit nothing
+ * else has.
+ */
+export async function snapshotOf(
+	checkout: string,
+	kept: string,
+	branch = "wide",
+): Promise<string> {
+	mkdirSync(dirname(kept), { recursive: true });
+	await git(checkout, "worktree", "add", "-q", "-b", branch, kept);
+	await commit(kept, `${branch}.txt`, "unpushed\n");
+	return kept;
+}
+
+/** git, with each call it was asked for kept in `calls`. */
+export function watched(calls: string[]): Exec {
+	return (command, args) => {
+		calls.push([command, ...args].join(" "));
+		return exec(command, args);
+	};
+}
+
+/** The quest holding the snapshot at `kept` for its session `s-read`. */
+export const holding = (kept: string) =>
+	questHere({
+		sessions: new Set(["s-read"]),
+		held: [{ path: kept, sessions: ["s-read"], snapshot: true }],
+	});
+
+/** The clone at `kept` given work of `kind` nothing else has. */
+export async function worked(kept: string, kind: string): Promise<void> {
+	if (kind === "patch") {
+		writeFileSync(join(kept, "kept.txt"), "never committed\n");
+		return;
+	}
+	await git(kept, "checkout", "-q", "-b", "wide");
+	await commit(kept, "kept.txt", "unpushed\n");
+}
+
+/** What a carry kept for a last copy says to do. */
+export const WAY_ON =
+	"If that checkout only moved or isn't mounted, put it back where it was, which loses nothing, and carry again. Otherwise it is for a person, not the session, to remove the snapshot's folder by hand, once that carry has arrived or its work is fetched from what it left beside that file: the work tool can't release a snapshot whose checkout is gone, and removing it drops anything changed in it since that carry. Then carry again.";
+
+/**
+ * Why a snapshot is refused where its checkout was at `gone` and the
+ * done file at `done` names its work.
+ */
+export const refusedFor = (gone: string, done: string) =>
+	`git couldn't read it as a tree: the checkout it was cut from, "${gone}", is gone. It is refused rather than left here, since ${done} names work of it from an earlier carry, which may be the last copy on this machine. ${WAY_ON}`;
+
+/**
+ * Why a carry that never tried the snapshot at `kept`, whose checkout
+ * was at `gone`, is kept from taking the done file at `done` out.
+ */
+export const keptFor = (gone: string, kept: string, done: string) =>
+	`${done} names work of ${kept} from an earlier carry, a snapshot whose checkout, "${gone}", is gone since, so this carry would take what may be the last copy of that work on this machine out with it. ${WAY_ON}`;
+
+/** The trees `done` in `into` still names. */
+export const namedIn = (into: string, done: string) =>
+	readHandover(join(into, done))?.trees.map((tree) => tree.path);

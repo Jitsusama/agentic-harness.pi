@@ -360,7 +360,7 @@ describe("carrying what a quest's steered sessions left", () => {
 			under: QUEST,
 			path: pinned,
 			did: "skipped",
-			why: `The work tool pinned it as a snapshot and the checkout it was cut from, ${join(home, "gone")}, is gone, so git reads no tree in it and there is nothing of it to carry: its folder stays here as it is, and one is cut again there when it is wanted.`,
+			why: `The work tool pinned it as a snapshot and the checkout it was cut from, "${join(home, "gone")}", is gone, so git reads no tree in it and there is nothing of it to carry: its folder stays here as it is, and one is cut again there when it is wanted.`,
 		});
 		expect(said).toContainEqual(
 			expect.objectContaining({ path: trees.app, did: "carried" }),
@@ -587,7 +587,7 @@ describe("carrying what a quest's steered sessions left", () => {
 				path: pinned,
 				did: "skipped",
 				why: expect.stringMatching(
-					/^The work tool pinned it as a snapshot and the checkout it was cut from, .+\/gone, is gone, so git reads no tree in it/,
+					/^The work tool pinned it as a snapshot and the checkout it was cut from, ".+\/gone", is gone, so git reads no tree in it/,
 				),
 			}),
 		);

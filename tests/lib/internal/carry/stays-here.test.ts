@@ -132,6 +132,25 @@ describe("the checkout a worktree was cut from, where it is gone", () => {
 		expect(goneCheckoutOf(linked)).toBeUndefined();
 	});
 
+	// Git drops the line ends from a pointer and nothing else, so a
+	// space before the path is part of the path: one git follows to a
+	// gitdir inside the tree isn't read here as a checkout elsewhere.
+	it("reads a space before the path as part of it, as git does", () => {
+		const elsewhere = folder(made, "elsewhere");
+		const entry = join(elsewhere, "gone", ".git", "worktrees", "tree");
+		const inside = worktree(`gitdir:  ${entry}\n`);
+		mkdirSync(join(inside, ` ${entry}`), { recursive: true });
+		const nowhere = worktree(`gitdir:  ${entry}\r\n`);
+
+		expect(
+			goneCheckoutOf(inside),
+			"a gitdir that stands in it",
+		).toBeUndefined();
+		expect(goneCheckoutOf(nowhere), "none there, its line ends dropped").toBe(
+			join(realpathSync(nowhere), ` ${elsewhere}`, "gone"),
+		);
+	});
+
 	// Git takes a pointer only where the file begins with it.
 	it("is none where the pointer isn't what its .git begins with", () => {
 		const elsewhere = folder(made, "elsewhere");

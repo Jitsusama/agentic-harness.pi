@@ -7,19 +7,25 @@
  * may be the last copy of its work on this machine, so the snapshot is
  * refused under that owner, never left as one with nothing to carry,
  * and no carry of that owner's takes the done file out while the
- * snapshot stands so, whoever's carry tried the tree. The why names a
- * way on that works: the work tool can't release such a snapshot, so
- * its folder is removed by hand.
+ * snapshot stands so, whoever's carry tried the tree. What ends such a
+ * hold is followed in last-copy.test.ts.
  */
 
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Exec } from "../../../../lib/core/exec/exec.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import { readHandover } from "../../../../lib/internal/carry/handover.ts";
-import { git } from "../../../support/git-fixture.ts";
-import { commit, exec, removeAll } from "./support/machines.ts";
+import {
+	checkoutGoes,
+	holding,
+	keptFor as keptAt,
+	namedIn,
+	refusedFor as refusedAt,
+	watched,
+	work,
+	worked,
+} from "./support/last-copy.ts";
+import { exec, removeAll } from "./support/machines.ts";
 import {
 	carryResting,
 	QUEST,
@@ -30,72 +36,13 @@ import {
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
-/** What a tree's work is carried in: a bundle, or a patch. */
-const work = (into: string) =>
-	readdirSync(into).filter((name) => /\.(bundle|patch)$/.test(name));
-
-/**
- * The clone at `kept` made a worktree whose checkout, at `gone`, is
- * gone.
- */
-function checkoutGoes(
-	home: string,
-	kept: string,
-	gone = join(home, "gone"),
-): void {
-	rmSync(join(kept, ".git"), { recursive: true });
-	writeFileSync(
-		join(kept, ".git"),
-		`gitdir: ${join(gone, ".git", "worktrees", "kept")}\n`,
-	);
-}
-
-/** git, with each call it was asked for kept in `calls`. */
-function watched(calls: string[]): Exec {
-	return (command, args) => {
-		calls.push([command, ...args].join(" "));
-		return exec(command, args);
-	};
-}
-
-/** The quest holding the snapshot at `kept`. */
-const holding = (kept: string) =>
-	questHere({
-		sessions: new Set(["s-read"]),
-		held: [{ path: kept, sessions: ["s-read"], snapshot: true }],
-	});
-
-/** The clone at `kept` given work of `kind` nothing else has. */
-async function worked(kept: string, kind: string): Promise<void> {
-	if (kind === "patch") {
-		writeFileSync(join(kept, "kept.txt"), "never committed\n");
-		return;
-	}
-	await git(kept, "checkout", "-q", "-b", "wide");
-	await commit(kept, "kept.txt", "unpushed\n");
-}
-
-/** What a carry kept for a last copy says to do. */
-const WAY_ON =
-	"Once that carry has arrived, or its work is fetched from what it left beside that file, remove the snapshot's folder by hand, since the work tool can't release one whose checkout is gone, and carry again.";
-
-/**
- * Why it is refused where `home` had its checkout and the done file
- * at `done` names its work.
- */
+/** Why it is refused where `home` had its checkout, by the done file at `done`. */
 const refusedFor = (home: string, done: string) =>
-	`git couldn't read it as a tree: the checkout it was cut from, ${join(home, "gone")}, is gone. It is refused rather than left here, since ${done} names work of it from an earlier carry, which may be the last copy on this machine. ${WAY_ON}`;
+	refusedAt(join(home, "gone"), done);
 
-/**
- * Why a carry that never tried the snapshot at `kept` is kept from
- * taking the done file at `done` out.
- */
+/** Why a carry that never tried the snapshot at `kept` is kept from placing. */
 const keptFor = (home: string, kept: string, done: string) =>
-	`${done} names work of ${kept} from an earlier carry, a snapshot whose checkout, ${join(home, "gone")}, is gone since, so this carry would take what may be the last copy of that work on this machine out with it. ${WAY_ON}`;
-
-/** The trees `done` in `into` still names. */
-const namedIn = (into: string, done: string) =>
-	readHandover(join(into, done))?.trees.map((tree) => tree.path);
+	keptAt(join(home, "gone"), kept, done);
 
 describe("a snapshot carried once, whose checkout has gone since", () => {
 	it.each(["bundle", "patch"])(
@@ -132,60 +79,16 @@ describe("a snapshot carried once, whose checkout has gone since", () => {
 		},
 	);
 
-	// The why first said to release the snapshot, which the work tool
-	// can't do where git reads no tree: followed, it led back to the same
-	// refusal at every carry. What it says now is done here, as said.
-	it("goes once the way on its refusal names is followed, the quest's carry and a session's own", async () => {
-		const { home, trees, into } = await restingHome(made, "kept", "own");
-		const kept = trees.kept ?? "";
-		const own = trees.own ?? "";
-		await worked(kept, "bundle");
-		await worked(own, "bundle");
-		const going = {
-			exec,
-			into,
-			home,
-			quest: QUEST,
-			session: { id: "s-own", cwd: home },
-			trees: [own],
-			pinned: [own],
-			whole: true,
-		};
-		await carryResting(home, into, holding(kept));
-		await carryAway(going);
-		checkoutGoes(home, kept);
-		checkoutGoes(home, own);
-		const held = await carryResting(home, into, holding(kept));
-		await expect(carryAway(going), "the session's, held").rejects.toThrow(
-			WAY_ON,
-		);
-
-		rmSync(kept, { recursive: true });
-		rmSync(own, { recursive: true });
-		const { whole, said } = await carryResting(home, into, holding(kept));
-		const gone = await carryAway(going);
-
-		expect(held.whole, "held before the way on was followed").toBe(false);
-		expect(whole, "the quest's carry is whole").toBe(true);
-		expect(said).toContainEqual(
-			expect.objectContaining({ path: kept, did: "skipped" }),
-		);
-		expect(gone.trees).toEqual([
-			expect.objectContaining({ kind: "skipped", path: own }),
-		]);
-		expect(work(into), "the earlier carries' work went with them").toEqual([]);
-	});
-
 	// The guard is for a snapshot the work tool still pins whose checkout
 	// is gone, and nothing wider: a carry takes out the earlier work of a
-	// tree it no longer holds, as it always did.
+	// tree it no longer holds, as it always did. One whose checkout
+	// stands is in last-copy.test.ts, as a real worktree.
 	it.each([
-		["it was released", true, [] as string[]],
-		["only another snapshot is pinned", true, ["/elsewhere/pinned"]],
-		["its checkout still stands", false, undefined],
+		["it was released", [] as string[]],
+		["only another snapshot is pinned", ["/elsewhere/pinned"]],
 	])(
 		"lets a session's next carry take its earlier work out where %s",
-		async (_, gone, pins) => {
+		async (_, pinned) => {
 			const { home, trees, into } = await restingHome(made, "kept");
 			const kept = trees.kept ?? "";
 			await worked(kept, "bundle");
@@ -199,13 +102,9 @@ describe("a snapshot carried once, whose checkout has gone since", () => {
 			};
 			await carryAway({ ...going, trees: [kept], pinned: [kept] });
 			const carried = work(into);
-			if (gone) checkoutGoes(home, kept);
+			checkoutGoes(home, kept);
 
-			const next = await carryAway({
-				...going,
-				trees: [],
-				pinned: pins ?? [kept],
-			});
+			const next = await carryAway({ ...going, trees: [], pinned });
 
 			expect(carried, "the first went with a bundle").toHaveLength(1);
 			expect(next.trees).toEqual([]);
@@ -235,7 +134,7 @@ describe("a snapshot carried once, whose checkout has gone since", () => {
 			said.flatMap((line) =>
 				line.kind === "tree" && line.path === kept ? [line.why ?? ""] : [],
 			)[0] ?? "";
-		expect(why).toContain("g\\x1bone, is gone");
+		expect(why).toContain('g\\x1bone", is gone');
 		expect(why, "the control itself").not.toContain("\x1b");
 		expect(why, "the cut in its middle").toContain("...");
 		expect(why, "what the cut took").not.toContain("b".repeat(100));
@@ -392,7 +291,13 @@ describe("a snapshot carried once, whose checkout has gone since", () => {
 		expect(second.said).toContainEqual(
 			expect.objectContaining({ under: "s-read", path: kept, did: "skipped" }),
 		);
-		expect(second.said).toContainEqual({
+		// What holds the quest's trees is said first: the line that says
+		// why the run failed is read from its start.
+		expect(
+			second.said.filter(
+				(line) => line.kind === "tree" && line.under === QUEST,
+			)[0],
+		).toEqual({
 			kind: "tree",
 			under: QUEST,
 			path: kept,

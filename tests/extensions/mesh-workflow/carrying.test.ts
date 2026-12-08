@@ -268,17 +268,19 @@ describe("carrying a steered session's work", () => {
 		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
 		expect(done).toBe(join(into, "s-stale.done.json"));
 		expect(asked, "it reached the stale screen").toBeGreaterThan(0);
+		// Compared as text: a temporary folder's path is no pattern.
+		const stayed = said.mock.calls
+			.map(([text]) => String(text))
+			.filter((text) => text.includes("stays here"));
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes("stays here")),
+			stayed,
 			"what stayed is said where the stale screen couldn't say it",
-		).toEqual([
-			expect.stringMatching(
-				new RegExp(
-					`^carry: s-stale: Carried to penelope, but this tree stays here: ${detached}: .+\\n$`,
-				),
+		).toHaveLength(1);
+		expect(stayed[0]?.split("\n")).toEqual([
+			expect.stringContaining(
+				`carry: s-stale: Carried to penelope, but this tree stays here: ${detached}: It is on no branch`,
 			),
+			"",
 		]);
 	});
 
