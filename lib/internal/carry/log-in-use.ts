@@ -23,6 +23,18 @@
  * unless the process it names still runs: one told to end has moments
  * left in which it may add to its log. That is seen only from the
  * namespace its pid was counted in; from another, its word stands.
+ * Where this machine's own look at that process failed, it may run
+ * yet, so its word is not enough. One that recorded that it parked
+ * wrote its marker first, so its park is looked at again once its
+ * record is read: looked at only before, the marker may not have been
+ * there yet, and its record would then let its log go.
+ *
+ * Beside why a log is left, the answer says whether a copy of the
+ * session here answers its address, or may: every pi on a session
+ * answers to it, and a holder or a host starts a kept one again on a
+ * steer. An arrival asks that before it steers the session of what it
+ * left (older-logs.ts), since told there, the copy here would take the
+ * word, or wake on the very log that was left.
  *
  * A record names the machine by the name it had as its pi started, and
  * a process under another name than this machine has now can't be
@@ -38,15 +50,21 @@
  * printing or serving RPC; a pi started so lately that it has opened
  * the log and not yet its record; and one started again in place, which
  * parks under no marker. Each needs a pi started on the session here
- * in the moments its arrival runs.
+ * in the moments its arrival runs. Nor a pi on a Mac whose machine
+ * changed time zone since it started, which reads as gone, its start
+ * being printed there as local time; nor one of two pis on a session
+ * after the other quit, until its next heartbeat opens their record
+ * again; nor a note that the session is moving to a host, which names
+ * its log by path as a park does and is asked after by nothing here.
  */
 
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, type Stats, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { oneLine } from "../../mesh/one-line.ts";
 import { currentBootToken } from "../boot-token.ts";
 import { isGone } from "../files/errno.ts";
+import { machineBooted } from "../machine/booted.ts";
 import { pidNamespaceHere } from "../process/pid-namespace.ts";
 import {
 	localProcessDeps,
@@ -59,7 +77,7 @@ import {
 	type SessionRecord,
 } from "../quest/sessions/session-registry.ts";
 import { type RostersRead, rostersRead } from "../session/host-holds.ts";
-import { isParked, parkedPath } from "../session/park.ts";
+import { parkedPath } from "../session/park.ts";
 import { messageOf } from "./message.ts";
 
 /** How a session's standing here is asked after; a test says otherwise. */
@@ -102,8 +120,48 @@ export const HOSTED_HERE =
 const STILL_ENDING =
 	"its own pi recorded that it ended and the process its record names still runs, so it may still be writing its log";
 
+/** Why a log is left where this machine couldn't say whether the pi that said it ended has stopped. */
+const ENDING_UNSEEN =
+	"its own pi recorded that it ended and this machine couldn't say whether the process its record names still runs, so it may still be writing its log";
+
 /** How each why ends where it couldn't be told whether a pi here runs the session. */
 const UNTOLD = "so whether a pi here runs this session isn't known";
+
+/** Why a session's logs are left where they are. */
+export interface LogHeld {
+	/** Why, as the arrival says it. */
+	readonly why: string;
+	/**
+	 * Whether a copy of the session here answers its address, or may: a
+	 * pi here runs it, or a holder or a host keeps it, or whether one
+	 * does couldn't be looked at.
+	 */
+	readonly answers: boolean;
+}
+
+/** Left, with a copy here that answers the session's address, or may. */
+const answered = (why: string): LogHeld => ({ why, answers: true });
+
+/** Left for what couldn't be told, with no copy here known to answer. */
+const untold = (why: string): LogHeld => ({ why, answers: false });
+
+/**
+ * Why the logs of `session` can't be renamed for a park marker that
+ * holds it here, or one that couldn't be looked at.
+ */
+function parkSays(
+	session: string,
+	{ parked = parkedHere }: AskingHere,
+): LogHeld | undefined {
+	const held = parked(session);
+	if (held === true) return answered(PARKED_HERE);
+	if (typeof held === "string") {
+		return answered(
+			`whether it is held parked here couldn't be looked at (${held}), so whether a holder starts it again by its log's path isn't known`,
+		);
+	}
+	return undefined;
+}
 
 /**
  * Why the logs of `session` can't be renamed for what this machine
@@ -114,21 +172,17 @@ const UNTOLD = "so whether a pi here runs this session isn't known";
  * roster replaced between the two readings could keep a conversation
  * to neither.
  */
-function heldHere(
-	session: string,
-	{ parked = parkedHere, rosters = rostersRead }: AskingHere,
-): string | undefined {
-	const held = parked(session);
-	if (held === true) return PARKED_HERE;
-	if (typeof held === "string") {
-		return `whether it is held parked here couldn't be looked at (${held}), so whether a holder starts it again by its log's path isn't known`;
-	}
-	const { holds, unread } = rosters();
+function heldHere(session: string, asking: AskingHere): LogHeld | undefined {
+	const parked = parkSays(session, asking);
+	if (parked !== undefined) return parked;
+	const { holds, unread } = (asking.rosters ?? rostersRead)();
 	// Its host's even while that host is down, whatever pid its record names.
-	if (holds.has(session)) return HOSTED_HERE;
+	if (holds.has(session)) return answered(HOSTED_HERE);
 	// One that couldn't be read keeps nothing to `holds`, and may keep it.
 	if (unread.length > 0) {
-		return `a host's roster here couldn't be read (${unread.join(", ")}), so whether a host keeps this session isn't known`;
+		return answered(
+			`a host's roster here couldn't be read (${unread.join(", ")}), so whether a host keeps this session isn't known`,
+		);
 	}
 	return undefined;
 }
@@ -136,17 +190,21 @@ function heldHere(
 /**
  * Whether `session` is held parked here, as its marker from this boot
  * says, or why its marker couldn't be looked at: one that is there and
- * can't be read may be a park, where one that isn't there is none.
+ * can't be read may be a park, where one that isn't there is none. The
+ * marker is looked at once: looked at twice, one written between the
+ * two looks would read as there and of no boot.
  */
 function parkedHere(session: string): boolean | string {
-	if (isParked(session)) return true;
+	let marker: Stats;
 	try {
-		statSync(parkedPath(session));
+		marker = statSync(parkedPath(session));
 	} catch (error) {
 		return isGone(error) ? false : messageOf(error);
 	}
-	// There, and written before this boot: no holder of this boot's.
-	return false;
+	// Written before this boot, it is no holder of this boot's; a
+	// machine that won't say when it booted counts every marker.
+	const booted = machineBooted();
+	return booted === undefined || marker.mtimeMs >= booted;
 }
 
 /**
@@ -157,26 +215,44 @@ function parkedHere(session: string): boolean | string {
 function recordSays(
 	session: string,
 	registry: string,
-	{
-		probe = (process) => probeProcess(process, localProcessDeps()),
-		space = pidNamespaceHere,
-		keepsSpaces = process.platform === "linux",
-		boot = currentBootToken,
-		host = hostname,
-	}: AskingHere,
-): string | undefined {
+	asking: AskingHere,
+): LogHeld | undefined {
 	let written: string;
 	try {
 		written = readFileSync(join(registry, `${session}.json`), "utf8");
 	} catch (error) {
 		// No record here: no pi here has loaded it.
 		if (isGone(error)) return undefined;
-		return `its record here couldn't be read (${messageOf(error)}), ${UNTOLD}`;
+		return untold(
+			`its record here couldn't be read (${messageOf(error)}), ${UNTOLD}`,
+		);
 	}
 	const record = recordIn(written);
 	if (record === undefined) {
-		return `its record here is none this harness reads, ${UNTOLD}`;
+		return untold(`its record here is none this harness reads, ${UNTOLD}`);
 	}
+	// Its pi wrote its marker before it recorded that it parked, so a
+	// marker not there at the look before this record was read is there
+	// by now, where it parked at all.
+	if (endedItself(record) && record.endReason === "parked") {
+		const parked = parkSays(session, asking);
+		if (parked !== undefined) return parked;
+	}
+	return processSays(record, asking);
+}
+
+/**
+ * Why the logs of the session `record` is of can't be renamed for what
+ * it says of its pi, or nothing where it says that pi is gone. A copy
+ * here answers the session's address only where its pi runs and hasn't
+ * said it ended: one that is ending takes no steer.
+ */
+function processSays(
+	record: SessionRecord,
+	asking: AskingHere,
+): LogHeld | undefined {
+	const { probe = (process) => probeProcess(process, localProcessDeps()) } =
+		asking;
 	// Its own pi recorded that it ended; a start since would have opened
 	// the record again. One that swapped to another session runs on under
 	// the same process, so that process is never asked after.
@@ -185,27 +261,57 @@ function recordSays(
 	// A reader closes only a record that names a process, so one that
 	// names none says nothing of whether its pi is gone, closed or not.
 	if (record.process === undefined) {
-		return ended ? undefined : `its record here names no process, ${UNTOLD}`;
+		return ended
+			? undefined
+			: untold(`its record here names no process, ${UNTOLD}`);
 	}
 	const found = probe(record.process);
-	if (found === "matching") return ended ? STILL_ENDING : RUNS_HERE;
-	// Its own word that it ended stands wherever nothing shows it running.
-	if (ended) return undefined;
+	if (found === "matching") {
+		return ended ? untold(STILL_ENDING) : answered(RUNS_HERE);
+	}
+	const why = unseenSays(record.process, found, ended, asking);
+	return why === undefined ? undefined : untold(why);
+}
+
+/**
+ * Why the logs of a session can't be renamed where its record names
+ * the process `its`, which this machine found `found`, gone or not
+ * known, and its pi `ended` by its own word or didn't; nothing where
+ * that process is believed gone.
+ */
+function unseenSays(
+	its: ProcessIdentity,
+	found: Exclude<ProcessProbe, "matching">,
+	ended: boolean,
+	{
+		space = pidNamespaceHere,
+		keepsSpaces = process.platform === "linux",
+		boot = currentBootToken,
+		host = hostname,
+	}: AskingHere,
+): string | undefined {
+	const named = its.hostId;
+	const here = host();
+	if (ended) {
+		// Its own word that it ended stands wherever nothing shows it
+		// running, but a look of this machine's own that failed shows
+		// nothing either way. A process under another machine's name can
+		// never be asked after here, so there its word is all there is.
+		return found === "unknown" && named === here ? ENDING_UNSEEN : undefined;
+	}
 	if (found === "unknown") {
-		const named = record.process.hostId;
-		const here = host();
 		return named === here
 			? `this machine couldn't say whether the process its record names still runs, ${UNTOLD}`
 			: `its record here names a process on ${oneLine(named)} and this machine is ${oneLine(here)}, so that process can't be asked after here and whether a pi here runs this session isn't known`;
 	}
-	if (ofAnotherBoot(record.process, boot())) return undefined;
+	if (ofAnotherBoot(its, boot())) return undefined;
 	// Gone, as counted here: believed only of a pid counted here too.
-	const here = space();
-	if (here === undefined && keepsSpaces) {
+	const asked = space();
+	if (asked === undefined && keepsSpaces) {
 		return `the pid namespace asked from couldn't be read, ${UNTOLD}`;
 	}
-	const counted = record.process.pidSpace;
-	if (counted === here) return undefined;
+	const counted = its.pidSpace;
+	if (counted === asked) return undefined;
 	return counted === undefined
 		? `its record here doesn't say which pid namespace its process was counted in, ${UNTOLD}`
 		: `the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`;
@@ -238,21 +344,25 @@ function ofAnotherBoot(
  * registry of its own, so a log may be open in a pi of another realm
  * than the one asking. `unlisted` is why the realms here couldn't all
  * be named, where they couldn't: a realm unseen may hold its record.
+ * It says nothing of a park or a roster, which are the machine's, so
+ * those are asked after first.
  */
 export function logInUseAmong(
 	session: string,
 	registries: readonly string[],
 	unlisted?: string,
 	asking: AskingHere = {},
-): string | undefined {
-	if (unlisted !== undefined) {
-		return `the realms this machine keeps records for couldn't all be named (${unlisted}), ${UNTOLD}`;
-	}
+): LogHeld | undefined {
 	const held = heldHere(session, asking);
 	if (held !== undefined) return held;
+	if (unlisted !== undefined) {
+		return untold(
+			`the realms this machine keeps records for couldn't all be named (${unlisted}), ${UNTOLD}`,
+		);
+	}
 	for (const registry of registries) {
-		const why = recordSays(session, registry, asking);
-		if (why !== undefined) return why;
+		const said = recordSays(session, registry, asking);
+		if (said !== undefined) return said;
 	}
 	return undefined;
 }
@@ -282,12 +392,39 @@ const OWN_ENDINGS: ReadonlySet<string> = new Set([
 	"parked",
 ]);
 
-/** The record `written` holds, or nothing where it is no record. */
-function recordIn(written: string) {
+/**
+ * The record `written` holds, or nothing where it is no record, or
+ * names a process in no shape this reads: a record is another tool's
+ * to write, or a hand's, and a boot that is no name would read as
+ * another boot, and its process as gone.
+ */
+function recordIn(written: string): SessionRecord | undefined {
+	let record: SessionRecord | undefined;
 	try {
-		return parseSessionRecord(JSON.parse(written));
+		record = parseSessionRecord(JSON.parse(written));
 	} catch {
 		// No JSON: no record.
 		return undefined;
 	}
+	if (record?.process === undefined) return record;
+	return namesAProcess(record.process) ? record : undefined;
+}
+
+/** Whether `value` is a process as a record names one. */
+function namesAProcess(value: unknown): boolean {
+	if (typeof value !== "object" || value === null) return false;
+	const { hostId, pid, startToken, bootToken, pidSpace } = value as Record<
+		string,
+		unknown
+	>;
+	return (
+		typeof hostId === "string" &&
+		typeof startToken === "string" &&
+		typeof pid === "number" &&
+		Number.isInteger(pid) &&
+		pid > 0 &&
+		(bootToken === undefined ||
+			(typeof bootToken === "string" && bootToken !== "")) &&
+		(pidSpace === undefined || typeof pidSpace === "string")
+	);
 }

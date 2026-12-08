@@ -158,7 +158,12 @@ would have its next start read the session as living here.
   believed unless that process still runs, as one told to end does
   for a moment; where its pid was counted in another pid namespace
   than the one asked from, that process can't be seen, so its word is
-  believed in those moments too. A process of another boot is gone,
+  believed in those moments too. Where this machine's own look at
+  that process failed, its word isn't enough and the log is left;
+  where its record names another machine, whose process can never be
+  asked after here, its word is all there is. One that recorded that
+  it parked wrote its marker first, so its park is looked at again
+  once its record is read. A process of another boot is gone,
   where its record names this machine by the name it has now; one
   that names another is said as one that can't be asked after, with
   both names. One of this boot is
@@ -175,7 +180,17 @@ would have its next start read the session as living here.
   at rest may take it for the session's log. Not seen: a pi that keeps
   no record of its session, as one run to print, and one started on
   the session in the moments its arrival runs, before it has opened
-  its record.
+  its record. Nor these: on a Mac a process's start is read as local
+  time with no zone, so a pi that runs reads as gone once the
+  machine's time zone changed since it started, and its log is
+  renamed under it; where two pis hold one session, the one that
+  quits closes the record they share, which reads as ended until the
+  other's next heartbeat, a minute at most; a note that a session is
+  moving to a host names its log by path and isn't asked after, so
+  between the note and the host taking it up its log may be renamed;
+  and the realms are listed once for their records and once for
+  whether that listing can be trusted, so a fault of the moment at
+  the first alone leaves another realm's record unasked.
 - A log of the session under another name than pi gives one
   (`<time>_<id>.jsonl`), in another folder than the one that came is
   placed in, or one reached through a link, is passed by and not said,
@@ -184,7 +199,16 @@ would have its next start read the session as living here.
   `aside`, and those it left, each with why, under `notAside`; the
   ones left are said on stderr too, and to the session that arrived,
   in one steer from the machine's pi-carry, since nothing else reads
-  an arrival's words once its hold ends. The line is kept under `arrivals/`
+  an arrival's words once its hold ends. The steer names five, each
+  cut in its middle past 1000 characters, and says where the rest are:
+  the arrival's record, where one was written. It says what puts a
+  log right and leaves that to the session: nothing checks that what
+  the session then renames is unused. No steer is given where a copy
+  of the session here answers its address, or may: a pi here runs it,
+  it is parked or on a roster, or a park or a roster couldn't be
+  looked at. That copy would take the steer in place of the one that
+  came, and a kept one's holder would start it on the log left;
+  standard error says so, naming the record. The line is kept under `arrivals/`
   in the quest's scratch until the session's next arrival writes over
   it, after which a log's `.aside-<time>` name is all that says it was
   renamed. Each is a whole copy that nothing removes or lists:

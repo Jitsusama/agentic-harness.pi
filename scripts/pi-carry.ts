@@ -87,6 +87,7 @@ import {
 	sayArriving,
 } from "../lib/internal/carry/arrival-home.ts";
 import {
+	arrivalRecordOf,
 	leaveArrival,
 	recordArrival,
 } from "../lib/internal/carry/arrival-record.ts";
@@ -328,6 +329,9 @@ if (arriving) {
 			);
 		}
 	}
+	// Whether a copy of the session here answers its address, or may, as
+	// any look at what holds its logs said.
+	let answered = false;
 	const whole = await arrive({
 		exec,
 		from: handover,
@@ -343,14 +347,17 @@ if (arriving) {
 		say: sayKept,
 		signal,
 		// pi's store is the machine's, so every realm's records are asked.
-		inUse: (one) =>
-			logInUseAmong(
+		inUse: (one) => {
+			const held = logInUseAmong(
 				one,
 				everyRealmsDir("state", "quest-workflow").map((of) =>
 					join(of, "sessions"),
 				),
 				whyRealmsUnlisted("state"),
-			),
+			);
+			if (held?.answers) answered = true;
+			return held?.why;
+		},
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },
@@ -386,23 +393,35 @@ if (arriving) {
 			);
 		}
 	}
-	// Nothing reads these streams once the hold that ran this ends, so
-	// the session that arrived is told too: it alone can put one right.
-	try {
-		tellLeft(steerRoot(), session, leftWhere);
-	} catch (error) {
-		process.stderr.write(
-			`pi-carry: couldn't tell the session of the older logs left: ${messageOf(error)}\n`,
-		);
-	}
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();
+	let record: string | undefined;
 	try {
 		recordArrival(scratch, session, { at, from, whole, said });
+		record = arrivalRecordOf(scratch, session);
 	} catch (error) {
 		process.stderr.write(
 			`pi-carry: couldn't record this arrival: ${messageOf(error)}\n`,
+		);
+	}
+	// Nothing reads these streams once the hold that ran this ends, so
+	// the session that arrived is told too: it alone can put one right.
+	// A copy of it here that answers its address would take that word in
+	// its place, and a kept one's holder would start it on the log left.
+	try {
+		tellLeft(steerRoot(), session, leftWhere, {
+			answered,
+			...(record === undefined ? {} : { record }),
+		});
+		if (answered && leftWhere.length > 0) {
+			process.stderr.write(
+				`pi-carry: ${session} isn't steered of the older logs left, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
+			);
+		}
+	} catch (error) {
+		process.stderr.write(
+			`pi-carry: couldn't tell the session of the older logs left: ${messageOf(error)}\n`,
 		);
 	}
 	// That record stays here, and the hold ends with an arrival that

@@ -32,7 +32,10 @@
  * Nothing reads what an arrival writes once its hold ends, so the
  * session that arrived is told of each log left (`tellLeft`), by a
  * steer of its own from the machine's pi-carry: it is the one reader
- * that can put one right, or say so to the person.
+ * that can put one right, or say so to the person. It is told nothing
+ * where a copy of it on this machine answers its address, or may: the
+ * steer would go to that copy, and wake a kept one on the log left.
+ * What was left is then in the arrival's record and its own lines.
  *
  * What it leaves as it found it: a start that names an older log by its
  * path finds no file there, and pi then starts an empty session under
@@ -46,7 +49,7 @@
 import { lstatSync, readdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sessionAddress } from "../../mesh/address.ts";
-import { oneLine } from "../../mesh/one-line.ts";
+import { cutMiddle, oneLine } from "../../mesh/one-line.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { FROM_MACHINE } from "../../mesh/steer-who.ts";
 import { headerId } from "../quest/reopening/carried.ts";
@@ -125,29 +128,51 @@ export function olderLogsAside(
 export const UNTIL_RENAMED =
 	"Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.";
 
+/** What the session told of the logs left is told beside them. */
+export interface TellingLeft {
+	/**
+	 * Whether a copy of the session on this machine answers its address,
+	 * or may (log-in-use.ts): then nothing is told, since that copy would
+	 * take the steer, and a kept one's holder would start it for it on
+	 * the very log that was left, beside the copy that came.
+	 */
+	readonly answered?: boolean;
+	/** The arrival's record, where one was written, which names every log left. */
+	readonly record?: string;
+}
+
 /**
  * Tells the arriving `session`, through its own steer inbox under
  * `root`, of each older log `left` where it was and why, as the
  * machine's pi-carry rather than the person; answers the steer's file
- * name, or nothing where none was left and nothing is told. Each is
- * said on one line, and past the first {@link MOST_TOLD} only counted:
- * a log's path holds a folder's name as its maker wrote it, which the
- * session reads here as the machine's words.
+ * name, or nothing where none was left, or a copy here answers its
+ * address, and nothing is told. Each is said on one line, cut in its
+ * middle past {@link MOST_OF_ONE} characters, and past the first
+ * {@link MOST_TOLD} only counted: a log's path holds a folder's name
+ * as its maker wrote it, at any length, which the session reads here
+ * as the machine's words. The rest are in the arrival's record where
+ * one was written, which is then named; its own lines went to streams
+ * nothing reads once its hold ends.
  */
 export function tellLeft(
 	root: string,
 	session: string,
 	left: readonly string[],
+	{ answered = false, record }: TellingLeft = {},
 ): string | undefined {
-	if (left.length === 0) return undefined;
+	if (left.length === 0 || answered) return undefined;
 	const how =
 		left.length === 1
 			? "1 older log of it on this machine was left where it was"
 			: `${left.length} older logs of it on this machine were left where they were`;
-	const named = left.slice(0, MOST_TOLD).map(oneLine);
+	const said = (text: string) => cutMiddle(oneLine(text), MOST_OF_ONE);
+	const named = left.slice(0, MOST_TOLD).map(said);
 	const more = left.length - named.length;
-	const rest =
-		more > 0 ? `; and ${more} more, which its arrival's own lines name` : "";
+	const where =
+		record === undefined
+			? "which its arrival's own lines named"
+			: `which its arrival's record names, ${said(record)}`;
+	const rest = more > 0 ? `; and ${more} more, ${where}` : "";
 	return giveSteer(root, sessionAddress(session), {
 		text: `This session arrived here, and ${how}: ${named.join("; ")}${rest}. ${UNTIL_RENAMED} Carry on where you left off, and say so to the person where it matters to what they do next.`,
 		from: FROM_MACHINE,
@@ -158,6 +183,13 @@ export function tellLeft(
 
 /** How many logs left where they were a steer names; the rest it counts. */
 const MOST_TOLD = 5;
+
+/**
+ * The most characters of one log and its why that a steer says: past
+ * what a real log's path and why run to, so only a name made to be
+ * long is cut, and a steer of five stays a few thousand characters.
+ */
+const MOST_OF_ONE = 1000;
 
 /**
  * Which file lies at `path`, as the disk tells files apart, or nothing
