@@ -523,6 +523,52 @@ describe("a sprouted session's start, where its node says who asked it", () => {
 		expect(taken(words)).toBeUndefined();
 		expect(startUnasked(ref), "noted").toBe("node");
 	});
+
+	// Told its work is done, a start begins none, so its node isn't
+	// asked who asked it, though it has first words to say.
+	it("keeps none, and asks its node nothing, where its quest has since ended", async () => {
+		const seed = { words: "heavily review", id: "A7" };
+		const first = await start(seed);
+		if (!first.state.questId) throw new Error("no quest was made");
+		seal(first.state.questId);
+		const again = { sessionManager: { getSessionId: () => "sess-again" } };
+		let asks = 0;
+
+		const { words } = await start(seed, {
+			sessionId: "sess-again",
+			personAsked: async () => {
+				asks += 1;
+				return persons;
+			},
+		});
+
+		expect(startsWords(words)).toMatch(/which has since ended/u);
+		expect(asks, "times its node was asked").toBe(0);
+		expect(
+			takeStartedAsk(again, words ?? "", join(tmpRoot, "started-asks")),
+		).toBeUndefined();
+		expect(startUnasked(again), "noted").toBeUndefined();
+	});
+
+	it("keeps none, and asks its node nothing, where it has no first words to say", async () => {
+		let asks = 0;
+
+		const { words } = await start(
+			{ words: "heavily review", id: 7 },
+			{
+				prose: "",
+				personAsked: async () => {
+					asks += 1;
+					return persons;
+				},
+			},
+		);
+
+		expect(words ?? "", "its first words").toBe("");
+		expect(asks, "times its node was asked").toBe(0);
+		expect(taken("")).toBeUndefined();
+		expect(startUnasked(ref), "noted").toBeUndefined();
+	});
 });
 
 describe("a sprouted session's start", () => {
