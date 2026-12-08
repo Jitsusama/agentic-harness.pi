@@ -91,8 +91,10 @@ function piStartedThere(...args: string[]): Promise<string> {
 	});
 }
 
+// A start for help takes about a second; in the process lane, one
+// file at a time, half a minute means the machine is starved.
 describe("a plain pi started in a tree an agent cut", {
-	timeout: 120_000,
+	timeout: 30_000,
 }, () => {
 	it("runs no code the tree's .pi holds, and says what it left out", async () => {
 		recordTree();
@@ -118,6 +120,20 @@ describe("a plain pi started in a tree an agent cut", {
 		await piStartedThere();
 
 		expect(existsSync(mark), "the tree's extension ran").toBe(false);
+	});
+
+	// The control for the case above: pi does take that file's yes, so
+	// the tree's record is what kept the code out there.
+	it("runs it in a folder no record names, on a yes pi's trust store holds", async () => {
+		vi.stubEnv("XDG_STATE_HOME", join(root, "state"));
+		writeFileSync(
+			join(root, "agent", "trust.json"),
+			JSON.stringify({ [tree]: true }),
+		);
+
+		await piStartedThere();
+
+		expect(existsSync(mark), "the folder's extension ran").toBe(true);
 	});
 
 	it("runs it where the person starts pi with --approve", async () => {

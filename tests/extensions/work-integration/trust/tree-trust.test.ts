@@ -4,11 +4,18 @@
  * plain pi would run outside the fence; that one loads nothing of its
  * folder's own, and says so once.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	inBrokerTrees,
 	registerTreeTrust,
 	type TreeTrustFacts,
 } from "../../../../extensions/work-integration/tree-trust.ts";
@@ -42,8 +49,8 @@ function registered(facts: TreeTrustFacts) {
 	return {
 		said,
 		/** pi asking whether `cwd` is trusted, before it loads its .pi. */
-		asked: (cwd: string) =>
-			handler("project_trust")({ type: "project_trust", cwd }, { cwd, ui }),
+		asked: (cwd: string, by: unknown = ui) =>
+			handler("project_trust")({ type: "project_trust", cwd }, { cwd, ui: by }),
 		/** A session starting in `cwd`, at a screen or with none. */
 		started: (cwd: string, hasUI = true) =>
 			handler("session_start")({ reason: "startup" }, { cwd, hasUI, ui }),
@@ -51,7 +58,27 @@ function registered(facts: TreeTrustFacts) {
 }
 
 /** A plain pi, in a tree an agent cut. */
-const inCutTree: TreeTrustFacts = { cut: () => true, hosted: () => false };
+const inCutTree: TreeTrustFacts = {
+	cut: () => true,
+	inTrees: () => true,
+	hosted: () => false,
+};
+
+/** A plain pi, in a folder among the broker's trees that no record names. */
+const unrecorded: TreeTrustFacts = {
+	cut: () => false,
+	inTrees: () => true,
+	hosted: () => false,
+};
+
+/** A plain pi whose records of the trees cut can't be read. */
+const unread: TreeTrustFacts = {
+	cut: () => {
+		throw new Error("EACCES: the records can't be read");
+	},
+	inTrees: () => true,
+	hosted: () => false,
+};
 
 const LEFT_OUT_EXTENSIONS =
 	"This tree's .pi holds code pi would run outside the fence (.pi/extensions), and a tree an agent cut is one a fenced command or a carry can write, so this pi loaded none of the folder's own extensions, settings, skills or prompts: pi trusts a folder whole or not at all. Start pi here with --approve to load them.";
@@ -124,10 +151,71 @@ describe("a pi asked whether a tree an agent cut is trusted", () => {
 
 	it("leaves a folder no agent cut to pi, whatever it holds", async () => {
 		write(".pi/extensions/x.ts", "export default () => {};");
-		const pi = registered({ cut: () => false, hosted: () => false });
+		const pi = registered({
+			cut: () => false,
+			inTrees: () => false,
+			hosted: () => false,
+		});
 
 		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
 		expect(pi.said).toEqual([]);
+	});
+
+	// A carry puts a tree among the broker's and writes no record of it,
+	// so the record alone would hand an arrived tree's code to whatever
+	// yes pi's trust store holds for a folder above it.
+	it("answers no for a folder among the broker's trees that no record names, where its .pi holds code", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const pi = registered(unrecorded);
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "no", remember: false });
+		expect(pi.said).toEqual([
+			{ message: LEFT_OUT_EXTENSIONS, type: "warning" },
+		]);
+	});
+
+	// The ruling trusts what an agent cut, and nothing says it cut this.
+	it("leaves such a folder to pi where its .pi holds no code", async () => {
+		write(".pi/skills/a/SKILL.md", "words");
+		const pi = registered(unrecorded);
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
+		expect(pi.said).toEqual([]);
+	});
+
+	it("answers no where the records can't be read, for code among the broker's trees", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const pi = registered(unread);
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "no", remember: false });
+	});
+
+	it("leaves a folder to pi where the records can't be read and it holds no code", async () => {
+		const pi = registered(unread);
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
+	});
+
+	// The no is decided before it is said, so a saying that fails this
+	// early can't hand the folder back to pi's trust store.
+	it("answers no though saying so fails, and says it at the session's start", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const pi = registered(inCutTree);
+		const deaf = {
+			notify: () => {
+				throw new Error("no screen yet");
+			},
+		};
+
+		expect(await pi.asked(tree, deaf)).toEqual({
+			trusted: "no",
+			remember: false,
+		});
+		await pi.started(tree);
+
+		expect(pi.said).toEqual([
+			{ message: LEFT_OUT_EXTENSIONS, type: "warning" },
+		]);
 	});
 
 	// The host pins a folder's code by its contents and asks the person
@@ -135,10 +223,53 @@ describe("a pi asked whether a tree an agent cut is trusted", () => {
 	// from every hosted conversation in it.
 	it("answers yes in a host, which pins the code itself", async () => {
 		write(".pi/extensions/x.ts", "export default () => {};");
-		const pi = registered({ cut: () => true, hosted: () => true });
+		const pi = registered({
+			cut: () => true,
+			inTrees: () => true,
+			hosted: () => true,
+		});
 
 		expect(await pi.asked(tree)).toEqual({ trusted: "yes", remember: false });
 		expect(pi.said).toEqual([]);
+	});
+
+	it("leaves a folder no record names to pi in a host, whatever it holds", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const pi = registered({ ...unrecorded, hosted: () => true });
+
+		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
+		expect(pi.said).toEqual([]);
+	});
+});
+
+describe("a folder among the broker's trees", () => {
+	it("is a tree there, or anything inside one", () => {
+		mkdirSync(join(tree, "packages", "one"), { recursive: true });
+
+		expect(inBrokerTrees(tree, root), "a tree").toBe(true);
+		expect(
+			inBrokerTrees(join(tree, "packages", "one"), root),
+			"a folder inside a tree",
+		).toBe(true);
+	});
+
+	it("is never the folder of trees itself, nor one beside it", () => {
+		expect(inBrokerTrees(root, root), "the folder of trees").toBe(false);
+		expect(inBrokerTrees(join(root, ".."), root), "its parent").toBe(false);
+		expect(
+			inBrokerTrees(`${root}x`, root),
+			"a folder whose name its name opens",
+		).toBe(false);
+	});
+
+	it("is found through a link, as the disk names it", () => {
+		const linked = join(root, "..", `${root.split("/").pop()}-link`);
+		symlinkSync(tree, linked);
+		try {
+			expect(inBrokerTrees(linked, root), "a link to a tree").toBe(true);
+		} finally {
+			rmSync(linked);
+		}
 	});
 });
 
@@ -179,6 +310,23 @@ describe("a session starting in a tree whose .pi was left out", () => {
 		expect(pi.said).toEqual([]);
 	});
 
+	// pi may spell the folder one way when it asks and another at the
+	// start, and a line kept for a spelling is a line never said.
+	it("is told at its screen though the folder is spelt through a link", async () => {
+		write(".pi/extensions/x.ts", "export default () => {};");
+		const linked = join(root, "linked");
+		symlinkSync(tree, linked);
+		const pi = registered(inCutTree);
+		await pi.asked(tree);
+		pi.said.length = 0;
+
+		await pi.started(linked);
+
+		expect(pi.said).toEqual([
+			{ message: LEFT_OUT_EXTENSIONS, type: "warning" },
+		]);
+	});
+
 	it("is told nothing where its folder was trusted", async () => {
 		const pi = registered(inCutTree);
 		await pi.asked(tree);
@@ -190,7 +338,11 @@ describe("a session starting in a tree whose .pi was left out", () => {
 
 	it("is told nothing in a host", async () => {
 		write(".pi/extensions/x.ts", "export default () => {};");
-		const pi = registered({ cut: () => true, hosted: () => true });
+		const pi = registered({
+			cut: () => true,
+			inTrees: () => true,
+			hosted: () => true,
+		});
 		await pi.asked(tree);
 
 		await pi.started(tree);

@@ -48,6 +48,13 @@ describe("the code a folder's .pi holds, by its entries", () => {
 		expect(codeHeld(folder)).toEqual([]);
 	});
 
+	// pi finds no folder to load from there, so nothing is left out for it.
+	it("is none where .pi is a file", () => {
+		write(".pi", "not a folder");
+
+		expect(codeHeld(folder)).toEqual([]);
+	});
+
 	it("is none for words alone: skills, prompts, themes and the system prompt files", () => {
 		write(".pi/skills/a/SKILL.md", "words");
 		write(".pi/prompts/dream.md", "words");
