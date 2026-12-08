@@ -517,7 +517,8 @@ describe("carrying what a quest's steered sessions left", () => {
 				held: [{ path: trees.app ?? "", sessions: ["s-late"] }],
 			}),
 			undefined,
-			{ runs: placed },
+			// Asked after by its own id, as a pi's record is found.
+			{ runs: (session) => session === "s-late" && placed() },
 		);
 
 		expect(whole, "a session a pi started is not whole").toBe(false);
@@ -550,6 +551,45 @@ describe("carrying what a quest's steered sessions left", () => {
 				watch: writing,
 			}),
 		).rejects.toThrow(/changed while it was being carried/);
+	});
+
+	// One known taken up costs no copy, and one taken up while its trees
+	// were bundled has nothing placed that must then be taken out.
+	it("asks after its pi before its file is copied, before anything is placed and before its done file", async () => {
+		const { home, trees, into } = await homeWith("app");
+		const file = sessionFile("s-asked");
+		const watch = stopwatch({ now: () => 0 });
+		const begun: string[] = [];
+		const asked: [string, boolean][] = [];
+
+		await carryAway({
+			exec,
+			into,
+			home,
+			quest: QUEST,
+			session: { id: "s-asked", cwd: trees.app ?? "", file },
+			trees: [],
+			resting: {
+				runs: () => {
+					const placed = existsSync(join(into, basename(file)));
+					asked.push([begun.join(" "), placed]);
+					return false;
+				},
+			},
+			watch: {
+				...watch,
+				step: (step, work) => {
+					begun.push(step);
+					return watch.step(step, work);
+				},
+			},
+		});
+
+		expect(asked, "the steps begun and whether its file is placed").toEqual([
+			["", false],
+			["session done", false],
+			["session done", true],
+		]);
 	});
 
 	it("sends a later resting session without a tree it shares with one refused, which waits here with that one", async () => {
