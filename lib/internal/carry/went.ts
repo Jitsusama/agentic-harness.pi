@@ -23,12 +23,9 @@
  * where another machine's done file for it lies here and its log here
  * was written since that file: an arrival starts pi though its record
  * couldn't be written, and places the log last, so until then the log
- * here is the old one, which that arrival is about to write over. A
- * log whose last entry is stamped since that file was written by a pi
- * here, not placed: pi adds an entry as it starts, before anything can
- * ask, as where its thinking level differs from the log's, and that
- * write is the start's own on the old log. These are this machine's
- * own files, so their times are compared as they stand. It counts as back too where its log here holds a message
+ * here is the old one, which that arrival is about to write over.
+ * These are this machine's own files, so their times are compared as
+ * they stand. It counts as back too where its log here holds a message
  * later than it left: it has run here since, as sessions did before
  * anything asked, so it lives here whatever a done file says, and
  * turning it away would only stop work under way. Only a message
@@ -199,10 +196,12 @@ function endOf(
 	}
 }
 
-/** The entry the log line `line` holds, and when it says it was written. */
-function entryIn(
-	line: string,
-): { entry: Record<string, unknown>; at: number } | undefined {
+/**
+ * When the log line `line` says a message was written that shows the
+ * session ran: nothing for any other entry, nor for a message whose
+ * run was aborted, which only an assistant's says.
+ */
+function messageAt(line: string): number | undefined {
 	let entry: unknown;
 	try {
 		entry = JSON.parse(line);
@@ -211,65 +210,30 @@ function entryIn(
 		return undefined;
 	}
 	if (typeof entry !== "object" || entry === null) return undefined;
-	const { timestamp } = entry as Record<string, unknown>;
-	const at = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
-	return Number.isNaN(at)
-		? undefined
-		: { entry: entry as Record<string, unknown>, at };
+	const { type, timestamp, message } = entry as Record<string, unknown>;
+	if (type !== "message" || typeof timestamp !== "string") return undefined;
+	const said = (message ?? {}) as { stopReason?: unknown };
+	if (said.stopReason === "aborted") return undefined;
+	const at = Date.parse(timestamp);
+	return Number.isNaN(at) ? undefined : at;
 }
 
 /**
- * When the log line `line` says a message was written that shows the
- * session ran: nothing for any other entry, nor for a message whose
- * run was aborted, which only an assistant's says.
+ * Whether the log at `path` holds a message later than `left`, by the
+ * last message in its end: a log is only added to, so that is its
+ * newest.
  */
-function messageAt(line: string): number | undefined {
-	const read = entryIn(line);
-	if (read?.entry.type !== "message") return undefined;
-	const said = (read.entry.message ?? {}) as { stopReason?: unknown };
-	return said.stopReason === "aborted" ? undefined : read.at;
-}
-
-/** When the log line `line` says an entry of any kind was written. */
-function entryAt(line: string): number | undefined {
-	return entryIn(line)?.at;
-}
-
-/**
- * The time `stamped` reads off the last line of the log at `path` it
- * reads one off, looking in its end: a log is only added to, so that
- * line is its newest of the kind. Nothing where no line there has one.
- */
-function lastStamped(
-	path: string,
-	stamped: (line: string) => number | undefined,
-): number | undefined {
+function ranSince(path: string, left: number): boolean {
 	for (const most of LOG_END_BYTES) {
 		const end = endOf(path, most);
-		if (end === undefined) return undefined;
+		if (end === undefined) return false;
 		for (let i = end.lines.length - 1; i >= 0; i -= 1) {
-			const at = stamped(end.lines[i] ?? "");
-			if (at !== undefined) return at;
+			const at = messageAt(end.lines[i] ?? "");
+			if (at !== undefined) return at > left;
 		}
-		if (end.whole) return undefined;
+		if (end.whole) return false;
 	}
-	return undefined;
-}
-
-/** Whether the log at `path` holds a message later than `left`. */
-function ranSince(path: string, left: number): boolean {
-	const at = lastStamped(path, messageAt);
-	return at !== undefined && at > left;
-}
-
-/**
- * Whether the log at `path` took an entry of any kind later than
- * `came`: a pi here wrote to it since, so its last write says nothing
- * of an arrival having placed it.
- */
-function addedSince(path: string, came: number): boolean {
-	const at = lastStamped(path, entryAt);
-	return at !== undefined && at > came;
+	return false;
 }
 
 /**
@@ -292,15 +256,14 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 	if (carries.length === 0) return undefined;
 	const left = Math.max(...carries.map((carry) => carry.at));
 	if (asked.log !== undefined && ranSince(asked.log, left)) return undefined;
-	const { log } = asked;
-	const placed = log === undefined ? undefined : writtenAt(log);
+	const placed = asked.log === undefined ? undefined : writtenAt(asked.log);
 	const back = every.some((quest) => {
 		const scratch = join(workspaces, quest);
 		const record = arrivalRecordOf(scratch, session);
 		const arrived = writtenAt(record);
 		if (arrived !== undefined && arrived >= left && !saysNotWhole(record))
 			return true;
-		if (log === undefined || placed === undefined) return false;
+		if (placed === undefined) return false;
 		return namesIn(join(scratch, HANDOVER)).some((machine) => {
 			if (sameMachine(machine, here)) return false;
 			const came = handedAt(
@@ -308,12 +271,7 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 				session,
 				now,
 			);
-			return (
-				came !== undefined &&
-				came > left &&
-				placed > came &&
-				!addedSince(log, came)
-			);
+			return came !== undefined && came > left && placed > came;
 		});
 	});
 	return back
