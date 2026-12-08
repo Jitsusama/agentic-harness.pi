@@ -197,7 +197,7 @@ const DESTRUCTIVE_TITLE = "Destructive Command";
 
 /** What the result of a call says once a set-aside step ran before it. */
 const KEPT_SAID =
-	"History guard: a step ran first that keeps what this throws away, and where it kept anything the output names the command that brings it back. The uncommitted work in tracked files and a deleted branch's tip are kept under a ref: `git for-each-ref refs/kept-aside` lists every one kept in this repository. The untracked files a forced clean removes are moved into `kept-aside/` in the repository's own folder. Untracked files a reset or checkout overwrites are not kept.";
+	"History guard: a step ran before each command on this line that it could go before, keeping what that command throws away; one written where no step can go ran as written, with no copy kept. Where the step kept anything the output names the command that brings it back. The uncommitted work in tracked files and a deleted branch's tip are kept under a ref: `git for-each-ref refs/kept-aside` lists every one kept in this repository. The untracked files a forced clean removes are moved into `kept-aside/` in the repository's own folder. Untracked files a reset or checkout overwrites are not kept.";
 
 /** What a refusal gives, said where the guard could have kept a copy. */
 const REFUSAL_GIVES =

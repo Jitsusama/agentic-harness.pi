@@ -203,6 +203,21 @@ describe("a git command that throws away uncommitted work in the files it names"
 		);
 	});
 
+	it("says on the result that a command the step can't go before ran with no copy", async () => {
+		const ctx = session();
+		const found = destructiveHistoryGuardian.parse(
+			"false || git restore notes.txt; git restore other.txt",
+			ctx,
+		);
+		if (!found) throw new Error("nothing found");
+
+		await destructiveHistoryGuardian.review(found, ctx, "redirect");
+
+		expect(destructiveHistoryGuardian.said?.(found)).toMatch(
+			/before each command on this line that it could go before.*ran as written, with no copy kept/,
+		);
+	});
+
 	it("puts none before a switch of branch on a line with a restore", async () => {
 		await git(repo, "branch", "-M", "main");
 
@@ -296,6 +311,18 @@ describe("a git command that throws away uncommitted work in the files it names"
 			);
 		},
 	);
+
+	it("keeps the work in each file braces name, then brings both back", async () => {
+		write("notes.txt", "an afternoon of work\n");
+		write("other.txt", "and an evening\n");
+
+		const ran = await guarded("git checkout {notes,other}.txt");
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(await kept()).toHaveLength(1);
+		expect(read("notes.txt")).toBe("committed\n");
+		expect(read("other.txt")).toBe("committed\n");
+	});
 
 	it("is refused with a forced clean beside it that takes no step", async () => {
 		await expect(

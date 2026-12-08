@@ -443,7 +443,7 @@ describe("a command that rewrites a checkout", () => {
 
 		expect(rewriteIn("git checkout main; git reset --hard", main)).toEqual({
 			checkout: main,
-			command: "git checkout main",
+			command: "git reset --hard",
 			catchesUp: false,
 			discards: true,
 			keptFirst: false,

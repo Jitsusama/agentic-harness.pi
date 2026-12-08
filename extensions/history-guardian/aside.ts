@@ -103,12 +103,19 @@ export function setAsideFirst(
 	const edits: Edit[] = [];
 	let kept = 0;
 	let dir = cwd;
+	let mayNotHaveMoved = false;
 	let before = 0;
 	for (const one of line.commands) {
 		const joins = line.connectors.filter(
 			({ span }) => span.start >= before && span.end <= one.span.start,
 		);
 		before = one.span.end;
+		// A move after an and ran only where what came before it ended
+		// well, so past that run of ands the folder is not known.
+		if (mayNotHaveMoved && joins.some(({ op }) => op !== "&&")) {
+			dir = undefined;
+			mayNotHaveMoved = false;
+		}
 		const words = said(one);
 		const [first] = words;
 		const last = words.at(-1);
@@ -118,6 +125,7 @@ export function setAsideFirst(
 				({ span }) => span.start >= one.span.end,
 			);
 			dir = movedBy(words, next ? [...joins, next] : joins, dir);
+			mayNotHaveMoved = joins.some(({ op }) => op === "&&");
 		}
 		const text = line.source.slice(first.span.start, last.span.end);
 		const found = detectDestructiveCommand(stripShellData(text));

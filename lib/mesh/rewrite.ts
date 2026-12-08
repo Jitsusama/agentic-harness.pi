@@ -41,6 +41,13 @@ export interface Rewrite {
 /** What marks a word the shell works out before the command sees it. */
 const WORKED_OUT = /[$`'"*?[\\]/;
 
+/**
+ * A word the shell writes out as others before git sees it: one that
+ * opens with a tilde, or holds braces around a comma or a range. A
+ * commit named `main~1` or `main@{1}` is neither.
+ */
+const WRITTEN_OUT = /^~|\{[^{}]*(?:,|\.\.)[^{}]*\}/;
+
 /** Where a shell command's parts end, so each is read on its own. */
 const PARTS = /(&&|\|\||[;|\n])/;
 
@@ -81,7 +88,7 @@ function stepFor(step: string, command: string): boolean {
 const STASH_READS = new Set(["list", "show", "drop", "clear", "create"]);
 
 /**
- * The first git command in a shell command that rewrites a checkout's
+ * The git command in a shell command that rewrites a checkout's
  * files, read where the shell runs it as for heavy work: switching a
  * branch, a hard reset, a stash, a rebase, a merge or a pull, a
  * restore, a forced clean, a cherry-pick, a revert or an am. It runs in
@@ -97,8 +104,31 @@ const STASH_READS = new Set(["list", "show", "drop", "clear", "create"]);
  * command, which keeps a copy of what it throws away. Only the step
  * for these very words counts, joined so the command runs only where
  * the step ended well.
+ *
+ * Of several on one line the first names the checkout, and the one
+ * answered is the one in that checkout with most to lose: the first
+ * that throws work away with no step before it, else the first that
+ * throws work away, else the first. A step before one command keeps
+ * nothing for the next, so a line is kept first only where each of
+ * them is.
  */
 export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
+	const [first, ...rest] = rewritesIn(command, cwd);
+	if (!first) return undefined;
+	const there = [
+		first,
+		...rest.filter(({ checkout }) => checkout === first.checkout),
+	];
+	return (
+		there.find((one) => one.discards && !one.keptFirst) ??
+		there.find((one) => one.discards) ??
+		first
+	);
+}
+
+/** Each git command on the line that rewrites a checkout, in order. */
+function rewritesIn(command: string, cwd: string): Rewrite[] {
+	const found: Rewrite[] = [];
 	const runs = command
 		.replace(HEREDOC, "\n")
 		.replace(KEPT_STEP, KEPT)
@@ -127,7 +157,7 @@ export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
 		if (!rewrites(words[at] ?? "", words.slice(at + 1))) continue;
 		const checkout = checkoutOf(runsIn);
 		if (checkout) {
-			return {
+			found.push({
 				checkout,
 				command: part.trim(),
 				catchesUp: words[at] === "pull",
@@ -135,10 +165,10 @@ export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
 				keptFirst:
 					pieces[index - 1] === "&&" &&
 					stepFor(worded(pieces[index - 2] ?? ""), worded(part)),
-			};
+			});
 		}
 	}
-	return undefined;
+	return found;
 }
 
 /** Whether this git subcommand, with these arguments, rewrites files. */
@@ -177,7 +207,9 @@ function rewrites(verb: string, args: readonly string[]): boolean {
  * is then read as discarding, which claims too much, never too little.
  * Where `dir` isn't known, every argument that is no option is read
  * as a path, for the same reason, and so is one the shell works out
- * wherever it is: a variable, a pattern or a word in quotes.
+ * wherever it is: a variable, a pattern, a word in quotes, braces or
+ * a tilde it opens with. A clean throws work away only where
+ * `rewrites` says it removes anything: forced, and no dry run.
  */
 export function discardsWork(
 	verb: string,
@@ -201,6 +233,7 @@ export function discardsWork(
 					(!arg.startsWith("-") &&
 						(dir === undefined ||
 							WORKED_OUT.test(arg) ||
+							WRITTEN_OUT.test(arg) ||
 							existsSync(resolve(dir, arg)))),
 			);
 		case "switch":
@@ -208,7 +241,7 @@ export function discardsWork(
 		case "reset":
 			return args.some((arg) => /^--(?:hard|merge)$/.test(arg));
 		case "clean":
-			return true;
+			return rewrites(verb, args);
 		default:
 			return false;
 	}
