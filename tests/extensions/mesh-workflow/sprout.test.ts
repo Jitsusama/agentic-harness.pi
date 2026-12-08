@@ -358,6 +358,25 @@ describe("mesh_sprout", () => {
 		});
 	});
 
+	// A node answers a start below a worker's own hold before the lane's
+	// program has stood: one that exited in the second it was asked was
+	// said to have started on the work, and only a finding a minute on
+	// said otherwise.
+	it("says a start below a worker's own hold was asked, not that it runs", async () => {
+		const { run } = answering({ code: 0, stdout: SPROUTED, stderr: "" });
+		const answer = await sproutFrom(
+			{ words: "tea", folder: "areas/reef" },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat(),
+		);
+		expect(said(answer)).toBe(
+			"Asked on skiff, held there as 221afaaf: its node took the ask to begin a lane of its own from this session's cell, and answered before the lane's program stood, so this says it was asked, not that it runs. The node tells this session in a finding if it ends at once. It runs in no window, and nothing here opens it: it is reached over the mesh once it joins, like any peer.",
+		);
+	});
+
 	// The tool itself, since what decides how it asks is the session's
 	// own environment: a node reached through the worker socket.
 	it("asks as a worker's session where its node is reached through the worker socket", async () => {
