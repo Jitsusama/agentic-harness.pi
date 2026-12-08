@@ -149,7 +149,8 @@ cut_short() {
 # given the same words, so the judgement of what goes stays git's.
 # Every name is read before any is moved, so where one can't be
 # followed nothing has moved. A clean that is itself a dry run moves
-# nothing.
+# nothing, and neither does one with no force, which git refuses,
+# unless git's own setting lets a clean go with none.
 #
 # An ignore file is copied and left for the clean to remove: moved, it
 # would stop ignoring, and the clean would remove what it ignored with
@@ -161,7 +162,7 @@ cut_short() {
 keep_untracked() {
 	local what="untracked files" words=() names=() how=() arg rest one flags
 	local dry=0 value=0 paths=0 listed line path base held= here why sofar
-	local with= moved=0
+	local with= moved=0 forced=0
 	for arg in "$@"; do
 		if [ "$paths" = 1 ] || [ "$value" = 1 ]; then
 			words+=("$arg")
@@ -176,6 +177,10 @@ keep_untracked() {
 		# Asked nothing and told nothing, the dry run lists every path.
 		--i*) cut_short "$arg" --interactive || words+=("$arg") ;;
 		--q*) cut_short "$arg" --quiet || words+=("$arg") ;;
+		--f*)
+			cut_short "$arg" --force && forced=1
+			words+=("$arg")
+			;;
 		--e*)
 			cut_short "$arg" --exclude && value=1
 			words+=("$arg")
@@ -190,6 +195,7 @@ keep_untracked() {
 				case $one in
 				n) dry=1 ;;
 				i | q) ;;
+				f) forced=1 flags+=f ;;
 				e)
 					flags+=e$rest
 					[ -n "$rest" ] || value=1
@@ -204,6 +210,11 @@ keep_untracked() {
 		esac
 	done
 	[ "$dry" = 0 ] || return 0
+	# With no force git removes nothing, unless its own setting says
+	# a clean needs none.
+	[ "$forced" = 1 ] ||
+		[ "$(git config --type=bool clean.requireForce 2>/dev/null)" = false ] ||
+		return 0
 	# Pointed at a tree this folder is not in, git lists that tree's
 	# names, and one of the same name here would be moved in its place.
 	[ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = true ] ||
