@@ -26,6 +26,7 @@ import {
 	answerAuthored,
 } from "../../../../lib/internal/session/authored.ts";
 import { PARK_ASK } from "../../../../lib/internal/session/park.ts";
+import { letIn } from "../../../../lib/internal/session/turned-away.ts";
 import { ALL } from "../../../../lib/mesh/group.ts";
 import { createBoard, type Lease } from "../../../../lib/mesh/lease.ts";
 import type { Draft, Message } from "../../../../lib/mesh/message.ts";
@@ -78,6 +79,9 @@ beforeEach(() => {
 
 afterEach(async () => {
 	for (const stop of stops) await stop();
+	// A carry that carried marks its session as taking nothing for as long
+	// as the process holds it, and every test here starts the one id.
+	letIn(session);
 	rmSync(fixture.root, { recursive: true, force: true });
 });
 

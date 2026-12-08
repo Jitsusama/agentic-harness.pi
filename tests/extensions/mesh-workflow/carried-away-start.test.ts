@@ -8,9 +8,17 @@
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	type CarryHold,
+	holdForCarry,
+} from "../../../lib/internal/carry/under-way.ts";
 import { OPEN_HERE_ENV } from "../../../lib/internal/carry/went.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
-import { letIn, turnAway } from "../../../lib/internal/session/turned-away.ts";
+import {
+	letIn,
+	turnAway,
+	turnedAway,
+} from "../../../lib/internal/session/turned-away.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import {
 	fixture,
@@ -56,7 +64,11 @@ function carriedFromHere(): NodeJS.ProcessEnv {
 	return env;
 }
 
+/** Holds a test took, let go after it. */
+const held: CarryHold[] = [];
+
 afterEach(() => {
+	for (const hold of held.splice(0)) hold.release();
 	letIn(session);
 	vi.unstubAllEnvs();
 });
@@ -87,9 +99,10 @@ describe("a start on a session carried from this machine", () => {
 	});
 
 	// A reload is of a session this pi holds, and the start that turns
-	// sessions away passes it by: one opened here before its carry stays
-	// a peer until its close lands, and the carry holds it meanwhile.
-	it("stays a peer through a reload, though its carry has since left a done file", async () => {
+	// sessions away passes it by: one a carry from outside it left a done
+	// file for (pi-carry, of a session taken as resting) marked nothing in
+	// this process, so it stays a peer.
+	it("stays a peer through a reload, though a carry from outside it has since left a done file", async () => {
 		const { sent, reload } = await startSession(here());
 		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
 		carriedFromHere();
@@ -115,6 +128,46 @@ describe("a start on a session carried from this machine", () => {
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(sent).toEqual([]);
 		expect(present()).toEqual([]);
+	});
+
+	// Its own carry marks it as it carries (carrying.ts), and holds a
+	// reload off until its hold lapses.
+	it("is no peer through a reload once its own carry has carried, its close not landed", async () => {
+		const { sent, reload } = await startSession(here());
+		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
+		turnAway(session, "It was carried to penelope.", "open");
+
+		await reload();
+		const after = sent.length;
+		fromElsewhere({ text: "for everyone" });
+
+		// A real pause: the test is that it hears nothing in it.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(sent.slice(after)).toEqual([]);
+	});
+
+	// A host's conversation closed part-way through its carry and opened
+	// again is the session being carried, as it was a peer before: were
+	// it none, a carry that then failed would leave it open and unheard.
+	it("is a peer still where its own carry is under way yet", async () => {
+		turnAway(session, "It is being carried to penelope.", {
+			while: () => true,
+		});
+
+		await startSession(here());
+
+		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
+	});
+
+	// A host frees a conversation's marks as it closes, so one closed
+	// part-way through its carry comes back unmarked.
+	it("is marked anew as being carried where a carry holds it as it starts", async () => {
+		held.push(holdForCarry(session, "penelope"));
+
+		await startSession(here());
+
+		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
+		expect(turnedAway(session)).toMatch(/is being carried to penelope/);
 	});
 
 	it("is a peer where the person's variable opens its log here all the same", async () => {
