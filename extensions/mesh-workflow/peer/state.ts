@@ -108,6 +108,7 @@ import {
 	refuseInHandover,
 } from "../ordered-carry.ts";
 import { createPausing, NOTHING_WAKES, resumedBy } from "../pausing.ts";
+import { createScreenSaying } from "../screen.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { uncountedTelling } from "../uncounted-told.ts";
@@ -723,6 +724,8 @@ export function createState(
 		atRunEnd: [],
 		keyedAt: Number.NEGATIVE_INFINITY,
 		unhearKeys: undefined,
+		screen: createScreenSaying(),
+		unhearResize: undefined,
 		hostKey: undefined,
 	};
 	const waits = createWaits(m);
