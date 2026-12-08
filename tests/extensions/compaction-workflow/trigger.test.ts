@@ -1062,12 +1062,18 @@ describe("the compaction trigger", () => {
 					finish = resolve;
 				}),
 		);
+		let finishShorter: (value: unknown) => void = () => {};
+		completeSimple.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishShorter = resolve;
+				}),
+		);
 		const written = {
 			stopReason: "stop",
 			content: [{ type: "text", text: "## Goal" }],
 			usage: {},
 		};
-		completeSimple.mockResolvedValue(written);
 		const { fire, state, ctx } = await toTheEdge(true);
 		await endTurn(fire, ranTools, ctx);
 		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalled());
@@ -1075,12 +1081,11 @@ describe("the compaction trigger", () => {
 		state.tokens = 420_000;
 		state.idle = true;
 		finish(written);
-		await new Promise((r) => setTimeout(r, 0));
-		await new Promise((r) => setTimeout(r, 0));
+		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(2));
 		expect(state.compactions, "compacted on the spot").toHaveLength(0);
 
 		// Nothing has run since, and the shorter one is applied as it lands.
-		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(2));
+		finishShorter(written);
 		await vi.waitFor(() => expect(state.compactions).toHaveLength(1));
 	});
 });
