@@ -125,6 +125,11 @@ export interface Arriving extends Placing {
 		quest: string,
 		notes: readonly CarriedNote[],
 	) => Promise<number>;
+	/**
+	 * Hears why the READMEs of the quests above its own weren't laid.
+	 * The arrival is whole without them, and says no line for them.
+	 */
+	readonly aboveLeft?: (why: string) => void;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
 	/**

@@ -31,6 +31,7 @@ import {
 } from "../quest/sessions/session-registry.ts";
 import { treesHere } from "../quest/workspace/tree-place.ts";
 import { type RecordedTree, recordedTrees } from "../work-records.ts";
+import type { CarriedAbove } from "./above.ts";
 import { continuedSessions, neverRan } from "./session-logs.ts";
 
 /** A session of the quest that no pi runs, to be carried by `pi-carry`. */
@@ -59,6 +60,8 @@ export interface QuestHere {
 	 * checkout stands in ({@link checkoutOf}).
 	 */
 	readonly trees: readonly string[];
+	/** The README of each quest above it, the nearest first (above.ts). */
+	readonly above: readonly CarriedAbove[];
 }
 
 /** Where the stores are read from. */
@@ -71,6 +74,8 @@ export interface Stores {
 	readonly treeRecords: string;
 	/** pi's session store. */
 	readonly sessionStore: string;
+	/** The quests' scratches, beside which an earlier carry's copies lie. */
+	readonly workspaces?: string;
 }
 
 /** How a session's pi is asked after; real processes unless a test says. */
@@ -130,6 +135,7 @@ export function questHere(
 		sessions,
 		held: recordedTrees(stores.treeRecords),
 		trees: treesHere(readme?.trees ?? []).map((tree) => checkoutOf(tree.path)),
+		above: [],
 	};
 }
 

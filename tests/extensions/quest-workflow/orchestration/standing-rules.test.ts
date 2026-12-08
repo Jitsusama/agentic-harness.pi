@@ -166,6 +166,83 @@ describe("the standing rules for the loaded quest", () => {
 		expect(rulesFor(CHILD)).toBeNull();
 	});
 
+	describe("on a machine its session was carried to", () => {
+		let scratches: string;
+		beforeEach(() => {
+			scratches = mkdtempSync(join(tmpdir(), "standing-rules-above-"));
+			rmSync(join(root, MISSION), { recursive: true });
+			const copy = join(scratches, ".above", CHILD, MISSION);
+			mkdirSync(copy, { recursive: true });
+			writeFileSync(join(copy, "README.md"), store[MISSION] ?? "");
+		});
+		afterEach(() => rmSync(scratches, { recursive: true, force: true }));
+
+		it("are none where the orchestrator's README isn't here and no copy is read", () => {
+			expect(standingRules(() => root)(CHILD)).toBeNull();
+		});
+
+		it("are read from the copy its carry brought, saying how old that is", () => {
+			const rules = standingRules(
+				() => root,
+				() => scratches,
+			)(CHILD);
+
+			expect(rules).toContain("Canadian spelling. Never send Slack messages.");
+			expect(rules).toContain("as old as that carry");
+		});
+
+		it("are the quests root's, said as any other, where the orchestrator lives here too", () => {
+			mkdirSync(join(root, MISSION));
+			writeFileSync(
+				join(root, MISSION, "README.md"),
+				readme(
+					MISSION,
+					{ orchestrator: true },
+					MISSION_BODY.replace("Canadian", "British"),
+				),
+			);
+
+			const rules = standingRules(
+				() => root,
+				() => scratches,
+			)(CHILD);
+
+			expect(rules).toContain("British spelling.");
+			expect(rules).not.toContain("as old as that carry");
+		});
+
+		it("follow a later carry's copy", () => {
+			const rulesFor = standingRules(
+				() => root,
+				() => scratches,
+			);
+			expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+
+			const path = join(scratches, ".above", CHILD, MISSION, "README.md");
+			writeFileSync(
+				path,
+				readme(
+					MISSION,
+					{ orchestrator: true },
+					MISSION_BODY.replace("Canadian", "British"),
+				),
+			);
+			const later = new Date(Date.now() + 5_000);
+			utimesSync(path, later, later);
+
+			expect(rulesFor(CHILD)).toContain("British spelling.");
+		});
+
+		it("read no copy brought for another quest", () => {
+			expect(
+				standingRules(
+					() => root,
+					() => scratches,
+				)(GRANDCHILD),
+			).toBeNull();
+		});
+	});
+
 	it("are none with no quest loaded", () => {
 		expect(standingRules(() => root)(null)).toBeNull();
 	});

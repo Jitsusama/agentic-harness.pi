@@ -181,13 +181,18 @@ export function questsOf(
 	session: string,
 	sessions: string,
 	quests: string,
+	workspaces?: string,
 ): string[] {
 	const id = loadedQuestOf(session, sessions);
-	return id === undefined ? [] : questChain(id, quests);
+	return id === undefined ? [] : questChain(id, quests, workspaces);
 }
 
 /** A quest, then its parents, upper-case, as their READMEs name them. */
-export function questChain(quest: string, quests: string): string[] {
+export function questChain(
+	quest: string,
+	quests: string,
+	_workspaces?: string,
+): string[] {
 	const chain: string[] = [];
 	let id: string | undefined = quest;
 	while (id !== undefined && !chain.includes(id) && chain.length < DEEPEST) {

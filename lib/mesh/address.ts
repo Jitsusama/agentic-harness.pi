@@ -71,6 +71,12 @@ export interface QuestRecords {
 	readonly sessions: string;
 	/** One folder per quest, each with a README. */
 	readonly quests: string;
+	/**
+	 * The quests' scratches, beside which a carry lays the README of each
+	 * quest above the one it brought (internal/quest/workspace/above.ts);
+	 * left out, no copy is read.
+	 */
+	readonly above?: string;
 	/** What each session says it is doing (lib/internal/quest/sessions/doing.ts). */
 	readonly doing?: string;
 	/** The work broker's records of the trees it cut (internal/work-records.ts). */

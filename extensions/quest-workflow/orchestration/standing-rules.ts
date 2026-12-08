@@ -72,6 +72,7 @@ function rulesOf(
  */
 export function standingRules(
 	questsRoot: () => string,
+	_workspaces?: () => string,
 ): (quest: string | null) => string | null {
 	let last:
 		| {

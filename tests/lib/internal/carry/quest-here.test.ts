@@ -319,6 +319,29 @@ describe("what a quest has on this machine", () => {
 			"a World tree by its src, and a tree with a git of its own or none at all as named",
 		).toEqual([join(world, "src"), own, bare]);
 	});
+
+	it("names the README of each quest above it, read where its own is", () => {
+		const at = stores();
+		const hub = "QEST-20261102-HUBQQQ";
+		const lead = "QEST-20261101-LEADQQ";
+		const readme = (id: string, parent?: string) =>
+			`---\nid: ${id}\nkind: quest\n${parent ? `parent: ${parent}\n` : ""}status: active\npriority: active\nrank: 1\nstarted: 2026-11-01\nupdated: 2026-11-01\n---\n\n# ${id}\n`;
+		for (const [id, parent] of [
+			[QUEST, hub],
+			[hub, lead],
+			[lead, undefined],
+		] as const) {
+			mkdirSync(join(at.quests, id), { recursive: true });
+			writeFileSync(join(at.quests, id, "README.md"), readme(id, parent));
+		}
+
+		expect(
+			questHere(QUEST, at, { runs: () => false, parked: () => false }).above,
+		).toEqual([
+			{ quest: hub, readme: readme(hub, lead) },
+			{ quest: lead, readme: readme(lead) },
+		]);
+	});
 });
 
 describe("what a quest has on a room, whose sessions lie beside the README", () => {

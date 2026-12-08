@@ -58,6 +58,7 @@ import { homedir } from "node:os";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
+import type { CarriedAbove } from "../../lib/internal/carry/above.ts";
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
@@ -118,6 +119,8 @@ export interface CarryingPlaces {
 	readonly env?: NodeJS.ProcessEnv;
 	/** The quest's remembered facts; this machine's memory store's by default. */
 	readonly notes?: (quest: string) => Promise<readonly CarriedNote[]>;
+	/** The README of each quest above it; read from this machine's quests by default. */
+	readonly above?: (quest: string) => readonly CarriedAbove[];
 	/**
 	 * The hold already taken for this carry, as an ordered one takes it
 	 * at its order and lets it go itself; else the carry takes its own,

@@ -1,0 +1,159 @@
+/**
+ * A carried session's arrival lays the READMEs of the quests above its
+ * own, so it wakes inside its lead's orchestration.
+ */
+
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	type ArrivalLine,
+	arrive,
+} from "../../../../lib/internal/carry/arrive.ts";
+import {
+	doneFileOf,
+	readHandover,
+} from "../../../../lib/internal/carry/handover.ts";
+import {
+	arrivals,
+	fakeClock,
+	QUEST,
+	SESSION,
+	scratchOf,
+} from "./support/arriving.ts";
+import { exec, folder, removeAll } from "./support/machines.ts";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+const { carried, arriveAt } = arrivals(made);
+
+const LEAD = "QEST-20261101-LEADQQ";
+const HUB = "QEST-20261102-HUBQQQ";
+
+/** A quest's README naming `parent`. */
+function readme(id: string, parent?: string): string {
+	return `---\nid: ${id}\nkind: quest\n${parent ? `parent: ${parent}\n` : ""}status: active\npriority: active\nrank: 1\nstarted: 2026-11-01\nupdated: 2026-11-01\n---\n\n# ${id}\n`;
+}
+
+const ABOVE = [
+	{ quest: HUB, readme: readme(HUB, LEAD) },
+	{ quest: LEAD, readme: readme(LEAD) },
+];
+
+/** Where the copy of `id`'s README lies once the handover `from` arrived. */
+const laid = (from: string, id: string) =>
+	join(dirname(scratchOf(from)), ".above", QUEST, id, "README.md");
+
+/** The done file in `from`, as it was written. */
+const doneIn = (from: string) => doneFileOf(from, SESSION);
+
+/** Writes the done file in `from` again with `above` said as given. */
+function saying(from: string, above: unknown): void {
+	const done = JSON.parse(readFileSync(doneIn(from), "utf8"));
+	writeFileSync(doneIn(from), JSON.stringify({ ...done, above }));
+}
+
+describe("a carry of a quest that has quests above it", () => {
+	it("names each one's README in its done file, the nearest first", async () => {
+		const { from } = await carried(undefined, { above: ABOVE });
+
+		expect(readHandover(doneIn(from))?.above).toEqual(ABOVE);
+	});
+
+	it("says it took none, where there are none, and says nothing where it wasn't asked", async () => {
+		const none = await carried(undefined, { above: [] });
+		const unasked = await carried();
+
+		expect(readHandover(doneIn(none.from))?.above).toEqual([]);
+		expect(readHandover(doneIn(unasked.from))).not.toHaveProperty("above");
+	});
+});
+
+describe("arriving with a session whose quest has quests above it", () => {
+	it("lays each one's README beside the scratches, and arrives whole", async () => {
+		const { from } = await carried(undefined, { above: ABOVE });
+
+		const { whole, said } = await arriveAt(folder(made, "arriving"), from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(readFileSync(laid(from, HUB), "utf8")).toBe(readme(HUB, LEAD));
+		expect(readFileSync(laid(from, LEAD), "utf8")).toBe(readme(LEAD));
+		expect(
+			said.map((line) => line.kind),
+			"it says no line the node doesn't know",
+		).toEqual(["tree", "sessions"]);
+	});
+
+	it("lays what holds up of a done file's, and leaves out the rest", async () => {
+		const { from } = await carried();
+		saying(from, [
+			{ quest: "../../elsewhere", readme: readme(HUB) },
+			{ quest: HUB, readme: readme(LEAD) },
+			ABOVE[1],
+		]);
+
+		const { whole } = await arriveAt(folder(made, "arriving"), from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(existsSync(laid(from, LEAD)), "the one that holds up").toBe(true);
+		expect(existsSync(laid(from, HUB)), "one naming another quest").toBe(false);
+		expect(
+			existsSync(join(dirname(scratchOf(from)), "elsewhere")),
+			"nothing climbed out of its folder",
+		).toBe(false);
+	});
+
+	it("leaves what an earlier carry laid, where its done file says none", async () => {
+		const first = await carried(undefined, { above: ABOVE });
+		await arriveAt(folder(made, "arriving"), first.from);
+		saying(first.from, undefined);
+
+		const { whole } = await arriveAt(
+			folder(made, "arriving-again"),
+			first.from,
+		);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(existsSync(laid(first.from, LEAD)), "still as it was laid").toBe(
+			true,
+		);
+	});
+
+	it("still arrives whole where they can't be laid, and says why to whoever asked", async () => {
+		const { from } = await carried(undefined, { above: ABOVE });
+		const beside = join(dirname(scratchOf(from)), ".above");
+		mkdirSync(beside);
+		symlinkSync(folder(made, "elsewhere"), join(beside, QUEST));
+		const said: ArrivalLine[] = [];
+		const left: string[] = [];
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: (line) => said.push(line),
+			timed: () => {},
+			takeNotes: async () => 0,
+			aboveLeft: (why) => left.push(why),
+		});
+
+		expect(whole, "a session without its lead's rules still starts").toBe(true);
+		expect(said.map((line) => line.kind)).toEqual(["tree", "sessions"]);
+		expect(left).toEqual([
+			expect.stringMatching(
+				/^The READMEs of the 2 quests above QEST-20261107-CARRY1 weren't laid: .*is a link or no folder/,
+			),
+		]);
+	});
+});
