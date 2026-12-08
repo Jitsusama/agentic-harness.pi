@@ -12,7 +12,6 @@ import {
 	PROSE_CLASSIFIER_ENV,
 } from "../../../lib/classifier/jev.ts";
 import type { ConcludedEvent } from "../../../lib/internal/quest/fields/concluded.ts";
-import type { createReloadHold } from "../../../lib/internal/reload/hold.ts";
 import type { SaidCode } from "../../../lib/internal/session/code.ts";
 import type { SessionEvent } from "../../../lib/internal/session/events.ts";
 import type { Landing } from "../../../lib/internal/session/landings.ts";
@@ -342,7 +341,6 @@ export interface MeshState {
 	/** What this session proposed before its peer was made, kept once it is. */
 	readonly unproposed: string[];
 	readonly seen: Set<string>;
-	readonly holdTurn: ReturnType<typeof createReloadHold>;
 	readonly talks: ReturnType<typeof createTalks>;
 	readonly pausing: ReturnType<typeof createPausing>;
 	readonly handOver: () => ReturnType<typeof handOverOf> | undefined;

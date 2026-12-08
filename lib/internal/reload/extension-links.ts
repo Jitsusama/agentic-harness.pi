@@ -132,6 +132,22 @@ interface Known {
 }
 
 /**
+ * The links that changed by name, and why each counts, so a log says
+ * whether its code changed.
+ */
+export function namedWithVerdicts(changes: readonly LinkChange[]): {
+	links: string[];
+	verdicts: Record<string, LinkVerdict>;
+} {
+	return {
+		links: changes.map((change) => change.name),
+		verdicts: Object.fromEntries(
+			changes.map((change) => [change.name, change.verdict]),
+		),
+	};
+}
+
+/**
  * The names of the links in `folder` made after `startedAt` (epoch ms)
  * onto other code: each one but those made again from one store folder
  * onto another the same, with the first still there.

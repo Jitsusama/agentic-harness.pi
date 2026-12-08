@@ -11,8 +11,10 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	follow,
+	stopFollowing,
 	WAITING_ENTRY,
 } from "../../../extensions/reload-workflow/follow.ts";
+import { spreadOf } from "../../../lib/internal/reload/follow.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import {
@@ -29,6 +31,8 @@ import { quietFor, until } from "../../support/until.ts";
 
 const QUIET_MS = 40;
 const RELOAD = ["/harness reload"];
+/** A spread long enough that no case reaches a session's place in it. */
+const LONG_SPREAD_MS = 60 * 60_000;
 const dirs: string[] = [];
 
 afterEach(async () => {
@@ -40,6 +44,8 @@ afterEach(async () => {
 	slot.request = undefined;
 	slot.dispatched = false;
 	slot.dispatchedAt = undefined;
+	slot.awaitingTurn = undefined;
+	slot.turnOwed = undefined;
 	rmSync(turnsFolder(), { recursive: true, force: true });
 	for (const dir of dirs.splice(0))
 		rmSync(dir, { recursive: true, force: true });
@@ -72,23 +78,33 @@ function movedLinks(): { extensions: string; startedAt: number } {
 async function behind({
 	sessionId = "the-session",
 	idle = true,
+	// Whether pi rests, where a case changes it as it goes.
+	isIdle,
+	spreadMs = 0,
 	// pi refuses this runtime's prompt, as it does a stale one's.
 	refusesPrompt = false,
 	extensions = "/nonexistent/extensions",
 	startedAt = Date.now(),
 	// How its holder answers a restart, if anything here answers one.
 	answer,
+	// Whether it runs a tree rather than its install, as a case changes it.
+	swapped,
 	settleMs,
 	turnRetryMs,
+	owedRetryMs,
 }: {
 	sessionId?: string;
 	idle?: boolean;
+	isIdle?: () => boolean;
+	spreadMs?: number;
 	refusesPrompt?: boolean;
 	extensions?: string;
 	startedAt?: number;
 	answer?: (ask: RestartAsk) => void;
+	swapped?: () => boolean;
 	settleMs?: number;
 	turnRetryMs?: number;
+	owedRetryMs?: number;
 } = {}) {
 	const install = mkdtempSync(join(tmpdir(), "install-"));
 	dirs.push(install);
@@ -96,6 +112,9 @@ async function behind({
 	const now = join(install, "versions", "bbbb");
 	mkdirSync(was, { recursive: true });
 	mkdirSync(now, { recursive: true });
+	// A tree of its own, which is no version of the install.
+	const tree = join(install, "tree");
+	mkdirSync(tree);
 	const link = join(install, "current");
 	symlinkSync(join("versions", "bbbb"), link);
 	const prompted: string[] = [];
@@ -113,7 +132,7 @@ async function behind({
 	});
 	const ctx = {
 		hasUI: true,
-		isIdle: () => idle,
+		isIdle: isIdle ?? (() => idle),
 		sessionManager: {
 			getSessionId: () => sessionId,
 			getSessionFile: () => `/logs/${sessionId}.jsonl`,
@@ -124,18 +143,24 @@ async function behind({
 		pi as never,
 		ctx as never,
 		settingsFor(link),
-		() => ({ root: was, install: now }),
+		() => ({ root: swapped?.() ? tree : was, install: now }),
 		{
 			env: {},
 			quietMs: QUIET_MS,
-			spreadMs: 0,
+			spreadMs,
 			extensions,
 			startedAt,
 			...(settleMs === undefined ? {} : { settleMs }),
 			...(turnRetryMs === undefined ? {} : { turnRetryMs }),
+			...(owedRetryMs === undefined ? {} : { owedRetryMs }),
 		},
 	);
-	return { follower, prompted, entries };
+	return {
+		follower,
+		prompted,
+		entries,
+		stop: () => stopFollowing(ctx as never),
+	};
 }
 
 /** Why the session's log says it has not reloaded yet. */
@@ -188,6 +213,169 @@ describe("a reload after the install moved", () => {
 
 		await until("the reload is asked for", () => prompted.length > 0);
 		expect(prompted).toEqual(RELOAD);
+	});
+
+	it("asks again much sooner while a turn put off waits on its reload, so the hold is likely to pay", async () => {
+		takeTurn("another");
+		reloadSlot().turnOwed = true;
+		const { follower, prompted } = await behind({
+			turnRetryMs: 60 * 60_000,
+			owedRetryMs: 20,
+		});
+		follower?.consider();
+		await quietFor(QUIET_MS, 4);
+		expect(prompted, "while the turn is held").toEqual([]);
+
+		giveTurnBack("another");
+
+		await until("the reload is asked for", () => prompted.length > 0);
+		expect(prompted).toEqual(RELOAD);
+	});
+
+	it("asks no sooner than any refused session while no turn is put off", async () => {
+		takeTurn("another");
+		const { follower, prompted } = await behind({
+			turnRetryMs: 60 * 60_000,
+			owedRetryMs: 20,
+		});
+		follower?.consider();
+		giveTurnBack("another");
+
+		await quietFor(QUIET_MS, 4);
+
+		expect(prompted, "with the turn free and none put off").toEqual([]);
+	});
+
+	it("says it waits its turn while another session holds it, so what would start a run is held", async () => {
+		takeTurn("another");
+		const { follower } = await behind();
+
+		follower?.consider(true);
+
+		expect(reloadSlot()).toMatchObject({ awaitingTurn: true });
+	});
+
+	it("says so while its reload is handed on, until it is asked for", async () => {
+		const { follower, prompted } = await behind();
+
+		follower?.consider(true);
+
+		expect(reloadSlot().request, "not asked for yet").toBeUndefined();
+		expect(reloadSlot()).toMatchObject({ awaitingTurn: true });
+		// Asked for within the case, so the next starts with none in flight.
+		await until("the reload is asked for", () => prompted.length > 0);
+		expect(reloadSlot().awaitingTurn, "once asked for").toBeUndefined();
+	});
+
+	it("goes on saying so through a look that comes while its reload is handed on", async () => {
+		const { follower, prompted } = await behind();
+		follower?.consider(true);
+
+		follower?.consider();
+
+		expect(reloadSlot()).toMatchObject({ awaitingTurn: true });
+		// Asked for within the case, so the next starts with none in flight.
+		await until("the reload is asked for", () => prompted.length > 0);
+	});
+
+	it("says so no longer once it stops following", async () => {
+		takeTurn("another");
+		const { follower, stop } = await behind();
+		follower?.consider(true);
+
+		stop();
+
+		expect(reloadSlot().awaitingTurn, "once stopped").toBeUndefined();
+	});
+
+	it("says so no longer once its reload is asked for", async () => {
+		takeTurn("another");
+		const { follower, prompted } = await behind({ turnRetryMs: 20 });
+		follower?.consider(true);
+
+		giveTurnBack("another");
+
+		await until("the reload is asked for", () => prompted.length > 0);
+		expect(reloadSlot().awaitingTurn, "once asked for").toBeUndefined();
+		expect(reloadSlot().request).toMatchObject({ by: "self" });
+	});
+
+	it("says so no longer once a run is under way, which nothing is held for", async () => {
+		takeTurn("another");
+		let idle = true;
+		const { follower } = await behind({ isIdle: () => idle });
+		follower?.consider(true);
+
+		idle = false;
+		follower?.consider();
+
+		expect(reloadSlot().awaitingTurn, "with a run under way").toBeUndefined();
+	});
+
+	it("does not say so over a moved link, which no reload can follow", async () => {
+		takeTurn("another");
+		const { follower } = await behind({ ...movedLinks() });
+
+		follower?.consider(true);
+
+		expect(reloadSlot().awaitingTurn, "over a moved link").toBeUndefined();
+	});
+
+	it("asks again after a run's end without waiting its place in the spread", async () => {
+		expect(
+			spreadOf("the-session", LONG_SPREAD_MS),
+			"its place in the spread is far off",
+		).toBeGreaterThan(60_000);
+		takeTurn("another");
+		const { follower, prompted } = await behind({
+			spreadMs: LONG_SPREAD_MS,
+			turnRetryMs: 20,
+		});
+		follower?.consider(true);
+
+		giveTurnBack("another");
+
+		await until("the reload is asked for", () => prompted.length > 0, 1_000);
+		expect(prompted).toEqual(RELOAD);
+	});
+
+	it("waits its place in the spread again once another run has begun since", async () => {
+		takeTurn("another");
+		let idle = true;
+		const { follower, prompted } = await behind({
+			isIdle: () => idle,
+			spreadMs: LONG_SPREAD_MS,
+			turnRetryMs: 20,
+		});
+		follower?.consider(true);
+		idle = false;
+		await quietFor(QUIET_MS, 4);
+
+		idle = true;
+		giveTurnBack("another");
+		follower?.consider();
+		await quietFor(QUIET_MS, 4);
+
+		expect(prompted, "an idle session waits its place").toEqual([]);
+	});
+
+	it("waits its place in the spread anew once it follows again, whatever it was refused before", async () => {
+		takeTurn("another");
+		let onTree = false;
+		const { follower, prompted } = await behind({
+			spreadMs: LONG_SPREAD_MS,
+			swapped: () => onTree,
+		});
+		follower?.consider(true);
+		onTree = true;
+		follower?.consider();
+
+		onTree = false;
+		giveTurnBack("another");
+		follower?.consider();
+		await quietFor(QUIET_MS, 4);
+
+		expect(prompted, "an idle session waits its place").toEqual([]);
 	});
 
 	it("keeps its turn a moment into the runtime its reload starts, then gives it back", async () => {
@@ -272,6 +460,25 @@ describe("a reload after the install moved", () => {
 		await quietFor(QUIET_MS, 4);
 
 		expect(asked, "restarts asked of its holder").toBe(0);
+	});
+
+	it("asks its holder for no start over a moved link while a turn put off is owed, which a start would lose", async () => {
+		let asked = 0;
+		const { follower, prompted } = await behind({
+			...movedLinks(),
+			answer: (ask) => {
+				asked += 1;
+				ask.restarting = true;
+			},
+		});
+		reloadSlot().turnOwed = true;
+
+		follower?.consider(true);
+		await quietFor(QUIET_MS, 4);
+
+		expect(asked, "restarts asked of its holder").toBe(0);
+		expect(prompted, "reloads asked of its prompt").toEqual([]);
+		expect(takeTurn("a third"), "its turn came back").toBe(true);
 	});
 
 	it("gives its turn back when its holder can't start it again", async () => {
