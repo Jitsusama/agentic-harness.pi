@@ -164,6 +164,16 @@ A push that changed nothing says so. Do not read that as a
 failure, and do not read it as success either: the commit you
 expected to publish may never have been made.
 
+A push of a branch to the remote its checkout fetches from needs
+nobody's word, away or not: push it, and say what went where.
+Never keep one back for the person by your own judgement, and
+never end on `Needs you:` or `Blocked:` for one, close on a
+question about one, or lay an ask, a `mesh_wait` row or a look
+for one. A push that a tool or the remote refuses is done as its
+refusal says. A push that replaces what the remote holds, and a
+push to trunk, are not this; nor is a merge, a post in the
+person's name or a go to production, which are as they were.
+
 ## Carrying Work Home
 
 A machine lent for a while, such as a cloud sandbox, is destroyed

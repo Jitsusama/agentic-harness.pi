@@ -148,6 +148,19 @@ taught, not refused: whether a reply's only ask is sending a draft
 is a reading of prose, and a wrong reading would drop an ask you do
 need to see.
 
+A push of a branch asks you nothing either, and is taught in a
+line of its own: on 8 December a session kept a commit back while
+you were away and laid a wait on you over it, though no guard asks
+before a plain push and the away hold keeps none. A branch pushed
+to the remote its checkout fetches from needs nobody's word, away
+or not, so it is pushed and said, and nothing is ended, asked or
+laid over it. The line gives leave for that alone: a push a tool or
+the remote refuses is done as its refusal says, and a push that
+replaces what the remote holds, a push to trunk, a merge, a post in
+your name and a go to production are as they were. It is taught,
+not refused, for the draft's reason: a wait that names a push is
+told from one that does not only by reading prose.
+
 What counts as asking you, away or not (`here.ts`):
 
 - **A line marked `Needs you:`,** which the model is taught to end
