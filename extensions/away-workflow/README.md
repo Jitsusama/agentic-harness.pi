@@ -26,13 +26,16 @@ its own held calls, decisions and follow-up turns, since only that
 session can make them again.
 
 A room, a worker machine of the mycelium, has nobody at its screen,
-so its sessions start away with no one saying so. A call held there
-tells the model to pass it to its orchestrator in one line, which
-reaches you through optimus's steward. A line typed on a room ends
-nothing, since a room's start types its brief as one. Saying you are
-back ends it there only until the next session starts or reloads,
-which goes away again: nobody sits at a room to answer the dialog
-that would wait for them.
+so its sessions start away with no one saying so. A goal said in one
+of them stays its own: seats of unrelated work share a room and its
+absence never ends, so the room's word names no seat's goal, and a
+session there is away with the goal said in it or with the room's
+own. A call held there tells the model to pass it to its orchestrator
+in one line, which reaches you through optimus's steward. A line
+typed on a room ends nothing, since a room's start types its brief
+as one. Saying you are back ends it there only until the next session
+starts or reloads, which goes away again: nobody sits at a room to
+answer the dialog that would wait for them.
 
 ## While You Are Away
 

@@ -18,6 +18,18 @@
  * can't run, or runs past its time, refuses too, since a gate that is
  * skipped whenever it breaks guards nothing.
  *
+ * A gate may read the head from the checkout alone and fetch nothing,
+ * as one does that runs on a person's machine, where a fetch walks a
+ * large repository's new history over their own line. Its refusal of
+ * a head the checkout lacks then says nothing of the change. On
+ * 7 December such a refusal read as the gate's judgement, and the way
+ * through taken was that fetch, over a home line. So a refused head
+ * is looked for in the checkout, and one that isn't there is said to
+ * be so, with the way on: a machine that holds it merges it. The look
+ * can't tell which kind of gate refused, and one that reads the head
+ * elsewhere did judge it, so the refusal says what it means for each
+ * and clears no change.
+ *
  * A gate is given five minutes unless it names its own time, as
  * `{ "command": "merge-net ready", "minutes": 30 }`. core.nix's gate
  * builds the merge's net, about 13 minutes on 21 November, so the
@@ -402,6 +414,38 @@ export async function baseTip(
 	};
 }
 
+/** What the look for a commit says where the checkout hasn't it. */
+const ABSENT = "absent";
+
+/**
+ * How long looking for a commit in a checkout may take: a read of its
+ * own objects, with nothing fetched.
+ */
+const HEAD_LOOK_MS = MINUTE_MS / 2;
+
+/**
+ * Whether a checkout lacks `head` as a commit: asked of git alone,
+ * which is told to fetch nothing for it, and taken only from the
+ * look's own word. A folder that is no checkout, a git too old to be
+ * told to fetch nothing (which refuses the option, where it would
+ * ignore a variable and fetch), a look that couldn't start, and one
+ * stopped or out of time all say nothing either way, so the refusal
+ * stays the gate's own.
+ */
+async function lacksHead(
+	head: string,
+	cwd: string,
+	run: RunGate,
+): Promise<boolean> {
+	const look = [
+		"git --no-lazy-fetch rev-parse --git-dir > /dev/null 2>&1 || exit 1",
+		`git --no-lazy-fetch cat-file -e ${quoted(`${head}^{commit}`)} 2> /dev/null || echo ${ABSENT}`,
+	].join("\n");
+	const ran = await run(look, cwd, HEAD_LOOK_MS);
+	if (ran.killed || ran.aborted === true) return false;
+	return ran.stdout.trim() === ABSENT;
+}
+
 /**
  * Why a gate refuses this head, or nothing when it lets it merge.
  */
@@ -442,6 +486,15 @@ export async function gateRefusal(
 	}
 	if (ran.code === NOT_FOUND) {
 		return `The merge gate \`${command}\` isn't on this machine (exit ${NOT_FOUND}), so nothing could say ${head.slice(0, 12)} may merge. Not merged.${said ? `\n${said}` : ""}`;
+	}
+	if (await lacksHead(head, cwd, run)) {
+		return [
+			`${head.slice(0, 12)} isn't a commit in the checkout at ${cwd}, and its merge gate refused it (exit ${ran.code}). Not merged.`,
+			"If the gate reads the head from this checkout alone, it had nothing to read, and its refusal says nothing of the change: a machine whose checkout already holds the head, as a cloud room's does, merges it by this same call, so ask a session there, or start one, and name it the change and this head. On a person's machine, don't fetch the head here to get past this: that pulls the repository's new history over their own line.",
+			"If this folder is no checkout of the change's repo, name one with `repo`. If the gate reads the head elsewhere, what it said below is its judgement of the change.",
+			`The gate \`${command}\` said:`,
+			said || "nothing about why.",
+		].join("\n");
 	}
 	return [
 		`The merge gate \`${command}\` refused ${head.slice(0, 12)} (exit ${ran.code}), so it was not merged.`,

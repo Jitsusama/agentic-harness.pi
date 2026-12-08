@@ -493,6 +493,17 @@ refused as unreadable when a merge is asked, since the base its
 gate read may be the one the change lands on. A queued change that
 names no base is still refused.
 
+A gate may fetch nothing and read the head from the checkout alone,
+as one on a person's machine does, where a fetch pulls a large
+repository's new history over their own line. Its refusal of a head
+the checkout lacks says nothing of the change, so a refused head is
+looked for in the checkout, by git told to fetch nothing, and where
+it isn't there the refusal says so first: the merge goes to a
+machine whose checkout holds the head, as a cloud room's does, and
+is not got past by fetching here. On 7 December such a refusal read
+as the gate's judgement and was got past by that fetch, over a home
+line.
+
 ### The Person's Own Repositories
 
 The wait for a council of ours is about asking other people to

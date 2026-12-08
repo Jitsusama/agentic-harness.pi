@@ -36,6 +36,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import { hosted } from "../../lib/core/session/index.ts";
+import { whileCurrent } from "../../lib/internal/errors/stale.ts";
 import { askedSandbox } from "../../lib/internal/fence/fence-stage.ts";
 import {
 	faultsInto,
@@ -53,6 +54,11 @@ import { spareStaleRejections } from "../../lib/internal/reload/stale-rejections
 import { SANDBOX_NAMES } from "../../lib/internal/sandbox/sandbox.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import { hideResumeHint } from "../../lib/internal/session/parked-exit.ts";
+import {
+	isStillMoment,
+	STILL_MOMENT,
+	STILL_RETURNED,
+} from "../../lib/internal/session/still.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
 import {
@@ -89,6 +95,7 @@ import {
 	requestReload,
 	restartByHand,
 	takeForDispatch,
+	takeStill,
 	treeToLoad,
 } from "./transitions.ts";
 
@@ -97,6 +104,13 @@ import {
  * run was under way, and the reload waited for the run instead.
  */
 const OVERRULED_ENTRY = "reload-waited-for-run";
+
+/**
+ * The entry a reload leaves as it takes a compaction's still moment,
+ * so a session found stopped after a compaction says in its log what
+ * holds its run.
+ */
+const TOOK_STILL_ENTRY = "reload-took-still";
 
 /** Whether a settled run was stopped by the person. */
 function settledAborted(event: unknown): boolean {
@@ -166,11 +180,35 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 				// A stale runtime has no log to write to.
 			}
 		},
+		returned: (session: string) =>
+			whileCurrent(() => pi.events.emit(STILL_RETURNED, { session }))(),
 	};
+
+	// A reload whose command waits for the session to be still takes the
+	// moment a compaction makes at its own end: a session nobody is at
+	// has no other (transitions.ts, takeStill). A hosted conversation
+	// listens for none: its host reloads it, and a moment said outside
+	// the conversation has no slot to read.
+	const unlistenStill = hosted()
+		? () => {}
+		: pi.events.on(STILL_MOMENT, (data) => {
+				if (!(isStillMoment(data) && takeStill(data))) return;
+				try {
+					pi.appendEntry(TOOK_STILL_ENTRY, {
+						session: data.session,
+						at: new Date().toISOString(),
+					});
+				} catch {
+					// A stale runtime has no log to write to.
+				}
+			});
 
 	// A closed conversation's slots go with it, so its follower stops
 	// first; the host runs on, and a watch left behind would too.
 	pi.on("session_shutdown", (_event, ctx) => {
+		// pi's bus outlives a reload, and the runtime that comes next
+		// listens for itself. First, so a stop that throws leaves none.
+		unlistenStill();
 		if (hosted()) stopFollowing(ctx);
 		stopFollowingLaid(ctx);
 		// Its hold starts it again and says so; pi's hint would repeat it.
