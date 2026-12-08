@@ -251,12 +251,15 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		expect(commands(`echo "\${X:-${DELETE}; }"`)).toHaveLength(1);
 	});
 
-	it("is read no deeper than the rest is", () => {
+	// Read no deeper than the rest is, and flat past that, as the
+	// rest is: the ninth was left unread, and its delete with it.
+	it("is read flat past the deepest the rest is read", () => {
 		const nested = (deep: number) =>
 			`echo ${"${ ".repeat(deep)}${DELETE}${"; }".repeat(deep)}`;
 
 		expect(commands(nested(8))).toContain(DELETE);
-		expect(commands(nested(9))).not.toContain(DELETE);
+		expect(commands(nested(9))).toContain(DELETE);
+		expect(commands(nested(40))).toContain(DELETE);
 	});
 
 	it("is paid for once where one stands inside another", () => {
@@ -500,9 +503,9 @@ describe("the readings beside a script's own", () => {
 	);
 
 	it.each(scripts)(
-		"cost the script forty times over at most: %s",
+		"cost the script fifty times over at most: %s",
 		(_what, script) => {
-			expect(spent(script(300))).toBeLessThan(40 * script(300).length);
+			expect(spent(script(300))).toBeLessThan(50 * script(300).length);
 		},
 	);
 
@@ -520,9 +523,9 @@ describe("the readings beside a script's own", () => {
 	];
 
 	it.each(parts)(
-		"cost the script two hundred times over at most: %s",
+		"cost the script two hundred and fifty times over at most: %s",
 		(_where, script) => {
-			expect(spent(script)).toBeLessThan(200 * script.length);
+			expect(spent(script)).toBeLessThan(250 * script.length);
 		},
 	);
 
@@ -560,7 +563,8 @@ describe("the readings beside a script's own", () => {
 	);
 	const texts: [string, string, number][] = [
 		["a heredoc in each body", bodies("cat"), 60],
-		["a heredoc a shell is fed in each body", bodies("bash"), 200],
+		// Its eighth body's braces are read flat once more: 225 times.
+		["a heredoc a shell is fed in each body", bodies("bash"), 250],
 		["a backtick pair in each pair", pairs, 60],
 		[
 			"a pair in each pair, each way wording the next anew",
