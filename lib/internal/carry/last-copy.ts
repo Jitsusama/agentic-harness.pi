@@ -33,7 +33,12 @@ import { realpathSync } from "node:fs";
 import type { Exec } from "../../core/exec/index.ts";
 import { codesShown, cutMiddle, plainQuotes } from "../../mesh/one-line.ts";
 import type { TreeCarried } from "./carry-away.ts";
-import { doneFileOf, readHandover, underHome } from "./handover.ts";
+import {
+	doneFileOf,
+	type Handover,
+	readHandover,
+	underHome,
+} from "./handover.ts";
 import { goneCheckoutOf, standing } from "./stays-here.ts";
 
 /**
@@ -53,6 +58,12 @@ export interface Pins {
 	readonly worked: () => readonly string[];
 }
 
+/** How a carry's pins read its owner's earlier done file. */
+export interface PinsReading {
+	/** Reads the done file; a test says otherwise. */
+	readonly read?: (done: string) => Handover | undefined;
+}
+
 /**
  * `pinned` as a carry of `owner`'s into `into` weighs them. A carry
  * takes its owner's earlier done file out with what it names, and no
@@ -65,6 +76,7 @@ export function pinsOf(
 	into: string,
 	home: string,
 	owner: string,
+	{ read = readHandover }: PinsReading = {},
 ): Pins {
 	const all = new Set(pinned);
 	const done = doneFileOf(into, owner);
@@ -74,26 +86,32 @@ export function pinsOf(
 		done,
 		worked: () => {
 			if (all.size === 0) return [];
-			const named = (readHandover(done)?.trees ?? []).flatMap((tree) =>
-				tree.bundle === undefined && tree.patch === undefined
-					? []
-					: [underHome(tree.path, home)],
-			);
-			// Once each: a fenced command can write the done file, and git
-			// is asked, and a refusal said, for every tree it names.
-			worked ??= [...new Set(named)];
+			// Read once: a fenced command can write the done file, as large
+			// as one may be, and it is asked after for each pinned tree git
+			// gives up on. Each tree once too: git is asked, and a refusal
+			// said, for every tree it names.
+			worked ??= [
+				...new Set(
+					(read(done)?.trees ?? []).flatMap((tree) =>
+						tree.bundle === undefined && tree.patch === undefined
+							? []
+							: [underHome(tree.path, home)],
+					),
+				),
+			];
 			return worked;
 		},
 	};
 }
 
-/** The most of a gone checkout's path said: it is read from the tree. */
+/** The most said of a path read from the tree, or from git asked of it. */
 const MOST_CHECKOUT_SAID = 240;
 
 /**
- * A gone checkout's path as it is said: on one line, bounded, and in
- * quotes it can't close, so whatever wrote the tree's `.git` words
- * nothing of the sentence around it, which tells its reader what to
+ * A path the tree's own files choose, as it is said: a gone checkout's,
+ * or the tree git reads above it. On one line, bounded, and in quotes
+ * it can't close, so whatever wrote the tree's `.git` words nothing of
+ * the sentence around it, which tells its reader what to mend or
  * remove.
  */
 export const checkoutSaid = (gone: string) =>
@@ -155,7 +173,7 @@ export function refusedAsUnread(pins: Pins, above?: string): string {
 	const read =
 		above === undefined
 			? "git couldn't read it as a tree, and the checkout it was cut from isn't known to be gone."
-			: `It lies inside another tree, ${codesShown(above)}, not a tree of its own: git reads none in it.`;
+			: `It lies inside another tree, ${checkoutSaid(above)}, not a tree of its own: git reads none in it.`;
 	return `${read} No carry places while it stands so, ${lastCopyOf(pins)} ${UNREAD_WAY_ON}`;
 }
 

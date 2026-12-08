@@ -846,8 +846,10 @@ in the snapshot, so the hold stands, as it does where the disk
 can't say whether the checkout is there, and the why then says
 the checkout isn't known to be gone and to mend what keeps git
 from reading the snapshot, or else that a person removes its
-folder. The checkout's path is
-said in quotes, with any quote in it made plain. Another
+folder. The checkout's path, and the path of a tree git reads
+above the snapshot, are each said in quotes, bounded, with any
+quote in them made plain: the snapshot's own files choose both.
+Another
 owner's carry leaves the snapshot, since it takes nothing of
 that done file out. A done file that can't be read names no
 work, read once for the carry: one that can't be read at that
