@@ -501,6 +501,31 @@ describe("a peer's hand", () => {
 		]);
 	});
 
+	it("stops a command that throws away uncommitted work beside another peer, once", async () => {
+		mkdirSync(join(root, ".git"));
+		board().hold({
+			session: "other",
+			leases: [{ ...othersLease("change", "x:a.ts"), checkout: root }],
+		});
+		const { fire } = await startHand();
+		const restore = () =>
+			fire(
+				"tool_call",
+				{
+					toolName: "bash",
+					toolCallId: "r",
+					input: { command: "git restore a.ts" },
+				},
+				{ cwd: root },
+			);
+
+		expect(await restore()).toMatchObject({
+			block: true,
+			reason: expect.stringMatching(/^Not run yet: /),
+		});
+		expect(await restore(), "the same call again").toBeUndefined();
+	});
+
 	it("changes a file another peer is changing at once, and claims it", async () => {
 		const path = join(root, "a.ts");
 		othersLease("change", changeSubject(path, root));

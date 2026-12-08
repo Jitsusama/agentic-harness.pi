@@ -253,7 +253,11 @@ describe("a lease", () => {
 		const next = await startSession();
 
 		await next.fire(...editing("a.ts"));
-		expect(await resultOf(next.fire, "t1")).toHaveLength(2);
+		const again = await resultOf(next.fire, "t1");
+		expect(again).toHaveLength(2);
+		expect(again?.[1], "told within the hour is told").toMatch(
+			/ too, and has been told\. /,
+		);
 		expect(sentOut()).toHaveLength(1);
 	});
 
