@@ -5,9 +5,16 @@
  * no later carry pushes it; and a prompt given to one still open here
  * is judged by its mark alone, which its own carry lifts.
  */
-import { existsSync, mkdirSync, renameSync, symlinkSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type Host, installHost } from "../../../lib/core/session/host.ts";
 import { OPEN_HERE_ENV } from "../../../lib/internal/carry/went.ts";
 import {
 	turnAway,
@@ -19,14 +26,18 @@ import {
 	context,
 	doneFileIn,
 	failedCarry,
+	KEEPS,
 	LEFT,
 	loaded,
 	logWith,
+	NOW,
 	putBack,
 	SESSION,
 	saidHome,
 	start,
+	THROUGH,
 	takesInput,
+	wordIn,
 } from "./support/pi.ts";
 
 afterEach(putBack);
@@ -78,14 +89,19 @@ describe("a start on a session whose carry from here failed before it left", () 
 	});
 
 	// A done file left standing is pushed by the quest's next carry, so
-	// whoever reads the start's output is told it couldn't be moved: on
-	// its screen where it has one, which draws over standard error.
+	// whoever reads the start's output is told it couldn't be moved, and
+	// why: on its screen where it has one, which draws over standard
+	// error, and in its host's journal where a host runs it.
 	it.each([
-		["tui", "on its screen"],
-		["print", "on standard error"],
+		["tui", false, "on its screen"],
+		["print", false, "on standard error"],
+		["tui", true, "on its screen and, under a host, on standard error"],
 	] as const)(
-		"is let in all the same where that done file can't be set aside, and a %s pi says so %s",
-		async (mode, _where) => {
+		"is let in all the same where that done file can't be set aside, and a %s pi (hosted: %s) says so and why %s",
+		async (mode, under, _where) => {
+			const uninstall = under
+				? installHost({ kind: "pi-durable" } as unknown as Host)
+				: () => undefined;
 			const workspaces = failedCarry(carried());
 			const handover = dirname(doneFileIn(workspaces));
 			const real = join(dirname(handover), "real");
@@ -105,17 +121,44 @@ describe("a start on a session whose carry from here failed before it left", () 
 				await start(handlers, ctx);
 			} finally {
 				stderr.mockRestore();
+				uninstall();
 			}
 
 			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
 			expect(existsSync(join(real, `${SESSION}.done.json`)), "it stands").toBe(
 				true,
 			);
-			const line = `carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.`;
+			const line = `carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`;
 			expect(said).toEqual(mode === "tui" ? [{ line, kind: "warning" }] : []);
-			expect(written).toEqual(mode === "tui" ? [] : [`${line}\n`]);
+			expect(written).toEqual(mode === "tui" && !under ? [] : [`${line}\n`]);
 		},
 	);
+
+	// Its node takes the word back where it finds the session started
+	// elsewhere, which may be between this start's look and its move of
+	// the done file: looked at again, the carry left.
+	it("is turned away, its done file left standing, where the word was taken back as it was let in", async () => {
+		const workspaces = failedCarry(carried());
+		let looks = 0;
+		const handlers = loaded({
+			workspaces,
+			now: () => {
+				looks += 1;
+				if (looks === 2) rmSync(wordIn(workspaces));
+				return NOW;
+			},
+		});
+		const { ctx } = context("tui");
+
+		await start(handlers, ctx);
+
+		expect(looks, "it looked again before it moved anything").toBe(2);
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
+		expect(turnedAway(SESSION)).toContain("was carried from this machine");
+		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
+			true,
+		);
+	});
 
 	it("leaves the done file of a carry nothing says failed, turned away or opened by the person's variable", async () => {
 		const away = carried();
@@ -171,6 +214,43 @@ describe("a start the person's variable opens on a session whose carry's word wa
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
 	});
 
+	// Once the arrival is no longer waited on, nothing says where the
+	// session runs, and the log here holds what it took since: the line
+	// says what outweighs that, and what the variable settles.
+	it("is told the word was wrong and that the variable opens every later start, where nothing says where it runs", async () => {
+		const handlers = loaded({ workspaces: wrong(), now: LEFT + 30 * 60_000 });
+		const { ctx } = context("print", logWith(LEFT + 120_000));
+		vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+		vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+
+		await start(handlers, ctx);
+
+		expect(turnedAway(SESSION)).toBe(
+			`Session ${SESSION} was carried from this machine at ${new Date(LEFT).toISOString()}. Its node said that carry failed before it left, but a machine said home since that its arrival there began, and nothing here says it came back or where it runs now, so its log here wasn't opened: ${KEEPS}. \`mycelium sessions\` says where each session runs. To open it here all the same, only once it runs nowhere, which also lets every later start of it open here: ${THROUGH}`,
+		);
+	});
+
+	it("is told, as the variable opens it, that the word was wrong and the carry is set aside for good", async () => {
+		const workspaces = wrong();
+		const { ctx, said } = context("tui");
+
+		await start(loaded({ workspaces, process: naming }), ctx);
+
+		expect(said).toHaveLength(1);
+		expect(said[0]?.line).toContain(
+			` Its node said that carry failed before it left, but a machine said home since that its arrival there began, so that carry is now set aside for good: later starts of this session open here without ${OPEN_HERE_ENV}.`,
+		);
+	});
+
+	it("says nothing of a word, as the variable opens one no word was said of", async () => {
+		const { ctx, said } = context("tui");
+
+		await start(loaded({ workspaces: carried(), process: naming }), ctx);
+
+		expect(said).toHaveLength(1);
+		expect(said[0]?.line).not.toContain("Its node said");
+	});
+
 	it("opens it all the same where that done file can't be set aside, and says a start without the variable is turned away again", async () => {
 		const workspaces = wrong();
 		const handover = dirname(doneFileIn(workspaces));
@@ -183,8 +263,13 @@ describe("a start the person's variable opens on a session whose carry's word wa
 		await start(handlers, ctx);
 
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
-		expect(said.map(({ line }) => line).slice(1)).toEqual([
-			`carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand.`,
+		const [opened, ...rest] = said.map(({ line }) => line);
+		expect(opened).toContain(
+			" Its node said that carry failed before it left, but a machine said home since that its arrival there began. ",
+		);
+		expect(opened).not.toContain("set aside for good");
+		expect(rest).toEqual([
+			`carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
 		]);
 	});
 });

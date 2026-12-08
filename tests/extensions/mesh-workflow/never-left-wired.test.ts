@@ -154,6 +154,8 @@ function nodeSaysFailed(): void {
 	);
 }
 
+// Each case is given 70 s: a session first looks at its inbox three
+// seconds after it starts, and each wait below may take its ten.
 describe("a session its own mesh carried, whose close failed and whose node then said the carry failed", () => {
 	it("takes its node's next order where an order carried it", async () => {
 		const one = await carriedSession();
@@ -165,7 +167,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 		expect(
 			one.told.filter((text) => text.includes("came once this session was")),
 		).toEqual([]);
-	});
+	}, 70_000);
 
 	// A run is stopped by what the last Carry latched, and nothing but
 	// the run itself may have looked at the session since the word came.
@@ -178,7 +180,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 
 		expect(one.aborts(), "runs stopped").toBe(0);
 		expect(turnedAway(session), "its mark is gone").toBeUndefined();
-	});
+	}, 70_000);
 
 	// An order carried it and its close never landed; that hold had its
 	// time, said here as the registry is told, since the time itself is a
@@ -195,5 +197,21 @@ describe("a session its own mesh carried, whose close failed and whose node then
 		expect(
 			one.told.filter((text) => text.includes("came once this session was")),
 		).toEqual([]);
-	});
+	}, 70_000);
+
+	// The other way about: a person's Carry carried it and its close
+	// never landed, and the order that carried it next is the one that
+	// failed. The Carry's latch is the one a starting run asks.
+	it("runs again where an order carried it after a person's Carry had", async () => {
+		const one = await carriedSession();
+		await one.carriedBy(CARRY, 1);
+		closeLanded(session);
+		await one.carriedBy(ORDER, 2);
+		nodeSaysFailed();
+
+		await one.fire("agent_start");
+
+		expect(one.aborts(), "runs stopped").toBe(0);
+		expect(turnedAway(session), "its mark is gone").toBeUndefined();
+	}, 70_000);
 });

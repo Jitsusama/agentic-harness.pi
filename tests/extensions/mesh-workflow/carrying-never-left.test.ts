@@ -55,6 +55,7 @@ const IDS = [
 	"s-linked",
 	"s-ran",
 	"s-stale",
+	"s-unsaid",
 ];
 
 /** What a session that carried to penelope is turned away with. */
@@ -269,12 +270,41 @@ describe("a session that carried and stayed open here", () => {
 		const written = stderrOf(() => turnedAway("s-linked"));
 
 		expect(written).toEqual([
-			`carry: s-linked: ${STAYED} Its done file, ${done}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.\n`,
+			`carry: s-linked: ${STAYED} Its done file, ${done}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
 		]);
 		expect(turnedAway("s-linked")).toBeUndefined();
 		expect(existsSync(join(real, "s-linked.done.json")), "it stands").toBe(
 			true,
 		);
+	});
+
+	// Its node takes the word back where it finds the session started
+	// elsewhere, which may be between this look's reading of the word
+	// and its move of the done file: looked at again, the carry left.
+	it("takes nothing still, its done file left standing, where the word was taken back as it looked", async () => {
+		const { ctx, home } = session("s-unsaid");
+		let told = 0;
+		let looks = 0;
+		let word = "";
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => told++,
+			now: () => {
+				looks += 1;
+				if (looks === 2) rmSync(word);
+				return Date.now();
+			},
+		});
+		nodeSaysFailed("s-unsaid", done);
+		word = carryFailedFileOf(dirname(done), "s-unsaid");
+
+		const written = stderrOf(() => turnedAway("s-unsaid"));
+
+		expect(looks, "it looked again before it moved anything").toBe(2);
+		expect(turnedAway("s-unsaid")).toBe(LEFT);
+		expect(told, "whoever latched it is told").toBe(0);
+		expect(written).toEqual([]);
+		expect(existsSync(done), "its done file stands").toBe(true);
 	});
 
 	it("takes nothing still where no word says its carry failed", async () => {

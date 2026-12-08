@@ -2,7 +2,7 @@
  * Whether a session whose carry from this machine failed before
  * anything started elsewhere is away, as the word its node left beside
  * the done file says: one that names that very done file, of a carry
- * no machine has said anything home of since.
+ * no machine has said home since that a pi started there.
  *
  * A carry closes its session before its node pushes what it wrote. On
  * 8 December a push failed after that, nothing started anywhere, and
@@ -16,7 +16,6 @@ import {
 	readFileSync,
 	rmSync,
 	symlinkSync,
-	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -29,108 +28,26 @@ import {
 	neverLeft,
 	startTurnedAway,
 } from "../../../../lib/internal/carry/went.ts";
+import {
+	arrived,
+	asideIn,
+	asked,
+	done,
+	failed,
+	HERE,
+	LEFT,
+	OTHER,
+	openedIn,
+	QUEST,
+	SESSION,
+	saidHome,
+	stampOf,
+	writtenAt,
+} from "./support/failed-carry.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
-
-const SESSION = "01a19111-went";
-const QUEST = "QEST-20261107-CARRY4";
-const OTHER = "QEST-20261107-OTHER1";
-const HERE = "desk";
-const LEFT = Date.parse("2026-12-07T07:00:00.000Z");
-const NOW = LEFT + 10 * 60_000;
-
-/** A file at `path` last written at `at`. */
-function writtenAt(path: string, at: number, text = "{}"): string {
-	mkdirSync(join(path, ".."), { recursive: true });
-	writeFileSync(path, text);
-	utimesSync(path, at / 1000, at / 1000);
-	return path;
-}
-
-/** The stamp a done file written at `at` holds. */
-const stampOf = (at: number) => new Date(at).toISOString();
-
-/**
- * The done file a carry of the session from here wrote at `at`, for
- * `quest`, holding `stamp` as when it was written.
- */
-function done(
-	workspaces: string,
-	at: number,
-	quest = QUEST,
-	stamp: string | undefined = stampOf(at),
-): string {
-	return writtenAt(
-		join(workspaces, quest, "handover", HERE, `${SESSION}.done.json`),
-		at,
-		JSON.stringify({
-			session: SESSION,
-			quest,
-			cwd: "~",
-			trees: [],
-			...(stamp === undefined ? {} : { at: stamp }),
-		}),
-	);
-}
-
-/** What `worker` said home of the session's arrival, stamped `at`. */
-function saidHome(
-	workspaces: string,
-	at: number,
-	word: Record<string, unknown>,
-	worker = "kestrel",
-): string {
-	return writtenAt(
-		join(workspaces, QUEST, `outbox.from-${worker}`, `${SESSION}.arrival.json`),
-		at,
-		JSON.stringify({ session: SESSION, at: stampOf(at), ...word }),
-	);
-}
-
-/** The record an arrival of the session here left at `at`, coming whole. */
-function arrived(workspaces: string, at: number, quest = QUEST): string {
-	return writtenAt(
-		join(workspaces, quest, "arrivals", `${SESSION}.json`),
-		at,
-		JSON.stringify({ whole: true }),
-	);
-}
-
-/**
- * The word a node left beside the session's done file here that the
- * carry whose done file was written at `of` failed at `step`, naming
- * `session`; the word itself written at `written`.
- */
-function failed(
-	workspaces: string,
-	of: number,
-	step = "push",
-	session = SESSION,
-	written = of + 5_000,
-): string {
-	return writtenAt(
-		join(workspaces, QUEST, "handover", HERE, `${SESSION}.carry-failed.json`),
-		written,
-		JSON.stringify({
-			session,
-			carry: `${SESSION}:2026-12-07T07:00:00Z`,
-			to: "kestrel",
-			step,
-			done: stampOf(of),
-			at: stampOf(written),
-		}),
-	);
-}
-
-const asked = (workspaces: string, log?: string) => ({
-	workspaces,
-	session: SESSION,
-	here: HERE,
-	now: NOW,
-	...(log === undefined ? {} : { log }),
-});
 
 describe("whether a session whose carry from this machine failed is away", () => {
 	it.each(["push", "share"] as const)(
@@ -353,10 +270,6 @@ describe("whether a session whose carry from this machine failed is away", () =>
 	});
 });
 
-/** The session's done file once a start here set it aside. */
-const asideIn = (workspaces: string, quest = QUEST) =>
-	join(workspaces, quest, "handover", HERE, `${SESSION}.carry-dropped.json`);
-
 /**
  * A done file and its word for the id `../x`, which names a file one
  * folder above this machine's handover: where they would lie if an id
@@ -437,6 +350,7 @@ describe("setting aside the done file of each carry of a session that failed", (
 		expect(carriedAway(asked(workspaces))).toEqual({
 			at: LEFT,
 			quests: [QUEST],
+			wrong: true,
 		});
 		expect(carryFailedHere(asked(workspaces))).toBeUndefined();
 		expect(neverLeft(asked(workspaces))).toBeUndefined();
@@ -471,6 +385,7 @@ describe("setting aside the done file of each carry of a session that failed", (
 			expect(carriedAway(asked(workspaces, log))).toEqual({
 				at: LEFT,
 				quests: [QUEST],
+				wrong: true,
 			});
 		},
 	);
@@ -509,6 +424,7 @@ describe("setting aside the done file of each carry of a session that failed", (
 		expect(carriedAway(asked(workspaces))).toEqual({
 			at: first,
 			quests: [QUEST],
+			wrong: true,
 		});
 		expect(neverLeft(asked(workspaces))).toBeUndefined();
 	});
@@ -624,10 +540,51 @@ describe("setting aside the done file of each carry of a session that failed", (
 		);
 
 		expect(dropFailedCarries(asked(workspaces)), "left standing").toEqual([
-			through,
+			{
+				file: through,
+				why: `${join(workspaces, QUEST, "handover", HERE)} is a link or no folder, so the carry isn't placed through it.`,
+			},
 		]);
 
 		expect(existsSync(real), "the done file the link led to").toBe(true);
+	});
+
+	it("says why a done file it couldn't move stands, as the disk said it", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		// A folder that holds something, where the file set aside would go.
+		mkdirSync(join(asideIn(workspaces), "held"), { recursive: true });
+
+		const [stood, ...more] = dropFailedCarries(asked(workspaces));
+
+		expect(more, "what else stands").toEqual([]);
+		expect(stood?.file).toBe(file);
+		expect(stood?.why).toMatch(/EISDIR|ENOTEMPTY|EEXIST/);
+		expect(existsSync(file), "its done file stands").toBe(true);
+	});
+
+	// Two starts of one session, or a start and the session still open,
+	// read the same carry and set it aside a moment apart.
+	it("counts a done file another start set aside meanwhile as none left standing", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		let reads = 0;
+		const racing = {
+			...asked(workspaces),
+			// Read once as the carries are looked for, and again as each file
+			// is named to be moved: the moment between the look and the move.
+			get session() {
+				reads += 1;
+				if (reads > 1) rmSync(file, { force: true });
+				return SESSION;
+			},
+		};
+
+		expect(dropFailedCarries(racing), "left standing").toEqual([]);
+
+		expect(reads, "it was named to be moved").toBe(2);
 	});
 
 	it("leaves the done file of a carry that went, under another quest", () => {
@@ -668,9 +625,6 @@ describe("setting aside the done file of each carry of a session that failed", (
 // a start the person's variable opened would be turned away again the
 // next time without it. He chose this machine: the carry is settled.
 describe("setting aside each carry of a session whose word was wrong, opened here by the person's variable", () => {
-	const openedIn = (workspaces: string) =>
-		join(workspaces, QUEST, "handover", HERE, `${SESSION}.carry-opened.json`);
-
 	it("sets its standing done file aside under a name nothing reads, so the session is away no more", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
@@ -726,7 +680,10 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 		saidHome(workspaces, LEFT + 90_000, { arriving: true });
 
 		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([
-			join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
+			{
+				file: join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
+				why: `${join(workspaces, QUEST, "handover", HERE)} is a link or no folder, so the carry isn't placed through it.`,
+			},
 		]);
 
 		expect(existsSync(real), "the done file the link led to").toBe(true);

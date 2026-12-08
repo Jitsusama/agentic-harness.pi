@@ -361,6 +361,21 @@ describe("a carried session whose carry failed before it left", () => {
 		expect(look.said).toEqual([]);
 	});
 
+	// An arrival that didn't come whole started no pi, so the word still
+	// stands, and its node starts the session here: the window says that
+	// rather than that it can't join.
+	it("says the word over a machine's saying its arrival didn't come whole", async () => {
+		const look = {
+			...looking([here]),
+			failed: () => "share" as const,
+			ended: () => ({ whole: false, why: "a tree was missing", lacking: [] }),
+		};
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			failed: "share",
+		});
+	});
+
 	// A row with words is the session running there, whatever a word says.
 	it("joins it by a row with words whatever the word says", async () => {
 		const look = {

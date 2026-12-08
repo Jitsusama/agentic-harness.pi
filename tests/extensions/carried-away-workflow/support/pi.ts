@@ -82,7 +82,7 @@ export function carried(): string {
  */
 export function failedCarry(workspaces: string): string {
 	writtenAt(
-		join(workspaces, QUEST, "handover", HERE, `${SESSION}.carry-failed.json`),
+		wordIn(workspaces),
 		LEFT + 5_000,
 		JSON.stringify({
 			session: SESSION,
@@ -111,6 +111,10 @@ export function saidHome(
 	);
 	return workspaces;
 }
+
+/** The word its node left in `workspaces` that the session's carry failed. */
+export const wordIn = (workspaces: string) =>
+	join(workspaces, QUEST, "handover", HERE, `${SESSION}.carry-failed.json`);
 
 /** The session's log here, its last message written at `at`. */
 export function logWith(at: number): string {
@@ -143,7 +147,8 @@ export function loaded({
 	workspaces?: string;
 	rows?: readonly NodeSession[] | undefined;
 	process?: { env: NodeJS.ProcessEnv; pid: number; args: string[] };
-	now?: number;
+	/** The time it reads, or what reads it each time it looks. */
+	now?: number | (() => number);
 } = {}) {
 	const handlers = new Map<string, Handler>();
 	const pi = {
@@ -152,7 +157,7 @@ export function loaded({
 	carriedAwayWorkflow({
 		workspaces,
 		here: HERE,
-		now: () => now,
+		now: typeof now === "number" ? () => now : now,
 		rows: async () => {
 			asked += 1;
 			return rows;
