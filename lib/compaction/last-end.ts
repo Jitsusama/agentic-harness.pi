@@ -92,6 +92,13 @@ export function withLastEnd(
 	return { ...payload, messages };
 }
 
+/** Whether `payload` still holds the block `end` names, as it was. */
+export function holdsEnd(payload: unknown, end: RequestEnd): boolean {
+	if (!isRecord(payload) || !Array.isArray(payload.messages)) return false;
+	const block = blocksOf(payload.messages[end.message])[end.block];
+	return isRecord(block) && printOf(block) === end.print;
+}
+
 /**
  * A message's blocks. One sent as words alone is read as its one
  * block of text, which is how it went when it ended a request.

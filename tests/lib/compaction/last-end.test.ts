@@ -4,7 +4,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { endOf, withLastEnd } from "../../../lib/compaction/last-end.ts";
+import {
+	endOf,
+	holdsEnd,
+	type RequestEnd,
+	withLastEnd,
+} from "../../../lib/compaction/last-end.ts";
 
 const MARK = { type: "ephemeral", ttl: "1h" };
 const text = (words: string) => ({ type: "text", text: words });
@@ -76,6 +81,24 @@ describe("endOf", () => {
 		expect(endOf({ messages: [user(text("go"))] })).toBeUndefined();
 		expect(endOf({ prompt: "go" })).toBeUndefined();
 		expect(endOf(undefined)).toBeUndefined();
+	});
+});
+
+describe("holdsEnd", () => {
+	it("is so of a request that grew past the end, marked there or not", () => {
+		expect(holdsEnd(first, endOf(first) as RequestEnd), "itself").toBe(true);
+		expect(holdsEnd(grown(...burst(3)), endOf(first) as RequestEnd)).toBe(true);
+	});
+
+	it.each([
+		[
+			"whose messages a compaction replaced",
+			request(user(text("a summary")), answered(text("so")), user(text("on"))),
+		],
+		["shorter than the one before", request(user(text("go")))],
+		["in another shape", { prompt: "go" }],
+	])("is not so of a request %s", (_what, next) => {
+		expect(holdsEnd(next, endOf(first) as RequestEnd)).toBe(false);
 	});
 });
 
