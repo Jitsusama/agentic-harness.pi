@@ -1088,6 +1088,33 @@ describe("the compaction trigger", () => {
 		finishShorter(written);
 		await vi.waitFor(() => expect(state.compactions).toHaveLength(1));
 	});
+
+	// Left there, an idle session would sit at its full size with no
+	// summary on its way and no turn coming to ask for one.
+	it("compacts on the spot where a shorter one can't be begun, the session idle", async () => {
+		let finish: (value: unknown) => void = () => {};
+		completeSimple.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const { fire, state, ctx } = await toTheEdge(true);
+		await endTurn(fire, ranTools, ctx);
+		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalled());
+
+		state.tokens = 420_000;
+		state.idle = true;
+		state.leaf = null;
+		finish({
+			stopReason: "stop",
+			content: [{ type: "text", text: "## Goal" }],
+			usage: {},
+		});
+
+		await vi.waitFor(() => expect(state.compactions).toHaveLength(1));
+		expect(completeSimple, "a second one was begun").toHaveBeenCalledTimes(1);
+	});
 });
 
 /**
