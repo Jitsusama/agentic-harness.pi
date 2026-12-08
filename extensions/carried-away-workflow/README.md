@@ -84,7 +84,12 @@ no screen:
   again is marked anew as it starts, since its host freed the mark
   with the close, and is a peer as it was.
 - **Once it has carried**, for as long as it stays open: its done file
-  is written whatever becomes of its close.
+  is written whatever becomes of its close. The mark lifts where its
+  node then says that carry failed before anything started elsewhere
+  (below): the session never left. The mark itself asks at each look,
+  so a prompt, a talk from outside the window and a reload find it
+  lifted together, and the carry says once, on its screen or on
+  standard error, that the session takes prompts here again.
 
 A talk sent to it from outside its window says it failed and why,
 rather than standing at delivered, and an answer given from away is
@@ -104,14 +109,25 @@ would have its next start read the session as living here.
   (`lib/internal/carry/carry-failed.ts`) that quotes the stamp that
   done file holds, and a carry with such a word is none, unless a
   machine said anything home of the session's arrival since: the
-  session starts here as one never carried, and that start takes the
-  done file away, so a later carry of its quest doesn't push it
-  again. The window its carry left stops waiting at the look that
+  session starts here as one never carried, and that start sets the
+  done file aside as `<session>.carry-dropped.json`, so a later carry
+  of its quest doesn't push it again; where it can't be moved, the
+  start says so on standard error, naming the file. Set aside, it is
+  still what the word answers, so a window that looks after that
+  start still ends, and still what a machine's later word home is
+  weighed against, so a word that was wrong stops letting starts in
+  once that machine says anything. The window its carry left stops
+  waiting at the look that
   finds the word (`scripts/carried-join.ts`), says so and ends,
   starting nothing: its node starts the session here once no hold
   names it, under the fence it kept for it, which a pi the window
   started wouldn't run under. A session its close left open here
-  takes its next prompt once the word stands.
+  takes prompts again once the word stands: its carry sets the done
+  file aside as a start would, lets its hold on the session's doors
+  go, so the node's next carry of it isn't refused as a second one,
+  and tells whichever asked for the carry, a person's Carry or an
+  order, that the session is no longer closing, so its runs are no
+  longer stopped and a later order is taken.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
@@ -131,6 +147,21 @@ would have its next start read the session as living here.
   reads as not come back from, the window says its node starts the
   session here and the start is then turned away for the earlier
   carry, saying so.
+- A session let in while it stays open keeps what was asked of it
+  before the word came. A close already asked may still land and end
+  it, and its node may start it again after. What the done file set
+  aside named, its bundles and patches, stays in the handover: the
+  session's next carry writes over those of the trees it still holds,
+  and nothing here takes the rest out, which no done file names.
+- A word that was wrong, for a carry that did start something
+  elsewhere, lets the session in here until that machine says a word
+  home. A session let in while it stays open is not turned away again
+  by that word: only its next start is.
+- Any word home in the quest's outboxes since the carry, whichever
+  machine wrote it, keeps a failed carry's session shut, with the way
+  through.
+- The window says its node starts the session within a minute. That
+  minute is a copy of the node's own wait, not read from it.
 - A word is taken back by nothing here. Its node removes it before it
   pushes that handover again; were a done file pushed again with its
   word still beside it, a start here would be let in until the other

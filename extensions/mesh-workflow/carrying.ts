@@ -50,13 +50,24 @@
  * mark for one whose done file that carry wrote. One that hangs is
  * marked only as long as its hold holds, so a session that hasn't left
  * is never left taking nothing for good. One that carried keeps the
- * mark, since its done file is written whatever becomes of its close.
+ * mark, since its done file is written whatever becomes of its close,
+ * until its node says that carry failed before anything started on
+ * the machine it was for (lib/internal/carry/carry-failed.ts): then it
+ * never left, and a session a failed close left open here would
+ * otherwise take nothing for good, with no start coming to ask. The
+ * mark asks at each look, so a prompt, a steer and a reload all find
+ * it lifted together; the failed carry's done file is set aside, its
+ * hold on the session's doors goes, and whoever latched the session
+ * as carried is told (`neverLeft`). What stays as it was: a close
+ * already asked may still land and end the session, and what the done
+ * file named stays in the handover.
  */
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
+import { hosted } from "../../lib/core/session/host.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
@@ -81,10 +92,12 @@ import {
 } from "../../lib/internal/carry/timings.ts";
 import {
 	type CarryHold,
+	carryNeverLeft,
 	carryUnderWay,
 	type HoldTiming,
 	holdForCarry,
 } from "../../lib/internal/carry/under-way.ts";
+import { dropFailedCarries, neverLeft } from "../../lib/internal/carry/went.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
@@ -136,6 +149,12 @@ export interface CarryingPlaces {
 	 * in between.
 	 */
 	readonly judged?: boolean;
+	/**
+	 * Told once, where the session carried and its node then said that
+	 * carry failed before anything started elsewhere: whatever latched
+	 * the session as carried takes its runs and its orders again.
+	 */
+	readonly neverLeft?: () => void;
 }
 
 /** What a note a carry writes into its conversation is typed as. */
@@ -237,11 +256,11 @@ async function carryOut(
 	if (untaken !== undefined) throw new Error(`${untaken}.`);
 	// Its run is ended from here, so it takes nothing until the carry
 	// fails or its hold lapses; once it has carried, nothing for as long
-	// as it stays open.
+	// as it stays open, unless its node says it never left.
 	const back = turnAway(id, leaving(to), { while: () => hold.holds() });
 	try {
 		const file = await carriedOut(ctx, to, places, from);
-		turnAway(id, left(to), "open");
+		turnAway(id, left(to), { until: unleft(ctx, to, places) });
 		return file;
 	} catch (error) {
 		back();
@@ -273,6 +292,63 @@ function leaving(to: string): string {
 /** What a session is turned away with once it has carried to `to`. */
 function left(to: string): string {
 	return `This session was carried to ${to} and is closing here, so it takes nothing here: ${KEPT} has left. \`mycelium sessions\` says where each session runs.`;
+}
+
+/**
+ * Whether the session, carried to `to` and still open here, never
+ * left, asked at each look at its mark: its node said its newest
+ * carry failed before anything started elsewhere, and nothing else
+ * says it is away (went.ts's neverLeft). Answering that it didn't, it
+ * sets that carry's done file aside, lets its hold go, tells whoever
+ * latched the session as carried and says so once, on its screen and,
+ * with none or in a host, on standard error.
+ */
+function unleft(
+	ctx: CarriedContext,
+	to: string,
+	places: CarryingPlaces,
+): () => boolean {
+	const sessions = ctx.sessionManager;
+	const session = sessions.getSessionId();
+	const log = sessions.getSessionFile();
+	return () => {
+		const asked = {
+			workspaces: questWorkspacesRoot(),
+			session,
+			here: thisMachine(places.env ?? process.env),
+			...(log === undefined ? {} : { log }),
+			now: Date.now(),
+		};
+		const step = neverLeft(asked);
+		if (step === undefined) return false;
+		const stood = dropFailedCarries(asked);
+		carryNeverLeft(session);
+		places.neverLeft?.();
+		const line = `${stayed(to, step)}${stood.map(standsYet).join("")}`;
+		let seen = false;
+		try {
+			if (ctx.hasUI) {
+				ctx.ui.notify(line, "warning");
+				seen = true;
+			}
+		} catch {
+			// The screen is gone with its context: standard error has it.
+		}
+		if (!seen || hosted()) {
+			process.stderr.write(`${WHO}: ${session}: ${line}\n`);
+		}
+		return true;
+	};
+}
+
+/** What a session whose carry to `to` failed at `step` says as it takes prompts again. */
+function stayed(to: string, step: string): string {
+	return `This session's carry to ${to} failed at its ${step}, as its node said, before anything started there, so it never left: it takes prompts here again.`;
+}
+
+/** What is said of a failed carry's done file, `file`, that couldn't be set aside. */
+function standsYet(file: string): string {
+	return ` Its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.`;
 }
 
 /** The carry itself, once its session takes nothing: its run wound down, its work gathered and written. */

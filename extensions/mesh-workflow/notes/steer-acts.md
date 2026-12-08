@@ -72,6 +72,10 @@ In place of words ([Steer](steer.md)), a steer may carry an
   names the session and the node starts it here under the fence
   it kept for it
   ([`carry-failed.ts`](../../../lib/internal/carry/carry-failed.ts)).
+  One whose close failed, so it stayed open here, is let in by
+  its own carry once that word stands
+  ([`carrying.ts`](../carrying.ts)): it takes prompts again,
+  its runs are no longer stopped and a later order is taken.
   A close that
   fails takes the join back and the window draws again; a pi no
   holder runs itself closes as before. A host's conversation

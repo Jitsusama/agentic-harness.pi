@@ -231,6 +231,12 @@ export interface Pausing {
 	turnEnded(): void;
 	/** Its run settled, pi idle: a park asked for mid-run parks it. */
 	settled(): void;
+	/**
+	 * Its carry said it never left, as where its node said the carry
+	 * failed before anything started elsewhere: a run that starts is no
+	 * longer stopped for a session that is closing.
+	 */
+	neverLeft(): void;
 }
 
 /** The cell a steer claims wrote it, or nothing where it claims the person or nobody. */
@@ -585,6 +591,10 @@ export function createPausing(host: PausingHost): Pausing {
 				...(host.closeMs === undefined ? {} : { closeMs: host.closeMs }),
 				...handingOver(host.carriedHandOver, to),
 			});
+		},
+		neverLeft() {
+			carrying = false;
+			closing = undefined;
 		},
 		started() {
 			runBegan = host.now();

@@ -279,6 +279,8 @@ export interface OrderedCarrying {
 	started(): void;
 	/** A turn ended, its tools done: the run waited on is ended. */
 	turnEnded(): void;
+	/** Its carry said it never left: it takes runs and orders again. */
+	neverLeft(): void;
 }
 
 /** The doors an order holds, as {@link OrderedCarryHost.hold} takes them. */
@@ -634,6 +636,10 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		},
 		turnEnded() {
 			if ((underWay || carried) && !host.idle()) stopRun();
+		},
+		neverLeft() {
+			carried = false;
+			closing = undefined;
 		},
 	};
 }

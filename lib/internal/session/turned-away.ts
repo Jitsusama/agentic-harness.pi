@@ -11,7 +11,12 @@
  * prompts it why nothing comes of it. While the carry is under way the
  * mark lasts only as long as the carry's hold does, so a carry that
  * hangs never strands a session that hasn't left; a carry that fails
- * puts back what the session was marked with before it.
+ * puts back what the session was marked with before it. Once it has
+ * carried, the mark stands until its carry says the session never
+ * left, as where its node said the carry failed before anything
+ * started elsewhere: asked at each look, so whatever asks first,
+ * a prompt, a steer or a reload, finds the session let in, and none
+ * answers differently from another.
  *
  * Turning a start away asks pi to end, or a host to close the
  * conversation, and neither is done at once: a quit waits on its
@@ -37,15 +42,21 @@ interface Turned {
 	readonly open?: true;
 	/** Asked at each look, where the mark lasts only while this answers. */
 	readonly while?: () => boolean;
+	/** Asked at each look, where the mark goes for good once this answers. */
+	readonly until?: () => boolean;
 	/** What the session was marked with before, put back once this mark goes. */
 	readonly before?: Turned;
 }
 
 /**
- * How a session turned away stays open here: for good, or only while
- * something holds it, as a carry under way does.
+ * How a session turned away stays open here: for good, only while
+ * something holds it, as a carry under way does, or until something
+ * says it never left, as its carry does once it has carried.
  */
-export type Stays = "open" | { readonly while: () => boolean };
+export type Stays =
+	| "open"
+	| { readonly while: () => boolean }
+	| { readonly until: () => boolean };
 
 /** The cell holding the mark for `session`. */
 function markOf(session: string) {
@@ -64,12 +75,19 @@ function putBack(
 /**
  * The mark `session` is held by. One whose time is over is taken back
  * for good, so nothing that holds the session later brings it back,
- * and what the session was marked with before it stands again.
+ * and what the session was marked with before it stands again. One
+ * that lasts until the session is said never to have left goes with
+ * all it was marked with before, which was its carry under way.
  */
 function heldOf(session: string): Turned | undefined {
 	const mark = markOf(session);
 	const held = mark.get();
 	if (held?.session !== session) return undefined;
+	if (held.until?.() === true) {
+		// Asking may have marked it anew: only this mark is taken back.
+		if (mark.get() === held) mark.clear();
+		return heldOf(session);
+	}
 	if (held.while === undefined || held.while()) return held;
 	putBack(mark, held.before);
 	return heldOf(session);
@@ -93,7 +111,12 @@ export function turnAway(
 		session,
 		line,
 		...(stays === undefined ? {} : { open: true }),
-		...(stays === undefined || stays === "open" ? {} : { while: stays.while }),
+		...(typeof stays === "object" && "while" in stays
+			? { while: stays.while }
+			: {}),
+		...(typeof stays === "object" && "until" in stays
+			? { until: stays.until }
+			: {}),
 		...(before === undefined ? {} : { before }),
 	};
 	mark.set(turned);

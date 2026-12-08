@@ -24,9 +24,13 @@
  * it isn't believed where any machine said anything home of the
  * session's arrival since that done file (arrival-home.ts): the same
  * done file pushed again and gone through, or a word that is wrong.
- * The start that is let in takes that done file away
+ * The start that is let in sets that done file aside
  * ({@link dropFailedCarries}), since a later carry of the quest would
- * push it again as it stands and start a second copy.
+ * push it again as it stands and start a second copy. Set aside, it is
+ * still what the word answers, for a window that looks after that
+ * start, and still what a machine's later word home is weighed
+ * against: removed, a word that was wrong let every later start in
+ * beside the copy that had started there.
  *
  * It came back where, since the newest of them, an arrival here was
  * recorded that doesn't say it failed to come whole
@@ -64,9 +68,9 @@ import {
 	openSync,
 	readdirSync,
 	readSync,
-	rmSync,
+	renameSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readPlain } from "../../core/work/plain-file.ts";
 import type { NodeSession } from "../../mesh/node.ts";
 import { joinableMachine } from "../session/carried-note.ts";
@@ -82,6 +86,7 @@ import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
 import { carryFailedOf, type FailedStep } from "./carry-failed.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
+import { unlinked } from "./stage.ts";
 
 /** A session's id as a file may be named for it: no path, no flag. */
 const PLAIN_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -261,11 +266,20 @@ function ranSince(path: string, left: number): boolean {
 	return false;
 }
 
+/**
+ * What a failed carry's done file is named once a start that was let
+ * in set it aside: no name a share, an arrival or a carry reads as a
+ * done file.
+ */
+const DROPPED = ".carry-dropped.json";
+
 /** One carry of a session from this machine, by the done file it wrote. */
 interface Carry {
 	readonly quest: string;
-	/** Its done file. */
+	/** Its done file, or where that was set aside. */
 	readonly file: string;
+	/** Set where a start that was let in set its done file aside. */
+	readonly aside?: true;
 	/** When its done file was written, in epoch milliseconds. */
 	readonly at: number;
 	/** The step its node says it failed at, before anything started. */
@@ -275,23 +289,33 @@ interface Carry {
 /**
  * Every carry of `asked.session` from this machine that left a done
  * file here that is believed, one for each quest in `every`; none for
- * an id no file could be named for.
+ * an id no file could be named for. Where a quest's handover holds no
+ * done file of it but one set aside, that is its carry there, for as
+ * long as something still answers it: the word that it failed, or a
+ * machine's word home since, which says it went after all. Set aside
+ * with neither, it is a carry long over.
  */
 function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 	const { workspaces, session, here, now } = asked;
 	if (!PLAIN_ID.test(session)) return [];
-	return every.flatMap((quest) => {
+	return every.flatMap((quest): Carry[] => {
 		const handover = handoverOf(workspaces, quest, here);
 		const file = doneFileOf(handover, session);
-		const done = handed(file, session, now);
+		const standing = handed(file, session, now);
+		const dropped = join(handover, `${session}${DROPPED}`);
+		const done = standing ?? handed(dropped, session, now);
 		if (done === undefined) return [];
 		const { at } = done;
 		// The word says nothing started; a machine that said anything home
 		// of the session's arrival since says something did.
-		const failed = saidHomeSince(join(workspaces, quest), session, at, now)
+		const said = saidHomeSince(join(workspaces, quest), session, at, now);
+		const failed = said
 			? undefined
 			: carryFailedOf(handover, session, done.stamp);
-		return [{ quest, file, at, failed }];
+		if (standing !== undefined) return [{ quest, file, at, failed }];
+		return said || failed !== undefined
+			? [{ quest, file: dropped, at, failed, aside: true }]
+			: [];
 	});
 }
 
@@ -352,24 +376,44 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 }
 
 /**
- * Takes away the done file of each carry of `asked.session` from this
+ * The step the newest carry of `asked.session` from this machine failed
+ * at, where nothing else says the session is away either: it never
+ * left, so one still open here, turned away by that carry, takes what
+ * it is given again. Nothing where that carry didn't fail, or a carry
+ * before it is not come back from.
+ */
+export function neverLeft(asked: AwayAsked): FailedStep | undefined {
+	const failed = carryFailedHere(asked);
+	if (failed === undefined) return undefined;
+	return carriedAway(asked) === undefined ? failed : undefined;
+}
+
+/**
+ * Sets aside the done file of each carry of `asked.session` from this
  * machine that its node says failed before anything started, for the
  * start of the session here that was let in: the session runs here
- * again, so it is one never carried, and its next carry writes a done
- * file of its own. Left standing, a carry of its quest made while it
- * rests would push that file again as it is. The word stays, and names
- * nothing. A file that can't be removed stays for the next start.
+ * again, and its next carry writes a done file of its own. Left
+ * standing, a carry of its quest made while it rests would push that
+ * file again as it is; renamed, no share or arrival reads it as a done
+ * file, and {@link carriesOf} still does. The word stays beside it.
+ * Nothing is moved through a handover that is a link, which a fenced
+ * command can make of its own quest's to reach another's. Answers the
+ * done files left standing, which the next start tries again.
  */
-export function dropFailedCarries(asked: AwayAsked): void {
+export function dropFailedCarries(asked: AwayAsked): string[] {
+	const stood: string[] = [];
 	for (const carry of carriesOf(asked, namesIn(asked.workspaces))) {
-		if (carry.failed === undefined) continue;
+		if (carry.failed === undefined || carry.aside) continue;
+		const handover = dirname(carry.file);
 		try {
-			rmSync(carry.file, { force: true });
+			unlinked(handover);
+			renameSync(carry.file, join(handover, `${asked.session}${DROPPED}`));
 		} catch {
-			// It stands: this start is let in all the same, and the next
-			// tries again.
+			// It stands: this start is let in all the same, and is told.
+			stood.push(carry.file);
 		}
 	}
+	return stood;
 }
 
 /** What asking whether a start on a session is turned away needs. */

@@ -454,7 +454,11 @@ export function createState(
 		carry: async (to) => {
 			if (!m.ctx) throw new Error("the session isn't there to carry.");
 			// Judged by `behind` before its run was ended.
-			await carryThisSession(m.ctx, to, { timing: { lapsed }, judged: true });
+			await carryThisSession(m.ctx, to, {
+				timing: { lapsed },
+				judged: true,
+				neverLeft: () => pausing.neverLeft(),
+			});
 		},
 		carryUnderWay: () => {
 			const session = sessionOf();
@@ -536,6 +540,7 @@ export function createState(
 			await carryThisSession(m.ctx, to, {
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
+				neverLeft: () => ordering.neverLeft(),
 				...(notBefore === undefined ? {} : { notBefore }),
 			});
 		},

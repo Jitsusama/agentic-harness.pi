@@ -24,7 +24,11 @@
  * door and no second carry of the session goes before the close lands;
  * its session's shutdown says it has ({@link closeLanded}), since in a
  * host, whose process outlives the conversation, the hold would turn
- * the session away if it opened there again.
+ * the session away if it opened there again. Where its carry says the
+ * session never left ({@link carryNeverLeft}), as its node's word that
+ * the carry failed has it, the hold goes too: no close is coming, and
+ * kept, it would refuse the node's next carry of the session for the
+ * rest of its quarter hour.
  *
  * Held on `globalThis`, so a reload's fresh modules and a host's engine
  * see the carries the modules before them started; each carry holds
@@ -101,6 +105,8 @@ interface Entry {
 	 * once more, so a carry that carries later waits for its next close.
 	 */
 	readonly opened: () => void;
+	/** Its session never left: a carried hold goes, with no close to wait on. */
+	readonly unleft: () => void;
 }
 
 /** The version changes with the shape. */
@@ -161,6 +167,9 @@ export function holdForCarry(
 		opened: () => {
 			closed = false;
 		},
+		unleft: () => {
+			if (closing) letGo();
+		},
 	};
 	const held = all.get(session) ?? new Set<Entry>();
 	held.add(entry);
@@ -192,6 +201,16 @@ export function holdForCarry(
  */
 export function closeLanded(session: string): void {
 	for (const entry of [...(underWay().get(session) ?? [])]) entry.landed();
+}
+
+/**
+ * `session` never left, as the carry that carried it says once its
+ * node said that carry failed before anything started elsewhere: the
+ * holds of its carries that carried go, since the close each waits on
+ * isn't coming. A carry still under way keeps its own.
+ */
+export function carryNeverLeft(session: string): void {
+	for (const entry of [...(underWay().get(session) ?? [])]) entry.unleft();
 }
 
 /**

@@ -18,8 +18,9 @@
  * known of where the session is. One that has run here since its carry
  * opens as it always did. So does one whose carry its node said failed
  * before anything started elsewhere (lib/internal/carry/carry-failed.ts),
- * and that start takes the failed carry's done file away, so a later
- * carry of its quest doesn't push it again.
+ * and that start sets the failed carry's done file aside, so a later
+ * carry of its quest doesn't push it again; where it can't be moved,
+ * the start says so on standard error, since that carry would.
  *
  * A start turned away is marked on the process
  * (lib/internal/session/turned-away.ts) until a later start of the
@@ -29,9 +30,11 @@
  * own carry marked is held to the same (mesh-workflow's carrying.ts),
  * and a start of it again, as a host opens a conversation closed
  * part-way through its carry, leaves the mark of a carry still under
- * way. Such a session, left open by a close that failed, takes its
- * next prompt once its node said that carry failed: it never left, and
- * no start comes to ask.
+ * way. Such a session, left open by a close that failed, is let in by
+ * the carry that marked it once its node said that carry failed
+ * (mesh-workflow's carrying.ts): a prompt here asks only whether the
+ * mark stands, as a steer and a reload do, so none of them answers
+ * differently from another.
  *
  * A host's conversation is closed by its host instead, with a carried
  * note left for the windows viewing it
@@ -53,7 +56,6 @@ import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import {
 	type Away,
 	carriedAway,
-	carryFailedHere,
 	dropFailedCarries,
 	OPEN_HERE_ENV,
 	type Where,
@@ -118,19 +120,6 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				now: (looking.now ?? Date.now)(),
 			};
 		};
-		/**
-		 * Whether the session, turned away for good by its own carry and
-		 * still open here, never left: its node said that carry failed
-		 * before anything started elsewhere, and nothing else says it is
-		 * away. A carry under way is no such mark, nor is a start's.
-		 */
-		const neverLeft = (ctx: ExtensionContext): boolean => {
-			const asked = askedOf(ctx);
-			if (!staysOpen(asked.session) || awayForNow(asked.session)) return false;
-			return (
-				carryFailedHere(asked) !== undefined && carriedAway(asked) === undefined
-			);
-		};
 		pi.on("session_start", async (event, ctx) => {
 			// A reload is of a session this pi already opened, or one it
 			// turned away, which the process still holds as such.
@@ -146,7 +135,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				if (awayForNow(session)) return;
 				letIn(session);
 				// It runs here again, so a carry that failed is none of its.
-				if (log !== undefined) dropFailedCarries(asked);
+				if (log === undefined) return;
+				for (const file of dropFailedCarries(asked)) {
+					process.stderr.write(`${stoodOf(session, file)}\n`);
+				}
 				return;
 			}
 			const rows = await (
@@ -191,15 +183,6 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const session = ctx.sessionManager.getSessionId();
 			const line = turnedAway(session);
 			if (line === undefined) return undefined;
-			// Only a start asks what its carries left, and this session is
-			// still open: its close failed, and then its carry did. Its node
-			// starts nothing beside it and sends it a word to go on, so that
-			// word, or the person's, is where it learns it never left.
-			if (neverLeft(ctx)) {
-				letIn(session);
-				dropFailedCarries(askedOf(ctx));
-				return undefined;
-			}
 			// What an extension sent, nobody typed: it comes to nothing as
 			// any prompt does, and is told to nobody.
 			if (event.source === "extension") return { action: "handled" as const };
@@ -243,6 +226,16 @@ const KEEPS =
 
 /** Where to look for a session, as each refusal with no sure answer says it. */
 const LOOK = "`mycelium sessions` says where each session runs.";
+
+/**
+ * What a start that was let in says of a failed carry's done file it
+ * couldn't set aside, to whoever reads its output: the quest's next
+ * carry pushes that file as it stands, which would start the session
+ * a second time on the machine it was for.
+ */
+function stoodOf(session: string, file: string): string {
+	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand.`;
+}
 
 /** How long ago `ms` was, in whole minutes, as a line says it. */
 function agoOf(ms: number): string {
