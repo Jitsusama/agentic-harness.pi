@@ -265,6 +265,8 @@ describe("laying the READMEs a carry brought", () => {
 				{ quest: LEAD, readme: readme(LEAD) },
 			]),
 		).toThrow(/is no quest's id/);
-		expect(existsSync(join(workspaces, ".above"))).toBe(false);
+		expect(existsSync(join(workspaces, ".above")), "nothing was laid").toBe(
+			false,
+		);
 	});
 });

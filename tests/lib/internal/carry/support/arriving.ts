@@ -174,7 +174,7 @@ export function arrivals(made: string[]) {
 		from: string,
 		clock: Clock = fakeClock(),
 		taken: CarriedNote[][] = [],
-		given: Pick<Arriving, "largestUnzipped" | "signal"> = {},
+		given: Pick<Arriving, "largestUnzipped" | "signal" | "aboveInto"> = {},
 		through: Exec = exec,
 	) {
 		const said: ArrivalLine[] = [];

@@ -51,6 +51,12 @@ const ABOVE = [
 const laid = (from: string, id: string) =>
 	join(dirname(scratchOf(from)), ".above", QUEST, id, "README.md");
 
+/** An arrival on a room, which lays them beside the scratches `from` lies in. */
+const onARoom = (from: string) =>
+	arriveAt(folder(made, "arriving"), from, fakeClock(), [], {
+		aboveInto: dirname(scratchOf(from)),
+	});
+
 /** The done file in `from`, as it was written. */
 const doneIn = (from: string) => doneFileOf(from, SESSION);
 
@@ -80,7 +86,7 @@ describe("arriving with a session whose quest has quests above it", () => {
 	it("lays each one's README beside the scratches, and arrives whole", async () => {
 		const { from } = await carried(undefined, { above: ABOVE });
 
-		const { whole, said } = await arriveAt(folder(made, "arriving"), from);
+		const { whole, said } = await onARoom(from);
 
 		expect(whole, "it arrived whole").toBe(true);
 		expect(readFileSync(laid(from, HUB), "utf8")).toBe(readme(HUB, LEAD));
@@ -91,6 +97,18 @@ describe("arriving with a session whose quest has quests above it", () => {
 		).toEqual(["tree", "sessions"]);
 	});
 
+	it("lays none on a machine with the person's desk, which holds its own quests", async () => {
+		const { from } = await carried(undefined, { above: ABOVE });
+
+		const { whole } = await arriveAt(folder(made, "arriving"), from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(
+			existsSync(join(dirname(scratchOf(from)), ".above")),
+			"a room's done file sets no session's rules there",
+		).toBe(false);
+	});
+
 	it("lays what holds up of a done file's, and leaves out the rest", async () => {
 		const { from } = await carried();
 		saying(from, [
@@ -99,7 +117,7 @@ describe("arriving with a session whose quest has quests above it", () => {
 			ABOVE[1],
 		]);
 
-		const { whole } = await arriveAt(folder(made, "arriving"), from);
+		const { whole } = await onARoom(from);
 
 		expect(whole, "it arrived whole").toBe(true);
 		expect(existsSync(laid(from, LEAD)), "the one that holds up").toBe(true);
@@ -112,13 +130,10 @@ describe("arriving with a session whose quest has quests above it", () => {
 
 	it("leaves what an earlier carry laid, where its done file says none", async () => {
 		const first = await carried(undefined, { above: ABOVE });
-		await arriveAt(folder(made, "arriving"), first.from);
+		await onARoom(first.from);
 		saying(first.from, undefined);
 
-		const { whole } = await arriveAt(
-			folder(made, "arriving-again"),
-			first.from,
-		);
+		const { whole } = await onARoom(first.from);
 
 		expect(whole, "it arrived whole").toBe(true);
 		expect(existsSync(laid(first.from, LEAD)), "still as it was laid").toBe(
@@ -145,6 +160,7 @@ describe("arriving with a session whose quest has quests above it", () => {
 			say: (line) => said.push(line),
 			timed: () => {},
 			takeNotes: async () => 0,
+			aboveInto: dirname(scratchOf(from)),
 			aboveLeft: (why) => left.push(why),
 		});
 

@@ -323,6 +323,10 @@ if (arriving) {
 		scratch,
 		sessions: sessionsDir(home),
 		room: roomShared(),
+		// A machine with the person's desk holds its own quests, and takes
+		// no README from a done file a room wrote.
+		...(onRoom() ? { aboveInto: workspaces } : {}),
+		aboveLeft: (why) => process.stderr.write(`pi-carry: ${why}\n`),
 		clock: {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -416,6 +420,7 @@ const here = questHere(
 		quests: resolveQuestsRoot(section.value, dataDir("quest-workflow")),
 		treeRecords: treeRecordDir(),
 		sessionStore: sessionsDir(home),
+		workspaces,
 	},
 	{ runs: runsHere, parked: (session) => isParked(session) },
 );

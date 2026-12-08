@@ -31,7 +31,7 @@ import {
 } from "../quest/sessions/session-registry.ts";
 import { treesHere } from "../quest/workspace/tree-place.ts";
 import { type RecordedTree, recordedTrees } from "../work-records.ts";
-import type { CarriedAbove } from "./above.ts";
+import { type CarriedAbove, readmesAbove, readmesAboveHere } from "./above.ts";
 import { continuedSessions, neverRan } from "./session-logs.ts";
 
 /** A session of the quest that no pi runs, to be carried by `pi-carry`. */
@@ -135,7 +135,10 @@ export function questHere(
 		sessions,
 		held: recordedTrees(stores.treeRecords),
 		trees: treesHere(readme?.trees ?? []).map((tree) => checkoutOf(tree.path)),
-		above: [],
+		above:
+			stores.workspaces === undefined
+				? readmesAbove(quest, (id) => readText(stores.quests, id))
+				: readmesAboveHere(stores.quests, stores.workspaces, quest),
 	};
 }
 
@@ -189,9 +192,14 @@ function readReadme(
 	quests: string,
 	quest: string,
 ): QuestFrontMatter | undefined {
+	const text = readText(quests, quest);
+	return text === undefined ? undefined : parseQuestDoc(text)?.frontMatter;
+}
+
+/** The text of `quest`'s README under `quests`, or nothing where it has none. */
+function readText(quests: string, quest: string): string | undefined {
 	try {
-		return parseQuestDoc(readFileSync(join(quests, quest, "README.md"), "utf8"))
-			?.frontMatter;
+		return readFileSync(join(quests, quest, "README.md"), "utf8");
 	} catch {
 		// No such quest here: it lists no trees or sessions on this machine.
 		return undefined;

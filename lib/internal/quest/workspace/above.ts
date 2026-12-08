@@ -17,6 +17,7 @@
  * does. A copy is as old as the carry that brought it.
  */
 
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { isId, prefixOf } from "../creation/id.ts";
 
@@ -67,7 +68,19 @@ export interface CarriedFor {
 export function readmeFor(
 	quests: string,
 	id: string,
-	_carried?: CarriedFor,
+	carried?: CarriedFor,
 ): ReadmeFound {
-	return { path: join(quests, id, "README.md"), copy: false };
+	const own = { path: join(quests, id, "README.md"), copy: false };
+	if (carried === undefined || plain(own.path)) return own;
+	const copy = aboveReadme(carried.workspaces, carried.quest, id);
+	return copy !== undefined && plain(copy) ? { path: copy, copy: true } : own;
+}
+
+function plain(path: string): boolean {
+	try {
+		return lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+	} catch {
+		// A folder above it that can't be searched: no README to read.
+		return false;
+	}
 }

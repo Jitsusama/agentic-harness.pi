@@ -58,7 +58,10 @@ import { homedir } from "node:os";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
-import type { CarriedAbove } from "../../lib/internal/carry/above.ts";
+import {
+	type CarriedAbove,
+	readmesAboveHere,
+} from "../../lib/internal/carry/above.ts";
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
@@ -88,6 +91,7 @@ import {
 } from "../../lib/internal/carry/under-way.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { questsDir } from "../../lib/internal/paths.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import {
@@ -350,6 +354,7 @@ async function gatheredFor(
 			quest,
 			trees: await treesHeldByNow(id),
 			notes: await (places.notes ?? questNotes)(quest),
+			above: (places.above ?? questsAbove)(quest),
 		}));
 	} catch (error) {
 		// It never throws, so the gathering's own error is the one that goes on.
@@ -370,6 +375,7 @@ interface Gathered {
 	readonly quest: string;
 	readonly trees: readonly string[];
 	readonly notes: readonly CarriedNote[];
+	readonly above: readonly CarriedAbove[];
 }
 
 /**
@@ -378,7 +384,7 @@ interface Gathered {
  */
 async function carryWatched(
 	ctx: CarriedContext,
-	{ id, quest, trees, notes }: Gathered,
+	{ id, quest, trees, notes, above }: Gathered,
 	places: CarryingPlaces,
 	watch: Stopwatch,
 ) {
@@ -399,6 +405,7 @@ async function carryWatched(
 		trees,
 		fence: fenceKindOf(places.env ?? process.env),
 		notes,
+		above,
 		// The node closes this session once its done file is written, so a
 		// refused tree throws first and the carry is refused, saying why.
 		whole: true,
@@ -422,6 +429,14 @@ async function questNotes(quest: string): Promise<CarriedNote[]> {
 		await recordOwed(store, quest);
 		await store.close();
 	}
+}
+
+/**
+ * The README of each quest above `quest`, as this machine's quests
+ * hold them, or as an earlier carry brought them here.
+ */
+function questsAbove(quest: string): CarriedAbove[] {
+	return readmesAboveHere(questsDir(), questWorkspacesRoot(), quest);
 }
 
 /** Waits until the session is between runs, or throws once it never is. */

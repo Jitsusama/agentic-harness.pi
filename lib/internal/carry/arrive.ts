@@ -24,6 +24,7 @@ import type { Exec } from "../../core/exec/index.ts";
 import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import { cutTreeDir } from "../work-records.ts";
+import { aboveIn, layAbove } from "./above.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
@@ -126,6 +127,14 @@ export interface Arriving extends Placing {
 		notes: readonly CarriedNote[],
 	) => Promise<number>;
 	/**
+	 * The quests' scratches, beside which the READMEs of the quests above
+	 * its own are laid (above.ts). Given on a room alone: a machine with
+	 * the person's desk holds its own quests, and a room, which may have
+	 * read a stranger's page, wrote the done file that comes back to it,
+	 * so there the done file's are passed over and none is laid.
+	 */
+	readonly aboveInto?: string;
+	/**
 	 * Hears why the READMEs of the quests above its own weren't laid.
 	 * The arrival is whole without them, and says no line for them.
 	 */
@@ -191,6 +200,7 @@ async function arriveTimed(
 	const noted = await watch.step("notes", () => notesTaken(arriving, handover));
 	if (!noted) watch.fail("notes");
 	if (stoppedWhile(arriving, watch, "notes")) return false;
+	aboveLaid(arriving, handover);
 	const whole = brought.length === handover.trees.length && noted;
 	const { sessionFile } = handover;
 	if (sessionFile === undefined) {
@@ -317,6 +327,28 @@ async function notesTaken(
 			why: `The quest's ${handover.notes.length} notes weren't taken up: ${messageOf(error)}`,
 		});
 		return false;
+	}
+}
+
+/**
+ * Lays the READMEs of the quests above the carried one, as the done
+ * file names them, beside the scratches its own lies in (above.ts),
+ * so the session wakes inside its lead's orchestration. None is laid
+ * where the arrival names no place for them, as off a room. A done
+ * file that says none, as an older harness's, leaves what an earlier
+ * carry laid. One that can't be laid is told to whoever asked and
+ * fails nothing: a session without its lead's rules still starts.
+ */
+function aboveLaid(arriving: Arriving, handover: Handover): void {
+	const { aboveInto } = arriving;
+	const above = aboveInto === undefined ? undefined : aboveIn(handover.above);
+	if (aboveInto === undefined || above === undefined) return;
+	try {
+		layAbove(aboveInto, handover.quest, above);
+	} catch (error) {
+		arriving.aboveLeft?.(
+			`The READMEs of the ${above.length} quests above ${handover.quest} weren't laid: ${messageOf(error)}`,
+		);
 	}
 }
 

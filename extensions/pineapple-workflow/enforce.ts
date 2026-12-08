@@ -28,6 +28,7 @@ import {
 	writeInTool,
 	writesInBash,
 } from "../../lib/internal/pineapple/writes.ts";
+import { readmeFor } from "../../lib/internal/quest/workspace/above.ts";
 
 /** What one call is judged with, so a test can stand in for the machine. */
 export interface Judging {
@@ -175,7 +176,9 @@ function logShadow(
 /**
  * The quest a session has loaded, then its parents, read from the quest
  * workflow's records: the session's record names its quest, and each
- * quest's README names its parent.
+ * quest's README names its parent. `workspaces` names the quests'
+ * scratches, beside which a carry lays the READMEs above the quest it
+ * brought (quest/workspace/above.ts).
  */
 export function questsOf(
 	session: string,
@@ -191,13 +194,17 @@ export function questsOf(
 export function questChain(
 	quest: string,
 	quests: string,
-	_workspaces?: string,
+	workspaces?: string,
 ): string[] {
+	// On a machine the session was carried to, a quest above its own is
+	// read from the copy its carry brought, where no quest of that id
+	// lives here: a stop on its lead's quest holds it there too.
+	const carried = workspaces === undefined ? undefined : { workspaces, quest };
 	const chain: string[] = [];
 	let id: string | undefined = quest;
 	while (id !== undefined && !chain.includes(id) && chain.length < DEEPEST) {
 		chain.push(id.toUpperCase());
-		id = parentOf(join(quests, id, "README.md"));
+		id = parentOf(readmeFor(quests, id, carried).path);
 	}
 	return chain;
 }
