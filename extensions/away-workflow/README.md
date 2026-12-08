@@ -132,6 +132,15 @@ you nothing, even when its line ends in a question mark, and takes
 back a question an earlier run asked, since a session you have no
 window on would otherwise hold it for good.
 
+A message saved as a draft for you to send asks you nothing, and
+the model is taught so in a line of its own: on 8 December sessions
+ended on `Needs you:` for a Slack draft and laid a row for it. It is
+yours to send when you like, so it is said once, with where it is,
+and the run goes on by another road; it is never a `Needs you:`
+line, a `Blocked:` line or a closing question. It is taught, not
+refused: whether a reply's only ask is sending a draft is a reading
+of prose, and a wrong reading would drop an ask you do need to see.
+
 What counts as asking you, away or not (`here.ts`):
 
 - **A line marked `Needs you:`,** which the model is taught to end
