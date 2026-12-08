@@ -7,7 +7,12 @@
  * itself is in room-tree.test.ts.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
@@ -168,6 +173,18 @@ describe("the store a room's tree is made from", () => {
 			(store) => git(store, "config", "remote.upstream.promisor", "true"),
 		],
 		[
+			"names a remote that promises it, said as git also reads a yes",
+			(store) => git(store, "config", "remote.upstream.promisor", "on"),
+		],
+		[
+			"names a remote that promises it, said by the key alone",
+			async (store) =>
+				appendFileSync(
+					join(store, "config"),
+					'[remote "upstream"]\n\tpromisor\n',
+				),
+		],
+		[
 			"names a remote's filter for what it leaves out",
 			(store) =>
 				git(store, "config", "remote.upstream.partialclonefilter", "blob:none"),
@@ -189,6 +206,19 @@ describe("the store a room's tree is made from", () => {
 			);
 			expect(whole, "it arrived whole").toBe(false);
 			expect(visibleIn(room.trees), "what is left in the trees").toEqual([]);
+		},
+	);
+
+	it.each(["false", "no", "OFF", "0"])(
+		"is one to make a tree from where it says a remote promises nothing, as %s",
+		async (said) => {
+			const { room, from, head, tree } = await carriedToRoom();
+			await git(room.store, "config", "remote.upstream.promisor", said);
+
+			const { whole } = await arriveOn(made, room, from);
+
+			expect(whole, "it arrived whole").toBe(true);
+			expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 		},
 	);
 
@@ -360,6 +390,19 @@ describe("what a room's tree holds by name of what its bundle left out", () => {
 		expect(await heldByName(tree)).toBe(`refs/remotes/origin/main ${based}`);
 	});
 
+	// git keeps a remote's name as written, capitals and all, and the
+	// store's view of it lies under that name.
+	it("is its view of origin where the store names the remote at its origin with capitals", async () => {
+		const { room, from, based, tree } = await carriedWithHistory("remotes");
+		await git(room.store, "remote", "rename", "upstream", "Upstream");
+
+		const { whole, tree: line } = await arriveOn(made, room, from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(line, "a need it was unsure of").not.toHaveProperty("unsure");
+		expect(await heldByName(tree)).toBe(`refs/remotes/origin/main ${based}`);
+	});
+
 	it("is held aside where only the store's view of a remote at another address holds it", async () => {
 		const { room, from, based, tree } = await carriedWithHistory("remotes");
 		await git(room.store, "update-ref", "refs/remotes/origin/main", based);
@@ -459,6 +502,26 @@ describe("what a room's tree holds by name of what its bundle left out", () => {
 		expect(whole, "it arrived whole").toBe(true);
 		expect(line).toMatchObject({ unsure: aside(based, on) });
 		expect(await heldByName(tree)).toBe(`refs/carry/needed/${based} ${based}`);
+	});
+
+	it("is refused in git's own words where git can't hold it under that name, leaving nothing", async () => {
+		const { room, from, based } = await carriedToRoom();
+
+		const { whole, why } = await arriveOn(made, room, from, {
+			before: (args) => {
+				if (!args.includes("update-ref")) return;
+				for (const clone of readdirSync(room.making)) {
+					writeFileSync(join(room.making, clone, ".git/refs/remotes"), "");
+				}
+			},
+		});
+
+		expect(why).toContain(
+			`git couldn't hold ${based} as refs/remotes/origin/main: `,
+		);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(visibleIn(room.trees), "what is left in the trees").toEqual([]);
+		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
 	// Both on the branch, neither before the other, as the two sides of

@@ -13,18 +13,20 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
 import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
+import { cloningAt } from "../../../../lib/internal/carry/twin.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { SESSION } from "./support/arriving.ts";
 import {
@@ -47,7 +49,10 @@ import {
 } from "./support/room.ts";
 
 const made: string[] = [];
-afterEach(() => removeAll(made));
+afterEach(() => {
+	vi.restoreAllMocks();
+	removeAll(made);
+});
 
 /** How every refusal of what stands at a tree's place ends. */
 const NEVER_WRITTEN =
@@ -381,6 +386,24 @@ describe("a tree a room's shared trees don't take", () => {
 		},
 	);
 
+	it("is refused where the room's folder for arriving trees can't be made, saying where and why", async () => {
+		const { room, from } = await carriedToRoom();
+		const under = join(room.trees, "none", "deeper");
+
+		const { whole, why } = await arriveOn(
+			made,
+			{ ...room, making: join(under, ".arriving") },
+			from,
+		);
+
+		expect(why).toContain(
+			`The room's folder for arriving trees couldn't be made at ${under}: `,
+		);
+		expect(why).toContain("ENOENT");
+		expect(whole, "it arrived whole").toBe(false);
+		expect(visibleIn(room.trees), "in the shared trees").toEqual([]);
+	});
+
 	it("is taken out again where its place comes to lead out of the room's trees while it is made", async () => {
 		const { room, from } = await carriedToRoom();
 		const link = join(room.home, "world", "trees");
@@ -399,6 +422,32 @@ describe("a tree a room's shared trees don't take", () => {
 		expect(visibleIn(room.trees), "what is left in the trees").toEqual([]);
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 		expect(readdirSync(elsewhere), "what its place now leads to").toEqual([]);
+	});
+
+	// What stands where a moved link leads is no arrival of this carry:
+	// git is never run in it to see.
+	it("reads nothing of a folder its place came to lead to outside the room's trees while it was made", async () => {
+		const { room, from } = await carriedToRoom();
+		const link = join(room.home, "world", "trees");
+		const elsewhere = folder(made, "elsewhere");
+		mkdirSync(join(elsewhere, "app", "src"), { recursive: true });
+
+		const { whole, why } = await arriveOn(made, room, from, {
+			before: (args) => {
+				if (!args.includes("checkout")) return;
+				rmSync(link);
+				symlinkSync(elsewhere, link);
+			},
+		});
+
+		expect(why).toMatch(/outside the work broker's trees/);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(visibleIn(room.trees), "what is left in the trees").toEqual([]);
+		expect(readdirSync(room.making), "where it was made").toEqual([]);
+		expect(
+			readdirSync(join(elsewhere, "app", "src")),
+			"what its place now leads to",
+		).toEqual([]);
 	});
 
 	it("is taken out again where its place comes to lead to another the room would take", async () => {
@@ -459,23 +508,31 @@ describe("a tree a room's shared trees don't take", () => {
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
-	it("leaves what came to stand at its place while it was made, taking only its own clone out", async () => {
-		const { room, from, tree } = await carriedToRoom();
+	it.each([
+		["a folder holding another's file", ["theirs.txt"]],
+		["an empty folder", []],
+	])(
+		"leaves %s that came to stand at its place while it was made, taking only its own clone out",
+		async (_what, held) => {
+			const { room, from, tree } = await carriedToRoom();
 
-		const { whole, why } = await arriveOn(made, room, from, {
-			before: (args) => {
-				if (!args.includes("checkout")) return;
-				mkdirSync(tree, { recursive: true });
-				writeFileSync(join(tree, "theirs.txt"), "another's\n");
-			},
-		});
+			const { whole, why } = await arriveOn(made, room, from, {
+				before: (args) => {
+					if (!args.includes("checkout")) return;
+					mkdirSync(tree, { recursive: true });
+					for (const name of held) {
+						writeFileSync(join(tree, name), "another's\n");
+					}
+				},
+			});
 
-		expect(why).toBe("Something arrived there while it was made.");
-		expect(whole, "it arrived whole").toBe(false);
-		expect(readdirSync(join(room.trees, "app"))).toEqual(["src"]);
-		expect(readdirSync(tree)).toEqual(["theirs.txt"]);
-		expect(readdirSync(room.making), "where it was made").toEqual([]);
-	});
+			expect(why).toBe("Something arrived there while it was made.");
+			expect(whole, "it arrived whole").toBe(false);
+			expect(readdirSync(join(room.trees, "app"))).toEqual(["src"]);
+			expect(readdirSync(tree)).toEqual(held);
+			expect(readdirSync(room.making), "where it was made").toEqual([]);
+		},
+	);
 
 	// Two arrivals of one carry, as a mover that asks twice starts.
 	it("takes the tree a second arrival of its carry put there while it was made, and lets its own clone go", async () => {
@@ -513,6 +570,46 @@ describe("a tree a room's shared trees don't take", () => {
 			if (handed === undefined) throw new Error("no tree was carried");
 			return roomTree(exec, handed, from, tree, room, astray);
 		}
+
+		// Two arrivals of one process in one millisecond, or a folder
+		// planted under that name: git never works in what it didn't make.
+		it("is refused where something stands at the name its clone would take, which is left as it was", async () => {
+			const carried = await carriedToRoom();
+			const { room } = carried;
+			vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+			const theirs = cloningAt(join(room.making, "src"), Date.now());
+			mkdirSync(theirs, { recursive: true });
+			writeFileSync(join(theirs, "theirs.txt"), "another's\n");
+
+			const unmade = await put(carried, () => undefined);
+
+			expect(unmade).toMatchObject({
+				did: "refused",
+				why: expect.stringContaining(
+					`Its clone couldn't be made at ${theirs}: `,
+				),
+			});
+			expect(readdirSync(theirs)).toEqual(["theirs.txt"]);
+			expect(visibleIn(room.trees), "in the shared trees").toEqual([]);
+		});
+
+		// Another arrival of the same carry won the rename.
+		it("takes the tree as carried that came to stand at its place after the last look, letting its own clone go", async () => {
+			const carried = await carriedToRoom();
+			const { room, from, tree, head } = carried;
+			await arriveOn(made, room, from);
+			const aside = join(folder(made, "aside"), "src");
+			renameSync(tree, aside);
+
+			const found = await put(carried, () => {
+				renameSync(aside, tree);
+				return undefined;
+			});
+
+			expect(found).toEqual({ did: "fetched" });
+			expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+			expect(readdirSync(room.making), "where it was made").toEqual([]);
+		});
 
 		it("is taken out from where a link, put at its folder after the last look, sent it", async () => {
 			const carried = await carriedToRoom();
@@ -566,6 +663,24 @@ describe("a tree a room's shared trees don't take", () => {
 
 			expect(unput).toMatchObject({ did: "refused" });
 			expect(readdirSync(join(room.trees, "app"))).toEqual(["other"]);
+		});
+
+		// Only a folder it made itself is its to take out.
+		it("leaves the folder for its src where that stood before it, empty though it is", async () => {
+			const carried = await carriedToRoom();
+			const { room } = carried;
+
+			const unput = await put(carried, () => {
+				for (const clone of readdirSync(room.making)) {
+					rmSync(join(room.making, clone), { recursive: true });
+				}
+				mkdirSync(join(room.trees, "app"));
+				return undefined;
+			});
+
+			expect(unput).toMatchObject({ did: "refused" });
+			expect(visibleIn(room.trees), "in the shared trees").toEqual(["app"]);
+			expect(readdirSync(join(room.trees, "app"))).toEqual([]);
 		});
 	});
 
