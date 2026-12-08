@@ -747,6 +747,10 @@ async function applicable(
 			unused: true,
 		};
 	}
+	// One that failed before the compaction came was recorded then.
+	if (taken.result?.written.ok === false) {
+		return { ok: false, reason: taken.result.written.reason, unused: false };
+	}
 	const stale = outgrown(
 		taken.request.contextTokens,
 		event.preparation.tokensBefore,
