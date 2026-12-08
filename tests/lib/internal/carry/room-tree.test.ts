@@ -11,6 +11,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
@@ -97,15 +98,21 @@ async function carriedFrom(
 	return { from, head, based };
 }
 
-/** Arrives on the room `at`, keeping every line said and each git run. */
+/**
+ * Arrives on the room `at`, keeping every line said and each git run.
+ * `before` is told each run's words as it starts, to change the room
+ * under an arrival part way.
+ */
 async function arriveOn(
 	at: { home: string; trees: string; store: string },
 	from: string,
+	before: (args: readonly string[]) => void = () => {},
 ) {
 	const said: ArrivalLine[] = [];
 	const ran: string[][] = [];
 	const through: Exec = (command, args) => {
 		ran.push([command, ...args]);
+		before(args);
 		return exec(command, args);
 	};
 	const whole = await arrive({
@@ -125,6 +132,47 @@ async function arriveOn(
 	const tree = said.find((line) => line.kind === "tree");
 	return { whole, tree, ran };
 }
+
+/** Makes the carried tree's done file say its bundle left out `needs`. */
+function needing(
+	from: string,
+	needs: readonly { commit: string; on?: string }[],
+): void {
+	const file = doneFileOf(from, SESSION);
+	const handover = JSON.parse(readFileSync(file, "utf8"));
+	handover.trees[0].needs = needs;
+	writeFileSync(file, JSON.stringify(handover));
+}
+
+/**
+ * A room and a carry to it whose trunk holds `earlier` then `based`,
+ * with `aside` on a branch of its own from `earlier`, all in the store.
+ */
+async function carriedWithHistory() {
+	const origin = await bareOrigin(made);
+	const room = await roomOf(origin);
+	const history = { earlier: "", aside: "" };
+	const { from, based } = await carriedFrom(origin, PLACE, async (tree) => {
+		history.earlier = await git(tree, "rev-parse", "HEAD");
+		await git(tree, "checkout", "-q", "-b", "side");
+		history.aside = await commit(tree, "side.txt", "aside\n");
+		await git(tree, "checkout", "-q", "main");
+		await commit(tree, "newer.txt", "newer\n");
+		await git(tree, "push", "-q", "origin", "main", "side");
+		await git(room.store, "fetch", "-q", "upstream", "main:main", "side:side");
+	});
+	return { room, from, based, ...history, tree: join(room.home, ...PLACE) };
+}
+
+/** What the tree at `path` holds by name beside its own branches, and where. */
+const heldByName = (path: string) =>
+	git(
+		path,
+		"for-each-ref",
+		"--format=%(refname) %(objectname)",
+		"refs/remotes",
+		"refs/carry",
+	);
 
 /** Every ref the repository at `path` holds, as git lists them. */
 const refsOf = (path: string) => git(path, "for-each-ref");
@@ -178,6 +226,23 @@ describe("a tree arriving in a room's shared trees", () => {
 		expect(readdirSync(join(room.trees, "app"))).toEqual(["src"]);
 	});
 
+	// As a room's own trees are set, which borrow the same store.
+	it("is told to pack and prune nothing by itself, and to fetch origin's branches as its view of them", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(origin);
+		const { from } = await carriedFrom(origin, PLACE);
+
+		await arriveOn(room, from);
+
+		const said = (key: string) =>
+			git(join(room.trees, "app", "src"), "config", "--local", "--get", key);
+		expect(await said("gc.auto")).toBe("0");
+		expect(await said("maintenance.auto")).toBe("false");
+		expect(await said("remote.origin.fetch")).toBe(
+			"+refs/heads/*:refs/remotes/origin/*",
+		);
+	});
+
 	it("is taken directly within the trees too", async () => {
 		const origin = await bareOrigin(made);
 		const room = await roomOf(origin);
@@ -220,6 +285,45 @@ describe("a tree arriving in a room's shared trees", () => {
 				join(onward, carried?.bundle ?? ""),
 			),
 		).toContain("refs/heads/topic");
+	});
+
+	it.each(["last", "first"])(
+		"holds a branch at the latest commit its done file says it held, named %s",
+		async (named) => {
+			const { room, from, based, earlier, tree } = await carriedWithHistory();
+			const commits = named === "last" ? [earlier, based] : [based, earlier];
+			needing(
+				from,
+				commits.map((commit) => ({ commit, on: "origin/main" })),
+			);
+
+			const { whole } = await arriveOn(room, from);
+
+			expect(whole, "it arrived whole").toBe(true);
+			expect(await heldByName(tree)).toBe(`refs/remotes/origin/main ${based}`);
+		},
+	);
+
+	// A bundle is only taken where what it stands on is held by name.
+	it("holds aside, as no branch of origin's, a commit its done file names no branch for, or a second one a branch can't also hold", async () => {
+		const { room, from, based, earlier, aside, tree } =
+			await carriedWithHistory();
+		needing(from, [
+			{ commit: earlier },
+			{ commit: aside, on: "origin/side" },
+			{ commit: based, on: "origin/side" },
+		]);
+
+		const { whole } = await arriveOn(room, from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect((await heldByName(tree)).split("\n").sort()).toEqual(
+			[
+				`refs/carry/needed/${earlier} ${earlier}`,
+				`refs/carry/needed/${based} ${based}`,
+				`refs/remotes/origin/side ${aside}`,
+			].sort(),
+		);
 	});
 
 	it("stands in the sparse checkout it left in", async () => {
@@ -335,6 +439,130 @@ describe("a tree a room's shared trees don't take", () => {
 			await git(theirs, "for-each-ref", "refs/heads/topic"),
 			"a branch of the carried name",
 		).toBe("");
+	});
+
+	it("is refused where what stands at its place is as carried but of another origin, or no tree at all", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(origin);
+		const { from } = await carriedFrom(origin, PLACE);
+		const tree = join(room.trees, "app", "src");
+		mkdirSync(tree, { recursive: true });
+		writeFileSync(join(tree, "theirs.txt"), "another's\n");
+
+		const plain = await arriveOn(room, from);
+
+		expect(plain.tree).toMatchObject({
+			did: "refused",
+			why: "Something already stands there, and in a room's shared trees an arrival only makes a tree, never writes into one.",
+		});
+		expect(readdirSync(tree), "what the folder holds").toEqual(["theirs.txt"]);
+
+		rmSync(tree, { recursive: true });
+		await arriveOn(room, from);
+		await git(tree, "config", "remote.origin.url", "https://example.com/x.git");
+		const moved = await arriveOn(room, from);
+
+		expect(moved.tree).toMatchObject({ did: "refused" });
+		expect(moved.whole, "it arrived whole").toBe(false);
+	});
+
+	it("is refused where its done file names a branch git takes as no name, leaving nothing", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(origin);
+		const { from, based } = await carriedFrom(origin, PLACE);
+		needing(from, [{ commit: based, on: "origin/a..b" }]);
+
+		const { whole, tree: line } = await arriveOn(room, from);
+
+		expect(line?.kind === "tree" ? line.why : undefined).toMatch(
+			new RegExp(
+				`^git couldn't hold ${based} as refs/remotes/origin/a\\.\\.b: `,
+			),
+		);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(readdirSync(room.trees), "what is left in the trees").toEqual([]);
+	});
+
+	it("is taken out again where its place comes to lead out of the room's trees while it is made", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(origin);
+		const { from } = await carriedFrom(origin, PLACE);
+		const link = join(room.home, "world", "trees");
+		const elsewhere = folder(made, "elsewhere");
+
+		const { whole, tree: line } = await arriveOn(room, from, (args) => {
+			if (!args.includes("checkout")) return;
+			rmSync(link);
+			symlinkSync(elsewhere, link);
+		});
+
+		expect(line?.kind === "tree" ? line.why : undefined).toMatch(
+			/outside the work broker's trees/,
+		);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(readdirSync(room.trees), "what is left in the trees").toEqual([]);
+		expect(readdirSync(elsewhere), "what its place now leads to").toEqual([]);
+	});
+
+	it("is taken out again where its place comes to lead to another the room would take", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(origin);
+		const { from } = await carriedFrom(origin, ["world", "trees", "src"]);
+		const link = join(room.home, "world", "trees");
+
+		const { whole, tree: line } = await arriveOn(room, from, (args) => {
+			if (!args.includes("checkout")) return;
+			mkdirSync(join(room.trees, "other"));
+			rmSync(link);
+			symlinkSync(join(room.trees, "other"), link);
+		});
+
+		expect(line?.kind === "tree" ? line.why : undefined).toBe(
+			"Its place came to lead elsewhere while it was made, so it isn't put there.",
+		);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(readdirSync(room.trees), "what is left in the trees").toEqual([
+			"other",
+		]);
+		expect(readdirSync(join(room.trees, "other"))).toEqual([]);
+	});
+
+	it("leaves what arrived at its place while it was made, taking only its own clone out", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(origin);
+		const { from } = await carriedFrom(origin, PLACE);
+		const place = join(room.trees, "app", "src");
+
+		const { whole, tree: line } = await arriveOn(room, from, (args) => {
+			if (!args.includes("checkout")) return;
+			mkdirSync(place);
+			writeFileSync(join(place, "theirs.txt"), "another's\n");
+		});
+
+		expect(line?.kind === "tree" ? line.why : undefined).toBe(
+			"Something arrived there while it was made.",
+		);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(readdirSync(join(room.trees, "app"))).toEqual(["src"]);
+		expect(readdirSync(place)).toEqual(["theirs.txt"]);
+	});
+
+	it("leaves the folder it made where another's work came to lie in it, saying no more", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(origin);
+		const { from, based } = await carriedFrom(origin, PLACE, async (tree) => {
+			await commit(tree, "newer.txt", "pushed after the store's fetch\n");
+			await git(tree, "push", "-q", "origin", "main");
+		});
+
+		const { tree: line } = await arriveOn(room, from, (args) => {
+			if (args.includes("init")) mkdirSync(join(room.trees, "app", "other"));
+		});
+
+		expect(line?.kind === "tree" ? line.why : undefined).toBe(
+			`It needs ${based} from origin/main, which the room's store doesn't hold yet, so arrive again once the store has caught up with origin.`,
+		);
+		expect(readdirSync(join(room.trees, "app"))).toEqual(["other"]);
 	});
 
 	it("leaves the folder it made for the tree's src empty of its clone where the tree is refused", async () => {

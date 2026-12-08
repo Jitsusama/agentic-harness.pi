@@ -251,6 +251,9 @@ describe("where a room takes a tree in the trees folder its sessions share", () 
 		mkdirSync(join(shared, "making", "src.cloning-12-34"), {
 			recursive: true,
 		});
+		mkdirSync(join(shared, "named", "src.cloning-mine"), { recursive: true });
+		mkdirSync(join(shared, "other", "lib.cloning-12-34"), { recursive: true });
+		writeFileSync(join(shared, "file"), "no folder\n");
 
 		expect(onRoom(linked("seat", "src")), "in a checkout").toMatch(
 			/inside the checkout at .*seat, where a tree may be read as its settings or code/,
@@ -264,6 +267,26 @@ describe("where a room takes a tree in the trees folder its sessions share", () 
 			onRoom(linked("making", "src")),
 			"an arrival's clone",
 		).toBeUndefined();
+		expect(onRoom(linked("named", "src")), "named like a clone").toMatch(
+			/in a folder that already holds src\.cloning-mine, which may be another session's/,
+		);
+		expect(onRoom(linked("other", "src")), "another tree's clone").toMatch(
+			/in a folder that already holds lib\.cloning-12-34, which may be another session's/,
+		);
+		expect(onRoom(linked("file", "src")), "in a file").toMatch(
+			/in what can't be read as a folder, so what it holds can't be told/,
+		);
+	});
+
+	it("names the room's shared trees among the places it takes", () => {
+		const outside = join(root, "elsewhere", "app");
+
+		expect(onRoom(outside)).toBe(
+			`Its done file places it at ${outside}, outside the work broker's trees at ${trees} and a tree or its src in the room's shared trees at ${shared}, so it isn't put there.`,
+		);
+		expect(placeRefused(outside, home, trees, undefined, shared)).toBe(
+			`Its done file places it at ${outside}, outside the work broker's trees at ${trees}, a tree or its src in the room's shared trees at ${shared} and the folders checkouts go in, ~/src and ~/world, so it isn't put there.`,
+		);
 	});
 
 	it("judges the place as its links lead, never by what home's link is named", () => {
@@ -283,6 +306,22 @@ describe("where a room takes a tree in the trees folder its sessions share", () 
 		expect(onRoom(join(shared, "out")), "a link as the tree").toMatch(
 			/outside the work broker's trees/,
 		);
+	});
+
+	it("takes the shared trees named through a link, and leaves a place within home to home's own rule", () => {
+		expect(
+			placeRefused(linked("app"), home, trees, ROOM_CHECKOUT_ROOTS, linked()),
+			"named through home's link",
+		).toBeUndefined();
+		// A home that itself lies within the trees named.
+		expect(
+			placeRefused(join(home, "src", "app"), home, trees, undefined, root),
+			"where home's checkouts go",
+		).toBeUndefined();
+		expect(
+			placeRefused(join(home, "docs", "app"), home, trees, undefined, root),
+			"elsewhere in home",
+		).toMatch(/outside the work broker's trees/);
 	});
 
 	it("refuses each of them where no such folder is named, as on a machine that is no room", () => {
