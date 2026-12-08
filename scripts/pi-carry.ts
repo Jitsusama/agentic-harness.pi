@@ -25,7 +25,8 @@
  * session ran under for the node to start it under again. A whole
  * arrival's line names under `aside` each older log of the session it
  * renamed so pi opens only the one placed, and under `notAside` each it
- * left, with why (lib/internal/carry/older-logs.ts). It adds the
+ * left, with why (lib/internal/carry/older-logs.ts), each of which it
+ * says on stderr too. It adds the
  * quest's carried notes this machine's memory lacks, and appends how
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
@@ -107,6 +108,7 @@ import {
 	asksForHelp,
 	CARRY_HELP,
 } from "../lib/internal/carry/help.ts";
+import { logInUse } from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
@@ -332,7 +334,7 @@ if (arriving) {
 		},
 		say: sayKept,
 		signal,
-		runs: runsAgain,
+		inUse: (one) => logInUse(one, sessionRegistryDir()),
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },
@@ -355,6 +357,16 @@ if (arriving) {
 		});
 		return false;
 	});
+	// A log left where it was is the one a start in its folder opens, so
+	// each is said where the other things that didn't go are said.
+	for (const line of said) {
+		if (line.kind !== "sessions") continue;
+		for (const left of line.notAside ?? []) {
+			process.stderr.write(
+				`pi-carry: an older log of ${session} still opens in place of the one that came, where pi is started in its folder: ${left}\n`,
+			);
+		}
+	}
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();

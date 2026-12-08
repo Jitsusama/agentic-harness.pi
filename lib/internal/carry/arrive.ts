@@ -158,12 +158,13 @@ export interface Arriving extends Placing {
 	 */
 	readonly signal?: AbortSignal;
 	/**
-	 * Whether a pi on this machine runs `session` now, as its record here
-	 * says: the logs it left in other folders are then left where they
-	 * are, since that pi writes its log by name. Never asked where it is
-	 * left out.
+	 * Why the logs `session` left on this machine can't be renamed, or
+	 * nothing where it is known that no pi here writes them and no holder
+	 * starts them by their path (log-in-use.ts). Where it says why, each
+	 * is left where it is and said with that why. Left out, none is put
+	 * aside, since nothing then says a rename is safe.
 	 */
-	readonly runs?: (session: string) => boolean;
+	readonly inUse?: (session: string) => string | undefined;
 }
 
 /**
@@ -323,10 +324,6 @@ async function placeArrived(
 /** No older log put aside, and none said to be left. */
 const NONE_OLDER: OlderLogs = { aside: [], kept: [] };
 
-/** Why an older log is left where a pi here runs its session. */
-const RUNS_HERE =
-	"a pi here runs this session and writes its log by name, so it would make another under the name this one left";
-
 /**
  * Puts aside the logs the session left here in other folders than the
  * one its log was `placed` for: each is older than that one, and pi
@@ -336,8 +333,12 @@ const RUNS_HERE =
  * saying where the session is. It is done only for the session this
  * arrival was asked for: the done file is another machine's to write,
  * and a fenced command's, and one naming another session would hide
- * that session's logs. Where a pi here runs the session each is left
- * and said, since that pi writes on under the old name.
+ * that session's logs. Where a pi here may still write them, or a
+ * holder start them by their path, each is left and said with why.
+ *
+ * Nothing compares what an older log holds with what came: one a
+ * person opened here and worked in since the session left is put aside
+ * with the rest, kept whole under the name the line says.
  */
 function olderAside(
 	arriving: Arriving,
@@ -345,8 +346,10 @@ function olderAside(
 	placed: string,
 ): OlderLogs {
 	if (handover.session !== arriving.session) return NONE_OLDER;
-	const held = arriving.runs?.(handover.session) ? RUNS_HERE : undefined;
-	// Read last, so a stop that came while its pi was asked after counts.
+	if (arriving.inUse === undefined) return NONE_OLDER;
+	const held = arriving.inUse(handover.session);
+	// A stop told while the log was placed puts none aside: its arrival
+	// fails, and is tried again.
 	if (arriving.signal?.aborted) return NONE_OLDER;
 	return olderLogsAside(
 		handover.session,

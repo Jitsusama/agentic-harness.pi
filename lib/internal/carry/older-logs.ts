@@ -17,7 +17,14 @@
  * whose header names the id. Only those named as pi names a log,
  * `<time>_<id>.jsonl`, are opened to read their header, so a store of
  * thousands costs a listing and not a read of each, and a short id
- * takes in no other session's.
+ * takes in no other session's. In the placed log's own folder every
+ * log is read, whatever its name: an arrival places a log under the
+ * name its done file gives, and pi there reads each one's header.
+ *
+ * A log is told from the one placed by the file it is, read again at
+ * each, so one placed again meanwhile is still the one that came.
+ * Where the placed log can't be found, none is put aside, since none
+ * can then be told from it.
  *
  * What it leaves as it found it: a start that names an older log by its
  * path finds no file there, and pi then starts an empty session under
@@ -26,7 +33,7 @@
  */
 
 import { lstatSync, readdirSync, renameSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { headerId } from "../quest/reopening/carried.ts";
 import { messageOf } from "./message.ts";
 
@@ -69,9 +76,15 @@ export function olderLogsAside(
 ): OlderLogs {
 	const aside: string[] = [];
 	const kept: string[] = [];
-	const came = fileAt(placed);
-	for (const older of logsOf(id, sessions)) {
-		if (came !== undefined && fileAt(older) === came) continue;
+	for (const older of logsOf(id, sessions, dirname(placed))) {
+		const came = fileAt(placed);
+		if (came === undefined) {
+			kept.push(
+				`${older}: the log that came isn't to be found at ${placed}, so none can be told from it`,
+			);
+			continue;
+		}
+		if (fileAt(older) === came) continue;
 		if (held !== undefined) {
 			kept.push(`${older}: ${held}`);
 			continue;
@@ -116,14 +129,23 @@ function standsAt(path: string): boolean {
 	return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 }
 
-/** Every log of the session `id` in pi's store `sessions`, in order. */
-function logsOf(id: string, sessions: string): string[] {
+/**
+ * Every log of the session `id` in pi's store `sessions`, in order:
+ * those named as pi names one, and in the folder `beside` those under
+ * any name.
+ */
+function logsOf(id: string, sessions: string, beside: string): string[] {
 	const found: string[] = [];
+	const own = fileAt(beside);
 	for (const folder of namesIn(sessions)) {
 		const under = join(sessions, folder);
 		if (!is(under, "folder")) continue;
+		const ending =
+			own !== undefined && fileAt(under) === own
+				? SESSION_LOG
+				: `_${id}${SESSION_LOG}`;
 		for (const name of namesIn(under)) {
-			if (!name.endsWith(`_${id}${SESSION_LOG}`)) continue;
+			if (!name.endsWith(ending)) continue;
 			const path = join(under, name);
 			if (is(path, "file") && headerId(path) === id) found.push(path);
 		}

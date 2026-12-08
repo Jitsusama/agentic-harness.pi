@@ -145,12 +145,22 @@ would have its next start read the session as living here.
   `pi --session <id>` typed there then finds the one placed in another
   project and asks whether to fork it: the session itself is started
   in the folder the arrival named. A start that names the older log by
-  its path finds no file and opens an empty session. An arrival that
-  isn't whole, or one that found a pi here running the session, leaves
-  the older log where it was, and where the arrival came whole that
-  log still opens in place of the one that came. The arrival's last
-  line, kept under `arrivals/` in the quest's scratch, names each log
-  it renamed and each it left.
+  its path finds no file and opens an empty session. Nothing compares
+  what the older log holds with what came, so one worked in here since
+  the session left is renamed with the rest, kept whole under its new
+  name. An arrival that isn't whole leaves the older log where it was
+  and names none. So does a whole one that can't tell that no pi here
+  writes that log and no holder starts it by its path: this machine's
+  record of the session is unreadable, or names a process that runs,
+  or one that can't be asked after, or the session is parked. That
+  log then still opens in place of the one that came. A pi that keeps
+  no record of its session, as one run to print, isn't seen.
+- Only a whole arrival's last line names the logs it renamed, under
+  `aside`, and those it left, each with why, under `notAside`; the
+  ones left are said on stderr too. The line is kept under `arrivals/`
+  in the quest's scratch until the session's next arrival writes over
+  it, after which a log's `.aside-<time>` name is all that says it was
+  renamed.
 - A log's last message is looked for in its last 64 MiB. Past that it
   reads as not run since.
 - Under a holder, the window of a start that is turned away may close

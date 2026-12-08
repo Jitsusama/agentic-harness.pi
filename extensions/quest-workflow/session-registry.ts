@@ -175,13 +175,20 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		const resumed =
 			existing.closedAt !== undefined ||
 			namesAnotherProcess(existing, input.process);
+		// One resumed is recorded in the folder it runs in now, where it
+		// names one: a session carried back from another machine is placed
+		// where its tree arrived, and pi opens an id's log only from that
+		// log's folder, so Restore must start it there.
 		const live = resumed
-			? reopenRecord(existing, {
-					instanceId: input.instanceId,
-					...(input.process ? { process: input.process } : {}),
-					...(input.terminal ? { terminal: input.terminal } : {}),
-					...(input.env ? { env: input.env } : {}),
-				})
+			? {
+					...reopenRecord(existing, {
+						instanceId: input.instanceId,
+						...(input.process ? { process: input.process } : {}),
+						...(input.terminal ? { terminal: input.terminal } : {}),
+						...(input.env ? { env: input.env } : {}),
+					}),
+					...(input.cwd ? { cwd: input.cwd } : {}),
+				}
 			: startedAs(existing, input.env);
 		// A session that reaches this code is running a process that
 		// keeps the registry, so it has a shutdown hook and is no longer
