@@ -4,7 +4,10 @@
  * left, with why, wherever that can't be told.
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rosterDir, rosterPath } from "../../../../lib/core/session/roster.ts";
@@ -14,10 +17,12 @@ import {
 	PARKED_HERE,
 	RUNS_HERE,
 } from "../../../../lib/internal/carry/log-in-use.ts";
-import { takePidNamespaceAs } from "../../../../lib/internal/process/pid-namespace.ts";
-import type {
-	ProcessIdentity,
-	ProcessProbe,
+import { pidNamespaceHere } from "../../../../lib/internal/process/pid-namespace.ts";
+import {
+	identityFromInspection,
+	localProcessDeps,
+	type ProcessIdentity,
+	type ProcessProbe,
 } from "../../../../lib/internal/quest/sessions/process-liveness.ts";
 import {
 	closeRecord,
@@ -32,13 +37,10 @@ beforeEach(() => {
 	// What this machine keeps of parks and rosters, read by the defaults.
 	savedStateHome = process.env.XDG_STATE_HOME;
 	process.env.XDG_STATE_HOME = folder(made, "state");
-	// As on a desk: a room's tests run in a pid namespace of their own.
-	takePidNamespaceAs(false);
 });
 afterEach(() => {
 	if (savedStateHome !== undefined) process.env.XDG_STATE_HOME = savedStateHome;
 	else delete process.env.XDG_STATE_HOME;
-	takePidNamespaceAs(undefined);
 	removeAll(made);
 });
 
@@ -73,8 +75,16 @@ function opened(process?: ProcessIdentity) {
 	});
 }
 
-/** Asks with nothing parked or hosted, the machine answering `found` of any process. */
-function asked(registry: string, found: ProcessProbe = "gone", apart = false) {
+/** How Linux names a pid namespace, and another. */
+const A_SPACE = "pid:[4026531836]";
+const ANOTHER_SPACE = "pid:[4026532901]";
+
+/**
+ * Asks with nothing parked or hosted and every roster read, the machine
+ * answering `found` of any process, from the pid namespace `here`, or
+ * where there are none, as on a Mac.
+ */
+function asked(registry: string, found: ProcessProbe = "gone", here?: string) {
 	const probed: ProcessIdentity[] = [];
 	const why = logInUse(SESSION, registry, {
 		probe: (process) => {
@@ -83,7 +93,8 @@ function asked(registry: string, found: ProcessProbe = "gone", apart = false) {
 		},
 		parked: () => false,
 		hosted: () => false,
-		apart,
+		unread: () => [],
+		space: () => here,
 	});
 	return { why, probed };
 }
@@ -155,32 +166,69 @@ describe("whether the logs a session left here may be renamed", () => {
 		},
 	);
 
-	it("says nothing where a reader recorded that it died and its record names no process", () => {
+	// A reader closes only a record that names a process, so one closed
+	// as died that names none was written by something else.
+	it("says it can't tell where a reader recorded that it died and its record names no process", () => {
 		const registry = registryWith(
 			JSON.stringify(closeRecord(opened(), "died", NOW)),
 		);
 
-		expect(asked(registry).why).toBeUndefined();
+		expect(asked(registry).why).toBe(
+			`its record here names no process, ${UNTOLD}`,
+		);
 	});
 
-	// A process in a pid namespace of its own sees none outside it, so
-	// a pi that runs there reads as gone to it; one it does see runs.
-	it("says it can't tell where the process reads as gone to one that sees none outside its own pid namespace", () => {
-		const registry = registryWith(JSON.stringify(opened(ITS_PI)));
-
-		expect(asked(registry, "gone", true).why).toBe(
-			`this process runs where it sees no process outside its own pid namespace, ${UNTOLD}`,
+	// Nothing says who closed it, so it isn't taken as its own pi's word.
+	it("asks after the process where its record is closed and says no reason", () => {
+		const registry = registryWith(
+			JSON.stringify({ ...opened(ITS_PI), closedAt: NOW.toISOString() }),
 		);
-		expect(asked(registry, "matching", true).why).toBe(RUNS_HERE);
+
+		expect(asked(registry, "matching")).toEqual({
+			why: RUNS_HERE,
+			probed: [ITS_PI],
+		});
+		expect(asked(registry, "gone").why).toBeUndefined();
+	});
+
+	// A pid names a process only among those counted with it: a room's
+	// pi is pid 2 in a namespace of its own, and to one asking from the
+	// machine's own that pid is another process, which reads as gone.
+	it("believes a process gone only where its record counted it in the pid namespace asked from", () => {
+		const counted = { ...ITS_PI, pidSpace: A_SPACE };
+		const registry = registryWith(JSON.stringify(opened(counted)));
+		const elsewhere = `the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`;
+
+		expect(asked(registry, "gone", A_SPACE).why).toBeUndefined();
+		expect(asked(registry, "gone", ANOTHER_SPACE).why).toBe(elsewhere);
 		expect(
-			asked(registry, "unknown", true).why,
+			asked(registry, "gone").why,
+			"asked from where no namespace is read",
+		).toBe(elsewhere);
+		expect(asked(registry, "matching", ANOTHER_SPACE).why).toBe(RUNS_HERE);
+		expect(
+			asked(registry, "unknown", ANOTHER_SPACE).why,
 			"one that can't be asked after is said as that",
 		).toBe(
 			`this machine couldn't say whether the process its record names still runs, ${UNTOLD}`,
 		);
 		expect(
-			asked(registryWith(), "gone", true).why,
+			asked(registryWith(), "gone", ANOTHER_SPACE).why,
 			"one with no record here was loaded by no pi",
+		).toBeUndefined();
+	});
+
+	// An older harness wrote no namespace beside the pid.
+	it("says it can't tell where a record that says no pid namespace reads as gone on a machine that keeps them", () => {
+		const registry = registryWith(JSON.stringify(opened(ITS_PI)));
+
+		expect(asked(registry, "gone", A_SPACE).why).toBe(
+			`its record here doesn't say which pid namespace its process was counted in, ${UNTOLD}`,
+		);
+		expect(asked(registry, "matching", A_SPACE).why).toBe(RUNS_HERE);
+		expect(
+			asked(registry, "gone").why,
+			"where there are none, as on a Mac, its pid names it",
 		).toBeUndefined();
 	});
 
@@ -251,6 +299,34 @@ describe("whether the logs a session left here may be renamed", () => {
 		expect(sessions).toEqual([SESSION]);
 	});
 
+	// A roster that is there and can't be read may be the one keeping it.
+	it("says it can't tell where a host's roster here couldn't be read, whatever its record says", () => {
+		const unreadable = {
+			probe: () => "gone" as const,
+			parked: () => false,
+			hosted: () => false,
+			unread: () => ["work-background.json", "home-attended.json"],
+		};
+		const why =
+			"a host's roster here couldn't be read (work-background.json, home-attended.json), so whether a host keeps this session isn't known";
+
+		expect(logInUse(SESSION, registryWith(), unreadable)).toBe(why);
+		expect(
+			logInUse(
+				SESSION,
+				registryWith(JSON.stringify(closeRecord(opened(), "quit", NOW))),
+				unreadable,
+			),
+		).toBe(why);
+		expect(
+			logInUse(SESSION, registryWith(), {
+				...unreadable,
+				hosted: () => true,
+			}),
+			"one a roster that was read keeps is said as kept",
+		).toBe(HOSTED_HERE);
+	});
+
 	it("reads this machine's own park marker where it isn't told how", () => {
 		writeParked({
 			session: SESSION,
@@ -289,9 +365,18 @@ describe("whether the logs a session left here may be renamed", () => {
 		expect(logInUse(SESSION, registryWith())).toBeUndefined();
 	});
 
-	it("reads whether this process is in a pid namespace apart where it isn't told", () => {
-		const registry = registryWith(JSON.stringify(opened(ITS_PI)));
-		takePidNamespaceAs(true);
+	it("reads which of this machine's own host rosters can't be read where it isn't told how", () => {
+		mkdirSync(rosterDir(), { recursive: true });
+		writeFileSync(rosterPath("work-background"), "{ half a ros");
+
+		expect(logInUse(SESSION, registryWith())).toBe(
+			"a host's roster here couldn't be read (work-background.json), so whether a host keeps this session isn't known",
+		);
+	});
+
+	it("reads this process's own pid namespace where it isn't told", () => {
+		const counted = { ...ITS_PI, pidSpace: "pid:[1]" };
+		const registry = registryWith(JSON.stringify(opened(counted)));
 
 		expect(
 			logInUse(SESSION, registry, {
@@ -300,8 +385,37 @@ describe("whether the logs a session left here may be renamed", () => {
 				hosted: () => false,
 			}),
 		).toBe(
-			`this process runs where it sees no process outside its own pid namespace, ${UNTOLD}`,
+			`the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`,
 		);
+	});
+
+	// Held to the machine's own word of a process that ran and then didn't.
+	it("says a pi here runs it while a process this machine started runs, and nothing once it is gone", async () => {
+		const its = spawn("sleep", ["600"], { stdio: "ignore" });
+		const gone = once(its, "exit");
+		if (its.pid === undefined) throw new Error("no process was started");
+		const named = identityFromInspection(
+			hostname(),
+			its.pid,
+			localProcessDeps().inspect(its.pid),
+		);
+		if (named === undefined) throw new Error("its start couldn't be read");
+		const space = pidNamespaceHere();
+		const registry = registryWith(
+			JSON.stringify(
+				opened({
+					...named,
+					...(space === undefined ? {} : { pidSpace: space }),
+				}),
+			),
+		);
+
+		const running = logInUse(SESSION, registry);
+		its.kill("SIGKILL");
+		await gone;
+
+		expect(running).toBe(RUNS_HERE);
+		expect(logInUse(SESSION, registry)).toBeUndefined();
 	});
 
 	it("asks this machine itself where it isn't told how", () => {

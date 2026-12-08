@@ -29,6 +29,7 @@ import {
 	lastingViewWords,
 	RELEASED_EXIT,
 	rosterHolds,
+	rostersUnread,
 	viewingWords,
 	viewWords,
 	wakeHeld,
@@ -162,6 +163,44 @@ describe("the conversations the rosters keep", () => {
 
 		expect(rosterHolds(rosters).size).toBe(0);
 		expect(rosterHolds(join(root, "none")).size).toBe(0);
+	});
+});
+
+describe("the rosters that are there and can't be read", () => {
+	it("are those that hold no roster of their own key, or can't be opened, by name in order", () => {
+		roster("work-background", [kept]);
+		writeFileSync(join(rosters, "work-attended.json"), "{not json");
+		// One entry out of shape and the whole roster is refused.
+		writeFileSync(
+			join(rosters, "home-background.json"),
+			JSON.stringify({
+				v: 1,
+				key: "home-background",
+				sessions: [{ sessionId: open }],
+			}),
+		);
+		mkdirSync(join(rosters, "home-attended.json"));
+		writeFileSync(join(rosters, "notes.txt"), "no roster");
+
+		expect(rostersUnread(rosters)).toEqual([
+			"home-attended.json",
+			"home-background.json",
+			"work-attended.json",
+		]);
+	});
+
+	it("are none where every roster reads, or no roster folder is", () => {
+		roster("work-background", [kept]);
+
+		expect(rostersUnread(rosters)).toEqual([]);
+		expect(rostersUnread(join(root, "none"))).toEqual([]);
+	});
+
+	it("is the folder itself where it is there and can't be listed", () => {
+		const file = join(root, "a-file");
+		writeFileSync(file, "no folder");
+
+		expect(rostersUnread(file)).toEqual([file]);
 	});
 });
 

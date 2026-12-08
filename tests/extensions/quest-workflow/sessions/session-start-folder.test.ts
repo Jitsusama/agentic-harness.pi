@@ -1,14 +1,19 @@
 /**
  * A session resumed in a pi says which file keeps its log, so that its
  * record names the folder that log names and not the one pi runs in:
- * at its start, and when it loads a quest.
+ * at its start, when a quest is made in it before any start recorded
+ * it, and when another session's pi swaps onto it.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BudgetKeeper } from "../../../../extensions/quest-workflow/budget.ts";
-import { stopHeartbeat } from "../../../../extensions/quest-workflow/session-registry.ts";
+import {
+	handOverSession,
+	recordSession,
+	stopHeartbeat,
+} from "../../../../extensions/quest-workflow/session-registry.ts";
 import {
 	readRecord,
 	saveRecord,
@@ -89,8 +94,11 @@ function logNamingArrived(): string {
 	return path;
 }
 
-/** The session's context in a pi that runs in the test's folder. */
-function contextKeeping(log: string) {
+/** The session's context in a pi that runs in the test's folder, keeping its log at `log`, or as `said`. */
+function contextKeeping(
+	log: string,
+	said: () => string | undefined = () => log,
+) {
 	return {
 		cwd: root,
 		hasUI: false,
@@ -98,7 +106,7 @@ function contextKeeping(log: string) {
 		ui: new Proxy({}, { get: () => () => undefined }),
 		sessionManager: {
 			getSessionId: () => SESSION,
-			getSessionFile: () => log,
+			getSessionFile: said,
 			isPersisted: () => true,
 			getEntries: () => [],
 			getBranch: () => [],
@@ -128,7 +136,9 @@ it("records a session resumed at its start in the folder its log names", async (
 	expect(readRecord(SESSION)?.closedAt, "it runs again").toBeUndefined();
 });
 
-it("records a session resumed by loading a quest in the folder its log names", async () => {
+// A quest made in a session whose start recorded nothing, as one
+// started before this extension loaded, is the first to record it.
+it("records a session a quest is made in, resumed and not yet recorded, in the folder its log names", async () => {
 	const pi = fakePi();
 	const state = createQuestState({ questsRoot: join(root, "quests") });
 
@@ -141,4 +151,53 @@ it("records a session resumed by loading a quest in the folder its log names", a
 
 	succeeded(created);
 	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+});
+
+// Its log can't be asked after, so nothing says where it was placed:
+// the session is recorded all the same, where it was.
+it("records a session whose pi can't say which file keeps its log, in the folder it had", async () => {
+	const pi = fakePi();
+	const state = createQuestState({ questsRoot: join(root, "quests") });
+
+	const created = await withSession(SESSION, () =>
+		handle(
+			state,
+			pi,
+			contextKeeping("", () => {
+				throw new Error("the session manager is gone");
+			}),
+			{ action: "create", title: "Came back" },
+		),
+	);
+
+	succeeded(created);
+	expect(readRecord(SESSION)).toMatchObject({ cwd: "/before" });
+	expect(readRecord(SESSION)?.closedAt, "it runs again").toBeUndefined();
+});
+
+// `/resume` in another session's pi: the record is opened under that
+// process before the session it swaps onto starts, and the start then
+// finds a record already its own, which it moves nowhere.
+it("records a session another session's pi swaps onto in the folder its log names", async () => {
+	const log = logNamingArrived();
+	const swapping = {
+		sessionId: "b",
+		cwd: root,
+		instanceId: "inst-swapping",
+	};
+
+	const onto = withSession("b", () => handOverSession(swapping, log));
+	withSession(SESSION, () =>
+		recordSession({
+			sessionId: SESSION,
+			cwd: root,
+			instanceId: "inst-swapping",
+			sessionFile: log,
+		}),
+	);
+	withSession("b", stopHeartbeat);
+
+	expect(onto).toBe(SESSION);
+	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+	expect(readRecord(SESSION)?.closedAt, "it runs again").toBeUndefined();
 });

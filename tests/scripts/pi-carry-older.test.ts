@@ -4,8 +4,9 @@
  * manager then opens: pi opens an id's log in the folder it is started
  * in before any other, so that older log opened in place of the one
  * that came. The arrival puts it aside, and leaves it, saying so,
- * where this machine's own record says a pi here still runs the
- * session, or its own marker that the session is held parked.
+ * where this machine's own record, in whichever realm keeps it, says a
+ * pi here still runs the session, or its own marker that the session
+ * is held parked.
  */
 
 import { execFile } from "node:child_process";
@@ -163,6 +164,45 @@ describe("pi-carry, arriving where the session left an older log in another fold
 		expect(arrived.stderr).toBe(
 			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. Until it is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.\n`,
 		);
+		expect(existsSync(older), "it is left where it was").toBe(true);
+	});
+
+	// pi's store is the machine's, and each realm keeps its own records:
+	// the log may be open in a pi of another realm than the arrival's.
+	it("leaves it where another realm's record on this machine says a pi here runs the session", {
+		timeout: 60_000,
+	}, async () => {
+		const { state, before, older, arrive, tree } = await carriedToWhereItRan();
+		const registry = join(
+			state("realms"),
+			"other",
+			"quest-workflow",
+			"sessions",
+		);
+		const itsPi = currentProcessIdentity();
+		if (itsPi === undefined) throw new Error("this process can't be named");
+		mkdirSync(registry, { recursive: true });
+		writeFileSync(
+			join(registry, `${SESSION}.json`),
+			JSON.stringify(
+				openRecord({
+					sessionId: SESSION,
+					instanceId: "i-1",
+					cwd: before,
+					process: itsPi,
+					now: new Date(),
+				}),
+			),
+		);
+
+		const arrived = await arrive();
+
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: tree }],
+			notAside: [`${older}: ${RUNS_HERE}`],
+		});
 		expect(existsSync(older), "it is left where it was").toBe(true);
 	});
 
