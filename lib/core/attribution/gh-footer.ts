@@ -49,9 +49,9 @@ export interface Unfooted {
 	readonly unread: boolean;
 }
 
-/** A body flag or a heredoc on a line whose commands can't be told apart. */
+/** A body flag on a line whose commands can't be told apart. */
 const SENDS_A_BODY =
-	/(?:^|\s)(?:--body(?:-file)?|-[A-Za-z]*[bF][A-Za-z]*)(?:[=\s]|$)|<</;
+	/(?:^|\s)(?:--body(?:-file)?|-[A-Za-z]*[bF][A-Za-z]*)(?:[=\s]|$)/;
 
 /** Where a footer should be inserted, with the body it joins. */
 interface BodyInsertion {
