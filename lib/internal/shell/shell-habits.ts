@@ -72,6 +72,14 @@ export function stashRefusal(stripped: string): string | undefined {
 }
 
 /**
+ * What the result of a command that stashed work says. The refusal
+ * gave the session one fact, that a stash is where nothing else looks,
+ * and the result gives it with the way back.
+ */
+export const STASH_SAID =
+	"This command stashes work, which no other session and no quest can see, in a list every worktree of the repo shares. `git stash list` shows it and `git stash pop` brings it back. Work a later session should find belongs on a branch: work's branch action, then record.";
+
+/**
  * The files git tracks that a command rewrites from the shell: the
  * targets of its redirects, `tee`, `sed -i` and `perl -i`, placed in
  * the directory each part of the command runs in. A target whose place
