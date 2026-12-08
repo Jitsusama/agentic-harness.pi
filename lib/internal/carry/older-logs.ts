@@ -140,8 +140,7 @@ function logsOf(id: string, sessions: string, beside: string): string[] {
 	for (const folder of namesIn(sessions)) {
 		const under = join(sessions, folder);
 		if (!is(under, "folder")) continue;
-		const ending =
-			fileAt(under) === own ? SESSION_LOG : `_${id}${SESSION_LOG}`;
+		const ending = fileAt(under) === own ? SESSION_LOG : `_${id}${SESSION_LOG}`;
 		for (const name of namesIn(under)) {
 			if (!name.endsWith(ending)) continue;
 			const path = join(under, name);
