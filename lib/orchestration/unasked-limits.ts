@@ -251,13 +251,39 @@ function narrowsVerdict(sentence: string): boolean {
 }
 
 /**
- * What an orchestrator's message is said to do, for its sender to
- * mend, when a sentence narrows the verdict of something done in the
- * person's name and cites no source; undefined when none does. It
- * reads on from what went: "It", or "Its note".
+ * The sentence of an orchestrator's message that narrows the verdict
+ * of something done in the person's name and cites no source;
+ * undefined when none does.
  */
 export function unaskedLimit(text: string): string | undefined {
-	const unasked = sentences(text).find(narrowsVerdict);
-	if (unasked === undefined) return undefined;
-	return `limits a verdict the person didn't ask to limit ("${unasked}"). A limit on what's approved, blocked or left a comment is his to set. It went as written, so mend it now with a second message: quote his words and say they are his, give the id of the message it comes from, name the standing rule or document, or the owner whose ruling it is by address; or take the limit back.`;
+	return sentences(text).find(narrowsVerdict);
+}
+
+/**
+ * How what carried a limit went: a message `sent`, a session
+ * `started` on a note, `nowhere` where nothing was sent or started
+ * (a dry run, a session only reached), or a start that `failed` and
+ * may still land.
+ */
+export type Went = "sent" | "started" | "nowhere" | "failed";
+
+/** Where and when each is mended, which the sources then follow. */
+const MENDED: Record<Went, string> = {
+	sent: "It went as written, so mend it now with a message that `supersedes` this one",
+	started:
+		"It went as written, so mend it now with a message to the session it started",
+	nowhere: "Nothing went, so mend it before it does",
+	failed:
+		"Mend it before spawning again, and with a message to that session if this start still lands",
+};
+
+/**
+ * What a message or note is said to do, for its sender to mend, where
+ * its `sentence` is an unasked limit. It reads on from what carried
+ * it: "It", or "Its note". Until 8 December one wording said "it went
+ * as written, mend it with a second message" however it went, a dry
+ * run included.
+ */
+export function limitSaid(sentence: string, went: Went): string {
+	return `limits a verdict the person didn't ask to limit ("${sentence}"). A limit on what's approved, blocked or left a comment is his to set. ${MENDED[went]}: quote his words and say they are his, give the id of the message it comes from, name the standing rule or document, or the owner whose ruling it is by address; or take the limit back.`;
 }

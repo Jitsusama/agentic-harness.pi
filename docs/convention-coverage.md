@@ -30,7 +30,7 @@ of slipping into the wild for someone to spot in a bad artifact.
 | --- | --- |
 | 🟢 | **Enforced.** A gate detects the violation and blocks the first offence with a skill-grounded message. |
 | 🔇 | **Silent translation.** A render-identical conversion happens at write time with no gate or block. Reserved for cases with exactly one correct output and zero judgment. |
-| 📋 | **Advisory only.** Validated and surfaced in the human review panel as an indicator, but never blocked. |
+| 📋 | **Advisory only.** Validated and surfaced as an indicator, in the human review panel or in the tool's own answer, but never blocked. |
 | 🚫 | **Deliberately not gated.** Mechanically detectable but excluded on purpose, with the rationale recorded. |
 | ⚪ | **Skill-only.** Judgment-based rule, not mechanically detectable. Lives in the skill and the resident reminder. |
 | 🔴 | **Gap.** Gateable rule with no gate. Action item. |

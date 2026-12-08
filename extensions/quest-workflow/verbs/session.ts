@@ -55,7 +55,10 @@ import {
 import { hostHold } from "../../../lib/internal/session/host-holds.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import { runsAsAsked } from "../../../lib/mesh/node.ts";
-import { unaskedLimit } from "../../../lib/orchestration/unasked-limits.ts";
+import {
+	limitSaid,
+	unaskedLimit,
+} from "../../../lib/orchestration/unasked-limits.ts";
 import {
 	describePlan,
 	type OpenedTerminal,
@@ -137,7 +140,7 @@ interface SpawnSaid {
 	planned?: boolean;
 	/** The model the spawn named, as its answer says it. */
 	model?: string;
-	/** A limit its note puts on a verdict that the person never set. */
+	/** The sentence of its note limiting a verdict the person never set. */
 	limit?: string;
 }
 
@@ -167,6 +170,7 @@ export async function spawn(
 			said.model,
 		),
 		said.limit,
+		said.planned === true || params.dryRun === true,
 	);
 	if (!said.budget) return result;
 	// Refused once it was named, the quest keeps it, and is told so.
@@ -257,13 +261,25 @@ function withModel(
  * A spawn's answer saying the limit its note put on a verdict that the
  * person never set, for the spawner to mend: the session starts all the
  * same, since a start refused over one sentence costs the person a turn.
+ * It says where the note went: with the session started, nowhere on a
+ * dry run or where a session was only reached, and, where the start
+ * failed, with it if it still lands.
  */
 function withLimit(
 	result: QuestResult,
 	limit: string | undefined,
+	planned: boolean,
 ): QuestResult {
-	if (!result.ok || limit === undefined) return result;
-	return { ...result, message: `${result.message} Its note ${limit}` };
+	if (limit === undefined) return result;
+	if (!result.ok) {
+		return {
+			...result,
+			guidance: `${result.guidance} Its note ${limitSaid(limit, "failed")}`,
+		};
+	}
+	const nowhere = planned || REACHED.has(String(result.details?.how));
+	const said = limitSaid(limit, nowhere ? "nowhere" : "started");
+	return { ...result, message: `${result.message} Its note ${said}` };
 }
 
 /**

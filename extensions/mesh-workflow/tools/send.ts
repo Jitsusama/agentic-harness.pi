@@ -55,7 +55,10 @@ import {
 } from "../../../lib/mesh/thread.ts";
 import { senderOf, stampedAt } from "../../../lib/mesh/transport.ts";
 import { doneAlreadyRefusal } from "../../../lib/orchestration/done-acts.ts";
-import { unaskedLimit } from "../../../lib/orchestration/unasked-limits.ts";
+import {
+	limitSaid,
+	unaskedLimit,
+} from "../../../lib/orchestration/unasked-limits.ts";
 import { handsRefusal } from "../joels-hands.ts";
 import { type Found, findAbove, orKept } from "./above.ts";
 import { questionAsk } from "./ask.ts";
@@ -474,7 +477,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		intent.why ?? "",
 	].filter(Boolean);
 	const notes: string[] = [
-		...(limits === undefined ? [] : [`It ${limits}`]),
+		...(limits === undefined ? [] : [`It ${limitSaid(limits, "sent")}`]),
 		...(needed.note ? [needed.note] : []),
 		...(said.length > 0
 			? [
