@@ -176,7 +176,8 @@ export function registerGuardian<T>(
 
 			// The one sanctioned place a guardian rewrite is applied. The
 			// history guardian uses it to turn a bare force push into a
-			// leased one.
+			// leased one, and to keep a copy before a command that throws
+			// work away.
 			if ("rewrite" in result) {
 				(event.input as { command: string }).command = result.rewrite;
 				if (trackedName) record(trackedName, { kind: "rewritten" });
