@@ -233,14 +233,19 @@ describe("a destructive git command under the shipped policy", () => {
 		await git(repo, "commit", "-qm", "unmerged work");
 		const tip = await git(repo, "rev-parse", "HEAD");
 		await git(repo, "checkout", "-q", "main");
+		await git(repo, "branch", "topic/two");
+		const main = await git(repo, "rev-parse", "HEAD");
 
-		const ran = await run(await rewritten("git branch -D topic/one"));
+		const ran = await run(await rewritten("git branch -D topic/one topic/two"));
 
 		expect(ran.code, ran.out).toBe(0);
-		expect(await git(repo, "branch", "--list", "topic/one")).toBe("");
+		expect(await git(repo, "branch", "--list", "topic/*")).toBe("");
 		expect(await kept()).toEqual([
 			expect.stringMatching(
 				new RegExp(`^refs/kept-aside/[^/]+/branch/topic/one ${tip}$`),
+			),
+			expect.stringMatching(
+				new RegExp(`^refs/kept-aside/[^/]+/branch/topic/two ${main}$`),
 			),
 		]);
 		const back = await run(bringsBack(ran.out));
@@ -325,11 +330,12 @@ describe("a destructive git command under the shipped policy", () => {
 		await git(bare, "init", "-q", "-b", "main");
 
 		const ran = await run(
-			`${await rewritten("git reset --hard")}; git for-each-ref`,
+			`${await rewritten("git reset --hard")} && git for-each-ref`,
 			bare,
 		);
 
-		expect(ran.out).not.toMatch(/kept-aside/);
+		expect(ran.code, ran.out).toBe(0);
+		expect(ran.out).not.toMatch(/kept-aside|Not run: /);
 	});
 
 	it("keeps nothing where an unmerged index holds what the last commit does", async () => {
@@ -380,6 +386,8 @@ describe("a destructive git command under the shipped policy", () => {
 		expect(ran.code, ran.out).not.toBe(0);
 		expect(read("README.md")).toBe("unsaved\n");
 		expect(ran.out).toMatch(/^Not run: /m);
+		// Git's own reason, which says what to mend.
+		expect(ran.out).toMatch(/cannot (?:lock|create)/);
 		expect(ran.out).not.toMatch(/^after$/m);
 	});
 
@@ -398,6 +406,61 @@ describe("a destructive git command under the shipped policy", () => {
 		expect(ran.code, ran.out).not.toBe(0);
 		expect(ran.out).toMatch(/^Not run: /m);
 		expect(await git(repo, "rev-parse", "topic/one")).toBe(tip);
+	});
+
+	it("keeps the tip of the branch last checked out, named as git names it", async () => {
+		await git(repo, "checkout", "-qb", "topic/one");
+		write("only-here.txt", "unmerged\n");
+		await git(repo, "add", "only-here.txt");
+		await git(repo, "commit", "-qm", "unmerged work");
+		const tip = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "checkout", "-q", "main");
+
+		const ran = await run(await rewritten("git branch -D @{-1}"));
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(await git(repo, "branch", "--list", "topic/one")).toBe("");
+		expect(await kept()).toEqual([
+			expect.stringMatching(
+				new RegExp(`^refs/kept-aside/[^/]+/branch/topic/one ${tip}$`),
+			),
+		]);
+	});
+
+	it("names a way back that runs as written for a branch named in the shell's own characters", async () => {
+		await git(repo, "branch", "wip;date");
+		const tip = await git(repo, "rev-parse", "HEAD");
+
+		const ran = await run(await rewritten("git branch -D 'wip;date'"));
+		const back = await run(bringsBack(ran.out));
+
+		expect(back.code, back.out).toBe(0);
+		expect(await git(repo, "rev-parse", "refs/heads/wip;date")).toBe(tip);
+	});
+
+	it("runs a reset that ends in a comment, its copy kept first", async () => {
+		write("README.md", "unsaved\n");
+
+		const ran = await run(
+			await rewritten("git reset --hard HEAD # back to the last commit"),
+		);
+
+		expect(ran.code, ran.out).toBe(0);
+		expect(read("README.md")).toBe("scratch repo\n");
+		expect(await kept()).toHaveLength(1);
+	});
+
+	it("brings the work back onto the commit a reset moved to", async () => {
+		write("extra.txt", "one\n");
+		await git(repo, "add", "extra.txt");
+		await git(repo, "commit", "-qm", "a second commit");
+		write("README.md", "unsaved\n");
+
+		const ran = await run(await rewritten("git reset --hard HEAD~1"));
+		const back = await run(bringsBack(ran.out));
+
+		expect(back.code, back.out).toBe(0);
+		expect(read("README.md")).toBe("unsaved\n");
 	});
 
 	it("leases a push and keeps a copy in the one chain", async () => {
@@ -421,6 +484,17 @@ describe("a destructive git command under the shipped policy", () => {
 
 	it.each([
 		["after an or", "make check || git reset --hard"],
+		[
+			"after an or that ends its line",
+			"git pull --ff-only ||\n  git reset --hard origin/main",
+		],
+		["beside a clean sent after it", "git reset --hard & git clean -fd"],
+		["behind a command sent to the background", "sleep 1 & git reset --hard"],
+		[
+			"with a substituted name in quotes",
+			'git branch -D "$(git branch --show-current)"',
+		],
+		["with a word read anew each time", "git branch -D topic-$RANDOM"],
 		["fed by a pipe", "echo y | git reset --hard"],
 		["under a setting of its own", "GIT_DIR=/elsewhere/.git git reset --hard"],
 		["inside a substitution", "echo $(git reset --hard)"],
@@ -467,9 +541,11 @@ describe("a destructive git command under the shipped policy", () => {
 
 	it("still refuses a forced clean every time", async () => {
 		const first = await refused("git clean -fd");
+		const again = await refused("git clean -fd");
 		const second = await refused("git reset --hard && git clean -fd");
 
 		expect(first).toMatch(/What this gives: /);
+		expect(again).toBe(first);
 		expect(second).toMatch(/git clean -fd/);
 	});
 
