@@ -47,14 +47,13 @@ import {
 	mkdirSync,
 	readdirSync,
 	renameSync,
-	rmdirSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { within } from "../sandbox/tree-git.ts";
-import { andLeft, claimed, letGoOf } from "./clone-aside.ts";
+import { andLeft, claimed, emptied, letGoOf } from "./clone-aside.ts";
 import type { HandedTree } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
@@ -223,23 +222,6 @@ function makes(folder: string): boolean {
 	} catch {
 		// It stands already, or can't be made, which the rename into it says.
 		return false;
-	}
-}
-
-/**
- * Takes out the folder an arrival made for a tree it then couldn't put
- * there, where nothing else came to lie in it; says where it is left
- * where the disk won't let it go.
- */
-function emptied(folder: string): string | undefined {
-	try {
-		rmdirSync(folder);
-		return undefined;
-	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		// A tree, or another's work, came to lie in it: theirs now.
-		if (code === "ENOTEMPTY" || code === "ENOENT") return undefined;
-		return `the folder it made at ${folder} is left empty, since it couldn't be taken out: ${messageOf(error)}`;
 	}
 }
 
