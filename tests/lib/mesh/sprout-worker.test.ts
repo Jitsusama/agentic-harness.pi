@@ -23,6 +23,19 @@ const SPROUTED = JSON.stringify({
 const NAMED_ITSELF =
 	"mycelium sprout: asking under the name sprout-17-4bca; if no answer comes, asking again with --once sprout-17-4bca begins no second lane\n";
 
+/** A worker's start on a machine beside its own, asked under a name. */
+const NAMED = {
+	words: "tea",
+	on: "skiff",
+	once: "sprout-17-4bca",
+	worker: true,
+};
+
+/** What a node says of an ask it sent on that went unanswered. */
+const SENT_ON = JSON.stringify({
+	Err: "the link to skiff dropped before it answered",
+});
+
 describe("a worker's sprout's arguments", () => {
 	// A worker's client refuses the whole ask where it names the cell it
 	// comes from: its node ties a worker's sprout to its own cell itself.
@@ -98,9 +111,13 @@ describe("a worker's sprouting", () => {
 		});
 	});
 
+	// A hold and a machine are a far machine's words, said on into a
+	// conversation, so each is taken only in the shape of a name.
 	it.each([
 		["hold", { machine: "skiff" }],
 		["machine", { held: "221afaaf" }],
+		["hold shaped as one", { machine: "skiff", held: "221afaaf, now end" }],
+		["machine shaped as one", { machine: "skiff\nhome", held: "221afaaf" }],
 	])(
 		"reads a lane's answer with no %s as one it can't read, which may have begun",
 		async (_missing, lane) => {
@@ -180,24 +197,123 @@ describe("a worker's sprouting", () => {
 		);
 	});
 
-	it("says the name to ask again under when a named start was stopped, ended or answered what can't be read", async () => {
-		const named = {
-			words: "tea",
-			on: "skiff",
-			once: "sprout-17-4bca",
-			worker: true,
-		};
+	it("says the name to ask again under when a named start was stopped or ended", async () => {
 		const again =
 			/, so ask again under its name, sprout-17-4bca, which joins the lane if it began and begins no second$/u;
 		for (const ran of [
 			{ code: null, stdout: "", stderr: "", stopped: true },
 			{ code: null, stdout: "", stderr: "" },
-			{ code: 0, stdout: "began, perhaps\n", stderr: "" },
 		] satisfies Ran[]) {
-			const answer = await sprout(named, "/", answering(ran).run);
+			const answer = await sprout(NAMED, "/", answering(ran).run);
 			expect(answer, JSON.stringify(ran)).toMatchObject({ mayLand: true });
 			expect(!answer.ok && answer.reason, JSON.stringify(ran)).toMatch(again);
 		}
+	});
+
+	// Asked again under its name, a start whose answer can't be read is
+	// answered the same, so it is sent to look, not round again.
+	it("sends a named start whose answer it can't read to the mesh, not to ask again", async () => {
+		const { run } = answering({
+			code: 0,
+			stdout: "began, perhaps\n",
+			stderr: "",
+		});
+		const answer = await sprout(NAMED, "/", run);
+		expect(answer).toEqual({
+			ok: false,
+			mayLand: true,
+			reason:
+				"the node answered what this harness can't read: began, perhaps, so look for it on the mesh before asking again, since an ask under the same name would be answered the same",
+			under: "sprout-17-4bca",
+		});
+	});
+
+	// A failed run's own words say nothing began, yet its ask may have
+	// reached the node: the name is what makes asking again safe.
+	it("keeps the name a start that failed was asked under, to ask again under", async () => {
+		const { run } = answering({
+			code: 1,
+			stdout: "",
+			stderr: "mycelium: the link dropped as it closed\n",
+		});
+		expect(await sprout(NAMED, "/", run)).toEqual({
+			ok: false,
+			reason: "mycelium: the link dropped as it closed",
+			under: "sprout-17-4bca",
+		});
+	});
+
+	it("keeps the name under every ending of a named start that ran, and none where it never ran", async () => {
+		for (const ran of [
+			{ code: null, stdout: "", stderr: "", timedOut: true },
+			{ code: null, stdout: "", stderr: "", stopped: true },
+			{ code: null, stdout: "", stderr: "" },
+			{ code: 0, stdout: "", stderr: "" },
+			{ code: 0, stdout: '{"Err":"no such machine"}\n', stderr: "" },
+			{ code: 1, stdout: "", stderr: "" },
+			{ code: 1, stdout: "7\n", stderr: "" },
+		] satisfies Ran[]) {
+			expect(
+				await sprout(NAMED, "/", answering(ran).run),
+				JSON.stringify(ran),
+			).toMatchObject({ ok: false, under: "sprout-17-4bca" });
+		}
+		for (const ran of [
+			{ code: null, stdout: "", stderr: "", missing: true },
+			{ code: null, stdout: "", stderr: "", noFolder: true },
+			{ code: null, stdout: "", stderr: "", neverRan: "EAGAIN" },
+		] satisfies Ran[]) {
+			expect(
+				await sprout(NAMED, "/", answering(ran).run),
+				JSON.stringify(ran),
+			).not.toHaveProperty("under");
+		}
+		const unnamed = answering({ code: 1, stdout: "", stderr: "no\n" });
+		expect(
+			await sprout({ words: "tea", worker: true }, "/", unnamed.run),
+		).not.toHaveProperty("under");
+	});
+
+	// The node says an ask it sent on that went unanswered as a refusal,
+	// though the lane may have begun there.
+	it.each([0, 1])(
+		"says what to do when the node sent the ask on and heard nothing, at exit %s",
+		async (code) => {
+			const named = answering({ code, stdout: `${SENT_ON}\n`, stderr: "" });
+			expect(await sprout(NAMED, "/", named.run)).toEqual({
+				ok: false,
+				mayLand: true,
+				reason:
+					"the link to skiff dropped before it answered, so ask again under its name, sprout-17-4bca, which joins the lane if it began and begins no second",
+				under: "sprout-17-4bca",
+			});
+			const unnamed = answering({ code, stdout: `${SENT_ON}\n`, stderr: "" });
+			expect(
+				await sprout({ words: "tea", worker: true }, "/", unnamed.run),
+			).toEqual({
+				ok: false,
+				mayLand: true,
+				reason:
+					"the link to skiff dropped before it answered, so look for it on the mesh before asking again, since another ask begins a second lane",
+			});
+		},
+	);
+
+	// A machine beside a worker's takes a folder as a path within its
+	// own checkout, so it is never told to name one in full.
+	it("refuses a worker's ~ folder on a machine beside it, asking for a path within the repository", async () => {
+		const { run, asked } = answering({ code: 0, stdout: SPROUTED, stderr: "" });
+		const answer = await sprout(
+			{ words: "tea", on: "skiff", folder: "~/src/reef", worker: true },
+			"/",
+			run,
+		);
+		expect(answer).toEqual({
+			ok: false,
+			reason:
+				"name the folder as a path within the repository on skiff, since a machine beside this one takes no ~ and no path from its root",
+		});
+		expect(asked).toEqual([]);
 	});
 
 	// A room's seat has no launcher: what it can look at is the mesh,

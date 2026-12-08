@@ -3,14 +3,13 @@
  * tied to the cell that asked, or why nothing started.
  */
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sproutFrom } from "../../../extensions/mesh-workflow/tools/sprout.ts";
 import type { Ran, RunProgram } from "../../../lib/mesh/sprout.ts";
 import { WORKER_SOCKET_VARIABLE } from "../../../lib/mesh/worker-socket.ts";
-import { startSession } from "./support/mesh.ts";
+import { fixture, startSession } from "./support/mesh.ts";
 
 afterEach(() => {
 	vi.unstubAllEnvs();
@@ -50,19 +49,22 @@ const seat = (name = "sprout-17-4bca") => ({ worker: true, name: () => name });
 /**
  * Calls the tool itself with a `mycelium` on its path that answers
  * `stdout`, and gives back what it said and the arguments mycelium got.
+ * The stand-in's folder is the whole path, so where it can't be run no
+ * machine's own mycelium is asked to sprout in its place.
  */
 async function called(
 	stdout: string,
 	params: Record<string, string>,
 ): Promise<{ text: string; args: string[] }> {
-	const bin = mkdtempSync(join(tmpdir(), "sprout-bin-"));
+	const bin = join(fixture.root, "sprout-bin");
+	mkdirSync(bin);
 	const asked = join(bin, "asked");
 	writeFileSync(
 		join(bin, "mycelium"),
 		`#!/bin/sh\nprintf '%s\\n' "$@" > '${asked}'\nprintf '%s\\n' '${stdout}'\n`,
 		{ mode: 0o755 },
 	);
-	vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+	vi.stubEnv("PATH", bin);
 	const started = await startSession();
 	const answer = await started.tools
 		.get("mesh_sprout")
@@ -178,23 +180,144 @@ describe("mesh_sprout", () => {
 		});
 	});
 
-	// A name nothing was asked under joins no start, so a seat at its own
-	// node is told of none to give again.
-	it("says no name to give again off a worker's seat, where none was asked under", async () => {
+	// A start asked with no name can't be joined by one, so a call that
+	// brings a name where mycelium takes none starts nothing: begun
+	// unnamed, it would read as safe to ask again and begin a second.
+	it.each([
+		["a worker's session names no machine", { words: "tea" }, seat()],
+		["no worker's session asks", { words: "tea", machine: "skiff" }, undefined],
+	])(
+		"starts nothing under a name where %s, since no name is taken there",
+		async (_where, params, from) => {
+			const { run, args } = answering({
+				code: 0,
+				stdout: SPROUTED,
+				stderr: "",
+			});
+			const answer = await sproutFrom(
+				{ ...params, name: "sprout-9-aaaa" },
+				"/",
+				"42P0R4",
+				run,
+				undefined,
+				from,
+			);
+			expect(args, "mycelium never asked").toEqual([]);
+			expect(said(answer)).toBe(
+				"⊘ Nothing was sprouted: this start takes no name, which only one on a machine beside a worker's session's own does, so leave name out",
+			);
+			expect(answer.details).toEqual({});
+		},
+	);
+
+	// A name is a model's words, said on to mycelium and back into the
+	// conversation, so only the shape an answer gives one in is taken.
+	it.each(["sprout 9; and then", "-o", "a".repeat(65)])(
+		"starts nothing under a name out of shape, as %j is",
+		async (name) => {
+			const { run, args } = answering({
+				code: 0,
+				stdout: SPROUTED,
+				stderr: "",
+			});
+			const answer = await sproutFrom(
+				{ words: "tea", machine: "skiff", name },
+				"/",
+				"42P0R4",
+				run,
+				undefined,
+				seat(),
+			);
+			expect(args, "mycelium never asked").toEqual([]);
+			expect(said(answer)).toBe(
+				"⊘ Nothing was sprouted: a name is the one an earlier answer gave, of letters, digits, dots and dashes alone, so give it as it was written",
+			);
+		},
+	);
+
+	// What failed in mycelium's own words may still have reached the
+	// node, and a fresh name on the next ask would begin a second lane.
+	it("says the name a worker's start that failed was asked under, so a retry brings it", async () => {
 		const { run } = answering({
-			code: null,
+			code: 1,
 			stdout: "",
-			stderr: "",
-			timedOut: true,
+			stderr: "mycelium: the link dropped as it closed\n",
 		});
 		const answer = await sproutFrom(
-			{ words: "tea", machine: "skiff", name: "sprout-9-aaaa" },
-			"/",
+			{ words: "build the reef", machine: "skiff" },
+			"/work",
 			"42P0R4",
 			run,
+			undefined,
+			seat(),
 		);
-		expect(answer.details).toEqual({ mayLand: true });
-		expect(said(answer)).not.toMatch(/To ask again|sprout-9-aaaa/u);
+		expect(answer.details).toEqual({ name: "sprout-17-4bca" });
+		expect(said(answer)).toBe(
+			'⊘ Nothing was sprouted: mycelium: the link dropped as it closed. If you ask again, call mesh_sprout with the same words, folder and machine, and name: "sprout-17-4bca", so a lane this ask did begin is joined and none begun twice.',
+		);
+	});
+
+	it.each([0, 1])(
+		"says the name when the node sent a worker's ask on and heard nothing, at exit %s",
+		async (code) => {
+			const { run } = answering({
+				code,
+				stdout: JSON.stringify({
+					Err: "the link to skiff dropped before it answered",
+				}),
+				stderr: "",
+			});
+			const answer = await sproutFrom(
+				{ words: "build the reef", machine: "skiff" },
+				"/work",
+				"42P0R4",
+				run,
+				undefined,
+				seat(),
+			);
+			expect(answer.details).toEqual({ mayLand: true, name: "sprout-17-4bca" });
+			expect(said(answer)).toMatch(
+				/^The sprout may have started; the link to skiff dropped before it answered, so ask again under its name, /u,
+			);
+		},
+	);
+
+	it("says the name once, and to look on the mesh, where a named start's answer can't be read", async () => {
+		const { run } = answering({
+			code: 0,
+			stdout: "began, perhaps\n",
+			stderr: "",
+		});
+		const answer = await sproutFrom(
+			{ words: "build the reef", machine: "skiff" },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat(),
+		);
+		expect(answer.details).toEqual({ mayLand: true, name: "sprout-17-4bca" });
+		expect(said(answer).match(/sprout-17-4bca/gu)).toHaveLength(1);
+		expect(said(answer)).toMatch(
+			/, so look for it on the mesh before asking again, since an ask under the same name would be answered the same\. /u,
+		);
+	});
+
+	// An older node may answer a worker's seat as it answers a start: no
+	// cell was named to tie to, and the seat has no launcher.
+	it("claims no tie and names no launcher when a worker's seat is answered as a start is", async () => {
+		const { run } = answering({ code: 0, stdout: STARTED, stderr: "" });
+		const answer = await sproutFrom(
+			{ words: "tea" },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat(),
+		);
+		expect(said(answer)).toBe(
+			"Sprouted on skiff in /home/joel/src/core.nix: a session of its own makes its quest, or joins a live one already holding the work, and starts on it. It runs in no window; join it from a terminal with: mycelium attach 01JHELD",
+		);
 	});
 
 	it("says the name to give again when a worker's start may have begun", async () => {
@@ -222,7 +345,7 @@ describe("mesh_sprout", () => {
 	it("names no start below a worker's own hold, where none is taken, and ties none itself", async () => {
 		const { run, args } = answering({ code: 0, stdout: SPROUTED, stderr: "" });
 		const answer = await sproutFrom(
-			{ words: "tea", name: "sprout-9-aaaa" },
+			{ words: "tea" },
 			"/work",
 			"42P0R4",
 			run,
@@ -233,18 +356,6 @@ describe("mesh_sprout", () => {
 		expect(answer.details).toEqual({
 			sprouted: { machine: "skiff", held: "221afaaf" },
 		});
-	});
-
-	it("gives a start no name off a worker's seat, where mycelium takes none", async () => {
-		const { run, args } = answering({ code: 0, stdout: STARTED, stderr: "" });
-		const answer = await sproutFrom(
-			{ words: "tea", machine: "skiff", name: "sprout-9-aaaa" },
-			"/",
-			"42P0R4",
-			run,
-		);
-		expect(args[0]?.join(" ")).not.toMatch(/--once|sprout-9-aaaa/u);
-		expect(answer.details).not.toHaveProperty("name");
 	});
 
 	// The tool itself, since what decides how it asks is the session's
