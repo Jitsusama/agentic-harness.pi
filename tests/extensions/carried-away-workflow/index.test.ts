@@ -7,8 +7,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OPEN_HERE_ENV } from "../../../extensions/carried-away-workflow/index.ts";
 import { type Host, installHost } from "../../../lib/core/session/host.ts";
+import { OPEN_HERE_ENV } from "../../../lib/internal/carry/went.ts";
 import { HELD_ELSEWHERE_EXIT } from "../../../lib/internal/session/one-writer.ts";
 import { quitAsker } from "../../../lib/internal/session/quit-asker.ts";
 import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
@@ -730,7 +730,10 @@ describe("a host's start on a session carried away", () => {
 				await settled();
 
 				reasons.push(...closed.map((one) => one.reason));
-				expect(existsSync(join(runtime, "pi-carried"))).toBe(false);
+				expect(
+					existsSync(join(runtime, "pi-carried")),
+					"a carried note left for its windows",
+				).toBe(false);
 			} finally {
 				uninstall();
 			}

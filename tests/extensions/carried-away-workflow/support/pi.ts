@@ -13,10 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
-import {
-	carriedAwayWorkflow,
-	OPEN_HERE_ENV,
-} from "../../../../extensions/carried-away-workflow/index.ts";
+import { carriedAwayWorkflow } from "../../../../extensions/carried-away-workflow/index.ts";
+import { OPEN_HERE_ENV } from "../../../../lib/internal/carry/went.ts";
 import {
 	quitAsker,
 	takeBackQuit,

@@ -26,12 +26,17 @@ const QUEST = "QEST-20261107-CARRY4";
 const present = () =>
 	createPresences(join(fixture.paths.mesh, "presence")).all();
 
+/** The environment of a pi on a machine no node has named. */
+const here = (): NodeJS.ProcessEnv => ({
+	XDG_RUNTIME_DIR: join(fixture.root, "no-node"),
+});
+
 /**
  * The environment of a pi on a machine the session was carried from an
  * hour ago, by the done file its carry left in a quest's scratch.
  */
 function carriedFromHere(): NodeJS.ProcessEnv {
-	const env = { XDG_RUNTIME_DIR: join(fixture.root, "no-node") };
+	const env = here();
 	const workspaces = join(fixture.root, "workspaces");
 	vi.stubEnv("PI_QUEST_WORKSPACES", workspaces);
 	const done = join(
@@ -73,6 +78,37 @@ describe("a start on a session carried from this machine", () => {
 	// what the carry left rather than wait to be told.
 	it("is no peer by what its carry left here, before anything turned it away", async () => {
 		const { sent } = await startSession(carriedFromHere());
+		fromElsewhere({ text: "for everyone" });
+
+		// A real pause: the test is that it hears nothing in it.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(sent).toEqual([]);
+		expect(present()).toEqual([]);
+	});
+
+	// A reload is of a session this pi holds, and the start that turns
+	// sessions away passes it by: one opened here before its carry stays
+	// a peer until its close lands, and the carry holds it meanwhile.
+	it("stays a peer through a reload, though its carry has since left a done file", async () => {
+		const { sent, reload } = await startSession(here());
+		await vi.waitFor(() => expect(ownPresence()).toBeDefined());
+		carriedFromHere();
+
+		await reload();
+		fromElsewhere({ text: "for everyone" });
+
+		await vi.waitFor(() =>
+			expect(sent.map((one) => one.message.content).join("\n")).toContain(
+				"for everyone",
+			),
+		);
+	});
+
+	it("is still no peer through a reload, once its start was turned away", async () => {
+		turnAway(session, "It runs on penelope.");
+		const { sent, reload } = await startSession();
+
+		await reload();
 		fromElsewhere({ text: "for everyone" });
 
 		// A real pause: the test is that it hears nothing in it.

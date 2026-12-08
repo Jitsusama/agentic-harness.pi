@@ -1,5 +1,6 @@
-/** The sessions this process turned away at their start, and what each was told. */
+/** The session a pi turned away at its start, and what it was told. */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type Host, installHost } from "../../../../lib/core/session/host.ts";
 import {
 	letIn,
 	turnAway,
@@ -32,14 +33,45 @@ describe("a session turned away at its start", () => {
 		expect(turnedAway(SESSION)).toBe("It runs on laptop.");
 	});
 
-	it("answers nothing once a later start of it was let in, leaving any other turned away", () => {
+	it("answers nothing once a later start of it was let in", () => {
 		turnAway(SESSION, "It runs on penelope.");
-		turnAway("another", "It runs on laptop.");
 
 		letIn(SESSION);
 
 		expect(turnedAway(SESSION)).toBeUndefined();
-		expect(turnedAway("another")).toBe("It runs on laptop.");
+	});
+
+	// A plain pi holds one mark, and goes from session to session.
+	it("keeps a mark through the letting in of another session", () => {
+		turnAway(SESSION, "It runs on penelope.");
+
+		letIn("another");
+
+		expect(turnedAway(SESSION)).toBe("It runs on penelope.");
+	});
+
+	// A host runs many conversations in one process, each its own.
+	it("holds each conversation's own mark in a host, and lets each in alone", () => {
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "work-background",
+			owner: { pid: process.pid, startedAt: 1 },
+		} as unknown as Host);
+		try {
+			turnAway(SESSION, "It runs on penelope.");
+			turnAway("another", "It runs on laptop.");
+
+			expect(turnedAway(SESSION)).toBe("It runs on penelope.");
+			expect(turnedAway("another")).toBe("It runs on laptop.");
+
+			letIn(SESSION);
+
+			expect(turnedAway(SESSION)).toBeUndefined();
+			expect(turnedAway("another")).toBe("It runs on laptop.");
+			letIn("another");
+		} finally {
+			uninstall();
+		}
 	});
 
 	// A reload loads every module afresh, and the session it reloads is
