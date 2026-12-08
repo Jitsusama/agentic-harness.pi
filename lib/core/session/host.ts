@@ -141,8 +141,9 @@ export interface Host {
 	 * record names the loosest told since the conversation opened here, and
 	 * only once its present runner's shell and file guard have both told
 	 * one, since a runner without either runs those tools unfenced. False
-	 * when the record couldn't be written, so the tool refuses what it
-	 * would run. A host that keeps no record leaves it out.
+	 * when the record could be neither written nor cleared of its fences,
+	 * so the tool refuses what it would run. A host that keeps no record
+	 * leaves it out.
 	 */
 	fenced?(sessionId: string, fence: FenceKind, by: FenceTeller): boolean;
 	/**

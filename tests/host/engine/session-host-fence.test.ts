@@ -384,7 +384,7 @@ it("counts a replaced runner whose shell never told as unfenced in its replaceme
 	expect(fences(host)).toEqual({ b: "none" });
 });
 
-it("refuses while the record can't be written, and writes it at the next ask", () => {
+it("refuses while no record can be written or cleared, and writes it at the next ask", () => {
 	const state = closedState();
 	const host = start(state);
 	host.register(registration("a"));
@@ -428,14 +428,76 @@ it.skipIf(asRoot)(
 			});
 			expect(
 				host.fenced("a", "none", "files"),
-				"a looser fence went unrefused",
+				"a tool was refused though the record names no fence",
+			).toBe(true);
+			expect(fences(host), "the record named a fence unwritten").toEqual({
+				a: undefined,
+			});
+		} finally {
+			chmodSync(folder, 0o755);
+		}
+		expect(host.fenced("a", "none", "shell"), "the write failed again").toBe(
+			true,
+		);
+		expect(fences(host), "the fence wasn't written once it could be").toEqual({
+			a: "none",
+		});
+	},
+);
+
+it.skipIf(asRoot)(
+	"writes a looser fence, told while no record could be written, with the next write that lands",
+	() => {
+		const state = closedState();
+		const host = start(state);
+		host.register(registration("a"));
+		told(host, "a", "strict");
+		const folder = join(state, "agentic-harness.pi/hosts");
+		chmodSync(folder, 0o555);
+		try {
+			expect(
+				host.fenced("a", "none", "shell"),
+				"a tool was refused though the record names no fence",
+			).toBe(true);
+			expect(fences(host), "the record kept a tighter fence").toEqual({
+				a: undefined,
+			});
+		} finally {
+			chmodSync(folder, 0o755);
+		}
+		host.state("a", "busy");
+		expect(fences(host), "the record reads tighter than what ran").toEqual({
+			a: "none",
+		});
+	},
+);
+
+it.skipIf(asRoot)(
+	"refuses while its record, named twice, still names a tighter fence than was told",
+	() => {
+		const state = closedState();
+		const host = start(state);
+		host.register(registration("a"));
+		told(host, "a", "strict");
+		const folder = join(state, "agentic-harness.pi/hosts");
+		// A second name for the record, which the host won't write through.
+		linkSync(host.registryPath, join(state, "second-name"));
+		chmodSync(folder, 0o555);
+		try {
+			expect(
+				host.fenced("a", "none", "files"),
+				"a tool ran looser than its record names",
 			).toBe(false);
+			expect(fences(host), "the record was written through").toEqual({
+				a: "strict",
+			});
 		} finally {
 			chmodSync(folder, 0o755);
 		}
 		expect(host.fenced("a", "none", "files"), "the write failed again").toBe(
 			true,
 		);
+		expect(fences(host)).toEqual({ a: "none" });
 	},
 );
 

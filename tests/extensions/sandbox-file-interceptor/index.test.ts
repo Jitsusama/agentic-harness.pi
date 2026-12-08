@@ -795,7 +795,7 @@ describe("the interceptor", () => {
 		]);
 	});
 
-	it("refuses a file call whose fence its host couldn't write", async () => {
+	it("refuses a file call whose fence its host could neither write nor clear", async () => {
 		const uninstall = installHost({
 			fenced: () => false,
 		} as unknown as Host);
