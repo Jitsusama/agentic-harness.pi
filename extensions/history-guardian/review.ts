@@ -237,7 +237,7 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 			reportGuard({
 				guard,
 				kind: "fixed",
-				title: "Kept a copy first",
+				title: "Keeps a copy first",
 				body: `\`\`\`bash\n${kept}\n\`\`\`\n\nWhat this throws away, uncommitted work in tracked files or a branch's tip, is kept under \`refs/kept-aside/\` by the step before it, which says the command that brings it back.`,
 			});
 			return { rewrite: kept };

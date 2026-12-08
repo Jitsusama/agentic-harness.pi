@@ -44,22 +44,34 @@ So the command is rewritten with a step before it, joined by
   list names, or, where the index is unmerged or there is no
   commit yet, a commit of the tracked files as they stand.
 - Before a forced branch delete it keeps each branch's tip as
-  `refs/kept-aside/<run>/branch/<name>`.
+  `refs/kept-aside/<run>/branch/<name>`, a branch named as
+  `@{-1}` under the name git reads it as.
 
 It prints what it kept and the command that brings it back,
 and the result of the call names
 `git for-each-ref refs/kept-aside`, which lists every copy.
 Where the tree is clean it keeps and prints nothing. Where a
-copy can't be kept it fails, and the git command after it does
-not run.
+copy can't be kept it fails with git's own reason, and the git
+command after it does not run. What follows that command after
+a `;` or a newline still runs, as it would after a git command
+that failed.
 
 The step goes only before a plain `git` step: first on the
-line or after `&&`, `;` or a newline. After `||` or a pipe,
-under a variable set for it alone, inside a substitution, a
-group or a loop, or fed a heredoc, the command is refused
-every time, and the refusal says what it gives and the shape
-that runs.
+line or after `&&`, `;` or a newline. After `||`, a pipe or a
+lone `&`, under a variable set for it alone, inside a
+substitution, a group or a loop, or fed a heredoc, the command
+is refused every time, and the refusal says what it gives and
+the shape that runs. So is one with a word the shell reads
+anew each time, a substitution or `$RANDOM`: the step is
+handed the command's words as written, and such a word would
+name one thing to keep and another to throw away. A comment
+after the command is left where it is and not handed on.
+
+Every command on the line that can't be brought back must take
+the step, or the line is refused whole: a reset that could
+take it beside a forced clean that can't is not run.
 
 Not kept: untracked files a reset or a forced checkout
-overwrites. Nothing removes a kept ref; `git update-ref -d`
-does once the copy is no longer wanted.
+overwrites, and what a stash does not hold, such as a
+submodule's own uncommitted work. Nothing removes a kept ref;
+`git update-ref -d` does once the copy is no longer wanted.

@@ -21,7 +21,10 @@ verb=${2-}
 shift 2 2>/dev/null || exit 0
 # Outside a repository git says so itself, and there is nothing to keep.
 git rev-parse --git-dir >/dev/null 2>&1 || exit 0
-stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
+# One folder per run. A second and a process number can both repeat,
+# inside a sandbox that numbers its own, so chance is added, and a ref
+# is written only where none stands (the empty old value below).
+stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM
 asked="git $verb${*:+ $*}"
 
 failed() {
@@ -48,12 +51,16 @@ standing() {
 	index=$(git rev-parse --git-path index) || return 1
 	scratch=$(mktemp "${TMPDIR:-/tmp}/kept-aside.XXXXXX") || return 1
 	if [ -f "$index" ]; then
-		cp "$index" "$scratch" || return 1
+		if ! cp "$index" "$scratch"; then
+			rm -f "$scratch"
+			return 1
+		fi
 	else
 		rm -f "$scratch"
 	fi
-	if ! GIT_INDEX_FILE=$scratch git add -u >/dev/null 2>&1 ||
-		! tree=$(GIT_INDEX_FILE=$scratch git write-tree 2>/dev/null); then
+	# What git says where these fail is left to be read: it is the reason.
+	if ! GIT_INDEX_FILE=$scratch git add -u >/dev/null ||
+		! tree=$(GIT_INDEX_FILE=$scratch git write-tree); then
 		rm -f "$scratch"
 		return 1
 	fi
@@ -69,31 +76,47 @@ standing() {
 }
 
 keep_work() {
-	local kept back ref what="the uncommitted work in tracked files"
+	local kept back more why ref what="the uncommitted work in tracked files"
 	ref=refs/kept-aside/$stamp/work
 	if kept=$(named stash create "Set aside before $asked" 2>/dev/null); then
 		back="git stash apply $ref"
+		more="What was staged comes back staged with: git stash apply --index $ref"
 	else
 		kept=$(standing) || failed "$what" "git could write neither a stash nor a commit of it"
 		back="git checkout $ref -- :/"
+		more="That puts every tracked file back as it stood then; name one file in place of :/ for that file alone."
 	fi
 	[ -n "$kept" ] || return 0
-	git update-ref "$ref" "$kept" 2>/dev/null ||
-		failed "$what" "$ref couldn't be written"
-	printf '%s\n' "Set aside first: $what, as $ref." "To bring it back: $back"
+	why=$(git update-ref "$ref" "$kept" "" 2>&1) ||
+		failed "$what" "$ref couldn't be written: ${why//$'\n'/ }"
+	printf '%s\n' "Set aside first: $what, as $ref." "To bring it back: $back" "$more"
 }
 
 keep_branches() {
-	local name tip ref
+	local name full tip ref why
 	for name in "$@"; do
-		case $name in -*) continue ;; esac
+		case $name in
+		-*) continue ;;
+		*@\{*)
+			# A branch checked out before, as git names one (@{-1}): the
+			# copy is kept under the name git reads it as, or nothing runs.
+			full=$(git rev-parse -q --verify --symbolic-full-name "$name" 2>/dev/null) || full=
+			case $full in
+			refs/heads/*) name=${full#refs/heads/} ;;
+			*) failed "the commits only branch $name holds" "which branch $name names here can't be told" ;;
+			esac
+			;;
+		esac
 		# A name that is no branch here git refuses itself, with nothing
 		# lost, and a remote's branch comes back with a fetch.
 		tip=$(git rev-parse -q --verify "refs/heads/$name^{commit}" 2>/dev/null) || continue
 		ref=refs/kept-aside/$stamp/branch/$name
-		git update-ref "$ref" "$tip" 2>/dev/null ||
-			failed "the commits only branch $name holds" "$ref couldn't be written"
-		printf '%s\n' "Set aside first: branch $name at $tip, as $ref." "To bring it back: git branch $name $tip"
+		# Named twice in the one command, it is kept once.
+		[ "$(git rev-parse -q --verify "$ref" 2>/dev/null)" != "$tip" ] || continue
+		why=$(git update-ref "$ref" "$tip" "" 2>&1) ||
+			failed "the commits only branch $name holds" "$ref couldn't be written: ${why//$'\n'/ }"
+		printf 'Set aside first: branch %s at %s, as %s.\nTo bring it back: git branch %q %s\n' \
+			"$name" "$tip" "$ref" "$name" "$tip"
 	done
 }
 
