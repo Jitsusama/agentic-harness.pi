@@ -1,13 +1,15 @@
 /**
  * A hosted session's tools tell its host the fence they hold it to, a
  * refused sandbox as strict since no command runs under it; a tell the
- * host couldn't write reads false, so the tool refuses what it would
- * run, and nothing else throws into a tool's load or call.
+ * host could neither write nor clear from its record reads false, so
+ * the tool refuses what it would run, and nothing else throws into a
+ * tool's load or call.
  */
 
 import { describe, expect, it } from "vitest";
 import type { FenceTeller, Host } from "../../../../lib/core/session/host.ts";
 import {
+	FENCE_UNSAID,
 	fenceOf,
 	tellHostFence,
 	tellHostLeft,
@@ -69,6 +71,22 @@ describe("fenceOf", () => {
 	});
 });
 
+describe("the refusal where a host could neither write nor clear its record", () => {
+	it("says what it gives and what ends it", () => {
+		expect(FENCE_UNSAID).toContain("What this gives:");
+		expect(FENCE_UNSAID).toContain("It ends once");
+	});
+
+	it("says the record could be neither written nor cleared", () => {
+		expect(FENCE_UNSAID).toContain("nor clear");
+	});
+
+	it("names where the cause is said, not a full disk, which mostly clears", () => {
+		expect(FENCE_UNSAID).toContain("the host's journal");
+		expect(FENCE_UNSAID).not.toContain("frees room");
+	});
+});
+
 describe("tellHostFence", () => {
 	it("tells the host the fence, and who holds it there, of the session its tool runs in", () => {
 		const told: Told = [];
@@ -97,7 +115,7 @@ describe("tellHostFence", () => {
 		).toBe(true);
 	});
 
-	it("says a tell the host couldn't write, so the tool refuses", () => {
+	it("says a tell the host could neither write nor clear, so the tool refuses", () => {
 		expect(
 			tellHostFence(
 				"fence",

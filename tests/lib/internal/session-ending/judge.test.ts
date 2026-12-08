@@ -1,7 +1,7 @@
 /**
  * Whether an ask to end a machine's sessions is refused: while the node
  * says any session other than the asker's is there in any state but
- * ended, and whenever the node can't be read.
+ * ended. When the node can't be read it is said, not refused.
  */
 
 import { describe, expect, it } from "vitest";
@@ -406,7 +406,7 @@ describe("an ask past the sessions that parked", () => {
 		expect(reason).toMatch(/name the one it means/);
 	});
 
-	it("still refuses when the node can't be read", () => {
+	it("still says so when the node can't be read", () => {
 		expect(
 			refusalOf([ask("reboot", "optimus")], undefined, SELF, holding),
 		).toMatch(/couldn't be read/);
@@ -414,10 +414,22 @@ describe("an ask past the sessions that parked", () => {
 });
 
 describe("a node that can't be read", () => {
-	it("refuses, since nothing says who would be ended", () => {
-		expect(refusalOf([ask("log out", "equilibrius")], undefined, SELF)).toMatch(
-			/couldn't be read/,
+	it("says the sessions weren't counted, and holds nothing", () => {
+		const said = refusal([ask("log out", "equilibrius")], undefined, SELF);
+
+		expect(said?.reason).toMatch(/couldn't be read/);
+		expect(said?.reason).toMatch(/weren't counted/);
+		expect(said?.uncounted, "it is said, not refused").toBe(true);
+	});
+
+	it("is told apart from a refusal for sessions live there", () => {
+		const refused = refusal(
+			[ask("log out", "equilibrius")],
+			[on("equilibrius", "busy", "EWUL44")],
+			SELF,
 		);
+
+		expect(refused?.uncounted, "a count was made").toBeUndefined();
 	});
 });
 

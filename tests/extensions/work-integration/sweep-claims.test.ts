@@ -358,10 +358,10 @@ it.runIf((await seesEveryProcess()) && existsSync("/proc/1"))(
 	},
 );
 
-it("asks every sweep to rest 20 minutes after any sweep ends", async () => {
+it("asks every sweep to rest 90 minutes after any sweep ends", async () => {
 	await sweepOn(createEventBus());
 
-	expect(rests, "the rest each sweep was asked for").toEqual([20 * 60 * 1000]);
+	expect(rests, "the rest each sweep was asked for").toEqual([90 * 60 * 1000]);
 	expect(
 		idleAsks,
 		"a host's sweep, on its thread, keeps the library's few idle takes and finishes no stopped removals",

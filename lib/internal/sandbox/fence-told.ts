@@ -39,12 +39,13 @@ export function fenceOf(sandbox: Sandbox): FenceKind {
 
 /** Why a tool refuses what it would run when its host couldn't say its fence. */
 export const FENCE_UNSAID =
-	"This session's pi host couldn't write the fence it runs under into its record, so nothing runs that the record would show tighter than it is. Until the person frees room where pi keeps its state (~/.local/state/pi) or puts right what keeps it from being written, every command and file tool, reads included, is refused: stop and tell them so, rather than trying again.";
+	"This session's pi host could neither write the fence it runs under into its record nor clear the record, which may still name a tighter fence than runs. What this gives: nothing runs looser than the fence another machine would start this session under on the record's word. It ends once a write lands. Until the person puts right what keeps the record from being written, which the host's journal names in a line that opens with pi-host: couldn't write, every command and file tool, reads included, is refused: stop and tell them so, rather than trying again.";
 
 /**
  * Tell the host holding this session that its shell, or another tool,
- * holds it to `fence`. False only when the host couldn't write it, so
- * the tool refuses what it would run; true outside a host, in a host
+ * holds it to `fence`. False only when the host could neither write
+ * it nor clear its record of fences, so the tool refuses what it would
+ * run; true outside a host, in a host
  * that keeps no record, or one that holds no such session, whose record
  * then names no fence for it, so the node refuses its carry.
  */

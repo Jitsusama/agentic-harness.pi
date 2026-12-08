@@ -37,6 +37,14 @@ async function nodeAnswering(
 	return server;
 }
 
+/** The addresses a read of the nodes named, a part read's included. */
+function addressesOf(
+	read: Awaited<ReturnType<ReturnType<typeof nodeDeps>["sessions"]>>,
+): string[] | undefined {
+	const sessions = read && "partly" in read ? read.partly : read;
+	return sessions?.map((one) => one.address ?? "").sort();
+}
+
 describe("the node the interceptor reads by default", () => {
 	const empty = () => mkdtempSync(join(tmpdir(), "session-ending-"));
 
@@ -147,7 +155,7 @@ describe("the node the interceptor reads by default", () => {
 				expect(deps.onMesh(), "a malformed realm still names one").toBe(true);
 				expect(
 					await deps.sessions(),
-					"its node's sessions can't be read, so an ask is refused",
+					"its node's sessions can't be read, so an ask goes uncounted",
 				).toBeUndefined();
 			} finally {
 				rmSync(state, { recursive: true, force: true });
@@ -175,28 +183,71 @@ describe("the node the interceptor reads by default", () => {
 			};
 			const sessions = await nodeDeps(env).sessions();
 
-			expect(sessions?.map((one) => one.address).sort()).toEqual([
-				"A210QS",
-				"BXNMUC",
-			]);
+			expect(sessions, "a whole read").toBeInstanceOf(Array);
+			expect(addressesOf(sessions)).toEqual(["A210QS", "BXNMUC"]);
 			expect([...((await nodeDeps(env).machines()) ?? [])].sort()).toEqual([
 				"optimus",
 				"penelope",
 			]);
 
 			writeFileSync(join(run, "mycelium", "stale.sock"), "");
-			expect(
-				(await nodeDeps(env).sessions())?.map((one) => one.address).sort(),
-			).toEqual(["A210QS", "BXNMUC"]);
+			expect(addressesOf(await nodeDeps(env).sessions())).toEqual([
+				"A210QS",
+				"BXNMUC",
+			]);
 
 			const silent = createServer(() => {});
 			await new Promise<void>((listening) =>
 				silent.listen(join(run, "mycelium", "quiet.sock"), listening),
 			);
 			servers.push(silent);
-			expect(await nodeDeps(env).sessions()).toBeUndefined();
+			const partly = await nodeDeps(env).sessions();
+			expect(partly, "a part read, said to be one").toHaveProperty("partly");
+			expect(
+				addressesOf(partly),
+				"what the nodes that answered named, beside one that didn't",
+			).toEqual(["A210QS", "BXNMUC"]);
 		} finally {
 			for (const server of servers) server.close();
+			rmSync(state, { recursive: true, force: true });
+		}
+	});
+
+	it("reads a node a second time before taking it as one that can't be read", async () => {
+		const state = empty();
+		const run = join(state, "run");
+		mkdirSync(join(run, "mycelium"), { recursive: true });
+		let asked = 0;
+		const server = createServer((client) => {
+			client.setEncoding("utf8");
+			client.on("data", () => {
+				asked++;
+				const sessions = [
+					{ id: "s1", address: "BXNMUC", machine: "optimus", state: "idle" },
+				];
+				client.write(
+					asked === 1
+						? "busy\n"
+						: `${JSON.stringify({ Ok: { Sessions: sessions } })}\n`,
+				);
+			});
+		});
+		await new Promise<void>((listening) =>
+			server.listen(join(run, "mycelium", "work.sock"), listening),
+		);
+		try {
+			const sessions = await nodeDeps({
+				MYCELIUM_REALM: "work",
+				XDG_STATE_HOME: state,
+				XDG_RUNTIME_DIR: run,
+			}).sessions();
+
+			expect(sessions, "what its second answer named").toMatchObject([
+				{ address: "BXNMUC" },
+			]);
+			expect(asked, "how often it was asked").toBe(2);
+		} finally {
+			server.close();
 			rmSync(state, { recursive: true, force: true });
 		}
 	});

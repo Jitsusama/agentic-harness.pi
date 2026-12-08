@@ -350,6 +350,59 @@ describe("a merge that says nothing of a gate", () => {
 		expect(text).not.toContain("No merge gate");
 	});
 
+	it.each([
+		["a review section that is no object", "gates"],
+		[
+			"a key under merge that nothing reads",
+			{ merge: { gate: { [KEY]: `test ${AT} =` } } },
+		],
+		[
+			"merge written in another case",
+			{ Merge: { gates: { [KEY]: `test ${AT} =` } } },
+		],
+		["a gate that names no command", { merge: { gates: { [KEY]: {} } } }],
+	])(
+		"is one refused for %s, naming the file to mend",
+		async (_what, review) => {
+			// Read as no gate named, each would merge unread; refused with no
+			// file named, a session nobody watches has nothing to mend.
+			const { provider, merges } = backend("merged");
+			registerReviewProvider(provider);
+			reviewIs(review);
+
+			const { text } = await merged();
+
+			expect(merges, "nothing merged").toEqual([]);
+			expect(text).toMatch(/^⊘ review/u);
+			expect(
+				text.endsWith(
+					` It is read from sections.review in ${packageConfigPath()}: mend it there, then merge again. Not merged.`,
+				),
+				text,
+			).toBe(true);
+			expect(text).not.toContain("No merge gate");
+		},
+	);
+
+	it("is one refused for a review section written at the file's root, where nothing reads it", async () => {
+		// The shape a sample without its `sections` invites: read as no
+		// gate named, a machine laid from it merges every change unread.
+		const { provider, merges } = backend("merged");
+		registerReviewProvider(provider);
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({ version: 1, review: PASSING, sections: {} }),
+		);
+
+		const { text } = await merged();
+
+		expect(merges, "nothing merged").toEqual([]);
+		expect(text).toBe(
+			`⊘ The package config at ${packageConfigPath()} holds "review" at its root, where nothing reads it: a section is read from under "sections". So whether ${KEY} names a merge gate can't be known, and nothing was merged; mend the file, then merge again.`,
+		);
+	});
+
 	it("is one refused for a config that can't be read", async () => {
 		const { provider, merges } = backend("merged");
 		registerReviewProvider(provider);

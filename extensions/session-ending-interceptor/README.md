@@ -38,11 +38,12 @@ seconds; an ask added beside a refused one is refused afresh.
 It is refused while any of the machine's mycelium nodes, one a realm
 (work and personal here), says a session other than the asker's is on
 that machine in any state but ended, idle, unreachable and states it
-doesn't know included, and whenever any of them can't be read. A
+doesn't know included. A
 reboot ends every realm's sessions, so each node is asked. The
 session's own realm's node must answer; another realm's socket that
 refuses a connection, as one a node that ended leaves behind, holds
-no sessions, while one that connects and says nothing still refuses. The
+no sessions, while one that connects and says nothing is a node that
+can't be read. The
 addresses, states and machine names a node gives are said in a refusal
 only when they keep to their shapes. A session the node names no machine for counts as on
 every machine. An ask that names no machine is checked against every
@@ -53,7 +54,7 @@ machine a node has named is kept, in
 `~/.local/state/pi/agentic-harness.pi/session-ending/machines.json`,
 and still counts when that node, or every node, can't be read, even
 in a session started since. So "restart equilibrius" is still read as
-an ask, and refused. Every session on the machine adds to that one
+an ask. Every session on the machine adds to that one
 file, so each addition reads and writes it under a lock, and two
 adding at once lose none of each other's. This is the
 rule of EWUL44's `se7_guard_no_live_sessions`, which guards its
@@ -62,7 +63,20 @@ pairing script's log-out the same way.
 Where no mycelium realm is named, as for a consumer without mycelium,
 there is no node to ask and nothing is refused. A realm named with no
 node to answer, its runtime folder missing included, counts as a node
-that can't be read, and refuses.
+that can't be read.
+
+A node is read a second time before it counts as one that can't be
+read. When one still can't, what the other nodes named is counted
+as ever, so an ask is refused for a session any of them says is
+live. An ask that nothing read refuses goes as written: a reboot is
+often wanted for exactly that. A report to the person, and a line
+under the call's result, say which act on which machine went
+uncounted, or may not all have been counted, so the session says so
+before the act is done; with the guard off the person alone is told.
+A check a wait runs that would end sessions stays refused then: it
+runs with nobody asked, so nothing said beside it reaches anyone
+first. Until 8 December every such ask was refused, and the refusal
+told the person to turn the guard off.
 
 ## What Spares a Session
 
