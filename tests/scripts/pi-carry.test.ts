@@ -359,6 +359,28 @@ describe("pi-carry", () => {
 		expect(refused.lines[0]).toMatchObject({ kind: "tree", did: "refused" });
 	});
 
+	it("marks the .pi code a carry brought, saying on the tree's line what a plain pi there leaves out", async () => {
+		const cache = folder(made, "cache");
+		const from = await leaving(cache);
+		const to = machine("arriving", cache);
+		const brought = join(from.home, "src", "app", ".pi", "extensions");
+		mkdirSync(brought, { recursive: true });
+		writeFileSync(join(brought, "x.ts"), "export default () => {};\n");
+		await piCarry(from.env, QUEST, "--to", "elsewhere-machine");
+
+		const arrived = await piCarry(
+			to.env,
+			...["arrive", QUEST, "--from", thisMachine(), "--session", SESSION],
+		);
+
+		expect(arrived.lines[0]).toMatchObject({
+			did: "cloned",
+			piCode: expect.stringContaining("(.pi/extensions/x.ts), so a plain pi"),
+		});
+		const state = join(to.home, ".local", "state", "pi", "agentic-harness.pi");
+		expect(readdirSync(join(state, "work", "brought"))).toHaveLength(1);
+	});
+
 	// 5HJZ8Z (27 November): a carry counts as done only once its session
 	// answers on the far side, which the node waits for after it starts
 	// it. The harness's half is that pi can resume what arrived, so this

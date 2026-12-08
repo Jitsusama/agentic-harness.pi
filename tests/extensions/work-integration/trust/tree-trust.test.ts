@@ -43,7 +43,6 @@ function registered(facts: Facts) {
 		{
 			brought: () => undefined,
 			approved: () => false,
-			here: () => tree,
 			lift: () => {},
 			...facts,
 		},
@@ -499,42 +498,57 @@ describe("a pi asked whether a tree a carry came to is trusted", () => {
 });
 
 describe("a plain pi the person started with --approve", () => {
-	/** The folders whose marks were lifted as the trust registered. */
-	function liftedWith(facts: Partial<TreeTrustFacts>): string[] {
+	/** A pi with `facts`, and the folders whose marks it lifts. */
+	function lifting(facts: Partial<TreeTrustFacts> = {}) {
 		const lifted: string[] = [];
-		registered({
+		const pi = registered({
 			...inCheckout,
 			approved: () => true,
-			here: () => tree,
 			lift: (cwd) => {
 				lifted.push(cwd);
 			},
 			...facts,
 		});
-		return lifted;
+		return { pi, lifted };
 	}
 
-	it("lifts the mark of what a carry brought to the tree it starts in", () => {
-		expect(liftedWith({})).toEqual([tree]);
+	it("lifts the mark of what a carry brought to the tree its session starts in", async () => {
+		const { pi, lifted } = lifting();
+
+		await pi.started(tree);
+
+		expect(lifted).toEqual([tree]);
 	});
 
-	it("lifts nothing where it was started without", () => {
-		expect(liftedWith({ approved: () => false })).toEqual([]);
+	it("lifts nothing before a session starts there, as for its help", () => {
+		expect(lifting().lifted).toEqual([]);
 	});
 
-	it("lifts nothing in a host, whose start is no word on one folder", () => {
-		expect(liftedWith({ hosted: () => true })).toEqual([]);
+	it("lifts nothing where it was started without", async () => {
+		const { pi, lifted } = lifting({ approved: () => false });
+
+		await pi.started(tree);
+
+		expect(lifted).toEqual([]);
 	});
 
-	it("still answers trust where the mark can't be lifted", async () => {
-		const pi = registered({
-			...inCheckout,
-			approved: () => true,
+	it("lifts nothing in a host, whose start is no word on one folder", async () => {
+		const { pi, lifted } = lifting({ hosted: () => true });
+
+		await pi.started(tree);
+
+		expect(lifted).toEqual([]);
+	});
+
+	it("still starts its session where the mark can't be lifted", async () => {
+		const { pi } = lifting({
 			lift: () => {
 				throw new Error("EACCES: the mark can't be taken away");
 			},
 		});
 
-		expect(await pi.asked(tree)).toEqual({ trusted: "undecided" });
+		await pi.started(tree);
+
+		expect(pi.said, "its start ran on to its end").toEqual([]);
 	});
 });
