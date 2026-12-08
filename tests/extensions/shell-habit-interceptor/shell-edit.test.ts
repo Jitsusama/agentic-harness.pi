@@ -27,15 +27,25 @@ import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
+import { JOBS_ASK } from "../../../lib/jobs/index.ts";
 
-type Handler = (event: unknown, ctx: { cwd: string }) => Promise<unknown>;
+type Context = { cwd: string; mode?: string };
+type Handler = (event: unknown, ctx: Context) => Promise<unknown>;
 
-/** The interceptor's handlers, by the event each hears. */
+/**
+ * The interceptor's handlers, by the event each hears, in a session
+ * whose job host answers.
+ */
 function interceptor(): Map<string, Handler> {
 	const handlers = new Map<string, Handler>();
 	shellHabitInterceptor({
 		on: (name: string, fn: Handler) => {
 			handlers.set(name, fn);
+		},
+		events: {
+			emit: (channel: string, answer: unknown) => {
+				if (channel === JOBS_ASK && typeof answer === "function") answer({});
+			},
 		},
 	} as unknown as ExtensionAPI);
 	return handlers;
@@ -50,25 +60,34 @@ function checkout(): string {
 	return root;
 }
 
-/** What the interceptor answers a bash call of `command` run in `cwd`. */
-const call = (handlers: Map<string, Handler>, command: string, cwd: string) =>
+/**
+ * What the interceptor answers a bash call of `command` run in `cwd`,
+ * in a session that can hand a call to the background unless `mode`
+ * says it prints.
+ */
+const call = (
+	handlers: Map<string, Handler>,
+	command: string,
+	cwd: string,
+	{ id = "t1", mode = "interactive" } = {},
+) =>
 	handlers.get("tool_call")?.(
 		{
 			type: "tool_call",
 			toolName: "bash",
-			toolCallId: "t1",
+			toolCallId: id,
 			input: { command },
 		},
-		{ cwd },
+		{ cwd, mode },
 	) as Promise<{ block?: boolean; reason?: string } | undefined>;
 
 /** The texts of the call's result once the interceptor has read it. */
-async function result(handlers: Map<string, Handler>, cwd: string) {
+async function result(handlers: Map<string, Handler>, cwd: string, id = "t1") {
 	const answered = (await handlers.get("tool_result")?.(
 		{
 			type: "tool_result",
 			toolName: "bash",
-			toolCallId: "t1",
+			toolCallId: id,
 			input: {},
 			content: [{ type: "text", text: "(no output)" }],
 			isError: false,
@@ -106,7 +125,55 @@ describe("a shell rewrite of a tracked file", () => {
 				/^This command writes `[^`]*kept\.ts` from the shell, which git tracks\. A shell rewrite skips the edit path, so the language server /,
 			),
 		]);
-		expect(reports).toMatchObject([{ guard: "shell-edit", kind: "fixed" }]);
+		// It changed nothing, so the person is not told it fixed anything.
+		expect(reports).toMatchObject([{ guard: "shell-edit", kind: "said" }]);
+	});
+
+	it("keeps the note for the call that wrote, beside another in flight", async () => {
+		const root = checkout();
+		const handlers = interceptor();
+
+		await call(handlers, REWRITE, root, { id: "wrote" });
+		await call(handlers, "git status", root, { id: "read" });
+
+		expect(await result(handlers, root, "read"), "the read").toBeUndefined();
+		expect(await result(handlers, root, "wrote"), "the rewrite").toHaveLength(
+			2,
+		);
+	});
+
+	it("says nothing of a rewrite a later check here refuses", async () => {
+		// A print run can't hand a sleep to the background, so the sleep
+		// is refused and the rewrite never ran: a report saying it was
+		// let through would count a write that was not made.
+		const root = checkout();
+		const handlers = interceptor();
+
+		const verdict = await call(handlers, `${REWRITE}; sleep 120`, root, {
+			mode: "print",
+		});
+
+		expect(verdict?.reason).toMatch(/^A sleep of 120 s /);
+		expect(reports.map(({ guard, kind }) => [guard, kind])).toEqual([
+			["sleep", "refused"],
+		]);
+		expect(await result(handlers, root), "no result waits").toBeUndefined();
+	});
+
+	it("says both lines on a rewrite that also sleeps", async () => {
+		const root = checkout();
+		const handlers = interceptor();
+
+		await call(handlers, `${REWRITE}; sleep 120`, root);
+		const said = await result(handlers, root);
+
+		expect(said?.[1]).toMatch(/^It sleeps ten seconds or more, /);
+		expect(said?.[2]).toMatch(/^This command writes `[^`]*kept\.ts` /);
+		expect(said).toHaveLength(3);
+		expect(reports.map(({ guard, kind }) => [guard, kind])).toEqual([
+			["sleep", "fixed"],
+			["shell-edit", "said"],
+		]);
 	});
 
 	it("says it once, on the call that wrote", async () => {
