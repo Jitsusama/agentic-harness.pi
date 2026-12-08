@@ -65,6 +65,7 @@ import {
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
 import { shownLines } from "../../../lib/mesh/shown-line.ts";
 import { type RunProgram, runProgram } from "../../../lib/mesh/sprout.ts";
+import type { PersonAsked } from "../../../lib/mesh/started-own.ts";
 import { parseRef, type Ref, urlForRef } from "../../../lib/refs/index.ts";
 import { pendingWords } from "../lifecycle.ts";
 import type { QuestState } from "../state.ts";
@@ -98,6 +99,11 @@ export interface SproutStartDeps {
 	readonly create: Create;
 	readonly load: Load;
 	readonly run: RunProgram;
+	/**
+	 * The person's ask of the start whose seed this is, as this
+	 * machine's node says it; none where it is left out.
+	 */
+	readonly asked?: (raw: string) => Promise<PersonAsked | undefined>;
 }
 
 /**

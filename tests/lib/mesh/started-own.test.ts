@@ -1,0 +1,98 @@
+/**
+ * A session asks its node whose ask its start was, and takes only a
+ * start the node says the person asked, whole.
+ */
+
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+	personAskedIn,
+	personAskedStart,
+} from "../../../lib/mesh/started-own.ts";
+import { dir, node, useStandInNode } from "../../support/worker-node.ts";
+
+const HASH = "a".repeat(64);
+const AT = 1_796_763_809_000;
+
+/** What a node answers of a start the person asked at home. */
+const started = (asked?: unknown) => ({
+	Ok: {
+		StartedOwn: {
+			held: "hold-7",
+			by: "unknown",
+			at: AT + 40,
+			relayed_from: "home",
+			...(asked === undefined ? {} : { asked }),
+		},
+	},
+});
+
+const persons = { by: "person", at: AT, words: HASH, from: "home" };
+
+describe("whose ask a start was, as a node's answer says", () => {
+	it("is the person's where the node says so, with when, what and which machine", () => {
+		expect(personAskedIn(started(persons))).toEqual({
+			at: AT,
+			words: HASH,
+			from: "home",
+		});
+	});
+
+	it.each([
+		["the node says nobody asked", undefined],
+		["a cell asked", { ...persons, by: { cell: "AAAAAA" } }],
+		["the node can't name who", { ...persons, by: "unknown" }],
+		["no machine said so", { by: "person", at: AT, words: HASH }],
+		["the machine has no name", { ...persons, from: "" }],
+		["the hash is no hash", { ...persons, words: "review it" }],
+		["the hash is in capitals", { ...persons, words: "A".repeat(64) }],
+		["no second is said", { by: "person", words: HASH, from: "home" }],
+		["the second is no number", { ...persons, at: "now" }],
+		["the second is none a clock reads", { ...persons, at: -1 }],
+		["the ask is a list", [persons]],
+	])("is nobody's where %s", (_what, asked) => {
+		expect(personAskedIn(started(asked))).toBeUndefined();
+	});
+
+	it.each([
+		["a refusal", { Err: "not an ask of the worker socket: unknown" }],
+		["another answer", { Ok: { Named: { held: "hold-7" } } }],
+		["an ask handed beside the answer", { Ok: {}, asked: persons }],
+		["no answer at all", undefined],
+		["words", "person"],
+	])("is nobody's in %s", (_what, answer) => {
+		expect(personAskedIn(answer)).toBeUndefined();
+	});
+});
+
+describe("asking a node whose ask this session's start was", () => {
+	useStandInNode();
+	const socket = () => join(dir, "worker.sock");
+
+	it("asks on a connection of its own and reads the person's ask", async () => {
+		const heard = await node(() => [JSON.stringify(started(persons))]);
+
+		const asked = await personAskedStart(socket());
+
+		expect(asked).toEqual({ at: AT, words: HASH, from: "home" });
+		expect(heard.connections.map((on) => on.said)).toEqual([
+			[{ StartedOwn: {} }],
+		]);
+	});
+
+	it("reads none from a node from before it said who asked", async () => {
+		await node(() => ['{"Err":"not an ask of the worker socket: unknown"}']);
+
+		expect(await personAskedStart(socket())).toBeUndefined();
+	});
+
+	it("reads none where nothing listens", async () => {
+		expect(await personAskedStart(socket())).toBeUndefined();
+	});
+
+	it("reads none from a node that doesn't answer in time", async () => {
+		await node(() => []);
+
+		expect(await personAskedStart(socket(), 100)).toBeUndefined();
+	});
+});

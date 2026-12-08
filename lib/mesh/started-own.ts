@@ -1,0 +1,53 @@
+/**
+ * Whose ask a session's start was, as its node says.
+ *
+ * The words a session is started with are whoever started pi's, and
+ * any session can start one. So a session never takes them as the
+ * person's by reading them. A node that counts a start at its own
+ * socket judges who asked there, and hands that on with the start,
+ * over a link whose key proved it, to the node of the machine the
+ * session runs on; a session there asks its own node, through the
+ * worker socket, where it can write nothing. The node answers the
+ * start of the hold the asking process runs in, found by the kernel's
+ * word for it and nothing the process says.
+ *
+ * Only a start the person asked is read here, and only whole: who
+ * (`by`, the word "person"), when the counting node counted it (`at`,
+ * that node's clock in milliseconds), what it was asked with (`words`,
+ * a hash of the seed, as `seedAskHash` makes it) and which machine said
+ * so (`from`). Anything else is nobody's: a cell's start, one the node
+ * can't name, an answer from a node from before it said this, and no
+ * answer at all.
+ */
+
+/** A start the person asked, as the session's node says it. */
+export interface PersonAsked {
+	/** When the node that counted the start counted it, in milliseconds. */
+	readonly at: number;
+	/** The hash of what it was asked with, 64 small hex letters. */
+	readonly words: string;
+	/** The machine whose node said the person asked. */
+	readonly from: string;
+}
+
+/** How long a node gets to say who asked a start. */
+export const STARTED_WITHIN_MS = 3000;
+
+/**
+ * The person's ask in what a node answered `StartedOwn`, or nothing
+ * where it says none whole.
+ */
+export function personAskedIn(_answer: unknown): PersonAsked | undefined {
+	return undefined;
+}
+
+/**
+ * Ask the node at `socket` who asked the start of the hold this process
+ * runs in, and answer the person's ask where it says one.
+ */
+export async function personAskedStart(
+	_socket: string,
+	_withinMs: number = STARTED_WITHIN_MS,
+): Promise<PersonAsked | undefined> {
+	return undefined;
+}

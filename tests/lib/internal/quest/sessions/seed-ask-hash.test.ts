@@ -1,0 +1,66 @@
+/**
+ * What a node hashes of a seed, to say whose ask a start was: the
+ * words and the link alone, byte for byte, and nothing of a seed it
+ * wouldn't read.
+ */
+
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { seedAskHash } from "../../../../../lib/internal/quest/sessions/sprout-seed.ts";
+
+const sha = (text: string) =>
+	createHash("sha256").update(text, "utf8").digest("hex");
+
+const seed = (fields: Record<string, unknown>): string =>
+	JSON.stringify({ v: 1, ...fields });
+
+describe("the hash of what a start was asked with", () => {
+	it("is over the words, a line feed and the link", () => {
+		expect(
+			seedAskHash(
+				seed({ words: "heavily review", link: "https://chat.example/p1" }),
+			),
+		).toBe(sha("heavily review\nhttps://chat.example/p1"));
+	});
+
+	it("takes each as it stands, untrimmed", () => {
+		expect(seedAskHash(seed({ words: " review it ", link: "" }))).toBe(
+			sha(" review it \n"),
+		);
+	});
+
+	it("reads a member that isn't there as empty", () => {
+		expect(seedAskHash(seed({ words: "review it" }))).toBe(sha("review it\n"));
+		expect(seedAskHash(seed({ link: "https://chat.example/p1" }))).toBe(
+			sha("\nhttps://chat.example/p1"),
+		);
+	});
+
+	it("is the same whatever else the seed holds", () => {
+		const bare = seedAskHash(seed({ words: "review it" }));
+
+		expect(bare).toBeDefined();
+		expect(
+			seedAskHash(
+				seed({ words: "review it", told: "a tree", id: "s-1", from: "AAAAAA" }),
+			),
+		).toBe(bare);
+	});
+
+	it("hashes what the letters are, not how the seed escaped them", () => {
+		expect(seedAskHash('{"v":1,"words":"caf\\u00e9"}')).toBe(sha("café\n"));
+	});
+
+	it.each([
+		["no seed", undefined],
+		["an empty one", ""],
+		["words that are no JSON", "review it"],
+		["a list", "[]"],
+		["another version", JSON.stringify({ v: 2, words: "review it" })],
+		["no version", JSON.stringify({ words: "review it" })],
+		["words that are no string", seed({ words: 5 })],
+		["a link that is no string", seed({ words: "review it", link: null })],
+	])("is nothing of %s", (_what, raw) => {
+		expect(seedAskHash(raw)).toBeUndefined();
+	});
+});

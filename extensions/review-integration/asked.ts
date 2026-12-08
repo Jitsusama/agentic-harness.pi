@@ -204,6 +204,21 @@ export function noteAsk(
 }
 
 /**
+ * Hear `text`, which reached `session` as no typed line: where it is
+ * the first words of a start the person asked, as the session's node
+ * says (lib/internal/session/started-ask.ts), the words that start
+ * was asked with are kept as their ask, as {@link noteAsk} keeps a
+ * typed line. Answers whether it was those first words.
+ */
+export function noteStartedAsk(
+	_session: ExtensionContext,
+	_text: string,
+	_waits = false,
+): boolean {
+	return false;
+}
+
+/**
  * Something reached `session` that may not be the person's line: a
  * pointing line before it reaches no change read from here on.
  */

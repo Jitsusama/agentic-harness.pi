@@ -131,6 +131,20 @@ export function sproutSeedFrom(
 }
 
 /**
+ * What a node that counts a start hashes of the seed in `raw`, to say
+ * whose ask the start was (lib/mesh/started-own.ts): SHA-256, in small
+ * hex letters, over the seed's `words` as JSON decodes them, one line
+ * feed, and its `link` the same way, each untrimmed and empty where
+ * absent. Only those two, so what a later node adds to a seed changes
+ * nothing. Nothing where `raw` is no JSON object, is another version,
+ * or holds either as anything but a string: a node says no ask of such
+ * a seed.
+ */
+export function seedAskHash(_raw: string | undefined): string | undefined {
+	return undefined;
+}
+
+/**
  * A quest title drawn from the person's words: their first line, its
  * spaces folded, cut at a word before {@link TITLE_MOST} characters,
  * its first letter raised.

@@ -52,7 +52,12 @@ import {
 import { harnessLogPath } from "../../../../lib/internal/quest/documents/harness-log.ts";
 import { wroteSaid } from "../../../../lib/internal/quest/sessions/sprout-seed.ts";
 import { isPersonWords } from "../../../../lib/internal/session/driven.ts";
+import {
+	startWasUnasked,
+	takeStartedAsk,
+} from "../../../../lib/internal/session/started-ask.ts";
 import type { RunProgram } from "../../../../lib/mesh/sprout.ts";
+import type { PersonAsked } from "../../../../lib/mesh/started-own.ts";
 import {
 	clearRefTypes,
 	parseRef,
@@ -194,6 +199,8 @@ async function start(
 	options: {
 		run?: RunProgram;
 		asked?: unknown[];
+		/** What this machine's node says of who asked the start. */
+		personAsked?: (raw: string) => Promise<PersonAsked | undefined>;
 		sessionId?: string;
 		linkFails?: boolean;
 		/** The quest the real create names when it refuses a held link. */
@@ -243,6 +250,7 @@ async function start(
 			create: make,
 			load: (id) => load(state, pi, ctx, { action: "load", id }),
 			run,
+			...(options.personAsked ? { asked: options.personAsked } : {}),
 		});
 	} catch (error) {
 		// Only a case that makes the start throw reads what it left.
@@ -378,6 +386,91 @@ afterEach(() => {
 	envGuard.leave();
 	clearRefTypes();
 	stderrWrites.mockRestore();
+});
+
+describe("a sprouted session's start, where its node says who asked it", () => {
+	const HASH = "c".repeat(64);
+	const persons = { at: 1_796_763_809_000, words: HASH, from: "home" };
+	const ref = { sessionManager: { getSessionId: () => "sess-1" } };
+	const taken = (words: string | undefined) =>
+		takeStartedAsk(ref, words ?? "", join(tmpRoot, "started-asks"));
+
+	beforeEach(() => {
+		delete (globalThis as Record<symbol, unknown>)[
+			Symbol.for("pi:review-started-ask")
+		];
+	});
+
+	it("keeps the person's ask with the first words it says", async () => {
+		const { words } = await start(
+			{ words: "heavily review", link: "https://chat.example/p1", id: "A1" },
+			{ personAsked: async () => persons },
+		);
+
+		expect(taken(words)).toEqual({
+			text: "heavily review https://chat.example/p1",
+			at: persons.at,
+			from: "home",
+			words: HASH,
+			firstWords: words,
+		});
+	});
+
+	it("says a link the words already hold once", async () => {
+		const { words } = await start(
+			{
+				words: "review https://chat.example/p1 heavily",
+				link: "https://chat.example/p1",
+				id: "A2",
+			},
+			{ personAsked: async () => persons },
+		);
+
+		expect(taken(words)?.text).toBe("review https://chat.example/p1 heavily");
+	});
+
+	it("hands its node's answer the seed as it came", async () => {
+		const raws: string[] = [];
+
+		await start(
+			{ words: " review it ", id: "A3" },
+			{
+				personAsked: async (raw) => {
+					raws.push(raw);
+					return undefined;
+				},
+			},
+		);
+
+		expect(raws).toEqual([
+			JSON.stringify({ v: 1, words: " review it ", id: "A3" }),
+		]);
+	});
+
+	it("keeps none, and notes the start nobody's, where its node says none", async () => {
+		const { words } = await start(
+			{ words: "heavily review", link: "https://chat.example/p1", id: "A4" },
+			{ personAsked: async () => undefined },
+		);
+
+		expect(taken(words)).toBeUndefined();
+		expect(startWasUnasked(ref), "noted").toBe(true);
+	});
+
+	it("keeps none where its node can't be asked, and still says its words", async () => {
+		const { words, threw } = await start(
+			{ words: "heavily review", id: "A5" },
+			{
+				personAsked: async () => {
+					throw new Error("no socket");
+				},
+			},
+		);
+
+		expect(threw).toBeUndefined();
+		expect(words).toMatch(/is made and loaded for it/u);
+		expect(taken(words)).toBeUndefined();
+	});
 });
 
 describe("a sprouted session's start", () => {
