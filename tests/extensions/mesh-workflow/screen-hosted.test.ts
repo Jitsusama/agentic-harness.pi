@@ -57,6 +57,15 @@ it("says it has focus when a window on it reports it", async () => {
 	expect(presence()?.screen).toMatchObject({ focused: true });
 });
 
+it("hears no resize of its host's process, which runs every conversation", async () => {
+	await inHost();
+	const before = process.stdout.listenerCount("resize");
+
+	await viewedAlpha();
+
+	expect(process.stdout.listenerCount("resize")).toBe(before);
+});
+
 it("says nothing of its windows once one reports focus left, which says nothing of the others", async () => {
 	await inHost();
 	const { sends } = await viewedAlpha();

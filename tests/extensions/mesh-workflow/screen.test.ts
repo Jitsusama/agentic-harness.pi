@@ -184,6 +184,17 @@ describe("a session drawn to a terminal", () => {
 		expect(presence()).not.toHaveProperty("screen");
 	});
 
+	it("hears resizes once, however often it reloads", async () => {
+		const before = process.stdout.listenerCount("resize");
+		const { reloads } = await inTerminal();
+		const hearing = () => process.stdout.listenerCount("resize") - before;
+		expect(hearing(), "as it runs").toBe(1);
+
+		await reloads();
+
+		expect(hearing(), "after a reload").toBe(1);
+	});
+
 	it("keeps saying it has focus as its window is resized", async () => {
 		const from = Date.now();
 		const { sends } = await inTerminal();
