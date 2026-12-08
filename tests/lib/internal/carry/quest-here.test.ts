@@ -4,7 +4,13 @@
  * records and pi's session store.
  */
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +43,12 @@ function stores(): Stores & { root: string } {
 		treeRecords: at("cut"),
 		sessionStore: at("sessions"),
 	};
+}
+
+/** How `file` stands now, as judging its session resting reads it. */
+function stamped(file: string) {
+	const { ino, size, mtimeMs } = statSync(file);
+	return { ino, size, mtimeMs };
 }
 
 /** A session record as the quest workflow writes one. */
@@ -112,7 +124,33 @@ describe("what a quest has on this machine", () => {
 				cwd: "/home/joel/src/s-rest",
 				title: "Resting",
 				file: join(folder, "2026-11-07T20-00-00-000Z_s-rest.jsonl"),
+				was: stamped(join(folder, "2026-11-07T20-00-00-000Z_s-rest.jsonl")),
 			},
+		]);
+	});
+
+	// A pi that starts a session after it was asked after writes its file,
+	// or names itself on its record: the carry tells by how the file stood
+	// before the asking.
+	it("says how each resting session's file stood before its pi was asked after", () => {
+		const at = stores();
+		record(at, "s-rest");
+		const folder = join(at.sessionStore, "--home-joel-src-s-rest--");
+		mkdirSync(folder);
+		const file = join(folder, "2026-11-07T20-00-00-000Z_s-rest.jsonl");
+		writeFileSync(file, "{}\n");
+		const before = stamped(file);
+
+		const here = questHere(QUEST, at, {
+			runs: () => {
+				appendFileSync(file, '{"type":"message"}\n');
+				return false;
+			},
+			parked: () => false,
+		});
+
+		expect(here.resting).toEqual([
+			{ id: "s-rest", cwd: "/home/joel/src/s-rest", file, was: before },
 		]);
 	});
 
@@ -164,7 +202,12 @@ describe("what a quest has on this machine", () => {
 		});
 
 		expect(here.resting, "a session that never ran was carried").toEqual([
-			{ id: "s-ran", cwd: "/home/joel/src/s-ran", file: ran },
+			{
+				id: "s-ran",
+				cwd: "/home/joel/src/s-ran",
+				file: ran,
+				was: stamped(ran),
+			},
 		]);
 		expect(
 			here.sessions.has("s-never-ran"),
@@ -211,7 +254,12 @@ describe("what a quest has on this machine", () => {
 		});
 
 		expect(here.resting, "a continued session was carried").toEqual([
-			{ id: "s-left", cwd: "/home/joel/src/s-left", file: left },
+			{
+				id: "s-left",
+				cwd: "/home/joel/src/s-left",
+				file: left,
+				was: stamped(left),
+			},
 		]);
 	});
 
