@@ -187,6 +187,14 @@ export interface CompactionHost {
 	 * its output cap is asked for half the size, until the count resets.
 	 */
 	failedAhead(): number;
+	/**
+	 * Whether the conversation, now `contextTokens`, has outgrown the
+	 * summary that is ready. One it has is counted as a try ahead that
+	 * failed, so the next is written ahead and not on the spot, and as
+	 * one that stopped at its cap, since it took too long to write and
+	 * half the size is written in half the time.
+	 */
+	outgrew(ctx: ExtensionContext, contextTokens: number): boolean;
 	/** Called when a summary written ahead is ready to apply. */
 	whenReady(listener: (ctx: ExtensionContext) => void): void;
 	/**
@@ -533,6 +541,23 @@ export function registerCompactionHost(
 			return reason;
 		},
 		failedAhead: () => failed.tries,
+		outgrew(ctx, contextTokens) {
+			if (!ahead?.result?.written.ok) return false;
+			const { request, result } = ahead;
+			const reason = outgrown(request.contextTokens, contextTokens);
+			if (reason === undefined) return false;
+			failed = {
+				tries: failed.tries + 1,
+				capped: true,
+				coveredLeafId: request.coveredLeafId,
+			};
+			ahead.result = { written: { ok: false, reason }, ms: result.ms };
+			unused(ctx, reason, {
+				tries: failed.tries,
+				halved: request.afterCap === true,
+			});
+			return true;
+		},
 		whenReady(listener) {
 			readyListeners.push(listener);
 		},

@@ -36,9 +36,11 @@
  * its cap; past two failures, each next try ahead waits twice as many
  * firing turns as the last. The trigger compacts on the spot only when
  * it cannot be written from the cache, and the notice says why. A
- * compaction writes on the spot, too, when the summary written ahead
- * can't become it (`applicable` in `host.ts` says when), and pi's own
- * trigger at the window's edge still compacts on the spot.
+ * summary the conversation outgrew while it was written counts as one
+ * that failed at its cap. A compaction asked for any other way writes
+ * on the spot when the summary written ahead can't become it
+ * (`applicable` in `host.ts` says when), as does pi's own trigger at
+ * the window's edge.
  *
  * Idle: an idle session's cache expires after its lifetime, and the
  * first turn back then writes the whole context at the write price.
@@ -941,7 +943,9 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		}
 
 		const resume = event.toolResults.length > 0;
-		if (host.state() === "ready") {
+		// One the conversation outgrew while it was written goes on below
+		// as a try ahead that failed, never to the spot.
+		if (host.state() === "ready" && !host.outgrew(ctx, tokens)) {
 			compactNow(ctx, tokens, resume);
 			return;
 		}
