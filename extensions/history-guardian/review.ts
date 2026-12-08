@@ -25,7 +25,7 @@ import {
 	type DestructiveMatch,
 	detectDestructiveCommand,
 } from "../../lib/core/internal/guardian/history-gate.ts";
-import { approvalUnder } from "../../lib/guardian/apply.ts";
+import { approvalUnder, keepUnder } from "../../lib/guardian/apply.ts";
 import { formatRedirectBlock } from "../../lib/guardian/redirect.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import {
@@ -231,37 +231,35 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 			return { rewrite: rewritten };
 		}
 
-		const kept = mode === "redirect" ? keptFirst(parsed) : null;
-		if (kept) {
-			keptAhead.add(parsed);
-			reportGuard({
-				guard,
-				kind: "fixed",
-				title: "Keeps a copy first",
-				body: `\`\`\`bash\n${kept}\n\`\`\`\n\nWhat this throws away, uncommitted work in tracked files or a branch's tip, is kept under \`refs/kept-aside/\` by the step before it, which says the command that brings it back.`,
-			});
-			return { rewrite: kept };
-		}
-
-		// Refused every time, in either mode: said twice, a command that
-		// loses work with no copy kept loses it all the same.
 		const reasons = parsed.matches.map(
 			(m) => `${m.command}: ${m.description}${m.remedy ? ` ${m.remedy}` : ""}`,
 		);
-		const reason = [
-			"History guard: this cannot be undone once it runs.",
-			...reasons,
-			mode === "redirect"
-				? REFUSAL_GIVES
-				: "If the user wants it run as it is, they can run it themselves or switch the guard with `/guards history-destructive off`.",
-		].join("\n");
-		reportGuard({
+		const { kept, refusal } = keepUnder(
 			guard,
-			kind: "refused",
-			title: DESTRUCTIVE_TITLE,
-			body: reason,
-		});
-		return { block: true, reason };
+			{
+				title: DESTRUCTIVE_TITLE,
+				reason: [
+					"History guard: this cannot be undone once it runs.",
+					...reasons,
+				].join("\n"),
+				gives: REFUSAL_GIVES,
+				blocked:
+					"If the user wants it run as it is, they can run it themselves or switch the guard with `/guards history-destructive off`.",
+			},
+			() => {
+				const call = keptFirst(parsed);
+				return call === null
+					? undefined
+					: {
+							call,
+							title: "Keeps a copy first",
+							body: `\`\`\`bash\n${call}\n\`\`\`\n\nWhat this throws away, uncommitted work in tracked files or a branch's tip, is kept under \`refs/kept-aside/\` by the step before it, which says the command that brings it back.`,
+						};
+			},
+		);
+		if (kept === undefined) return refusal;
+		keptAhead.add(parsed);
+		return { rewrite: kept };
 	},
 
 	said(parsed: HistoryFindings): string | undefined {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	destructiveHistoryGuardian,
 	findHistoryMatches,
@@ -168,6 +168,10 @@ describe("a risky command", () => {
 });
 
 describe("an irrecoverable command", () => {
+	// Switched as a session switches it, which is where a refusal reads it.
+	beforeEach(() => setSessionMode(GUARDS.historyDestructive.name, "block"));
+	afterEach(() => restoreSessionModes({}));
+
 	it("is refused with the safe form in block mode", async () => {
 		const result = await destructiveHistoryGuardian.review(
 			parsedBy(destructiveHistoryGuardian, "git reset --hard"),

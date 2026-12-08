@@ -10,12 +10,18 @@ import {
 	destructiveHistoryGuardian,
 	type HistoryFindings,
 } from "../../../extensions/history-guardian/review.ts";
-import { restoreSessionModes } from "../../../lib/guardian/policy.ts";
+import {
+	restoreSessionModes,
+	setSessionMode,
+} from "../../../lib/guardian/policy.ts";
 import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
-import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
+import {
+	declareGuards,
+	GUARDS,
+} from "../../../lib/internal/guardian/guards.ts";
 import { fakePi } from "../../support/fake-pi.ts";
 import {
 	disposeRepo,
@@ -34,6 +40,8 @@ let repo = "";
 beforeEach(async () => {
 	reports = [];
 	setGuardReportSink((r) => reports.push(r));
+	// Declared as the extension declares it, so it is read as shipped.
+	declareGuards(GUARDS.historyDestructive);
 	repo = await freshRepo("set-aside");
 });
 afterEach(() => {
@@ -550,6 +558,7 @@ describe("a destructive git command under the shipped policy", () => {
 	});
 
 	it("refuses as before once switched to block", async () => {
+		setSessionMode(GUARDS.historyDestructive.name, "block");
 		const result = await destructiveHistoryGuardian.review(
 			parsed("git reset --hard"),
 			ctx,
