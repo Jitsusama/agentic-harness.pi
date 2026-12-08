@@ -33,7 +33,7 @@
  */
 
 import type { BoundTarget } from "../../lib/core/review/index.ts";
-import { within } from "../../lib/core/review/posting.ts";
+import { within } from "../../lib/core/review/posting/posting.ts";
 import { loadReviewConfig } from "./config.ts";
 import { signedInTo } from "./posting.ts";
 

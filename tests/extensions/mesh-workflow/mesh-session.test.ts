@@ -36,6 +36,7 @@ import {
 	ROLLOVER_CARRY,
 	ROLLOVER_RECORD,
 } from "../../../lib/internal/session/rollover.ts";
+import { treeRecordDir } from "../../../lib/internal/work-records.ts";
 import { MESH_SESSION_ENV } from "../../../lib/mesh/hand.ts";
 import { createBoard } from "../../../lib/mesh/lease.ts";
 import { holderSteers } from "../../../lib/mesh/parked.ts";
@@ -463,6 +464,63 @@ describe("parking", () => {
 
 			expect(told.filter((text) => text.startsWith("A Carry"))).toEqual([
 				`A Carry to equilibrius from outside its window, steered by ${FROM_PERSON}, was left to the carry to penelope already under way, which closes this session if it carries; if that one is refused, Carry again.`,
+			]);
+		});
+
+		// Only state.ts tells either carry which machine it would go to;
+		// drop that and a room is asked nothing until the run has ended.
+		/** The broker's record of a tree this session holds that no room takes. */
+		const holdingUntaken = () => {
+			const record = join(treeRecordDir(), "untaken.json");
+			mkdirSync(treeRecordDir(), { recursive: true });
+			writeFileSync(
+				record,
+				JSON.stringify({
+					identity: { key: "untaken", shareable: false },
+					path: fixture.root,
+					providerId: "git",
+					owners: [],
+					sessions: [session],
+				}),
+			);
+			left.push(async () => rmSync(record, { force: true }));
+		};
+		const ROOM = "v2s-gcp-provider-lane-1";
+
+		it("refuses an ordered carry to a room that takes no such tree while its run goes on", async () => {
+			holdingUntaken();
+			const { told, steered, toldOf } = await steeredSession();
+			const by = { why: "a room has the cores", by: "WCJQSG", from: "WCJQSG" };
+			steered({ act: "ordered-carry", to: ROOM, ...by });
+
+			await toldOf("the ordered carry is refused", (text) =>
+				text.startsWith("This session refused"),
+			);
+
+			expect(
+				told.filter((text) => /refused|turn under way/.test(text)),
+			).toEqual([
+				expect.stringMatching(
+					new RegExp(`it holds \\S+, which ${ROOM} doesn't take`),
+				),
+			]);
+		});
+
+		it("refuses a person's Carry to a room that takes no such tree before its run is ended", async () => {
+			holdingUntaken();
+			const { told, steered, toldOf } = await steeredSession();
+			steered({ act: "carry", to: ROOM, from: FROM_PERSON });
+
+			await toldOf("the Carry says it stays open", (text) =>
+				text.includes("stays open"),
+			);
+
+			expect(told.filter((text) => /stays open|^Carrying/.test(text))).toEqual([
+				expect.stringMatching(
+					new RegExp(
+						`so it stays open: it holds \\S+, which ${ROOM} doesn't take\\. A room takes only trees the work tool cut, so release that tree or move the work into one it cut, then Carry again\\.$`,
+					),
+				),
 			]);
 		});
 

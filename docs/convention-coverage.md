@@ -30,7 +30,7 @@ of slipping into the wild for someone to spot in a bad artifact.
 | --- | --- |
 | 🟢 | **Enforced.** A gate detects the violation and blocks the first offence with a skill-grounded message. |
 | 🔇 | **Silent translation.** A render-identical conversion happens at write time with no gate or block. Reserved for cases with exactly one correct output and zero judgment. |
-| 📋 | **Advisory only.** Validated and surfaced in the human review panel as an indicator, but never blocked. |
+| 📋 | **Advisory only.** Validated and surfaced as an indicator, in the human review panel or in the tool's own answer, but never blocked. |
 | 🚫 | **Deliberately not gated.** Mechanically detectable but excluded on purpose, with the rationale recorded. |
 | ⚪ | **Skill-only.** Judgment-based rule, not mechanically detectable. Lives in the skill and the resident reminder. |
 | 🔴 | **Gap.** Gateable rule with no gate. Action item. |
@@ -64,7 +64,7 @@ found.
 | Rule | Status | Gate |
 | --- | --- | --- |
 | A question for the person's hands counts his acts against the fewest | 🟢 | `extensions/mesh-workflow/joels-hands.ts`, on a question to the orchestrator |
-| A limit on a verdict in his name (approve, block, request changes, comment-only) cites its source: his words quoted just after his name, a message id, a standing rule on something, a document or skill by name, or an owner's ruling by address | 🟢 | `lib/orchestration/unasked-limits.ts`, on an orchestrator's pivot or question and on every spawn note |
+| A limit on a verdict in his name (approve, block, request changes, comment-only) cites its source: his words quoted just after his name, a message id, a standing rule on something, a document or skill by name, or an owner's ruling by address | 📋 | `lib/orchestration/unasked-limits.ts`, on an orchestrator's pivot or question and on every spawn note: it goes, and its sender is told the sentence to mend. Refused whole until 8 December, which held back a pivot carrying the person's own rule |
 | A question for an act of his (post, review, approve, merge) is not sent once the record it names (a pull request, a Slack link or `#channel`) says it is done | 🟢 | `lib/orchestration/done-acts.ts`, on a question to the orchestrator; a record unread within five seconds lets it through |
 | A question for an act of his names the place it would be done | 🚫 | Replayed over the mesh store's 432 questions to an orchestrator, such a rule refused 30, every one sound |
 | Any other limit an orchestrator adds cites its source | 🚫 | Replayed over a day of one orchestrator's messages and every spawn note, 287 in all, such a rule refused 52, nearly all sound: hardware and network safety, owners' fences, descriptions |

@@ -28,6 +28,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { actingFor, postingFor, postRefused } from "../posting.ts";
 import { MERGE_COMMAND, noteQueued } from "../queued.ts";
+import { toldOfLine } from "../typed.ts";
 import { batchRefusal, runBatch, type SayItem } from "./batch.ts";
 import type { SayParams } from "./say-tool.ts";
 import {
@@ -94,8 +95,23 @@ export async function saySomething(
 		// for reviews. Only the command itself is read, as the queue reads
 		// it; the same words spoken of in a comment are a comment.
 		if (items.some(asksToMerge)) {
-			const acting = await actingFor(bound);
+			const acting = await actingFor(bound, ctx, "merge", change);
 			if (!acting.may) return refuse(acting.why);
+			if (acting.onLine !== undefined) {
+				toldOfLine(
+					ctx,
+					GUARDS.reviewSay.name,
+					`a comment that queues a merge of ${change.label}`,
+					acting.onLine,
+				);
+			}
+		} else if (posting.onLine !== undefined) {
+			toldOfLine(
+				ctx,
+				GUARDS.reviewSay.name,
+				`review_say on ${change.label}`,
+				posting.onLine,
+			);
 		}
 
 		// One read of the conversation for the whole call, so [T26] cannot

@@ -402,7 +402,7 @@ describe("a change whose host won't say who is signed in", () => {
 
 describe("a comment that queues a merge, on a change by an author he listed", () => {
 	const MERGES =
-		/^⊘ robin wrote this change, so nothing is done to it in the person's name/;
+		/^⊘ robin wrote this change, and no line the person typed in this session's window asks for this of it/;
 
 	it("is not posted, before any gate, since the list opens reviews and no merge", async () => {
 		listing([{ author: "robin" }]);

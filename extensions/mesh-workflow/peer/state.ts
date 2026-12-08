@@ -12,6 +12,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { endConversation } from "../../../lib/core/session/owner.ts";
 import { stoppingFromOutside } from "../../../lib/internal/away/state.ts";
 import { behindItsInstall } from "../../../lib/internal/carry/current-code.ts";
+import { toThePerson } from "../../../lib/internal/carry/room-takes.ts";
 import {
 	type CarryHold,
 	carryUnderWay,
@@ -95,7 +96,7 @@ import {
 } from "../../../lib/mesh/worker-tidies.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
-import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
+import { CARRY_NOTE, carryThisSession, lookUnderHold } from "../carrying.ts";
 import { HELD_ELSEWHERE, WORKER_REFUSED } from "../delivery.ts";
 import { createGlances } from "../glances.ts";
 import { handOverOf } from "../in-place.ts";
@@ -107,6 +108,7 @@ import {
 	refuseInHandover,
 } from "../ordered-carry.ts";
 import { createPausing, NOTHING_WAKES, resumedBy } from "../pausing.ts";
+import { createScreenSaying } from "../screen.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { uncountedTelling } from "../uncounted-told.ts";
@@ -459,6 +461,15 @@ export function createState(
 			return session === undefined ? undefined : carryUnderWay(session);
 		},
 		behind: () => behindItsInstall(packageRoot()),
+		// Under the carry's hold, so the look is under way to whoever asks,
+		// and said with the way on, since the person asked for this carry.
+		untakenBy: (to) => {
+			const session = sessionOf();
+			if (session === undefined) return undefined;
+			return lookUnderHold(session, to, undefined, { lapsed })?.then((why) =>
+				why === undefined ? undefined : toThePerson(why),
+			);
+		},
 		heard: () => m.heard?.(),
 		park: () => askToPark(false),
 		parkable: () => askToPark(true),
@@ -494,7 +505,7 @@ export function createState(
 			stoppingFromOutside(m.ctx);
 			m.ctx.abort?.();
 		},
-		holds: (runEnded) =>
+		holds: (runEnded, to) =>
 			orderedHolds(
 				{
 					ctx: m.ctx,
@@ -503,6 +514,7 @@ export function createState(
 					board,
 					session: m.peer?.session ?? "",
 					ownCarry: orderedHold,
+					to,
 				},
 				runEnded,
 			),
@@ -712,6 +724,8 @@ export function createState(
 		atRunEnd: [],
 		keyedAt: Number.NEGATIVE_INFINITY,
 		unhearKeys: undefined,
+		screen: createScreenSaying(),
+		unhearResize: undefined,
 		hostKey: undefined,
 	};
 	const waits = createWaits(m);

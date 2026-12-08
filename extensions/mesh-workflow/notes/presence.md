@@ -52,6 +52,43 @@ counted from these, one small read a session, where it was
 once read out of the end of each log. It is held as a strip's
 line is, said as of the session's last publish, so a parked
 session's is what it ran, and gone once the session ends.
+Its `screen` is whether the window showing it has its
+person's keyboard focus and since when ([`screen.ts`](../screen.ts),
+`lib/mesh/presence-screen.ts`): `focused`, and `since`, the
+time focus last changed, which telling it the same again
+never moves. A machine's node reads it to tell a session its
+person has on screen from one they left, and puts to sleep
+or carries only the second. It is said from the terminal's
+focus reports, which pi asks for in fullscreen; a key or a
+click counts as focus only once the terminal has reported
+any, since a terminal that reports none never says focus
+left. It is focus, not sight: a window in plain view beside
+the one typed in says it has none. It is left out while that
+is unknown: before the first report, with no terminal, and as
+a session starts again after a park, shown wherever it is
+opened next. A reload keeps it, where the process is the same
+one by its start as well as its pid, and a report that comes
+while the session is off the mesh in a reload is said by the
+presence it makes next.
+
+Saying no focus of a window in front of its person is the
+costly mistake, since a node acts on it, so it says nothing
+wherever the last word heard may be of another window than
+the one showing it. A hosted conversation's windows all send
+down one stream, which doesn't say which spoke, and a window
+joining reports nothing until its focus changes: so awake it
+says it has focus or says nothing. A held session is shown by
+whichever terminal joins it, a resize being the one sign of a
+join, after which a window that had lost focus is unsaid.
+
+As a session parks it says no focus, since the park, in two
+cases only: the park closed every window showing it, each
+found unfocused as it went (park-workflow says so on the bus,
+after it says the park), or its host says no window views it.
+Anywhere else the last focus heard stands, so a window left
+open in front of its person is never said to be out of sight.
+A park taken back puts back what stood before it, nothing
+included. An ended session says none.
 A parked peer is taken as there while its
 marker stands, so what is sent to it waits on disk, and a
 message that would give it a turn wakes it through its
@@ -79,6 +116,32 @@ Agents shows that session at its top under the name, never
 folded, found by the keywords; an optional `what`, a sentence,
 says in its drawer what it is for. Presence leaves the key out
 otherwise.
+
+Its `trees` are the trees its session holds, as the work
+broker's records say. Its `refusesRooms` is why a carry to any
+room would be refused for one of them, on one line, in the
+words the carry refuses with
+(`lib/mesh/presence-rooms.ts`, `lib/internal/carry/room-takes.ts`):
+`it holds ~/src/app, which no room takes`, the first such tree
+by its path and how many more. A room puts a carried tree only
+in the work broker's trees, so a session holding one anywhere
+else would arrive without it; the carry is refused where it
+stands, and whoever chooses what to move to a room reads here
+that it stays without ordering one. It is written again as the
+trees change and stands through a park. The key is absent,
+never `null`, where no room would refuse it, where the records
+folder is out of reach, which reads as holding nothing, and
+from a harness that doesn't say, so absent says nothing either
+way and the refusal at the ask is the answer. A process just
+started says what its presence last said until its first read
+of the records lands, a refusal among it. The same trees are
+judged once in half a minute, so a tree that came or went on
+disk is said as it was for that long. It is judged by this
+machine's own folders: a room whose broker keeps its trees
+elsewhere than under home may still refuse what reads clear
+here. A tree gone from this machine is not named, since a
+carry leaves it; one on no branch still is, though a carry
+leaves that too, since only the carry asks git.
 
 ## The Presence Folder
 
