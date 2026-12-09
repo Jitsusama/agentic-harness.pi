@@ -35,13 +35,17 @@
  * and no machine takes a tree by a hidden name, so spelled under home
  * it would pass the look before a carry and be refused once it had
  * arrived (room-takes.ts). So does one its record names through a
- * link, at its name or on the way down to it: a fenced command can
- * put a link at its own tree's name in the shared trees, and spelled
- * by where that leads the carry would name another session's place
- * as this one's tree. Only a record that spells each folder down from
- * the shared trees as it lies is spelled by home's link; the cost is
- * that a tree recorded through a link of its own stays refused for a
- * room, as it was.
+ * link, wherever in its path the link stands: a fenced command can
+ * put a link at its own tree's name in the shared trees, or at a
+ * folder above it that leads back to them, and spelled by where that
+ * leads the carry would name another session's place as this one's
+ * tree. Only a record that spells the tree as the disk has it, the
+ * very folder its path leads to, is spelled by home's link, which is
+ * how a room's work tool files one; or one that spells it by that
+ * very link from the folder home leads to, where home is reached
+ * through a link itself. The cost is that a tree recorded through
+ * any other link, one outside the shared trees that leads to them
+ * among them, stays refused for a room, as it was.
  *
  * The folders are read as the carry begins. A link moved between that
  * and the carry's git is not seen, as no tree's place is.
@@ -87,7 +91,8 @@ function spelledUnder(path: string, home: string): boolean {
  * The tree at `path` as `home`'s link to a room's shared trees reaches
  * it; nothing where it is gone, home has no such folder, it lies
  * nowhere inside what that leads to, a folder down to it from there
- * is hidden, or `path` doesn't spell those folders as they lie.
+ * is hidden, or `path` spells it neither as the disk has it nor by
+ * that link from the folder home leads to.
  */
 function reachedFromHome(path: string, home: string): string | undefined {
 	const link = join(home, ...ROOM_TREES_LINK);
@@ -101,13 +106,15 @@ function reachedFromHome(path: string, home: string): string | undefined {
 	const plain = inside
 		.split(sep)
 		.every((part) => part !== "" && !part.startsWith("."));
-	// As it lies: the path ends in those very folders, and what it
-	// names above them leads to the shared trees, so no link stands at
-	// any of them.
-	const asItLies =
-		path.endsWith(`${sep}${inside}`) &&
-		leadsTo(path.slice(0, -inside.length - 1)) === shared;
-	return plain && asItLies ? join(link, inside) : undefined;
+	// As the disk has it: the path names the folder it leads to, so no
+	// link stands anywhere in it, in the shared trees, above them or on
+	// a way back into them. One link alone may: home's own, the one the
+	// carry names the tree by, spelled from the folder home leads to
+	// where home is itself reached through a link.
+	const real = leadsTo(home);
+	const byHome =
+		real !== undefined && path === join(real, ...ROOM_TREES_LINK, inside);
+	return plain && (path === folder || byHome) ? join(link, inside) : undefined;
 }
 
 /**

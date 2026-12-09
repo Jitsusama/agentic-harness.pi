@@ -153,6 +153,70 @@ describe("a tree its records spell only as home's link to the shared trees leads
 		expect(heldOnce([join(above, "src")], home)).toEqual([join(above, "src")]);
 	});
 
+	// A link above the tree may lead back to the shared trees themselves,
+	// at once or by a folder outside them: what the record names below
+	// it then lies at another place there, which its record never
+	// spelled.
+	it.each([
+		[
+			"at once",
+			(shared: string) => {
+				symlinkSync(shared, join(shared, "loop"));
+				return join(shared, "loop", "src");
+			},
+		],
+		[
+			"by a folder outside them",
+			(shared: string) => {
+				const out = standing(join(root, "out"));
+				symlinkSync(shared, join(out, "back"));
+				symlinkSync(out, join(shared, "away"));
+				return join(shared, "away", "back", "src");
+			},
+		],
+		[
+			"from a folder in them that a link outside names",
+			(shared: string) => {
+				const inner = standing(join(shared, "inner"));
+				symlinkSync(shared, join(inner, "up"));
+				symlinkSync(inner, join(root, "alias"));
+				return join(root, "alias", "up", "src");
+			},
+		],
+		[
+			"at the very place a link outside names",
+			(shared: string) => {
+				symlinkSync(shared, join(shared, "inner"));
+				symlinkSync(join(shared, "inner"), join(root, "alias"));
+				return join(root, "alias", "src");
+			},
+		],
+		[
+			"from outside them",
+			(shared: string) => {
+				symlinkSync(shared, join(root, "hop"));
+				return join(root, "hop", "src");
+			},
+		],
+		[
+			"from a folder that isn't home, named as home's link is",
+			(shared: string) => {
+				const other = standing(join(root, "other", "world"));
+				symlinkSync(shared, join(other, "trees"));
+				return join(other, "trees", "src");
+			},
+		],
+	])(
+		"stays as it was spelled where a link above it leads to the shared trees, %s",
+		(_, recorded) => {
+			const shared = join(root, "disk", "trees");
+			standing(join(shared, "src"));
+			const tree = recorded(shared);
+
+			expect(heldOnce([tree], home)).toEqual([tree]);
+		},
+	);
+
 	it("stays as it was spelled where a link outside the shared trees names it", () => {
 		const linked = join(root, "linked");
 		symlinkSync(onDisk, linked);
