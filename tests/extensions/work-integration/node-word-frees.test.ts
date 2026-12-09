@@ -307,6 +307,7 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 			own: () => [OWN],
 			freesNothing: () => undefined,
 			switchedOn: async () => true,
+			workerFolder: LAID,
 			...other,
 		});
 		return { ran, said: signs.nodeStands() };
@@ -460,6 +461,110 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 		expect(answer.unfreed).toBe(
 			`the system's own reader wasn't read: the node's reader at ${LAID}/realm-1-worker.sock failed (exit 64): unrecognised subcommand`,
 		);
+	});
+
+	it("names the realm of a node the system's own reader couldn't read, and passes on what the rest said", async () => {
+		const { said } = asking([whole(), TOO_OLD], {}, [whole(), whole()]);
+
+		const answer = await said;
+
+		expect(answer.answers, "the word still frees nothing").toBeUndefined();
+		expect(answer.blind?.nodes).toEqual([
+			{
+				realm: "realm-1",
+				why: `the node's reader at ${LAID}/realm-1-worker.sock failed (exit 64): unrecognised subcommand`,
+			},
+		]);
+		expect(
+			answer.blind?.restSaid?.map((one) => one.map((line) => line.claim)),
+		).toEqual([["a-record.json"]]);
+		expect(answer.blind?.besides).toBeUndefined();
+	});
+
+	it("names a node asked at its own socket by that socket's whole name", async () => {
+		const own = "/runtime/a-node/play-worker.sock";
+		const answer = await nodeSigns({
+			exec: async (_command: string, args: readonly string[]) =>
+				args[3] === own ? TOO_OLD : whole(),
+			sockets: () => [`${LAID}/work-worker.sock`, own],
+			records: "/state/work/cut",
+			reader: () => SEALED,
+			own: () => [own],
+			freesNothing: () => undefined,
+			switchedOn: async () => true,
+			workerFolder: LAID,
+		}).nodeStands();
+
+		expect(answer.blind?.nodes.map((one) => one.realm)).toEqual([
+			"play-worker",
+		]);
+	});
+
+	it("names every node and passes nothing on where the system's own reader read none", async () => {
+		const answer = await asking([TOO_OLD, TOO_OLD], {}, [whole(), whole()])
+			.said;
+
+		expect(answer.blind?.nodes.map((one) => one.realm)).toEqual([
+			"realm-0",
+			"realm-1",
+		]);
+		expect(answer.blind?.restSaid).toBeUndefined();
+		expect(answer.blind?.besides).toBeUndefined();
+	});
+
+	it("still keeps by what was read where what else stands in the way can't be told", async () => {
+		const { said } = asking(
+			[whole(), TOO_OLD],
+			{
+				switchedOn: async () => {
+					throw new Error("the config can't be read");
+				},
+			},
+			[whole(), whole()],
+		);
+
+		const answer = await said;
+
+		expect(answer.stands).toEqual(new Map([["finished", "ended"]]));
+		expect(answer.blind?.nodes.map((one) => one.realm)).toEqual(["realm-1"]);
+		expect(answer.blind?.restSaid).toBeUndefined();
+		expect(answer.blind?.besides).toBeUndefined();
+	});
+
+	it("says what else would have kept the word from freeing beside a node not read", async () => {
+		const off = await asking([whole(), TOO_OLD], {
+			switchedOn: async () => false,
+		}).said;
+		const unsound = await asking([whole(), TOO_OLD], {
+			freesNothing: () => "the sockets weren't sound",
+		}).said;
+		const partly = await asking([PARTLY, TOO_OLD]).said;
+
+		expect([off, unsound, partly].map((one) => one.blind?.restSaid)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
+		expect([off, unsound, partly].map((one) => one.blind?.besides)).toEqual([
+			"work.nodeWordFrees isn't true in ~/.config/pi/agentic-harness.pi/config.json on this machine",
+			"the sockets weren't sound",
+			"a node's answer isn't read record by record here",
+		]);
+		expect(
+			[off, unsound, partly].map((one) => one.blind?.nodes.length),
+		).toEqual([1, 1, 1]);
+	});
+
+	it("names no node where the system's own reader read every one, or there is none", async () => {
+		const failed = { code: 1, stdout: "", stderr: "no node answers\n" };
+
+		const read = await asking([whole(), whole("two.json")]).said;
+		const none = await asking([whole(), failed], { reader: () => undefined })
+			.said;
+
+		expect(read.blind).toBeUndefined();
+		expect(none.blind).toBeUndefined();
+		expect(none.unfreed, "which says why nothing is freed").toBeDefined();
 	});
 
 	it("runs the search path's reader where the system's profile holds none, and frees nothing", async () => {
