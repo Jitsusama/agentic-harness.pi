@@ -156,6 +156,52 @@ describe("the git a carry away runs in a tree on a room", () => {
 		);
 	});
 
+	it.each([
+		[["rev-parse", "--path-format=absolute", "--git-dir"]],
+		[["rev-parse", "--path-format=absolute", "--git-common-dir"]],
+		[["rev-parse", "--is-shallow-repository"]],
+		[["rev-parse", "--verify", "-q", "HEAD"]],
+		[["rev-parse", "HEAD"]],
+		[["symbolic-ref", "-q", "HEAD"]],
+	])("is run as asked there for %j, as a carry asks it", async (words) => {
+		const { room, tree } = await roomWithTree();
+		await git(tree, "config", "filter.theirs.clean", "/tmp/any-program");
+		const { ran, exec } = asked();
+
+		await ownSettingsAsideOnRoom(exec, room)("git", ["-C", tree, ...words]);
+
+		expect(ran.map((said) => said.slice(-words.length))).toEqual([words]);
+	});
+
+	// The command's name alone would let by a git that peels an object,
+	// reads the index or writes a name, each of which can start a program
+	// the settings name: only the words a carry asks today are let by.
+	it.each([
+		[["rev-parse", "HEAD^{commit}"]],
+		[["rev-parse", ":a-file"]],
+		[["rev-parse", "--git-path", "index"]],
+		[["rev-parse", "--verify", "-q", "refs/heads/main"]],
+		[["symbolic-ref", "HEAD", "refs/heads/other"]],
+		[["symbolic-ref", "-d", "HEAD"]],
+		[["-c", "core.fsmonitor=/tmp/other", "rev-parse", "HEAD"]],
+	])("isn't run there for %j, which asks more than that", async (words) => {
+		const { room, tree } = await roomWithTree();
+		await git(tree, "config", "filter.theirs.clean", "/tmp/any-program");
+		const { ran, exec } = asked();
+
+		const said = await ownSettingsAsideOnRoom(exec, room)("git", [
+			"-C",
+			tree,
+			...words,
+		]);
+
+		expect(ran, "what was run").toEqual([]);
+		expect(said.code).toBe(GIT_REFUSED);
+		expect(said.stderr).toMatch(
+			/settings, as git reads them there, name a program for filter\.theirs\.clean/u,
+		);
+	});
+
 	it("isn't run through env where env is given an option, whose words can't be told from git's", async () => {
 		const { room, tree } = await roomWithTree();
 		const { ran, exec } = asked();
