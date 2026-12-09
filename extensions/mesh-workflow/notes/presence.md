@@ -131,7 +131,9 @@ holding one anywhere else could arrive without it; the carry is
 refused where it stands, and whoever chooses what to move to a
 room reads here that it stays without ordering one. A room on a
 harness from before its arrival made trees there still refuses
-such a tree on arrival, which a session can't see from here. It is written again as the
+such a tree on arrival, as does one whose store doesn't hold the
+tree's repository or a commit it needs yet, which a session can't
+see from here. It is written again as the
 trees change and stands through a park. The key is absent,
 never `null`, where no room would refuse it, where the records
 folder is out of reach, which reads as holding nothing, and

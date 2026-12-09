@@ -130,7 +130,7 @@ export function carriedBy(by: string, from: string): string | undefined {
 }
 
 /** The program a machine steer names as its writer here. */
-const PI_CARRY = "pi-carry";
+export const PI_CARRY = "pi-carry";
 
 /**
  * Tells the arriving session, through its own steer inbox under `root`,

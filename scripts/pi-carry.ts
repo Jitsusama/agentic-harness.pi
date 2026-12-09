@@ -78,7 +78,6 @@ import {
 } from "../lib/core/quest/config.ts";
 import { createTreeMemory } from "../lib/core/work/memory.ts";
 import { onRoom } from "../lib/internal/away/room.ts";
-import { tellUnheld } from "../lib/internal/carry/arrival-holds.ts";
 import {
 	sayArrivalHome,
 	sayArriving,
@@ -87,13 +86,13 @@ import {
 	leaveArrival,
 	recordArrival,
 } from "../lib/internal/carry/arrival-record.ts";
+import { tellOfTrees } from "../lib/internal/carry/arrival-tells.ts";
 import {
 	type ArrivalLine,
 	arrive,
 	arrivedIn,
 	lackingOf,
 } from "../lib/internal/carry/arrive.ts";
-import { tellEarlier } from "../lib/internal/carry/earlier-tree.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
 import {
@@ -327,6 +326,7 @@ if (arriving) {
 		scratch,
 		sessions: sessionsDir(home),
 		room: roomShared(),
+		runsHere: () => runsAgain(session),
 		// A machine with the person's desk holds its own quests, and takes
 		// no README from a done file a room wrote.
 		...(onRoom() ? { aboveInto: workspaces } : {}),
@@ -416,24 +416,11 @@ if (arriving) {
 			);
 		}
 	}
-	// Whole or not: a tree put aside stays so, and an arrival started
-	// again finds the carried one in its place and says nothing of it.
-	try {
-		tellEarlier(steerRoot(), session, said);
-	} catch (error) {
-		process.stderr.write(
-			`pi-carry: couldn't tell the session where the trees it left here before are kept: ${messageOf(error)}\n`,
-		);
-	}
-	// Nor does anything else read which trees the records don't name it
-	// on, which a carry onward from here then leaves behind.
-	try {
-		tellUnheld(steerRoot(), session, said);
-	} catch (error) {
-		process.stderr.write(
-			`pi-carry: couldn't tell the session which trees the work tool's records don't name it on: ${messageOf(error)}\n`,
-		);
-	}
+	// Whole or not: a tree put aside stays so, and one the records don't
+	// name the session on is left behind by a carry onward from here.
+	tellOfTrees(steerRoot(), session, said, treeRecordDir(), (line) =>
+		process.stderr.write(`pi-carry: ${line}\n`),
+	);
 	process.exit(whole ? 0 : 1);
 }
 

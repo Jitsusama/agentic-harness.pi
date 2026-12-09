@@ -93,7 +93,14 @@ type Made =
 			/** Where the tree the session left there before is kept. */
 			readonly earlier?: string;
 	  }
-	| { readonly did: "fetched" }
+	| {
+			readonly did: "fetched";
+			/**
+			 * Where the tree the session left there is kept, where another
+			 * arrival's tree took the place once this one had put it aside.
+			 */
+			readonly earlier?: string;
+	  }
 	| {
 			readonly did: "refused";
 			readonly why: string;
@@ -220,7 +227,17 @@ export async function roomTree(
 	let kept: string | undefined;
 	if (judged !== undefined && existsSync(path)) {
 		const put = putAside(path, room.trees, room.aside, Date.now(), judged);
-		if ("refused" in put) return no(put.refused);
+		if ("refused" in put) {
+			if (put.lies !== undefined) {
+				return { ...no(put.refused), earlier: put.lies };
+			}
+			// Another arrival of the same carry may have put the earlier tree
+			// aside and the carried one there since that look, so it is what
+			// was moved and put back: the place is looked at again before the
+			// session is told its work didn't come.
+			const since = await taken();
+			return since?.did === "fetched" ? since : no(put.refused);
+		}
 		kept = put.at;
 	}
 	try {
@@ -228,8 +245,20 @@ export async function roomTree(
 	} catch (error) {
 		const gone = madeFolder ? emptied(folder) : undefined;
 		const why = `It couldn't be put in place: ${messageOf(error)}`;
-		if (kept !== undefined) return no(why, gone, putBack(kept, path));
-		return (await taken()) ?? no(why, gone);
+		// Another arrival's tree may stand there by now, in the moment the
+		// place stood empty: left there, with the earlier one kept.
+		const since = await taken();
+		if (kept === undefined) return since ?? no(why, gone);
+		if (since?.did === "refused") {
+			const said = andLeft(since.why, keptAt(kept));
+			return { did: "refused", why: said, earlier: kept };
+		}
+		if (since !== undefined) return { did: "fetched", earlier: kept };
+		const left = putBack(kept, path);
+		return {
+			...no(why, gone, left),
+			...(left === undefined ? {} : { earlier: kept }),
+		};
 	}
 	const aside = kept === undefined ? undefined : keptAt(kept);
 	// A link put at its folder after that look took the rename wherever

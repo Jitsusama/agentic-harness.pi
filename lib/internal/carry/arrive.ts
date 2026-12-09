@@ -11,7 +11,7 @@
  * come may take. Each tree is then put in
  * place as [`arrive-tree.ts`](arrive-tree.ts) says, cloned or fetched,
  * and refused, never written over, where something of its own stands.
- * Each that came is written down in the work broker's records as held
+ * Each one made is written down in the work broker's records as held
  * by the session ([`arrival-holds.ts`](arrival-holds.ts)), so a carry
  * onward from here takes it.
  *
@@ -161,6 +161,12 @@ export interface Arriving extends Placing {
 	 */
 	readonly working?: Working;
 	/**
+	 * Whether a pi on this machine runs the arriving session by now,
+	 * asked before its earlier tree on a room is put aside, which then
+	 * stays; nothing runs it where left out.
+	 */
+	readonly runsHere?: () => boolean;
+	/**
 	 * Stops the wait for the done file once it aborts, so an arrival
 	 * told to stop still ends, refused at the wait, and is timed. It is
 	 * read before each look, so a stop wins over a done file already
@@ -206,7 +212,6 @@ async function arriveTimed(
 		!sessions || !asked
 			? undefined
 			: {
-					exec: arriving.exec,
 					records: arriving.records ?? treeRecordDir(),
 					trees,
 					home,
@@ -223,7 +228,13 @@ async function arriveTimed(
 					holding === undefined
 						? undefined
 						: (named, at) =>
-								notOwnEarlier(holding, named, at, arriving.working),
+								notOwnEarlier(
+									holding,
+									named,
+									at,
+									arriving.working,
+									arriving.runsHere,
+								),
 			});
 			if (came.did === "refused") return came;
 			if (holding === undefined) {

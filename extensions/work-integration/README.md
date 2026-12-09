@@ -910,38 +910,47 @@ left at that place before, behind what it is carried back with,
 makes way whole: it is renamed into `.pi-work/.returned` in those
 trees, the carried one takes its place, the line names where it is
 kept in `earlier`, a refused line too where the carried one then
-couldn't be made, and the session is told by a steer. Only a tree
-the broker's records say a carry made and this session alone
-holds, with no process and no hosted conversation working in it,
-is put aside, so no tree is moved from under another session; any
-other is refused where it stands, saying which of those it failed.
-Every record of the folder is read, however it spells the path:
-one must say a carry made it, and none may name another session.
-Only the folder that was judged is moved: it is known by the
-disk's own number for it, what the rename moved is looked at
-again, and a folder that took the place in between is put back,
-the arrival refused. Nothing removes a tree put aside, and one
-put aside carries no name of whose it was beyond its place and
-time, so each such return costs the room one more checkout's
-files until someone takes them out. An older carried tree isn't
-told from a newer one standing there, so a session carried back
-with less than it left has the tree with more put aside, whole. Each
-tree that came is written down in the broker's records as held by
-the session, as the work tool writes one a session takes up but
-naming no process, so a carry onward from here takes it and a
-sweep reads it as held; a tree with a record keeps it and gains the
-session. A worktree among the broker's trees is filed as git's, and
-any other, a clone or a room's tree among them, as cut by
-`carried`, which no sweep and no release takes, and which never
-reads as a tree an agent cut when a folder's trust is weighed:
-what it holds came from another machine, and it may be the
-person's own checkout. Where the record can't be written the tree
-still arrives, and its line says so in `unheld`; the session that
-arrived is steered once, as the machine's `pi-carry`, with up to
-five such trees in quotes and why, since nothing reads an
-arrival's lines once it ends. No later arrival writes that
-record, so a carry onward leaves such a tree behind. Trees
-carried under the quest's own id get none. Each
+couldn't be made, and a line that found another arrival's carried
+tree there once the earlier one was aside; the session is told by
+a steer, written as the arrival ends, so one killed after the
+rename tells nobody and its retry finds the carried tree standing.
+Only a tree the broker's records say a carry made and this session
+alone holds, with no process and no hosted conversation working in
+it and no pi here running the session by now, is put aside, so no
+tree is moved from under another session or from under the session
+itself; any other is refused where it stands, saying which of those
+it failed. Every record of the folder is read, however it spells
+the path: one must say a carry made it, and none may name another
+session. The records read are this account's own, so a room whose
+sessions keep separate state folders judges by less than that.
+Only the folder that was judged is left put aside: it is known by
+the disk's own number for it and when it was made, what the rename
+moved is looked at again, and a folder that took the place in
+between is moved back and the place looked at once more before the
+arrival is refused. Nothing removes a tree put aside, and one put
+aside carries no name of whose it was beyond its place and time, so
+each such return costs the room one more checkout's files until
+someone takes them out. An older carried tree isn't told from a
+newer one standing there, so a session carried back with less than
+it left has the tree with more put aside, whole. Each tree an
+arrival made is written down in the broker's records as held by the
+session, as the work tool writes one a session takes up but naming
+no process, so a carry onward from here takes it; a tree with a
+record keeps it and gains the session. It is filed as cut by
+`carried`, a worktree cut from a checkout here too, which no sweep
+and no release takes, and which never reads as a tree an agent cut
+when a folder's trust is weighed: what it holds came from another
+machine, and it may be the person's own checkout. A tree that stood
+here before the arrival gets no record, since a done file can name
+any, and that holds for one an arrival made and was killed before
+writing down. Where the record isn't written the tree still
+arrives, and its line says so in `unheld`; the session that arrived
+is steered by each such arrival, as the machine's `pi-carry`, with
+up to five such trees in quotes and why, to push what it commits
+there before it is carried on; the rest are in the arrival's
+record. No later arrival writes that record, so a carry onward
+leaves such a tree behind. Trees carried under the quest's own id
+get none. Each
 note the memory store here lacks for the quest, judged by its text,
 is added, so arriving twice adds nothing. The session's file is
 placed where pi finds it from its folder here, by that folder's real

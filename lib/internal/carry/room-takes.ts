@@ -14,13 +14,17 @@
  * its links lead. A place in a room's shared trees is judged by its
  * name under home alone, `~/world/trees` by a tree's name or as its
  * `src`, since a room's home reaches those trees by that name whatever
- * it leads to here. It can't see the room, so three things a room may
+ * it leads to here. It can't see the room, so four things a room may
  * still refuse on arrival pass here: a room on a harness from before
  * its arrival made such trees, a room whose broker cuts its trees
- * elsewhere than under home, and a place where something already
+ * elsewhere than under home, a place where something already
  * stands in the room's shared trees that is neither the tree as
  * carried nor one this session's own arrival left there
- * (earlier-tree.ts). A tree lying outside this machine's home is refused too, the broker's
+ * (earlier-tree.ts), and a tree of a repository the room's store
+ * doesn't hold, holds only part of, or holds without a commit the
+ * tree needs yet, since a tree there is only made from that store
+ * (room-tree.ts). Each surfaces after the session has ended here. A
+ * tree lying outside this machine's home is refused too, the broker's
  * own among them: a done file names it as it stands, which is no place
  * under a room's home.
  *

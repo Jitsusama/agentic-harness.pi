@@ -21,17 +21,28 @@
  * one the work broker's records say a carry made
  * ([`arrival-holds.ts`](arrival-holds.ts)) and that session alone
  * holds, with nothing on the machine working in it, by `/proc` and the
- * hosts' rosters. One folder may be filed under two keys, and spelled
+ * hosts' rosters, and with no pi here running that session by now: one
+ * that arrived an hour ago works in its tree between commands with no
+ * process standing in it, and an arrival of its carry started again
+ * would else move the tree from under it. One folder may be filed under two keys, and spelled
  * by its links or as they lead, so every record of the folder is
  * read: one must say a carry made it, and none may name another
  * session. Any other stays, and the arrival is refused as before,
  * saying which of those it failed.
  *
- * Only the folder that was judged is moved. A fenced command on the
- * room can put another folder, or a link above it, at the place
- * between the look and the rename, so the folder judged is known by
- * the disk's own number for it, and what the rename moved is looked
- * at again: anything else is put back, and nothing is put aside.
+ * Only the folder that was judged is left put aside. A fenced command
+ * on the room can put another folder, or a link above it, at the
+ * place between the look and the rename, so the folder judged is
+ * known by the disk's own number for it and the time it was made,
+ * and what the rename moved is looked at again: anything else is
+ * moved back by the place's name, and nothing is put aside. That
+ * much is best effort. A folder that isn't the one judged is moved
+ * for the length of two renames; where the place's name leads
+ * elsewhere by the second, it goes there, and where the second
+ * fails it stays in the folder for trees put aside. Each is said,
+ * and the second on the tree's line too (`earlier`), so the session
+ * is steered to it. A disk that keeps no time of making tells a
+ * folder made since, under a number the judged one had, from none.
  *
  * What it doesn't do: remove a tree put aside, ever, so each return
  * with work since costs the room one more checkout's files until
@@ -52,9 +63,10 @@ import { createTreeMemory } from "../../core/work/memory.ts";
 import { FROM_MACHINE, sessionAddress } from "../../mesh/address.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { CARRIED } from "../work-records.ts";
-import { followed, PI_CARRY } from "./arrival-holds.ts";
+import { followed } from "./arrival-holds.ts";
 import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
+import { PI_CARRY } from "./ordered.ts";
 
 /** What works in a folder: processes by pid, hosted conversations by session. */
 export type Working = (folder: string) => readonly (number | string)[];
@@ -68,8 +80,8 @@ interface Asking {
 /**
  * Why the tree the records name `named`, standing at `at`, isn't the
  * arriving session's own to put aside; nothing where it is: a carry
- * made it, that session alone holds it, and nothing works in it.
- * Every record of the folder is read, however it spells it: one
+ * made it, that session alone holds it, no pi here `runs` the session
+ * and nothing works in it. Every record of the folder is read, however it spells it: one
  * session's work tool may file it as its links lead and another's as
  * a done file names it.
  */
@@ -78,6 +90,7 @@ export function notOwnEarlier(
 	named: string,
 	at: string,
 	working: Working = workingIn,
+	runs: () => boolean = () => false,
 ): string | undefined {
 	let held: ReturnType<ReturnType<typeof createTreeMemory>["recall"]>;
 	try {
@@ -98,6 +111,9 @@ export function notOwnEarlier(
 		Array.isArray(sessions) && sessions.length === 1 && sessions[0] === session;
 	if (!trees.every((tree) => alone(tree.sessions))) {
 		return "the work tool's records don't say this session alone holds it";
+	}
+	if (runs()) {
+		return "a pi on this machine runs this session by now, so the tree is the one it works in";
 	}
 	const there = working(at).map((one) =>
 		typeof one === "number" ? `process ${one}` : `session ${one}`,
@@ -138,14 +154,18 @@ export function asideUnready(aside: string): string | undefined {
 }
 
 /**
- * Which folder stands at `path`, by the disk's own number for it, or
- * nothing where none can be looked at: what a folder judged is known
- * again by, whatever name it has since.
+ * Which folder stands at `path`, by the disk's own number for it and
+ * the time it was made, or nothing where none can be looked at: what
+ * a folder judged is known again by, whatever name it has since. The
+ * number alone is given again to a folder made once the first is
+ * removed.
  */
 export function standsAs(path: string): string | undefined {
 	try {
 		const found = lstatSync(path, { bigint: true });
-		return found.isDirectory() ? `${found.dev}:${found.ino}` : undefined;
+		return found.isDirectory()
+			? `${found.dev}:${found.ino}:${found.birthtimeNs}`
+			: undefined;
 	} catch {
 		// Nothing there can be looked at, so nothing there was judged.
 		return undefined;
@@ -153,8 +173,15 @@ export function standsAs(path: string): string | undefined {
 }
 
 /** How a folder that wasn't the one judged is refused, once it is put back. */
-const NOT_JUDGED =
-	"What stood there when it came to be put aside isn't the tree judged this session's own, so it was put back and nothing is put aside: only a tree that was judged is ever moved.";
+export const NOT_JUDGED =
+	"What stood there when it came to be put aside isn't the tree judged this session's own, so it was put back and nothing is put aside.";
+
+/** Why a tree wasn't put aside, and where what was moved lies where it didn't go back. */
+interface NotAside {
+	readonly refused: string;
+	/** Where the folder moved still lies, in the folder for trees put aside. */
+	readonly lies?: string;
+}
 
 /**
  * Renames the tree at `path` whole into `aside`, under its place
@@ -163,7 +190,11 @@ const NOT_JUDGED =
  * taken there by a folder that holds anything refuses the rename.
  * What was moved is looked at again: where it isn't the folder
  * `judged` ({@link standsAs}), as where another took the place since,
- * it goes back and nothing is put aside.
+ * it goes back by the place's name and nothing is put aside. The
+ * place is looked at once more then: where the folder isn't what
+ * stands there, as where a link above it moved between the two
+ * renames, that is said; and where it couldn't go back, the answer
+ * names where it `lies`.
  */
 export function putAside(
 	path: string,
@@ -171,7 +202,7 @@ export function putAside(
 	aside: string,
 	at: number,
 	judged: string,
-): { readonly at: string } | { readonly refused: string } {
+): { readonly at: string } | NotAside {
 	const name = relative(trees, path).split(sep).join("+");
 	const kept = join(aside, `${name}.earlier-${at}`);
 	try {
@@ -181,15 +212,22 @@ export function putAside(
 			refused: `The tree this session left there before couldn't be put aside at ${kept}: ${messageOf(error)}`,
 		};
 	}
-	if (standsAs(kept) === judged) return { at: kept };
+	const moved = standsAs(kept);
+	if (moved === judged) return { at: kept };
 	try {
 		renameSync(kept, path);
-		return { refused: NOT_JUDGED };
 	} catch (error) {
 		return {
 			refused: `What stood there when it came to be put aside isn't the tree judged this session's own, and it couldn't be put back, so it lies at ${kept}: ${messageOf(error)}`,
+			lies: kept,
 		};
 	}
+	if (moved !== undefined && standsAs(path) === moved) {
+		return { refused: NOT_JUDGED };
+	}
+	return {
+		refused: `What stood there when it came to be put aside isn't the tree judged this session's own. It was moved back by the name of its place, ${path}, which led elsewhere by then, so it lies wherever that name led and not where it stood.`,
+	};
 }
 
 /**
@@ -243,8 +281,8 @@ export function tellEarlier(
 			? [
 					`the one that stood at ${checkoutSaid(path)} is kept at ${checkoutSaid(earlier)}, ${
 						did === "refused"
-							? "and its place is left empty, since the carried one couldn't be put there"
-							: "with the carried one made in its place"
+							? "and the carried one couldn't be put in its place"
+							: "with the carried one in its place"
 					}`,
 				]
 			: [],
