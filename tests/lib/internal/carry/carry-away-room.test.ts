@@ -8,7 +8,9 @@
  * off a room shows the mark is one the program does leave.
  */
 
+import { createHash } from "node:crypto";
 import {
+	cpSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
@@ -86,24 +88,36 @@ async function treeOnRoom(does: string) {
 	return { room, tree, program, mark, into, carried };
 }
 
+/** A repository made at `path`, with one commit. */
+async function repositoryAt(path: string): Promise<void> {
+	mkdirSync(path, { recursive: true });
+	await git(path, "init", "-q");
+	await git(path, "config", "user.email", "test@example.com");
+	await git(path, "config", "user.name", "Test");
+	await git(path, "config", "commit.gpgsign", "false");
+	await commit(path, "inner.txt", "first\n");
+}
+
 /**
- * A repository inside `tree`, named in the tree's index, whose own
- * settings have `program` clean a file changed in it since: to the
- * size it had, so git reads the file to tell.
+ * Has the repository at `inner` clean a file changed in it with
+ * `program`: to the size it had, so git reads the file to tell.
  */
-async function repositoryInside(tree: string, program: string): Promise<void> {
-	const inner = join(tree, "inner");
-	mkdirSync(inner);
-	await git(inner, "init", "-q");
-	await git(inner, "config", "user.email", "test@example.com");
-	await git(inner, "config", "user.name", "Test");
-	await git(inner, "config", "commit.gpgsign", "false");
-	await commit(inner, "inner.txt", "first\n");
-	await git(tree, "add", "inner");
-	await git(tree, "commit", "-q", "-m", "name the repository inside");
+async function cleanedBy(inner: string, program: string): Promise<void> {
 	await git(inner, "config", "filter.theirs.clean", program);
 	writeFileSync(join(inner, ".gitattributes"), "* filter=theirs\n");
 	writeFileSync(join(inner, "inner.txt"), "other\n");
+}
+
+/**
+ * A repository inside `tree`, named in the tree's index, whose own
+ * settings have `program` clean a file changed in it since.
+ */
+async function repositoryInside(tree: string, program: string): Promise<void> {
+	const inner = join(tree, "inner");
+	await repositoryAt(inner);
+	await git(tree, "add", "inner");
+	await git(tree, "commit", "-q", "-m", "name the repository inside");
+	await cleanedBy(inner, program);
 }
 
 /**
@@ -116,15 +130,17 @@ async function repositoryNeverAdded(
 	program: string,
 ): Promise<void> {
 	const inner = join(tree, "inner");
-	mkdirSync(inner);
-	await git(inner, "init", "-q");
-	await git(inner, "config", "user.email", "test@example.com");
-	await git(inner, "config", "user.name", "Test");
-	await git(inner, "config", "commit.gpgsign", "false");
-	await commit(inner, "inner.txt", "first\n");
+	await repositoryAt(inner);
 	await commit(inner, "inner.txt", "second\n");
 	await git(inner, "config", "diff.external", program);
 	await git(tree, "config", "diff.submodule", "diff");
+}
+
+/** Has `tree`'s index keep one folder closed, as a sparse index does. */
+async function closedFolder(tree: string): Promise<void> {
+	mkdirSync(join(tree, "closed"));
+	await commit(tree, "closed/deep.txt", "kept closed\n");
+	await git(tree, "sparse-checkout", "set", "--cone", "--sparse-index", "open");
 }
 
 /**
@@ -137,9 +153,7 @@ async function closedFolderToFetch(
 	tree: string,
 	program: string,
 ): Promise<void> {
-	mkdirSync(join(tree, "closed"));
-	await commit(tree, "closed/deep.txt", "kept closed\n");
-	await git(tree, "sparse-checkout", "set", "--cone", "--sparse-index", "open");
+	await closedFolder(tree);
 	const closed = await git(tree, "rev-parse", "HEAD:closed");
 	rmSync(join(tree, ".git", "objects", closed.slice(0, 2), closed.slice(2)));
 	await git(tree, "config", "remote.theirs.promisor", "true");
@@ -147,6 +161,67 @@ async function closedFolderToFetch(
 	await git(tree, "config", "protocol.ext.allow", "always");
 	await git(tree, "config", "--worktree", "index.sparse", "false");
 }
+
+/**
+ * Has the folder `tree`'s index keeps closed ({@link closedFolder})
+ * named by a tree its objects lack, which names a repository inside
+ * the folder; that repository stand there, `program` cleaning a file
+ * changed in it; and the tree's settings say no index is sparse and
+ * that a repository beside it promises what is missing, reached by
+ * git's own transport, which no setting names. Git reading that index
+ * opens the folder, fetches its tree and enters the repository.
+ */
+async function repositoryToFetch(tree: string, program: string): Promise<void> {
+	const holds = folder(made, "holds");
+	await repositoryAt(holds);
+	await repositoryAt(join(holds, "closed", "inner"));
+	await commit(holds, "closed/deep.txt", "kept closed\n");
+	await git(holds, "add", "closed/inner");
+	await git(holds, "commit", "-q", "-m", "name the repository inside");
+	const was = await git(tree, "rev-parse", "HEAD:closed");
+	const names = await git(holds, "rev-parse", "HEAD:closed");
+	// A sandboxed command writes the index as bytes: the closed folder's
+	// entry is given the other tree's name, and the file its sum again.
+	const index = await git(
+		tree,
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-path",
+		"index",
+	);
+	const renamed = Buffer.from(
+		readFileSync(index)
+			.subarray(0, -20)
+			.toString("latin1")
+			.replaceAll(
+				Buffer.from(was, "hex").toString("latin1"),
+				Buffer.from(names, "hex").toString("latin1"),
+			),
+		"latin1",
+	);
+	writeFileSync(
+		index,
+		Buffer.concat([renamed, createHash("sha1").update(renamed).digest()]),
+	);
+	const inner = join(tree, "closed", "inner");
+	cpSync(join(holds, "closed", "inner"), inner, { recursive: true });
+	await cleanedBy(inner, program);
+	await git(tree, "config", "remote.theirs.promisor", "true");
+	await git(tree, "config", "remote.theirs.url", holds);
+	await git(tree, "config", "--worktree", "index.sparse", "false");
+}
+
+/** What is laid in a carried tree for its letting go: before its carry, and since. */
+interface Laid {
+	readonly before: (tree: string) => Promise<void>;
+	readonly since: (tree: string, program: string) => Promise<void>;
+}
+
+/** A repository in a closed folder, which git enters once it has fetched the folder's tree. */
+const ENTERED_ONCE_FETCHED: Laid = {
+	before: closedFolder,
+	since: repositoryToFetch,
+};
 
 /**
  * What the changes a tree went with say, as the patch beside its done
@@ -159,10 +234,13 @@ function changesOf(into: string, went: TreeCarried | undefined): string {
 
 /**
  * A worktree in a room's shared trees that was carried away, whose
- * settings name a program for `setting` since, let go: on a room, or
- * on a machine that is none.
+ * settings name a program for the setting `laid` since, or which has
+ * what `laid` lays, let go: on a room, or on a machine that is none.
  */
-async function letGoAfter(onRoom: boolean, setting = "core.fsmonitor") {
+async function letGoAfter(
+	onRoom: boolean,
+	laid: string | Laid = "core.fsmonitor",
+) {
 	const {
 		room,
 		tree: checkout,
@@ -173,6 +251,7 @@ async function letGoAfter(onRoom: boolean, setting = "core.fsmonitor") {
 	const tree = join(room.trees, "app-cut");
 	await git(checkout, "worktree", "add", "-q", "-b", "cut", tree);
 	await commit(tree, "cut.txt", "unpushed\n");
+	if (typeof laid !== "string") await laid.before(tree);
 	await carryAway({
 		exec,
 		into,
@@ -182,7 +261,8 @@ async function letGoAfter(onRoom: boolean, setting = "core.fsmonitor") {
 		trees: [tree],
 		room,
 	});
-	await git(checkout, "config", setting, program);
+	if (typeof laid === "string") await git(checkout, "config", laid, program);
+	else await laid.since(tree, program);
 	const lines: SettleLine[] = [];
 	await settle({
 		exec,
@@ -319,7 +399,8 @@ describe("a carry away from a cloud room", () => {
 	// objects lack from the remote that promises it, by the transport
 	// the settings name (run on git 2.56.1, 9 December). The look for
 	// repositories inside reads the index with no setting put aside, so
-	// it is told to fetch nothing.
+	// it is told to fetch nothing, and an index it couldn't list whole
+	// for that is one that couldn't be read.
 	it("starts no transport the tree's settings name as its index is listed, where a closed folder's tree would be fetched", async () => {
 		const { tree, program, mark, carried } = await treeOnRoom("exit 1");
 		await closedFolderToFetch(tree, program);
@@ -327,7 +408,11 @@ describe("a carry away from a cloud room", () => {
 		const went = await carried(true);
 
 		expect(existsSync(mark), "the program ran").toBe(false);
-		expect(went).toMatchObject({ kind: "refused", path: tree });
+		expect(went).toMatchObject({
+			kind: "refused",
+			path: tree,
+			why: expect.stringContaining("index couldn't be read"),
+		});
 	});
 
 	// A fenced command may write a setting while the carry reads the
@@ -504,6 +589,19 @@ describe("a carried tree let go on a cloud room", () => {
 		);
 		expect(ran, "the program ran").toBe(false);
 	});
+
+	// A listing told to fetch nothing lists the rest of an index where
+	// it can't read a closed folder's tree, and the git after it fetches
+	// that tree by git's own transport and reads every name in it: so
+	// such a listing counts as an index that couldn't be read.
+	it("starts no program of a repository in a closed folder whose tree git fetches since, and is kept", async () => {
+		const { lines, ran } = await letGoAfter(true, ENTERED_ONCE_FETCHED);
+
+		expect(lines).toContainEqual(
+			expect.objectContaining({ kind: "tree", did: "kept" }),
+		);
+		expect(ran, "the program ran").toBe(false);
+	});
 });
 
 // What the cases above would miss without it: that each program is
@@ -547,6 +645,12 @@ describe("the same carry away from a machine that is no room", () => {
 
 	it("starts the filesystem monitor a carried tree's settings name since, as the tree is let go", async () => {
 		const { ran } = await letGoAfter(false);
+
+		expect(ran, "the program ran").toBe(true);
+	});
+
+	it("starts the program of a repository in a closed folder whose tree git fetches since, as the tree is let go", async () => {
+		const { ran } = await letGoAfter(false, ENTERED_ONCE_FETCHED);
 
 		expect(ran, "the program ran").toBe(true);
 	});
