@@ -56,6 +56,13 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/host.ts";
 import { endConversation } from "../../lib/core/session/owner.ts";
+import { namedOn } from "../../lib/internal/carry/arrival-holds.ts";
+import {
+	toldIn,
+	UNRECORDED_TOLD,
+	unrecordedOf,
+	unrecordedSaid,
+} from "../../lib/internal/carry/arrival-unrecorded.ts";
 import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import { doubtSaid } from "../../lib/internal/carry/carry-failed.ts";
 import {
@@ -92,6 +99,7 @@ import {
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
+import { treeRecordDir } from "../../lib/internal/work-records.ts";
 import {
 	type NodeSession,
 	nodeSessionsAt,
@@ -161,6 +169,7 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 						if (ctx.hasUI) ctx.ui.notify(stood, "warning");
 						if (!ctx.hasUI || hosted()) process.stderr.write(`${stood}\n`);
 					}
+					tellUnrecorded(pi, ctx, asked.workspaces, looking.records);
 					return;
 				}
 				away = settled.away;
@@ -287,6 +296,42 @@ const LOOK = "`mycelium sessions` says where each session runs.";
  * carry pushes that file as it stands, which would start the session
  * a second time on the machine it was for.
  */
+/**
+ * Tells the session, once for each arrival, of the trees its arrival
+ * here put in place and the work tool's records in `records` don't
+ * name it on (arrival-unrecorded.ts). Steered, so it starts no turn,
+ * and kept in its log, which is what says an arrival was told of.
+ */
+function tellUnrecorded(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	workspaces: string,
+	records: string = treeRecordDir(),
+): void {
+	try {
+		const session = ctx.sessionManager.getSessionId();
+		const found = unrecordedOf(
+			workspaces,
+			session,
+			namedOn(records, session),
+			toldIn(ctx.sessionManager.getEntries()),
+		);
+		if (found.length === 0) return;
+		pi.sendMessage(
+			{
+				customType: UNRECORDED_TOLD,
+				content: unrecordedSaid(session, found),
+				display: true,
+				details: { arrivals: found.map((one) => one.at) },
+			},
+			{ deliverAs: "steer" },
+		);
+	} catch {
+		// A word of what a carry would leave is no reason to keep a
+		// session from starting: it starts untold, and is told next time.
+	}
+}
+
 function stoodOf(session: string, stood: Stood): string {
 	const { file, why } = stood;
 	if (stood.unsaid) return `carried-away: ${session}: ${leftUnsaid(stood)}`;
