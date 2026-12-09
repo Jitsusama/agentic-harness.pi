@@ -66,7 +66,9 @@ const MAX_WORKERS = Math.max(1, Math.min(4, Math.floor(cpus().length / 2)));
  * that was too busy. Two cases failed that way for weeks, both green
  * whenever anybody ran them alone, which is the signature.
  *
- * Run one file at a time. Named individually rather than matched by
+ * Run one file at a time, but for a lent builder's host run and a
+ * lent check's first run (PROCESS_WORKERS). Named individually rather
+ * than matched by
  * a pattern, because what belongs here is not a directory: it is the
  * handful of suites that spawn node from node, and a rule broad
  * enough to catch them by shape would catch every test that shells
@@ -88,6 +90,7 @@ const PROCESS_TESTS = [
 	"tests/extensions/subagent-workflow/fleet-transcripts-are-kept.test.ts",
 	"tests/lib/internal/reload/load-check.test.ts",
 	"tests/setup/scripts-as-text-changed.test.ts",
+	"tests/setup/lanes-start-together.test.ts",
 	"tests/lib/internal/reload/stale-rejections.test.ts",
 	"tests/core/package/heavy-dependencies-load-on-use.test.ts",
 	"tests/package/hosted-loads-add-no-process-listeners.test.ts",
@@ -194,9 +197,10 @@ const MOST_PROCESS_WORKERS = 8;
 /**
  * How many process files run at once: one, unless `PI_HOST_WORKERS` names
  * more, and never more than MOST_PROCESS_WORKERS. Only
- * scripts/host-run.sh names more, on a lent builder, where nothing else
- * runs and each file seals its host in folders of its own; on a laptop
- * the process lane stays one file at a time, as said below.
+ * scripts/host-run.sh and scripts/lent-check-run.sh name more, on a lent
+ * builder, where nothing else runs and each file seals its host in
+ * folders of its own; on a laptop the process lane stays one file at a
+ * time, as said below.
  */
 const PROCESS_WORKERS = Math.min(
 	MOST_PROCESS_WORKERS,
@@ -278,9 +282,19 @@ export default defineConfig({
 					// quick here: it is that a test watching a grandchild
 					// process is measuring the machine as much as the code, so
 					// it must not be measuring the rest of the suite too. A lent
-					// builder's host run is the one exception (PROCESS_WORKERS).
+					// builder's host run and a lent check's first run are the
+					// exceptions (PROCESS_WORKERS).
 					fileParallelism: PROCESS_WORKERS > 1,
 					maxWorkers: PROCESS_WORKERS,
+					// Given files to run at once, the lane takes a group of its
+					// own, which never runs beside the unit lane's: vitest
+					// refuses two lanes of one group that differ in their
+					// workers and runs no test, and a process test still
+					// measures none of the unit lane. It runs once the unit
+					// lane has ended, or before it starts on a machine whose
+					// unit lane has one worker, which vitest sets aside to run
+					// last by itself, as it does this lane with one.
+					...(PROCESS_WORKERS > 1 ? { sequence: { groupOrder: 1 } } : {}),
 				},
 			},
 		],
