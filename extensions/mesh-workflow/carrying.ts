@@ -55,8 +55,11 @@
  * the machine it was for (lib/internal/carry/carry-failed.ts): then it
  * never left, and a session a failed close left open here would
  * otherwise take nothing for good, with no start coming to ask. The
- * mark asks at each look, so a prompt, a steer and a reload all find
- * it lifted together; the failed carry's done file is set aside, its
+ * mark asks at each look, so a prompt and a steer find it lifted
+ * together, and a reload, a rollover and a park look at it before
+ * they wait on the carry's hold (`carryHoldsYet`,
+ * lib/internal/carry/under-way.ts); the failed carry's done file is
+ * set aside, its
  * hold on the session's doors goes, and whoever latched the session
  * as carried is told (`neverLeft`). What stays as it was: a close
  * already asked may still land and end the session, and what the done

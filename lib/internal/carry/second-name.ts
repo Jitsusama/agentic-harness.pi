@@ -9,9 +9,22 @@
  * be removing. A name is taken away by moving it to a name of the
  * call's own and judging what was moved, never by looking and then
  * removing, since another file may have the name by then; one that
- * isn't the file gets the name back. So the file has a name at every
- * moment, and at rest its first or its second. A call killed part-way
- * leaves a name of its own behind, which nothing reads.
+ * isn't the file gets the name back, and has none for the instant
+ * between. So the file itself has a name at every moment, and each
+ * call sees, as it ends, that it has its first or its second: another
+ * call that read the word otherwise may have taken away the one this
+ * call left it. A call killed part-way leaves a name of its own
+ * behind, which nothing reads.
+ *
+ * Only a plain file is named again. Where a link is the last part of
+ * a path, naming it again names what it leads to on some systems, so
+ * a link put under the first name would have a file anywhere on the
+ * disk named in this folder: what stands there is looked at before it
+ * is named and what was named is held to be that same file, and a
+ * link or a folder moved away with a name is moved back, never named
+ * twice. A link put there between the look and the naming still has
+ * its file named here, until the next line finds it another's and the
+ * call's own name goes.
  */
 
 import { randomUUID } from "node:crypto";
@@ -44,29 +57,60 @@ export interface SettingAside {
  * either read leaves the file under its first name and no second,
  * unless another file has the first name by then, which keeps it.
  * Answers whether the file found under the first name was the one
- * meant; one that wasn't is left as it is. Throws where the file is
- * gone, or can't be named.
+ * meant; one that wasn't, or what is no plain file, is left as it
+ * is. Throws where the file is gone, or can't be named.
  */
 export function setAsideNamed(setting: SettingAside): boolean {
 	const { file, aside, meant, said } = setting;
 	const name = setting.name ?? linkSync;
 	const own = `${aside}.${randomUUID()}`;
+	const stood = plainAt(file);
+	if (stood === undefined) return false;
 	name(file, own);
 	try {
-		if (!meant(own)) return false;
+		if (plainAt(own) !== stood || !meant(own)) return false;
 		alsoNamed(own, aside, name);
 		if (said()) {
-			takenAway(file, own, setting.unname ?? rmSync);
-			if (said()) return true;
+			takenAway(file, own, name, setting.unname ?? rmSync);
+			if (said()) return keptNamed(own, file, aside, name);
 		}
 		// Its word went: it has its first name again, and then no second.
 		if (named(own, file, name) || sameFile(own, file)) {
-			takenAway(aside, own, rmSync);
+			takenAway(aside, own, name, rmSync);
 		}
-		return true;
+		return keptNamed(own, file, aside, name);
 	} finally {
 		rmSync(own, { force: true });
 	}
+}
+
+/**
+ * Which plain file stands at `path`, by the disk's own number for it,
+ * or nothing where what stands there is a link, a folder or anything
+ * else. Throws where nothing stands there.
+ */
+function plainAt(path: string): string | undefined {
+	const found = lstatSync(path, { bigint: true });
+	return found.isFile() ? `${found.dev}:${found.ino}` : undefined;
+}
+
+/**
+ * Sees, as a call ends, that the file `own` names has its first name
+ * or its second, and answers true. Two calls that read the word
+ * differently, as where it went and was said again between their
+ * reads, each take away the name the other left it. It gets its first
+ * name again, as before any call, and where another file has that,
+ * its second.
+ */
+function keptNamed(
+	own: string,
+	file: string,
+	aside: string,
+	name: Naming,
+): true {
+	if (sameFile(own, file) || sameFile(own, aside)) return true;
+	if (!named(own, file, name)) alsoNamed(own, aside, name);
+	return true;
 }
 
 /**
@@ -89,12 +133,17 @@ function alsoNamed(own: string, aside: string, name: Naming): void {
 /**
  * Takes the name `path` away where it names the file `own` names. The
  * name is moved to one of this call's own first, and what was moved is
- * judged: another file that had it by then gets it back, unless a
- * third has it already. A name gone already is none to take.
+ * judged: another file that had it by then gets it back. Where the
+ * name has a file again by then, the one moved takes it from this
+ * call's own file, which another call gave the name back in between,
+ * and makes way for any other, as a done file does for a newer
+ * carry's. What is no plain file is moved back, never named twice. A
+ * name gone already is none to take.
  */
 function takenAway(
 	path: string,
 	own: string,
+	name: Naming,
 	unname: (path: string) => void,
 ): void {
 	const taken = `${own}.taken`;
@@ -108,14 +157,17 @@ function takenAway(
 		unname(taken);
 		return;
 	}
+	if (plainAt(taken) === undefined) {
+		renameSync(taken, path);
+		return;
+	}
 	try {
-		linkSync(taken, path);
+		name(taken, path);
 	} catch (error) {
-		// A third has the name already; what can't be named twice, as a
-		// folder can't, is moved back instead.
-		if (codeOf(error) !== "EEXIST") {
+		// What a disk won't name twice is moved back; so is one whose
+		// name this call's own file has again.
+		if (codeOf(error) !== "EEXIST" || sameFile(path, own)) {
 			renameSync(taken, path);
-			return;
 		}
 	}
 	rmSync(taken, { force: true });

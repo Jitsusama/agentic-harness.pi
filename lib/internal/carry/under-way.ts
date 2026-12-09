@@ -28,7 +28,12 @@
  * session never left ({@link carryNeverLeft}), as its node's word that
  * the carry failed has it, the hold goes too: no close is coming, and
  * kept, it would refuse the node's next carry of the session for the
- * rest of its quarter hour.
+ * rest of its quarter hour. Its carry says so at a look at the
+ * session's mark, which a prompt makes and a session nobody prompts
+ * never gets, so a reload, a rollover's switch and a park make that
+ * look themselves before they wait ({@link carryHoldsYet}). A move
+ * and a host's restarts ask the hold as it stands, and wait out its
+ * time where nothing else looked.
  *
  * Held on `globalThis`, so a reload's fresh modules and a host's engine
  * see the carries the modules before them started; each carry holds
@@ -38,6 +43,7 @@
 
 import { performance } from "node:perf_hooks";
 import { processGlobal } from "../process/process-global.ts";
+import { turnedAway } from "../session/turned-away.ts";
 
 /**
  * How long a carry holds its session's doors at most, so one that hangs
@@ -250,10 +256,24 @@ export function sessionOpened(session: string): void {
  * through. Undefined when nothing holds it.
  */
 export function carryHoldsReload(session: string): string | undefined {
-	const to = carryUnderWay(session);
+	const to = carryHoldsYet(session);
 	return to === undefined
 		? undefined
 		: `its work is being carried to ${to}, and a reload would end the carry part-way`;
+}
+
+/**
+ * The machine a carry holds `session` for yet, asked at a door that
+ * would wait on it. Where one holds, the session's mark is looked at
+ * first, as a prompt looks at it (turned-away.ts): a carry that
+ * carried holds until that look finds its session never left, and a
+ * session nobody prompts would keep the door shut for the rest of the
+ * hold's quarter hour. Nothing is looked at where no carry holds.
+ */
+export function carryHoldsYet(session: string): string | undefined {
+	if (carryUnderWay(session) === undefined) return undefined;
+	turnedAway(session);
+	return carryUnderWay(session);
 }
 
 /**

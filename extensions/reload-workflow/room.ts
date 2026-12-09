@@ -29,7 +29,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionCell } from "../../lib/core/session/index.ts";
-import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
+import { carryHoldsYet } from "../../lib/internal/carry/under-way.ts";
 import {
 	FOLLOW_ENV,
 	SPREAD_MS,
@@ -404,7 +404,7 @@ function heldHere(): string | undefined {
 
 /** What holds a session's work outside this process, if anything does. */
 function heldElsewhere(session: string): string | undefined {
-	const carrying = carryUnderWay(session);
+	const carrying = carryHoldsYet(session);
 	if (carrying !== undefined) return `its work is being carried to ${carrying}`;
 	const moving = moveWaiting(session);
 	return moving === undefined ? undefined : `a move to ${moving} waits`;

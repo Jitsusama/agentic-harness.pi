@@ -427,10 +427,22 @@ export function carryFailedHere(asked: AwayAsked): FailedStep | undefined {
 /**
  * What {@link carryFailedHere} answers, with when its node said so
  * where the word holds that: a window that finds the word long after
- * promises nothing its node no longer does.
+ * promises nothing its node no longer does. It is asked at each look
+ * of a window that waits and of an open session's mark, so no done
+ * file is read where no word lies beside one: a handover takes files
+ * from fenced commands, and a done file may be as large as a share
+ * takes.
  */
 export function failedCarryHere(asked: AwayAsked): FailedWord | undefined {
-	const carries = carriesOf(asked, namesIn(asked.workspaces));
+	const { workspaces, session, here } = asked;
+	const every = namesIn(workspaces);
+	const word = (quest: string) =>
+		carryFailedFileOf(handoverOf(workspaces, quest, here), session);
+	const worded =
+		PLAIN_ID.test(session) &&
+		every.some((quest) => writtenAt(word(quest)) !== undefined);
+	if (!worded) return undefined;
+	const carries = carriesOf(asked, every);
 	const newest = carries.reduce<Carry | undefined>(
 		(last, carry) => (last === undefined || carry.at > last.at ? carry : last),
 		undefined,
@@ -497,19 +509,10 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
  * at, where nothing else says the session is away either: it never
  * left, so one still open here, turned away by that carry, takes what
  * it is given again. Nothing where that carry didn't fail, or a carry
- * before it is not come back from. It is asked at each look at an
- * open session's mark, so no done file is read where no word lies
- * beside one: a handover takes files from fenced commands, and a done
- * file may be as large as a share takes.
+ * before it is not come back from. It reads no done file where no
+ * word lies beside one ({@link failedCarryHere}).
  */
 export function neverLeft(asked: AwayAsked): FailedStep | undefined {
-	const { workspaces, session, here } = asked;
-	const word = (quest: string) =>
-		carryFailedFileOf(handoverOf(workspaces, quest, here), session);
-	const worded =
-		PLAIN_ID.test(session) &&
-		namesIn(workspaces).some((quest) => writtenAt(word(quest)) !== undefined);
-	if (!worded) return undefined;
 	const failed = carryFailedHere(asked);
 	if (failed === undefined) return undefined;
 	return carriedAway(asked) === undefined ? failed : undefined;

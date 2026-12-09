@@ -72,6 +72,9 @@ In place of words ([Steer](steer.md)), a steer may carry an
   names the session and the node starts it here under the fence
   it kept for it
   ([`carry-failed.ts`](../../../lib/internal/carry/carry-failed.ts)).
+  A join that finds that word once the node's wait for its start
+  is over says what opens the session here, and under no holder
+  waits for a key before it ends.
   One whose close failed, so it stayed open here, is let in by
   its own carry once that word stands
   ([`carrying.ts`](../carrying.ts)): it takes prompts again,

@@ -107,8 +107,11 @@ no screen:
   is written whatever becomes of its close. The mark lifts where its
   node then says that carry failed before anything started elsewhere
   (below): the session never left. The mark itself asks at each look,
-  so a prompt, a talk from outside the window and a reload find it
-  lifted together, and the carry says once, on its screen or on
+  so a prompt and a talk from outside the window find it lifted
+  together; a reload, a rollover's switch of logs and a park look at
+  it themselves before they wait on the carry's hold, so a session
+  nobody prompts keeps none of them shut. The carry says once, on
+  its screen or on
   standard error, that the session takes prompts here again; or,
   where a carry asked since holds it by then, that it takes nothing
   until that one ends. The mark asks only where nothing had turned
@@ -143,7 +146,13 @@ would have its next start read the session as living here.
   gives the done file its name again, from that start's own name of
   it (`lib/internal/carry/second-name.ts`). A name is taken away by
   moving it and judging what was moved, so a file that took the name
-  in between keeps it. What was named is judged, not what was read:
+  in between keeps it, though it stands under no name for the
+  instant between; and each start sees, as it ends, that the done
+  file has its first name or its second, since another start that
+  read the word otherwise may have taken away the one it left. Only
+  a plain file is named again: a link or a folder under the done
+  file's name stands as it is. What was named is judged, not what
+  was read:
   where it isn't the done file the word quotes, as when the
   session's next carry wrote its own in between, it stands as it
   is. A carry staged for that handover whose process is gone is
@@ -255,7 +264,17 @@ would have its next start read the session as living here.
   would keep that start back, and the line is gone with a window
   that closes as the join ends. Once none is coming, a window under
   no holder stays until a key; left so, it names the session for as
-  long as it stays, as any join does.
+  long as it stays, as any join does. A window under its own holder
+  ends at once then too, and where its holder closes it as it ends,
+  the line that says what opens the session goes with it:
+  `mycelium sessions` then shows the session nowhere.
+- A session that never left is told nothing to do. Where an order
+  ended its run to carry it and the carry then failed, it rests
+  until it is prompted or steered, whether its close landed and its
+  node started it again or the close failed and it stayed open.
+- A move, and a host's own restarts, ask a carry's hold as it
+  stands: for a session that never left and that nothing has looked
+  at, they wait out the hold's quarter hour.
 - A session still open once it carried, carried again while it
   stayed open, keeps its mark whatever its node says of the second
   carry. That carry's done file took the place of the first's, so a
@@ -268,13 +287,24 @@ would have its next start read the session as living here.
   whatever its log holds, until the person's variable opens it.
 - Setting a done file aside gives it a second name before its first
   is taken away, which a disk that takes no hard links refuses: the
-  start is let in all the same, saying the file stands and why.
-- The name a start makes for itself is a hard link of whatever
-  stands under the done file's name at that moment, judged only once
-  it is made. On a Mac a hard link follows a link, so a fenced
+  start is let in all the same, saying the file stands and why. A
+  word that was wrong is then counted against that carry only while
+  the word lies beside its done file: once its node takes the word
+  back, what the session took here on it reads as its having run
+  here since, and its next start opens here beside its copy.
+- The name a start makes for itself is a hard link of what stands
+  under the done file's name. What stands there is looked at first,
+  and only a plain file is named; what was named is then held to be
+  that same file. On a Mac a hard link follows a link, so a fenced
   command that swaps the done file for a link to a file its fence
-  hides, at that moment, has that file named in its quest's handover
-  until the next line removes the name: an instant, not none.
+  hides, between that look and the naming, has that file named in
+  its quest's handover until the look after finds it another's and
+  the name goes: an instant, not none, and a command that moves the
+  name away in that instant keeps it.
+- A start that moves a newer carry's done file out of the name, to
+  judge it, gives the name back. Where a file newer still took the
+  name in that instant, that one keeps it and the one moved is
+  gone, as a done file is once a newer carry's takes its place.
 - A start killed between two of those steps leaves the name it made
   for itself, `<session>.carry-dropped.json.<id>`, which nothing
   reads and the handover's next push carries. Killed in the instant

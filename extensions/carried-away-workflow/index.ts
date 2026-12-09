@@ -146,6 +146,7 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 					log === undefined ? { stood: [] } : letInHere(askedOf(ctx));
 				if ("stood" in settled) {
 					letIn(session);
+					unnoted(session, env);
 					for (const left of settled.stood) {
 						const stood = stoodOf(session, left);
 						// A screen draws over standard error; a host's is its journal.
@@ -162,6 +163,7 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const where = whereItWent(away, { ...asked, rows });
 			if (env[OPEN_HERE_ENV] === session) {
 				letIn(session);
+				unnoted(session, env);
 				// He chose this machine, so a carry whose word was wrong, which
 				// nothing it takes here outweighs, turns no later start away.
 				const unsettled = dropWrongCarries(asked);
@@ -377,6 +379,16 @@ function openedOf(
 		return `${opened}, though ${seen}: whichever of the two is carried next writes over the other's lines.${wrong} To join it there instead: ${carriedJoinWords(session, where.to).join(" ")}`;
 	}
 	return `${opened}. It was carried from this machine at ${new Date(away.at).toISOString()}, and nothing here says it came back.${wrong}`;
+}
+
+/**
+ * Takes back, for a hosted conversation that is let in here, the note
+ * its carry wrote as it asked its own close, good for minutes yet: a
+ * window whose view of it ended meanwhile would read the note and
+ * join a machine the session isn't on.
+ */
+function unnoted(session: string, env: NodeJS.ProcessEnv): void {
+	if (hosted()) unnoteCarried(carriedNotePath(session, env));
 }
 
 /**

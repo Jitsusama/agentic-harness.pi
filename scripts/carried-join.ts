@@ -39,15 +39,17 @@
  * runs elsewhere now, or of one its node starts. Where this machine's
  * node said the carry failed before anything started there
  * (lib/internal/carry/carry-failed.ts), no arrival ever comes of it and
- * the session is still this machine's: either window says so and ends
- * at once, with no key, naming its holder no next start. Its node
- * starts the session here once no hold names it, under the fence it
- * kept for it, and waits only so long for that
- * (`NODE_STARTS_WITHIN_MS`); a pi this window started, or named to its
- * holder, would run in an environment that isn't the session's, with
- * none of the fence it was started under. A window that finds the word
- * once that wait is over promises no start, and says what opens the
- * session here.
+ * the session is still this machine's: while its node's start is
+ * coming, either window says so and ends at once, with no key, naming
+ * its holder no next start. Its node starts the session here once no
+ * hold names it, under the fence it kept for it, and waits only so
+ * long for that (`NODE_STARTS_WITHIN_MS`); a pi this window started,
+ * or named to its holder, would run in an environment that isn't the
+ * session's, with none of the fence it was started under. A window
+ * that finds the word once that wait is over promises no start, and
+ * says what opens the session here: under its own holder it ends at
+ * once all the same, and under none it waits for a key, so the one
+ * line that says how to open the session is read.
  * Its words are read by later versions than the one
  * that wrote them, as host-join's are: keep every flag above accepted.
  */
