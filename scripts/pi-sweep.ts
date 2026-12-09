@@ -89,7 +89,8 @@
  * sweeper starts here, which stands every session's own sweeps down for
  * a week, on a machine with no timer as well. Removing
  * `sweep.lock.sweeper` from the work state folder hands them back at
- * once.
+ * once. A run by hand rests after no sweep and judges past a run's
+ * five minutes (`sweepMoment`), so one run can take a backlog.
  */
 
 import { readFileSync } from "node:fs";
@@ -113,10 +114,9 @@ import {
 } from "../extensions/work-integration/sweep.ts";
 import {
 	ON_A_CALL,
-	SWEEP_ASKS_WITHIN_MS,
-	SWEEP_JUDGES_WITHIN_MS,
 	standsDownNow,
 	sweepCallWatch,
+	sweepMoment,
 } from "../extensions/work-integration/sweep-call.ts";
 import type { TreeCallOptions, TreeProvider } from "../lib/core/work/broker.ts";
 import {
@@ -372,7 +372,9 @@ export async function sweepOutside({
 		return refused(untrusted);
 	}
 	if ((env[BY_HAND] ?? "") !== "") {
-		tell("run by hand, so it says nothing of starting here");
+		tell(
+			"run by hand, so it says nothing of starting here, and judges past a run's five minutes",
+		);
 	} else {
 		// Said before it finds whether it may sweep: a run that stands
 		// down, fails or is never started by its timer hands no session
@@ -447,8 +449,7 @@ export async function sweepOutside({
 		othersFirstWithinMs: OUTSIDE_OTHERS_FIRST_WITHIN_MS,
 		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
 		standsDownFor: () => standsDownNow(call, env),
-		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
-		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
+		...sweepMoment((env[BY_HAND] ?? "") !== ""),
 		betweenTrees: () => waitOutStall(ioPressure),
 		walked: (tree) => tell(walkedLine(tree)),
 		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),

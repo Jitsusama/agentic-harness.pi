@@ -720,7 +720,14 @@ over once keeps its providers in the word, which only a run that
 loads all it is given without them takes out. A runner that finds it
 can't work in the place at all (git won't run, or it can't see every
 process) takes its word back and says nothing, as does one run by
-hand with `PI_SWEEP_BY_HAND` set.
+hand with `PI_SWEEP_BY_HAND` set. A run by hand is one a person
+asked for, so it rests after no sweep and is not held to a run's
+five minutes of judging or two of asking (`sweepMoment`,
+`sweep-call.ts`): it judges until its trees are judged or its
+runner's 80 minutes end, so one run can take a backlog that the
+timer's runs take a slice at a time. It still stands down for a
+call or an armed act, waits out a stalled disk between trees and
+pauses between takes.
 Each tree in its `taken` says `why`, given where it was taken and
 saying only what that rule read: that every session its record named
 had ended and what holds its commits, which provider judged it, that
