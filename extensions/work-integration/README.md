@@ -678,6 +678,27 @@ December its journal held nothing of runs 80 minutes long. The line
 says how long it waited its turn, where it did, and that its moment
 stopped it with what that left, so a run cut short doesn't read as
 one that finished.
+The log's line counts the commonest reasons trees were kept in
+`keptFor`. A tree pi's git wouldn't run in is one reason there
+whatever the refusal, so `keptForGit` says which kinds of refusal
+kept them, each with how many trees and the first of them
+(`sweep-refused.ts`). A kind is said in the guard's fixed words
+that name no folder, as the tree listing says it: a refusal's own
+words name the tree's repository, which a sandboxed command can
+choose by writing the tree's `.git` file. A refusal of no kind
+kept, or of a repository above the tree, is counted as another
+kind without its words, and the first tree of it can be asked. On
+9 December a run kept 27 trees for that one reason, and nothing
+written said whether a `.git` was a link, a repository stood
+unguarded or a folder held no `.git`. A tree whose repository is
+gone is refused too, and is counted as gone, not here.
+`othersFirstSlowest` names the tree whose turn took longest in the
+other providers' share before the idle phase, and how long: the
+same run's share took 110 s against a bound of 60, and nothing said
+which tree's take held it. The turns add up to the share, and the
+pass after the idle phase is not timed, as it is not what overran.
+The line only says so: a take begun still runs to its end, and a
+run that fails, or a take that never ends, leaves no such line.
 A sweep stands down for an act the machine has armed, a switch to a
 new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms
