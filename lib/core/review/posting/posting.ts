@@ -130,8 +130,62 @@ const SAYS_NOT_TO_REVIEW = new RegExp(
 	"i",
 );
 
-/** What stands for a change's name, or a link, where a line is read for {@link SAYS_NOT_TO_LOOK}. */
+/** What stands for a change's name, or a link, where a line is read for {@link SAYS_NOT_TO_LOOK} and {@link POINTS_ALONE}. */
 const A_NAME = "\u0000";
+
+/** A word of courtesy that may stand beside a pointer. */
+const KINDLY = "(?:please|pls|thanks|thank you)";
+
+/**
+ * A line that does nothing but point at what it names, its spaces
+ * each one and none at its ends: "see", "check" or "check out", with
+ * "this" at most, then a change's name or a link, or several, with at
+ * most a word of courtesy, a colon and a full stop beside them. On
+ * 8 December the person typed "see" and a link to a message asking
+ * his review, and the review written was held four and a half
+ * minutes for his yes. Among other words ("fix it, see" a link "for
+ * context", "see how" it "did it", "see also") the verb names a
+ * reference, and a review posted on that would be in his name
+ * unasked, so such a line stays something to read.
+ */
+const POINTS_ALONE = new RegExp(
+	`^(?:${KINDLY},? )?(?:see(?: this)?|check(?: this)?(?: out)?|check out this) ?:? ?${A_NAME}(?:(?: ?, ?| and | )${A_NAME})*(?: ?,? ?${KINDLY})? ?[.!]?$`,
+	"i",
+);
+
+/** A line as {@link POINTS_ALONE} and {@link SAYS_NOT_TO_LOOK} read it: each name and link blanked. */
+function marked(line: string): string {
+	return line
+		.replace(CHANGE_LINK, A_NAME)
+		.replace(CHANGE_LABEL, A_NAME)
+		.replace(A_LINK, A_NAME);
+}
+
+/**
+ * Whether a person's typed words do nothing but point at changes or
+ * links: every line of them that isn't empty is a pointer
+ * ({@link POINTS_ALONE}), and there is one. The whole of what was
+ * typed, since a pointer beside any other line is a reference to what
+ * that line says: "fix the build as this one did" and, on the next
+ * line, "see" and a link. A quoted line is another line. No question
+ * is a pointer, though a link takes the mark as its own letters; nor
+ * is a line that holds the letter a name is blanked to.
+ */
+export function pointsAlone(typed: string): boolean {
+	const lines = typed.split("\n").filter((line) => line.trim() !== "");
+	return (
+		lines.length > 0 &&
+		lines.every(
+			(line) =>
+				!line.includes(A_NAME) &&
+				!/\?\s*$/.test(line) &&
+				POINTS_ALONE.test(marked(line).replace(/\s+/g, " ").trim()),
+		)
+	);
+}
+
+/** A verb that points, where a line says not to: "check", "checking out", "see". */
+const POINTING = "(?:check(?:ing)?(?:\\s+out)?|see(?:ing)?)";
 
 /**
  * Words that say not to look at a change: "don't", "do not", "no need
@@ -140,10 +194,14 @@ const A_NAME = "\u0000";
  * nothing more. So "don't look at" a link "yet" and "stop looking at
  * it" are heard, and "don't look at the generated files" and "don't
  * just look at the tests" are not: those say how to look, and a line
- * read as turning a review down costs the person one more.
+ * read as turning a review down costs the person one more. A verb
+ * that points ("don't check", "no need to see") is heard only right
+ * before a change's name or a link: "check" is said of far more than
+ * changes, and "don't check it yet" may be of anything.
  */
 const SAYS_NOT_TO_LOOK = new RegExp(
-	`\\b(?:don${APOSTROPHE}?t|do\\s+not|no\\s+need\\s+to|stop|hold\\s+off\\s+on)\\s+(?:(?:take|taking|have|having)\\s+(?:a|another)\\s+)?look(?:ing)?\\b(?:\\s+(?:at|into|over))?\\s*(?:${A_NAME}|(?:it|that|this|them|those|these|yet|now)\\b|[.,;:!?]|$)`,
+	`\\b(?:don${APOSTROPHE}?t|do\\s+not|no\\s+need\\s+to|stop|hold\\s+off\\s+on)\\s+(?:(?:take|taking|have|having)\\s+(?:a|another)\\s+)?look(?:ing)?\\b(?:\\s+(?:at|into|over))?\\s*(?:${A_NAME}|(?:it|that|this|them|those|these|yet|now)\\b|[.,;:!?]|$)` +
+		`|\\b(?:don${APOSTROPHE}?t|do\\s+not|no\\s+need\\s+to|stop|hold\\s+off\\s+on)\\s+${POINTING}\\s*${A_NAME}`,
 	"i",
 );
 
@@ -217,7 +275,8 @@ interface TypedLine {
  * What a person's typed words name and say, line by line, outside any
  * quoted line. Each name is blanked before the words are read, since
  * a name's own letters say nothing, and so is any other link before
- * the word that asks is looked for. A line that says not to review,
+ * the word that asks is looked for. Words that do nothing but point
+ * ask too, and are read whole, not here ({@link pointsAlone}). A line that says not to review,
  * or not to post, turns down what it names whatever else stands on it
  * ("don't review it yet, I want feedback from Sam first", "review it,
  * but don't post it yet"): his ask is what posts a review with no
@@ -232,14 +291,10 @@ function read(typed: string): TypedLine[] {
 	for (const line of typed.split("\n")) {
 		if (line.trim().startsWith(">")) continue;
 		const { named, said } = namedOn(line);
-		const marked = line
-			.replace(CHANGE_LINK, A_NAME)
-			.replace(CHANGE_LABEL, A_NAME)
-			.replace(A_LINK, A_NAME);
 		const turnsDown =
 			SAYS_NOT_TO_REVIEW.test(said) ||
 			saysNotToPost(said) ||
-			SAYS_NOT_TO_LOOK.test(marked);
+			SAYS_NOT_TO_LOOK.test(marked(line));
 		const words = said.replace(A_LINK, " ");
 		lines.push({
 			named,
@@ -273,17 +328,19 @@ function turnsEveryDown(lines: readonly TypedLine[]): boolean {
 /**
  * The changes a person's typed words ask a review of: each change the
  * words name, by its link or as `owner/name#12`, where they also hold
- * a word that asks for a review ("review", "feedback"), all outside a
- * quoted line. None where they name no change, or ask for no review:
- * a link alone is something to read, and a review of nothing named
- * reaches nothing. And none that any line of them turns down: the
+ * a word that asks for a review ("review", "feedback", "look") outside
+ * a quoted line, or do nothing but point at what they name
+ * ({@link pointsAlone}). None where they
+ * name no change, or ask for no review: a link alone is something to
+ * read, and a review of nothing named reaches nothing. And none that any line of them turns down: the
  * changes such a line names ({@link reviewsTakenBack}), wherever else
  * they are asked for, or every change where it names none
  * ({@link takesEveryReviewBack}).
  */
 export function reviewsAskedFor(typed: string): NamedChange[] {
 	const lines = read(typed);
-	if (!lines.some((line) => line.asks) || turnsEveryDown(lines)) return [];
+	if (turnsEveryDown(lines)) return [];
+	if (!lines.some((line) => line.asks) && !pointsAlone(typed)) return [];
 	const back = new Set(
 		namedIn(lines.filter((line) => line.turnsDown)).map(numbered),
 	);
@@ -293,8 +350,9 @@ export function reviewsAskedFor(typed: string): NamedChange[] {
 /**
  * Whether a person's typed words ask for a review of what a link
  * leads to, naming no change themselves: they hold a word that asks
- * for a review and a link that is no change's, as a link to a message
- * that asks them to review one, all outside a quoted line. Not where
+ * for a review, or do nothing but point at their links
+ * ({@link pointsAlone}), and a link that is no change's, as a link to
+ * a message that asks them to review one, all outside a quoted line. Not where
  * they name a change, which is asked for by its name
  * ({@link reviewsAskedFor}), and not where any line of them says not
  * to review or not to post.
@@ -303,7 +361,8 @@ export function asksOfALink(typed: string): boolean {
 	const lines = read(typed);
 	if (lines.some((line) => line.turnsDown)) return false;
 	if (lines.some((line) => line.named.length > 0)) return false;
-	return lines.some((line) => line.asks) && lines.some((line) => line.links);
+	if (!lines.some((line) => line.links)) return false;
+	return lines.some((line) => line.asks) || pointsAlone(typed);
 }
 
 /**
