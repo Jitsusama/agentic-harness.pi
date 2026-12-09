@@ -8,6 +8,7 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -131,6 +132,67 @@ describe("a file not named for the look it holds", () => {
 		expect(clearLook(dir, look.id), "cleared by the copy").toBeUndefined();
 		expect(openLook(dir, look.id), "opened by the copy").toBeUndefined();
 		expect(onDisk(look.id)).toMatchObject({ how: "taken back" });
+	});
+});
+
+describe("a look its id could not name a file for", () => {
+	/** A file at `path` under the folder holding a look of `id`. */
+	function kept(path: string, id: string): Look {
+		const look = { ...asked(), id, title: "Not one of his" };
+		writeFileSync(join(dir, path), JSON.stringify(look));
+		return look;
+	}
+
+	it("is not listed under a dot-led name, so none stands that can't be cleared", async () => {
+		kept(".hidden.json", ".hidden");
+
+		expect(
+			looksIn(dir).map((one) => one.title),
+			"read on the thread",
+		).toEqual(["The reply to Sam"]);
+		expect(
+			(await looksListed(dir)).map((one) => one.title),
+			"read off it",
+		).toEqual(["The reply to Sam"]);
+		expect(clearLook(dir, ".hidden"), "cleared by its id").toBeUndefined();
+	});
+
+	it("is not listed where its id holds a path, and nothing is written there", () => {
+		mkdirSync(join(base, "elsewhere"));
+		kept("plain.json", "../elsewhere/plain");
+
+		expect(
+			looksIn(dir).map((one) => one.title),
+			"the looks listed",
+		).toEqual(["The reply to Sam"]);
+		expect(
+			clearLook(dir, "../elsewhere/plain"),
+			"cleared by its id",
+		).toBeUndefined();
+		expect(
+			existsSync(join(base, "elsewhere", "plain.json")),
+			"a file written outside the folder",
+		).toBe(false);
+	});
+
+	it("is not found in a folder beneath, though its file is named for it", () => {
+		mkdirSync(join(dir, "beneath"));
+		const look = kept(join("beneath", "inner.json"), "beneath/inner");
+
+		expect(openLook(dir, "beneath/inner"), "opened by its id").toBeUndefined();
+		expect(
+			JSON.parse(readFileSync(join(dir, "beneath", "inner.json"), "utf8")),
+		).toEqual(look);
+	});
+
+	it("is not found by an empty id", () => {
+		kept(".json", "");
+
+		expect(clearLook(dir, ""), "cleared by no id").toBeUndefined();
+		expect(
+			looksIn(dir).map((one) => one.title),
+			"the looks listed",
+		).toEqual(["The reply to Sam"]);
 	});
 });
 
