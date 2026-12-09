@@ -16,18 +16,20 @@ import { folder, removeAll } from "./support/machines.ts";
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
+/**
+ * What a git says of one setting: what it is set to, nothing where
+ * nothing sets it, `"unread"` for a git that failed as it was asked,
+ * or `"unstarted"` for one that couldn't be started, which the exec a
+ * settle runs under answers as ended 1 with why (lib/core/exec/spawn.ts).
+ */
+type Setting = boolean | "unread" | "unstarted" | undefined;
+
 /** What a git says of one tree. */
 interface Said {
-	/**
-	 * Whether the tree stands in a sparse checkout, or `"unread"` for
-	 * a git that failed as it was asked.
-	 */
-	readonly sparse?: boolean | "unread";
-	/**
-	 * Whether git is told to expect files outside the patterns, or
-	 * `"unread"` for a git that failed as it was asked.
-	 */
-	readonly expects?: boolean | "unread";
+	/** Whether the tree stands in a sparse checkout. */
+	readonly sparse?: Setting;
+	/** Whether git is told to expect files outside the patterns. */
+	readonly expects?: Setting;
 	/** Its version; a current one where none is given. */
 	readonly version?: string;
 	/** Its index's entries, each a tag, a space and a path. */
@@ -37,11 +39,19 @@ interface Said {
 /** A git answering `said` of any tree; `asked` keeps each command put to it. */
 function gitSaying(said: Said): { exec: Exec; asked: string[] } {
 	const asked: string[] = [];
-	const setting = (on: boolean | "unread" | undefined) => {
+	const setting = (on: Setting, words: readonly string[]) => {
 		if (on === "unread") return { code: 128, stdout: "", stderr: "" };
-		return on === true
-			? { code: 0, stdout: "true\n", stderr: "" }
-			: { code: 1, stdout: "", stderr: "" };
+		if (on === "unstarted") {
+			return { code: 1, stdout: "", stderr: "spawn git EAGAIN" };
+		}
+		// As git does: one nothing sets ends 1 saying nothing, unless it
+		// is asked with what to say then.
+		const given = words.indexOf("--default");
+		if (on === undefined && given < 0) {
+			return { code: 1, stdout: "", stderr: "" };
+		}
+		const says = on === undefined ? words[given + 1] : String(on);
+		return { code: 0, stdout: `${says}\n`, stderr: "" };
 	};
 	const exec: Exec = async (_, args) => {
 		// Past `-C` and the tree.
@@ -57,6 +67,7 @@ function gitSaying(said: Said): { exec: Exec; asked: string[] } {
 		if (command === "config") {
 			return setting(
 				rest.includes("core.sparseCheckout") ? said.sparse : said.expects,
+				rest,
 			);
 		}
 		return {
@@ -94,6 +105,17 @@ describe("what a tree holds that git is told to pass over", () => {
 		},
 	);
 
+	it("is not listed where git is told outright to expect no file outside the patterns", async () => {
+		const { exec, asked } = gitSaying({
+			sparse: true,
+			expects: false,
+			entries: ["S out/held.txt"],
+		});
+
+		expect(await passedOver(exec, treeHolding())).toBeUndefined();
+		expect(asked, "no listing was asked for").not.toContain("ls-files");
+	});
+
 	it.each([
 		["a git too old to look itself", { sparse: true, version: "2.35.9" }],
 		["a git older by its second number", { sparse: true, version: "2.4.0" }],
@@ -112,6 +134,18 @@ describe("what a tree holds that git is told to pass over", () => {
 			"a git that couldn't say whether the checkout is sparse",
 			{ sparse: "unread" },
 		],
+		// A git that never started ends 1 too, as one whose setting nothing
+		// sets does: it has said nothing of what the tree's git is told.
+		[
+			"a git that couldn't be started to say whether it is told to expect them",
+			{ sparse: true, expects: "unstarted" },
+		],
+		[
+			"a git that couldn't be started to say whether the checkout is sparse",
+			{ sparse: "unstarted" },
+		],
+		// As `git sparse-checkout disable` leaves it: set, and to false.
+		["a tree whose sparse checkout was turned off", { sparse: false }],
 		["a tree in no sparse checkout", {}],
 	] as const)("is listed and looked for under %s", async (_, said) => {
 		const { exec } = gitSaying({
