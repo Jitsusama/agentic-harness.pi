@@ -48,7 +48,7 @@ export const ROOM_CHECKOUT_ROOTS: readonly string[] = [];
 const ROOM_TREE = "src";
 
 /** The link under a room's home that leads into the trees its sessions share. */
-const ROOM_TREES_LINK: readonly string[] = ["world", "trees"];
+export const ROOM_TREES_LINK: readonly string[] = ["world", "trees"];
 
 /**
  * Whether `named`, a place as a done file names it under home
