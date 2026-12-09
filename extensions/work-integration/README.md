@@ -1082,6 +1082,11 @@ and letting the tree go keeps it and names the file. A tree on no
 branch, or one gone
 from the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
+A tree whose own settings name another folder as its work tree
+(`core.worktree`) is refused too, before anything of it is read,
+and kept where it is when let go, since git would take that
+folder's files as the tree's; the git that takes a tree's changes
+is told its work tree besides (`own-top.ts`).
 On a cloud room, where a fenced command writes a tree's own git
 settings and the carry's git runs outside every fence, each git a
 carry runs in a tree is given that tree's own settings put aside

@@ -31,6 +31,7 @@ import {
 	commit,
 	exec,
 	folder,
+	holdsBytesOf,
 	removeAll,
 } from "./support/machines.ts";
 
@@ -442,6 +443,73 @@ describe("letting the old place go", () => {
 			path: "~/trees/app-topic",
 			did: "kept",
 			why: "Process 42 works inside it.",
+		});
+		expect(existsSync(tree), "the worktree stays").toBe(true);
+	});
+
+	// A linked worktree reads a work tree from settings of its own
+	// (run on git 2.56.1), and letting a tree go takes its changes anew
+	// to tell them from those carried: an add over that other folder.
+	it("keeps a tree whose settings name another folder as its work tree, hashing none of its files", async () => {
+		const { home, checkout, tree, from } = await homeWithWorktree();
+		await carried(home, from, [tree]);
+		const other = folder(made, "other");
+		writeFileSync(join(other, "key.txt"), "kept closed\n");
+		await git(checkout, "config", "extensions.worktreeConfig", "true");
+		await git(tree, "config", "--worktree", "core.worktree", other);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(
+			await holdsBytesOf(tree, join(other, "key.txt")),
+			"the other folder's file is no object of the tree's",
+		).toBe(false);
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/core\.worktree.*unset/su),
+		});
+		expect(existsSync(tree), "the worktree stays").toBe(true);
+	});
+
+	it("keeps a tree whose settings name a folder that isn't there as its work tree", async () => {
+		const { home, checkout, tree, from } = await homeWithWorktree();
+		await carried(home, from, [tree]);
+		await git(checkout, "config", "extensions.worktreeConfig", "true");
+		await git(
+			tree,
+			"config",
+			"--worktree",
+			"core.worktree",
+			join(home, "gone"),
+		);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/gone".*core\.worktree.*unset/su),
+		});
+		expect(existsSync(tree), "the worktree stays").toBe(true);
+	});
+
+	// Told it has no work tree at all, git answers no top.
+	it("keeps a tree git can't say the top of", async () => {
+		const { home, checkout, tree, from } = await homeWithWorktree();
+		await carried(home, from, [tree]);
+		await git(checkout, "config", "extensions.worktreeConfig", "true");
+		await git(tree, "config", "--worktree", "core.bare", "true");
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: "git couldn't say where its top lies.",
 		});
 		expect(existsSync(tree), "the worktree stays").toBe(true);
 	});
