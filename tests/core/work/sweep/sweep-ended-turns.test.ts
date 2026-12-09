@@ -10,7 +10,13 @@
  * a run it was sure of.
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
@@ -221,6 +227,31 @@ describe("the turns of ended sessions' trees", () => {
 		const asked = await run(0);
 
 		expect(asked[0], "the tree asked first").toBe(fresh);
+	});
+
+	it("passes over the trees a run before kept at a commit only they hold, so a bounded run asks the rest every time", async () => {
+		// On 9 December a run asked for its two minutes, kept 14 trees at
+		// a commit only they held, as the runs before had, and left 196
+		// unjudged.
+		const { ended, others, run } = await fiveKept();
+		const alone = ended.filter((tree) => !others.includes(tree));
+		for (const tree of alone) {
+			rmSync(join(tree, "notes.txt"));
+			await git(tree, "checkout", "-q", "--detach");
+			await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		}
+		// Three runs of two trees each judge all five once.
+		for (const _ of [1, 2, 3]) await run(0);
+
+		const fourth = await run(0);
+		const fifth = await run(0);
+
+		expect([...fourth].sort(), "the trees the fourth run asked").toEqual(
+			[...others].sort(),
+		);
+		expect([...fifth].sort(), "the trees the fifth run asked").toEqual(
+			[...others].sort(),
+		);
 	});
 });
 
