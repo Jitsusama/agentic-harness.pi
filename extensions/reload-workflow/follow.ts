@@ -518,7 +518,8 @@ export async function follow(
 	 * Have the holder start this session again on its own log, since a
 	 * reload would load the moved links' extensions half from their first
 	 * targets. The park watch answers only when nothing holds the session
-	 * and nobody may be looking at it, and it carries the fence and the
+	 * (a bash call within its watch doesn't: it goes with the start) and
+	 * nobody may be looking at it, and it carries the fence and the
 	 * spawner (#1345). Refused, the session keeps the code it runs, asks
 	 * again after {@link HELD_MS}, and says why once for each reason;
 	 * or, `orReload`, where every link was made again onto the same store
