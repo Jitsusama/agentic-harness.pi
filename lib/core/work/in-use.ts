@@ -98,10 +98,10 @@ export async function treesInUse(
 export async function inUseWithNode(
 	signs: UseSigns,
 	trees: readonly HeldTree[],
-): Promise<{ trees: HeldTree[]; node?: NodeTally }> {
+): Promise<{ trees: HeldTree[]; byNode: HeldTree[]; node?: NodeTally }> {
 	const here = new Set(await inUseHere(signs, trees));
 	if (signs.nodeStands === undefined) {
-		return { trees: trees.filter((tree) => here.has(tree)) };
+		return { trees: trees.filter((tree) => here.has(tree)), byNode: [] };
 	}
 	const said = await signs.nodeStands();
 	const node: NodeTally = {
@@ -135,9 +135,13 @@ export async function inUseWithNode(
 	}
 	return {
 		trees: trees.filter((tree) => here.has(tree) || kept.has(tree)),
+		byNode: [],
 		node,
 	};
 }
+
+/** A stub: the trees in use, the node asked as for {@link treesInUse}. */
+export const treesInUseHere = treesInUse;
 
 /** The trees this machine's own signs say something is working in. */
 async function inUseHere(

@@ -111,17 +111,19 @@ function lineOf(text: string): unknown {
  * or a count of other than the lines before it, as an answer cut short
  * has.
  */
-export function standingsIn(answer: string): Map<string, Standing> | undefined {
+export function standingsIn(answer: string): Map<string, Standing> | string {
 	const lines = answer.split("\n").filter((line) => line.trim() !== "");
 	const counts = lineOf(lines.pop() ?? "");
-	if (!isRecord(counts) || counts.claims !== lines.length) return undefined;
+	if (!isRecord(counts) || counts.claims !== lines.length)
+		return "it isn't read here";
 	const stands = new Map<string, Standing>();
 	for (const text of lines) {
 		const line = lineOf(text);
-		if (!isRecord(line) || !isRecord(line.sessions)) return undefined;
+		if (!isRecord(line) || !isRecord(line.sessions))
+			return "it isn't read here";
 		for (const [session, entry] of Object.entries(line.sessions)) {
 			const standing = standingOf(entry);
-			if (standing === undefined) return undefined;
+			if (standing === undefined) return "it isn't read here";
 			const before = stands.get(session);
 			stands.set(
 				session,

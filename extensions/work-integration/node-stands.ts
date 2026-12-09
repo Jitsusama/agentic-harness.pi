@@ -68,16 +68,19 @@ export interface NodeReading {
 	records?: string;
 	/** The folder holding each quest's scratch folder. */
 	workspaces?: string;
+	/** This machine, as its carries name their handover. */
+	here?: string;
 	/** The time now, in milliseconds since the epoch. */
 	now?: () => number;
 }
 
-/** The worker socket of each realm's node, where the machine laid one. */
-function workerSockets(): string[] {
-	return nodeSockets()
-		.map((socket) =>
-			join(WORKER_SOCKETS, `${basename(socket, ".sock")}-worker.sock`),
-		)
+/** A stub: each realm's worker socket in `folder`, where one stands. */
+export function socketsToAsk(
+	own: readonly string[],
+	folder: string = WORKER_SOCKETS,
+): string[] {
+	return own
+		.map((socket) => join(folder, `${basename(socket, ".sock")}-worker.sock`))
 		.filter((socket) => existsSync(socket));
 }
 
@@ -114,10 +117,10 @@ async function readOne(
 	if (ran.code !== 0) {
 		return `the node's reader at ${socket} failed (exit ${ran.code}): ${firstLine(ran.stderr)}`;
 	}
-	return (
-		standingsIn(ran.stdout) ??
-		`the node's reader at ${socket} answered what isn't read here`
-	);
+	const read = standingsIn(ran.stdout);
+	return typeof read === "string"
+		? `the node's reader at ${socket} answered what isn't read here`
+		: read;
 }
 
 /** Every node's answer as one, and why the first that wasn't read wasn't. */
@@ -215,7 +218,7 @@ export function nodeSigns(
 			readAll(
 				exec,
 				reading.records ?? treeRecordDir(),
-				(reading.sockets ?? workerSockets)(),
+				(reading.sockets ?? (() => socketsToAsk(nodeSockets())))(),
 			),
 		),
 		leftAlive: standingFor(now, () =>

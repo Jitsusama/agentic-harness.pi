@@ -4,6 +4,7 @@ import type { HeldTree } from "../../../lib/core/work/broker.ts";
 import {
 	inUseWithNode,
 	treesInUse,
+	treesInUseHere,
 	type UseSigns,
 } from "../../../lib/core/work/in-use.ts";
 import type { Standing } from "../../../lib/core/work/node-stands.ts";
@@ -159,5 +160,106 @@ describe("trees the node's word keeps", () => {
 
 		expect(names(using.trees)).toEqual(["live-here"]);
 		expect(using.node).toBeUndefined();
+	});
+
+	it("names the trees only the node's word keeps apart from the rest", async () => {
+		const using = await inUseWithNode(
+			{
+				liveSessions: async () => new Set(["on-the-mesh"]),
+				...nodeSaying({ "carried-off": "carried", out: "ended" }),
+			},
+			[
+				recorded("live-here", ["on-the-mesh"]),
+				recorded("away", ["carried-off"]),
+				recorded("gone", ["out"]),
+			],
+		);
+
+		expect(names(using.trees)).toEqual(["live-here", "away"]);
+		expect(names(using.byNode)).toEqual(["away"]);
+	});
+
+	it("asks the node nothing where this machine keeps every tree asked of", async () => {
+		let asked = 0;
+		const using = await inUseWithNode(
+			{
+				liveSessions: async () => new Set(["on-the-mesh"]),
+				nodeStands: async () => {
+					asked += 1;
+					return { stands: new Map() };
+				},
+			},
+			[recorded("live-here", ["on-the-mesh"])],
+		);
+
+		expect(names(using.trees)).toEqual(["live-here"]);
+		expect(asked, "the reader wasn't run").toBe(0);
+		expect(using.node).toBeUndefined();
+	});
+
+	it("reads a node's sign that throws as one unread, and keeps what this machine keeps", async () => {
+		const using = await inUseWithNode(
+			{
+				liveSessions: async () => new Set(["on-the-mesh"]),
+				nodeStands: async () => {
+					throw new Error("the reader's folder is gone\nand more");
+				},
+			},
+			[recorded("live-here", ["on-the-mesh"]), recorded("away", ["off"])],
+		);
+
+		expect(names(using.trees)).toEqual(["live-here"]);
+		expect(using.byNode).toEqual([]);
+		expect(using.node).toEqual({
+			runs: 0,
+			parked: 0,
+			carried: 0,
+			marked: 0,
+			unknownAsBefore: 0,
+			unread:
+				"the node's word couldn't be asked for: the reader's folder is gone",
+		});
+	});
+
+	it("keeps no tree by a mark where the handovers can't be listed, and says so", async () => {
+		const using = await inUseWithNode(
+			{
+				nodeStands: async () => ({
+					stands: new Map([["left", "unknown" as const]]),
+				}),
+				leftAlive: async () => {
+					throw new Error("the scratch folder can't be listed");
+				},
+			},
+			[recorded("left-alive", ["left"])],
+		);
+
+		expect(using.trees).toEqual([]);
+		expect(using.node?.unread).toBe(
+			"the node's word couldn't be asked for: the scratch folder can't be listed",
+		);
+		expect(using.node?.unknownAsBefore).toBe(1);
+	});
+});
+
+describe("the trees this machine's own signs keep", () => {
+	it("asks no node, whatever it would say", async () => {
+		let asked = 0;
+		const kept = await treesInUseHere(
+			{
+				liveSessions: async () => new Set(["on-the-mesh"]),
+				nodeStands: async () => {
+					asked += 1;
+					return { stands: new Map([["carried-off", "carried" as const]]) };
+				},
+			},
+			[
+				recorded("live-here", ["on-the-mesh"]),
+				recorded("away", ["carried-off"]),
+			],
+		);
+
+		expect(names(kept)).toEqual(["live-here"]);
+		expect(asked, "the reader wasn't run").toBe(0);
 	});
 });
