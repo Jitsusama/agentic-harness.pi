@@ -275,7 +275,8 @@ rules, and where it doesn't yet.
   `/dev/full` (a record that opens and takes no line), a temp
   folder whose disk says when a folder was made
   (`keepsTimeOfMaking`), an account a
-  file's mode holds back (not root), or a platform. The browser lane fails without
+  file's mode holds back (not root), a pid namespace the process
+  can read as its own (`HIDES_ITS_PID_SPACE`), or a platform. The browser lane fails without
   a Chrome rather than skipping.
 - **Sleeps:** a fixed sleep in a test says why in a comment. The
   129 that didn't on 8 November are listed in

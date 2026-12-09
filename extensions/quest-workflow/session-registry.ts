@@ -11,6 +11,8 @@
  * from their own files.
  */
 
+import { statSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { sessionSlot } from "../../lib/core/session/slot.ts";
 import {
 	namesAnotherProcess,
@@ -137,6 +139,8 @@ export interface OnQuestInput {
 	terminal?: SessionRecord["terminal"];
 	/** What it was started with that says how its commands run. */
 	env?: CarriedEnvironment;
+	/** Its log, whose header names the folder pi opens it in by its id. */
+	sessionFile?: string;
 }
 
 /**
@@ -175,14 +179,26 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		const resumed =
 			existing.closedAt !== undefined ||
 			namesAnotherProcess(existing, input.process);
+		// One resumed is recorded in the folder its log names now, where
+		// that can be read: a session carried back from another machine is
+		// placed for the folder its tree arrived in, and pi opens an id's
+		// log only where it is started in the folder that log names, so
+		// Restore must start it there. It is the log's folder and not the
+		// one this pi runs in, since one opened by its file and gone on
+		// with elsewhere keeps its log where it was. Where two pis hold
+		// the session, the record names the folder of the last to say so.
 		const live = resumed
-			? reopenRecord(existing, {
-					instanceId: input.instanceId,
-					...(input.process ? { process: input.process } : {}),
-					...(input.terminal ? { terminal: input.terminal } : {}),
-					...(input.env ? { env: input.env } : {}),
-				})
-			: startedAs(existing, input.env);
+			? resumedIn(
+					reopenRecord(existing, {
+						instanceId: input.instanceId,
+						...(input.process ? { process: input.process } : {}),
+						...(input.terminal ? { terminal: input.terminal } : {}),
+						...(input.env ? { env: input.env } : {}),
+					}),
+					folderNamedBy(input.sessionFile, input.sessionId),
+					input.cwd,
+				)
+			: startedAs(existing, input.env, input.process);
 		// A session that reaches this code is running a process that
 		// keeps the registry, so it has a shutdown hook and is no longer
 		// merely adopted. Leaving the flag on would keep treating its
@@ -191,30 +207,84 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		saveRecord(input.questId ? switchQuest(owned, input.questId, now) : owned);
 		return;
 	}
-	saveRecord(
-		openRecord({
-			sessionId: input.sessionId,
-			instanceId: input.instanceId,
-			cwd: input.cwd,
-			...(input.questId ? { questId: input.questId } : {}),
-			...(input.process ? { process: input.process } : {}),
-			...(input.terminal ? { terminal: input.terminal } : {}),
-			...(input.env ? { env: input.env } : {}),
-			now,
-		}),
-	);
+	// One no record here names yet is recorded in the folder its log
+	// names too, as one that arrived on a machine that never ran it and
+	// was opened by its log's file from another folder.
+	const fresh = openRecord({
+		sessionId: input.sessionId,
+		instanceId: input.instanceId,
+		cwd: folderNamedBy(input.sessionFile, input.sessionId) ?? input.cwd,
+		...(input.questId ? { questId: input.questId } : {}),
+		...(input.process ? { process: input.process } : {}),
+		...(input.terminal ? { terminal: input.terminal } : {}),
+		...(input.env ? { env: input.env } : {}),
+		now,
+	});
+	// The sweep holds the folders sessions work in by their records.
+	saveRecord(input.cwd === fresh.cwd ? fresh : { ...fresh, ranIn: input.cwd });
 }
 
 /**
- * `record`, saying it runs with `env`: this process's own start, which
- * a record it opened before it kept the variables doesn't say yet.
+ * The folder the log of `session` at `file` names, or nothing where
+ * none can be read. Restore starts a session in the folder its record
+ * names, so only a whole path is taken, only from a log whose header
+ * says it is this session's, and only where that path is a folder on
+ * this machine: a log's folder may have been removed since, or be
+ * another machine's, and a session can't be started in either.
+ */
+function folderNamedBy(
+	file: string | undefined,
+	session: string,
+): string | undefined {
+	if (file === undefined) return undefined;
+	const header = sessionLogHeader(file);
+	if (header?.id !== session || header.cwd === undefined) return undefined;
+	if (!isAbsolute(header.cwd)) return undefined;
+	try {
+		return statSync(header.cwd).isDirectory() ? header.cwd : undefined;
+	} catch {
+		// Not there, or not to be looked at: no folder to start it in.
+		return undefined;
+	}
+}
+
+/**
+ * `record`, resumed, naming the folder `logs` its log names, or the
+ * one it named where its log names none, and beside it the folder
+ * `runs` its pi runs in where that is another: the sweep holds the
+ * folders sessions work in by their records, and a tree worked in
+ * under a record naming only its log's folder read as nobody's.
+ */
+function resumedIn(
+	record: SessionRecord,
+	logs: string | undefined,
+	runs: string,
+): SessionRecord {
+	const { ranIn: _before, ...rest } = record;
+	const cwd = logs ?? record.cwd;
+	return { ...rest, cwd, ...(runs === cwd ? {} : { ranIn: runs }) };
+}
+
+/**
+ * `record`, saying it runs with `env` as the process `running`: this
+ * process's own start, which a record it opened before it kept the
+ * variables doesn't say yet, and what it reads of itself now, which a
+ * record it opened under a harness that read less doesn't say either,
+ * as the pid namespace its pid is counted in.
  */
 function startedAs(
 	record: SessionRecord,
 	env: CarriedEnvironment | undefined,
+	running: SessionRecord["process"],
 ): SessionRecord {
 	const { env: _was, ...rest } = record;
-	return env ? { ...rest, env } : rest;
+	return {
+		...rest,
+		// The same process by every fact both say, so what either reading
+		// holds is kept: one that misses its boot takes none away.
+		...(running ? { process: { ...record.process, ...running } } : {}),
+		...(env ? { env } : {}),
+	};
 }
 
 /**
@@ -246,9 +316,14 @@ export function trackSession(input: OnQuestInput, release?: () => void): void {
  * what restore offers. The quest carries over only when the successor
  * names this session's log as its parent, as a rollover's and a fork's
  * do; a resumed conversation from elsewhere says its own on start.
+ * The successor's log is named with it, so one that came back from
+ * another machine is recorded in the folder that log names: its own
+ * start finds a record already its own and moves it nowhere. This pi
+ * works on in the folder it runs in, which the record keeps beside
+ * the log's, so a sweep holds the tree it works in.
  */
 export function handOverSession(
-	from: OnQuestInput & { sessionFile?: string },
+	from: OnQuestInput,
 	targetSessionFile: string | undefined,
 ): string | undefined {
 	if (!targetSessionFile) return undefined;
@@ -258,8 +333,10 @@ export function handOverSession(
 		from.sessionFile !== undefined && header.parentSession === from.sessionFile;
 	const successor: OnQuestInput = {
 		sessionId: header.id,
-		cwd: header.cwd ?? from.cwd,
+		// Its record's folder is read from its log, held to a whole path.
+		cwd: from.cwd,
 		instanceId: from.instanceId,
+		sessionFile: targetSessionFile,
 		...(carriesQuest && from.questId ? { questId: from.questId } : {}),
 		...(from.process ? { process: from.process } : {}),
 		...(from.terminal ? { terminal: from.terminal } : {}),

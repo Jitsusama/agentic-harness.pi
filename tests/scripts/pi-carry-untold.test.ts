@@ -3,9 +3,10 @@
  * it. By then its work is in place and home has been told it is whole,
  * so it ends as whole, saying what it couldn't write: ending as failed
  * there would have the node read a carry that arrived as one that didn't.
+ * Its record says the word failed, where it would else read as given.
  */
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
@@ -26,7 +27,7 @@ const made: string[] = [];
 afterEach(() => removeAll(made));
 
 describe("pi-carry, arriving whole where it can't tell the session who carried it", () => {
-	it("ends as whole, saying on its error stream what it couldn't tell", {
+	it("ends as whole, saying on its error stream and in its record what it couldn't tell", {
 		timeout: 60_000,
 	}, async () => {
 		const cache = folder(made, "cache");
@@ -63,5 +64,19 @@ describe("pi-carry, arriving whole where it can't tell the session who carried i
 			/^pi-carry: couldn't tell the session who carried it: .+\n$/,
 		);
 		expect(arrived.code).toBe(0);
+		const record = join(
+			cache,
+			"pi",
+			"agentic-harness.pi",
+			"quest-workspace",
+			QUEST,
+			"arrivals",
+			`${SESSION}.json`,
+		);
+		expect(JSON.parse(readFileSync(record, "utf8")).carried).toEqual({
+			by: "WCJQSG",
+			why: "its camera work needs the Mac",
+			steer: "failed",
+		});
 	});
 });

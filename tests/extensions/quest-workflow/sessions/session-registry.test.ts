@@ -500,12 +500,15 @@ describe("handing the tab to the session a switch goes to", () => {
 	});
 
 	it("keeps the quest to itself when the successor is another conversation", () => {
-		const resumed = log({ id: "sess-elsewhere", cwd: "/elsewhere" });
+		// A folder that is here: a record takes none from a log that isn't.
+		const elsewhere = join(stateHome, "elsewhere");
+		mkdirSync(elsewhere);
+		const resumed = log({ id: "sess-elsewhere", cwd: elsewhere });
 
 		handOverSession(outgoing, resumed);
 
 		const record = readRecord("sess-elsewhere");
-		expect(record?.cwd).toBe("/elsewhere");
+		expect(record?.cwd).toBe(elsewhere);
 		expect(record?.quest).toBeUndefined();
 	});
 
