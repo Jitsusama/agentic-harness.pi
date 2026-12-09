@@ -234,15 +234,20 @@ function leavingFrom(places: CarryingPlaces): LeavingFrom {
 	};
 }
 
+/** The machine a carry goes to, with its word where an order held one. */
+type Going = { readonly to: string; readonly takes?: string };
+
 /**
- * Carries this session's work for the machine `to`, answering the done
- * file it wrote; throws, saying why, when it couldn't carry at all.
+ * Carries this session's work for the machine `going` names, answering
+ * the done file it wrote; throws, saying why, when it couldn't carry at
+ * all.
  */
 export async function carryThisSession(
 	ctx: CarriedContext,
-	to: string,
+	going: string | Going,
 	places: CarryingPlaces = {},
 ): Promise<string> {
+	const to = typeof going === "string" ? going : going.to;
 	const id = ctx.sessionManager.getSessionId();
 	const other = carryUnderWay(id, { except: places.hold });
 	if (other !== undefined) {
