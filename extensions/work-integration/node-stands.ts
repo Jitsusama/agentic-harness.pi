@@ -43,9 +43,16 @@ import {
 	standingsTogether,
 } from "../../lib/core/work/node-stands.ts";
 import { doneNames, handoverOf } from "../../lib/internal/carry/handover.ts";
+import {
+	type UnseenLook,
+	unseenLook,
+} from "../../lib/internal/carry/left-unseen.ts";
 import { carriedAway } from "../../lib/internal/carry/went.ts";
 import { WORKER_SOCKET_FOLDER } from "../../lib/internal/fence/fence-worker-socket.ts";
-import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import {
+	thisMachine,
+	thisMachineRead,
+} from "../../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
 import {
@@ -321,11 +328,25 @@ function standingFor<T>(
 /** The node's signs of a tree in use, read as `reading` says. */
 export function nodeSigns(
 	reading: NodeReading = {},
-): Required<Pick<UseSigns, "nodeStands" | "leftAlive">> {
+): Required<
+	Pick<UseSigns, "nodeStands" | "leftAlive" | "leftUnseen" | "unseenLook">
+> {
 	const exec =
 		reading.exec ??
 		spawnExec({ timeoutMs: READ_WITHIN_MS, maxOutputChars: ANSWER_CHARS });
 	const now = reading.now ?? Date.now;
+	// The name is read strictly: a record that is there and can't be
+	// read would answer the hostname, under which a machine its node
+	// names otherwise filed no carry.
+	const look = (): UnseenLook => {
+		let here: string;
+		try {
+			here = reading.here ?? thisMachineRead();
+		} catch {
+			return () => "this machine's name can't be read";
+		}
+		return unseenLook(reading.workspaces ?? questWorkspacesRoot(), here);
+	};
 	return {
 		nodeStands: standingFor(now, () =>
 			readAll(exec, reading.records ?? treeRecordDir(), {
@@ -343,5 +364,9 @@ export function nodeSigns(
 				now(),
 			),
 		),
+		// Read afresh at each ask, never from an answer that stands: a
+		// carry begun since the last look is what it is asked for.
+		leftUnseen: (session, quests) => look()(session, quests),
+		unseenLook: look,
 	};
 }

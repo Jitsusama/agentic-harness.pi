@@ -66,13 +66,16 @@ describe("a reader's answer of the tree records", () => {
 		);
 
 		expect(read).toEqual([
-			said(
-				"/trees/a",
-				{ gone: { is: "ended", by: ["own"] } },
-				"free",
-				"a.json",
-			),
-			said(undefined, {}, "kept", "b.json"),
+			{
+				...said(
+					"/trees/a",
+					{ gone: { is: "ended", by: ["own"] } },
+					"free",
+					"a.json",
+				),
+				why: "ended",
+			},
+			{ ...said(undefined, {}, "kept", "b.json"), why: "unread" },
 		]);
 	});
 
