@@ -725,6 +725,22 @@ rested or found another running, and it keeps, for the rest of its
 day, what an earlier sweep learnt of a tree it didn't reach, since a
 run asks for two minutes and the next begins with what it left.
 
+An ended tree kept for holding more than a branch no remote holds, or
+for sitting at a commit no branch or tag holds, is remembered in
+`ended-kept.json`, beside the lock, at the stamp an idle tree's keep
+is remembered at below. A later run passes the first over once its
+status is read, since a landed head or a remote coming to hold it may
+still take it, and the second with its status unasked, each while
+its stamp reads the same, for a week at most. `endedStood` says how
+many a run passed over, and its journal names each one it passed
+over unasked, with why. A ref other than origin's trunk coming to
+hold such a commit shows in no stamp, so that tree goes once its
+verdict lapses; removing its entry, or the file, has the next run
+judge it again. One kept for its changes is not remembered here,
+as the statuses above already answer it without git, nor is a keep
+made while git didn't answer, or of a tree whose record can't say
+when it was last used.
+
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
 
