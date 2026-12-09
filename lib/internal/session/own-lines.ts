@@ -18,6 +18,10 @@
  * fails the prompt it was said in.
  */
 
+import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
+import { join } from "node:path";
+import { sessionAddress } from "../../mesh/address.ts";
+
 /** One line the person said, as the record keeps it. */
 export interface OwnLine {
 	/** When pi read it, in milliseconds since the epoch. */
@@ -32,19 +36,62 @@ export interface OwnLine {
 	readonly words: string;
 }
 
+/** Two digits of `part`, for a date. */
+const two = (part: number) => String(part).padStart(2, "0");
+
 /** The file of `folder` that keeps `machine`'s lines of the day of `at`. */
 export function ownLinesFile(
-	_folder: string,
-	_machine: string,
-	_at: number,
+	folder: string,
+	machine: string,
+	at: number,
 ): string {
-	return "";
+	// The day as the machine's own clock reads it, since "yesterday" is
+	// the person's and not UTC's.
+	const day = new Date(at);
+	const date = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+	// A name is one path segment whatever the machine is called.
+	const name = machine.replace(/[^A-Za-z0-9.-]/g, "-") || "machine";
+	return join(folder, `${date}-from-${name}.jsonl`);
 }
 
 /**
  * Append `line` to its day's file in `folder`, making both where they
  * are missing. Whether it was written whole.
  */
-export function keepOwnLine(_folder: string, _line: OwnLine): boolean {
-	return false;
+export function keepOwnLine(folder: string, line: OwnLine): boolean {
+	let opened: number | undefined;
+	try {
+		mkdirSync(folder, { recursive: true, mode: 0o700 });
+		// One write of one line to a file opened to append, so lines said
+		// to two sessions at once never land inside one another, and
+		// through no link, so the words go nowhere a link names.
+		opened = openSync(
+			ownLinesFile(folder, line.machine, line.at),
+			constants.O_WRONLY |
+				constants.O_APPEND |
+				constants.O_CREAT |
+				constants.O_NOFOLLOW,
+			0o600,
+		);
+		const kept = `${JSON.stringify({
+			at: new Date(line.at).toISOString(),
+			session: line.session,
+			address: sessionAddress(line.session),
+			quest: line.quest ?? null,
+			machine: line.machine,
+			words: line.words,
+		})}\n`;
+		const bytes = Buffer.from(kept, "utf8");
+		return writeSync(opened, bytes) === bytes.length;
+	} catch {
+		return false;
+	} finally {
+		if (opened !== undefined) {
+			try {
+				closeSync(opened);
+			} catch {
+				// Nothing to do for a file that won't close.
+			}
+		}
+	}
 }

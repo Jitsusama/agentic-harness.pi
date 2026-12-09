@@ -39,6 +39,7 @@
  * note had started a run between (council 000011, F40).
  */
 
+import { join } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -46,9 +47,12 @@ import type {
 import { hosted } from "../../lib/core/session/index.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
 import { isAway, onAwayChange } from "../../lib/internal/away/state.ts";
+import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
+import { keepOwnLine } from "../../lib/internal/session/own-lines.ts";
 import {
 	type Carry,
 	ROLLOVER_CARRY,
@@ -60,6 +64,7 @@ import {
 import { sayStrip } from "../../lib/internal/session/strip.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { findJobHost, type Job } from "../../lib/jobs/host.ts";
+import { loadedQuest } from "../../lib/mesh/address.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
@@ -383,11 +388,23 @@ export default function standingWidget(
 	// reopen's, a spawn's brief), in a peer's frame or written for a
 	// bare Resume are no line of theirs, though they come the same way,
 	// and a line pi never reads is no line here.
-	pi.on("message_start", async (event) => {
+	pi.on("message_start", async (event, ctx) => {
 		if (event.message.role === "assistant") worked = true;
 		const words = lineWords(event.message);
 		if (words === undefined || !isSaidLine(words)) return;
 		personSpoke(event.message.timestamp);
+		// The one record of what the person asked for and where, written
+		// as the line is read: an account of it rebuilt from every
+		// session's log came late and by hand. A line that can't be
+		// written is dropped there, never failing the prompt.
+		const session = ctx.sessionManager.getSessionId();
+		keepOwnLine(stateDir("own-lines"), {
+			at: event.message.timestamp,
+			session,
+			quest: loadedQuest(session, join(stateDir("quest-workflow"), "sessions")),
+			machine: thisMachine(env),
+			words,
+		});
 	});
 	// What each request sends: the person's line, then the note behind it.
 	pi.on("context", (event) => {

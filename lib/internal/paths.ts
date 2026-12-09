@@ -91,6 +91,7 @@ const REALM_SLUGS: ReadonlySet<string> = new Set([
 	"mesh-workflow",
 	"steer",
 	"moves",
+	"own-lines",
 ]);
 
 function xdgRoot(kind: XdgKind): string {

@@ -145,9 +145,24 @@ left Landed naming the change before.
   line the person queued. Not yet held off: a move waiting for the
   session, which a run holds up as away mode's send-backs no longer
   do.
+- Each line the person says is written, as it is read, to one record
+  (`lib/internal/session/own-lines.ts`): a file a day and machine in
+  the realm's state folder `own-lines`, named
+  `<local date>-from-<machine>.jsonl`, each line a JSON object with
+  `at`, `session`, `address`, `quest` (the one loaded then, or
+  `null`), `machine` and `words`, whole. A line was kept only in the
+  log of the session it was said to, so an account of what he asked
+  for, and where, was rebuilt from thousands of logs by hand and came
+  late. It is written here because this is where a line is told from
+  the harness's own words, a peer's frame and a bare Resume, none of
+  which is kept. The folder and its files are the account's alone, a
+  line that can't be written is dropped without failing the prompt,
+  and nothing sends the record anywhere, so a machine's lines stay on
+  it. It is no proof of who wrote a line: any process of the account
+  can add one, as it can to a session's log.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told none of
-  the notes and is never sent back.
+  the notes, is never sent back and has no line kept.
 
 ## Not Yet
 
