@@ -33,6 +33,7 @@ import type { Handing } from "./handing.ts";
 import type { Hearing } from "./hearing.ts";
 import type { HeavyWork } from "./heavy.ts";
 import { delivered, type MeshState } from "./mesh.ts";
+import { ownWindowNow } from "./own-window.ts";
 import type { SensingLoad } from "./sensing.ts";
 import { CARRY_NAME } from "./start.ts";
 
@@ -125,6 +126,8 @@ export function onRuns(
 		// As the log is read at start: a launcher talk or an RPC client's
 		// prompt is a person's too.
 		if (isPersonText(event.text)) m.peer?.setDriven();
+		// His first line may make the window his own (own-window.ts).
+		ownWindowNow(m);
 		if (event.source === "interactive") {
 			m.pausing.talked();
 			m.moving.typed();

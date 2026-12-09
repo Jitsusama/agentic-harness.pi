@@ -168,9 +168,49 @@ export function reach(
 			? `${waiting.join(" and ")} ${waiting.length === 1 ? "is waiting on its person, so it" : "are waiting on their people, so they"} may be slow to take this up.`
 			: "",
 		idle.length > 0 ? idleText(idle, message.intent) : "",
+		...ownWindows(message, everyone, peer, addressed, read),
 		...refused,
 	].filter(Boolean);
 	return { notes, reached, gone };
+}
+
+/**
+ * What a sender is told of each addressed peer that is its person's
+ * own window, where a question, hold or pivot starts no turn
+ * (lib/mesh/own-window.ts): that it is kept for the person to read,
+ * and where to send it for an answer now, by the addresses that
+ * peer's presence names. Nothing for news, which starts no turn
+ * anywhere, nor for an answer to what that window itself sent, which
+ * it waits on.
+ */
+function ownWindows(
+	message: Message,
+	everyone: readonly Presence[],
+	peer: Peer,
+	addressed: readonly string[],
+	read: Reader,
+): string[] {
+	if (!["question", "hold", "pivot"].includes(message.intent)) return [];
+	const answered = message.re === undefined ? undefined : read(message.re);
+	return everyone.flatMap((one) => {
+		const address = told(one);
+		if (
+			address === undefined ||
+			one.ownWindow !== true ||
+			one.session === peer.session ||
+			(answered !== undefined && one.addresses.includes(answered.from)) ||
+			!one.addresses.some((each) => addressed.includes(homeOf(each)))
+		) {
+			return [];
+		}
+		const steward = one.stewardedBy ? ` (${one.stewardedBy})` : "";
+		const orchestrator = one.orchestratedBy
+			? ` to ${one.orchestratedBy} (its quest's orchestrator) or`
+			: "";
+		return [
+			`${address} is the person's own window: this starts no turn there and is read with their next line; for an answer now send it${orchestrator} to: person${steward}.`,
+		];
+	});
 }
 
 /** A peer an fyi or finding was put to that no run will read it in. */

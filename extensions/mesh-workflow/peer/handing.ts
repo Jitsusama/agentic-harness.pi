@@ -9,6 +9,7 @@ import { firstPromptPending } from "../../../lib/internal/session/first-prompt.t
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
 import { asksEach, type Message } from "../../../lib/mesh/message.ts";
 import { owesAnswer } from "../../../lib/mesh/owed.ts";
+import { turnsOwnWindow } from "../../../lib/mesh/own-window.ts";
 import { isStopped } from "../../../lib/mesh/stop.ts";
 import { depthOf } from "../../../lib/mesh/thread.ts";
 import {
@@ -24,6 +25,7 @@ import { folds, QUIET_STATUS, quietStatus } from "../quiet.ts";
 import { tellOnNoModel, tellOrchestrator } from "../tells.ts";
 import { keptAbove } from "../tools/above.ts";
 import { delivered, type Heeded, type MeshState, STOPPED } from "./mesh.ts";
+import { ownWindowNow } from "./own-window.ts";
 
 /**
  * What starts the turn a note put off for a reload, when no reload came
@@ -211,7 +213,9 @@ export function createHanding(m: MeshState) {
 	 * Messages in full, carrying whatever glances are waiting. A turn
 	 * takes whatever waits to act with it, since it is the turn they
 	 * were waiting for. A session its person paused gets them without
-	 * a turn, to read once resumed. `worded` is how each of `heeded`
+	 * a turn, to read once resumed, and so does its person's own window
+	 * for what an agent put to it, to read with the person's next line
+	 * (lib/mesh/own-window.ts). `worded` is how each of `heeded`
 	 * reads to the model, where that is not as it was sent: what rides
 	 * along was never handed before, so it reads as sent. The turn's
 	 * details, from which the screen draws its one line a message, keep
@@ -224,7 +228,13 @@ export function createHanding(m: MeshState) {
 		lead?: string,
 		worded: (message: Message) => Message = (message) => message,
 	) => {
-		const turn = asked && !m.pausing.paused;
+		// In its person's own window only what the session itself waits
+		// on starts a turn; an agent's ask is kept for the person to read.
+		const kept =
+			asked &&
+			ownWindowNow(m) &&
+			!heeded.some(({ heed }) => turnsOwnWindow(heed));
+		const turn = asked && !m.pausing.paused && !kept;
 		const riding = turn ? unstopped(m.acts?.take() ?? []) : [];
 		const all = [...heeded, ...riding];
 		if (all.length === 0) return;
@@ -256,7 +266,8 @@ export function createHanding(m: MeshState) {
 		else m.handedNow += messages.length;
 		// What asked a turn and got none, for a pause: asked again where
 		// the pause turns out to hold nothing (readWhatWasHeld).
-		if (asked && !turn) m.turnHeld = true;
+		// Never for his own window, which keeps it until he reads it.
+		if (asked && !turn && !kept) m.turnHeld = true;
 		m.pi.sendMessage(
 			{
 				customType: NOTED,
@@ -423,6 +434,9 @@ export function createHanding(m: MeshState) {
 		) {
 			return;
 		}
+		// What his own window kept is read with his next line, not a
+		// turn of the mesh's making.
+		if (ownWindowNow(m)) return;
 		let waiting = 0;
 		try {
 			if (!(m.ctx.isIdle?.() ?? false)) return;

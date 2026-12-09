@@ -30,9 +30,12 @@
  * steer. A seat an agent started in a tab that he later types in stays
  * an agent's seat. A window he opened and has not yet typed in takes
  * turns as before. Mid-run in his window a question is read at the
- * model's next step, as a note is.
+ * model's next step, as a note is. A parked window is still woken by
+ * what is put to it, and keeps it with no turn.
  */
 
+import { startWordsOf } from "../internal/automated.ts";
+import { isPersonText, userTextOf } from "../internal/session/driven.ts";
 import type { Heed } from "./attention.ts";
 
 /** What says whether a session is its person's own window. */
@@ -50,16 +53,26 @@ export interface Seat {
 }
 
 /** Whether a session seated so is its person's own window. */
-export function isOwnWindow(_seat: Seat): boolean {
-	return false;
+export function isOwnWindow(seat: Seat): boolean {
+	return (
+		seat.window && !seat.room && seat.driven && !seat.started && !seat.asked
+	);
 }
 
 /**
  * Whether the first words a user said in `branch`, a session's log,
  * are a start's: a sprout's ask or a quest spawn's, which a program
- * handed pi. False where no user has said anything yet.
+ * handed pi. A turn the harness wrote that is no start's is looked
+ * past, since a job's report may come before anyone speaks. False
+ * where no user has said anything yet.
  */
-export function opensWithStartWords(_branch: readonly unknown[]): boolean {
+export function opensWithStartWords(branch: readonly unknown[]): boolean {
+	for (const entry of branch) {
+		const text = userTextOf(entry);
+		if (text === undefined) continue;
+		if (startWordsOf(text) !== undefined) return true;
+		if (isPersonText(text)) return false;
+	}
 	return false;
 }
 
@@ -68,6 +81,6 @@ export function opensWithStartWords(_branch: readonly unknown[]): boolean {
  * window: only what the session itself waits on, an answer to its own
  * question or word from the peer its last run ended blocked on.
  */
-export function turnsOwnWindow(_heed: Heed): boolean {
-	return true;
+export function turnsOwnWindow(heed: Heed): boolean {
+	return heed.awaited === true || heed.unblocks === true;
 }

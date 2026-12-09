@@ -138,6 +138,8 @@ export interface Peer {
 	readonly moving: Moving | undefined;
 	/** Whether a person has written in its session (driven.ts). */
 	readonly driven: boolean;
+	/** Whether it is its person's own window (own-window.ts). */
+	readonly ownWindow: boolean;
 	/** What it says of its window's focus; nothing while that is unknown. */
 	readonly screen: ScreenFocus | undefined;
 	/**
@@ -252,6 +254,8 @@ export interface Peer {
 	callOffMove(off: MoveOff): void;
 	/** Say a person has written in its session; it stays said. */
 	setDriven(): void;
+	/** Say whether it is its person's own window, where that changed. */
+	setOwnWindow(own: boolean): void;
 	/**
 	 * Say it is parking: ending idle to hold no memory until it is woken
 	 * (parked.ts). It says so to the end, and its next start, a new peer,
@@ -663,6 +667,8 @@ export function localPeer(at: Surroundings): Peer {
 	// Words a person wrote stay in its log, whichever process holds it,
 	// but never pass to another session, as a carried presence would.
 	let driven = at.presences.of(at.session)?.driven === true;
+	// Judged anew by each start, from its window and its log.
+	let ownWindow = false;
 	let parked = false;
 	// When its session ended for good, once it has.
 	let ended: string | undefined;
@@ -985,6 +991,8 @@ export function localPeer(at: Surroundings): Peer {
 			...(moving ? { moving } : {}),
 			...(moveOff ? { moveOff } : {}),
 			driven,
+			// An ended session takes nothing, a turn or otherwise.
+			...(ownWindow && !ended ? { ownWindow: true as const } : {}),
 			// An ended session is shown in no window.
 			...(screen && !ended ? { screen } : {}),
 			...(at.fence ? { fence: at.fence } : {}),
@@ -1204,6 +1212,9 @@ export function localPeer(at: Surroundings): Peer {
 		get driven() {
 			return driven;
 		},
+		get ownWindow() {
+			return ownWindow;
+		},
 		get screen() {
 			return screen;
 		},
@@ -1371,6 +1382,11 @@ export function localPeer(at: Surroundings): Peer {
 		setDriven() {
 			if (driven) return;
 			driven = true;
+			publish();
+		},
+		setOwnWindow(own) {
+			if (ownWindow === own) return;
+			ownWindow = own;
 			publish();
 		},
 		park(wake) {
