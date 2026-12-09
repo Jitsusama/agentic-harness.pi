@@ -38,6 +38,7 @@ import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
 import { nodeSockets } from "../../lib/mesh/node.ts";
+import type { WordAsked } from "./node-word-frees.ts";
 
 /** How long one node's reader has to answer. */
 const READ_WITHIN_MS = 20_000;
@@ -75,6 +76,10 @@ export interface NodeReading {
 	here?: string;
 	/** The time now, in milliseconds since the epoch. */
 	now?: () => number;
+	/** The node's reader to run, its links followed, where one is found. */
+	reader?: () => string | undefined;
+	/** Why a word asked for so frees no tree, or nothing where it may. */
+	freesNothing?: (asked: WordAsked) => string | undefined;
 }
 
 /**

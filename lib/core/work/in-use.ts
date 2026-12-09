@@ -116,7 +116,13 @@ function unreadFor(error: unknown): string {
 export async function inUseWithNode(
 	signs: UseSigns,
 	trees: readonly HeldTree[],
-): Promise<{ trees: HeldTree[]; byNode: HeldTree[]; node?: NodeTally }> {
+): Promise<{
+	trees: HeldTree[];
+	byNode: HeldTree[];
+	node?: NodeTally;
+	/** What the node said, for what a claimed tree is spent by. */
+	said?: Pick<NodeStands, "answers" | "unfreed">;
+}> {
 	const here = new Set(await treesInUseHere(signs, trees));
 	const rest = trees.filter((tree) => !here.has(tree));
 	if (signs.nodeStands === undefined || rest.length === 0) {

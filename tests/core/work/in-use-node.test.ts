@@ -240,6 +240,33 @@ describe("trees the node's word keeps", () => {
 		);
 		expect(using.node?.unknownAsBefore).toBe(1);
 	});
+
+	it("passes on what the node said for freeing, as it said it", async () => {
+		const answers = [
+			[
+				{
+					claim: "gone.json",
+					tree: "/no-such-folder/gone",
+					is: "free",
+					sessions: new Map([["finished", { is: "ended" }]]),
+				},
+			],
+		];
+		const gone = [recorded("gone", ["finished"])];
+		const stands = new Map([["finished", "ended" as const]]);
+
+		const freeing = await inUseWithNode(
+			{ nodeStands: async () => ({ stands, answers }) },
+			gone,
+		);
+		const unfreeing = await inUseWithNode(
+			{ nodeStands: async () => ({ stands, unfreed: "not the store's" }) },
+			gone,
+		);
+
+		expect(freeing.said).toEqual({ answers });
+		expect(unfreeing.said).toEqual({ unfreed: "not the store's" });
+	});
 });
 
 describe("the trees this machine's own signs keep", () => {

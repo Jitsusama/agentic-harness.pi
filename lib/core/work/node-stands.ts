@@ -17,6 +17,7 @@
  */
 
 import { isRecord } from "../../internal/record.ts";
+import type { ClaimSaid } from "./node-frees.ts";
 
 /** How the node says one session stands. */
 export type Standing = "runs" | "parked" | "carried" | "ended" | "unknown";
@@ -48,6 +49,16 @@ export interface NodeStands {
 	 * more and no less than before.
 	 */
 	unread?: string;
+	/**
+	 * Each node's answer record by record, for what a claimed tree is
+	 * spent by (node-frees.ts). Given only where every node asked
+	 * answered whole and was asked as a word that may free a tree must
+	 * be: by a reader the machine's store holds, at a socket the machine
+	 * laid. Left out, the node's word spends no claimed tree that run.
+	 */
+	answers?: readonly (readonly ClaimSaid[])[];
+	/** Why {@link answers} is left out, where it is. */
+	unfreed?: string;
 }
 
 /**
@@ -73,6 +84,17 @@ export interface NodeTally {
 	unknownAsBefore: number;
 	/** Why a reader wasn't read, as {@link NodeStands.unread} says. */
 	unread?: string;
+	/**
+	 * The ended trees a quest claims until spent that the node's word
+	 * counted as spent, so the rules for an ended tree nobody claims
+	 * judged them.
+	 */
+	spent?: number;
+	/**
+	 * Why the node's word could spend none, where such a tree waited on
+	 * it, as {@link NodeStands.unfreed} says.
+	 */
+	unfreed?: string;
 }
 
 /** Whether `word` is one of the five a node says a session stands by. */

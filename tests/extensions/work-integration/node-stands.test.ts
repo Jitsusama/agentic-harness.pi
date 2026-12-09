@@ -18,6 +18,7 @@ import {
 	socketsToAsk,
 } from "../../../extensions/work-integration/node-stands.ts";
 import type { ExecResult } from "../../../lib/core/exec/index.ts";
+import type { NodeStands } from "../../../lib/core/work/node-stands.ts";
 import { arrivalRecordOf } from "../../../lib/internal/carry/arrival-record.ts";
 import {
 	handoverOf,
@@ -33,6 +34,14 @@ beforeEach(() => {
 afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
+
+/** What a reading says for keeping trees, without what it says for freeing. */
+function kept(said: NodeStands): Pick<NodeStands, "stands" | "unread"> {
+	return {
+		stands: said.stands,
+		...(said.unread === undefined ? {} : { unread: said.unread }),
+	};
+}
 
 /** A reader's answer naming how each session stands, a record each. */
 function answering(sessions: Record<string, string>): ExecResult {
@@ -75,6 +84,7 @@ describe("asking the node how sessions stand", () => {
 			exec,
 			sockets: () => ["/run/a-node/home-worker.sock"],
 			records: "/state/work/cut",
+			reader: () => undefined,
 		}).nodeStands();
 
 		expect(asked).toEqual([
@@ -88,7 +98,7 @@ describe("asking the node how sessions stand", () => {
 				"json",
 			],
 		]);
-		expect(said).toEqual({ stands: new Map([["away", "carried"]]) });
+		expect(kept(said)).toEqual({ stands: new Map([["away", "carried"]]) });
 	});
 
 	it("reads nothing from a reader too old to know the ask, and says its words", async () => {
@@ -123,11 +133,11 @@ describe("asking the node how sessions stand", () => {
 			records: "/state/work/cut",
 		}).nodeStands();
 
-		expect(late).toEqual({
+		expect(kept(late)).toEqual({
 			stands: new Map(),
 			unread: "the node's reader at /run/a-node/home-worker.sock ran past 20 s",
 		});
-		expect(odd).toEqual({
+		expect(kept(odd)).toEqual({
 			stands: new Map(),
 			unread:
 				"the node's reader at /run/a-node/home-worker.sock answered what isn't read here: it ends with no count of its records",
@@ -143,7 +153,7 @@ describe("asking the node how sessions stand", () => {
 			records: "/state/work/cut",
 		}).nodeStands();
 
-		expect(said).toEqual({
+		expect(kept(said)).toEqual({
 			stands: new Map(),
 			unread:
 				"the node's reader at /run/a-node/home-worker.sock couldn't be run: spawn failed",
@@ -160,7 +170,7 @@ describe("asking the node how sessions stand", () => {
 		}).nodeStands();
 
 		expect(asked).toEqual([]);
-		expect(said).toEqual({
+		expect(kept(said)).toEqual({
 			stands: new Map(),
 			unread: "no node's socket stands on this machine",
 		});
@@ -186,7 +196,7 @@ describe("asking the node how sessions stand", () => {
 			"/run/a-node/home-worker.sock",
 			"/run/a-node/work-worker.sock",
 		]);
-		expect(said).toEqual({
+		expect(kept(said)).toEqual({
 			stands: new Map([["away", "carried"]]),
 			unread:
 				"the node's reader at /run/a-node/work-worker.sock failed (exit 1): no node answers",
