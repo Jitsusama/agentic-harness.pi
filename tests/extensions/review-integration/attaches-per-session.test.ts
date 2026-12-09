@@ -79,7 +79,7 @@ async function startSession(
 	// Awaited, as pi awaits it. Anything the handler must finish
 	// before the first tool call is only finished here if this waits.
 	await started(event, {
-		sessionManager: { getSessionId: () => sessionId },
+		sessionManager: { getSessionId: () => sessionId, getBranch: () => [] },
 	});
 }
 

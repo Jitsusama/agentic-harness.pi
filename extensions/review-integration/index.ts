@@ -55,6 +55,7 @@ import {
 } from "./engine.ts";
 import { guardPublishes } from "./guard-publish.ts";
 import { watchQueued } from "./queued.ts";
+import { takeUpSeat } from "./seat.ts";
 import { settleModule } from "./tools/ask-tool.ts";
 import {
 	registerAskTool,
@@ -447,6 +448,12 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		// Their typed asks for a review are kept while pi starts again,
 		// and taken back by the same session once it has (asked-kept.ts).
 		keepAsks(ctx, event.reason === "startup");
+		// The ask a review seat was started with is kept in its own log,
+		// and stands again where its node still says so (seat.ts).
+		await takeUpSeat(ctx, {
+			write: (customType, data) => pi.appendEntry(customType, data),
+			restore: event.reason === "startup",
+		});
 		// Which session this is, from the only thing that knows. What a
 		// session has attached is scoped by it, and a session that cannot
 		// say who it is shares a directory with every other one.

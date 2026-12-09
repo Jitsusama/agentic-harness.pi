@@ -182,7 +182,8 @@ pi quit and started again does; a record that could be neither
 written nor removed, as on a disk gone read-only, lies stale until
 it can, and no post is held back for it; a session open in two pis
 that both started with no record is kept by whichever wrote last;
-and an ask a session was started with is not kept.
+and an ask a session was started with is not kept there: its
+seat's own log keeps it (`seat.ts`).
 
 Rolling this back: remove pi's `review/asked` folder with it. Code
 from before never settles a record, so one left lying would bring
@@ -194,6 +195,23 @@ are no ask: whoever started pi wrote them, and any session can
 start one. A cell started for a review the person asked for
 elsewhere waits for its node's own record of who asked, and until
 that can be read its review goes by a showing and their word.
+
+Where its node says the person asked the start, those words are
+their ask for the seat's life (`seat.ts`). The seat posts its
+review on it, and each reply and follow-up on a change the ask
+names or the seat read in answering it, by `review_draft` or
+`review_say` alike: they read no window there to ask again in. No
+review sent settles it, and no clock ends it once taken. It ends
+for a change that is merged or closed, for one they say not to
+review, and whole when they say to stop or the session becomes
+another. The seat's log keeps it with the session that took it,
+and a pi that starts on that conversation takes it up again only
+where its node still says they asked that very ask; what they
+stopped or turned down stays so. Still refused: a change the ask
+did not name and the seat did not read in answering it, a fork of
+the seat, and a session no start of theirs was for. A seat moved
+to another machine runs in another hold, whose node says nothing
+of that ask, so it takes none up there.
 
 For a review they did not ask for by name, one thing more lets it
 go there: the person's own typed word (`typed.ts`). Once

@@ -183,7 +183,12 @@ describe("the ask a review seat was started with, once its review has gone", () 
 			await reads(947);
 			await drafts(947);
 
-			expect(await publishes(947)).toMatch(REFUSED);
+			const held = await publishes(947);
+
+			expect(held).toMatch(REFUSED);
+			expect(held).toContain(
+				`The ask this session was started with stood for this change until it was ${state}, so nothing more is posted on it.`,
+			);
 			expect(await says(947)).toMatch(REFUSED);
 			expect(posts()).toBe(0);
 		},

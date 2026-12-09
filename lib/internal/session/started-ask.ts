@@ -20,9 +20,13 @@
  * keeps the second from posting on the first's ask. A file is cleared
  * once its ask is past standing, when the next ask is taken.
  *
- * An ask taken lives in its process: a pi that starts again finds the
- * file and takes nothing, and its refusal says the ask was taken
- * before. Why a start's words are nobody's is kept for that refusal
+ * An ask taken is its taker's alone: a pi that starts with the same
+ * seed again finds the file and takes nothing, and its refusal says
+ * the ask was taken before. The session that took it keeps it in its
+ * own log, and a pi that starts on that conversation asks the node
+ * whether the very ask it took still stands
+ * ({@link seatAskedByPerson}). Why a start's words are nobody's is
+ * kept for that refusal
  * ({@link Unasked}), so a review left waiting says what holds it, and
  * the words themselves for a line the person then types there to
  * take up ({@link startWords}): those of a start nobody vouched for,
@@ -226,13 +230,30 @@ export interface SeatAskTaken {
 
 /**
  * Whether the node of this machine still says the person asked the
- * start of the hold this process runs in with the ask `taken` names.
+ * start of the hold this process runs in with the very ask `taken`
+ * names: the same hash, asked at the same time. A seat that starts
+ * again on its own conversation asks this, having no seed to hash and
+ * no first words to take an ask by, and its ask stands for the seat's
+ * life, so no age ends it: only a node that says otherwise, or none.
+ * A time further ahead than two clocks drift is no ask, as at a start.
  */
 export async function seatAskedByPerson(
-	_taken: SeatAskTaken,
-	_env: NodeJS.ProcessEnv,
-	_now: number = Date.now(),
-	_ask: (socket: string) => Promise<PersonAsked | undefined> = personAskedStart,
+	taken: SeatAskTaken,
+	env: NodeJS.ProcessEnv,
+	now: number = Date.now(),
+	ask: (socket: string) => Promise<PersonAsked | undefined> = personAskedStart,
 ): Promise<PersonAsked | Unasked> {
-	return "node";
+	const socket = workerSocket(env);
+	if (socket === undefined) return "node";
+	let asked: PersonAsked | undefined;
+	try {
+		asked = await ask(socket);
+	} catch {
+		// A node that can't be asked says nothing: the ask is nobody's.
+		return "node";
+	}
+	if (asked === undefined) return "node";
+	if (asked.words !== taken.words || asked.at !== taken.at) return "other";
+	if (asked.at > now + CLOCKS_APART_MS) return "lapsed";
+	return asked;
 }

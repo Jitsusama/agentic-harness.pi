@@ -87,13 +87,22 @@
  * word typed in a window he never opens. So where the session's node
  * says the person asked its start, with the hash of the very seed it
  * was started with (lib/internal/session/started-ask.ts), those words
- * are his ask, as a typed line is and held as one is: of the change
- * they name, or of each change read in the run the start's first
- * words begin, once, and never past a day from when he asked. What
- * it holds that a typed line can't: it is taken by one process, once,
- * so a second pi started with the same seed posts nothing on it, and
- * it lives in that process, so a pi that starts again holds none and
- * says the ask was taken before. No window of his shows it, so the
+ * are his ask, as a typed line is: of the change they name, or of
+ * each change read in the run the start's first words begin, and
+ * taken only within a day of when he asked. What it holds that a
+ * typed line can't: it is taken by one process, once, so a second pi
+ * started with the same seed posts nothing on it. And it is the
+ * seat's for its life. On 9 December a seat posted its review and
+ * was refused its reply to the author's answer, and one whose
+ * machine started pi again was refused everything, each waiting on a
+ * line typed in a window he never opens. So a review sent settles
+ * nothing of it and no clock ends it once taken: it stands for each
+ * remark, reply and follow-up on a change it names or read, by a
+ * draft's publish or a remark sent by itself, until that change is
+ * merged or closed, he says not to review it, or he says to stop.
+ * The seat's own log keeps it, and a pi that starts on that
+ * conversation takes it up where its node still says he asked that
+ * very ask (seat.ts). No window of his shows it, so the
  * session is told to say what went, or that its send failed. That he
  * asked is the word of the machine whose node counted the start, its
  * reading of the process that asked, and never proof: an agent there
@@ -102,15 +111,16 @@
  * Any other start's words stay nobody's, and its review goes by a
  * showing and his word (typed.ts).
  *
- * An ask lapses after {@link ASKED_FOR_MS} and is forgotten when the
- * session becomes another. A typed one outlives pi starting again
+ * A typed ask lapses after {@link ASKED_FOR_MS}, and any is forgotten
+ * when the session becomes another. A typed one outlives pi starting again
  * where the machine's fence holds what is kept of it (asked-kept.ts):
  * the hosts that hold sessions start again several times a day, and
  * each start cost him a second word for a review already under way.
  * What comes back is less than was held: the changes a line named or
  * had read, never a pointing line's reach nor a head, and no words,
  * so it is said back as a line typed at its time. An ask a session
- * was started with is not kept, and elsewhere a start forgets all.
+ * was started with is kept in its own log instead (seat.ts), and
+ * elsewhere a start forgets all.
  *
  * Long because every function here reads or writes the one record
  * of a session's asks, and what makes a line stand, lapse or settle
@@ -229,6 +239,18 @@ interface Asked {
 	declined?: Set<string>;
 	/** Where its typed asks are kept while pi starts again, if anywhere. */
 	keeping?: Keeping;
+	/** The ask its seat was started with, and how its log is told of it. */
+	seat?: Seat;
+}
+
+/** The ask a session's seat was started with, as its log keeps it. */
+interface Seat {
+	ask?: Ask;
+	/** The hash its node said, which names the ask. */
+	words?: string;
+	write?: (held: SeatHeld) => void;
+	/** What the log was last told, so the same is told once. */
+	last?: string;
 }
 
 /** `state`'s typed asks as a record holds them: no words, no heads, nothing of a start's. */
@@ -258,6 +280,37 @@ function keptOf(state: Asked): Kept {
  */
 function keepNow(state: Asked): void {
 	if (state.keeping !== undefined) writeKept(state.keeping, keptOf(state));
+	keepSeat(state);
+}
+
+/**
+ * Tell the seat's log what `state` holds of the ask it was started
+ * with, where that changed since it was last told. One taken back
+ * whole is told as stopped, so no start after takes it up. A log that
+ * can't be written leaves the ask to this process, as it was.
+ */
+function keepSeat(state: Asked): void {
+	const seat = state.seat;
+	if (seat?.ask === undefined || seat.words === undefined) return;
+	const { ask } = seat;
+	const held: SeatHeld = {
+		text: ask.text,
+		at: ask.at,
+		from: ask.started ?? "",
+		words: seat.words,
+		read: [...(ask.read ?? [])],
+		declined: [...(state.declined ?? [])],
+		reaches: state.pointing?.ask === ask && state.pointing.posted !== true,
+		stopped: !state.asks.includes(ask),
+	};
+	const told = JSON.stringify(held);
+	if (told === seat.last) return;
+	seat.last = told;
+	try {
+		seat.write?.(held);
+	} catch {
+		// With no log to write to, a start after takes nothing up.
+	}
 }
 
 /** When a line was typed, said of one whose words weren't kept. */
@@ -335,12 +388,41 @@ export interface SeatHeld {
 
 /** Have `write` told what `session`'s seat holds of its ask as that changes. */
 export function keepSeatBy(
-	_session: SessionRef,
-	_write: (held: SeatHeld) => void,
-): void {}
+	session: SessionRef,
+	write: (held: SeatHeld) => void,
+): void {
+	const state = asked(session);
+	state.seat = { ...state.seat, write };
+}
 
-/** Stand `held` again in `session`, as its seat starts on its own conversation. */
-export function restoreSeat(_session: SessionRef, _held: SeatHeld): void {}
+/**
+ * Stand `held` again in `session`, as its seat starts on its own
+ * conversation and its node still says the person asked it: the ask
+ * of the changes it named or had read, less those they said not to
+ * review, its reach of a change read from here on standing only where
+ * it stood when the log was last told. Nothing where one stands here
+ * already, or where they took every review back.
+ */
+export function restoreSeat(session: SessionRef, held: SeatHeld): void {
+	const state = asked(session);
+	if (state.seat?.ask !== undefined || held.stopped) return;
+	const taken = keep(state, {
+		text: held.text,
+		at: held.at,
+		names: reviewsAskedFor(held.text),
+		started: held.from,
+	});
+	const ask = state.asks.at(-1);
+	if (!taken || ask === undefined) return;
+	for (const key of held.read) ask.read?.add(key);
+	if (!held.reaches && state.pointing?.ask === ask) delete state.pointing;
+	if (held.declined.length > 0) {
+		state.declined ??= new Set();
+		for (const key of held.declined) state.declined.add(key);
+	}
+	state.seat = { ...state.seat, ask, words: held.words };
+	keepSeat(state);
+}
 
 /** What `session` was asked and has read, kept for its life in this process. */
 function asked(session: SessionRef): Asked {
@@ -474,7 +556,11 @@ function keep(
 	};
 	state.asks.push(ask);
 	if (points) state.pointing = { ask };
-	if (state.asks.length > ASKS_MOST) state.asks.shift();
+	if (state.asks.length > ASKS_MOST) {
+		// The oldest goes, never the ask the seat was started with.
+		const oldest = state.asks.findIndex((one) => one !== state.seat?.ask);
+		if (oldest >= 0) state.asks.splice(oldest, 1);
+	}
 	return true;
 }
 
@@ -495,12 +581,17 @@ export function noteStartedAsk(
 	delete state.pointing;
 	// One that has lapsed reaches nothing, so no read is said to be on it.
 	if (started.at <= Date.now() - ASKED_FOR_MS) return true;
-	keep(state, {
+	const taken = keep(state, {
 		text: started.text,
 		at: started.at,
 		names: reviewsAskedFor(started.text),
 		started: started.from,
 	});
+	const ask = state.asks.at(-1);
+	if (taken && ask !== undefined) {
+		state.seat = { ...state.seat, ask, words: started.words };
+		keepSeat(state);
+	}
 	return true;
 }
 
@@ -512,6 +603,7 @@ export function noteStartedAsk(
 export function noteRunEnd(session: ExtensionContext): void {
 	const state = asked(session);
 	if (state.pointing?.posted === true) delete state.pointing;
+	keepSeat(state);
 }
 
 /**
@@ -521,7 +613,10 @@ export function noteRunEnd(session: ExtensionContext): void {
 function reaching(state: Asked): Ask | undefined {
 	const ask = state.pointing?.ask;
 	if (ask === undefined) return undefined;
-	if (ask.at > Date.now() - ASKED_FOR_MS) return ask;
+	// A seat's ask, once taken, is ended by no clock.
+	if (ask.started !== undefined || ask.at > Date.now() - ASKED_FOR_MS) {
+		return ask;
+	}
 	delete state.pointing;
 	return undefined;
 }
@@ -543,6 +638,8 @@ export function forgetAsks(session: ExtensionContext): void {
 	state.declined?.clear();
 	delete state.pointing;
 	if (state.keeping !== undefined) removeKept(state.keeping);
+	// The session it becomes is no seat of that ask, whose log it leaves.
+	if (state.seat !== undefined) state.seat = {};
 	forgetStartedAsk(session);
 	forgetBegun(session);
 }
@@ -598,10 +695,13 @@ export function noteRead(
 function pointingAt(
 	session: ExtensionContext,
 	key: string | undefined,
+	over = false,
 ): Ask | undefined {
 	const state = asked(session);
 	const pointing = reaching(state);
 	if (pointing === undefined || key === undefined) return undefined;
+	// A seat's ask is of no change that is merged or closed.
+	if (over && pointing.started !== undefined) return undefined;
 	if (state.declined?.has(key) === true) return undefined;
 	if (isBeyond(session, pointing, key)) return undefined;
 	return (state.settled.get(key) ?? 0) > pointing.order ? undefined : pointing;
@@ -641,32 +741,72 @@ export interface Reviewed {
 	readonly verdict?: Verdict;
 	/** How many remarks on the change's lines the review holds. */
 	readonly remarks: number;
+	/** Whether the change is merged or closed. */
+	readonly over?: boolean;
 }
 
 /**
- * The newest ask that still stands for `change`: made since the last
- * review sent on it and since any word not to, and not lapsed.
+ * Each ask that still stands for `change`, the newest last. A typed
+ * one stands where it was made since the last review sent on the
+ * change and since any word not to, and has not lapsed. The ask a
+ * seat was started with stands for the seat's life, for each remark,
+ * reply and follow-up on a change it names or read in answering it:
+ * a review sent settles nothing of it and no clock ends it, since the
+ * person who asked reads no window here to ask again in. It ends for
+ * a change they said not to review, and for one that is `over`,
+ * merged or closed; their word to stop took it from `asks` whole.
  */
+function standingAll(
+	session: ExtensionContext,
+	change: ChangeRef,
+	url: string | undefined,
+	over: boolean,
+): Ask[] {
+	const state = asked(session);
+	const key = keyOf(change, url);
+	if (key === undefined) return [];
+	const since = Date.now() - ASKED_FOR_MS;
+	const settled = state.settled.get(key) ?? 0;
+	const here = { label: change.label, ...(url === undefined ? {} : { url }) };
+	const stands = (ask: Ask) =>
+		ask.started === undefined
+			? ask.at > since && ask.order > settled
+			: !over && state.declined?.has(key) !== true;
+	return state.asks.filter(
+		(ask) =>
+			stands(ask) &&
+			(ask.names.some((named) => isNamed(named, here)) ||
+				ask.read?.has(key) === true),
+	);
+}
+
+/** The newest ask that still stands for `change`, as {@link standingAll} says. */
 function standing(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url: string | undefined,
+	over = false,
 ): Ask | undefined {
-	const state = asked(session);
-	const key = keyOf(change, url);
-	if (key === undefined) return undefined;
-	const since = Date.now() - ASKED_FOR_MS;
-	const settled = state.settled.get(key) ?? 0;
-	const here = { label: change.label, ...(url === undefined ? {} : { url }) };
-	return state.asks
-		.filter(
-			(ask) =>
-				ask.at > since &&
-				ask.order > settled &&
-				(ask.names.some((named) => isNamed(named, here)) ||
-					ask.read?.has(key) === true),
-		)
+	return standingAll(session, change, url, over).at(-1);
+}
+
+/**
+ * The ask `session`'s seat was started with, where it stands for
+ * `change`: its words, and the machine whose node said the person
+ * asked. A remark sent outside a draft goes on it, as a review does.
+ */
+export function seatAsk(
+	session: ExtensionContext,
+	change: ChangeRef,
+	url: string | undefined,
+	over: boolean,
+): { readonly text: string; readonly from: string } | undefined {
+	const ask = standingAll(session, change, url, over)
+		.filter((one) => one.started !== undefined)
 		.at(-1);
+	return ask?.started === undefined
+		? undefined
+		: { text: ask.text, from: ask.started };
 }
 
 /**
@@ -678,8 +818,9 @@ export function isAsked(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url?: string,
+	over = false,
 ): boolean {
-	return standing(session, change, url) !== undefined;
+	return standing(session, change, url, over) !== undefined;
 }
 
 /**
@@ -692,9 +833,10 @@ export function pointedAtBy(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url?: string,
+	over = false,
 ): string | undefined {
-	if (standing(session, change, url) !== undefined) return undefined;
-	const pointing = pointingAt(session, keyOf(change, url));
+	if (standing(session, change, url, over) !== undefined) return undefined;
+	const pointing = pointingAt(session, keyOf(change, url), over);
 	return pointing === undefined ? undefined : whosePointing(pointing);
 }
 
@@ -713,9 +855,11 @@ export function onlyPointedAt(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url?: string,
+	over = false,
 ): boolean {
 	const ask =
-		standing(session, change, url) ?? pointingAt(session, keyOf(change, url));
+		standing(session, change, url, over) ??
+		pointingAt(session, keyOf(change, url), over);
 	return ask?.pointer === true;
 }
 
@@ -760,11 +904,12 @@ export function askedGrant(
 	review: Reviewed,
 ): AskedGrant | Unread | undefined {
 	const { change } = review;
-	const ask = standing(ctx, change, review.url);
+	const over = review.over === true;
+	const ask = standing(ctx, change, review.url, over);
 	const key = keyOf(change, review.url);
 	const state = asked(ctx);
 	if (ask === undefined || key === undefined) {
-		const pointing = pointingAt(ctx, key);
+		const pointing = pointingAt(ctx, key, over);
 		if (pointing === undefined) return undefined;
 		const line = `${whosePointing(pointing)} ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
 		return {
@@ -838,6 +983,8 @@ export function askedGrant(
 			if (!tried) return undefined;
 			const again =
 				"another post here takes a new ask of theirs, or a showing and their word to post";
+			// A seat's ask is used by no review: it stands for the seat's life.
+			const stands = `That ask stands for what this session says on ${change.label} from here, until the change is merged or closed or the person says to stop.`;
 			if (landed === 0) {
 				tells(
 					`Nothing of the review on ${change.label} is known to have posted: its send failed.`,
@@ -847,7 +994,9 @@ export function askedGrant(
 					ask.started === undefined
 						? ""
 						: ` Say so to the person now, with ${review.url ?? change.label}: they asked on another machine, and no window here is one they read.`;
-				return `The person's ask for a review of ${change.label} is used, though nothing is known to have landed: a send that failed may have. So ${again}.${say}`;
+				return ask.started === undefined
+					? `The person's ask for a review of ${change.label} is used, though nothing is known to have landed: a send that failed may have. So ${again}.${say}`
+					: `Of the review of ${change.label} the person asked for nothing is known to have landed, though a send that failed may have: read its conversation before sending it again. ${stands}${say}`;
 			}
 			reportGuard({
 				guard,
@@ -861,7 +1010,11 @@ export function askedGrant(
 				ask.started === undefined
 					? "They were told in their window what went."
 					: `Say to the person now what went, with ${review.url ?? change.label}: they asked on another machine, and no window here is one they read.`;
-			return `Posted ${what} because the person asked for a review of it${there}: ${line}. ${told} That ask has had its review: ${again}.`;
+			const next =
+				ask.started === undefined
+					? `That ask has had its review: ${again}.`
+					: stands;
+			return `Posted ${what} because the person asked for a review of it${there}: ${line}. ${told} ${next}`;
 		},
 	};
 }
