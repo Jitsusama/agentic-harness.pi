@@ -26,7 +26,7 @@ import {
 	carriedSaid,
 	SENSES_KEPT,
 	sensesCarriedIn,
-	sensesToKeep,
+	sensesKeeper,
 } from "../../../lib/mesh/senses-kept.ts";
 import { ownerLinesAt, ownersFile } from "../../../lib/mesh/subjects.ts";
 import {
@@ -111,6 +111,10 @@ export function presenceAtStart(
 	// What it said it wants word of on the machine it was carried from.
 	const here = thisMachine(m.env);
 	const carried = sensesCarriedIn(branch, here);
+	// Its log keeps what it senses, which a carry takes with it.
+	const keepSenses = sensesKeeper(branch, here, (senses) =>
+		m.pi.appendEntry(SENSES_KEPT, senses),
+	);
 	const peer = localPeer({
 		live: () => m.live,
 		session,
@@ -160,15 +164,13 @@ export function presenceAtStart(
 		owners: () => ownerLinesAt(ownersFile(m.env)),
 		// The areas its quest led in the machine's landings, kept beside them.
 		ledAreas: (quest) => ledAreasAt(m.paths.mesh, quest),
+		...(carried ? { carriedSenses: carried.senses } : {}),
+		onSenses: keepSenses,
 		// A scope gained in the background, as a tree or a quest, can leave
 		// no room for groups it joined, so it is told it no longer hears
 		// them rather than finding out only from mesh_groups. Steered, it
 		// waits for a run's tool calls to finish and starts no turn while
 		// the session is idle, as it asks nothing of it now.
-		...(carried ? { carriedSenses: carried.senses } : {}),
-		// Its log keeps what it senses, which a carry takes with it.
-		onSenses: (senses) =>
-			m.pi.appendEntry(SENSES_KEPT, sensesToKeep(senses, here)),
 		onSetAside: (groups) =>
 			m.pi.sendMessage(
 				{
@@ -180,18 +182,24 @@ export function presenceAtStart(
 			),
 	});
 	m.peer = peer;
-	if (carried) tellCarried(m, carried, here);
+	// Kept as it starts, so the log says what stands here: what it was
+	// carried with, as said here so no later start takes it up again,
+	// or what its presence here held before its log kept any.
+	try {
+		keepSenses(peer.senses);
+	} catch {
+		// With no log to write to, a carry finds none, as before.
+	}
+	if (carried && carried.senses.length > 0) tellCarried(m, carried);
 	return peer;
 }
 
 /**
- * Keep `carried` in the log as said `here`, so no later start takes it
- * up again, and tell the session once of what stands again. Neither
- * stops the start: with no log the senses still stand, said as before.
+ * Tell the session once which senses stand again after its carry.
+ * Steered, as it asks nothing of it now. It never stops the start.
  */
-function tellCarried(m: MeshState, carried: CarriedSenses, here: string) {
+function tellCarried(m: MeshState, carried: CarriedSenses) {
 	try {
-		m.pi.appendEntry(SENSES_KEPT, sensesToKeep(carried.senses, here));
 		m.pi.sendMessage(
 			{
 				customType: SENSES_CARRIED,
@@ -201,6 +209,6 @@ function tellCarried(m: MeshState, carried: CarriedSenses, here: string) {
 			{ deliverAs: "steer" },
 		);
 	} catch {
-		// A runtime with no log to write to is told nothing of them.
+		// A runtime that can't be sent to isn't told; its senses stand.
 	}
 }
