@@ -25,6 +25,7 @@ import { errnoOf } from "../files/errno.ts";
 import { headerId } from "../quest/reopening/carried.ts";
 import { writeWhole } from "../write-whole.ts";
 import type { ArrivalLine } from "./arrive.ts";
+import { KEPT_FIRST_AS } from "./older-logs.ts";
 import { handoverMade, unlinked } from "./stage.ts";
 
 /** The folder of a quest's scratch the arrival records go in. */
@@ -82,8 +83,16 @@ export interface ArrivalRecord {
  */
 const MOST_UNTOLD = 20;
 
-/** What a log kept first is named with, after its own name (older-logs.ts). */
-const KEPT_FIRST = /\.jsonl\.aside-\d{8}T\d{9}Z(-\d+)?$/u;
+/**
+ * What a log kept first is named with, after its own name: never the
+ * name an older log is put aside under, which holds nothing the log
+ * placed lacks, so a record rewritten to name one of those as untold
+ * has the session told of none.
+ */
+const KEPT_FIRST = new RegExp(
+	`\\.jsonl${KEPT_FIRST_AS.replaceAll(".", "\\.")}\\d{8}T\\d{9}Z(-\\d+)?$`,
+	"u",
+);
 
 /**
  * The most of an arrival's record that is read for what it carries
@@ -151,7 +160,7 @@ export function untoldOf(
 /**
  * Writes down at once, as untold, the log an arrival kept first at
  * `kept`, with those `carriedOn` from the record before it, each
- * named once and the newest last. The session's older logs are read
+ * named once, in the order first named. The session's older logs are read
  * next, each whole, and an arrival killed while they are has said no
  * line that names the log its copy was placed over: this record is
  * then the only word of it, and of those carried on, which the

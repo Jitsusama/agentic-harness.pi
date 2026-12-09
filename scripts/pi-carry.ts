@@ -574,6 +574,16 @@ if (arriving) {
 	// one that can only be on the log that came is told. An arrival that
 	// didn't end whole starts no pi here, so it tells only of the logs
 	// kept first, which no later arrival finds again.
+	// What a steer would tell it of, as a line that it wasn't told says.
+	const what = [
+		...(whole && leftWhere.length > 0 ? ["the older logs left"] : []),
+		...(whole && unseen.length > 0
+			? ["the places that couldn't be looked at"]
+			: []),
+		...(kept.length === 0
+			? []
+			: ["the logs kept before a copy was written over them"]),
+	].join(" and ");
 	const tell = (): void => {
 		tellLeft(steerRoot(), session, leftWhere, {
 			answered: onAnother,
@@ -582,15 +592,6 @@ if (arriving) {
 			before: kept,
 			...(record === undefined ? {} : { record }),
 		});
-		const what = [
-			...(whole && leftWhere.length > 0 ? ["the older logs left"] : []),
-			...(whole && unseen.length > 0
-				? ["the places that couldn't be looked at"]
-				: []),
-			...(kept.length === 0
-				? []
-				: ["the logs kept before a copy was written over them"]),
-		].join(" and ");
 		if (onAnother && what !== "") {
 			process.stderr.write(
 				`pi-carry: ${session} isn't steered of ${what}, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
@@ -610,9 +611,11 @@ if (arriving) {
 			tell,
 		);
 	} catch (error) {
-		// Its record names the logs kept first as untold still.
+		// Its record names the logs kept first as untold still, so the
+		// next arrival tells of them: the line says what went untold as
+		// it was, and where that record lies.
 		process.stderr.write(
-			`pi-carry: couldn't tell the session of the older logs left: ${messageOf(error)}\n`,
+			`pi-carry: couldn't tell the session of ${what === "" ? "its arrival" : what}: ${messageOf(error)}${kept.length === 0 || record === undefined ? "" : `; its arrival's record names the logs kept as untold still, ${oneLine(record)}`}\n`,
 		);
 	}
 	// That record stays here, and the hold ends with an arrival that

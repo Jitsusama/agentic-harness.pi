@@ -634,14 +634,18 @@ would have its next start read the session as living here.
   only after. The line is kept under
   `arrivals/` in the quest's scratch until the session's next arrival
   writes over it, after which a log's `.aside-<time>` name is all
-  that says it was renamed. That scratch is one a fenced command can
+  that says it was renamed. A log kept before a copy was written
+  over it is named `.kept-<time>`, a name no log put aside takes,
+  so a record rewritten to name those put aside has none of them
+  told as holding what the placed log lacks. That scratch is one a fenced command can
   write, so the record a steer names is the machine's word only as
   it was written, which the steer says; where the folder the records
   go in is a link, nothing is written through it, which the
   arrival says, and nothing is read through it, and where it
   became one while the record was written the
   record is named to nobody. Each log put aside is a whole copy that nothing removes or lists:
-  `find ~/.pi/agent/sessions -name '*.jsonl.aside-*'` names them, and
+  `find ~/.pi/agent/sessions -name '*.jsonl.aside-*' -o -name
+  '*.jsonl.kept-*'` names them and those kept first, and
   one is safe to remove once nothing in it is wanted that the
   session's log doesn't hold.
 - A session that came back is recorded in the folder its log names

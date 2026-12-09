@@ -118,6 +118,14 @@ import { PI_CARRY } from "./ordered.ts";
 /** What a session file pi lists is named with. */
 const SESSION_LOG = ".jsonl";
 
+/**
+ * What a log kept first is named with, between its own name and the
+ * time: a name no log that was only put aside takes, so a record that
+ * names logs kept first (arrival-record.ts) can be held to that kind.
+ * A fenced command writes that record and no name in pi's store.
+ */
+export const KEPT_FIRST_AS = ".kept-";
+
 /** What became of a session's older logs. */
 export interface OlderLogs {
 	/** Each put aside, by the name it has now. */
@@ -241,7 +249,8 @@ export interface KeepingBefore {
 /**
  * Keeps the log that stands at `path`, where the log at `coming` is
  * about to be placed over it, under a second name beside itself, with
- * the time `now` after its name, and answers that name; nothing where
+ * {@link KEPT_FIRST_AS} and the time `now` after its name, and answers
+ * that name; nothing where
  * no plain file stands there, or where it holds no message `coming`
  * lacks, so that writing over it loses no turn. One that can't be
  * held against `coming` is kept too: what it may hold is in no other
@@ -284,7 +293,7 @@ export function keptBefore(
 	const more = beyond(coming, path, compared, longest);
 	if (more === "nothing" || more === "entries") return undefined;
 	for (;;) {
-		const to = freeName(`${path}.aside-${stampOf(now)}`);
+		const to = freeName(`${path}${KEPT_FIRST_AS}${stampOf(now)}`);
 		try {
 			name(path, to);
 			return to;
