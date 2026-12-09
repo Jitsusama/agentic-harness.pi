@@ -45,8 +45,17 @@
  * reading and the git it is for, a spawn apart, is not, for a setting
  * that goes by a name the tree chooses, and nor is a folder named in
  * the tree's own index between its listing and a git that reads that
- * index. A command that keeps writing either can win that turn, so
- * this narrows what a fenced command chooses and doesn't end it. A
+ * index. A command that keeps writing either can win that turn, a
+ * held carry being tried again, and one that watches the tree's git
+ * folder, or lays a named pipe where git reads its head, can choose
+ * it: so this stops a setting laid and left, and doesn't end what a
+ * fenced command chooses. Such a pipe also holds each reading here,
+ * on the caller's thread, until its time runs out; pi's other git looks for
+ * one first (`planted-links.ts`) and this one doesn't yet. Where a
+ * tree keeps a split index, a copy a git is given holds only what
+ * changed since, and git reads the rest from the shared index in the
+ * tree's own git folder. And only programs are put aside: a tree's
+ * `core.worktree` still names the folder an `add` reads. A
  * git that names no tree with `-C` first runs as
  * asked: a carry away runs none. So do the looks before a carry, at
  * which branch a tree is on and whether a rebase is halted in it
@@ -62,7 +71,7 @@
 
 import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
 import {
 	gitlinksOf,
@@ -280,10 +289,12 @@ async function keptOutOfInner(
 	}
 	if (
 		index !== undefined &&
-		!(isAbsolute(index) && basename(index) === "index")
+		!(resolve(index) === index && basename(index) === "index")
 	) {
 		// What it gives: a listing of another file than that git reads
-		// would leave out a repository the git then enters.
+		// would leave out a repository the git then enters. A path with
+		// a step up in it is one such: git takes the step after any link
+		// before it, and the folder's name here is cut from the words.
 		return {
 			refused: `The git asked for in ${tree} is given an index of its own that can't be listed as that git reads it: only a whole path to a file named index is. ${NOT_ENTERED_WHY}`,
 		};

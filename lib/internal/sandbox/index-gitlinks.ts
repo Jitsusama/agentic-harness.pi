@@ -143,13 +143,15 @@ export function textOf(bytes: Uint8Array): string | undefined {
 }
 
 /**
- * Git's own listing, with this process's environment: the whole index
- * by names from the top, whatever folder pi stands in.
+ * Git's own listing, with this process's environment but told to
+ * fetch nothing ({@link readingAt}): the whole index by names from
+ * the top, whatever folder pi stands in.
  */
 export const listed: Gitlinks = (naming) => {
 	const ran = spawnSync("sh", listing(naming), {
 		timeout: LISTING_MS,
 		stdio: ["ignore", "pipe", "ignore"],
+		env: readingAt(undefined),
 	});
 	return linksOf(ran.status, ran.stdout);
 };
@@ -170,11 +172,25 @@ export const listedThere: Gitlinks = (naming, gitDir) => {
 };
 
 /**
- * The environment a listing's git runs in: this process's, or with
- * the index file at `index` named in place of its repository's own.
+ * The environment a listing's git runs in: this process's, told to
+ * fetch no object its repository lacks, and with the index file at
+ * `index` named in place of the repository's own where one is given.
+ *
+ * The listing runs with the repository's own settings, none put
+ * aside. Where they say no index is sparse, git reading a sparse one
+ * opens each folder it keeps closed, and fetches a tree the objects
+ * lack from the remote that promises it, by the transport those
+ * settings name: a program a sandboxed command chose, started outside
+ * its sandbox (run on git 2.56.1, 9 December; council 000080 on
+ * #3109). Told so, git says it couldn't read that tree and lists the
+ * rest. A git older than 2.45 doesn't know the word and fetches as
+ * before.
  */
-const readingAt = (index: string | undefined): NodeJS.ProcessEnv =>
-	index === undefined ? process.env : { ...process.env, GIT_INDEX_FILE: index };
+const readingAt = (index: string | undefined): NodeJS.ProcessEnv => ({
+	...process.env,
+	GIT_NO_LAZY_FETCH: "1",
+	...(index === undefined ? {} : { GIT_INDEX_FILE: index }),
+});
 
 /** The shell's words for the listing of the repository `naming` names. */
 const listing = (naming: readonly string[]) => [

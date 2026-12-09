@@ -968,7 +968,8 @@ first, read as that git is asked for (`room-git.ts`, by
 like are the machine's or git's own, and a tree whose settings name
 a program that can't be put aside, as a clean filter or a textconv
 driver is, has no git run in it but the ones that ask only where
-its head or top stands, and is refused, naming the setting to
+its head or top stands, in the words a carry asks them today, and
+is refused, naming the setting to
 unset, since taking its changes without the filter would carry
 other changes than it holds; on no branch it is passed over as on
 any machine. A fenced command there can make a
@@ -979,16 +980,30 @@ tree, and to say one that changed in a line whatever the tree's
 `diff.submodule` says, and what such a folder holds stays behind,
 which no carry takes. The folders are listed from the index that
 git reads, the copy the changes are taken on included, found as
-git finds it from the tree's `.git`. A tree is refused for one only
+git finds it from the tree's `.git`, by a git told to fetch
+nothing: with no setting put aside, one that opened a closed
+folder fetched its tree by the transport the settings name. A tree
+is refused for one only
 where its index can't be listed for them or a folder its sparse
 index keeps closed stands in it. A tree any of whose gits wasn't
 run is refused in the words of
 the first, since a commit count that wasn't run would read as no
 commits to bundle. Letting a carried tree go there (`pi-carry
-settle`) reads it with the same git. A setting written between that
+settle`) reads it with the same git, and then removes it with a
+git that isn't. This stops a setting laid and left, and doesn't
+end what a fenced command chooses: a setting written between that
 reading and the git it is for is not seen, nor a folder named in
 the tree's own index between its listing and a git that reads it,
-so a command that keeps writing either can win that turn. Off a
+so a command that keeps writing either can win that turn, and one
+that watches the tree's git folder, or lays a named pipe where git
+reads its head, can choose it. Such a pipe holds each reading on
+the caller's thread until its time runs out. Where a tree keeps a
+split index, git reads all but the latest changes from the shared
+index in the tree's own git folder, whatever copy it is given.
+Only programs are put aside: a tree's `core.worktree` still names
+the folder an `add` reads. A git that meets an object the tree
+lacks still fetches it from the remote the tree names, by the
+machine's own transport. Off a
 room the carry's
 git runs as before: the fence there keeps a repository's settings
 read-only, and nothing keeps that git out of a repository inside a
