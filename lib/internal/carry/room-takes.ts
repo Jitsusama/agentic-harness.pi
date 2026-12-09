@@ -26,7 +26,11 @@
  * (room-tree.ts). Each surfaces after the session has ended here. A
  * tree lying outside this machine's home is refused too, the broker's
  * own among them: a done file names it as it stands, which is no place
- * under a room's home.
+ * under a room's home. One is not: the tree a room's own work tool cut
+ * in the trees its sessions share, which its record spells by where it
+ * lies on the room's disk. A carry spells that as home's link reaches
+ * it (held-once.ts), so it is judged here by that name as one whose
+ * record came so.
  *
  * Only the trees a carry takes are judged. One gone from this machine,
  * or on no branch, stays here and is named to no room (stays-here.ts),
@@ -65,7 +69,8 @@ function thisMachine(): LeavingFrom {
  * The trees among `held`, still on this machine, that no room takes
  * where they lie. A folder its records spell two ways is one tree,
  * judged by its spelling under home (held-once.ts), as the carry
- * names it.
+ * names it, and so is one home's link to a room's shared trees
+ * reaches, though no record spells it so.
  */
 function untaken(held: readonly string[], from: LeavingFrom): string[] {
 	return heldOnce(held, from.home).filter((tree) => {

@@ -39,6 +39,7 @@ import {
 	readHandover,
 	underHome,
 } from "./handover.ts";
+import { heldOnce } from "./held-once.ts";
 import { goneCheckoutOf, standing } from "./stays-here.ts";
 
 /**
@@ -69,7 +70,10 @@ export interface PinsReading {
  * takes its owner's earlier done file out with what it names, and no
  * other's: so only that file's bundle or patch of a snapshot can go
  * with this carry, and where the snapshot's checkout has gone since,
- * that may be the last copy of its work on this machine.
+ * that may be the last copy of its work on this machine. Each is
+ * spelled as the carry spells the trees it takes (held-once.ts), so a
+ * snapshot the records name where it lies on a room's disk is the
+ * tree the carry asks of.
  */
 export function pinsOf(
 	pinned: readonly string[],
@@ -78,7 +82,7 @@ export function pinsOf(
 	owner: string,
 	{ read = readHandover }: PinsReading = {},
 ): Pins {
-	const all = new Set(pinned);
+	const all = new Set(heldOnce(pinned, home));
 	const done = doneFileOf(into, owner);
 	let worked: readonly string[] | undefined;
 	return {
@@ -89,16 +93,17 @@ export function pinsOf(
 			// Read once: a fenced command can write the done file, as large
 			// as one may be, and it is asked after for each pinned tree git
 			// gives up on. Each tree once too: git is asked, and a refusal
-			// said, for every tree it names.
-			worked ??= [
-				...new Set(
-					(read(done)?.trees ?? []).flatMap((tree) =>
-						tree.bundle === undefined && tree.patch === undefined
-							? []
-							: [underHome(tree.path, home)],
-					),
+			// said, for every tree it names. Spelled as the pins are, since
+			// a done file from before a carry spelled a room's tree under
+			// home names it where it lies on the room's disk.
+			worked ??= heldOnce(
+				(read(done)?.trees ?? []).flatMap((tree) =>
+					tree.bundle === undefined && tree.patch === undefined
+						? []
+						: [underHome(tree.path, home)],
 				),
-			];
+				home,
+			);
 			return worked;
 		},
 	};

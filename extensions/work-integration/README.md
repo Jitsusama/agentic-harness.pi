@@ -1366,7 +1366,11 @@ the tool's own as home's link leads, a carry takes the folder once,
 under home, as a done file names a tree and where a room takes one
 (`lib/internal/carry/held-once.ts`): each spelling taken for a tree
 refused a carry to another room before it began, and named the
-folder twice to a desk. It is filed as cut by
+folder twice to a desk. A tree the room's own tool cut in its
+shared trees has the second spelling alone, so a carry spells it
+under home itself, as that link reaches it: named where it lies on
+the room's disk, no session holding one could be carried to
+another room. A carried tree is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another

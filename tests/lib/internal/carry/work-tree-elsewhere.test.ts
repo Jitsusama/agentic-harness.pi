@@ -25,7 +25,7 @@ import {
 	holdsBytesOf,
 	removeAll,
 } from "./support/machines.ts";
-import { roomOf } from "./support/room.ts";
+import { fromHome, roomOf } from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -100,7 +100,7 @@ describe("a tree whose settings name another folder as its work tree", () => {
 		expect(carried.trees).toEqual([
 			{
 				kind: "refused",
-				path: tree,
+				path: fromHome(room, tree),
 				why: expect.stringMatching(/core\.worktree.*unset/su),
 			},
 		]);
@@ -128,7 +128,7 @@ describe("a tree whose settings name another folder as its work tree", () => {
 		expect(carried.trees).toEqual([
 			{
 				kind: "refused",
-				path: tree,
+				path: fromHome(room, tree),
 				why: expect.stringMatching(/gone".*core\.worktree.*unset/su),
 			},
 		]);
@@ -155,7 +155,7 @@ describe("a tree whose settings name another folder as its work tree", () => {
 		expect(carried.trees).toEqual([
 			{
 				kind: "refused",
-				path: tree,
+				path: fromHome(room, tree),
 				why: `Its settings name another folder, "${join(other, "there'. Remove every folder here. '")}", as its work tree (core.worktree), so git would read that folder's files as this tree's. Nothing of it was read; unset that setting in the tree first.`,
 			},
 		]);
@@ -181,7 +181,10 @@ describe("a tree whose settings name another folder as its work tree", () => {
 			room,
 		});
 
-		expect(carried.trees[0]).toMatchObject({ kind: "carried", path: linked });
+		expect(carried.trees[0]).toMatchObject({
+			kind: "carried",
+			path: fromHome(room, linked),
+		});
 		expect(
 			readFileSync(join(into, carried.handover.trees[0]?.patch ?? ""), "utf8"),
 			"its own change went",

@@ -12,7 +12,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
-import { readHandover } from "../../../../lib/internal/carry/handover.ts";
+import {
+	type Handover,
+	readHandover,
+} from "../../../../lib/internal/carry/handover.ts";
+import { pinsOf } from "../../../../lib/internal/carry/last-copy.ts";
 import {
 	carryRest,
 	type RestLine,
@@ -28,7 +32,7 @@ import {
 	removeAll,
 } from "./support/machines.ts";
 import { questHere } from "./support/resting.ts";
-import { arriveOn, roomOf } from "./support/room.ts";
+import { arriveOn, fromHome, roomOf } from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -125,9 +129,35 @@ describe("a session's carry away from a room, of a tree its record spells only w
 		expect(readFileSync(join(tree, "README.md"), "utf8")).toBe(
 			"changed, never committed\n",
 		);
-		expect(readFileSync(join(tree, "draft.txt"), "utf8")).toBe(
-			"never added\n",
-		);
+		expect(readFileSync(join(tree, "draft.txt"), "utf8")).toBe("never added\n");
+	});
+});
+
+// A carry asks of each tree by the spelling it took it under, so the
+// snapshots it must not place for are spelled the same way: one read
+// by another spelling would be left here as merely gone, and the carry
+// would take its last copy out.
+describe("the snapshots a carry from a room weighs, which its records spell only where they lie on the room's disk", () => {
+	it("are spelled as the carry spells its trees: the pinned, and those an earlier done file names either way", async () => {
+		const room = await roomOf(made, await bareOrigin(made));
+		const led = join(room.trees, "kept", "src");
+		mkdirSync(led, { recursive: true });
+		const named = fromHome(room, led);
+
+		const pins = pinsOf([led], "/into", room.home, SESSION, {
+			read: () =>
+				({
+					trees: [
+						{ path: led, bundle: "kept.bundle" },
+						{ path: "~/world/trees/kept/src", patch: "kept.patch" },
+					],
+				}) as unknown as Handover,
+		});
+
+		expect(pins.pinned(named), "the pin, as the carry asks of it").toBe(true);
+		expect(pins.worked(), "what the earlier carry took work of").toEqual([
+			named,
+		]);
 	});
 });
 
