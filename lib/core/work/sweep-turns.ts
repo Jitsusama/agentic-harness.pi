@@ -1,7 +1,8 @@
 /**
- * When a sweep last judged each of the other providers' ended trees, so
- * the next judges them in turn: those never judged first, then the
- * least recently judged.
+ * When a sweep last judged each ended tree, so the next judges them in
+ * turn: those never judged first, then the least recently judged. The
+ * other providers' trees have one file of turns and ended sessions'
+ * worktrees another.
  *
  * Judged in the order the broker lists them, every bounded run began
  * with the same trees. Those a provider keeps stay at the front, so a
@@ -9,17 +10,29 @@
  * on 4 December runs of twenty minutes each judged about 190 of World's
  * trees, kept 175 of them as they had been the run before, took 8 to 15
  * and left 1,615 to 1,640 never judged, while sessions made about 200 a
- * day. Turns only order the judging, so whatever they remember wrong
- * costs a tree a later turn, never lets one go.
+ * day. Worktrees were asked from a start drawn by chance instead, which
+ * gave each a turn only by chance: on 8 December two runs judged 199
+ * and then 156 of about 300. Turns only order the judging, so whatever
+ * they remember wrong costs a tree a later turn, never lets one go.
+ *
+ * The file is read as its neighbour is (`sweep-idle-kept.ts`), whole,
+ * and trusted for no more than an order: whatever it holds, no tree
+ * goes by it.
  */
 
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
-/** The file beside the sweep's lock that keeps when each tree was judged. */
+/**
+ * The file beside the sweep's lock that keeps when each of the other
+ * providers' trees was judged.
+ */
 export const OTHERS_JUDGED = "others-judged.json";
 
-/** When each of the other providers' trees was last judged. */
-export interface OthersTurns {
+/** The one that keeps when each ended session's worktree was. */
+export const ENDED_JUDGED = "ended-judged.json";
+
+/** When each tree of one kind was last judged. */
+export interface Turns {
 	/** `trees` in turn: never judged first, then least recently judged. */
 	inTurn<T extends { path: string }>(trees: readonly T[]): T[];
 	/** Remember `path` judged at `at`, in ms since the epoch. */
@@ -41,23 +54,35 @@ function isTimes(value: unknown): value is Record<string, number> {
 	);
 }
 
-/** The times kept in `file`, or none when it can't be read whole. */
-function readTimes(file: string): Map<string, number> {
+/**
+ * The times kept in `file`, or none when it can't be read whole. A time
+ * ahead of `now`, as a clock set back or a file written wrong leaves,
+ * is read as now: kept as it stands, its tree would go behind every
+ * other until the clock caught up, which a bounded run might never
+ * reach.
+ */
+function readTimes(file: string, now: number): Map<string, number> {
 	try {
 		const read: unknown = JSON.parse(readFileSync(file, "utf8"));
-		return new Map(isTimes(read) ? Object.entries(read) : []);
+		if (!isTimes(read)) return new Map();
+		return new Map(
+			Object.entries(read).map(([path, at]) => [
+				path,
+				Math.min(Math.max(at, 0), now),
+			]),
+		);
 	} catch {
-		// None yet, or torn: the trees go in the broker's order, as before.
+		// None yet, or torn: the trees go in the order given, as before.
 		return new Map();
 	}
 }
 
-/** The turns kept in `file`. */
-export function othersTurnsAt(file: string): OthersTurns {
-	const times = readTimes(file);
+/** The turns kept in `file`, as read at `now`, in ms since the epoch. */
+export function turnsAt(file: string, now: number = Date.now()): Turns {
+	const times = readTimes(file, now);
 	return {
 		inTurn(trees) {
-			// A stable sort, so trees never judged keep the broker's order.
+			// A stable sort, so trees never judged keep the order given.
 			return [...trees].sort(
 				(a, b) => (times.get(a.path) ?? 0) - (times.get(b.path) ?? 0),
 			);

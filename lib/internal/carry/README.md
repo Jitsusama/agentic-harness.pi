@@ -15,7 +15,9 @@ handover's shape (`handover.ts`), leaving (`carry-away.ts`, `rest.ts`,
 `set-aside.ts`, `second-name.ts`), arriving
 (`arrive.ts`, `arrive-tree.ts`,
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
-`room-takes.ts`, `clone-aside.ts`), settling (`settle.ts`,
+`room-takes.ts`, `clone-aside.ts`), where a start made again begins
+what arrived, or why no one folder is told (`begins.ts`), settling
+(`settle.ts`,
 `settle-tree.ts`), the notes and runs that go along (`notes.ts`,
 `judged-notes.ts`, `same-notes.ts`, `shared-*.ts`, `runs-outbox.ts`,
 `above.ts`)
