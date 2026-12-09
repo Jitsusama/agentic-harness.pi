@@ -6,9 +6,10 @@
  * made for a tree to lie in and then put nothing in.
  */
 
-import { mkdirSync, rmdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, renameSync, rmdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { removeTree } from "../files/remove-tree.ts";
+import type { HeldFolder } from "./held-folder.ts";
 import { messageOf } from "./message.ts";
 
 /** What a clone left beside a tree's place asks of whoever reads it. */
@@ -45,6 +46,33 @@ export function letGoOf(
 	} catch (error) {
 		return `its clone is left at ${clone}, since it couldn't be taken out: ${messageOf(error)}; ${asking}`;
 	}
+}
+
+/**
+ * Takes out a clone this arrival put in the folder held as `into`
+ * under `name`, where it isn't to stay: it is moved back out of that
+ * very folder to `making`, where it was made and no fenced command
+ * writes, and removed there. Removing it by its place's name would
+ * remove whatever that name leads to by then, with the arrival's
+ * rights, and a fenced command can put a link at any folder above it.
+ * Answers where it is left and why where it can't be moved or removed.
+ */
+export function takenOutOf(
+	into: HeldFolder,
+	name: string,
+	making: string,
+): string | undefined {
+	try {
+		renameSync(join(into.at, name), making);
+	} catch (error) {
+		const lies = into.lies();
+		const where =
+			lies === undefined
+				? `as ${name} in the folder it was put in, which lies nowhere that can be named by now`
+				: `at ${join(lies, name)}`;
+		return `its clone is left ${where}, since it couldn't be moved out: ${messageOf(error)}; ${BESIDE}`;
+	}
+	return letGoOf(making);
 }
 
 /**

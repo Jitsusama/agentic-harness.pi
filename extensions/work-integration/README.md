@@ -1033,8 +1033,11 @@ couldn't be made, and a line that found another arrival's carried
 tree there once the earlier one was aside; the session is told by
 a steer, written as that tree came, before the records are asked
 of it, and tried again as the arrival ends, so only an arrival
-killed within the call that moved it tells nobody, and its retry
-finds the carried tree standing.
+killed within the call that moved it tells nobody: its retry
+finds the carried tree standing, or, killed before that one was
+put there, an empty place it makes a tree at with no word of the
+one put aside, which lies in the room's folder for those under its
+place's name.
 Only a tree the broker's records say a carry made and this session
 alone holds, with no process and no hosted conversation working in
 it and no pi here running the session by now, is put aside, so no
@@ -1085,9 +1088,14 @@ rename sends neither wherever it leads, and where the folder is a
 link as it is opened nothing is moved. A folder moved back goes
 into the folder it came out of, and the line says where that lies
 by then where it isn't where it was. Only Linux names an open
-folder as a path; elsewhere the renames go by name. The rename that
-puts the carried tree in its place goes by name on any machine, and
-a tree it sent elsewhere is taken out again and the arrival refused.
+folder as a path; elsewhere the renames go by name, and on Linux a
+process that can't name its open files holds no folder, so nothing
+is moved. The rename that puts the carried tree in its place goes
+through that folder held the same way. A tree whose place came to
+lead elsewhere as it was put in, or whose folder was moved from
+there, comes back out of that folder to where it was made and is
+removed there, never by its place's name, which would remove
+whatever that leads to by then; the arrival is refused.
 For the moment the place stands empty between the two renames, a
 reading of the records by another process drops the record of a
 tree whose folder is gone, as it does one removed by hand, and the
@@ -1106,9 +1114,16 @@ record keeps it and gains the session. Its record is filed under
 `carried-`, its place and a print of its path, never under the name
 the work tool gives a tree it cuts there: a folder's name is a done
 file's word, and the tool hands whatever stands in a record under
-its own name to the next session that asks for that tree. So the
-work tool, asked for the branch a carried tree stands at, says a
-folder stands at the place rather than taking the tree up. The
+its own name to the next session that asks for that tree. The key
+spells out no more than the end of a long place, so its file's name
+fits a disk's, and carries enough of the print that no done file
+can be written whose tree takes another's key. So the work tool
+finds no record of its own for a carried tree. Asked for the branch
+one stands on among its own trees, it reads the folder as it does
+any left there with no record: a git tree on that branch is handed
+over as already cut, and filed under the tool's own name beside the
+carry's record; anything else is refused, saying a folder stands at
+the place. The
 carry onward reads such a tree with git as its own settings have
 it, which on a room a fenced command may have written, as it does
 any room tree its session holds: nothing here puts those settings
@@ -1119,7 +1134,9 @@ when a folder's trust is weighed: what it holds came from another
 machine, and it may be the person's own checkout. Code from before
 these records reads one as a tree an agent cut, so where this is
 undone, remove each record whose `providerId` is `carried` from
-the work tool's records folder first. A tree that stood
+the work tool's records folder first; and a pi that started before
+this reads one so until it is started again, so a machine's pi and
+hosts are started again before an arrival runs there. A tree that stood
 here before the arrival gets no record, since a done file can name
 any, and that holds for one an arrival made and was killed before
 writing down. Where the record isn't written the tree still

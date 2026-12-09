@@ -14,7 +14,11 @@
  * Only Linux names an open file as a path, and rooms are Linux. On
  * any other system the folder is held by its name alone, as before:
  * there the place lies among the work tool's own trees, whose folder
- * no fenced command may rename.
+ * no fenced command may rename. On Linux nothing is held by name: a
+ * process there that can't name its open files, as with no `/proc`
+ * in its view, holds no folder at all, so nothing is moved and the
+ * arrival says so, where a hold by name would be the one a fenced
+ * command can turn.
  */
 
 import {
@@ -27,8 +31,16 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-/** Where this system names each of a process's open files as a path. */
-export const OPEN_FILES = "/proc/self/fd";
+/**
+ * Where this system names each of a process's open files as a path,
+ * or null where it names none and a folder is held by its name.
+ */
+export const OPEN_FILES: string | null =
+	process.platform === "linux" ? "/proc/self/fd" : null;
+
+/** Why a folder isn't held, as it is said after the folder's path. */
+export const NOT_HELD =
+	"can't be held as a folder of its own by now, since a link stands on the way to it or this process can't name its open files";
 
 /** A folder to rename into and out of. */
 export interface HeldFolder {
@@ -46,13 +58,16 @@ export interface HeldFolder {
  * The folder at `dir`, held for renames, or nothing where it is no
  * folder of its own at that very path by now: a link, something lying
  * past one, or nothing that can be opened. `open` is where open files
- * are named; where that isn't there, the folder is held by its name.
+ * are named, or null for a system that names none, where the folder
+ * is held by its name; where it names a place that isn't there, open
+ * files should be named and aren't, and nothing is held.
  */
 export function heldFolder(
 	dir: string,
-	open: string = OPEN_FILES,
+	open: string | null = OPEN_FILES,
 ): HeldFolder | undefined {
-	if (!existsSync(open)) {
+	if (open !== null && !existsSync(open)) return undefined;
+	if (open === null) {
 		const lies = () => {
 			try {
 				return realpathSync(dir);
