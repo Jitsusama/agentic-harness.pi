@@ -26,25 +26,40 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
-/** A session its person can read, with each say and settle listed. */
-function session() {
+/**
+ * A session its person can read, with each say and settle listed;
+ * `id` is the session's, or null where it has none yet.
+ */
+function session(id: string | null = "sess-1") {
 	const said: unknown[][] = [];
+	// The kinds being said now, as the session's own wants hold them.
+	const live = new Set<string>();
 	const inner: OwnWants = {
-		say: (kind, line, _now, asked) => said.push([kind, line, asked]),
-		settle: (kind) => said.push([kind, null]),
+		say: (kind, line, _now, asked) => {
+			live.add(kind);
+			said.push([kind, line, asked]);
+		},
+		settle: (kind) => {
+			live.delete(kind);
+			said.push([kind, null]);
+		},
 	};
 	const wants = keptWants(inner, {
-		session: () => "sess-1",
-		load: (id) => readKept(id, dir) ?? [],
-		save: (id, all) => writeKept(id, all, dir),
+		session: () => id ?? undefined,
+		load: (one) => readKept(one, dir) ?? [],
+		save: (one, all) => writeKept(one, all, dir),
 	});
 	const ctx = { sessionManager: { getSessionId: () => "sess-1" } };
-	const here = hereWants(wants);
+	const here = hereWants(wants, (kind) => live.has(kind));
 	return {
 		said,
 		here,
+		wants,
+		live,
 		/** A run ends on `text`. */
 		ends: (text: string) => here.settled(ctx as never, text),
+		/** Each time a want was said, its settles left out. */
+		says: () => said.filter((one) => one[1] !== null),
 	};
 }
 
@@ -114,5 +129,70 @@ describe("a run that ends on another ask, or on one he answered", () => {
 		ends("Blocked: the token expired, and only he can renew it");
 
 		expect(said).toHaveLength(2);
+	});
+});
+
+describe("an ask that only looks the same", () => {
+	it("says a Blocked: that names nothing each time, as nothing tells two apart", () => {
+		const { says, ends } = session();
+
+		ends("The login failed.\n\nBlocked:");
+		ends("The disk is full.\n\nBlocked:");
+
+		expect(says()).toHaveLength(2);
+		expect(says()[1]?.[2]).toContain("The disk is full.");
+	});
+
+	it("says a reply to words he wrote before the ask stood, though it ends on that ask", () => {
+		const { says, here, ends } = session();
+		const before = Date.now() - 60_000;
+
+		ends(`The seven are listed above.\n\n${ASK}`);
+		here.wrote(before);
+		ends(`The lock you asked about is free.\n\n${ASK}`);
+
+		expect(says()).toHaveLength(2);
+		expect(says()[1]?.[2]).toContain("The lock you asked about is free.");
+	});
+
+	it("says it again where its file says it stands and nothing is being said", () => {
+		const { says, live, ends } = session();
+
+		ends(`The seven are listed above.\n\n${ASK}`);
+		live.clear();
+		ends(`A peer wrote; nothing changes.\n\n${ASK}`);
+
+		expect(says()).toHaveLength(2);
+	});
+
+	it("says an ask after an answer nobody has seen, though their lines are one", () => {
+		const { says, wants, ends } = session();
+
+		wants.sayAnswered(ASK.slice("Needs you: ".length), "It is done.");
+		ends(`The seven are listed above.\n\n${ASK}`);
+
+		expect(says()).toHaveLength(2);
+	});
+
+	it("says each end where the session has no id yet, as nothing is kept", () => {
+		const { says, ends } = session(null);
+
+		ends(`The seven are listed above.\n\n${ASK}`);
+		ends(`A peer wrote; nothing changes.\n\n${ASK}`);
+
+		expect(says()).toHaveLength(2);
+	});
+});
+
+describe("a line that holds a credential", () => {
+	it("is the one it kept without it, so is said once", () => {
+		const { says, ends } = session();
+		const ask = `Needs you: retry with Authorization: Bearer ${"a1B2c3D4e5".repeat(4)}?`;
+
+		ends(`The call was refused.\n\n${ask}`);
+		ends(`A peer wrote; nothing changes.\n\n${ask}`);
+
+		expect(says()).toHaveLength(1);
+		expect(readKept("sess-1", dir)?.[0]?.said).toContain("[secret scrubbed");
 	});
 });

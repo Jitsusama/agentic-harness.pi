@@ -39,7 +39,6 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/index.ts";
-import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import {
 	blockedLine,
 	endingOf,
@@ -98,18 +97,18 @@ function unseen(ctx: ExtensionContext): boolean {
 	);
 }
 
-/** The wants of a session whose person is not away, over `wanting`. */
-export function hereWants(wanting: KeptWants): HereWants {
+/** Whether a want of `kind` is being said to the person now. */
+export type Stands = (kind: KeptKind) => boolean;
+
+/**
+ * The wants of a session whose person is not away, over `wanting`;
+ * `stands` says whether a kind is being said now.
+ */
+export function hereWants(wanting: KeptWants, _stands?: Stands): HereWants {
 	const answering: Answering = freshAnswering();
 	/** Whether `line` is what this kind already says, still unanswered. */
-	const saidAlready = (kind: KeptKind, line: string): boolean => {
-		const kept = wanting.standing(kind);
-		return (
-			kept !== undefined &&
-			kept.answered !== true &&
-			kept.said === scrubSecrets(line).text
-		);
-	};
+	const saidAlready = (kind: KeptKind, line: string): boolean =>
+		wanting.says(kind, line);
 	return {
 		wrote(at) {
 			// Words written before it first stood answer nothing it asks.
