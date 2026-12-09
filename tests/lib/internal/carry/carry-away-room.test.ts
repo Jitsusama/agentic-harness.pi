@@ -8,12 +8,21 @@
  * off a room shows the mark is one the program does leave.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { createGitRebaser } from "../../../../lib/core/work/index.ts";
-import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import {
+	carryAway,
+	type TreeCarried,
+} from "../../../../lib/internal/carry/carry-away.ts";
 import {
 	carryRest,
 	type RestLine,
@@ -97,11 +106,41 @@ async function repositoryInside(tree: string, program: string): Promise<void> {
 }
 
 /**
- * A worktree in a room's shared trees that was carried away, whose
- * settings name a filesystem monitor since, let go: on a room, or on
- * a machine that is none.
+ * A repository inside `tree` that was never added to it, whose own
+ * settings have `program` print what changed in it, in a tree whose
+ * settings have a diff print what changed in each repository inside.
  */
-async function letGoAfter(onRoom: boolean) {
+async function repositoryNeverAdded(
+	tree: string,
+	program: string,
+): Promise<void> {
+	const inner = join(tree, "inner");
+	mkdirSync(inner);
+	await git(inner, "init", "-q");
+	await git(inner, "config", "user.email", "test@example.com");
+	await git(inner, "config", "user.name", "Test");
+	await git(inner, "config", "commit.gpgsign", "false");
+	await commit(inner, "inner.txt", "first\n");
+	await commit(inner, "inner.txt", "second\n");
+	await git(inner, "config", "diff.external", program);
+	await git(tree, "config", "diff.submodule", "diff");
+}
+
+/**
+ * What the changes a tree went with say, as the patch beside its done
+ * file in `into`; nothing for a tree that went with none.
+ */
+function changesOf(into: string, went: TreeCarried | undefined): string {
+	if (went?.kind !== "carried" || went.tree.patch === undefined) return "";
+	return readFileSync(join(into, went.tree.patch), "utf8");
+}
+
+/**
+ * A worktree in a room's shared trees that was carried away, whose
+ * settings name a program for `setting` since, let go: on a room, or
+ * on a machine that is none.
+ */
+async function letGoAfter(onRoom: boolean, setting = "core.fsmonitor") {
 	const {
 		room,
 		tree: checkout,
@@ -121,7 +160,7 @@ async function letGoAfter(onRoom: boolean) {
 		trees: [tree],
 		room,
 	});
-	await git(checkout, "config", "core.fsmonitor", program);
+	await git(checkout, "config", setting, program);
 	const lines: SettleLine[] = [];
 	await settle({
 		exec,
@@ -144,13 +183,46 @@ const BY_NAME = [
 ] as const;
 
 describe("a carry away from a cloud room", () => {
-	it("starts no filesystem monitor the tree's settings name, and carries the tree", async () => {
-		const { tree, program, mark, carried } = await treeOnRoom("exit 1");
+	it("starts no filesystem monitor the tree's settings name, and carries the tree with its commit and its changes", async () => {
+		const { tree, program, mark, into, carried } = await treeOnRoom("exit 1");
 		await git(tree, "config", "core.fsmonitor", program);
 
 		const went = await carried(true);
 
-		expect(went).toMatchObject({ kind: "carried", path: tree });
+		expect(went).toMatchObject({
+			kind: "carried",
+			path: tree,
+			tree: {
+				branch: "topic",
+				head: await git(tree, "rev-parse", "HEAD"),
+				bundle: expect.stringMatching(/\.bundle$/u),
+			},
+		});
+		const changes = changesOf(into, went);
+		expect(changes, "the change never committed").toContain(
+			"+changed, never committed",
+		);
+		expect(changes, "the file never added").toContain("+never added");
+		expect(existsSync(mark), "the program ran").toBe(false);
+	});
+
+	// Which branch a tree is on is asked before anything is read of it,
+	// and git starts no program to say: a tree on none is passed by as
+	// on any machine, where refusing it held its session's whole carry.
+	// A filter is named to a path here only by a line in the tree, so
+	// none runs as the head is let go of its branch.
+	it("passes by a tree on no branch whose settings name a program that can't be put aside", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("cat");
+		await git(tree, "checkout", "-q", "--detach");
+		await git(tree, "config", "filter.theirs.clean", program);
+
+		const went = await carried(true);
+
+		expect(went).toMatchObject({
+			kind: "skipped",
+			path: tree,
+			why: expect.stringMatching(/^It is on no branch/u),
+		});
 		expect(existsSync(mark), "the program ran").toBe(false);
 	});
 
@@ -174,9 +246,45 @@ describe("a carry away from a cloud room", () => {
 	// A fenced command can make a repository inside the tree, settings
 	// and all, and name its folder in the tree's index: git starts in
 	// each folder so named as it reads the tree.
-	it("starts no program a repository inside the tree names, though the tree's index names its folder, and carries the tree", async () => {
-		const { tree, program, mark, carried } = await treeOnRoom("cat");
+	it("starts no program a repository inside the tree names, though the tree's index names its folder, and carries the tree's own changes", async () => {
+		const { tree, program, mark, into, carried } = await treeOnRoom("cat");
 		await repositoryInside(tree, program);
+
+		const went = await carried(true);
+
+		expect(went).toMatchObject({ kind: "carried", path: tree });
+		const changes = changesOf(into, went);
+		expect(changes, "the tree's own change").toContain(
+			"+changed, never committed",
+		);
+		expect(changes, "the tree's own file").toContain("+never added");
+		expect(changes, "what the repository inside holds").not.toContain("inner");
+		expect(existsSync(mark), "the program ran").toBe(false);
+	});
+
+	// A fenced command writes a tree's `.git` file too. Git takes the
+	// path in one as it is spelled, a space before it included, so a
+	// reading that drops the space looks for the index in another
+	// folder, finds none there, and names no repository to keep out of.
+	it("starts no program a repository inside the tree names, where the tree's .git file spells its folder with a space before it", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("cat");
+		renameSync(join(tree, ".git"), join(tree, " g"));
+		writeFileSync(join(tree, ".git"), "gitdir:  g\n");
+		await repositoryInside(tree, program);
+
+		await carried(true);
+
+		expect(existsSync(mark), "the program ran").toBe(false);
+	});
+
+	// An add names a repository never added before in the index it
+	// writes, starting nothing, and the diff that takes the changes
+	// reads that index: told by the tree's settings to print what
+	// changed inside, it starts a git there, which runs the program
+	// that repository's settings name for a diff.
+	it("starts no diff program a repository never added to the tree names, though the tree's settings have a diff print what changed inside one", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("exit 0");
+		await repositoryNeverAdded(tree, program);
 
 		const went = await carried(true);
 
@@ -341,6 +449,23 @@ describe("a carried tree let go on a cloud room", () => {
 		);
 		expect(ran, "the program ran").toBe(false);
 	});
+
+	// What the tree is, and where its head stands, is asked with git
+	// that starts no program, so a tree whose settings name one that
+	// can't be put aside is kept in the words of the git that would
+	// have taken its changes, which say which setting to unset.
+	it("is kept saying which setting, where its settings name a program that can't be put aside since", async () => {
+		const { lines, ran } = await letGoAfter(true, "filter.theirs.clean");
+
+		expect(lines).toContainEqual(
+			expect.objectContaining({
+				kind: "tree",
+				did: "kept",
+				why: expect.stringContaining("name a program for filter.theirs.clean"),
+			}),
+		);
+		expect(ran, "the program ran").toBe(false);
+	});
 });
 
 // What the cases above would miss without it: that each program is
@@ -358,6 +483,15 @@ describe("the same carry away from a machine that is no room", () => {
 	it("starts the program a repository inside the tree names, where the tree's index names its folder", async () => {
 		const { tree, program, mark, carried } = await treeOnRoom("cat");
 		await repositoryInside(tree, program);
+
+		await carried(false);
+
+		expect(existsSync(mark), "the program ran").toBe(true);
+	});
+
+	it("starts the diff program a repository never added to the tree names, where the tree's settings have a diff print what changed inside one", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("exit 0");
+		await repositoryNeverAdded(tree, program);
 
 		await carried(false);
 

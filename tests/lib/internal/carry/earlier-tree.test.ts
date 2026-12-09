@@ -530,9 +530,7 @@ describe("a returning session's tree as the carried one is put in its place", ()
 			earlier: aside,
 		});
 		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
-		expect(existsSync(tree), "the carried tree stands at the place").toBe(
-			false,
-		);
+		expect(existsSync(tree), "anything stands at the place").toBe(false);
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 

@@ -8,6 +8,7 @@
 
 import {
 	appendFileSync,
+	copyFileSync,
 	mkdirSync,
 	renameSync,
 	symlinkSync,
@@ -38,6 +39,16 @@ async function roomWithTree() {
 	mkdirSync(trees);
 	const tree = await cloneAt(await bareOrigin(made), join(trees, "app", "src"));
 	return { room: { trees }, tree };
+}
+
+/**
+ * A copy of `tree`'s index as it stands, in a folder of its own, as a
+ * tree's changes are taken on one.
+ */
+function indexCopied(tree: string): string {
+	const copy = join(folder(made, "copied"), "index");
+	copyFileSync(join(tree, ".git", "index"), copy);
+	return copy;
 }
 
 /** An exec that runs nothing and keeps what it was asked. */
@@ -82,10 +93,11 @@ describe("the git a carry away runs in a tree on a room", () => {
 
 	it("is given them through env too, as a tree's changes are taken on an index of their own", async () => {
 		const { room, tree } = await roomWithTree();
+		const index = indexCopied(tree);
 		const { ran, exec } = asked();
 
 		await ownSettingsAsideOnRoom(exec, room)("env", [
-			"GIT_INDEX_FILE=/tmp/an-index",
+			`GIT_INDEX_FILE=${index}`,
 			"git",
 			"-C",
 			tree,
@@ -96,7 +108,7 @@ describe("the git a carry away runs in a tree on a room", () => {
 		const [command, set, program, ...args] = ran[0] ?? [];
 		expect([command, set, program]).toEqual([
 			"env",
-			"GIT_INDEX_FILE=/tmp/an-index",
+			`GIT_INDEX_FILE=${index}`,
 			"git",
 		]);
 		expect(args.slice(-4)).toEqual(["-C", tree, "add", "-A"]);
@@ -121,6 +133,26 @@ describe("the git a carry away runs in a tree on a room", () => {
 		expect(said.code).toBe(GIT_REFUSED);
 		expect(said.stderr).toMatch(
 			/settings, as git reads them there, name a program for filter\.theirs\.clean/u,
+		);
+	});
+
+	// Where a tree's head or top stands is said by git that reads none
+	// of its files, so no program its settings name is started for it.
+	it("is run as asked there where it asks only where the tree's head or top stands", async () => {
+		const { room, tree } = await roomWithTree();
+		await git(tree, "config", "filter.theirs.clean", "/tmp/any-program");
+		const { ran, exec } = asked();
+		const on = ownSettingsAsideOnRoom(exec, room);
+
+		await on("git", ["-C", tree, "rev-parse", "--show-toplevel"]);
+		await on("git", ["-C", tree, "symbolic-ref", "--short", "-q", "HEAD"]);
+
+		expect(ran.map((words) => words.slice(-3))).toEqual([
+			[tree, "rev-parse", "--show-toplevel"],
+			["--short", "-q", "HEAD"],
+		]);
+		expect(ran.flat().join(" "), "no program of the tree's").not.toContain(
+			"any-program",
 		);
 	});
 
@@ -317,11 +349,27 @@ describe("the git a carry away runs in a room tree whose index names a repositor
 		);
 	});
 
+	// A tree's own settings can have a diff start a git in each such
+	// folder to print what changed there.
+	it("is told to say a repository inside that changed in one line, whatever the tree's settings say", async () => {
+		const { tree, ran, on } = await naming();
+		await git(tree, "config", "diff.submodule", "diff");
+
+		await on("git", ["-C", tree, "diff", "--cached", "HEAD"]);
+
+		const words = ran[0] ?? [];
+		const at = words.lastIndexOf("diff.submodule=short");
+		expect(words[at - 1], "given as a setting").toBe("-c");
+		expect(at, "ahead of the tree it names").toBeLessThan(
+			words.lastIndexOf("-C"),
+		);
+	});
+
 	it("has an add leave each such folder out, since an add enters one whatever it is told", async () => {
 		const { tree, ran, on } = await naming("inner", "lib/other");
 
 		await on("env", [
-			"GIT_INDEX_FILE=/tmp/an-index",
+			`GIT_INDEX_FILE=${indexCopied(tree)}`,
 			"git",
 			"-C",
 			tree,
@@ -338,6 +386,60 @@ describe("the git a carry away runs in a room tree whose index names a repositor
 			":(exclude,literal,top)inner",
 			":(exclude,literal,top)lib/other",
 		]);
+	});
+
+	// A tree's changes are taken on a copy of its index, and a fenced
+	// command writes the tree's own meanwhile: a folder it takes out of
+	// that one is still named in the copy the add reads.
+	it("has an add leave out each such folder the index it is given names, whatever the tree's own names since", async () => {
+		const { tree, ran, on } = await naming("inner");
+		const index = indexCopied(tree);
+		await git(tree, "update-index", "--force-remove", "inner");
+
+		await on("env", [
+			`GIT_INDEX_FILE=${index}`,
+			"git",
+			"-C",
+			tree,
+			"add",
+			"-A",
+		]);
+
+		expect(ran[0]?.slice(-2)).toEqual(["--", ":(exclude,literal,top)inner"]);
+	});
+
+	// The folders are listed from the file a git is given, by its
+	// folder: a listing of another file would leave out a repository
+	// that git then enters.
+	it("isn't run where the index it is given is no whole path to a file named index", async () => {
+		const { tree, ran, on } = await naming();
+
+		const said = await on("env", [
+			"GIT_INDEX_FILE=/tmp/an-index",
+			"git",
+			"-C",
+			tree,
+			"add",
+			"-A",
+		]);
+
+		expect(ran, "what was run").toEqual([]);
+		expect(said.code).toBe(GIT_REFUSED);
+		expect(said.stderr).toBe(
+			`The git asked for in ${tree} is given an index of its own that can't be listed as that git reads it: only a whole path to a file named index is. On a cloud room a sandboxed command can make a repository inside a tree, with settings of its own, and git would start there too, outside every fence. So no git of a carry was run in it.`,
+		);
+	});
+
+	// Git takes the path in a `.git` file as it is spelled, and a
+	// fenced command writes that file.
+	it("lists the index in the folder the tree's .git file leads git to, a space before its path kept", async () => {
+		const { tree, ran, on } = await naming("inner");
+		renameSync(join(tree, ".git"), join(tree, " g"));
+		writeFileSync(join(tree, ".git"), "gitdir:  g\n");
+
+		await on("git", ["-C", tree, "add", "-A"]);
+
+		expect(ran[0]?.slice(-2)).toEqual(["--", ":(exclude,literal,top)inner"]);
 	});
 
 	it("has a status and a diff pass by what each such folder holds", async () => {
@@ -419,7 +521,7 @@ describe("the git a carry away runs in a room tree whose index names a repositor
 		expect(ran[0]).toEqual(expect.arrayContaining(["submodule.recurse=false"]));
 		expect(said.code).toBe(GIT_REFUSED);
 		expect(said.stderr).toMatch(
-			/inside holds no \.git of its own, so the tree git would read from it, and the repositories inside that tree, aren't known\. /u,
+			/inside holds no \.git of its own as git writes one, so the tree git would read from it, and the repositories inside that tree, aren't known\. /u,
 		);
 	});
 
