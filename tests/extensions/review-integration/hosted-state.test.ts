@@ -94,7 +94,11 @@ async function conversation(id: string) {
 	await withSession(id, () =>
 		started(
 			{ reason: "startup" },
-			{ hasUI: false, cwd: root, sessionManager: { getSessionId: () => id } },
+			{
+				hasUI: false,
+				cwd: root,
+				sessionManager: { getSessionId: () => id, getEntries: () => [] },
+			},
 		),
 	);
 	withSession(id, () => stub.fire(WORK_READY, layerHolding(`/trees/${id}`)));

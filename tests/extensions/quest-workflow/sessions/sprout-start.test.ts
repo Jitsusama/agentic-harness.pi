@@ -2433,6 +2433,53 @@ describe("a sprouted session's start", () => {
 		expect(pendingWords(ctx).hints?.firstWords).toBe("");
 	});
 
+	it("asks a replayed seat's node of its seed, only where the start restored its quest", () => {
+		const raw = JSON.stringify({ v: 1, words: "tea", id: "S11" });
+		process.env[SEED] = raw;
+		process.env[PROSE] = "the node's prose";
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const ctx = ctxOf();
+		resolveStartup(state, fakePi(), ctx);
+		const asked: string[] = [];
+		const again = async (_ctx: unknown, seed: string) => {
+			asked.push(seed);
+		};
+
+		hushReplayedSprout(state, ctx, again);
+		expect(asked, "no quest restored").toEqual([]);
+		state.questId = "QEST-20261121-RESTOR";
+		hushReplayedSprout(state, ctx, again);
+
+		expect(asked).toEqual([raw]);
+	});
+
+	it("hushes a replayed seed whose node can't be asked, and says so in the host's log", async () => {
+		process.env[SEED] = JSON.stringify({ v: 1, words: "tea", id: "S12" });
+		process.env[PROSE] = "the node's prose";
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const ctx = ctxOf();
+		resolveStartup(state, fakePi(), ctx);
+		state.questId = "QEST-20261121-RESTOR";
+		const written: string[] = [];
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation((line) => {
+				written.push(String(line));
+				return true;
+			});
+
+		hushReplayedSprout(state, ctx, async () => {
+			throw new Error("no socket");
+		});
+		await new Promise((resolve) => setImmediate(resolve));
+		stderr.mockRestore();
+
+		expect(pendingWords(ctx).hints?.firstWords).toBe("");
+		expect(written.join("")).toContain(
+			"a replayed sprout's node couldn't be asked who asked its start: no socket",
+		);
+	});
+
 	it("says its work is done when its replayed quest has since ended", async () => {
 		const first = await start({ words: "tea", id: "S7" });
 		const ended = first.state.questId;

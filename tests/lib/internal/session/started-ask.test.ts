@@ -9,10 +9,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	askSeatsNode,
 	forgetStartedAsk,
 	keepStartedAsk,
 	noteStartUnasked,
 	type StartedAsk,
+	seatAskedByPerson,
+	seatsAsk,
+	seatsAskSettled,
 	startAskedByPerson,
 	startUnasked,
 	startWords,
@@ -114,6 +118,211 @@ describe("whose ask a start was, held to its seed", () => {
 				throw new Error("no socket");
 			}),
 		).toBe("node");
+	});
+});
+
+describe("whether a seat's node says the person asked its seed, however long ago", () => {
+	const DAY = 24 * HOUR;
+
+	it("is the person's where the node says so of this very seed, nine days on", async () => {
+		expect(await seatAskedByPerson(RAW, ROOM, NOW, says(9 * DAY))).toEqual({
+			at: NOW - 9 * DAY,
+			words: HASH,
+			from: "home",
+		});
+	});
+
+	it("asks the worker socket the machine names", async () => {
+		const asked: string[] = [];
+
+		await seatAskedByPerson(RAW, ROOM, NOW, async (socket) => {
+			asked.push(socket);
+			return undefined;
+		});
+
+		expect(asked).toEqual(["/run/node/worker.sock"]);
+	});
+
+	it("is nobody's on a machine with no worker socket, which is asked nothing", async () => {
+		let asks = 0;
+
+		const answer = await seatAskedByPerson(RAW, {}, NOW, async () => {
+			asks += 1;
+			return { at: NOW - HOUR, words: HASH, from: "home" };
+		});
+
+		expect(answer).toBe("node");
+		expect(asks, "times a node was asked").toBe(0);
+	});
+
+	it("is nobody's of a seed that hashes to nothing, and asks no node", async () => {
+		let asks = 0;
+
+		const answer = await seatAskedByPerson(
+			"not a seed",
+			ROOM,
+			NOW,
+			async () => {
+				asks += 1;
+				return { at: NOW - HOUR, words: HASH, from: "home" };
+			},
+		);
+
+		expect(answer).toBe("node");
+		expect(asks, "times a node was asked").toBe(0);
+	});
+
+	it("is nobody's where the node says they asked with other words", async () => {
+		expect(
+			await seatAskedByPerson(RAW, ROOM, NOW, says(9 * DAY, "d".repeat(64))),
+		).toBe("other");
+	});
+
+	it("is nobody's where the node says none, or can't be asked", async () => {
+		expect(await seatAskedByPerson(RAW, ROOM, NOW, async () => undefined)).toBe(
+			"node",
+		);
+		expect(
+			await seatAskedByPerson(RAW, ROOM, NOW, async () => {
+				throw new Error("no node");
+			}),
+		).toBe("node");
+	});
+
+	it("takes no ask stamped further ahead than two clocks drift", async () => {
+		expect(await seatAskedByPerson(RAW, ROOM, NOW, says(-HOUR))).toBe("lapsed");
+	});
+});
+
+/** An answer a case gives when it chooses to. */
+const later = <T>() => {
+	let give: (value: T) => void = () => {};
+	const answer = new Promise<T>((resolve) => {
+		give = resolve;
+	});
+	return { answer, give };
+};
+
+describe("the ask a seat that started again takes up from its seed", () => {
+	const TEXT = "heavily review https://chat.example/p1";
+	const PERSON = { at: NOW - HOUR, words: HASH, from: "home" };
+	let seats = 0;
+	const seat = () => {
+		seats += 1;
+		const id = `seat-${seats}`;
+		return { sessionManager: { getSessionId: () => id } };
+	};
+
+	it("is the seed's words on its node's word, once the node has said", async () => {
+		const session = seat();
+
+		const asking = askSeatsNode(session, RAW, async () => PERSON);
+
+		expect(seatsAsk(session), "before the node has said").toBeUndefined();
+		await asking;
+		expect(seatsAsk(session)).toEqual({ text: TEXT, ...PERSON });
+	});
+
+	it("hands the node's asker the seed as it came", async () => {
+		const asked: string[] = [];
+
+		await askSeatsNode(seat(), RAW, async (raw) => {
+			asked.push(raw);
+			return PERSON;
+		});
+
+		expect(asked).toEqual([RAW]);
+	});
+
+	it.each(["node", "other", "lapsed"] as const)(
+		"is none where its node says %s, kept with why and the seed's words",
+		async (why) => {
+			const session = seat();
+
+			await askSeatsNode(session, RAW, async () => why);
+
+			expect(seatsAsk(session)).toBeUndefined();
+			expect(startUnasked(session)).toBe(why);
+			expect(startWords(session)).toBe(TEXT);
+		},
+	);
+
+	it("is none where asking throws, as where the node can't be asked", async () => {
+		const session = seat();
+
+		await askSeatsNode(session, RAW, async () => {
+			throw new Error("no node");
+		});
+
+		expect(seatsAsk(session)).toBeUndefined();
+		expect(startUnasked(session)).toBe("node");
+	});
+
+	it("is none of a seed that asks for nothing, and asks no node", async () => {
+		const session = seat();
+		let asks = 0;
+
+		await askSeatsNode(session, "not a seed", async () => {
+			asks += 1;
+			return PERSON;
+		});
+
+		expect(seatsAsk(session)).toBeUndefined();
+		expect(asks, "times a node was asked").toBe(0);
+	});
+
+	it("asks the node again where it couldn't be asked, as the seat next waits on it", async () => {
+		const session = seat();
+		let asks = 0;
+		await askSeatsNode(session, RAW, async () => {
+			asks += 1;
+			return asks === 1 ? "node" : PERSON;
+		});
+
+		await seatsAskSettled(session);
+
+		expect(seatsAsk(session)).toEqual({ text: TEXT, ...PERSON });
+		expect(startUnasked(session), "why it was nobody's").toBeUndefined();
+		expect(startWords(session), "words left for a typed line").toBeUndefined();
+	});
+
+	it("asks no node again that said the person asked with other words", async () => {
+		const session = seat();
+		let asks = 0;
+		await askSeatsNode(session, RAW, async () => {
+			asks += 1;
+			return "other";
+		});
+
+		await seatsAskSettled(session);
+
+		expect(asks, "times a node was asked").toBe(1);
+	});
+
+	it("waits for a node that has yet to say, and no longer than it is told", async () => {
+		const session = seat();
+		const node = later<typeof PERSON>();
+		void askSeatsNode(session, RAW, () => node.answer);
+
+		await seatsAskSettled(session, 20);
+		expect(seatsAsk(session), "once the wait is over").toBeUndefined();
+		node.give(PERSON);
+		await seatsAskSettled(session, 5_000);
+
+		expect(seatsAsk(session)).toEqual({ text: TEXT, ...PERSON });
+	});
+
+	it("is forgotten as the session becomes another, a late answer included", async () => {
+		const session = seat();
+		const node = later<typeof PERSON>();
+		const asking = askSeatsNode(session, RAW, () => node.answer);
+
+		forgetStartedAsk(session);
+		node.give(PERSON);
+		await asking;
+
+		expect(seatsAsk(session)).toBeUndefined();
+		expect(startUnasked(session)).toBeUndefined();
 	});
 });
 
