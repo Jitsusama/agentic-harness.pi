@@ -48,6 +48,18 @@ async function homeWithWorktree() {
 	return { home, checkout, tree, from };
 }
 
+/**
+ * Commits a file in `zone` and one in `elsewhere`, and stands `tree`
+ * in a sparse checkout of `zone` alone.
+ */
+async function sparseWithout(tree: string): Promise<void> {
+	mkdirSync(join(tree, "zone"));
+	mkdirSync(join(tree, "elsewhere"));
+	await commit(tree, "zone/kept.txt", "kept\n");
+	await commit(tree, "elsewhere/left.txt", "left\n");
+	await git(tree, "sparse-checkout", "set", "--cone", "zone");
+}
+
 async function carried(
 	home: string,
 	from: string,
@@ -136,6 +148,42 @@ describe("letting the old place go", () => {
 			/uncommitted changes differ/,
 		);
 		expect(existsSync(join(tree, "new.txt")), "nothing was lost").toBe(true);
+	});
+
+	// Git told to expect files outside a sparse checkout's patterns
+	// passes over one that stands there, so a carry never takes what was
+	// written to it and letting the tree go would delete it.
+	it("keeps a tree holding a file git is told to pass over, naming it", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await sparseWithout(tree);
+		await git(tree, "config", "sparse.expectFilesOutsideOfPatterns", "true");
+		mkdirSync(join(tree, "elsewhere"));
+		writeFileSync(join(tree, "elsewhere", "left.txt"), "edited by hand\n");
+		await carried(home, from, [tree]);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/elsewhere\/left\.txt.*passes? over/su),
+		});
+		expect(
+			existsSync(join(tree, "elsewhere", "left.txt")),
+			"nothing was lost",
+		).toBe(true);
+	});
+
+	it("lets go of a sparse tree where nothing stands that its checkout leaves out", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await sparseWithout(tree);
+		await carried(home, from, [tree]);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(lines[0]).toMatchObject({ kind: "tree", did: "let go" });
+		expect(whole, "it settled").toBe(true);
 	});
 
 	it("leaves a checkout of its own where it is, since only worktrees are let go", async () => {
