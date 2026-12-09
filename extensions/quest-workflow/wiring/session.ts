@@ -75,7 +75,11 @@ import {
 import { sayFirstRead } from "../sessions/first-read.ts";
 import { hushReplayedSprout, startSprouted } from "../sessions/sprout-start.ts";
 import type { QuestState } from "../state.ts";
-import { currentSessionId, isPersistedSession } from "../verbs/shared.ts";
+import {
+	currentSessionId,
+	isPersistedSession,
+	sessionLogOf,
+} from "../verbs/shared.ts";
 import { keepQuestWeights } from "../weights.ts";
 import { updateScoreboard } from "./scoreboard.ts";
 
@@ -208,10 +212,12 @@ export function followSessionLife(
 			// tab away, since pi reports a closed tab as a quit. Best-effort.
 			const sid = currentSessionId(ctx, undefined);
 			if (sid && isPersistedSession(ctx) && (ctx.hasUI || hosted())) {
+				const sessionFile = sessionLogOf(ctx);
 				trackSession(
 					{
 						sessionId: sid,
 						cwd: ctx.cwd,
+						...(sessionFile ? { sessionFile } : {}),
 						...(state.questId ? { questId: state.questId } : {}),
 						...captureSessionIdentity(),
 						...startedWith(),

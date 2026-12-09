@@ -5,6 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -29,6 +30,7 @@ import {
 	lastingViewWords,
 	RELEASED_EXIT,
 	rosterHolds,
+	rostersRead,
 	viewingWords,
 	viewWords,
 	wakeHeld,
@@ -163,6 +165,76 @@ describe("the conversations the rosters keep", () => {
 		expect(rosterHolds(rosters).size).toBe(0);
 		expect(rosterHolds(join(root, "none")).size).toBe(0);
 	});
+});
+
+describe("the rosters that are there and can't be read", () => {
+	/** Those of them in the folder `dir`. */
+	const rostersUnread = (dir: string) => rostersRead(dir).unread;
+
+	// Read apart, a roster replaced between the two readings could keep
+	// a conversation to neither.
+	it("are told in the one reading that says what the others keep", () => {
+		roster("work-background", [kept]);
+		writeFileSync(join(rosters, "work-attended.json"), "{not json");
+
+		expect(rostersRead(rosters)).toEqual({
+			holds: new Map([[kept, "work-background"]]),
+			unread: ["work-attended.json"],
+		});
+		expect(rostersRead(join(root, "none"))).toEqual({
+			holds: new Map(),
+			unread: [],
+		});
+	});
+
+	it("are those that hold no roster of their own key, or can't be opened, by name in order", () => {
+		roster("work-background", [kept]);
+		writeFileSync(join(rosters, "work-attended.json"), "{not json");
+		// One entry out of shape and the whole roster is refused.
+		writeFileSync(
+			join(rosters, "home-background.json"),
+			JSON.stringify({
+				v: 1,
+				key: "home-background",
+				sessions: [{ sessionId: open }],
+			}),
+		);
+		mkdirSync(join(rosters, "home-attended.json"));
+		writeFileSync(join(rosters, "notes.txt"), "no roster");
+
+		expect(rostersUnread(rosters)).toEqual([
+			"home-attended.json",
+			"home-background.json",
+			"work-attended.json",
+		]);
+	});
+
+	it("are none where every roster reads, or no roster folder is", () => {
+		roster("work-background", [kept]);
+
+		expect(rostersUnread(rosters)).toEqual([]);
+		expect(rostersUnread(join(root, "none"))).toEqual([]);
+		expect(
+			rostersUnread(join(rosters, "work-background.json")),
+			"a file where the folder would be is no folder",
+		).toEqual([]);
+	});
+
+	// Root lists any folder, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"is the folder itself where it is there and can't be listed",
+		() => {
+			roster("work-background", [kept]);
+			chmodSync(rosters, 0o000);
+
+			try {
+				expect(rostersUnread(rosters)).toEqual([rosters]);
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(rosters, 0o700);
+			}
+		},
+	);
 });
 
 describe("the host holding a conversation", () => {

@@ -4,8 +4,7 @@
  *
  * This module is pure: it shapes records and answers questions about
  * them. Reading and writing them, probing whether a session is still
- * alive and touching the heartbeat all live in the extension's
- * wiring.
+ * alive and touching the heartbeat live in the extension's wiring.
  */
 
 import {
@@ -36,6 +35,8 @@ export interface SessionRecord {
 	/** The pi process the session ran in; a tab's sessions share it. */
 	instanceId: string;
 	cwd: string;
+	/** The folder its pi runs in, where `cwd`, its log's, is another. */
+	ranIn?: string;
 	/** The quest the session is on now, absent once it has unloaded. */
 	quest?: string;
 	/**
@@ -60,11 +61,10 @@ export interface SessionRecord {
 	 */
 	env?: CarriedEnvironment;
 	/**
-	 * True when the registry adopted this session rather than opening
-	 * it: a tab that was already running before the registry existed.
-	 * Its own process has no shutdown hook, so nothing it does can
-	 * stamp the record, and its disappearance is not evidence of a
-	 * crash.
+	 * True when the registry adopted this session rather than opening it:
+	 * a tab that was already running before the registry existed. Its own
+	 * process has no shutdown hook, so nothing it does can stamp the
+	 * record, and its disappearance is not evidence of a crash.
 	 */
 	adopted?: true;
 	openedAt: string;
