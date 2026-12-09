@@ -6,7 +6,8 @@
  * takes the tree only where it finds none.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ClaimSaid } from "../../../../lib/core/work/node-frees.ts";
 import {
@@ -52,8 +53,14 @@ async function lesserAndLeft() {
 	const record = made.memory.recall().find((one) => one.path === tree);
 	if (record === undefined) throw new Error("the tree has no record");
 	made.memory.remember({ ...record, sessions: ["finished"] });
-	/** Sweep with whatever of `more` weighs a session that left. */
-	const sweep = (more: Partial<SweepDeps> = {}) =>
+	/**
+	 * Sweep with whatever of `more` weighs a session that left, the tree
+	 * listed as `claimedBy` says.
+	 */
+	const sweep = (
+		more: Partial<SweepDeps> = {},
+		claimedBy = new Map([[tree, ["QEST-ONE", "QEST-TWO"]]]),
+	) =>
 		sweepEndedTrees({
 			exec,
 			memory: made.memory,
@@ -61,7 +68,7 @@ async function lesserAndLeft() {
 				held: [],
 				untilSpent: [tree],
 				idleMayTake: [],
-				claimedBy: new Map([[tree, ["QEST-ONE", "QEST-TWO"]]]),
+				claimedBy,
 			},
 			lockPath: made.lockPath,
 			facts: machine,
@@ -108,6 +115,112 @@ describe("a sweep weighing a claimed tree the node says lesser", () => {
 		expect(new Set(asked)).toEqual(
 			new Set(["finished in QEST-ONE and QEST-TWO"]),
 		);
+	});
+
+	// A quest may list the tree by a link to it: both spellings are one
+	// tree, and each quest's handover is asked for.
+	it("asks with the quests that list it by a link as well", async () => {
+		const { made, tree, sweep } = await lesserAndLeft();
+		const link = join(made.lockPath, "..", "a-link-to-it");
+		symlinkSync(tree, link);
+		const asked: string[] = [];
+
+		await sweep(
+			{
+				leftUnseen: (_session, quests) => {
+					asked.push([...quests].sort().join(" and "));
+					return undefined;
+				},
+			},
+			new Map([
+				[tree, ["QEST-ONE"]],
+				[link, ["QEST-TWO"]],
+			]),
+		);
+
+		expect(new Set(asked)).toEqual(new Set(["QEST-ONE and QEST-TWO"]));
+	});
+
+	it("asks with no quest where none is named for it, and the tree stands", async () => {
+		const { tree, sweep } = await lesserAndLeft();
+		const asked: number[] = [];
+
+		const outcome = await sweep(
+			{
+				leftUnseen: (_session, quests) => {
+					asked.push(quests.length);
+					return quests.length === 0
+						? "no quest is known to list it"
+						: undefined;
+				},
+			},
+			new Map([["/another/tree", ["QEST-ONE"]]]),
+		);
+
+		expect(new Set(asked)).toEqual(new Set([0]));
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
+	});
+
+	// With the word switched off the node's answers are not handed on,
+	// so nothing is weighed and nothing new is read.
+	it("weighs nothing where the node's word frees nothing", async () => {
+		const { tree, sweep } = await lesserAndLeft();
+		let asked = 0;
+		const count = () => {
+			asked += 1;
+			return undefined;
+		};
+
+		const outcome = await sweep({
+			nodeStands: async () => ({
+				stands: new Map([["finished", "ended" as const]]),
+				unfreed: "the word is switched off here",
+			}),
+			leftUnseen: count,
+			unseenLook: () => count,
+		});
+
+		expect(asked, "no session is weighed").toBe(0);
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
+		expect(existsSync(tree), "the tree stands").toBe(true);
+	});
+
+	// The first pass over every tree shares one look; the take never does.
+	it("weighs the first pass by one look and the take afresh", async () => {
+		const { tree, sweep } = await lesserAndLeft();
+		const looks = { made: 0, asked: 0, afresh: 0 };
+
+		const outcome = await sweep({
+			unseenLook: () => {
+				looks.made += 1;
+				return () => {
+					looks.asked += 1;
+					return undefined;
+				};
+			},
+			leftUnseen: () => {
+				looks.afresh += 1;
+				return undefined;
+			},
+		});
+
+		expect(looks.made, "one look is taken").toBe(1);
+		expect(looks.asked, "and asked").toBeGreaterThan(0);
+		expect(looks.afresh, "the take asks afresh").toBeGreaterThan(0);
+		expect(outcome.taken.map((one) => one.path)).toEqual([tree]);
+	});
+
+	it("keeps it by a sign found afresh that the one look didn't hold", async () => {
+		const { tree, sweep } = await lesserAndLeft();
+
+		const outcome = await sweep({
+			unseenLook: () => () => undefined,
+			leftUnseen: () => "a handover here names the session",
+		});
+
+		expect(outcome.node?.spent, "the look did count it spent").toBe(1);
+		expect(outcome.taken).toEqual([]);
+		expect(existsSync(tree), "the tree stands").toBe(true);
 	});
 
 	it("keeps it as claimed by what the weighing says, and says so", async () => {

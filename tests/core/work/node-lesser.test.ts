@@ -107,10 +107,36 @@ describe("a reader's lesser line", () => {
 		],
 		["a word of more other than true", { from: ["a.json"], more: "yes" }],
 	] as const) {
-		it(`leaves the whole answer unread for ${what}`, () => {
-			expect(claimsIn(answer([line(over)]))).toBeUndefined();
+		// What isn't read of one line keeps that line's tree and no other.
+		it(`reads the answer and takes ${what} as naming more than is read`, () => {
+			const free = {
+				claim: "b.json",
+				tree: "/trees/b",
+				is: "free",
+				why: "ended",
+				sessions: { t: { is: "ended", by: ["own", "seen", "leaving"] } },
+			};
+
+			const read = claimsIn(answer([line(over), free]));
+
+			expect(read?.map((one) => [one.claim, one.more])).toEqual([
+				["a.json", true],
+				["b.json", undefined],
+			]);
 		});
 	}
+
+	it("reads a word of more that says false as none", () => {
+		const [read] =
+			claimsIn(answer([line({ from: ["a.json"], more: false })])) ?? [];
+
+		expect(read).toMatchObject({ from: ["a.json"] });
+		expect(read?.more).toBeUndefined();
+	});
+
+	it("is read with why the reader says it is so", () => {
+		expect(claimsIn(answer([line({})]))?.[0]?.why).toBe("lesser");
+	});
 
 	it("is read with sixteen names", () => {
 		const names = Array.from({ length: 16 }, () => "a.json");
@@ -178,7 +204,7 @@ describe("a tree said lesser, weighed here", () => {
 		);
 
 		expect(kept).toBe(
-			"the node names more records it is lesser by than it lists",
+			"the node names more records it is lesser by than are read here",
 		);
 	});
 
@@ -190,7 +216,7 @@ describe("a tree said lesser, weighed here", () => {
 		);
 
 		expect(kept).toBe(
-			"the record gone.json it is lesser by isn't one line of the node's answer",
+			"a record it is lesser by isn't one line of the node's answer",
 		);
 	});
 
@@ -198,7 +224,7 @@ describe("a tree said lesser, weighed here", () => {
 		const twice = lesser("/trees/a", { s: own });
 
 		expect(why([[twice, twice]], [record("/trees/a", "s")], noSign)).toBe(
-			"the record /trees/a.json it is lesser by isn't one line of the node's answer",
+			"a record it is lesser by isn't one line of the node's answer",
 		);
 	});
 
@@ -218,7 +244,7 @@ describe("a tree said lesser, weighed here", () => {
 		);
 
 		expect(kept).toBe(
-			"the record /trees/b.json it is lesser by isn't one line of the node's answer",
+			"a record it is lesser by isn't one line of the node's answer",
 		);
 	});
 
@@ -300,14 +326,95 @@ describe("a tree lesser by a neighbour's record", () => {
 			[
 				[
 					lesser("/trees/a", { s: watched }, ["far.json"]),
-					said("/far", {}, "kept", { claim: "far.json" }),
+					lesser("/far", {}, null, { claim: "far.json" }),
 				],
 			],
 			[record("/trees/a", "s")],
 			noSign,
 		);
 
-		expect(kept).toBe("the record far.json it is lesser by names no session");
+		expect(kept).toBe("a record it is lesser by names no session");
+	});
+
+	/** `/trees/a`, its own end watched, lesser by a record far from it. */
+	const byFar = (far: ClaimSaid) => [
+		[lesser("/trees/a", { s: watched }, ["/far.json"]), far],
+	];
+
+	// A record far from the tree is reached by its name alone.
+	it("weighs a named record that reaches no tree of its own", () => {
+		const kept = why(
+			byFar(lesser("/far", { v: own })),
+			[record("/trees/a", "s")],
+			(session) => (session === "v" ? "a handover here names v" : undefined),
+		);
+
+		expect(kept).toBe("a handover here names v");
+	});
+
+	for (const [what, stands] of [
+		["still runs", { is: "runs" }],
+		["stands unknown", { is: "unknown" }],
+		["ended by a rule not known here", { is: "ended", by: ["own", "later"] }],
+	] as const) {
+		it(`is kept where a session of a named record far from it ${what}`, () => {
+			const kept = why(
+				byFar(lesser("/far", { v: stands })),
+				[record("/trees/a", "s")],
+				noSign,
+			);
+
+			expect(kept).toBe(
+				"a session of a record it is lesser by didn't end by the node's rules",
+			);
+		});
+	}
+
+	// The node's own word to keep a record is held to, whatever its ends.
+	for (const [what, over] of [
+		["kept in its grace", { why: "grace" }],
+		["kept and not why", {}],
+	] as const) {
+		it(`is kept where the node says a named record ${what}`, () => {
+			const kept = why(
+				byFar(said("/far", { v: own }, "kept", over)),
+				[record("/trees/a", "s")],
+				noSign,
+			);
+
+			expect(kept).toBe(
+				"the node doesn't say lesser of a record it is lesser by",
+			);
+		});
+	}
+
+	it("is kept where the node says a named record free", () => {
+		const kept = why(
+			byFar(said("/far", { v: watched }, "free", { why: "ended" })),
+			[record("/trees/a", "s")],
+			noSign,
+		);
+
+		expect(kept).toBe(
+			"the node doesn't say lesser of a record it is lesser by",
+		);
+	});
+
+	// One a record beside it keeps is lesser in its own right still.
+	it("weighs a named record kept only by another beside it", () => {
+		const asked: string[] = [];
+
+		const kept = why(
+			byFar(said("/far", { v: own }, "kept", { why: "shared" })),
+			[record("/trees/a", "s")],
+			(session) => {
+				asked.push(session);
+				return undefined;
+			},
+		);
+
+		expect(kept).toBeUndefined();
+		expect(asked.sort()).toEqual(["s", "v"]);
 	});
 
 	// Lesser doesn't chain: the names a named record carries are its

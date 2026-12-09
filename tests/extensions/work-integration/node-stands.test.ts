@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	nodeSigns,
 	socketsToAsk,
@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -443,6 +444,34 @@ describe("a session of a tree the node says lesser, weighed by the handovers her
 	it("may have left where its quest never carried from here", () => {
 		expect(weighed("ended-here", "QEST-ONE")).toBe(
 			"a quest that lists it holds no handover here that reads",
+		);
+	});
+
+	// One look answers a whole pass from one reading of the handovers.
+	it("answers by one look what stood when the look was taken", () => {
+		const dir = handoverOf(root, "QEST-ONE", HERE);
+		mkdirSync(dir, { recursive: true });
+		const look = nodeSigns({ workspaces: root, here: HERE }).unseenLook();
+
+		writeFileSync(join(dir, "ended-here.started"), "");
+
+		expect(look("ended-here", ["QEST-ONE"])).toBeUndefined();
+	});
+
+	// The hostname is no stand-in for a name that is there and unread:
+	// a machine its node names otherwise filed no carry under it.
+	it("may have left where this machine's name is there and can't be read", () => {
+		const state = join(root, "state");
+		mkdirSync(join(state, "mycelium", "machine"), { recursive: true });
+		vi.stubEnv("XDG_STATE_HOME", state);
+		mkdirSync(handoverOf(root, "QEST-ONE", HERE), { recursive: true });
+		const signs = nodeSigns({ workspaces: root });
+
+		expect(signs.leftUnseen("ended-here", ["QEST-ONE"])).toBe(
+			"this machine's name can't be read",
+		);
+		expect(signs.unseenLook()("ended-here", ["QEST-ONE"])).toBe(
+			"this machine's name can't be read",
 		);
 	});
 });

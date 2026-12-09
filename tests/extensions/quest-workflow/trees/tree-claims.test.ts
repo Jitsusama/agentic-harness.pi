@@ -581,6 +581,33 @@ describe("answering who holds a tree", () => {
 		).toEqual([]);
 	});
 
+	// A quest the walk left out may list any tree, so no tree's list of
+	// quests is whole: none is named, and a tree said lesser is kept.
+	it("names no quest as listing a tree while a walk leaves a quest out", () => {
+		const { root } = placedFirstAndLast();
+		mkdirSync(join(root, "QEST-20260731-BBBBBB"));
+		writeFileSync(
+			join(root, "QEST-20260731-BBBBBB", "README.md"),
+			"---\nid: QEST-20260731-BBBBBB\n",
+		);
+		const pi = bus();
+		answerTreeClaims(pi as never, root);
+
+		const claims: TreeClaims = {
+			paths: [],
+			untilSpent: [],
+			claimedBy: new Map(),
+		};
+		pi.events.emit(WORK_TREE_CLAIMS, claims);
+
+		expect(claims.untilSpent?.length, "the trees are still held").toBe(2);
+		expect([...(claims.claimedBy ?? [])], "a host's answer").toEqual([]);
+		expect(
+			[...liveQuestClaims(root).claimedBy],
+			"the outside sweep's answer",
+		).toEqual([]);
+	});
+
 	it("never lets idle rules take a tree another live quest lists with no repository", () => {
 		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
 		const [shared, later] = standing("a/shared", "a/later");
@@ -905,6 +932,68 @@ describe("answering who holds a tree on a host", () => {
 		expect(hears.idleMayTake, "an asker that hears only the last walk").toEqual(
 			[],
 		);
+	});
+
+	it("names no quest as listing a tree while neither walk reads a quest", async () => {
+		const { root, readme } = placedFirstAndLast();
+		const unread = join(root, "QEST-20260731-BBBBBB");
+		mkdirSync(unread);
+		writeFileSync(join(unread, "README.md"), "---\nid: QEST-20260731-BBBBBB\n");
+		settle(readme);
+		settle(join(unread, "README.md"));
+		settle(join(root, "QEST-20260731-AAAAAA"));
+		settle(unread);
+		settle(root);
+		discoverQuests(root);
+		const pi = bus();
+		answerTreeClaims(pi as never, root);
+
+		const waits: TreeClaims = {
+			paths: [],
+			untilSpent: [],
+			claimedBy: new Map(),
+			answering: [],
+		};
+		pi.events.emit(WORK_TREE_CLAIMS, waits);
+		await Promise.all(waits.answering ?? []);
+
+		expect([...(waits.claimedBy ?? [])]).toEqual([]);
+	});
+
+	// The fresh walk is the only one that reads a tree listed since.
+	it("names the quest of a tree listed since the last walk to an asker that waits", async () => {
+		const root = questsRootHolding("/src/repo/.worktrees/mine");
+		const readme = join(root, "QEST-20260731-AAAAAA", "README.md");
+		settle(readme);
+		settle(join(root, "QEST-20260731-AAAAAA"));
+		settle(root);
+		discoverQuests(root);
+		const pi = bus();
+		answerTreeClaims(pi as never, root);
+		const text = readFileSync(readme, "utf8");
+		writeFileSync(
+			readme,
+			text.replace(
+				"trees:\n",
+				"trees:\n  - path: /src/repo/.worktrees/new\n" +
+					"    providerId: git-worktree\n" +
+					"    repoRoot: /src/repo/.worktrees/new\n    origin: scaffolded\n",
+			),
+		);
+		settle(readme);
+
+		const claims: TreeClaims = {
+			paths: [],
+			untilSpent: [],
+			claimedBy: new Map(),
+			answering: [],
+		};
+		pi.events.emit(WORK_TREE_CLAIMS, claims);
+		await Promise.all(claims.answering ?? []);
+
+		expect(claims.claimedBy?.get("/src/repo/.worktrees/new")).toEqual([
+			"QEST-20260731-AAAAAA",
+		]);
 	});
 });
 

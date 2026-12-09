@@ -37,6 +37,17 @@ export interface UnseenAsked {
 	readonly quests: readonly string[];
 }
 
+/** One look at the handovers, asked of each session. */
+export type UnseenLook = (
+	session: string,
+	quests: readonly string[],
+) => string | undefined;
+
+/** A look that reads at each ask, until one look reads once. */
+export function unseenLook(workspaces: string, here: string): UnseenLook {
+	return (session, quests) => leftUnseen({ workspaces, here, session, quests });
+}
+
 /** The names in a handover folder, or why it can't be listed. */
 function listed(dir: string): string[] | NodeJS.ErrnoException {
 	try {

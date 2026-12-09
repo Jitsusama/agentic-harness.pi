@@ -61,6 +61,8 @@ export interface ClaimSaid {
 	from?: readonly string[];
 	/** On a `lesser` line, that there are more such records than named. */
 	more?: true;
+	/** Why the reader says it is so, where it says. */
+	why?: string;
 }
 
 /** What {@link spentByNode} is asked. */

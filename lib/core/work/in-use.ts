@@ -82,6 +82,11 @@ export interface UseSigns {
 	 * (node-frees.ts); without it such a tree is kept.
 	 */
 	leftUnseen?(session: string, quests: readonly string[]): string | undefined;
+	/** One look answering as {@link leftUnseen} for a whole pass. */
+	unseenLook?(): (
+		session: string,
+		quests: readonly string[],
+	) => string | undefined;
 }
 
 /** The sessions a tree's record names, where it names them soundly. */

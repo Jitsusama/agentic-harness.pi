@@ -43,7 +43,10 @@ import {
 	standingsTogether,
 } from "../../lib/core/work/node-stands.ts";
 import { doneNames, handoverOf } from "../../lib/internal/carry/handover.ts";
-import { leftUnseen } from "../../lib/internal/carry/left-unseen.ts";
+import {
+	leftUnseen,
+	unseenLook,
+} from "../../lib/internal/carry/left-unseen.ts";
 import { carriedAway } from "../../lib/internal/carry/went.ts";
 import { WORKER_SOCKET_FOLDER } from "../../lib/internal/fence/fence-worker-socket.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
@@ -322,7 +325,9 @@ function standingFor<T>(
 /** The node's signs of a tree in use, read as `reading` says. */
 export function nodeSigns(
 	reading: NodeReading = {},
-): Required<Pick<UseSigns, "nodeStands" | "leftAlive" | "leftUnseen">> {
+): Required<
+	Pick<UseSigns, "nodeStands" | "leftAlive" | "leftUnseen" | "unseenLook">
+> {
 	const exec =
 		reading.exec ??
 		spawnExec({ timeoutMs: READ_WITHIN_MS, maxOutputChars: ANSWER_CHARS });
@@ -353,5 +358,10 @@ export function nodeSigns(
 				session,
 				quests,
 			}),
+		unseenLook: () =>
+			unseenLook(
+				reading.workspaces ?? questWorkspacesRoot(),
+				reading.here ?? thisMachine(),
+			),
 	};
 }
