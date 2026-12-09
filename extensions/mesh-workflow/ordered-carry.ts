@@ -7,8 +7,8 @@
  * Orchestrator Orders). The node also writes it for a carry it chose
  * itself to ease its stalled machine, stamping `by` with
  * `node@<machine>`, which this machine takes only as its own node's
- * name. A carry the session asked of itself is stamped with its own
- * address (A Session Carrying Itself, there), and said as its own asking,
+ * name. A carry the session asked of itself is stamped with the address
+ * it goes by (A Session Carrying Itself, there), and said as its own asking,
  * never as an order. It is never the person's Carry (pausing.ts), and
  * nothing that trusts the person's carry reads it: lib/mesh/steer.ts
  * keeps it apart from every act.
@@ -122,14 +122,14 @@ export const REFUSE_WRITE_MS = 30_000;
 
 /**
  * An ordered carry in words, by whoever chose it: an orchestrator's
- * order, or this machine's node's own choice or the asking of the
- * session at `own`, neither ever said as an order.
+ * order, or this machine's node's own choice or the session's asking,
+ * marked so by its inbox or stamped `own`, neither said as an order.
  */
 function wordsOf(
 	ordered: OrderedCarry,
 	own: string | undefined,
 ): { readonly a: string; readonly as: string; readonly opens: string } {
-	if (ordered.by.toUpperCase() === own) {
+	if (ordered.itself || ordered.by.toUpperCase() === own) {
 		return {
 			a: `a carry to ${ordered.to} it asked of itself`,
 			as: "as it asked itself",
@@ -258,7 +258,7 @@ export interface OrderedCarryHost {
 	readonly stopping?: () => readonly StoppingJob[];
 	/** Write words into the conversation, carried with it, starting no turn. */
 	readonly note?: (text: string) => void | Promise<void>;
-	/** The session's id, by which a carry it asked of itself is told apart. */
+	/** The session's id: a carry stamped with its address is its own, as a marked one is. */
 	readonly session: () => string | undefined;
 	readonly waitMs?: number;
 	readonly lookMs?: number;

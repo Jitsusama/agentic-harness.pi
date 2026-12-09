@@ -7,8 +7,13 @@ asking orchestrates this one's quest, with `by` and `from` both
 stamped as that orchestrator's address, `to` a machine and `why`
 its reason ([`ordered-carry.ts`](../ordered-carry.ts)). For a
 carry the session asked of itself the node stamps both with the
-session's own address, and the session says it as its own
-asking, never as an order. The node
+address the session goes by, its quest's where it is on one and
+its own otherwise, and the session says it as its own asking,
+never as an order: it is known by lying in the inbox of the
+address it names (`takenFrom`,
+[`lib/mesh/steer-who.ts`](../../../lib/mesh/steer-who.ts)),
+which an orchestrator's order, stamped with a quest above,
+never does. The node
 also writes one for a carry it chose itself to ease its stalled
 machine, with `by` and `from` both `node@<machine>`, taken only
 as this machine's own node's name, exactly as written; while
@@ -55,7 +60,8 @@ On arrival, `pi-carry arrive --by --why` tells the session by a
 steer from the machine's pi-carry who carried it and why, never
 as the person, and a node's carry as that node's, never an
 orchestrator's: `--by` takes only the node of the machine it
-left. One given the session's own address is told it asked the
-carry itself. Presence says `fence` (`none`, `fence` or
+left. One given the session's own address, or the address of
+the quest it arrives for, is told it asked the carry itself.
+Presence says `fence` (`none`, `fence` or
 `strict`, as `PI_SANDBOX` asks), which the node matches against
 the machine it carries to.
