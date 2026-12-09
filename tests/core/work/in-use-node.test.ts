@@ -219,6 +219,10 @@ describe("trees the node's word keeps", () => {
 			unread:
 				"the node's word couldn't be asked for: the reader's folder is gone",
 		});
+		expect(using.said, "a word not read frees nothing, and says why").toEqual({
+			unfreed:
+				"the node's word couldn't be asked for: the reader's folder is gone",
+		});
 	});
 
 	it("keeps no tree by a mark where the handovers can't be listed, and says so", async () => {
@@ -239,6 +243,33 @@ describe("trees the node's word keeps", () => {
 			"the node's word couldn't be asked for: the scratch folder can't be listed",
 		);
 		expect(using.node?.unknownAsBefore).toBe(1);
+	});
+
+	it("passes on what the node said for freeing, as it said it", async () => {
+		const answers = [
+			[
+				{
+					claim: "gone.json",
+					tree: "/no-such-folder/gone",
+					is: "free",
+					sessions: new Map([["finished", { is: "ended" }]]),
+				},
+			],
+		];
+		const gone = [recorded("gone", ["finished"])];
+		const stands = new Map([["finished", "ended" as const]]);
+
+		const freeing = await inUseWithNode(
+			{ nodeStands: async () => ({ stands, answers }) },
+			gone,
+		);
+		const unfreeing = await inUseWithNode(
+			{ nodeStands: async () => ({ stands, unfreed: "not the store's" }) },
+			gone,
+		);
+
+		expect(freeing.said).toEqual({ answers });
+		expect(unfreeing.said).toEqual({ unfreed: "not the store's" });
 	});
 });
 
