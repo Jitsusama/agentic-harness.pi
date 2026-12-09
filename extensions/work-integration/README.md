@@ -1103,9 +1103,13 @@ process that can't name its open files holds no folder, so nothing
 is moved. The rename that puts the carried tree in its place goes
 through that folder held the same way. A tree whose place came to
 lead elsewhere as it was put in, or whose folder was moved from
-there, comes back out of that folder to where it was made and is
-removed there, never by its place's name, which would remove
-whatever that leads to by then; the arrival is refused.
+there, is removed in that folder, by a removal started in it and
+told the tree's name alone, never by its place's name, which would
+remove whatever that leads to by then; the arrival is refused. It
+isn't moved back to where arrivals make their clones, which no
+fenced command reaches: what stands under its name in that folder
+by then may be a folder a fenced command put there, and that is
+what goes, the clone lying on under whatever name it was given.
 For the moment the place stands empty between the two renames, a
 reading of the records by another process drops the record of a
 tree whose folder is gone, as it does one removed by hand, and the

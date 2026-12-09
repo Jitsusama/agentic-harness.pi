@@ -267,8 +267,8 @@ export async function roomTree(
 	// The folder its place lies in is held open as the earlier tree's
 	// was (held-folder.ts), for the rename in and for the look after it:
 	// a link put at that folder since the last look takes the carried
-	// tree nowhere, and one sent astray comes out of the folder it went
-	// into, never out of wherever its place's name leads by then.
+	// tree nowhere, and one sent astray is removed in the folder it went
+	// into, never wherever its place's name leads by then.
 	const into = heldFolder(folder);
 	const unput = async (error: unknown): Promise<Made> => {
 		const gone = madeFolder ? emptied(folder) : undefined;
@@ -295,18 +295,20 @@ export async function roomTree(
 		try {
 			renameSync(making, join(into.at, basename(path)));
 		} catch (error) {
-			return await unput(error);
+			// The folder is said by its place: its open file's path names a
+			// process that is gone by the time anyone reads this.
+			return await unput(messageOf(error).replaceAll(into.at, folder));
 		}
 		const aside = kept === undefined ? undefined : keptAt(kept);
 		// Its place is judged once more, and the folder it went into must
-		// lie where it did: where either fails, the tree is moved back out
-		// of that folder to where it was made and taken out there, and said.
+		// lie where it did: where either fails, the tree is removed in that
+		// folder, where it lies, and said.
 		const sent =
 			astray() ?? (into.lies() === folder ? undefined : FOLDER_MOVED);
 		if (sent !== undefined) {
 			return {
 				did: "refused",
-				why: andLeft(sent, takenOutOf(into, basename(path), making), aside),
+				why: andLeft(sent, takenOutOf(into, basename(path)), aside),
 				...(kept === undefined ? {} : { earlier: kept }),
 			};
 		}

@@ -1839,6 +1839,7 @@ export function createTreeMemory(
 					// Who holds it is taken from this reading, as below: a caller's
 					// copy read before the lock would write out whoever joined since.
 					const {
+						sessions: _____,
 						going: _,
 						usedAt: __,
 						owners: ___,
@@ -1849,8 +1850,10 @@ export function createTreeMemory(
 					// The key's own record's, never a twin's: written onto this key
 					// they would stay there once the twin is gone, and a twin whose
 					// holders have all ended would have this record read as ended
-					// too, where one that names nobody is held.
-					const owners = own?.owners ?? held.owners;
+					// too, where one that names nobody is held. Nor the copy's where
+					// the key's own record stands: one that names nobody by now says
+					// so, and a holder taken off since the copy was read stays off.
+					const owners = own === undefined ? held.owners : own.owners;
 					const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
 					const filed = asked ? undefined : keptTimes(held, found, usedAt);
 					this.remember({
