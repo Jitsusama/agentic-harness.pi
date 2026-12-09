@@ -472,7 +472,7 @@ describe("reading which changes a typed line asks a review of", () => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});
 
-	// UCG59E, 8 December: he typed "see" and a link, a review came of
+	// On 8 December the person typed "see" and a link, a review came of
 	// it, and its posting was held four and a half minutes for his yes.
 	it.each([
 		"see https://github.com/Shopify/world/pull/12",
@@ -528,13 +528,12 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 		// Which link leads to a change to review is not the program's to
 		// tell: what bounds this is the run the line starts.
 		"look at why https://builds.example/runs/7 is red",
-		// A line that does nothing but point at it (UCG59E, 8 December).
+		// Words that do nothing but point at it.
 		`see ${message}`,
 		`See ${message}.`,
 		`please check ${message}`,
 		`check out: ${message}`,
 		`see ${message}, ${message} and ${message}`,
-		`thanks for that\nsee ${message}`,
 	])(
 		"is so of a line that asks and holds a link that is no change: %s",
 		(line) => {

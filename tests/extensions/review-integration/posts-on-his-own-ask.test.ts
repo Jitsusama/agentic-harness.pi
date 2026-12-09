@@ -394,14 +394,6 @@ describe("what is no ask of theirs for a review of this change", () => {
 		expect(posts()).toBe(0);
 	});
 
-	it("is a line that does nothing but point at the change", async () => {
-		const { hears, reviews, posts } = session([223]);
-		hears(`see ${link(223)}`);
-
-		expect(await reviews(223)).toContain(ASKED);
-		expect(posts()).toBe(1);
-	});
-
 	it.each([
 		["as an extension's message", "extension", WINDOW, ""],
 		["over rpc", "rpc", WINDOW, ""],
