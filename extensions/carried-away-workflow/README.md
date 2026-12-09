@@ -153,10 +153,15 @@ hears so while it can still push. What it costs: one look for a record
 in each quest's scratch at a start; and, once for each arrival that
 placed a tree which stands, one reading of the work tool's records
 for the session's trees. That reading runs off the thread and removes
-no record, and a start waits on it for two seconds at most. One that
-ran late, or records that can't be read, say nothing and keep
-nothing, so the next start looks again. Nothing is said where the
-pi-carry is this harness's own.
+no record, and a start waits on it for two seconds at most. One still
+running then runs on, asked as a carry asks the records, so a carry
+of the session asked meanwhile shares it rather than being refused
+for a reading the start cut short; the session is told when it lands,
+after any turn under way. Records that can't be read, and a reading
+that lands once a carry of the session is under way or the pi runs
+another session, say nothing and keep nothing, so the next start
+looks again. Nothing is said where the pi-carry is this harness's
+own.
 
 It says, and writes no record. The records are what a fence grants a
 session its trees by, and an arrival's record lies in the quest's
