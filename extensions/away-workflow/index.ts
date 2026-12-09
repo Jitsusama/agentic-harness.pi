@@ -375,7 +375,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	};
 
 	/** A run settled while away: send it back to work, or let it rest. */
-	const keepGoing = (finished: RunSummary) => {
+	const keepGoing = (finished: RunSummary, answers: boolean) => {
 		const since = snapshot().since;
 		if (since === undefined) return;
 		const progress = planProgress();
@@ -421,7 +421,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			reached.blockedSaid.clear();
 		}
 		if (verdict.kind === "rest" && verdict.why === "blocked") {
-			here.restedBlocked(finished.lastText, false);
+			here.restedBlocked(finished.lastText, answers);
 			reachUnlessWanted(
 				"blocked",
 				blockedNotice(where(), since, finished.lastText, reached),
@@ -764,8 +764,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			waitForAnswer(ctx, finished);
 			return;
 		}
-		// Their absence judges this run, which answers any line of theirs.
-		here.passed();
+		// Their absence judges this run, which answers any line of theirs:
+		// words from the launcher, since a line typed here ended it.
+		const answers = here.passed();
 		if (settledAborted(event) || ran.aborted) {
 			// A steer stopped it, not the person: they are still away, and
 			// the run stays stopped, as the steer asked.
@@ -775,7 +776,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			return;
 		}
 		const finished = answerJobWait(ctx, ran);
-		if (finished) keepGoing(finished);
+		if (finished) keepGoing(finished, answers);
 	});
 
 	pi.registerCommand("away", {
