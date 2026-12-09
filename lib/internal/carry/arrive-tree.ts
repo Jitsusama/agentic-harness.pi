@@ -72,6 +72,12 @@ export interface TreeLine {
 	 * session left there before was put aside whole to make way for it.
 	 */
 	readonly earlier?: string;
+	/**
+	 * For a tree refused in a room's shared trees, where a folder that
+	 * isn't its session's lies: moved as the session's earlier tree was
+	 * to be put aside, and not moved back.
+	 */
+	readonly stranded?: string;
 }
 
 /** git run in one tree, three ways of hearing it, and its refs set. */

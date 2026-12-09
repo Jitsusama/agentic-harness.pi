@@ -79,7 +79,6 @@
  * on stdout, before any of the person's state is read.
  */
 
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -100,7 +99,7 @@ import {
 	leaveArrival,
 	recordArrival,
 } from "../lib/internal/carry/arrival-record.ts";
-import { tellOfTrees } from "../lib/internal/carry/arrival-tells.ts";
+import { treeTeller } from "../lib/internal/carry/arrival-tells.ts";
 import {
 	type ArrivalLine,
 	arrive,
@@ -124,7 +123,11 @@ import {
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
-import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
+import {
+	questHere,
+	runsByRecord,
+	runsHere,
+} from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
 import {
 	holderIn,
@@ -145,7 +148,6 @@ import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
 import { dataDir, roomShared, sessionsDir } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
-import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import { isParked } from "../lib/internal/session/park.ts";
 import { treeRecordDir } from "../lib/internal/work-records.ts";
@@ -161,20 +163,12 @@ function say(line: object): void {
 	process.stdout.write(`${JSON.stringify(line)}\n`);
 }
 
-/** Whether a pi on this machine runs `session` again, by its record here. */
-function runsAgain(session: string): boolean {
-	try {
-		const record = parseSessionRecord(
-			JSON.parse(
-				readFileSync(join(sessionRegistryDir(), `${session}.json`), "utf8"),
-			),
-		);
-		return record !== undefined && runsHere(record);
-	} catch {
-		// No record here, or none readable: no pi here has loaded it since.
-		return false;
-	}
-}
+/**
+ * Whether a pi on this machine runs `session` again, by its record
+ * here; a record that can't be read says `unread`.
+ */
+const runsAgain = (session: string, unread = false): boolean =>
+	runsByRecord(sessionRegistryDir(), session, unread);
 
 function refuse(why: string): never {
 	say({ kind: "failed", why });
@@ -346,9 +340,15 @@ if (arriving) {
 	const said: ArrivalLine[] = [];
 	// Why the READMEs above its quest weren't laid, kept in its record.
 	let unlaid: string | undefined;
+	const trees = treeTeller(steerRoot(), session, treeRecordDir(), (line) =>
+		process.stderr.write(`pi-carry: ${line}\n`),
+	);
 	const sayKept = (line: ArrivalLine) => {
 		said.push(line);
 		say(line);
+		// A folder moved is told of now: an arrival killed before it ends
+		// would leave what the session left here where nothing says.
+		trees.said(line);
 	};
 	// On a worker, home is told this arrival is under way before it is
 	// told how it ended: one started again for the same carry would
@@ -370,7 +370,7 @@ if (arriving) {
 		scratch,
 		sessions: sessionsDir(home),
 		room: roomShared(),
-		runsHere: () => runsAgain(session),
+		runsHere: () => runsAgain(session, true),
 		// A machine with the person's desk holds its own quests, and takes
 		// no README from a done file a room wrote.
 		...(onRoom() ? { aboveInto: workspaces } : {}),
@@ -462,9 +462,7 @@ if (arriving) {
 	}
 	// Whole or not: a tree put aside stays so, and one the records don't
 	// name the session on is left behind by a carry onward from here.
-	tellOfTrees(steerRoot(), session, said, treeRecordDir(), (line) =>
-		process.stderr.write(`pi-carry: ${line}\n`),
-	);
+	trees.ended(said);
 	process.exit(whole ? 0 : 1);
 }
 

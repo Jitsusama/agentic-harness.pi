@@ -53,18 +53,13 @@ import type { Exec } from "../../core/exec/index.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { within } from "../sandbox/tree-git.ts";
 import { andLeft, claimed, emptied, letGoOf } from "./clone-aside.ts";
-import {
-	asideUnready,
-	keptAt,
-	putAside,
-	putBack,
-	standsAs,
-} from "./earlier-tree.ts";
+import { asideUnready, keptAt, putAside, putBack } from "./earlier-tree.ts";
 import type { HandedTree } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
 import { standOnBranch, standsAsCarried, takeBundle } from "./settle-tree.ts";
 import { standSparse } from "./sparse.ts";
+import { standsAs } from "./stands-as.ts";
 import { cloneMadeAt, cloningAt } from "./twin.ts";
 
 /** A room's own folders, as an arrival on it reads them. */
@@ -106,6 +101,11 @@ type Made =
 			readonly why: string;
 			/** Where the tree the session left there is kept all the same. */
 			readonly earlier?: string;
+			/**
+			 * Where a folder that isn't the session's lies, moved as its
+			 * earlier tree was to be put aside and not moved back.
+			 */
+			readonly stranded?: string;
 	  };
 
 /** Where a commit the bundle left out waits, claimed as no remote's. */
@@ -179,7 +179,10 @@ export async function roomTree(
 	const unclaimed = claimed(making);
 	if (unclaimed !== undefined) return { did: "refused", why: unclaimed };
 	// From here the clone is this arrival's own, so it goes with a refusal.
-	const no = (why: string, ...left: (string | undefined)[]): Made => ({
+	const no = (
+		why: string,
+		...left: (string | undefined)[]
+	): Extract<Made, { did: "refused" }> => ({
 		did: "refused",
 		why: andLeft(why, letGoOf(making), ...left),
 	});
@@ -196,7 +199,6 @@ export async function roomTree(
 	let judged: string | undefined;
 	// Another arrival of the same carry may have put it there meanwhile.
 	const taken = async (): Promise<Made | undefined> => {
-		judged = undefined;
 		if (!existsSync(path)) return undefined;
 		const seen = standsAs(path);
 		const other = await standing();
@@ -229,7 +231,7 @@ export async function roomTree(
 		const put = putAside(path, room.trees, room.aside, Date.now(), judged);
 		if ("refused" in put) {
 			if (put.lies !== undefined) {
-				return { ...no(put.refused), earlier: put.lies };
+				return { ...no(put.refused), stranded: put.lies };
 			}
 			// Another arrival of the same carry may have put the earlier tree
 			// aside and the carried one there since that look, so it is what

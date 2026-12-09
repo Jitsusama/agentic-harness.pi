@@ -948,8 +948,10 @@ trees, the carried one takes its place, the line names where it is
 kept in `earlier`, a refused line too where the carried one then
 couldn't be made, and a line that found another arrival's carried
 tree there once the earlier one was aside; the session is told by
-a steer, written as the arrival ends, so one killed after the
-rename tells nobody and its retry finds the carried tree standing.
+a steer, written as that tree's line is said and tried again as
+the arrival ends, so only an arrival killed between the rename and
+the line tells nobody, and its retry finds the carried tree
+standing.
 Only a tree the broker's records say a carry made and this session
 alone holds, with no process and no hosted conversation working in
 it and no pi here running the session by now, is put aside, so no
@@ -957,18 +959,40 @@ tree is moved from under another session or from under the session
 itself; any other is refused where it stands, saying which of those
 it failed. Every record of the folder is read, however it spells
 the path: one must say a carry made it, and none may name another
-session. The records read are this account's own, so a room whose
-sessions keep separate state folders judges by less than that.
+session. That record also says, in `arrived`, which folder the
+arrival made, by the disk's number for it and when it was made, and
+the last twenty carries that arrived in it, each by its done file's
+`at`. The folder that stands there must be that one, since a path
+outlives what stood at it, and the arriving carry must not be among
+those, since a carry started again after the session worked in its
+tree would move that work aside; a done file that says no `at`
+puts nothing aside. An arrival told nothing of whether a pi runs
+the session, or whose session record can't be read, counts one as
+running. A tree an arrival made before arrivals wrote such records
+stays where it stands until a person moves it out of the place.
+The records read are this account's own, so a room whose
+sessions keep separate state folders judges by less than that; a
+second session a node seated in the same folder is seen only while
+a process of it works there; and a record goes on naming a session
+that was since carried on from here.
 Only the folder that was judged is left put aside: it is known by
 the disk's own number for it and when it was made, what the rename
 moved is looked at again, and a folder that took the place in
 between is moved back and the place looked at once more before the
-arrival is refused. Nothing removes a tree put aside, and one put
+arrival is refused. Where it couldn't be moved back, the line names
+where it lies in `stranded`, never in `earlier`, and the session is
+told in words of its own that a folder which isn't its tree was
+moved, to tell the person. Where the machine says no making time
+for a folder and gives the time it last changed instead, a folder
+moved reads as another, so each return there is put back and
+refused, and nothing is lost.
+Nothing removes a tree put aside, and one put
 aside carries no name of whose it was beyond its place and time, so
 each such return costs the room one more checkout's files until
 someone takes them out. An older carried tree isn't told from a
 newer one standing there, so a session carried back with less than
-it left has the tree with more put aside, whole. Each tree an
+it left, by a carry that hasn't arrived there, has the tree with
+more put aside, whole. Each tree an
 arrival made is written down in the broker's records as held by the
 session, as the work tool writes one a session takes up but naming
 no process, so a carry onward from here takes it; a tree with a

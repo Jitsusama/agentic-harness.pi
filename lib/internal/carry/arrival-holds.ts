@@ -40,7 +40,10 @@
  * A tree the arrival made that has a record here, as one whose folder
  * went and came back, keeps it, with its key and who cut it, and
  * gains the session; every record of the folder is read, so a session
- * a second one names is not written on the first. One with none is
+ * a second one names is not written on the first. Such a record may
+ * name processes that have ended, which a sweep reads as spent: the
+ * sweep's own rules for a tree with work in it then decide, as for
+ * any tree whose holders ended. One with none is
  * filed under its folder's name where it lies among the broker's
  * trees, as the broker files one there, and under a name made of its
  * place anywhere else. It is the carry's (`CARRIED`, work-records.ts),
@@ -59,6 +62,21 @@
  * checkout. That record, naming a carry and the session alone, is
  * what lets its arrival put the tree aside for the carried one
  * ([`earlier-tree.ts`](earlier-tree.ts)).
+ *
+ * A record names a path, and a path outlives what stood at it. So the
+ * carry's record also says which folder the arrival made
+ * ([`stands-as.ts`](stands-as.ts)) and which carries arrived in it, by
+ * their done files' own times ({@link Arrived}): a tree put at the
+ * place since isn't taken for the session's, and a carry that arrived
+ * there before, started again, isn't taken for a return with work
+ * since. An arrival that finds its tree standing as carried adds its
+ * carry to a record that names its session, and writes nothing else.
+ *
+ * What it doesn't do: take a session off a record once it is carried
+ * on. The record is what a return finds its tree by, so it stays; and
+ * a session that comes back without that tree still holds it by the
+ * record, so its next carry from here takes the tree along as it was
+ * left.
  */
 
 import { createHash } from "node:crypto";
@@ -76,6 +94,49 @@ import { withinHome } from "./handover.ts";
 import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
+import { standsAs } from "./stands-as.ts";
+
+/** What a carry's record says beyond what the broker writes. */
+export interface Arrived {
+	/** The folder its arrival made, as {@link standsAs} knows one. */
+	readonly stood?: string;
+	/** The carries that arrived in it, by their done files' times, newest last. */
+	readonly carries: readonly string[];
+}
+
+/** The most carries a record keeps; older ones are let go. */
+const MOST_CARRIES = 20;
+
+/** The most of a done file's time that is kept as its carry's name. */
+const MOST_OF_A_TIME = 64;
+
+/**
+ * The name a carry is kept under: its done file's time `at`, where it
+ * says one of a length a time has. A done file is a fenced command's
+ * to write, so anything else names no carry.
+ */
+export function carryOf(at: unknown): string | undefined {
+	return typeof at === "string" && at !== "" && at.length <= MOST_OF_A_TIME
+		? at
+		: undefined;
+}
+
+/**
+ * What `tree`'s record says of the folder an arrival made and the
+ * carries that arrived in it; nothing of either where it says
+ * neither, or says them as something else.
+ */
+export function arrivedOf(tree: HeldTree): Arrived {
+	const said: unknown = (tree as { arrived?: unknown }).arrived;
+	if (typeof said !== "object" || said === null) return { carries: [] };
+	const { stood, carries } = said as Record<string, unknown>;
+	return {
+		...(typeof stood === "string" ? { stood } : {}),
+		carries: Array.isArray(carries)
+			? carries.filter((one) => typeof one === "string")
+			: [],
+	};
+}
 
 /** What a tree's line says where it stood here before its arrival. */
 const STOOD_ALREADY =
@@ -89,6 +150,8 @@ export interface Holding {
 	readonly trees: string;
 	readonly home: string;
 	readonly session: string;
+	/** The carry arriving ({@link carryOf}); nothing where its done file names none. */
+	readonly carry?: string;
 }
 
 /**
@@ -136,14 +199,26 @@ export function followed(path: string): string {
  * where the records name the session on it already, however they
  * spell its folder; and otherwise why it wasn't written, never
  * throwing: a tree that arrived stays arrived, and its line says what
- * the missing record costs.
+ * the missing record costs. A carry's record that names the session
+ * is told of this arrival: the folder it made, and its carry.
  */
 export async function holdArrived(
 	holding: Holding,
 	path: string,
 	made: boolean,
 ): Promise<string | undefined> {
-	const { records, trees, home, session } = holding;
+	const { records, trees, home, session, carry } = holding;
+	const arrived = (was: Arrived): Arrived => ({
+		...(made
+			? { stood: standsAs(path) }
+			: was.stood === undefined
+				? {}
+				: { stood: was.stood }),
+		carries:
+			carry === undefined || was.carries.includes(carry)
+				? was.carries
+				: [...was.carries, carry].slice(-MOST_CARRIES),
+	});
 	try {
 		const memory = createTreeMemory(records, { sessions: () => [session] });
 		const all = memory.recall();
@@ -151,7 +226,26 @@ export async function holdArrived(
 		const named = all.filter(
 			(tree) => tree.path === path || followed(tree.path) === real,
 		);
-		if (named.some((tree) => tree.sessions?.includes(session))) {
+		const own = named.filter((tree) => tree.sessions?.includes(session));
+		if (own.length > 0) {
+			const carried = own.find((tree) => tree.providerId === CARRIED);
+			if (carried === undefined) return undefined;
+			const was = arrivedOf(carried);
+			const now = arrived(was);
+			if (now.stood === was.stood && now.carries === was.carries) {
+				return undefined;
+			}
+			try {
+				await memory.rememberHeldByUs(
+					{ ...carried, arrived: now } as HeldTree,
+					NO_PROCESS,
+				);
+			} catch {
+				// The record names the session all the same, so the tree is
+				// held. One that doesn't say which folder stands there keeps
+				// a later return from putting it aside; one that lacks this
+				// carry lets it, started again, put the tree aside, kept whole.
+			}
 			return undefined;
 		}
 		if (!made) return STOOD_ALREADY;
@@ -169,7 +263,10 @@ export async function holdArrived(
 			path,
 			providerId: CARRIED,
 		};
-		await memory.rememberHeldByUs(held, NO_PROCESS);
+		await memory.rememberHeldByUs(
+			{ ...held, arrived: arrived({ carries: [] }) } as HeldTree,
+			NO_PROCESS,
+		);
 		return undefined;
 	} catch (error) {
 		return `The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: ${messageOf(error)}`;

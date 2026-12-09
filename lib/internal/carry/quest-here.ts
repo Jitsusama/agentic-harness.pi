@@ -149,6 +149,35 @@ export function runsHere(record: SessionRecord): boolean {
 	);
 }
 
+/**
+ * Whether a pi on this machine runs `session`, by its record in the
+ * registry at `dir`, asked of `runs`. No record says none does. One
+ * that can't be read, or reads as no record, says `unread`: a caller
+ * that would move a running session's work has it count as running.
+ */
+export function runsByRecord(
+	dir: string,
+	session: string,
+	unread: boolean,
+	runs: (record: SessionRecord) => boolean = runsHere,
+): boolean {
+	let text: string;
+	try {
+		text = readFileSync(join(dir, `${session}.json`), "utf8");
+	} catch (error) {
+		// No record here: no pi here has loaded it. Any other fault
+		// leaves whether one has unknown.
+		return (error as NodeJS.ErrnoException).code === "ENOENT" ? false : unread;
+	}
+	try {
+		const record = parseSessionRecord(JSON.parse(text));
+		return record === undefined ? unread : runs(record);
+	} catch {
+		// Half written, so what it will say isn't known yet.
+		return unread;
+	}
+}
+
 function readRecords(dir: string): SessionRecord[] {
 	let names: string[];
 	try {

@@ -28,7 +28,7 @@ import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import { cutTreeDir, treeRecordDir } from "../work-records.ts";
 import { aboveIn, layAbove } from "./above.ts";
-import { holdArrived } from "./arrival-holds.ts";
+import { carryOf, holdArrived } from "./arrival-holds.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
@@ -163,7 +163,8 @@ export interface Arriving extends Placing {
 	/**
 	 * Whether a pi on this machine runs the arriving session by now,
 	 * asked before its earlier tree on a room is put aside, which then
-	 * stays; nothing runs it where left out.
+	 * stays. Left out, one counts as running, so a caller that never
+	 * says puts no tree aside, and never moves one from under its pi.
 	 */
 	readonly runsHere?: () => boolean;
 	/**
@@ -216,6 +217,7 @@ async function arriveTimed(
 					trees,
 					home,
 					session: handover.session,
+					carry: carryOf(handover.at),
 				};
 	for (const tree of handover.trees) {
 		const line = await watch.step("tree", async () => {
@@ -232,8 +234,8 @@ async function arriveTimed(
 									holding,
 									named,
 									at,
+									arriving.runsHere ?? (() => true),
 									arriving.working,
-									arriving.runsHere,
 								),
 			});
 			if (came.did === "refused") return came;
