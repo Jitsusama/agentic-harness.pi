@@ -44,6 +44,15 @@ common git folder, taken by its real path with no trailing slash
   fails or runs past its time refuses the push, naming the check,
   how it ended, how to rerun it and its last 40 lines.
 
+Beside those it holds one switch, `nodeWordFrees`, which only as
+`true` lets the node's word count a claimed tree spent
+(`node-frees-config.ts`); the sweep's notes in
+`extensions/work-integration/README.md` say why it is off by default.
+With it on, a tree the node says `lesser` counts as spent only once
+its caller's `leftUnseen` finds no sign of a session of it having
+left alive (`node-frees.ts`): one look (`unseenLook`) for a sweep's
+first pass over every tree, and an ask afresh as each tree goes.
+
 An entry written wrong is left out, and that checkout fetches and
 pushes as it always did. `extensions/work-integration/README.md`
 says why each exists and shows the section written out.

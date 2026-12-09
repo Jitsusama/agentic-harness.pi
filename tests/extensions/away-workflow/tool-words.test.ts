@@ -11,6 +11,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { needsNothing } from "../../../extensions/away-workflow/asking.ts";
 import { AWAY_TOOL } from "../../../extensions/away-workflow/tool-words.ts";
 
 describe("what the away tool teaches of a message saved as a draft", () => {
@@ -69,6 +70,99 @@ describe("what the away tool teaches of a message saved as a draft", () => {
 		expect(others).toEqual([]);
 		expect(taught[0]).toContain(
 			"not a review's draft, which waits on their word to post",
+		);
+	});
+});
+
+describe("what the away tool teaches of an ask that no longer needs them", () => {
+	const line = AWAY_TOOL.promptGuidelines.find((one) =>
+		one.includes("`Needs you: nothing`"),
+	);
+
+	const taught = AWAY_TOOL.promptGuidelines.filter((one) =>
+		one.includes("Needs you: nothing"),
+	);
+
+	it("says in one line of its own what takes a standing ask back", () => {
+		expect(taught).toHaveLength(1);
+		expect(line).toMatch(/^With the user not away, an ask so listed,/);
+		expect(line).toContain("stands until they answer it");
+		expect(line).toContain(
+			"Only once that ask no longer needs them, as when a peer answered it, end a reply with the last line `Needs you: nothing`",
+		);
+	});
+
+	// Read as "end any reply that needs nothing on the mark", the line
+	// would teach the habit that wipes an ask nobody has read.
+	it("says when not to write it, and what a reply meanwhile ends on", () => {
+		expect(line).toContain("a reply to a peer while it stands ends unmarked");
+		expect(line).toContain("A reply with no ask standing needs no such line");
+		expect(line).toContain(
+			"never write it while an ask of yours still waits on them",
+		);
+	});
+
+	it("says it ends no Blocked:", () => {
+		expect(line).toContain(
+			"It ends no `Blocked:`, which stands until they write or a run ends `Done:` or `Waiting:`",
+		);
+	});
+
+	// The line it teaches, and the one with its reason, are ones the
+	// code reads as taking an ask back.
+	it("teaches a line the reader takes as its word", () => {
+		const literal = /`(Needs you: nothing)`/.exec(line ?? "")?.[1] ?? "";
+
+		expect(needsNothing(`Read it.\n\n${literal}`), "the taught line").toBe(
+			true,
+		);
+		expect(
+			needsNothing(`Read it.\n\n${literal}, a peer answered it.`),
+			"with its reason after a comma",
+		).toBe(true);
+	});
+});
+
+describe("what the away tool teaches of a push of a branch", () => {
+	const taught = AWAY_TOOL.promptGuidelines.filter((line) =>
+		line.includes("push of a branch"),
+	);
+
+	// The person, 8 December, of a commit a session had kept back for
+	// their word while they were away, with a wait laid on them over
+	// it: "you don't ever need my permission to push a branch." No gate
+	// held it; the session judged the push theirs to allow.
+	it("says in one line of its own that it needs nobody's word, away or not", () => {
+		expect(taught).toHaveLength(1);
+		expect(taught[0]).toMatch(
+			/^A push of a branch to the remote its checkout fetches from needs nobody's word, away or not: push it, and say what went where\./,
+		);
+	});
+
+	// Each of these lists the session as needing them, or leaves the
+	// branch unpushed until they answer. A council, the same day: the
+	// ask tool was left out, and "hold" read as overriding a gate.
+	it("names every way of making one wait on them by its own judgement", () => {
+		expect(taught[0]).toContain(
+			"Never keep one back for the user by your own judgement, and never end on a `Needs you:` line, a `Blocked:` line or a closing question over one, or lay an ask, a wait or a look for one.",
+		);
+	});
+
+	// The same council: a push a guard, a check or the remote refuses
+	// had no word in the line, which read as leave to force it.
+	it("leaves a refused push to its refusal", () => {
+		expect(taught[0]).toContain(
+			"A push that a tool or the remote refuses is done as its refusal says.",
+		);
+	});
+
+	// The same council: the limits stood in the skill alone, and what
+	// stays the person's was said by whether it was asked for, which
+	// read as leave for the asked-for kind. It is said as what does
+	// not change.
+	it("leaves out a replacing push and a push to trunk, and gives leave for nothing else", () => {
+		expect(taught[0]).toMatch(
+			/A push that replaces what the remote holds, and a push to trunk, are not this; nor is a merge, a post in the user's name or a go to production, which are as they were\.$/,
 		);
 	});
 });

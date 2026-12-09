@@ -66,7 +66,22 @@ In place of words ([Steer](steer.md)), a steer may carry an
   shows the session where it runs now. One that doesn't arrive
   in time is said; the window then parks under its holder and
   looks again once woken, or waits for a key where no holder
-  runs the join itself. A close that
+  runs the join itself. One whose carry its node says failed
+  before anything started there is taken up here again by its
+  node: the join says so and ends, starting nothing, so no hold
+  names the session and the node starts it here under the fence
+  it kept for it
+  ([`carry-failed.ts`](../../../lib/internal/carry/carry-failed.ts)).
+  A join that finds that word once the node's wait for its start
+  is over says what opens the session here, and under no holder
+  waits for a key before it ends.
+  One whose close failed, so it stayed open here, is let in by
+  its own carry once that word stands
+  ([`carrying.ts`](../carrying.ts)): it takes prompts again,
+  its runs are no longer stopped and a later order is taken.
+  A carry steered in looks at that mark before it is weighed,
+  so its node's next order finds the word with no prompt first.
+  A close that
   fails takes the join back and the window draws again; a pi no
   holder runs itself closes as before. A host's conversation
   leaves a carried note naming the machine instead
@@ -125,7 +140,21 @@ In place of words ([Steer](steer.md)), a steer may carry an
   `recommended` and `allowOther`); a tabbed one says only its
   words. An answer for a want that has ended, with a value it
   doesn't offer, or with words where it takes none answers
-  nothing, and the window says so in a line. An answer with
+  nothing, and the window says so in a line. A want keeps its id
+  as asks are raised over one another, so each ask says which
+  raising it is (`raised`, a count, in `ask`), and an answer
+  may name the one it read as `raised`: it is then taken only
+  while the want still says that raising, so an ask raised
+  since, offering the same value, never takes it as its own. An
+  answer naming none, the key left out or null, goes to
+  whichever ask the want says. One whose `raised` is anything
+  else answers nothing, as an answer for a want that has ended,
+  and its words are dropped. The count begins at the moment a
+  session's wants are made, so wants made anew after a park or
+  a restart repeat no raising said before. A session reloaded
+  onto this from before it keeps the wants it holds, which say
+  no raising and read none named, until it starts again. A
+  `raised` beside `look` is not read. An answer with
   `look` naming a look by its id in place of `want`, and `value`
   one of its choices, answers that look instead: it resolves
   with what he picked, and the agent is told what he answered and

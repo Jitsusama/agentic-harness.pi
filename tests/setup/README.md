@@ -37,6 +37,11 @@ edit to that script, or to one it sources or runs, to the test;
 proves what it follows, and `scripts-as-text-changed.test.ts`, in the
 process lane, that vitest's own `--changed` then runs the test.
 
+`lanes-start-together.test.ts`, in the process lane too, starts
+vitest itself on this repo's config: the unit and process lanes run in
+one run while the process lane is given files to run at once, as a
+lent check's first run starts them.
+
 `chrome-present.ts` is the browser lane's, named in
 `vitest.browser.config.ts`: it fails the lane before any test runs where
 there is no Chrome to drive. `chrome-present.test.ts` proves it refuses.

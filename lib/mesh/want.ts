@@ -24,6 +24,7 @@ import {
 	ASKED_CHARS,
 	askFrom,
 	oneLine,
+	onlyShows,
 	type WantAsk,
 	type WantKind,
 	wantId,
@@ -119,6 +120,21 @@ export function wantFrom(value: unknown): Want | undefined {
 
 export function isWantKind(value: unknown): value is WantKind {
 	return WANT_KINDS.some((kind) => kind === value);
+}
+
+/**
+ * The want a presence says first: the one standing longest that asks
+ * the person something, or, where every one only shows him something,
+ * the one of those standing longest. A presence says one want, and a
+ * launcher takes a session whose want only shows something as wanting
+ * nothing, so a look raised before a question hid the question.
+ */
+export function shownFirst(wants: Iterable<Want>): Want | undefined {
+	const all = [...wants];
+	return (
+		longestStanding(all.filter((one) => !onlyShows(one.kind, one.ask))) ??
+		longestStanding(all)
+	);
 }
 
 /** The want standing longest, or nothing when none stands. */

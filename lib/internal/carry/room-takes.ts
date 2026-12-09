@@ -14,22 +14,19 @@
  * its links lead. A place in a room's shared trees is judged by its
  * name under home alone, `~/world/trees` by a tree's name or as its
  * `src`, since a room's home reaches those trees by that name whatever
- * it leads to here. A tree lying outside this machine's home is
- * refused, the broker's own among them: a done file names it as it
- * stands, which is no place under a room's home.
- *
- * It can't see the room, so what passes here may still be refused on
- * arrival, after the session has ended here:
- *
- * - by a room on a harness from before its arrival made a tree in its
- *   shared trees (room-tree.ts), which takes none there;
- * - at a place in the shared trees where something stands that is not
- *   the tree as carried, the tree a session left on that room before
- *   among them, so a session going back to a room it worked on;
- * - by a room whose broker cuts its trees elsewhere than under home,
- *   or whose store of the repository names no remote at the tree's
- *   origin, keeps only part of it, or doesn't yet hold a commit the
- *   tree is made from.
+ * it leads to here. It can't see the room, so four things a room may
+ * still refuse on arrival pass here: a room on a harness from before
+ * its arrival made such trees, a room whose broker cuts its trees
+ * elsewhere than under home, a place where something already
+ * stands in the room's shared trees that is neither the tree as
+ * carried nor one this session's own arrival left there
+ * (earlier-tree.ts), and a tree of a repository the room's store
+ * doesn't hold, holds only part of, or holds without a commit the
+ * tree needs yet, since a tree there is only made from that store
+ * (room-tree.ts). Each surfaces after the session has ended here. A
+ * tree lying outside this machine's home is refused too, the broker's
+ * own among them: a done file names it as it stands, which is no place
+ * under a room's home.
  *
  * Only the trees a carry takes are judged. One gone from this machine,
  * or on no branch, stays here and is named to no room (stays-here.ts),
@@ -142,10 +139,13 @@ export async function roomRefusesCarry(
  * `why`, a refusal as {@link roomRefuses} says it, said to the person
  * who asked for the carry: with what a room takes and what to do next,
  * since the reason alone names no way on. The reason itself stays as
- * it is, for whoever reads it from a record.
+ * it is, for whoever reads it from a record. A tree a carry's arrival
+ * made here is released by nothing (arrival-holds.ts), so the way on
+ * it names for one is what a carry leaves behind: a tree on no
+ * branch, or gone from where it lay (stays-here.ts).
  */
 export function toThePerson(why: string): string {
-	return `${why}. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src, so release that tree or move the work into one of those, then Carry again`;
+	return `${why}. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src. Move its work into one of those and release that tree; one a carry made here nothing releases, and a carry leaves it here, keeping no session back, once it is on no branch (\`git switch --detach\` in it) or its folder is moved away. Then Carry again`;
 }
 
 /**

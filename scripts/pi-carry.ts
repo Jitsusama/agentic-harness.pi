@@ -10,6 +10,7 @@
  *   node scripts/pi-carry.ts where <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts fence <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts settle <quest> --session <id>
+ *   node scripts/pi-carry.ts begins --session <id>
  *
  * The first, run on the machine the quest leaves once its steered
  * sessions have carried their own, carries the rest into the quest's
@@ -61,11 +62,23 @@
  * something live here stands in one, or a pi runs the session here
  * again (KP0L6A [e034b3f1], [893e1f9f]).
  *
+ * The sixth, asked by a room's launcher as it starts a session again
+ * by its id, prints the folder that session's record says it runs in
+ * and nothing else, where the record lies as a carry laid it: beneath
+ * pi's sessions folder, in the folder pi keeps for where it arrived
+ * (lib/internal/carry/begins.ts). The launcher begins there and names
+ * that folder, as it did at the arrival. It prints nothing, and exits
+ * 0, where a plain start reads what there is. Where a record of the
+ * session lies beneath that folder and no one folder can be told, it
+ * prints `{"kind": "failed", "why"}` and exits 65: a plain start
+ * misses that record, and the line says why. A launcher takes an
+ * answer only at exit 0, as one line that is a whole path, and starts
+ * as it always did on anything else.
+ *
  * Each exits 64 when it was asked wrongly. `--help` says how to ask it,
  * on stdout, before any of the person's state is read.
  */
 
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -86,12 +99,9 @@ import {
 	leaveArrival,
 	recordArrival,
 } from "../lib/internal/carry/arrival-record.ts";
-import {
-	type ArrivalLine,
-	arrive,
-	arrivedIn,
-	lackingOf,
-} from "../lib/internal/carry/arrive.ts";
+import { arrive, arrivedIn, lackingOf } from "../lib/internal/carry/arrive.ts";
+import { arrivingHere } from "../lib/internal/carry/arriving-here.ts";
+import { beginsOf } from "../lib/internal/carry/begins.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
 import {
@@ -103,11 +113,16 @@ import {
 	ASKED_WRONGLY,
 	asksForHelp,
 	CARRY_HELP,
+	NO_BEGINNING,
 } from "../lib/internal/carry/help.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
-import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
+import {
+	questHere,
+	runsAgain,
+	runsHere,
+} from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
 import {
 	holderIn,
@@ -128,7 +143,6 @@ import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
 import { dataDir, roomShared, sessionsDir } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
-import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import { isParked } from "../lib/internal/session/park.ts";
 import { treeRecordDir } from "../lib/internal/work-records.ts";
@@ -142,21 +156,6 @@ const SESSION_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 
 function say(line: object): void {
 	process.stdout.write(`${JSON.stringify(line)}\n`);
-}
-
-/** Whether a pi on this machine runs `session` again, by its record here. */
-function runsAgain(session: string): boolean {
-	try {
-		const record = parseSessionRecord(
-			JSON.parse(
-				readFileSync(join(sessionRegistryDir(), `${session}.json`), "utf8"),
-			),
-		);
-		return record !== undefined && runsHere(record);
-	} catch {
-		// No record here, or none readable: no pi here has loaded it since.
-		return false;
-	}
 }
 
 function refuse(why: string): never {
@@ -194,6 +193,34 @@ const { values, positionals } = (() => {
 		return refuse(messageOf(error));
 	}
 })();
+
+if (positionals[0] === "begins") {
+	const { session, to, from, by, why } = values;
+	const more = [to, from, by, why].some((word) => word !== undefined);
+	if (
+		positionals.length > 1 ||
+		more ||
+		session === undefined ||
+		!SESSION_ID.test(session)
+	) {
+		refuse(
+			"Say which session's start made again it is, alone: pi-carry begins --session <id>.",
+		);
+	}
+	const begins = beginsOf(sessionsDir(homedir()), session);
+	if (begins === undefined) process.exit(0);
+	if ("why" in begins) {
+		console.log(
+			JSON.stringify({
+				kind: "failed",
+				why: `No start made again is led to ${session}: ${begins.why}.`,
+			}),
+		);
+		process.exit(NO_BEGINNING);
+	}
+	process.stdout.write(`${begins.folder}\n`);
+	process.exit(0);
+}
 
 const settling = positionals[0] === "settle";
 const arriving =
@@ -236,7 +263,7 @@ if (settling) {
 		from: handoverOf(workspaces, quest, thisMachine()),
 		session,
 		home,
-		runsHere: runsAgain(session),
+		runsHere: runsAgain(sessionRegistryDir(), session),
 		holderOf: (folder) =>
 			holderIn(folder, {
 				brokerHolds: async (tree) =>
@@ -298,13 +325,21 @@ if (arriving) {
 		}
 		process.exit(0);
 	}
-	const said: ArrivalLine[] = [];
 	// Why the READMEs above its quest weren't laid, kept in its record.
 	let unlaid: string | undefined;
-	const sayKept = (line: ArrivalLine) => {
-		said.push(line);
-		say(line);
-	};
+	// The room, whether a pi here runs the session, and the telling of
+	// its trees as its lines are said: made where a test holds each.
+	const here = arrivingHere({
+		session,
+		registry: sessionRegistryDir(),
+		steers: steerRoot(),
+		records: treeRecordDir(),
+		room: roomShared(),
+		say,
+		warn: (line) => process.stderr.write(`pi-carry: ${line}\n`),
+	});
+	const { said } = here;
+	const sayKept = here.arriving.say;
 	// On a worker, home is told this arrival is under way before it is
 	// told how it ended: one started again for the same carry would
 	// otherwise be given up on at home for the first one's end.
@@ -324,7 +359,7 @@ if (arriving) {
 		home,
 		scratch,
 		sessions: sessionsDir(home),
-		room: roomShared(),
+		...here.arriving,
 		// A machine with the person's desk holds its own quests, and takes
 		// no README from a done file a room wrote.
 		...(onRoom() ? { aboveInto: workspaces } : {}),
@@ -336,7 +371,6 @@ if (arriving) {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
-		say: sayKept,
 		signal,
 		timed: (timed) =>
 			logTiming(
@@ -414,6 +448,9 @@ if (arriving) {
 			);
 		}
 	}
+	// Whole or not: a tree put aside stays so, and one the records don't
+	// name the session on is left behind by a carry onward from here.
+	here.ended();
 	process.exit(whole ? 0 : 1);
 }
 

@@ -68,7 +68,15 @@ line they type in the session's window that names a change, by its
 link or as `owner/name#12`, and asks for a review of it ("review",
 "feedback", "take a look at") lets that session publish its review
 of that change when it is ready: any verdict, no showing first and
-no second word. A line that asks the same and names no change but
+no second word. So do words that do nothing but point at it: "see",
+"check" or "check out" and the change, with no other word but
+"this" and a courtesy, on every line typed. Among other words ("see"
+a change "for context"), beside another line of words, or as a
+question, the same verb names a reference and asks nothing; and of
+such an ask the tools say the line pointed, never that a review was
+asked for, since whether one is wanted is the session's reading.
+"Don't check" a change takes its review back. A line that asks the
+same and names no change but
 holds a link, as one to a message that asks them for a review, is
 their ask for each change whose diff the session reads in the
 run that line started. Which change a message means is the
@@ -102,7 +110,60 @@ showing. A line that says not to review asks for nothing it
 names, whatever else it says, and words of several lines ask
 for nothing that any line of them turns down. The ask is one
 the process heard itself, never one read from the session's log,
-and it lapses after a day. The words a session was started with
+and it lapses after a day.
+
+A typed ask outlives pi starting again (`asked-kept.ts`): the hosts
+that hold sessions start again several times a day, and each start
+cost the person a second word for a review already under way. What
+a session was asked is written beside pi's state, and the same
+session takes it back as pi starts. It comes back smaller than it
+was held: the changes a line named or had read in answering it,
+what was settled and turned down, and each ask's own time, never
+renewed. No pointing line's reach comes back, so a change first
+read after the start takes a new word; no head, so the session
+reads the change again before it posts; and no words, so the ask
+is said back as a line typed at its time. A change is written down
+as posted on before anything is sent, so a start in between loses
+a post and never makes one twice.
+
+What holds a record to their word, since whatever could write one
+could ask in their name: it is kept only on a machine whose fence
+holds its folder read-only for a fenced session's commands, which
+is Linux with no worker machine and the folder truly beneath the
+home's `.local/state/pi`; a Mac and a room keep nothing, and a
+start there forgets every ask, as before. One process alone holds
+a record: it names the process that wrote it, and while that one
+runs a second pi opening the same session takes nothing and keeps
+nothing, so two never hold one ask. Reading one back takes it: the
+pi that reads must win the making of a mark beside it, which a pi
+started by a fenced command can't write, and of two that read the
+same record one finds made. Only a start takes one back: a session
+resumed, made new or reloaded writes down what its process holds,
+so a record a run before left is never read by a start after. A
+record is this machine's, so a carried session reads none; one
+holding anything but what a record holds, or an ask typed later
+than now, is dropped whole; and what is written is what is read
+back, an ask the reader would refuse being left out.
+
+Not held, each a choice: a session whose commands run unfenced can
+write a record, as it can drive pi and load what it likes into
+it, so keeping is not held to fenced sessions, which would take
+the mend from every window a person opens themselves; a pi a
+fenced command starts and types into is that command's own, with
+a record or without; under a host a session left for another keeps
+its record and takes it back if opened again within the day, as a
+pi quit and started again does; a record that could be neither
+written nor removed, as on a disk gone read-only, lies stale until
+it can, and no post is held back for it; a session open in two pis
+that both started with no record is kept by whichever wrote last;
+and an ask a session was started with is not kept.
+
+Rolling this back: remove pi's `review/asked` folder with it. Code
+from before never settles a record, so one left lying would bring
+back, on rolling forward within the day, an ask whose review went
+meanwhile.
+
+The words a session was started with
 are no ask: whoever started pi wrote them, and any session can
 start one. A cell started for a review the person asked for
 elsewhere waits for its node's own record of who asked, and until

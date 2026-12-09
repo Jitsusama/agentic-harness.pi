@@ -257,10 +257,18 @@ function piSays(text: string): Said {
 	return { text, byTool: false };
 }
 
-/** One synchronous run of `program`: undefined when it did all, else why. */
-function runSync(program: Program, args: string[]): Said | undefined {
+/**
+ * One synchronous run of `program`, started in `within` where that is
+ * given: undefined when it did all, else why.
+ */
+function runSync(
+	program: Program,
+	args: string[],
+	within?: string,
+): Said | undefined {
 	const run = spawnSync(program.path, args, {
 		argv0: program.name,
+		...(within === undefined ? {} : { cwd: within }),
 		env: SAID_PLAINLY,
 		encoding: "utf8",
 		maxBuffer: Number.POSITIVE_INFINITY,
@@ -321,6 +329,29 @@ export function removeTree(
 		said = runSync(rm, rmArgs(at));
 	}
 	if (said !== undefined) throw leftBecause(at, said, chmodSaid);
+}
+
+/**
+ * Removes what the one name `name` holds in `folder`, and everything
+ * under it: `rm` is started in that folder and told the name alone, so
+ * it walks from the folder its process stands in and by no path that
+ * a link put on the way to the folder could turn. `folder` may be an
+ * open folder's own path, as `/proc/self/fd/N` is, which leads to that
+ * folder wherever its name has gone since. Nothing under the name is
+ * no error; a name that is more than one, or none, is refused, since
+ * `rm` would walk out of the folder by it.
+ */
+export function removeNamedIn(
+	folder: string,
+	name: string,
+	folders?: readonly string[],
+): void {
+	if (name === "" || name === "." || name === ".." || name.includes("/")) {
+		throw new Error(`${JSON.stringify(name)} is no one name in a folder`);
+	}
+	const rm = systemTool("rm", folders ?? removerFolders());
+	const said = runSync(rm, rmArgs(`./${name}`), folder);
+	if (said !== undefined) throw leftBecause(name, said, undefined);
 }
 
 /**

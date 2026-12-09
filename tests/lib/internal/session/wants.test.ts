@@ -33,7 +33,8 @@ function bound() {
 	const bus = createEventBus();
 	const heard: WantEvent[] = [];
 	onWants(bus, (want) => heard.push(want));
-	const wants = createWants();
+	// Counting from nothing, so a case can say a raising by its number.
+	const wants = createWants(0);
 	wants.bind(bus);
 	return { bus, heard, wants };
 }
@@ -347,7 +348,7 @@ describe("an owner's wants", () => {
 		const taken: GivenAnswer[] = [];
 		own.say("approval", "Holds a call for you: Open PR #1", AT);
 		const lowerLook = wants.raise("approval", "Look: the page", LATER, {
-			choices: [{ value: "seen", label: "Seen" }],
+			choices: [{ value: "keep", label: "Keep It" }],
 			take: (given) => taken.push(given),
 		});
 
@@ -355,13 +356,13 @@ describe("an owner's wants", () => {
 
 		expect(heard.at(-1), "the own want covered the look").toMatchObject({
 			said: "Look: the page",
-			ask: { choices: [{ value: "seen", label: "Seen" }] },
+			ask: { choices: [{ value: "keep", label: "Keep It" }] },
 		});
 		const id = wantId("approval", AT.toISOString());
-		expect(answerWant(id, { value: "seen" }, wants), "the look answered").toBe(
+		expect(answerWant(id, { value: "keep" }, wants), "the look answered").toBe(
 			true,
 		);
-		expect(taken).toEqual([{ value: "seen" }]);
+		expect(taken).toEqual([{ value: "keep" }]);
 
 		// Council 000049, B: once the look is gone, the own want shows what
 		// it was said anew as, not the words it first stood with.
@@ -471,7 +472,7 @@ describe("an ask answered from away", () => {
 				kind: "question",
 				since: AT.toISOString(),
 				said: "Keep the bar?",
-				ask: CHOICES,
+				ask: { ...CHOICES, raised: 1 },
 			},
 		]);
 	});
@@ -515,30 +516,32 @@ describe("an ask answered from away", () => {
 			take: (given) => gate.push(given),
 		});
 		const lowerLook = wants.raise("approval", "Look: the page", LATER, {
-			choices: [{ value: "seen", label: "Seen" }],
+			choices: [{ value: "keep", label: "Keep It" }],
 			take: () => lowerLook(),
 		});
 		const id = wantId("approval", AT.toISOString());
 
-		expect(answerWant(id, { value: "seen" }, wants), "the look").toBe(true);
+		expect(answerWant(id, { value: "keep" }, wants), "the look").toBe(true);
 
 		expect(heard.at(-1), "the gate's line and choices are back").toEqual({
 			kind: "approval",
 			since: AT.toISOString(),
 			said: "Send the draft?",
-			ask: { choices: [{ value: "allow", label: "Allow" }] },
+			ask: { choices: [{ value: "allow", label: "Allow" }], raised: 1 },
 		});
 		expect(answerWant(id, { value: "allow" }, wants), "the gate").toBe(true);
 		expect(gate).toEqual([{ value: "allow" }]);
 	});
 
 	// The round on #2751: a mark with no choices, raised while a look
-	// stood, covered the look for as long as the session refused.
+	// stood, covered the look for as long as the session refused. That
+	// holds for a look that asks; one that only shows something waits
+	// beneath the mark (see "that only shows something").
 	it("keeps a raising's line and choices over one raised beneath it", () => {
 		const { heard, wants } = bound();
 		const taken: GivenAnswer[] = [];
 		const lowerLook = wants.raise("approval", "Look: the page", AT, {
-			choices: [{ value: "seen", label: "Seen" }],
+			choices: [{ value: "keep", label: "Keep It" }],
 			take: (given) => taken.push(given),
 		});
 		const id = wantId("approval", AT.toISOString());
@@ -547,7 +550,7 @@ describe("an ask answered from away", () => {
 		const lowerMark = wants.raiseBeneath?.("approval", "Refusing here");
 
 		expect(heard.length, "nothing new said").toBe(said);
-		expect(answerWant(id, { value: "seen" }, wants), "the look").toBe(true);
+		expect(answerWant(id, { value: "keep" }, wants), "the look").toBe(true);
 		lowerLook();
 		expect(heard.at(-1), "the mark, once the look is lowered").toMatchObject({
 			kind: "approval",

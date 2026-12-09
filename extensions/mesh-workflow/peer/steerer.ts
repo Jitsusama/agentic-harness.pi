@@ -263,6 +263,10 @@ export function createSteerer(m: MeshState) {
 				// Never the person's carry: `by` names whom the steer claims
 				// carries it, an orchestrator or this machine's node, not proof
 				// of who wrote it (lib/mesh/steer.ts).
+				// A carry is judged by what the last one latched, and one that
+				// never left lets that go only as its mark is looked at: so it
+				// is looked at here, before the carry its node tries again.
+				if (one.ordered || one.act === "carry") takesNothing();
 				if (one.ordered) {
 					void m.ordering.order(one.ordered);
 					return;

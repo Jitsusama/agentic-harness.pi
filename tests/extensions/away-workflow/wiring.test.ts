@@ -1086,6 +1086,136 @@ describe("saying what it wants of the person", () => {
 		]);
 	});
 
+	// On 9 December a seat's question was answered through a peer; its
+	// next reply ended so and its row stood on its person's list.
+	it("takes back a question when a later run ends Needs you: nothing", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Two ways on.\n\nNeeds you: which of the two?");
+		await pi.runEnds("A peer answered it.\n\nNeeds you: nothing");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["question", "which of the two?"],
+			["question", null],
+		]);
+	});
+
+	it("keeps a question through a later run that ends unmarked", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Two ways on.\n\nNeeds you: which of the two?");
+		await pi.runEnds("A peer's line was read.");
+
+		expect(saidOf(pi.wants)).toEqual([["question", "which of the two?"]]);
+	});
+
+	// The natural way to write the line where a peer answered: with why.
+	it("takes back a question when a later run ends Needs you: nothing and says why", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Two ways on.\n\nNeeds you: which of the two?");
+		await pi.runEnds("Read it.\n\nNeeds you: nothing, a peer answered it.");
+
+		expect(saidOf(pi.wants), "taken back, and no new ask said").toEqual([
+			["question", "which of the two?"],
+			["question", null],
+		]);
+		expect(pi.entries, "and its log says what went").toContainEqual({
+			type: "custom",
+			customType: "away-ask-taken-back",
+			data: {
+				asked: "which of the two?",
+				by: "Needs you: nothing, a peer answered it.",
+			},
+		});
+	});
+
+	for (const last of [
+		"Needs you: nothing else",
+		"Needs you: nothing more.",
+		"> Needs you: nothing",
+		"Needs you: nothing\nI'll keep watching the build.",
+	]) {
+		it(`keeps a question through a later run that ends "${last.replace("\n", " / ")}"`, async () => {
+			const pi = activate();
+			await pi.fire("session_start");
+
+			await pi.runEnds("Two ways on.\n\nNeeds you: which of the two?");
+			await pi.runEnds(`A peer's line was read.\n\n${last}`);
+
+			expect(saidOf(pi.wants)).toEqual([["question", "which of the two?"]]);
+			expect(
+				pi.entries.filter(
+					(entry) =>
+						(entry as { customType?: string }).customType ===
+						"away-ask-taken-back",
+				),
+				"nothing taken back",
+			).toEqual([]);
+		});
+	}
+
+	it("writes no entry for a Needs you: nothing line with no question standing", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("A peer's line was read.\n\nNeeds you: nothing");
+
+		expect(pi.wants).toEqual([]);
+		expect(
+			pi.entries.filter(
+				(entry) =>
+					(entry as { customType?: string }).customType ===
+					"away-ask-taken-back",
+			),
+		).toEqual([]);
+	});
+
+	// A block is what costs most to lose, and a reply to a peer's line
+	// that closes on the mark by habit is no word that it is over.
+	it("keeps a Blocked: through a later run that ends Needs you: nothing", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Blocked: your login to the registry.");
+		await pi.runEnds("A peer's line was read.\n\nNeeds you: nothing");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "your login to the registry."],
+		]);
+	});
+
+	it("takes back a question when a run away ends Needs you: nothing", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Two ways on.\n\nNeeds you: which of the two?");
+		await pi.goAway();
+		await pi.runEnds("A peer answered it.\n\nNeeds you: nothing");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["question", "which of the two?"],
+			["question", null],
+		]);
+	});
+
+	it("keeps a Blocked: said away through a run away that ends Needs you: nothing", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, registry-login, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: your login to the registry.");
+		await pi.runEnds("A peer's line was read.\n\nNeeds you: nothing");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "your login to the registry."],
+		]);
+	});
+
 	for (const ending of ["Waiting: #12 merging.", "Done: merged it."]) {
 		it(`takes back a question when a run away ends "${ending}"`, async () => {
 			const pi = activate();

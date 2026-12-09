@@ -129,13 +129,11 @@ name or as its `src`, which a room makes in the trees its
 sessions share: a room puts one nowhere else, so a session
 holding one anywhere else could arrive without it; the carry is
 refused where it stands, and whoever chooses what to move to a
-room reads here that it stays without ordering one. Two things
-a session can't see from here still refuse a tree at
-`~/world/trees` on arrival, after it has ended where it left:
-a room on a harness from before its arrival made trees there,
-and a room where something already stands at that name that is
-not the tree as carried, as for a session going back to a room
-it left a tree on. It is written again as the
+room reads here that it stays without ordering one. A room on a
+harness from before its arrival made trees there still refuses
+such a tree on arrival, as does one whose store doesn't hold the
+tree's repository or a commit it needs yet, which a session can't
+see from here. It is written again as the
 trees change and stands through a park. The key is absent,
 never `null`, where no room would refuse it, where the records
 folder is out of reach, which reads as holding nothing, and

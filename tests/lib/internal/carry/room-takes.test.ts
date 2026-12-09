@@ -231,11 +231,13 @@ describe("a tree the broker cut outside home", () => {
 
 // The reason alone names no way on, and the person asked for the carry.
 describe("a refusal said to the person", () => {
-	it("says what a room takes and what to do, after the reason as it stands", () => {
+	// Nothing releases a tree a carry made here, so a way on that the
+	// work tool refuses is no way on: it names what a carry leaves here.
+	it("says what a room takes and what frees each kind of tree, after the reason as it stands", () => {
 		const why = roomRefuses(ROOM, [checkout], here) ?? "";
 
 		expect(toThePerson(why)).toBe(
-			`it holds ~/src/app, which ${ROOM} doesn't take. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src, so release that tree or move the work into one of those, then Carry again`,
+			`it holds ~/src/app, which ${ROOM} doesn't take. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src. Move its work into one of those and release that tree; one a carry made here nothing releases, and a carry leaves it here, keeping no session back, once it is on no branch (\`git switch --detach\` in it) or its folder is moved away. Then Carry again`,
 		);
 	});
 });

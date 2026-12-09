@@ -19,13 +19,17 @@
  * the naming back (`UnnameOwn`). This file holds the halves that touch
  * the machine: where the link leads, the asks of a seat's own hold
  * (the ask to end it among them, `EndOwn`), the command, and whether
- * that command would find the seat's conversation (`startMisses`).
+ * that command would find the seat's conversation (`startMisses`). The
+ * ask of who started the hold (`StartedOwn`) goes the same way, and is
+ * read by lib/mesh/started-own.ts.
  */
 
 import { existsSync, realpathSync } from "node:fs";
 import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { recordSays } from "../carry/begins.ts";
+import { sessionFolderOf } from "../quest/reopening/carried.ts";
 
 /** The link a room's node lays its harness under, read as a session starts. */
 export const LAID_HARNESS = "/nix/var/nix/profiles/node-harness";
@@ -37,6 +41,27 @@ export const LAID_HARNESS = "/nix/var/nix/profiles/node-harness";
  * conversation, so a seat that doesn't read it never asks.
  */
 export const KEEPS_SESSIONS_ENV = "PI_ROOM_KEEPS_SESSIONS";
+
+/**
+ * The variable a room's launcher sets to `1` where it begins a start
+ * made again in the folder a carried session arrived in: it asks
+ * `pi-carry begins` which folder the record of the id it is given
+ * runs in, enters it and names the folder pi keeps for it, as it does
+ * at the arrival. Without it such a start reads pi's sessions folder
+ * alone, so a carried seat that doesn't read it never asks.
+ */
+export const BEGINS_CARRIED_ENV = "PI_ROOM_BEGINS_CARRIED";
+
+/** What a seat on such a room puts the launcher's question with. */
+export interface BeginsCarried {
+	/** The id the start made again will name its session by. */
+	readonly session: string;
+	/**
+	 * What the launcher's own asking is answered with for that id: the
+	 * folder, or nothing (begins-asked.ts, `askBegins`).
+	 */
+	readonly asks: (session: string) => string | undefined;
+}
 
 /**
  * What the launcher needs of a laid harness before it starts a session
@@ -130,10 +155,21 @@ export function roomStartReads(): string {
  * still names the folder it arrived in as where it runs, and pi asks
  * of such a start whether to fork it. Only a hand's copy has that
  * shape, and whoever lays it sets the folder it names.
+ *
+ * Where the launcher begins a carried session's start in the folder
+ * it arrived in (`begins`, {@link BEGINS_CARRIED_ENV}), a record
+ * beneath passes too, when it is the one the launcher's own asking is
+ * answered with: the seat puts that question to the program the
+ * launcher asks, for the id the start will name, so it goes only
+ * where that start would follow. What it is answered holds for that
+ * moment: a record laid beside it afterwards, or another launcher or
+ * program under a seat that waits long for its start, as a parked one
+ * does, is not seen.
  */
 export function startMisses(
 	sessionFile: string | undefined,
 	startReads = roomStartReads(),
+	begins?: BeginsCarried,
 ): string | undefined {
 	if (sessionFile === undefined) return START_UNREAD;
 	let reads: string;
@@ -145,7 +181,28 @@ export function startMisses(
 		// A folder that isn't there holds no record a start could read.
 		return START_UNREAD;
 	}
-	return lies === reads ? undefined : START_MISSES;
+	if (lies === reads) return undefined;
+	return begins !== undefined &&
+		beginsWhereItLies(sessionFile, reads, lies, begins)
+		? undefined
+		: START_MISSES;
+}
+
+/**
+ * Whether the record in `sessionFile`, lying in `lies`, is the one a
+ * launcher that asks where a carried session begins is led to: it is
+ * the record of the id the start names, and the folder that id is
+ * answered with is the one pi keeps `lies` for.
+ */
+function beginsWhereItLies(
+	sessionFile: string,
+	reads: string,
+	lies: string,
+	{ session, asks }: BeginsCarried,
+): boolean {
+	if (recordSays(sessionFile)?.id !== session) return false;
+	const answered = asks(session);
+	return answered !== undefined && sessionFolderOf(reads, answered) === lies;
 }
 
 /** What the node answered an ask to start a hold again. */
@@ -237,6 +294,30 @@ export async function endOwn(
 	return answer.ok ? { ok: true } : answer;
 }
 
+/** What the node answered an ask of who started the hold a process runs in. */
+export type StartedAnswer =
+	| { readonly ok: true; readonly said: unknown }
+	| { readonly ok: false; readonly why: string };
+
+/**
+ * Ask the node at `socket` who started the hold this process runs in
+ * (`StartedOwn`), which it answers from its own book of starts and
+ * writes nothing for. Answers the line it said, read as JSON and no
+ * further, or why none came.
+ */
+export function askStarted(
+	socket: string,
+	withinMs: number = ANSWERS_WITHIN_MS,
+): Promise<StartedAnswer> {
+	return said<StartedAnswer>(socket, { StartedOwn: {} }, withinMs, (line) => {
+		try {
+			return { ok: true, said: JSON.parse(line) };
+		} catch {
+			return { ok: false, why: "its node answered what doesn't read" };
+		}
+	});
+}
+
 /**
  * One ask on a connection of its own, its only line, answered in one:
  * the hold's id under `{"Ok": {<ok>: {"held": id}}}`, an ending as
@@ -248,10 +329,23 @@ function asked(
 	ok: "Named" | "Unnamed" | "Ending",
 	withinMs: number,
 ): Promise<AgainAnswer> {
+	return said<AgainAnswer>(socket, ask, withinMs, (line) => answered(line, ok));
+}
+
+/**
+ * One ask on a connection of its own, its only line: the node's one
+ * line back as `read` takes it, or why none came.
+ */
+function said<T>(
+	socket: string,
+	ask: Record<string, unknown>,
+	withinMs: number,
+	read: (line: string) => T | { ok: false; why: string },
+): Promise<T | { ok: false; why: string }> {
 	return new Promise((resolve) => {
 		const connection = createConnection(socket);
 		let heard = "";
-		const settle = (answer: AgainAnswer) => {
+		const settle = (answer: T | { ok: false; why: string }) => {
 			clearTimeout(late);
 			connection.destroy();
 			resolve(answer);
@@ -271,7 +365,7 @@ function asked(
 		connection.on("data", (chunk: string) => {
 			heard += chunk;
 			const end = heard.indexOf("\n");
-			if (end >= 0) settle(answered(heard.slice(0, end), ok));
+			if (end >= 0) settle(read(heard.slice(0, end)));
 			else if (heard.length > MOST_ANSWER) {
 				settle({ ok: false, why: "its node answered what doesn't read" });
 			}

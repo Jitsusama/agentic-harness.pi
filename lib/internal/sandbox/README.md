@@ -82,6 +82,9 @@ sandbox its hour-long tokens.
 - **`tree-git.ts`**: where pi may run git outside the sandbox, and
   with which git folder: a tree only as its own files agree, and in a
   sandboxed session only in repositories the fence guards.
+- **`refusal-kind.ts`**: a refusal of that git in fixed words of its
+  kind that name no path, for a listing or a log: the refusal's own
+  words name folders a command in the tree could choose.
 - **`own-settings.ts`**: what that git is told in a cloud room's
   repository, whose own settings a sandboxed command can write, so
   none of them names a program git starts: the machine's or git's own

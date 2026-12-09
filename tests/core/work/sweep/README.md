@@ -14,4 +14,11 @@ how many at once, is in `sweep-status.test.ts`; the trees whose index
 is too large to read, and the minutes a run asks and judges for from
 its turn, are in `sweep-light.test.ts`. The turns it gives the
 other providers' trees, never judged first, then judged longest ago, are
-in `sweep-others-turns.test.ts`. What they stand on is in `../support/`.
+in `sweep-others-turns.test.ts`, and those it gives ended sessions'
+worktrees, the trees the run before left first across every
+repository, are in `sweep-ended-turns.test.ts`; the file both keep
+their turns in is tested in `sweep-turns.test.ts`. A claimed tree the
+node says lesser, weighed by a sign of its session having left, is in
+`sweep-node-lesser.test.ts`. Which kinds of refusal kept the trees
+pi's git wouldn't run in, as the log's line says them, is in
+`sweep-refused.test.ts`. What they stand on is in `../support/`.

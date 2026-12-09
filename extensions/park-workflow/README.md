@@ -176,6 +176,44 @@ asks for by hand. A rollover asks the same start again, so it too now
 ends the process where parking is off, rather than switching logs
 within it.
 
+A start again on the log the session runs on, as moved links ask
+or its person asks by hand, takes its bash calls with it: one out
+within its watch holds it no longer, and job-workflow lets the calls
+go at the quit and takes them up as the log is opened again
+(`lib/internal/session/restart-carries.ts`). On 9 December three
+sessions ran code ten to seventeen hours old, each refused a start
+every ten minutes for a command it laid again as the last ended. A
+fleet, a review round, a heavy run, a call a day old or past its
+time limit, and an end not yet said hold it as before, and so does
+every job where the start is on another log, as a rollover's is,
+since that log's start reads nothing of them.
+
+The watch lets a call go only where the job workflow on its bus
+answers that it carries at a start again. One loaded from before
+that answers nothing, as a reload across moved links can leave it,
+and there every call holds as it did, since that quit would stop
+them and say nothing. Past every refusal, as it arms the exit, the
+watch marks the process with the log that exit starts again on.
+Nothing takes the armed exit back, so nothing takes the mark back:
+whichever quit of the process comes next, a second on or an hour,
+carries. A signal's quit carries nothing, and its log says each
+call was cut off.
+
+What the carry does not do:
+
+- Where the process can't be replaced in place and its holder can't
+  be woken, the window stays parked until a key starts it. The calls
+  were let go at the quit and are named in the log, but nothing
+  watches them until then: one with a time limit runs past it, and
+  its end is said only by the start the key brings.
+- Replaced in place, a carried call stays a child of the same
+  process, which the new pi never waits on. On Linux it is read as
+  ended from its kept files; it is reaped only as that pi ends.
+- The ask and the mark are trusted as any word on the session's own
+  bus and process is. Nothing outside the process reaches either.
+- A seat on a room starts again through its node and carries
+  nothing this way.
+
 A seat on a room has no such holder: its node holds it and tells it
 a worker socket (`MYCELIUM_WORKER_SOCKET`). Its hold may name a wake
 file all the same, and runs the seat through the room's fence program
@@ -205,7 +243,17 @@ across a start (`PI_ROOM_KEEPS_SESSIONS`), where a wake would open
 an empty one, and a seat whose record lies anywhere but directly in
 pi's sessions folder, as one a carry brought does, since its node
 wakes it by its id from that folder alone and would find nothing;
-the clock's park of such a seat is refused the same. A pi that a
+the clock's park of such a seat is refused the same. One a carry
+brought parks all the same where its launcher says it begins a wake
+in the folder the seat arrived in (`PI_ROOM_BEGINS_CARRIED`), and
+its record is the one that launcher is led to: the seat asks the
+program the launcher asks, by the same name
+(`lib/internal/reload/begins-asked.ts`), keeps its answer five
+minutes between looks and asks afresh as it parks. A parked seat
+is woken by whatever launcher and program its room runs at that
+wake, which may be days on: what it was answered as it parked is
+not asked again, so a room whose image moved back in between
+wakes it where no conversation is found. A pi that a
 seat's command started never parks: its
 node finds a hold by the asker's forebears, so its park would name
 and mark the seat's.

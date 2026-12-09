@@ -41,7 +41,11 @@ import {
 } from "../../lib/core/review/posting/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
-import { askedGrant, isAsked, isPointedAt } from "./asked.ts";
+import {
+	startUnasked,
+	type Unasked,
+} from "../../lib/internal/session/started-ask.ts";
+import { askedGrant, isAsked, onlyPointedAt, pointedAtBy } from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
@@ -120,8 +124,29 @@ const STILL = {
 	asked:
 		"The person asked for a review of this change, and that posts on their ask: put what there is to say in a draft with review_draft and publish that.",
 	pointed:
-		"The person's last line asks for a review of what a link leads to. Where this change is what it leads to, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their ask.",
+		"asks for a review of what a link leads to. Where this change is what it leads to, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their ask.",
+	"only pointed":
+		"The person's line does nothing but point, at this change or at a link that led here, and a review of it posts on that. Where a review is what they want of it, put what there is to say in a draft with review_draft and publish that.",
+	"only pointed at a link":
+		"does nothing but point at a link. Where what it leads to asks them for a review of this change, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their line.",
 	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
+};
+
+/** What every {@link UNTYPED} line ends with: what the rule gives the person. */
+const NOBODYS = "so it isn't posted in their name.";
+
+/**
+ * What a refusal adds in a session started with words that are
+ * nobody's ask, by why they are, where nothing the person typed since
+ * stands for the change: what holds the review, and for an ask of
+ * theirs that can't be taken, that they be told where they asked.
+ */
+const UNTYPED: Record<Unasked, string> = {
+	node: `This session was started with words its node doesn't say the person asked: nobody typed for this review, ${NOBODYS}`,
+	other: `This session's node says the person asked for a start, but with other words than this one's: nobody typed for this review, ${NOBODYS}`,
+	lapsed: `This session's node says the person asked for its start at a time more than a day from this machine's clock, and an ask stands a day: nobody typed for this review since, ${NOBODYS}`,
+	taken: `The person's ask this session was started with was taken before, by an earlier pi started with the same words, and an ask posts once: nobody typed for this review since, ${NOBODYS} Say so to the person where they asked.`,
+	unwritten: `This machine couldn't write down that the person's ask this session was started with was taken, and an ask that can't be held to once is no ask, ${NOBODYS} Say so to the person where they asked.`,
 };
 
 /** The most of a host's own failure a refusal passes on. */
@@ -176,8 +201,14 @@ export async function postingFor(
 			why: "This change couldn't be read, so who wrote it can't be told, and nothing is posted here.",
 		};
 	}
-	const listed = await byTheList(bound, proposal);
-	if (listed.may) return listed;
+	const said = await byTheList(bound, proposal);
+	if (said.may) return said;
+	const listed = said;
+	// A start whose words are nobody's ask is told what that holds, only
+	// where nothing the person typed since stands for this change: beside
+	// a line of theirs it would say nobody typed.
+	const unasked = startUnasked(session);
+	const nobodys = unasked === undefined ? "" : ` ${UNTYPED[unasked]}`;
 	// What goes on the person's word is a draft the tool showed them.
 	const change = bound.target.change;
 	if (asking.draft === undefined) {
@@ -198,14 +229,20 @@ export async function postingFor(
 			ask !== undefined && "spent" in ask
 				? `${listed.why} Also, the line the person typed ("${ask.spent.slice(0, SPENT_MOST)}") spoke of one change and went on ${ask.on}, so it asks for no comment here: one goes here once a line they type in this session's window names this change or speaks of several.`
 				: listed.why;
+		// Whether a bare pointer wants a review is the session's reading.
+		const bare = onlyPointedAt(session, change, proposal.url);
 		if (isAsked(session, change, proposal.url)) {
-			return { may: false, why: `${why} ${STILL.asked}`, asked: true };
+			const still = bare ? STILL["only pointed"] : STILL.asked;
+			return { may: false, why: `${why} ${still}`, asked: true };
 		}
 		// Of a change the session picked nothing says the person asked.
-		const still = isPointedAt(session, change, proposal.url)
-			? STILL.pointed
-			: STILL.draft;
-		return { may: false, why: `${why} ${still}` };
+		const pointer = pointedAtBy(session, change, proposal.url);
+		if (pointer !== undefined) {
+			const pointed = bare ? STILL["only pointed at a link"] : STILL.pointed;
+			return { may: false, why: `${why} ${pointer} ${pointed}` };
+		}
+		const untyped = ask === undefined ? nobodys : "";
+		return { may: false, why: `${why}${untyped} ${STILL.draft}` };
 	}
 	// The person's own ask for a review of this change is their word.
 	const ask = askedGrant(session, {
@@ -224,9 +261,11 @@ export async function postingFor(
 	const draft = asItStands(asking.draft, proposal.headCommit);
 	const typed = typedGrant(session, change, draft);
 	if ("done" in typed) return { may: true, granted: typed };
+	// Shown a draft, the person is at this window, whatever started it.
+	const untyped = ask === undefined && typed.lacks === "showing" ? nobodys : "";
 	return {
 		may: false,
-		why: `${listed.why} ${ask?.unread ?? STILL[typed.lacks]}`,
+		why: `${listed.why}${untyped} ${ask?.unread ?? STILL[typed.lacks]}`,
 	};
 }
 

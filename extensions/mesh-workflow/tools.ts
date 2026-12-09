@@ -56,6 +56,7 @@ import {
 	lowerLook,
 	raiseLook,
 	tellLooksThrough,
+	whereSaid,
 } from "./look-want.ts";
 import { refusedSection } from "./refusals.ts";
 import { sendDrawing } from "./send-drawing.ts";
@@ -368,7 +369,7 @@ export function registerTools(
 		exposure: "deferred",
 		label: "Mesh",
 		description:
-			"Say that this session's quest has something waiting on the person that only they can do (a login, a look, a decision, a yes), or that it no longer waits. It shows in the launcher's Needs You and outlives this session. Every item says how it will be known done (doneWhen), so it can clear itself: a check the desktop's daemon runs, a signal it hears, or the person saying so where nothing else can tell. An item is ready at once unless readyWhen says what it waits for; ready raises a notice. The answer says when no daemon judges checks and signals yet, and then the item moves on only when you say it again. A switch signal with a commit means a switch to that commit or past it. Say it again with the same id to change it, and with done: true to settle it sooner. Not for a message saved as a draft for them to send (a Slack draft, a mail draft or any other tool's; not a review's draft): carry on, and say once, in the reply that ends the run, where it is and that nothing was sent.",
+			"Say that this session's quest has something waiting on the person that only they can do (a login, a look, a decision, a yes), or that it no longer waits. It shows in the launcher's Needs You and outlives this session. Every item says how it will be known done (doneWhen), so it can clear itself: a check the desktop's daemon runs, a signal it hears, or the person saying so where nothing else can tell. An item is ready at once unless readyWhen says what it waits for; ready raises a notice. The answer says when no daemon judges checks and signals yet, and then the item moves on only when you say it again. A switch signal with a commit means a switch to that commit or past it. Say it again with the same id to change it, and with done: true to settle it sooner. Not for a push of a branch to the remote its checkout fetches from, which needs nobody's word unless it replaces what the remote holds or goes to trunk: push it. Not for a message saved as a draft for them to send (a Slack draft, a mail draft or any other tool's; not a review's draft): carry on, and say once, in the reply that ends the run, where it is and that nothing was sent.",
 		parameters: Type.Object({
 			id: Type.String({
 				description:
@@ -596,12 +597,14 @@ export function registerTools(
 			const look = pointAt(at.looks, pointing, pointer, now);
 			const again = stood.some((one) => one.id === look.id);
 			const told = await lookTold(at, look, again, now);
+			// A look to read can wait beneath what the session asks of him.
+			let listed = true;
 			if (looksCross()) {
 				tellLooksThrough(tellPick);
-				raiseLook(look, tellPick);
+				listed = raiseLook(look, tellPick);
 			}
 			return answer(
-				`On the person's look list: ${look.title}. ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
+				`${whereSaid(look.title, listed)} ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
 				{ look, ...(told.record ? { ask: told.record } : {}) },
 			);
 		}),

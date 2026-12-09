@@ -13,12 +13,12 @@ import {
 	forgetLookTeller,
 	LOOK_PICKED,
 	raiseLook,
-	SEEN,
 } from "../../../extensions/mesh-workflow/look-want.ts";
 import { registerTools } from "../../../extensions/mesh-workflow/tools.ts";
 import {
 	createWants,
 	onWants,
+	SEEN,
 	type WantEvent,
 	wantId,
 } from "../../../lib/internal/session/wants.ts";

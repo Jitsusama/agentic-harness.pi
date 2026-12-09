@@ -118,6 +118,19 @@ export function disposeAll(): void {
 	dirs = [];
 }
 
+/**
+ * Have `setup`'s memory hand its records back by key. A listing comes in
+ * the folder's own order, creation order on tmpfs and btrfs and by hash
+ * on ext4, so no naming of the files can settle it.
+ */
+export function listedByKey(setup: { memory: TreeMemory }): void {
+	const recall = setup.memory.recall.bind(setup.memory);
+	setup.memory.recall = () =>
+		[...recall()].sort((one, two) =>
+			one.identity.key < two.identity.key ? -1 : 1,
+		);
+}
+
 /** A repository with a remote, a records folder and a trees folder. */
 export async function setUp() {
 	const remote = await freshRepo("sweep-remote");
@@ -169,6 +182,7 @@ export async function setUp() {
 				| "stopsJudgingAt"
 				| "standsDownFor"
 				| "exec"
+				| "walked"
 			>
 		> = {},
 	) =>
