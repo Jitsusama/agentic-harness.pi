@@ -84,6 +84,7 @@ import {
 	fencedCommand,
 	isHandedName,
 } from "../fence/fence-command.ts";
+import type { ConfigHomeReader } from "../fence/fence-config-home.ts";
 import { fenceDevCopies, gitGlobalIn } from "../fence/fence-dev.ts";
 import { DIRENV_VARIABLE, fencedDirenv } from "../fence/fence-direnv.ts";
 import type { Disk } from "../fence/fence-disk.ts";
@@ -528,6 +529,8 @@ export type Sandbox =
 			readonly nixDoors?: NixDoorDisk;
 			/** What reads the machine's grants, unless `machineGrants`. */
 			readonly grants?: GrantsReader;
+			/** What finds the config home to keep, unless `keptConfigHome`. */
+			readonly configHome?: ConfigHomeReader;
 	  })
 	| (Logged & {
 			readonly kind: "seatbelt";

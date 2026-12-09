@@ -427,6 +427,12 @@ export interface FencePlace extends Worktrees {
 	 * `grants` binds only what its mounts hide.
 	 */
 	readonly naming?: MachineGrants;
+	/**
+	 * The config home where it lies outside what the fence keeps
+	 * read-only already, at its real path (`fence-config-home.ts`), kept
+	 * read-only as the home folder's `.config` is.
+	 */
+	readonly configHome?: string;
 }
 
 /**

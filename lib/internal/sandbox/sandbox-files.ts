@@ -24,6 +24,7 @@ import {
 	fenceRefusesRead,
 	fenceRefusesWrite,
 } from "../fence/fence.ts";
+import type { ConfigHomeReader } from "../fence/fence-config-home.ts";
 import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import {
 	MAC_PROGRAMS,
@@ -151,6 +152,8 @@ interface FilePlace {
 	served?: boolean;
 	/** Whether on a Mac, whose volumes fold case; this process's by default. */
 	mac?: boolean;
+	/** What finds the config home to keep, unless `keptConfigHome`. */
+	configHome?: ConfigHomeReader;
 }
 
 /**
