@@ -1,8 +1,9 @@
 /**
  * What a carried session's newest carry has lying beside its done
  * file, as whoever turns the session away says it: why a word that
- * the carry failed isn't believed, and where its node kept what a
- * failed pi-carry said. An older carry's say nothing of the newest.
+ * the carry failed isn't believed, and, beside such a word alone, the
+ * file lying under the name its node keeps what a failed pi-carry
+ * said by. An older carry's say nothing of the newest.
  */
 
 import { writeFileSync } from "node:fs";
@@ -39,15 +40,31 @@ describe("what lies beside the done file of a carried session's newest carry", (
 		expect(away?.failedSaid, "its node kept nothing").toBeUndefined();
 	});
 
-	it("is where its node kept what a failed pi-carry said, where a plain file lies there", () => {
+	// The file is whichever carry of the quest failed last, under a name
+	// a fenced command can write: with no word of this carry beside it,
+	// nothing ties it to this carry, and it is named to nobody.
+	it("is no file where a plain one lies there and no word of the carry does", () => {
 		const workspaces = folder(made, "workspaces");
 		const kept = saidBeside(done(workspaces, LEFT));
 		writeFileSync(kept, "all it said");
 
 		const away = carriedAway(asked(workspaces));
 
-		expect(away?.failedSaid).toBe(kept);
+		expect(away?.at, "it is away by that carry").toBe(LEFT);
+		expect(away).not.toHaveProperty("failedSaid");
 		expect(away?.doubted, "no word lies there").toBeUndefined();
+	});
+
+	it("is the file lying there, beside a word of the carry that isn't believed", () => {
+		const workspaces = folder(made, "workspaces");
+		const kept = saidBeside(done(workspaces, LEFT));
+		writeFileSync(kept, "all it said");
+		failed(workspaces, LEFT, "push", "01a19111-other");
+
+		const away = carriedAway(asked(workspaces));
+
+		expect(away?.doubted).toBe("it names another session");
+		expect(away?.failedSaid).toBe(kept);
 	});
 
 	it("is neither where nothing lies there", () => {
