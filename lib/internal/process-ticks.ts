@@ -16,7 +16,7 @@
  * written without them, core's account decides as before.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { endianness } from "node:os";
 import {
 	askedOnce,
@@ -24,10 +24,16 @@ import {
 	ownerNow,
 	ownerStanding,
 	type ProcessFacts,
+	sameProcess,
 	systemFacts,
 } from "../core/process/index.ts";
 import { hostedStanding } from "../core/session/registry.ts";
-import type { NestedListing } from "./process/nested.ts";
+import {
+	type NestedListing,
+	type NestedProcess,
+	nestedFromProc,
+} from "./process/nested.ts";
+import { MACHINES_OWN } from "./process/pid-namespace.ts";
 import { isRecord } from "./record.ts";
 
 /** A process's start in ticks since boot; nothing when it cannot be read. */
@@ -191,10 +197,39 @@ export function ticksOfStat(stat: string): number | undefined {
 	return Number.isSafeInteger(ticks) ? ticks : undefined;
 }
 
+/**
+ * One listing of the nested processes kept and handed out again while
+ * it can still speak for whoever is asked after, so a census of many
+ * records reads /proc once. A listing that began later than `since`
+ * will do; an earlier one is read again. A reading that failed is not
+ * kept.
+ */
+export function listedOnce(list: () => NestedListing | undefined): Nested {
+	let kept: NestedListing | undefined;
+	return async (since) => {
+		if (kept === undefined || kept.began <= since) kept = list();
+		return kept;
+	};
+}
+
+/** This machine's /proc, read at once as every start here is. */
+function nestedHere(): NestedListing | undefined {
+	return nestedFromProc(systemFacts.pidSpace?.(), {
+		list: () => readdirSync("/proc"),
+		text: (path) => readFileSync(path, "utf8"),
+		link: (path) => readlinkSync(path),
+		ticksOf: ticksOfStat,
+		ticksPerSecond: clockTicksPerSecond(),
+		now: Date.now,
+	});
+}
+
 /** This machine's account of its processes, ticks included. */
 export const tickFacts: TickFacts = {
 	...systemFacts,
 	startTicks: startTicksFromProc,
+	// Only Linux counts pids in namespaces, and only its /proc says so.
+	...(process.platform === "linux" ? { nested: listedOnce(nestedHere) } : {}),
 };
 
 /** A process as a record names it, with its start in ticks where there are any. */
@@ -209,19 +244,145 @@ export async function tickedOwnerNow(
 }
 
 /**
+ * How long after an owner's recorded start a listing must have begun to
+ * speak for it. A record's start in milliseconds is worked out from a
+ * boot time the kernel moves by seconds, so a listing begun within
+ * this of it may be older than the process and is read again.
+ */
+const SPEAKS_AFTER_MS = 60_000;
+
+/**
+ * How old a listing may be and still say a process runs. One kept
+ * longer can say who was absent, which never changes, and not who is
+ * still there.
+ */
+const FOUND_STALE_MS = 2000;
+
+/**
  * Whether a recorded process still runs: by its ticks when the record
  * names its boot and ticks and the machine can say both, so a suspend
- * never ends it; by core's account otherwise.
+ * never ends it; by core's account otherwise. A process this reader's
+ * own table calls gone is then looked for among those counted in
+ * another pid namespace ({@link standingElsewhere}), since a fence's
+ * pi and a cloud room's seat each count their own.
  */
 export async function tickedStanding(
 	owner: SpacedOwner,
 	facts: TickFacts = tickFacts,
 ): Promise<Standing> {
-	const standing = await standingByTicks(owner, facts);
-	if (standing === undefined) return ownerStanding(owner, facts);
+	// The process first, its conversation after: a conversation closed
+	// in a host that still runs is gone whatever a namespace holds.
+	const process = owner.session === undefined ? owner : processOf(owner);
+	// A pid the record says was counted elsewhere is not asked of this
+	// table at all: whoever wears it here is somebody else, and might
+	// have started in the same second.
+	const here = countedElsewhere(process, facts)
+		? "gone"
+		: ((await standingByTicks(process, facts)) ??
+			(await ownerStanding(process, facts)));
+	const standing =
+		here === "gone" ? await standingElsewhere(process, facts) : here;
 	return standing === "running" && owner.session !== undefined
 		? (facts.sessionStanding?.(owner) ?? hostedStanding(owner))
 		: standing;
+}
+
+/**
+ * Whether the record says its pid was counted in another namespace
+ * than the reader's. Only when both are known: a record from before
+ * namespaces were kept, or a machine that names none, is judged by the
+ * reader's table as before.
+ */
+function countedElsewhere(
+	owner: SpacedOwner,
+	facts: Pick<ProcessFacts, "pidSpace">,
+): boolean {
+	if (owner.pidSpace === undefined) return false;
+	const asking = facts.pidSpace?.();
+	return asking !== undefined && asking !== owner.pidSpace;
+}
+
+/** The process a hosted conversation's record names, without the conversation. */
+function processOf(owner: SpacedOwner): SpacedOwner {
+	return {
+		pid: owner.pid,
+		startedAt: owner.startedAt,
+		...(owner.bootId === undefined ? {} : { bootId: owner.bootId }),
+		...(owner.startTicks === undefined ? {} : { startTicks: owner.startTicks }),
+		...(owner.pidSpace === undefined ? {} : { pidSpace: owner.pidSpace }),
+	};
+}
+
+/**
+ * Where a process stands that the reader's own table calls gone.
+ *
+ * That table answers only for pids counted where the reader is. A pid
+ * counted in another namespace names somebody else in it, or nobody,
+ * so its word ends a process only where the record says the pid was
+ * counted here. Otherwise the process is looked for among those the
+ * reader sees counted below it, by the pid it calls itself and its
+ * start. The machine's own namespace sees every process, so there one
+ * not found has ended; a reader in a namespace of its own sees only
+ * what it holds, so there one counted elsewhere and not found can't be
+ * told, which every caller that frees something reads as still there.
+ *
+ * A record from before namespaces were kept is ended by a reader beside
+ * it as before, since it can't be told from one that reader counted,
+ * and is still found from above. Where no namespace is read, as on a
+ * Mac, there is none to be counted in and the table's word stands.
+ */
+async function standingElsewhere(
+	owner: SpacedOwner,
+	facts: TickFacts,
+): Promise<Standing> {
+	const boot = facts.bootId?.();
+	if (
+		owner.bootId !== undefined &&
+		boot !== undefined &&
+		boot !== owner.bootId
+	) {
+		return "gone";
+	}
+	const asking = facts.pidSpace?.();
+	if (asking === undefined || owner.pidSpace === asking) return "gone";
+	const elsewhere = owner.pidSpace !== undefined;
+	const untold = elsewhere ? "unknown" : "gone";
+	if (facts.nested === undefined) return untold;
+	const first = await facts.nested(owner.startedAt + SPEAKS_AFTER_MS);
+	const stale =
+		first !== undefined &&
+		holds(first, owner) &&
+		Date.now() - first.began > FOUND_STALE_MS;
+	const listing = stale ? await facts.nested(Date.now() - 1) : first;
+	const seesAll = asking === MACHINES_OWN;
+	if (listing === undefined) return seesAll ? "unknown" : untold;
+	if (holds(listing, owner)) return "running";
+	return seesAll ? "gone" : untold;
+}
+
+/** Whether `listing` holds the process `owner` names. */
+function holds(listing: NestedListing, owner: SpacedOwner): boolean {
+	return listing.processes.some((one) => isIt(one, owner));
+}
+
+/**
+ * Whether `one`, a process counted below the reader, is the one `owner`
+ * names: it calls itself that pid, started when the record says, by
+ * ticks where the record keeps them and its boot, and is counted in
+ * the namespace the record names, where both say one.
+ */
+function isIt(one: NestedProcess, owner: SpacedOwner): boolean {
+	if (one.pid !== owner.pid) return false;
+	if (
+		owner.pidSpace !== undefined &&
+		one.pidSpace !== undefined &&
+		one.pidSpace !== owner.pidSpace
+	) {
+		return false;
+	}
+	return owner.startTicks !== undefined && owner.bootId !== undefined
+		? one.startTicks === owner.startTicks
+		: sameProcess(one.startedAt, owner.startedAt);
 }
 
 /**
@@ -231,28 +392,22 @@ export async function tickedStanding(
  */
 export function inItsSpace<T extends Owner>(
 	owner: T,
-	_facts: Pick<ProcessFacts, "pidSpace">,
+	facts: Pick<ProcessFacts, "pidSpace">,
 ): T & { readonly pidSpace?: string } {
-	return owner;
-}
-
-/**
- * One listing of the nested processes kept and handed out again while
- * it can still speak for whoever is asked after, so a census of many
- * records reads /proc once.
- */
-export function listedOnce(list: () => NestedListing | undefined): Nested {
-	return async () => list();
+	const pidSpace = facts.pidSpace?.();
+	return pidSpace === undefined ? owner : { ...owner, pidSpace };
 }
 
 /**
  * The machine's facts, each process asked about once, as core's
- * `askedOnce` does, with the ticks carried through, which it drops.
+ * `askedOnce` does, with the ticks and the listing of nested processes
+ * carried through, which it drops.
  */
 export function askedOnceWithTicks(facts: TickFacts): TickFacts {
 	return {
 		...askedOnce(facts),
 		...(facts.startTicks ? { startTicks: facts.startTicks } : {}),
+		...(facts.nested ? { nested: facts.nested } : {}),
 	};
 }
 

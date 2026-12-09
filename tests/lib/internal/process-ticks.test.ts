@@ -108,6 +108,16 @@ describe("a recorded process counted in another pid namespace", () => {
 		).toBe("unknown");
 	});
 
+	it("is not taken for the reader's own pid started at the same tick", async () => {
+		// A room starts its seats together: both pid 2, both at 500.
+		const beside = reader(SEAT_A, { 2: 500 });
+
+		expect(
+			await tickedStanding(seat(500, SEAT_B), beside),
+			"the reader's own pi answering for another seat's would keep that seat's record alive after it ended",
+		).toBe("unknown");
+	});
+
 	it("is ended by the table of a reader that counted it", async () => {
 		const same = reader(SEAT_A, { 2: 900 });
 

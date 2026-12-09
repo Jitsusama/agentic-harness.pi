@@ -47,6 +47,8 @@ import { isGone, isPassingFault } from "../../internal/files/errno.ts";
 import { processGlobal } from "../../internal/process/process-global.ts";
 import {
 	askedOnceWithTicks,
+	inItsSpace,
+	type SpacedOwner,
 	tickedStanding,
 	tickFacts,
 } from "../../internal/process-ticks.ts";
@@ -1011,10 +1013,14 @@ async function spent(tree: HeldTree, facts: ProcessFacts): Promise<boolean> {
 }
 
 /** Whether two records name the same conversation or plain pi process. */
-function sameOwner(one: Owner, two: Owner): boolean {
+function sameOwner(one: SpacedOwner, two: SpacedOwner): boolean {
 	return (
 		one.pid === two.pid &&
 		sameProcess(one.startedAt, two.startedAt) &&
+		// Two seats started in one second are each pid 2 at that start.
+		(one.pidSpace === undefined ||
+			two.pidSpace === undefined ||
+			one.pidSpace === two.pidSpace) &&
 		one.host === two.host &&
 		one.session === two.session
 	);
@@ -1025,7 +1031,11 @@ async function holderNow(
 	facts: ProcessFacts,
 	session?: string,
 ): Promise<Owner | undefined> {
-	return hosted() ? sessionOwner(session) : ownerNow(facts);
+	if (hosted()) return sessionOwner(session);
+	const owner = await ownerNow(facts);
+	// A fence and a cloud room's seat count their own pids, so the
+	// record says which namespace counted this one.
+	return owner && inItsSpace(owner, facts);
 }
 
 /** Whether a record read back off disk says enough to be useful. */

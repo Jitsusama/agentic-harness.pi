@@ -100,3 +100,12 @@ it("the machine's own namespace says the holder ended once no process below is i
 		),
 	).toEqual([]);
 });
+
+it("two seats started in the same second are two holders", async () => {
+	const memory = await heldBySeatB();
+
+	expect(
+		await memory.otherHolders(path, seat(SEAT_A, B_STARTED + 500)),
+		"a room starts its seats together, each pid 2 at that second, and one is not the other",
+	).toEqual([holder]);
+});

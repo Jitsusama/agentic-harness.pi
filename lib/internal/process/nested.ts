@@ -47,22 +47,105 @@ export interface NestedReads {
 }
 
 /**
+ * Errors that mean a process has nothing to read: it ended since the
+ * listing, or it is another user's. Any other, such as running out of
+ * files, means the reading missed somebody and can't say who is absent.
+ */
+const NOTHING_TO_READ = new Set(["ENOENT", "ESRCH", "EACCES", "EPERM"]);
+
+/** What `read` gives, or nothing where the process has nothing to read. */
+function readOf<T>(read: () => T): T | undefined {
+	try {
+		return read();
+	} catch (error) {
+		const code =
+			error instanceof Error && "code" in error ? error.code : undefined;
+		if (typeof code === "string" && NOTHING_TO_READ.has(code)) {
+			return undefined;
+		}
+		throw error;
+	}
+}
+
+/** Whether `said` is a pid as the kernel writes one. */
+function isPid(said: string): boolean {
+	return /^[1-9]\d*$/.test(said);
+}
+
+/**
  * The pid a process counts itself as in the innermost namespace it is
  * in, from its status as a reader above sees it; nothing for a process
  * counted where the reader is, or a kernel that doesn't say.
  */
-export function innermostPid(_status: string): number | undefined {
-	return undefined;
+export function innermostPid(status: string): number | undefined {
+	const line = status.split("\n").find((one) => one.startsWith("NSpid:"));
+	if (line === undefined) return undefined;
+	// One pid for each namespace it is counted in, the reader's first.
+	const counted = line.slice("NSpid:".length).trim().split(/\s+/);
+	if (counted.length < 2 || !counted.every(isPid)) return undefined;
+	const innermost = Number(counted.at(-1));
+	return Number.isSafeInteger(innermost) ? innermost : undefined;
+}
+
+/** When the machine booted, in milliseconds, as /proc/stat says it. */
+function bootedAt(system: string): number | undefined {
+	const line = system.split("\n").find((one) => one.startsWith("btime "));
+	const seconds = Number(line?.slice("btime ".length));
+	return line !== undefined && Number.isSafeInteger(seconds)
+		? seconds * 1000
+		: undefined;
+}
+
+/** The process /proc lists as `name`, where it is counted below `here`. */
+function nestedOne(
+	name: string,
+	here: string | undefined,
+	booted: number,
+	reads: NestedReads,
+): NestedProcess | undefined {
+	const dir = `/proc/${name}`;
+	// The link is one call and says most processes are counted here; it
+	// refuses for another user's, whose status still reads.
+	const pidSpace = readOf(() => reads.link(`${dir}/ns/pid`));
+	if (pidSpace !== undefined && pidSpace === here) return undefined;
+	const status = readOf(() => reads.text(`${dir}/status`));
+	const pid = status === undefined ? undefined : innermostPid(status);
+	if (pid === undefined) return undefined;
+	const stat = readOf(() => reads.text(`${dir}/stat`));
+	const startTicks = stat === undefined ? undefined : reads.ticksOf(stat);
+	if (startTicks === undefined) return undefined;
+	return {
+		pid,
+		startTicks,
+		// The arithmetic core's start time does, so the two agree.
+		startedAt: Math.round(booted + (startTicks * 1000) / reads.ticksPerSecond),
+		...(pidSpace === undefined ? {} : { pidSpace }),
+	};
 }
 
 /**
  * Every process `reads` lists that counts its pids below `here`, the
  * reader's own namespace, or nothing where the reading can't be
- * trusted.
+ * trusted: /proc unlisted, no boot time, or a read that failed for any
+ * reason but its process having gone or being another user's.
  */
 export function nestedFromProc(
-	_here: string | undefined,
-	_reads: NestedReads,
+	here: string | undefined,
+	reads: NestedReads,
 ): NestedListing | undefined {
-	return undefined;
+	const began = reads.now();
+	try {
+		const booted = bootedAt(reads.text("/proc/stat"));
+		if (booted === undefined) return undefined;
+		const processes: NestedProcess[] = [];
+		for (const name of reads.list()) {
+			if (!isPid(name)) continue;
+			const one = nestedOne(name, here, booted, reads);
+			if (one !== undefined) processes.push(one);
+		}
+		return { began, processes };
+	} catch {
+		// A reading that missed a process says nothing of who is absent.
+		return undefined;
+	}
 }
