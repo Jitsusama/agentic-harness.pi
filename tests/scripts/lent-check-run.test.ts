@@ -43,6 +43,8 @@ const COPIED = [
 	"scripts/lent-check-failed.ts",
 	"lib/internal/record.ts",
 ];
+/** The cores the clone's stand-in `nproc` says the machine has. */
+const CORES = 12;
 /** A case that fails, as a scenario names it. */
 const FAILS = "tests/a.test.ts|a case|expected 1 to be 2\n";
 
@@ -51,7 +53,10 @@ afterEach(() => {
 	removeAll(made);
 });
 
-/** A clone at a change on its base, and a stand-in pnpm before all else. */
+/**
+ * A clone at a change on its base, and a stand-in pnpm and nproc before
+ * all else.
+ */
 async function repository() {
 	const origin = await bareOrigin(made);
 	const checkout = await cloneAt(origin, join(folder(made, "clone"), "h"));
@@ -71,6 +76,8 @@ async function repository() {
 		`#!/usr/bin/env bash\nexec bash ${STAND_IN} "$@"\n`,
 	);
 	chmodSync(join(bin, "pnpm"), 0o755);
+	writeFileSync(join(bin, "nproc"), `#!/usr/bin/env bash\necho ${CORES}\n`);
+	chmodSync(join(bin, "nproc"), 0o755);
 	return { checkout, base, bin, scenario: folder(made, "scenario") };
 }
 
@@ -253,12 +260,69 @@ describe("lent-check-run.sh", () => {
 		);
 	});
 
-	it("runs its tests without the worker count test:host sets, whatever shell asked", async () => {
-		const answered = await judged({}, { PI_HOST_WORKERS: "8" });
+	// Until 9 December every run went without the count, so a change that
+	// reached every test ran the process lane a file at a time: about 52
+	// minutes, against under 12 for the two lanes run apart.
+	it("gives each judging's first run a process file for each two cores to run at once", async () => {
+		const answered = await judged({});
 
 		expect(answered.code, answered.said).toBe(0);
-		expect(answered.workers("head")).toBe("unset");
-		expect(answered.workers("package")).toBe("unset");
+		expect(answered.workers("head")).toBe(String(CORES / 2));
+		expect(answered.workers("package")).toBe(String(CORES / 2));
+	});
+
+	it("gives them the count its shell names instead, where it names one", async () => {
+		const answered = await judged({}, { PI_HOST_WORKERS: "3" });
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.workers("head")).toBe("3");
+		expect(answered.workers("package")).toBe("3");
+	});
+
+	// What failed is judged as it always ran, the process lane a file at
+	// a time, and the base's own config may not let the two lanes run
+	// together with a count at all.
+	it("gives no count to a run of what failed, at the head or the base", async () => {
+		const answered = await judged(
+			{
+				head: FAILS,
+				"head-again": FAILS,
+				"head-alone": FAILS,
+				"head-alone-again": FAILS,
+			},
+			{ PI_HOST_WORKERS: "3" },
+		);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(
+			["head", "head-again", "base", "head-alone", "base-alone"].map(
+				answered.workers,
+			),
+		).toEqual(["3", "unset", "unset", "unset", "unset"]);
+		expect(answered.workers("head-alone-again")).toBe("unset");
+	});
+
+	it("gives the count to every test run again after errors vitest names no file for, and none to that run at the base", async () => {
+		const answered = await judged({
+			"head.errors": "2\n",
+			"head.from": "?\n",
+			"head-errors.errors": "2\n",
+			"base-errors.errors": "2\n",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.workers("head-errors")).toBe(String(CORES / 2));
+		expect(answered.workers("base-errors")).toBe("unset");
+	});
+
+	it("gives no count to the files errors came from, which run again alone", async () => {
+		const answered = await judged({
+			"head.errors": "2\n",
+			"head.from": "tests/b.test.ts\n",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.workers("head-errors")).toBe("unset");
 	});
 
 	it("lets errors outside any test that the base raises as well count against neither", async () => {
