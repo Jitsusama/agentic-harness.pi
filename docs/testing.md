@@ -256,7 +256,16 @@ ran those, and a change whose last commit came after its `pnpm check`
 merged with them unrun at its head. A vitest that fails having started
 no test file fails the check at once, whatever the base does: five runs
 on 5 December read one that wouldn't start, at the head and the base
-alike, as a failure the base shares. A test file that fails runs once more, and what
+alike, as a failure the base shares. A judging's first run gives the
+process lane a file for each two cores to run at once
+(`PI_HOST_WORKERS`, at most eight), in a group of its own that starts
+once the unit lane has ended, since vitest refuses two lanes of one
+group that differ in their workers. Until 9 December that run went
+without, the process lane a file at a time, and a change that reached
+every test took 51 min 45 s on 192 cores, where the same head's two
+lanes run apart took 676 s on 88. Every later run, and every run at
+the base, whose config may not hold that group, still goes without.
+A test file that fails runs once more, and what
 still fails runs at the base too: only a failure the base doesn't share
 fails the check, since a change that reaches every test runs main's own
 few failures on a lender. What the base doesn't share runs a file at a

@@ -21,8 +21,10 @@
 # a Chrome no lender has, so neither runs here.
 #
 # A change that reaches every test, as one to package.json or
-# tests/setup/ does, runs the whole suite, where main itself fails a few
-# cases on a lender, and a few timing cases lose races under its load.
+# tests/setup/ does, runs the whole suite, its process files side by
+# side in a first run and a file at a time in every run after it (see
+# `tests` below). Main itself fails a few cases there on a lender, and
+# a few timing cases lose races under its load.
 # So a test file that fails runs once more, which passes what only lost a
 # race, and what still fails runs again in BASE's own checkout: only a
 # failure BASE doesn't share counts, as the merge gate's Biome faults
@@ -65,16 +67,38 @@ pnpm knip
 reports=$(mktemp -d)
 trap 'rm -rf "$reports"' EXIT
 
+# How many process files a run of many tests runs at once: what the
+# shell names, or one for each two cores and at least one, as
+# scripts/host-run.sh counts them and vitest.config.ts caps.
+cores=$(nproc 2> /dev/null || echo 2)
+half=$((cores / 2))
+workers=${PI_HOST_WORKERS:-$((half > 0 ? half : 1))}
+
 # Runs vitest's unit and process lanes on WORDS, its report to REPORT.
-# Without PI_HOST_WORKERS, which is test:host's to set for the process
-# lane alone: set here, vitest refuses to run the two lanes together and
-# runs no test, as it did for every gate run from a shell that had it
-# set on 5 December.
+# Only a run `many` starts carries PI_HOST_WORKERS, and with it the
+# process lane runs its files side by side once the unit lane has
+# ended, in a group of its own (vitest.config.ts). Every other run goes
+# without, whatever the shell set, and runs the process lane a file at
+# a time: what failed is judged as it always ran, and at BASE a config
+# from before that group has vitest refuse the two lanes together with
+# a count and run no test, as it did for every gate run from a shell
+# that had it set on 5 December.
 tests() {
   local report=$1
   shift
-  env -u PI_HOST_WORKERS pnpm exec vitest run --project unit --project process --passWithNoTests \
+  env -u PI_HOST_WORKERS ${at_once:+PI_HOST_WORKERS=$at_once} \
+    pnpm exec vitest run --project unit --project process --passWithNoTests \
     --reporter=default --reporter=json --outputFile.json="$report" "$@"
+}
+
+# Runs WORDS, a command, its tests given the count of process files to
+# run at once. For a first run of all a judging reaches: one worker
+# took a change that reached every test 51 min 45 s on 192 cores on
+# 9 December, where the same head's two lanes run apart took 676 s on
+# 88.
+many() {
+  local at_once=$workers
+  "$@"
 }
 
 # Runs at the head the test files `failed` names, after WORDS, its
@@ -182,7 +206,7 @@ errors_from() {
 judge() {
   local name=$1 errors
   shift
-  everything "$reports/$name.json" "$reports/$name.errors" "$@" && return
+  many everything "$reports/$name.json" "$reports/$name.errors" "$@" && return
   # A vitest that failed having started no test file checked nothing. It
   # is never judged beside the base, which fails the same way and would
   # excuse it: on 5 December five such runs read as passed.
@@ -200,13 +224,15 @@ judge() {
   if ((errors > 0)); then
     local asked=("$@")
     errors_from "$reports/$name.errors"
+    local again=()
     if ((${#from[@]} > 0)); then
       echo "lent-check-run: $errors errors came outside any test, from ${#from[@]} test files, which run again alone" >&2
       asked=(--no-file-parallelism "${from[@]}")
     else
       echo "lent-check-run: $errors errors came outside any test, from no file vitest names, so every test runs again" >&2
+      again=(many)
     fi
-    everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "${asked[@]}" || true
+    "${again[@]}" everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "${asked[@]}" || true
     errors=$(unhandled "$reports/$name-errors.errors")
     if ((errors > 0)); then
       echo "lent-check-run: $errors errors came outside any test again, so the same tests run at $base" >&2

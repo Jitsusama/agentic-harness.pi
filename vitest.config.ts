@@ -194,9 +194,10 @@ const MOST_PROCESS_WORKERS = 8;
 /**
  * How many process files run at once: one, unless `PI_HOST_WORKERS` names
  * more, and never more than MOST_PROCESS_WORKERS. Only
- * scripts/host-run.sh names more, on a lent builder, where nothing else
- * runs and each file seals its host in folders of its own; on a laptop
- * the process lane stays one file at a time, as said below.
+ * scripts/host-run.sh and scripts/lent-check-run.sh name more, on a lent
+ * builder, where nothing else runs and each file seals its host in
+ * folders of its own; on a laptop the process lane stays one file at a
+ * time, as said below.
  */
 const PROCESS_WORKERS = Math.min(
 	MOST_PROCESS_WORKERS,
@@ -281,6 +282,13 @@ export default defineConfig({
 					// builder's host run is the one exception (PROCESS_WORKERS).
 					fileParallelism: PROCESS_WORKERS > 1,
 					maxWorkers: PROCESS_WORKERS,
+					// Given files to run at once, the lane takes a group of its
+					// own, which runs once the unit lane has ended: vitest
+					// refuses two lanes of one group that differ in their
+					// workers and runs no test, and a process test still
+					// measures none of the unit lane. With one worker vitest
+					// sets the lane aside to run last by itself.
+					...(PROCESS_WORKERS > 1 ? { sequence: { groupOrder: 1 } } : {}),
 				},
 			},
 		],
