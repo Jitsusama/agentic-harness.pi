@@ -117,7 +117,22 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
 	return `${GLYPH.named} Taken while unused a day, nothing only there, each branch kept at its head: ${each}. Ask with action 'tree' and its branch to have one again as it was.`;
 }
 
-/** List the trees the broker holds, one line each, dating none. */
+/**
+ * Whether a tree's record names `session` among the sessions holding
+ * it. An arrival files the tree it makes under the session it
+ * arrives and names no process, as the pi that runs the session has
+ * not started then, so the session holds such a tree by this alone.
+ */
+function namedOn(tree: HeldTree, session: string | undefined): boolean {
+	return session !== undefined && (tree.sessions ?? []).includes(session);
+}
+
+/**
+ * List the trees the broker holds, one line each, dating none. A
+ * tree is marked as an earlier session's unless this process holds
+ * it or its record names this session: it gives a carried session
+ * its own tree unmarked, and costs nothing read.
+ */
 export async function listHeld(
 	broker: TreeBroker,
 	ctx: ExtensionContext,
@@ -145,7 +160,9 @@ export async function listHeld(
 			// the machines holding the most trees, where it matters most.
 			view: [
 				...(went === "" ? [] : [went]),
-				...held.map((one) => treeLine(one, broker.cutHere(one.path))),
+				...held.map((one) =>
+					treeLine(one, broker.cutHere(one.path) || namedOn(one, session)),
+				),
 			].join("\n"),
 			records: [...held],
 			unit: "trees",
