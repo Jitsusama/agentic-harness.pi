@@ -503,7 +503,15 @@ only where all else is sound, so a machine with it off still says in
 are worth reading for those three before it is turned on. The switch
 is read from `~/.config/pi/agentic-harness.pi/config.json` alone,
 which the fence keeps read-only to every command, and never from
-where `XDG_CONFIG_HOME` points.
+where `XDG_CONFIG_HOME` points; `unfreed` names that file. The fence
+keeps the home folder's `.config` and not where a link in it leads,
+so the file must truly lie under it: a home whose `.config`, or
+whose config file, is a link into another folder reads as off. So
+does a machine whose settings live under a config home elsewhere,
+where turning the switch off in the file pi names does nothing and
+a `true` in the home folder's own still switches it on. Only this
+switch is read so: the `work` section's other settings, its push
+checks among them, are still read by the config home.
 `tidy` and `reclaim` read a quest's claim as before.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,

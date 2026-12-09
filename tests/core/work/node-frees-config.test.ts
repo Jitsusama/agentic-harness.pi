@@ -105,7 +105,9 @@ describe("whether the node's word may free a tree on this machine", () => {
 		switchedOnUnder(join(home, ".dotfiles", "config"));
 		symlinkSync(join(home, ".dotfiles", "config"), join(home, ".config"));
 
-		expect(await nodeWordFreesOn(home)).toBe(false);
+		expect(await nodeWordFreesOn(home), "linked settings leave it off").toBe(
+			false,
+		);
 	});
 
 	it("is off where the config is a link to a file outside the home folder's settings", async () => {
@@ -114,7 +116,9 @@ describe("whether the node's word may free a tree on this machine", () => {
 		mkdirSync(dirname(nodeWordFreesFile(home)), { recursive: true });
 		symlinkSync(kept, nodeWordFreesFile(home));
 
-		expect(await nodeWordFreesOn(home)).toBe(false);
+		expect(await nodeWordFreesOn(home), "a linked config leaves it off").toBe(
+			false,
+		);
 	});
 
 	it("is on where a link on the way stays within the home folder's settings", async () => {
@@ -124,14 +128,17 @@ describe("whether the node's word may free a tree on this machine", () => {
 			join(home, ".config", "pi"),
 		);
 
-		expect(await nodeWordFreesOn(home)).toBe(true);
+		expect(await nodeWordFreesOn(home), "a link within them reads").toBe(true);
 	});
 
 	it("is on where the home folder itself is reached by a link", async () => {
 		configAt(nodeWordFreesFile(home), { nodeWordFrees: true });
 		symlinkSync(home, join(place, "linked-home"));
 
-		expect(await nodeWordFreesOn(join(place, "linked-home"))).toBe(true);
+		expect(
+			await nodeWordFreesOn(join(place, "linked-home")),
+			"a linked home folder reads",
+		).toBe(true);
 	});
 
 	it("is read under an entry of the home folder the fence keeps read-only", () => {
