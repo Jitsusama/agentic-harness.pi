@@ -562,9 +562,9 @@ export interface SweepOutcome {
 	/** How long the other providers' share before the idle phase took. */
 	othersFirstMs?: number;
 	/**
-	 * The turn among the other providers' trees that took longest, in
-	 * either share: whose it was and how long, so a share past its bound
-	 * says which tree held it.
+	 * The turn that took longest in the other providers' share before
+	 * the idle phase: whose it was and how long, so a share past its
+	 * bound says which tree held it. Of two as long, the earlier.
 	 */
 	othersFirstSlowest?: { path: string; ms: number };
 	/**
@@ -1123,28 +1123,35 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			turnsSavedAt = awake();
 		};
 		const judged = new Set<string>();
-		const judgeOthers = (stop: () => boolean) => {
-			// Each turn is timed from the one before it, or from the pass's
-			// start, so the phases between the two passes count for none.
-			let turnBegan = awake();
-			return judgeOtherProviders(deps, facts, release, others, judged, stop, {
+		// Told each turn's end, while the share before the idle phase runs.
+		let turnEnded: ((path: string) => void) | undefined;
+		const judgeOthers = (stop: () => boolean) =>
+			judgeOtherProviders(deps, facts, release, others, judged, stop, {
 				kept: remembered,
 				untilSpent: spendable,
 				outcome,
 				taken: (path) => {
-					const ms = Math.round(awake() - turnBegan);
-					if (ms > (outcome.othersFirstSlowest?.ms ?? 0)) {
-						outcome.othersFirstSlowest = { path, ms };
-					}
+					turnEnded?.(path);
 					turns.judged(path, deps.now?.() ?? Date.now());
 					if (awake() - turnsSavedAt >= VERDICTS_SAVED_EVERY_MS) saveTurns();
-					turnBegan = awake();
 				},
 			});
-		};
 		const { othersFirstWithinMs } = deps;
 		if (othersFirstWithinMs !== undefined) {
 			const othersBegan = awake();
+			// Each turn runs from the end of the one before it, or from the
+			// share's start, so the turns add up to the share: what is saved
+			// between two turns counts toward the later. Only this share is
+			// timed, as the pass after the idle phase is not what overran.
+			let turnBegan = othersBegan;
+			turnEnded = (path) => {
+				const ended = awake();
+				const ms = Math.round(ended - turnBegan);
+				turnBegan = ended;
+				if (ms > (outcome.othersFirstSlowest?.ms ?? 0)) {
+					outcome.othersFirstSlowest = { path, ms };
+				}
+			};
 			try {
 				await judgeOthers(
 					() => past() || awake() - othersBegan >= othersFirstWithinMs,
@@ -1156,6 +1163,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				// fails the run as it did before this share.
 				outcome.othersUnjudged = messageOf(error);
 			}
+			turnEnded = undefined;
 			outcome.othersFirstMs = Math.round(awake() - othersBegan);
 			// Written now, as a fault in the phases between the shares ends the
 			// run before the last share's write.

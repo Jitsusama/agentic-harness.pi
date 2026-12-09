@@ -7,13 +7,17 @@
  * that one reason, and nothing written said whether their `.git` was a
  * link, their repository stood unguarded or their folder held no `.git`
  * at all, which are mended in three different places. A refusal's words
- * name its folders, so no two read alike. Here each is cut to its kind:
- * the door it may open with taken off, each path said as a folder, and
- * its first sentence kept. The line then counts each kind and names the
- * first tree of it, so one tree can be looked at.
+ * name its folders, so no two read alike, and a folder's name is a
+ * sandboxed command's to choose: a tree's `.git` file names its
+ * repository. So each refusal is said as its kind, in the guard's fixed
+ * words that name no path (lib/internal/sandbox/refusal-kind.ts), and
+ * one of no kind kept there is counted without its words. The line
+ * counts each kind and names the first tree of it, so one tree can be
+ * asked for the rest.
  */
 
-import { withoutDoor } from "../../internal/sandbox/tree-git.ts";
+import { realpathSync } from "node:fs";
+import { refusalKind } from "../../internal/sandbox/refusal-kind.ts";
 
 /** A tree pi's git was refused in, with the refusal's words. */
 export interface GitRefusal {
@@ -21,12 +25,11 @@ export interface GitRefusal {
 	readonly said: string;
 }
 
-/** The most kinds of refusal one log line names. */
-export const GIT_REFUSALS_NAMED = 8;
-
 /**
  * The kinds of refusal among `refused`, the commonest first: how many
- * trees each kept and the first of them, or nothing when none was.
+ * trees each kept and the first of them, or nothing when none was. The
+ * kinds are few and fixed, so every one is named and the counts add up
+ * to the trees.
  */
 export function keptForGit(refused: readonly GitRefusal[] | undefined): {
 	keptForGit?: Record<string, { count: number; first: string }>;
@@ -34,7 +37,7 @@ export function keptForGit(refused: readonly GitRefusal[] | undefined): {
 	if (refused === undefined || refused.length === 0) return {};
 	const kinds = new Map<string, { count: number; first: string }>();
 	for (const { path, said } of refused) {
-		const kind = kindOf(said);
+		const kind = kindOf(path, said);
 		const met = kinds.get(kind);
 		kinds.set(kind, {
 			count: (met?.count ?? 0) + 1,
@@ -43,9 +46,7 @@ export function keptForGit(refused: readonly GitRefusal[] | undefined): {
 	}
 	return {
 		keptForGit: Object.fromEntries(
-			[...kinds]
-				.sort(([, a], [, b]) => b.count - a.count)
-				.slice(0, GIT_REFUSALS_NAMED),
+			[...kinds].sort(([, a], [, b]) => b.count - a.count),
 		),
 	};
 }
@@ -53,24 +54,31 @@ export function keptForGit(refused: readonly GitRefusal[] | undefined): {
 /** What a refusal that came with no words is counted as. */
 const SAID_NOTHING = "it said nothing";
 
-/** The most characters of a kind one log line says. */
-const KIND_CHARS = 240;
+/**
+ * What a refusal of no kind kept is counted as: one of a repository
+ * above the tree, or one the guard has gained since.
+ */
+const UNSAID =
+	"a refusal of another kind, whose words name folders and are not repeated";
 
 /**
- * An absolute path as a refusal names one: from a slash that opens a
- * word to the last character that isn't the possessive, comma, bracket
- * or stop after it.
+ * The kind of the refusal `said` of the tree at `path`. A refusal opens
+ * with the folder refused as it really lies, so a tree named through a
+ * link is read by both names.
  */
-const A_PATH = /(^|[\s(])\/[^\s',)]*[^\s',).:;]/g;
-
-/**
- * A refusal's kind: its words past the door, each path said as a
- * folder, cut at the end of its first sentence.
- */
-function kindOf(said: string): string {
-	const words = withoutDoor(said.trim()).replace(A_PATH, "$1a folder");
+function kindOf(path: string, said: string): string {
+	const words = said.trim();
 	if (words === "") return SAID_NOTHING;
-	const end = words.indexOf(". ");
-	const first = end < 0 ? words : words.slice(0, end + 1);
-	return first.slice(0, KIND_CHARS);
+	return (
+		refusalKind(words, path) ?? refusalKind(words, reallyAt(path)) ?? UNSAID
+	);
+}
+
+/** Where `path` really lies, or `path` itself where nothing can say. */
+function reallyAt(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
 }
