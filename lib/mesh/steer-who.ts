@@ -142,8 +142,8 @@ export function isFromPerson(from: string | undefined): boolean {
  * or both `node@<here>` as written, never the person or the machine, a
  * machine's name to go to, and a reason. With no `here`, a node's carry
  * is none. Where it holds a `takes`, the word of the room it goes to
- * is kept with it, and one that is no word is kept as a room's that
- * said nothing, never as a carry no word came with.
+ * is kept with it, and one that is no word is kept as one that
+ * couldn't be read, never as a carry no word came with.
  */
 export function orderedFrom(
 	parsed: object,

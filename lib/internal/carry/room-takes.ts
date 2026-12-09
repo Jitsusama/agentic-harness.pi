@@ -54,7 +54,7 @@ import {
 	ROOM_CHECKOUT_ROOTS,
 	roomSharesPlace,
 } from "./arrival-place.ts";
-import { roomTreesSaid } from "./arrival-takes.ts";
+import { type RoomTreesSaid, roomTreesSaid } from "./arrival-takes.ts";
 import { withinHome } from "./handover.ts";
 import { heldOnce } from "./held-once.ts";
 import { isGone, staysHere } from "./stays-here.ts";
@@ -180,12 +180,23 @@ export async function roomRefusesOrdered(
 	}
 	const tree = named(shared, leaving);
 	if (tree === undefined) return undefined;
-	const word =
-		said === "unsaid"
-			? "the room says nothing of its own"
-			: "the room's says it makes none";
-	return `it holds ${tree}, which ${oneLine(going.to)} makes in the trees its sessions share only with a pi-carry that says so, and ${word}`;
+	return `it holds ${tree}, which ${oneLine(going.to)} makes in the trees its sessions share only with a pi-carry that says so, and ${WORD_SAID[said]}`;
 }
+
+/**
+ * How a refusal ends for each word that doesn't say such a tree is
+ * made. A room that declared none and a word that can't be read are
+ * mended in different places, the room's declaration and whatever
+ * wrote the word, so each is said as itself, with the verb that
+ * prints the line.
+ */
+const WORD_SAID: Record<Exclude<RoomTreesSaid, "made">, string> = {
+	unsaid:
+		"the room declared nothing of its pi-carry: `pi-carry takes`, run there, prints what to declare",
+	unread:
+		"what came as the room's word is no line this harness reads: `pi-carry takes`, run there, prints one",
+	"not made": "the room's pi-carry says it makes none",
+};
 
 /**
  * `why`, a refusal as {@link roomRefuses} says it, said to the person

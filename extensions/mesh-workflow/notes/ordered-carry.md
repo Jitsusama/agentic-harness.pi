@@ -37,8 +37,9 @@ its own pi-carry (`pi-carry takes`,
 which its node copies, or `unsaid` for a room that declared
 none. Where it holds one, a tree bound for the room's shared
 trees refuses unless the word says the room's arrival makes
-such a tree; a steer with no `takes` is judged by the room's
-name alone. A run under way is let end its turn first, up to ten
+such a tree, saying whether the room declared none or the
+word that came can't be read; a steer with no `takes` is
+judged by the room's name alone. A run under way is let end its turn first, up to ten
 minutes, and its own leases then count too. A background
 command that only waits and reads, such as a loop polling a
 log, refuses nothing: the close stops it, and a note written

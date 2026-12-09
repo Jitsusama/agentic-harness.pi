@@ -18,8 +18,11 @@
  * else it holds is passed over, so a later pi-carry may say more. A
  * reader vouches for nothing it can't read: a word of another number,
  * one that is no such line, and one longer than any pi-carry prints
- * all read as a room that said nothing, as does the word its node
- * writes for a room that declared none ({@link UNSAID}).
+ * are none that says such a tree is made. They are told apart from
+ * the word a node writes for a room that declared none
+ * ({@link UNSAID}), and from an empty line, since what mends them
+ * lies with whatever wrote the word and not in the room's
+ * declaration.
  *
  * The line is the room's own claim, checked against nothing. Whatever
  * can write a room's declaration, or a session's inbox, can write any
@@ -56,32 +59,34 @@ export function takesSaid(disk?: Pick<RoomDisk, "isFolder">): string {
 
 /**
  * A steer's `takes` as an order keeps it: the room's word as it was
- * written, or {@link UNSAID} where what came is no string or runs
+ * written, or {@link UNREAD} where what came is no string or runs
  * past any line a pi-carry prints. The node asked and something
  * answered, so it never reads as a node that wrote no word.
  */
 export function takesKept(takes: unknown): string {
-	return typeof takes === "string" && takes.length <= MOST ? takes : UNSAID;
+	return typeof takes === "string" && takes.length <= MOST ? takes : UNREAD;
 }
 
 /**
  * What `said`, a room's word as an order holds it, says of a tree
- * bound for the room's shared trees: made, not made, or nothing this
- * reader can vouch for.
+ * bound for the room's shared trees: made, not made, nothing, as a
+ * room that declared none says and an empty line does, or a word
+ * this reader can't read and so vouches for nothing by.
  */
 export function roomTreesSaid(said: string): RoomTreesSaid {
-	if (said.length > MOST) return "unsaid";
+	if (said === UNSAID || said.trim() === "") return "unsaid";
+	if (said.length > MOST) return "unread";
 	let line: unknown;
 	try {
 		line = JSON.parse(said);
 	} catch {
-		// No JSON is no word, the word for a room that declared none too.
-		return "unsaid";
+		// No JSON is no line, as the word for one an order couldn't keep.
+		return "unread";
 	}
-	if (typeof line !== "object" || line === null) return "unsaid";
-	if (!("takes" in line) || line.takes !== 1) return "unsaid";
+	if (typeof line !== "object" || line === null) return "unread";
+	if (!("takes" in line) || line.takes !== 1) return "unread";
 	if (!("roomTrees" in line) || typeof line.roomTrees !== "boolean") {
-		return "unsaid";
+		return "unread";
 	}
 	return line.roomTrees ? "made" : "not made";
 }
