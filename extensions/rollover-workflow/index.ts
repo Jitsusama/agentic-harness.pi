@@ -49,7 +49,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionEnv } from "../../lib/core/session/index.ts";
 import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
-import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
+import { carryHoldsYet } from "../../lib/internal/carry/under-way.ts";
 import { whileCurrent } from "../../lib/internal/errors/stale.ts";
 import { formatSize } from "../../lib/internal/quest/workspace/footprint.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
@@ -191,7 +191,7 @@ export async function rollOverNow(
 	}
 	// A switch replaces the context a carry reads and closes through, as a
 	// reload does (lib/internal/carry/under-way.ts).
-	const to = carryUnderWay(sessions.getSessionId());
+	const to = carryHoldsYet(sessions.getSessionId());
 	if (to !== undefined) {
 		return `Not rolled over: this session's work is being carried to ${to}, and switching logs would end the carry part-way. The next compaction rolls over.`;
 	}

@@ -100,6 +100,15 @@ export interface OrphanAsk {
 	 */
 	spendable?: readonly string[];
 	/**
+	 * Those of {@link spendable} the machine's node counts as spent
+	 * (node-frees.ts). Such a tree loses one keep and no other: being on
+	 * a branch no remote holds, since what its branch alone doesn't hold
+	 * is read again just before it goes. A stash made on it still keeps
+	 * it, and so does a detached one's commit or history no remote holds:
+	 * nothing reads those again, and its reflog goes with the tree.
+	 */
+	freed?: readonly string[];
+	/**
 	 * Whether a clean tree on a branch trunk doesn't hold has sat long
 	 * enough to take, given its path, whether or not its remote holds the
 	 * branch. Without it such a tree is a decision for a person, as before:
@@ -187,6 +196,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 	const held = new Set(ask.remembered);
 	const unattributed = new Set(ask.unattributed ?? []);
 	const spendable = new Set(ask.spendable ?? []);
+	const freed = new Set(ask.freed ?? []);
 	const reclaimable: Reclaimable[] = [];
 	const retained: Retained[] = [];
 
@@ -318,7 +328,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		}
 		// A quest's tree may hold work its session never pushed, and its
 		// session may come back to it there, as a detached one's may.
-		if (claimed && !tree.pushed) {
+		if (claimed && !tree.pushed && !freed.has(tree.path)) {
 			// Unnamed, so a sweep's keptFor counts these as one reason.
 			keep("its quest claims it, and no remote holds its branch");
 			continue;

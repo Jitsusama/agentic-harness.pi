@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	closeCarried,
 	handingOver,
@@ -276,6 +276,66 @@ describe("closing a carried session with its window kept", () => {
 			"untell",
 			"unclosed: the engine is gone",
 		]);
+	});
+
+	// Said never to have left once its close had failed, the session
+	// takes runs here again: a line that it was carried, or its window
+	// handed to a join where it never went, would be the newest read.
+	it("says nothing, and hands nothing over, where a close that failed lands once the session never left", () => {
+		const { over, done } = recorded();
+		let lands = () => {};
+		const close = closeCarried({
+			to: "kestrel",
+			close: (failed, closed) => {
+				failed(new Error("the engine is gone"));
+				lands = closed;
+			},
+			unclosed: () => done.push("unclosed"),
+			closedLate: () => done.push("late"),
+			unhanded: (why) => done.push(`unhanded: ${why}`),
+			handOver: over,
+		});
+
+		close.neverLeft();
+		lands();
+
+		expect(done).toEqual(["tell", "quiet", "untell", "unclosed"]);
+	});
+
+	it("says no reason for a close that fails past its deadline once the session never left", () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const done: string[] = [];
+			let fails = (_error: unknown) => {};
+			const closing = () =>
+				closeCarried({
+					to: "kestrel",
+					close: (failed) => {
+						fails = failed;
+					},
+					unclosed: (why) => done.push(`unclosed: ${why}`),
+					closedLate: () => done.push("late"),
+					unhanded: (why) => done.push(`unhanded: ${why}`),
+					closeMs: 1_000,
+				});
+			const left = closing();
+			vi.advanceTimersByTime(1_000);
+			fails(new Error("the engine is gone"));
+			const stayed = closing();
+			vi.advanceTimersByTime(1_000);
+
+			stayed.neverLeft();
+			fails(new Error("the engine is gone"));
+
+			expect(left.goneTo(), "one that did leave").toBe("kestrel");
+			expect(done).toEqual([
+				"unclosed: it hadn't closed after 1 s",
+				"unclosed: it failed after its deadline: the engine is gone",
+				"unclosed: it hadn't closed after 1 s",
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("hands over only where its host has a window to hand", () => {

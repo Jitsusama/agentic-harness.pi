@@ -116,7 +116,13 @@ function unreadFor(error: unknown): string {
 export async function inUseWithNode(
 	signs: UseSigns,
 	trees: readonly HeldTree[],
-): Promise<{ trees: HeldTree[]; byNode: HeldTree[]; node?: NodeTally }> {
+): Promise<{
+	trees: HeldTree[];
+	byNode: HeldTree[];
+	node?: NodeTally;
+	/** What the node said, for what a claimed tree is spent by. */
+	said?: Pick<NodeStands, "answers" | "unfreed">;
+}> {
 	const here = new Set(await treesInUseHere(signs, trees));
 	const rest = trees.filter((tree) => !here.has(tree));
 	if (signs.nodeStands === undefined || rest.length === 0) {
@@ -125,6 +131,8 @@ export async function inUseWithNode(
 	const said: NodeStands = await signs.nodeStands().catch((error: unknown) => ({
 		stands: new Map<string, Standing>(),
 		unread: unreadFor(error),
+		// A word not read frees nothing, and the line says so.
+		unfreed: unreadFor(error),
 	}));
 	const node: NodeTally = {
 		runs: 0,
@@ -163,6 +171,10 @@ export async function inUseWithNode(
 		trees: trees.filter((tree) => here.has(tree) || kept.has(tree)),
 		byNode: rest.filter((tree) => kept.has(tree)),
 		node,
+		said: {
+			...(said.answers === undefined ? {} : { answers: said.answers }),
+			...(said.unfreed === undefined ? {} : { unfreed: said.unfreed }),
+		},
 	};
 }
 

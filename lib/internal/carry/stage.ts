@@ -17,7 +17,8 @@
  * whose process is gone, or, in this process, whose carry has returned:
  * where the owner's done file stands, the carry
  * did too, and its folder goes; where none does, what it placed comes
- * out and what it replaced goes back.
+ * out and what it replaced goes back. Whatever takes a done file's name
+ * away asks the same first (`finishStaged`), while that file stands.
  *
  * The quest's own scratch is bound writable in the fence, so a record
  * there would be only a claim, and a folder there could be swapped for
@@ -354,6 +355,20 @@ export function unlinked(into: string): void {
 			`${path} is a link or no folder, so the carry isn't placed through it.`,
 		);
 	}
+}
+
+/**
+ * Finishes the carries staged for the handover `into` whose process is
+ * gone, as the next carry into it would, for a caller about to take a
+ * done file's name away there: each is judged by whether its owner's
+ * done file stands, so it is asked while that still does. Nothing is
+ * made, or done, where no carry ever staged for it.
+ */
+export function finishStaged(into: string): void {
+	const tmp = stagingOf(into);
+	if (!isFolder(dirname(tmp)) || !isFolder(tmp)) return;
+	unlinked(into);
+	sweep(tmp, into);
 }
 
 /**

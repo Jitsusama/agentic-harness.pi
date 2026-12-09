@@ -75,6 +75,7 @@ import {
 	type TreeMemory,
 } from "./memory.ts";
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
+import { judgedByNode } from "./node-frees.ts";
 import type { NodeTally } from "./node-stands.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
@@ -836,6 +837,76 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			...claims,
 		].map(resolved);
 		const spendable = untilSpent.map(resolved);
+		// A claimed tree the node's word counts as spent stops counting as
+		// claimed among the ended trees, and no more (node-frees.ts): the
+		// rules for an ended tree nobody claims still decide whether it
+		// goes. Its record is read afresh each time, so a session it gained
+		// since the node was asked keeps it.
+		const answers = using.said?.answers;
+		// Each path's links are followed once a run: an answer holds a line
+		// for every record, and each is read again as a spent tree goes.
+		const followed = new Map<string, string>();
+		const real = (path: string) => {
+			const known = followed.get(path) ?? resolved(path);
+			followed.set(path, known);
+			return known;
+		};
+		const judgedNow = (
+			paths: readonly string[],
+			follow: (path: string) => string,
+		) =>
+			answers === undefined
+				? []
+				: judgedByNode({
+						answers,
+						records: deps.memory.recall().map((tree) => ({
+							path: tree.path,
+							sessions: tree.sessions ?? [],
+						})),
+						trees: paths,
+						real: follow,
+					});
+		const byWord = new Map(
+			judgedNow(spendable, real).map((one) => [one.tree, one.why]),
+		);
+		const freed = new Set(
+			spendable.filter((path) => byWord.has(path) && !byWord.get(path)),
+		);
+		const waiting = ended.filter((tree) =>
+			spendable.includes(resolved(tree.path)),
+		);
+		if (outcome.node !== undefined && waiting.length > 0) {
+			const spent = waiting.filter((tree) =>
+				freed.has(resolved(tree.path)),
+			).length;
+			if (spent > 0) outcome.node.spent = spent;
+			const unfreed = using.said?.unfreed;
+			if (unfreed !== undefined) outcome.node.unfreed = unfreed;
+			// Why each of the rest wasn't spent, so a line with no tree
+			// spent says what stood in the way rather than nothing.
+			const unspent: Record<string, number> = {};
+			// A tree two records reach is one tree.
+			for (const path of new Set(waiting.map((tree) => resolved(tree.path)))) {
+				const why = byWord.get(path);
+				if (why !== undefined) unspent[why] = (unspent[why] ?? 0) + 1;
+			}
+			if (Object.keys(unspent).length > 0) outcome.node.unspent = unspent;
+		}
+		/**
+		 * Why a tree the word spent no longer counts so, as it is about to
+		 * go: its record read afresh and every link followed anew, and a
+		 * read that fails keeps the tree rather than ending the run.
+		 */
+		const unspentNow = (path: string): string | undefined => {
+			try {
+				const [now] = judgedNow([path], resolved);
+				return now === undefined
+					? "the node's word is no longer held"
+					: now.why;
+			} catch (error) {
+				return `its record couldn't be read again: ${error instanceof Error ? error.message : String(error)}`;
+			}
+		};
 		const repositories = await byRepository(deps, ended, outcome);
 		for (const tree of repositories.orphans) {
 			if (past()) leftForTheNextRun(tree, outcome, left);
@@ -916,6 +987,8 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 							asksEnd,
 							remembered,
 							spendable,
+							freed,
+							unspentNow,
 							unattributed: [...unattributed].map(resolved),
 							outcome,
 							verdicts: endedKept,
@@ -1922,6 +1995,10 @@ async function sweepRepository(
 		asksEnd: () => void;
 		remembered: readonly string[];
 		spendable: readonly string[];
+		/** Those of `spendable` the node's word counts as spent. */
+		freed: ReadonlySet<string>;
+		/** Why one of `freed` no longer counts so, its record read afresh. */
+		unspentNow: (path: string) => string | undefined;
 		unattributed: readonly string[];
 		outcome: SweepOutcome;
 		/**
@@ -2029,6 +2106,9 @@ async function sweepRepository(
 				.filter((tree) => ours.has(tree.path) && !heavy.has(tree.path)),
 			remembered: held.remembered,
 			spendable: held.spendable,
+			// A tree the node's word spent stays claimed, less the one keep
+			// whose work is read again before it goes (tidy.ts).
+			freed: [...held.freed],
 			unattributed: held.unattributed,
 			settled: (path) =>
 				headStillSince(path, (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS),
@@ -2102,6 +2182,9 @@ async function sweepRepository(
 		let unread = false;
 		// Set under the lock when a landed tree left its merged head.
 		let left = false;
+		// Set under the lock when a tree the node's word spent reads
+		// otherwise by its record as it stands now.
+		let regained: string | undefined;
 		const landed = offer.landed !== undefined;
 		// A landed tree goes the hour its pull request merged, with no day's
 		// settle, and the first run takes the backlog of hundreds, as it does
@@ -2181,6 +2264,10 @@ async function sweepRepository(
 				deps.memory.whileUnheld(
 					tree.path,
 					async (unheld) => {
+						if (held.freed.has(path)) {
+							regained = held.unspentNow(path);
+							if (regained !== undefined) return false;
+						}
 						if (claimedPaths.has(path) || landed || offer.unpushed) {
 							const again = await takenUpAgain(deps, tree);
 							unread = again === "can't say";
@@ -2195,9 +2282,11 @@ async function sweepRepository(
 				unread: () => unread,
 				left: () => left,
 				why: () =>
-					left && offer.unpushed
-						? "it left the branch and head it was read at"
-						: undefined,
+					regained !== undefined
+						? `its quest claims it again: ${regained}`
+						: left && offer.unpushed
+							? "it left the branch and head it was read at"
+							: undefined,
 			},
 		);
 	}
