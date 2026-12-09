@@ -54,24 +54,34 @@ export interface NestedReads {
 
 /**
  * Errors that mean a process has nothing to read: it ended since the
- * listing, or it is another user's. Any other, such as running out of
- * files, means the reading missed somebody and can't say who is absent.
+ * listing ({@link ENDED}), or it is another user's ({@link REFUSED}).
+ * Any other, such as running out of files, means the reading missed
+ * somebody and can't say who is absent.
  */
-const NOTHING_TO_READ = new Set(["ENOENT", "ESRCH", "EACCES", "EPERM"]);
+const ENDED = new Set(["ENOENT", "ESRCH"]);
+const REFUSED = new Set(["EACCES", "EPERM"]);
 
-/** What `read` gives, or nothing where the process has nothing to read. */
-function readOf<T>(read: () => T): T | undefined {
+/**
+ * What `read` gives, or nothing where the process has nothing to read;
+ * `refused` is told where that is because the read was not allowed.
+ */
+function readOf<T>(read: () => T, refused?: () => void): T | undefined {
 	try {
 		return read();
 	} catch (error) {
 		const code =
 			error instanceof Error && "code" in error ? error.code : undefined;
-		if (typeof code === "string" && NOTHING_TO_READ.has(code)) {
+		if (typeof code === "string" && ENDED.has(code)) return undefined;
+		if (typeof code === "string" && REFUSED.has(code)) {
+			refused?.();
 			return undefined;
 		}
 		throw error;
 	}
 }
+
+/** The machine's first process, which a /proc showing every process lists. */
+const FIRST_PROCESS = "1";
 
 /** Whether `said` is a pid as the kernel writes one. */
 function isPid(said: string): boolean {
@@ -102,22 +112,27 @@ function bootedAt(system: string): number | undefined {
 		: undefined;
 }
 
-/** The process /proc lists as `name`, where it is counted below `here`. */
+/**
+ * The process /proc lists as `name`, where it is counted below `here`;
+ * `unread` is told where its status or its start was not allowed to be
+ * read, so it may be anybody.
+ */
 function nestedOne(
 	name: string,
 	here: string | undefined,
 	booted: number,
 	reads: NestedReads,
+	unread: () => void,
 ): NestedProcess | undefined {
 	const dir = `/proc/${name}`;
 	// The link is one call and says most processes are counted here; it
 	// refuses for another user's, whose status still reads.
 	const pidSpace = readOf(() => reads.link(`${dir}/ns/pid`));
 	if (pidSpace !== undefined && pidSpace === here) return undefined;
-	const status = readOf(() => reads.text(`${dir}/status`));
+	const status = readOf(() => reads.text(`${dir}/status`), unread);
 	const pid = status === undefined ? undefined : innermostPid(status);
 	if (pid === undefined) return undefined;
-	const stat = readOf(() => reads.text(`${dir}/stat`));
+	const stat = readOf(() => reads.text(`${dir}/stat`), unread);
 	const startTicks = stat === undefined ? undefined : reads.ticksOf(stat);
 	if (startTicks === undefined) return undefined;
 	return {
@@ -144,12 +159,17 @@ export function nestedFromProc(
 		const booted = bootedAt(reads.text("/proc/stat"));
 		if (booted === undefined) return undefined;
 		const processes: NestedProcess[] = [];
-		for (const name of reads.list()) {
+		const names = reads.list();
+		// A /proc mounted to show one account's processes lists no first.
+		let whole = names.includes(FIRST_PROCESS);
+		for (const name of names) {
 			if (!isPid(name)) continue;
-			const one = nestedOne(name, here, booted, reads);
+			const one = nestedOne(name, here, booted, reads, () => {
+				whole = false;
+			});
 			if (one !== undefined) processes.push(one);
 		}
-		return { began, processes, whole: true };
+		return { began, processes, whole };
 	} catch {
 		// A reading that missed a process says nothing of who is absent.
 		return undefined;

@@ -198,20 +198,48 @@ export function ticksOfStat(stat: string): number | undefined {
 }
 
 /**
+ * How long a listing is handed out whoever is asked after: one walk of
+ * /proc a second at most, however many young records ask for a later
+ * one than can exist.
+ */
+const RELIST_MS = 1000;
+
+/**
+ * How long a listing is kept at all. Its `began` is the wall clock's,
+ * which can be set back, and a listing stamped later than it was read
+ * would say a process started since is absent; its age is counted by a
+ * clock nobody sets, and past this it is read again.
+ */
+const KEPT_MS = 30_000;
+
+/**
  * One listing of the nested processes kept and handed out again while
  * it can still speak for whoever is asked after, so a census of many
  * records reads /proc once. A listing that began later than `since`
- * will do; an earlier one is read again. A reading that failed is not
- * kept.
+ * will do; an earlier one is read again, though not within
+ * {@link RELIST_MS} of its reading, so the caller checks what it was
+ * given. None is kept past {@link KEPT_MS}, by `clock`. A reading that
+ * failed is not kept.
  */
 export function listedOnce(
 	list: () => NestedListing | undefined,
-	_clock: () => number = () => performance.now(),
+	clock: () => number = () => performance.now(),
 ): Nested {
-	let kept: NestedListing | undefined;
+	let kept:
+		| { readonly listing: NestedListing; readonly at: number }
+		| undefined;
 	return async (since) => {
-		if (kept === undefined || kept.began <= since) kept = list();
-		return kept;
+		const age = kept === undefined ? undefined : clock() - kept.at;
+		const serves =
+			kept !== undefined &&
+			age !== undefined &&
+			age <= KEPT_MS &&
+			(kept.listing.began > since || age < RELIST_MS);
+		if (serves) return kept?.listing;
+		const at = clock();
+		const listing = list();
+		kept = listing === undefined ? undefined : { listing, at };
+		return listing;
 	};
 }
 
@@ -273,21 +301,66 @@ export async function tickedStanding(
 	owner: SpacedOwner,
 	facts: TickFacts = tickFacts,
 ): Promise<Standing> {
+	const recorded = asRecorded(owner);
 	// The process first, its conversation after: a conversation closed
 	// in a host that still runs is gone whatever a namespace holds.
-	const process = owner.session === undefined ? owner : processOf(owner);
+	const process = processOf(recorded);
+	const here = await standingInTable(process, facts);
+	const standing =
+		here === "gone" ? await standingElsewhere(process, facts) : here;
+	return standing === "running" && recorded.session !== undefined
+		? (facts.sessionStanding?.(recorded) ?? hostedStanding(recorded))
+		: standing;
+}
+
+/**
+ * Where a recorded process stands by the reader's own table of pids
+ * alone, which is the only table a signal is sent through: "running"
+ * here means the pid the record names is that process to this reader.
+ * {@link tickedStanding} also finds one counted below, whose pid names
+ * somebody else here, so whoever would signal a pid asks this.
+ */
+export async function standingHere(
+	owner: SpacedOwner,
+	facts: TickFacts = tickFacts,
+): Promise<Standing> {
+	return standingInTable(processOf(asRecorded(owner)), facts);
+}
+
+/** {@link standingHere} of a record already read and without its conversation. */
+async function standingInTable(
+	process: SpacedOwner,
+	facts: TickFacts,
+): Promise<Standing> {
 	// A pid the record says was counted elsewhere is not asked of this
 	// table at all: whoever wears it here is somebody else, and might
 	// have started in the same second.
-	const here = countedElsewhere(process, facts)
-		? "gone"
-		: ((await standingByTicks(process, facts)) ??
-			(await ownerStanding(process, facts)));
-	const standing =
-		here === "gone" ? await standingElsewhere(process, facts) : here;
-	return standing === "running" && owner.session !== undefined
-		? (facts.sessionStanding?.(owner) ?? hostedStanding(owner))
-		: standing;
+	if (countedElsewhere(process, facts)) return "gone";
+	return (
+		(await standingByTicks(process, facts)) ??
+		(await ownerStanding(process, facts))
+	);
+}
+
+/**
+ * A record as it may be believed: ticks that aren't a count and a
+ * namespace that isn't a name are dropped rather than deciding
+ * anything, since not every reader of a record checks them.
+ */
+function asRecorded(owner: SpacedOwner): SpacedOwner {
+	const { pidSpace, startTicks, ...rest } = owner as Owner & {
+		readonly pidSpace?: unknown;
+		readonly startTicks?: unknown;
+	};
+	return {
+		...rest,
+		...(typeof startTicks === "number" && Number.isSafeInteger(startTicks)
+			? { startTicks }
+			: {}),
+		...(typeof pidSpace === "string" && pidSpace.length > 0
+			? { pidSpace }
+			: {}),
+	};
 }
 
 /**
@@ -305,8 +378,9 @@ function countedElsewhere(
 	return asking !== undefined && asking !== owner.pidSpace;
 }
 
-/** The process a hosted conversation's record names, without the conversation. */
+/** The process a record names, without the conversation a hosted one adds. */
 function processOf(owner: SpacedOwner): SpacedOwner {
+	if (owner.session === undefined) return owner;
 	return {
 		pid: owner.pid,
 		startedAt: owner.startedAt,
@@ -325,14 +399,20 @@ function processOf(owner: SpacedOwner): SpacedOwner {
  * counted here. Otherwise the process is looked for among those the
  * reader sees counted below it, by the pid it calls itself and its
  * start. The machine's own namespace sees every process, so there one
- * not found has ended; a reader in a namespace of its own sees only
- * what it holds, so there one counted elsewhere and not found can't be
- * told, which every caller that frees something reads as still there.
+ * not found has ended, where the listing saw them all and is later
+ * than the process: begun since the ask, or long enough after the
+ * record's start ({@link SPEAKS_AFTER_MS}); a reader in a namespace of
+ * its own sees
+ * only what it holds, so there one counted elsewhere and not found
+ * can't be told, which every caller that frees something reads as
+ * still there.
  *
  * A record from before namespaces were kept is ended by a reader beside
  * it as before, since it can't be told from one that reader counted,
- * and is still found from above. Where no namespace is read, as on a
- * Mac, there is none to be counted in and the table's word stands.
+ * and is still found from above. Where no namespace is read and none
+ * is listed, as on a Mac, there is none to be counted in and the
+ * table's word stands; a reader that lists them and can't read its
+ * own may be beside the record's, and says so.
  */
 async function standingElsewhere(
 	owner: SpacedOwner,
@@ -346,21 +426,33 @@ async function standingElsewhere(
 	) {
 		return "gone";
 	}
+	// The record was read before this, so its process had started by now.
+	const asked = Date.now();
 	const asking = facts.pidSpace?.();
-	if (asking === undefined || owner.pidSpace === asking) return "gone";
 	const elsewhere = owner.pidSpace !== undefined;
+	if (elsewhere && owner.pidSpace === asking) return "gone";
+	if (asking === undefined && !(elsewhere && facts.nested !== undefined)) {
+		return "gone";
+	}
 	const untold = elsewhere ? "unknown" : "gone";
 	if (facts.nested === undefined) return untold;
-	const first = await facts.nested(owner.startedAt + SPEAKS_AFTER_MS);
+	const speaksAfter = owner.startedAt + SPEAKS_AFTER_MS;
+	const first = await facts.nested(speaksAfter);
 	const stale =
 		first !== undefined &&
 		holds(first, owner) &&
 		Date.now() - first.began > FOUND_STALE_MS;
 	const listing = stale ? await facts.nested(Date.now() - 1) : first;
-	const seesAll = asking === MACHINES_OWN;
-	if (listing === undefined) return seesAll ? "unknown" : untold;
-	if (holds(listing, owner)) return "running";
-	return seesAll ? "gone" : untold;
+	if (listing !== undefined && holds(listing, owner)) return "running";
+	if (asking !== MACHINES_OWN) return untold;
+	// Only a listing that saw every process, and is surely later than
+	// the one asked after, says that one is absent: one begun since the
+	// ask, or long enough after the record's start. A kept one begun
+	// within that of a young record may be older than its process.
+	const later =
+		listing !== undefined &&
+		(listing.began >= asked || listing.began > speaksAfter);
+	return listing?.whole === true && later ? "gone" : "unknown";
 }
 
 /** Whether `listing` holds the process `owner` names. */

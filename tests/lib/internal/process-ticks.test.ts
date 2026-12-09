@@ -200,7 +200,23 @@ describe("a recorded process counted in another pid namespace", () => {
 		).toBe("unknown");
 	});
 
-	it("is not ended by a listing begun before it could speak for it", async () => {
+	it("is not ended by a kept listing begun before it could speak for it", async () => {
+		const young: SpacedOwner = {
+			pid: 2,
+			startedAt: Date.now() - 10_000,
+			pidSpace: SEAT_B,
+		};
+		// Kept from half a second ago, as one walk a second allows.
+		const kept = { ...listing(), began: Date.now() - 500 };
+		const above = reader(MACHINES_OWN, { 2: 7 }, async () => kept);
+
+		expect(
+			await tickedStanding(young, above),
+			"a listing begun within a minute of a record's start, and before the ask, may be older than the process",
+		).toBe("unknown");
+	});
+
+	it("is ended by a listing read since it was asked after, however young", async () => {
 		const young: SpacedOwner = {
 			pid: 2,
 			startedAt: Date.now() - 10_000,
@@ -210,8 +226,8 @@ describe("a recorded process counted in another pid namespace", () => {
 
 		expect(
 			await tickedStanding(young, above),
-			"a listing begun within a minute of a record's start may be older than the process",
-		).toBe("unknown");
+			"its record was read before the listing began, so the listing is later than its start",
+		).toBe("gone");
 	});
 
 	it("is judged by the reader's table where its namespace isn't one", async () => {

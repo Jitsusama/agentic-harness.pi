@@ -49,6 +49,7 @@ import {
 	askedOnceWithTicks,
 	inItsSpace,
 	type SpacedOwner,
+	tickedOwnerNow,
 	tickedStanding,
 	tickFacts,
 } from "../../internal/process-ticks.ts";
@@ -1031,10 +1032,14 @@ async function holderNow(
 	facts: ProcessFacts,
 	session?: string,
 ): Promise<Owner | undefined> {
-	if (hosted()) return sessionOwner(session);
-	const owner = await ownerNow(facts);
+	// Its start in ticks beside the one in milliseconds, which moves
+	// with the boot clock and would end a holder across enough suspends.
+	const owner = hosted()
+		? await sessionOwner(session)
+		: await tickedOwnerNow(facts === systemFacts ? tickFacts : facts);
 	// A fence and a cloud room's seat count their own pids, so the
-	// record says which namespace counted this one.
+	// record says which namespace counted this one, a host's as a
+	// plain pi's.
 	return owner && inItsSpace(owner, facts);
 }
 

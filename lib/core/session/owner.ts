@@ -1,5 +1,6 @@
 /** A session's owner: the pi process, or one conversation within a host. */
 import {
+	standingHere,
 	type TickedOwner,
 	type TickFacts,
 	tickedOwnerNow,
@@ -137,6 +138,14 @@ export async function endSession(
 	if (standing !== "running") {
 		throw new Error(
 			`Cannot end session: recorded process owner is ${standing}`,
+		);
+	}
+	// Found running is not found here: a process counted in a namespace
+	// below is running too, and the pid it calls itself names somebody
+	// else in the table a signal goes through.
+	if ((await standingHere(owner, facts)) !== "running") {
+		throw new Error(
+			"Cannot end session: its process counts its pid in another pid namespace, where a signal from here can't reach it",
 		);
 	}
 	process.kill(owner.pid, "SIGTERM");
