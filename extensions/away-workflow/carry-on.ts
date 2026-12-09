@@ -71,35 +71,59 @@ export function endsAsking(text: string): boolean {
 }
 
 /**
- * Whether a reply ends saying nothing is left for the person, which takes
- * back a question an earlier run asked: a session he has no window on
- * never hears him type, and its ask would otherwise stand for good.
- *
- * A last line `Needs you: nothing` says it as `Done:` and `Waiting:`
- * do. On 9 December a seat's question was answered through a peer, it
- * ended its next reply so, and its row stood on his list: only the two
- * away endings took a question back, and a session he is not away from
- * is taught neither.
+ * The log entry left when a last line `Needs you: nothing` takes a
+ * standing question back, since nothing else says why a row went from
+ * its person's list: its data is a {@link TakenBack}.
  */
-export function saysNothingLeft(text: string): boolean {
-	const ending = endingOf(text);
-	return ending === "done" || ending === "waiting" || needsNothing(text);
+export const TAKEN_BACK_ENTRY = "away-ask-taken-back";
+
+/** The question a `Needs you: nothing` line took back, and that line. */
+export interface TakenBack {
+	/** The question's one line, as it was listed. */
+	readonly asked: string;
+	/** The reply's last line, with any reason it gave. */
+	readonly by: string;
+}
+
+/** The wants a take-back reads and settles. */
+export interface TakesBack extends OwnWants {
+	/** The question that stands, and whether it is only an unseen answer. */
+	standing(
+		kind: "question",
+	): { readonly said: string; readonly answered?: true } | undefined;
 }
 
 /**
  * Take back this owner's question, and the desktop notice that reached
- * the person with it, when a reply says nothing is left for them; a
- * later question in the same stretch reaches them afresh.
+ * the person with it, when a reply ends saying nothing is left for
+ * them; a later question in the same stretch reaches them afresh. A
+ * session he has no window on never hears him type, and its ask would
+ * otherwise stand for good.
+ *
+ * A last line `Needs you: nothing` says it of a question as `Done:`
+ * and `Waiting:` do. On 9 December a seat's question was answered
+ * through a peer, it ended its next reply so, and its row stood on his
+ * list: only the two away endings took a question back, and a session
+ * he is not away from is taught neither. The mark is narrower than the
+ * two: it takes back no reply listed as answering him unseen, which is
+ * no ask of the session's and which the model cannot know stands, and
+ * what it does take back is answered with, for the session's log.
  */
 export function takeBackOnNothingLeft(
 	text: string,
-	wanting: OwnWants,
+	wanting: TakesBack,
 	memory: CarryOnMemory,
-): void {
-	if (!saysNothingLeft(text)) return;
+): TakenBack | undefined {
+	const ending = endingOf(text);
+	const ended = ending === "done" || ending === "waiting";
+	if (!ended && !needsNothing(text)) return undefined;
+	const standing = wanting.standing("question");
+	if (!ended && standing?.answered === true) return undefined;
 	wanting.settle("question");
 	memory.askedSaid = false;
 	void withdrawNotices(["asked"]);
+	if (ended || standing === undefined) return undefined;
+	return { asked: standing.said, by: lastLine(text) ?? "" };
 }
 
 /**
@@ -128,7 +152,7 @@ export function carryOnText(
 	return [
 		`Nobody has answered for ${minutes} minutes, and ${progress.document} has ${open} open ${open === 1 ? "item" : "items"}.${next}`,
 		asked
-			? "Your question stands for the user, who has been reached at their desktop. Carry on with what does not need the answer, and make reversible choices yourself, saying what you chose. When nothing else within reach is left and it still needs their answer, end with `Blocked:` naming it, since a `Done:` or `Waiting:` line takes the question back."
+			? "Your question stands for the user, who has been reached at their desktop. Carry on with what does not need the answer, and make reversible choices yourself, saying what you chose. When nothing else within reach is left and it still needs their answer, end with `Blocked:` naming it: a `Done:` or `Waiting:` line takes the question back, and so does a last line `Needs you: nothing`, so write none of the three while it still needs their answer."
 			: "Carry on with it. Make reversible choices yourself and say what you chose.",
 		"If the user asked you to stop or wait, do nothing and end with a last line starting `Blocked:` that says so. When nothing within your reach is left, end with `Done:`, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time it waits on.",
 	].join("\n");
