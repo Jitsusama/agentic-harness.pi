@@ -20,6 +20,7 @@ import {
 	askAgain,
 	endOwn,
 	FOLDER_GONE,
+	FOLDER_REMADE,
 	FOLDER_UNREAD,
 	folderMisses,
 	fromBeforeAgain,
@@ -695,8 +696,37 @@ describe("whether a start made again on a room would have a folder to begin in",
 		};
 
 		expect(
-			folderMisses("/somewhere", refused),
+			folderMisses("/somewhere", { stat: refused }),
 			"a folder that can't be looked at is not known to be gone, or to stand",
 		).toBe(FOLDER_UNREAD);
+	});
+
+	it("can't tell of a path that isn't whole, which names a folder only from where this pi sits", () => {
+		expect(folderMisses(".")).toBe(FOLDER_UNREAD);
+		expect(folderMisses("runs-in")).toBe(FOLDER_UNREAD);
+	});
+
+	it("says nothing of a folder reached through a link", () => {
+		const folder = standing();
+		const link = join(standing(), "a-link");
+		symlinkSync(folder, link);
+
+		expect(folderMisses(link)).toBeUndefined();
+	});
+
+	it("says the folder was made again where the kernel names this pi's own removed, though one stands at its path", () => {
+		const folder = standing();
+
+		expect(
+			folderMisses(folder, { removed: () => true }),
+			"a holder keeps the folder it began in, not the one made at its path since",
+		).toBe(FOLDER_REMADE);
+		expect(folderMisses(folder, { removed: () => false })).toBeUndefined();
+	});
+
+	it("says the folder is gone, not made again, where nothing stands at its path either", () => {
+		expect(
+			folderMisses(join(standing(), "removed"), { removed: () => true }),
+		).toBe(FOLDER_GONE);
 	});
 });

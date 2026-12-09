@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	remadeFolder,
+	sitsInRemoved,
 	startingIn,
 } from "../../../../lib/internal/session/remade-folder.ts";
 
@@ -44,6 +45,24 @@ const removedFrom = (path: string) => () => `${path} (deleted)`;
 
 /** The kernel unasked: no /proc, as on a Mac, or a link unread. */
 const unasked = () => undefined;
+
+describe("sitsInRemoved", () => {
+	it("is so where the kernel names this process's folder removed", () => {
+		expect(sitsInRemoved(removedFrom("/world/trees/a-tree"))).toBe(true);
+	});
+
+	it("is not so where the kernel names a folder that stands", () => {
+		expect(sitsInRemoved(() => "/world/trees/a-tree")).toBe(false);
+	});
+
+	it("is not so where the kernel can't be asked, as on a Mac", () => {
+		expect(sitsInRemoved(unasked)).toBe(false);
+	});
+
+	it("reads the folder this process sits in, which stands", () => {
+		expect(sitsInRemoved()).toBe(false);
+	});
+});
 
 describe("remadeFolder", () => {
 	it("names nothing while this process's folder stands", () => {

@@ -108,6 +108,8 @@ interface Seat {
 	begins?: (tree: string, nth: number) => string | undefined;
 	/** The folder it runs in was removed under it. */
 	folderGone?: boolean;
+	/** A file lies where the folder it runs in was. */
+	folderFile?: boolean;
 	/** Nothing says which folder it runs in. */
 	folderUntold?: boolean;
 }
@@ -134,6 +136,7 @@ function seat({
 	arrivedWhole = false,
 	begins = (tree) => tree,
 	folderGone = false,
+	folderFile = false,
 	folderUntold = false,
 }: Seat = {}) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
@@ -153,7 +156,8 @@ function seat({
 	};
 	lay(current ? "was" : "now");
 	const runs = join(root, "runs-in");
-	if (!folderGone) mkdirSync(runs);
+	if (folderFile) writeFileSync(runs, "");
+	else if (!folderGone) mkdirSync(runs);
 	const reads = join(root, "sessions");
 	const tree = join(root, "a-tree");
 	if (arrivedWhole) mkdirSync(tree);
@@ -183,6 +187,8 @@ function seat({
 		stale: false,
 		// Whether pi's quit holds; where it doesn't, the seat stays up.
 		quitHolds: true,
+		// Whether the kernel names the folder this pi sits in removed.
+		removed: false,
 	};
 	const clock = { at };
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
@@ -216,6 +222,8 @@ function seat({
 		},
 	};
 	const ctx = {
+		// The folder this pi runs in, as the seat reads it of pi itself.
+		cwd: folderUntold ? undefined : runs,
 		hasUI,
 		isIdle: () => state.idle,
 		hasPendingMessages: () => state.pending,
@@ -246,7 +254,7 @@ function seat({
 			},
 			link,
 			startReads: reads,
-			folder: () => (folderUntold ? undefined : runs),
+			sitsRemoved: () => state.removed,
 			asksBegins: (session) => {
 				begun.push(session);
 				return begins(tree, begun.length);
@@ -632,8 +640,7 @@ describe("a room's seat that stays on the code it runs", () => {
 	});
 
 	it("never asks where a file lies in place of the folder it runs in", async () => {
-		const room = seat({ folderGone: true });
-		writeFileSync(room.runs, "");
+		const room = seat({ folderFile: true });
 
 		await quietFor(LOOK_MS * 3);
 
@@ -666,8 +673,9 @@ describe("a room's seat that stays on the code it runs", () => {
 	});
 
 	it("stays, and takes back what it named, where its folder went while its node was asked", async () => {
-		const room = seat();
+		const room = seat({ spreadMs: MINUTE });
 		room.gate.hold = true;
+		room.follower?.consider(true);
 		await until("its node to be asked", () => room.order.includes("name"));
 
 		rmSync(room.runs, { recursive: true });
@@ -693,7 +701,7 @@ describe("a room's seat that stays on the code it runs", () => {
 		]);
 	});
 
-	it("goes once the folder it runs in stands again", async () => {
+	it("asks once a folder stands at its path, where its own was never removed", async () => {
 		const room = seat({ folderGone: true });
 		await quietFor(LOOK_MS * 2);
 
@@ -701,6 +709,38 @@ describe("a room's seat that stays on the code it runs", () => {
 		await until("it to quit as parked", () => room.quits.length === 1);
 
 		expect(room.order).toEqual(["take back", "name"]);
+	});
+
+	it("never asks where its folder was removed and another made at its path", async () => {
+		const room = seat();
+		room.state.removed = true;
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(
+			room.order,
+			"a holder keeps the folder it began in, so a start may begin in the removed one",
+		).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in was removed, whatever stands at its path now, and a start made again may begin in the removed one, so it keeps the code it runs",
+		]);
+	});
+
+	it("stays, and takes back what it named, where its folder was removed and made again while its node was asked", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("its node to be asked", () => room.order.includes("name"));
+
+		room.state.removed = true;
+		room.answer();
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+
+		expect(room.quits).toEqual([]);
+		expect(room.order).toEqual(["take back", "name", "take back"]);
 	});
 
 	it("never asks it as its run ends either", async () => {

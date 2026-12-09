@@ -126,11 +126,8 @@ export interface RoomOptions {
 	 * sessions folder itself, as a room's launcher names it.
 	 */
 	readonly startReads?: string;
-	/**
-	 * The folder a start made again begins in: the one this pi runs
-	 * in, which is its hold's.
-	 */
-	readonly folder?: () => string | undefined;
+	/** Whether the kernel names the folder this pi sits in removed. */
+	readonly sitsRemoved?: () => boolean;
 	/**
 	 * Put the launcher's question of where a start made again begins a
 	 * carried session, to the program the launcher asks.
@@ -182,7 +179,6 @@ export function followLaid(
 		env = process.env,
 		link = LAID_HARNESS,
 		startReads = roomStartReads(),
-		folder = () => ctx.cwd,
 		asksBegins = askBegins,
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
@@ -339,7 +335,7 @@ export function followLaid(
 				}
 				// And the folder that start begins in, which may have gone
 				// while the node was asked.
-				const runsIn = folder();
+				const runsIn = ctx.cwd;
 				const nowhere = folderMisses(runsIn);
 				if (nowhere !== undefined) {
 					clear = (await takeBack(socket)).ok;
@@ -430,7 +426,7 @@ export function followLaid(
 			}
 			// One whose folder was removed under it, as a finished seat's
 			// is: its node would have nowhere to start it again.
-			const runsIn = folder();
+			const runsIn = ctx.cwd;
 			const nowhere = folderMisses(runsIn);
 			if (nowhere !== undefined) {
 				sayWhy(

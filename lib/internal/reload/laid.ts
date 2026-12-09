@@ -196,9 +196,23 @@ export function startMisses(
 export const FOLDER_GONE =
 	"the folder it runs in is gone, where a start made again would begin";
 
+/**
+ * Why not where that folder was removed and one stands at its path
+ * again: a holder keeps the folder it began in, not the path.
+ */
+export const FOLDER_REMADE =
+	"the folder it runs in was removed, whatever stands at its path now, and a start made again may begin in the removed one";
+
 /** Why neither is done where that can't be told. */
 export const FOLDER_UNREAD =
 	"whether the folder it runs in still stands can't be told";
+
+/** How {@link folderMisses} reads the folder; the machine's own by default. */
+export interface FolderReads {
+	readonly stat?: (path: string) => { isDirectory(): boolean };
+	/** Whether the kernel names the folder this process sits in removed. */
+	readonly removed?: () => boolean;
+}
 
 /**
  * Why a start made again on a room would have nowhere to begin, or
@@ -213,7 +227,7 @@ export const FOLDER_UNREAD =
  */
 export function folderMisses(
 	folder: string | undefined,
-	stat: (path: string) => { isDirectory(): boolean } = statSync,
+	{ stat = statSync }: FolderReads = {},
 ): string | undefined {
 	if (folder === undefined || folder === "") return FOLDER_UNREAD;
 	try {
