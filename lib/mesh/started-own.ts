@@ -98,25 +98,28 @@ function stillGoing(answer: unknown): boolean {
 /**
  * Ask the node at `socket` who asked the start of the hold this process
  * runs in, and answer the person's ask where it says one. A start
- * still going is asked of again every `againMs`, all within
- * `withinMs`: taken as nobody's, the person's own ask would wait for
- * their second word whenever the session booted faster than its node
- * wrote. A node stopped before it wrote never says, and the start is
- * then nobody's as before.
+ * still going is asked of again every `againMs` for `goingMs`: taken
+ * as nobody's at once, the person's own ask would wait for their
+ * second word whenever the session booted faster than its node wrote.
+ * A node stopped before it wrote never says, and a hold its node keeps
+ * no line of says the same for good: either is nobody's once `goingMs`
+ * is up. No one answer is waited on past `withinMs`.
  */
 export async function personAskedStart(
 	socket: string,
 	withinMs: number = STARTED_WITHIN_MS,
 	againMs: number = STARTED_AGAIN_MS,
-	_goingMs: number = STARTED_GOING_MS,
+	goingMs: number = STARTED_GOING_MS,
 ): Promise<PersonAsked | undefined> {
-	const until = Date.now() + withinMs;
+	const began = Date.now();
+	const going = began + Math.min(goingMs, withinMs);
 	for (;;) {
-		const left = until - Date.now();
+		const left = began + withinMs - Date.now();
 		if (left <= 0) return undefined;
 		const answer = await askStarted(socket, left);
 		if (!answer.ok) return undefined;
 		if (!stillGoing(answer.said)) return personAskedIn(answer.said);
-		await delay(Math.min(againMs, Math.max(until - Date.now(), 0)));
+		if (Date.now() + againMs > going) return undefined;
+		await delay(againMs);
 	}
 }
