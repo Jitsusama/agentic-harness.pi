@@ -6,12 +6,15 @@
  * that came. The arrival puts it aside, and leaves it, saying so,
  * where this machine's own record, in whichever realm keeps it, says a
  * pi here still runs the session, or its own marker that the session
- * is held parked. The session that arrived is told of a log left,
- * unless a copy of it here would take that word in its place.
+ * is held parked, or where it took a message here since the session
+ * left. The session that arrived is told of a log left, unless a copy
+ * of it here would take that word in its place, and its arrival's
+ * record says what became of the word of who carried it.
  */
 
 import { execFile, spawnSync } from "node:child_process";
 import {
+	appendFileSync,
 	chmodSync,
 	existsSync,
 	mkdirSync,
@@ -23,7 +26,9 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { doneFileOf, handoverOf } from "../../lib/internal/carry/handover.ts";
 import { PARKED_HERE, RUNS_HERE } from "../../lib/internal/carry/log-in-use.ts";
+import { RAN_SINCE } from "../../lib/internal/carry/older-logs.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { sessionFolderOf } from "../../lib/internal/quest/reopening/carried.ts";
 import {
@@ -37,7 +42,12 @@ import {
 import { writeParked } from "../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
 import { inboxOf, takeSteers } from "../../lib/mesh/steer.ts";
-import { folder, removeAll } from "../lib/internal/carry/support/machines.ts";
+import {
+	bareOrigin,
+	cloneAt,
+	folder,
+	removeAll,
+} from "../lib/internal/carry/support/machines.ts";
 import {
 	leavingWith,
 	linesOf,
@@ -154,7 +164,34 @@ async function carriedToWhereItRan() {
 			...more,
 		);
 	const tree = join(to.home, "src", "app");
+	const workspaces = join(cache, "pi", "agentic-harness.pi", "quest-workspace");
+	const state = (of: string) =>
+		join(to.home, ".local", "state", "pi", "agentic-harness.pi", of);
 	return {
+		/** The done file the session's carry wrote, which the arrival reads. */
+		done: doneFileOf(handoverOf(workspaces, QUEST, thisMachine()), SESSION),
+		/** What the arrival's record keeps of who carried the session. */
+		kept: () =>
+			JSON.parse(
+				readFileSync(
+					join(workspaces, QUEST, "arrivals", `${SESSION}.json`),
+					"utf8",
+				),
+			).carried,
+		/** Marks the session held parked here, on the log at `sessionFile`. */
+		parked: (sessionFile: string) =>
+			writeParked(
+				{
+					session: SESSION,
+					sessionFile,
+					cwd: before,
+					addresses: [],
+					parkedAt: new Date().toISOString(),
+					pid: 1,
+					wake: join(state("park-workflow"), "wake"),
+				},
+				state("park-workflow"),
+			),
 		/** What the arriving machine has told the session, in the order written. */
 		told: () =>
 			takeSteers(
@@ -165,8 +202,7 @@ async function carriedToWhereItRan() {
 				"1",
 			).steers,
 		/** What the arriving machine keeps of its sessions, by the extension that keeps it. */
-		state: (of: string) =>
-			join(to.home, ".local", "state", "pi", "agentic-harness.pi", of),
+		state,
 		to,
 		before,
 		older,
@@ -349,19 +385,8 @@ describe("pi-carry, arriving where the session left an older log in another fold
 	it("tells the session nothing of who carried it either where a copy of it here is held parked, saying so", {
 		timeout: 60_000,
 	}, async () => {
-		const { state, before, older, arrive, told } = await carriedToWhereItRan();
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: older,
-				cwd: before,
-				addresses: [],
-				parkedAt: new Date().toISOString(),
-				pid: 1,
-				wake: join(state("park-workflow"), "wake"),
-			},
-			state("park-workflow"),
-		);
+		const { parked, older, arrive, told } = await carriedToWhereItRan();
+		parked(older);
 
 		const arrived = await arrive(
 			"--by",
@@ -381,29 +406,18 @@ describe("pi-carry, arriving where the session left an older log in another fold
 		expect(JSON.parse(readFileSync(said?.[1] ?? "", "utf8")).carried).toEqual({
 			by: "Z9Y8X7",
 			why: "its camera work\nneeds the Mac",
-			withheld: true,
+			steer: "withheld",
 		});
 	});
 
-	// With no older log left, a copy a holder wakes is on the log that
-	// came: the word of who carried it is its own.
-	it("tells the session who carried it where it is held parked and no older log of it is left", {
+	// No other log of it was found here, so no copy a holder wakes is
+	// known to be on one: the word of who carried it is given.
+	it("tells the session who carried it where it is held parked and no other log of it is found", {
 		timeout: 60_000,
 	}, async () => {
-		const { state, before, older, arrive, told } = await carriedToWhereItRan();
+		const { parked, kept, older, arrive, told } = await carriedToWhereItRan();
 		rmSync(older);
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: older,
-				cwd: before,
-				addresses: [],
-				parkedAt: new Date().toISOString(),
-				pid: 1,
-				wake: join(state("park-workflow"), "wake"),
-			},
-			state("park-workflow"),
-		);
+		parked(older);
 
 		const arrived = await arrive("--by", "Z9Y8X7", "--why", "its camera work");
 
@@ -413,6 +427,132 @@ describe("pi-carry, arriving where the session left an older log in another fold
 			expect.stringMatching(
 				/^This session was carried here from \S+ by Z9Y8X7, for its camera work\. /u,
 			),
+		]);
+		expect(kept()).toEqual({
+			by: "Z9Y8X7",
+			why: "its camera work",
+			steer: "given",
+		});
+	});
+
+	// An arrival that placed no log asked nothing of what uses the
+	// session's logs, so it looks before it steers: the copy held parked
+	// here would be woken, on the log it has, for a carry it never made.
+	it("keeps who carried it from a copy held parked here where the arrival placed no log and so never looked", {
+		timeout: 60_000,
+	}, async () => {
+		const { parked, kept, done, older, arrive, told } =
+			await carriedToWhereItRan();
+		const { sessionFile: _none, ...handover } = JSON.parse(
+			readFileSync(done, "utf8"),
+		);
+		writeFileSync(done, JSON.stringify(handover));
+		parked(older);
+
+		const arrived = await arrive("--by", "Z9Y8X7", "--why", "its camera work");
+
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [],
+		});
+		expect(told(), "the copy held parked would take it").toEqual([]);
+		expect(arrived.stderr).toContain(
+			`pi-carry: ${SESSION} isn't steered of who carried it, since a copy of it here may answer its address`,
+		);
+		expect(kept()).toEqual({
+			by: "Z9Y8X7",
+			why: "its camera work",
+			steer: "withheld",
+		});
+	});
+
+	// A place that couldn't be looked at may hold the log the copy here
+	// is on. Root lists any folder, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps who carried it from a copy held parked here where a place couldn't be looked at, saying both",
+		{ timeout: 60_000 },
+		async () => {
+			const { parked, kept, older, arrive, told } = await carriedToWhereItRan();
+			const shut = join(dirname(dirname(older)), "--shut--");
+			mkdirSync(shut, { mode: 0o000 });
+			rmSync(older);
+			parked(older);
+
+			try {
+				const arrived = await arrive(
+					"--by",
+					"Z9Y8X7",
+					"--why",
+					"its camera work",
+				);
+
+				expect(arrived.code, "it arrived whole").toBe(0);
+				expect(told(), "the copy held parked would take it").toEqual([]);
+				expect(arrived.stderr).toContain(
+					`pi-carry: ${SESSION} isn't steered of the places that couldn't be looked at, since a copy of it here may answer its address`,
+				);
+				expect(arrived.stderr).toContain(
+					`pi-carry: ${SESSION} isn't steered of who carried it, since`,
+				);
+				expect(kept()).toMatchObject({ steer: "withheld" });
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(shut, 0o700);
+			}
+		},
+	);
+
+	// An arrival that isn't whole starts no pi here and steers nothing:
+	// its record says so, where it would else read as a word given.
+	it("records that who carried it was steered to nobody where the arrival didn't come whole", {
+		timeout: 60_000,
+	}, async () => {
+		const { kept, arrive, tree, told } = await carriedToWhereItRan();
+		// Another repository where its tree would go: that tree is refused.
+		await cloneAt(await bareOrigin(made), tree);
+
+		const arrived = await arrive("--by", "Z9Y8X7", "--why", "its camera work");
+
+		expect(arrived.code, "it didn't arrive whole").toBe(1);
+		expect(told()).toEqual([]);
+		expect(kept()).toEqual({
+			by: "Z9Y8X7",
+			why: "its camera work",
+			steer: "none",
+		});
+	});
+
+	// What the person took here since the session left is in no copy
+	// that came: put aside unsaid, nothing would say where it went.
+	it("leaves a log that took a message here since the session was last carried from this machine, telling the session", {
+		timeout: 60_000,
+	}, async () => {
+		const { older, arrive, tree, told } = await carriedToWhereItRan();
+		appendFileSync(
+			older,
+			`${JSON.stringify({
+				type: "message",
+				id: "a1b2c3d4",
+				timestamp: new Date(Date.now() + 60_000).toISOString(),
+				message: { role: "user", content: "one more thing" },
+			})}\n`,
+		);
+
+		const arrived = await arrive();
+
+		const left = `${older}: ${RAN_SINCE}`;
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: tree }],
+			notAside: [left],
+		});
+		expect(arrived.stderr).toBe(
+			`pi-carry: an older log of ${SESSION} is left where it was: ${left}. ${UNTIL}\n`,
+		);
+		expect(told().map((steer) => steer.text)).toEqual([
+			expect.stringContaining(`was left where it was: ${left}. `),
 		]);
 	});
 
@@ -463,37 +603,29 @@ describe("pi-carry, arriving where the session left an older log in another fold
 	it("tells the session who carried it where a log is left and no copy of it here is known to answer", {
 		timeout: 60_000,
 	}, async () => {
-		const { state, before, arrive, told } = await carriedToWhereItRan();
+		const { state, before, kept, arrive, told } = await carriedToWhereItRan();
 		recorded(join(state("quest-workflow"), "sessions"), before, ELSEWHERE);
 
 		const arrived = await arrive("--by", "Z9Y8X7", "--why", "its camera work");
 
 		expect(arrived.code, "it arrived whole").toBe(0);
-		const texts = told().map((steer) => steer.text);
+		// Two written in one millisecond are read in no order of their own.
+		const texts = told()
+			.map((steer) => steer.text)
+			.sort();
 		expect(texts).toHaveLength(2);
 		expect(texts[0]).toMatch(/^This session arrived here, and 1 older log /u);
 		expect(texts[1]).toMatch(
 			/^This session was carried here from \S+ by Z9Y8X7, for its camera work\. /u,
 		);
+		expect(kept()).toMatchObject({ steer: "given" });
 	});
 
 	it("leaves it where this machine's marker says the session is held parked, steering nothing", {
 		timeout: 60_000,
 	}, async () => {
-		const { state, before, older, arrive, tree, told } =
-			await carriedToWhereItRan();
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: older,
-				cwd: before,
-				addresses: [],
-				parkedAt: new Date().toISOString(),
-				pid: 1,
-				wake: join(state("park-workflow"), "wake"),
-			},
-			state("park-workflow"),
-		);
+		const { parked, older, arrive, tree, told } = await carriedToWhereItRan();
+		parked(older);
 
 		const arrived = await arrive();
 

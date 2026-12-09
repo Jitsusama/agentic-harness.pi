@@ -143,22 +143,61 @@ describe("the folder a resumed session's record names", () => {
 		// Restore starts a session in the folder its record names.
 		["its log names a folder by no whole path", () => logNaming("arrived")],
 		["the log is another session's", () => logNaming("/arrived", "sess-2")],
-	])("stays as it was where %s", (_, file) => {
-		saveRecord(closeRecord(ranBefore(), "quit", NOW));
-		const sessionFile = file();
+	])(
+		"stays the one it named, with the folder its pi runs in beside it, where %s",
+		(_, file) => {
+			saveRecord(closeRecord(ranBefore(), "quit", NOW));
+			const sessionFile = file();
 
+			recordSession({
+				sessionId: SESSION,
+				cwd: "/arrived",
+				instanceId: "inst-2",
+				...(sessionFile ? { sessionFile } : {}),
+			});
+
+			expect(readRecord(SESSION)).toMatchObject({
+				cwd: "/before",
+				ranIn: "/arrived",
+				instanceId: "inst-2",
+			});
+		},
+	);
+
+	// One that arrived on a machine that never ran it, opened by its
+	// log's file from another folder than that log was placed for.
+	it("is the one its log names where no record of it was here, with the folder its pi runs in beside it", () => {
 		recordSession({
 			sessionId: SESSION,
-			cwd: "/arrived",
-			instanceId: "inst-2",
-			...(sessionFile ? { sessionFile } : {}),
+			cwd: "/opened-from",
+			instanceId: "inst-1",
+			sessionFile: logNaming("/placed-for"),
 		});
 
 		expect(readRecord(SESSION)).toMatchObject({
-			cwd: "/before",
-			instanceId: "inst-2",
+			cwd: "/placed-for",
+			ranIn: "/opened-from",
 		});
 	});
+
+	it.each([
+		["its log isn't written yet", () => join(stateHome, "no-such.jsonl")],
+		["its log names a folder by no whole path", () => logNaming("placed")],
+		["the log is another session's", () => logNaming("/placed-for", "sess-2")],
+	])(
+		"is the one its pi runs in where no record of it was here and %s",
+		(_, file) => {
+			recordSession({
+				sessionId: SESSION,
+				cwd: "/opened-from",
+				instanceId: "inst-1",
+				sessionFile: file(),
+			});
+
+			expect(folderRecorded()).toBe("/opened-from");
+			expect(readRecord(SESSION)).not.toHaveProperty("ranIn");
+		},
+	);
 
 	// A power-off leaves the record open under the process it took away.
 	it("is the one its log names where the record was left open under another process", () => {

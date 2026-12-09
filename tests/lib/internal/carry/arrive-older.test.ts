@@ -22,6 +22,7 @@ import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
+import { RAN_SINCE } from "../../../../lib/internal/carry/older-logs.ts";
 import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carried.ts";
 import {
 	arrivals,
@@ -156,6 +157,76 @@ describe("the log a session left here, once the one a carry brought is placed", 
 			},
 			{ kind: "sessions", sessions: [] },
 		]);
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
+	// The rename is done by then, so the arrival that fails for the stop
+	// still names what it moved, in a line before its last.
+	it("names what it put aside where it was told to stop as it did so, and ends not whole", async () => {
+		const { from, home, store, left } = await leftBehind();
+		const stop = new AbortController();
+		const still = fakeClock();
+		let asked = false;
+
+		const { whole, said } = await arriveAt(
+			home,
+			from,
+			{
+				...still,
+				// Read for the name a log is put aside under, once it was asked
+				// what uses it and no stop was seen.
+				now: () => {
+					if (asked) stop.abort("a person stopped it");
+					return still.now();
+				},
+			},
+			[],
+			{
+				sessions: store,
+				signal: stop.signal,
+				inUse: () => {
+					asked = true;
+					return undefined;
+				},
+			},
+		);
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(existsSync(left), "it was put aside by then").toBe(false);
+		expect(said.slice(-3)).toEqual([
+			expect.objectContaining({
+				kind: "sessions",
+				aside: [expect.stringContaining(`${left}.aside-`)],
+			}),
+			{
+				kind: "failed",
+				why: "Stopped while placing its session: a person stopped it.",
+			},
+			{ kind: "sessions", sessions: [] },
+		]);
+	});
+
+	// What the copy that came never had isn't hidden unsaid.
+	it("is left where it was, with why, where it took a message here since the session left", async () => {
+		const { from, home, store, left, scratch } = await leftBehind();
+		const asked: string[] = [];
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+			inUse: () => undefined,
+			ranSince: (log) => {
+				asked.push(log);
+				return true;
+			},
+		});
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+			notAside: [`${left}: ${RAN_SINCE}`],
+		});
+		expect(asked).toEqual([left]);
 		expect(existsSync(left), "it is left where it was").toBe(true);
 	});
 

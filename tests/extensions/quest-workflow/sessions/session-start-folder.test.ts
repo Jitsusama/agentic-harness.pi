@@ -220,6 +220,24 @@ it("records one swapped onto that no record names yet beside the folder that pi 
 	expect(readRecord("c")).toMatchObject({ cwd: "/arrived", ranIn: root });
 });
 
+// Restore starts a session in the folder its record names, so a log
+// whose header names one by no whole path names none.
+it("records one swapped onto in the folder that pi runs in where its log names a folder by no whole path", () => {
+	const log = join(root, "logs", "names-no-whole-path.jsonl");
+	mkdirSync(join(root, "logs"), { recursive: true });
+	writeFileSync(
+		log,
+		`${JSON.stringify({ type: "session", id: "c", cwd: "arrived" })}\n`,
+	);
+	const swapping = { sessionId: "b", cwd: root, instanceId: "inst-swapping" };
+
+	withSession("b", () => handOverSession(swapping, log));
+	withSession("b", stopHeartbeat);
+
+	expect(readRecord("c")?.cwd).toBe(root);
+	expect(readRecord("c")).not.toHaveProperty("ranIn");
+});
+
 it("names one folder alone where the pi that swaps runs in the folder the log names", () => {
 	const log = logNamingArrived();
 	const swapping = {

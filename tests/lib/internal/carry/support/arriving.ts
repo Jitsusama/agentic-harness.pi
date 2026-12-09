@@ -178,7 +178,12 @@ export function arrivals(made: string[]) {
 		given: Partial<
 			Pick<
 				Arriving,
-				"largestUnzipped" | "signal" | "sessions" | "inUse" | "aboveInto"
+				| "largestUnzipped"
+				| "signal"
+				| "sessions"
+				| "inUse"
+				| "ranSince"
+				| "aboveInto"
 			>
 		> = {},
 		through: Exec = exec,
