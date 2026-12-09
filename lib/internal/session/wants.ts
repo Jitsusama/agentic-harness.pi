@@ -41,7 +41,12 @@
  * only while the want says that raising: an ask raised over the one the
  * person read, offering the same value, took his answer as its own. An
  * answer naming none goes to whichever ask the want says, as a launcher
- * from before the name sends it.
+ * from before the name sends it. The count begins at the moment its
+ * wants were made, since a want kept through a park or a host's restart
+ * is said again under its old id by wants made anew: begun at one each
+ * time, their raisings would repeat those an answer was written for.
+ * Wants held from before raisings, as a session reloaded onto this keeps
+ * until it starts again, say none and read none named.
  *
  * A want can carry the whole of what it asks beside its one line, its
  * paragraphs kept, since a run ending on several questions said only the
@@ -124,7 +129,8 @@ export interface WantAsk {
 	/**
 	 * Which raising of its want this ask is, a count its session keeps:
 	 * an answer naming it is taken only while that raising is the one
-	 * the want says.
+	 * the want says. The wants say it; one given with an ask to raise is
+	 * not read.
 	 */
 	readonly raised?: number;
 }
@@ -409,7 +415,9 @@ export interface Wants {
 	/**
 	 * Give the want `id` names an answer from away from its panel,
 	 * answering whether a panel took it. Nothing takes one for a want
-	 * that has ended, that is no ask, or whose ask offers no such answer.
+	 * that has ended, that is no ask, or whose ask offers no such answer,
+	 * nor one naming a raising the want doesn't say now. Wants a copy
+	 * from before raisings still holds after a reload read none named.
 	 */
 	answer?(id: string, given: GivenAnswer, raised?: number): boolean;
 	/** Say the wants on this bus from now on, and say those standing on it. */
@@ -519,10 +527,11 @@ function offers(ask: WantAsk, given: GivenAnswer): boolean {
 }
 
 /**
- * A fresh set of wants, bound to nothing. Sessions use the one
- * {@link sessionWants} keeps; this is for tests.
+ * A fresh set of wants, bound to nothing, counting its raisings on from
+ * `from`: the moment it is made, unless a test says. Sessions use the
+ * one {@link sessionWants} keeps; this is for tests.
  */
-export function createWants(_from = 0): Wants {
+export function createWants(from = Date.now()): Wants {
 	const standing = new Map<WantKind, Standing>();
 	let bus: EventBus | undefined;
 	const say = (event: WantEvent) => bus?.emit(SESSION_WANTS, event);
@@ -542,8 +551,10 @@ export function createWants(_from = 0): Wants {
 	};
 	// Counted across every kind and never again from one while these
 	// wants live, so no two raisings of one want share a name: a want
-	// keeps its id as its raisings come and go.
-	let raisings = 0;
+	// keeps its id as its raisings come and go. Begun at the moment these
+	// wants were made, in milliseconds, which no wants made before have
+	// counted to: they would have raised more asks than milliseconds went by.
+	let raisings = Number.isSafeInteger(from) && from > 0 ? from : 0;
 	// Each standing raising by its lowering, so it can be said anew in place.
 	const places = new WeakMap<
 		() => void,

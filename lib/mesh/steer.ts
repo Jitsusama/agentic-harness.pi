@@ -20,7 +20,8 @@
  * one of its choices as `value` or the person's words as `other`, or the
  * look `look` names with one of its choices as `value`; an answer to a
  * want may name the raising it read as `raised`, the count the want's
- * ask said, and is then taken only while the want still says it. Words from
+ * ask said, and is then taken only while the want still says it; one
+ * with none to name leaves it out or says null. Words from
  * `"joel"`, the launcher, reach a session at work in the run under way,
  * once its current round of tools ends, as typing in its window does
  * (Joel, 26 November, replacing his 12 November rule that they wait for
@@ -70,6 +71,7 @@ import {
 	givenFrom,
 	HOME_ASK_WANT,
 	isRaising,
+	NO_RAISING,
 } from "../internal/session/wants.ts";
 import { writeWhole } from "../internal/write-whole.ts";
 import {
@@ -256,7 +258,8 @@ export interface Steer {
 	/**
 	 * Which raising of its want an `answer` answers, as the ask it read
 	 * said (`raised`, lib/internal/session/wants.ts), when the writer
-	 * names one.
+	 * names one; `NO_RAISING` where what it named was no count, which
+	 * no want says.
 	 */
 	readonly raised?: number;
 	/**
@@ -372,11 +375,18 @@ export function steerFrom(
 			? parsed.look
 			: undefined;
 	const given = asked === "answer" ? givenFrom(parsed) : undefined;
-	// A raising named is a count; one named as anything else answers no
-	// ask, since taken as naming none it would go to whichever is said.
-	const named = asked === "answer" && "raised" in parsed;
+	// A raising named is a count, and a writer with none to name leaves
+	// it out or says null. Anything else names no raising a want says:
+	// taken as naming none it would go to whichever ask is said, and
+	// dropped as no act its words would be read as a talk, so it stays
+	// an answer, which its want refuses in the words a lost answer gets.
 	const naming: unknown = "raised" in parsed ? parsed.raised : undefined;
-	const raised = named && isRaising(naming) ? naming : undefined;
+	const raised =
+		naming === undefined || naming === null
+			? undefined
+			: isRaising(naming)
+				? naming
+				: NO_RAISING;
 	// A carry or move goes nowhere without a to, nor a fill without words,
 	// nor an answer without what it answers and what it gives. A look
 	// takes one of its choices as a value, or his own words as other,
@@ -385,9 +395,7 @@ export function steerFrom(
 		((asked === "carry" || asked === "move") && to === undefined) ||
 		(asked === "fill" && said === "") ||
 		(asked === "answer" &&
-			(given === undefined ||
-				(want === undefined && look === undefined) ||
-				(named && raised === undefined)))
+			(given === undefined || (want === undefined && look === undefined)))
 			? undefined
 			: asked;
 	// Words would start the run a pause, stop or close is ending, and a
@@ -422,7 +430,8 @@ export function steerFrom(
 		...(act === "answer" && want ? { want } : {}),
 		...(act === "answer" && look ? { look } : {}),
 		...(act === "answer" && given ? { given } : {}),
-		...(act === "answer" && raised ? { raised } : {}),
+		// A look's id is its own, so only a want's answer names a raising.
+		...(act === "answer" && want && raised !== undefined ? { raised } : {}),
 		file,
 	};
 }

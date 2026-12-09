@@ -133,7 +133,10 @@ describe("the raising an ask says", () => {
 		// The same kind at the same moment: the same id.
 		wants.raise("approval", "Remove the tree?", AT, ask());
 
-		expect(answerWant(id, { value: "yes" }, wants, first)).toBe(false);
+		expect(
+			answerWant(id, { value: "yes" }, wants, first),
+			"an answer to the want as it stood before it ended",
+		).toBe(false);
 		expect(taken, "the ask raised afresh took nothing").toEqual([]);
 	});
 
