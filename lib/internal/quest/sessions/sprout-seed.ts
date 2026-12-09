@@ -11,6 +11,7 @@
  * read with the other launch hints (lib/core/session/env.ts).
  */
 
+import { createHash } from "node:crypto";
 import { isRecord } from "../../record.ts";
 import { isId } from "../creation/id.ts";
 import { needAsker } from "../fields/serves.ts";
@@ -128,6 +129,65 @@ export function sproutSeedFrom(
 		...(said ? { told: said } : {}),
 		...(toldLeftOut ? { toldLeftOut } : {}),
 	};
+}
+
+/**
+ * What a node that counts a start hashes of the seed in `raw`, to say
+ * whose ask the start was (lib/mesh/started-own.ts): SHA-256, in small
+ * hex letters, over the seed's `words` as JSON decodes them, one line
+ * feed, and its `link` the same way, each untrimmed and empty where
+ * absent. Only those two, so what a later node adds to a seed changes
+ * nothing. Nothing where `raw` is no JSON object, is another version,
+ * or holds either as anything but a string: a node says no ask of such
+ * a seed. The join is not one to one: words that end in a line feed
+ * and a link, with no link beside them, hash as those words and that
+ * link apart do. Both seeds hold the same letters in the same order,
+ * so what a node vouches for is still what the person typed, and only
+ * where its link begins can differ.
+ */
+export function seedAskHash(raw: string | undefined): string | undefined {
+	const asked = seedAsked(raw);
+	if (asked === undefined) return undefined;
+	return createHash("sha256")
+		.update(`${asked.words}\n${asked.link}`, "utf8")
+		.digest("hex");
+}
+
+/**
+ * What the seed in `raw` was asked with, as a line to read: its words,
+ * then its link where the words don't already hold it. Nothing of a
+ * seed {@link seedAskHash} hashes nothing of. Read from the seed as it
+ * came, so a start that can use no more of it still knows its ask.
+ */
+export function seedAskText(raw: string | undefined): string | undefined {
+	const asked = seedAsked(raw);
+	if (asked === undefined) return undefined;
+	const words = asked.words.trim();
+	const link = asked.link.trim();
+	return [words, words.includes(link) ? "" : link]
+		.filter((part) => part !== "")
+		.join(" ");
+}
+
+/** The words and link of the seed in `raw`, each empty where absent. */
+function seedAsked(
+	raw: string | undefined,
+): { words: string; link: string } | undefined {
+	if (raw === undefined) return undefined;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		// Not JSON: a node hashes nothing of it either.
+		return undefined;
+	}
+	if (!isRecord(parsed) || parsed.v !== SPROUT_VERSION) return undefined;
+	const member = (value: unknown): string | undefined =>
+		value === undefined ? "" : typeof value === "string" ? value : undefined;
+	const words = member(parsed.words);
+	const link = member(parsed.link);
+	if (words === undefined || link === undefined) return undefined;
+	return { words, link };
 }
 
 /**
