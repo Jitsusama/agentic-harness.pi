@@ -139,6 +139,7 @@ import {
 	getSection,
 	loadPackageConfig,
 } from "../lib/internal/config/loader.ts";
+import { markArrived } from "../lib/internal/fence/brought-code.ts";
 import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
 import { dataDir, roomShared, sessionsDir } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
@@ -370,6 +371,17 @@ if (arriving) {
 		clock: {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+		},
+		brought: (tree, brought) => {
+			try {
+				return markArrived(tree, brought);
+			} catch (error) {
+				// The tree's line says it too, but only to the arriving session.
+				process.stderr.write(
+					`pi-carry: what the carry brought to ${tree} of its .pi code couldn't be marked (${messageOf(error)}), so a plain pi started there loads its .pi as pi's trust store says.\n`,
+				);
+				throw error;
+			}
 		},
 		signal,
 		timed: (timed) =>

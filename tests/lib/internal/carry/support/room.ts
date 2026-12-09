@@ -24,6 +24,7 @@ import {
 	type ArrivalLine,
 	arrive,
 } from "../../../../../lib/internal/carry/arrive.ts";
+import type { MarksBrought } from "../../../../../lib/internal/carry/arrive-tree.ts";
 import { carryAway } from "../../../../../lib/internal/carry/carry-away.ts";
 import { doneFileOf } from "../../../../../lib/internal/carry/handover.ts";
 import { git } from "../../../../support/git-fixture.ts";
@@ -126,6 +127,8 @@ interface Arriving {
 	 * as the arrival runs, so anything asked of it fails.
 	 */
 	readonly reaches?: "origin";
+	/** Marks each tree that came with the .pi code the carry brought. */
+	readonly brought?: MarksBrought;
 	/** The work broker's records; the machine's own where left out. */
 	readonly records?: string;
 	/** What works in a folder; what the machine says where left out. */
@@ -152,6 +155,7 @@ export async function arriveOn(
 	{
 		before = () => {},
 		reaches,
+		brought,
 		records,
 		working,
 		runsHere = () => false,
@@ -187,6 +191,7 @@ export async function arriveOn(
 				making: room.making,
 				aside: room.aside,
 			},
+			...(brought === undefined ? {} : { brought }),
 			// Spread in, since an arrival told neither asks the machine.
 			...(records === undefined ? {} : { records }),
 			...(working === undefined ? {} : { working }),

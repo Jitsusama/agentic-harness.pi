@@ -17,6 +17,7 @@ import {
 	rmSync,
 	statSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +27,10 @@ import {
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
 import { NOT_HELD } from "../../../../lib/internal/carry/held-folder.ts";
-import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
+import {
+	readingRoomTree,
+	roomTree,
+} from "../../../../lib/internal/carry/room-tree.ts";
 import { cloningAt } from "../../../../lib/internal/carry/twin.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { SESSION } from "./support/arriving.ts";
@@ -359,6 +363,82 @@ describe("what stands at a tree's place in a room's shared trees", () => {
 		);
 		expect(whole, "it arrived whole").toBe(false);
 		expect(existsSync(marker), "the program was started").toBe(false);
+	});
+});
+
+// What an arrival reads of a tree once it stands, such as the code it
+// brought, is read outside any fence too.
+describe("a tree in a room's shared trees read once it stands", () => {
+	it("is read by git without starting the program its settings name, or writing its index", async () => {
+		const { room, from, tree } = await carriedToRoom();
+		await arriveOn(made, room, from);
+		const marker = join(folder(made, "started"), "ran");
+		await git(tree, "config", "core.fsmonitor", programLeaving(marker));
+		// Touched, so a plain status would write the index afresh.
+		const touched = new Date(Date.now() + 5_000);
+		utimesSync(join(tree, "work.txt"), touched, touched);
+		const stood = printOf(join(tree, ".git"));
+
+		const reading = readingRoomTree(exec, tree, room);
+		const read = await reading("git", ["-C", tree, "status", "--porcelain"]);
+		// Any other program is run with its own words alone.
+		const other = await reading("printf", ["%s", "as given"]);
+
+		expect(read).toMatchObject({
+			code: 0,
+			stdout: " M README.md\n?? draft.txt\n",
+		});
+		expect(other.stdout, "what another program was given").toBe("as given");
+		expect(existsSync(marker), "the program was started").toBe(false);
+		expect(printOf(join(tree, ".git")), "its git folder").toBe(stood);
+	});
+
+	it("runs no git where its settings name a program git would run on its files, and says which", async () => {
+		const { room, from, tree } = await carriedToRoom();
+		await arriveOn(made, room, from);
+		await git(tree, "config", "filter.theirs.clean", "/bin/true");
+		const ran: string[] = [];
+		const reading = readingRoomTree(
+			async (command, args) => {
+				ran.push(command);
+				return exec(command, args);
+			},
+			tree,
+			room,
+		);
+
+		const read = await reading("git", ["-C", tree, "status"]);
+		await reading("true", []);
+
+		expect(read).toMatchObject({
+			code: 1,
+			stdout: "",
+			stderr: expect.stringMatching(/filter\.theirs\.clean/u),
+		});
+		expect(ran, "what was run").toEqual(["true"]);
+	});
+
+	it("runs no git where it is no git tree of its own", async () => {
+		const { room, tree } = await carriedToRoom();
+		mkdirSync(tree, { recursive: true });
+		writeFileSync(join(tree, ".git"), `gitdir: ${room.store}\n`);
+		const ran: string[] = [];
+
+		const read = await readingRoomTree(
+			async (command, args) => {
+				ran.push(command);
+				return exec(command, args);
+			},
+			tree,
+			room,
+		)("git", ["-C", tree, "status"]);
+
+		expect(read).toEqual({
+			code: 1,
+			stdout: "",
+			stderr: "What stands there is no git tree of its own.",
+		});
+		expect(ran, "what was run").toEqual([]);
 	});
 });
 

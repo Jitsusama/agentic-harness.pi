@@ -385,27 +385,14 @@ async function notAsCarried(
 	path: string,
 	room: Room,
 ): Promise<Other | undefined> {
-	const own = join(path, ".git");
-	if (!isFolder(own) || existsSync(join(own, "commondir"))) {
+	const reading = readOnly(path, room);
+	if ("none" in reading) return { why: `${reading.none}, ${NEVER_WRITTEN}` };
+	if ("refused" in reading) {
 		return {
-			why: `What stands there is no git tree of its own, ${NEVER_WRITTEN}`,
+			why: `${reading.refused} So what stands there isn't read, ${NEVER_WRITTEN}`,
 		};
 	}
-	const aside = ownSettingsAside(path, [`--git-dir=${own}`], {
-		written: (named) => within(named, room.trees),
-	});
-	if ("refused" in aside) {
-		return {
-			why: `${aside.refused} So what stands there isn't read, ${NEVER_WRITTEN}`,
-		};
-	}
-	// Read only: git would else write its index afresh as it looks.
-	const reading = [...aside.args, "--no-optional-locks"];
-	const git = gitIn(
-		(command, args) =>
-			exec(command, command === "git" ? [...reading, ...args] : args),
-		path,
-	);
+	const git = gitIn(withArgs(exec, reading.args), path);
 	if ((await git.said("config", "--get", "remote.origin.url")) !== tree.origin)
 		return {
 			why: `The tree that stands there has another origin, ${NEVER_WRITTEN}`,
@@ -426,6 +413,62 @@ interface Other {
 	 * elsewhere than carried, as one its session left there does.
 	 */
 	readonly behind?: true;
+}
+
+/** Why git reads nothing of what is no repository of its own. */
+const NO_TREE = "What stands there is no git tree of its own";
+
+/**
+ * Git's arguments to only read the tree at `path` in the room's shared
+ * trees, its own settings put aside and nothing written, its index
+ * included, which git would else write afresh as it looks; or why git
+ * reads nothing there: it is no git tree of its own, or its settings
+ * name a program that can't be put aside.
+ */
+function readOnly(
+	path: string,
+	room: Room,
+):
+	| { readonly args: readonly string[] }
+	| { readonly none: string }
+	| { readonly refused: string } {
+	const own = join(path, ".git");
+	if (!isFolder(own) || existsSync(join(own, "commondir"))) {
+		return { none: NO_TREE };
+	}
+	const aside = ownSettingsAside(path, [`--git-dir=${own}`], {
+		written: (named) => within(named, room.trees),
+	});
+	return "refused" in aside
+		? aside
+		: { args: [...aside.args, "--no-optional-locks"] };
+}
+
+/** `exec` with `first` put before the words of each git it runs. */
+function withArgs(exec: Exec, first: readonly string[]): Exec {
+	return (command, args) =>
+		exec(command, command === "git" ? [...first, ...args] : args);
+}
+
+/**
+ * `exec` for reading the tree that stands at `path` in the room's
+ * shared trees, once an arrival made it or took it as carried: a
+ * fenced command can have written its settings since, so each git it
+ * runs reads the tree as {@link notAsCarried} does, its own settings
+ * aside and nothing written. The settings are read afresh for each
+ * git, since one of them may wait on origin for a minute, which is
+ * time enough to name a program in them. Where they can't be put
+ * aside that git doesn't run, and is answered as failed with why, so
+ * that no program a fenced command named starts outside the fence.
+ */
+export function readingRoomTree(exec: Exec, path: string, room: Room): Exec {
+	return (command, args) => {
+		if (command !== "git") return exec(command, args);
+		const reading = readOnly(path, room);
+		if ("args" in reading) return exec(command, [...reading.args, ...args]);
+		const stderr = "none" in reading ? `${reading.none}.` : reading.refused;
+		return Promise.resolve({ code: 1, stdout: "", stderr });
+	};
 }
 
 /** Whether `path` is a folder, not a link to one. */

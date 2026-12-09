@@ -32,6 +32,7 @@ import { arrivalMemory, carryOf, holdArrived } from "./arrival-holds.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
+	type MarksBrought,
 	secondsLeft,
 	type TreeLine,
 } from "./arrive-tree.ts";
@@ -155,6 +156,12 @@ export interface Arriving extends Placing {
 	 */
 	readonly room?: Room;
 	/**
+	 * Marks each tree that came with the .pi code the carry brought, so
+	 * a plain pi started there loads none of it unasked; no tree is read
+	 * for it where this isn't given.
+	 */
+	readonly brought?: MarksBrought;
+	/**
 	 * What works in a folder, asked before a returning session's earlier
 	 * tree on a room is put aside; what the machine says unless a test
 	 * says otherwise.
@@ -238,6 +245,9 @@ async function arriveTimed(
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
 				room: arriving.room,
+				...(arriving.brought === undefined
+					? {}
+					: { brought: arriving.brought }),
 				notOwn:
 					holding === undefined
 						? undefined

@@ -172,14 +172,18 @@ export function arrivals(made: string[]) {
 	/**
 	 * Arrives on a machine whose home is `home`, keeping every line said
 	 * and how long each step took, running its commands through `through`,
-	 * with the unzip limit or stop signal `given` names.
+	 * with the unzip limit, the stop signal or the marking of what each
+	 * tree was brought that `given` names.
 	 */
 	async function arriveAt(
 		home: string,
 		from: string,
 		clock: Clock = fakeClock(),
 		taken: CarriedNote[][] = [],
-		given: Pick<Arriving, "largestUnzipped" | "signal" | "aboveInto"> = {},
+		given: Pick<
+			Arriving,
+			"largestUnzipped" | "signal" | "aboveInto" | "brought"
+		> = {},
 		through: Exec = exec,
 	) {
 		const said: ArrivalLine[] = [];

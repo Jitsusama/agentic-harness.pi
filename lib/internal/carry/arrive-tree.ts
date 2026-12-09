@@ -16,10 +16,23 @@
  * way, from the room's own store ([`room-tree.ts`](room-tree.ts)), and
  * the one its session left there before makes way for it whole
  * ([`earlier-tree.ts`](earlier-tree.ts)).
+ *
+ * Once a tree stands, the .pi code the carry brought that its
+ * repository's trunk doesn't hold is read
+ * ([`brought-code.ts`](../fence/brought-code.ts)) and handed to the
+ * caller's marking, and the tree's line says what a plain pi started
+ * there then leaves out. That refuses no tree: one that can't be
+ * marked arrived all the same, and its line says so.
  */
 
-import { existsSync, realpathSync, renameSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
+import {
+	type Brought,
+	codeBrought,
+	namedBrought,
+} from "../fence/brought-code.ts";
 import { within } from "../sandbox/tree-git.ts";
 import { placeJudged, placeRefused } from "./arrival-place.ts";
 import { andLeft, claimed, letGoOf } from "./clone-aside.ts";
@@ -36,8 +49,13 @@ import {
 	timed,
 	type ViewGit,
 } from "./origin-view.ts";
-import { type Room, roomTree } from "./room-tree.ts";
-import { standOnBranch, standsAsCarried, takeBundle } from "./settle-tree.ts";
+import { type Room, readingRoomTree, roomTree } from "./room-tree.ts";
+import {
+	checkOut,
+	heldBack,
+	standsAsCarried,
+	takeBundle,
+} from "./settle-tree.ts";
 import { standSparse } from "./sparse.ts";
 import { cloningAt, guardedCheckoutOf, twinOf } from "./twin.ts";
 
@@ -63,6 +81,12 @@ export interface TreeLine {
 	 */
 	readonly unsure?: string;
 	/**
+	 * For a tree that arrived, what a plain pi started there leaves out
+	 * of its .pi for the code the carry brought, and how the person
+	 * loads it; or that what was brought couldn't be marked.
+	 */
+	readonly piCode?: string;
+	/**
 	 * For a tree that arrived, why the work broker's records don't say
 	 * its session holds it, and what that costs (arrival-holds.ts).
 	 */
@@ -79,6 +103,16 @@ export interface TreeLine {
 	 */
 	readonly stranded?: string;
 }
+
+/**
+ * Marks a tree that arrived with what the carry brought of its .pi
+ * code, answering what a plain pi started at its root would be told of
+ * it, or nothing where it would be told nothing.
+ */
+export type MarksBrought = (
+	tree: string,
+	brought: Brought,
+) => Brought | undefined;
 
 /**
  * A tree's line as it came, and, for one made in a room's shared
@@ -105,6 +139,8 @@ interface Here {
 	readonly left: () => number;
 	/** On a room, the trees its sessions share and the store they borrow. */
 	readonly room?: Room;
+	/** Where given, each tree that came is read for what it brought. */
+	readonly brought?: MarksBrought;
 	/**
 	 * Why the tree the records name `named`, standing at `at` in a
 	 * room's shared trees, isn't the arriving session's own to put
@@ -130,6 +166,60 @@ export function secondsLeft(
 /** Why a call to origin isn't made: its tree's time ran out. */
 const OUT_OF_TIME = `the ${CATCHING_UP} seconds its tree had to reach origin all told ran out`;
 
+/** The seconds origin has to say which branch is its trunk. */
+const ASKING = 60;
+
+/** What a plain pi leaves out of a tree's .pi where it is answered no. */
+const UNTIL_APPROVED =
+	"a plain pi started there loads none of the folder's own extensions, settings, skills or prompts until it is started with --approve.";
+
+/**
+ * What a tree's line says of the .pi code the carry brought, once it
+ * stands as carried: read against its repository's trunk, marked by
+ * `marks`, and said as a plain pi there would find it. A tree that
+ * can't be marked still arrived, so that is said and nothing refused.
+ * `how` says how the tree stands: whether the arrival made it, the
+ * carried head where its checkout ended partway, and whether it may
+ * keep the trunk origin names.
+ */
+async function piCodeOf(
+	git: TreeGit,
+	path: string,
+	patch: string | undefined,
+	marks: MarksBrought,
+	how: { made: boolean; carried?: string; keeps: boolean },
+): Promise<string | undefined> {
+	let told: Brought | undefined;
+	try {
+		told = marks(
+			path,
+			await codeBrought(
+				git.run,
+				patch,
+				(...args) => git.within(ASKING).run(...BOUNDED, ...args),
+				{ ...how, stands: (file) => standsAt(join(path, file)) },
+			),
+		);
+	} catch (error) {
+		return `What the carry brought of its .pi code couldn't be marked (${messageOf(error)}), so a plain pi started there loads its .pi as pi's trust store says.`;
+	}
+	if (told === undefined) return undefined;
+	if ("files" in told && told.files.length === 0) return undefined;
+	return "whole" in told
+		? `The carry may have brought the code its .pi holds: ${told.whole}. So ${UNTIL_APPROVED}`
+		: `The carry brought .pi code its repository's trunk doesn't hold (${namedBrought(told.files)}), so ${UNTIL_APPROVED}`;
+}
+
+/** Whether anything stands at `path`, a link that leads nowhere included. */
+function standsAt(path: string): boolean {
+	try {
+		return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+	} catch {
+		// Unreadable counts as there: pi may still load what lies behind it.
+		return true;
+	}
+}
+
 /** One tree put in place here, or refused with why. */
 export async function arriveTree(
 	exec: Exec,
@@ -137,23 +227,69 @@ export async function arriveTree(
 	from: string,
 	here: Here,
 ): Promise<Came> {
+	const { line, stands, made } = await placeTree(exec, tree, from, here);
+	// A tree refused once its checkout ran holds the carried code too.
+	if (!stands || here.brought === undefined) return line;
+	// A fenced command can write the settings of a tree a room's sessions
+	// share, and this git runs outside any fence and writes nothing there.
+	const shared = here.room !== undefined && within(line.path, here.room.trees);
+	const reading =
+		shared && here.room !== undefined
+			? readingRoomTree(exec, line.path, here.room)
+			: exec;
+	const piCode = await piCodeOf(
+		gitIn(reading, line.path),
+		line.path,
+		tree.patch === undefined ? undefined : join(from, tree.patch),
+		here.brought,
+		{
+			made,
+			// One refused once its checkout was tried may not be on the
+			// carried head, whose files that checkout wrote all the same.
+			...(line.did === "refused" ? { carried: tree.head } : {}),
+			keeps: !shared,
+		},
+	);
+	return piCode === undefined ? line : { ...line, piCode };
+}
+
+/**
+ * A tree's line before what it brought is read; whether the tree
+ * stands at its place and may hold carried files: so for each tree
+ * that came, and for one refused once its checkout was tried and left
+ * where it was; and whether this arrival made the tree.
+ */
+interface Placed {
+	readonly line: Came;
+	readonly stands: boolean;
+	readonly made: boolean;
+}
+
+/** The tree put in place, as its line says before what it brought is read. */
+async function placeTree(
+	exec: Exec,
+	tree: HandedTree,
+	from: string,
+	here: Here,
+): Promise<Placed> {
 	const path = underHome(tree.path, here.home);
 	const git = gitIn(exec, path);
 	const line = { kind: "tree" as const, path, branch: tree.branch };
+	const refused = (why: string, stands = false, made = false): Placed => ({
+		line: { ...line, did: "refused", why },
+		stands,
+		made,
+	});
 	const flag = flagIn(tree);
 	if (flag !== undefined) {
-		return {
-			...line,
-			did: "refused",
-			why: `Its done file names ${flag}, which git could read as an option, so it isn't given to git.`,
-		};
+		return refused(
+			`Its done file names ${flag}, which git could read as an option, so it isn't given to git.`,
+		);
 	}
 	const judge = () =>
 		placeJudged(path, here.home, here.trees, undefined, here.room?.trees);
 	const placed = judge();
-	if ("refused" in placed) {
-		return { ...line, did: "refused", why: placed.refused };
-	}
+	if ("refused" in placed) return refused(placed.refused);
 	if (here.room !== undefined && placed.lies === "room") {
 		// The tree is made where its place leads now, and put there only
 		// while its place still leads there and is still taken.
@@ -165,7 +301,7 @@ export async function arriveTree(
 				: "Its place came to lead elsewhere while it was made, so it isn't put there.";
 		};
 		const { notOwn } = here;
-		const made = await roomTree(
+		const came = await roomTree(
 			exec,
 			tree,
 			from,
@@ -176,13 +312,18 @@ export async function arriveTree(
 				? undefined
 				: (seen) => notOwn(path, placed.at, seen),
 		);
-		return { ...line, ...made };
+		// One refused there was taken out again, or was never this carry's.
+		return {
+			line: { ...line, ...came },
+			stands: came.did !== "refused",
+			made: came.did === "cloned",
+		};
 	}
 	const readied = await readyTree(exec, git, tree, from, path, here);
-	if (readied.kind === "refused") {
-		return { ...line, did: "refused", why: readied.why };
+	if (readied.kind === "refused") return refused(readied.why);
+	if (readied.kind === "already") {
+		return { line: { ...line, did: "fetched" }, stands: true, made: false };
 	}
-	if (readied.kind === "already") return { ...line, did: "fetched" };
 	const made = readied.kind === "cloned" || readied.kind === "cut";
 	// Only a tree made here takes the sparse checkout it left in; one
 	// already here keeps its own.
@@ -190,12 +331,19 @@ export async function arriveTree(
 		made && tree.sparse !== undefined
 			? await standSparse(git.run, tree.sparse)
 			: undefined;
-	const why = unsparse ?? (await settleTree(git, tree, from, here.left));
+	const settled =
+		unsparse === undefined
+			? await settleTree(git, tree, from, here.left)
+			: { why: unsparse, out: false };
+	const why = settled.why;
 	if (why === undefined) {
-		if (readied.kind === "cut") return { ...line, did: "cloned" };
-		return readied.kind === "cloned" && readied.unsure !== undefined
-			? { ...line, did: readied.kind, unsure: readied.unsure }
-			: { ...line, did: readied.kind };
+		const came: TreeLine =
+			readied.kind === "cut"
+				? { ...line, did: "cloned" }
+				: readied.kind === "cloned" && readied.unsure !== undefined
+					? { ...line, did: readied.kind, unsure: readied.unsure }
+					: { ...line, did: readied.kind };
+		return { line: came, stands: true, made };
 	}
 	// A tree made here holds nothing of anyone's, so arriving again starts
 	// afresh; one cut leaves the checkout's branch where it stood.
@@ -203,17 +351,15 @@ export async function arriveTree(
 		// Cut on no branch, it is on its own only once settling checked it
 		// out there, so a branch another brought to the head stays.
 		const on = await git.run("symbolic-ref", "-q", "HEAD");
-		const settled =
+		const onItsOwn =
 			on.code === 0 && on.stdout.trim() === `refs/heads/${tree.branch}`
 				? tree.head
 				: undefined;
-		const cutLeft = await uncut(exec, readied, path, tree.branch, settled);
+		const cutLeft = await uncut(exec, readied, path, tree.branch, onItsOwn);
 		const left = [unreadHead(on, tree, readied.before), cutLeft].filter(
 			(one) => one !== undefined,
 		);
-		if (left.length > 0) {
-			return { ...line, did: "refused", why: andLeft(why, ...left) };
-		}
+		if (left.length > 0) return refused(andLeft(why, ...left));
 	}
 	// A clone left at the tree's own place is what the next arrival finds
 	// there, whether it refuses it or takes it up: say to take it out first.
@@ -224,7 +370,15 @@ export async function arriveTree(
 					"take it out before arriving again, since the next arrival finds it there",
 				)
 			: undefined;
-	return { ...line, did: "refused", why: andLeft(why, atPlace) };
+	// A tree cut was taken out again, and lay among the broker's trees,
+	// which a plain pi runs no code of in any case; a clone stands only
+	// where it couldn't be taken out.
+	const stands =
+		settled.out &&
+		(readied.kind === "cloned"
+			? atPlace !== undefined
+			: readied.kind !== "cut");
+	return refused(andLeft(why, atPlace), stands, made);
 }
 
 /**
@@ -473,18 +627,23 @@ async function asOrigin(
 
 /**
  * Gives the tree its commits, its branch at its head and its changes;
- * answers why not, or nothing once it stands as carried.
+ * answers why not, or nothing once it stands as carried, and whether
+ * its checkout was tried, so that the tree may hold carried files.
  */
 async function settleTree(
 	git: TreeGit,
 	tree: HandedTree,
 	from: string,
 	left: () => number,
-): Promise<string | undefined> {
-	return (
-		(await takeCommits(git, tree, from, left)) ??
-		(await standOnBranch(git, tree, from))
-	);
+): Promise<{ why?: string; out: boolean }> {
+	const unbrought = await takeCommits(git, tree, from, left);
+	if (unbrought !== undefined) return { why: unbrought, out: false };
+	const held = await heldBack(git, tree);
+	if (held !== undefined) return { why: held, out: false };
+	// Once its checkout is tried the tree may hold carried files, though
+	// it failed: git writes them before it moves the head.
+	const why = await checkOut(git, tree, from);
+	return why === undefined ? { out: true } : { why, out: true };
 }
 
 /**

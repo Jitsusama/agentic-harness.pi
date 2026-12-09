@@ -142,15 +142,93 @@ whose `.pi` holds code is answered no whether or not a record
 names it. The yes does rest on it: a folder nothing says an agent
 cut, holding no code, is pi's to decide as ever.
 
+A carry can also put a tree in a checkout under home, on a machine
+that is no room: one it clones there, or the person's own clean
+checkout. Such a folder isn't among the broker's trees, and pi may
+hold a yes for it. Its `.pi` may well be the repository's own, so
+leaving it out at every arrival would cost the person their skills,
+prompts and settings for nothing. The arrival instead compares the
+tree as it stands, and the changes it carried, with the trunk the
+checkout itself tracks, and marks the tree with the files of `.pi`
+code the trunk doesn't hold (`lib/internal/fence/brought-code.ts`).
+The trunk is the branch the checkout's `origin/HEAD` names, or where
+it names none, the one origin says when asked; it is never guessed
+by a name such as `main`. A plain pi started in a folder whose `.pi`
+still holds one of those files is answered no, and is told which
+files the carry brought; the arrival's own line for the tree says
+the same. Where the comparison can't be made, the tree is marked
+whole and the line says why. A tree the arrival refused once its
+checkout was tried is marked as well, where it still stands, since
+git writes a checkout's files before it moves the head. A file git
+ignores counts in a tree the arrival made, where nothing else put
+one; in a checkout that stood, such a file may be the person's own,
+and only the carried changes say which the carry wrote. A file
+those changes took out isn't marked. On a room, a tree the
+sessions share is read with its own settings put aside, so that no
+program a fenced command named there starts outside the fence.
+
+A mark only grows at an arrival: what an earlier carry brought may
+still stand on another branch. Starting pi in a folder with
+`--approve` lifts what was brought to that folder's own `.pi`, since
+that is the person's word on the code pi then loaded, and later
+plain starts load the folder as pi's trust store says. The rest of
+the tree stays marked, and so does a mark an arrival left after that
+pi began. A reload, or a session opened later in the same pi, lifts
+nothing. An arrival that again brings such code marks it again,
+approved before or not: the mark keeps names, never contents, and
+one that drops its names for their number counts every folder
+again. The mark of a tree that isn't there is kept until thirty
+days after its last carry, since a disk that is away reads as gone;
+an older mark goes the first time another tree's arrival finds its
+tree away. What
+it gives the person: code a session on another machine wrote into
+`.pi` isn't run on this one, outside the fence, before they have
+said so, and a checkout whose `.pi` is only the repository's own
+loads as it always did.
+
+The mark tells apart less than what a carry can bring, and these
+stay open: code outside any `.pi` that the trunk's own `.pi` runs,
+such as a file an extension imports or a command its settings name;
+a tree cloned from an origin only the carry's done file names, whose
+trunk is then that origin's to say; a brought file the arrived
+session renames afterwards; and an arrival stopped between placing
+a tree and marking it, or a mark that can't be written, where the
+tree arrives and both its line and `pi-carry`'s stderr say so; a
+file git ignores that is swapped into a checkout that stood, out of
+the carried changes; and an arrival and an `--approve` that write
+the same mark within the same moment.
+
+More that stays open, each said so it isn't taken for covered:
+
+- A tree marked whole because it couldn't be read stays whole when
+  a later arrival reads it cleanly, until each folder holding a
+  `.pi` is started with `--approve`. A room's shared tree whose
+  checkout names no trunk asks origin at every arrival, since
+  nothing is written into a tree the sessions share.
+- Where a mark can't be written, or the marks folder can't be
+  listed, a start reads the folder as holding nothing brought. A
+  mark that is there and can't be read counts every folder.
+- A node starts the arrived session's pi itself, and that start is
+  the one that loads the folder. A command a session names for a
+  spawn can carry `--approve`.
+- The trunk is whatever origin's trunk holds, so a session that can
+  push there can put code there.
+- Names are compared lower-cased and in one Unicode form. Two that
+  differ only by case, on a disk that keeps case, are lifted as
+  one, and a code point a disk drops from names isn't folded away.
+- A branch named `HEAD` pushed to origin reads as no trunk on the
+  git this was run with; older gits are unchecked.
+- A room that refuses a tree after writing some of it leaves that
+  tree unmarked.
+
 That is the start alone, and three things stay open. A folder
 answered yes, or one holding nothing pi asks trust for, is trusted
 for that process, so code written there afterwards loads at that
 pi's next reload, which the session's own model can ask for. Code
 written between the answer and pi's reading of the folder loads at
-the start. And a tree a carry puts in a checkout under home, not
-among the broker's trees, is judged by pi's trust store alone.
-Words are loaded on a yes as they always were, the system prompt
-files included.
+the start. And code written into a checkout under home by anything
+but a carry is judged by pi's trust store alone. Words are loaded
+on a yes as they always were, the system prompt files included.
 
 ## A Tree Comes With Its Repo's Rules
 

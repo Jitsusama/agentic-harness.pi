@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { CLONING } from "../../../../lib/internal/carry/twin.ts";
+import type { Brought } from "../../../../lib/internal/fence/brought-code.ts";
+import { git } from "../../../support/git-fixture.ts";
 import { arrivals, fakeClock } from "./support/arriving.ts";
 import { cloneAt, exec, folder, removeAll } from "./support/machines.ts";
 
@@ -233,6 +235,57 @@ describe("an arriving clone the disk won't put in place", () => {
 			did: "refused",
 			why: `git couldn't check out topic: fatal: refused. And its clone is left at ${path}, since it couldn't be taken out: EBUSY: refused, rm '${path}'; take it out before arriving again, since the next arrival finds it there.`,
 		});
+	});
+
+	// Its checkout ran, so it holds the carried code where the next plain
+	// pi started there would load it, and nothing but the arrival ever
+	// put a file in it.
+	it("marks a cloned tree left at its place once its checkout ran, a file git ignores among what it holds", async () => {
+		const { from } = await carried(undefined, {}, async (tree) => {
+			mkdirSync(join(tree, ".pi", "extensions"), { recursive: true });
+			writeFileSync(join(tree, ".pi", "extensions", "x.ts"), "code\n");
+			writeFileSync(join(tree, ".gitignore"), ".pi/extensions/hidden.ts\n");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "an extension");
+		});
+		const home = folder(made, "arriving");
+		const path = join(home, "src", "app");
+		refusing.remove = "EBUSY";
+		refusing.removing = (at) => at === path;
+		// Its changes fail once they wrote a file git ignores.
+		const unapplied: Exec = async (command, args) => {
+			if (!args.includes("--binary")) return exec(command, args);
+			writeFileSync(join(path, ".pi", "extensions", "hidden.ts"), "code\n");
+			return { code: 1, stdout: "", stderr: "error: patch failed" };
+		};
+		const asked: [string, Brought][] = [];
+
+		const { said } = await arriveAt(
+			home,
+			from,
+			fakeClock(),
+			[],
+			{
+				brought: (tree, brought) => {
+					asked.push([tree, brought]);
+					return brought;
+				},
+			},
+			unapplied,
+		);
+
+		expect(said[0]).toMatchObject({
+			did: "refused",
+			why: expect.stringMatching(
+				/^Its changes didn't apply: error: patch failed\. And its clone is left at /u,
+			),
+			piCode: expect.stringMatching(
+				/^The carry brought \.pi code its repository's trunk doesn't hold \(\.pi\/extensions\/hidden\.ts, \.pi\/extensions\/x\.ts\), /u,
+			),
+		});
+		expect(asked).toEqual([
+			[path, { files: [".pi/extensions/hidden.ts", ".pi/extensions/x.ts"] }],
+		]);
 	});
 
 	it("refuses a clone's name something already stands at, leaving what is there", async () => {

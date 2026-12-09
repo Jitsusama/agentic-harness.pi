@@ -32,9 +32,11 @@ import {
 import { git } from "../support/git-fixture.ts";
 import {
 	leavingWith,
+	linesOf,
 	machineIn,
 	piCarry,
 	piCarryRaw,
+	piCarrySaid,
 	PI_CARRY as SCRIPT,
 } from "./support/carry-machines.ts";
 
@@ -288,6 +290,63 @@ describe("pi-carry", () => {
 		);
 		expect(refused.code, "a tree refused starts nothing after it").toBe(1);
 		expect(refused.lines[0]).toMatchObject({ kind: "tree", did: "refused" });
+	});
+
+	it("marks the .pi code a carry brought, saying on the tree's line what a plain pi there leaves out", async () => {
+		const cache = folder(made, "cache");
+		const from = await leaving(cache);
+		const to = machine("arriving", cache);
+		const brought = join(from.home, "src", "app", ".pi", "extensions");
+		mkdirSync(brought, { recursive: true });
+		writeFileSync(join(brought, "x.ts"), "export default () => {};\n");
+		await piCarry(from.env, QUEST, "--to", "elsewhere-machine");
+
+		const arrived = await piCarry(
+			to.env,
+			...["arrive", QUEST, "--from", thisMachine(), "--session", SESSION],
+		);
+
+		expect(arrived.lines[0]).toMatchObject({
+			did: "cloned",
+			piCode: expect.stringContaining("(.pi/extensions/x.ts), so a plain pi"),
+		});
+		const state = join(to.home, ".local", "state", "pi", "agentic-harness.pi");
+		expect(readdirSync(join(state, "work", "brought"))).toHaveLength(1);
+	});
+
+	// The tree's line goes to the arriving session's terminal alone, and a
+	// tree that couldn't be marked runs its .pi as pi's trust store says.
+	it("says on stderr too that what a carry brought couldn't be marked, and still arrives", async () => {
+		const cache = folder(made, "cache");
+		const from = await leaving(cache);
+		const to = machine("arriving", cache);
+		const brought = join(from.home, "src", "app", ".pi", "extensions");
+		mkdirSync(brought, { recursive: true });
+		writeFileSync(join(brought, "x.ts"), "export default () => {};\n");
+		await piCarry(from.env, QUEST, "--to", "elsewhere-machine");
+		const work = join(
+			to.home,
+			...[".local", "state", "pi", "agentic-harness.pi", "work"],
+		);
+		mkdirSync(work, { recursive: true });
+		writeFileSync(join(work, "brought"), "no folder\n");
+
+		const arrived = await piCarrySaid(
+			to.env,
+			...["arrive", QUEST, "--from", thisMachine(), "--session", SESSION],
+		);
+
+		expect(arrived.code, "how the arrival ended").toBe(0);
+		expect(linesOf(arrived.stdout)[0]).toMatchObject({
+			did: "cloned",
+			piCode: expect.stringContaining("couldn't be marked"),
+		});
+		expect(arrived.stderr).toMatch(
+			new RegExp(
+				`^pi-carry: what the carry brought to ${join(to.home, "src", "app")} of its \\.pi code couldn't be marked \\(.+\\), so a plain pi started there loads its \\.pi as pi's trust store says\\.$`,
+				"mu",
+			),
+		);
 	});
 
 	// 5HJZ8Z (27 November): a carry counts as done only once its session
