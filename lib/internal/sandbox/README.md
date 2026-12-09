@@ -103,7 +103,11 @@ sandbox its hour-long tokens.
   that guard, with git itself, and keeps them while the index file
   stands unchanged; an index naming a path outside the tree is one it
   can't read. For a git given an index file in place of its
-  repository's own, it reads that file (`listedThere`).
+  repository's own, it reads that file (`listedThere`). Its git is
+  told to fetch nothing, since it runs with the repository's own
+  settings and a sparse index those settings open would fetch a
+  closed folder's tree by the transport they name; a git older than
+  2.45 doesn't know the word.
 - **`halted-git.ts`**: judges what a halted rebase keeps in a git
   folder a sandboxed command writes, so pi's git carries on only from
   steps that run nothing.
