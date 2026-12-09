@@ -691,9 +691,10 @@ function familyOf(name: string): string | undefined {
  * each `NAME=value`, and a wrapper with its flags, its numbers and its
  * own `NAME=value`, as in `sudo -E env TZ=UTC timeout 30 ./deploy.sh`
  * and `then bash deploy.sh`, and past the name a function is given
- * where its body stands on the same line.
+ * where its body stands on the same line. The shell runs the word
+ * there as a program however it is quoted.
  */
-function startsAt(words: readonly ShellWord[]): number {
+export function startsAt(words: readonly ShellWord[]): number {
 	let at = 0;
 	for (;;) {
 		const text = words[at]?.text ?? "";

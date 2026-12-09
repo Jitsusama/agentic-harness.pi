@@ -24,7 +24,16 @@
  * door and no second carry of the session goes before the close lands;
  * its session's shutdown says it has ({@link closeLanded}), since in a
  * host, whose process outlives the conversation, the hold would turn
- * the session away if it opened there again.
+ * the session away if it opened there again. Where its carry says the
+ * session never left ({@link carryNeverLeft}), as its node's word that
+ * the carry failed has it, the hold goes too: no close is coming, and
+ * kept, it would refuse the node's next carry of the session for the
+ * rest of its quarter hour. Its carry says so at a look at the
+ * session's mark, which a prompt makes and a session nobody prompts
+ * never gets, so a reload, a rollover's switch and a park make that
+ * look themselves before they wait ({@link carryHoldsYet}). A move
+ * and a host's restarts ask the hold as it stands, and wait out its
+ * time where nothing else looked.
  *
  * Held on `globalThis`, so a reload's fresh modules and a host's engine
  * see the carries the modules before them started; each carry holds
@@ -34,6 +43,7 @@
 
 import { performance } from "node:perf_hooks";
 import { processGlobal } from "../process/process-global.ts";
+import { turnedAway } from "../session/turned-away.ts";
 
 /**
  * How long a carry holds its session's doors at most, so one that hangs
@@ -87,6 +97,18 @@ export interface HoldTiming {
 	readonly lapsed?: (hold: CarryHold, carried: boolean) => void;
 }
 
+/**
+ * What a lapsed hold says, so the park that may end its session next
+ * isn't taken for an ordinary one. One that carried says its close
+ * never landed, as a failed host close leaves it, since a second carry
+ * would now write its work again.
+ */
+export function lapsedWords(hold: CarryHold, carried: boolean): string {
+	return carried
+		? `a carry to ${hold.to} carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.`
+		: `a carry to ${hold.to} has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.`;
+}
+
 interface Entry {
 	readonly hold: CarryHold;
 	readonly since: number;
@@ -101,9 +123,15 @@ interface Entry {
 	 * once more, so a carry that carries later waits for its next close.
 	 */
 	readonly opened: () => void;
+	/** Its session never left: a carried hold goes, with no close to wait on. */
+	readonly unleft: () => void;
 }
 
-/** The version changes with the shape. */
+/**
+ * The version changes with the shape. `unleft` was added without one,
+ * so a host's engine on the code before still sees these carries, and
+ * {@link carryNeverLeft} asks it only of an entry that has it.
+ */
 const UNDER_WAY_KEY = "agentic-harness.carry.under-way.v1";
 
 const underWay = () =>
@@ -161,6 +189,9 @@ export function holdForCarry(
 		opened: () => {
 			closed = false;
 		},
+		unleft: () => {
+			if (closing) letGo();
+		},
 	};
 	const held = all.get(session) ?? new Set<Entry>();
 	held.add(entry);
@@ -195,6 +226,21 @@ export function closeLanded(session: string): void {
 }
 
 /**
+ * `session` never left, as the carry that carried it says once its
+ * node said that carry failed before anything started elsewhere: the
+ * holds of its carries that carried go, since the close each waits on
+ * isn't coming. A carry still under way keeps its own. A hold made by
+ * the module a reload replaced, before holds could be told so, is
+ * passed by, and lapses by its own time: asked, it would throw at the
+ * look that lifts the session's mark, each time.
+ */
+export function carryNeverLeft(session: string): void {
+	for (const entry of [...(underWay().get(session) ?? [])]) {
+		(entry as Partial<Entry>).unleft?.();
+	}
+}
+
+/**
  * `session` has started, as a host that outlives a conversation may
  * open it again while a carry its close left running still runs: that
  * carry, once it carries, holds the session until this opening closes,
@@ -210,10 +256,24 @@ export function sessionOpened(session: string): void {
  * through. Undefined when nothing holds it.
  */
 export function carryHoldsReload(session: string): string | undefined {
-	const to = carryUnderWay(session);
+	const to = carryHoldsYet(session);
 	return to === undefined
 		? undefined
 		: `its work is being carried to ${to}, and a reload would end the carry part-way`;
+}
+
+/**
+ * The machine a carry holds `session` for yet, asked at a door that
+ * would wait on it. Where one holds, the session's mark is looked at
+ * first, as a prompt looks at it (turned-away.ts): a carry that
+ * carried holds until that look finds its session never left, and a
+ * session nobody prompts would keep the door shut for the rest of the
+ * hold's quarter hour. Nothing is looked at where no carry holds.
+ */
+export function carryHoldsYet(session: string): string | undefined {
+	if (carryUnderWay(session) === undefined) return undefined;
+	turnedAway(session);
+	return carryUnderWay(session);
 }
 
 /**

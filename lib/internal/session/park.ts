@@ -40,10 +40,11 @@
  * A rollover can also have a session start again at once on its fresh
  * log ({@link RESTART_ASK}), as a session whose extension links moved
  * asks for itself: the same exit, held by all that holds a park but
- * the idle time and parking being on, with the command naming the
- * fresh log and the wake written before it goes, so the holder starts
- * it again as soon as it has. It writes no marker, since it is never
- * parked for long. `PI_PARK=off` and a line `stay` in the switch
+ * the idle time and parking being on (and, on the log it runs on, but
+ * its bash calls, which go with it: restart-carries.ts), with the
+ * command naming the fresh log and the wake written before it goes, so
+ * the holder starts it again as soon as it has. It writes no marker,
+ * since it is never parked for long. `PI_PARK=off` and a line `stay` in the switch
  * ({@link switchStays}) hold one nobody asked for by hand.
  *
  * Off unless the switch, or `PI_PARK`, turns it on, and only where a

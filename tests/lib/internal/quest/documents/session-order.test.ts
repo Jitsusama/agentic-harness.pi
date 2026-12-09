@@ -89,6 +89,24 @@ describe("a session written into a shared quest README", () => {
 		).toBe(serializeQuestFrontMatter(questWith([attached])));
 	});
 
+	// A namespace's name means nothing off the machine that read it, and
+	// a README read back says none: written, every attach on a machine
+	// that keeps them would find the session changed and write it again.
+	it("leaves out the pid namespace its process was counted in, and any other field a README read back drops", () => {
+		const counted = {
+			...attached,
+			process: {
+				...attached.process,
+				pidSpace: "pid:[4026532901]",
+				somethingNewer: "read by a later build",
+			},
+		} as QuestSession;
+
+		expect(serializeQuestFrontMatter(questWith([counted]))).toBe(
+			serializeQuestFrontMatter(questWith([attached])),
+		);
+	});
+
 	it("is written again unchanged once read back", () => {
 		const written = `${serializeQuestFrontMatter(questWith([attached]))}\n# A quest\n`;
 		const parsed = parseQuestFrontMatter(written);

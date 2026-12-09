@@ -27,6 +27,11 @@
  * thirty turns that worked twenty minutes, is told to it once, in the
  * run under way, while the strip says how many turns ago it was said.
  *
+ * A session on a quest that proposed changes has the Landed row say by
+ * itself how many of them are on trunk, of how many, and when the last
+ * one landed (`count.ts`), read on a clock so the row moves in a window
+ * whose session takes no turn; what the session said stays beside it.
+ *
  * On a cloud room only the hour counts. Its sessions are away always,
  * since nobody sits at its screen, so "away" there says nothing of
  * whether the person saw the work: with it counted, every line ten
@@ -34,6 +39,7 @@
  * note had started a run between (council 000011, F40).
  */
 
+import { join } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -41,9 +47,15 @@ import type {
 import { hosted } from "../../lib/core/session/index.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
 import { isAway, onAwayChange } from "../../lib/internal/away/state.ts";
+import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
+import {
+	keepOwnLine,
+	ownLineOf,
+} from "../../lib/internal/session/own-lines.ts";
 import {
 	type Carry,
 	ROLLOVER_CARRY,
@@ -55,10 +67,19 @@ import {
 import { sayStrip } from "../../lib/internal/session/strip.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { findJobHost, type Job } from "../../lib/jobs/host.ts";
+import { loadedQuest } from "../../lib/mesh/address.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
+import {
+	COUNT_EVERY_MS,
+	type Counted,
+	type CountPlaces,
+	counted,
+	countFor,
+	countPlaces,
+} from "./count.ts";
 import {
 	ENDED_JOB,
 	ENDED_LABEL,
@@ -93,7 +114,7 @@ import {
 	standingAfter,
 	standingOf,
 } from "./standing.ts";
-import { personZone, stripRows } from "./strip.ts";
+import { BESIDE, personZone, stripRows, timeOf } from "./strip.ts";
 import {
 	carriedStretch,
 	isMerge,
@@ -131,12 +152,18 @@ const TOLD_AFTER_TURNS = 2;
 export default function standingWidget(
 	pi: ExtensionAPI,
 	env: NodeJS.ProcessEnv = process.env,
+	places: CountPlaces = countPlaces(),
 ) {
 	// Council 000072, D: a subagent's tool would cost every one of its
 	// requests the tool's words for a strip nobody sees.
 	if (isSubagent(env)) return;
 	let standing: Standing = {};
 	let docked: Docked | undefined;
+	/** The count of the quest's changes, as last read, where it has one. */
+	let count: Counted | undefined;
+	/** The clock the count is read again on, and which start set it. */
+	let counting: ReturnType<typeof setInterval> | undefined;
+	let started = 0;
 	/** The person's zone, where this session's start named one. */
 	let zone: string | undefined;
 	/** Whether "away" says anything here of the person seeing the work. */
@@ -261,7 +288,7 @@ export default function standingWidget(
 	 * to draw on never has.
 	 */
 	const show = (ctx: ExtensionContext): boolean => {
-		if (!saysAnything(standing)) {
+		if (!saysAnything(standing) && count === undefined) {
 			docked?.close();
 			docked = undefined;
 			return false;
@@ -282,6 +309,7 @@ export default function standingWidget(
 						new Date(),
 						behindNow(),
 						zone,
+						count,
 					),
 			},
 			{
@@ -310,14 +338,44 @@ export default function standingWidget(
 		return branch;
 	};
 
+	/**
+	 * Read the quest's count again, and draw the strip where it changed.
+	 * A read that fails throws before the count is touched, so it stands
+	 * as it was for the next.
+	 */
+	const recount = async (ctx: ExtensionContext, start: number) => {
+		const tally = await countFor(ctx.sessionManager.getSessionId(), places);
+		// A session started again since reads its own.
+		if (start !== started) return;
+		const now = Date.now();
+		const next = tally
+			? counted(tally, now, (at) => timeOf(new Date(at), new Date(now), zone))
+			: undefined;
+		if (next?.words === count?.words && next?.at === count?.at) return;
+		count = next;
+		show(ctx);
+	};
+
 	pi.on("session_start", async (_event, ctx) => {
 		docked = undefined;
+		count = undefined;
+		clearInterval(counting);
+		started += 1;
+		const start = started;
+		const again = () => {
+			recount(ctx, start).catch(() => {
+				// Unreadable now: the count stands as it was until the next read.
+			});
+		};
+		counting = setInterval(again, COUNT_EVERY_MS);
+		counting.unref();
 		run = undefined;
 		written = undefined;
 		away = isAway();
 		// Read here, where a host's conversation reads its own environment.
 		zone = personZone(env);
 		stretch = stretchOf(restore(ctx), Date.now());
+		again();
 	});
 	// A move in the session's tree leaves the branch the standing was
 	// kept on, so the strip shows the new branch's (council 000072, A).
@@ -327,17 +385,59 @@ export default function standingWidget(
 		restore(ctx);
 	});
 
+	/** This machine's name, as first read: one file a day for a session. */
+	let machine: string | undefined;
+	/** Whether the window was told that its lines aren't being kept. */
+	let unkeptSaid = false;
+	/**
+	 * Write a line of the person's to the one record of what they asked
+	 * for and where, as it is read: an account of it rebuilt from every
+	 * session's log came late and by hand. A line that can't be written
+	 * is dropped, never failing the prompt, and the window is told once,
+	 * since a record that stopped hearing lines would otherwise be found
+	 * out days later by what it lacked.
+	 */
+	const keepLine = (ctx: ExtensionContext, words: string, at: number) => {
+		try {
+			const session = ctx.sessionManager.getSessionId();
+			machine ??= thisMachine(env);
+			const why = keepOwnLine(
+				stateDir("own-lines"),
+				{
+					at,
+					session,
+					quest: loadedQuest(
+						session,
+						join(stateDir("quest-workflow"), "sessions"),
+					),
+					machine,
+					...ownLineOf(words),
+				},
+				zone,
+			);
+			if (why === undefined || unkeptSaid) return;
+			unkeptSaid = true;
+			ctx.ui.notify(
+				`The record of the lines you say isn't being written (${why}), so what you say here is kept only in this session's log.`,
+				"warning",
+			);
+		} catch {
+			// The record is a convenience: the line is read all the same.
+		}
+	};
+
 	// A line of the person's as pi reads it, typed at the window, sent by
 	// a client or said from the launcher: the prompt a run starts with,
 	// or a line read into a run. Words under the harness's header (a
 	// reopen's, a spawn's brief), in a peer's frame or written for a
 	// bare Resume are no line of theirs, though they come the same way,
 	// and a line pi never reads is no line here.
-	pi.on("message_start", async (event) => {
+	pi.on("message_start", async (event, ctx) => {
 		if (event.message.role === "assistant") worked = true;
 		const words = lineWords(event.message);
 		if (words === undefined || !isSaidLine(words)) return;
 		personSpoke(event.message.timestamp);
+		keepLine(ctx, words, event.message.timestamp);
 	});
 	// What each request sends: the person's line, then the note behind it.
 	pi.on("context", (event) => {
@@ -467,6 +567,8 @@ export default function standingWidget(
 	pi.on("session_shutdown", async () => {
 		// A send-back left waiting would start a turn at the next open.
 		takeBack();
+		clearInterval(counting);
+		started += 1;
 		unlistenTalk?.();
 		unlistenCarry?.();
 		unlistenAway();
@@ -500,7 +602,7 @@ export default function standingWidget(
 			sayStrip(pi.events, ctx.sessionManager.getSessionId(), standing);
 			const shown = show(ctx);
 			return {
-				content: [{ type: "text", text: answerFor(standing, shown) }],
+				content: [{ type: "text", text: answerFor(standing, shown, count) }],
 				details: { standing },
 			};
 		},
@@ -532,13 +634,24 @@ function saidIn(params: StandingSaid): StandingSaid {
 /**
  * The tool's answer: the strip as it now reads, that it is down, or that
  * it is kept but `shown` nowhere, as in a session with no terminal.
+ * `count` is what the Landed row says by itself of the quest's changes,
+ * which a session that said nothing still shows.
  */
-function answerFor(standing: Standing, shown: boolean): string {
+function answerFor(
+	standing: Standing,
+	shown: boolean,
+	count?: Counted,
+): string {
 	if (!saysAnything(standing)) {
-		return "The standing says nothing now, so no strip shows.";
+		return count && shown
+			? `The standing says nothing now, so the strip shows only its quest's count:\nLanded: ${count.words}`
+			: "The standing says nothing now, so no strip shows.";
 	}
+	const landed = [count?.words, standing.landed?.text]
+		.filter((one) => one !== undefined)
+		.join(BESIDE);
 	const said = [
-		standing.landed && `Landed: ${standing.landed.text}`,
+		landed !== "" && `Landed: ${landed}`,
 		standing.now && `Now: ${standing.now.text}`,
 		standing.waitingOn && `Waiting on: ${standing.waitingOn.text}`,
 	].filter((line): line is string => typeof line === "string");

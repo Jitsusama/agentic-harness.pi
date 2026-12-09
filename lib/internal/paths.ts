@@ -91,6 +91,7 @@ const REALM_SLUGS: ReadonlySet<string> = new Set([
 	"mesh-workflow",
 	"steer",
 	"moves",
+	"own-lines",
 ]);
 
 function xdgRoot(kind: XdgKind): string {
@@ -615,17 +616,20 @@ export function roomWorkFolder(
 /**
  * A room's own folders that every session seated on it shares: the
  * trees folder the node seats sessions in, World's store beside it,
- * whose objects those trees borrow, and the folder an arrival makes a
- * tree in before it puts it among those trees. That one lies in the
+ * whose objects those trees borrow, the folder an arrival makes a
+ * tree in before it puts it among those trees, and the one it puts a
+ * returning session's earlier tree aside in. Those two lie in the
  * room's work folder, which every fence there keeps read-only, so no
  * fenced command writes a tree while the arrival's git, which runs
- * outside any fence, works in it. Nothing on any other machine.
+ * outside any fence, works in it, or one that was put aside. Nothing
+ * on any other machine.
  */
 export function roomShared(disk: Pick<RoomDisk, "isFolder"> = MACHINE_DISK):
 	| {
 			readonly trees: string;
 			readonly store: string;
 			readonly making: string;
+			readonly aside: string;
 	  }
 	| undefined {
 	if (roomWorkFolder(disk) === undefined) return undefined;
@@ -633,6 +637,7 @@ export function roomShared(disk: Pick<RoomDisk, "isFolder"> = MACHINE_DISK):
 		trees: join(ROOM_ROOT, "trees"),
 		store: join(ROOM_ROOT, "world.git"),
 		making: join(ROOM_WORK, ".arriving"),
+		aside: join(ROOM_WORK, ".returned"),
 	};
 }
 

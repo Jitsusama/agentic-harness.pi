@@ -52,6 +52,7 @@ import {
 } from "../internal/quest/fields/split-from.ts";
 import { type Doing, isDoing } from "../internal/quest/sessions/doing.ts";
 import { isSealedStatus } from "../internal/quest/status.ts";
+import { readmeFor } from "../internal/quest/workspace/above.ts";
 import { isRecord } from "../internal/record.ts";
 import { eventsFrom, type SessionEvent } from "../internal/session/events.ts";
 import { isLanding, type Landing } from "../internal/session/landings.ts";
@@ -87,7 +88,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { type Code, codeSaid } from "./presence-code.ts";
-import { refusesRoomsSaid } from "./presence-rooms.ts";
+import { type QuestRead, refusesRoomsSaid } from "./presence-rooms.ts";
 import { type ScreenFocus, screenSaid } from "./presence-screen.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
 import { type Strip, stripSaid } from "./presence-strip.ts";
@@ -411,6 +412,14 @@ export interface Presence {
 	 */
 	readonly fence?: FenceKind;
 	/**
+	 * The steps its harness believes in a word that its carry failed
+	 * (lib/internal/carry/carry-failed.ts), never empty. A mycelium node
+	 * writes a step only where the session's presence names it; missing
+	 * from a peer whose harness doesn't say, which believes `push` and
+	 * `share` alone or no word at all.
+	 */
+	readonly carryFailedSteps?: readonly string[];
+	/**
 	 * What its harness leases: `background` when each command it hands
 	 * to the background holds a heavy lease until it ends, so a node
 	 * moving only idle sessions can judge it; missing from a peer whose
@@ -568,6 +577,8 @@ export interface PeerWork {
 	readonly quest?: string;
 	/** That quest as the launcher draws it. */
 	readonly questInfo?: QuestInfo;
+	/** That quest as read, for what it says of rooms (presence-rooms.ts). */
+	readonly questRead?: QuestRead;
 	/** The repository its folder is a checkout of, by name, when it is one. */
 	readonly repo?: string;
 	/** The groups the work puts it in (see scope.ts). */
@@ -592,7 +603,9 @@ export interface PeerWork {
 	 * Its quest keeps its documents home, so its presence says the
 	 * quest's id alone: no title, summary or window title, nothing its
 	 * README declares in words, and nothing of what it is doing, which
-	 * is a line of its plan and of its Journey.
+	 * is a line of its plan and of its Journey. What it says of rooms
+	 * may still name the path of a tree its README lists
+	 * (presence-rooms.ts): a place, as its own trees' are, not words.
 	 */
 	readonly home?: true;
 }
@@ -665,6 +678,10 @@ export function workOf(
 			title: parsed.title,
 			short: questAddress(quest),
 			status: parsed.frontMatter.status,
+		},
+		questRead: {
+			dir: join(records.quests, quest),
+			frontMatter: parsed.frontMatter,
 		},
 		...(repo ? { repo } : {}),
 		worksOn: parsed.worksOn,
@@ -759,7 +776,7 @@ function frontMatterReader(
 	const read = new Map<string, QuestFrontMatter | undefined>([[quest, own]]);
 	return (id) => {
 		if (!read.has(id)) {
-			read.set(id, parsedReadme(records.quests, id)?.frontMatter);
+			read.set(id, readmeAbove(records, quest, id)?.frontMatter);
 		}
 		return read.get(id);
 	};
@@ -1327,6 +1344,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
 		...screenSaid(one.screen),
 		...(isFenceKind(one.fence) ? { fence: one.fence } : {}),
+		...stepsSaid(one.carryFailedSteps),
 		...(isPresenceLeases(one.leases)
 			? { leases: { background: one.leases.background } }
 			: {}),
@@ -1365,6 +1383,24 @@ function readsAsTime(time: string | undefined): time is string {
 /** Whether a value is one of the fence kinds a presence says. */
 function isFenceKind(value: unknown): value is FenceKind {
 	return value === "none" || value === "fence" || value === "strict";
+}
+
+/** The most failed-carry steps a presence is read as naming. */
+const MOST_STEPS = 16;
+
+/**
+ * The failed-carry steps a presence names: its strings, each a short
+ * word of letters, digits and dashes, and no field where none is.
+ */
+function stepsSaid(value: unknown): { carryFailedSteps?: string[] } {
+	if (!Array.isArray(value)) return {};
+	const steps = value
+		.filter(
+			(one): one is string =>
+				typeof one === "string" && /^[a-z0-9-]{1,32}$/.test(one),
+		)
+		.slice(0, MOST_STEPS);
+	return steps.length > 0 ? { carryFailedSteps: steps } : {};
 }
 
 /** Whether a value says what a harness leases. */
@@ -1450,6 +1486,30 @@ const readmes = parsedFiles(shownReadme);
  */
 export function questEnded(quests: string, quest: string): boolean {
 	return isSealedStatus(parsedReadme(quests, quest)?.frontMatter.status);
+}
+
+/**
+ * The README of `id`, a quest above `quest`: the quests root's, or
+ * where none stands there and a carry brought `quest` here, the copy
+ * it laid beside the scratches (internal/quest/workspace/above.ts).
+ */
+function readmeAbove(
+	records: QuestRecords,
+	quest: string,
+	id: string,
+): ReturnType<typeof readmes> {
+	const { above } = records;
+	const found = readmeFor(
+		records.quests,
+		id,
+		above === undefined ? undefined : { workspaces: above, quest },
+	);
+	try {
+		return readmes(found.path);
+	} catch {
+		// A quest whose README can't be read works out as no quest.
+		return undefined;
+	}
 }
 
 function parsedReadme(

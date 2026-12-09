@@ -95,7 +95,11 @@ down as its change and when it began, and it is watched on there
 under the same job and to the same two hours. There, a change the
 node still had at rest is told only after three minutes in which
 the node read nothing else of it, since what it had may be older
-than the run the session waits on.
+than the run the session waits on. Where the node there tells
+nothing of the change in three minutes, the job says that nothing
+has told of it since the session was carried, and ends: the
+session was told to expect word, and is not left to wait on
+silence.
 
 ## What It Leaves
 
@@ -116,8 +120,10 @@ One read of the tray's record beside the second look, which holds
 that read's result until the node's first word of the change, three
 seconds at most. The sense is one of
 the sixteen a cell may say, and it is lowered when the watch ends;
-a session is watched for six changes at most at once, so the rest
-stay free for what it asks for itself. The telling starts a turn in
+a session is watched for six changes at most at once. The Slack
+read interceptor takes four more, so six stay free for what the
+session asks for itself and for the review tool. The telling
+starts a turn in
 an idle session, as any background job's result does: a session
 that read a change twice for another reason pays one turn for it,
 or stops the job the note names.

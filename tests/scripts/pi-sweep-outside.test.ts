@@ -33,6 +33,7 @@ import type { TreeProvider } from "../../lib/core/work/broker.ts";
 import { clearTreeProviders } from "../../lib/core/work/register.ts";
 import type { SweepClaims } from "../../lib/core/work/sweep.ts";
 import { IDLE_TAKES_PER_SWEEP } from "../../lib/core/work/sweep-idle.ts";
+import type { Walked } from "../../lib/core/work/sweep-light.ts";
 import {
 	markSweeperHere,
 	sweeperHereSince,
@@ -67,6 +68,18 @@ const seen = vi.hoisted(() => ({
 	idleMs: undefined as number | undefined,
 	stopped: false,
 	stoodDown: undefined as string | undefined,
+	runs: undefined as
+		| undefined
+		| ((deps: {
+				standsDownFor?: () => string | undefined;
+				walked?: (tree: Walked) => void;
+		  }) => Promise<void>),
+	onCall: false as boolean | undefined,
+	callTrouble: undefined as
+		| undefined
+		| { kind: "missing" | "refused" | "broken"; why: string },
+	callAsks: 0,
+	callAsked: [] as { args?: readonly string[]; timeoutMs?: number }[],
 	rested: undefined as string | undefined,
 	waitedMs: undefined as number | undefined,
 	fails: undefined as string | undefined,
@@ -78,6 +91,10 @@ const seen = vi.hoisted(() => ({
 	stopsJudgingAt: [] as (number | undefined)[],
 	standsDownFor: [] as (undefined | (() => string | undefined))[],
 	betweenIdleTakes: [] as (undefined | (() => Promise<void>))[],
+	asksWithin: [] as (number | undefined)[],
+	judgesWithin: [] as (number | undefined)[],
+	betweenTrees: [] as (undefined | (() => Promise<void>))[],
+	walked: [] as (undefined | ((tree: Walked) => void))[],
 	treesDirs: [] as (string | undefined)[],
 	execs: [] as Exec[],
 	lockWaits: [] as (number | undefined)[],
@@ -98,6 +115,24 @@ vi.mock("../../extensions/work-integration/sweep.ts", async (original) => ({
 	listsFirstProcess: async () => seen.listsFirst,
 }));
 
+vi.mock("../../lib/internal/calls/probe.ts", () => ({
+	askCall: async (asking: {
+		args?: readonly string[];
+		timeoutMs?: number;
+		cannotAsk?: (trouble: { kind: string; why: string }) => void;
+	}) => {
+		seen.callAsks += 1;
+		seen.callAsked.push({
+			...(asking.args === undefined ? {} : { args: asking.args }),
+			...(asking.timeoutMs === undefined
+				? {}
+				: { timeoutMs: asking.timeoutMs }),
+		});
+		if (seen.callTrouble !== undefined) asking.cannotAsk?.(seen.callTrouble);
+		return seen.onCall;
+	},
+}));
+
 vi.mock("../../lib/core/work/sweep.ts", () => ({
 	sweepEndedTrees: async (deps: {
 		claims: () => SweepClaims;
@@ -108,6 +143,10 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		stopsJudgingAt?: number;
 		standsDownFor?: () => string | undefined;
 		betweenIdleTakes?: () => Promise<void>;
+		asksWithinMs?: number;
+		judgesWithinMs?: number;
+		betweenTrees?: () => Promise<void>;
+		walked?: (tree: Walked) => void;
 		treesDir?: string;
 		exec: Exec;
 		providers: () => readonly TreeProvider[];
@@ -124,9 +163,14 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		seen.stopsJudgingAt.push(deps.stopsJudgingAt);
 		seen.standsDownFor.push(deps.standsDownFor);
 		seen.betweenIdleTakes.push(deps.betweenIdleTakes);
+		seen.asksWithin.push(deps.asksWithinMs);
+		seen.judgesWithin.push(deps.judgesWithinMs);
+		seen.betweenTrees.push(deps.betweenTrees);
+		seen.walked.push(deps.walked);
 		seen.treesDirs.push(deps.treesDir);
 		seen.execs.push(deps.exec);
 		if (seen.fails !== undefined) throw new Error(seen.fails);
+		await seen.runs?.(deps);
 		// As the library does: each provider that can is asked about a tree
 		// of its own, and one that throws keeps it.
 		for (const provider of deps.providers()) {
@@ -200,6 +244,11 @@ beforeEach(() => {
 	seen.idleMs = undefined;
 	seen.stopped = false;
 	seen.stoodDown = undefined;
+	seen.runs = undefined;
+	seen.onCall = false;
+	seen.callTrouble = undefined;
+	seen.callAsks = 0;
+	seen.callAsked.length = 0;
 	seen.rested = undefined;
 	seen.waitedMs = undefined;
 	seen.fails = undefined;
@@ -212,6 +261,10 @@ beforeEach(() => {
 	seen.stopsJudgingAt.length = 0;
 	seen.standsDownFor.length = 0;
 	seen.betweenIdleTakes.length = 0;
+	seen.asksWithin.length = 0;
+	seen.judgesWithin.length = 0;
+	seen.betweenTrees.length = 0;
+	seen.walked.length = 0;
 	seen.treesDirs.length = 0;
 	seen.execs.length = 0;
 	seen.lockWaits.length = 0;
@@ -365,7 +418,12 @@ it("claims the quests' trees on disk, rests as a session's sweep does, takes mor
 
 	expect(ran, "how the run ended").toEqual({ end: "ran", troubles: [] });
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [SPENT],
+			idleMayTake: [],
+			claimedBy: new Map([[SPENT, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 	expect(seen.rests, "the rest it was asked for").toEqual([90 * 60 * 1000]);
 	expect(
@@ -386,6 +444,20 @@ it("claims the quests' trees on disk, rests as a session's sweep does, takes mor
 		"the share other providers' trees get before the idle phase",
 	).toBeGreaterThanOrEqual(60 * 1000);
 	expect(seen.othersFirst[0]).toBeLessThan(60 * 60 * 1000);
+	// A few minutes a run from when its turn came, whatever the backlog:
+	// on 8 December one run walked 33 minutes, through its person's calls.
+	expect(
+		seen.judgesWithin[0],
+		"how long it judges and takes for, from its turn",
+	).toBe(5 * 60 * 1000);
+	expect(
+		seen.asksWithin[0],
+		"how long it asks ended trees their status for, from its turn",
+	).toBe(2 * 60 * 1000);
+	expect(
+		seen.othersFirst[0],
+		"the other providers' share, inside the run's minutes",
+	).toBeLessThan(5 * 60 * 1000);
 	// The unit's two hours, less the 15 minutes its condition may wait for
 	// room before this process starts and the 15 one call judged just
 	// before it may take, so the run ends inside them, logged and stamped.
@@ -484,7 +556,12 @@ it("claims the trees another realm's live quests list, and no sealed one's", asy
 	await sweepOutside({ env: {} });
 
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [SPENT],
+			idleMayTake: [],
+			claimedBy: new Map([[SPENT, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 });
 
@@ -511,7 +588,15 @@ it("passes on to the idle rules a live quest's older tree here", async () => {
 	await sweepOutside({ env: {} });
 
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [older, newest], idleMayTake: [older] },
+		{
+			held: [],
+			untilSpent: [older, newest],
+			idleMayTake: [older],
+			claimedBy: new Map([
+				[older, [id]],
+				[newest, [id]],
+			]),
+		},
 	]);
 });
 
@@ -816,6 +901,184 @@ it("doesn't sweep while an act is armed, saying which, and leaves no stamp but s
 		"what it said",
 	).toEqual([
 		"pi-sweep: didn't sweep: stood down for an armed switch (the day's fixes); a run after it sweeps\n",
+	]);
+});
+
+// On 8 December a run read 53.8 GB in 33 minutes through the person's
+// fourth call and into the fifth: it read room once, before it began.
+it("doesn't sweep while the person is on a call, saying so, and leaves no stamp but says it starts here", async () => {
+	seen.onCall = true;
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("skipped");
+	expect(exitCodeOf(ran), "the code the run exits with").toBe(0);
+	expect(seen.claims, "the sweeps it started").toHaveLength(0);
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(word(), "what it said of its start").toEqual({
+		loads: ["git-worktree"],
+	});
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({ stoodDownFor: "a call the person is on" }),
+	);
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		"pi-sweep: didn't sweep: stood down for a call the person is on; a run after it sweeps\n",
+	]);
+});
+
+it("asks of a call on this machine alone, giving the answer five seconds, and tells its sweep of none while none is on", async () => {
+	vi.useFakeTimers();
+	try {
+		await sweepOutside({ env: {} });
+		const asks = seen.standsDownFor[0];
+		const asked = seen.callAsks;
+
+		expect(asks?.(), "with no call on").toBeUndefined();
+		expect(asked, "asks of the call before the sweep began").toBe(1);
+		expect(seen.callAsked, "how it asked").toEqual([
+			{ args: ["--here"], timeoutMs: 5_000 },
+		]);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("asks of the call again every few seconds while its sweep runs, and no more once it has ended", async () => {
+	vi.useFakeTimers();
+	try {
+		let during: string | undefined;
+		let asksDuring = 0;
+		seen.runs = async (deps) => {
+			seen.onCall = true;
+			await vi.advanceTimersByTimeAsync(5_000);
+			asksDuring = seen.callAsks;
+			during = deps.standsDownFor?.();
+		};
+
+		await sweepOutside({ env: {} });
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(asksDuring, "asks by five seconds into the sweep").toBe(2);
+		expect(during, "what its sweep was told once a call began").toBe(
+			"a call the person is on",
+		);
+		expect(seen.callAsks, "asks a minute after the run ended").toBe(2);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("says once a run that it can't ask about a call, and sweeps", async () => {
+	seen.onCall = undefined;
+	seen.callTrouble = {
+		kind: "missing",
+		why: "a-call-is-on isn't on the PATH",
+	};
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	vi.useFakeTimers();
+	try {
+		seen.runs = async () => {
+			await vi.advanceTimersByTimeAsync(15_000);
+		};
+
+		const ran = await sweepOutside({ env: {} });
+
+		expect(ran.end, "how its sweep ended").toBe("ran");
+		expect(seen.callAsks, "times it asked").toBeGreaterThan(1);
+		expect(
+			said.mock.calls
+				.map(([line]) => String(line))
+				.filter((line) => line.includes("call")),
+			"what it said of the call",
+		).toEqual([
+			"pi-sweep: can't ask whether the person is on a call (a-call-is-on isn't on the PATH), so this run sweeps through one\n",
+		]);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("says once a run that a call's answer never came, and sweeps", async () => {
+	seen.onCall = undefined;
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	vi.useFakeTimers();
+	try {
+		seen.runs = async () => {
+			await vi.advanceTimersByTimeAsync(15_000);
+		};
+
+		const ran = await sweepOutside({ env: {} });
+
+		expect(ran.end, "how its sweep ended").toBe("ran");
+		expect(seen.callAsks, "times it asked").toBeGreaterThan(1);
+		expect(
+			said.mock.calls
+				.map(([line]) => String(line))
+				.filter((line) => line.includes("call")),
+			"what it said of the call",
+		).toEqual([
+			"pi-sweep: can't ask whether the person is on a call (a-call-is-on didn't say within 5 s), so this run sweeps through one\n",
+		]);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("waits between trees only while the disk stalls, by half a minute at most", async () => {
+	let read: () => string | undefined = () => STALLED;
+	await sweepOutside({ env: {}, ioPressure: () => read() });
+
+	vi.useFakeTimers();
+	try {
+		const pausedFor = async (): Promise<number> => {
+			let ms = 0;
+			let paused = true;
+			const pausing = seen.betweenTrees[0]?.().then(() => {
+				paused = false;
+			});
+			await vi.advanceTimersByTimeAsync(0);
+			while (paused && ms < 120_000) {
+				await vi.advanceTimersByTimeAsync(1_000);
+				ms += 1_000;
+			}
+			await pausing;
+			return ms;
+		};
+		expect(await pausedFor(), "seconds waited while it stays stalled").toBe(
+			30_000,
+		);
+		read = () => CALM;
+		expect(await pausedFor(), "seconds waited on a disk with room").toBe(0);
+		read = () => undefined;
+		expect(await pausedFor(), "seconds waited when it can't be read").toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("says a line in its journal for each tree its sweep walks", async () => {
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.runs = async (deps) => {
+		deps.walked?.({ path: "/trees/one", said: "clean", ms: 84 });
+		deps.walked?.({
+			path: "/trees/two",
+			passed:
+				"its index is 546 MB, more than a sweep reads to judge one tree, so it is kept unjudged",
+		});
+	};
+
+	await sweepOutside({ env: {} });
+
+	expect(
+		said.mock.calls.map(([line]) => String(line)).slice(0, 2),
+		"what it said first",
+	).toEqual([
+		"pi-sweep: asked /trees/one: clean, in 84 ms\n",
+		"pi-sweep: passed over /trees/two: its index is 546 MB, more than a sweep reads to judge one tree, so it is kept unjudged\n",
 	]);
 });
 
@@ -1347,7 +1610,12 @@ it("sweeps past a quest named apart from its id, and ones still being made", asy
 
 	expect(ran.end, "how the run ended").not.toBe("failed");
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [SPENT],
+			idleMayTake: [],
+			claimedBy: new Map([[SPENT, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 });
 

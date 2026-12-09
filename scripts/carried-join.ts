@@ -35,8 +35,22 @@
  * comes. Under none it waits for a key typed after that, so the window
  * isn't gone before the person reads it: keys typed while it waited
  * answer nothing.
- * It never starts plain pi: the log here is of a session that
- * runs elsewhere now. Its words are read by later versions than the one
+ * It never starts plain pi on a session: the log here is of one that
+ * runs elsewhere now, or of one its node starts. Where this machine's
+ * node said the carry failed before anything started there
+ * (lib/internal/carry/carry-failed.ts), no arrival ever comes of it and
+ * the session is still this machine's: while its node's start is
+ * coming, either window says so and ends at once, with no key, naming
+ * its holder no next start. Its node starts the session here once no
+ * hold names it, under the fence it kept for it, and waits only so
+ * long for that (`NODE_STARTS_WITHIN_MS`); a pi this window started,
+ * or named to its holder, would run in an environment that isn't the
+ * session's, with none of the fence it was started under. A window
+ * that finds the word once that wait is over promises no start, and
+ * says what opens the session here: under its own holder it ends at
+ * once all the same, and under none it waits for a key, so the one
+ * line that says how to open the session is read.
+ * Its words are read by later versions than the one
  * that wrote them, as host-join's are: keep every flag above accepted.
  */
 
@@ -46,9 +60,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { arrivalSaidHome } from "../lib/internal/carry/arrival-home.ts";
 import {
 	arrivalOf,
+	failedSays,
 	gaveUpSays,
 	keysWhileWaiting,
+	nodeStartsStill,
 } from "../lib/internal/carry/carried-join.ts";
+import { doubtSaid } from "../lib/internal/carry/carry-failed.ts";
+import { carriedAway, failedCarryHere } from "../lib/internal/carry/went.ts";
 import { thisMachine } from "../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import {
@@ -113,14 +131,36 @@ const arrival = await arrivalOf(
 				here,
 				now: Date.now(),
 			}),
+		failed: () =>
+			failedCarryHere({ workspaces, session, here, now: Date.now() }),
 	},
 	session,
 	to,
 );
+if ("failed" in arrival) {
+	const now = Date.now();
+	// While its node may still start the session, this window's hold on
+	// it keeps that start back, so it ends at once. Once none is coming,
+	// the line is all that says what opens it: under no holder the
+	// window stays until a key, so it is read.
+	const stays = !held && !nodeStartsStill(arrival.failed, now);
+	say(failedSays(to, arrival.failed, session, now, stays));
+	if (stays) await keys.next();
+	keys.release();
+	process.exit(0);
+}
 if ("gaveUp" in arrival) {
 	const parks =
 		held && nameRestart({ wake, again }, carriedJoinWords(session, to)).told;
-	say(gaveUpSays(arrival.gaveUp, parks));
+	// A word that the carry failed, which wasn't believed, lies where
+	// whoever looks will find it: the line says why it didn't count.
+	const doubted = carriedAway({
+		workspaces,
+		session,
+		here,
+		now: Date.now(),
+	})?.doubted;
+	say(gaveUpSays(`${arrival.gaveUp}${doubtSaid(doubted)}`, parks));
 	if (parks) {
 		keys.release();
 		sayParked(process.env, process.pid);

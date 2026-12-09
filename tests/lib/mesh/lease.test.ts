@@ -473,6 +473,22 @@ describe("a command that rewrites a checkout", () => {
 		).toBe(false);
 		expect(kept("git restore a.ts"), "no step").toBe(false);
 		expect(
+			kept(
+				`${step} git restore a.ts && git restore a.ts; git checkout -- b.ts`,
+			),
+			"a later one on the line that throws work away with no step",
+		).toBe(false);
+		expect(
+			kept(
+				`${step} git restore a.ts && git restore a.ts && ${step} git checkout -- b.ts && git checkout -- b.ts`,
+			),
+			"each on the line with its own step",
+		).toBe(true);
+		expect(
+			kept(`${step} git restore a.ts && git restore a.ts; git checkout main`),
+			"a later one that throws nothing away",
+		).toBe(true);
+		expect(
 			kept(`${step} git restore b.ts && git restore a.ts`),
 			"a step for another command",
 		).toBe(false);

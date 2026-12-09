@@ -10,6 +10,7 @@ import {
 	sessionCwd,
 	type sessionOwner,
 } from "../../../lib/core/session/index.ts";
+import { CARRY_FAILED_STEPS } from "../../../lib/internal/carry/carry-failed.ts";
 import { fenceKindOf } from "../../../lib/internal/carry/fence.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { landingKeeper } from "../../../lib/mesh/landing-history.ts";
@@ -135,6 +136,9 @@ export function presenceAtStart(
 		}),
 		// Which mycelium matches against the machine it carries to.
 		fence: fenceKindOf(m.env),
+		// Which steps a node may write in a word that a carry of this
+		// session failed, since this harness believes no other.
+		carryFailedSteps: CARRY_FAILED_STEPS,
 		// Its background commands hold heavy leases (leases/heavy-calls.ts),
 		// so a node can tell an idle session from one an older harness runs.
 		leases: { background: true },

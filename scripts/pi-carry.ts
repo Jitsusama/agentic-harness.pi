@@ -10,6 +10,7 @@
  *   node scripts/pi-carry.ts where <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts fence <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts settle <quest> --session <id>
+ *   node scripts/pi-carry.ts begins --session <id>
  *
  * The first, run on the machine the quest leaves once its steered
  * sessions have carried their own, carries the rest into the quest's
@@ -22,7 +23,21 @@
  * done file, puts its trees in place and places its file for
  * `pi --session <id>` (lib/internal/carry/arrive.ts), ending with
  * `{"kind": "sessions", "sessions", "fence"}`, the fence naming what the
- * session ran under for the node to start it under again. It adds the
+ * session ran under for the node to start it under again. A whole
+ * arrival's line names under `aside` each older log of the session it
+ * renamed so pi opens only the one placed, under `notAside` each it
+ * left, with why, and under `unseen` each place in pi's store it
+ * couldn't look at for one (lib/internal/carry/older-logs.ts), each of
+ * which it says on stderr too; and any arrival's line names under
+ * `before` the log the one that came was placed over, where that one
+ * held a message it doesn't, or couldn't be held against it, and so
+ * was kept under another name first, or where it lies if the log that
+ * came then couldn't be placed and it couldn't be left as it was. One
+ * no session is steered of is carried on in the arrival's record
+ * under `untold`, from each arrival to the next, and written there
+ * before any steer is, so an arrival that ends between the two has
+ * it told twice rather than never; once a steer names it, the record
+ * keeps it under `told`. It adds the
  * quest's carried notes this machine's memory lacks, and appends how
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
@@ -61,11 +76,23 @@
  * something live here stands in one, or a pi runs the session here
  * again (KP0L6A [e034b3f1], [893e1f9f]).
  *
+ * The sixth, asked by a room's launcher as it starts a session again
+ * by its id, prints the folder that session's record says it runs in
+ * and nothing else, where the record lies as a carry laid it: beneath
+ * pi's sessions folder, in the folder pi keeps for where it arrived
+ * (lib/internal/carry/begins.ts). The launcher begins there and names
+ * that folder, as it did at the arrival. It prints nothing, and exits
+ * 0, where a plain start reads what there is. Where a record of the
+ * session lies beneath that folder and no one folder can be told, it
+ * prints `{"kind": "failed", "why"}` and exits 65: a plain start
+ * misses that record, and the line says why. A launcher takes an
+ * answer only at exit 0, as one line that is a whole path, and starts
+ * as it always did on anything else.
+ *
  * Each exits 64 when it was asked wrongly. `--help` says how to ask it,
  * on stdout, before any of the person's state is read.
  */
 
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -83,15 +110,17 @@ import {
 	sayArriving,
 } from "../lib/internal/carry/arrival-home.ts";
 import {
+	arrivalRecordOf,
+	type CarriedSteer,
 	leaveArrival,
 	recordArrival,
+	recordKeptFirst,
+	tellOfKept,
+	untoldOf,
 } from "../lib/internal/carry/arrival-record.ts";
-import {
-	type ArrivalLine,
-	arrive,
-	arrivedIn,
-	lackingOf,
-} from "../lib/internal/carry/arrive.ts";
+import { arrive, arrivedIn, lackingOf } from "../lib/internal/carry/arrive.ts";
+import { arrivingHere } from "../lib/internal/carry/arriving-here.ts";
+import { beginsOf } from "../lib/internal/carry/begins.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
 import {
@@ -103,11 +132,28 @@ import {
 	ASKED_WRONGLY,
 	asksForHelp,
 	CARRY_HELP,
+	NO_BEGINNING,
 } from "../lib/internal/carry/help.ts";
+import {
+	keepingLooks,
+	logInUseAmong,
+	onAnotherLog,
+} from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
+import {
+	keptFirst,
+	READ_THERE,
+	tellLeft,
+	UNTIL_RENAMED,
+	UNTIL_SEEN,
+} from "../lib/internal/carry/older-logs.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
-import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
+import {
+	questHere,
+	runsAgain,
+	runsHere,
+} from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
 import {
 	holderIn,
@@ -125,15 +171,21 @@ import {
 	loadPackageConfig,
 } from "../lib/internal/config/loader.ts";
 import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
-import { dataDir, roomShared, sessionsDir } from "../lib/internal/paths.ts";
+import {
+	dataDir,
+	everyRealmsDir,
+	roomShared,
+	sessionsDir,
+	whyRealmsUnlisted,
+} from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
-import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import { isParked } from "../lib/internal/session/park.ts";
 import { treeRecordDir } from "../lib/internal/work-records.ts";
 import { logHeld } from "../lib/memory/held-log.ts";
 import { memoryDbPath, openMemoryStore } from "../lib/memory/index.ts";
+import { oneLine } from "../lib/mesh/one-line.ts";
 import { steerRoot } from "../lib/mesh/steer-root.ts";
 import { nodeMachine } from "../lib/mesh/steer-who.ts";
 
@@ -142,21 +194,6 @@ const SESSION_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 
 function say(line: object): void {
 	process.stdout.write(`${JSON.stringify(line)}\n`);
-}
-
-/** Whether a pi on this machine runs `session` again, by its record here. */
-function runsAgain(session: string): boolean {
-	try {
-		const record = parseSessionRecord(
-			JSON.parse(
-				readFileSync(join(sessionRegistryDir(), `${session}.json`), "utf8"),
-			),
-		);
-		return record !== undefined && runsHere(record);
-	} catch {
-		// No record here, or none readable: no pi here has loaded it since.
-		return false;
-	}
 }
 
 function refuse(why: string): never {
@@ -194,6 +231,34 @@ const { values, positionals } = (() => {
 		return refuse(messageOf(error));
 	}
 })();
+
+if (positionals[0] === "begins") {
+	const { session, to, from, by, why } = values;
+	const more = [to, from, by, why].some((word) => word !== undefined);
+	if (
+		positionals.length > 1 ||
+		more ||
+		session === undefined ||
+		!SESSION_ID.test(session)
+	) {
+		refuse(
+			"Say which session's start made again it is, alone: pi-carry begins --session <id>.",
+		);
+	}
+	const begins = beginsOf(sessionsDir(homedir()), session);
+	if (begins === undefined) process.exit(0);
+	if ("why" in begins) {
+		console.log(
+			JSON.stringify({
+				kind: "failed",
+				why: `No start made again is led to ${session}: ${begins.why}.`,
+			}),
+		);
+		process.exit(NO_BEGINNING);
+	}
+	process.stdout.write(`${begins.folder}\n`);
+	process.exit(0);
+}
 
 const settling = positionals[0] === "settle";
 const arriving =
@@ -236,7 +301,7 @@ if (settling) {
 		from: handoverOf(workspaces, quest, thisMachine()),
 		session,
 		home,
-		runsHere: runsAgain(session),
+		runsHere: runsAgain(sessionRegistryDir(), session),
 		holderOf: (folder) =>
 			holderIn(folder, {
 				brokerHolds: async (tree) =>
@@ -298,11 +363,21 @@ if (arriving) {
 		}
 		process.exit(0);
 	}
-	const said: ArrivalLine[] = [];
-	const sayKept = (line: ArrivalLine) => {
-		said.push(line);
-		say(line);
-	};
+	// Why the READMEs above its quest weren't laid, kept in its record.
+	let unlaid: string | undefined;
+	// The room, whether a pi here runs the session, and the telling of
+	// its trees as its lines are said: made where a test holds each.
+	const here = arrivingHere({
+		session,
+		registry: sessionRegistryDir(),
+		steers: steerRoot(),
+		records: treeRecordDir(),
+		room: roomShared(),
+		say,
+		warn: (line) => process.stderr.write(`pi-carry: ${line}\n`),
+	});
+	const { said } = here;
+	const sayKept = here.arriving.say;
 	// On a worker, home is told this arrival is under way before it is
 	// told how it ended: one started again for the same carry would
 	// otherwise be given up on at home for the first one's end.
@@ -315,6 +390,22 @@ if (arriving) {
 			);
 		}
 	}
+	// Whether a copy of the session here answers its address, or may, as
+	// any look at what holds its logs said. pi's store is the machine's,
+	// so every realm's records are asked.
+	const looks = keepingLooks((one) =>
+		logInUseAmong(
+			one,
+			everyRealmsDir("state", "quest-workflow").map((of) =>
+				join(of, "sessions"),
+			),
+			whyRealmsUnlisted("state"),
+		),
+	);
+	// The logs earlier arrivals kept before a copy was written over them
+	// and told nobody of: read before this arrival's record replaces
+	// the one that names them.
+	const carriedOn = untoldOf(scratch, session, sessionsDir(home));
 	const whole = await arrive({
 		exec,
 		from: handover,
@@ -322,13 +413,37 @@ if (arriving) {
 		home,
 		scratch,
 		sessions: sessionsDir(home),
-		room: roomShared(),
+		...here.arriving,
+		// A machine with the person's desk holds its own quests, and takes
+		// no README from a done file a room wrote.
+		...(onRoom() ? { aboveInto: workspaces } : {}),
+		aboveLeft: (why) => {
+			unlaid = why;
+			process.stderr.write(`pi-carry: ${why}\n`);
+		},
 		clock: {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
-		say: sayKept,
 		signal,
+		inUse: looks.inUse,
+		// Written down at once, as untold (recordKeptFirst says why).
+		kept: (at) => {
+			try {
+				recordKeptFirst(
+					scratch,
+					session,
+					{ at: new Date().toISOString(), from, said },
+					carriedOn,
+					at,
+				);
+			} catch (error) {
+				// The arrival goes on, and records it again as it ends.
+				process.stderr.write(
+					`pi-carry: couldn't record the log kept first at once, ${oneLine(at)}: ${messageOf(error)}\n`,
+				);
+			}
+		},
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },
@@ -351,14 +466,146 @@ if (arriving) {
 		});
 		return false;
 	});
+	// A log left where it was is the one a start in its folder opens, and
+	// nothing here looks at it again, so each is said where the other
+	// things that didn't go are said, with what puts it right.
+	const leftWhere: string[] = [];
+	// A place that couldn't be looked at is no log left, and is put
+	// right otherwise, so it is said apart.
+	const unseen: string[] = [];
+	// The log the one that came was placed over, where it held more.
+	let before: string | undefined;
+	for (const line of said) {
+		if (line.kind !== "sessions") continue;
+		if (line.before !== undefined) {
+			before = line.before;
+			process.stderr.write(
+				`pi-carry: for ${session}, ${keptFirst(1)}: ${oneLine(before)}. ${READ_THERE}\n`,
+			);
+		}
+		for (const left of line.notAside ?? []) {
+			leftWhere.push(left);
+			process.stderr.write(
+				`pi-carry: an older log of ${session} is left where it was: ${oneLine(left)}. ${UNTIL_RENAMED}\n`,
+			);
+		}
+		for (const place of line.unseen ?? []) {
+			unseen.push(place);
+			process.stderr.write(
+				`pi-carry: a place in pi's store couldn't be looked at for an older log of ${session}: ${oneLine(place)}. ${UNTIL_SEEN}\n`,
+			);
+		}
+	}
+	// Whether a copy of the session here answers its address, or may: it
+	// would take a steer in place of the one that came, and a kept one's
+	// holder would start it for that steer. An arrival that looked at
+	// none of its logs, as one that placed none does, looks now; one
+	// that didn't end whole steers nothing but of a log kept before a
+	// copy that came was written over it, by itself or an arrival
+	// before it, so short of that it asks nothing. Only a copy that
+	// may be on another log than the one that came is kept from a
+	// steer (onAnotherLog says which).
+	const kept = [
+		...new Set([...carriedOn, ...(before === undefined ? [] : [before])]),
+	];
+	const looked = looks.looked();
+	const answered = (whole || kept.length > 0) && looks.answered(session);
+	const onAnother = onAnotherLog({
+		answered,
+		runs: looks.runs(),
+		looked,
+		whole,
+		left: leftWhere.length,
+		unseen: unseen.length,
+	});
+	const carriedAs =
+		carrier === undefined || why === undefined
+			? undefined
+			: { by: carrier, why: why.trim() };
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();
+	// What it kept first is written with it: as untold, for the next
+	// arrival to carry on, or as told, where this one's steer named it.
+	const recorded = (
+		steer: CarriedSteer,
+		as: "untold" | "told",
+	): string | undefined => {
+		try {
+			recordArrival(scratch, session, {
+				at,
+				from,
+				whole,
+				said,
+				...(kept.length === 0 ? {} : { [as]: kept }),
+				...(unlaid === undefined ? {} : { unlaid }),
+				...(carriedAs === undefined
+					? {}
+					: { carried: { ...carriedAs, steer } }),
+			});
+			return arrivalRecordOf(scratch, session);
+		} catch (error) {
+			process.stderr.write(
+				`pi-carry: couldn't record this arrival: ${messageOf(error)}\n`,
+			);
+			return undefined;
+		}
+	};
+	const carriedSteer = !whole ? "none" : onAnother ? "withheld" : "given";
+	// Written as untold before any steer is, and as told only after
+	// (tellOfKept says why).
+	let keptAs: "untold" | "told" = "untold";
+	// Where its record lies, once one was written.
+	let record: string | undefined;
+	// Nothing reads these streams once the hold that ran this ends, so
+	// the session that arrived is told too: it alone can put one right.
+	// A copy of it here that answers its address would take that word in
+	// its place, and a kept one's holder would start it on the log left;
+	// one that can only be on the log that came is told. An arrival that
+	// didn't end whole starts no pi here, so it tells only of the logs
+	// kept first, which no later arrival finds again.
+	// What a steer would tell it of, as a line that it wasn't told says.
+	const what = [
+		...(whole && leftWhere.length > 0 ? ["the older logs left"] : []),
+		...(whole && unseen.length > 0
+			? ["the places that couldn't be looked at"]
+			: []),
+		...(kept.length === 0
+			? []
+			: ["the logs kept before a copy was written over them"]),
+	].join(" and ");
+	const tell = (): void => {
+		tellLeft(steerRoot(), session, leftWhere, {
+			answered: onAnother,
+			whole,
+			unseen,
+			before: kept,
+			...(record === undefined ? {} : { record }),
+		});
+		if (onAnother && what !== "") {
+			process.stderr.write(
+				`pi-carry: ${session} isn't steered of ${what}, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
+			);
+		}
+	};
 	try {
-		recordArrival(scratch, session, { at, from, whole, said });
+		// Once told, no later arrival carries them on; the record names
+		// them still, as the steer says of those past its first few.
+		keptAs = tellOfKept(
+			kept,
+			onAnother,
+			(as) => {
+				record = recorded(carriedSteer, as) ?? record;
+				return record;
+			},
+			tell,
+		);
 	} catch (error) {
+		// Its record names the logs kept first as untold still, so the
+		// next arrival tells of them: the line says what went untold as
+		// it was, and where that record lies.
 		process.stderr.write(
-			`pi-carry: couldn't record this arrival: ${messageOf(error)}\n`,
+			`pi-carry: couldn't tell the session of ${what === "" ? "its arrival" : what}: ${messageOf(error)}${kept.length === 0 || record === undefined ? "" : `; its arrival's record names the logs kept as untold still, ${oneLine(record)}`}\n`,
 		);
 	}
 	// That record stays here, and the hold ends with an arrival that
@@ -385,20 +632,28 @@ if (arriving) {
 	}
 	// Its work is in place and home was told so: a note that can't be
 	// written never has a carry that arrived read as one that didn't.
-	if (whole && carrier !== undefined && why !== undefined) {
+	// A copy of it here on another log that answers its address would
+	// take the note as its own carry, and a kept one be woken for it on
+	// the log it left, so there it is said here, kept in the arrival's
+	// record, and not steered.
+	if (whole && carriedAs !== undefined && onAnother) {
+		process.stderr.write(
+			`pi-carry: ${session} isn't steered of who carried it, since a copy of it here may answer its address and would take that word as its own: it was carried by ${carriedAs.by}, for ${oneLine(carriedAs.why)}${record === undefined ? "" : `, as its arrival's record keeps, ${oneLine(record)}`}.\n`,
+		);
+	} else if (whole && carriedAs !== undefined) {
 		try {
-			tellCarried(steerRoot(), {
-				session,
-				from,
-				by: carrier,
-				why: why.trim(),
-			});
+			tellCarried(steerRoot(), { session, from, ...carriedAs });
 		} catch (error) {
 			process.stderr.write(
 				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
 			);
+			// Its record said the word was given, as it was about to be.
+			recorded("failed", keptAs);
 		}
 	}
+	// Whole or not: a tree put aside stays so, and one the records don't
+	// name the session on is left behind by a carry onward from here.
+	here.ended();
 	process.exit(whole ? 0 : 1);
 }
 
@@ -416,6 +671,7 @@ const here = questHere(
 		quests: resolveQuestsRoot(section.value, dataDir("quest-workflow")),
 		treeRecords: treeRecordDir(),
 		sessionStore: sessionsDir(home),
+		workspaces,
 	},
 	{ runs: runsHere, parked: (session) => isParked(session) },
 );

@@ -94,7 +94,10 @@ beforeEach(() => {
 	symlinkSync(now, laid.link);
 	// As a seat's own pi: no command of another pi's started it.
 	vi.stubEnv("PI_BASH_CALL", undefined);
-	writeFileSync(join(dir, "log.jsonl"), "{}\n");
+	// Its log lies in pi's sessions folder itself, where a room's start
+	// made again reads it.
+	mkdirSync(join(agentDir, "sessions"));
+	writeFileSync(join(agentDir, "sessions", "log.jsonl"), "{}\n");
 	Object.defineProperty(process.stdout, "isTTY", {
 		value: true,
 		configurable: true,
@@ -142,7 +145,7 @@ function seat(quits = true) {
 		hasPendingMessages: () => false,
 		sessionManager: {
 			getSessionId: () => SESSION,
-			getSessionFile: () => join(dir, "log.jsonl"),
+			getSessionFile: () => join(dir, "agent", "sessions", "log.jsonl"),
 			getBranch: () => [],
 		},
 		ui: {

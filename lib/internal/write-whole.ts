@@ -126,11 +126,16 @@ export function writeWhole(
  * log passes 512 MiB). The file is renamed into place only once `fill`
  * returns; one that throws leaves the file as it was, and so does one
  * that answers a promise, since it would still be writing at the rename.
+ * `filled` is handed the staged file once it holds everything, right
+ * before the rename, so a caller can hold what stands at `file` against
+ * the very bytes that will replace it; where it throws, the file is
+ * left as it was.
  */
 export function writeWholeBy(
 	file: string,
 	fill: (write: (piece: string | Uint8Array) => void) => void,
 	options: WriteWholeOptions = {},
+	filled?: (staged: string) => void,
 ): void {
 	const { writing, staged } = stagedFor(file);
 	refuseLinked(writing, false);
@@ -139,9 +144,9 @@ export function writeWholeBy(
 	try {
 		const fd = openSync(staged, "w", options.mode);
 		try {
-			const filled: unknown = fill((piece) => writeAll(fd, piece));
-			if (filled instanceof Promise) {
-				filled.catch(() => {
+			const answered: unknown = fill((piece) => writeAll(fd, piece));
+			if (answered instanceof Promise) {
+				answered.catch(() => {
 					// Refused below; what it went on to say is not this write's.
 				});
 				throw new Error(
@@ -154,6 +159,7 @@ export function writeWholeBy(
 		}
 		const held = heldMode(options);
 		if (held !== undefined) chmodSync(staged, held);
+		filled?.(staged);
 		renameSync(staged, file);
 	} catch (error) {
 		try {

@@ -400,7 +400,11 @@ function heldEntries(
 			: [...state, ...standIns, ...run, ...kept],
 	);
 	const chained: Entry[] = [];
-	let parentId: string | null = null;
+	// A branch that ends at a parent the log lost says so by its first
+	// entry, and the view's first says the same, so whatever reads a
+	// torn log by that still does (rollover-workflow's broken-chain.ts).
+	const lost = branch[0]?.parentId;
+	let parentId: string | null = typeof lost === "string" ? lost : null;
 	for (const entry of ordered) {
 		chained.push(entry.parentId === parentId ? entry : { ...entry, parentId });
 		parentId = entry.id;

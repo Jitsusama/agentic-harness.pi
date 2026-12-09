@@ -217,15 +217,18 @@ export async function finishStoppedRemovals(
 	known: readonly string[],
 	now: number,
 	outcome: SweepOutcome,
+	past?: () => boolean,
 ): Promise<void> {
 	const before = now - STOPPED_REMOVAL_MS;
 	let tried = 0;
 	for (const path of await candidates(dir)) {
-		if (tried >= STOPPED_REMOVALS_PER_SWEEP) return;
+		if (tried >= STOPPED_REMOVALS_PER_SWEEP || past?.() === true) return;
 		if (!(await stillStopped(path, known, before))) continue;
 		// The pause comes first, so only the disk's own recheck stands
 		// between the reading and the move.
 		if (tried > 0) await deps.betweenIdleTakes?.();
+		// Asked again after the pause, which a call can begin in.
+		if (past?.() === true) return;
 		const busy = await deps.busyAmong?.([resolvedPath(path)]);
 		if (busy === undefined) {
 			// Blind for this one is blind for the rest.

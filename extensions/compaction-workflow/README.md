@@ -254,6 +254,44 @@ trimmed request, and each reply while it is on, adds a line to
 `trim-thinking.jsonl` beside the switch with the bytes cut and the
 cache reads and writes, which say whether it holds to that.
 
+## Marking Where the Last Request Ended
+
+The provider looks for a cached prefix only at a marker and twenty
+blocks before it, and pi marks the messages once, at their end. A
+request that adds more than twenty blocks to the one before, as a
+burst of peers' messages or a reply with many tool calls does, leaves
+the last cached end out of reach, and everything past the prompt is
+written again though none of it changed. On 8 December two sessions
+did that nine times in forty minutes, each time on a call with 24
+blocks or more added.
+
+So each turn's request carries a second marker, on the block the
+session's last answered request ended on, copied from the request's
+own. A request the provider did not answer well keeps nothing, so
+one sent again after a failed call still reaches the cached end. It
+is left off where that block is gone or changed, as after a
+compaction; where the request marks nothing; where it already
+carries four markers, the most a request may, counted after the
+thinking trim has taken its own; for a model that speaks another
+API; and for a summary, a warm or a side call, which are not the
+session's turns. What is kept is the process's, so a reload and
+each conversation's copy in a host share it.
+
+A marked request the provider refuses may be refused for the marker
+or for another reason, one grown too long among them, and the answer
+does not say. So the session's next request goes unmarked. Answered
+well while it still holds all the refused one did, it shows the
+marker was the reason and ends the marking for its session; refused
+too, or a conversation cut short since, it shows nothing and the
+marking goes on. Three sessions ended end it for every session,
+until the process starts again. Each refusal and what came of it is
+a line in `last-end.jsonl` in the workflow's state folder: `refused`,
+then `stopped`, `stopped for all` or `cleared`.
+
+An answer names no request, so it is taken as the answer to the
+request the conversation sent last. A side call answered after a
+turn's request went out is read as that turn's answer.
+
 ## Keeping the Head
 
 pi sends a session's prompt and tools in the system message that leads
@@ -758,6 +796,8 @@ and keeps sessions its own way:
 - `trim.ts`: leaving ended turns' thinking out of the switched
   sessions' requests, with what the cut is in
   `lib/compaction/trim-thinking.ts`.
+- `last-end.ts`: the marker kept where the session's last answered
+  request ended, with where it goes in `lib/compaction/last-end.ts`.
 - `head.ts`: the session's first head, put back ahead of each request,
   with what changed in `lib/internal/session/first-head.ts`.
 - `pi-summary.ts`: the `pi` provider, pi's own summariser.

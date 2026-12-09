@@ -548,6 +548,6 @@ describe("what a file runs, read from folders with long names", () => {
 		const found = judgeWithScripts("bash go.sh", PROD, (path) => files[path]);
 
 		expect(performance.now() - from).toBeLessThan(8000);
-		expect(found).toBeNull();
+		expect(found?.projects).toEqual([]);
 	}, 30_000);
 });

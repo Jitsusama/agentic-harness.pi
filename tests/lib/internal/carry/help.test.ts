@@ -4,6 +4,7 @@ import {
 	ASKED_WRONGLY,
 	asksForHelp,
 	CARRY_HELP,
+	NO_BEGINNING,
 } from "../../../../lib/internal/carry/help.ts";
 
 /** The widest a help line may be, as core's command standard holds. */
@@ -24,12 +25,14 @@ describe("pi-carry's help", () => {
 			"where QUEST --from MACHINE --session ID\n",
 			"fence QUEST --from MACHINE --session ID\n",
 			"settle QUEST --session ID\n",
+			"begins --session ID\n",
 		];
 		for (const usage of usages) {
 			const line = usage.startsWith(" ") ? usage : `  pi-carry ${usage}`;
 			expect(CARRY_HELP).toContain(`\n${line}`);
 		}
-		for (const form of ["--to", "arrive", "where", "fence", "settle"]) {
+		const forms = ["--to", "arrive", "where", "fence", "settle", "begins"];
+		for (const form of forms) {
 			expect(CARRY_HELP).toMatch(new RegExp(`\\n  ${form} +\\S`));
 		}
 	});
@@ -37,7 +40,14 @@ describe("pi-carry's help", () => {
 	it("says each code it exits with, as the script gives them", () => {
 		expect(CARRY_HELP).toContain(
 			"It exits 0 when done, 1 when it couldn't do all it was asked, a line\n" +
-				`saying why, and ${ASKED_WRONGLY} when asked wrongly.\n`,
+				`saying why, and ${ASKED_WRONGLY} when asked wrongly. Begins exits ${NO_BEGINNING}, a line\n` +
+				"saying why, where a carried session's record leads to no one folder.\n",
+		);
+	});
+
+	it("says by what rule an answer of begins is taken", () => {
+		expect(CARRY_HELP).toContain(
+			"Its answer is taken only when it exits 0 and\nprints one line that is a whole path.\n",
 		);
 	});
 

@@ -56,7 +56,9 @@ export async function sessionsNobodyClosed(
  * The working folders of every session that may work in one again:
  * those {@link sessionsNobodyClosed} names, and those parked, which a
  * wake takes up in the folder they left. A hosted conversation's folder
- * is no process's working folder, so this is the only sign of it.
+ * is no process's working folder, so this is the only sign of it. One
+ * resumed by its log's file and gone on with in another folder is
+ * recorded in its log's, so the folder its pi runs in is named too.
  */
 export async function foldersOfSessionsNobodyClosed(
 	dir: string = sessionRegistryDir(),
@@ -68,7 +70,11 @@ export async function foldersOfSessionsNobodyClosed(
 			(record) =>
 				nobodyClosed(record, lostSince) || record.endReason === "parked",
 		)
-		.map((record) => record.cwd);
+		.flatMap((record) =>
+			typeof record.ranIn === "string"
+				? [record.cwd, record.ranIn]
+				: [record.cwd],
+		);
 }
 
 function nobodyClosed(record: SessionRecord, lostSince?: number): boolean {
@@ -106,8 +112,19 @@ async function everyRecord(dir: string): Promise<SessionRecord[]> {
 	);
 }
 
-/** The quest a session has loaded now, or undefined when it has none. */
-export async function questLoadedIn(
+/** Whether an error says only that nothing is there. */
+function isMissing(error: unknown): boolean {
+	return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/**
+ * The quest a session's record names, or undefined where it names
+ * none: no record is a session the quest workflow never saw, which is
+ * a session with no quest loaded. A record that is there and can't be
+ * read or parsed throws, for a caller that shows what it last read
+ * rather than nothing.
+ */
+export async function questRecordedIn(
 	sessionId: string,
 	dir: string = sessionRegistryDir(),
 ): Promise<string | undefined> {
@@ -115,16 +132,24 @@ export async function questLoadedIn(
 	let text: string;
 	try {
 		text = await readFile(join(dir, `${sessionId}.json`), "utf8");
-	} catch {
-		// No record is a session the quest workflow never saw, which is
-		// a session with no quest loaded.
-		return undefined;
+	} catch (error) {
+		if (isMissing(error)) return undefined;
+		throw error;
 	}
+	return parseSessionRecord(JSON.parse(text))?.quest;
+}
+
+/** The quest a session has loaded now, or undefined when it has none. */
+export async function questLoadedIn(
+	sessionId: string,
+	dir: string = sessionRegistryDir(),
+): Promise<string | undefined> {
 	try {
-		return parseSessionRecord(JSON.parse(text))?.quest;
+		return await questRecordedIn(sessionId, dir);
 	} catch {
-		// A record that will not parse names no quest anybody could
-		// trust, and a roster choice is not worth failing a round over.
+		// A record that can't be read or will not parse names no quest
+		// anybody could trust, and a roster choice is not worth failing a
+		// round over.
 		return undefined;
 	}
 }

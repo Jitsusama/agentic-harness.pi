@@ -18,9 +18,14 @@ import {
 	type Carrying,
 	carryAway,
 } from "../../../../../lib/internal/carry/carry-away.ts";
+import {
+	doneFileOf,
+	readHandover,
+} from "../../../../../lib/internal/carry/handover.ts";
 import type { CarriedNote } from "../../../../../lib/internal/carry/notes.ts";
 import type { Timed } from "../../../../../lib/internal/carry/timings.ts";
 import { sessionFolderOf } from "../../../../../lib/internal/quest/reopening/carried.ts";
+import { treesHeldByNow } from "../../../../../lib/internal/work-records.ts";
 import { git } from "../../../../support/git-fixture.ts";
 import { bareOrigin, cloneAt, commit, exec, folder } from "./machines.ts";
 
@@ -103,7 +108,7 @@ export function arrivals(made: string[]) {
 	 */
 	async function carried(
 		ranIn?: string,
-		moved: Pick<Carrying, "fence" | "notes" | "largestFile"> = {},
+		moved: Pick<Carrying, "fence" | "notes" | "largestFile" | "above"> = {},
 		shaped: (tree: string) => Promise<void> = async () => {},
 	) {
 		const origin = await bareOrigin(made);
@@ -167,19 +172,30 @@ export function arrivals(made: string[]) {
 	/**
 	 * Arrives on a machine whose home is `home`, keeping every line said
 	 * and how long each step took, running its commands through `through`,
-	 * with the unzip limit or stop signal `given` names.
+	 * with the unzip limit, stop signal, session store or asking after
+	 * its pi that `given` names.
 	 */
 	async function arriveAt(
 		home: string,
 		from: string,
 		clock: Clock = fakeClock(),
 		taken: CarriedNote[][] = [],
-		given: Pick<Arriving, "largestUnzipped" | "signal"> = {},
+		given: Partial<
+			Pick<
+				Arriving,
+				| "largestUnzipped"
+				| "signal"
+				| "sessions"
+				| "inUse"
+				| "aboveInto"
+				| "kept"
+			>
+		> = {},
 		through: Exec = exec,
 	) {
 		const said: ArrivalLine[] = [];
 		const timings: Timed[] = [];
-		const store = folder(made, "store");
+		const store = given.sessions ?? folder(made, "store");
 		const whole = await arrive({
 			takeNotes: async (quest, notes) => {
 				expect(quest, "notes are taken up for the carried quest").toBe(QUEST);
@@ -191,16 +207,40 @@ export function arrivals(made: string[]) {
 			session: SESSION,
 			home,
 			scratch: scratchOf(from),
-			sessions: store,
 			clock,
 			say: (line) => said.push(line),
 			timed: (timed) => {
 				timings.push(timed);
 			},
+			// Known to be written and started by nothing here, unless told.
+			inUse: () => undefined,
 			...given,
+			sessions: store,
 		});
 		return { whole, said, store, timings };
 	}
 
-	return { carried, needingOrigin, arriveAt };
+	/**
+	 * Carries the session on from `home`, where it ran in `cwd`, with the
+	 * trees the records in `records` say it holds; answers each tree its
+	 * done file names, by where it lies and the commit it stood at.
+	 */
+	async function carriedOn(home: string, records: string, cwd: string) {
+		const into = join(folder(made, "onward"), QUEST, "handover", "arrived");
+		await carryAway({
+			exec,
+			into,
+			home,
+			quest: QUEST,
+			session: { id: SESSION, cwd },
+			trees: await treesHeldByNow(SESSION, records),
+		});
+		const handover = readHandover(doneFileOf(into, SESSION));
+		return {
+			trees: handover?.trees.map((tree) => [tree.path, tree.head]),
+			cwd: handover?.cwd,
+		};
+	}
+
+	return { carried, needingOrigin, arriveAt, carriedOn };
 }

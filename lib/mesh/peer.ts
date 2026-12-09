@@ -82,7 +82,7 @@ import {
 	workOf,
 } from "./presence.ts";
 import { type Code, codeToSay } from "./presence-code.ts";
-import { roomsRefusedOf } from "./presence-rooms.ts";
+import { type QuestRead, roomsRefusedOf } from "./presence-rooms.ts";
 import { type ScreenFocus, screenToSay } from "./presence-screen.ts";
 import type { Share } from "./presence-shares.ts";
 import { type Strip, stripToSay } from "./presence-strip.ts";
@@ -93,7 +93,7 @@ import type { Stop } from "./stop.ts";
 import { ownedPrefixes, subjectsOf } from "./subjects.ts";
 import { carriedUsage, type SessionUsage } from "./usage.ts";
 import {
-	longestStanding,
+	shownFirst,
 	type Want,
 	type WantKind,
 	wantsThePerson,
@@ -367,6 +367,8 @@ export interface Surroundings {
 	readonly history?: LandingKeeper;
 	/** How its commands are fenced, when the harness says. */
 	readonly fence?: FenceKind;
+	/** The failed-carry steps its harness believes, when it says. */
+	readonly carryFailedSteps?: readonly string[];
 	/** What its harness leases, when it says (see Presence's `leases`). */
 	readonly leases?: PresenceLeases;
 	/**
@@ -598,12 +600,16 @@ export function localPeer(at: Surroundings): Peer {
 	// The trees it holds, read again at each publish (scope.ts), those it
 	// said before standing until the process has read the records.
 	const held = heldTreesOf(at.session, at.records.trees, before?.trees);
-	// Why no room would take it for one of those trees, read as they are.
+	// Why no room would take it for one of those trees, read as they are,
+	// or for one of its quest's, as each refresh last read the quest.
+	let questRead: QuestRead | undefined;
 	const refused = roomsRefusedOf(
 		at.session,
 		at.records.trees,
 		before?.refusesRooms,
 		at.leaving,
+		now,
+		() => questRead,
 	);
 	// A pause outlasts a reload, as its person left it, and a park: a
 	// paused session is idle, so it parks, and the wake after it is no
@@ -870,7 +876,7 @@ export function localPeer(at: Surroundings): Peer {
 		if (disposed) return;
 		keep();
 		changed ??= new Date(now()).toISOString();
-		const waited = longestStanding(personal());
+		const waited = shownFirst(personal());
 		const doing = doingOf(at.records.doing, at.session);
 		const title = at.title?.();
 		const lines = Object.fromEntries(
@@ -962,6 +968,11 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session is shown in no window.
 			...(screen && !ended ? { screen } : {}),
 			...(at.fence ? { fence: at.fence } : {}),
+			// Said by an ended session too: its node may still be writing
+			// the word that its carry failed.
+			...(at.carryFailedSteps && at.carryFailedSteps.length > 0
+				? { carryFailedSteps: at.carryFailedSteps }
+				: {}),
 			...(at.leases ? { leases: at.leases } : {}),
 		};
 		const text = JSON.stringify(said);
@@ -1059,6 +1070,7 @@ export function localPeer(at: Surroundings): Peer {
 			? questAddress(work.orchestration.stewards)
 			: undefined;
 		quest = work.quest;
+		questRead = work.questRead;
 		workspace = work.workspace;
 		questInfo = work.questInfo;
 		home = work.home === true;
@@ -1197,7 +1209,7 @@ export function localPeer(at: Surroundings): Peer {
 			return home;
 		},
 		get wants() {
-			return longestStanding(personal());
+			return shownFirst(personal());
 		},
 		get senses() {
 			return [...senses.values()];

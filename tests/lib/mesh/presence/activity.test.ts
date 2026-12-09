@@ -681,6 +681,21 @@ describe("this session's peer", () => {
 			said: "Push to main?",
 		};
 		const kept = () => surroundings().presences.of(session)?.wants;
+		// A look to read, standing longest: a launcher takes its session as
+		// wanting nothing, so it is said only while nothing else asks.
+		const look = {
+			id: wantId("approval", "2026-10-22T07:40:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-10-22T07:40:00.000Z",
+			said: "Look: the page",
+			ask: { choices: [{ value: "seen", label: "Just See" }] },
+		};
+		peer.want(look);
+		expect(kept()).toEqual(look);
+		peer.want(asked);
+		expect(kept(), "the question over the older look").toEqual(asked);
+		expect(peer.wants, "as the peer itself reads it").toEqual(asked);
+		peer.settle("approval");
 
 		peer.want(asked);
 		expect(kept()).toEqual(asked);

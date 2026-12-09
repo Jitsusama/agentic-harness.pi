@@ -70,3 +70,22 @@ export function isPersistedSession(ctx: ExtensionContext): boolean {
 		return true;
 	}
 }
+
+/**
+ * The file the current pi session keeps its log in, or nothing where
+ * it keeps none, its session manager has no such accessor, or the
+ * accessor fails: the session is then recorded without it.
+ */
+export function sessionLogOf(ctx: ExtensionContext): string | undefined {
+	try {
+		const sm = (
+			ctx as unknown as {
+				sessionManager?: { getSessionFile?(): string | undefined };
+			}
+		).sessionManager;
+		return sm?.getSessionFile?.() || undefined;
+	} catch {
+		// A context gone stale between turns: no log is named.
+		return undefined;
+	}
+}

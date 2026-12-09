@@ -103,11 +103,32 @@ no copy kept.
 A checkout names a branch or a path in the same place, so a
 word that is a path in the folder the command runs in is read
 as a path, and so is one the shell works out: a variable, a
-pattern, a word in quotes. That folder is the session's, then
+pattern, a word in quotes, braces with a comma or a range
+between them, a tilde or a colon it opens with. That folder
+is the session's, then
 wherever a plain `cd` to an unquoted path that is there moves
-the line; after any other move every word is read as a path.
+the line; after any other move every word is read as a path,
+and so it is past a `cd` after `&&` once the run of `&&` ends,
+since that `cd` may not have run.
 That keeps a copy too often, never too seldom. One given an
 option of git's own before its verb (`git -C`) takes no step.
+
+Beside one of those a clean takes the step too, forced or
+not, and the step asks git which removes anything: for one
+that only lists, or one with no force, it moves nothing,
+unless git's own setting (`clean.requireForce`) lets a clean
+go with none. A clean alone with no force is not read at all,
+and one with a pattern the shell reads runs as written.
+
+The result of a call, and what the person is shown, count the
+commands on the line that throw work away and ran as written,
+with no copy, being written where no step can go; where there
+is none they say nothing of it. Where another session has
+unsaved work in the checkout, a line is let through as kept
+first only where each command on it that throws work away has
+its own step, in whichever checkout it runs; a `cd` that may
+not have run leaves every checkout word after it read as a
+path there too.
 
 A copy holds whatever the files held. A secret pasted into a
 tracked file and then restored away stays in the repository

@@ -47,6 +47,7 @@ import {
 	CLONE_GONE,
 	goneGitDir,
 } from "../../../../lib/core/work/sweep-orphan.ts";
+import { keptForGit } from "../../../../lib/core/work/sweep-refused.ts";
 import {
 	ENDED_AT_HELD_COMMIT,
 	ENDED_AT_PIN,
@@ -1127,6 +1128,14 @@ describe("trees whose git pi won't run", () => {
 			expect(outcome.kept).toEqual([
 				{ path: tree, why: "pi won't run git there, so it can't be judged" },
 			]);
+			// The refusal pi's git really wrote, with this run's folders in it,
+			// through the cut to its kind: its words reworded, the kind is lost.
+			expect(keptForGit(outcome.gitWouldntRun), "the kind of refusal").toEqual({
+				keptForGit: {
+					"it is a worktree of a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox":
+						{ count: 1, first: tree },
+				},
+			});
 			expect(existsSync(tree), `${tree} is kept`).toBe(true);
 		} finally {
 			rmSync(home, { recursive: true, force: true });
@@ -1151,6 +1160,10 @@ describe("trees whose git pi won't run", () => {
 			expect(outcome.kept).toEqual([
 				{ path: tree, why: "its repository is gone" },
 			]);
+			expect(
+				outcome.gitWouldntRun,
+				"counted as gone, and not as refused too",
+			).toBeUndefined();
 		} finally {
 			rmSync(home, { recursive: true, force: true });
 		}
@@ -2445,9 +2458,13 @@ describe("taking a tree in a repository of thousands", () => {
 
 		const outcome = await sweep();
 
-		expect(outcome.refused).toEqual([
-			{ path: ended, why: "it has no plain .git file" },
-		]);
+		// Kept before git is asked anything of it, where it was refused
+		// at its take: a link there can name any index at all.
+		expect(outcome.taken.map((one) => one.path)).not.toContain(ended);
+		expect(outcome.kept).toContainEqual({
+			path: ended,
+			why: "where its index lies can't be read plainly, so it is kept unjudged",
+		});
 		expect(existsSync(liveGit), "the live tree's git folder is kept").toBe(
 			true,
 		);

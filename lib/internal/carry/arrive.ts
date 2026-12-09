@@ -11,6 +11,9 @@
  * come may take. Each tree is then put in
  * place as [`arrive-tree.ts`](arrive-tree.ts) says, cloned or fetched,
  * and refused, never written over, where something of its own stands.
+ * Each one made is written down in the work broker's records as held
+ * by the session ([`arrival-holds.ts`](arrival-holds.ts)), so a carry
+ * onward from here takes it.
  *
  * The session is placed for its own folder only where a tree it brought
  * holds that folder, and otherwise for its quest's scratch, so it never
@@ -23,13 +26,16 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
-import { cutTreeDir } from "../work-records.ts";
+import { cutTreeDir, treeRecordDir } from "../work-records.ts";
+import { aboveIn, layAbove } from "./above.ts";
+import { arrivalMemory, carryOf, holdArrived } from "./arrival-holds.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
 	secondsLeft,
 	type TreeLine,
 } from "./arrive-tree.ts";
+import { notOwnEarlier, type Working } from "./earlier-tree.ts";
 import {
 	doneFileOf,
 	type HandedTree,
@@ -40,6 +46,12 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
+import {
+	keptBefore,
+	type OlderLogs,
+	olderLogsAside,
+	putBackBefore,
+} from "./older-logs.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import type { Room } from "./room-tree.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
@@ -102,6 +114,33 @@ export type ArrivalLine =
 			 * again; absent when an older harness carried it.
 			 */
 			readonly fence?: FenceKind;
+			/**
+			 * The session's older logs in pi's store, each by the name it was
+			 * put aside under, so `pi --session` opens only the one placed
+			 * (older-logs.ts); absent where it had none, and where the arrival
+			 * isn't whole, which puts none aside.
+			 */
+			readonly aside?: readonly string[];
+			/**
+			 * Each older log a whole arrival left where it was, and why:
+			 * `pi --session` in its folder still opens it in place of the one
+			 * placed.
+			 */
+			readonly notAside?: readonly string[];
+			/**
+			 * Each place in pi's store a whole arrival couldn't look at, and
+			 * why: a folder that may hold an older log, or a file that may be
+			 * one. None is known to be a log, so none is counted as one left.
+			 */
+			readonly unseen?: readonly string[];
+			/**
+			 * The log that stood where the one that came is placed, by the
+			 * name it was kept under first, where it held a message that one
+			 * doesn't or couldn't be held against it: what it took here
+			 * since is there to read. Said too where that copy then couldn't
+			 * be placed and the log couldn't be left as it was found.
+			 */
+			readonly before?: string;
 	  };
 
 /** What arriving needs; its scratch, sessions and unzip bound place the session. */
@@ -125,14 +164,50 @@ export interface Arriving extends Placing {
 		quest: string,
 		notes: readonly CarriedNote[],
 	) => Promise<number>;
+	/**
+	 * The quests' scratches, beside which the READMEs of the quests above
+	 * its own are laid (above.ts). Given on a room alone: a machine with
+	 * the person's desk holds its own quests, and a room, which may have
+	 * read a stranger's page, wrote the done file that comes back to it,
+	 * so there the done file's are passed over and none is laid.
+	 */
+	readonly aboveInto?: string;
+	/**
+	 * Hears why the READMEs of the quests above its own weren't laid.
+	 * The arrival is whole without them, and says no line for them.
+	 */
+	readonly aboveLeft?: (why: string) => void;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
+	/** The work broker's records; its own folder unless a test names one. */
+	readonly records?: string;
 	/**
 	 * On a room, the trees folder its sessions share and the store they
 	 * borrow, where a tree placed in that folder is made; left out on any
 	 * other machine, which takes no tree there.
 	 */
 	readonly room?: Room;
+	/**
+	 * What works in a folder, asked before a returning session's earlier
+	 * tree on a room is put aside; what the machine says unless a test
+	 * says otherwise.
+	 */
+	readonly working?: Working;
+	/**
+	 * Whether a pi on this machine runs the arriving session by now,
+	 * asked before its earlier tree on a room is put aside, which then
+	 * stays. Left out, one counts as running, so a caller that never
+	 * says puts no tree aside, and never moves one from under its pi.
+	 */
+	readonly runsHere?: () => boolean;
+	/**
+	 * Hears of a tree for which a folder was moved, put aside or left
+	 * astray, as soon as its tree came and before the records are
+	 * asked of it, which can wait a minute on their locks: an arrival
+	 * killed there would leave what the session left here where
+	 * nothing says. Its line is said after, as every tree's.
+	 */
+	readonly moved?: (line: TreeLine) => void;
 	/**
 	 * Stops the wait for the done file once it aborts, so an arrival
 	 * told to stop still ends, refused at the wait, and is timed. It is
@@ -143,6 +218,33 @@ export interface Arriving extends Placing {
 	 * rather than ending whole.
 	 */
 	readonly signal?: AbortSignal;
+	/**
+	 * Why the logs `session` left on this machine can't be renamed, or
+	 * nothing where it is known that no pi here writes them and no holder
+	 * starts them by their path (log-in-use.ts). Where it says why, each
+	 * is left where it is and said with that why. Left out, none is put
+	 * aside, since nothing then says a rename is safe.
+	 */
+	readonly inUse?: (session: string) => string | undefined;
+	/**
+	 * Hears where the log that stood at the session's place is kept,
+	 * the moment the one that came stands there and before the session's
+	 * older logs are read, which may take long: an arrival killed in
+	 * that stretch has said no line yet, and no later arrival finds such
+	 * a log again. It must not throw.
+	 */
+	readonly kept?: (at: string) => void;
+}
+
+/**
+ * Resolves once the event loop has looked for what came in since, so
+ * a stop told meanwhile has aborted its signal: a signal's listener
+ * runs only there, never between steps that only read and write
+ * files. Two turns, since the first may follow a look made before
+ * the stop was told.
+ */
+function heardSince(): Promise<void> {
+	return new Promise((heard) => setImmediate(() => setImmediate(heard)));
 }
 
 /**
@@ -169,15 +271,66 @@ async function arriveTimed(
 	}
 	const trees = arriving.trees ?? cutTreeDir();
 	const brought: HandedTree[] = [];
+	// Trees carried under the quest's own id are ones no session held:
+	// its README names them, and no session's record does. And a done
+	// file lies where a fenced command can write one, so the session it
+	// names is written down only where it is the one asked to arrive.
+	const sessions = handover.session !== handover.quest;
+	const asked = handover.session === arriving.session;
+	const records = arriving.records ?? treeRecordDir();
+	const holding =
+		!sessions || !asked
+			? undefined
+			: {
+					records,
+					trees,
+					home,
+					session: handover.session,
+					carry: carryOf(handover.at),
+					// One for the whole arrival, so each tree's askings open
+					// only the records that changed since the last.
+					memory: arrivalMemory(records, handover.session),
+				};
 	for (const tree of handover.trees) {
-		const line = await watch.step("tree", () =>
-			arriveTree(arriving.exec, tree, from, {
+		const line = await watch.step("tree", async () => {
+			const { stood, ...came } = await arriveTree(arriving.exec, tree, from, {
 				home,
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
 				room: arriving.room,
-			}),
-		);
+				notOwn:
+					holding === undefined
+						? undefined
+						: (named, at, seen) =>
+								notOwnEarlier(
+									holding,
+									named,
+									at,
+									arriving.runsHere ?? (() => true),
+									arriving.working,
+									seen,
+								),
+			});
+			if (came.earlier !== undefined || came.stranded !== undefined) {
+				arriving.moved?.(came);
+			}
+			if (came.did === "refused") return came;
+			if (holding === undefined) {
+				return sessions
+					? {
+							...came,
+							unheld: `Its done file names session ${handover.session}, not ${arriving.session}, the one asked to arrive, so the work tool's records were left as they are and a carry onward from here leaves it behind.`,
+						}
+					: came;
+			}
+			const unheld = await holdArrived(
+				holding,
+				came.path,
+				came.did !== "fetched",
+				stood,
+			);
+			return unheld === undefined ? came : { ...came, unheld };
+		});
 		say(line);
 		if (line.did === "refused") watch.fail("tree");
 		else brought.push(tree);
@@ -186,6 +339,7 @@ async function arriveTimed(
 	const noted = await watch.step("notes", () => notesTaken(arriving, handover));
 	if (!noted) watch.fail("notes");
 	if (stoppedWhile(arriving, watch, "notes")) return false;
+	aboveLaid(arriving, handover);
 	const whole = brought.length === handover.trees.length && noted;
 	const { sessionFile } = handover;
 	if (sessionFile === undefined) {
@@ -193,7 +347,7 @@ async function arriveTimed(
 		return whole;
 	}
 	const placed = await watch.step("place", () =>
-		placeArrived(arriving, handover, sessionFile, brought),
+		placeArrived(arriving, handover, sessionFile, brought, whole),
 	);
 	if (!placed) watch.fail("place");
 	if (stoppedWhile(arriving, watch, "place")) {
@@ -234,13 +388,15 @@ function stoppedWhile(
 /**
  * Places the carried session's file `sessionFile` for the folder it
  * arrives in, `brought` being the trees that came, saying which sessions
- * now stand here; answers whether it was placed.
+ * now stand here; answers whether it was placed. The logs it left here
+ * in other folders are put aside where the arrival is `whole` so far.
  */
 async function placeArrived(
 	arriving: Arriving,
 	handover: Handover,
 	sessionFile: string,
 	brought: readonly HandedTree[],
+	whole: boolean,
 ): Promise<boolean> {
 	const { from, home, say } = arriving;
 	const cwd = arrivalFolder(
@@ -258,6 +414,11 @@ async function placeArrived(
 	}
 	mkdirSync(cwd, { recursive: true });
 	let placed: string | undefined;
+	// A session that comes back to the folder it ran in is placed under
+	// the name its log there has: what that log took here meanwhile is
+	// kept under another name before it is written over.
+	let before: string | undefined;
+	let stood: string | undefined;
 	try {
 		// pi finds a session in the folder it derives from where it runs, as
 		// its real path, though the node's shell enters `cwd` through any
@@ -267,13 +428,30 @@ async function placeArrived(
 			join(from, sessionFile),
 			realpathSync(cwd),
 			arriving,
+			(path, coming) => {
+				before = keptBefore(path, coming, arriving.clock.now(), {
+					asked: arriving.session,
+				});
+				stood = path;
+			},
 		);
 	} catch (error) {
+		// Nothing was placed, so the log kept under a second name for it
+		// is left as it was found; one that can't be is said, with where
+		// it lies.
+		const lies =
+			before === undefined || stood === undefined
+				? undefined
+				: putBackBefore(before, stood);
 		say({
 			kind: "failed",
-			why: `${sessionFile} couldn't be placed: ${messageOf(error)}`,
+			why: `${sessionFile} couldn't be placed: ${messageOf(error)}${lies === undefined ? "" : ` The log that stood there was kept under another name first and couldn't be left as it was (${lies.why}), so it lies at ${lies.at}.`}`,
 		});
-		say({ kind: "sessions", sessions: [] });
+		say({
+			kind: "sessions",
+			sessions: [],
+			...(lies === undefined ? {} : { before: lies.at }),
+		});
 		return false;
 	}
 	if (placed === undefined) {
@@ -284,14 +462,80 @@ async function placeArrived(
 		say({ kind: "sessions", sessions: [] });
 		return false;
 	}
+	if (before !== undefined) arriving.kept?.(before);
+	const older = whole
+		? await olderAside(arriving, handover, placed)
+		: NONE_OLDER;
 	// The node starts pi itself, so it, not this environment, sets the
 	// fence the session arrives under (KP0L6A [35567865]).
 	say({
 		kind: "sessions",
 		sessions: [{ id: handover.session, cwd }],
 		...(handover.fence === undefined ? {} : { fence: handover.fence }),
+		...(older.aside.length === 0 ? {} : { aside: older.aside }),
+		...(older.kept.length === 0 ? {} : { notAside: older.kept }),
+		...(older.unseen.length === 0 ? {} : { unseen: older.unseen }),
+		...(before === undefined ? {} : { before }),
 	});
 	return true;
+}
+
+/** No older log put aside, and none said to be left. */
+const NONE_OLDER: OlderLogs = { aside: [], kept: [], unseen: [] };
+
+/**
+ * Puts aside the logs the session left here in other folders than the
+ * one its log was `placed` for: each is older than that one, and pi
+ * would open it there before it. It is done only for an arrival whole
+ * so far that wasn't told to stop, since any other starts no pi and is
+ * tried again, and until then a start on the old log is turned away
+ * saying where the session is. It is done only for the session this
+ * arrival was asked for: the done file is another machine's to write,
+ * and a fenced command's, and one naming another session would hide
+ * that session's logs. Where a pi here may still write them, or a
+ * holder start them by their path, each is left and said with why.
+ *
+ * Each is held against the log that came first: one that holds a
+ * message that log lacks, as where a person opened it here meanwhile,
+ * or that couldn't be held against it, is left and said. Any other is
+ * put aside, kept whole under the name the line says.
+ */
+async function olderAside(
+	arriving: Arriving,
+	handover: Handover,
+	placed: string,
+): Promise<OlderLogs> {
+	if (handover.session !== arriving.session) return NONE_OLDER;
+	if (arriving.inUse === undefined) return NONE_OLDER;
+	let held: string | undefined;
+	try {
+		held = arriving.inUse(handover.session);
+	} catch (error) {
+		// Short of knowing, so each is left: the log that came is placed,
+		// and its arrival doesn't fail for a question that couldn't be asked.
+		held = `what uses it here couldn't be asked (${messageOf(error)})`;
+	}
+	// A stop told while the log was placed, or while what uses it was
+	// asked, puts none aside: its arrival fails, and a later one asks
+	// again. Placing a log that isn't gzipped and asking what uses it
+	// only read and write files, so the stop is given its turn to be
+	// heard here. One told while they are put aside is seen only once
+	// they are, so that arrival fails with them named in a line it said.
+	await heardSince();
+	if (arriving.signal?.aborted) return NONE_OLDER;
+	// Each log's fault is caught and said with that log, so nothing is
+	// thrown from here once the session's log is placed.
+	const older = olderLogsAside(
+		handover.session,
+		placed,
+		arriving.sessions,
+		arriving.clock.now(),
+		held === undefined ? {} : { held },
+	);
+	// Each was read whole, so a stop told meanwhile is heard before the
+	// arrival is asked whether it was stopped.
+	await heardSince();
+	return older;
 }
 
 /**
@@ -312,6 +556,37 @@ async function notesTaken(
 			why: `The quest's ${handover.notes.length} notes weren't taken up: ${messageOf(error)}`,
 		});
 		return false;
+	}
+}
+
+/**
+ * Lays the READMEs of the quests above the carried one, as the done
+ * file names them, beside the scratches its own lies in (above.ts),
+ * so the session wakes inside its lead's orchestration. None is laid
+ * where the arrival names no place for them, as off a room, or where
+ * the done file names another quest than the one whose scratch it
+ * arrived in: one quest's handover never sets another's rules. A done
+ * file that says none, as an older harness's, leaves what an earlier
+ * carry laid. One that can't be laid is told to whoever asked and
+ * fails nothing: a session without its lead's rules still starts.
+ */
+function aboveLaid(arriving: Arriving, handover: Handover): void {
+	const { aboveInto } = arriving;
+	if (aboveInto === undefined || handover.above === undefined) return;
+	const arrivedFor = basename(arriving.scratch);
+	if (handover.quest !== arrivedFor) {
+		arriving.aboveLeft?.(
+			`Its done file names ${handover.quest}, not ${arrivedFor} it arrived for, so the READMEs of the quests above it weren't laid.`,
+		);
+		return;
+	}
+	try {
+		const above = aboveIn(handover.above);
+		if (above !== undefined) layAbove(aboveInto, arrivedFor, above);
+	} catch (error) {
+		arriving.aboveLeft?.(
+			`The READMEs of the quests above ${arrivedFor} weren't laid: ${messageOf(error)}`,
+		);
 	}
 }
 

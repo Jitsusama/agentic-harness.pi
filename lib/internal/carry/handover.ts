@@ -73,6 +73,14 @@ export interface Handover {
 	/** Its quest's remembered facts; absent from older harnesses and from trees no session held. */
 	readonly notes?: readonly CarriedNote[];
 	/**
+	 * The README of each quest above its own, the nearest first, for the
+	 * machine arriving to lay as copies (above.ts); absent from older
+	 * harnesses and where the carry was asked for none. It is not judged
+	 * with the rest, so one that doesn't hold up never turns the done
+	 * file away: read it through `aboveIn`, which leaves such a one out.
+	 */
+	readonly above?: unknown;
+	/**
 	 * When it was written, as `Date.toISOString` says it, for the node
 	 * that ordered the carry to tell this carry's done file from an
 	 * earlier one's: the file's change time is stamped by a kernel up to
@@ -82,7 +90,12 @@ export interface Handover {
 	 * order's steer's millisecond plus one (the mesh workflow's
 	 * ordered-carry.ts), which is after the start its node read before
 	 * it put the steer, whatever the clock did since. Absent from older
-	 * harnesses, and not judged with the rest: nothing here reads it.
+	 * harnesses, and not judged with the rest. An arrival keeps it as
+	 * its carry's name (arrival-holds.ts's carryOf), by which a carry
+	 * that arrived in a tree before isn't taken for a return with work
+	 * since: so each carry of a session must write one of its own, of
+	 * at most 64 characters, and a done file with none puts no tree
+	 * aside (earlier-tree.ts).
 	 */
 	readonly at?: unknown;
 	/**

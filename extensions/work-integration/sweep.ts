@@ -45,7 +45,9 @@ import {
 	sweepEndedTrees,
 } from "../../lib/core/work/sweep.ts";
 import { armedAct } from "../../lib/core/work/sweep-armed.ts";
+import type { Walked } from "../../lib/core/work/sweep-light.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
+import { keptForGit } from "../../lib/core/work/sweep-refused.ts";
 import {
 	SWEEP_REST_MS,
 	sweeperHereSince,
@@ -66,8 +68,16 @@ import { rosterFolders } from "../../lib/internal/session/host-holds.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { census } from "../../lib/mesh/liveness.ts";
 import { createPresences, type Presence } from "../../lib/mesh/presence.ts";
+import { nodeSigns } from "./node-stands.ts";
 import { listedOpenFiles } from "./open-files.ts";
 import { rememberStatuses } from "./status-memory.ts";
+import {
+	ON_A_CALL,
+	SWEEP_ASKS_WITHIN_MS,
+	SWEEP_JUDGES_WITHIN_MS,
+	standsDownNow,
+	sweepCallWatch,
+} from "./sweep-call.ts";
 
 /** How long after a session starts its first sweep runs. */
 const FIRST_SWEEP_MS = 3 * 60 * 1000;
@@ -83,7 +93,9 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
  * skipped: on 2 December one held it from 05:00 to past 08:30 while the
  * work trees rose from 1,407 to 1,419. The run outside waits up to half
  * an hour for the lock, so a host's sweep that stops judging well inside
- * that, its last take aside, hands the lock over within the wait.
+ * that, its last take aside, hands the lock over within the wait. Since
+ * a run judges for five minutes from its turn (`sweep-call.ts`), that
+ * binds first; this still ends one whose wait for its turn was long.
  */
 const HOST_SWEEP_JUDGES_FOR_MS = 20 * 60 * 1000;
 
@@ -177,6 +189,21 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 		return;
 	}
 	if (sweptOutsideSince(lock, now, judged) !== undefined) return;
+	// Held as the outside runner's is (`sweep-call.ts`): none begins
+	// under a call, one begun since stands it down at its next tree, and
+	// it asks and judges for minutes from its turn. On 8 December a
+	// session's sweep walked 564 trees for twenty minutes.
+	let unasked = false;
+	const call = sweepCallWatch((trouble) => {
+		if (unasked) return;
+		unasked = true;
+		logSweep({ callUnasked: trouble.why });
+	});
+	if (await call.look()) {
+		logSweep({ ms: 0, stoodDownFor: ON_A_CALL }, now);
+		return;
+	}
+	call.start();
 	await sweepAndLog({
 		// Asked only by a sweep that runs, as the sweep says why, and
 		// waited on, so a quest answers from its tree as it stands now.
@@ -185,6 +212,7 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 				paths: [],
 				untilSpent: [],
 				idleMayTake: [],
+				claimedBy: new Map(),
 				answering: [],
 			};
 			pi.events.emit(WORK_TREE_CLAIMS, claims);
@@ -193,6 +221,7 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 				held: claims.paths,
 				untilSpent: claims.untilSpent ?? [],
 				idleMayTake: claims.idleMayTake ?? [],
+				claimedBy: claims.claimedBy ?? new Map(),
 			};
 		},
 		// Whoever listed a tree it took stops listing a folder that is gone.
@@ -206,7 +235,10 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 		},
 		restMs: SWEEP_REST_MS,
 		stopsJudgingAt: performance.now() + HOST_SWEEP_JUDGES_FOR_MS,
-	});
+		standsDownFor: () => standsDownNow(call),
+		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
+		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
+	}).finally(() => call.stop());
 }
 
 /** Where every sweep on the machine takes its turn. */
@@ -235,13 +267,15 @@ export function judgedProviders(): string[] {
 export type SweepEnd = "ran" | "partly" | "rested" | "skipped" | "failed";
 
 /**
- * The trees held for good, those held only until spent, and of those
- * the ones their holders let idle rules take while they live.
+ * The trees held for good, those held only until spent, of those the
+ * ones their holders let idle rules take while they live, and the ids
+ * of the quests that list each.
  */
 export interface SweepHolds {
 	held: string[];
 	untilSpent: string[];
 	idleMayTake?: string[];
+	claimedBy?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** What a sweep asks of whoever runs it. */
@@ -289,6 +323,17 @@ export interface SweepAsks {
 	 * environment (`sweep-armed.ts`).
 	 */
 	standsDownFor?: () => string | undefined;
+	/**
+	 * How long the sweep asks ended trees their status, and how long it
+	 * judges and takes, each in milliseconds of awake time from when its
+	 * turn came; no limit by default (`sweep-call.ts`).
+	 */
+	asksWithinMs?: number;
+	judgesWithinMs?: number;
+	/** Waited on before each ended tree's status; nothing by default. */
+	betweenTrees?: () => Promise<void>;
+	/** Hears each tree as its status is asked or it is passed over. */
+	walked?: (tree: Walked) => void;
 	/**
 	 * Waited on once between idle takes, before the next is judged or
 	 * taken; nothing by default.
@@ -365,6 +410,21 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 				: { stopsJudgingAt: asks.stopsJudgingAt }),
 			standsDownFor:
 				asks.standsDownFor ?? (() => armedAct(process.env, Date.now())),
+			...(asks.asksWithinMs === undefined
+				? {}
+				: { asksWithinMs: asks.asksWithinMs }),
+			...(asks.judgesWithinMs === undefined
+				? {}
+				: { judgesWithinMs: asks.judgesWithinMs }),
+			...(asks.betweenTrees === undefined
+				? {}
+				: { betweenTrees: asks.betweenTrees }),
+			...(asks.walked === undefined ? {} : { walked: asks.walked }),
+			// By chance, and only among trees judged equally long ago, as
+			// all are where no turns are kept yet: the turns give every
+			// tree its run, and chance keeps one tree that ends each run
+			// before anything is remembered from being first for good.
+			walkFrom: Math.floor(Math.random() * 2 ** 31),
 			...(asks.betweenIdleTakes === undefined
 				? {}
 				: { betweenIdleTakes: asks.betweenIdleTakes }),
@@ -387,14 +447,10 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...useSigns(),
 		});
 		// Only a sweep that asked saves: one that rested or found another
-		// running asked nothing, and its save would empty the memory. One
-		// that stood down asked of few trees or none, and its save would
-		// drop the rest, to be asked again by the run after the act.
-		if (
-			outcome.rested === undefined &&
-			outcome.skipped === undefined &&
-			outcome.stoodDownFor === undefined
-		) {
+		// running asked nothing. One that stood down part way saves too:
+		// what it learnt of the trees it asked is kept, and the memory
+		// carries the rest over, so the run after the call asks neither.
+		if (outcome.rested === undefined && outcome.skipped === undefined) {
 			statuses.save(outcome.refused.map((tree) => tree.path));
 		}
 		// A sweep that rested did nothing, and the one before it said what
@@ -541,6 +597,7 @@ export function useSigns(): UseSigns {
 		},
 		busyAmong,
 		...bootedAt(),
+		...nodeSigns(),
 	};
 }
 
@@ -847,6 +904,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		// keptFor counts a lock as one reason, so which trees it kept, and
 		// which lock and pid to look at, are said here.
 		...held(outcome.kept),
+		// keptFor counts a refused git as one reason too, so which kinds of
+		// refusal kept trees, and one tree of each, are said here.
+		...keptForGit(outcome.gitWouldntRun),
 		dropped: outcome.dropped,
 		// Each named with its commit, so a wrong one can be put back; a
 		// sweep takes at most 500 a checkout, so a first one's line is long
@@ -871,6 +931,8 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleStood === undefined
 			? {}
 			: { idleStood: outcome.idleStood }),
+		// What the node's word of sessions kept, or why it wasn't read.
+		...(outcome.node === undefined ? {} : { node: outcome.node }),
 		...(outcome.endedStood === undefined
 			? {}
 			: { endedStood: outcome.endedStood }),
@@ -889,6 +951,11 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.othersFirstMs === undefined
 			? {}
 			: { othersFirstMs: outcome.othersFirstMs }),
+		// Which of those trees' turns took longest, so a share past its
+		// bound says what held it.
+		...(outcome.othersFirstSlowest === undefined
+			? {}
+			: { othersFirstSlowest: outcome.othersFirstSlowest }),
 		...(outcome.othersUnjudged === undefined
 			? {}
 			: { othersUnjudged: outcome.othersUnjudged }),

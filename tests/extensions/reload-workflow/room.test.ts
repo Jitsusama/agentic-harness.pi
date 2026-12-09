@@ -11,6 +11,7 @@
 import {
 	mkdirSync,
 	mkdtempSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -28,6 +29,7 @@ import {
 	stopFollowingLaid,
 } from "../../../extensions/reload-workflow/room.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
+import { sessionFolderOf } from "../../../lib/internal/quest/reopening/carried.ts";
 import { spreadOf } from "../../../lib/internal/reload/follow.ts";
 import type { AgainAnswer } from "../../../lib/internal/reload/laid.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
@@ -41,6 +43,7 @@ import {
 	type RestartAsk,
 } from "../../../lib/internal/session/park.ts";
 import { announceJobHost, type JobHost } from "../../../lib/jobs/index.ts";
+import { carriedNeverLeft } from "../../support/carry-never-left.ts";
 import { installTestHost } from "../../support/session-host.ts";
 import { quietFor, until } from "../../support/until.ts";
 
@@ -91,6 +94,18 @@ interface Seat {
 	current?: boolean;
 	/** What its clock reads as it starts, where the test moves it by hand. */
 	at?: number;
+	/** A carry brought it: its log lies in a folder of its own beneath. */
+	arrived?: boolean;
+	/**
+	 * A carry brought it, its record saying where it arrived: its log
+	 * lies in the folder pi keeps for a tree that is there.
+	 */
+	arrivedWhole?: boolean;
+	/**
+	 * What the launcher's program answers of where the session begins,
+	 * each time it is asked; the folder it arrived in, where none is given.
+	 */
+	begins?: (tree: string, nth: number) => string | undefined;
 }
 
 /**
@@ -111,8 +126,11 @@ function seat({
 	laidShort = false,
 	current = false,
 	at,
+	arrived = false,
+	arrivedWhole = false,
+	begins = (tree) => tree,
 }: Seat = {}) {
-	const root = mkdtempSync(join(tmpdir(), "room-"));
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
 	made.push(root);
 	for (const name of ["was", "now", "next"]) {
 		mkdirSync(join(root, name));
@@ -128,10 +146,21 @@ function seat({
 		symlinkSync(join(root, name), link);
 	};
 	lay(current ? "was" : "now");
-	const log = join(root, "log.jsonl");
+	const reads = join(root, "sessions");
+	const tree = join(root, "a-tree");
+	if (arrivedWhole) mkdirSync(tree);
+	const beneath = arrivedWhole
+		? sessionFolderOf(reads, tree)
+		: join(reads, "--world-trees-a-tree--");
+	const lies = arrived || arrivedWhole ? beneath : reads;
+	mkdirSync(lies, { recursive: true });
+	const log = join(lies, "log.jsonl");
 	const written = { log: !noLog };
+	const first = arrivedWhole
+		? JSON.stringify({ type: "session", id: SESSION, cwd: tree })
+		: "{}";
 	const writeLog = () => {
-		writeFileSync(log, "{}\n");
+		writeFileSync(log, `${first}\n`);
 		written.log = true;
 	};
 	if (!noLog) writeLog();
@@ -150,6 +179,8 @@ function seat({
 	const clock = { at };
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
 	const asked: { socket: string; command: readonly string[] }[] = [];
+	// Each session the launcher's program was asked the beginning of.
+	const begun: string[] = [];
 	// What it asked its node, in the order asked.
 	const order: ("take back" | "name")[] = [];
 	// Those asks among each arming of its exit as parked, and each
@@ -206,6 +237,11 @@ function seat({
 				...env,
 			},
 			link,
+			startReads: reads,
+			asksBegins: (session) => {
+				begun.push(session);
+				return begins(tree, begun.length);
+			},
 			spreadMs,
 			lookMs: LOOK_MS,
 			heldMs,
@@ -263,6 +299,7 @@ function seat({
 		answerBack: () => releaseBack?.(),
 		entries,
 		asked,
+		begun,
 		order,
 		steps,
 		restarts,
@@ -452,6 +489,132 @@ describe("a room's seat that stays on the code it runs", () => {
 			expect(room.entries[0]?.data.laid).toBe(room.laid);
 		},
 	);
+
+	it("never asks where a start made again wouldn't find its conversation, as one a carry brought", async () => {
+		const room = seat({ arrived: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
+		]);
+		expect(room.entries[0]?.data.laid).toBe(room.laid);
+		expect(
+			room.entries[0]?.data.lies,
+			"where its record lies, for whoever reads the log after",
+		).toMatch(/sessions\/--world-trees-a-tree--\/log\.jsonl$/);
+		expect(room.entries[0]?.data.reads).toMatch(/sessions$/);
+	});
+
+	it("asks for one a carry brought, where its launcher says it begins a start made again in the folder it arrived in", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+		});
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.asked.map((ask) => ask.command)).toEqual([
+			["pi", "--session", SESSION],
+		]);
+		expect(room.whys()).toEqual([]);
+	});
+
+	it.each([
+		["doesn't say so", {}],
+		["says no", { PI_ROOM_BEGINS_CARRIED: "0" }],
+		["says yes in another word", { PI_ROOM_BEGINS_CARRIED: "true" }],
+		["says so with more", { PI_ROOM_BEGINS_CARRIED: "1 " }],
+	])("never asks for that one where its launcher %s", async (_what, said) => {
+		const room = seat({ arrivedWhole: true, env: said });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.begun, "the launcher's program is asked nothing").toEqual([]);
+	});
+
+	it("asks the launcher's own program where it begins, by the id its start will name", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+		});
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(new Set(room.begun)).toEqual(new Set([SESSION]));
+	});
+
+	it("never asks for that one where the launcher's program names no folder, as an older one that knows no such question", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+			begins: () => undefined,
+		});
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
+		]);
+	});
+
+	it("keeps what the program answered from one look to the next, and asks afresh as it goes", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			busy: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+		});
+		await quietFor(LOOK_MS * 3);
+		const looked = room.begun.length;
+		room.state.idle = true;
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(looked, "three looks ask it once").toBe(1);
+		expect(room.begun.length, "and its going asks again").toBe(2);
+	});
+
+	it("stays, and takes back what it named, where the program names no folder as it goes, though a look was answered", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+			begins: (tree, nth) => (nth === 1 ? tree : undefined),
+		});
+
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+		await quietFor(LOOK_MS);
+
+		expect(room.quits).toEqual([]);
+		expect(room.steps).toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
+		]);
+	});
+
+	it("never asks it as its run ends either", async () => {
+		const room = seat({ arrived: true, busy: true });
+		room.state.idle = true;
+
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+	});
 
 	it("never asks before pi has written it a log to start again from", async () => {
 		const room = seat({ noLog: true });
@@ -832,6 +995,20 @@ describe("a room's seat choosing its moment", () => {
 			await until("the seat to quit", () => room.quits.length > 0);
 		},
 	);
+
+	// A carry that carried holds until a look at its session's mark
+	// finds it never left; a seat nobody prompts gets no such look but
+	// its own.
+	it("goes where its carry never left, looking at its session's mark itself", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		const carry = carriedNeverLeft(SESSION, "optimus");
+		stops.push(carry.letGo);
+
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(carry.looks(), "looks at its mark").toBeGreaterThan(0);
+	});
 
 	it("stays when a run began while its node was asked, and asks again as that run ends", async () => {
 		const room = seat({ spreadMs: MINUTE });

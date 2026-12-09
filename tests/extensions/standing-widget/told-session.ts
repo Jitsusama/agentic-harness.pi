@@ -86,6 +86,7 @@ export function loaded(
 	const pi = fakePi();
 	standingWidget(pi, env);
 	const widgets = new Map<string, { render(width: number): string[] }>();
+	const notified: string[] = [];
 	const ctx = {
 		// Whether anybody reads the session; `unread` says nobody does.
 		hasUI: true as boolean,
@@ -105,6 +106,9 @@ export function loaded(
 				widgets.set(key, factory(tui, plainTheme()));
 			},
 			onTerminalInput: () => () => {},
+			notify: (text: string) => {
+				notified.push(text);
+			},
 		},
 	};
 	const fire = async (event: string, payload: unknown = {}) => {
@@ -151,6 +155,8 @@ export function loaded(
 					content: one.message.content,
 					how: one.options?.deliverAs,
 				})),
+		/** What the session's window was told in a notice. */
+		notified: () => [...notified],
 		/** The strip as drawn at `width`, where a terminal shows one. */
 		strip: (width = 100) => widgets.get("standing")?.render(width),
 		start: () => fire("session_start", { reason: "startup" }),

@@ -9,7 +9,14 @@
  * The first reloads one conversation onto three new versions, reading the
  * host's heap through its inspector after a forced collection each time,
  * and holds the heap after the third within a bound of the first: well
- * under one copy's worth. Failing, it names what holds the first version's
+ * under one copy's worth. The third reading, at or over that bound, is
+ * made again, since the old runtime's teardown may still be running and
+ * only a copy kept stays over it (support/falls-under.ts). So a copy is
+ * kept, to this case, where it is still held half a minute after its
+ * reload landed, not three seconds after: one let go inside that time
+ * passes, and the run says every reading it made, so a pass that needed
+ * more than one is on the record. Failing, it names every reading and
+ * what holds the first version's
  * scripts and counts those each later version left, from a heap snapshot
  * of the sealed host. The second holds that
  * each old runtime's session_shutdown ends what mesh-workflow leaves
@@ -27,6 +34,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
+import { grewBy, readAfterEach } from "./support/falls-under.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
 import {
 	onHostPi,
@@ -66,6 +74,23 @@ const GROWTH_BOUND = 8 * MB;
 
 /** How long a reload's teardown is given to finish before the heap is read. */
 const SETTLE_MS = 3_000;
+
+/**
+ * How many times the last reload's heap, at or over the bound, is read,
+ * a settle apart, which gives a teardown still running on a loaded
+ * machine half a minute to end. A case that fails after them names every
+ * reading, so whether the heap was falling is on the record.
+ */
+const MOST_READINGS = 10;
+
+/**
+ * How long the readings made again may add to the first case, so a run
+ * that fails says what it read rather than timing out: twice their
+ * settles. With the bound set under zero on 9 December, a run that read
+ * ten times and then named what held the first version took 134 s here,
+ * where a passing one took 80.
+ */
+const READ_AGAIN_MS = MOST_READINGS * SETTLE_MS * 2;
 
 let sealed: Seal;
 let host: HostProcess | undefined;
@@ -154,14 +179,27 @@ it(
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
 			const { install, conversation, inspecting } = await openedOnOne(pi);
-			const heaps: number[] = [];
-			for (const [moved, name] of VERSIONS.slice(1).entries()) {
-				await reloadOnto(install, conversation, name, moved);
-				heaps.push(await inspecting.heapAfterCollect());
-			}
-
-			const read = heaps.map((bytes) => `${(bytes / MB).toFixed(1)} MB`);
-			const grew = (heaps.at(-1) ?? 0) - (heaps[0] ?? 0);
+			const readings = await readAfterEach(
+				VERSIONS.slice(1).map(
+					(name, moved) => () => reloadOnto(install, conversation, name, moved),
+				),
+				() => inspecting.heapAfterCollect(),
+				GROWTH_BOUND,
+				{
+					most: MOST_READINGS,
+					// A teardown ends by nothing a test can wait on: read again
+					// a settle on, as the first reading waits one.
+					rest: () => pause(SETTLE_MS),
+				},
+			);
+			const read = readings.map(
+				(after) =>
+					`${after.map((bytes) => (bytes / MB).toFixed(1)).join(" then ")} MB`,
+			);
+			// Said on a pass too: a run that passed only by reading again is
+			// the one thing that shows a copy let go late.
+			process.stdout.write(`reload frees proof: ${read.join(", ")}\n`);
+			const grew = grewBy(readings);
 			// What holds the first version, and how many scripts each later
 			// one left: later versions holding as many is a copy kept at each
 			// reload, and the first alone is what one load keeps for good.
@@ -175,7 +213,7 @@ it(
 			).toBeLessThan(GROWTH_BOUND);
 		});
 	},
-	ROUND_TRIP_MS * 4,
+	ROUND_TRIP_MS * 4 + READ_AGAIN_MS,
 );
 
 it(

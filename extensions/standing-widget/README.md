@@ -33,6 +33,27 @@ left Landed naming the change before.
   or a name that is no zone, the machine's clock is read. What a
   session is told of its lines' times stays on the machine's clock,
   as every other time in its context is.
+- The Landed row also counts by itself (`count.ts`): "3 of 5 on
+  main, last 14:02", of the changes the session's quest proposed,
+  before what the session last said landed. The row was only a
+  session's words, so it stood still between its turns and said
+  nothing of a change a queue or another session merged. The mesh
+  keeps how each change a quest proposed stands on its host
+  (`lib/mesh/looks/own-landed.ts`), and the strip reads that record
+  each half minute on a clock of its own, so the row moves in a
+  window whose session is doing nothing. A change closed unmerged is
+  in neither figure, and one merged beneath another change counts
+  as proposed until the change it went into, among the quest's own,
+  reaches trunk. What the count doesn't know it says: "last seen
+  14:02" where a host gave no time for the newest, "1 merged beneath
+  another" of one whose way to trunk isn't known, "2 not yet read"
+  of changes no host was asked of yet, "1 unanswered" of one its
+  host gave no answer for, and "read 13:40" once the open ones were
+  last read more than twenty minutes ago. A record that can't be
+  read leaves the count as it stood, rather than showing none. A
+  session on no quest, or whose quest proposed nothing, shows the
+  row as before, and the `standing` tool's answer says the count is
+  there, so a session knows what its person sees.
 - Each change is kept as a `standing` entry on the session, so a park,
   a rejoin or a reload, each of which starts the session again, shows
   the latest again. A session that never set it shows nothing.
@@ -124,9 +145,52 @@ left Landed naming the change before.
   line the person queued. Not yet held off: a move waiting for the
   session, which a run holds up as away mode's send-backs no longer
   do.
+- Each line the person says is written, as it is read, to one record
+  (`lib/internal/session/own-lines.ts`): a file a day and machine in
+  the realm's state folder `own-lines`, named
+  `<date>-from-<machine>.jsonl`, each line a JSON object with `at`,
+  `session`, `address`, `quest` (the one loaded then, or `null`),
+  `machine`, `how` and `words`. A line was kept only in the log of
+  the session it was said to, so an account of what the person asked
+  for, and where, was rebuilt from thousands of logs by hand and came
+  late. It is written here because this is where a line is told from
+  the harness's own words, a peer's frame and a bare Resume, none of
+  which is kept.
+  - The date is the person's where the session's start names their
+    zone, as a cloud room's does, and the machine's otherwise. The
+    machine's name is read once a session.
+  - `how` says how the line came, since not every word read as the
+    person's is theirs. `typed`: at the window, or a client's plain
+    line. `outside`: from the launcher, kept in the frame the harness
+    puts round it. `look`: an answer picked from the look list, kept
+    in the harness's sentence, whose title and ask are the session's
+    own words. `skill`: a skill asked for by name, kept as
+    `/skill:NAME` and what followed it, not as the skill's text.
+    `start`: handed to pi on its command line, as a room's brief and
+    a script's prompt are, which nobody at the machine typed.
+  - Not kept: an answer picked in an ask, which goes back as the
+    tool's answer; a talk held while the session is paused; an image
+    said with a line; the typed form of a prompt template, which is
+    kept as pi expanded it. A line pi reads twice is written twice.
+  - It is an account to read, never a yes or a grant, and no proof of
+    who wrote a line: any process of the account that can write the
+    folder can add one, as it can to a session's log.
+  - The folder is kept from other accounts (0700, its files 0600,
+    narrowed where they stood wider), and a line is written through
+    no link, to no file with a second name and to nothing that is no
+    plain file, never waiting on a pipe. It is not hidden from a
+    command run inside the fence on Linux, which can read it as it
+    can a session's log, since the sessions that account for the
+    person's asks run fenced and must read it. It is a second copy of
+    any secret typed; nothing prunes it yet, and removing a session's
+    log leaves its lines here.
+  - A line that can't be written is dropped without failing the
+    prompt, and the window is told once a session, with the reason.
+    Nothing sends the record anywhere, so a machine's lines stay on
+    it.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told none of
-  the notes and is never sent back.
+  the notes, is never sent back and has no line kept.
 
 ## Not Yet
 
@@ -169,6 +233,11 @@ shit out") can be seen as it ends, since a run's messages come with
 `agent_end`, and could be sent back once as an unattended run is. It is
 not built here: how often a reply ending on two questions is one only
 he can answer is to be counted from the session logs first.
+
+The count is on the session's own strip only: the presence the
+launcher draws carries the session's words without it. It counts
+changes proposed through the review tools on this machine, so one
+put up by hand, or by a session on another machine, is not in it.
 
 Whether a background host's screen draws it as a terminal does is to
 be tested; the dock mounts only where pi draws to a terminal.

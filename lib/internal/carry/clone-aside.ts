@@ -7,8 +7,10 @@
  */
 
 import { mkdirSync, rmdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { removeTree } from "../files/remove-tree.ts";
+import { dirname, join } from "node:path";
+import { removeNamedIn, removeTree } from "../files/remove-tree.ts";
+import type { HeldFolder } from "./held-folder.ts";
+import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 
 /** What a clone left beside a tree's place asks of whoever reads it. */
@@ -44,6 +46,37 @@ export function letGoOf(
 		return undefined;
 	} catch (error) {
 		return `its clone is left at ${clone}, since it couldn't be taken out: ${messageOf(error)}; ${asking}`;
+	}
+}
+
+/**
+ * Takes out a clone this arrival put in the folder held as `into`
+ * under `name`, where it isn't to stay: it is removed where it lies,
+ * by a removal started in that very folder and told its name alone
+ * (remove-tree.ts). Removing it by its place's name would remove
+ * whatever that name leads to by then, with the arrival's rights, and
+ * a fenced command can put a link at any folder above it.
+ *
+ * It is not moved back to where arrivals make their clones first: a
+ * fenced command may have put a folder of its own under the name by
+ * then, or hold the tree open, and no fenced command reaches that
+ * folder, where other arrivals' clones are read by git outside every
+ * fence. What goes is what the name holds in the held folder by then,
+ * which a command under the fence could remove itself; where that is
+ * no longer the clone, the clone lies on under the name it was given.
+ * Answers where it is left and why where it can't be removed.
+ */
+export function takenOutOf(into: HeldFolder, name: string): string | undefined {
+	try {
+		removeNamedIn(into.at, name);
+		return undefined;
+	} catch (error) {
+		const lies = into.lies();
+		const where =
+			lies === undefined
+				? `as ${checkoutSaid(name)} in the folder it was put in, which lies nowhere that can be named by now`
+				: `at ${checkoutSaid(join(lies, name))}`;
+		return `its clone is left ${where}, since it couldn't be taken out: ${messageOf(error)}; ${BESIDE}`;
 	}
 }
 
