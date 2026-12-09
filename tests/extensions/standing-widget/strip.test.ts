@@ -17,6 +17,59 @@ const TUESDAY = new Date(2026, 11, 1, 22, 41);
 const WEDNESDAY = new Date(2026, 11, 2, 0, 5);
 
 describe("the strip", () => {
+	it("says the quest's count on the Landed row, before the session's words", () => {
+		const rows = stripRows(
+			{
+				landed: { text: "the fence fix", at: TUESDAY.getTime() },
+				now: { text: "writing the next", at: TUESDAY.getTime() },
+			},
+			120,
+			plainTheme(),
+			TUESDAY,
+			undefined,
+			undefined,
+			{ words: "3 of 5 on main, last 21:10", at: TUESDAY.getTime() - 1 },
+		);
+
+		expect(rows).toEqual([
+			"✓ Landed      22:41  3 of 5 on main, last 21:10 · the fence fix",
+			"▸ Now         22:41  writing the next",
+		]);
+	});
+
+	it("shows the count by itself, at its last landing, with no Landed line said", () => {
+		const rows = stripRows(
+			{ now: { text: "writing the next", at: WEDNESDAY.getTime() } },
+			120,
+			plainTheme(),
+			WEDNESDAY,
+			undefined,
+			undefined,
+			{ words: "1 of 2 on main, last Tue 22:41", at: TUESDAY.getTime() },
+		);
+
+		expect(rows).toEqual([
+			"✓ Landed      Tue 22:41  1 of 2 on main, last Tue 22:41",
+			"▸ Now             00:05  writing the next",
+		]);
+	});
+
+	it("shows a count nothing has landed of with no time", () => {
+		const rows = stripRows(
+			{},
+			120,
+			plainTheme(),
+			TUESDAY,
+			undefined,
+			undefined,
+			{
+				words: "0 of 2 on main",
+			},
+		);
+
+		expect(rows).toEqual(["✓ Landed        0 of 2 on main"]);
+	});
+
 	it("shows a row a line said, in order, with the words in one column", () => {
 		const rows = stripRows(
 			{
