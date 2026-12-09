@@ -176,6 +176,19 @@ asks for by hand. A rollover asks the same start again, so it too now
 ends the process where parking is off, rather than switching logs
 within it.
 
+A start again on the log the session runs on, as moved links ask,
+takes its bash calls with it: one out within its watch holds it no
+longer, the watch says so on the bus
+(`lib/internal/session/restart-carries.ts`), and job-workflow lets
+the calls go at the quit and takes them up as the log is opened
+again. On 9 December three sessions ran code ten to seventeen hours
+old, each refused a start every ten minutes for a command it laid
+again as the last ended. A fleet, a review round, a heavy run, a
+call a day old or past its time limit, and an end not yet said hold
+it as before, and so does every job where the start is on another
+log, as a rollover's is, since that log's start reads nothing of
+them.
+
 A seat on a room has no such holder: its node holds it and tells it
 a worker socket (`MYCELIUM_WORKER_SOCKET`). Its hold may name a wake
 file all the same, and runs the seat through the room's fence program

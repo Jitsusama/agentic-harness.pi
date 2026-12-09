@@ -1172,9 +1172,12 @@ export function watch(
 	// its person asks for by hand.
 	/** Whether `log` is the log this session runs on now. */
 	const runsOn = (log: string): boolean => {
-		// Stub: the carry follows in the next commit.
-		void log;
-		return false;
+		try {
+			return ctx.sessionManager.getSessionFile() === log;
+		} catch {
+			// A context gone stale names no log: nothing is carried.
+			return false;
+		}
 	};
 	const restartInto = (fresh: string, asked = false): string | undefined => {
 		if (parked) return "parking already";

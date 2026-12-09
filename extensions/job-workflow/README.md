@@ -324,6 +324,12 @@ when a reopen replaced that pi a minute later.
   host spares each carried command as it reaps what the conversation
   started, by a `.carried` mark beside the command's kept files, and
   the plain pi opened on the log says its end.
+- **Started again:** a plain pi its park watch starts again on the
+  log it runs on carries the same way, with no move note, since a
+  host adopts a session by one. The watch says so on the bus as it
+  goes (`lib/internal/session/restart-carries.ts`), and a quit of
+  the session's own within a minute of that carries; any other quit
+  stops its jobs as before.
 
 ## Through a Host's Restart
 

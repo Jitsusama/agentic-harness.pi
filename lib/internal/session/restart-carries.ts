@@ -69,7 +69,11 @@ export function quitsToStartAgain(
 	session: string | undefined,
 	now: number = Date.now(),
 ): boolean {
-	// Stub: the carry follows in the next commit.
-	void [said, session, now];
-	return false;
+	return (
+		said !== undefined &&
+		session !== undefined &&
+		said.session === session &&
+		now >= said.at &&
+		now - said.at < RESTART_CARRIES_FOR_MS
+	);
 }
