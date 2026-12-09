@@ -24,7 +24,10 @@ import {
 	fenceRefusesRead,
 	fenceRefusesWrite,
 } from "../fence/fence.ts";
-import type { ConfigHomeReader } from "../fence/fence-config-home.ts";
+import {
+	type ConfigHomeReader,
+	keptConfigHome,
+} from "../fence/fence-config-home.ts";
 import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import {
 	MAC_PROGRAMS,
@@ -152,7 +155,7 @@ interface FilePlace {
 	served?: boolean;
 	/** Whether on a Mac, whose volumes fold case; this process's by default. */
 	mac?: boolean;
-	/** What finds the config home to keep, unless `keptConfigHome`. */
+	/** What finds the config home's folders to keep, unless `keptConfigHome`. */
 	configHome?: ConfigHomeReader;
 }
 
@@ -238,10 +241,15 @@ function fenceRefusal(
 	const scratch = questScratch(place.env.TMPDIR);
 	const runtimeDir = fenceRuntimeDir(place.env);
 	const inboxes = steerInboxes(place.env);
+	const configHome = (place.configHome ?? keptConfigHome)(
+		place.home,
+		runtimeDir,
+	);
 	const fence = {
 		home: place.home,
 		runtimeDir,
 		cwd: place.cwd,
+		...(configHome.length > 0 ? { configHome } : {}),
 		...(inboxes ? { steerInboxes: inboxes } : {}),
 		ownGitFolder: lanesOwn(trees, place.cwd)
 			? treeGit(place.cwd, place.home)?.gitDir

@@ -72,6 +72,7 @@ import {
 	OWN_CGROUP_WORDS,
 } from "./fence-cgroup.ts";
 import { ARGS_FD } from "./fence-command.ts";
+import { keptConfigHome } from "./fence-config-home.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { offloadHidden } from "./fence-grant-folder.ts";
@@ -429,6 +430,9 @@ export function fenceRunText(
 	const worker = workerSocket ? { workerSocket } : {};
 	const inboxes = steerInboxes(env);
 	const steer = inboxes ? { steerInboxes: inboxes } : {};
+	// Kept in a strict run too, whose folder may hold it.
+	const configHome = (sandbox.configHome ?? keptConfigHome)(home, runtimeDir);
+	const settings = configHome.length > 0 ? { configHome } : {};
 	// Nix by the agents' door, as a shell's strict command reaches it
 	// (council 000193, B), and by a room's own only where the caller
 	// asked for it.
@@ -482,6 +486,7 @@ export function fenceRunText(
 				grants,
 				...worker,
 				...steer,
+				...settings,
 				...(nest ? { laidAfter: nest.hidden } : {}),
 			},
 			place.disk,

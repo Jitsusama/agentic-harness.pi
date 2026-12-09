@@ -428,9 +428,10 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly naming?: MachineGrants;
 	/**
-	 * The config home where it lies outside what the fence keeps
-	 * read-only already, at its real path (`fence-config-home.ts`), kept
-	 * read-only as the home folder's `.config` is.
+	 * pi's folder and git's in a config home that lies outside what the
+	 * fence keeps read-only already, at their real paths
+	 * (`fence-config-home.ts`), kept read-only as the home folder's
+	 * `.config` is.
 	 */
 	readonly configHome?: readonly string[];
 }
@@ -614,6 +615,9 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		// clone in it keeps its git folder as any other repository does.
 		...gitArgs(place, disk),
 		...devArgs(place, disk),
+		// Last of what is bound, so no writable bind that holds it, as the
+		// session's own scratch may, opens it again.
+		...configHomeArgs(place, disk),
 	];
 	const afterHidden = [
 		...npmrcArgs(place, disk),
@@ -630,7 +634,12 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		),
 		...afterHidden,
 	];
-	const pinned = pinnedAbove(laid, place.home, disk, named);
+	// The folders above a config home elsewhere are pinned to the disk's
+	// top, as those above a named home are.
+	const pinned = pinnedAbove(laid, place.home, disk, [
+		...named,
+		...(place.configHome ?? []),
+	]);
 	// Last, so a folder the fence makes there for a mount of its own is
 	// made first; what is mounted inside stays as it was laid.
 	return [...pinned, ...loginRemountArgs(logins, pinned)];
@@ -745,6 +754,19 @@ function npmrcArgs(place: FencePlace, disk: Disk): string[] {
 	const over = kind === "link" ? disk.real?.(path) : path;
 	if (kind === undefined || over === undefined) return [];
 	return ["--ro-bind", place.npmrc, over];
+}
+
+/**
+ * pi's folder and git's in a config home elsewhere, each bound
+ * read-only over itself where it is a folder here: pi reads the
+ * commands a push runs from the one, and git outside the fence its
+ * settings from the other, so bound writable, as `/` is, a command
+ * could write what runs as the person later (`fence-config-home.ts`).
+ */
+function configHomeArgs(place: FencePlace, disk: Disk): string[] {
+	return (place.configHome ?? [])
+		.filter((kept) => disk.kind(kept) === "folder")
+		.flatMap((kept) => ["--ro-bind", kept, kept]);
 }
 
 /**
@@ -1423,8 +1445,9 @@ export function nixDoor(
  * but the trees the session may write (their `.git` files aside), a
  * browsed entry of the home folder but the one the session works in, or
  * the home folder itself, where only an entry already there and bound
- * back writable may be written; and the steer inboxes, which the fence
- * keeps read-only to commands too. A path through the session's own quest's
+ * back writable may be written; and the steer inboxes, and pi's
+ * folder and git's in a config home elsewhere, which the fence keeps
+ * read-only to commands too. A path through the session's own quest's
  * `TMPDIR` link in the runtime folder is judged where it leads.
  */
 export function fenceRefusesWrite(
@@ -1443,6 +1466,7 @@ export function fenceRefusesWrite(
 		// As named, and where a link among them leads.
 		...steerFolders(place.steerInboxes),
 		...steerFoldersOn(place.steerInboxes, disk),
+		...(place.configHome ?? []),
 	];
 	const inside = (folder: string) =>
 		path === folder || path.startsWith(`${folder}/`);
