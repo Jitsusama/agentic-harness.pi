@@ -85,11 +85,14 @@ describe("the lanes of one vitest", () => {
 	});
 
 	// A lent check names a file for each two cores, 96 on a lender of
-	// 192, and each process file starts hosts of its own.
-	it("run at most eight process files at once, whatever count is named", async () => {
+	// 192, and each process file starts hosts of its own. Sixteen, not
+	// eight: on 9 December a room of 88 cores ran the 56 files eight at
+	// once in about 660 s, 3,900 s of tests in all, its longest file
+	// 421 s, so eight at once and not the longest file set the wait.
+	it("run at most sixteen process files at once, whatever count is named", async () => {
 		const read = await lanes("96");
 
-		expect(read.map((lane) => lane.workers)[1]).toBe(8);
+		expect(read.map((lane) => lane.workers)[1]).toBe(16);
 		expect(read.map((lane) => lane.group)).toEqual([0, 1]);
 	});
 
