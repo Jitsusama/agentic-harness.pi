@@ -28,6 +28,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { actingFor, postingFor, postRefused } from "../posting.ts";
 import { MERGE_COMMAND, noteQueued } from "../queued.ts";
+import { toldOfSeat } from "../seat.ts";
 import { toldOfLine } from "../typed.ts";
 import { batchRefusal, runBatch, type SayItem } from "./batch.ts";
 import type { SayParams } from "./say-tool.ts";
@@ -111,6 +112,13 @@ export async function saySomething(
 				GUARDS.reviewSay.name,
 				`review_say on ${change.label}`,
 				posting.onLine,
+			);
+		} else if (posting.onSeat !== undefined) {
+			toldOfSeat(
+				ctx,
+				GUARDS.reviewSay.name,
+				`review_say on ${change.label}`,
+				posting.onSeat,
 			);
 		}
 
