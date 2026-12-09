@@ -493,9 +493,13 @@ Otherwise nothing is spent that run, and the log line's
 read, while it read another, may hold a session the others watched
 leave, brought back under its realm, so it keeps every such tree;
 `node.blind` then says, on each run that asks the nodes, which
-realm's node wasn't read, the reader's words why, and how many trees
-the nodes read say spent were kept for it, or what else stood in the
-way. `node.spent` counts the trees so judged,
+realm's node wasn't read, the reader's words why, and how many
+claimed trees waited on it: those the nodes read say spent, and
+those they say nothing of, which only it could speak for. Where
+something else stood in the way it says that in the count's place,
+and where no node was read it says no count. What the nodes read
+said is only counted from, and spends no tree. `node.spent` counts
+the trees so judged,
 and `node.unspent` counts the rest by what stood in the way, as "the
 node says kept of a record of it". A record the node says `lesser`
 rests on an end it didn't watch leave, which may hide a session a

@@ -132,29 +132,48 @@ export interface NodeTally {
 	blind?: string;
 }
 
+/** How many trees, said as a count. */
+function trees(count: number): string {
+	return `${count} ${count === 1 ? "tree" : "trees"}`;
+}
+
 /**
- * The line a run says of the nodes it couldn't read, `spent` the trees
- * the nodes it did read say spent, which were kept for them.
+ * The line a run says of the nodes the system's own reader couldn't
+ * read. `kept` counts the claimed trees that waited on them: `spent`
+ * those the nodes read say spent, `alone` those the nodes read say
+ * nothing of, which only a node not read could speak for. Left out, no
+ * count was taken, as where no node was read; what else stood in the
+ * way is said in a count's place.
  */
 export function blindSaid(
 	blind: NodeBlind,
 	kept?: { spent: number; alone: number },
 ): string {
-	const spent = kept?.spent ?? 0;
 	const realms = blind.nodes.map((one) => one.realm);
-	const alone = realms.length === 1;
-	const who = alone
-		? `the node of realm ${realms[0]} wasn't read`
-		: `the nodes of realms ${realms.slice(0, -1).join(", ")} and ${realms.at(-1)} weren't read`;
-	const them = alone ? "it" : "them";
-	const cost =
-		blind.besides !== undefined
-			? `, and would have freed none had ${alone ? "it" : "they"} been: ${blind.besides}`
-			: spent === 0
-				? `: no tree the nodes read say spent waited on ${them}`
-				: `: ${spent} ${spent === 1 ? "tree" : "trees"} the nodes read say spent ${spent === 1 ? "was" : "were"} kept for ${them}`;
-	const whys = blind.nodes.map((one) => one.why).join("; ");
-	return `${who}, so the node's word freed no tree${cost} (${whys})`;
+	const one = realms.length === 1;
+	const who = one
+		? `the node of realm ${realms[0]}`
+		: `the nodes of realms ${realms.slice(0, -1).join(", ")} and ${realms.at(-1)}`;
+	const them = one ? "it" : "them";
+	const whys = blind.nodes.map((node) => node.why).join("; ");
+	const opens = `the system's own reader couldn't read ${who}, so the node's word freed no tree`;
+	if (blind.besides !== undefined) {
+		return `${opens}, and would have freed none had it read ${them}: ${blind.besides} (${whys})`;
+	}
+	if (kept === undefined) return `${opens} (${whys})`;
+	const parts = [
+		...(kept.spent > 0
+			? [`${trees(kept.spent)} the nodes read say spent`]
+			: []),
+		...(kept.alone > 0
+			? [`${trees(kept.alone)} only ${one ? "it" : "they"} could speak for`]
+			: []),
+	];
+	if (parts.length === 0) {
+		return `${opens}: no claimed tree waited on ${them} (${whys})`;
+	}
+	const were = kept.spent + kept.alone === 1 ? "was" : "were";
+	return `${opens}: ${parts.join(" and ")} ${were} kept for ${them} (${whys})`;
 }
 
 /** Whether `word` is one of the five a node says a session stands by. */

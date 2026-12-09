@@ -23,7 +23,7 @@
 
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
 	EXIT_TIMED_OUT,
 	type Exec,
@@ -194,7 +194,12 @@ async function readOne(
 type Asking = Required<
 	Pick<
 		NodeReading,
-		"sockets" | "reader" | "own" | "freesNothing" | "switchedOn"
+		| "sockets"
+		| "reader"
+		| "own"
+		| "freesNothing"
+		| "switchedOn"
+		| "workerFolder"
 	>
 >;
 
@@ -210,16 +215,24 @@ function readEach(
 	);
 }
 
-/** The realm of the node asked at `socket`, as the socket is named. */
-function realmAt(socket: string): string {
-	return basename(socket, ".sock").replace(/-worker$/, "");
+/**
+ * The realm of the node asked at `socket`, as the socket is named: a
+ * worker socket in `folder`, the one the machine lays them in, is its
+ * realm's name and `-worker`, and a node's own is its realm's name
+ * whole, which may itself end so.
+ */
+function realmAt(socket: string, folder: string): string {
+	const name = basename(socket, ".sock");
+	return dirname(socket) === folder ? name.replace(/-worker$/, "") : name;
 }
 
 /**
  * What a run says of the nodes the system's own reader, `sealed`,
  * couldn't read among `answers`, its own of each of `sockets`: which
  * they were, and what the rest said record by record where nothing
- * else would have kept their word from freeing.
+ * else would have kept their word from freeing. Where it read none, or
+ * what else stands in the way can't be told, it names the nodes and no
+ * more: the telling never costs the reading that keeps trees.
  */
 async function blindTo(
 	answers: readonly (OneAnswer | string)[],
@@ -229,20 +242,29 @@ async function blindTo(
 ): Promise<NodeBlind> {
 	const nodes = answers.flatMap((one, at) =>
 		typeof one === "string"
-			? [{ realm: realmAt(sockets[at] ?? ""), why: one }]
+			? [{ realm: realmAt(sockets[at] ?? "", asking.workerFolder), why: one }]
 			: [],
 	);
 	const read = answers.filter((one) => typeof one !== "string");
+	if (read.length === 0) return { nodes };
 	const claims = read.flatMap((one) => (one.claims ? [one.claims] : []));
-	const besides =
-		claims.length < read.length
-			? RECORDS_UNREAD
-			: (asking.freesNothing({ reader: sealed, sockets, own: asking.own() }) ??
-				((await asking.switchedOn()) ? undefined : SWITCHED_OFF));
-	return {
-		nodes,
-		...(besides === undefined ? { restSaid: claims } : { besides }),
-	};
+	try {
+		const besides =
+			claims.length < read.length
+				? RECORDS_UNREAD
+				: (asking.freesNothing({
+						reader: sealed,
+						sockets,
+						own: asking.own(),
+					}) ?? ((await asking.switchedOn()) ? undefined : SWITCHED_OFF));
+		return {
+			nodes,
+			...(besides === undefined ? { restSaid: claims } : { besides }),
+		};
+	} catch {
+		// What else stands in the way wasn't told, so no count is taken.
+		return { nodes };
+	}
 }
 
 /** Every node's answer as one, and why the first that wasn't read wasn't. */
@@ -268,17 +290,19 @@ async function readAll(
 			? undefined
 			: await readEach(exec, sealed, records, sockets);
 	const short = answers?.find((one) => typeof one === "string");
-	// What the system's own reader did read is said beside the node it
-	// couldn't, and frees nothing: the node not read may hold a session
-	// the others watched leave.
-	const blind =
-		sealed === undefined || answers === undefined || short === undefined
-			? undefined
-			: await blindTo(answers, sockets, sealed, asking);
+	const bySealed = answers;
 	if (answers === undefined || short !== undefined) {
 		reader = undefined;
 		answers = await readEach(exec, "mycelium", records, sockets);
 	}
+	// What the system's own reader did read is said beside the node it
+	// couldn't, and frees nothing: the node not read may hold a session
+	// the others watched leave. Told once every node was asked to keep
+	// by.
+	const blind =
+		sealed === undefined || bySealed === undefined || short === undefined
+			? undefined
+			: await blindTo(bySealed, sockets, sealed, asking);
 	const read = answers.filter((one) => typeof one !== "string");
 	const unread = answers.find((one) => typeof one === "string");
 	// A word that frees is every node's, whole: one unread, or read only
@@ -404,6 +428,7 @@ export function nodeSigns(
 				own: reading.own ?? ownSockets,
 				freesNothing: reading.freesNothing ?? freesNothingFor,
 				switchedOn: reading.switchedOn ?? nodeWordFreesOn,
+				workerFolder: reading.workerFolder ?? WORKER_SOCKET_FOLDER,
 			}),
 		),
 		leftAlive: standingFor(now, () =>

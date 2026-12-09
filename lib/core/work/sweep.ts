@@ -75,7 +75,7 @@ import {
 	type TreeMemory,
 } from "./memory.ts";
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
-import { judgedByNode } from "./node-frees.ts";
+import { judgedByNode, NO_NODE_FREES } from "./node-frees.ts";
 import { blindSaid, type NodeTally } from "./node-stands.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
@@ -871,11 +871,11 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			looked ??= deps.unseenLook?.() ?? weighing;
 			return looked?.(session, quests);
 		};
-		const judgedNow = (
+		const judgedBy = (
+			from: typeof answers,
 			paths: readonly string[],
 			follow: (path: string) => string,
-			afresh = true,
-			from = answers,
+			afresh: boolean,
 		) =>
 			from === undefined
 				? []
@@ -898,6 +898,12 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 									},
 								}),
 					});
+		// Only the answers that may free judge what goes.
+		const judgedNow = (
+			paths: readonly string[],
+			follow: (path: string) => string,
+			afresh = true,
+		) => judgedBy(answers, paths, follow, afresh);
 		const byWord = new Map(
 			judgedNow(spendable, real, false).map((one) => [one.tree, one.why]),
 		);
@@ -908,21 +914,31 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			spendable.includes(resolved(tree.path)),
 		);
 		// A node the system's own reader couldn't read frees nothing, and
-		// every run says which it was and what the rest would have spent,
-		// whether or not a tree waited.
+		// every run says which it was and which trees waited on it,
+		// whether or not any did. What the nodes read said is counted
+		// from here and judges nothing: no tree goes by it.
 		const blind = using.said?.blind;
 		if (outcome.node !== undefined && blind !== undefined) {
+			const restSaid = blind.restSaid;
 			const waitingAt = new Set(waiting.map((tree) => resolved(tree.path)));
-			const spentByRest = judgedNow(
-				spendable,
-				real,
-				false,
-				blind.restSaid,
-			).filter((one) => one.why === undefined && waitingAt.has(one.tree));
-			outcome.node.blind = blindSaid(blind, {
-				spent: spentByRest.length,
-				alone: 0,
-			});
+			// Nothing is judged where no tree waits.
+			const judged =
+				waitingAt.size === 0
+					? []
+					: judgedBy(restSaid, spendable, real, false).filter((one) =>
+							waitingAt.has(one.tree),
+						);
+			// A tree two spellings reach is one tree.
+			const counted = (why: string | undefined) =>
+				new Set(
+					judged.filter((one) => one.why === why).map((one) => real(one.tree)),
+				).size;
+			outcome.node.blind = blindSaid(
+				blind,
+				restSaid === undefined
+					? undefined
+					: { spent: counted(undefined), alone: counted(NO_NODE_FREES) },
+			);
 		}
 		if (outcome.node !== undefined && waiting.length > 0) {
 			const spent = waiting.filter((tree) =>
