@@ -64,6 +64,14 @@ describe("a listing whose git opens a closed folder", () => {
 		expect(listedThere(naming(), gitDir()), "of a file given").toEqual([]);
 		expect(await gitlinksNow(naming()), "made ahead").toEqual([]);
 	});
+
+	// Git warns of a setting it no longer reads, and lists the index whole.
+	it("names no repository where its git only warns", async () => {
+		await opened();
+		await git(repo, "config", "core.fsyncObjectFiles", "true");
+
+		expect(listed(naming(), gitDir())).toEqual([]);
+	});
 });
 
 describe("a listing whose git leaves a closed folder closed", () => {
