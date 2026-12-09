@@ -1,19 +1,22 @@
 /**
  * Whether a session's log here was placed by an arrival since another
  * machine's done file for it, or only written to by a pi here: by when
- * the log was made, and by what it holds where that isn't said.
+ * the log was made, and by what it holds where that isn't said; and
+ * when a machine's word of when a file was made is believed.
  */
 
-import {
-	appendFileSync,
-	lstatSync,
-	mkdirSync,
-	utimesSync,
-	writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { carriedAway } from "../../../../lib/internal/carry/went.ts";
+import {
+	bornAt,
+	carriedAway,
+	type MadeTimes,
+} from "../../../../lib/internal/carry/went.ts";
+import {
+	placeTakenOver,
+	sessionFolderOf,
+} from "../../../../lib/internal/quest/reopening/carried.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
@@ -143,7 +146,7 @@ describe("whether a log written since another machine's done file was placed by 
 			).toBe(LEFT);
 		});
 
-		it("says nothing where no entry in the log is stamped since that done file", () => {
+		it("says nothing where the last entry of the log that reads is stamped no later than that done file", () => {
 			const workspaces = carriedAndBack();
 			const old = entry("message", LEFT - 1000);
 
@@ -165,7 +168,7 @@ describe("whether a log written since another machine's done file was placed by 
 					),
 					undefined,
 				),
-				"only an earlier entry stamped later",
+				"an entry before its last stamped later",
 			).toBeUndefined();
 			expect(
 				away(workspaces, log(CAME + 1000), undefined),
@@ -183,51 +186,126 @@ describe("whether a log written since another machine's done file was placed by 
 	});
 });
 
-describe("when a log was made, as this machine's filesystem says", () => {
-	// In whole seconds, as a file's time is set and read back the same.
-	const real = Math.floor(Date.now() / 1000) * 1000;
+describe("when a file was made, as a machine says it", () => {
+	const LOG = "/store/folder/log.jsonl";
+	/** Times a machine says, in milliseconds: when made, and when last changed. */
+	const times = (born: number, changed: number): MadeTimes => ({
+		birthtimeNs: BigInt(born) * 1_000_000n,
+		ctimeNs: BigInt(changed) * 1_000_000n,
+	});
+	/** A machine saying `log` of the log and `around` of its folder. */
+	const saying =
+		(log: MadeTimes | undefined, around?: MadeTimes) => (path: string) =>
+			path === LOG ? log : around;
+
+	it("is the time of making where the file changed since", () => {
+		expect(bornAt(LOG, saying(times(5000, 9000)))).toBe(5000);
+	});
+
+	it("is the time of making of a file not changed since, where its folder shows the machine says both times", () => {
+		expect(bornAt(LOG, saying(times(5000, 5000), times(1000, 5000)))).toBe(
+			5000,
+		);
+	});
+
+	// A machine given no time of making says the time of the last
+	// change in its place (stands-as.ts), which every write moves: of
+	// the log and of its folder alike.
+	it("is not said where neither the file nor its folder shows a time of making apart from its last change", () => {
+		expect(
+			bornAt(LOG, saying(times(9000, 9000), times(9000, 9000))),
+		).toBeUndefined();
+		expect(
+			bornAt(LOG, saying(times(9000, 9000))),
+			"a folder that can't be read",
+		).toBeUndefined();
+		expect(
+			bornAt(LOG, saying(times(9000, 9000), times(0, 9000))),
+			"a folder whose disk keeps no such time",
+		).toBeUndefined();
+	});
+
+	it("is not said where the filesystem keeps none, or nothing stands there", () => {
+		expect(bornAt(LOG, saying(times(0, 9000)))).toBeUndefined();
+		expect(bornAt(LOG, saying(undefined))).toBeUndefined();
+	});
+});
+
+describe("a real log on this machine's disk", () => {
+	const CWD = "/home/joel/src/app";
+	const NAME = `2026-12-07T06-00-00-000Z_${SESSION}.jsonl`;
+
+	// A disk stamps what it makes and changes from a clock that moves a
+	// tick at a time, ten milliseconds at the coarsest: each step here
+	// must fall in a later one than the step before it.
+	const tick = () => new Promise((passed) => setTimeout(passed, 25));
+
+	/** When the session left: a minute ago, in whole seconds, as a file's time reads back the same. */
+	const leftAt = () => Math.floor(Date.now() / 1000) * 1000 - 60_000;
+
+	/** A session's log as pi writes it, its last message from before it left at `left`. */
+	const logText = (left: number) =>
+		[
+			JSON.stringify({
+				type: "session",
+				version: 3,
+				id: SESSION,
+				cwd: CWD,
+				timestamp: new Date(left - 120_000).toISOString(),
+			}),
+			entry("message", left - 60_000),
+			"",
+		].join("\n");
+
+	/** The log the session left in pi's store at `store`, made now. */
+	function logLeft(store: string, left: number): string {
+		const path = join(sessionFolderOf(store, CWD), NAME);
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, logText(left));
+		return path;
+	}
+
 	const away = (workspaces: string, path: string) =>
 		carriedAway({
 			workspaces,
 			session: SESSION,
 			here: HERE,
-			now: real,
+			now: Date.now(),
 			log: path,
 		});
 
-	/** A real log, made now and added to, its last write stamped at `at`. */
-	function realLog(at: number): string {
-		const path = join(folder(made, "logs"), `${SESSION}.jsonl`);
-		writeFileSync(path, "");
-		appendFileSync(path, `${entry("message", real - 120_000)}\n`);
-		utimesSync(path, at / 1000, at / 1000);
-		return path;
-	}
+	// What the check is for, on real files and by this machine's own
+	// word of when each was made: the old log, another machine's done
+	// file landing after it, and then a pi here adding its entry.
+	it("is still away where a pi here added to the log it left, after another machine's done file landed", async () => {
+		const workspaces = folder(made, "workspaces");
+		const left = leftAt();
+		done(workspaces, HERE, left);
+		const path = logLeft(folder(made, "store"), left);
+		await tick();
+		done(workspaces, "penelope", Date.now());
+		await tick();
+		appendFileSync(path, `${entry("thinking_level_change", Date.now())}\n`);
 
-	/** Whether the filesystem tests run on says when a file was made. */
-	function saysWhenMade(): boolean {
-		return lstatSync(realLog(real)).birthtimeMs > 0;
-	}
+		expect(away(workspaces, path)?.at).toBe(left);
+	});
 
-	it.skipIf(!saysWhenMade())(
-		"is still away where the log was made before the other machine's done file landed",
-		() => {
-			const workspaces = folder(made, "workspaces");
-			done(workspaces, HERE, real - 60_000);
-			done(workspaces, "penelope", real + 30_000);
+	// The check stands on an arrival placing the log as a new file: one
+	// written over the old log in place would keep when that was made.
+	it("says nothing once an arrival placed the log over the one it left", async () => {
+		const workspaces = folder(made, "workspaces");
+		const left = leftAt();
+		done(workspaces, HERE, left);
+		const store = folder(made, "store");
+		const path = logLeft(store, left);
+		await tick();
+		done(workspaces, "penelope", Date.now());
+		await tick();
+		const carried = join(folder(made, "carried"), NAME);
+		writeFileSync(carried, logText(left));
 
-			expect(away(workspaces, realLog(real + 40_000))?.at).toBe(real - 60_000);
-		},
-	);
+		expect(placeTakenOver(SESSION, carried, CWD, store)).toBe(path);
 
-	it.skipIf(!saysWhenMade())(
-		"says nothing where the log was made since the other machine's done file landed",
-		() => {
-			const workspaces = folder(made, "workspaces");
-			done(workspaces, HERE, real - 60_000);
-			done(workspaces, "penelope", real - 30_000);
-
-			expect(away(workspaces, realLog(real + 40_000))).toBeUndefined();
-		},
-	);
+		expect(away(workspaces, path)).toBeUndefined();
+	});
 });

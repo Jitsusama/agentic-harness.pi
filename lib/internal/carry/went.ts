@@ -191,18 +191,36 @@ export function writtenAt(path: string): number | undefined {
 	}
 }
 
-/**
- * When the file at `path` was made, or nothing where there is none or
- * the filesystem keeps no such time, which it then reads as the epoch.
- */
-function bornAt(path: string): number | undefined {
+/** The two times that tell when what stands at a path was made. */
+export interface MadeTimes {
+	/** When it was made, as the machine says, in nanoseconds. */
+	readonly birthtimeNs: bigint;
+	/** When it last changed, in nanoseconds. */
+	readonly ctimeNs: bigint;
+}
+
+/** The times of what stands at `path`, or nothing where nothing does. */
+function timesAt(path: string): MadeTimes | undefined {
 	try {
-		const born = lstatSync(path).birthtimeMs;
-		return born > 0 ? born : undefined;
+		return lstatSync(path, { bigint: true });
 	} catch {
-		// No such file.
+		// Nothing there.
 		return undefined;
 	}
+}
+
+/**
+ * When the file at `path` was made, in epoch milliseconds, or nothing
+ * where there is none or the filesystem keeps no such time, which it
+ * then reads as the epoch.
+ */
+export function bornAt(
+	path: string,
+	timesOf: (path: string) => MadeTimes | undefined = timesAt,
+): number | undefined {
+	const file = timesOf(path);
+	if (file === undefined || file.birthtimeNs <= 0n) return undefined;
+	return Number(file.birthtimeNs) / 1_000_000;
 }
 
 /** The names in the folder at `path`, in order, or none where it can't be listed. */
@@ -600,7 +618,7 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 		return undefined;
 	}
 	const { log } = asked;
-	const placed = log === undefined ? undefined : writtenAt(log);
+	const written = log === undefined ? undefined : writtenAt(log);
 	const born = log === undefined ? undefined : (asked.born ?? bornAt)(log);
 	const back = every.some((quest) => {
 		const scratch = join(workspaces, quest);
@@ -608,7 +626,7 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 		const arrived = writtenAt(record);
 		if (arrived !== undefined && arrived >= left && !saysNotWhole(record))
 			return true;
-		if (log === undefined || placed === undefined) return false;
+		if (log === undefined || written === undefined) return false;
 		return namesIn(join(scratch, HANDOVER)).some((machine) => {
 			if (sameMachine(machine, here)) return false;
 			const came = handed(
@@ -619,7 +637,7 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 			return (
 				came !== undefined &&
 				came > left &&
-				placed > came &&
+				written > came &&
 				placedSince(log, born, came)
 			);
 		});
