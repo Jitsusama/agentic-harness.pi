@@ -813,6 +813,54 @@ as the statuses above already answer it without git, nor is a keep
 made while git didn't answer, or of a tree whose record can't say
 when it was last used.
 
+In the outside runner, a tree kept for work only it holds has that
+work put aside whole and then goes (`sweep-put-aside.ts`): one with
+uncommitted changes, one at a commit no branch or tag holds, and one
+holding more than a branch no remote holds. On 9 December one machine
+kept 39 trees for those three reasons, about 45 MB each, with its disk
+past its person's line. Once the tree is moved aside under its
+record's lock, git stages all it holds by its own index, ignored
+files that no build makes again included, and writes it as a commit
+under `refs/pi-aside/` in the tree's repository. A commit beside it
+keeps what was staged apart from what was not, and each commit only
+the tree's reflog held is made a parent. The tree's entry in `taken`
+names the ref as `aside`, and the ref's commit says the git commands
+that bring the tree back as it stood, each word quoted for a shell:
+cut it at the commit it stood at, write its files, stage what was
+staged, then stand it on its branch, which stays. Where the tree
+can't then be removed, its refusal names the ref that holds its work.
+What is held is every file, so a secret git ignored is now an object
+in the repository's store, shared by every worktree of it, and a
+push that mirrors every ref carries `refs/pi-aside/` with it.
+Never a tree a quest claims or one nothing recorded the cutting of,
+and only once its HEAD has stood still a day. A tree whose work
+can't be held whole is put back as it was, its index byte for byte,
+and kept saying both reasons: a rebase, merge, pick, revert or
+bisect part way; a submodule or a repository inside it; a file git
+was told to assume unchanged; a file on disk its sparse checkout
+leaves out; more than 256 MiB of untracked and ignored files; a
+reflog of more than 2,000 commits; a git that failed at any step, a
+reflog it could not read among them; or a file or the index changed
+within the day. Neither that last nor a keep made while git gave no
+answer is remembered in `ended-kept.json`, so the next run asks
+again. A file below a folder git ignores whole is read by its own
+time, not the folder's.
+
+While a tree's work is being put aside the sweep keeps a note of it
+beside its lock (`aside-going.json`, `sweep-aside-going.ts`): the
+tree is under another name, its record forgotten and its index part
+way to holding every file, the index as it was copied beside it as
+`index.before-aside`. A run that ends there leaves all three, so the
+next run reads the note before it judges anything and puts the
+index, the tree and the record back, saying the tree as kept. A
+copy of the index found with no note keeps the tree, never written
+over.
+
+Left as they are: nothing removes a ref under `refs/pi-aside/`, so
+each stays until someone deletes it; a session that later resumes
+on a tree taken so is not told the ref; and a host's own sweep,
+which paces nothing, keeps such trees as before.
+
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
 

@@ -42,6 +42,15 @@ export const ENDED_AT_HELD_COMMIT = `${ENDED}; ${CLEAN}; trunk, a branch or a ta
 export const ENDED_AT_PIN = `${ENDED}; ${CLEAN}; it stood at the commit it was cut at, which no branch or tag holds`;
 
 /**
+ * A git worktree holding work no commit, branch or remote did, which
+ * was put aside whole under a ref of its repository before it went:
+ * every file but what a build makes again, what was staged apart from
+ * what was not, and each commit only its reflog held. The entry names
+ * the ref, whose commit says how to bring the tree back.
+ */
+export const ENDED_PUT_ASIDE = `${ENDED}; the work only it held was put aside whole under the ref this names, and git read the tree as holding nothing more before it went`;
+
+/**
  * Another provider's tree, which the sweep read only as still for a
  * day: what it holds is judged by the provider that cut it, named so
  * a wrong take says whose judgement it was.
