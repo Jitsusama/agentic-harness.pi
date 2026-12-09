@@ -26,6 +26,7 @@
  * done on it says whose word it was.
  */
 
+import { setTimeout as delay } from "node:timers/promises";
 import { isRecord } from "../internal/record.ts";
 import { askStarted } from "../internal/reload/laid.ts";
 
@@ -75,14 +76,38 @@ const HASH = /^[0-9a-f]{64}$/u;
 const MACHINE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 
 /**
+ * Whether what a node answered `StartedOwn` is of a start still going:
+ * it names the hold and says nothing of when. A node keeps a start's
+ * line only once the start is done, and a session that asks as it
+ * boots can ask before then.
+ */
+function stillGoing(answer: unknown): boolean {
+	const done = isRecord(answer) ? answer.Ok : undefined;
+	const started = isRecord(done) ? done.StartedOwn : undefined;
+	return isRecord(started) && started.at === undefined;
+}
+
+/**
  * Ask the node at `socket` who asked the start of the hold this process
- * runs in, and answer the person's ask where it says one.
+ * runs in, and answer the person's ask where it says one. A start
+ * still going is asked of again every `againMs`, all within
+ * `withinMs`: taken as nobody's, the person's own ask would wait for
+ * their second word whenever the session booted faster than its node
+ * wrote. A node stopped before it wrote never says, and the start is
+ * then nobody's as before.
  */
 export async function personAskedStart(
 	socket: string,
 	withinMs: number = STARTED_WITHIN_MS,
-	_againMs: number = STARTED_AGAIN_MS,
+	againMs: number = STARTED_AGAIN_MS,
 ): Promise<PersonAsked | undefined> {
-	const answer = await askStarted(socket, withinMs);
-	return answer.ok ? personAskedIn(answer.said) : undefined;
+	const until = Date.now() + withinMs;
+	for (;;) {
+		const left = until - Date.now();
+		if (left <= 0) return undefined;
+		const answer = await askStarted(socket, left);
+		if (!answer.ok) return undefined;
+		if (!stillGoing(answer.said)) return personAskedIn(answer.said);
+		await delay(Math.min(againMs, Math.max(until - Date.now(), 0)));
+	}
 }
