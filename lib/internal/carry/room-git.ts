@@ -35,13 +35,19 @@
  * it, only where its index can't be listed for those folders, where a
  * folder its sparse index keeps closed stands in it, as pi's other
  * git refuses both, or where the folder named holds no `.git` of its
- * own and the git asks more than where its tree's top lies.
+ * own as git writes one and the git asks more than where its tree's
+ * top lies. The index listed is the one that git reads: the tree's
+ * own, in the folder its `.git` leads git to, or the copy a git is
+ * given to write a tree's changes on ({@link indexGiven}).
  *
- * The settings are read as each git is asked for, so one written
- * since the last is seen; one written between that reading and the
- * git it is for is not, for a setting that goes by a name the tree
- * chooses, and nor is a folder named in the index between its listing
- * and an `add`. A git that names no tree with `-C` first runs as
+ * The settings are read as each git is asked for, last of all, so one
+ * written since the git before is seen; one written between that
+ * reading and the git it is for, a spawn apart, is not, for a setting
+ * that goes by a name the tree chooses, and nor is a folder named in
+ * the tree's own index between its listing and a git that reads that
+ * index. A command that keeps writing either can win that turn, so
+ * this narrows what a fenced command chooses and doesn't end it. A
+ * git that names no tree with `-C` first runs as
  * asked: a carry away runs none. So do the looks before a carry, at
  * which branch a tree is on and whether a rebase is halted in it
  * (stays-here.ts, the work tool's rebase), and the look at whether
@@ -49,32 +55,32 @@
  * they ask git only where a tree's head or top stands, which reads
  * none of its files and starts no program its settings name, and a
  * tree refused there for a filter would read as one whose head can't
- * be told.
+ * be told. For the same reason a git the carry does give the tree's
+ * settings aside runs where they can't be, when it asks only that
+ * ({@link asksWhereItStands}).
  */
 
 import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
 import {
 	gitlinksOf,
 	KEPT_CLOSED,
 	keptAhead,
 	listed,
+	listedThere,
 } from "../sandbox/index-gitlinks.ts";
 import {
 	commandOf,
 	entersRegardless,
 	keptOut,
+	ledTo,
 	NOT_ENTERED,
 	PLAIN,
 } from "../sandbox/nested-gits.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
-import {
-	GIT_REFUSED,
-	namedGitFolder,
-	roomWrites,
-} from "../sandbox/tree-git.ts";
+import { GIT_REFUSED, roomWrites } from "../sandbox/tree-git.ts";
 import { GIT_GAVE_UP } from "./last-copy.ts";
 
 /** A room, as far as a carry's git is held on it: the trees its sessions share. */
@@ -128,7 +134,7 @@ export function whyNotRun(said: ExecResult): string | undefined {
 
 /**
  * What `read` answers of a tree, given the `exec` to read it with; or
- * `notRun`, told why, where any git it asked for wasn't run.
+ * `notWhole`, told why, where any git it asked for wasn't run.
  *
  * On a cloud room any git of a tree's may be one that isn't run, for a
  * setting written since the git before it, and each reader takes a
@@ -140,7 +146,7 @@ export function whyNotRun(said: ExecResult): string | undefined {
 export async function wholeOrNotRun<Read>(
 	exec: Exec,
 	read: (heard: Exec) => Promise<Read>,
-	notRun: (why: string) => Read,
+	notWhole: (why: string) => Read,
 ): Promise<Read> {
 	let refused: string | undefined;
 	const answered = await read(async (command, args) => {
@@ -150,24 +156,71 @@ export async function wholeOrNotRun<Read>(
 	});
 	return refused === undefined
 		? answered
-		: notRun(
+		: notWhole(
 				`${refused} So it wasn't read whole, nothing of it is carried, and it stays here.`,
 			);
 }
 
 /**
  * The folder holding the index of the tree at `tree`: its `.git`
- * folder, or the one its `.git` file names; nothing where `tree`
- * holds neither, as a folder inside a tree does.
+ * folder, or the one its `.git` file leads git to, read as git reads
+ * it ({@link ledTo}); nothing where `tree` holds neither, as a folder
+ * inside a tree does, or a `.git` file in another shape than git
+ * writes. A looser reading names another folder than git takes: a
+ * fenced command writes that file, and a path spelled with a space
+ * before it led git to the tree's index and the look to an absent
+ * one, which names no repository (run on git 2.56.1, 9 December).
  */
 function gitFolderOf(tree: string): string | undefined {
 	try {
 		const dotGit = join(tree, ".git");
-		return lstatSync(dotGit).isDirectory() ? dotGit : namedGitFolder(tree);
+		return lstatSync(dotGit).isDirectory() ? dotGit : ledTo(tree);
 	} catch {
 		// Nothing stands there to name one.
 		return undefined;
 	}
+}
+
+/** The setting an `env` is given that names the index its git reads and writes. */
+const INDEX_GIVEN = "GIT_INDEX_FILE=";
+
+/**
+ * The index file the words `before` git's own give it in place of its
+ * tree's, or nothing where they name none. A tree's changes are taken
+ * on a copy of its index (`changes.ts`), and the tree's own may name
+ * other folders by the time that git reads the copy.
+ */
+const indexGiven = (before: readonly string[]): string | undefined =>
+	before
+		.filter((word) => word.startsWith(INDEX_GIVEN))
+		.at(-1)
+		?.slice(INDEX_GIVEN.length);
+
+/**
+ * What each git of a carry is told so it starts in no repository
+ * inside its tree: what pi's other git is told, and to say a
+ * submodule that changed in one line. A tree's own
+ * `diff.submodule=diff` has a `diff` start a git in each folder its
+ * index names as a repository, to print what changed there, and that
+ * git runs the diff program the folder's own settings name. An `add`
+ * names a repository never added before in the index it writes,
+ * starting nothing, and the `diff` that takes the changes reads that
+ * index (run on git 2.56.1, 9 December).
+ */
+const KEPT_OUT = [...NOT_ENTERED, "-c", "diff.submodule=short"] as const;
+
+/**
+ * Whether the git asked for in `words` asks only where its tree's
+ * head or top stands: it reads none of the tree's files and starts no
+ * program its settings name, so it runs where they name one that
+ * can't be put aside. A tree on no branch is then passed by as on any
+ * machine, where refusing it held its session's whole carry, and a
+ * tree being let go reaches the git that takes its changes, whose
+ * refusal names the setting.
+ */
+function asksWhereItStands(words: readonly string[]): boolean {
+	const command = commandOf(words);
+	return command === "rev-parse" || command === "symbolic-ref";
 }
 
 /** Why no git of a carry runs in a tree, after what is wrong with it. */
@@ -179,11 +232,13 @@ const NOT_ENTERED_WHY =
  * first, is given so it starts in no repository inside that tree,
  * with its words so told; or why it isn't run. The index is listed
  * off the caller's thread where it is large, and the listing kept
- * while the index stands unchanged (`index-gitlinks.ts`).
+ * while the index stands unchanged (`index-gitlinks.ts`): the tree's
+ * own, or the file at `index` where that git is given one.
  */
 async function keptOutOfInner(
 	tree: string,
 	words: readonly string[],
+	index: string | undefined,
 ): Promise<
 	| { readonly given: readonly string[]; readonly words: readonly string[] }
 	| { readonly refused: string }
@@ -193,14 +248,31 @@ async function keptOutOfInner(
 		// Git reads the tree above from such a folder, and a carry asks
 		// only that of one: where its top lies, which starts nothing.
 		return commandOf(words) === "rev-parse"
-			? { given: NOT_ENTERED, words }
+			? { given: KEPT_OUT, words }
 			: {
-					refused: `${tree} holds no .git of its own, so the tree git would read from it, and the repositories inside that tree, aren't known. ${NOT_ENTERED_WHY}`,
+					refused: `${tree} holds no .git of its own as git writes one, so the tree git would read from it, and the repositories inside that tree, aren't known. ${NOT_ENTERED_WHY}`,
 				};
 	}
+	if (
+		index !== undefined &&
+		!(isAbsolute(index) && basename(index) === "index")
+	) {
+		// What it gives: a listing of another file than that git reads
+		// would leave out a repository the git then enters.
+		return {
+			refused: `The git asked for in ${tree} is given an index of its own that can't be listed as that git reads it: only a whole path to a file named index is. ${NOT_ENTERED_WHY}`,
+		};
+	}
 	const naming = ["-C", tree];
-	await keptAhead(gitDir, naming);
-	const links = gitlinksOf(tree, gitDir, naming, listed, Date.now());
+	const holder = index === undefined ? gitDir : dirname(index);
+	await keptAhead(holder, naming, index !== undefined);
+	const links = gitlinksOf(
+		tree,
+		holder,
+		naming,
+		index === undefined ? listed : listedThere,
+		Date.now(),
+	);
 	if (links === undefined) {
 		return {
 			refused: `${tree}'s index couldn't be read for the repositories inside it: it isn't one plain file, git failed to list it, or it names a path that isn't text, leads out of the tree or into a git folder. ${NOT_ENTERED_WHY}`,
@@ -218,7 +290,7 @@ async function keptOutOfInner(
 		};
 	}
 	return {
-		given: [...(links.closed ? KEPT_CLOSED : []), ...NOT_ENTERED],
+		given: [...(links.closed ? KEPT_CLOSED : []), ...KEPT_OUT],
 		words: keptOut(words, links.links, false),
 	};
 }
@@ -228,7 +300,9 @@ async function keptOutOfInner(
  * `-C` first runs with that tree's own settings put aside and told to
  * enter no repository inside it ({@link keptOutOfInner}), or isn't
  * run and answers {@link GIT_REFUSED} with why, where they name a
- * program that can't be. Where git itself gives up reading them, as
+ * program that can't be and the git asks more than where its tree
+ * stands ({@link asksWhereItStands}). Where git itself gives up
+ * reading them, as
  * in a snapshot whose checkout is gone, it answers as that git did,
  * {@link GIT_GAVE_UP} with its words, since a carry tells such a tree
  * by it. Off a room, with no `room`, it is `exec` itself.
@@ -250,6 +324,15 @@ export function ownSettingsAsideOnRoom(
 		}
 		const tree = args[at] === "-C" ? args[at + 1] : undefined;
 		if (tree === undefined) return exec(command, args);
+		const words = args.slice(at);
+		const inner = await keptOutOfInner(
+			tree,
+			words,
+			indexGiven(args.slice(0, at)),
+		);
+		// The settings are read last, so that only the git's own start
+		// lies between their reading and the git: a listing takes as long
+		// as the index a fenced command wrote is large.
 		let gaveUp: string | undefined;
 		const aside = ownSettingsAside(tree, ["-C", tree], {
 			read: (asked) => {
@@ -271,16 +354,15 @@ export function ownSettingsAsideOnRoom(
 			},
 			written: (named) => roomWrites(named, root),
 		});
-		if ("refused" in aside) {
-			return gaveUp === undefined
-				? notRun(GIT_REFUSED, aside.refused)
-				: notRun(GIT_GAVE_UP, gaveUp);
+		if (gaveUp !== undefined) return notRun(GIT_GAVE_UP, gaveUp);
+		const unset = "refused" in aside;
+		if (unset && !asksWhereItStands(words)) {
+			return notRun(GIT_REFUSED, aside.refused);
 		}
-		const inner = await keptOutOfInner(tree, args.slice(at));
 		if ("refused" in inner) return notRun(GIT_REFUSED, inner.refused);
 		return exec(command, [
 			...args.slice(0, at),
-			...aside.args,
+			...(unset ? [] : aside.args),
 			...inner.given,
 			...inner.words,
 		]);

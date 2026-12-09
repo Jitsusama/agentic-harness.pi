@@ -154,6 +154,28 @@ export const listed: Gitlinks = (naming) => {
 	return linksOf(ran.status, ran.stdout);
 };
 
+/**
+ * Git's own listing of the index file in `gitDir` itself, whichever
+ * the repository `naming` names keeps as its own: a git given an
+ * index to write (`GIT_INDEX_FILE`), as a copy made for it, reads
+ * that file, and the repository's own may name other folders since.
+ */
+export const listedThere: Gitlinks = (naming, gitDir) => {
+	const ran = spawnSync("sh", listing(naming), {
+		timeout: LISTING_MS,
+		stdio: ["ignore", "pipe", "ignore"],
+		env: readingAt(join(gitDir, "index")),
+	});
+	return linksOf(ran.status, ran.stdout);
+};
+
+/**
+ * The environment a listing's git runs in: this process's, or with
+ * the index file at `index` named in place of its repository's own.
+ */
+const readingAt = (index: string | undefined): NodeJS.ProcessEnv =>
+	index === undefined ? process.env : { ...process.env, GIT_INDEX_FILE: index };
+
 /** The shell's words for the listing of the repository `naming` names. */
 const listing = (naming: readonly string[]) => [
 	"-c",
@@ -180,8 +202,9 @@ const LISTING_BYTES = 1024 * 1024;
  */
 function listedAhead(
 	naming: readonly string[],
+	index: string | undefined,
 ): Promise<readonly string[] | undefined> {
-	return listingAhead(naming, LISTING_BYTES).then((ended) =>
+	return listingAhead(naming, LISTING_BYTES, index).then((ended) =>
 		ended === undefined ? undefined : linksOf(ended.status, ended.stdout),
 	);
 }
@@ -244,11 +267,13 @@ function namesOf(
  * more than `most` or ran past {@link LISTING_MS}. The shell runs in
  * a process group of its own, which is ended whole: its own end would
  * leave git and the filters running and holding the pipe this waits
- * on (council 000006 on #2675, F1, F14, F15, F21).
+ * on (council 000006 on #2675, F1, F14, F15, F21). It lists the index
+ * file at `index` where one is named ({@link listedThere}).
  */
 function listingAhead(
 	naming: readonly string[],
 	most: number,
+	index?: string,
 ): Promise<{ status: number | null; stdout: Buffer } | undefined> {
 	return new Promise((resolve) => {
 		const chunks: Buffer[] = [];
@@ -256,6 +281,7 @@ function listingAhead(
 		const child = spawn("sh", listing(naming), {
 			detached: true,
 			stdio: ["ignore", "pipe", "ignore"],
+			env: readingAt(index),
 		});
 		const end = (
 			ended: { status: number | null; stdout: Buffer } | undefined,
@@ -611,17 +637,20 @@ const reading = new Map<string, Promise<boolean>>();
  * the index is small, split, isn't a plain file or couldn't be listed,
  * the look reads it as it always did. A stamp its clock hasn't ticked
  * past is waited out first, as one is just after pi's own git wrote
- * the index. Gits asked together wait on one reading (F2, F22).
+ * the index. Gits asked together wait on one reading (F2, F22). With
+ * `there`, the index read is the file in `gitDir` itself, as
+ * {@link listedThere} reads it for the look.
  */
 export function keptAhead(
 	gitDir: string,
 	naming: readonly string[],
+	there = false,
 ): Promise<boolean> {
 	const index = join(gitDir, "index");
 	if (!large(index)) return Promise.resolve(false);
 	const under = reading.get(index);
 	if (under !== undefined) return under;
-	const made = readAhead(index, gitDir, naming).finally(() =>
+	const made = readAhead(index, gitDir, naming, there).finally(() =>
 		reading.delete(index),
 	);
 	reading.set(index, made);
@@ -633,6 +662,7 @@ async function readAhead(
 	index: string,
 	gitDir: string,
 	naming: readonly string[],
+	there: boolean,
 ): Promise<boolean> {
 	await writtenOut(index);
 	let stamp = stampOf(index, Date.now());
@@ -643,7 +673,7 @@ async function readAhead(
 	}
 	if (stamp === undefined || !stamp.settled || split(gitDir)) return false;
 	if (kept.get(index)?.stamp === stamp.says) return true;
-	const links = await listedAhead(naming);
+	const links = await listedAhead(naming, there ? index : undefined);
 	if (links === undefined) return false;
 	// Kept only where the index still stands as it was stamped: the look
 	// would pass over any other, and it would push out one worth keeping.
