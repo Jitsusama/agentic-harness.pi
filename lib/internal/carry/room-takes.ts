@@ -175,7 +175,6 @@ export async function roomRefusesOrdered(
 	const leaving = from ?? thisMachine();
 	const shared: string[] = [];
 	for (const tree of heldOnce(held, leaving.home)) {
-		if (isGone(tree)) continue;
 		if (!roomSharesPlace(withinHome(tree, leaving.home))) continue;
 		if (!(await staysHere(exec, tree))) shared.push(tree);
 	}
