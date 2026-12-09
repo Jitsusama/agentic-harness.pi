@@ -38,6 +38,10 @@ export interface ClaimSaid {
 	is: string;
 	/** How each session it names stands, by session id. */
 	sessions: ReadonlyMap<string, SessionSaid>;
+	/** On a `lesser` line, the file names of the records it is so by. */
+	from?: readonly string[];
+	/** On a `lesser` line, that there are more such records than named. */
+	more?: true;
 }
 
 /** What {@link spentByNode} is asked. */
@@ -50,6 +54,8 @@ export interface SpentAsk {
 	trees: readonly string[];
 	/** A path with its links followed. */
 	real: (path: string) => string;
+	/** Not weighed yet: a tree said `lesser` is kept. */
+	leftUnseen?: (session: string, tree: string) => string | undefined;
 }
 
 /**

@@ -321,7 +321,7 @@ function standingFor<T>(
 /** The node's signs of a tree in use, read as `reading` says. */
 export function nodeSigns(
 	reading: NodeReading = {},
-): Required<Pick<UseSigns, "nodeStands" | "leftAlive">> {
+): Required<Pick<UseSigns, "nodeStands" | "leftAlive" | "leftUnseen">> {
 	const exec =
 		reading.exec ??
 		spawnExec({ timeoutMs: READ_WITHIN_MS, maxOutputChars: ANSWER_CHARS });
@@ -343,5 +343,7 @@ export function nodeSigns(
 				now(),
 			),
 		),
+		// Not weighed yet: every session may have left.
+		leftUnseen: () => "not weighed yet",
 	};
 }

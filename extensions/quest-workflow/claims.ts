@@ -138,6 +138,7 @@ export function liveQuestTrees(questsRoot: string): string[] {
 export interface QuestTreeClaims {
 	untilSpent: string[];
 	idleMayTake: string[];
+	claimedBy: Map<string, string[]>;
 }
 
 /**
@@ -146,7 +147,11 @@ export interface QuestTreeClaims {
  * lists tell of the same moment.
  */
 export function liveQuestClaims(questsRoot: string): QuestTreeClaims {
-	const claims: QuestTreeClaims = { untilSpent: [], idleMayTake: [] };
+	const claims: QuestTreeClaims = {
+		untilSpent: [],
+		idleMayTake: [],
+		claimedBy: new Map(),
+	};
 	const stores = storesOf(questsRoot);
 	const walks = stores.map((store) => discoverQuests(store));
 	claimFrom(walks, claims.untilSpent, claims.idleMayTake);

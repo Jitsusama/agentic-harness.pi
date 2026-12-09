@@ -415,3 +415,34 @@ describe("the sessions a handover marks as having left alive", () => {
 		expect([...none]).toEqual([]);
 	});
 });
+
+describe("a session of a tree the node says lesser, weighed by the handovers here", () => {
+	const HERE = "a-desk";
+	const weighed = (session: string, ...quests: string[]) =>
+		nodeSigns({ workspaces: root, here: HERE }).leftUnseen(session, quests);
+
+	it("shows no sign where its quest's handover here names only others", () => {
+		mkdirSync(handoverOf(root, "QEST-ONE", HERE), { recursive: true });
+
+		expect(weighed("ended-here", "QEST-ONE")).toBeUndefined();
+	});
+
+	it("is read afresh at each ask, so a carry begun since the last is seen", () => {
+		const dir = handoverOf(root, "QEST-ONE", HERE);
+		mkdirSync(dir, { recursive: true });
+		const signs = nodeSigns({ workspaces: root, here: HERE });
+		expect(signs.leftUnseen("ended-here", ["QEST-ONE"])).toBeUndefined();
+
+		writeFileSync(join(dir, "ended-here.started"), "");
+
+		expect(signs.leftUnseen("ended-here", ["QEST-ONE"])).toBe(
+			"a handover here names the session",
+		);
+	});
+
+	it("may have left where its quest never carried from here", () => {
+		expect(weighed("ended-here", "QEST-ONE")).toBe(
+			"a quest that lists it holds no handover here that reads",
+		);
+	});
+});

@@ -427,6 +427,8 @@ export type SweepClaims =
 			held: readonly string[];
 			untilSpent: readonly string[];
 			idleMayTake?: readonly string[];
+			/** The ids of the quests that list each tree held until spent. */
+			claimedBy?: ReadonlyMap<string, readonly string[]>;
 	  };
 
 /** A tree the sweep took back, with the branch it leaves behind. */

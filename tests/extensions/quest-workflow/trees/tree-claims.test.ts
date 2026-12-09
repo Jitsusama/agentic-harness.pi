@@ -305,6 +305,61 @@ describe("answering who holds a tree", () => {
 		]);
 	});
 
+	// A tree the node says lesser is weighed by the handovers of the
+	// quests that list it, so the asker hears which those are.
+	it("names the quests that list each tree for an asker that offers that map", () => {
+		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
+		questPlacing(
+			root,
+			"QEST-20260731-AAAAAA",
+			{ path: "/src/a/.worktrees/shared", repo: "/src/a" },
+			{ path: "/src/a/.worktrees/own", repo: "/src/a" },
+		);
+		questPlacing(root, "QEST-20260731-BBBBBB", {
+			path: "/src/a/.worktrees/shared",
+			repo: "/src/a",
+		});
+		const pi = bus();
+		answerTreeClaims(pi as never, root);
+
+		const claims: TreeClaims = {
+			paths: [],
+			untilSpent: [],
+			claimedBy: new Map(),
+		};
+		pi.events.emit(WORK_TREE_CLAIMS, claims);
+
+		expect(
+			[...(claims.claimedBy ?? [])].map(([path, quests]) => [
+				path,
+				[...quests].sort(),
+			]),
+		).toEqual([
+			[
+				"/src/a/.worktrees/shared",
+				["QEST-20260731-AAAAAA", "QEST-20260731-BBBBBB"],
+			],
+			["/src/a/.worktrees/own", ["QEST-20260731-AAAAAA"]],
+		]);
+		expect(
+			[...liveQuestClaims(root).claimedBy.keys()],
+			"and a caller that reads the claims itself",
+		).toEqual(["/src/a/.worktrees/shared", "/src/a/.worktrees/own"]);
+	});
+
+	it("names no quest to an asker that offers no map for it", () => {
+		const pi = bus();
+		answerTreeClaims(
+			pi as never,
+			questsRootHolding("/src/repo/.worktrees/mine"),
+		);
+
+		const claims: TreeClaims = { paths: [], untilSpent: [] };
+		pi.events.emit(WORK_TREE_CLAIMS, claims);
+
+		expect(claims.claimedBy).toBeUndefined();
+	});
+
 	it("lets idle rules take a live quest's trees here but its newest in each repository", () => {
 		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
 		const [first, only, last, unknownFirst, unknownLast, away] = standing(
