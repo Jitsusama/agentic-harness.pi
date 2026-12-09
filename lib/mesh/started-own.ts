@@ -85,14 +85,17 @@ const MACHINE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 
 /**
  * Whether what a node answered `StartedOwn` is of a start still going:
- * it names the hold and says nothing of when. A node keeps a start's
- * line only once the start is done, and a session that asks as it
- * boots can ask before then.
+ * it names the hold and says neither when nor who asked. A node keeps
+ * a start's line only once the start is done, and a session that asks
+ * as it boots can ask before then. Who asked is of that line, so an
+ * answer that says it is done, whatever else it leaves out.
  */
 function stillGoing(answer: unknown): boolean {
 	const done = isRecord(answer) ? answer.Ok : undefined;
 	const started = isRecord(done) ? done.StartedOwn : undefined;
-	return isRecord(started) && started.at === undefined;
+	return (
+		isRecord(started) && started.at === undefined && started.asked === undefined
+	);
 }
 
 /**
