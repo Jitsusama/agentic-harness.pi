@@ -54,6 +54,31 @@ export function sweepMoment(byHand: boolean): {
 	};
 }
 
+/** Whether this run was started by hand: a stub, as the runner reads it. */
+export function runByHand(env: NodeJS.ProcessEnv): boolean {
+	return (env.PI_SWEEP_BY_HAND ?? "") !== "";
+}
+
+/** What a run is held to, and what its runner says of that. */
+export interface SweepMinutes {
+	says?: string;
+	bounds: {
+		asksWithinMs?: number;
+		judgesWithinMs?: number;
+		othersFirstWithinMs: number;
+	};
+}
+
+/** A run's minutes: a stub that lifts them for every run by hand. */
+export function sweepMinutes(
+	env: NodeJS.ProcessEnv,
+	_callUnasked: boolean,
+): SweepMinutes {
+	return {
+		bounds: { ...sweepMoment(runByHand(env)), othersFirstWithinMs: 60 * 1000 },
+	};
+}
+
 /** How long `a-call-is-on` may take to say before it counts as unknown. */
 const CALL_ASK_MS = 5_000;
 

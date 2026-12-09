@@ -50,6 +50,11 @@ function armedPath(env: NodeJS.ProcessEnv): string | undefined {
 	return runtime ? join(runtime, "integration", "armed") : undefined;
 }
 
+/** Whether this run has a place to look for an armed act: a stub. */
+export function looksForArmed(_env: NodeJS.ProcessEnv): boolean {
+	return true;
+}
+
 /**
  * The act the machine has armed at `now`, in words for a log line, as
  * `an armed switch (WHY)`; nothing where none is. The file standing is
