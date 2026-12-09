@@ -114,6 +114,24 @@ describe("a carry to a room", () => {
 		).toBeUndefined();
 	});
 
+	// A room's home reaches its shared trees through a link, and a pi
+	// there files the tree it takes up as the link leads: one folder
+	// under two records, which is one tree, and one a room takes.
+	it("isn't refused for a tree its records also spell as home's link leads, whichever comes first", () => {
+		const disk = join(root, "disk", "trees");
+		const led = standing(join(disk, "app", "src"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+		const named = join(here.home, "world", "trees", "app", "src");
+
+		expect(roomRefuses(ROOM, [named, led], here)).toBeUndefined();
+		expect(roomRefuses(ROOM, [led, named], here)).toBeUndefined();
+		expect(
+			roomRefuses(ROOM, [led], here),
+			"spelled only as the link leads, it is still no place a room takes",
+		).toBe(`it holds ${led}, which ${ROOM} doesn't take`);
+	});
+
 	it("names the first it wouldn't take and counts the rest", () => {
 		const other = standing(join(here.home, "src", "other"));
 		const outside = standing(join(root, "elsewhere"));
@@ -252,6 +270,12 @@ describe("what a session says of rooms", () => {
 				here,
 			),
 			"a tree at home's world/trees",
+		).toBeUndefined();
+		expect(
+			refusesRooms([cut], here, [
+				standing(join(here.home, "world", "trees", "lib")),
+			]),
+			"a tree of its quest at home's world/trees",
 		).toBeUndefined();
 	});
 

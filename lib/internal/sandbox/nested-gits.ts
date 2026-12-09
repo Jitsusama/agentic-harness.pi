@@ -86,7 +86,7 @@ const GITFILE_MOST = 4096;
  * it after whatever link comes before, so nothing here trims or
  * shortens it.
  */
-function ledTo(folder: string): string | undefined {
+export function ledTo(folder: string): string | undefined {
 	const read = readPlainSaying(join(folder, ".git"), GITFILE_MOST, "latin1");
 	if (read.kind !== "plain" || read.text.length >= GITFILE_MOST) {
 		return undefined;

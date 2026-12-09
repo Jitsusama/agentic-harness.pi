@@ -153,15 +153,32 @@ In place of words ([Steer](steer.md)), a steer may carry an
   session's wants are made, so wants made anew after a park or
   a restart repeat no raising said before. A session reloaded
   onto this from before it keeps the wants it holds, which say
-  no raising and read none named, until it starts again. A
-  `raised` beside `look` is not read. An answer with
+  no raising and read none named, until it starts again. An
+  answer with
   `look` naming a look by its id in place of `want`, and `value`
   one of its choices, answers that look instead: it resolves
   with what he picked, and the agent is told what he answered and
   to what. It goes to the look's session's inbox, or its quest's
   when that session has ended, and a session answers only a look
   of its own or of its quest's. A look no longer waiting answers
-  nothing, and the window says so. An answer without a `want` or
+  nothing, and the window says so. A look keeps its id when it is
+  pointed at again, so its record says which showing it is
+  (`raised`, a count from one, one more at every pointing), and
+  an answer may name the one it read as `raised` beside `look`:
+  it is then taken only while the record still says that showing,
+  asked at the listing and again at the read that takes it, so a
+  pointing between the two is not answered by the earlier pick.
+  Otherwise it answers nothing, is kept as no late pick, the
+  window says so, and its talk fails saying the look was shown
+  again and still waits, where a look that is gone says nothing
+  waits for it. An answer naming none is taken by whichever
+  showing stands. A look kept before looks counted says none, as
+  does one whose file names anything but a whole number from
+  one, so an answer naming one is not taken by it and the next
+  pointing starts it at one. A look whose file was removed and
+  that is pointed at again starts at one too, so two showings
+  can then share a count: nothing in the ordinary path removes
+  one. An answer without a `want` or
   a `look`, with neither a `value` nor `other`, or with `other`
   for a look, is no act.
 

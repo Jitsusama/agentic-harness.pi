@@ -9,7 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ARMED_FILE, armedAct } from "../../../../lib/core/work/sweep-armed.ts";
+import {
+	ARMED_FILE,
+	armedAct,
+	looksForArmed,
+} from "../../../../lib/core/work/sweep-armed.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 23, 0, 0);
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
@@ -31,6 +35,24 @@ function armed(line: string, agoMs = 60_000): void {
 	const at = (NOW - agoMs) / 1000;
 	utimesSync(file, at, at);
 }
+
+describe("a place to look for an armed act", () => {
+	it("is the file a run is given, or its user's runtime folder", () => {
+		expect(looksForArmed({ [ARMED_FILE]: file }), "a file named").toBe(true);
+		expect(looksForArmed({ XDG_RUNTIME_DIR: root }), "a runtime folder").toBe(
+			true,
+		);
+	});
+
+	it("is nowhere for a run given neither, which reads nothing as armed", () => {
+		expect(looksForArmed({}), "neither given").toBe(false);
+		expect(
+			looksForArmed({ [ARMED_FILE]: "", XDG_RUNTIME_DIR: "" }),
+			"both empty",
+		).toBe(false);
+		expect(armedAct({}, NOW), "what such a run reads").toBeUndefined();
+	});
+});
 
 describe("an armed act", () => {
 	it("is none where no file stands", () => {

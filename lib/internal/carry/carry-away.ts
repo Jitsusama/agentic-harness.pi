@@ -67,6 +67,7 @@ import {
 	withinHome,
 	writeHandover,
 } from "./handover.ts";
+import { folderAt, heldOnce } from "./held-once.ts";
 import {
 	checkoutSaid,
 	GIT_GAVE_UP,
@@ -78,6 +79,11 @@ import {
 	refusedAsUnread,
 } from "./last-copy.ts";
 import type { CarriedNote } from "./notes.ts";
+import {
+	ownSettingsAsideOnRoom,
+	type RoomTrees,
+	wholeOrNotRun,
+} from "./room-git.ts";
 import { sparseOf } from "./sparse.ts";
 import { handoverMade, type Stage, staged } from "./stage.ts";
 import { goneCheckoutOf, headOf, standing } from "./stays-here.ts";
@@ -99,8 +105,17 @@ export interface Carrying {
 		/** Its file; none for trees no session held. */
 		readonly file?: string;
 	};
-	/** The trees it holds, by their folders here. */
+	/**
+	 * The trees it holds, by their folders here. A folder named twice,
+	 * as two records may spell one, goes once (held-once.ts).
+	 */
 	readonly trees: readonly string[];
+	/**
+	 * The cloud room this machine is, where a fenced command writes a
+	 * tree's own settings: each tree's git runs with them put aside
+	 * (room-git.ts). None on any other machine.
+	 */
+	readonly room?: RoomTrees | undefined;
 	/**
 	 * The trees the work tool pinned as snapshots, as its records say
 	 * (work-records.ts's `snapshotsAmong`): those among `trees`, and any
@@ -198,7 +213,8 @@ async function carryAll(
 	carrying: Carrying,
 	stage: Stage,
 ): Promise<CarriedAway> {
-	const { exec, into, home, session } = carrying;
+	const { into, home, session } = carrying;
+	const exec = ownSettingsAsideOnRoom(carrying.exec, carrying.room);
 	const watch = carrying.watch ?? stopwatch(Date);
 	// The file first, so one refused takes no tree's time.
 	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
@@ -208,7 +224,8 @@ async function carryAll(
 	// each snapshot this carry doesn't take: a carry held so is tried
 	// again and again until a person acts. One it takes is tried, so git
 	// says whether it reads a tree there.
-	const held = await lastCopiesOf(exec, pins, [], carrying.trees);
+	const paths = heldOnce(carrying.trees, home);
+	const held = await lastCopiesOf(carrying.exec, pins, [], paths);
 	if (held.length > 0) throw new CarryNotWhole(held);
 	const sessionFile =
 		file === undefined
@@ -218,7 +235,7 @@ async function carryAll(
 				);
 	const trees = await stageTrees(
 		exec,
-		carrying.trees,
+		paths,
 		stage.folder,
 		home,
 		session.id,
@@ -231,7 +248,7 @@ async function carryAll(
 	}
 	// Whole or not: placing would take the earlier done file out, where
 	// a tree this carry tried was refused for it.
-	const last = await lastCopiesOf(exec, pins, trees);
+	const last = await lastCopiesOf(carrying.exec, pins, trees);
 	if (last.length > 0) {
 		const untried = last.filter((one) => !trees.includes(one));
 		throw new CarryNotWhole([...trees, ...untried]);
@@ -305,11 +322,11 @@ function ranIn(
 ): string {
 	const named = withinHome(cwd, home);
 	if (named.startsWith("~")) return named;
-	const real = realOf(cwd);
+	const real = folderAt(cwd);
 	const holding = trees
 		.map((tree) => {
 			const path = underHome(tree.path, home);
-			return { path, inside: relative(realOf(path), real) };
+			return { path, inside: relative(folderAt(path), real) };
 		})
 		// A folder may be named with two dots first, as `..cache` is, and
 		// lie inside all the same: only `..` itself, or below it, climbs.
@@ -322,16 +339,6 @@ function ranIn(
 	return holding === undefined
 		? named
 		: withinHome(join(holding.path, holding.inside), home);
-}
-
-/** `path` with every link in it followed, or as it stands where it can't be read. */
-function realOf(path: string): string {
-	try {
-		return realpathSync(path);
-	} catch {
-		// Gone or out of reach: it is compared as it was named.
-		return path;
-	}
 }
 
 /**
@@ -420,7 +427,8 @@ function writtenAt(notBefore?: Date): string {
 }
 
 /**
- * Carries each tree at `paths` into `into` under `quest`'s own done
+ * Carries each tree `held`, a folder named twice once (held-once.ts),
+ * into `into` under `quest`'s own done
  * file, says what became of each, and writes that done file last, as a
  * session's carry does: the quest's earlier done file and what it names
  * go aside first, and come back where writing fails. Where no tree goes,
@@ -442,19 +450,22 @@ function writtenAt(notBefore?: Date): string {
  * a session's before it did ({@link lastCopiesOf}).
  * `watch` times each tree and the done file, as a session's carry
  * does; where no done file is written, it times taking the earlier one
- * out as a place step of its own.
+ * out as a place step of its own. On a cloud room, `room`, each tree
+ * is read with the room's git (room-git.ts).
  */
 export async function carryQuestTrees(
 	exec: Exec,
-	paths: readonly string[],
+	held: readonly string[],
 	into: string,
 	home: string,
 	quest: string,
 	largest = SHARE_LARGEST_FILE,
 	watch: Stopwatch = stopwatch(Date),
 	pinned: readonly string[] = [],
+	room?: RoomTrees,
 ): Promise<QuestTreesCarried> {
 	handoverMade(into);
+	const paths = heldOnce(held, home);
 	const pins = pinsOf(pinned, into, home, quest);
 	return staged(into, quest, async (stage) => {
 		// One no tree here names, as where a session's carry left it before
@@ -469,7 +480,7 @@ export async function carryQuestTrees(
 			return { trees: [...last, ...heldBackWith(first.path, paths, [])] };
 		}
 		const trees = await stageTrees(
-			exec,
+			ownSettingsAsideOnRoom(exec, room),
 			paths,
 			stage.folder,
 			home,
@@ -534,13 +545,18 @@ async function stageTrees(
 	for (const path of paths) {
 		const within = await watch.step("tree", async () =>
 			withinShare(
-				await carryTreeAway(
+				await wholeOrNotRun<TreeCarried>(
 					exec,
-					path,
-					stage,
-					home,
-					owner,
-					pins.pinned(path) ? pins : undefined,
+					(heard) =>
+						carryTreeAway(
+							heard,
+							path,
+							stage,
+							home,
+							owner,
+							pins.pinned(path) ? pins : undefined,
+						),
+					(why) => ({ kind: "refused", path, why }),
 				),
 				stage,
 				largest,
@@ -627,6 +643,8 @@ async function carryTreeAway(
 	// git -C walks up, so a folder inside another tree would be read as
 	// that tree; and a git that never started answers nothing at all.
 	const asked = await exec("git", ["-C", path, "rev-parse", "--show-toplevel"]);
+	// One that wasn't run on a room is said in its refusal's words,
+	// whatever is said of it here (stageTrees).
 	if (asked.code !== 0) {
 		const gone =
 			pins !== undefined && asked.code === GIT_GAVE_UP
@@ -658,7 +676,7 @@ async function carryTreeAway(
 		return no(
 			pins?.worked().includes(path) === true
 				? refusedAsUnread(pins, top)
-				: `It lies inside another tree, ${top}, not a tree of its own.`,
+				: `It lies inside another tree, ${checkoutSaid(top)}, not a tree of its own.`,
 		);
 	}
 	const on = await headOf(exec, path);

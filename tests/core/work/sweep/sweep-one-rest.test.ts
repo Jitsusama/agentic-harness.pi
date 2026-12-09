@@ -132,6 +132,41 @@ it("asks every tree its status though its moment passes part-way through a walk"
 	).toBe(3);
 });
 
+it("asks no further tree its status once an act is armed past its moment", async () => {
+	// A run by hand has no bound on its asking, so past its moment it
+	// asks on to the end of the listing it is in, and the listings
+	// double: a call begun then must end it. Seven trees are listed as
+	// one, two and four.
+	const { cut, sweep } = await setUp();
+	const trees: string[] = [];
+	for (const name of ["a", "b", "c", "d", "e", "f", "g"]) {
+		trees.push(await cut(name, ["-b", name, "@", "main"]));
+	}
+	const asked = new Set<string>();
+	const counting: Exec = (command, args) => {
+		const tree = args[args.indexOf("-C") + 1] ?? "";
+		if (args.includes("status") && trees.includes(tree)) asked.add(tree);
+		return exec(command, args);
+	};
+
+	const outcome = await sweep([], undefined, {
+		exec: counting,
+		// Its moment passes as the first of the last four is asked its
+		// status, and an act is armed as the second of them is.
+		awake: () => (asked.size > 3 ? 100 : 0),
+		stopsJudgingAt: 50,
+		standsDownFor: () => (asked.size > 4 ? "an armed switch" : undefined),
+	});
+
+	expect(
+		asked.size,
+		"how many of the seven were asked their status",
+	).toBeLessThan(7);
+	expect(outcome.stoodDownFor, "what it stood down for").toBe(
+		"an armed switch",
+	);
+});
+
 it("asks no further tree its status once an act is armed part-way through a walk", async () => {
 	const { cut, lockPath, sweep } = await setUp();
 	const trees = [

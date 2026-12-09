@@ -120,6 +120,12 @@ const PROCESS_TESTS = [
 	"tests/scripts/pi-carry.test.ts",
 	"tests/scripts/pi-carry-begins.test.ts",
 	"tests/scripts/pi-carry-gave-up.test.ts",
+	"tests/scripts/pi-carry-older.test.ts",
+	"tests/scripts/pi-carry-killed.test.ts",
+	"tests/scripts/pi-carry-placed-over.test.ts",
+	"tests/scripts/pi-carry-ran-here.test.ts",
+	"tests/scripts/pi-carry-untold.test.ts",
+	"tests/scripts/pi-carry-above.test.ts",
 	"tests/scripts/pi-carry-unheld.test.ts",
 	"tests/scripts/carried-join-not-whole.test.ts",
 	"tests/scripts/carried-join-failed.test.ts",
@@ -127,6 +133,7 @@ const PROCESS_TESTS = [
 	"tests/scripts/pi-fence-nest.test.ts",
 	"tests/scripts/pi-host.test.ts",
 	"tests/scripts/pi-room-ask.test.ts",
+	"tests/scripts/pi-recall.test.ts",
 	"tests/extensions/production-cloud-guardian/pi-cloud-judge.test.ts",
 	"tests/scripts/pi-sweep.test.ts",
 	"tests/scripts/spawn-decide.test.ts",
@@ -192,16 +199,29 @@ const PROCESS_TESTS = [
 	"tests/host/fenced/fence-stage.test.ts",
 ];
 
-/** The most process files a lent builder runs at once, whatever it names. */
-const MOST_PROCESS_WORKERS = 8;
+/**
+ * The most process files a lent builder runs at once, whatever it
+ * names: sixteen on a machine of 64 cores or more, and eight below.
+ * On 9 December a room of 88 cores ran the 56 host files eight at once
+ * in about 660 s and sixteen at once in 512 s, no case failing; its
+ * longest file takes 421 s either way, so past sixteen the count buys
+ * little until that file is shorter. The same gate's check ran every
+ * process file sixteen at once, 2,483 files in all, and passed. Below
+ * 64 cores sixteen would leave a file fewer than the four cores the
+ * one measured run of eight gave it (a lender of 32, 22 November),
+ * which nothing has measured, so such a machine stays at eight.
+ * scripts/gate-there-run.sh tells a room's door the larger figure.
+ */
+const MOST_PROCESS_WORKERS = cpus().length >= 64 ? 16 : 8;
 
 /**
  * How many process files run at once: one, unless `PI_HOST_WORKERS` names
  * more, and never more than MOST_PROCESS_WORKERS. Only
- * scripts/host-run.sh and scripts/lent-check-run.sh name more, on a lent
- * builder, where nothing else runs and each file seals its host in
- * folders of its own; on a laptop the process lane stays one file at a
- * time, as said below.
+ * scripts/host-run.sh, scripts/host-gate.sh and scripts/lent-check-run.sh
+ * name more: on a lent builder, where nothing else runs, and on a cloud
+ * room, where a gate starts through the room's door saying its cores.
+ * Each file seals its host in folders of its own; on a laptop the
+ * process lane stays one file at a time, as said below.
  */
 const PROCESS_WORKERS = Math.min(
 	MOST_PROCESS_WORKERS,

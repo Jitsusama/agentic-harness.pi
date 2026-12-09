@@ -36,6 +36,8 @@ a rule covers.
   launcher's restore file, `pi-carry`, which mycelium runs to
   carry a quest to another machine, `pi-room-ask`, which it
   runs to file a secret ask a session on another machine sent,
+  `pi-recall`, which it runs to answer what sessions on its
+  machine wrote,
   `pi-cloud-judge`, which a wrapper that keeps a cloud sign-in
   from its callers runs on each call before the program,
   `pi-host`, the shared pi host a user unit starts, and
@@ -273,7 +275,8 @@ rules, and where it doesn't yet.
   `/dev/full` (a record that opens and takes no line), a temp
   folder whose disk says when a folder was made
   (`keepsTimeOfMaking`), an account a
-  file's mode holds back (not root), or a platform. The browser lane fails without
+  file's mode holds back (not root), a pid namespace the process
+  can read as its own (`HIDES_ITS_PID_SPACE`), or a platform. The browser lane fails without
   a Chrome rather than skipping.
 - **Sleeps:** a fixed sleep in a test says why in a comment. The
   129 that didn't on 8 November are listed in

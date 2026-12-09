@@ -19,16 +19,15 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import { findJobHost } from "../../lib/jobs/index.ts";
 import { takesUpCarried } from "../../lib/jobs/take-up.ts";
-import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
-import { changeReads } from "./reads.ts";
 import {
-	countRead,
 	newReadWatching,
 	type ReadDeps,
 	type ReadWatching,
 	rearmWords,
-	takeUpRead,
-} from "./watching.ts";
+} from "../../lib/mesh/read-watching.ts";
+import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
+import { changeReads } from "./reads.ts";
+import { countRead, takeUpRead } from "./watching.ts";
 import { WORD_WORK } from "./word.ts";
 
 /** The slot keeping a session's reads of changes across its reloads. */

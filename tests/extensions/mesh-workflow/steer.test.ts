@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	ANSWER_GONE,
 	ANSWER_NOT_TAKEN,
+	ANSWER_SHOWN_AGAIN,
 	ANSWER_TAKEN,
 	answerLookSteered,
 	answerSteered,
@@ -455,6 +456,16 @@ describe("an answer's talk", () => {
 
 		expect(stages("said-2-cd")).toEqual([
 			{ stage: "failed", why: ANSWER_NOT_TAKEN, at: AT.toISOString() },
+		]);
+	});
+
+	it("says why nothing took an answer where it is given a reason of its own", () => {
+		inbox = mkdtempSync(join(tmpdir(), "inbox-"));
+
+		markAnswer(inbox, "said-3-ef", "s1", false, AT, ANSWER_SHOWN_AGAIN);
+
+		expect(stages("said-3-ef")).toEqual([
+			{ stage: "failed", why: ANSWER_SHOWN_AGAIN, at: AT.toISOString() },
 		]);
 	});
 

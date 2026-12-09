@@ -89,7 +89,8 @@
  * sweeper starts here, which stands every session's own sweeps down for
  * a week, on a machine with no timer as well. Removing
  * `sweep.lock.sweeper` from the work state folder hands them back at
- * once.
+ * once. A run by hand rests after no sweep and, where it can stand
+ * down, judges past a run's minutes (`sweepMinutes`) to take a backlog.
  */
 
 import { readFileSync } from "node:fs";
@@ -113,10 +114,10 @@ import {
 } from "../extensions/work-integration/sweep.ts";
 import {
 	ON_A_CALL,
-	SWEEP_ASKS_WITHIN_MS,
-	SWEEP_JUDGES_WITHIN_MS,
+	runByHand,
 	standsDownNow,
 	sweepCallWatch,
+	sweepMinutes,
 } from "../extensions/work-integration/sweep-call.ts";
 import type { TreeCallOptions, TreeProvider } from "../lib/core/work/broker.ts";
 import {
@@ -139,13 +140,6 @@ import { cutTreeDir } from "../lib/internal/work-records.ts";
 
 /** The setting that names the modules giving providers other than git. */
 const PROVIDER_MODULES = "PI_SWEEP_PROVIDERS";
-
-/**
- * Set to anything by whoever runs it by hand, so the run says nothing
- * of starting here: the word stands sessions down for a week, on a
- * machine with no timer too.
- */
-const BY_HAND = "PI_SWEEP_BY_HAND";
 
 /** This package's name, as a provider module imports it. */
 const HARNESS = "agentic-harness.pi";
@@ -216,7 +210,7 @@ const OUTSIDE_IDLE_TAKES = 200;
  * phase. The ended trees and the search for settled branches before it
  * don't count, and a host's 20 are taken whatever the time, so a run
  * lasts as long as those took, then the other providers' share
- * (`OUTSIDE_OTHERS_FIRST_WITHIN_MS`), then the longer of the 20 and this
+ * (`sweep-call.ts`), then the longer of the 20 and this
  * and one take more, then the rest of the other providers' trees and
  * the dev shells' roots;
  * the run's 80 minutes end judging past them, and the unit's two hours
@@ -236,17 +230,6 @@ const OUTSIDE_IDLE_TAKES = 200;
  * (`sweep-call.ts`), that binds first, and this only where it is lifted.
  */
 const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
-
-/**
- * How long a run judges the other providers' ended trees, World's dev
- * trees chief among them, before its idle phase, judging the rest after
- * it. Judged only after it, they got none of the run's 80 minutes once
- * the ended worktrees and the idle phase had spent them: the runs ending
- * 02:15, 05:15 and 08:15 on 1 December left 666, 489 and 688 unjudged,
- * while 1,962 cut records had every owner gone. A minute of the run's
- * five (`sweep-call.ts`), where it was twenty of its eighty.
- */
-const OUTSIDE_OTHERS_FIRST_WITHIN_MS = 60 * 1000;
 
 /**
  * The pause before each idle take but the first. A take removes a tree's
@@ -304,7 +287,8 @@ const CALL_WITHIN_MS = 15 * 60 * 1000;
  * spare. On 29 November the 03:00 run met about 600 ended shareable trees
  * and was stopped at two hours, writing neither. Since a run judges for
  * five minutes from its turn (`sweep-call.ts`), that binds first; this
- * still ends one whose wait for its turn was long.
+ * still ends one whose wait for its turn was long, and it alone ends
+ * the judging of a run by hand whose minutes are lifted.
  */
 const OUTSIDE_STOPS_JUDGING_AT_MS = 80 * 60 * 1000;
 
@@ -371,7 +355,7 @@ export async function sweepOutside({
 		unmarkSweeperHere(sweepLockPath());
 		return refused(untrusted);
 	}
-	if ((env[BY_HAND] ?? "") !== "") {
+	if (runByHand(env)) {
 		tell("run by hand, so it says nothing of starting here");
 	} else {
 		// Said before it finds whether it may sweep: a run that stands
@@ -415,6 +399,9 @@ export async function sweepOutside({
 		tell(`didn't sweep: stood down for ${ON_A_CALL}; a run after it sweeps`);
 		return { end: "skipped", troubles };
 	}
+	// Read once the first look for a call has said whether it can ask.
+	const minutes = sweepMinutes(env, unasked);
+	if (minutes.says !== undefined) tell(minutes.says);
 	let questsRoot: string;
 	try {
 		questsRoot = await questsRootNow();
@@ -444,11 +431,9 @@ export async function sweepOutside({
 			),
 		idleTakes: OUTSIDE_IDLE_TAKES,
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
-		othersFirstWithinMs: OUTSIDE_OTHERS_FIRST_WITHIN_MS,
 		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
 		standsDownFor: () => standsDownNow(call, env),
-		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
-		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
+		...minutes.bounds,
 		betweenTrees: () => waitOutStall(ioPressure),
 		walked: (tree) => tell(walkedLine(tree)),
 		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),
@@ -769,7 +754,7 @@ function watched(
  * would never sweep again, its unit green throughout.
  */
 function restsAfterASweep(env: NodeJS.ProcessEnv): boolean {
-	if ((env[BY_HAND] ?? "") !== "") return false;
+	if (runByHand(env)) return false;
 	const own = sweptOutsideSince(sweepLockPath(), Date.now(), judgedProviders());
 	return own !== undefined;
 }

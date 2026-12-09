@@ -6,6 +6,7 @@ import {
 	type Host,
 	installHost,
 } from "../../../../../lib/core/session/index.ts";
+import { pidNamespaceHere } from "../../../../../lib/internal/process/pid-namespace.ts";
 import {
 	startTicksFromProcSync,
 	type TickedOwner,
@@ -45,6 +46,23 @@ describe("currentProcessIdentity", () => {
 			expect(me.startTicks).toBe(startTicksFromProcSync(process.pid));
 			const drifted = { ...me, startToken: "Thu Jan  1 00:00:00 1970" };
 			expect(probeProcess(drifted, localProcessDeps())).toBe("matching");
+		},
+	);
+
+	// A pid names a process only among those counted with it.
+	it("says which pid namespace its pid was counted in, where one is read", () => {
+		const me = currentProcessIdentity();
+		if (!me) throw new Error("expected an identity");
+
+		const space = pidNamespaceHere();
+		if (space === undefined) expect(me).not.toHaveProperty("pidSpace");
+		else expect(me.pidSpace).toBe(space);
+	});
+
+	it.runIf(existsSync("/proc/self/ns/pid"))(
+		"reads one where Linux names them",
+		() => {
+			expect(currentProcessIdentity()?.pidSpace).toMatch(/^pid:\[\d+\]$/u);
 		},
 	);
 

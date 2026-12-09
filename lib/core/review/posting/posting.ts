@@ -366,6 +366,44 @@ export function asksOfALink(typed: string): boolean {
 }
 
 /**
+ * A word that asks for a review and for nothing less, as "look" may.
+ * Not "reviewed" or "reviewer", which say one is done or who does it.
+ */
+const SAYS_REVIEW = /\breview(?:s|ing)?\b|\bfeedback\b/i;
+
+/** How a line opens that asks about a review, or thanks for one. */
+const SPEAKS_OF_ONE =
+	/^\s*(?:thanks?|thank\s+you|thx|what|how|why|when|where|who|which|did|does|do\s+(?:you|we|they)|is|are|was|were|has|have|had)\b/i;
+
+/** How a line opens that asks for something as a question. */
+const ASKS_KINDLY = /^\s*(?:(?:can|could|would|will)\s+(?:you|we)|please)\b/i;
+
+/** Whether one line of a person's asks for a review, outside a quote. */
+function asksOne(line: string): boolean {
+	if (line.trim().startsWith(">")) return false;
+	if (!SAYS_REVIEW.test(line) || SPEAKS_OF_ONE.test(line)) return false;
+	return !/\?\s*$/.test(line) || ASKS_KINDLY.test(line);
+}
+
+/**
+ * Whether a person's typed words ask for a review and say of nothing
+ * which: a line of them says "review" or "feedback" as something to
+ * do, none names a change or holds a link, and none says not to
+ * review or not to post, all outside a quoted line. A line that
+ * thanks for a review or asks about one ("what did the review find")
+ * asks for none: this is read narrowly, since what it opens posts
+ * unshown. Such words ask for a review of whatever the session they
+ * are typed in is about ("make sure it is a strong review"), which
+ * is for whoever hears them to say.
+ */
+export function asksAReviewOfNothing(typed: string): boolean {
+	const lines = read(typed);
+	if (lines.some((line) => line.turnsDown)) return false;
+	if (lines.some((line) => line.named.length > 0 || line.links)) return false;
+	return typed.split("\n").some(asksOne);
+}
+
+/**
  * The changes a person's typed words take a review back from: each
  * change named in a line that says not to review ("don't review",
  * "stop the review", "do not post a review") or not to post ("review

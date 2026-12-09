@@ -11,7 +11,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	clearWriting,
@@ -188,6 +188,50 @@ describe("writing a file whole", () => {
 				write("half");
 			}),
 		).toThrow("what fills it answered a promise");
+
+		expect(readFileSync(file, "utf8")).toBe("old");
+		expect(readdirSync(join(dir, WRITING))).toEqual([]);
+	});
+
+	it("hands the staged file once it holds every piece, with the file still as it was", () => {
+		const file = join(dir, "log.jsonl");
+		writeFileSync(file, "old");
+		const seen: string[] = [];
+
+		writeWholeBy(
+			file,
+			(write) => {
+				write("one ");
+				write("two\n");
+			},
+			{},
+			(staged) => {
+				seen.push(
+					dirname(staged),
+					readFileSync(staged, "utf8"),
+					readFileSync(file, "utf8"),
+				);
+			},
+		);
+
+		expect(seen).toEqual([join(dir, WRITING), "one two\n", "old"]);
+		expect(readFileSync(file, "utf8")).toBe("one two\n");
+	});
+
+	it("leaves it as it was, and nothing staged, when what is handed the staged file throws", () => {
+		const file = join(dir, "log.jsonl");
+		writeFileSync(file, "old");
+
+		expect(() =>
+			writeWholeBy(
+				file,
+				(write) => write("new"),
+				{},
+				() => {
+					throw new Error("what stands there couldn't be kept");
+				},
+			),
+		).toThrow("what stands there couldn't be kept");
 
 		expect(readFileSync(file, "utf8")).toBe("old");
 		expect(readdirSync(join(dir, WRITING))).toEqual([]);
