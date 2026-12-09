@@ -263,6 +263,9 @@ acknowledgements and thanks are not.
   park, close, carry, fill, move and answer.
 - [Pause](notes/pause.md): what a pause holds, one left for a
   session that isn't running, and a cell's hold.
+- [The Person's Own Window](notes/own-window.md): where an
+  agent's question, hold or pivot starts no turn, and what its
+  sender is told.
 - [An Ordered Carry](notes/ordered-carry.md): the one act that
   comes from elsewhere than the person: a carry its steer says
   an orchestrator, or this machine's node, ordered.

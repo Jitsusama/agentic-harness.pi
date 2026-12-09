@@ -67,7 +67,8 @@ describe("a rollover", () => {
 		await send(first.tools, "all", "hold", "Hold builds.");
 		const carry = { carried: {} as Record<string, unknown> };
 		first.emit(ROLLOVER_CARRY, carry);
-		expect(carry.carried.mesh).toEqual({ session });
+		// Nobody has spoken in it, so no start's words opened its log.
+		expect(carry.carried.mesh).toEqual({ session, started: false });
 		await first.fire("session_shutdown");
 
 		// The fresh log's quest record may not be written yet.
