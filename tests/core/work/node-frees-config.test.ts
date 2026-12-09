@@ -1,9 +1,15 @@
 /** The package config's switch for the node's word freeing a tree. */
 
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	nodeWordFreesOn,
 	SWITCHED_OFF,
@@ -18,8 +24,19 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	rmSync(place, { recursive: true, force: true });
 });
+
+/** A package config under `root`, as a config home, that switches it on. */
+function switchedOnUnder(root: string): void {
+	const folder = join(root, "pi", "agentic-harness.pi");
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(
+		join(folder, "config.json"),
+		JSON.stringify({ version: 1, sections: { work: { nodeWordFrees: true } } }),
+	);
+}
 
 /** A package config whose `work` section is `work`. */
 function configWith(work: unknown): void {
@@ -60,6 +77,29 @@ describe("whether the node's word may free a tree on this machine", () => {
 		expect(await nodeWordFreesOn(config), "a torn one leaves it off").toBe(
 			false,
 		);
+	});
+
+	it("is read from the home folder's config, whatever the config home says", async () => {
+		const home = join(place, "home");
+		vi.stubEnv("HOME", home);
+		vi.stubEnv("XDG_CONFIG_HOME", join(place, "elsewhere"));
+		switchedOnUnder(join(home, ".config"));
+
+		expect(await nodeWordFreesOn(), "the home folder's switches it on").toBe(
+			true,
+		);
+	});
+
+	it("is off where only a config home elsewhere says true", async () => {
+		const home = join(place, "home");
+		vi.stubEnv("HOME", home);
+		vi.stubEnv("XDG_CONFIG_HOME", join(place, "elsewhere"));
+		switchedOnUnder(join(place, "elsewhere"));
+
+		expect(
+			await nodeWordFreesOn(),
+			"a folder a command may write switches nothing on",
+		).toBe(false);
 	});
 
 	it("names the key to turn on in what the sweep's line says", () => {
