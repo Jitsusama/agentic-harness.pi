@@ -127,6 +127,20 @@ describe("asking a node whose ask this session's start was", () => {
 		expect(performance.now() - began).toBeLessThan(2_000);
 	});
 
+	// Who asked is the line a node keeps once a start is done, so an
+	// answer that says it is of no start still going, whatever else it
+	// leaves out.
+	it("asks once of an answer that says who asked and nothing of when the start was done", async () => {
+		const heard = await node(() => [
+			JSON.stringify({ Ok: { StartedOwn: { asked: persons } } }),
+		]);
+
+		const asked = await personAskedStart(socket(), 2_000, 20, 200);
+
+		expect(asked).toEqual({ at: AT, words: HASH, from: "home" });
+		expect(heard.connections.length).toBe(1);
+	});
+
 	it("asks once of a start that is kept and nobody the person asked", async () => {
 		const heard = await node(() => [JSON.stringify(started())]);
 
