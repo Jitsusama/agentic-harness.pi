@@ -404,6 +404,7 @@ export default function standingWidget(
 			quest: loadedQuest(session, join(stateDir("quest-workflow"), "sessions")),
 			machine: thisMachine(env),
 			words,
+			how: "typed",
 		});
 	});
 	// What each request sends: the person's line, then the note behind it.

@@ -32,8 +32,30 @@ export interface OwnLine {
 	readonly quest?: string;
 	/** This machine, as its realm names it. */
 	readonly machine: string;
-	/** What was said, whole. */
+	/** What was said, as {@link ownLineOf} keeps it. */
 	readonly words: string;
+	/** How it came. */
+	readonly how: OwnLineHow;
+}
+
+/**
+ * How a line came to its session: `typed` at its window or sent by a
+ * client as a plain line; `outside`, from the launcher, in the frame
+ * the harness puts round it; `look`, an answer picked from the look
+ * list, in the harness's sentence about it; `skill`, a skill asked for
+ * by name; `start`, handed to pi on its command line.
+ */
+export type OwnLineHow = "typed" | "outside" | "look" | "skill" | "start";
+
+/**
+ * How `words`, a line a session read as the person's, came, and the
+ * words to keep of it, for a pi started with the command line `args`.
+ */
+export function ownLineOf(
+	words: string,
+	_args: readonly string[] = process.argv.slice(2),
+): { how: OwnLineHow; words: string } {
+	return { how: "typed", words };
 }
 
 /** Two digits of `part`, for a date. */
@@ -44,6 +66,7 @@ export function ownLinesFile(
 	folder: string,
 	machine: string,
 	at: number,
+	_zone?: string,
 ): string {
 	// The day as the machine's own clock reads it, since "yesterday" is
 	// the person's and not UTC's.
@@ -58,7 +81,16 @@ export function ownLinesFile(
  * Append `line` to its day's file in `folder`, making both where they
  * are missing. Whether it was written whole.
  */
-export function keepOwnLine(folder: string, line: OwnLine): boolean {
+export function keepOwnLine(
+	folder: string,
+	line: OwnLine,
+	zone?: string,
+): string | undefined {
+	return keptOld(folder, line, zone) ? undefined : "not written";
+}
+
+/** The write as it was before its council. */
+function keptOld(folder: string, line: OwnLine, _zone?: string): boolean {
 	let opened: number | undefined;
 	try {
 		mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -70,7 +102,10 @@ export function keepOwnLine(folder: string, line: OwnLine): boolean {
 			constants.O_WRONLY |
 				constants.O_APPEND |
 				constants.O_CREAT |
-				constants.O_NOFOLLOW,
+				constants.O_NOFOLLOW |
+				// Never waiting, so a case with a pipe here fails or passes
+				// rather than holding its run for good.
+				constants.O_NONBLOCK,
 			0o600,
 		);
 		const kept = `${JSON.stringify({
