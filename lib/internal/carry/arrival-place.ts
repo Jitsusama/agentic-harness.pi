@@ -26,7 +26,9 @@
  *
  * A machine asking what a room would take, before a carry there ends a
  * session (room-takes.ts), names neither the folders checkouts go in
- * nor a room's shared trees, so it still judges only the first.
+ * nor a room's shared trees, which it can't see, so it judges the
+ * first as its own links lead and the third by the place's name alone
+ * ({@link roomSharesPlace}).
  *
  * Each is judged as its links really lead, the place's and the trees'
  * and home's alike, and a link that leads nowhere is refused, since
@@ -44,6 +46,26 @@ export const ROOM_CHECKOUT_ROOTS: readonly string[] = [];
 
 /** The name a tree takes inside its folder in a room's shared trees. */
 const ROOM_TREE = "src";
+
+/** The link under a room's home that leads into the trees its sessions share. */
+const ROOM_TREES_LINK: readonly string[] = ["world", "trees"];
+
+/**
+ * Whether `named`, a place as a done file names it under home
+ * (`~/world/trees/app/src`), is one a room's shared trees take by its
+ * name alone: a room's home reaches those trees through its
+ * `world/trees`, and takes a tree there by its name or as its `src`,
+ * under a name no dot hides. What stands there on the room, which may
+ * still refuse it, can't be seen from the machine a carry leaves.
+ */
+export function roomSharesPlace(named: string): boolean {
+	const [home, ...parts] = named.split("/");
+	if (home !== "~") return false;
+	if (!ROOM_TREES_LINK.every((part, at) => parts[at] === part)) return false;
+	const [name, part, ...deeper] = parts.slice(ROOM_TREES_LINK.length);
+	if (name === undefined || name === "" || hidden(name)) return false;
+	return part === undefined || (part === ROOM_TREE && deeper.length === 0);
+}
 
 /**
  * Where a place that is taken lies: in the work broker's trees, in the

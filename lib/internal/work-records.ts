@@ -50,6 +50,12 @@ export function cutTreeDir(): string {
 	return join(workDir(), "trees");
 }
 
+/**
+ * Who cut a tree a carry's arrival made, as its record says: no
+ * broker's provider, so no sweep and no release takes it.
+ */
+export const CARRIED = "carried";
+
 /** A tree the broker cut, still on disk, and the sessions its record names. */
 export interface RecordedTree {
 	readonly path: string;
@@ -60,6 +66,12 @@ export interface RecordedTree {
 	 * ask {@link snapshotsAmong} whether a folder is one.
 	 */
 	readonly snapshot?: true;
+	/**
+	 * Set where this record says a carry's arrival made the tree
+	 * ({@link CARRIED}): its contents came from another machine, and it
+	 * may lie anywhere under home, the person's own checkout included.
+	 */
+	readonly carried?: true;
 }
 
 /**
@@ -265,6 +277,7 @@ function recordedOf(tree: HeldTree): RecordedTree {
 		...(tree.identity !== undefined && pinnedCommit(tree.identity) !== undefined
 			? { snapshot: true as const }
 			: {}),
+		...(tree.providerId === CARRIED ? { carried: true as const } : {}),
 	});
 }
 
@@ -610,6 +623,12 @@ function canonical(path: string): string {
  * costs at most a command refused, or granted, once more and a retry:
  * reading the folder again on the thread at each command would stall
  * every session in a host while it ran.
+ *
+ * A record that says a carry's arrival made the tree is none of
+ * these: no agent here cut it, what it holds came from another
+ * machine by a done file trusted for nothing, and it may be the
+ * person's own checkout, which pi's own trust store answers for. A
+ * folder a broker's record names beside it is still an agent's.
  */
 export function isAgentCut(
 	folder: string,
@@ -617,6 +636,7 @@ export function isAgentCut(
 ): boolean {
 	const here = canonical(folder);
 	return recordedTrees(dir).some((tree) => {
+		if (tree.carried) return false;
 		const root = canonical(tree.path);
 		return here === root || here.startsWith(`${root}${sep}`);
 	});

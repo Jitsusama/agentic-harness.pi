@@ -13,9 +13,12 @@
  *
  * It is read from the home folder's settings alone, never from where
  * `XDG_CONFIG_HOME` points: the fence keeps the home folder's settings
- * read-only to every command and no other folder a config home may
- * name, so a switch read from one could be written by a command. A
- * machine whose settings live elsewhere leaves it off. The fence keeps
+ * read-only to every command, and pi's folder in a config home named
+ * elsewhere only on Linux, only for the pi that laid the fence and not
+ * past a link a command can swap (`fence-config-home.ts`), which is
+ * too little for a switch that removes trees: read from one, it could
+ * be written by a command. A machine whose settings live elsewhere
+ * leaves it off. The fence keeps
  * that entry of the home folder and not where a link in it leads, so
  * the file must truly lie under it: a home whose settings, or whose
  * config, are a link into another folder leaves it off as well.

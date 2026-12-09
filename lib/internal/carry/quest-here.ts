@@ -30,6 +30,7 @@ import {
 	wasLost,
 } from "../quest/sessions/session-registry.ts";
 import { checkoutFolder, treesHere } from "../quest/workspace/tree-place.ts";
+import { rosterHolds } from "../session/host-holds.ts";
 import { type RecordedTree, recordedTrees } from "../work-records.ts";
 import { type CarriedAbove, readmesAboveHere } from "./above.ts";
 import { continuedSessions, neverRan } from "./session-logs.ts";
@@ -146,6 +147,90 @@ export function runsHere(record: SessionRecord): boolean {
 	return (
 		record.process !== undefined &&
 		probeProcess(record.process, localProcessDeps()) === "matching"
+	);
+}
+
+/** What this machine can say of whether a session's pi runs now. */
+export type Runs = "runs" | "gone" | "unknown";
+
+/**
+ * What this machine says of whether `record`'s pi runs now. A session
+ * a host's roster keeps runs, whatever process its record names: the
+ * plain pi it moved from, or a host that ended and takes it up again.
+ * Else its process is asked of this machine: one that matches runs,
+ * one that is gone doesn't. A record that names no process, as one
+ * whose pi couldn't say its own start, or one this machine can't ask
+ * of, is unknown, unless the record says its session closed.
+ *
+ * What it can't see: a host's roster that can't be read keeps nothing
+ * here, so a hosted session whose record names a process since gone
+ * reads as gone while that roster is unreadable.
+ */
+export function runsNow(
+	record: SessionRecord,
+	kept: () => ReadonlyMap<string, string> = rosterHolds,
+): Runs {
+	if (kept().has(record.sessionId)) return "runs";
+	const probe =
+		record.process === undefined
+			? "unknown"
+			: probeProcess(record.process, localProcessDeps());
+	if (probe === "matching") return "runs";
+	if (probe === "gone") return "gone";
+	return record.closedAt === undefined ? "unknown" : "gone";
+}
+
+/**
+ * Whether a pi on this machine runs `session`, by its record in the
+ * registry at `dir`, asked of `runs`. No record says none does, and
+ * `runs` isn't asked, so a roster that keeps a session with no record
+ * here counts for nothing. One
+ * that can't be read, or reads as no record, or whose pi this machine
+ * can't say runs or not, says `unread`: a caller that would move a
+ * running session's work has it count as running, and says so by
+ * name, since left to a default one that forgot would move it.
+ */
+export function runsByRecord(
+	dir: string,
+	session: string,
+	unread: boolean,
+	runs: (record: SessionRecord) => Runs = runsNow,
+): boolean {
+	let text: string;
+	try {
+		text = readFileSync(join(dir, `${session}.json`), "utf8");
+	} catch (error) {
+		// No record here: no pi here has loaded it. Any other fault
+		// leaves whether one has unknown.
+		return (error as NodeJS.ErrnoException).code === "ENOENT" ? false : unread;
+	}
+	try {
+		const record = parseSessionRecord(JSON.parse(text));
+		if (record === undefined) return unread;
+		const now = runs(record);
+		return now === "unknown" ? unread : now === "runs";
+	} catch {
+		// Half written, or what was asked of it threw: what it will say
+		// isn't known yet.
+		return unread;
+	}
+}
+
+/**
+ * Whether a pi on this machine runs `session` again, as a settle asks
+ * before it lets the session's place here go: by the process its
+ * record in the registry at `dir` names, and that alone. A record
+ * that can't be read, names no process or names one this machine
+ * can't ask after counts as none running, and no host's roster is
+ * asked, as a settle has read one since before arrivals asked: a
+ * settle that took a roster's word would refuse where it never has.
+ * A roster drops a hold once a deliberate close commits; no test here
+ * shows a carry away's close of a hosted session is one by the time
+ * its settle asks.
+ */
+export function runsAgain(dir: string, session: string): boolean {
+	return runsByRecord(dir, session, false, (record) =>
+		runsHere(record) ? "runs" : "gone",
 	);
 }
 
