@@ -358,7 +358,7 @@ async function keepPersonsAsk(
 	const text = seedAskText(raw);
 	if (said === undefined || typeof said === "string" || text === undefined) {
 		const why = typeof said === "string" ? said : "node";
-		noteStartUnasked(ctx, why);
+		noteStartUnasked(ctx, why, text);
 		if (why !== "node") {
 			process.stderr.write(
 				`[quest-workflow] a sprout's node says the person asked its start, but ${NOT_TAKEN[why]}, so its words are taken as nobody's ask\n`,

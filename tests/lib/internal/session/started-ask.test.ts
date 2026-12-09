@@ -9,11 +9,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	forgetStartedAsk,
 	keepStartedAsk,
 	noteStartUnasked,
 	type StartedAsk,
 	startAskedByPerson,
 	startUnasked,
+	startWords,
 	takeStartedAsk,
 } from "../../../../lib/internal/session/started-ask.ts";
 import { WORKER_SOCKET_VARIABLE } from "../../../../lib/mesh/worker-socket.ts";
@@ -204,5 +206,27 @@ describe("an ask kept from a start until its first words arrive", () => {
 		noteStartUnasked(session, "lapsed");
 
 		expect(startUnasked(session), "with why").toBe("lapsed");
+	});
+
+	it("keeps what a start that is nobody's ask was asked with, until the session becomes another", () => {
+		expect(startWords(session), "before").toBeUndefined();
+
+		noteStartUnasked(session, "node", "heavily review https://chat.example/p1");
+
+		expect(startWords(session), "kept").toBe(
+			"heavily review https://chat.example/p1",
+		);
+
+		noteStartUnasked(session, "other");
+
+		expect(startWords(session), "a note with no words keeps none").toBe(
+			undefined,
+		);
+
+		noteStartUnasked(session, "node", "review it");
+		forgetStartedAsk(session);
+
+		expect(startWords(session), "forgotten").toBeUndefined();
+		expect(startUnasked(session), "with why it was nobody's").toBeUndefined();
 	});
 });

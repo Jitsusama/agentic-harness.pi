@@ -201,6 +201,20 @@ describe("his line saying to post, typed in the run that shows the draft", () =>
 		expect(posts()).toBe(0);
 	});
 
+	it("goes as last shown where the draft changed and was shown again in the run his line began", async () => {
+		const { hears, drafts, shows, publishes, posts } = session([916]);
+		await drafts(916, "comment");
+		await shows(916);
+		hears("post them");
+		await drafts(916, "approve");
+		await shows(916);
+
+		expect(await publishes(916)).toContain(
+			"Posted an approval on Shopify/world#916, as shown",
+		);
+		expect(posts()).toBe(1);
+	});
+
 	it("still goes once only for each draft", async () => {
 		const { hears, drafts, shows, publishes, posts } = session([915]);
 		hears("post it");
@@ -383,11 +397,12 @@ describe("what his line does not reach", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("is a draft changed since it was shown, which is shown again and takes a later line", async () => {
-		const { hears, drafts, shows, publishes, posts } = session([72]);
+	it("is a draft changed in a later run than his line's, which is shown again and takes a later line", async () => {
+		const { stub, hears, drafts, shows, publishes, posts } = session([72]);
 		await drafts(72, "comment");
 		await shows(72);
 		hears("post them");
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
 		await drafts(72, "approve");
 
 		const changed = await publishes(72);

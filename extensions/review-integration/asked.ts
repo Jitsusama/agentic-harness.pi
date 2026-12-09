@@ -20,10 +20,19 @@
  * said no "review" and named no change. A line of his that points the
  * session at a change is his ask for it, whatever its verb; and where
  * it points at a message, by a link that is no change's, the change
- * is each one whose diff the session reads in the run that line
- * started. What that still gives him: nothing is posted in his name
- * on a change read once that run is over, or after anything else
- * arrives, whoever sent it; nor on one he said not to review.
+ * is each one whose diff the session reads while that line stands.
+ *
+ * On 9 December he asked for a holistic review of a message about a
+ * colleague's change. The cell wrote it over several runs, with lines
+ * of his and a peer's word between them, read the change's stack-mate
+ * too, and then held both for "post it", twice: "I should not have to
+ * type post it when I explicitly asked it to review for me." A
+ * pointing line had ended with its own run and at whatever arrived
+ * first. It now stands until a review has gone on it and the run that
+ * sent it has ended, for as long as any ask at most. What that still
+ * gives him: nothing is posted in his name on a change first read
+ * after the run its review went in, nor on one he said not to
+ * review, nor by a session he asked nothing of.
  *
  * What the program holds it to, since the session's own word for any
  * of it would be the model's:
@@ -34,14 +43,16 @@
  *   started, the read begun after it was typed: which change a
  *   message means is the session's reading, so the program bounds
  *   when it may be read, and says of no change that he asked for it
- *   until it is. The reach ends with that run, and at whatever
- *   arrives first: his next line, a command to pi, an extension's
- *   message, words over rpc. A line typed to wait for the run going
- *   reaches the run it starts. A change he said not to review is out
- *   of its reach until he names it. Words that name no change and
- *   hold no link grant nothing. Not held: a peer's message that
- *   reaches the session inside that run is read by it as any other,
- *   so a change it speaks of may be read there.
+ *   until it is. The reach ends with the run a review went on it
+ *   in, at a line of his that takes every review back or points at
+ *   another link, and a day after it was typed. A change he said
+ *   not to review is out of its reach until he names it. Words that
+ *   name no change and hold no link grant nothing, but where the
+ *   session was started with words that are nobody's ask and his
+ *   line asks for a review: that is his ask for what the start named
+ *   or pointed at ({@link takeUpStart}). Not held: a peer's message
+ *   that reaches the session while the line stands is read by it as
+ *   any other, so a change it speaks of may be read there.
  * - Once: a review published settles every ask of that change made
  *   before it, however many lines asked and however the change is
  *   spelled to the tool. A remark sent outside a draft is no review
@@ -98,6 +109,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
 import {
+	asksAReviewOfNothing,
 	asksOfALink,
 	changeKey,
 	isNamed,
@@ -111,6 +123,7 @@ import { sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import {
 	forgetStartedAsk,
+	startWords,
 	takeStartedAsk,
 } from "../../lib/internal/session/started-ask.ts";
 import { count } from "../../lib/ui/count.ts";
@@ -181,11 +194,11 @@ interface Asked {
 	/** How many asks, posts and takings back there have been. */
 	order: number;
 	/**
-	 * The ask that points at a link, while the run it started goes: a
-	 * change read now is one read in answering it. It outlives `runs`
-	 * run ends: one where it was typed to wait for the run going.
+	 * The ask that points at a link, while it stands: a change read now
+	 * is one read in answering it. It is `posted` once a review has gone
+	 * on it, and the end of that run ends it.
 	 */
-	pointing?: { readonly ask: Ask; runs: number };
+	pointing?: { readonly ask: Ask; posted?: true };
 	/**
 	 * Each change, by its key, the person said not to review and has
 	 * not named in an ask since: no pointing line reaches it.
@@ -305,19 +318,19 @@ export function hasPersonsWindow(ctx: ExtensionContext): boolean {
  * ask of each change it says not to review, or every ask there is
  * where it says so and names none; then kept as an ask where it names
  * a change and asks for a review of it, or asks for one of what a link
- * leads to. Any line ends the reach of a pointing line before it to
- * changes not yet read. The caller has told whose words these are,
- * and whether they `wait` for the run going to end before they start
- * one.
+ * leads to. A line that points at a link takes the place of a
+ * pointing line before it, and one that takes every review back ends
+ * its reach; any other leaves it standing. A line that asks for a
+ * review and says of nothing which is an ask for what the session
+ * was started with, where a start's words are nobody's
+ * ({@link takeUpStart}). The caller has told whose words these are.
  */
-export function noteAsk(
-	session: ExtensionContext,
-	text: string,
-	waits = false,
-): void {
+export function noteAsk(session: ExtensionContext, text: string): void {
 	const state = asked(session);
-	delete state.pointing;
-	if (takesEveryReviewBack(text)) state.asks.length = 0;
+	if (takesEveryReviewBack(text)) {
+		state.asks.length = 0;
+		delete state.pointing;
+	}
 	const back = reviewsTakenBack(text);
 	if (back.length > 0) {
 		state.order += 1;
@@ -329,8 +342,39 @@ export function noteAsk(
 	}
 	const names = reviewsAskedFor(text);
 	for (const named of names) state.declined?.delete(keyOfNamed(named));
-	keep(state, { text, at: Date.now(), names, waits });
+	keep(state, { text, at: Date.now(), names });
+	takeUpStart(session, state, text);
 	keepNow(state);
+}
+
+/**
+ * Keep `text`, a line the person typed, as their ask for what the
+ * session was started with, where the start's words are nobody's ask
+ * and the line asks for a review and says of nothing which. On 9
+ * December a cell was started for him by another, his words quoted,
+ * and he typed in its window "make sure we do a strong review": he
+ * had read what the cell was for and asked for the review, yet no ask
+ * of his stood there. The start's words say which change or which
+ * link; that a review is asked is his line's alone, so a start that
+ * asked for none gives nothing, nor a change he said not to review.
+ */
+function takeUpStart(
+	session: ExtensionContext,
+	state: Asked,
+	text: string,
+): void {
+	if (!asksAReviewOfNothing(text)) return;
+	const start = startWords(session)?.trim();
+	if (start === undefined) return;
+	const names = reviewsAskedFor(start).filter(
+		(named) => state.declined?.has(keyOfNamed(named)) !== true,
+	);
+	keep(state, {
+		text: `${text.trim()} (typed where this session was started with: ${start})`,
+		at: Date.now(),
+		names,
+		of: start,
+	});
 }
 
 /**
@@ -343,12 +387,13 @@ function keep(
 		readonly text: string;
 		readonly at: number;
 		readonly names: readonly NamedChange[];
-		readonly waits: boolean;
 		readonly started?: string;
+		/** The words that say what is asked for, where `text` holds more. */
+		readonly of?: string;
 	},
 ): void {
 	// Never so of a line that names a change.
-	const points = asksOfALink(heard.text);
+	const points = asksOfALink(heard.of ?? heard.text);
 	if (heard.names.length === 0 && !points) return;
 	state.order += 1;
 	const ask: Ask = {
@@ -356,12 +401,15 @@ function keep(
 		order: state.order,
 		at: heard.at,
 		names: heard.names,
-		...(pointsAlone(heard.text) ? { pointer: true as const } : {}),
+		// A line that took up a start's words asked for a review itself.
+		...(heard.of === undefined && pointsAlone(heard.text)
+			? { pointer: true as const }
+			: {}),
 		...(points ? { read: new Set<string>() } : {}),
 		...(heard.started === undefined ? {} : { started: heard.started }),
 	};
 	state.asks.push(ask);
-	if (points) state.pointing = { ask, runs: heard.waits ? 1 : 0 };
+	if (points) state.pointing = { ask };
 	if (state.asks.length > ASKS_MOST) state.asks.shift();
 }
 
@@ -375,7 +423,6 @@ function keep(
 export function noteStartedAsk(
 	session: ExtensionContext,
 	text: string,
-	waits = false,
 ): boolean {
 	const started = takeStartedAsk(session, text);
 	if (started === undefined) return false;
@@ -387,29 +434,31 @@ export function noteStartedAsk(
 		text: started.text,
 		at: started.at,
 		names: reviewsAskedFor(started.text),
-		waits,
 		started: started.from,
 	});
 	return true;
 }
 
 /**
- * Something reached `session` that may not be the person's line: a
- * pointing line before it reaches no change read from here on.
- */
-export function endReach(session: ExtensionContext): void {
-	delete asked(session).pointing;
-}
-
-/**
- * A run of `session` ended: a pointing line reaches no change read
- * after the run it started, which for one typed to wait is the next.
+ * A run of `session` ended: a pointing line a review has gone on
+ * reaches no change read from here on. One no review has gone on yet
+ * stands, since a review may take several runs to write.
  */
 export function noteRunEnd(session: ExtensionContext): void {
 	const state = asked(session);
-	if (state.pointing === undefined) return;
-	if (state.pointing.runs > 0) state.pointing.runs -= 1;
-	else delete state.pointing;
+	if (state.pointing?.posted === true) delete state.pointing;
+}
+
+/**
+ * The pointing line of `state` that still stands: none once it is as
+ * old as any ask may be.
+ */
+function reaching(state: Asked): Ask | undefined {
+	const ask = state.pointing?.ask;
+	if (ask === undefined) return undefined;
+	if (ask.at > Date.now() - ASKED_FOR_MS) return ask;
+	delete state.pointing;
+	return undefined;
 }
 
 /** The pointing line whose reach a read begun now is in, as {@link noteRead} is told it. */
@@ -417,7 +466,7 @@ export type Reach = object | undefined;
 
 /** The reach a read of a diff begun now in `session` is in. */
 export function reachNow(session: ExtensionContext): Reach {
-	return asked(session).pointing?.ask;
+	return reaching(asked(session));
 }
 
 /** Forget what `session` was asked and read, as it becomes another session. */
@@ -450,7 +499,7 @@ export function noteRead(
 	if (key === undefined || head === undefined) return;
 	const state = asked(session);
 	state.read.set(key, head);
-	const pointing = state.pointing?.ask;
+	const pointing = reaching(state);
 	if (pointing === undefined || pointing !== reach) return;
 	const read = pointing.read;
 	if (read === undefined || read.has(key)) return;
@@ -460,12 +509,12 @@ export function noteRead(
 }
 
 /**
- * The pointing line that may yet reach the change of this key: its
- * run still going, no review sent on the change since, and the change
+ * The pointing line that may yet reach the change of this key: it
+ * still stands, no review sent on the change since, and the change
  * not one the person said not to review.
  */
 function pointingAt(state: Asked, key: string | undefined): Ask | undefined {
-	const pointing = state.pointing?.ask;
+	const pointing = reaching(state);
 	if (pointing === undefined || key === undefined) return undefined;
 	if (state.declined?.has(key) === true) return undefined;
 	return (state.settled.get(key) ?? 0) > pointing.order ? undefined : pointing;
@@ -549,7 +598,7 @@ export function pointedAtBy(
 /** What a pointing ask was, as a refusal opens with it. */
 function whosePointing(pointing: Ask): string {
 	return pointing.started === undefined
-		? "The person's last line"
+		? "A line the person typed"
 		: "What the person started this session with";
 }
 
@@ -661,6 +710,8 @@ export function askedGrant(
 			// whichever line is said back.
 			state.order += 1;
 			state.settled.set(key, state.order);
+			// A pointing line a review has gone on ends with this run.
+			if (state.pointing?.ask === ask) state.pointing.posted = true;
 			// Written down before anything is sent: a pi that starts again
 			// between the two loses this post and never makes it twice.
 			keepNow(state);

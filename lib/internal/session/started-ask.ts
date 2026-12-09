@@ -72,6 +72,8 @@ export type Unasked = "node" | "other" | "lapsed" | "taken" | "unwritten";
 interface Started {
 	ask?: StartedAsk;
 	unasked?: Unasked;
+	/** What a start that is nobody's ask was asked with. */
+	words?: string;
 }
 
 function started(session: SessionRef): Started {
@@ -93,6 +95,7 @@ export function forgetStartedAsk(session: SessionRef): void {
 	const kept = started(session);
 	delete kept.ask;
 	delete kept.unasked;
+	delete kept.words;
 }
 
 /**
@@ -149,13 +152,30 @@ function clearLapsed(dir: string, now: number): void {
 	}
 }
 
-/** Note that `session` was started with words that are nobody's ask. */
+/**
+ * Note that `session` was started with `words`, which are nobody's
+ * ask: kept so a line the person types there can take them up
+ * ({@link startWords}).
+ */
 export function noteStartUnasked(
 	session: SessionRef,
 	why: Unasked = "node",
-	_words?: string,
+	words?: string,
 ): void {
-	started(session).unasked = why;
+	const kept = started(session);
+	kept.unasked = why;
+	if (words === undefined) delete kept.words;
+	else kept.words = words;
+}
+
+/**
+ * What `session` was started with, where that is nobody's ask. Whoever
+ * started pi wrote it, so by itself it asks for nothing: it is what a
+ * line the person types in the session's window speaks of when that
+ * line names nothing.
+ */
+export function startWords(session: SessionRef): string | undefined {
+	return started(session).words;
 }
 
 /** Why `session`'s start is nobody's ask, where that was noted. */

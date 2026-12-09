@@ -365,6 +365,26 @@ export function asksOfALink(typed: string): boolean {
 	return lines.some((line) => line.asks) || pointsAlone(typed);
 }
 
+/** A word that asks for a review and for nothing less, as "look" may. */
+const SAYS_REVIEW = new RegExp(`\\b${A_REVIEW}\\b`, "i");
+
+/**
+ * Whether a person's typed words ask for a review and say of nothing
+ * which: a line of them says "review" or "feedback", none names a
+ * change or holds a link, and none says not to review or not to post,
+ * all outside a quoted line. Such words ask for a review of whatever
+ * the session they are typed in is about ("make sure it is a strong
+ * review"), which is for whoever hears them to say.
+ */
+export function asksAReviewOfNothing(typed: string): boolean {
+	const lines = read(typed);
+	if (lines.some((line) => line.turnsDown)) return false;
+	if (lines.some((line) => line.named.length > 0 || line.links)) return false;
+	return typed
+		.split("\n")
+		.some((line) => !line.trim().startsWith(">") && SAYS_REVIEW.test(line));
+}
+
 /**
  * The changes a person's typed words take a review back from: each
  * change named in a line that says not to review ("don't review",
