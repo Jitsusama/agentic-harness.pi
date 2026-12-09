@@ -14,9 +14,32 @@ import {
 	WORK_TREE_CLAIMS,
 } from "../../../lib/core/work/events.ts";
 
-/** Find a held tree by the key or path a caller named. */
+/** The folder a whole path leads to, or nothing where none stands there. */
+function folderOf(path: string): string | undefined {
+	if (!isAbsolute(path)) return undefined;
+	try {
+		return realpathSync(path);
+	} catch {
+		// Nothing stands there, or it can't be followed: it names no folder.
+		return undefined;
+	}
+}
+
+/**
+ * Find a held tree by the key or path a caller named. A path names
+ * the tree whose record spells it so, and failing that the one whose
+ * record leads to the same folder another way: a tree a carry made
+ * in the trees a room's sessions share is recorded by home's link to
+ * them, and a session standing in it names it as the disk has it. It
+ * gives a tree its holder can act on by either name, and costs one
+ * look at the disk for each held tree where no record matched.
+ */
 export function heldByName(held: readonly HeldTree[], name: string) {
-	return held.find((h) => h.identity.key === name || h.path === name);
+	const spelled = held.find((h) => h.identity.key === name || h.path === name);
+	if (spelled !== undefined) return spelled;
+	const folder = folderOf(name);
+	if (folder === undefined) return undefined;
+	return held.find((h) => folderOf(h.path) === folder);
 }
 
 /** Who a tree another holder claims was cut by, as far as this tool knows. */
