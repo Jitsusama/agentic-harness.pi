@@ -460,7 +460,7 @@ describe("the folder a returning session's records are asked about", () => {
 			"the folder its arrival made",
 		).toBeUndefined();
 		expect(asked("1:2:3")).toBe(
-			"the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since",
+			"the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since, which stays until a person moves it out of the place",
 		);
 	});
 });

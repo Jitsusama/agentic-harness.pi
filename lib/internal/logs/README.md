@@ -16,3 +16,11 @@ distiller and the session's own search.
 - **`recall-on-disk.ts`**: the history a rolled-over session left in
   its older logs, marked for one recall a line at a time, so a search
   never holds a whole log.
+- **`wrote.ts`**: what a log's line holds of the person's words and
+  the model's, and the lines of them that say something, each one
+  printable line.
+- **`recall-ask.ts`**: a recall of what sessions wrote, read within
+  what one ask may hold.
+- **`recall-lines.ts`**: the lines sessions on this machine wrote
+  that answer such a recall, read from their logs for the program a
+  node runs (`scripts/pi-recall.ts`).

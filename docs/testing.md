@@ -196,7 +196,8 @@ script writes no record of its own. Inside the agent fence, which hides the
 builders' key, it prints that call instead, to be run alone, which the
 fence lets out. Given test files, it runs only those, which answers for a
 branch's own tests but clears no merge. On the lender its files run side
-by side, one for each two cores and at most eight (`PI_HOST_WORKERS`,
+by side, one for each two cores and at most sixteen, or eight on a
+machine of fewer than 64 cores (`PI_HOST_WORKERS`,
 which `scripts/host-run.sh` sets from the lender's own cores), since
 nothing else runs there and each file keeps its host's folders its own;
 on a laptop, which sets none,
@@ -208,7 +209,7 @@ from the harness's own repository, lays main's own `scripts/` apart
 from it, and runs that gate on it (`scripts/gate-there-run.sh`), and
 the room's answer is the gate's: its exit, and the line it closes on.
 Where the room has a door for heavy starts (`pick-room`) the gate
-starts through it, saying eight cores; a room that turns it away, or
+starts through it, saying sixteen cores; a room that turns it away, or
 whose door ends without starting the gate, ends the run 75, which
 judged nothing, so the asking machine asks again, ten times in all a
 minute apart, before it says no room took the gate. A gate that itself
@@ -258,7 +259,8 @@ no test file fails the check at once, whatever the base does: five runs
 on 5 December read one that wouldn't start, at the head and the base
 alike, as a failure the base shares. A judging's first run gives the
 process lane a file for each two cores to run at once
-(`PI_HOST_WORKERS`, at most eight, and only a whole number counts),
+(`PI_HOST_WORKERS`, at most sixteen, or eight on a machine of fewer
+than 64 cores, and only a whole number counts),
 in a group of its own that never runs beside the unit lane's, since
 vitest refuses two lanes of one group that differ in their workers,
 and it says on its first lines how many it chose. Until 9 December

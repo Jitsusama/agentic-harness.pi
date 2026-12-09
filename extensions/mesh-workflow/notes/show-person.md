@@ -56,7 +56,10 @@ its agent which went ([`looks-clock.ts`](../looks-clock.ts)). A look that asks f
 most four short labels, kept as `choices: [{value, label}]`; the
 launcher answers it with the steer act `answer` (see [A Steer's Acts](steer-acts.md)), and the
 session resolves it ("answered: <label>", with `answer` and
-`answeredAt`) and tells its agent what he picked. On a machine
+`answeredAt`) and tells its agent what he picked. A look pointed
+at again keeps its id and its place, so its record counts which
+showing it is (`raised`), and an answer naming the showing it
+read is taken by no later one. On a machine
 whose node names a worker socket, as a cloud room's does, no
 launcher reads its look list, so each look is also raised as an
 approval want with its choices, or one saying it was seen, and so

@@ -28,7 +28,8 @@
 # the runtime optimus's hosts are proven on, which
 # `nix-store -r STORE-PATH` brings from the builds optimus shares.
 # Whoever names it answers for its being that one. With eight files at
-# once the suite took about 20 minutes of a room on 4 December, so a
+# once the suite took about 20 minutes of a room on 4 December, and
+# with sixteen about nine of a room of 88 cores on 9 December, so a
 # room's `review.merge.gates` entry names its time.
 set -euo pipefail
 
