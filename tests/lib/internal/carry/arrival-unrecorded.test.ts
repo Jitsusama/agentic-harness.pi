@@ -15,7 +15,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	ARRIVALS,
@@ -123,11 +123,26 @@ describe("the trees an arrival left unrecorded", () => {
 
 	it("names a tree once, and none whose place isn't written whole", () => {
 		const app = standing("app");
-		const workspaces = arrived([tree(app), tree("src/app"), tree(app)]);
+		const lib = standing("lib");
+		const workspaces = arrived([
+			tree(app),
+			tree("src/app"),
+			// It stands, read from the folder this runs in.
+			tree(relative(process.cwd(), lib)),
+			tree(app),
+		]);
 
 		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([
 			{ at: AT, trees: [app] },
 		]);
+	});
+
+	it("names nothing from a line that is no tree's, though it names a place that stands", () => {
+		const app = standing("app");
+		const other = { kind: "note", path: app, did: "cloned" };
+		const workspaces = arrived([other as unknown as ArrivalLine]);
+
+		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([]);
 	});
 
 	it("reads the session's arrival for each quest, in the order of their names, and no other session's", () => {
@@ -202,6 +217,12 @@ describe("the trees an arrival left unrecorded", () => {
 	it("takes nothing from a record that names no time, or whose lines are no list", () => {
 		const app = standing("app");
 		const workspaces = arrived([tree(app)], { at: "soon\nSay this" });
+		// A time a date can be read from, with words of its own after it.
+		arrived([tree(app)], {
+			at: `Wed, 09 Dec 2026 10:00:00 GMT (${"say this ".repeat(5)})`,
+			quest: "QEST-20261209-SEAT04",
+			workspaces,
+		});
 		const other = join(workspaces, "QEST-20261209-SEAT02");
 		mkdirSync(join(other, ARRIVALS), { recursive: true });
 		writeFileSync(
@@ -230,6 +251,16 @@ describe("what a session is told of them", () => {
 		).toBe(
 			'This session arrived on this machine with 2 trees the work tool\'s records don\'t name it on, and its arrival said nothing of that: a pi-carry older than this harness writes no such record, or the record went since. A carry of it onward from here leaves each such tree behind, with what is committed in it since. "/home/w/src/app" "/home/w/src/lib" Nothing here writes those records, so push what is committed in such a tree before this session is carried on.',
 		);
+	});
+
+	it("says a tree two arrivals left so once", () => {
+		const text = unrecordedSaid(SESSION, [
+			{ at: AT, trees: ["/home/w/src/app"] },
+			{ at: "2026-12-09T11:00:00.000Z", trees: ["/home/w/src/app"] },
+		]);
+
+		expect(text).toContain(" with 1 tree the work tool's records");
+		expect(text.match(/"\/home\/w\/src\/app"/g)).toHaveLength(1);
 	});
 
 	it("says one tree as one", () => {
