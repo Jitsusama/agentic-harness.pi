@@ -14,7 +14,8 @@
  */
 
 /** Why a tree holding a change git knows of, or a file it doesn't, is kept. */
-const KEPT_UNCOMMITTED = "it has uncommitted changes, which exist nowhere else";
+export const KEPT_UNCOMMITTED =
+	"it has uncommitted changes, which exist nowhere else";
 
 /**
  * Why a clean, detached tree at a commit nothing else holds is kept. A

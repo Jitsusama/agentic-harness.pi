@@ -813,6 +813,33 @@ as the statuses above already answer it without git, nor is a keep
 made while git didn't answer, or of a tree whose record can't say
 when it was last used.
 
+In the outside runner, a tree kept for work only it holds has that
+work put aside whole and then goes (`sweep-put-aside.ts`): one with
+uncommitted changes, one at a commit no branch or tag holds, and one
+holding more than a branch no remote holds. On 9 December one machine
+kept 39 trees for those three reasons, about 45 MB each, with its disk
+past its person's line. Once the tree is moved aside under its
+record's lock, git stages all it holds by its own index, ignored
+files that no build makes again included, and writes it as a commit
+under `refs/pi-aside/` in the tree's repository. A commit beside it
+keeps what was staged apart from what was not, and each commit only
+the tree's reflog held is made a parent. The tree's entry in `taken`
+names the ref as `aside`, and the ref's commit says the three git
+commands that bring the tree back as it stood; its branch stays.
+Never a tree a quest claims or one nothing recorded the cutting of,
+and only once its HEAD has stood still a day. A tree whose work
+can't be held whole is put back as it was, its index byte for byte,
+and kept saying both reasons: a rebase, merge, pick, revert or
+bisect part way; a submodule or a repository inside it; a file git
+was told to assume unchanged; a file on disk its sparse checkout
+leaves out; more than 256 MiB of untracked and ignored files; a
+reflog of more than 2,000 commits; or a file or the index changed
+within the day, which alone is not remembered in `ended-kept.json`.
+Left as they are: nothing removes a ref under `refs/pi-aside/`, so
+each stays until someone deletes it; a file that changes below a
+folder git ignores whole is read by the folder's own time; and a
+host's own sweep, which paces nothing, keeps such trees as before.
+
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
 
