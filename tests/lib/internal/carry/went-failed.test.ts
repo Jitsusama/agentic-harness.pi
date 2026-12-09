@@ -214,6 +214,18 @@ describe("whether a session whose carry from this machine failed is away", () =>
 		).toEqual({ kind: "there", to: "kestrel", seen: "arriving" });
 	});
 
+	it("was made when the earliest stamp says, where two quests' done files were written at one time", () => {
+		const workspaces = folder(made, "workspaces");
+		const put = LEFT + 5 * 60_000;
+		done(workspaces, put, QUEST, stampOf(LEFT + 60_000));
+		done(workspaces, put, OTHER, stampOf(LEFT));
+
+		expect(carriedAway(asked(workspaces))).toMatchObject({
+			at: put,
+			made: LEFT,
+		});
+	});
+
 	// A machine whose clock runs ahead says home a word stamped ahead of
 	// this one. Left out, the word that the carry failed stood for as
 	// long as that clock was ahead, and a start was let in beside it.

@@ -11,8 +11,10 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -48,6 +50,24 @@ function standing(more: Partial<SettingAside> = {}) {
 /** What the file at `path` holds, or nothing where none is there. */
 const held = (path: string) =>
 	existsSync(path) ? readFileSync(path, "utf8") : undefined;
+
+/** What a naming that the disk refuses with `code` throws. */
+const refused = (code: string) =>
+	Object.assign(new Error(`${code}: link`), { code });
+
+/**
+ * A file outside the folder, holding what the carry's does, as one a
+ * link there could lead to; and how many names it has.
+ */
+function hidden() {
+	const path = join(folder(made, "hidden"), "key");
+	writeFileSync(path, "the carry's\n");
+	return { path, names: () => lstatSync(path).nlink };
+}
+
+/** Names a file again as a system does that follows a link to what it leads to. */
+const following = (from: string, to: string) =>
+	linkSync(realpathSync(from), to);
 
 describe("a file set aside under a second name", () => {
 	it("stands under that name alone, with nothing else left beside it", () => {
@@ -89,6 +109,30 @@ describe("a file set aside under a second name", () => {
 		expect(judged).toEqual(["a newer carry's\n"]);
 		expect(held(file)).toBe("a newer carry's\n");
 		expect(readdirSync(dir)).toEqual([FILE]);
+	});
+
+	// Judged by its first name, the file named would be left with no
+	// name at all once the call's own went.
+	it("is set aside by the name the call gave it, where another file took its first name just after", () => {
+		let named = 0;
+		const { dir, file, aside, setting } = standing({
+			name: (from, to) => {
+				linkSync(from, to);
+				named += 1;
+				if (named > 1) return;
+				const newer = join(dir, "newer");
+				writeFileSync(newer, "a newer carry's\n");
+				renameSync(newer, file);
+			},
+		});
+
+		expect(setAsideNamed(setting), "it was the file meant").toBe(true);
+
+		expect(held(aside)).toBe("the carry's\n");
+		expect(held(file), "the newer file keeps the name").toBe(
+			"a newer carry's\n",
+		);
+		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
 	});
 
 	it("keeps its first name where the word went before it was named again", () => {
@@ -140,6 +184,82 @@ describe("a file set aside under a second name", () => {
 		setAsideNamed(setting);
 
 		expect(readdirSync(dir)).toEqual([ASIDE]);
+	});
+
+	it("throws, the file standing under its first name alone, where the disk won't name it a second time", () => {
+		const { dir, file, aside, setting } = standing();
+
+		expect(() =>
+			setAsideNamed({
+				...setting,
+				name: (from, to) => {
+					if (to === aside) throw refused("EPERM");
+					linkSync(from, to);
+				},
+			}),
+		).toThrow(/EPERM/);
+
+		expect(held(file)).toBe("the carry's\n");
+		expect(readdirSync(dir)).toEqual([FILE]);
+	});
+});
+
+// Naming a link again names what it leads to on some systems, so a
+// link under the first name would have a file anywhere on the disk
+// named in this folder, where a fenced command reads it.
+describe("a link under the first name", () => {
+	it("is left as it is, and nothing is named, though it leads to what reads as the file meant", () => {
+		const { dir, file, setting } = standing();
+		const { path, names } = hidden();
+		rmSync(file);
+		symlinkSync(path, file);
+
+		expect(setAsideNamed(setting), "it was the file meant").toBe(false);
+
+		expect(lstatSync(file).isSymbolicLink(), "the link stands").toBe(true);
+		expect(readdirSync(dir)).toEqual([FILE]);
+		expect(names(), "names of the file it leads to").toBe(1);
+	});
+
+	it("has the file it leads to named no longer than the look after, where it took the name as the file was named", () => {
+		const { path, names } = hidden();
+		const { dir, file, setting } = standing({
+			name: (from, to) => {
+				rmSync(from);
+				symlinkSync(path, from);
+				following(from, to);
+			},
+		});
+
+		expect(setAsideNamed(setting), "it was the file meant").toBe(false);
+
+		expect(lstatSync(file).isSymbolicLink(), "the link stands").toBe(true);
+		expect(readdirSync(dir)).toEqual([FILE]);
+		expect(names(), "names of the file it leads to").toBe(1);
+	});
+
+	// Moved away with the name and found another's, it is moved back:
+	// named back, the file it leads to would keep that name for good.
+	it("is moved back, the file it leads to never named, where it took the name since the file was named again", () => {
+		const reads = [true, true];
+		const { path, names } = hidden();
+		const { dir, file, aside, setting } = standing({ name: following });
+
+		setAsideNamed({
+			...setting,
+			said: () => {
+				if (reads.length === 2) {
+					rmSync(file);
+					symlinkSync(path, file);
+				}
+				return reads.shift() ?? false;
+			},
+		});
+
+		expect(lstatSync(file).isSymbolicLink(), "the link stands").toBe(true);
+		expect(held(aside)).toBe("the carry's\n");
+		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
+		expect(names(), "names of the file it leads to").toBe(1);
 	});
 });
 
@@ -206,6 +326,41 @@ describe("a file two calls set aside as the word is taken back", () => {
 
 		expect(held(file)).toBe("the carry's\n");
 		expect(readdirSync(dir)).toEqual([FILE]);
+	});
+
+	// The word went and was said again between the two calls' reads:
+	// the other read it gone and took the second name away, and this
+	// one read it standing, twice, and took the first.
+	it("keeps a name where the other took the second name away as this one, reading the word said again, took the first", () => {
+		const { dir, file, aside, setting } = standing();
+
+		setAsideNamed({
+			...setting,
+			unname: (path) => {
+				rmSync(path);
+				rmSync(aside);
+			},
+		});
+
+		expect(held(file)).toBe("the carry's\n");
+		expect(readdirSync(dir)).toEqual([FILE]);
+	});
+
+	it("keeps its second name where the other took that away and a newer file has the first by then", () => {
+		const { dir, file, aside, setting } = standing();
+
+		setAsideNamed({
+			...setting,
+			unname: (path) => {
+				rmSync(path);
+				rmSync(aside);
+				writeFileSync(file, "a newer carry's\n");
+			},
+		});
+
+		expect(held(file)).toBe("a newer carry's\n");
+		expect(held(aside)).toBe("the carry's\n");
+		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
 	});
 });
 
@@ -275,6 +430,67 @@ describe("a name another file has by the time it is taken away", () => {
 		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
 	});
 
+	// The other call read the word gone and gave the file its first
+	// name back from its own, into the place this call had just moved
+	// the newer carry's done file out of: removed for that, the newer
+	// carry's file would stand nowhere.
+	it("stays that file's, where another call gave the file its first name back as this one moved the newer file away", () => {
+		const reads = [true, false];
+		const { dir, file, aside, setting } = standing();
+		const newer = join(dir, "newer");
+
+		setAsideNamed({
+			...setting,
+			said: () => {
+				if (reads.length === 2) {
+					writeFileSync(newer, "a newer carry's\n");
+					renameSync(newer, file);
+				}
+				return reads.shift() ?? false;
+			},
+			name: (from, to) => {
+				if (to === file && from.endsWith(".taken")) {
+					linkSync(aside, file);
+					rmSync(aside);
+				}
+				linkSync(from, to);
+			},
+		});
+
+		expect(held(file)).toBe("a newer carry's\n");
+		expect(held(aside)).toBe("the carry's\n");
+		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
+	});
+
+	// A carry newer still placed its done file as the newer one was
+	// moved away: the newest keeps the name, as it would have taken it
+	// from the one before.
+	it("makes way for a third file that has the name by the time it is given back", () => {
+		const reads = [true, true];
+		const { dir, file, aside, setting } = standing();
+		const newer = join(dir, "newer");
+
+		setAsideNamed({
+			...setting,
+			said: () => {
+				if (reads.length === 2) {
+					writeFileSync(newer, "a newer carry's\n");
+					renameSync(newer, file);
+				}
+				return reads.shift() ?? false;
+			},
+			name: (from, to) => {
+				if (to === file && from.endsWith(".taken"))
+					writeFileSync(file, "the newest carry's\n");
+				linkSync(from, to);
+			},
+		});
+
+		expect(held(file)).toBe("the newest carry's\n");
+		expect(held(aside)).toBe("the carry's\n");
+		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
+	});
+
 	// A folder can't be named twice, so one found under the name is
 	// moved back rather than linked.
 	it("stays a folder's, where one took the first name since the file was named again", () => {
@@ -322,6 +538,30 @@ describe("a second name another file already has", () => {
 			true,
 			true,
 		]);
+		expect(held(aside)).toBe("the carry's\n");
+		expect(readdirSync(dir)).toEqual([ASIDE]);
+	});
+
+	// The file that had the second name went as this call found it
+	// there: read as this call's own under that name, the file would be
+	// left with no second name and its first taken away.
+	it("is taken all the same where the file that had it went as it was found there", () => {
+		const { dir, aside, setting } = standing();
+		writeFileSync(aside, "an earlier carry's\n");
+		let found = false;
+
+		setAsideNamed({
+			...setting,
+			name: (from, to) => {
+				if (to === aside && !found) {
+					found = true;
+					rmSync(aside);
+					throw refused("EEXIST");
+				}
+				linkSync(from, to);
+			},
+		});
+
 		expect(held(aside)).toBe("the carry's\n");
 		expect(readdirSync(dir)).toEqual([ASIDE]);
 	});

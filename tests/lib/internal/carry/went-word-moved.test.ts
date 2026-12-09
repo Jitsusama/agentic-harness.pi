@@ -238,7 +238,34 @@ describe("letting a session in here on the word that its carry failed", () => {
 		},
 	);
 
-	it("says that a done file left for a newer carry's stands, and why", () => {
+	// What stands under the name is judged again once it is named: a
+	// newer carry's file, one that reads as no done file, and one whose
+	// stamp is no string where the one read held a string, are none of
+	// them the file the word names.
+	it.each([
+		[
+			"a newer carry's",
+			(workspaces: string) => done(workspaces, LEFT + 60_000),
+		],
+		[
+			"what reads as no done file",
+			(workspaces: string) => {
+				const file = done(workspaces, LEFT);
+				writeFileSync(file, "no done file\n");
+				return file;
+			},
+		],
+		[
+			"one whose stamp is no string",
+			(workspaces: string) => {
+				const file = done(workspaces, LEFT);
+				const held = JSON.parse(readFileSync(file, "utf8"));
+				writeFileSync(file, JSON.stringify({ ...held, at: [] }));
+				utimesSync(file, LEFT / 1000, LEFT / 1000);
+				return file;
+			},
+		],
+	])("says that a done file left for %s stands, and why", (_, swapped) => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		failed(workspaces, LEFT);
@@ -246,7 +273,7 @@ describe("letting a session in here on the word that its carry failed", () => {
 
 		const stood = dropFailedCarries(asked(workspaces), (from, to) => {
 			named += 1;
-			if (named === 1) done(workspaces, LEFT + 60_000);
+			if (named === 1) swapped(workspaces);
 			linkSync(from, to);
 		});
 
@@ -256,6 +283,7 @@ describe("letting a session in here on the word that its carry failed", () => {
 				why: "what stood under its name by the time it was set aside isn't the done file its word names, so it was left as it is",
 			},
 		]);
+		expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
 	});
 
 	it("answers what was left standing, with why, where the file couldn't be moved", () => {

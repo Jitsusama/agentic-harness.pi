@@ -183,6 +183,12 @@ describe("a session its own mesh carried, whose close failed and whose node then
 
 		expect(stopped, "runs stopped while it was held as carried").toBe(1);
 		expect(one.aborts(), "none stopped once its node said so").toBe(1);
+		// Asked here, the mark would lift whether the run looked or not:
+		// the look says so once, as it lifts.
+		expect(
+			one.told.filter((text) => text.includes("so it never left")),
+			"said by the run's own look",
+		).toHaveLength(1);
 		expect(turnedAway(session), "its mark is gone").toBeUndefined();
 	}, 30_000);
 

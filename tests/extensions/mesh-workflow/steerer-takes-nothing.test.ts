@@ -117,12 +117,20 @@ describe("a talk sent to a session that takes nothing here", () => {
 	// whichever of the two comes first.
 	it("is handed on once the mark its carry left has lifted, and the mark is gone", async () => {
 		const one = sessionTaking();
-		turnAway(SESSION, LINE, { until: () => true });
+		let looks = 0;
+		turnAway(SESSION, LINE, {
+			until: () => {
+				looks += 1;
+				return true;
+			},
+		});
 
 		await talkedTo(one);
 
 		expect(one.turned).toEqual([]);
 		expect(one.sent).toHaveLength(1);
+		// Asked here, the mark would lift whether the steer looked or not.
+		expect(looks, "looks the steer made at its mark").toBe(1);
 		expect(turnedAway(SESSION)).toBeUndefined();
 	});
 
@@ -221,8 +229,10 @@ describe("a carry steered in to a session whose last carry never left", () => {
 			carry: () => undefined,
 		});
 		await first.ordering.order({ to: "penelope", why: "x", by: "Z9Y8X7" });
+		let looks = 0;
 		turnAway(SESSION, LINE, {
 			until: () => {
+				looks += 1;
 				first.ordering.neverLeft();
 				return true;
 			},
@@ -235,6 +245,8 @@ describe("a carry steered in to a session whose last carry never left", () => {
 			first.did.filter((done) => done === "carry to penelope"),
 			`carried again; it was told ${JSON.stringify(first.told)}`,
 		).toHaveLength(2);
+		// Asked here, the mark would lift whether the steer looked or not.
+		expect(looks, "looks the steer made at its mark").toBe(1);
 		expect(turnedAway(SESSION), "the mark is gone").toBeUndefined();
 	});
 

@@ -71,6 +71,43 @@ describe("a start on a session whose carry from here failed before it left", () 
 		expect(ctx.shutdown).not.toHaveBeenCalled();
 	});
 
+	// A hosted conversation's carry writes a note as it asks its close,
+	// good for minutes. Left standing once the session is let in here,
+	// a window whose view of it ends would join a machine it isn't on.
+	it.each([
+		["on its node's word that its carry failed", {}, failedCarry],
+		[
+			"by the person's variable",
+			{ [OPEN_HERE_ENV]: SESSION },
+			(workspaces: string) => workspaces,
+		],
+	])(
+		"takes back the note its carry left a host's windows, where it is let in %s",
+		async (_how, more, laid) => {
+			const env = { AGENTS_RUNTIME_DIR: folder("runtime"), ...more };
+			const note = carriedNotePath(SESSION, env);
+			noteCarried(note, "kestrel");
+			const uninstall = installHost({ kind: "pi-durable" } as unknown as Host);
+			const write = vi
+				.spyOn(process.stderr, "write")
+				.mockImplementation(() => true);
+			const handlers = loaded({
+				workspaces: laid(carried()),
+				process: { env, pid: 1, args: [] },
+			});
+			const { ctx } = context("print");
+			try {
+				await start(handlers, ctx);
+			} finally {
+				write.mockRestore();
+				uninstall();
+			}
+
+			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+			expect(existsSync(note), "a note its windows would join by").toBe(false);
+		},
+	);
+
 	// Left standing, a later carry of its quest would push that done
 	// file again as it is, and start a second copy on the other machine.
 	it("sets the done file of that carry aside, where no share reads it as one", async () => {
@@ -152,6 +189,8 @@ describe("a start on a session whose carry from here failed before it left", () 
 	it("is turned away, its done file left standing, where the word was taken back as it was let in", async () => {
 		const workspaces = failedCarry(carried());
 		let looks = 0;
+		// The clock is read once for each look at its carries: the word
+		// goes after the first, whenever the second comes.
 		const handlers = loaded({
 			workspaces,
 			now: () => {
@@ -164,7 +203,7 @@ describe("a start on a session whose carry from here failed before it left", () 
 
 		await exitListenersOf(async () => start(handlers, ctx));
 
-		expect(looks, "it looked again before it moved anything").toBe(2);
+		expect(existsSync(wordIn(workspaces)), "the word stands").toBe(false);
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
 		expect(turnedAway(SESSION)).toContain("was carried from this machine");
 		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(

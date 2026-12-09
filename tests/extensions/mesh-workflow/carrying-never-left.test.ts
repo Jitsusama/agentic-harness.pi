@@ -377,6 +377,8 @@ describe("a session that carried and stayed open here", () => {
 		let told = 0;
 		let looks = 0;
 		let word = "";
+		// The clock is read once for each look at its carries: the word
+		// goes after the first, whenever the second comes.
 		const done = await carryThisSession(ctx, "penelope", {
 			home,
 			neverLeft: () => told++,
@@ -391,7 +393,7 @@ describe("a session that carried and stayed open here", () => {
 
 		const written = stderrOf(() => turnedAway("s-unsaid"));
 
-		expect(looks, "it looked again before it moved anything").toBe(2);
+		expect(existsSync(word), "the word stands").toBe(false);
 		expect(turnedAway("s-unsaid")).toBe(LEFT);
 		expect(told, "whoever latched it is told").toBe(0);
 		expect(written).toEqual([]);
