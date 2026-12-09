@@ -165,9 +165,28 @@ function sameSet(
 	return one.size === other.size && [...one].every((each) => other.has(each));
 }
 
+/** Why a line frees no tree, or nothing where it frees its own. */
+function unfreeing(line: ClaimSaid): string | undefined {
+	if (line.is !== "free") return `the node says ${line.is} of a record of it`;
+	if (line.sessions.size === 0) {
+		return "a record of it the node says free names no session";
+	}
+	return [...line.sessions.values()].every(watchedLeaving)
+		? undefined
+		: "the node didn't watch a session of it leave";
+}
+
+/** How the node's word judges one tree a quest claims until spent. */
+export interface NodeJudged {
+	tree: string;
+	/** Why the word doesn't count it spent, or nothing where it does. */
+	why?: string;
+}
+
 /**
- * Those of the asked trees the node's word counts as spent. A tree is
- * one only where all of this holds, each path with its links followed:
+ * How the node's word judges each asked tree: spent, or why not. A
+ * tree is spent only where all of this holds, each path with its links
+ * followed:
  *
  * - Every record any answer holds of that tree, of one around it or of
  *   one within it is freed by some node's line, and no node's line of
@@ -179,7 +198,7 @@ function sameSet(
  *   records of those trees name, no more and no fewer, so a session a
  *   record gained since the reader read it keeps its tree.
  */
-export function spentByNode(ask: SpentAsk): string[] {
+export function judgedByNode(ask: SpentAsk): NodeJudged[] {
 	const lines = ask.answers.flat().map((line) => ({
 		line,
 		at: line.tree === undefined ? undefined : ask.real(line.tree),
@@ -188,39 +207,52 @@ export function spentByNode(ask: SpentAsk): string[] {
 		at: ask.real(record.path),
 		sessions: record.sessions,
 	}));
-	return ask.trees.filter((tree) => {
+	const nowhere = lines.find((one) => one.at === undefined);
+	return ask.trees.map((tree) => {
+		if (nowhere !== undefined) {
+			return {
+				tree,
+				why: `the record ${nowhere.line.claim} names no tree, so it may be of any`,
+			};
+		}
 		const at = ask.real(tree);
 		const near = lines.filter(
-			(one) => one.at === undefined || touches(one.at, at),
+			(one) => one.at !== undefined && touches(one.at, at),
 		);
+		if (!near.some((one) => one.at === at)) {
+			return { tree, why: "the node says nothing of a record of it" };
+		}
 		const byRecord = new Map<string, ClaimSaid[]>();
 		for (const { line } of near) {
 			byRecord.set(line.claim, [...(byRecord.get(line.claim) ?? []), line]);
 		}
-		const everyFreed = [...byRecord.values()].every(
-			(said) =>
-				said.some(frees) &&
-				said.every((line) => frees(line) || saysNothing(line)),
-		);
-		if (!everyFreed || !near.some((one) => one.at === at)) return false;
+		for (const said of byRecord.values()) {
+			const more = said.find((line) => !frees(line) && !saysNothing(line));
+			if (more !== undefined) {
+				return { tree, why: unfreeing(more) ?? "a node says more of it" };
+			}
+			if (!said.some(frees)) {
+				return { tree, why: "no node says a record of it free" };
+			}
+		}
 		const named = new Set(near.flatMap((one) => [...one.line.sessions.keys()]));
 		const recorded = new Set(
 			records
 				.filter((record) => touches(record.at, at))
 				.flatMap((record) => record.sessions),
 		);
-		return recorded.size > 0 && sameSet(named, recorded);
+		return recorded.size > 0 && sameSet(named, recorded)
+			? { tree }
+			: {
+					tree,
+					why: "its records here name other sessions than the node was asked of",
+				};
 	});
 }
 
-/** A tree the node's word was asked of, and why it isn't spent by it. */
-export interface NodeJudged {
-	tree: string;
-	why?: string;
-}
-
-/** Stub: every tree asked of, none with why it isn't spent. */
-export function judgedByNode(ask: SpentAsk): NodeJudged[] {
-	const spent = new Set(spentByNode(ask));
-	return ask.trees.filter((tree) => spent.has(tree)).map((tree) => ({ tree }));
+/** Those of the asked trees the node's word counts as spent. */
+export function spentByNode(ask: SpentAsk): string[] {
+	return judgedByNode(ask).flatMap((one) =>
+		one.why === undefined ? [one.tree] : [],
+	);
 }

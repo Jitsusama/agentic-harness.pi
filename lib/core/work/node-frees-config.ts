@@ -31,8 +31,8 @@ export const SWITCHED_OFF = `the package config's ${WORK_SLUG}.${NODE_WORD_FREES
 export async function nodeWordFreesOn(
 	configPath: string = packageConfigPath(),
 ): Promise<boolean> {
-	// Stub: the section is yet to be read.
-	void loadPackageConfig;
-	void isRecord;
-	return configPath !== "";
+	const loaded = await loadPackageConfig(configPath);
+	if (!loaded.ok) return false;
+	const section = loaded.config.sections[WORK_SLUG];
+	return isRecord(section) && section[NODE_WORD_FREES_KEY] === true;
 }

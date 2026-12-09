@@ -92,11 +92,38 @@ function unsound(socket: string, disk: SocketDisk): string | undefined {
 
 /** Why a word asked for so frees no tree, or nothing where it may. */
 export function freesNothingFor(asked: WordAsked): string | undefined {
-	// Stub: the rules are yet to be written.
-	void unsound;
-	void WORKER_SOCKET;
-	void join;
-	void SOCKET_DISK;
-	void WORKER_SOCKET_FOLDER;
-	return asked.reader === undefined ? undefined : undefined;
+	const folder = asked.folder ?? WORKER_SOCKET_FOLDER;
+	const disk = asked.disk ?? SOCKET_DISK;
+	if (asked.reader === undefined) {
+		return "the node's reader wasn't the one the system's own profile holds";
+	}
+	const names = (asked.listed ?? namesIn)(folder);
+	if (names === undefined) {
+		return `${folder} couldn't be listed, so which worker sockets the machine lays isn't known`;
+	}
+	const laid = names
+		.filter((name) => WORKER_SOCKET.test(name))
+		.map((name) => join(folder, name));
+	const unasked = laid.find((socket) => !asked.sockets.includes(socket));
+	if (unasked !== undefined) return `the node serving ${unasked} wasn't asked`;
+	if (laid.length > 0) {
+		const other = asked.sockets.find((socket) => !laid.includes(socket));
+		if (other !== undefined) {
+			return `${other} was asked, and it is no worker socket the machine laid`;
+		}
+	} else {
+		if ((asked.platform ?? process.platform) !== "linux") {
+			return "this machine lays no worker socket, and nothing shows its fence keeps a command from serving a socket in a node's place";
+		}
+		const own = asked.own ?? [];
+		const other = asked.sockets.find((socket) => !own.includes(socket));
+		if (other !== undefined) {
+			return `${other} was asked, and it is neither this session's realm's node's socket nor home's`;
+		}
+	}
+	for (const socket of asked.sockets) {
+		const why = unsound(socket, disk);
+		if (why !== undefined) return why;
+	}
+	return undefined;
 }

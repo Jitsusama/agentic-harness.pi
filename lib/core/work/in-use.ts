@@ -131,6 +131,8 @@ export async function inUseWithNode(
 	const said: NodeStands = await signs.nodeStands().catch((error: unknown) => ({
 		stands: new Map<string, Standing>(),
 		unread: unreadFor(error),
+		// A word not read frees nothing, and the line says so.
+		unfreed: unreadFor(error),
 	}));
 	const node: NodeTally = {
 		runs: 0,

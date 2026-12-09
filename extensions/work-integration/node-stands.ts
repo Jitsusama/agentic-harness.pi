@@ -239,9 +239,8 @@ async function readAll(
 					: asking.freesNothing({ reader, sockets, own: asking.own() });
 	// The switch is read last and only where all else is sound, so a
 	// machine it is off on still says what else stands in the way.
-	// Stub: the switch isn't read yet.
-	void SWITCHED_OFF;
-	const unfreed = unsound;
+	const unfreed =
+		unsound ?? ((await asking.switchedOn()) ? undefined : SWITCHED_OFF);
 	return {
 		stands: standingsTogether(read.map((one) => one.stands)),
 		...(typeof unread === "string" ? { unread } : {}),

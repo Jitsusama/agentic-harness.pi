@@ -30,7 +30,7 @@ describe("whether the node's word may free a tree on this machine", () => {
 	it("is on only where the work section says exactly true", async () => {
 		configWith({ nodeWordFrees: true });
 
-		expect(await nodeWordFreesOn(config)).toBe(true);
+		expect(await nodeWordFreesOn(config), "true switches it on").toBe(true);
 	});
 
 	it("is off where the section says anything else", async () => {
@@ -51,11 +51,15 @@ describe("whether the node's word may free a tree on this machine", () => {
 	});
 
 	it("is off where no config stands or it can't be read", async () => {
-		expect(await nodeWordFreesOn(config)).toBe(false);
+		expect(await nodeWordFreesOn(config), "no config leaves it off").toBe(
+			false,
+		);
 
 		writeFileSync(config, "{ not json");
 
-		expect(await nodeWordFreesOn(config)).toBe(false);
+		expect(await nodeWordFreesOn(config), "a torn one leaves it off").toBe(
+			false,
+		);
 	});
 
 	it("names the key to turn on in what the sweep's line says", () => {

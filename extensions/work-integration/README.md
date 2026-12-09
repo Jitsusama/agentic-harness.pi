@@ -467,20 +467,40 @@ A tree a live quest claims until spent stayed for as long as the
 quest lived where its branch was on no remote, though every session
 it was cut for had ended. The node's reader says a record `free`
 once each session it names ended there a day ago, and such a tree
-now stops counting as claimed among the ended trees, and no more:
-the rules above still decide whether it goes, so one holding a file,
-a stash or a commit only it has stays, and its branch stays. It is
-counted spent only where every record of that tree, of one around it
-and of one within it reads `free`, each of its sessions an end the
+now loses one keep among the ended trees and no other: the one that
+held a claimed tree on a branch no remote holds. That road reads the
+tree again just before it goes, for a stash made on its branch, a
+commit only its own history holds and a file git's status hides, and
+its branch stays in the checkout. Every other keep stands as it did:
+a claimed tree a stash was made on stays, and so does a detached one
+at a commit no remote holds or with one only its history holds. It
+is counted spent only where every record of that tree, of one around
+it and of one within it reads `free`, each of its sessions an end the
 node watched leave (by `own`, `seen` and `leaving`, those three), and
-the sessions named are the ones its record here names, read again
-under the record's lock as it goes. The word must also have been
-asked for as one that frees must be: by a reader the machine's store
-holds, run by where it truly lies, at every worker socket the
-machine's folder lists, that folder its owner's alone to write, or
-at the node's own socket for a realm with none, every node answering
-whole. Otherwise nothing is spent that run, and the log line's
-`node.unfreed` says why; `node.spent` counts the trees so judged.
+the sessions named are the ones its records here name. That is
+judged again under the record's lock as it goes, each link followed
+anew, and a read that fails there keeps the tree. The word must also
+have been asked for as one that frees must be. Its reader is the one
+the system's own profile holds, which only the machine's owner lays;
+one found by the search path still keeps trees and frees none. Where
+the machine's folder of worker sockets lists any, every one listed
+is asked and no other, that folder its owner's alone to write; where
+it lists none, only this session's realm's node and home's are
+asked, and only on Linux, where the fence leaves a command nowhere
+to serve a socket in a node's place. Every node must answer whole.
+Otherwise nothing is spent that run, and the log line's
+`node.unfreed` says why. `node.spent` counts the trees so judged,
+and `node.unspent` counts the rest by what stood in the way, as "the
+node says kept of a record of it". Last, the machine's owner must
+have switched the word on to free, as `"nodeWordFrees": true` in the
+package config's `work` section. A node says it watched a session
+leave, and a build of it older than its fix for a look that read
+nothing says so of a leaving it never saw; no answer says which
+build a node runs, so the config does. It is off unless written, the
+word then keeping trees as before and freeing none, and it is read
+only where all else is sound, so a machine with it off still says in
+`unfreed` what else stands in the way. The first runs on a machine
+are worth reading for those three before it is turned on.
 `tidy` and `reclaim` read a quest's claim as before.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,
