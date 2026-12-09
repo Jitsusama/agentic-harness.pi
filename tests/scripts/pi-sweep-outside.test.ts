@@ -1463,6 +1463,127 @@ it("says nothing of starting here where it is run by hand, and sweeps", async ()
 	);
 });
 
+it("judges past a run's few minutes where it is run by hand, standing down as any run does", async () => {
+	// On 9 December a machine's runs each judged for their five minutes
+	// and left 70 ended worktrees and 232 other folders, 90 minutes
+	// apart: a person who asks for the backlog gets it in one run.
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	const armed = join(root, "armed");
+
+	const ran = await sweepOutside({
+		env: { PI_SWEEP_BY_HAND: "1", PI_SWEEP_ARMED: armed },
+	});
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(seen.judgesWithin, "how long it judges for, from its turn").toEqual([
+		undefined,
+	]);
+	expect(seen.asksWithin, "how long it asks trees their status for").toEqual([
+		undefined,
+	]);
+	// Twenty of its eighty minutes, as the share was before a run had
+	// five: a minute of them left hundreds unjudged on 1 December.
+	expect(
+		seen.othersFirst,
+		"the share other providers' trees get before its idle phase",
+	).toEqual([20 * 60 * 1000]);
+	// What keeps it out of its person's way stays: it ends inside the
+	// moment every run has, takes no more idle trees than any run, and
+	// stands down for an armed act or a call begun since.
+	expect(
+		seen.stopsJudgingAt[0],
+		"the moment past which it judges nothing more",
+	).toBeLessThanOrEqual(90 * 60 * 1000);
+	expect(seen.idleTakes, "the idle trees it may take").toEqual([200]);
+	expect(seen.idleWithin, "how long its idle phase may run").toEqual([
+		30 * 60 * 1000,
+	]);
+	const asks = seen.standsDownFor[0];
+	expect(asks?.(), "with nothing armed and no call").toBeUndefined();
+	writeFileSync(armed, "switch 1796598316 the day's fixes\n");
+	expect(asks?.(), "once a switch is armed").toBe(
+		"an armed switch (the day's fixes)",
+	);
+	expect(seen.betweenTrees[0], "what it waits on between trees").toEqual(
+		expect.any(Function),
+	);
+	expect(seen.betweenIdleTakes[0], "its pause between idle takes").toEqual(
+		expect.any(Function),
+	);
+	expect(told.mock.calls.join(""), "what it told the journal").toContain(
+		"it judges past a run's 5 minutes, as a person asked for it",
+	);
+});
+
+it("keeps a run's minutes where it is run by hand and can't ask whether its person is on a call", async () => {
+	// The watch fails open, and the minutes were then all that ended a
+	// run: on 8 December one read through its person's calls.
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.onCall = undefined;
+	seen.callTrouble = {
+		kind: "missing",
+		why: "a-call-is-on isn't on the PATH",
+	};
+
+	const ran = await sweepOutside({
+		env: { PI_SWEEP_BY_HAND: "1", PI_SWEEP_ARMED: join(root, "armed") },
+	});
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(seen.judgesWithin, "how long it judges for, from its turn").toEqual([
+		5 * 60 * 1000,
+	]);
+	expect(seen.asksWithin, "how long it asks trees their status for").toEqual([
+		2 * 60 * 1000,
+	]);
+	expect(seen.othersFirst, "the other providers' first share").toEqual([
+		60 * 1000,
+	]);
+	expect(seen.rests, "the rest it was asked for, as a run by hand").toEqual([
+		undefined,
+	]);
+	expect(told.mock.calls.join(""), "what it told the journal").toContain(
+		"it keeps a run's 5 minutes, though run by hand: it can't ask whether the person is on a call",
+	);
+});
+
+it("keeps a run's minutes where it is run by hand with no place to look for an armed act", async () => {
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(seen.judgesWithin, "how long it judges for, from its turn").toEqual([
+		5 * 60 * 1000,
+	]);
+	expect(seen.asksWithin, "how long it asks trees their status for").toEqual([
+		2 * 60 * 1000,
+	]);
+	expect(told.mock.calls.join(""), "what it told the journal").toContain(
+		"it keeps a run's 5 minutes, though run by hand: it has no place to look for an armed act",
+	);
+});
+
+it("says a sweeper starts here where its by-hand setting holds 0", async () => {
+	vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	// A sweep of its own reached its end a moment ago, which a run
+	// nobody asked for rests after.
+	mkdirSync(work(), { recursive: true });
+	writeFileSync(
+		join(work(), "sweep.lock.outside"),
+		JSON.stringify({ judged: ["git-worktree"] }),
+	);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "0" } });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(word(), "what it says of its start").toBeDefined();
+	expect(seen.rests, "the rest it was asked for").toEqual([90 * 60 * 1000]);
+	expect(seen.judgesWithin, "how long it judges for, from its turn").toEqual([
+		5 * 60 * 1000,
+	]);
+});
+
 it("fails before sweeping when it can't see every process", async () => {
 	seen.seesAll = false;
 	vi.spyOn(process.stderr, "write").mockReturnValue(true);

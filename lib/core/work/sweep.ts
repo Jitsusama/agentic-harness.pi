@@ -1151,6 +1151,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 					try {
 						await sweepRepository(sliced, facts, main, trees, {
 							past,
+							stoodDown,
 							asksPast,
 							asksBegin,
 							asksEnd,
@@ -2232,6 +2233,8 @@ async function sweepRepository(
 	held: {
 		/** Whether the run's moment to stop has come. */
 		past: () => boolean;
+		/** Why the run stands down now, asked afresh until it has. */
+		stoodDown: () => string | undefined;
 		/** Whether its time for asking trees their status is up. */
 		asksPast: () => boolean;
 		/** Says a tree is about to be asked, from the first of which that time runs. */
@@ -2292,12 +2295,14 @@ async function sweepRepository(
 	// through a switch armed just after it began, nine of them a
 	// gigabyte or more of memory each. An unasked tree reads as unread,
 	// never as clean. A run past its moment alone asks on: it saves what
-	// it remembers of each status, which an unasked tree would lose.
+	// it remembers of each status, which an unasked tree would lose. It
+	// asks of the stand-down afresh, since its moment answers before
+	// that is looked at: a call begun past the moment ends the asking.
 	// Nor is one asked once the run's time for asking is up, counted
 	// from the first tree asked: those asked by then are still judged
 	// and taken.
 	const stopsAsking = () =>
-		(held.past() && outcome.stoodDownFor !== undefined) || held.asksPast();
+		(held.past() && held.stoodDown() !== undefined) || held.asksPast();
 	// A tree an earlier sweep kept at a commit only it holds, at a stamp
 	// that reads the same, is asked no status: nothing a status reads
 	// could change that answer. On 9 December a run asked for its two
