@@ -253,6 +253,8 @@ export interface Look {
 	readonly expiresAt?: string;
 	/** The thread its session set, folding its looks whatever they open. */
 	readonly thread?: string;
+	/** Which showing of the look this is. A stub: nothing writes it yet. */
+	readonly raised?: number;
 	/** Waiting until the launcher says the person opened or cleared it. */
 	readonly state: LookState;
 	/**

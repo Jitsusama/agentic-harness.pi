@@ -282,6 +282,9 @@ export const LOOK_GONE =
 export const LOOK_TAKES_CHOICES =
 	"An answer from outside this window came in words for something on the person's look list that takes only its choices, so nothing was answered and it still waits for a pick.";
 
+/** A stub: what the window will say of an answer to an earlier showing. */
+export const LOOK_SHOWN_AGAIN = "";
+
 /** The session a look's answer reaches, and its quest. */
 export interface Answering {
 	readonly session: string;
