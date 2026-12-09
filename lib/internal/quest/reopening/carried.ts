@@ -135,7 +135,10 @@ export function placeCarried(
  * over it, so a caller can keep what stands there by what it holds
  * beyond those very bytes; where it throws, nothing is written. The
  * carried `file` lies where its quest's commands can write, so what
- * was held against the log that stands is never read from it again.
+ * was held against the log that stands is never read from it again,
+ * and the session the staged copy names is read from that copy: a
+ * file changed under its name between the look and the copy is
+ * thrown for, with nothing written.
  */
 export function placeTakenOver(
 	id: string,
@@ -146,13 +149,14 @@ export function placeTakenOver(
 ): string | undefined {
 	if (!SAFE_ID.test(id) || headerId(file) !== id) return undefined;
 	const path = join(sessionFolderOf(sessions, homeCwd), basename(file));
-	writePlaced(
-		file,
-		path,
-		homeCwd,
-		COPY_BYTES,
-		before === undefined ? undefined : (staged) => before(path, staged),
-	);
+	writePlaced(file, path, homeCwd, COPY_BYTES, (staged) => {
+		if (headerId(staged) !== id) {
+			throw new Error(
+				`the copy made of it doesn't name session ${id}, though the file did when it was looked at, so the file changed as it was read`,
+			);
+		}
+		before?.(path, staged);
+	});
 	return path;
 }
 

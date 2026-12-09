@@ -144,9 +144,9 @@ export function writeWholeBy(
 	try {
 		const fd = openSync(staged, "w", options.mode);
 		try {
-			const filled: unknown = fill((piece) => writeAll(fd, piece));
-			if (filled instanceof Promise) {
-				filled.catch(() => {
+			const answered: unknown = fill((piece) => writeAll(fd, piece));
+			if (answered instanceof Promise) {
+				answered.catch(() => {
 					// Refused below; what it went on to say is not this write's.
 				});
 				throw new Error(

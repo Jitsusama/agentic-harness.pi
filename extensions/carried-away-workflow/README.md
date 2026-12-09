@@ -479,15 +479,22 @@ would have its next start read the session as living here.
   came, as one a pi here runs always is, and the log is then named
   under `untold` in the arrival's record, which each later arrival
   carries on and tells of once it can steer. It is written there
-  before any steer is, so an arrival that ends between the two has
-  it told twice rather than never; once a steer names it, the
+  the moment the log is kept, before the session's older logs are
+  read, and again before any steer is, so an arrival killed after
+  it kept one has it told twice rather than never; one killed
+  between keeping it and writing that record leaves it named
+  nowhere. Once a steer names it, the
   record keeps it under `told`, which is where a steer of more than
   five says the rest are named. That record lies in
   the quest's scratch, so it is read only as a plain file, never
   through a link or a pipe, and only a name of that kind, of a
   plain file in pi's store whose header names no other session, is
   taken from it, at most twenty; one that can't be looked at is
-  left out by itself. A record removed
+  left out by itself. A record whose lines would take it past a
+  megabyte, the most that is read back, is written without the
+  earliest of what its arrival said, with how many were left out
+  under `saidLeftOut`, so that what it names untold is still
+  read. A record removed
   or rewritten by the quest's own commands loses the word, and the
   log stays where it lies; so does the later of two arrivals of one
   session that write the record at once. Nothing asks first whether
@@ -498,7 +505,10 @@ would have its next start read the session as living here.
   steer is withheld from it. The log that came is copied whole into
   pi's store first, where no fenced command writes, and that copy
   is the one held against the log that stands and then given its
-  name; a message the standing log takes between that comparison
+  name. A copy that names another session than the file did when
+  it was looked at is given no name: the arrival fails, saying the
+  file changed as it was read. A message the standing log takes
+  between that comparison
   and the rename is still written over. pi rewrites a log whole
   when it opens one of an older format, so a log one machine's pi
   rewrote reads as holding a message the other lacks, and is kept
@@ -616,14 +626,20 @@ would have its next start read the session as living here.
   behind is likelier than a copy that runs. An arrival told to stop
   once its logs were put aside ends not whole with them named in
   a line it said before that, and steers nothing: it starts no pi
-  here, and a later arrival asks again. The line is kept under
+  here, and a later arrival asks again. A stop is a signal, heard
+  only where the arrival lets its process turn to what came in,
+  which it does once the log is placed and what uses its older
+  logs was asked, where a stop puts none aside, and again once
+  they are put aside; one told while they are being read is heard
+  only after. The line is kept under
   `arrivals/` in the quest's scratch until the session's next arrival
   writes over it, after which a log's `.aside-<time>` name is all
   that says it was renamed. That scratch is one a fenced command can
   write, so the record a steer names is the machine's word only as
   it was written, which the steer says; where the folder the records
-  go in is a link, nothing is written through it and the arrival
-  says so, and where it became one while the record was written the
+  go in is a link, nothing is written through it, which the
+  arrival says, and nothing is read through it, and where it
+  became one while the record was written the
   record is named to nobody. Each log put aside is a whole copy that nothing removes or lists:
   `find ~/.pi/agent/sessions -name '*.jsonl.aside-*'` names them, and
   one is safe to remove once nothing in it is wanted that the

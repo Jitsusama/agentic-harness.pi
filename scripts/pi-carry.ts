@@ -115,6 +115,7 @@ import {
 	type CarriedSteer,
 	leaveArrival,
 	recordArrival,
+	tellOfKept,
 	untoldOf,
 } from "../lib/internal/carry/arrival-record.ts";
 import {
@@ -434,6 +435,26 @@ if (arriving) {
 		say: sayKept,
 		signal,
 		inUse: looks.inUse,
+		// Written down at once, as untold: the session's older logs are
+		// read next, each whole, and an arrival killed while they are
+		// has said no line that names the log its copy was placed over.
+		// The record it writes as it ends replaces this one.
+		kept: (at) => {
+			try {
+				recordArrival(scratch, session, {
+					at: new Date().toISOString(),
+					from,
+					whole: false,
+					said,
+					untold: [...new Set([...carriedOn, at])],
+				});
+			} catch (error) {
+				// The arrival goes on, and records it again as it ends.
+				process.stderr.write(
+					`pi-carry: couldn't record the log kept first at once, ${oneLine(at)}: ${messageOf(error)}\n`,
+				);
+			}
+		},
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },
@@ -539,12 +560,11 @@ if (arriving) {
 		}
 	};
 	const carriedSteer = !whole ? "none" : onAnother ? "withheld" : "given";
-	// Written as untold before any steer is: an arrival that ends
-	// between the two leaves the word for the next, which then tells it
-	// a second time at worst, where a record that said it told would
-	// have it told to nobody.
+	// Written as untold before any steer is, and as told only after
+	// (tellOfKept says why).
 	let keptAs: "untold" | "told" = "untold";
-	const record = recorded(carriedSteer, keptAs);
+	// Where its record lies, once one was written.
+	let record: string | undefined;
 	// Nothing reads these streams once the hold that ran this ends, so
 	// the session that arrived is told too: it alone can put one right.
 	// A copy of it here that answers its address would take that word in
@@ -552,7 +572,7 @@ if (arriving) {
 	// one that can only be on the log that came is told. An arrival that
 	// didn't end whole starts no pi here, so it tells only of the logs
 	// kept first, which no later arrival finds again.
-	try {
+	const tell = (): void => {
 		tellLeft(steerRoot(), session, leftWhere, {
 			answered: onAnother,
 			whole,
@@ -574,12 +594,19 @@ if (arriving) {
 				`pi-carry: ${session} isn't steered of ${what}, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
 			);
 		}
-		// Told by now, so no later arrival carries them on; the record
-		// names them still, as the steer says of those past its first few.
-		if (!onAnother && kept.length > 0) {
-			keptAs = "told";
-			recorded(carriedSteer, keptAs);
-		}
+	};
+	try {
+		// Once told, no later arrival carries them on; the record names
+		// them still, as the steer says of those past its first few.
+		keptAs = tellOfKept(
+			kept,
+			onAnother,
+			(as) => {
+				record = recorded(carriedSteer, as) ?? record;
+				return record;
+			},
+			tell,
+		);
 	} catch (error) {
 		// Its record names the logs kept first as untold still.
 		process.stderr.write(

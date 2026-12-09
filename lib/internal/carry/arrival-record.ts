@@ -37,6 +37,12 @@ export interface ArrivalRecord {
 	readonly whole: boolean;
 	readonly said: readonly ArrivalLine[];
 	/**
+	 * How many of the first lines it said were left out of `said`, where
+	 * the record would otherwise have passed what is read of one
+	 * ({@link RECORD_LIMIT}).
+	 */
+	readonly saidLeftOut?: number;
+	/**
 	 * Why the READMEs of the quests above its own weren't laid, where
 	 * they weren't (carry/above.ts): it came whole without them, with
 	 * none of its lead's standing rules, and no line it said tells so.
@@ -81,9 +87,12 @@ const KEPT_FIRST = /\.jsonl\.aside-\d{8}T\d{9}Z(-\d+)?$/u;
 
 /**
  * The most of an arrival's record that is read for what it carries
- * on: far past what twenty paths and an arrival's lines run to.
+ * on, and so the most one is written as: an arrival's lines have no
+ * bound of their own, as one that waits hours on many files says
+ * them all again each half minute, and a record read cut short reads
+ * as none, with what it carries on lost.
  */
-const RECORD_LIMIT = 1024 * 1024;
+export const RECORD_LIMIT = 1024 * 1024;
 
 /**
  * The logs `session`'s last arrival recorded as kept first and told
@@ -91,8 +100,9 @@ const RECORD_LIMIT = 1024 * 1024;
  * over, to be carried on. The record lies in the quest's scratch,
  * which the quest's own commands can write, and what it names is said
  * to a session as the machine's words. So it is read only where it is
- * a plain file, never through a link nor waited on as a pipe is, and
- * no further than {@link RECORD_LIMIT}; and only a path that is named
+ * a plain file in a folder that is itself a folder, never through a
+ * link at either name nor waited on as a pipe is, and no further than
+ * {@link RECORD_LIMIT}; and only a path that is named
  * as a log kept first, lies in pi's store `sessions` as written, is a
  * plain file there and names no other session in its header is taken
  * from it. Each path is judged by itself: one that can't be looked at
@@ -111,13 +121,17 @@ export function untoldOf(
 ): readonly string[] {
 	let untold: unknown;
 	try {
+		// As it is written: a folder made a link is written through by no
+		// arrival, so a record read through one would never be replaced,
+		// and what it names would be told again at every arrival.
+		folderStill(join(scratch, ARRIVALS), "so no record is read through it");
 		const record: unknown = JSON.parse(
 			readPlain(arrivalRecordOf(scratch, session), RECORD_LIMIT) ?? "",
 		);
 		untold = (record as { untold?: unknown } | null)?.untold;
 	} catch {
-		// No record, or none that reads: nothing is carried on, and the
-		// arrival goes on as it would.
+		// No record, or none that reads, or a folder for them that is a
+		// link: nothing is carried on, and the arrival goes on as it would.
 		return [];
 	}
 	if (!Array.isArray(untold)) return [];
@@ -132,6 +146,29 @@ export function untoldOf(
 				keptFor(path, session),
 		)
 		.slice(-MOST_UNTOLD);
+}
+
+/**
+ * Keeps the word of the logs an arrival `kept` first, in the one order
+ * that loses none: `record` writes them down as untold before `tell`
+ * steers the session, handed where that record lies, and writes them
+ * down as told only once `tell` has returned, where the steer wasn't
+ * `withheld`. An arrival that ends between the two, or whose `tell`
+ * throws, which is thrown on, leaves them untold for the next
+ * arrival, which then tells them a second time at worst; a record
+ * that said told first would have them told to nobody. Answers how
+ * the record names them as it ends.
+ */
+export function tellOfKept(
+	kept: readonly string[],
+	withheld: boolean,
+	record: (as: "untold" | "told") => string | undefined,
+	tell: (record: string | undefined) => void,
+): "untold" | "told" {
+	tell(record("untold"));
+	if (withheld || kept.length === 0) return "untold";
+	record("told");
+	return "told";
 }
 
 /**
@@ -251,6 +288,10 @@ export function leaveArrival(
  * record is written: one that became a link meanwhile throws too, so
  * no caller names a record that may lie wherever that link led.
  *
+ * A record whose lines would take it past {@link RECORD_LIMIT} is
+ * written without the first of them, saying how many, so that what it
+ * carries on is still read by the next arrival.
+ *
  * What it doesn't do: keep a record from being written where such a
  * link led, where the folder was swapped for one between the first
  * look and the write. The second look finds that out after the
@@ -270,14 +311,33 @@ export function recordArrival(
 		if (errnoOf(error) !== "EEXIST") throw error;
 	}
 	folderStill(folder, "so this arrival isn't recorded through it");
-	writeWhole(
-		arrivalRecordOf(scratch, session),
-		`${JSON.stringify(record, null, 2)}\n`,
-	);
+	writeWhole(arrivalRecordOf(scratch, session), fitting(record));
 	folderStill(
 		folder,
 		"by the time this arrival's record was written, so where that record lies isn't known",
 	);
+}
+
+/**
+ * `record` as it is written: whole, or where that passes
+ * {@link RECORD_LIMIT}, without the first of the lines it said, half
+ * of those left at a time until it fits, saying how many are left
+ * out. The last lines say how it ended, so they are the ones kept.
+ */
+function fitting(record: ArrivalRecord): string {
+	let said = record.said;
+	for (;;) {
+		const leftOut = record.said.length - said.length;
+		const text = `${JSON.stringify(
+			leftOut === 0 ? record : { ...record, said, saidLeftOut: leftOut },
+			null,
+			2,
+		)}\n`;
+		if (Buffer.byteLength(text) <= RECORD_LIMIT || said.length === 0) {
+			return text;
+		}
+		said = said.slice(Math.ceil(said.length / 2));
+	}
 }
 
 /** Throws, saying `so`, unless `folder` is itself a folder and no link. */
