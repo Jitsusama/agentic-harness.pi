@@ -4,12 +4,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CARRY_HOLDS_MOST_MS,
 	type CarryHold,
+	carryHoldsReload,
+	carryHoldsYet,
+	carryNeverLeft,
 	carryUnderWay,
 	closeLanded,
 	type HoldTiming,
 	holdForCarry,
+	lapsedWords,
 	sessionOpened,
 } from "../../../../lib/internal/carry/under-way.ts";
+import {
+	letIn,
+	turnAway,
+	turnedAway,
+} from "../../../../lib/internal/session/turned-away.ts";
 
 const session = "01a1ecbb-0000-7000-8000-00000000c4ee";
 const other = "01a15f3a-0000-7463-9909-afa624b025fe";
@@ -38,6 +47,18 @@ describe("a carry under way", () => {
 
 		expect(during).toBe("penelope");
 		expect(carryUnderWay(session)).toBeUndefined();
+	});
+
+	// A second carry after a close that never landed writes the work twice.
+	it("says of one that lapsed what may now go, and of one that carried that a second carry writes its work again", () => {
+		const carry = hold("penelope");
+
+		expect(lapsedWords(carry, false)).toBe(
+			"a carry to penelope has held this session its whole time and lets it go, so it takes prompts again; a park, a restart or a second carry may now go beside it.",
+		);
+		expect(lapsedWords(carry, true)).toBe(
+			"a carry to penelope carried, but this session's close never landed in its whole time, so it lets the session go; a park, a restart or a second carry may now go, and a second carry would write its work again.",
+		);
 	});
 
 	it("holds only its own session", () => {
@@ -265,6 +286,128 @@ describe("a carry under way", () => {
 
 		expect(closingStill, "while it closes").toBe(true);
 		expect(carry.holds(), "once its close landed").toBe(false);
+	});
+
+	// Its node said the carry failed before anything started elsewhere:
+	// no close is coming, and kept, the hold would refuse the node's
+	// next carry of the session for the rest of its quarter hour.
+	it("lets a carried hold go once its session is said never to have left", () => {
+		const carry = hold("penelope", {}, closing(7));
+		carry.carried();
+		carry.release();
+		const closingStill = carryUnderWay(closing(7));
+
+		carryNeverLeft(closing(7));
+
+		expect(closingStill, "while it waits on its close").toBe("penelope");
+		expect(carryUnderWay(closing(7))).toBeUndefined();
+		expect(carry.holds(), "as it says for itself").toBe(false);
+	});
+
+	// The holds are the process's, kept across a reload: one a module
+	// before this word made has no way to be told so. Asked all the
+	// same, the look that lifts a session's mark threw at every prompt.
+	it("lets the holds it can go, past one a module before this one made", () => {
+		const carry = hold("penelope", {}, closing(9));
+		carry.carried();
+		carry.release();
+		const holds = Object.getOwnPropertySymbols(globalThis)
+			.map((key) => (globalThis as Record<symbol, unknown>)[key])
+			.find(
+				(value): value is Map<string, Set<object>> =>
+					value instanceof Map && value.get(closing(9)) instanceof Set,
+			);
+		const entries = holds?.get(closing(9)) ?? new Set<object>();
+		const [made] = entries;
+		const before = { ...made, unleft: undefined };
+		entries.clear();
+		entries.add(before);
+		if (made !== undefined) entries.add(made);
+
+		carryNeverLeft(closing(9));
+
+		expect(made, "the hold this module made was found").toBeDefined();
+		expect(carry.holds(), "the one made since").toBe(false);
+		entries.delete(before);
+	});
+
+	it("keeps the hold of a carry still under way where an earlier one never left", () => {
+		const failed = hold("penelope", {}, closing(8));
+		failed.carried();
+		hold("equilibrius", {}, closing(8));
+
+		carryNeverLeft(closing(8));
+
+		expect(carryUnderWay(closing(8))).toBe("equilibrius");
+	});
+
+	// A carry that carried holds until a look at its session's mark
+	// finds the session never left. A prompt makes that look; a session
+	// nobody prompts gets none, and its doors stayed shut the hold's
+	// whole quarter hour for a carry that never went.
+	describe("asked at a door that would wait on it", () => {
+		const carried = (n: string, never: () => boolean) => {
+			const of = `01a1ecbb-0000-7000-8000-0000000d00${n}`;
+			const carry = hold("penelope", {}, of);
+			carry.carried();
+			carry.release();
+			let looks = 0;
+			turnAway(of, "carried", {
+				until: () => {
+					looks += 1;
+					if (!never()) return false;
+					carryNeverLeft(of);
+					return true;
+				},
+			});
+			return { of, looks: () => looks };
+		};
+
+		it.each([
+			["a reload", carryHoldsReload],
+			["any other", carryHoldsYet],
+		])(
+			"holds %s no longer once a look at its session's mark finds it never left",
+			(door, asks) => {
+				const { of, looks } = carried(
+					door === "a reload" ? "1" : "2",
+					() => true,
+				);
+
+				expect(asks(of)).toBeUndefined();
+
+				expect(looks(), "looks at its mark").toBe(1);
+				expect(turnedAway(of), "its mark").toBeUndefined();
+			},
+		);
+
+		it("holds on where that look finds it left", () => {
+			const { of, looks } = carried("3", () => false);
+
+			expect(carryHoldsYet(of)).toBe("penelope");
+			expect(carryHoldsReload(of)).toBe(
+				"its work is being carried to penelope, and a reload would end the carry part-way",
+			);
+
+			expect(looks(), "looks at its mark").toBe(2);
+			letIn(of);
+		});
+
+		it("looks at no mark where no carry holds the session", () => {
+			const of = "01a1ecbb-0000-7000-8000-0000000d004";
+			let looks = 0;
+			turnAway(of, "carried", {
+				until: () => {
+					looks += 1;
+					return false;
+				},
+			});
+
+			expect(carryHoldsYet(of)).toBeUndefined();
+
+			expect(looks, "looks at its mark").toBe(0);
+			letIn(of);
+		});
 	});
 
 	it("says nothing of a carry that let go in time", () => {

@@ -223,3 +223,100 @@ describe("a session turned away at its start", () => {
 		expect(turnedAway(SESSION)).toBeUndefined();
 	});
 });
+
+// Its own carry turns a session away for good once it has carried.
+// Where that carry then failed before anything left, nothing told the
+// session: it went on refusing for a carry that never went.
+describe("a session turned away until something says it never left", () => {
+	it("stays open and turned away while that answers no, asked at each look", () => {
+		let looks = 0;
+		turnAway(SESSION, "It was carried to penelope.", {
+			until: () => {
+				looks += 1;
+				return false;
+			},
+		});
+
+		expect(turnedAway(SESSION)).toBe("It was carried to penelope.");
+		expect(staysOpen(SESSION), "whoever prompts it is told").toBe(true);
+		expect(awayForNow(SESSION), "no carry under way holds it").toBe(false);
+		expect(looks, "looks asked of").toBe(3);
+	});
+
+	it("is let in for good at the look that answers yes, and asked no more", () => {
+		let never = false;
+		let looks = 0;
+		turnAway(SESSION, "It was carried to penelope.", {
+			until: () => {
+				looks += 1;
+				return never;
+			},
+		});
+		turnedAway(SESSION);
+		never = true;
+
+		expect(turnedAway(SESSION), "at the look that answers yes").toBeUndefined();
+		expect(staysOpen(SESSION), "once let in").toBe(false);
+		never = false;
+		expect(
+			turnedAway(SESSION),
+			"though it would answer no again",
+		).toBeUndefined();
+		expect(looks, "looks asked of").toBe(2);
+	});
+
+	// What it was marked with before was the carry under way, which is
+	// over: nothing of it is put back.
+	it("puts back nothing it was marked with before", () => {
+		turnAway(SESSION, "It is being carried to penelope.", {
+			while: () => true,
+		});
+		turnAway(SESSION, "It was carried to penelope.", { until: () => true });
+
+		expect(turnedAway(SESSION)).toBeUndefined();
+		expect(awayForNow(SESSION), "the mark before it").toBe(false);
+	});
+
+	// A session still open once it carried may be carried again, and
+	// that carry writes its done file over the first's: a word that the
+	// second failed says nothing of the first, which went. Nor does it
+	// of a start that was turned away, whose session is elsewhere.
+	it.each([
+		["a carry before it had carried it", { until: () => false }],
+		["it stayed open turned away for good", "open" as const],
+		["a start of it was turned away", undefined],
+	])("stays turned away, asked nothing, where %s", (_, earlier) => {
+		let looks = 0;
+		turnAway(SESSION, "It was carried to penelope.", earlier);
+		turnAway(SESSION, "It is being carried to kestrel.", {
+			while: () => true,
+		});
+		turnAway(SESSION, "It was carried to kestrel.", {
+			until: () => {
+				looks += 1;
+				return true;
+			},
+		});
+
+		expect(turnedAway(SESSION)).toBe("It was carried to kestrel.");
+		expect(looks, "looks asked of").toBe(0);
+	});
+
+	// What it tells as it lifts may carry the session again, which
+	// marks it anew: that mark is the new carry's, and stands.
+	it("leaves a mark made while it was asked", () => {
+		let marked = false;
+		turnAway(SESSION, "It was carried to penelope.", {
+			until: () => {
+				// Once: marking looks at the mark that stands, which asks again.
+				if (!marked) {
+					marked = true;
+					turnAway(SESSION, "It is being carried to kestrel.", "open");
+				}
+				return true;
+			},
+		});
+
+		expect(turnedAway(SESSION)).toBe("It is being carried to kestrel.");
+	});
+});

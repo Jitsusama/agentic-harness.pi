@@ -66,7 +66,22 @@ In place of words ([Steer](steer.md)), a steer may carry an
   shows the session where it runs now. One that doesn't arrive
   in time is said; the window then parks under its holder and
   looks again once woken, or waits for a key where no holder
-  runs the join itself. A close that
+  runs the join itself. One whose carry its node says failed
+  before anything started there is taken up here again by its
+  node: the join says so and ends, starting nothing, so no hold
+  names the session and the node starts it here under the fence
+  it kept for it
+  ([`carry-failed.ts`](../../../lib/internal/carry/carry-failed.ts)).
+  A join that finds that word once the node's wait for its start
+  is over says what opens the session here, and under no holder
+  waits for a key before it ends.
+  One whose close failed, so it stayed open here, is let in by
+  its own carry once that word stands
+  ([`carrying.ts`](../carrying.ts)): it takes prompts again,
+  its runs are no longer stopped and a later order is taken.
+  A carry steered in looks at that mark before it is weighed,
+  so its node's next order finds the word with no prompt first.
+  A close that
   fails takes the join back and the window draws again; a pi no
   holder runs itself closes as before. A host's conversation
   leaves a carried note naming the machine instead

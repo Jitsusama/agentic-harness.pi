@@ -57,6 +57,7 @@ import {
 	rolloverSwitch,
 } from "../../../lib/internal/session/rollover.ts";
 import { announceJobHost } from "../../../lib/jobs/index.ts";
+import { carriedNeverLeft } from "../../support/carry-never-left.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -640,6 +641,26 @@ describe("the command", () => {
 				/^Not rolled over: this session's work is being carried to penelope/,
 			),
 		]);
+	});
+
+	// A carry that carried holds until a look at its session's mark
+	// finds it never left, and a session nobody prompts gets no look
+	// but the switch's own.
+	it("switches where that carry never left, looking at the session's mark itself", async () => {
+		const manager = compacted();
+		const { ctx, switched, notices } = commandContext(manager);
+		const carry = carriedNeverLeft(manager.getSessionId());
+		try {
+			await command?.handler("", ctx);
+		} finally {
+			carry.letGo();
+		}
+
+		expect(carry.looks(), "looks at its mark").toBe(1);
+		expect(
+			notices.filter((text) => text.startsWith("Not rolled over")),
+		).toEqual([]);
+		expect(switched).toHaveLength(1);
 	});
 
 	it("holds reloads off while it switches, and lets go after", async () => {
