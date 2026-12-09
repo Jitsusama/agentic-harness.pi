@@ -27,7 +27,7 @@ import { carryAway } from "../../../../../lib/internal/carry/carry-away.ts";
 import { doneFileOf } from "../../../../../lib/internal/carry/handover.ts";
 import { git } from "../../../../support/git-fixture.ts";
 import { fakeClock, QUEST, SESSION, scratchOf } from "./arriving.ts";
-import { cloneAt, commit, exec, folder } from "./machines.ts";
+import { bareOrigin, cloneAt, commit, exec, folder } from "./machines.ts";
 
 const run = promisify(execFile);
 
@@ -129,6 +129,8 @@ interface Arriving {
 	readonly records?: string;
 	/** What works in a folder; what the machine says where left out. */
 	readonly working?: (folder: string) => readonly (number | string)[];
+	/** Whether a pi here runs the arriving session; none does where left out. */
+	readonly runsHere?: () => boolean;
 	/** The session asked to arrive; the one carried where left out. */
 	readonly session?: string;
 }
@@ -138,7 +140,14 @@ export async function arriveOn(
 	made: string[],
 	room: TestRoom,
 	from: string,
-	{ before = () => {}, reaches, records, working, session }: Arriving = {},
+	{
+		before = () => {},
+		reaches,
+		records,
+		working,
+		runsHere,
+		session,
+	}: Arriving = {},
 ) {
 	const said: ArrivalLine[] = [];
 	const ran: string[][] = [];
@@ -171,6 +180,7 @@ export async function arriveOn(
 			// Spread in, since an arrival told neither asks the machine.
 			...(records === undefined ? {} : { records }),
 			...(working === undefined ? {} : { working }),
+			...(runsHere === undefined ? {} : { runsHere }),
 		});
 		const tree = said.find((line) => line.kind === "tree");
 		return {
@@ -184,6 +194,36 @@ export async function arriveOn(
 	} finally {
 		if (reaches === undefined) renameSync(away, room.origin);
 	}
+}
+
+/**
+ * A session's tree carried to a room, where it arrived and left work,
+ * and carried there again from elsewhere with a commit made since.
+ */
+export async function returningTo(
+	made: string[],
+	place: readonly string[] = PLACE,
+) {
+	const origin = await bareOrigin(made);
+	const room = await roomOf(made, origin);
+	const records = join(folder(made, "records"), "cut");
+	const first = await carriedFrom(made, origin, place);
+	await arriveOn(made, room, first.from, { records });
+	const tree = join(room.trees, ...place.slice(2));
+	writeFileSync(join(tree, "left.txt"), "left on the room\n");
+	const back = await carriedFrom(made, origin, place, async (clone) => {
+		await commit(clone, "since.txt", "made since it left\n");
+	});
+	return {
+		room,
+		records,
+		tree,
+		/** The tree as the records name it: under the room's home. */
+		named: join(room.home, ...place),
+		from: back.from,
+		head: back.head,
+		stood: printOf(tree),
+	};
 }
 
 /** Makes the carried tree's done file say its bundle left out `needs`. */
