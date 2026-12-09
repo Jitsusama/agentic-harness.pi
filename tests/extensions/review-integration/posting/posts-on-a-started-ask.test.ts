@@ -155,7 +155,7 @@ describe("a review asked for where the session was started", () => {
 			`heavily review ${message}`,
 		);
 		begins();
-		hears("a peer says what it found", "extension");
+		hears("a peer says to review another change", "extension");
 
 		expect(await reviews(288)).toContain(STARTED);
 		expect(posts()).toBe(1);
@@ -207,7 +207,7 @@ describe("a review asked for where the session was started", () => {
 		expect(posts()).toBe(0);
 	});
 
-	it("reaches the run its first words start where they wait for one going to end", async () => {
+	it("reaches a change read after the run that was going when its first words came", async () => {
 		const { beginsAfter, ends, reviews, posts } = startedWith(
 			[297],
 			`heavily review ${message}`,
@@ -394,10 +394,88 @@ describe("a session started with words its node calls nobody's", () => {
 		expect(posts()).toBe(1);
 	});
 
+	it("tells them at that line what it is taken to ask for", async () => {
+		const { hears } = session([923]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears("make sure we do a strong review");
+
+		expect(told).toEqual([
+			`Taking "make sure we do a strong review" as your ask for the review this session was started for: "holistically review ${message}"`,
+		]);
+	});
+
+	it("says back their line and what the start said, each whole enough to read", async () => {
+		const { hears, reviews } = session([935]);
+		const line = `make sure we do a strong review, ${"and a kind one, ".repeat(12)}please`;
+		noteStartUnasked(WINDOW, "node", `review ${link(935)}`);
+		hears(FIRST, "extension");
+		hears(line);
+
+		const went = await reviews(935);
+
+		expect(went).toContain(`"${line.slice(0, 40)}`);
+		expect(went).toContain(
+			`typed where this session was started with "review ${link(935)}"`,
+		);
+	});
+
+	it("takes the start up once: a later such line reaches no change read after its review went", async () => {
+		const { stub, hears, reviews, posts } = session([928, 929]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears("make sure we do a strong review");
+		expect(await reviews(928)).toContain("Posted a review");
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		hears("keep the review strong");
+
+		expect(await reviews(929)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("takes up nothing once they have taken every review back", async () => {
+		const { hears, reviews, posts } = session([930]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears("stop the review");
+		hears("make sure we do a strong review");
+
+		expect(await reviews(930)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("takes up no change the start named that they said not to review", async () => {
+		const { hears, reviews, posts } = session([934]);
+		noteStartUnasked(WINDOW, "node", `review ${link(934)}`);
+		hears(FIRST, "extension");
+		hears(`don't review ${link(934)}`);
+		hears("make sure we do a strong review");
+
+		expect(await reviews(934)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("takes up the words of a start the person asked that an earlier pi took", async () => {
+		const { hears, reviews, posts } = session([936]);
+		noteStartUnasked(WINDOW, "taken", `review ${link(936)}`);
+		hears(FIRST, "extension");
+		hears("make sure we do a strong review");
+
+		expect(await reviews(936)).toContain(
+			"because the person asked for a review of it",
+		);
+		expect(posts()).toBe(1);
+	});
+
 	it.each([
 		["asks for no review", "carry on with it"],
 		["says not to review", "don't review it yet"],
 		["says not to post", "review it but don't post it"],
+		["asks what a review found", "what did the review find"],
+		["thanks for one", "thanks for the feedback"],
+		["speaks of who reviews", "the reviewer was right about that"],
+		["says one is done", "it was reviewed already"],
+		["asks whether one is done", "did you review it?"],
 	])("still posts nothing where their line %s", async (_what, line) => {
 		const { hears, reviews, posts } = session([925]);
 		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);

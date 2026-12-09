@@ -14,6 +14,8 @@ describe("words that ask for a review and say of nothing which", () => {
 		"i want feedback he can act on",
 		"be kind\nand keep the review short",
 		"> quoted words\ngive it a thorough reviewing",
+		"can you review it?",
+		"please review it thoroughly",
 	])("are so: %s", (line) => {
 		expect(asksAReviewOfNothing(line), line).toBe(true);
 	});
@@ -29,6 +31,13 @@ describe("words that ask for a review and say of nothing which", () => {
 		["take every review back", "stop the review"],
 		["ask only in a quoted line", "> review it\nok"],
 		["hold the word only inside another", "preview it"],
+		["ask what a review found", "what did the review find"],
+		["ask how one goes", "how is the review going"],
+		["ask whether one is done", "did you review it?"],
+		["thank for one", "thanks for the feedback"],
+		["thank for one in other words", "thank you, great review"],
+		["speak of who reviews", "the reviewer was right about that"],
+		["say one is done", "it was reviewed already"],
 	])("are not so where they %s", (_what, line) => {
 		expect(asksAReviewOfNothing(line), line).toBe(false);
 	});

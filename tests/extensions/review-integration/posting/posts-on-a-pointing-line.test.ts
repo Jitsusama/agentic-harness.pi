@@ -247,6 +247,21 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		expect(posts()).toBe(1);
 	});
 
+	it("reaches no change read after that run where the review went on a later line that names the change", async () => {
+		const { stub, hears, reads, drafts, publishes, reviews, posts } = session([
+			932, 933,
+		]);
+		hears(`take a look at ${message}`);
+		await reads(932);
+		hears(`give ${link(932)} a strong review`);
+		await drafts(932);
+		expect(await publishes(932)).toContain(ASKED);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+
+		expect(await reviews(933)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
 	it("reaches no change read a day after it was typed", async () => {
 		vi.useFakeTimers();
 		const { hears, reviews, posts } = session([907]);
@@ -290,7 +305,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		expect(posts()).toBe(1);
 	});
 
-	it("reaches the run it starts where it was typed to wait for the run going to end, and none after its review went", async () => {
+	it("reaches a change read after the run that was going when it was typed, and none after its review went", async () => {
 		const { stub, reviews, posts } = session([277, 278]);
 		const ends = () =>
 			stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);

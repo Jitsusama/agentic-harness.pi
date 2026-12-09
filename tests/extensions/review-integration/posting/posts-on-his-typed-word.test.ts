@@ -168,14 +168,28 @@ describe("his line saying to post, typed in the run that shows the draft", () =>
 		expect(posts()).toBe(1);
 	});
 
-	it("goes where his line began the run the draft was then shown in", async () => {
+	it("goes where the draft changed between his line and its first showing, which he had seen in no form", async () => {
+		const { stub, drafts, shows, publishes, posts } = session([917]);
+		await drafts(917, "comment");
+		typesMeanwhile(stub, "post it", "steer");
+		await drafts(917, "approve");
+		await shows(917);
+
+		expect(await publishes(917)).toContain(
+			"Posted an approval on Shopify/world#917, as shown",
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no draft begun after he typed, though his line began the run that shows it", async () => {
 		const { hears, drafts, shows, publishes, posts } = session([912]);
-		hears("post the review");
+		// Said of something else, before any review was written.
+		hears("go ahead");
 		await drafts(912);
 		await shows(912);
 
-		expect(await publishes(912)).toContain(POSTED);
-		expect(posts()).toBe(1);
+		expect(await publishes(912)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
 	});
 
 	it("goes where he typed it to wait for the run going, and the run it began showed the draft", async () => {
@@ -201,7 +215,7 @@ describe("his line saying to post, typed in the run that shows the draft", () =>
 		expect(posts()).toBe(0);
 	});
 
-	it("goes as last shown where the draft changed and was shown again in the run his line began", async () => {
+	it("reaches no draft he had been shown in another form, though it is shown again in that run", async () => {
 		const { hears, drafts, shows, publishes, posts } = session([916]);
 		await drafts(916, "comment");
 		await shows(916);
@@ -209,16 +223,14 @@ describe("his line saying to post, typed in the run that shows the draft", () =>
 		await drafts(916, "approve");
 		await shows(916);
 
-		expect(await publishes(916)).toContain(
-			"Posted an approval on Shopify/world#916, as shown",
-		);
-		expect(posts()).toBe(1);
+		expect(await publishes(916)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
 	});
 
 	it("still goes once only for each draft", async () => {
-		const { hears, drafts, shows, publishes, posts } = session([915]);
-		hears("post it");
+		const { stub, drafts, shows, publishes, posts } = session([915]);
 		await drafts(915);
+		typesMeanwhile(stub, "post it", "steer");
 		await shows(915);
 
 		expect(await publishes(915)).toContain(POSTED);

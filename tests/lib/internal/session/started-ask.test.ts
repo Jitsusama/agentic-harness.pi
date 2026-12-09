@@ -165,6 +165,10 @@ describe("an ask kept from a start until its first words arrive", () => {
 
 		expect(takeStartedAsk(session, ask.firstWords, dir)).toBeUndefined();
 		expect(startUnasked(session), "why it is nobody's now").toBe("taken");
+		expect(
+			startWords(session),
+			"what they asked with stays, for a line typed there to take up",
+		).toBe(ask.text);
 	});
 
 	it("is taken by nobody where its use can't be written down", () => {
@@ -174,6 +178,7 @@ describe("an ask kept from a start until its first words arrive", () => {
 			takeStartedAsk(session, ask.firstWords, join(dir, "none\0such")),
 		).toBeUndefined();
 		expect(startUnasked(session), "why it is nobody's now").toBe("unwritten");
+		expect(startWords(session), "what they asked with stays").toBe(ask.text);
 	});
 
 	it("clears away what was taken more than a day before, which guards nothing", () => {
