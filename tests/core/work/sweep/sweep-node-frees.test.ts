@@ -287,7 +287,7 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 		expect(outcome.kept).toEqual([
 			{
 				path: tree,
-				why: "it has uncommitted changes, which exist nowhere else",
+				why: "it has uncommitted changes, which exist nowhere else; not put aside: a quest claims it until its work is spent",
 			},
 		]);
 	});

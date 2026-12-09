@@ -55,6 +55,10 @@ const UNCOMMITTED_KEPT = "it has uncommitted changes, which exist nowhere else";
 const UNHELD_KEPT =
 	"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit";
 
+/** What a keep says after its reason where the sweep paces no removals. */
+const UNPACED =
+	"; not put aside: this sweep paces no removals, as one inside a session's host doesn't";
+
 /** An exec counting the statuses asked of `tree`. */
 function countingStatuses(tree: string): { exec: Exec; asked: () => number } {
 	let asked = 0;
@@ -260,7 +264,9 @@ describe("remembering the ended worktrees at a commit only they hold", () => {
 
 		expect(again.asked(), "the second sweep asks its status").toBe(1);
 		expect(outcome.endedStood).toBeUndefined();
-		expect(outcome.kept).toEqual([{ path: tree, why: UNCOMMITTED_KEPT }]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${UNCOMMITTED_KEPT}${UNPACED}` },
+		]);
 	});
 
 	it("passes over one at a commit no ref holds, and takes it once trunk holds its head", async () => {
@@ -271,11 +277,15 @@ describe("remembering the ended worktrees at a commit only they hold", () => {
 		const second = countingStatuses(tree);
 		const passed = await sweep([], undefined, { exec: second.exec });
 
-		expect(judged.kept).toEqual([{ path: tree, why: UNHELD_KEPT }]);
+		expect(judged.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNPACED}` },
+		]);
 		expect(first.asked(), "the first sweep asks its status").toBe(1);
 		expect(second.asked(), "the second sweep asked it again").toBe(0);
 		expect(passed.endedStood, "the trees passed over as kept before").toBe(1);
-		expect(passed.kept).toEqual([{ path: tree, why: UNHELD_KEPT }]);
+		expect(passed.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNPACED}` },
+		]);
 
 		await git(tree, "checkout", "-q", "--detach", "main");
 		const outcome = await sweep();
@@ -351,7 +361,9 @@ describe("remembering the ended worktrees at a commit only they hold", () => {
 
 		expect(again.asked(), "the next sweep asks its status again").toBe(1);
 		expect(outcome.endedStood).toBeUndefined();
-		expect(outcome.kept).toEqual([{ path: tree, why: UNHELD_KEPT }]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNPACED}` },
+		]);
 	});
 
 	it("judges one again once its verdict is a week old, taking it where a tag came to hold its commit", async () => {
@@ -409,7 +421,9 @@ describe("remembering the ended worktrees at a commit only they hold", () => {
 
 		expect(again.asked(), "the next sweep asks its status again").toBe(1);
 		expect(outcome.endedStood).toBeUndefined();
-		expect(outcome.kept).toEqual([{ path: tree, why: UNHELD_KEPT }]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNPACED}` },
+		]);
 	});
 
 	it("remembers no status git didn't answer", async () => {
@@ -427,7 +441,9 @@ describe("remembering the ended worktrees at a commit only they hold", () => {
 
 		expect(again.asked(), "the next sweep asks its status again").toBe(1);
 		expect(outcome.endedStood).toBeUndefined();
-		expect(outcome.kept).toEqual([{ path: tree, why: UNHELD_KEPT }]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNPACED}` },
+		]);
 	});
 
 	it("remembers no keep that time alone lifts", async () => {
