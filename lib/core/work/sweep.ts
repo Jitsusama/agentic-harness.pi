@@ -427,6 +427,8 @@ export type SweepClaims =
 			held: readonly string[];
 			untilSpent: readonly string[];
 			idleMayTake?: readonly string[];
+			/** The ids of the quests that list each tree held until spent. */
+			claimedBy?: ReadonlyMap<string, readonly string[]>;
 	  };
 
 /** A tree the sweep took back, with the branch it leaves behind. */
@@ -851,9 +853,28 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			followed.set(path, known);
 			return known;
 		};
+		// The quests that list each claimed tree, by its path as the disk
+		// resolves it: what a tree said lesser is weighed against.
+		const listedBy = new Map<string, string[]>();
+		for (const [path, quests] of ("held" in asked
+			? asked.claimedBy
+			: undefined) ?? []) {
+			const at = resolved(path);
+			listedBy.set(at, [...(listedBy.get(at) ?? []), ...quests]);
+		}
+		const weighing = deps.leftUnseen?.bind(deps);
+		// One look serves every tree of the first pass, taken as the first
+		// of them asks; a tree about to go is weighed afresh, since a
+		// carry may have begun since.
+		let looked: typeof weighing;
+		const firstLook = (session: string, quests: readonly string[]) => {
+			looked ??= deps.unseenLook?.() ?? weighing;
+			return looked?.(session, quests);
+		};
 		const judgedNow = (
 			paths: readonly string[],
 			follow: (path: string) => string,
+			afresh = true,
 		) =>
 			answers === undefined
 				? []
@@ -865,9 +886,19 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 						})),
 						trees: paths,
 						real: follow,
+						...(weighing === undefined
+							? {}
+							: {
+									leftUnseen: (session: string, tree: string) => {
+										const quests = listedBy.get(follow(tree)) ?? [];
+										return afresh
+											? weighing(session, quests)
+											: firstLook(session, quests);
+									},
+								}),
 					});
 		const byWord = new Map(
-			judgedNow(spendable, real).map((one) => [one.tree, one.why]),
+			judgedNow(spendable, real, false).map((one) => [one.tree, one.why]),
 		);
 		const freed = new Set(
 			spendable.filter((path) => byWord.has(path) && !byWord.get(path)),

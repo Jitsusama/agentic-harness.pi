@@ -491,7 +491,40 @@ to serve a socket in a node's place. Every node must answer whole.
 Otherwise nothing is spent that run, and the log line's
 `node.unfreed` says why. `node.spent` counts the trees so judged,
 and `node.unspent` counts the rest by what stood in the way, as "the
-node says kept of a record of it". Last, the machine's owner must
+node says kept of a record of it". A record the node says `lesser`
+rests on an end it didn't watch leave, which may hide a session a
+carry started elsewhere, so such a tree is weighed here rather than
+counted spent by the word. Its line must name the records it is
+lesser by, sixteen at most and all of them, each one line of the
+same answer that the node itself says `lesser`, or `kept` only as
+`shared` by a record beside it, and whose sessions ended by the
+node's rules; a named record's own names are never followed. A line
+whose names or whose word of more can't be read keeps its own tree
+and no other. Then no session of any of them may show a sign of
+having left this machine alive, read in the handovers this machine
+holds (`lib/internal/carry/left-unseen.ts`): every quest that lists
+the tree must hold a handover here that reads, no quest's handover
+here may hold a file named for the session, none may be reached
+through a link, and no carry may be staged or left half staged
+here. The quests that list a tree are named only by a walk that
+read every quest; one that left a quest out names none, and the
+tree stays. This machine's name is read strictly, the hostname
+standing in only where its node recorded none. The first pass reads
+the handovers once for every tree, and each is read afresh as its
+tree goes, since a carry may begin after the sweep's first look. It
+is needed and is no proof. A quest that never carried holds no
+handover here, which can't be told from one cleared away, so its
+lesser trees stay, as does one whose node names more records than
+are read or, from an older reader, none. A handover's files are the
+quest's own to write, so a command of its own may remove one, or
+leave an empty folder that reads as a handover; a session that came
+back keeps its tree by the file it left; a quest sealed here loses
+its scratch folder, its handover with it; and a carry between its
+staging and its first file shows nothing, as for a tree said free.
+What kept a tree names no quest and no path, since the log counts
+trees by it. A record of a leaving that a quest's command can't
+write is the cure for those, and is not built yet. Last, the
+machine's owner must
 have switched the word on to free, as `"nodeWordFrees": true` in the
 package config's `work` section. A node says it watched a session
 leave, and a build of it older than its fix for a look that read
@@ -500,7 +533,18 @@ build a node runs, so the config does. It is off unless written, the
 word then keeping trees as before and freeing none, and it is read
 only where all else is sound, so a machine with it off still says in
 `unfreed` what else stands in the way. The first runs on a machine
-are worth reading for those three before it is turned on.
+are worth reading for those three before it is turned on. The switch
+is read from `~/.config/pi/agentic-harness.pi/config.json` alone,
+which the fence keeps read-only to every command, and never from
+where `XDG_CONFIG_HOME` points; `unfreed` names that file. The fence
+keeps the home folder's `.config` and not where a link in it leads,
+so the file must truly lie under it: a home whose `.config`, or
+whose config file, is a link into another folder reads as off. So
+does a machine whose settings live under a config home elsewhere,
+where turning the switch off in the file pi names does nothing and
+a `true` in the home folder's own still switches it on. Only this
+switch is read so: the `work` section's other settings, its push
+checks among them, are still read by the config home.
 `tidy` and `reclaim` read a quest's claim as before.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,

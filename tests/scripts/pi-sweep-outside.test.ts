@@ -418,7 +418,12 @@ it("claims the quests' trees on disk, rests as a session's sweep does, takes mor
 
 	expect(ran, "how the run ended").toEqual({ end: "ran", troubles: [] });
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [SPENT],
+			idleMayTake: [],
+			claimedBy: new Map([[SPENT, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 	expect(seen.rests, "the rest it was asked for").toEqual([90 * 60 * 1000]);
 	expect(
@@ -551,7 +556,12 @@ it("claims the trees another realm's live quests list, and no sealed one's", asy
 	await sweepOutside({ env: {} });
 
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [SPENT],
+			idleMayTake: [],
+			claimedBy: new Map([[SPENT, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 });
 
@@ -578,7 +588,15 @@ it("passes on to the idle rules a live quest's older tree here", async () => {
 	await sweepOutside({ env: {} });
 
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [older, newest], idleMayTake: [older] },
+		{
+			held: [],
+			untilSpent: [older, newest],
+			idleMayTake: [older],
+			claimedBy: new Map([
+				[older, [id]],
+				[newest, [id]],
+			]),
+		},
 	]);
 });
 
@@ -1592,7 +1610,12 @@ it("sweeps past a quest named apart from its id, and ones still being made", asy
 
 	expect(ran.end, "how the run ended").not.toBe("failed");
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [SPENT],
+			idleMayTake: [],
+			claimedBy: new Map([[SPENT, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 });
 
