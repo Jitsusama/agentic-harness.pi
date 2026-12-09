@@ -43,8 +43,10 @@
  * row keeps the first reply's words until they write: a reply's
  * other words differ every run, so nothing else tells a repeat from
  * a new ask, and saying each anew is what told them eleven times.
- * This holds with the person not away; a run their absence judges
- * says its `Blocked:` as it did (index.ts).
+ * A run their absence judges that rests on its `Blocked:` is held
+ * to the same: the line it last said is not said anew, but a reply
+ * that answers a line of theirs is, since their words from the
+ * launcher end no absence.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -59,7 +61,6 @@ import {
 	type Answering,
 	answeredLine,
 	answersLine,
-	forget,
 	freshAnswering,
 	heard,
 } from "./answered.ts";
@@ -67,7 +68,7 @@ import { askIn, needsNothing } from "./asking.ts";
 import { type KeptKind, type KeptWants, sweepKept } from "./kept-wants.ts";
 
 /** What a `Blocked:` line that names nothing is listed as. */
-export const BLOCKED_UNSAID = "Blocked, and it didn't say on what";
+const BLOCKED_UNSAID = "Blocked, and it didn't say on what";
 
 /** What the session's events tell of its person being here. */
 export interface HereWants {
@@ -80,10 +81,21 @@ export interface HereWants {
 	/** A run settled on `text` with them not away, in a session they can read. */
 	settled(ctx: ExtensionContext, text: string, now?: number): void;
 	/**
-	 * A run ended that isn't judged here: one stopped, or one their
-	 * absence judges. Their line before it is answered by it all the same.
+	 * A run their absence judges rests blocked, on `text`: what it is
+	 * blocked on is said for them, once while that line stands, as with
+	 * them here. `answers` is whether it answers a line of theirs, as
+	 * {@link HereWants.passed} said of it: a line typed here ends the
+	 * absence, but their words from the launcher end none, and the
+	 * reply to those is said whatever line it rests on.
 	 */
-	passed(): void;
+	restedBlocked(text: string, answers: boolean): void;
+	/**
+	 * A run ended that isn't judged here: one stopped, or one their
+	 * absence judges. Their line before it is answered by it all the
+	 * same, and whether there was one, written within the eight hours
+	 * before `now`, is answered.
+	 */
+	passed(now?: number): boolean;
 	/**
 	 * Whether a question to them still stands, however long ago it was
 	 * asked: each carry-on while it does is told how to keep it standing.
@@ -185,8 +197,13 @@ export function hereWants(
 			// Shown in a window now, or with nothing left for them.
 			if (unread) wanting.settle("question");
 		},
-		passed() {
-			forget(answering);
+		restedBlocked(text, answers) {
+			const line = blockedLine(text) || BLOCKED_UNSAID;
+			if (saidAlready("blocked", line, answers)) return;
+			wanting.say("blocked", line, undefined, text);
+		},
+		passed(now = Date.now()) {
+			return answersLine(answering, now);
 		},
 		asksStill() {
 			return (
