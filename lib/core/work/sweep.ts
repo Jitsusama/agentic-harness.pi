@@ -61,9 +61,10 @@ import { dropIdleDevShellRoots } from "./dev-shell-roots.ts";
 import { createGitHistory } from "./history.ts";
 import {
 	headStillSince,
+	inUseWithNode,
 	resolvedPath as resolved,
 	treeStillSince,
-	treesInUse,
+	treesInUseHere,
 	type UseSigns,
 } from "./in-use.ts";
 import {
@@ -74,6 +75,7 @@ import {
 	type TreeMemory,
 } from "./memory.ts";
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
+import type { NodeTally } from "./node-stands.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
 	checkoutOf,
@@ -522,6 +524,11 @@ export interface SweepOutcome {
 	 */
 	endedStood?: number;
 	/**
+	 * What the node's word of how sessions stand kept, and how many trees
+	 * it said nothing of were judged as before, where a node was asked.
+	 */
+	node?: NodeTally;
+	/**
 	 * Whether `stopsJudgingAt` came before or during the idle phase, which
 	 * then took nothing more.
 	 */
@@ -758,9 +765,22 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const untilSpent = "held" in asked ? asked.untilSpent : [];
 		const idleMayTake = new Set("held" in asked ? asked.idleMayTake : []);
 		const facts = deps.facts ?? systemFacts;
-		const inUse = await treesInUse(deps, deps.memory.recall());
-		const held = [...(await deps.memory.heldNow(facts)), ...inUse];
+		const using = await inUseWithNode(deps, deps.memory.recall());
+		if (using.node !== undefined) outcome.node = using.node;
+		const heldNow = await deps.memory.heldNow(facts);
+		const held = [...heldNow, ...using.trees];
 		const heldPaths = new Set(held.map((tree) => tree.path));
+		// A tree only the node's word keeps is kept whole: it leaves the
+		// ended trees and joins no idle census either, since the idle rules
+		// take a tree on a branch no remote holds in a checkout with no
+		// origin, which the ended rules keep, and the node's word may only
+		// ever keep. One that something here holds too is idle as before.
+		const byNode = new Set(using.byNode);
+		const onlyByNode = new Set(using.byNode.map((tree) => tree.path));
+		for (const tree of held) {
+			if (!byNode.has(tree)) onlyByNode.delete(tree.path);
+		}
+		const heldHere = held.filter((tree) => !onlyByNode.has(tree.path));
 		// Kept beside the lock, as one sweep at a time holds it.
 		const endedTurns = turnsAt(
 			join(dirname(deps.lockPath), ENDED_JUDGED),
@@ -925,7 +945,9 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			outcome,
 			await branchesKeptFor(deps.exec, keptDir, await deps.liveSessions?.()),
 		);
-		const live = [...new Map(held.map((tree) => [tree.path, tree])).values()];
+		const live = [
+			...new Map(heldHere.map((tree) => [tree.path, tree])).values(),
+		];
 		// The other providers' trees whose sessions have all ended, read
 		// before the idle phase, whose takes are of trees held, so none of
 		// them is among these. Their share runs before the holders are asked
@@ -1111,7 +1133,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			// and a folder dated by one record alone is refused at its mark,
 			// which reads them all, on every run.
 			const providedPaths = new Set(
-				held
+				heldHere
 					.filter((tree) => tree.providerId !== GIT_WORKTREE)
 					.map((tree) => tree.path),
 			);
@@ -2224,7 +2246,9 @@ async function stillAt(
  * Whether a live session works in a tree a quest claims, asked again
  * just before it goes: the sessions' records and hosts' rosters are read
  * afresh, and so are the processes when the machine has a reader for
- * them. A reader that can't say keeps the tree, and says so apart from a
+ * them. The node is not asked again: it was as the run began, its
+ * reader may take longer than a record's lock is left alone, and a
+ * session that took the tree up since runs here, where these show it. A reader that can't say keeps the tree, and says so apart from a
  * session's taking it up; with no reader at all, the records and rosters
  * alone decide.
  */
@@ -2232,7 +2256,7 @@ async function takenUpAgain(
 	deps: SweepDeps,
 	tree: HeldTree,
 ): Promise<"taken up" | "left" | "can't say"> {
-	if ((await treesInUse(deps, [tree])).length > 0) return "taken up";
+	if ((await treesInUseHere(deps, [tree])).length > 0) return "taken up";
 	if (deps.busyAmong === undefined) return "left";
 	const path = resolved(tree.path);
 	const busy = await deps.busyAmong([path]);
