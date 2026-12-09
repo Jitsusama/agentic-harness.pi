@@ -47,6 +47,14 @@ describe("a folder asked for where open files should be named and aren't", () =>
 
 		expect(heldFolder(dir, join(folder(made, "system"), "fd"))).toBeUndefined();
 	});
+
+	// Asked of the disk, a Linux whose open files aren't in view would
+	// read as a system that names none, and hold by name after all.
+	it("is asked for on every Linux, whether or not its open files are in view", () => {
+		expect(OPEN_FILES).toBe(
+			process.platform === "linux" ? "/proc/self/fd" : null,
+		);
+	});
 });
 
 describe.skipIf(!holdsOpen)("a folder held open", () => {
@@ -89,7 +97,9 @@ describe.skipIf(!holdsOpen)("a folder held open", () => {
 		);
 	});
 
-	it("names no path once it is let go", () => {
+	// Its open file's number is free once it is let go, and whatever
+	// the process opens next may take it: nothing is asked of it after.
+	it("says where it lies for as long as it is held", () => {
 		const { dir } = places();
 
 		const held = heldFolder(dir);
@@ -97,7 +107,6 @@ describe.skipIf(!holdsOpen)("a folder held open", () => {
 		held?.close();
 
 		expect(before, "while it is held").toBe(dir);
-		expect(existsSync(held?.at ?? dir), "its open file").toBe(false);
 	});
 
 	it.each([

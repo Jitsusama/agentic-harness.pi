@@ -7,10 +7,12 @@
  * same. The instant is reached by a rename that is told of first.
  * The carried tree goes into the folder its place lies in as that
  * folder was opened, so a link put at the folder's name around the
- * rename takes it nowhere, and it is taken out of that folder again.
+ * rename takes it nowhere, and it is removed in that folder again,
+ * never moved back to where arrivals make their clones.
  */
 
 import {
+	chmodSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -332,13 +334,63 @@ describe("a carried tree put in a place whose folder is made a link around the r
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
-	it("says where it is left where it can't be moved back out", async () => {
+	// A folder the account can't write keeps what lies in it. Root
+	// writes any folder, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"says where it is left where it can't be taken out",
+		async () => {
+			const carried = await carriedTo();
+			const { room, tree } = carried;
+			const shut = join(tree, "shut");
+			onceItIsPutAt(tree, room.making, () => {
+				mkdirSync(shut);
+				writeFileSync(join(shut, "kept.txt"), "kept\n");
+				chmodSync(shut, 0o500);
+			});
+			let looks = 0;
+
+			try {
+				const refused = await put(carried, () => {
+					looks += 1;
+					return looks > 1 ? "Its place came to lead elsewhere." : undefined;
+				});
+
+				expect(refused).toMatchObject({
+					did: "refused",
+					why: expect.stringMatching(
+						/^Its place came to lead elsewhere\. And its clone is left at ".*\/app\/src", since it couldn't be taken out: rm couldn't remove src: .*; take it out by hand, since no arrival takes out a clone it didn't make\.$/,
+					),
+				});
+				expect(refused).toMatchObject({ why: expect.stringContaining(tree) });
+				expect(existsSync(join(shut, "kept.txt")), "it lies there still").toBe(
+					true,
+				);
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(shut, 0o700);
+			}
+		},
+	);
+
+	// A fenced command writes the folder the tree went into, and never
+	// the one arrivals make their clones in, where git reads them
+	// outside every fence: what stands under the tree's name by then
+	// may be a folder of that command's, so nothing is moved back there.
+	it("moves nothing back to where arrivals make their clones, whatever stands under its name by then", async ({
+		skip,
+	}) => {
+		skip(!holdsOpen, BY_NAME);
 		const carried = await carriedTo();
 		const { room, tree } = carried;
+		const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+		const renamed = join(dirname(tree), "renamed");
+		const back: string[] = [];
 		onceItIsPutAt(tree, room.making, () => {
-			renaming.before = (from) => {
-				if (basename(from) !== basename(tree)) return;
-				throw new Error("EACCES: the disk won't let it out");
+			fs.renameSync(tree, renamed);
+			mkdirSync(tree);
+			writeFileSync(join(tree, "theirs.txt"), "a fenced command's\n");
+			renaming.before = (_from, to) => {
+				if (to.startsWith(room.making)) back.push(to);
 			};
 		});
 		let looks = 0;
@@ -350,9 +402,49 @@ describe("a carried tree put in a place whose folder is made a link around the r
 
 		expect(refused).toEqual({
 			did: "refused",
-			why: `Its place came to lead elsewhere. And its clone is left at ${tree}, since it couldn't be moved out: EACCES: the disk won't let it out; take it out by hand, since no arrival takes out a clone it didn't make.`,
+			why: "Its place came to lead elsewhere.",
 		});
-		expect(existsSync(join(tree, ".git")), "it lies there still").toBe(true);
+		expect(back, "moved to where clones are made").toEqual([]);
+		expect(readdirSync(room.making), "where clones are made").toEqual([]);
+		expect(existsSync(tree), "what stood under its name").toBe(false);
+		expect(existsSync(join(renamed, ".git")), "the clone, renamed").toBe(true);
+	});
+});
+
+// The earlier tree's folder is let go once it is put aside, and the
+// carried tree's is held anew: a link put at the folder between the
+// two leaves the session's tree aside and its place empty, and the
+// line that says so is the only word of where its work went.
+describe("a returning session's tree put aside, where its folder is a link by the time the carried one would go in", () => {
+	it("is named as kept, the carried tree going nowhere the link leads", async ({
+		skip,
+	}) => {
+		skip(!holdsOpen, BY_NAME);
+		const back = await returningTo(made);
+		const { room, tree, stood } = back;
+		const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+		const elsewhere = join(folder(made, "elsewhere"), "app");
+		mkdirSync(elsewhere);
+		renaming.after = (_from, to) => {
+			if (!to.startsWith(room.aside)) return;
+			renaming.after = undefined;
+			fs.renameSync(dirname(tree), join(folder(made, "moved"), "app"));
+			symlinkSync(elsewhere, dirname(tree));
+		};
+
+		const refused = await put(back);
+
+		const aside = asideOf(back);
+		expect(refused).toMatchObject({
+			did: "refused",
+			why: expect.stringContaining(
+				`And the tree this session left there before is kept whole at ${aside}`,
+			),
+			earlier: aside,
+		});
+		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
+		expect(readdirSync(elsewhere), "where the link leads").toEqual([]);
+		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 });
 
