@@ -30,7 +30,7 @@ import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
 import { standsAs } from "../../../../lib/internal/carry/stands-as.ts";
 import { SESSION } from "./support/arriving.ts";
 import { exec, folder, removeAll } from "./support/machines.ts";
-import { printOf, returningTo } from "./support/room.ts";
+import { arriveOn, printOf, returningTo } from "./support/room.ts";
 
 /** What is done as a rename is asked, before it is made; it may throw. */
 const renaming = vi.hoisted(
@@ -219,5 +219,48 @@ describe("a returning session's tree as another folder is moved in its stead and
 		expect(readdirSync(lies), "what lies there").toEqual(["theirs.txt"]);
 		expect(printOf(moved), "everything in the tree it left").toBe(stood);
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
+	});
+
+	// It is another's folder, lying where nothing else says: an arrival
+	// killed among its later trees has said no line of it yet.
+	it("is told of at once by the arrival, before the line of its tree is said", async () => {
+		const { room, records, from, tree } = await returningTo(made);
+		const moved = join(folder(made, "moved"), "src");
+		let asked = 0;
+		const heard: unknown[] = [];
+
+		const {
+			whole,
+			said,
+			tree: line,
+		} = await arriveOn(made, room, from, {
+			records,
+			// Asked last each time the tree is judged, as it is found and
+			// again once the carried one is made: another folder takes the
+			// place then, and what is moved from there can't be moved back.
+			working: () => {
+				asked += 1;
+				if (asked !== 2) return [];
+				renameSync(tree, moved);
+				mkdirSync(tree);
+				writeFileSync(join(tree, "theirs.txt"), "another's\n");
+				renaming.before = (asked, to) => {
+					if (to !== tree || !asked.startsWith(room.aside)) return;
+					throw new Error("EACCES: the disk won't have it back");
+				};
+				return [];
+			},
+			moved: (told, lines) => heard.push({ told, lines }),
+		});
+
+		expect(whole, "it arrived whole").toBe(false);
+		expect(line).toMatchObject({
+			did: "refused",
+			stranded: expect.stringContaining(room.aside),
+		});
+		expect(line, "it isn't the session's tree").not.toHaveProperty("earlier");
+		expect(heard).toEqual([
+			{ told: line, lines: said.findIndex((one) => one === line) },
+		]);
 	});
 });

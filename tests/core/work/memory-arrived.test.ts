@@ -89,6 +89,24 @@ describe.each(HOLDERS)(
 			expect(arrivedOf("app")).toEqual({ carries: ["first", "second"] });
 		});
 
+		// A tree only named is written where its key has no record of its
+		// own, which is the one write a naming makes with no process to name.
+		it("is the copy's, never a twin's, where a tree only named has no record under its own key", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+			const tree = placed("app", { arrived: { carries: ["first"] } });
+			for (const key of ["a-twin", "z-twin"]) {
+				memory.remember({
+					...tree,
+					identity: { key, shareable: false },
+					arrived: { carries: ["the twin's"] },
+				});
+			}
+
+			await memory.rememberHeldByUs(tree, facts, { asked: false });
+
+			expect(arrivedOf("app")).toEqual({ carries: ["first"] });
+		});
+
 		it("is none where the disk's record says none, whatever the copy handed over says", async () => {
 			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
 			const tree = placed("app");
@@ -162,19 +180,51 @@ describe.each(HOLDERS)(
 		it("is its own record's, never a twin's filed under another key", async () => {
 			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
 			const tree = placed("app");
-			memory.remember({
-				...tree,
-				identity: { key: "a-twin", shareable: false },
-				arrived: { carries: ["the twin's"] },
-			});
+			// One listed before its own and one after, on any disk: a folder
+			// lists its files in no order a test can rest on.
+			for (const key of ["a-twin", "z-twin"]) {
+				memory.remember({
+					...tree,
+					identity: { key, shareable: false },
+					arrived: { carries: ["the twin's"] },
+				});
+			}
 			memory.remember(tree);
 
 			await memory.rememberHeldByUs(tree, facts);
 
 			expect(arrivedOf("app"), "its own").toBeUndefined();
-			expect(arrivedOf("a-twin"), "the twin's").toEqual({
-				carries: ["the twin's"],
-			});
+			for (const key of ["a-twin", "z-twin"]) {
+				expect(arrivedOf(key), "the twin's").toEqual({
+					carries: ["the twin's"],
+				});
+			}
 		});
 	},
 );
+
+// A record written with no process to name is the carry's, which
+// names its session and no process: a twin's holders written onto it
+// would stay there once the twin is gone, and nothing takes a session
+// off a carry's record.
+it("keeps its own record's holders, never a twin's, where it is written with no process it can name", async () => {
+	const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+	const tree = placed("app");
+	for (const key of ["a-twin", "z-twin"]) {
+		memory.remember({
+			...tree,
+			identity: { key, shareable: false },
+			owners: [{ pid: 1, startedAt: 1 }],
+			sessions: ["s-twin"],
+		});
+	}
+	memory.remember({ ...tree, sessions: ["s-own"] });
+
+	await memory.rememberHeldByUs(tree, UNKNOWN);
+
+	const own = createTreeMemory(cut)
+		.recall()
+		.find((one) => one.identity.key === "app");
+	expect(own?.sessions).toEqual(["s-own", "s-one"]);
+	expect(own?.owners, "no twin's processes").toBeUndefined();
+});

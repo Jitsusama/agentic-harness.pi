@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
 import {
+	arrivalMemory,
 	holdArrived,
 	namedOn,
 	tellUnheld,
@@ -28,6 +29,7 @@ import {
 	arrive,
 } from "../../../../lib/internal/carry/arrive.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import { notOwnEarlier } from "../../../../lib/internal/carry/earlier-tree.ts";
 import { doneFileOf } from "../../../../lib/internal/carry/handover.ts";
 import { sessionAddress } from "../../../../lib/mesh/address.ts";
 import { inboxOf, takeSteers } from "../../../../lib/mesh/steer.ts";
@@ -169,6 +171,24 @@ describe("a session that arrives with a tree", () => {
 		const { cwd } = await carriedOn(room.home, records, ranIn);
 
 		expect(cwd).toBe(`~/${PLACE.join("/")}/lib`);
+	});
+
+	it("names the tree's own top so, and a folder in it whose name begins with two dots", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const { from } = await carriedFrom(made, origin, PLACE);
+		const records = join(folder(made, "records"), "cut");
+		await arriveWith(room.home, from, records, { room: foldersOf(room) });
+		const top = realpathSync(join(room.home, ...PLACE));
+		mkdirSync(join(top, "..cache"));
+
+		const atTop = await carriedOn(room.home, records, top);
+		const dotted = await carriedOn(room.home, records, join(top, "..cache"));
+
+		expect(atTop.cwd, "the tree's top").toBe(`~/${PLACE.join("/")}`);
+		expect(dotted.cwd, "a folder named with two dots first").toBe(
+			`~/${PLACE.join("/")}/..cache`,
+		);
 	});
 
 	it("names that folder so however it is written, and one outside the room's trees as it stands", async () => {
@@ -651,6 +671,54 @@ describe("telling an arrived session which trees the records don't name it on", 
 			namedOn(records, SESSION)("/home/w/src/app"),
 			"whether the session is named on it",
 		).toBe(false);
+	});
+
+	it("reads and writes through the memory its arrival hands it, and makes its own without one", async () => {
+		const home = folder(made, "arriving");
+		const records = join(folder(made, "records"), "cut");
+		const elsewhere = join(folder(made, "records"), "none");
+		const tree = join(home, TREES, "app-topic");
+		mkdirSync(tree, { recursive: true });
+		const memory = arrivalMemory(records, SESSION);
+		let read = 0;
+		const handed = {
+			...memory,
+			recall: () => {
+				read += 1;
+				return memory.recall();
+			},
+		};
+		const holding = {
+			records: elsewhere,
+			trees: join(home, TREES),
+			home,
+			session: SESSION,
+			carry: "t1",
+		};
+
+		expect(
+			await holdArrived({ ...holding, memory: handed }, tree, true),
+			"it was written",
+		).toBeUndefined();
+		expect(
+			written(records).map((one) => one.path),
+			"the handed memory's folder holds the record",
+		).toEqual([tree]);
+		expect(existsSync(elsewhere), "the folder it names went unread").toBe(
+			false,
+		);
+		const before = read;
+		expect(
+			notOwnEarlier({ ...holding, memory: handed }, tree, tree, () => false),
+			"the carry that arrived in it is known through the same memory",
+		).toContain("this carry arrived here before");
+		expect(read, "the asking read through the handed memory").toBe(before + 1);
+
+		expect(
+			notOwnEarlier(holding, tree, tree, () => false),
+			"one handed none reads the folder it names",
+		).toContain("name no tree there");
+		expect(read, "and leaves the other memory alone").toBe(before + 1);
 	});
 
 	it("names five and counts the rest, each why bounded", () => {

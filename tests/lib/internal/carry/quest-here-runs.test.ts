@@ -8,9 +8,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { rosterDir, rosterPath } from "../../../../lib/core/session/roster.ts";
 import {
 	type Runs,
+	runsAgain,
 	runsByRecord,
 	runsNow,
 } from "../../../../lib/internal/carry/quest-here.ts";
@@ -19,7 +21,10 @@ import type { SessionRecord } from "../../../../lib/internal/quest/sessions/sess
 import { folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
-afterEach(() => removeAll(made));
+afterEach(() => {
+	vi.unstubAllEnvs();
+	removeAll(made);
+});
 
 const SESSION = "01a19111-runs";
 
@@ -200,5 +205,64 @@ describe("what this machine says of whether a record's pi runs now", () => {
 			runsNow(closed, () => new Map([["another", "work-background"]])),
 			"where the roster keeps another",
 		).toBe("gone");
+	});
+});
+
+// A settle lets a session's place here go, and has asked only the
+// process its record names since before arrivals asked more.
+describe("whether a pi here runs a session again, as a settle asks", () => {
+	it("is yes where its record names a process this machine runs", () => {
+		const own = currentProcessIdentity();
+		expect(own, "this process's own identity").toBeDefined();
+		if (own === undefined) return;
+		const dir = registryWith(JSON.stringify({ ...RECORD, process: own }));
+
+		expect(runsAgain(dir, SESSION), "a pi runs it").toBe(true);
+	});
+
+	it.each([
+		["names a process gone from this machine", { ...RECORD, process: GONE }],
+		["names no process", RECORD],
+		["names a process on another machine", { ...RECORD, process: ELSEWHERE }],
+	] as const)("is no where its record %s", (_what, record) => {
+		const dir = registryWith(JSON.stringify(record));
+
+		expect(runsAgain(dir, SESSION), "a pi runs it").toBe(false);
+	});
+
+	it("is no where its record can't be read, or is none", () => {
+		const unread = folder(made, "registry");
+		mkdirSync(join(unread, `${SESSION}.json`));
+
+		expect(runsAgain(unread, SESSION), "one unread").toBe(false);
+		expect(runsAgain(registryWith("null"), SESSION), "no record").toBe(false);
+	});
+
+	it("asks no host's roster: a session one keeps, whose record's process is gone, runs no more", () => {
+		const hosted = "01a19111-0000-4000-8000-000000000001";
+		vi.stubEnv("XDG_STATE_HOME", folder(made, "state"));
+		mkdirSync(rosterDir(), { recursive: true });
+		writeFileSync(
+			rosterPath("work-background"),
+			JSON.stringify({
+				v: 1,
+				key: "work-background",
+				sessions: [
+					{
+						sessionId: hosted,
+						file: "/home/w/logs/hosted.jsonl",
+						cwd: "/home/w/src/app",
+						attended: false,
+						since: "2026-01-01T00:00:00.000Z",
+					},
+				],
+			}),
+		);
+		const record = { ...RECORD, sessionId: hosted, process: GONE };
+		const dir = folder(made, "registry");
+		writeFileSync(join(dir, `${hosted}.json`), JSON.stringify(record));
+
+		expect(runsNow(record), "what an arrival reads of it").toBe("runs");
+		expect(runsAgain(dir, hosted), "what a settle reads").toBe(false);
 	});
 });

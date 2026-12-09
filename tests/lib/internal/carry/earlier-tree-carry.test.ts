@@ -150,7 +150,10 @@ describe("a tree on a room whose carry arrived in it before", () => {
 		).not.toContain("since-it-came-back.txt");
 	});
 
-	it("stays where its done file says no time it was written, or says it as no text", async () => {
+	// Four whole round trips through git: each its own five seconds.
+	it("stays where its done file says no time it was written, or says it as no text", {
+		timeout: 4 * 5000,
+	}, async () => {
 		for (const at of [undefined, 1767225600000, "", "x".repeat(65)]) {
 			const { room, records, from, tree, stood } = await returningTo(made);
 			const file = doneFileOf(from, SESSION);
@@ -190,7 +193,10 @@ describe("a tree on a room that isn't the folder an arrival made", () => {
 		expect(existsSync(room.aside), "a folder for trees put aside").toBe(false);
 	});
 
-	it("stays where its record says no folder, or another, or says it as no text", async () => {
+	// Five whole round trips through git: each its own five seconds.
+	it("stays where its record says no folder, or another, or says it as no text", {
+		timeout: 5 * 5000,
+	}, async () => {
 		for (const arrived of [
 			undefined,
 			"no object",
@@ -258,7 +264,7 @@ describe("a tree on a room as an arrival is told nothing of who runs its session
 
 		expect(why).toBe(
 			stays(
-				"a pi on this machine runs this session by now, so the tree is the one it works in",
+				"a pi on this machine runs this session by now, or its record here can't say that none does, so the tree may be the one it works in",
 			),
 		);
 		expect(whole, "it arrived whole").toBe(false);

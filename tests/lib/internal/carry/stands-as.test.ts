@@ -61,12 +61,16 @@ describe("which folder stands at a path", () => {
 	// The disk gives a folder's number again once the folder is removed.
 	it.skipIf(!keepsTimeOfMaking())(
 		"is another folder where one was made at the name once the first was removed",
-		() => {
+		async () => {
 			const dir = join(folder(made, "judged"), "src");
 			mkdirSync(dir);
 			const judged = standsAs(dir);
 
 			rmdirSync(dir);
+			// A disk stamps what it makes from a clock that moves a tick at a
+			// time, ten milliseconds at the coarsest: two folders made within
+			// one, the second given the first's number, would read as one.
+			await new Promise((tick) => setTimeout(tick, 25));
 			mkdirSync(dir);
 
 			expect(standsAs(dir)).not.toBe(judged);

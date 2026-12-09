@@ -398,7 +398,7 @@ describe("a tree that stands at a returning session's place and isn't its own to
 
 		expect(why).toBe(
 			stays(
-				"a pi on this machine runs this session by now, so the tree is the one it works in",
+				"a pi on this machine runs this session by now, or its record here can't say that none does, so the tree may be the one it works in",
 			),
 		);
 		expect(whole, "it arrived whole").toBe(false);

@@ -16,6 +16,7 @@ import {
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
 import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
+import { standsAs } from "../../../../lib/internal/carry/stands-as.ts";
 import { sessionAddress } from "../../../../lib/mesh/address.ts";
 import { inboxOf, takeSteers } from "../../../../lib/mesh/steer.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -29,9 +30,15 @@ import {
 	roomOf,
 } from "./support/room.ts";
 
-/** What is done as a rename is asked, before it is made; it may throw. */
+/**
+ * What is done as a rename is asked, before it is made, which may
+ * throw, and what is done once it is made.
+ */
 const renaming = vi.hoisted(
-	(): { before?: (from: string, to: string) => void } => ({}),
+	(): {
+		before?: (from: string, to: string) => void;
+		after?: (from: string, to: string) => void;
+	} => ({}),
 );
 vi.mock("node:fs", async (importOriginal) => {
 	const fs = await importOriginal<typeof import("node:fs")>();
@@ -39,7 +46,8 @@ vi.mock("node:fs", async (importOriginal) => {
 		...fs,
 		renameSync: ((from, to) => {
 			renaming.before?.(String(from), String(to));
-			return fs.renameSync(from, to);
+			fs.renameSync(from, to);
+			renaming.after?.(String(from), String(to));
 		}) as typeof fs.renameSync,
 	};
 });
@@ -47,6 +55,7 @@ vi.mock("node:fs", async (importOriginal) => {
 const made: string[] = [];
 afterEach(() => {
 	renaming.before = undefined;
+	renaming.after = undefined;
 	removeAll(made);
 });
 
@@ -153,6 +162,31 @@ describe("a returning session's tree whose place was taken as the carried one wa
 		});
 		expect(refused).toMatchObject({ why: expect.stringContaining(aside) });
 		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
+	});
+});
+
+describe("the folder an arrival says it made", () => {
+	// A fenced command on the room writes the shared trees, and never
+	// the folder arrivals make theirs in: looked at once it is in place,
+	// a folder swapped in there would be written down as the one made.
+	it("is the one it made, looked at before it was put in place, whatever stands there the moment after", async () => {
+		const back = await returningTo(made);
+		const { room, tree } = back;
+		const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+		let madeAs: string | undefined;
+		renaming.after = (from, to) => {
+			if (to !== tree || !from.startsWith(room.making)) return;
+			renaming.after = undefined;
+			madeAs = standsAs(tree);
+			fs.renameSync(tree, join(folder(made, "swapped"), "src"));
+			fs.mkdirSync(tree);
+		};
+
+		const found = await put(back);
+
+		expect(madeAs, "the folder it made").toEqual(expect.any(String));
+		expect(found).toMatchObject({ did: "cloned", stood: madeAs });
+		expect(standsAs(tree), "what stands there by now").not.toBe(madeAs);
 	});
 });
 
