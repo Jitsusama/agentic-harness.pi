@@ -380,7 +380,10 @@ describe("what is no ask of theirs for a review of this change", () => {
 	});
 
 	it.each([
-		["names the change and asks for no review", (at: string) => `see ${at}`],
+		[
+			"names the change among other words and asks for no review",
+			(at: string) => `fix the build, see ${at} for context`,
+		],
 		["asks for a review and names no change", () => "review it please"],
 		["asks only in a line it quotes", (at: string) => `> review ${at}\nok`],
 	])("is a line that %s", async (_what, line) => {
@@ -389,6 +392,14 @@ describe("what is no ask of theirs for a review of this change", () => {
 
 		expect(await reviews(223)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
+	});
+
+	it("is a line that does nothing but point at the change", async () => {
+		const { hears, reviews, posts } = session([223]);
+		hears(`see ${link(223)}`);
+
+		expect(await reviews(223)).toContain(ASKED);
+		expect(posts()).toBe(1);
 	});
 
 	it.each([

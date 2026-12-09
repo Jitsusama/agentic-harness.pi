@@ -130,8 +130,24 @@ const SAYS_NOT_TO_REVIEW = new RegExp(
 	"i",
 );
 
-/** What stands for a change's name, or a link, where a line is read for {@link SAYS_NOT_TO_LOOK}. */
+/** What stands for a change's name, or a link, where a line is read for {@link SAYS_NOT_TO_LOOK} and {@link POINTS_ALONE}. */
 const A_NAME = "\u0000";
+
+/**
+ * A line that does nothing but point at what it names: "see", "check"
+ * or "check out", then a change's name or a link, or several, with at
+ * most "please", a colon and a full stop beside them. It asks as
+ * "look at" does: on 8 December the person typed "see" and a link to
+ * a message asking his review, and the review written was held four
+ * and a half minutes for his yes. Only the whole line: "see" among
+ * other words ("fix it, see" a link "for context", "see how" it "did
+ * it") names a reference, and a review posted on that would be in his
+ * name unasked, so such a line stays something to read.
+ */
+const POINTS_ALONE = new RegExp(
+	`^\\s*(?:please\\s+)?(?:see|check(?:\\s+out)?)\\s*:?\\s*${A_NAME}(?:(?:\\s*,\\s*|\\s+and\\s+|\\s+)${A_NAME})*(?:\\s*,?\\s*please)?\\s*[.!]?\\s*$`,
+	"i",
+);
 
 /**
  * Words that say not to look at a change: "don't", "do not", "no need
@@ -243,7 +259,8 @@ function read(typed: string): TypedLine[] {
 		const words = said.replace(A_LINK, " ");
 		lines.push({
 			named,
-			asks: !turnsDown && ASKS_A_REVIEW.test(words),
+			asks:
+				!turnsDown && (ASKS_A_REVIEW.test(words) || POINTS_ALONE.test(marked)),
 			links: words !== said,
 			turnsDown,
 		});
@@ -273,10 +290,11 @@ function turnsEveryDown(lines: readonly TypedLine[]): boolean {
 /**
  * The changes a person's typed words ask a review of: each change the
  * words name, by its link or as `owner/name#12`, where they also hold
- * a word that asks for a review ("review", "feedback"), all outside a
- * quoted line. None where they name no change, or ask for no review:
- * a link alone is something to read, and a review of nothing named
- * reaches nothing. And none that any line of them turns down: the
+ * a word that asks for a review ("review", "feedback", "look"), or a
+ * line of them does nothing but point at what it names
+ * ({@link POINTS_ALONE}), all outside a quoted line. None where they
+ * name no change, or ask for no review: a link alone is something to
+ * read, and a review of nothing named reaches nothing. And none that any line of them turns down: the
  * changes such a line names ({@link reviewsTakenBack}), wherever else
  * they are asked for, or every change where it names none
  * ({@link takesEveryReviewBack}).
@@ -293,8 +311,9 @@ export function reviewsAskedFor(typed: string): NamedChange[] {
 /**
  * Whether a person's typed words ask for a review of what a link
  * leads to, naming no change themselves: they hold a word that asks
- * for a review and a link that is no change's, as a link to a message
- * that asks them to review one, all outside a quoted line. Not where
+ * for a review, or a line that does nothing but point at its links
+ * ({@link POINTS_ALONE}), and a link that is no change's, as a link to
+ * a message that asks them to review one, all outside a quoted line. Not where
  * they name a change, which is asked for by its name
  * ({@link reviewsAskedFor}), and not where any line of them says not
  * to review or not to post.

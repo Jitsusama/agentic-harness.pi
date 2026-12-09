@@ -55,6 +55,16 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		expect(posts()).toBe(1);
 	});
 
+	it("is their ask where the line does nothing but say to see the message", async () => {
+		const { hears, reviews, posts } = session([270]);
+		hears(`see ${message}`);
+
+		expect(await reviews(270, "approve")).toContain(
+			`Posted an approval on Shopify/world#270 ${ASKED}: "see ${message}".`,
+		);
+		expect(posts()).toBe(1);
+	});
+
 	it("is their ask for each change read in answering it, once each", async () => {
 		const { hears, reads, reviews, publishes, drafts, posts } = session([
 			262, 263,
@@ -317,7 +327,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 	it.each([
 		["holds no link", "take a look"],
-		["asks for nothing of the link", `see ${message}`],
+		["points at the link among other words", `see ${message} for context`],
 	])("is no ask where it %s", async (_what, line) => {
 		const { hears, reviews, posts } = session([269]);
 		hears(line);
