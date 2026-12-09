@@ -72,11 +72,14 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		const { hears, call } = session([272]);
 		hears(`see ${link(272)}`);
 
-		const seen = await call("review_see", 272, { action: "change" });
+		const said = await call("review_say", 272, {
+			action: "comment",
+			body: "This sinks where it is deep.",
+		});
 
-		expect(seen).toContain(ONLY_POINTS);
-		expect(seen).toContain("Where a review is what they want");
-		expect(seen).not.toContain(NAMED);
+		expect(said).toContain(ONLY_POINTS);
+		expect(said).toContain("Where a review is what they want");
+		expect(said).not.toContain(NAMED);
 	});
 
 	it("says of a link a line only points at that a review posts where the link asks one, and never that the line asks one", async () => {
