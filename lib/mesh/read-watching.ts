@@ -40,9 +40,12 @@ export const PROMISE_WAIT_MS = 3_000;
 export const QUIET_MS = 10 * 60_000;
 
 /**
- * The most units one kind of read is watched for at once in a session.
- * A cell may say sixteen senses, and the rest are left for what the
- * session asks for itself and for the review tool's watches.
+ * The most units one kind of read is watched for at once in a session,
+ * where the kind says no other. A cell may say sixteen senses, each
+ * kind of read holds its own, and what the kinds leave is for what the
+ * session asks for itself and for the review tool's watches: so a new
+ * kind says how many it takes ({@link newReadWatching}), and the
+ * kinds together leave six.
  */
 export const WATCHES_MOST = 6;
 
@@ -63,11 +66,13 @@ export interface ReadWatching {
 	untoldUntil?: number;
 	/** Whether the node told this session of a unit whose watch is over. */
 	nodeTells?: boolean;
+	/** The most units watched at once; {@link WATCHES_MOST} where unsaid. */
+	readonly most?: number;
 }
 
-/** A session that has read nothing yet. */
-export function newReadWatching(_most?: number): ReadWatching {
-	return { units: new Map() };
+/** A session that has read nothing yet, watched for `most` units at once. */
+export function newReadWatching(most: number = WATCHES_MOST): ReadWatching {
+	return { units: new Map(), most };
 }
 
 /** What counting reads runs by. */
@@ -140,7 +145,7 @@ export async function countUnitRead(
 	for (const one of state.units.values()) {
 		if (one.word !== undefined) standing += 1;
 	}
-	if (standing >= WATCHES_MOST) return undefined;
+	if (standing >= (state.most ?? WATCHES_MOST)) return undefined;
 	const word = watch((why) => over(state, unit, why, deps.now()));
 	if (typeof word === "string") {
 		quiet(state, reading, now);

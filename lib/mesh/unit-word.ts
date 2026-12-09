@@ -27,7 +27,14 @@
  * A watch ends with its one telling, after two hours with none, or
  * with its job. It is carried to another process and watched on
  * there; a reload's new load watches it again through its own watcher
- * (`rearm`).
+ * (`rearm`). Either says the sense anew, and the first word of a
+ * sense is how the unit stands, whatever the node names in it as
+ * changed: so a subject is told which word is a first one and how
+ * the watch last knew the unit stood, a move carrying that with the
+ * watch where the subject keeps it, and can hold the two against
+ * each other. A watch carried to where nothing tells of its unit
+ * came with its job, so the session was told to expect word: it is
+ * told after three minutes that none will come.
  */
 
 import {
@@ -67,7 +74,7 @@ export type WordEnd =
 	| "told"
 	/** Its job was stopped, by the person or the session. */
 	| "stopped"
-	/** The node told of the change, and never that it runs. */
+	/** The node told of the unit, and never with something to wait for. */
 	| "rest"
 	/** The node told nothing of it. */
 	| "untold";
@@ -86,6 +93,8 @@ export interface WordDeps {
 interface CarriedWord extends CarriedWork {
 	readonly unit: string;
 	readonly startedAt: number;
+	/** How the unit last stood, as its subject keeps it. */
+	readonly stood?: unknown;
 }
 
 /**
@@ -104,8 +113,10 @@ export interface WordSubject<S> {
 	/** What a watch waits for it to have done, as `came to rest`. */
 	readonly rested: string;
 	/**
-	 * How `record` says it stands, and whether the node read that since
-	 * the want; nothing where the record tells none of it.
+	 * How `record` says it stands, and whether that is news since the
+	 * want; nothing where the record tells none of it. `known` says
+	 * whether this is the first word of a sense, said afresh or again
+	 * by a reload or a move, and how the watch last knew it stood.
 	 */
 	standIn(
 		record: Sensed,
@@ -122,7 +133,11 @@ export interface WordSubject<S> {
 	lastStood(stand: S | undefined): string;
 	/** What a read is told beside its result while job `id` holds the wait. */
 	note(id: string, stand: S | undefined): string;
-	/** How a standing is written into a move's record, and read back. */
+	/**
+	 * How a standing is written into a move's record, and read back
+	 * from one, which a stranger may have written: nothing where it
+	 * can't be read. Left out, a move carries no standing.
+	 */
 	readonly kept?: {
 		as(stand: S): unknown;
 		from(value: unknown): S | undefined;
@@ -151,9 +166,11 @@ export interface Word {
 }
 
 /** Where a watch begins from: afresh, or as a move carried it. */
-interface Begun {
+interface Begun<S> {
 	readonly job?: Job;
 	readonly startedAt?: number;
+	/** How the unit stood as the watch left where it was. */
+	readonly stood?: S;
 }
 
 /**
@@ -164,18 +181,20 @@ export function watchUnitWord<S>(
 	subject: WordSubject<S>,
 	deps: WordDeps,
 	ended: (why: WordEnd) => void,
-	begun: Begun = {},
+	begun: Begun<S> = {},
 ): Word | string {
 	const { unit, label } = subject;
 	const startedAt = Math.min(begun.startedAt ?? deps.now(), deps.now());
 	let job = begun.job;
-	let stands: S | undefined;
+	let stands: S | undefined = begun.stood;
 	let heard = false;
+	/** Whether the sense said last has had no word of the unit yet. */
+	let first = true;
 	let over = false;
 	let find = deps.watcher;
 	let unsense: (() => void) | undefined;
 	let armed = 0;
-	/** When the watch lost its watcher, until one tells of the change again. */
+	/** When the watch lost its watcher, until one tells of the unit again. */
 	let lostAt: number | undefined;
 	/** Calls off the look for a watcher. */
 	let unlook: (() => void) | undefined;
@@ -206,7 +225,14 @@ export function watchUnitWord<S>(
 		what: () =>
 			over
 				? undefined
-				: ({ kind: subject.work, unit, startedAt } satisfies CarriedWord),
+				: ({
+						kind: subject.work,
+						unit,
+						startedAt,
+						...(stands === undefined || subject.kept === undefined
+							? {}
+							: { stood: subject.kept.as(stands) }),
+					} satisfies CarriedWord),
 		handed: () => end("told"),
 	};
 	/** Hold the watch as a job, from when word can be promised. */
@@ -251,7 +277,7 @@ export function watchUnitWord<S>(
 	const heardBy = (mine: number): Heard => ({
 		word: (record) => {
 			if (!fresh(mine)) return;
-			const told = subject.standIn(record, { first: false, last: undefined });
+			const told = subject.standIn(record, { first, last: stands });
 			if (told === undefined) {
 				if (record.unread === 0) return;
 				if (job === undefined) return end("untold");
@@ -260,6 +286,7 @@ export function watchUnitWord<S>(
 				);
 			}
 			heard = true;
+			first = false;
 			stands = told.stand;
 			// A watcher tells of it, so nothing looks for another.
 			lostAt = undefined;
@@ -289,16 +316,16 @@ export function watchUnitWord<S>(
 			if (!fresh(mine)) return;
 			unsense = undefined;
 			// Nothing was promised yet: no node here tells, or it refused,
-			// or the watcher went while the change rested.
+			// or the watcher went while the unit rested.
 			if (job === undefined) return end(heard ? "rest" : "untold");
 			leftAlone();
 		},
 	});
 
 	/**
-	 * With no watcher telling of the change: look for one a while, then
+	 * With no watcher telling of the unit: look for one a while, then
 	 * say nothing tells. A watcher that takes the sense and tells nothing
-	 * is none, so only word of the change ends the look.
+	 * is none, so only word of the unit ends the look.
 	 */
 	function look(): void {
 		if (lostAt === undefined) return;
@@ -323,6 +350,7 @@ export function watchUnitWord<S>(
 		const watcher = find();
 		if (watcher === undefined) return "this session has no sense watcher";
 		armed += 1;
+		first = true;
 		const stop = watcher.watch(subject.sense, heardBy(armed));
 		if (typeof stop === "string") return stop;
 		// Over already, where the watcher said so as it was asked.
@@ -341,6 +369,19 @@ export function watchUnitWord<S>(
 		calls.push(
 			deps.later(SETTLE_MS, () => {
 				if (job === undefined) end(heard ? "rest" : "untold");
+			}),
+		);
+	}
+	if (begun.job !== undefined && !over) {
+		// Carried here with word promised: a node that takes the want
+		// and never reads the unit would leave the session waiting on
+		// silence, so it is told once the node has had its time.
+		calls.push(
+			deps.later(SETTLE_MS, () => {
+				if (heard) return;
+				finish(
+					`Nothing on this machine has told of ${label} since this session was carried here. ${lastStood()} Read it yourself when it matters.`,
+				);
 			}),
 		);
 	}
@@ -414,7 +455,14 @@ export function takeUpUnitWord<S>(
 				subject,
 				deps,
 				(why) => ended(subject.unit, why),
-				{ job, startedAt: work.startedAt },
+				{
+					job,
+					startedAt: work.startedAt,
+					stood:
+						work.stood === undefined
+							? undefined
+							: subject.kept?.from(work.stood),
+				},
 			);
 			// With a job in hand a watch is never refused: it says so itself.
 			if (typeof watching === "string") return;

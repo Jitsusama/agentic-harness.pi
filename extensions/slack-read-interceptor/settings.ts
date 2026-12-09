@@ -7,7 +7,10 @@
  *
  *     "sections": { "slack-read-interceptor": { "workspace": "NAME" } }
  *
- * Left out, the interceptor does nothing.
+ * Left out, the interceptor does nothing, and says nothing. Written
+ * where it can't be taken (a name that is no one part of a unit, a
+ * section beside `sections`, a config that won't load), the window
+ * is told as a session starts.
  */
 
 import {
@@ -54,16 +57,38 @@ export interface Settled {
 	readonly warning?: string;
 }
 
-/** The workspace the package's config names, where it names one. */
+/** What the window is told where the config gives no workspace it wrote. */
+function warned(why: string): Settled {
+	return {
+		warning: `Slack read interceptor: ${why}; no Slack thread is watched.`,
+	};
+}
+
+/**
+ * The workspace the package's config names, where it names one, and
+ * what to say where it tried to and none can be taken: a machine
+ * believed set that is not would otherwise look like one never set.
+ */
 export async function settledWorkspace(
 	load: () => Promise<ConfigLoadResult> = loadPackageConfig,
 ): Promise<Settled> {
 	const loaded = await load();
-	if (!loaded.ok) return {};
-	const { workspace } = getSection(
+	if (!loaded.ok) return warned(loaded.error);
+	const section = getSection(
 		loaded.config,
 		SETTINGS_SECTION,
 		parseSlackReadSettings,
-	).value;
-	return workspace === undefined ? {} : { workspace };
+	);
+	if (section.warning !== undefined) {
+		return warned(
+			`the ${SETTINGS_SECTION} section of ${loaded.path} is not read: ${section.warning}`,
+		);
+	}
+	const { workspace } = section.value;
+	if (workspace !== undefined) return { workspace };
+	return loaded.strays?.includes(SETTINGS_SECTION)
+		? warned(
+				`${SETTINGS_SECTION} is written beside "sections" in ${loaded.path}, not in it, where nothing reads it`,
+			)
+		: {};
 }
