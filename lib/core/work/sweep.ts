@@ -203,15 +203,25 @@ const NOT_ASIDE = "; not put aside: ";
 const ASIDE_UNPACED =
 	"this sweep paces no removals, as one inside a session's host doesn't";
 
-/** Why not where a quest claims the tree. */
-const ASIDE_CLAIMED = "a quest claims it until its work is spent";
+/**
+ * Why not where a quest claims the tree, or did: one its node counts
+ * spent is kept from going aside all the same.
+ */
+const ASIDE_CLAIMED = "a quest claimed it, so its work may be wanted still";
 
 /** Why not where nothing recorded the tree's cutting. */
 const ASIDE_UNRECORDED =
 	"nothing recorded its cutting, so it may be wanted still";
 
-/** Why not where the tree's HEAD has not stood still a day. */
-const ASIDE_UNSETTLED = "its HEAD moved within the day";
+/** Why not where git didn't read a snapshot's reflog. */
+const ASIDE_UNREAD =
+	"git didn't read its reflog, so it may sit at its pin still";
+
+/**
+ * Why not where the tree's HEAD has not stood still a day, or its git
+ * can't be found to say.
+ */
+const ASIDE_UNSETTLED = "its HEAD is not known to have stood still a day";
 
 /**
  * `kept`, written only while `ours` says the sweep holds its lock, so a
@@ -2381,23 +2391,30 @@ async function sweepRepository(
 	const claimed = new Set(held.spendable);
 	const unrecorded = new Set(held.unattributed);
 	const asideNow = deps.now?.() ?? Date.now();
-	const whyNotAside = (path: string): string | undefined => {
-		if (deps.betweenIdleTakes === undefined) return ASIDE_UNPACED;
-		if (claimed.has(path)) return ASIDE_CLAIMED;
-		if (unrecorded.has(path)) return ASIDE_UNRECORDED;
-		return headStillSince(path, asideNow - PUSHED_SETTLE_MS)
-			? undefined
-			: ASIDE_UNSETTLED;
-	};
-	const mayAside = (path: string): boolean => whyNotAside(path) === undefined;
-	// A keep that putting the work aside would lift, saying why this
-	// run puts none of it aside, so whoever reads the keep need not
-	// work out which of the four it was. Said only: what a run
+	const headStill = (path: string): boolean =>
+		headStillSince(path, asideNow - PUSHED_SETTLE_MS);
+	const mayAside = (path: string): boolean =>
+		deps.betweenIdleTakes !== undefined &&
+		!claimed.has(path) &&
+		!unrecorded.has(path) &&
+		headStill(path);
+	// A keep that putting the work aside would lift, saying every
+	// reason this run puts none of it aside, so whoever reads the keep
+	// need not work out which it was, nor wait on a run that paces its
+	// takes for a tree a claim keeps too. Said only: what a run
 	// remembers of a keep is the keep alone, which is what it is
 	// matched by.
 	const keptUnaside = (path: string, why: string): string => {
-		const not = whyNotAside(path);
-		return not === undefined ? why : `${why}${NOT_ASIDE}${not}`;
+		const not = [
+			deps.betweenIdleTakes === undefined ? ASIDE_UNPACED : undefined,
+			claimed.has(path) ? ASIDE_CLAIMED : undefined,
+			unrecorded.has(path) ? ASIDE_UNRECORDED : undefined,
+			why === KEPT_UNHELD_COMMIT && pinsUnread.has(path)
+				? ASIDE_UNREAD
+				: undefined,
+			headStill(path) ? undefined : ASIDE_UNSETTLED,
+		].filter((one) => one !== undefined);
+		return not.length === 0 ? why : `${why}${NOT_ASIDE}${not.join("; and ")}`;
 	};
 	const standsAsKept = async (path: string): Promise<boolean> => {
 		const tree = byPath.get(path);
@@ -2505,7 +2522,6 @@ async function sweepRepository(
 	}
 	const offered = (tree: HeldTree) =>
 		plan.reclaimable.find((one) => one.path === resolved(tree.path));
-	const claimedPaths = new Set(held.spendable);
 	// Put the work of a tree kept for `why` aside and take it, or keep
 	// it saying both. A keep time won't lift is remembered at the
 	// tree's stamp, so the next run moves nothing to learn it again.
@@ -2615,7 +2631,7 @@ async function sweepRepository(
 			// and is kept on that word until it moves again or a week on.
 			const asideLifts =
 				retained?.why === KEPT_UNCOMMITTED ||
-				(retained?.why === KEPT_UNHELD_COMMIT && !pinsUnread.has(path));
+				retained?.why === KEPT_UNHELD_COMMIT;
 			if (retained?.why === KEPT_UNHELD_COMMIT && !pinsUnread.has(path)) {
 				const read = await stampOf(tree);
 				if (read !== undefined) held.verdicts?.kept(path, read, retained.why);
@@ -2649,7 +2665,9 @@ async function sweepRepository(
 				outcome.kept.push({
 					path: tree.path,
 					why:
-						refused === true && before !== undefined ? before : UNPUSHED_KEPT,
+						refused === true && before !== undefined
+							? before
+							: keptUnaside(path, UNPUSHED_KEPT),
 				});
 				continue;
 			}
@@ -2712,7 +2730,10 @@ async function sweepRepository(
 			if (stamp !== undefined && !silent) {
 				held.verdicts?.kept(path, stamp, UNPUSHED_KEPT);
 			}
-			outcome.kept.push({ path: tree.path, why: UNPUSHED_KEPT });
+			outcome.kept.push({
+				path: tree.path,
+				why: keptUnaside(path, UNPUSHED_KEPT),
+			});
 			continue;
 		}
 		// Where it was read: merged at its HEAD when chosen, or holding only
@@ -2759,7 +2780,7 @@ async function sweepRepository(
 							regained = held.unspentNow(path);
 							if (regained !== undefined) return false;
 						}
-						if (claimedPaths.has(path) || landed || offer.unpushed) {
+						if (claimed.has(path) || landed || offer.unpushed) {
 							const again = await takenUpAgain(deps, tree);
 							unread = again === "can't say";
 							if (again !== "left") return false;

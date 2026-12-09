@@ -331,6 +331,7 @@ describe("remembering the ended worktrees at a commit only they hold", () => {
 		const { main, state, memory, sweep } = await setUp();
 		const tree = join(state, "pinned");
 		await pinnedWhereNoRefHolds(main, memory, tree);
+		await settle(tree);
 		// Its reflog cut off by its clock, as on a loaded machine, so the
 		// run can't tell it never left its pin.
 		const cutOff: Exec = async (command, args) =>
