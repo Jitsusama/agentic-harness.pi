@@ -338,6 +338,9 @@ describe("an ask kept from a start until its first words arrive", () => {
 	};
 	let dir: string;
 
+	// Each taking names its clock: an ask's file lapses a day after it
+	// was asked, so a taking by the machine's own clock clears the file
+	// of an ask stamped NOW once that day has gone by.
 	beforeEach(() => {
 		delete (globalThis as Record<symbol, unknown>)[SLOT];
 		dir = mkdtempSync(join(tmpdir(), "started-asks-"));
@@ -347,32 +350,32 @@ describe("an ask kept from a start until its first words arrive", () => {
 	it("is taken when exactly its first words arrive", () => {
 		keepStartedAsk(session, ask);
 
-		expect(takeStartedAsk(session, ask.firstWords, dir)).toEqual(ask);
+		expect(takeStartedAsk(session, ask.firstWords, dir, NOW)).toEqual(ask);
 	});
 
 	it("is not taken by other words, and stays for its own", () => {
 		keepStartedAsk(session, ask);
 
 		expect(takeStartedAsk(session, "a peer's message", dir)).toBeUndefined();
-		expect(takeStartedAsk(session, ask.firstWords, dir)).toEqual(ask);
+		expect(takeStartedAsk(session, ask.firstWords, dir, NOW)).toEqual(ask);
 	});
 
 	it("is taken once", () => {
 		keepStartedAsk(session, ask);
-		takeStartedAsk(session, ask.firstWords, dir);
+		takeStartedAsk(session, ask.firstWords, dir, NOW);
 
-		expect(takeStartedAsk(session, ask.firstWords, dir)).toBeUndefined();
+		expect(takeStartedAsk(session, ask.firstWords, dir, NOW)).toBeUndefined();
 	});
 
 	it("is taken by nobody once another process took the same ask", () => {
 		keepStartedAsk(session, ask);
-		takeStartedAsk(session, ask.firstWords, dir);
+		takeStartedAsk(session, ask.firstWords, dir, NOW);
 		// A second pi in the same hold, started with the same seed, is
 		// answered the same by its node.
 		delete (globalThis as Record<symbol, unknown>)[SLOT];
 		keepStartedAsk(session, ask);
 
-		expect(takeStartedAsk(session, ask.firstWords, dir)).toBeUndefined();
+		expect(takeStartedAsk(session, ask.firstWords, dir, NOW)).toBeUndefined();
 		expect(startUnasked(session), "why it is nobody's now").toBe("taken");
 		expect(
 			startWords(session),
@@ -407,7 +410,7 @@ describe("an ask kept from a start until its first words arrive", () => {
 	});
 
 	it("is nothing where none was kept", () => {
-		expect(takeStartedAsk(session, ask.firstWords, dir)).toBeUndefined();
+		expect(takeStartedAsk(session, ask.firstWords, dir, NOW)).toBeUndefined();
 	});
 
 	it("says a start was nobody's ask only once that is noted", () => {
