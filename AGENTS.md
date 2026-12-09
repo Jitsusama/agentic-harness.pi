@@ -242,7 +242,8 @@ rules, and where it doesn't yet.
   linter.
 - **Test levels:** the `unit` project, `tests/**/*.test.ts`; the
   `process` project, the files `PROCESS_TESTS` in
-  `vitest.config.ts` names, one at a time; `tests/screen/`, real
+  `vitest.config.ts` names, one at a time but on a lender;
+  `tests/screen/`, real
   pi on a terminal read back; `tests/core/browser/`, a real
   Chrome; and `tests/package/`, rules read across every file.
 - **Exemptions:** each list names its entries with why:
@@ -258,7 +259,7 @@ rules, and where it doesn't yet.
   that hides a non-dumpable process's exe from its own account (not
   root, `fs.suid_dumpable` not 1), a `/proc` that shows every
   process's folders (`seesEveryProcess`), a `/proc` at all (a
-  process's command line), a `tee` that writes on once pi has
+  process's command line, a folder named by its open file), a `tee` that writes on once pi has
   gone (`keepingStub`: off Linux one that takes `-p`, on a Mac its
   own), a hard core limit of 0, as a pi host's unit
   sets, under which a killed host can't be given 1 (`givesNoCore`),
@@ -269,7 +270,9 @@ rules, and where it doesn't yet.
   temp folder on ext4 or btrfs, where a file written out shows its
   next write in its times (`writeOutTells`), a file system that
   takes a name that isn't text (APFS answers `EILSEQ`), a
-  `/dev/full` (a record that opens and takes no line), an account a
+  `/dev/full` (a record that opens and takes no line), a temp
+  folder whose disk says when a folder was made
+  (`keepsTimeOfMaking`), an account a
   file's mode holds back (not root), or a platform. The browser lane fails without
   a Chrome rather than skipping.
 - **Sleeps:** a fixed sleep in a test says why in a comment. The

@@ -186,6 +186,24 @@ would miss what another binds over it.
   files and programs' entries whose settings name a command, with
   the caches within them bound back and the programs given a home of
   their own in the sandbox's cache.
+- **`fence-config-home.ts`**: the config home where it lies outside
+  that: the folder `XDG_CONFIG_HOME` names, where the home's
+  `.config` leads when it is a link out of the home folder, or where
+  a link in the home's `.config` leads. pi reads the commands a push
+  runs from its folder there, git outside the fence its settings
+  from its own and nix its plugins from its own, so those three are
+  made before the fence, kept read-only at their real paths as the
+  home's `.config` is, and the folders above them pinned, which a
+  command inside can then neither move nor remove ("Device or
+  resource busy"): ask for that outside the fence. The rest of such
+  a config home stays writable, so what else runs from it (units, a
+  shell's startup) is not kept. One the fence can't bind (no folder,
+  or a link leading over what the fence laid) is said once and only
+  refused to pi's file tools. On Linux only; a link that leads to
+  one of them can still be swapped; a session run strict by landrun
+  alone keeps none of it; a home reached through a link has no pins
+  above one inside it; and it is this pi's config home that is
+  kept, not one another pi was started with.
 - **`fence-repository-homes.ts`**: the folders outside the home folder
   the person's settings name in `sections.fence.repositoryHomes`, read
   from the settings file in the home folder whenever it changes, which

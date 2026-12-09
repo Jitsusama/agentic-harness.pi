@@ -5,7 +5,8 @@
 # it only where this ends well, so where the copy can't be kept nothing
 # is thrown away.
 #
-# A reset or a checkout loses what tracked files hold uncommitted: that
+# A reset, a checkout, a restore or a forced switch loses what tracked
+# files hold uncommitted, in every file or the ones it names: all of it
 # is kept as a stash commit no stash list names, so nothing can drop or
 # pop it by accident, or, where the index is left unmerged or there is
 # no commit yet and no stash can be made, as a commit of the tracked
@@ -89,7 +90,7 @@ standing() {
 }
 
 keep_work() {
-	local kept back more why ref what="the uncommitted work in tracked files"
+	local kept back more one why ref what="the uncommitted work in tracked files"
 	ref=refs/kept-aside/$stamp/work
 	if ! flagged | grep -qz . &&
 		kept=$(named stash create "Set aside before $asked" 2>/dev/null); then
@@ -98,12 +99,15 @@ keep_work() {
 	else
 		kept=$(standing) || failed "$what" "git could write neither a stash nor a commit of it"
 		back="git checkout $ref -- :/"
-		more="That puts every tracked file back as it stood then; name one file in place of :/ for that file alone."
+		more="That puts every tracked file back as it stood then."
 	fi
+	# Said for both, since a stash is not applied over a file that has
+	# changed again, and a command that named one file lost only that.
+	one="One file alone comes back with: git checkout $ref -- FILE"
 	[ -n "$kept" ] || return 0
 	why=$(git update-ref "$ref" "$kept" "" 2>&1) ||
 		failed "$what" "$ref couldn't be written: ${why//$'\n'/ }"
-	printf '%s\n' "Set aside first: $what, as $ref." "To bring it back: $back" "$more"
+	printf '%s\n' "Set aside first: $what, as $ref." "To bring it back: $back" "$more" "$one"
 }
 
 keep_branches() {
@@ -145,7 +149,8 @@ cut_short() {
 # given the same words, so the judgement of what goes stays git's.
 # Every name is read before any is moved, so where one can't be
 # followed nothing has moved. A clean that is itself a dry run moves
-# nothing.
+# nothing, and neither does one with no force, which git refuses,
+# unless git's own setting lets a clean go with none.
 #
 # An ignore file is copied and left for the clean to remove: moved, it
 # would stop ignoring, and the clean would remove what it ignored with
@@ -157,7 +162,7 @@ cut_short() {
 keep_untracked() {
 	local what="untracked files" words=() names=() how=() arg rest one flags
 	local dry=0 value=0 paths=0 listed line path base held= here why sofar
-	local with= moved=0
+	local with= moved=0 forced=0
 	for arg in "$@"; do
 		if [ "$paths" = 1 ] || [ "$value" = 1 ]; then
 			words+=("$arg")
@@ -172,6 +177,10 @@ keep_untracked() {
 		# Asked nothing and told nothing, the dry run lists every path.
 		--i*) cut_short "$arg" --interactive || words+=("$arg") ;;
 		--q*) cut_short "$arg" --quiet || words+=("$arg") ;;
+		--f*)
+			cut_short "$arg" --force && forced=1
+			words+=("$arg")
+			;;
 		--e*)
 			cut_short "$arg" --exclude && value=1
 			words+=("$arg")
@@ -186,6 +195,7 @@ keep_untracked() {
 				case $one in
 				n) dry=1 ;;
 				i | q) ;;
+				f) forced=1 flags+=f ;;
 				e)
 					flags+=e$rest
 					[ -n "$rest" ] || value=1
@@ -200,6 +210,11 @@ keep_untracked() {
 		esac
 	done
 	[ "$dry" = 0 ] || return 0
+	# With no force git removes nothing, unless its own setting says
+	# a clean needs none.
+	[ "$forced" = 1 ] ||
+		[ "$(git config --type=bool clean.requireForce 2>/dev/null)" = false ] ||
+		return 0
 	# Pointed at a tree this folder is not in, git lists that tree's
 	# names, and one of the same name here would be moved in its place.
 	[ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = true ] ||
@@ -253,7 +268,7 @@ keep_untracked() {
 }
 
 case $verb in
-reset | checkout) keep_work ;;
+reset | checkout | restore | switch) keep_work ;;
 branch) keep_branches "$@" ;;
 clean) keep_untracked "$@" ;;
 esac

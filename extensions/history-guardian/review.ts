@@ -36,8 +36,9 @@ import {
 import { GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { stripHeredocBodies, stripShellData } from "../../lib/shell/index.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
+import { count } from "../../lib/ui/count.ts";
 import { promptSingle } from "../../lib/ui/panel.ts";
-import { setAsideFirst } from "./aside.ts";
+import { type SetAside, setAside } from "./aside.ts";
 
 const DESTRUCTIVE_ACTIONS = [{ key: "r", label: "Reject" }];
 
@@ -50,6 +51,8 @@ export interface HistoryFindings {
 	readonly command: string;
 	/** One match per segment that matched, in order. */
 	readonly matches: readonly DestructiveMatch[];
+	/** Where the session runs it, where that is known. */
+	readonly cwd?: string;
 }
 
 /**
@@ -171,37 +174,83 @@ export const riskyHistoryGuardian: CommandGuardian<HistoryFindings> = {
  * The command with its force pushes leased and a set-aside step before
  * every other match, or null where any match has neither.
  */
-export function keptFirst(findings: HistoryFindings): string | null {
+export function keptFirst(findings: HistoryFindings): SetAside | null {
 	let command = findings.command;
 	for (const match of findings.matches) {
 		if (match.keeps !== undefined) continue;
 		if (!match.rewrite || !command.includes(match.command)) return null;
 		command = command.replace(match.command, match.rewrite);
 	}
-	return setAsideFirst(command, findings.matches);
+	return setAside(command, findings.matches, findings.cwd);
 }
+
+/**
+ * What is said of the commands on a line that throw work away where
+ * no step can go, or nothing where there is none: `ends` is how the
+ * sentence closes, for a call yet to run or one that has.
+ */
+function notKept(asWritten: number, ends: string): string {
+	if (asWritten === 0) return "";
+	const one = asWritten === 1;
+	return ` ${count(asWritten, "command")} ${ends
+		.replace("THROWS", one ? "throws" : "throw")
+		.replace("IS", one ? "is" : "are")
+		.replace("RUNS", one ? "runs" : "run")}`;
+}
+
+/**
+ * A git verb that may throw away uncommitted work without being one
+ * the guard refuses. Which do is read from their words, in `parse`.
+ */
+const MAY_DISCARD = /\bgit\s+(?:restore|checkout|switch|reset)\b/;
+
+/** What the person is shown of a call the step was put before. */
+const keptBody = ({ call, asWritten }: SetAside) =>
+	`\`\`\`bash\n${call}\n\`\`\`\n\nWhat this throws away is kept by the step before it, which says the command that brings it back: uncommitted work in tracked files and a branch's tip under \`refs/kept-aside/\`, the untracked files a clean removes moved into the repository's own \`kept-aside/\` folder.${notKept(asWritten, NOT_KEPT_AHEAD)}`;
+
+/** How {@link notKept} closes of a call yet to run. */
+const NOT_KEPT_AHEAD =
+	"here that THROWS work away IS written where no step can go, and RUNS with no copy kept.";
 
 const DESTRUCTIVE_TITLE = "Destructive Command";
 
-/** What the result of a call says once a set-aside step ran before it. */
-const KEPT_SAID =
-	"History guard: a step ran first that keeps what this throws away, and where it kept anything the output names the command that brings it back. The uncommitted work in tracked files and a deleted branch's tip are kept under a ref: `git for-each-ref refs/kept-aside` lists every one kept in this repository. The untracked files a forced clean removes are moved into `kept-aside/` in the repository's own folder. Untracked files a reset or checkout overwrites are not kept.";
+/**
+ * What the result of a call says once a set-aside step ran before it,
+ * `asWritten` of its commands having run with no copy kept.
+ */
+const keptSaid = (asWritten: number) =>
+	`History guard: a step ran first that keeps what the command after it throws away, and where it kept anything the output names the command that brings it back.${notKept(asWritten, "on this line that THROWS work away ran as written, with no copy kept, being written where no step can go.")} The`;
+
+/** The rest of what {@link keptSaid} says: where what is kept lies. */
+const KEPT_WHERE =
+	" The uncommitted work in tracked files and a deleted branch's tip are kept under a ref: `git for-each-ref refs/kept-aside` lists every one kept in this repository. The untracked files a forced clean removes are moved into `kept-aside/` in the repository's own folder. Untracked files a reset or checkout overwrites are not kept.";
 
 /** What a refusal gives, said where the guard could have kept a copy. */
 const REFUSAL_GIVES =
 	"What this gives: work no commit holds is not thrown away with no copy kept. A `git reset --hard`, `git checkout -- .`, `git branch -D` or `git clean -f` has its copy kept first and runs when it is a plain step: first on the line or after `&&`, `;` or a newline, with nothing set before it, nothing substituted into it and no group or loop around it. A pattern among a clean's words goes in quotes, so git reads it and not the shell.";
 
-/** The calls a set-aside step was put before. */
-const keptAhead = new WeakSet<HistoryFindings>();
+/**
+ * The calls a set-aside step was put before, each with how many of
+ * its commands ran with no copy kept.
+ */
+const keptAhead = new WeakMap<HistoryFindings, number>();
 
 /** Guardian for history commands that cannot be brought back. */
 export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 	detect(command) {
-		return findingsOf(command, "irrecoverable") !== null;
+		return (
+			findingsOf(command, "irrecoverable") !== null || MAY_DISCARD.test(command)
+		);
 	},
 
-	parse(command) {
-		return findingsOf(command, "irrecoverable");
+	parse(command, ctx) {
+		const cwd = ctx?.cwd;
+		const found = findingsOf(command, "irrecoverable");
+		if (found) return cwd === undefined ? found : { ...found, cwd };
+		if (setAside(command, [], cwd) === null) return null;
+		return cwd === undefined
+			? { command, matches: [] }
+			: { command, matches: [], cwd };
 	},
 
 	async review(
@@ -210,6 +259,22 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 		mode = "block",
 	): Promise<GuardianResult> {
 		const guard = GUARDS.historyDestructive.name;
+		// Nothing here that can't be undone: only work a command throws
+		// away in the files it names, which was never refused. The step
+		// keeps it in any mode but off, and nothing is held.
+		if (parsed.matches.length === 0) {
+			const aside =
+				mode === "off" ? null : setAside(parsed.command, [], parsed.cwd);
+			if (aside === null) return ALLOW;
+			reportGuard({
+				guard,
+				kind: "fixed",
+				title: "Keeps a copy first",
+				body: keptBody(aside),
+			});
+			keptAhead.set(parsed, aside.asWritten);
+			return { rewrite: aside.call };
+		}
 		if (mode === "off") {
 			reportGuard({
 				guard,
@@ -220,20 +285,30 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 			return ALLOW;
 		}
 
-		const rewritten = rewriteAll(parsed);
-		if (rewritten) {
+		const leased = rewriteAll(parsed);
+		if (leased) {
+			// A lease changes no other command, so one beside it that
+			// throws away uncommitted work takes its step as it would alone.
+			const stepped = setAside(leased, [], parsed.cwd);
+			const rewritten = stepped?.call ?? leased;
+			const beside =
+				stepped === null
+					? ""
+					: ` The uncommitted work a command beside it throws away is kept by the step before it, under \`refs/kept-aside/\`.${notKept(stepped.asWritten, NOT_KEPT_AHEAD)}`;
 			reportGuard({
 				guard,
 				kind: "fixed",
 				title: "Leased the force push",
-				body: `\`\`\`bash\n${rewritten}\n\`\`\`\n\nA bare force push overwrites whatever the remote holds; the lease refuses when it has moved since the last fetch.`,
+				body: `\`\`\`bash\n${rewritten}\n\`\`\`\n\nA bare force push overwrites whatever the remote holds; the lease refuses when it has moved since the last fetch.${beside}`,
 			});
+			if (stepped !== null) keptAhead.set(parsed, stepped.asWritten);
 			return { rewrite: rewritten };
 		}
 
 		const reasons = parsed.matches.map(
 			(m) => `${m.command}: ${m.description}${m.remedy ? ` ${m.remedy}` : ""}`,
 		);
+		let asWritten = 0;
 		const { kept, refusal } = keepUnder(
 			guard,
 			{
@@ -247,22 +322,25 @@ export const destructiveHistoryGuardian: CommandGuardian<HistoryFindings> = {
 					"If the user wants it run as it is, they can run it themselves or switch the guard with `/guards history-destructive off`.",
 			},
 			() => {
-				const call = keptFirst(parsed);
-				return call === null
-					? undefined
-					: {
-							call,
-							title: "Keeps a copy first",
-							body: `\`\`\`bash\n${call}\n\`\`\`\n\nWhat this throws away is kept by the step before it, which says the command that brings it back: uncommitted work in tracked files and a branch's tip under \`refs/kept-aside/\`, the untracked files a clean removes moved into the repository's own \`kept-aside/\` folder.`,
-						};
+				const aside = keptFirst(parsed);
+				if (aside === null) return undefined;
+				asWritten = aside.asWritten;
+				return {
+					call: aside.call,
+					title: "Keeps a copy first",
+					body: keptBody(aside),
+				};
 			},
 		);
 		if (kept === undefined) return refusal;
-		keptAhead.add(parsed);
+		keptAhead.set(parsed, asWritten);
 		return { rewrite: kept };
 	},
 
 	said(parsed: HistoryFindings): string | undefined {
-		return keptAhead.has(parsed) ? KEPT_SAID : undefined;
+		const asWritten = keptAhead.get(parsed);
+		return asWritten === undefined
+			? undefined
+			: `${keptSaid(asWritten)}${KEPT_WHERE}`;
 	},
 };

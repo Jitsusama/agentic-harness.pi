@@ -31,6 +31,7 @@ import {
 	isCurlUnread,
 	isHttpGrave,
 	isHttpieRead,
+	namedBy,
 } from "./cloud-http.ts";
 import {
 	isKubeGrave,
@@ -38,13 +39,14 @@ import {
 	kubeHidden,
 	kubeResource,
 } from "./cloud-kubectl.ts";
-import { namedProjects } from "./cloud-named.ts";
+import { namedAsWritten, namedProjects } from "./cloud-named.ts";
 import {
 	aside,
 	readAsBash,
 	tallied,
 	withinBudget,
 } from "./cloud-read-budget.ts";
+import { startsAt } from "./cloud-script-steps.ts";
 import {
 	lengthOf,
 	positionals,
@@ -90,6 +92,8 @@ export interface CloudJudgement {
 	 * with no variable followed: for a file whose fuller reading ran out.
 	 */
 	readonly asMain?: boolean;
+	/** Read as written: the caller makes a server's readings itself. */
+	readonly asWritten?: boolean;
 }
 
 /**
@@ -230,7 +234,7 @@ export function takesNoValue(program: string, flag: string): boolean {
 	return BARE_FLAGS[program]?.has(flag) ?? false;
 }
 
-export { namedProjects };
+export { namedAsWritten, namedProjects };
 
 /** What the gate found in a command that reaches production. */
 export interface ProductionFindings {
@@ -268,18 +272,13 @@ export function judgeProductionCloud(
 	if (judgement.projects.length === 0) return null;
 	const calls = cloudCalls(command, judgement.budget, judgement.asMain);
 	if (calls.length === 0) return null;
-	// An address curl makes of a list or a range names what it holds.
-	const spread = calls.flatMap((call) =>
-		call.program === "curl" ? curlAddresses(call.words) : [],
-	);
-	const said = [command, ...spread].join("\n");
-	const named = [
-		...new Set([...beside, ...namedProjects(said, judgement.projects)]),
-	];
+	// A call may name what the command as written doesn't (`namedBy`).
+	const found = namedBy(command, calls, judgement);
+	const named = [...new Set([...beside, ...found])];
 	const pointedText = calls.flatMap((call) =>
 		pointedAt(call, judgement.ambient),
 	);
-	const pointed = namedProjects(
+	const pointed = (judgement.asWritten ? namedAsWritten : namedProjects)(
 		pointedText.join("\n"),
 		judgement.projects,
 	).filter((id) => !named.includes(id));
@@ -414,17 +413,18 @@ interface CloudCall {
  * wherever it stands among the command's unquoted words, and each one
  * found is a call of its own, so `kubectl exec pod -- gcloud ... delete`
  * and `docker run image gcloud ... delete` are judged for the gcloud
- * inside too. The word that starts the command, past any `NAME=value`,
- * runs however it is quoted or wherever its path leads, since
- * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too. A variable
- * an earlier `NAME=value` set to a cloud program's call stands for
- * that call's words, as `$KUBECTL delete ns x` does, and a command
- * that uses one set more than once is read once for each. Where a
- * reading holds commands read beside the text's own, as what a
- * heredoc's writer runs, the text's own are judged alone as well,
- * and each call of theirs the whole doesn't say is kept: one read
- * beside may set a variable no shell sets, which takes the place of
- * one the text did set.
+ * inside too. The command's first word past any `NAME=value`, and the
+ * one its own program stands at past a keyword or wrapper (`startsAt`),
+ * runs however it is quoted or wherever its path leads, as `"gcloud"`,
+ * `\gcloud` and `./bin/gcloud` do; past any other program a quoted
+ * name is still no call. A variable an earlier `NAME=value` set to a
+ * cloud program's call stands for that call's words, as `$KUBECTL
+ * delete ns x` does, and a command that uses one set more than once is
+ * read once for each. Where a reading holds commands read beside the
+ * text's own, as what a heredoc's writer runs, the text's own are
+ * judged alone as well, and each call of theirs the whole doesn't say
+ * is kept: one read beside may set a variable no shell sets, which
+ * takes the place of one the text did set.
  */
 function cloudCalls(
 	command: string,
@@ -526,10 +526,11 @@ function callsAmong(
 ): CloudCall[] {
 	const calls: CloudCall[] = [];
 	const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
+	const own = startsAt(words);
 	let whole = true;
 	for (const [at, word] of words.entries()) {
 		const runs =
-			at === first
+			at === first || at === own
 				? CLOUD_PROGRAMS.has(programName(word.text))
 				: isCloudProgram(word);
 		if (!runs) continue;

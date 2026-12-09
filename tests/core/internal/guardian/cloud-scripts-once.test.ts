@@ -289,7 +289,7 @@ describe("what a text runs as it stands, placed for nothing", () => {
 		// under the long name and up from it.
 		const found = asItStands("bash aside.sh");
 
-		expect(found).toBeNull();
+		expect(found?.projects).toEqual([]);
 		expect(asked.filter((path) => path.length > 4096)).toEqual([]);
 		// One of 4,096 is followed.
 		expect(asItStands("bash near.sh")?.grave).toEqual([DELETE]);
@@ -316,7 +316,7 @@ describe("what a text runs as it stands, placed for nothing", () => {
 
 	it("starts each reading of a text where the text starts", () => {
 		// Main's reading ends in `sub`; the run of the other isn't there.
-		expect(asItStands("bash quotes.sh")).toBeNull();
+		expect(asItStands("bash quotes.sh")?.projects).toEqual([]);
 		expect(asked).toContain("./quoted.sh");
 		expect(asked).not.toContain("sub/quoted.sh");
 	});
@@ -334,7 +334,9 @@ describe("what a text runs as it stands, placed for nothing", () => {
 
 		expect(found?.grave).toEqual([DELETE]);
 		// Handed to a program again, it is followed as no shell's.
-		expect(asItStands("python3 a/both.sh; cd a && python3 both.sh")).toBeNull();
+		expect(
+			asItStands("python3 a/both.sh; cd a && python3 both.sh")?.projects,
+		).toEqual([]);
 	});
 
 	it("follows a file found twice from each folder it is run from", () => {
@@ -352,7 +354,7 @@ describe("what a text runs as it stands, placed for nothing", () => {
 		const past = asItStands("bash hip.sh; bash hips.sh");
 
 		expect(within?.grave).toEqual([DELETE]);
-		expect(past).toBeNull();
+		expect(past?.projects).toEqual([]);
 	});
 
 	it("follows a file found from the root from its first folder alone", () => {
@@ -416,7 +418,7 @@ describe("what is placed once", () => {
 		// Main looks for sixty-four and stops. Two files, the two paths
 		// the first runs, 1,019 more and the delete's: 1,024.
 		expect(asItStands("bash tries.sh")?.grave).toEqual([DELETE]);
-		expect(asItStands("bash triesover.sh")).toBeNull();
+		expect(asItStands("bash triesover.sh")?.projects).toEqual([]);
 	});
 
 	it("follows what the other reading runs where a quote has a text read two ways", () => {
@@ -436,7 +438,7 @@ describe("what is placed once", () => {
 	it("follows a path main found from the folder main ran it in alone, until it is placed with its words", () => {
 		// Main read no `cd`, and followed the path from where it
 		// started; so does this, which knows the path by one spelling.
-		expect(asItStands("bash tornops.sh")).toBeNull();
+		expect(asItStands("bash tornops.sh")?.projects).toEqual([]);
 		// Placed with its words it is followed from the other reading's.
 		expect(judged("bash tornops.sh")?.grave).toEqual([DELETE]);
 	});
@@ -532,17 +534,17 @@ describe("what is placed once", () => {
 		// read, and it never looked beside the second folder.
 		const thenWhole = (first: string) => {
 			const found = asItStands(`${first}; cd /repo/svc1; bash /repo/wrap.sh`);
-			return [found, asked.includes("/repo/svc1/hook.sh")];
+			return [found?.grave.length, asked.includes("/repo/svc1/hook.sh")];
 		};
 
-		expect(thenWhole("cd /repo; bash wrap.sh")).toEqual([null, false]);
-		expect(thenWhole("cd /repo/; bash wrap.sh")).toEqual([null, false]);
-		expect(thenWhole("cd /; bash repo/wrap.sh")).toEqual([null, false]);
+		expect(thenWhole("cd /repo; bash wrap.sh")).toEqual([0, false]);
+		expect(thenWhole("cd /repo/; bash wrap.sh")).toEqual([0, false]);
+		expect(thenWhole("cd /; bash repo/wrap.sh")).toEqual([0, false]);
 		expect(thenWhole("cd /repo/svc0/..; cd /repo; bash wrap.sh")).toEqual([
-			null,
+			0,
 			false,
 		]);
-		expect(asItStands("cd /repo; bash svc0/../outer.sh")).toBeNull();
+		expect(asItStands("cd /repo; bash svc0/../outer.sh")?.grave).toEqual([]);
 		expect(asked).not.toContain("/repo/svc1/hook.sh");
 	});
 
@@ -555,33 +557,33 @@ describe("what is placed once", () => {
 			then = "cd /repo/svc1; bash /repo/wrap.sh",
 		) => {
 			const found = asItStands(`${first}; ${then}`);
-			return [found, asked.includes("/repo/svc1/hook.sh")];
+			return [found?.grave.length, asked.includes("/repo/svc1/hook.sh")];
 		};
 
-		expect(thenWhole("cd /; cd ./repo; bash wrap.sh")).toEqual([null, false]);
+		expect(thenWhole("cd /; cd ./repo; bash wrap.sh")).toEqual([0, false]);
 		expect(
 			thenWhole("cd /repo/svc0/..; bash wrap.sh; cd /repo; bash wrap.sh"),
-		).toEqual([null, false]);
+		).toEqual([0, false]);
 		expect(thenWhole("cd /repo; bash wrap.sh; bash svc0/../wrap.sh")).toEqual([
-			null,
+			0,
 			false,
 		]);
 		expect(
 			thenWhole("bash bent.sh; bash straight.sh", "bash deeper.sh"),
-		).toEqual([null, false]);
+		).toEqual([0, false]);
 		// What a file runs is under its folder as main wrote that once.
 		expect(
 			thenWhole(
 				"cd /repo/svc0/..; bash inner.sh; cd /repo; bash inner.sh",
 				"bash deeper.sh",
 			),
-		).toEqual([null, false]);
+		).toEqual([0, false]);
 		expect(
 			thenWhole(
 				"cd /repo; bash inner.sh; cd /repo/svc0/..; bash svc0/../inner.sh",
 				"bash deeper.sh",
 			),
-		).toEqual([null, false]);
+		).toEqual([0, false]);
 	});
 
 	it("follows a file found from the root from the folder each reading first runs it in", () => {

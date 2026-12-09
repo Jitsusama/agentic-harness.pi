@@ -324,7 +324,7 @@ describe("arriving with a tree from where the work tool cuts them", () => {
 	// checkout's git folder, could never be read as.
 	it("reads what a tree it cut on a room brought, which lies in none of the room's shared trees", async () => {
 		const { origin, from } = await carriedFromTrees();
-		const { home, trees, store, making } = await roomOf(made, origin);
+		const { home, trees, store, making, aside } = await roomOf(made, origin);
 		await cloneAt(origin, join(home, "src", "origin"));
 		const asked: unknown[] = [];
 
@@ -336,7 +336,7 @@ describe("arriving with a tree from where the work tool cuts them", () => {
 				asked.push([path, brought]);
 				return brought;
 			},
-			{ trees, store, making },
+			{ trees, store, making, aside },
 		);
 
 		expect(said[0]).toMatchObject({ did: "cloned" });

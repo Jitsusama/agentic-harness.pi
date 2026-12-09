@@ -5,6 +5,7 @@
  */
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -17,7 +18,9 @@ import {
 	clearDiscoveryCache,
 	discoverQuests,
 } from "../../../../lib/internal/quest/discovery/discovery.ts";
+import { seedAskHash } from "../../../../lib/internal/quest/sessions/sprout-seed.ts";
 import { runStarted } from "../../../../lib/internal/session/first-prompt.ts";
+import { takeStartedAsk } from "../../../../lib/internal/session/started-ask.ts";
 import {
 	clearRefTypes,
 	registerBuiltinRefTypes,
@@ -41,6 +44,8 @@ let savedHome: string | undefined;
  */
 const TIES = /^(PI_|MYCELIUM_|XDG_STATE_HOME$)/u;
 let savedTies: [string, string][] = [];
+/** A stand-in for the machine's node, closed after each test. */
+let node: Server | undefined;
 
 beforeEach(() => {
 	registerBuiltinRefTypes();
@@ -59,7 +64,10 @@ beforeEach(() => {
 	runStarted();
 });
 
-afterEach(() => {
+afterEach(async () => {
+	const serving = node;
+	node = undefined;
+	if (serving) await new Promise((closed) => serving.close(closed));
 	if (savedHome !== undefined) process.env.HOME = savedHome;
 	else delete process.env.HOME;
 	delete process.env[SEED];
@@ -122,4 +130,64 @@ it("says the sprout's words once, never the node's prose, and leaves the session
 	if (!dir) throw new Error(`no folder for ${made}`);
 	const readme = readFileSync(join(dir, "README.md"), "utf8");
 	expect(readme, "the session is on the quest it made").toContain(SESSION);
+});
+
+it("keeps the person's ask its node says, taken by the very words it sends", async () => {
+	// Every part between is tested against a stand-in for its neighbour;
+	// this drives them joined, as pi does: the start asks the node the
+	// machine names, and the words it then sends are the ones that take
+	// the ask.
+	const raw = JSON.stringify({
+		v: 1,
+		words: "heavily review",
+		link: "https://chat.example/p1",
+		id: "S91",
+	});
+	process.env[SEED] = raw;
+	process.env[PROSE] = "the node's prose";
+	const asks: unknown[] = [];
+	const socket = join(tmpRoot, "worker.sock");
+	const serving = createServer((client) => {
+		client.setEncoding("utf8");
+		client.on("data", (line: string) => {
+			asks.push(JSON.parse(line));
+			const asked = {
+				by: "person",
+				at: Date.now() - 1000,
+				words: seedAskHash(raw),
+				from: "home",
+			};
+			client.write(`${JSON.stringify({ Ok: { StartedOwn: { asked } } })}\n`);
+		});
+	});
+	node = serving;
+	await new Promise<void>((listening) => serving.listen(socket, listening));
+	process.env.MYCELIUM_WORKER_SOCKET = socket;
+	const pi = fakePi();
+	const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+	const budgets = { keep: async () => undefined, forget: () => undefined };
+	followSessionLife(pi, state, budgets as unknown as BudgetKeeper, undefined);
+	const [start] = pi.recorded.handlers.get("session_start") ?? [];
+	const [discover] = pi.recorded.handlers.get("resources_discover") ?? [];
+	const ctx = startIn(tmpRoot);
+	await withSession(SESSION, async () => {
+		await start?.({ type: "session_start", reason: "startup" }, ctx);
+		await discover?.({ type: "resources_discover" }, ctx);
+	});
+	await vi.waitFor(() => expect(pi.recorded.sentAsUser).toHaveLength(1));
+	delete process.env.MYCELIUM_WORKER_SOCKET;
+
+	expect(asks, "what its node was asked").toEqual([{ StartedOwn: {} }]);
+	const ref = { sessionManager: { getSessionId: () => SESSION } };
+	const taken = withSession(SESSION, () =>
+		takeStartedAsk(
+			ref,
+			String(pi.recorded.sentAsUser[0]),
+			join(tmpRoot, "started-asks"),
+		),
+	);
+	expect(taken).toMatchObject({
+		text: "heavily review https://chat.example/p1",
+		from: "home",
+	});
 });

@@ -15,6 +15,7 @@ import {
 	ROLLOVER_CARRY,
 } from "../../../lib/internal/session/rollover.ts";
 import { onTurnEnd } from "../../../lib/internal/session/turn-end.ts";
+import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
 import { keepHolding } from "../../../lib/mesh/kept-holding.ts";
 import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
 import { toolDetail } from "../../../lib/mesh/step.ts";
@@ -136,6 +137,10 @@ export function onRuns(
 		// It reads what a waiting reload had put off, so no turn is owed.
 		f.runBegan();
 		m.peer?.setBusy(true);
+		// A run is stopped by what the last carry latched, and one that
+		// never left lets that go only as its mark is looked at: so it is
+		// looked at here, whichever extension's handler runs first.
+		if (m.peer) turnedAway(m.peer.session);
 		// Whatever woke a paused session, it sleeps on.
 		m.pausing.started();
 		m.moving.started();

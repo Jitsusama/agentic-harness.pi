@@ -1,23 +1,32 @@
 /**
  * What a session holds that a room wouldn't take, judged where it
- * stands, before a carry there ends it. Every room's arrival puts a
- * tree directly within the work broker's trees (arrival-place.ts), and
- * a done file names each tree by where it lies under home, so a tree
- * lying anywhere else here may be refused there, after the session has
- * ended here: it arrives without the tree, or starts nowhere. Asked
- * first, the carry is refused while the session still runs, naming the
- * tree, and nothing has ended.
+ * stands, before a carry there ends it. A room's arrival puts a tree
+ * directly within the work broker's trees, or makes it in the trees
+ * folder its sessions share (arrival-place.ts), and a done file names
+ * each tree by where it lies under home, so a tree lying anywhere else
+ * here may be refused there, after the session has ended here: it
+ * arrives without the tree, or starts nowhere. Asked first, the carry
+ * is refused while the session still runs, naming the tree, and
+ * nothing has ended.
  *
- * The rule is the arrival's own, run over this machine's home and
- * trees, so the two can't drift, but for one place. A room's arrival
- * now also makes a tree in the trees folder its sessions share
- * (room-tree.ts), and this still passes no tree for there: a room on a
- * harness from before would refuse on arrival what passed here, after
- * the session had ended. It can't see the room, so a room whose
- * broker cuts its trees elsewhere than under home refuses on arrival
- * what passed here. A tree lying outside this machine's home is
- * refused too, the broker's own among them: a done file names it as it
- * stands, which is no place under a room's home.
+ * The rule is the arrival's own, so the two can't drift. A place in
+ * the broker's trees is judged over this machine's home and trees, as
+ * its links lead. A place in a room's shared trees is judged by its
+ * name under home alone, `~/world/trees` by a tree's name or as its
+ * `src`, since a room's home reaches those trees by that name whatever
+ * it leads to here. It can't see the room, so four things a room may
+ * still refuse on arrival pass here: a room on a harness from before
+ * its arrival made such trees, a room whose broker cuts its trees
+ * elsewhere than under home, a place where something already
+ * stands in the room's shared trees that is neither the tree as
+ * carried nor one this session's own arrival left there
+ * (earlier-tree.ts), and a tree of a repository the room's store
+ * doesn't hold, holds only part of, or holds without a commit the
+ * tree needs yet, since a tree there is only made from that store
+ * (room-tree.ts). Each surfaces after the session has ended here. A
+ * tree lying outside this machine's home is refused too, the broker's
+ * own among them: a done file names it as it stands, which is no place
+ * under a room's home.
  *
  * Only the trees a carry takes are judged. One gone from this machine,
  * or on no branch, stays here and is named to no room (stays-here.ts),
@@ -32,7 +41,11 @@ import type { Exec } from "../../core/exec/index.ts";
 import { oneLine } from "../../mesh/one-line.ts";
 import { isRoom } from "../away/room.ts";
 import { cutTreeDir } from "../work-records.ts";
-import { placeRefused, ROOM_CHECKOUT_ROOTS } from "./arrival-place.ts";
+import {
+	placeRefused,
+	ROOM_CHECKOUT_ROOTS,
+	roomSharesPlace,
+} from "./arrival-place.ts";
 import { withinHome } from "./handover.ts";
 import { isGone, staysHere } from "./stays-here.ts";
 
@@ -52,13 +65,16 @@ function thisMachine(): LeavingFrom {
  * where they lie.
  */
 function untaken(held: readonly string[], from: LeavingFrom): string[] {
-	return held.filter(
-		(tree) =>
-			!isGone(tree) &&
-			(!withinHome(tree, from.home).startsWith("~") ||
-				placeRefused(tree, from.home, from.trees, ROOM_CHECKOUT_ROOTS) !==
-					undefined),
-	);
+	return held.filter((tree) => {
+		if (isGone(tree)) return false;
+		const named = withinHome(tree, from.home);
+		if (!named.startsWith("~")) return true;
+		if (roomSharesPlace(named)) return false;
+		return (
+			placeRefused(tree, from.home, from.trees, ROOM_CHECKOUT_ROOTS) !==
+			undefined
+		);
+	});
 }
 
 /**
@@ -123,23 +139,32 @@ export async function roomRefusesCarry(
  * `why`, a refusal as {@link roomRefuses} says it, said to the person
  * who asked for the carry: with what a room takes and what to do next,
  * since the reason alone names no way on. The reason itself stays as
- * it is, for whoever reads it from a record.
+ * it is, for whoever reads it from a record. A tree a carry's arrival
+ * made here is released by nothing (arrival-holds.ts), so the way on
+ * it names for one is what a carry leaves behind: a tree on no
+ * branch, or gone from where it lay (stays-here.ts).
  */
 export function toThePerson(why: string): string {
-	return `${why}. A room takes only trees the work tool cut, so release that tree or move the work into one it cut, then Carry again`;
+	return `${why}. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src. Move its work into one of those and release that tree; one a carry made here nothing releases, and a carry leaves it here, keeping no session back, once it is on no branch (\`git switch --detach\` in it) or its folder is moved away. Then Carry again`;
 }
 
 /**
  * What a session holding `held` says of rooms where it can be read
  * from afar: why a carry to any room would be refused, or nothing
- * where none would.
+ * where none would. A carry takes its quest's trees with it, all or
+ * none, so `quest`, the trees of its quest here, are judged too, and
+ * said only where every tree of its own is taken: its own is the one
+ * its person can release.
  */
 export function refusesRooms(
 	held: readonly string[],
 	from: LeavingFrom = thisMachine(),
+	quest: readonly string[] = [],
 ): string | undefined {
-	const tree = named(untaken(held, from), from);
-	return tree === undefined
+	const own = named(untaken(held, from), from);
+	if (own !== undefined) return `it holds ${own}, which no room takes`;
+	const others = named(untaken(quest, from), from);
+	return others === undefined
 		? undefined
-		: `it holds ${tree}, which no room takes`;
+		: `its quest holds ${others}, which no room takes, and a carry takes its quest's trees too`;
 }

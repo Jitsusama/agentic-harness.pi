@@ -174,6 +174,36 @@ loads the install and the install is `main`.
     room that doesn't would start it on an empty conversation, so
     there the seat keeps the code it runs and says why once, in a
     `reload-waiting` entry.
+  - It asks only where its record lies directly in pi's sessions
+    folder, which is the one folder a room's start made again reads.
+    A session a carry brought lies in a folder of its own beneath,
+    so that start would find no conversation and nothing would come
+    back: such a seat keeps the code it runs, and its entry says
+    where its record lies and which folder a start reads. Where
+    neither can be told it keeps its code too.
+  - A seat a carry brought asks all the same where its launcher set
+    `PI_ROOM_BEGINS_CARRIED=1`, which says a start made again begins
+    in the folder the seat arrived in: the launcher asks
+    `pi-carry begins --session <its id>` which folder the record
+    runs in, enters it and names the folder pi keeps for it, as at
+    the arrival. The seat puts that question first, to the program
+    the launcher asks and by the same name
+    (`lib/internal/reload/begins-asked.ts`), since on a room that
+    name is the room's own harness and not the laid one this seat
+    follows: an older one that knows no such question answers
+    nothing, and the seat stays. It takes an answer by a launcher's
+    rule, an exit of 0 and one line that is a whole path, and asks
+    only where its own record is the one that answer leads to, and
+    is the record of the id its start will name. A look keeps an
+    answer five minutes; the seat asks afresh last of all before it
+    quits, and where that misses it takes back what it named and
+    stays.
+  - What it is answered holds for that moment. The start is made by
+    whatever launcher and program its room runs when it comes, so a
+    room whose image changes in between, or a record laid beside
+    its own after the last ask, is not seen. No test starts pi: the
+    tests run the program and a stand-in for the launcher's asking,
+    and a room's first such start is watched by hand.
   - It goes at a moment that loses nothing: with no run under way, no
     message waiting, no background job out, no prompt open, nothing
     typed, no reload waiting and no carry or move of its work under
@@ -327,8 +357,9 @@ looks into a note that never showed; nothing reads it.
 `/harness restart` is the same restart, now, at a moment its person
 chose, so it goes even while they are at the window: the one way an
 orchestrator they always watch takes such an install. It is still
-refused mid-turn, with background jobs out or with no holder, and
-says why. Neither restart waits for parking to be on;
+refused mid-turn, with no holder, or with a background job out that
+can't go with it, and says why: a bash call within its watch goes
+with it (park-workflow's README says which jobs hold). Neither restart waits for parking to be on;
 `PI_PARK=off` and a line `stay` in the park switch hold the one
 nobody asked for, and not this one. An orchestrator's sessions at
 work don't hold a restart

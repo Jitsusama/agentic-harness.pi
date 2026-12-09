@@ -37,8 +37,8 @@ So the command is rewritten with a step before it, joined by
 `&&`, and left as written after it (`aside.ts`). The step
 (`aside.sh`) runs in the same folder with the same words:
 
-- Before a reset or a checkout it keeps the uncommitted work
-  in tracked files, staged or not, as
+- Before a reset, a checkout, a restore or a forced switch it
+  keeps the uncommitted work in tracked files, staged or not, as
   `refs/kept-aside/<run>/work`. That is a stash commit no stash
   list names. Where no stash can hold it (the index is unmerged,
   there is no commit yet, or a file is flagged assume-unchanged,
@@ -65,7 +65,9 @@ So the command is rewritten with a step before it, joined by
   remove what it ignored with no copy kept.
 
 It prints what it kept and the command that brings it back,
-and the result of the call names
+with the one that brings a single file back
+(`git checkout <ref> -- FILE`), since a stash is not applied
+over a file that has changed again. The result of the call names
 `git for-each-ref refs/kept-aside`, which lists every copy.
 Where the tree is clean it keeps and prints nothing. Where a
 copy can't be kept it fails with git's own reason, and the git
@@ -87,6 +89,51 @@ after the command is left where it is and not handed on.
 Every command on the line that can't be brought back must take
 the step, or the line is refused whole: a reset that could
 take it beside a force push with no lease to give is not run.
+
+A restore, a checkout of paths or a forced one, a forced
+switch and a reset that merges throw away uncommitted work
+too, in the files they name. They were never refused and are
+not now. The same step goes before each where it can, in block
+mode as well and beside a force push that is leased, and where
+it can't they run as written, as they did. Where the step runs
+and can't write its copy, the command is not run and the step
+says why: what that gives is that nothing is thrown away with
+no copy kept.
+
+A checkout names a branch or a path in the same place, so a
+word that is a path in the folder the command runs in is read
+as a path, and so is one the shell works out: a variable, a
+pattern, a word in quotes, braces with a comma or a range
+between them, a tilde or a colon it opens with. That folder
+is the session's, then
+wherever a plain `cd` to an unquoted path that is there moves
+the line; after any other move every word is read as a path,
+and so it is past a `cd` after `&&` once the run of `&&` ends,
+since that `cd` may not have run.
+That keeps a copy too often, never too seldom. One given an
+option of git's own before its verb (`git -C`) takes no step.
+
+Beside one of those a clean takes the step too, forced or
+not, and the step asks git which removes anything: for one
+that only lists, or one with no force, it moves nothing,
+unless git's own setting (`clean.requireForce`) lets a clean
+go with none. A clean alone with no force is not read at all,
+and one with a pattern the shell reads runs as written.
+
+The result of a call, and what the person is shown, count the
+commands on the line that throw work away and ran as written,
+with no copy, being written where no step can go; where there
+is none they say nothing of it. Where another session has
+unsaved work in the checkout, a line is let through as kept
+first only where each command on it that throws work away has
+its own step, in whichever checkout it runs; a `cd` that may
+not have run leaves every checkout word after it read as a
+path there too.
+
+A copy holds whatever the files held. A secret pasted into a
+tracked file and then restored away stays in the repository
+until its ref is removed (`git update-ref -d REF`) and git
+prunes what no ref holds.
 
 A forced clean is not run, and nothing is moved, where git
 writes a name it would remove in quotes (one holding a tab, a

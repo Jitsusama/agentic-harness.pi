@@ -18,10 +18,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	askAgainAt,
 	giveTurnBack,
+	giveTurnBackAfter,
 	passTurnOn,
 	TURN_MS,
 	takeTurn,
+	turnsFolder,
 } from "../../../../lib/internal/reload/turn.ts";
+import { quietFor, until } from "../../../support/until.ts";
 
 let folder: string;
 
@@ -288,5 +291,48 @@ describe("the next ask for a turn that was refused", () => {
 		vi.advanceTimersByTime(60_000);
 
 		expect(asks, "once every timer is cleared").toEqual([]);
+	});
+});
+
+// Armed with a session's id and a time alone, so it is given no folder:
+// it gives back in the machine's own, as the runtime that armed it may
+// be gone by then.
+describe("a turn given back after a while", () => {
+	const WHILE_MS = 200;
+
+	afterEach(() => {
+		rmSync(turnsFolder(), { recursive: true, force: true });
+	});
+
+	it("is held until then, and free after", async () => {
+		const taken = Date.now() - 10;
+		expect(takeTurn("first", { now: taken }), "the first").toBe(true);
+
+		giveTurnBackAfter("first", taken + 1, WHILE_MS);
+
+		await quietFor(WHILE_MS / 4, 1);
+		expect(takeTurn("second"), "before the while is up").toBe(false);
+		await until("the turn comes back", () => takeTurn("second"), 2_000);
+	});
+
+	it("stays with a session that took it since", async () => {
+		const since = Date.now() - 10;
+		expect(takeTurn("first"), "taken after the time named").toBe(true);
+
+		giveTurnBackAfter("first", since, 20);
+
+		await quietFor(20, 4);
+		expect(takeTurn("second"), "the later turn stands").toBe(false);
+	});
+
+	it("leaves another session's turn alone", async () => {
+		expect(takeTurn("another", { now: Date.now() - 10 }), "another's").toBe(
+			true,
+		);
+
+		giveTurnBackAfter("first", Date.now(), 20);
+
+		await quietFor(20, 4);
+		expect(takeTurn("second"), "another's turn stands").toBe(false);
 	});
 });

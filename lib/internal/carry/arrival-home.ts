@@ -166,6 +166,13 @@ interface ArrivalAsked {
 	readonly here: string;
 	/** Now, in epoch milliseconds. */
 	readonly now: number;
+	/**
+	 * The carry asked of, where the asker knows which: when its done
+	 * file was written and the quests it was for. One whose done file a
+	 * start set aside (went.ts) stands under no name looked for here, so
+	 * a word home that answers it is found only this way.
+	 */
+	readonly carry?: { readonly at: number; readonly quests: readonly string[] };
 }
 
 /** When the file at `path` was last written, or nothing where none is. */
@@ -271,35 +278,92 @@ function latestWord(
 ): { at: number; word: Record<string, unknown> } | undefined {
 	const name = nameOf(asked.session);
 	if (!NODE_TAKES.test(name)) return undefined;
-	const carries = namesIn(asked.workspaces).flatMap((quest) => {
-		const at = writtenAt(
-			doneFileOf(
-				handoverOf(asked.workspaces, quest, asked.here),
-				asked.session,
-			),
-		);
-		return at === undefined ? [] : [{ quest, at }];
-	});
+	const known = asked.carry;
+	const carries =
+		known !== undefined
+			? known.quests.map((quest) => ({ quest, at: known.at }))
+			: namesIn(asked.workspaces).flatMap((quest) => {
+					const at = writtenAt(
+						doneFileOf(
+							handoverOf(asked.workspaces, quest, asked.here),
+							asked.session,
+						),
+					);
+					return at === undefined ? [] : [{ quest, at }];
+				});
 	if (carries.length === 0) return undefined;
 	const carried = Math.max(...carries.map((carry) => carry.at));
 	let latest: { at: number; word: Record<string, unknown> } | undefined;
 	for (const { quest } of carries) {
-		const scratch = join(asked.workspaces, quest);
-		for (const folder of namesIn(scratch)) {
-			if (!folder.startsWith(TAKEN_FROM)) continue;
-			const worker = folder.slice(TAKEN_FROM.length);
-			if (!namesAFile(worker) || !sameMachine(worker, asked.to)) continue;
-			// A link planted for a reader to follow holds nothing of a worker's.
-			if (!isFolder(join(scratch, folder))) continue;
-			const word = recordIn(join(scratch, folder, name));
-			if (word === undefined || word.session !== asked.session) continue;
-			const at = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
-			if (!(at > carried - CLOCKS_DIFFER_MS)) continue;
-			if (at > asked.now + CLOCKS_DIFFER_MS) continue;
+		const words = wordsSince(
+			join(asked.workspaces, quest),
+			asked.session,
+			carried,
+			asked.now,
+		);
+		for (const { worker, at, word } of words) {
+			if (!sameMachine(worker, asked.to)) continue;
 			if (latest === undefined || at > latest.at) latest = { at, word };
 		}
 	}
 	return latest;
+}
+
+/**
+ * Each word a worker said home of `session`'s arrival that lies in the
+ * quest's scratch at `scratch` and counts for a carry whose done file
+ * was written at `carried`, as {@link arrivalSaidHome} says one does,
+ * with the worker whose folder holds it and when it was stamped. One
+ * stamped ahead of `now` by more than clocks differ is none, where
+ * `now` is given.
+ */
+function wordsSince(
+	scratch: string,
+	session: string,
+	carried: number,
+	now?: number,
+): { worker: string; at: number; word: Record<string, unknown> }[] {
+	const name = nameOf(session);
+	if (!NODE_TAKES.test(name)) return [];
+	return namesIn(scratch).flatMap((folder) => {
+		if (!folder.startsWith(TAKEN_FROM)) return [];
+		const worker = folder.slice(TAKEN_FROM.length);
+		if (!namesAFile(worker)) return [];
+		// A link planted for a reader to follow holds nothing of a worker's.
+		if (!isFolder(join(scratch, folder))) return [];
+		const word = recordIn(join(scratch, folder, name));
+		if (word === undefined || word.session !== session) return [];
+		const at = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
+		if (!(at > carried - CLOCKS_DIFFER_MS)) return [];
+		if (now !== undefined && at > now + CLOCKS_DIFFER_MS) return [];
+		return [{ worker, at, word }];
+	});
+}
+
+/**
+ * Whether any worker said home, in the quest's scratch at `scratch`,
+ * that a pi started there on `session` since the carry whose done file
+ * was written at `carried`: that its arrival is under way, or came
+ * whole. A word that the carry failed before anything started
+ * (carry-failed.ts) is weighed against this. A word that the arrival
+ * didn't come whole is none: that arrival started no pi, as the word
+ * it would be weighed against says, and one tried again says first
+ * that it is under way. Any other word counts, since only that one
+ * says nothing started; and one stamped ahead of this machine's clock
+ * counts here, as it doesn't where a word says where the session is.
+ * Left out, the word that the carry failed would stand for as long as
+ * a machine's clock ran ahead, and a start be let in beside the copy
+ * there; counted, a session stays shut that the person's variable
+ * opens.
+ */
+export function startedSince(
+	scratch: string,
+	session: string,
+	carried: number,
+): boolean {
+	return wordsSince(scratch, session, carried).some(
+		({ word }) => word.whole !== false,
+	);
 }
 
 /** A worker's word of an arrival that wasn't whole, as it is said on. */

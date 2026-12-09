@@ -244,7 +244,8 @@ export function askInTime(asking: Asking): AskInTime {
 			known.since = Date.now();
 			// Where nobody could be seen the next call asks, so nothing is marked.
 			if (told && known.lower === undefined) {
-				// Beneath what stands, so a look's choices stay answerable.
+				// Beneath what stands, so a look's choices stay answerable; a
+				// look that only shows something waits beneath the mark.
 				const lower =
 					wants.raiseBeneath?.("approval", UNANSWERED_WANT) ??
 					wants.raise("approval", UNANSWERED_WANT);

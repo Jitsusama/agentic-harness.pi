@@ -13,6 +13,7 @@
  */
 
 import { count } from "../../../ui/count.ts";
+import type { DiffStatus } from "../diff.ts";
 import type { AskStop } from "./council.ts";
 import type { ParticipantIdentity } from "./identity.ts";
 import type { GuidanceState } from "./prompt.ts";
@@ -274,6 +275,26 @@ export interface RoundGiven {
 		 * indistinguishability the whole field exists to remove.
 		 */
 		withheld?: true;
+	};
+	/**
+	 * The files whose lines the round's prompt left out, where the
+	 * whole was past what a reviewer can be sent (`fit.ts`): each in the
+	 * order it went, with what the change did to it, and of how many.
+	 *
+	 * On the run and not only in the answer of the call that made the
+	 * prompt: a background round's findings are delivered by a collect,
+	 * often in another session, and a record that read as a round that
+	 * sent every file would have that reader weigh silence on a file
+	 * as a reviewer's judgement of it.
+	 */
+	unsent?: {
+		files: {
+			path: string;
+			status: DiffStatus;
+			additions: number;
+			deletions: number;
+		}[];
+		of: number;
 	};
 }
 

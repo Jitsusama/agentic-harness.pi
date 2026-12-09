@@ -13,7 +13,9 @@
  * stands as carried is left as it is, so arriving again does no harm.
  *
  * A tree placed in the trees a room's sessions share is made another
- * way, from the room's own store ([`room-tree.ts`](room-tree.ts)).
+ * way, from the room's own store ([`room-tree.ts`](room-tree.ts)), and
+ * the one its session left there before makes way for it whole
+ * ([`earlier-tree.ts`](earlier-tree.ts)).
  *
  * Once a tree stands, the .pi code the carry brought that its
  * repository's trunk doesn't hold is read
@@ -84,6 +86,22 @@ export interface TreeLine {
 	 * loads it; or that what was brought couldn't be marked.
 	 */
 	readonly piCode?: string;
+	/**
+	 * For a tree that arrived, why the work broker's records don't say
+	 * its session holds it, and what that costs (arrival-holds.ts).
+	 */
+	readonly unheld?: string;
+	/**
+	 * For a tree made in a room's shared trees, where the tree its
+	 * session left there before was put aside whole to make way for it.
+	 */
+	readonly earlier?: string;
+	/**
+	 * For a tree refused in a room's shared trees, where a folder that
+	 * isn't its session's lies: moved as the session's earlier tree was
+	 * to be put aside, and not moved back.
+	 */
+	readonly stranded?: string;
 }
 
 /**
@@ -95,6 +113,13 @@ export type MarksBrought = (
 	tree: string,
 	brought: Brought,
 ) => Brought | undefined;
+
+/**
+ * A tree's line as it came, and, for one made in a room's shared
+ * trees, which folder was made (stands-as.ts): for the records alone,
+ * so it is taken off before the line is said.
+ */
+type Came = TreeLine & { readonly stood?: string };
 
 /** git run in one tree, three ways of hearing it, and its refs set. */
 type TreeGit = ViewGit;
@@ -116,6 +141,17 @@ interface Here {
 	readonly room?: Room;
 	/** Where given, each tree that came is read for what it brought. */
 	readonly brought?: MarksBrought;
+	/**
+	 * Why the tree the records name `named`, standing at `at` in a
+	 * room's shared trees, isn't the arriving session's own to put
+	 * aside, or nothing where it is; left out where no session arrives.
+	 * `seen` is the folder looked at there that a move is held to.
+	 */
+	readonly notOwn?: (
+		named: string,
+		at: string,
+		seen?: string,
+	) => string | undefined;
 }
 
 /** The whole seconds left of `seconds` from now, as `clock` reads it. */
@@ -190,7 +226,7 @@ export async function arriveTree(
 	tree: HandedTree,
 	from: string,
 	here: Here,
-): Promise<TreeLine> {
+): Promise<Came> {
 	const { line, stands, made } = await placeTree(exec, tree, from, here);
 	// A tree refused once its checkout ran holds the carried code too.
 	if (!stands || here.brought === undefined) return line;
@@ -224,7 +260,7 @@ export async function arriveTree(
  * where it was; and whether this arrival made the tree.
  */
 interface Placed {
-	readonly line: TreeLine;
+	readonly line: Came;
 	readonly stands: boolean;
 	readonly made: boolean;
 }
@@ -264,7 +300,18 @@ async function placeTree(
 				? undefined
 				: "Its place came to lead elsewhere while it was made, so it isn't put there.";
 		};
-		const came = await roomTree(exec, tree, from, placed.at, here.room, astray);
+		const { notOwn } = here;
+		const came = await roomTree(
+			exec,
+			tree,
+			from,
+			placed.at,
+			here.room,
+			astray,
+			notOwn === undefined
+				? undefined
+				: (seen) => notOwn(path, placed.at, seen),
+		);
 		// One refused there was taken out again, or was never this carry's.
 		return {
 			line: { ...line, ...came },

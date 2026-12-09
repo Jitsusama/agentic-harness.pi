@@ -1,12 +1,14 @@
 /**
  * A room for the tests of arriving in its shared trees, through real
  * git: the trees folder its sessions share, its store of an origin, the
- * folder its arrivals make trees in, and a home whose `world/trees` is
- * a link to those trees, as a room's is.
+ * folder its arrivals make trees in, the one they put a returning
+ * session's earlier tree aside in, and a home whose `world/trees` is a
+ * link to those trees, as a room's is.
  */
 
 import { execFile } from "node:child_process";
 import {
+	cpSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -27,7 +29,7 @@ import { carryAway } from "../../../../../lib/internal/carry/carry-away.ts";
 import { doneFileOf } from "../../../../../lib/internal/carry/handover.ts";
 import { git } from "../../../../support/git-fixture.ts";
 import { fakeClock, QUEST, SESSION, scratchOf } from "./arriving.ts";
-import { cloneAt, commit, exec, folder } from "./machines.ts";
+import { bareOrigin, cloneAt, commit, exec, folder } from "./machines.ts";
 
 const run = promisify(execFile);
 
@@ -42,6 +44,7 @@ export interface TestRoom {
 	readonly trees: string;
 	readonly store: string;
 	readonly making: string;
+	readonly aside: string;
 	readonly home: string;
 	readonly origin: string;
 }
@@ -65,7 +68,8 @@ export async function roomOf(
 	mkdirSync(join(home, "world"));
 	symlinkSync(trees, join(home, "world", "trees"));
 	const making = join(trees, ".pi-work", ".arriving");
-	return { trees, store, making, home, origin };
+	const aside = join(trees, ".pi-work", ".returned");
+	return { trees, store, making, aside, home, origin };
 }
 
 /** How a tree is left before it is carried. */
@@ -125,6 +129,22 @@ interface Arriving {
 	readonly reaches?: "origin";
 	/** Marks each tree that came with the .pi code the carry brought. */
 	readonly brought?: MarksBrought;
+	/** The work broker's records; the machine's own where left out. */
+	readonly records?: string;
+	/** What works in a folder; what the machine says where left out. */
+	readonly working?: (folder: string) => readonly (number | string)[];
+	/**
+	 * Whether a pi here runs the arriving session: none does where left
+	 * out, and the arrival is told nothing of it where this is `null`.
+	 */
+	readonly runsHere?: (() => boolean) | null;
+	/** The session asked to arrive; the one carried where left out. */
+	readonly session?: string;
+	/**
+	 * Hears of a tree a folder was moved for, handed how many lines the
+	 * arrival had said by then.
+	 */
+	readonly moved?: (line: ArrivalLine, said: number) => void;
 }
 
 /** Arrives on `room`, keeping every line said and each git run. */
@@ -132,7 +152,16 @@ export async function arriveOn(
 	made: string[],
 	room: TestRoom,
 	from: string,
-	{ before = () => {}, reaches, brought }: Arriving = {},
+	{
+		before = () => {},
+		reaches,
+		brought,
+		records,
+		working,
+		runsHere = () => false,
+		session,
+		moved,
+	}: Arriving = {},
 ) {
 	const said: ArrivalLine[] = [];
 	const ran: string[][] = [];
@@ -147,7 +176,7 @@ export async function arriveOn(
 		const whole = await arrive({
 			exec: through,
 			from,
-			session: SESSION,
+			session: session ?? SESSION,
 			home: room.home,
 			scratch: scratchOf(from),
 			sessions: folder(made, "store"),
@@ -156,13 +185,26 @@ export async function arriveOn(
 			timed: () => {},
 			takeNotes: async (_quest, notes) => notes.length,
 			trees: join(room.home, TREES),
-			room: { trees: room.trees, store: room.store, making: room.making },
+			room: {
+				trees: room.trees,
+				store: room.store,
+				making: room.making,
+				aside: room.aside,
+			},
 			...(brought === undefined ? {} : { brought }),
+			// Spread in, since an arrival told neither asks the machine.
+			...(records === undefined ? {} : { records }),
+			...(working === undefined ? {} : { working }),
+			...(runsHere === null ? {} : { runsHere }),
+			...(moved === undefined
+				? {}
+				: { moved: (line) => moved(line, said.length) }),
 		});
 		const tree = said.find((line) => line.kind === "tree");
 		return {
 			whole,
 			tree,
+			said,
 			ran,
 			why:
 				tree?.kind === "tree" && tree.did === "refused" ? tree.why : undefined,
@@ -170,6 +212,51 @@ export async function arriveOn(
 	} finally {
 		if (reaches === undefined) renameSync(away, room.origin);
 	}
+}
+
+/**
+ * A session's tree carried to a room, where it arrived and left work,
+ * and carried there again from elsewhere with a commit made since.
+ */
+export async function returningTo(
+	made: string[],
+	place: readonly string[] = PLACE,
+) {
+	const origin = await bareOrigin(made);
+	const room = await roomOf(made, origin);
+	const records = join(folder(made, "records"), "cut");
+	const first = await carriedFrom(made, origin, place);
+	await arriveOn(made, room, first.from, { records });
+	const tree = join(room.trees, ...place.slice(2));
+	writeFileSync(join(tree, "left.txt"), "left on the room\n");
+	const back = await carriedFrom(made, origin, place, async (clone) => {
+		await commit(clone, "since.txt", "made since it left\n");
+	});
+	return {
+		room,
+		records,
+		/** The carry it first arrived there by, which it has moved on from. */
+		first: first.from,
+		tree,
+		/** The tree as the records name it: under the room's home. */
+		named: join(room.home, ...place),
+		from: back.from,
+		head: back.head,
+		stood: printOf(tree),
+	};
+}
+
+/**
+ * The carry at `from` once more under another done file's time, as a
+ * second carry of the same tree: answers its handover.
+ */
+export function carriedAgain(made: string[], from: string, at: string) {
+	const again = join(folder(made, "scratch"), QUEST, "handover", "desk");
+	cpSync(from, again, { recursive: true });
+	const file = doneFileOf(again, SESSION);
+	const handover = JSON.parse(readFileSync(file, "utf8"));
+	writeFileSync(file, JSON.stringify({ ...handover, at }));
+	return again;
 }
 
 /** Makes the carried tree's done file say its bundle left out `needs`. */

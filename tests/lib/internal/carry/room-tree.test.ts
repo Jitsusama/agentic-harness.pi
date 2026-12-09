@@ -26,6 +26,7 @@ import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
+import { NOT_HELD } from "../../../../lib/internal/carry/held-folder.ts";
 import {
 	readingRoomTree,
 	roomTree,
@@ -280,7 +281,7 @@ describe("what stands at a tree's place in a room's shared trees", () => {
 		const { whole, why } = await arriveOn(made, room, from);
 
 		expect(why).toBe(
-			`The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN}`,
+			`The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN} Nor is it put aside for the carried one, so that no tree another may be working in is moved from under it: the work tool's records name no tree there, as of one an arrival made before arrivals wrote any, which stays until a person moves it out of the place.`,
 		);
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(theirs), "everything in what stood there").toBe(stood);
@@ -691,22 +692,24 @@ describe("a tree a room's shared trees don't take", () => {
 			expect(readdirSync(room.making), "where it was made").toEqual([]);
 		});
 
-		it("is taken out from where a link, put at its folder after the last look, sent it", async () => {
+		it("goes nowhere a link leads that was put at its folder after the last look", async () => {
 			const carried = await carriedToRoom();
 			const elsewhere = folder(made, "elsewhere");
+			const app = join(carried.room.trees, "app");
 			let looks = 0;
 
 			const put1 = await put(carried, () => {
 				looks += 1;
 				if (looks > 1) return "Its place came to lead elsewhere.";
-				symlinkSync(elsewhere, join(carried.room.trees, "app"));
+				symlinkSync(elsewhere, app);
 				return undefined;
 			});
 
 			expect(put1).toEqual({
 				did: "refused",
-				why: "Its place came to lead elsewhere.",
+				why: `It couldn't be put in place: ${app} ${NOT_HELD}`,
 			});
+			expect(looks, "it was put nowhere, so no look follows").toBe(1);
 			expect(readdirSync(elsewhere), "what the link leads to").toEqual([]);
 			expect(readdirSync(carried.room.making), "where it was made").toEqual([]);
 		});

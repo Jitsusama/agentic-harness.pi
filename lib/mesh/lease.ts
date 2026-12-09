@@ -16,7 +16,8 @@
  *   last edit. A git command that rewrites a checkout's files (a
  *   branch switched, a hard reset, a stash) changes every file in it,
  *   so it claims the whole checkout, named by its path: two worktrees
- *   are two checkouts, and only peers in the one rewritten are touched.
+ *   are two checkouts, and only peers in the one rewritten are touched
+ *   (rewrite.ts reads the command).
  *   A pull is checked against others' changes the same way but claims
  *   nothing, since it only brings the branch up to date: two sessions
  *   installing
@@ -42,9 +43,8 @@
  * beside it (worker-held-leases.ts).
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { hosted } from "../core/session/host.ts";
 import {
 	asWaiting,
@@ -195,169 +195,6 @@ export function leaseEventFrom(value: unknown): LeaseEvent | undefined {
 			...(take.quiet === true ? { quiet: true } : {}),
 		},
 	};
-}
-
-/** A heredoc's body, from the line after `<<WORD` to WORD alone. */
-const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g;
-
-/** A quoted string: single quotes, or double with its escapes. */
-const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
-
-/** A git command that rewrites a checkout's files, and the checkout. */
-export interface Rewrite {
-	/** The checkout's path. */
-	readonly checkout: string;
-	/** The git command, as it was written. */
-	readonly command: string;
-	/** Whether it only brings the branch up to date, as a pull does. */
-	readonly catchesUp: boolean;
-	/**
-	 * Whether it throws away work nobody committed, in the files it
-	 * names or all of them: git leaves such work alone on a plain
-	 * switch, rebase, merge or pull, and a stash keeps it.
-	 */
-	readonly discards: boolean;
-}
-
-/** Where a shell command's parts end, so each is read on its own. */
-const PARTS = /&&|\|\||[;|\n]/;
-
-/** What stash does that leaves the files alone. */
-const STASH_READS = new Set(["list", "show", "drop", "clear", "create"]);
-
-/**
- * The first git command in a shell command that rewrites a checkout's
- * files, read where the shell runs it as for heavy work: switching a
- * branch, a hard reset, a stash, a rebase, a merge or a pull, a
- * restore, a forced clean, a cherry-pick, a revert or an am. It runs in
- * the checkout `-C` names, else the last `cd` before it, else `cwd`.
- * A new branch made where the checkout stands rewrites nothing. A
- * folder the shell works out, from a variable, a substitution, quotes
- * or `cd -`, is unknown until a `cd` to a plain absolute path, and git
- * run there is missed: that claims too little, never too much. Read as
- * a path, `cd $C` was a folder inside `cwd`, so a rebase in another
- * worktree was claimed as one in the session's own checkout.
- */
-export function rewriteIn(command: string, cwd: string): Rewrite | undefined {
-	const runs = command.replace(HEREDOC, "\n").replace(QUOTED, "''");
-	let dir: string | undefined = cwd;
-	for (const part of runs.split(PARTS)) {
-		const words = part.trim().split(/\s+/);
-		if (words[0] === "cd") {
-			dir = words.length === 1 ? homedir() : movedTo(dir, words.slice(1));
-			continue;
-		}
-		let at = words.findIndex((word) => !/^\w+=/.test(word));
-		if (words[at] !== "git") continue;
-		let runsIn = dir;
-		for (at += 1; words[at]?.startsWith("-"); at += 1) {
-			if (words[at] === "-C" || words[at] === "-c") {
-				if (words[at] === "-C" && words[at + 1]) {
-					runsIn = movedTo(runsIn, [words[at + 1] ?? ""]);
-				}
-				at += 1;
-			}
-		}
-		if (runsIn === undefined) continue;
-		if (!rewrites(words[at] ?? "", words.slice(at + 1))) continue;
-		const checkout = checkoutOf(runsIn);
-		if (checkout) {
-			return {
-				checkout,
-				command: part.trim(),
-				catchesUp: words[at] === "pull",
-				discards: discards(words[at] ?? "", words.slice(at + 1), runsIn),
-			};
-		}
-	}
-	return undefined;
-}
-
-/** Whether this git subcommand, with these arguments, rewrites files. */
-function rewrites(verb: string, args: readonly string[]): boolean {
-	switch (verb) {
-		case "checkout":
-			return !(/^-[bB]$|^--orphan$/.test(args[0] ?? "") && args.length <= 2);
-		case "switch":
-			return !(/^-[cC]$|^--create$/.test(args[0] ?? "") && args.length <= 2);
-		case "reset":
-			return args.some((arg) => /^--(?:hard|merge|keep)$/.test(arg));
-		case "stash":
-			return !STASH_READS.has(args[0] ?? "");
-		case "clean":
-			return (
-				args.some((arg) => /^-\w*f|^--force$/.test(arg)) &&
-				!args.some((arg) => /^-\w*n|^--dry-run$/.test(arg))
-			);
-		case "restore":
-		case "rebase":
-		case "merge":
-		case "pull":
-		case "cherry-pick":
-		case "revert":
-		case "am":
-			return true;
-		default:
-			return false;
-	}
-}
-
-/**
- * Whether this rewriting git subcommand throws away uncommitted work.
- * A checkout names a branch or paths in the same place, so an argument
- * that is a path in `dir` is read as one: a branch named as a folder
- * is then read as discarding, which claims too much, never too little.
- */
-function discards(verb: string, args: readonly string[], dir: string): boolean {
-	const forced = args.some((arg) => /^-[a-zA-Z]*f|^--force$/.test(arg));
-	switch (verb) {
-		case "restore":
-			return (
-				!args.some((arg) => /^-[a-zA-Z]*S|^--staged$/.test(arg)) ||
-				args.some((arg) => /^-[a-zA-Z]*W|^--worktree$/.test(arg))
-			);
-		case "checkout":
-			if (forced) return true;
-			if (args.some((arg) => /^-[bB]$|^--orphan$/.test(arg))) return false;
-			return args.some(
-				(arg) =>
-					arg === "--" ||
-					arg === "." ||
-					(!arg.startsWith("-") && existsSync(resolve(dir, arg))),
-			);
-		case "switch":
-			return forced || args.includes("--discard-changes");
-		case "reset":
-			return args.some((arg) => /^--(?:hard|merge)$/.test(arg));
-		case "clean":
-			return true;
-		default:
-			return false;
-	}
-}
-
-/**
- * The folder `cd` or `git -C` with these arguments moves to from `dir`,
- * or unknown where the shell would work it out: from a variable, a
- * substitution, a glob, quotes (blanked to `''` by then), `-`, or more
- * than one argument. A plain absolute path is known from anywhere.
- */
-function movedTo(
-	dir: string | undefined,
-	args: readonly string[],
-): string | undefined {
-	const [path] = args;
-	if (args.length !== 1 || !path || path === "-") return undefined;
-	if (/[$`'"*?[\\]/.test(path)) return undefined;
-	const expanded = expandHome(path);
-	if (isAbsolute(expanded)) return resolve(expanded);
-	return dir === undefined ? undefined : resolve(dir, expanded);
-}
-
-function expandHome(path: string): string {
-	return path === "~" || path.startsWith("~/")
-		? join(homedir(), path.slice(1))
-		: path;
 }
 
 /** Whether a lease still stands by its clock. */

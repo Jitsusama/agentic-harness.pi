@@ -154,6 +154,16 @@ back ask first, and records the rest without stopping the work.
   as a call, are what this guard asks about at a prompt. The panel
   and the refusal name the files read, those that hold what is
   asked about first, and the panel those left unread past a limit.
+  Where files went unread and nothing read reaches production, the
+  command runs and the guard's report names those files, saying
+  that a change they make runs unjudged and unrecorded: it holds
+  nothing, since reading files is for a slip and a run of many
+  files is ordinary work. No more than eight unread files are
+  named, and a list that long says more may have gone unread. A
+  report of files unread that can't be written fails nothing:
+  the command runs all the same. The report goes to the person's
+  transcript alone, so a run with nobody reading it is told
+  nothing.
   A command that holds more than twenty grave calls is refused
   without asking, since a yes would cover calls nobody was
   shown; it is kept in the guard's reports. A file read with
@@ -176,6 +186,45 @@ back ask first, and records the rest without stopping the work.
 - **Refuses:** a command that asks, with no screen to ask on, in
   one line saying why and what a read would look like. At the
   screen, only Enter runs it.
+- **Runs unasked:** one plain delete the person typed for in this
+  session. Work they asked for isn't held for a second word, so
+  where the command is a single `gcloud`, `kubectl`, `helm` or
+  `gsutil` delete and nothing else, and the last lines they typed
+  are an order for it and nothing more, the command runs and the
+  person is told the command and the sentences it ran on. The
+  reading is narrow, since a delete can't be taken back and a
+  miss costs only the panel. It is read by what a message may
+  hold, never by a list of words to fear: every sentence of it is
+  an order for this command, or a courtesy ("please", "thanks"),
+  and a message holding anything else orders nothing, whatever
+  the rest of it says. An order is a word to delete, the things
+  by name with their kind ("delete the cp-1 instance", "can you
+  remove instances cp-1 and cp-2?"), then at most where they are,
+  which must be the command's own places, each with its kind
+  where the kind isn't plain from the option ("in zone
+  us-east1-b", "in the staging context"). So "delete the old
+  logs and restart cp-1", "delete cp-1 if it is idle", "would
+  you delete cp-1?", "the ticket says delete cp-1" and a pasted
+  block are no order. The last word typed is what stands: the
+  messages are read newest first, and the first one that isn't
+  wholly an order for this command ends the reading, so "no",
+  "not that one" or a line about something else, typed after an
+  order, takes it back. A kind several products have is its
+  usual product's unless the product is typed: "instance db-1"
+  is no Cloud SQL instance, "the sql instance db-1" is, and a
+  Kubernetes secret, service or job is typed as one. An order
+  runs one command: once a line has run a delete it runs that
+  same command again, as after a failure, for twelve hours, and
+  no other, so the same name in another zone or project asks. A
+  command that reaches production only by where this machine
+  points now, naming no project or context of its own, takes no
+  line: what was typed can't say which place was meant. An
+  option this guard doesn't know, a recursive delete, a second
+  command or a name the line didn't hold falls back to the
+  panel, the hold or the refusal above, which then says what the
+  last lines didn't. Only what the person typed at this
+  session's prompt counts: a message from another session is no
+  such line.
 
 The guard, `production-cloud`, is pinned to block: no setting
 lowers it.
@@ -810,8 +859,9 @@ gets past. It also misses:
   `ssh host bash FILE`; a file over 256 KB; a script first met
   past four deep or sixteen files, or the thousand and
   twenty-fifth path
-  looked for, which passes unsaid where nothing else in the
-  command is found: sixteen harmless files run first leave the
+  looked for, which goes unread and is named so in the report
+  where nothing else in the command is found, the command
+  running all the same: sixteen harmless files run first leave the
   seventeenth unread, as do sixteen named in text no shell
   runs that the first reading took for commands, a
   here-document's lines under a name quoted in part; a file
