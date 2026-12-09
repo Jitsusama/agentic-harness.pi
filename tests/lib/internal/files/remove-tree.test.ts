@@ -255,7 +255,7 @@ describe("removing a tree", () => {
 	// The removal is started in the folder and told the name alone, so
 	// a link put where the folder's own name stood leads it nowhere.
 	it("removes what one name holds in a folder, in that folder though a link stands under the folder's name by then", () => {
-		const held = filled(join(folder, "held", "tree", "deep"), 2);
+		filled(join(folder, "held", "tree", "deep"), 2);
 		const outside = filled(join(folder, "outside", "tree"), 3);
 		const opened = openSync(join(folder, "held"), "r");
 		try {
@@ -268,7 +268,10 @@ describe("removing a tree", () => {
 			closeSync(opened);
 		}
 
-		expect(existsSync(held), "what the name held").toBe(false);
+		expect(
+			existsSync(join(folder, "moved", "tree")),
+			"what the name held",
+		).toBe(false);
 		expect(readdirSync(join(folder, "moved")), "the folder itself").toEqual([]);
 		expect(readdirSync(outside), "where the link leads").toHaveLength(3);
 	});

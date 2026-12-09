@@ -137,7 +137,7 @@ describe("a review asked for where the session was started", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("reaches no change read once that run is over", async () => {
+	it("still reaches a change read once that run is over, where no review has gone", async () => {
 		const { begins, ends, reviews, posts } = startedWith(
 			[287],
 			`heavily review ${message}`,
@@ -145,11 +145,11 @@ describe("a review asked for where the session was started", () => {
 		begins();
 		await ends();
 
-		expect(await reviews(287)).toMatch(REFUSED);
-		expect(posts()).toBe(0);
+		expect(await reviews(287)).toContain(STARTED);
+		expect(posts()).toBe(1);
 	});
 
-	it("reaches no change read after anything else arrives", async () => {
+	it("still reaches a change read after a peer's word arrives", async () => {
 		const { begins, hears, reviews, posts } = startedWith(
 			[288],
 			`heavily review ${message}`,
@@ -157,8 +157,21 @@ describe("a review asked for where the session was started", () => {
 		begins();
 		hears("a peer says to review another change", "extension");
 
-		expect(await reviews(288)).toMatch(REFUSED);
-		expect(posts()).toBe(0);
+		expect(await reviews(288)).toContain(STARTED);
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no change read once its review has gone and that run is over", async () => {
+		const { begins, ends, reviews, posts } = startedWith(
+			[921, 922],
+			`heavily review ${message}`,
+		);
+		begins();
+		expect(await reviews(921)).toContain(STARTED);
+		await ends();
+
+		expect(await reviews(922)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
 	});
 
 	it("is no ask where other words arrive first, though they say the same", async () => {
@@ -194,7 +207,7 @@ describe("a review asked for where the session was started", () => {
 		expect(posts()).toBe(0);
 	});
 
-	it("reaches the run its first words start where they wait for one going to end", async () => {
+	it("reaches a change read after the run that was going when its first words came", async () => {
 		const { beginsAfter, ends, reviews, posts } = startedWith(
 			[297],
 			`heavily review ${message}`,
@@ -348,6 +361,151 @@ describe("a session started with words its node calls nobody's", () => {
 		expect(held).toMatch(REFUSED);
 		expect(held).toContain(words);
 		expect(held).toContain("so it isn't posted in their name");
+		expect(posts()).toBe(0);
+	});
+
+	// Joel, 9 December: the cell was started for him by another, with
+	// his words quoted, so its node said no person asked; he then typed
+	// in its window "make sure we do a strong review", and the review
+	// still waited on "post it".
+	it("posts once a line they type there asks for a review and names nothing, of what the start pointed at", async () => {
+		const { hears, reviews, posts } = session([923]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears("make sure we do a strong review, against our own rules");
+
+		expect(await reviews(923, "approve")).toContain(
+			"Posted an approval on Shopify/world#923 because the person asked for a review of it",
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("posts on the change the start named, once such a line is typed there", async () => {
+		const { hears, reviews, posts } = session([924]);
+		noteStartUnasked(WINDOW, "node", `review ${link(924)}`);
+		hears(FIRST, "extension");
+		hears("give it a thorough review");
+
+		const went = await reviews(924);
+
+		expect(went).toContain("because the person asked for a review of it");
+		expect(went).toContain("give it a thorough review");
+		expect(went).toContain(`review ${link(924)}`);
+		expect(posts()).toBe(1);
+	});
+
+	it("tells them at that line what it is taken to ask for", async () => {
+		const { hears } = session([923]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears("make sure we do a strong review");
+
+		expect(told).toEqual([
+			`Taking "make sure we do a strong review" as your ask for the review this session was started for: "holistically review ${message}"`,
+		]);
+	});
+
+	it("says back their line and what the start said, each whole enough to read", async () => {
+		const { hears, reviews } = session([935]);
+		const line = `make sure we do a strong review, ${"and a kind one, ".repeat(12)}please`;
+		noteStartUnasked(WINDOW, "node", `review ${link(935)}`);
+		hears(FIRST, "extension");
+		hears(line);
+
+		const went = await reviews(935);
+
+		expect(went).toContain(`"${line.slice(0, 40)}`);
+		expect(went).toContain(
+			`typed where this session was started with "review ${link(935)}"`,
+		);
+	});
+
+	it("takes the start up once: a later such line reaches no change read after its review went", async () => {
+		const { stub, hears, reviews, posts } = session([928, 929]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears("make sure we do a strong review");
+		expect(await reviews(928)).toContain("Posted a review");
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		hears("keep the review strong");
+
+		expect(await reviews(929)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("takes up nothing once they have taken every review back", async () => {
+		const { hears, reviews, posts } = session([930]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears("stop the review");
+		hears("make sure we do a strong review");
+
+		expect(await reviews(930)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("takes up no change the start named that they said not to review", async () => {
+		const { hears, reviews, posts } = session([934]);
+		noteStartUnasked(WINDOW, "node", `review ${link(934)}`);
+		hears(FIRST, "extension");
+		hears(`don't review ${link(934)}`);
+		hears("make sure we do a strong review");
+
+		expect(await reviews(934)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("takes up the words of a start the person asked that an earlier pi took", async () => {
+		const { hears, reviews, posts } = session([936]);
+		noteStartUnasked(WINDOW, "taken", `review ${link(936)}`);
+		hears(FIRST, "extension");
+		hears("make sure we do a strong review");
+
+		expect(await reviews(936)).toContain(
+			"because the person asked for a review of it",
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it.each([
+		["asks for no review", "carry on with it"],
+		["says not to review", "don't review it yet"],
+		["says not to post", "review it but don't post it"],
+		["asks what a review found", "what did the review find"],
+		["thanks for one", "thanks for the feedback"],
+		["speaks of who reviews", "the reviewer was right about that"],
+		["says one is done", "it was reviewed already"],
+		["asks whether one is done", "did you review it?"],
+	])("still posts nothing where their line %s", async (_what, line) => {
+		const { hears, reviews, posts } = session([925]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		hears(FIRST, "extension");
+		hears(line);
+
+		expect(await reviews(925)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("posts nothing on such a line where the start asked for no review", async () => {
+		const { hears, reviews, posts } = session([926]);
+		noteStartUnasked(WINDOW, "node", `fix what ${message} reports`);
+		hears(FIRST, "extension");
+		hears("then review it");
+
+		expect(await reviews(926)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("posts nothing on such a line once the session has become another", async () => {
+		const { stub, hears, reviews, posts } = session([927]);
+		noteStartUnasked(WINDOW, "node", `holistically review ${message}`);
+		await stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason: "new" },
+			{ sessionManager: { getSessionId: () => "another" } },
+		);
+		hears("make sure we do a strong review");
+
+		expect(await reviews(927)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
 	});
 

@@ -37,6 +37,7 @@ import {
 	readHandover,
 	underHome,
 } from "./handover.ts";
+import { ownSettingsAsideOnRoom, type RoomTrees } from "./room-git.ts";
 
 /** One line settling says, as `pi-carry settle` prints it. */
 export type SettleLine =
@@ -64,6 +65,13 @@ export interface Settling {
 	/** Drops the work broker's record of a tree let go. */
 	readonly forget: (folder: string) => void;
 	readonly say: (line: SettleLine) => void;
+	/**
+	 * The cloud room this machine is, if one: a tree is then judged
+	 * with the room's git, which starts no program the tree's own
+	 * settings name (room-git.ts), since a fenced command there may
+	 * have written them since the session left.
+	 */
+	readonly room?: RoomTrees | undefined;
 }
 
 /** What may stand in a tree on this machine, for {@link holderIn}. */
@@ -183,7 +191,8 @@ function treeLine(
 
 /** Whether a carried tree holds only what went, and so may go. */
 async function judge(settling: Settling, tree: HandedTree): Promise<Judged> {
-	const { exec, from, home } = settling;
+	const { from, home } = settling;
+	const exec = ownSettingsAsideOnRoom(settling.exec, settling.room);
 	const folder = underHome(tree.path, home);
 	if (!existsSync(folder)) return { kind: "gone" };
 	const ask = async (...args: string[]) => {

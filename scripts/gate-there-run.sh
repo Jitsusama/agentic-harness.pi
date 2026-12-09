@@ -43,8 +43,12 @@ fi
 # The room's door for heavy starts, where the room has one (pick-room,
 # laid on a room by hand, so not on every one): a run goes through it
 # saying its cores and starts only where they fit, or is turned away
-# with 75. A gate runs four unit files at once, or eight host files
-# (vitest.config.ts), so it says eight. Asked first, starting nothing,
+# with 75. A gate runs four unit files at once, or as many host files
+# as vitest.config.ts lets a machine of 64 cores or more run
+# (MOST_PROCESS_WORKERS), so it says sixteen; a smaller room runs eight
+# and is asked for more than it uses, which errs towards a gate that
+# waits. tests/package/suites/lanes-run-in-one-vitest.test.ts holds
+# the two figures together. Asked first, starting nothing,
 # so a full room answers before anything is fetched or brought; and
 # the gate is then started through it, since the room may have filled
 # meanwhile. A room with no door runs the gate as before.
@@ -54,7 +58,7 @@ fi
 # starting the gate, which is no word on the commit either. The asking
 # machine asks again on it (gate-there.sh), so a gate's own 75 ends 1
 # below. GATE_THERE_DOOR names another door only for a test's stand-in.
-GATE_CORES=8
+GATE_CORES=16
 TURNED_AWAY=75
 door=${GATE_THERE_DOOR:-/world/trees/.room/bin/pick-room}
 through=0

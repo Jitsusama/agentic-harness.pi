@@ -713,7 +713,7 @@ function roomAccepts(top: string, root: string): boolean {
  * writes, so a program a machine's setting names in it is such a
  * command's to write (council 000001, F6).
  */
-function roomWrites(path: string, root: string): boolean {
+export function roomWrites(path: string, root: string): boolean {
 	return (
 		isAbsolute(path) &&
 		ROOM_ACCEPTS.some((parts) => within(path, join(root, ...parts)))

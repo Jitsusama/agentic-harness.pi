@@ -118,7 +118,7 @@ import {
 import { neverLeft } from "../../lib/internal/carry/went.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
-import { questsDir } from "../../lib/internal/paths.ts";
+import { questsDir, roomShared } from "../../lib/internal/paths.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import {
@@ -670,6 +670,9 @@ async function carryWatched(
 			...(file !== undefined && existsSync(file) ? { file } : {}),
 		},
 		trees,
+		// On a room a fenced command writes a tree's own settings, which
+		// this git, run outside every fence, puts aside.
+		room: roomShared(),
 		// A snapshot git reads no tree in stays here and keeps nothing back.
 		pinned: keptSnapshots(),
 		fence: fenceKindOf(places.env ?? process.env),

@@ -46,7 +46,7 @@ const ARRIVED_BEFORE =
 
 /** What is said where no record says an arrival made the folder. */
 const NOT_THE_FOLDER =
-	"the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since";
+	"the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since, which stays until a person moves it out of the place";
 
 /** Rewrites each record in `records` as `changed` makes it. */
 function rewritten(
