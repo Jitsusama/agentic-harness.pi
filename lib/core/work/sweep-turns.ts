@@ -118,10 +118,34 @@ export const SHARE_LED = "share-led.json";
 /** One of the two shares of ended trees a bounded run judges. */
 export type Share = "ended" | "others";
 
-/** Which share goes first in the run that reads `file`. */
-export function leadingShare(_file: string): Share {
-	return "ended";
+/**
+ * Which share goes first in the run that reads `file`: the one that
+ * didn't in the run before. Where nothing readable says which that
+ * was, the ended worktrees do, as in every run before shares took
+ * turns. It orders the judging and no more, as the turns above do.
+ */
+export function leadingShare(file: string): Share {
+	try {
+		const read: unknown = JSON.parse(readFileSync(file, "utf8"));
+		const led =
+			typeof read === "object" && read !== null && "led" in read
+				? read.led
+				: undefined;
+		return led === "ended" ? "others" : "ended";
+	} catch {
+		// None yet, or torn.
+		return "ended";
+	}
 }
 
-/** Write that `led` went first. */
-export function rememberLed(_file: string, _led: Share): void {}
+/** Write that `led` went first, where a write that fails costs a turn. */
+export function rememberLed(file: string, led: Share): void {
+	// One name serves, as only the sweep holding the lock writes.
+	const next = `${file}.writing`;
+	try {
+		writeFileSync(next, JSON.stringify({ led }));
+		renameSync(next, file);
+	} catch {
+		rmSync(next, { force: true });
+	}
+}

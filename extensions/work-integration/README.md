@@ -621,6 +621,21 @@ which tree's take held it. The turns add up to the share, and the
 pass after the idle phase is not timed, as it is not what overran.
 The line only says so: a take begun still runs to its end, and a
 run that fails, or a take that never ends, leaves no such line.
+A run that gives the other providers' trees a share before the idle
+phase lets that share and the ended worktrees take turns going
+first, run by run, by a file beside the lock (`share-led.json`,
+`sweep-turns.ts`): on 9 December a run at home kept 267 ended
+worktrees, left 70 unjudged and spent its five minutes there, so the
+other providers' share got none and 232 of their folders stood, as
+in the runs before it. `ledBy` on the line says which went first,
+and `stepsMs` how long each step before the idle phase took: reading
+what is held, listing each repository, the orphans, the removals a
+run left stopped, the ended worktrees and the branches they settled.
+The other providers' share says its own time in `othersFirstMs`. The
+file is written as the run chooses, so a run killed in its first
+share still gives the next the other. It orders the judging and no
+more: it frees nothing a run would have kept. A host's own sweeps
+give no such share, so they write none and say neither.
 A sweep stands down for an act the machine has armed, a switch to a
 new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms
