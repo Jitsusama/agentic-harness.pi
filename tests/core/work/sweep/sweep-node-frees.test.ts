@@ -287,7 +287,7 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 		expect(outcome.kept).toEqual([
 			{
 				path: tree,
-				why: "it has uncommitted changes, which exist nowhere else; not put aside: a quest claims it until its work is spent",
+				why: "it has uncommitted changes, which exist nowhere else; not put aside: a quest claimed it, so its work may be wanted still",
 			},
 		]);
 	});
@@ -304,8 +304,12 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 
 		expect(outcome.node?.spent).toBe(1);
 		expect(outcome.taken).toEqual([]);
-		expect(outcome.kept.map((one) => one.path)).toEqual([tree]);
-		expect(outcome.kept[0]?.why).not.toBe(CLAIMED);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "no remote holds its branch, and git can't show its branch holds all it has; not put aside: a quest claimed it, so its work may be wanted still",
+			},
+		]);
 		expect(existsSync(tree), "the tree stands").toBe(true);
 	});
 

@@ -339,7 +339,10 @@ describe("remembering the ended worktrees at a commit only they hold", () => {
 				: await exec(command, args);
 		const unheard = await sweep([], undefined, { exec: cutOff });
 		expect(unheard.kept, "kept while git didn't answer").toEqual([
-			{ path: tree, why: UNHELD_KEPT },
+			{
+				path: tree,
+				why: `${UNHELD_KEPT}${UNPACED}; and git didn't read its reflog, so it may sit at its pin still`,
+			},
 		]);
 
 		const outcome = await sweep();

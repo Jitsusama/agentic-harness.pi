@@ -49,10 +49,12 @@ const UNPACED =
 	"; not put aside: this sweep paces no removals, as one inside a session's host doesn't";
 
 /** What it says where a quest claims the tree. */
-const CLAIMED = "; not put aside: a quest claims it until its work is spent";
+const CLAIMED =
+	"; not put aside: a quest claimed it, so its work may be wanted still";
 
 /** What it says where the tree's HEAD has not stood still a day. */
-const UNSETTLED = "; not put aside: its HEAD moved within the day";
+const UNSETTLED =
+	"; not put aside: its HEAD is not known to have stood still a day";
 
 /** A pushed, settled ended tree with a change and a file git doesn't know. */
 async function leftWithWork(
@@ -214,6 +216,22 @@ describe("putting an ended tree's work aside before it goes", () => {
 		expect(await asides(main)).toEqual([]);
 	});
 
+	it("says every reason where more than one keeps its work from going aside", async () => {
+		const { main, cut, sweep } = await setUp();
+		const tree = await cut("left-twice-over", ["--detach", "@", "main"]);
+		writeFileSync(join(tree, "notes.txt"), "written today\n");
+
+		const outcome = await sweep({ held: [], untilSpent: [tree] });
+
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: `${UNCOMMITTED_KEPT}${UNPACED}; and a quest claimed it, so its work may be wanted still; and its HEAD is not known to have stood still a day`,
+			},
+		]);
+		expect(await asides(main)).toEqual([]);
+	});
+
 	it("keeps one whose HEAD moved within the day", async () => {
 		const { main, cut, sweep } = await setUp();
 		const tree = await cut("left-today", ["--detach", "@", "main"]);
@@ -335,6 +353,26 @@ describe("putting an ended tree's work aside before it goes", () => {
 		expect(first.kept).toEqual([
 			{ path: tree, why: `${UNCOMMITTED_KEPT}${UNPACED}` },
 		]);
+		expect(second.taken.map((taken) => taken.path)).toEqual([tree]);
+		expect(await asides(main)).toHaveLength(1);
+	});
+
+	it("takes one at a commit only it held that an unpaced run kept and remembered", async () => {
+		const { main, state, cut, sweep } = await setUp();
+		const tree = await cut("left-remembered", ["--detach", "@", "main"]);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settleWork(tree);
+
+		const first = await sweep([]);
+		const kept = JSON.stringify(remembered(state));
+		const second = await sweep([], undefined, paced);
+
+		expect(first.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNPACED}` },
+		]);
+		expect(kept, "what the unpaced run remembers is the keep alone").toContain(
+			`"${UNHELD_KEPT}"`,
+		);
 		expect(second.taken.map((taken) => taken.path)).toEqual([tree]);
 		expect(await asides(main)).toHaveLength(1);
 	});
