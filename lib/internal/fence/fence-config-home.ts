@@ -96,6 +96,18 @@ export function keptConfigHome(
 	return [...new Set(kept)];
 }
 
+/**
+ * The same folders found for pi's own file tools, which judge a write
+ * by them and make nothing on the disk.
+ */
+export function judgedConfigHome(
+	home: string = homedir(),
+	runtimeDir?: string,
+	env: { readonly XDG_CONFIG_HOME?: string } = process.env,
+): string[] {
+	return keptConfigHome(home, runtimeDir, env);
+}
+
 /** Whether `path` is `folder` or lies in it. */
 function within(path: string, folder: string): boolean {
 	const at = relative(folder, path);

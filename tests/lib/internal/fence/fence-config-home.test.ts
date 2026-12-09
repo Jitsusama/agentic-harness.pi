@@ -1,8 +1,8 @@
 /**
- * pi's folder and git's in a config home that lies outside what the
- * agent fence keeps read-only already: found at their real paths, made
- * before the fence, bound read-only to every fenced command with the
- * folders above them pinned, and refused to pi's own file tools.
+ * pi's folder, git's and nix's in a config home that lies outside what
+ * the agent fence keeps read-only already: found at their real paths,
+ * made before the fence, bound read-only to every fenced command with
+ * the folders above them pinned, and refused to pi's own file tools.
  */
 
 import { spawnSync } from "node:child_process";
@@ -23,9 +23,13 @@ import {
 	fenceArgs,
 	fenceRefusesWrite,
 } from "../../../../lib/internal/fence/fence.ts";
-import { keptConfigHome } from "../../../../lib/internal/fence/fence-config-home.ts";
+import {
+	judgedConfigHome,
+	keptConfigHome,
+} from "../../../../lib/internal/fence/fence-config-home.ts";
 import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
 import { mountsOf } from "../../../../lib/internal/fence/fence-pins.ts";
+import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
 import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { fileToolRefusal } from "../../../../lib/internal/sandbox/sandbox-files.ts";
 
@@ -43,13 +47,15 @@ const within = (path: string, folder: string) =>
 	path === folder || path.startsWith(`${folder}/`);
 
 // pi reads the commands a push runs from its folder in the config home,
-// and git outside the fence its settings from its own, so a command
-// that could write either runs as the person later.
+// git outside the fence its settings from its own, and nix the plugins
+// it loads from its own, so a command that could write any of them runs
+// as the person later.
 describe("finding what the fence keeps of the config home", () => {
 	let base: string;
 	let home: string;
-	/** pi's folder and git's in `whole`. */
-	const both = (whole: string) => [join(whole, "pi"), join(whole, "git")];
+	/** pi's folder, git's and nix's in `whole`. */
+	const each = (whole: string) =>
+		["pi", "git", "nix"].map((name) => join(whole, name));
 	beforeAll(() => {
 		base = realpathSync(mkdtempSync(join(tmpdir(), "ch-")));
 		home = join(base, "home");
@@ -57,13 +63,13 @@ describe("finding what the fence keeps of the config home", () => {
 	});
 	afterAll(() => rmSync(base, { recursive: true, force: true }));
 
-	it("is pi's folder and git's in the folder XDG_CONFIG_HOME names, made where missing", () => {
+	it("is pi's folder, git's and nix's in the folder XDG_CONFIG_HOME names, made where missing", () => {
 		const named = join(base, "elsewhere", "settings");
 		expect(existsSync(named), "the folder was there already").toBe(false);
 		expect(keptConfigHome(home, RUNTIME, { XDG_CONFIG_HOME: named })).toEqual(
-			both(named),
+			each(named),
 		);
-		for (const kept of both(named)) {
+		for (const kept of each(named)) {
 			expect(existsSync(kept), `a command could have made ${kept}`).toBe(true);
 		}
 	});
@@ -74,20 +80,78 @@ describe("finding what the fence keeps of the config home", () => {
 		const link = join(base, "link-to-settings");
 		symlinkSync(real, link);
 		expect(keptConfigHome(home, RUNTIME, { XDG_CONFIG_HOME: link })).toEqual(
-			both(real),
+			each(real),
 		);
 	});
 
-	it("is where a link in it leads, and one folder where both lead to it", () => {
+	it("is where a link in it leads, and one folder where all lead to it", () => {
 		const whole = join(base, "linked-within");
 		const real = join(base, "led", "pi-settings");
 		mkdirSync(whole);
 		mkdirSync(real, { recursive: true });
 		symlinkSync(real, join(whole, "pi"));
 		symlinkSync(real, join(whole, "git"));
+		symlinkSync(real, join(whole, "nix"));
 		expect(keptConfigHome(home, RUNTIME, { XDG_CONFIG_HOME: whole })).toEqual([
 			real,
 		]);
+	});
+
+	// A dotfiles manager links one folder at a time: the home's .config
+	// is read-only inside, but where its link leads is not.
+	it("is where a link in the home's own .config leads out of it, and nothing made beside it", () => {
+		const linked = join(base, "stowed-home");
+		const real = join(linked, ".dotfiles", "git");
+		mkdirSync(join(linked, ".config"), { recursive: true });
+		mkdirSync(real, { recursive: true });
+		symlinkSync(real, join(linked, ".config", "git"));
+		expect(keptConfigHome(linked, RUNTIME, {})).toEqual([real]);
+		expect(
+			existsSync(join(linked, ".config", "pi")),
+			"a folder was made in what a command can't write",
+		).toBe(false);
+	});
+
+	// The work tool's trees lie in pi's state, a read-only entry of the
+	// home, and the fence binds each one a session holds back writable.
+	it("is kept in another read-only entry of the home, where a tree may be bound back writable", () => {
+		const tree = join(home, ".local", "state", "pi", "work", "trees", "t");
+		const named = join(tree, "settings");
+		expect(keptConfigHome(home, RUNTIME, { XDG_CONFIG_HOME: named })).toEqual(
+			each(named),
+		);
+	});
+
+	// A command can swap a link in a config home it can write, and a
+	// bind laid last over the home or the runtime folder would show
+	// again what the fence emptied there.
+	it("is nothing where a link in it leads over the home folder or the runtime folder", () => {
+		const whole = join(base, "aimed");
+		const runtime = join(base, "aimed-run", "user", "1000");
+		mkdirSync(whole);
+		mkdirSync(runtime, { recursive: true });
+		symlinkSync(base, join(whole, "pi"));
+		symlinkSync(dirname(runtime), join(whole, "git"));
+		expect(keptConfigHome(home, runtime, { XDG_CONFIG_HOME: whole })).toEqual([
+			join(whole, "nix"),
+		]);
+	});
+
+	it("is a folder that can't be made as it is named, for pi's tools to refuse", () => {
+		const whole = join(base, "dangling");
+		mkdirSync(whole);
+		symlinkSync(join(base, "not-there-yet"), join(whole, "pi"));
+		expect(keptConfigHome(home, RUNTIME, { XDG_CONFIG_HOME: whole })).toContain(
+			join(whole, "pi"),
+		);
+	});
+
+	it("is found for pi's file tools the same, with nothing made", () => {
+		const named = join(base, "judged", "settings");
+		expect(judgedConfigHome(home, RUNTIME, { XDG_CONFIG_HOME: named })).toEqual(
+			each(named),
+		);
+		expect(existsSync(dirname(named)), "judging made a folder").toBe(false);
 	});
 
 	it("is nothing where the fence keeps it already, as the home's own .config", () => {
@@ -122,7 +186,7 @@ describe("finding what the fence keeps of the config home", () => {
 		mkdirSync(linked);
 		mkdirSync(kept, { recursive: true });
 		symlinkSync(kept, join(linked, ".config"));
-		expect(keptConfigHome(linked, RUNTIME, {})).toEqual(both(kept));
+		expect(keptConfigHome(linked, RUNTIME, {})).toEqual(each(kept));
 	});
 
 	it("is nothing in the runtime folder, which the fence empties", () => {
@@ -131,6 +195,7 @@ describe("finding what the fence keeps of the config home", () => {
 		expect(keptConfigHome(home, runtime, { XDG_CONFIG_HOME: named })).toEqual(
 			[],
 		);
+		expect(existsSync(runtime), "a folder nobody keeps was made").toBe(false);
 	});
 
 	it("is nothing where it is the home folder itself, whose entries no command makes", () => {
@@ -150,8 +215,8 @@ describe("finding what the fence keeps of the config home", () => {
 			{ XDG_CONFIG_HOME: "settings" },
 			{ make: (folder) => made.push(folder), real: (path) => path },
 		);
-		expect(kept).toEqual(both(resolve("settings")));
-		expect(made).toEqual([resolve("settings"), ...both(resolve("settings"))]);
+		expect(kept).toEqual(each(resolve("settings")));
+		expect(made).toEqual(each(resolve("settings")));
 	});
 });
 
@@ -167,7 +232,26 @@ describe("what is kept of a config home, handed to the fence", () => {
 		"/home/someone/.cache",
 		"/home/someone/.cache/settings",
 		"/home/someone/.cache/settings/pi",
+		"/home/someone/.cache/scratches",
+		"/home/someone/.cache/scratches/QEST-20261209-AAAAAA",
+		"/home/someone/.cache/scratches/QEST-20261209-AAAAAA/settings",
+		"/home/someone/.cache/scratches/QEST-20261209-AAAAAA/settings/pi",
+		"/run",
+		"/run/user",
+		RUNTIME,
+		`${RUNTIME}/inner`,
+		"/w",
+		"/w/cut",
+		"/w/trees",
+		"/w/trees/t",
+		"/w/trees/t/settings",
+		"/w/trees/t/settings/pi",
 	]);
+	const scratch = {
+		root: "/home/someone/.cache/scratches",
+		own: "/home/someone/.cache/scratches/QEST-20261209-AAAAAA",
+	};
+	const trees = { root: "/w/trees", records: "/w/cut", held: ["/w/trees/t"] };
 	const disk: Disk = {
 		kind: (path) => (folders.has(path) ? "folder" : undefined),
 		entries: (folder) => (folder === "/home/someone" ? [".cache"] : []),
@@ -187,27 +271,90 @@ describe("what is kept of a config home, handed to the fence", () => {
 		expect(fenceArgs(place, disk)).not.toContain(elsewhere[0]);
 	});
 
-	it("is closed after every writable bind that holds it", () => {
-		const kept = "/home/someone/.cache/settings/pi";
-		const mounts = mountsOf(fenceArgs({ ...place, configHome: [kept] }, disk));
+	it.each([
+		[
+			"an entry of the home",
+			"/home/someone/.cache/settings/pi",
+			"/home/someone/.cache",
+		],
+		["the session's own scratch", `${scratch.own}/settings/pi`, scratch.own],
+		["a tree the session holds", "/w/trees/t/settings/pi", "/w/trees/t"],
+	])(
+		"is closed after every writable bind that holds it, in %s",
+		(_, kept, holder) => {
+			const mounts = mountsOf(
+				fenceArgs({ ...place, scratch, trees, configHome: [kept] }, disk),
+			);
+			const closed = mounts
+				.filter((mount) => mount.option === "--ro-bind" && mount.to === kept)
+				.at(-1);
+			expect(closed, "pi's folder wasn't bound read-only").toBeDefined();
+			const opened = mounts.filter(
+				(mount) =>
+					mount.option === "--bind" &&
+					mount.to !== undefined &&
+					within(kept, mount.to),
+			);
+			expect(
+				opened.map((mount) => mount.to),
+				"what holds it was never bound writable, so nothing was tried",
+			).toContain(holder);
+			expect(
+				opened.every((mount) => mount.at < (closed?.at ?? -1)),
+				"a writable bind laid after it opened it again",
+			).toBe(true);
+		},
+	);
+
+	// Bound last, one that held or lay in what the fence emptied would
+	// show it again: the host's sockets back over the runtime folder.
+	it("is bound nowhere where it holds, or lies in, what the fence laid", () => {
+		const aimed = ["/run/user", RUNTIME, `${RUNTIME}/inner`, "/home"];
+		const mounts = mountsOf(
+			fenceArgs({ ...place, configHome: [...aimed, ...elsewhere] }, disk),
+		);
 		const closed = mounts
-			.filter((mount) => mount.option === "--ro-bind" && mount.to === kept)
-			.at(-1);
-		expect(closed, "pi's folder wasn't bound read-only").toBeDefined();
-		const opened = mounts.filter(
-			(mount) =>
-				mount.option === "--bind" &&
-				mount.to !== undefined &&
-				within(kept, mount.to),
+			.filter(({ option }) => option === "--ro-bind")
+			.map(({ to }) => to);
+		for (const one of aimed) {
+			expect(closed, `${one} was laid back over the fence`).not.toContain(one);
+		}
+		expect(closed, "one that leads nowhere aside was dropped").toEqual(
+			expect.arrayContaining(elsewhere),
+		);
+	});
+
+	// A pin is a writable bind of the disk outside: laid for a folder of
+	// a home reached through a link, by where it leads, it would cover
+	// the home the fence just closed, which is laid as it is named.
+	it("pins nothing by where a linked home leads", () => {
+		const led = (path: string) =>
+			within(path, "/home") ? `/data${path}` : path;
+		const linked: Disk = {
+			kind: (path) =>
+				folders.has(path) || folders.has(path.replace(/^\/data/, ""))
+					? "folder"
+					: undefined,
+			entries: disk.entries,
+			real: led,
+		};
+		const kept = "/data/home/someone/.cache/settings/pi";
+		const mounts = mountsOf(
+			fenceArgs({ ...place, configHome: [kept] }, linked),
 		);
 		expect(
-			opened.map((mount) => mount.to),
-			"the entry holding it was never bound writable, so nothing was tried",
-		).toContain("/home/someone/.cache");
-		expect(
-			opened.every((mount) => mount.at < (closed?.at ?? -1)),
-			"a writable bind laid after it opened it again",
+			mounts.some(({ option, to }) => option === "--ro-bind" && to === kept),
+			"pi's folder wasn't bound read-only",
 		).toBe(true);
+		expect(
+			mounts
+				.filter(
+					({ option, from, to }) =>
+						option === "--bind" && from === to && within(to ?? "", "/data"),
+				)
+				.map(({ to }) => to),
+			"a pin laid the disk outside back over the home",
+		).toEqual([]);
 	});
 
 	// A read-only bind keeps its own folder; a folder above it that a
@@ -252,6 +399,24 @@ describe("what is kept of a config home, handed to the fence", () => {
 			"a folder nobody named was refused",
 		).toBe(false);
 	});
+
+	// A tree the session holds is its to write, though pi's state holds
+	// it; pi's folder in a config home there is still not.
+	it("is kept from pi's own file tools in a tree the session may write", () => {
+		const held = { ...place, trees, configHome: ["/w/trees/t/settings/pi"] };
+		expect(
+			fenceRefusesWrite(
+				"/w/trees/t/settings/pi/agentic-harness.pi/config.json",
+				held,
+				disk,
+			),
+			"pi's tools could write the settings pi reads",
+		).toBe(true);
+		expect(
+			fenceRefusesWrite("/w/trees/t/src/main.ts", held, disk),
+			"the tree's own files were refused",
+		).toBe(false);
+	});
 });
 
 describe.skipIf(bwrap === undefined)(
@@ -262,11 +427,9 @@ describe.skipIf(bwrap === undefined)(
 		let whole: string;
 		let own: string;
 		let inOwn: string;
-		/** pi's folder and git's in `settings`. */
-		const both = (settings: string) => [
-			join(settings, "pi"),
-			join(settings, "git"),
-		];
+		/** pi's folder, git's and nix's in `settings`. */
+		const each = (settings: string) =>
+			["pi", "git", "nix"].map((name) => join(settings, name));
 
 		/** Whether `script` succeeds as a fenced command, `settings` its config home. */
 		function fenced(script: string, settings = whole): boolean {
@@ -274,7 +437,7 @@ describe.skipIf(bwrap === undefined)(
 				home,
 				runtimeDir: undefined,
 				scratch: { root: dirname(own), own },
-				configHome: both(settings),
+				configHome: each(settings),
 			});
 			const ran = spawnSync(
 				bwrap ?? "bwrap",
@@ -291,17 +454,18 @@ describe.skipIf(bwrap === undefined)(
 			own = join(home, ".cache", "scratches", "QEST-20261209-AAAAAA");
 			inOwn = join(own, "tmp", "settings");
 			for (const settings of [whole, inOwn]) {
-				for (const kept of both(settings)) {
+				for (const kept of each(settings)) {
 					mkdirSync(kept, { recursive: true });
 					writeFileSync(join(kept, "config"), "{}");
 				}
 			}
 			mkdirSync(join(base, "beside"));
+			mkdirSync(join(base, "free"));
 		});
 		afterAll(() => rmSync(base, { recursive: true, force: true }));
 
-		it("writes, renames and replaces nothing in pi's folder or git's, and still reads them", () => {
-			for (const kept of both(whole)) {
+		it("writes, renames and replaces nothing in pi's folder, git's or nix's, and still reads them", () => {
+			for (const kept of each(whole)) {
 				const file = join(kept, "config");
 				expect(fenced(`echo x > ${file}`), `${file} written`).toBe(false);
 				expect(fenced(`echo x > ${kept}/new`), `made in ${kept}`).toBe(false);
@@ -311,8 +475,12 @@ describe.skipIf(bwrap === undefined)(
 			}
 		});
 
-		it("moves neither, nor a folder above them, so none stands in its place", () => {
-			for (const folder of [...both(whole), whole, dirname(whole), base]) {
+		it("moves none of them, nor a folder above them, so none stands in its place", () => {
+			expect(
+				fenced(`mv ${base}/free ${base}/free-moved`),
+				"no folder can be moved here, so a refused move shows nothing",
+			).toBe(true);
+			for (const folder of [...each(whole), whole, dirname(whole), base]) {
 				expect(fenced(`mv ${folder} ${folder}-moved`), `${folder} moved`).toBe(
 					false,
 				);
@@ -335,10 +503,12 @@ describe.skipIf(bwrap === undefined)(
 			expect(fenced(`echo x > ${file}`, inOwn), "a setting written").toBe(
 				false,
 			);
-			expect(
-				fenced(`mv ${inOwn}/pi ${inOwn}/pi-moved`, inOwn),
-				"pi's folder moved",
-			).toBe(false);
+			for (const folder of [join(inOwn, "pi"), inOwn, dirname(inOwn)]) {
+				expect(
+					fenced(`mv ${folder} ${folder}-moved`, inOwn),
+					`${folder} moved`,
+				).toBe(false);
+			}
 			expect(
 				fenced(`echo x > ${own}/made`, inOwn),
 				"the scratch itself was closed",
@@ -404,10 +574,50 @@ describe("the config home in a session's fence", () => {
 			join(base, "home"),
 		);
 		const made = wrap ? wrap("true") : "";
-		for (const name of ["pi", "git"]) {
+		for (const name of ["pi", "git", "nix"]) {
 			const real = join(realpathSync(own), name);
 			expect(rootOf(made)).toContain(`--ro-bind ${real} ${real}`);
 		}
+	});
+
+	it("is read-only in a strict run's root too, whose folder may hold it", () => {
+		const made = fenceRunText(
+			{ kind: "strict", folder: join(base, "work"), words: ["true"] },
+			{
+				env: { XDG_RUNTIME_DIR: join(base, "home", "run") },
+				home: join(base, "home"),
+				platform: "linux",
+				sandbox: { ...fence, configHome: () => [kept] },
+			},
+		);
+		const text = "text" in made ? made.text : JSON.stringify(made);
+		expect(rootOf(text)).toContain(`--ro-bind ${kept} ${kept}`);
+	});
+
+	// Only a write is judged by them, and a Mac's commands are not kept
+	// from them, so its tools aren't either.
+	it("is not looked for to judge a read, nor on a Mac", () => {
+		let asked = 0;
+		const place = {
+			cwd: join(base, "work"),
+			env: { PI_SANDBOX: "fence", XDG_RUNTIME_DIR: RUNTIME },
+			home: join(base, "home"),
+			grants: GRANTING_NONE,
+			configHome: () => {
+				asked += 1;
+				return [kept];
+			},
+		};
+		const path = join(kept, "agentic-harness.pi", "config.json");
+		fileToolRefusal({ toolName: "read", input: { path } }, place);
+		expect(asked, "a read looked for the config home").toBe(0);
+		fileToolRefusal(
+			{ toolName: "write", input: { path } },
+			{ ...place, mac: true },
+		);
+		expect(asked, "a Mac's write looked for the config home").toBe(0);
+		fileToolRefusal({ toolName: "write", input: { path } }, place);
+		expect(asked, "a write here never looked for it").toBe(1);
 	});
 
 	it("is kept from pi's own write tool", () => {
