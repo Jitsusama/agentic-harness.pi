@@ -3,7 +3,8 @@
 Programs run by hand, by `pnpm`, by a user's merge gate or by the
 host or a user timer: the load check, the merge and host gates, the
 sensors, the host rollout tools, the work-tree sweep a timer runs
-outside the hosts, and one-shot migrators of the quest store. One folder,
+outside the hosts, the readers a mycelium node runs for an ask it was
+sent, and one-shot migrators of the quest store. One folder,
 `ssh-guard/`, holds the stand-ins an agent's shell finds before ssh
 while the ssh guard is on, which its own README describes.
 
