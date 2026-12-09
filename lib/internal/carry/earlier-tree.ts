@@ -91,7 +91,12 @@ import {
 	followed,
 	memoryOf,
 } from "./arrival-holds.ts";
-import { type HeldFolder, heldFolder, OPEN_FILES } from "./held-folder.ts";
+import {
+	type HeldFolder,
+	heldFolder,
+	NOT_HELD,
+	OPEN_FILES,
+} from "./held-folder.ts";
 import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
@@ -245,14 +250,14 @@ export function putAside(
 	aside: string,
 	at: number,
 	judged: string,
-	open: string = OPEN_FILES,
+	open: string | null = OPEN_FILES,
 ): { readonly at: string } | NotAside {
 	const name = relative(trees, path).split(sep).join("+");
 	const kept = join(aside, `${name}.earlier-${at}`);
 	const folder = heldFolder(dirname(path), open);
 	if (folder === undefined) {
 		return {
-			refused: `The folder its place lies in, ${dirname(path)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+			refused: `The folder its place lies in, ${dirname(path)}, ${NOT_HELD}, so the tree this session left there before isn't moved through it.`,
 		};
 	}
 	try {
@@ -324,11 +329,11 @@ function movedAside(
 export function putBack(
 	kept: string,
 	path: string,
-	open: string = OPEN_FILES,
+	open: string | null = OPEN_FILES,
 ): string | undefined {
 	const folder = heldFolder(dirname(path), open);
 	if (folder === undefined) {
-		return `${keptAt(kept)}, since the folder its place lies in, ${dirname(path)}, leads elsewhere by now and nothing is moved through it`;
+		return `${keptAt(kept)}, since the folder its place lies in, ${dirname(path)}, ${NOT_HELD}, and nothing is moved through it`;
 	}
 	try {
 		renameSync(kept, join(folder.at, basename(path)));

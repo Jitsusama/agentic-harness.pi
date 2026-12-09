@@ -489,7 +489,17 @@ it lists none, only this session's realm's node and home's are
 asked, and only on Linux, where the fence leaves a command nowhere
 to serve a socket in a node's place. Every node must answer whole.
 Otherwise nothing is spent that run, and the log line's
-`node.unfreed` says why. `node.spent` counts the trees so judged,
+`node.unfreed` says why. A node the system's own reader couldn't
+read, while it read another, may hold a session the others watched
+leave, brought back under its realm, so it keeps every such tree;
+`node.blind` then says, on each run that asks the nodes, which
+realm's node wasn't read, the reader's words why, and how many
+claimed trees waited on it: those the nodes read say spent, and
+those they say nothing of, which only it could speak for. Where
+something else stood in the way it says that in the count's place,
+and where no node was read it says no count. What the nodes read
+said is only counted from, and spends no tree. `node.spent` counts
+the trees so judged,
 and `node.unspent` counts the rest by what stood in the way, as "the
 node says kept of a record of it". A record the node says `lesser`
 rests on an end it didn't watch leave, which may hide a session a
@@ -1046,8 +1056,11 @@ couldn't be made, and a line that found another arrival's carried
 tree there once the earlier one was aside; the session is told by
 a steer, written as that tree came, before the records are asked
 of it, and tried again as the arrival ends, so only an arrival
-killed within the call that moved it tells nobody, and its retry
-finds the carried tree standing.
+killed within the call that moved it tells nobody: its retry
+finds the carried tree standing, or, killed before that one was
+put there, an empty place it makes a tree at with no word of the
+one put aside, which lies in the room's folder for those under its
+place's name.
 Only a tree the broker's records say a carry made and this session
 alone holds, with no process and no hosted conversation working in
 it and no pi here running the session by now, is put aside, so no
@@ -1098,9 +1111,18 @@ rename sends neither wherever it leads, and where the folder is a
 link as it is opened nothing is moved. A folder moved back goes
 into the folder it came out of, and the line says where that lies
 by then where it isn't where it was. Only Linux names an open
-folder as a path; elsewhere the renames go by name. The rename that
-puts the carried tree in its place goes by name on any machine, and
-a tree it sent elsewhere is taken out again and the arrival refused.
+folder as a path; elsewhere the renames go by name, and on Linux a
+process that can't name its open files holds no folder, so nothing
+is moved. The rename that puts the carried tree in its place goes
+through that folder held the same way. A tree whose place came to
+lead elsewhere as it was put in, or whose folder was moved from
+there, is removed in that folder, by a removal started in it and
+told the tree's name alone, never by its place's name, which would
+remove whatever that leads to by then; the arrival is refused. It
+isn't moved back to where arrivals make their clones, which no
+fenced command reaches: what stands under its name in that folder
+by then may be a folder a fenced command put there, and that is
+what goes, the clone lying on under whatever name it was given.
 For the moment the place stands empty between the two renames, a
 reading of the records by another process drops the record of a
 tree whose folder is gone, as it does one removed by hand, and the
@@ -1119,16 +1141,28 @@ record keeps it and gains the session. Its record is filed under
 `carried-`, its place and a print of its path, never under the name
 the work tool gives a tree it cuts there: a folder's name is a done
 file's word, and the tool hands whatever stands in a record under
-its own name to the next session that asks for that tree. So the
-work tool, asked for the branch a carried tree stands at, says a
-folder stands at the place rather than taking the tree up. It is filed as cut by
+its own name to the next session that asks for that tree. The key
+spells out no more than the end of a long place, so its file's name
+fits a disk's, and carries enough of the print that no done file
+can be written whose tree takes another's key. So the work tool
+finds no record of its own for a carried tree. Asked for the branch
+one stands on among its own trees, it reads the folder as it does
+any left there with no record: a git tree on that branch is handed
+over as already cut, and filed under the tool's own name beside the
+carry's record; anything else is refused, saying a folder stands at
+the place. The
+carry onward reads such a tree, as it does any room tree its
+session holds, with the tree's own settings put aside (above),
+since on a room a fenced command may have written them. It is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another
 machine, and it may be the person's own checkout. Code from before
 these records reads one as a tree an agent cut, so where this is
 undone, remove each record whose `providerId` is `carried` from
-the work tool's records folder first. A tree that stood
+the work tool's records folder first; and a pi that started before
+this reads one so until it is started again, so a machine's pi and
+hosts are started again before an arrival runs there. A tree that stood
 here before the arrival gets no record, since a done file can name
 any, and that holds for one an arrival made and was killed before
 writing down. Where the record isn't written the tree still

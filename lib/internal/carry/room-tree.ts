@@ -52,9 +52,16 @@ import { basename, dirname, join } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { within } from "../sandbox/tree-git.ts";
-import { andLeft, claimed, emptied, letGoOf } from "./clone-aside.ts";
+import {
+	andLeft,
+	claimed,
+	emptied,
+	letGoOf,
+	takenOutOf,
+} from "./clone-aside.ts";
 import { asideUnready, keptAt, putAside, putBack } from "./earlier-tree.ts";
 import type { HandedTree } from "./handover.ts";
+import { heldFolder, NOT_HELD } from "./held-folder.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
 import { standOnBranch, standsAsCarried, takeBundle } from "./settle-tree.ts";
@@ -134,6 +141,10 @@ const NEVER_WRITTEN =
  */
 const NOT_ASIDE =
 	"Nor is it put aside for the carried one, so that no tree another may be working in is moved from under it";
+
+/** What a tree is told whose folder was moved from its place as it was put in. */
+const FOLDER_MOVED =
+	"The folder its place lies in was moved from there as it was put in, so it isn't left in it.";
 
 /** How every refusal of a store ends. */
 const ONLY_FROM_STORE =
@@ -253,9 +264,13 @@ export async function roomTree(
 		kept = put.at;
 	}
 	const stood = standsAs(making);
-	try {
-		renameSync(making, path);
-	} catch (error) {
+	// The folder its place lies in is held open as the earlier tree's
+	// was (held-folder.ts), for the rename in and for the look after it:
+	// a link put at that folder since the last look takes the carried
+	// tree nowhere, and one sent astray is removed in the folder it went
+	// into, never wherever its place's name leads by then.
+	const into = heldFolder(folder);
+	const unput = async (error: unknown): Promise<Made> => {
 		const gone = madeFolder ? emptied(folder) : undefined;
 		const why = `It couldn't be put in place: ${messageOf(error)}`;
 		// Another arrival's tree may stand there by now, in the moment the
@@ -272,24 +287,40 @@ export async function roomTree(
 			...no(why, gone, left),
 			...(left === undefined ? {} : { earlier: kept }),
 		};
-	}
-	const aside = kept === undefined ? undefined : keptAt(kept);
-	// A link put at its folder after that look took the rename wherever
-	// it leads: the tree is taken out from there, and said.
-	const sent = astray();
-	if (sent !== undefined) {
-		return {
-			did: "refused",
-			why: andLeft(sent, letGoOf(path), aside),
-			...(kept === undefined ? {} : { earlier: kept }),
-		};
-	}
-	return {
-		did: "cloned",
-		...(settling?.unsure === undefined ? {} : { unsure: settling.unsure }),
-		...(kept === undefined ? {} : { earlier: kept }),
-		...(stood === undefined ? {} : { stood }),
 	};
+	if (into === undefined) {
+		return unput(new Error(`${folder} ${NOT_HELD}`));
+	}
+	try {
+		try {
+			renameSync(making, join(into.at, basename(path)));
+		} catch (error) {
+			// The folder is said by its place: its open file's path names a
+			// process that is gone by the time anyone reads this.
+			return await unput(messageOf(error).replaceAll(into.at, folder));
+		}
+		const aside = kept === undefined ? undefined : keptAt(kept);
+		// Its place is judged once more, and the folder it went into must
+		// lie where it did: where either fails, the tree is removed in that
+		// folder, where it lies, and said.
+		const sent =
+			astray() ?? (into.lies() === folder ? undefined : FOLDER_MOVED);
+		if (sent !== undefined) {
+			return {
+				did: "refused",
+				why: andLeft(sent, takenOutOf(into, basename(path)), aside),
+				...(kept === undefined ? {} : { earlier: kept }),
+			};
+		}
+		return {
+			did: "cloned",
+			...(settling?.unsure === undefined ? {} : { unsure: settling.unsure }),
+			...(kept === undefined ? {} : { earlier: kept }),
+			...(stood === undefined ? {} : { stood }),
+		};
+	} finally {
+		into.close();
+	}
 }
 
 /**

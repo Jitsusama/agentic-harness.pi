@@ -25,6 +25,7 @@ import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
+import { NOT_HELD } from "../../../../lib/internal/carry/held-folder.ts";
 import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
 import { cloningAt } from "../../../../lib/internal/carry/twin.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -611,22 +612,24 @@ describe("a tree a room's shared trees don't take", () => {
 			expect(readdirSync(room.making), "where it was made").toEqual([]);
 		});
 
-		it("is taken out from where a link, put at its folder after the last look, sent it", async () => {
+		it("goes nowhere a link leads that was put at its folder after the last look", async () => {
 			const carried = await carriedToRoom();
 			const elsewhere = folder(made, "elsewhere");
+			const app = join(carried.room.trees, "app");
 			let looks = 0;
 
 			const put1 = await put(carried, () => {
 				looks += 1;
 				if (looks > 1) return "Its place came to lead elsewhere.";
-				symlinkSync(elsewhere, join(carried.room.trees, "app"));
+				symlinkSync(elsewhere, app);
 				return undefined;
 			});
 
 			expect(put1).toEqual({
 				did: "refused",
-				why: "Its place came to lead elsewhere.",
+				why: `It couldn't be put in place: ${app} ${NOT_HELD}`,
 			});
+			expect(looks, "it was put nowhere, so no look follows").toBe(1);
 			expect(readdirSync(elsewhere), "what the link leads to").toEqual([]);
 			expect(readdirSync(carried.room.making), "where it was made").toEqual([]);
 		});

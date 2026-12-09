@@ -18,7 +18,7 @@ at every quest's handover and at what is staged), arriving
 (`arrive.ts`, `arrive-tree.ts`,
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
 `room-takes.ts`, `earlier-tree.ts`, `held-folder.ts`, `stands-as.ts`,
-`clone-aside.ts`),
+`arriving-here.ts`, `clone-aside.ts`),
 where a start
 made again begins what arrived, or why no one folder is told
 (`begins.ts`), settling (`settle.ts`,

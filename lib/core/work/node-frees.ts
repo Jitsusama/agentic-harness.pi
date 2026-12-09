@@ -311,6 +311,12 @@ function unfreeing(line: ClaimSaid): string | undefined {
 		: "the node didn't watch a session of it leave";
 }
 
+/**
+ * Why a tree isn't spent where every node read says nothing of a
+ * record of it: only a node that wasn't read could speak for it.
+ */
+export const NO_NODE_FREES = "no node says a record of it free";
+
 /** How the node's word judges one tree a quest claims until spent. */
 export interface NodeJudged {
 	tree: string;
@@ -385,7 +391,7 @@ export function judgedByNode(ask: SpentAsk): NodeJudged[] {
 				if (why !== undefined) return { tree, why };
 			}
 			if (!said.some(({ line }) => frees(line) || weighs(line))) {
-				return { tree, why: "no node says a record of it free" };
+				return { tree, why: NO_NODE_FREES };
 			}
 		}
 		const named = new Set(near.flatMap((one) => [...one.line.sessions.keys()]));

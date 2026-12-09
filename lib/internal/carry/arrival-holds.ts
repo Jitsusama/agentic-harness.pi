@@ -49,8 +49,11 @@
  * folder's name is a done file's word, and the broker hands whatever
  * a record of that name points at to the next session that asks for
  * the repository and branch the name stands for, unchecked. So the
- * work tool, asked for that branch, finds no tree of its own there
- * and says a folder stands at the place. It is the carry's (`CARRIED`, work-records.ts),
+ * work tool finds no record of its own there: asked for that branch,
+ * it reads the folder as any left among its trees with no record,
+ * handing a git tree on that branch over as already cut and filing
+ * it under its own name beside this one, and refusing anything else.
+ * The record is the carry's (`CARRIED`, work-records.ts),
  * which no broker loads, so no sweep and no release takes it: a
  * clone's or a room tree's branches lie nowhere else, and a tree
  * outside the broker's trees may be the person's own, so such a
@@ -188,15 +191,36 @@ const NO_PROCESS: ProcessFacts = {
 const UNSAFE_IN_KEY = /[^a-zA-Z0-9._-]+/g;
 
 /**
- * The key a tree at `path` with no record is filed under: its place
- * under `home` with a print of the whole path, so two places that
- * read alike once slashes go are still two records, and none is a
- * key the broker makes for a tree of its own.
+ * The most of a tree's place a record's key spells out, from its end:
+ * a record's file, its lock and the file it is staged in are each
+ * named by the key, and a name on disk holds 255 bytes.
+ */
+const MOST_NAMED = 96;
+
+/** How much of a path's print a key carries: none a done file could choose a twin of. */
+const PRINT_LENGTH = 32;
+
+/**
+ * The key a tree at `path` with no record is filed under: the end of
+ * its place under `home`, to be read by, with a print of the whole
+ * path, which is what tells two places apart. So two places that
+ * read alike once slashes go are still two records, a place however
+ * long is filed under a name the disk takes, and none is a key the
+ * broker makes for a tree of its own. A done file names the place,
+ * and a fenced command can write one: the print is long enough that
+ * none can be found whose key is another tree's, which would keep
+ * that tree from ever being written down.
  */
 function keyOf(path: string, home: string): string {
-	const named = withinHome(path, home).replace(/^~\//, "");
-	const print = createHash("sha256").update(path).digest("hex").slice(0, 8);
-	return `carried-${named.replace(UNSAFE_IN_KEY, "-")}-${print}`;
+	const named = withinHome(path, home)
+		.replace(/^~\//, "")
+		.replace(UNSAFE_IN_KEY, "-")
+		.slice(-MOST_NAMED);
+	const print = createHash("sha256")
+		.update(path)
+		.digest("hex")
+		.slice(0, PRINT_LENGTH);
+	return `carried-${named}-${print}`;
 }
 
 /** A memory of the work tool's records, as an arrival reads and writes them. */

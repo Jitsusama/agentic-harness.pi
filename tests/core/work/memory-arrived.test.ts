@@ -276,3 +276,47 @@ it.each(ORDERS)(
 		expect(own?.owners, "no twin's processes").toBeUndefined();
 	},
 );
+
+// A record that names no process reads as one nobody can be shown to
+// have left, which is held. Given a twin's, all of them ended, it
+// would read as ended while the session that can't say when it
+// started works in the tree.
+it("takes no twin's holders for a key with no record of its own, where it is written with no process it can name", async () => {
+	const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+	const tree = placed("app");
+	memory.remember({
+		...tree,
+		identity: { key: "a-twin", shareable: false },
+		owners: [{ pid: 1, startedAt: 1 }],
+		sessions: ["s-twin"],
+	});
+
+	await memory.rememberHeldByUs(tree, UNKNOWN);
+
+	const own = createTreeMemory(cut)
+		.recall()
+		.find((one) => one.identity.key === "app");
+	expect(own?.sessions, "its own session alone").toEqual(["s-one"]);
+	expect(own?.owners, "no twin's processes").toBeUndefined();
+});
+
+// Who holds a tree is its record's as read under the lock. A copy
+// read before may name a session or a process taken off since:
+// written back, the fence and a carry would read it as holding on.
+it("writes back no holder its own record names no more, from a copy read before they went, where it is written with no process it can name", async () => {
+	const memory = createTreeMemory(cut);
+	const tree = placed("app");
+	memory.remember(tree);
+
+	await memory.rememberHeldByUs(
+		{ ...tree, sessions: ["s-gone"], owners: [{ pid: 1, startedAt: 1 }] },
+		UNKNOWN,
+	);
+
+	const own = createTreeMemory(cut)
+		.recall()
+		.find((one) => one.identity.key === "app");
+	expect(own, "the record stands").toBeDefined();
+	expect(own?.sessions, "no session").toBeUndefined();
+	expect(own?.owners, "no process").toBeUndefined();
+});
