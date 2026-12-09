@@ -42,6 +42,7 @@ import {
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import {
+	seatsAskSettled,
 	startUnasked,
 	type Unasked,
 } from "../../lib/internal/session/started-ask.ts";
@@ -51,6 +52,7 @@ import {
 	onlyPointedAt,
 	pointedAtBy,
 	readBeyond,
+	seatAsk,
 } from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
@@ -71,6 +73,8 @@ export type PostingHere =
 			readonly granted?: TypedGrant;
 			/** The line they typed that asks for it, where only that lets it go. */
 			readonly onLine?: string;
+			/** The ask the session's seat was started with, where only that does. */
+			readonly onSeat?: { readonly text: string; readonly from: string };
 	  }
 	| {
 			readonly may: false;
@@ -219,6 +223,10 @@ export async function postingFor(
 	const said = await byTheList(bound, proposal);
 	if (said.may) return said;
 	const listed = said;
+	// A seat pi started again on takes its ask up once its node has
+	// said the person asked it: waited for here, where a post would
+	// otherwise be refused for an answer still on its way.
+	await seatsAskSettled(session);
 	// A start whose words are nobody's ask is told what that holds, only
 	// where nothing the person typed since stands for this change: beside
 	// a line of theirs it would say nobody typed.
@@ -226,6 +234,8 @@ export async function postingFor(
 	const nobodys = unasked === undefined ? "" : ` ${UNTYPED[unasked]}`;
 	// What goes on the person's word is a draft the tool showed them.
 	const change = bound.target.change;
+	// The ask a seat was started with is of no merged or closed change.
+	const over = proposal.state !== "open";
 	if (asking.draft === undefined) {
 		// A comment or a reply they typed for goes on that line.
 		const ask = typedAsk(
@@ -237,6 +247,11 @@ export async function postingFor(
 		if (ask !== undefined && "line" in ask) {
 			return { may: true, onLine: ask.line };
 		}
+		// A seat started on their ask says each remark, reply and
+		// follow-up on the change that ask is of, as it posts its review:
+		// they read no window here to type a line in for each.
+		const seat = seatAsk(session, change, proposal.url, over);
+		if (seat !== undefined) return { may: true, onSeat: seat };
 		// A line held to the change it first went on is said beside what
 		// the list says, so the session can tell the person which, and
 		// not that none was typed.
@@ -245,13 +260,13 @@ export async function postingFor(
 				? `${listed.why} Also, the line the person typed ("${ask.spent.slice(0, SPENT_MOST)}") spoke of one change and went on ${ask.on}, so it asks for no comment here: one goes here once a line they type in this session's window names this change or speaks of several.`
 				: listed.why;
 		// Whether a bare pointer wants a review is the session's reading.
-		const bare = onlyPointedAt(session, change, proposal.url);
-		if (isAsked(session, change, proposal.url)) {
+		const bare = onlyPointedAt(session, change, proposal.url, over);
+		if (isAsked(session, change, proposal.url, over)) {
 			const still = bare ? STILL["only pointed"] : STILL.asked;
 			return { may: false, why: `${why} ${still}`, asked: true };
 		}
 		// Of a change the session picked nothing says the person asked.
-		const pointer = pointedAtBy(session, change, proposal.url);
+		const pointer = pointedAtBy(session, change, proposal.url, over);
 		if (pointer !== undefined) {
 			const pointed = bare ? STILL["only pointed at a link"] : STILL.pointed;
 			return { may: false, why: `${why} ${pointer} ${pointed}` };
@@ -260,7 +275,11 @@ export async function postingFor(
 		const beyond = readBeyond(session, change, proposal.url)
 			? ` ${BEYOND}`
 			: "";
-		return { may: false, why: `${why}${beyond}${untyped} ${STILL.draft}` };
+		const ended = seatEnded(session, change, proposal);
+		return {
+			may: false,
+			why: `${why}${beyond}${untyped}${ended} ${STILL.draft}`,
+		};
 	}
 	// The person's own ask for a review of this change is their word.
 	const ask = askedGrant(session, {
@@ -273,6 +292,7 @@ export async function postingFor(
 		remarks: asking.draft.items.filter(
 			(item) => isRecord(item) && item.kind === "finding",
 		).length,
+		over,
 	});
 	if (ask !== undefined && "done" in ask) return { may: true, granted: ask };
 	// As it stands on the head just read, which is the head it goes on.
@@ -282,10 +302,27 @@ export async function postingFor(
 	// Shown a draft, the person is at this window, whatever started it.
 	const untyped = ask === undefined && typed.lacks === "showing" ? nobodys : "";
 	const beyond = readBeyond(session, change, proposal.url) ? ` ${BEYOND}` : "";
+	const ended = seatEnded(session, change, proposal);
 	return {
 		may: false,
-		why: `${listed.why}${beyond}${untyped} ${ask?.unread ?? STILL[typed.lacks]}`,
+		why: `${listed.why}${beyond}${untyped}${ended} ${ask?.unread ?? STILL[typed.lacks]}`,
 	};
+}
+
+/**
+ * What a refusal says where the ask `session`'s seat was started with
+ * stood for `change` until it was merged or closed: the seat is told
+ * why its remarks stopped going, and nothing where no such ask was.
+ */
+function seatEnded(
+	session: ExtensionContext,
+	change: ChangeRef,
+	proposal: Change,
+): string {
+	if (proposal.state === "open") return "";
+	return seatAsk(session, change, proposal.url, false) === undefined
+		? ""
+		: ` The ask this session was started with stood for this change until it was ${proposal.state}, so nothing more is posted on it.`;
 }
 
 /** A change as a typed line is held to it: its label, and its page where its host gives one. */
