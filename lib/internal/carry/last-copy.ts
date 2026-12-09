@@ -71,9 +71,10 @@ export interface PinsReading {
  * other's: so only that file's bundle or patch of a snapshot can go
  * with this carry, and where the snapshot's checkout has gone since,
  * that may be the last copy of its work on this machine. Each is
- * spelled as the carry spells the trees it takes (held-once.ts), so a
- * snapshot the records name where it lies on a room's disk is the
- * tree the carry asks of.
+ * spelled as the carry spells the trees it takes too (held-once.ts),
+ * so a snapshot the records name where it lies on a room's disk is
+ * the tree the carry asks of; every spelling the records gave stays
+ * beside that one, since a carry may be handed any of them.
  */
 export function pinsOf(
 	pinned: readonly string[],
@@ -82,7 +83,7 @@ export function pinsOf(
 	owner: string,
 	{ read = readHandover }: PinsReading = {},
 ): Pins {
-	const all = new Set(heldOnce(pinned, home));
+	const all = new Set([...pinned, ...heldOnce(pinned, home)]);
 	const done = doneFileOf(into, owner);
 	let worked: readonly string[] | undefined;
 	return {

@@ -129,8 +129,8 @@ describe("a carry to a room", () => {
 	});
 
 	// A room's work tool cuts a tree in the shared trees and records it
-	// by where it lies on the room's disk alone: the tree every session
-	// working in such a repository holds, which a room makes all the same.
+	// by where it lies on the room's disk alone: each session working in
+	// such a repository holds one, which a room makes all the same.
 	it("isn't refused for a tree its records spell only as home's link leads, by its name or as its src", () => {
 		const disk = join(root, "disk", "trees");
 		const led = standing(join(disk, "app", "src"));

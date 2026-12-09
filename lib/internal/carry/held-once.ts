@@ -22,14 +22,19 @@
  *
  * A room's own work tool spells a tree only the second way. It cuts a
  * repository the room keeps a store of in those shared trees, and
- * records it by where it lies on the room's disk, outside home: the
- * tree every session working in such a repository holds. Named so, a
+ * records it by where it lies on the room's disk, outside home: each
+ * session working in such a repository holds one of its own. Named so, a
  * carry to another room was refused for it before it began, though
  * that room makes a tree at that very place, so no such session could
  * leave a room at all. So a folder no record spells under home is
  * spelled here as home's link to the shared trees reaches it, where it
  * does, and the carry names it under home as it names one that came
- * so. A tree nowhere that link leads stays as its record spelled it.
+ * so. A tree nowhere that link leads stays as its record spelled it,
+ * and so does one in a hidden folder there: that is the room's own,
+ * as the broker's trees are on a room whose home lies off its disk,
+ * and no machine takes a tree by a hidden name, so spelled under home
+ * it would pass the look before a carry and be refused once it had
+ * arrived (room-takes.ts).
  *
  * The folders are read as the carry begins. A link moved between that
  * and the carry's git is not seen, as no tree's place is.
@@ -73,8 +78,9 @@ function spelledUnder(path: string, home: string): boolean {
 
 /**
  * The tree at `path` as `home`'s link to a room's shared trees reaches
- * it; nothing where it is gone, home has no such folder, or it lies
- * nowhere inside what that leads to.
+ * it; nothing where it is gone, home has no such folder, it lies
+ * nowhere inside what that leads to, or a folder down to it from
+ * there is hidden.
  */
 function reachedFromHome(path: string, home: string): string | undefined {
 	const link = join(home, ...ROOM_TREES_LINK);
@@ -87,7 +93,9 @@ function reachedFromHome(path: string, home: string): string | undefined {
 		inside === ".." ||
 		inside.startsWith(`..${sep}`) ||
 		isAbsolute(inside);
-	return outside ? undefined : join(link, inside);
+	if (outside) return undefined;
+	const hidden = inside.split(sep).some((part) => part.startsWith("."));
+	return hidden ? undefined : join(link, inside);
 }
 
 /**

@@ -30,7 +30,9 @@
  * in the trees its sessions share, which its record spells by where it
  * lies on the room's disk. A carry spells that as home's link reaches
  * it (held-once.ts), so it is judged here by that name as one whose
- * record came so.
+ * record came so. The broker's own in a hidden folder of those trees
+ * keep their spelling and are refused as before: another room keeps
+ * its broker's trees elsewhere and takes no hidden name.
  *
  * Only the trees a carry takes are judged. One gone from this machine,
  * or on no branch, stays here and is named to no room (stays-here.ts),
