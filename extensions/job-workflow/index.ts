@@ -35,9 +35,8 @@ import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { runStarted } from "../../lib/internal/session/first-prompt.ts";
 import { carriedOnIn } from "../../lib/internal/session/log-header.ts";
 import {
-	onRestartCarries,
+	answerRestartCarries,
 	quitsToStartAgain,
-	type RestartCarries,
 } from "../../lib/internal/session/restart-carries.ts";
 import { jobIdsIn } from "../../lib/jobs/report.ts";
 import { answerSteerWaiting, saySteered } from "../../lib/jobs/steer.ts";
@@ -525,9 +524,8 @@ export default function jobWorkflow(
 	const answer = answerFirst();
 	let answering: (() => void) | undefined;
 	let carriedWait: CarriedWait | undefined;
-	// The last start again its park watch said carries its bash calls.
-	let startsAgain: RestartCarries | undefined;
-	let hearingStart: (() => void) | undefined;
+	// Stops answering its park watch that a start again carries its calls.
+	let carryingStart: (() => void) | undefined;
 	/** Stop waiting on a carried run, answering the wait there was. */
 	const endCarriedWait = (): CarriedWait | undefined => {
 		const wait = carriedWait;
@@ -540,10 +538,13 @@ export default function jobWorkflow(
 		endCarriedWait();
 		answering?.();
 		answering = answerSteerWaiting(pi.events, () => line.waiting());
-		hearingStart?.();
-		hearingStart = onRestartCarries(pi.events, (said) => {
-			startsAgain = said;
-		});
+		carryingStart?.();
+		// Answered only for the session it holds, which its quit carries.
+		const opened = sessionIdOf(ctx);
+		carryingStart = answerRestartCarries(
+			pi.events,
+			(asked) => session !== undefined && asked === opened,
+		);
 		session?.close();
 		// Read before the session opens, since its jobs note again as they change.
 		const ended = RETURNS.has(event.reason) ? endedNoteOf(ctx) : undefined;
@@ -632,8 +633,8 @@ export default function jobWorkflow(
 		crashes = undefined;
 		answering?.();
 		answering = undefined;
-		hearingStart?.();
-		hearingStart = undefined;
+		carryingStart?.();
+		carryingStart = undefined;
 		const successor =
 			event.reason === "resume"
 				? carriedOnIn(event.targetSessionFile, sessionFileOf(ctx))
@@ -642,13 +643,12 @@ export default function jobWorkflow(
 		else if (successor) session?.park(undefined, successor);
 		else {
 			// A signalled pi kills what it started, so only its own quit
-			// carries: one that moves on, or one its park watch just said
-			// starts it again on this log.
+			// carries: one that moves on, or one this process's exit was
+			// armed to start again on this log.
 			if (ownQuit && session)
 				carried =
 					carryIfMoving(pi, session, ctx) ||
-					(quitsToStartAgain(startsAgain, sessionIdOf(ctx)) &&
-						carry(pi, session, ctx));
+					(quitsToStartAgain(sessionFileOf(ctx)) && carry(pi, session, ctx));
 			// What it hadn't said is said by the next start, never dropped.
 			if (session && !carried)
 				keepUnsaid(

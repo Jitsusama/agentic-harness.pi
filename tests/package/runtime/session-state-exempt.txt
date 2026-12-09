@@ -125,6 +125,7 @@ lib/internal/reload/said.ts:pid 1 Names the loaded file that says which harness 
 lib/internal/reload/stale-rejections.ts:global 1 Installs one net for unhandled rejections per process, which is where node raises them (2QZBX9 with 85PKB2, 2026-11-10).
 lib/internal/session/left.ts:global 1 Holds the ids of the sessions this process has left, keyed by session id, so one conversation's leaving is never another's (2QZBX9 with 85PKB2, 2026-11-10).
 lib/internal/session/quit-asker.ts:global 1 Holds who last asked this process to quit, read as plain pi's only session ends; a host closes conversations through its own close, which names its asker, and never reads it (85PKB2, 2026-11-25).
+lib/internal/session/restart-carries.ts:global 1 Marks the logs this process's armed exit starts pi again on, a fact of the process and not of a conversation: the exit hook is the process's own, a reload evaluates the module afresh without disarming it, and a host never arms one, since its conversations park through the host.
 lib/internal/session/repo-rules.ts:global 1 Caches each session's repo rules in a map keyed by its session id (2QZBX9 with 85PKB2, 2026-11-10).
 lib/internal/session/rollover.ts:global 1 Holds the custom entry types every load declares, the same for every conversation (2QZBX9 with 85PKB2, 2026-11-10).
 lib/internal/shell/reap.ts:pid 1 The reaper spares the process running it, which on a host is the host itself: no conversation's stop may kill it (85PKB2, 2026-11-09; moved to lib by 2QZBX9, 2026-11-12).

@@ -326,10 +326,14 @@ when a reopen replaced that pi a minute later.
   the plain pi opened on the log says its end.
 - **Started again:** a plain pi its park watch starts again on the
   log it runs on carries the same way, with no move note, since a
-  host adopts a session by one. The watch says so on the bus as it
-  goes (`lib/internal/session/restart-carries.ts`), and a quit of
-  the session's own within a minute of that carries; any other quit
-  stops its jobs as before.
+  host adopts a session by one. The watch first asks on the bus
+  whether this workflow carries at a start again, and holds for
+  every call where nobody answers; then, as it arms the exit, it
+  marks the process with the log that exit starts again on
+  (`lib/internal/session/restart-carries.ts`). A quit of the
+  session's own on that log carries, however long after, since
+  that exit starts it again all the same; a signal's quit records
+  each call cut off, and any other quit stops its jobs as before.
 
 ## Through a Host's Restart
 

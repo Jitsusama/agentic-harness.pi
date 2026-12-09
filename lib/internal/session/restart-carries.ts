@@ -1,6 +1,6 @@
 /**
- * The word a plain pi's park watch says as it starts its session again
- * on the log it runs on: the bash calls it has out go with it.
+ * A plain pi starting again on the log it runs on takes its bash calls
+ * with it.
  *
  * A start again used to wait out every job, since a quit stops what it
  * started. On 9 December three sessions on one machine ran code ten to
@@ -11,90 +11,73 @@
  * A bash call already outlives a move to a host: the job workflow lets
  * it go unstopped as its session quits, names it in the log, and takes
  * it up under its own id as the log is opened again. A start again in
- * place opens the same log a moment later, so the same carry serves:
- * the watch says this word once it has decided to go, and the job
- * workflow, hearing it, carries at the quit that follows. No move note
- * is written, since a host adopts a session by one.
+ * place opens the same log a moment later, so the same carry serves.
+ * No move note is written, since a host adopts a session by one.
  *
- * The word is good for a minute. A quit it wasn't said for, as one its
- * person asks for long after a start again that never ended the
- * process, stops its jobs as before.
+ * Two things join the park watch, which decides the start, to the job
+ * workflow, which carries at the quit:
+ *
+ * - An ask on the bus. The watch lets a call go only where the job
+ *   workflow on its bus answers that it carries at a start again. One
+ *   loaded from before this answers nothing, so its calls hold the
+ *   start as they did: a quit there would stop them and say nothing.
+ * - A mark on the process, naming the log its exit starts again on,
+ *   set as the watch arms that exit. Nothing takes the armed exit
+ *   back, so nothing takes the mark back: every later quit of the
+ *   process starts that log again, a second on or an hour, through a
+ *   reload too, and each carries. It is kept on the process, not on a
+ *   clock, since a slow shutdown or a clock stepped back would
+ *   otherwise stop the calls unsaid and start again all the same.
  */
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
+import { processGlobal } from "../process/process-global.ts";
 import { isRecord } from "../record.ts";
 
-/** Said by the park watch as it starts a session again on its own log. */
+/** Asked by the park watch before it lets a session's calls go. */
 const RESTART_CARRIES = "session:restart-carries:v1";
 
-/** How long after the word a quit is taken as the start again's. */
-export const RESTART_CARRIES_FOR_MS = 60_000;
-
-/** A session starting again on its own log, and when it said so. */
-export interface RestartCarries {
-	readonly session: string;
-	/** When it was said, in milliseconds. */
-	readonly at: number;
-}
-
-/** Say on `bus` that `session` starts again on its own log now. */
-export function sayRestartCarries(
+/**
+ * Whether somebody on `bus` carries `session`'s bash calls at a start
+ * again: answered before `emit` returns, so nobody there reads as no.
+ */
+export function restartCarried(
 	bus: Pick<EventBus, "emit">,
 	session: string,
-	now: number = Date.now(),
-): void {
-	const said: RestartCarries = { session, at: now };
-	bus.emit(RESTART_CARRIES, said);
-}
-
-/** Hear each session saying it starts again. Returns a disposer. */
-export function onRestartCarries(
-	bus: Pick<EventBus, "on">,
-	listener: (said: RestartCarries) => void,
-): () => void {
-	return bus.on(RESTART_CARRIES, (data) => {
-		if (!isRecord(data)) return;
-		const { session, at } = data;
-		if (typeof session === "string" && typeof at === "number")
-			listener({ session, at });
-	});
+): boolean {
+	const ask = { session, carried: false };
+	bus.emit(RESTART_CARRIES, ask);
+	return ask.carried === true;
 }
 
 /**
- * Whether a quit of `session` at `now` is the start again `said` told
- * of: the same session, said within the minute before.
+ * Answer the watch's ask for each session `carries` says yes to.
+ * Returns a disposer.
  */
-export function quitsToStartAgain(
-	said: RestartCarries | string | undefined,
-	session?: string,
-	now: number = Date.now(),
-): boolean {
-	// Asked by log: nothing marks one yet.
-	if (typeof said === "string") return false;
-	return (
-		said !== undefined &&
-		session !== undefined &&
-		said.session === session &&
-		now >= said.at &&
-		now - said.at < RESTART_CARRIES_FOR_MS
-	);
-}
-
-/** Whether somebody on `bus` carries at a start again: not asked yet. */
-export function restartCarried(
-	_bus: Pick<EventBus, "emit">,
-	_session: string,
-): boolean {
-	return true;
-}
-
-/** Answer the watch's ask: not asked yet. Returns a disposer. */
 export function answerRestartCarries(
-	_bus: Pick<EventBus, "on">,
-	_carries: (session: string) => boolean,
+	bus: Pick<EventBus, "on">,
+	carries: (session: string) => boolean,
 ): () => void {
-	return () => {};
+	return bus.on(RESTART_CARRIES, (data) => {
+		if (!isRecord(data) || typeof data.session !== "string") return;
+		if (carries(data.session)) data.carried = true;
+	});
 }
 
-/** Mark that this process's exit starts pi again on a log: not yet. */
-export function startsAgainOn(_log: string): void {}
+const starting = processGlobal<{ readonly logs: Set<string> }>(
+	"agentic-harness.session.restart-carries",
+	() => ({ logs: new Set() }),
+);
+
+/** Mark that this process's exit starts pi again on `log`. */
+export function startsAgainOn(log: string): void {
+	starting.logs.add(log);
+}
+
+/**
+ * Whether a quit of the session writing `log` is one that starts it
+ * again on that log: this process's exit was armed to.
+ */
+export function quitsToStartAgain(log: string | undefined): boolean {
+	return log !== undefined && starting.logs.has(log);
+}

@@ -91,7 +91,10 @@ import {
 } from "../../lib/internal/session/park-window.ts";
 import { exitWith } from "../../lib/internal/session/parked-exit.ts";
 import { askQuit } from "../../lib/internal/session/quit-asker.ts";
-import { sayRestartCarries } from "../../lib/internal/session/restart-carries.ts";
+import {
+	restartCarried,
+	startsAgainOn,
+} from "../../lib/internal/session/restart-carries.ts";
 import {
 	logWritten,
 	restartRefused,
@@ -1190,7 +1193,9 @@ export function watch(
 		// its bash calls and takes them up, so one out within its watch
 		// holds it no longer. A rollover's fresh log is another log, whose
 		// start would read nothing of them: there every job holds.
-		const carries = runsOn(fresh);
+		// Only where the job workflow on this bus says it carries them:
+		// one loaded from before it would stop them at the quit, unsaid.
+		const carries = runsOn(fresh) && restartCarried(bus, session);
 		const why = whatHolds(holding(carries)) ?? ask.refusals[0] ?? unheld();
 		if (why !== undefined) return why;
 		if (!existsSync(fresh)) return "its fresh log isn't written";
@@ -1244,7 +1249,10 @@ export function watch(
 		// takes it back as it loads (takeBackRestartPark), since its holder
 		// saw no exit and never clears it.
 		sayParked(env, options.pid ?? process.pid);
-		if (carries) sayRestartCarries(bus, session);
+		// Marked as its exit is armed, past every refusal: from here each
+		// quit of this process starts `fresh` again, so one on that log
+		// carries its calls however long it takes to come.
+		startsAgainOn(fresh);
 		(options.restartWith ?? restartWith)(fresh, throughHolder);
 		askQuit("park-workflow, restarting onto fresh code");
 		void ctx.shutdown();
