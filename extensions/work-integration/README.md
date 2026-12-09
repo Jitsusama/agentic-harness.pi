@@ -442,6 +442,27 @@ with 2,061 cost 29 s and 19 s a take, so a run took 20 of 1,800.
 Dropping a merged branch with `git branch -D` still reads them all,
 but that cost 0.27 s with 1,130, and detached snapshots, most of
 what a sweep takes, have no branch to drop.
+A tree whose sessions all read as ended here is still kept where the
+machine's node says one of them stands: it runs, is parked, or was
+carried to another machine, where it lives on though no process here
+is its own. The node is asked once a run, before any record's lock
+is taken, by its own reader over the folder of tree records: at the
+worker socket the machine lays for each realm's node, and where it
+lays none, at the node's own. A session the node says nothing of
+keeps a tree only where this machine's side of a quest's handover
+holds a done file of its carry that reads as one and it hasn't come
+back whole since; a file that is only a name marks nothing, nor does
+another machine's side. A tree kept this way is left whole for that
+run, out of the idle rules below too, since those can take a tree
+the ended rules keep. The node's word only ever keeps: a reader that
+is missing, too old to know the ask, refuses, runs past twenty
+seconds or answers what isn't read here changes nothing, an answer
+is taken whole or not at all, and the trees are judged as before.
+The log line's `node` counts the trees kept, as `runs`, `parked`,
+`carried` and `marked`, those left to the old rules as
+`unknownAsBefore`, and in `unread` why a reader wasn't read, down to
+the line and word of an answer. `tidy` and `reclaim` keep by the
+same word and say nothing of an unread node.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,
 and one the broker never cut are left alone; one claimed only until

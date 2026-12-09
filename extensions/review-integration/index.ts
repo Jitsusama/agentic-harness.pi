@@ -38,6 +38,7 @@ import {
 import { ORPHAN_LOOK_WINDOW_MS } from "../../lib/subagent/recovery.ts";
 import { type Aside, asideFor } from "../../lib/ui/aside.ts";
 import { count } from "../../lib/ui/count.ts";
+import { keepAsks } from "./asked.ts";
 import { answerWhoWrote } from "./authored.ts";
 import { withToolCallSignals } from "./call-signal.ts";
 import {
@@ -443,6 +444,9 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		if (event.reason !== "startup" && event.reason !== "reload") {
 			forgetTypedWords(ctx);
 		}
+		// Their typed asks for a review are kept while pi starts again,
+		// and taken back by the same session once it has (asked-kept.ts).
+		keepAsks(ctx, event.reason === "startup");
 		// Which session this is, from the only thing that knows. What a
 		// session has attached is scoped by it, and a session that cannot
 		// say who it is shares a directory with every other one.
