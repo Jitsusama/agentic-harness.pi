@@ -201,6 +201,10 @@ describe("the snapshots a carry from a room weighs, which its records spell only
 				`handed ${handed.length} of them, ${handed[0] === led ? "the disk's" : "home's"} first`,
 			).toBe(true);
 		}
+		expect(
+			pins.pinned(led),
+			"by the disk's spelling, which a carry asks by once the folder is gone",
+		).toBe(true);
 		expect(heldOnce([led], room.home), "by home's link").toEqual([
 			fromHome(room, led),
 		]);

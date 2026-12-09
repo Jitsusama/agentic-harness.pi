@@ -220,6 +220,18 @@ describe("a tree its records spell only as home's link to the shared trees leads
 
 		expect(heldOnce([other], home)).toEqual([other]);
 	});
+
+	// So is one under a home that lies in the shared trees itself, which
+	// home's link would reach by a longer name.
+	it("stays as it was spelled under a home that lies in the shared trees", () => {
+		const shared = join(root, "disk", "trees");
+		const inner = standing(join(shared, "house"));
+		mkdirSync(join(inner, "world"));
+		symlinkSync(shared, join(inner, "world", "trees"));
+		const tree = standing(join(inner, "src", "app"));
+
+		expect(heldOnce([tree], inner)).toEqual([tree]);
+	});
 });
 
 describe("the folder a path leads to", () => {
