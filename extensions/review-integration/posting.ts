@@ -133,7 +133,8 @@ const STILL = {
 };
 
 /** What every {@link UNTYPED} line ends with: what the rule gives the person. */
-const NOBODYS = "so it isn't posted in their name.";
+const NOBODYS =
+	"so it isn't posted in their name. A line they type here that asks for a review and names nothing is their ask for what the start named or pointed at.";
 
 /**
  * What a refusal adds in a session started with words that are

@@ -432,6 +432,7 @@ describe("carrying a session's work away", () => {
 	});
 
 	// git -C walks up, so a folder in a tree would be carried as that tree.
+	// The tree above is a path git chose, so it is said in quotes.
 	it("refuses a folder inside another tree, rather than carrying that tree", async () => {
 		const { home, tree, into } = await homeWithTree();
 		const inside = join(tree, "zone");
@@ -450,7 +451,9 @@ describe("carrying a session's work away", () => {
 			{
 				kind: "refused",
 				path: inside,
-				why: expect.stringContaining("inside another tree"),
+				why: expect.stringMatching(
+					/^It lies inside another tree, "[^"]+", not a tree of its own\.$/,
+				),
 			},
 		]);
 		expect(carried.handover.trees).toEqual([]);

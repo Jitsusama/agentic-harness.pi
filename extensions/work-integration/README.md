@@ -813,6 +813,54 @@ as the statuses above already answer it without git, nor is a keep
 made while git didn't answer, or of a tree whose record can't say
 when it was last used.
 
+In the outside runner, a tree kept for work only it holds has that
+work put aside whole and then goes (`sweep-put-aside.ts`): one with
+uncommitted changes, one at a commit no branch or tag holds, and one
+holding more than a branch no remote holds. On 9 December one machine
+kept 39 trees for those three reasons, about 45 MB each, with its disk
+past its person's line. Once the tree is moved aside under its
+record's lock, git stages all it holds by its own index, ignored
+files that no build makes again included, and writes it as a commit
+under `refs/pi-aside/` in the tree's repository. A commit beside it
+keeps what was staged apart from what was not, and each commit only
+the tree's reflog held is made a parent. The tree's entry in `taken`
+names the ref as `aside`, and the ref's commit says the git commands
+that bring the tree back as it stood, each word quoted for a shell:
+cut it at the commit it stood at, write its files, stage what was
+staged, then stand it on its branch, which stays. Where the tree
+can't then be removed, its refusal names the ref that holds its work.
+What is held is every file, so a secret git ignored is now an object
+in the repository's store, shared by every worktree of it, and a
+push that mirrors every ref carries `refs/pi-aside/` with it.
+Never a tree a quest claims or one nothing recorded the cutting of,
+and only once its HEAD has stood still a day. A tree whose work
+can't be held whole is put back as it was, its index byte for byte,
+and kept saying both reasons: a rebase, merge, pick, revert or
+bisect part way; a submodule or a repository inside it; a file git
+was told to assume unchanged; a file on disk its sparse checkout
+leaves out; more than 256 MiB of untracked and ignored files; a
+reflog of more than 2,000 commits; a git that failed at any step, a
+reflog it could not read among them; or a file or the index changed
+within the day. Neither that last nor a keep made while git gave no
+answer is remembered in `ended-kept.json`, so the next run asks
+again. A file below a folder git ignores whole is read by its own
+time, not the folder's.
+
+While a tree's work is being put aside the sweep keeps a note of it
+beside its lock (`aside-going.json`, `sweep-aside-going.ts`): the
+tree is under another name, its record forgotten and its index part
+way to holding every file, the index as it was copied beside it as
+`index.before-aside`. A run that ends there leaves all three, so the
+next run reads the note before it judges anything and puts the
+index, the tree and the record back, saying the tree as kept. A
+copy of the index found with no note keeps the tree, never written
+over.
+
+Left as they are: nothing removes a ref under `refs/pi-aside/`, so
+each stays until someone deletes it; a session that later resumes
+on a tree taken so is not told the ref; and a host's own sweep,
+which paces nothing, keeps such trees as before.
+
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
 
@@ -1008,8 +1056,31 @@ the tree needs first, each commit with the remote branch it was on
 (with no bundle, the head itself). `patch` holds every change never
 committed, untracked files included, made from a copy of the tree's
 index so the tree's own index and files are never touched, and is
-absent when it was clean. A tree on no branch, or one gone from
-the machine, is passed over, its files left where they are; one
+absent when it was clean. In a sparse checkout it takes what stands
+outside the patterns too, an edit to a tracked file there and a
+file never added, which a plain `git add` passes over or refuses
+(`--sparse`); that needs git 2.36, the first to look for a file it
+is told to skip; under 2.35 the edit stays behind and its tree is
+kept. By git's release notes, not run here: 2.34 knows no
+`ls-files --sparse`, so a settle there keeps every tree, and an
+older git knows no `add --sparse`, so no tree's changes are taken
+and each is refused.
+An edit to a file git is told to assume unchanged goes too, since
+git is had to look at each such file once more before the add, on
+one thread and asking no file monitor, either of which would vouch
+for the file unread in a tree of a thousand files or more; one so
+marked and then removed is not seen, and its removal stays behind.
+It
+can't take a file whose index entry says to skip it though it
+stands, where no sparse checkout has git look for it: one a person
+marked by hand in a tree that isn't sparse, or one in a tree whose
+git is told to expect files outside the patterns
+(`sparse.expectFilesOutsideOfPatterns`), which a carry on a cloud
+room tells its own git for a tree whose sparse index keeps folders
+closed. Git shows no change to one, the carry says nothing of it,
+and letting the tree go keeps it and names the file. A tree on no
+branch, or one gone
+from the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
 A tree whose own settings name another folder as its work tree
 (`core.worktree`) is refused too, before anything of it is read,
@@ -1172,8 +1243,12 @@ before goes on by what that one named for a minute, and after
 that as an arrival with no done file. Then each tree is
 cloned where nothing is, or fetched where it stands with that
 origin and nothing changed, given what it needs from the remotes
-named, the bundle's commits, its branch at its head and its patch;
-one line each, `{"kind": "tree", "path",
+named, the bundle's commits, its branch at its head and its patch.
+A patch that changes a file the sparse checkout leaves out is
+applied through the index, which is then put back as the head has
+it, since a plain apply refuses the whole patch for the file not
+being there; a file the patch removes there is then unmarked, so
+git shows it removed rather than left out. One line each, `{"kind": "tree", "path",
 "branch", "did": "cloned" | "fetched" | "refused", "why"?}`. A
 folder with another origin or changes of its own, or a branch
 holding commits the carried one lacks, is refused, never written
@@ -1344,7 +1419,15 @@ finds its trees whole. Each worktree the done file names goes, by
 `git worktree remove`, which keeps its branch, only when it is on the
 branch carried, at the commit carried, with uncommitted changes byte
 for byte the patch that went; files git ignores go with it, as the
-carry left them out. One holding anything since keeps every tree,
+carry left them out. A tree holding a file git is told to pass
+over, its index entry saying to skip it though it stands, is kept
+and the file named, since no patch says what was written there and
+removing the tree would delete it; so is one marked that way by
+hand and never edited. None is looked for in a sparse checkout
+whose git looks itself (git 2.36 or later, not told to expect
+files outside the patterns), and a file only assumed unchanged
+keeps no tree, its edit having gone with the carry. One holding
+anything since keeps every tree,
 named with why, as does one a live session holds by the broker's
 record or any process works inside, since a quest's sessions share
 its trees, and a pi running the session here again. A tree let go

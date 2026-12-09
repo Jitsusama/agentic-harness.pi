@@ -354,6 +354,26 @@ export function settleFolder(tree: string): void {
 	}
 }
 
+/**
+ * Put a tree's HEAD, its reflog, its index and each of `names` in it
+ * two days back, as one whose work was left alone: what a sweep puts
+ * aside must have stood still as long as its HEAD.
+ */
+export async function settleWork(
+	tree: string,
+	...names: string[]
+): Promise<void> {
+	await settle(tree);
+	const gitDir = (await git(tree, "rev-parse", "--absolute-git-dir")).trim();
+	const then = new Date(Date.now() - 2 * PUSHED_SETTLE_MS);
+	for (const one of [
+		join(gitDir, "index"),
+		...names.map((name) => join(tree, name)),
+	]) {
+		utimesSync(one, then, then);
+	}
+}
+
 /** Put a tree's HEAD and its reflog two days back, as one left alone. */
 export async function settle(tree: string): Promise<void> {
 	const gitDir = (await git(tree, "rev-parse", "--absolute-git-dir")).trim();
