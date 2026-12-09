@@ -300,7 +300,7 @@ describe("a done file whose own name went before its move ended", () => {
 
 	// It lies where it was to go, its word beside it: told that it
 	// couldn't be set aside, he read the opposite of what is on disk.
-	it("is none left standing, and counts as moved, where only the start's own name was swapped and its word stands", () => {
+	it("is none left standing where only the start's own name was swapped and its word stands", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		failed(workspaces, LEFT);

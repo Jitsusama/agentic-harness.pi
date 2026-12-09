@@ -81,9 +81,9 @@ describe("why a word that a carry failed isn't believed", () => {
 		expect(stepSaid("start-unsent")).toBe("start, which was never sent");
 	});
 
-	// Read twice, a word written between the two readings would be
-	// neither believed nor doubted.
-	it("is weighed in one reading, as the word believed or why it isn't", () => {
+	// One answer of three: what a single reading comes to. That its
+	// readers ask once and never twice is held by no test.
+	it("is weighed as nothing, as the word believed, or as why it isn't", () => {
 		const dir = folder(made, "handover");
 		const none = carryFailedWeighed(dir, SESSION, DONE);
 		word(dir, failedAt("push"));
@@ -119,15 +119,43 @@ describe("why a word that a carry failed isn't believed", () => {
 		},
 	);
 
-	// Only its start is read, so a word made longer than any a node
-	// writes is cut short and never believed on what was read of it.
-	it("doubts a word past the most that is read, whatever its start holds", () => {
+	// A file longer than any word a node writes is never believed on
+	// its start: one cut mid-value, and one that is a whole word and
+	// then padding past the most, which would read as that word.
+	it.each([
+		[
+			"that the cut falls within",
+			JSON.stringify({
+				...failedAt("push"),
+				padding: "x".repeat(64 * 1024),
+			}),
+		],
+		[
+			"whose start is a whole word",
+			`${JSON.stringify(failedAt("push"))}${" ".repeat(64 * 1024)}`,
+		],
+		[
+			"of letters that take more than a byte each",
+			`${JSON.stringify({ ...failedAt("push"), more: "é".repeat(20 * 1024) })}${" ".repeat(30 * 1024)}`,
+		],
+	])("doubts a word past the most that is read, %s", (_, written) => {
 		const dir = folder(made, "handover");
-		word(dir, { ...failedAt("push"), padding: "x".repeat(64 * 1024) });
+		writeFileSync(carryFailedFileOf(dir, SESSION), written);
 
 		expect(carryFailedDoubtOf(dir, SESSION, DONE)).toBe(
-			"it doesn't read as a word",
+			"it is longer than any word a node writes",
 		);
+		expect(carryFailedOf(dir, SESSION, DONE), "nor is it believed").toBe(
+			undefined,
+		);
+	});
+
+	// Read as bytes and then as the letters they spell.
+	it("believes a word within the most whose letters take more than a byte each", () => {
+		const dir = folder(made, "handover");
+		word(dir, { ...failedAt("push"), more: "é".repeat(1024) });
+
+		expect(carryFailedOf(dir, SESSION, DONE)).toBe("push");
 	});
 
 	const doubts: [string, unknown, string][] = [

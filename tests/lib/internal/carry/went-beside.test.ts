@@ -9,6 +9,7 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { dropFailedCarries } from "../../../../lib/internal/carry/set-aside.ts";
 import { carriedAway } from "../../../../lib/internal/carry/went.ts";
 import {
 	asked,
@@ -17,6 +18,7 @@ import {
 	LEFT,
 	OTHER,
 	QUEST,
+	saidHome,
 } from "./support/failed-carry.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -75,6 +77,40 @@ describe("what lies beside the done file of a carried session's newest carry", (
 
 		expect(away?.at).toBe(LEFT);
 		expect(away).not.toHaveProperty("doubted");
+		expect(away).not.toHaveProperty("failedSaid");
+	});
+
+	// The usual way a word turns out wrong: its node starts the session
+	// here within the minute, which sets the done file aside, and the
+	// other machine's word home comes after.
+	it("is the file lying there, beside a carry set aside on its word and then proved wrong", () => {
+		const workspaces = folder(made, "workspaces");
+		const kept = saidBeside(done(workspaces, LEFT));
+		writeFileSync(kept, "all it said");
+		failed(workspaces, LEFT);
+		dropFailedCarries(asked(workspaces));
+		saidHome(workspaces, LEFT + 90_000, { arriving: true });
+
+		expect(carriedAway(asked(workspaces))).toEqual({
+			at: LEFT,
+			quests: [QUEST],
+			wrong: true,
+			failedSaid: kept,
+		});
+	});
+
+	// A word that answers another done file is an earlier carry's, and
+	// so is the file its node kept: named beside this carry, it would
+	// have that carry's failure read as why this one's start was refused.
+	it("is no file beside a word doubted as answering another done file", () => {
+		const workspaces = folder(made, "workspaces");
+		const kept = saidBeside(done(workspaces, LEFT));
+		writeFileSync(kept, "all it said");
+		failed(workspaces, LEFT - 60 * 60_000);
+
+		const away = carriedAway(asked(workspaces));
+
+		expect(away?.doubted).toBe("it answers another done file than this one");
 		expect(away).not.toHaveProperty("failedSaid");
 	});
 

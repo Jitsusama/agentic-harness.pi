@@ -49,12 +49,13 @@ describe("the failed-carry steps a session's presence names", () => {
 	});
 
 	// The list is the one the reader believes by, so a step a presence
-	// names and the reader doubts, or the other way round, can't be.
+	// names is never one the reader doubts.
 	it("are each believed in a word, and a step it doesn't name is not", async () => {
 		await startSession();
 		const dir = folder(made, "handover");
 		const steps = ownPresence()?.carryFailedSteps ?? [];
 
+		expect(steps.length, "it names steps at all").toBeGreaterThan(0);
 		expect(steps.map((step) => believed(dir, step))).toEqual(steps);
 		expect(steps, "a start that may have been asked").not.toContain("start");
 		expect(believed(dir, "start")).toBeUndefined();

@@ -126,7 +126,6 @@ describe("a start turned away from a session beside whose done file something li
 		expect(line, "what the file holds is another program's").not.toContain(
 			PLANTED,
 		);
-		expect(line, "never said as the node's own").not.toContain("is kept in");
 	});
 
 	it("says neither where neither lies there", async () => {
@@ -134,7 +133,8 @@ describe("a start turned away from a session beside whose done file something li
 
 		expect(line, "it is turned away").toContain(`Session ${SESSION} was `);
 		expect(line).not.toContain(DOUBT);
-		expect(line).not.toContain("pi-carry that failed");
+		expect(line).not.toContain("A file lies at");
+		expect(line).not.toContain("pi-carry.failed.txt");
 	});
 
 	// A word that is believed and then proved wrong is said as wrong, in
