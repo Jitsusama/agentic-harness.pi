@@ -7,13 +7,15 @@
 import { describe, expect, it } from "vitest";
 import {
 	atRest,
+	watchWord,
+} from "../../../extensions/change-read-interceptor/word.ts";
+import {
 	REARM_EVERY_MS,
 	REARM_MS,
 	SETTLE_MS,
 	WORD_WATCH_MS,
 	type Word,
-	watchWord,
-} from "../../../extensions/change-read-interceptor/word.ts";
+} from "../../../lib/mesh/unit-word.ts";
 import {
 	begun,
 	latest,

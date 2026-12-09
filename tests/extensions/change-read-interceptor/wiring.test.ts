@@ -5,11 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import changeReadInterceptor from "../../../extensions/change-read-interceptor/index.ts";
-import { APART_MS } from "../../../extensions/change-read-interceptor/watching.ts";
 import { WORD_WORK } from "../../../extensions/change-read-interceptor/word.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
 import { announceJobHost } from "../../../lib/jobs/index.ts";
 import { offerCarried } from "../../../lib/jobs/take-up.ts";
+import { APART_MS } from "../../../lib/mesh/read-watching.ts";
 import { announceSenseWatcher } from "../../../lib/mesh/sense-watch.ts";
 import { type FakePi, fakePi } from "../../support/fake-pi.ts";
 import { installTestHost } from "../../support/session-host.ts";

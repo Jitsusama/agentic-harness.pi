@@ -4,10 +4,7 @@
  * a clock whose timers a case runs, and a watch begun over the three.
  */
 
-import {
-	type WordEnd,
-	watchWord,
-} from "../../../extensions/change-read-interceptor/word.ts";
+import { watchWord } from "../../../extensions/change-read-interceptor/word.ts";
 import type {
 	Job,
 	JobHost,
@@ -17,6 +14,7 @@ import type {
 import { type JobStop, jobStopReason } from "../../../lib/jobs/index.ts";
 import type { Heard, SenseWatcher } from "../../../lib/mesh/sense-watch.ts";
 import type { Sensed } from "../../../lib/mesh/sensed.ts";
+import type { WordEnd } from "../../../lib/mesh/unit-word.ts";
 
 /** World's change these tests watch. */
 export const UNIT = "changes/delta/shop/world/12";

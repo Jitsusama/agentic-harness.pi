@@ -5,15 +5,17 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+	takeUpWord,
+	WORD_WORK,
+} from "../../../extensions/change-read-interceptor/word.ts";
+import {
 	REARM_EVERY_MS,
 	REARM_MS,
 	SETTLE_MS,
-	takeUpWord,
 	WORD_WATCH_MS,
-	WORD_WORK,
 	type Word,
 	type WordEnd,
-} from "../../../extensions/change-read-interceptor/word.ts";
+} from "../../../lib/mesh/unit-word.ts";
 import {
 	begun,
 	latest,
