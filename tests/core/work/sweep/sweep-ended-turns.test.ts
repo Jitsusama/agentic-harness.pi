@@ -10,7 +10,13 @@
  * a run it was sure of.
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
@@ -49,28 +55,9 @@ interface Run {
 	asking?: (tree: string) => void;
 }
 
-/** A commit of `tree`'s own that no remote holds. */
-const commitOnlyThere = (tree: string) =>
-	exec("git", [
-		"-C",
-		tree,
-		"-c",
-		"user.name=t",
-		"-c",
-		"user.email=t@example.com",
-		"-c",
-		"commit.gpgsign=false",
-		"commit",
-		"-q",
-		"--allow-empty",
-		"-m",
-		"only here",
-	]);
-
 /**
- * Five ended trees in two repositories, each holding a commit no remote
- * has, so every run keeps it and asks it again, and a sweep of them
- * whose every status takes a minute of the
+ * Five ended trees in two repositories, each changed so every run keeps
+ * it, and a sweep of them whose every status takes a minute of the
  * ninety seconds it asks for: two trees a run, the runs an hour apart.
  */
 async function fiveKept() {
@@ -78,10 +65,10 @@ async function fiveKept() {
 	const { memory, lockPath, cut, state } = setup;
 	listedByKey(setup);
 	const ended: string[] = [];
-	/** A tree of the first repository, kept for a commit of its own. */
+	/** A tree of the first repository, changed so it is kept. */
 	const more = async (key: string): Promise<string> => {
 		const tree = await cut(key, ["-b", key, "@", "main"]);
-		await commitOnlyThere(tree);
+		writeFileSync(join(tree, "notes.txt"), "x\n");
 		ended.push(tree);
 		return tree;
 	};
@@ -123,7 +110,7 @@ async function fiveKept() {
 			providerId: "git-worktree",
 			owners: [ENDED],
 		});
-		await commitOnlyThere(path);
+		writeFileSync(join(path, "notes.txt"), "x\n");
 		ended.push(path);
 		others.push(path);
 	}
@@ -240,6 +227,31 @@ describe("the turns of ended sessions' trees", () => {
 		const asked = await run(0);
 
 		expect(asked[0], "the tree asked first").toBe(fresh);
+	});
+
+	it("passes over the trees a run before kept at a commit only they hold, so a bounded run asks the rest every time", async () => {
+		// On 9 December a run asked for its two minutes, kept 14 trees at
+		// a commit only they held, as the runs before had, and left 196
+		// unjudged.
+		const { ended, others, run } = await fiveKept();
+		const alone = ended.filter((tree) => !others.includes(tree));
+		for (const tree of alone) {
+			rmSync(join(tree, "notes.txt"));
+			await git(tree, "checkout", "-q", "--detach");
+			await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		}
+		// Three runs of two trees each judge all five once.
+		for (const _ of [1, 2, 3]) await run(0);
+
+		const fourth = await run(0);
+		const fifth = await run(0);
+
+		expect([...fourth].sort(), "the trees the fourth run asked").toEqual(
+			[...others].sort(),
+		);
+		expect([...fifth].sort(), "the trees the fifth run asked").toEqual(
+			[...others].sort(),
+		);
 	});
 });
 
