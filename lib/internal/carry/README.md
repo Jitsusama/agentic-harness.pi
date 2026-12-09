@@ -12,7 +12,7 @@ step in a file that changes for its own reason: what is staged
 (`stage.ts`, `changes.ts`, `sparse.ts`, `session-logs.ts`), the
 handover's shape (`handover.ts`), leaving (`carry-away.ts`, `rest.ts`,
 `room-git.ts`, `held-once.ts`, `stays-here.ts`, `last-copy.ts`,
-`own-top.ts`, `went.ts`, `carry-failed.ts`,
+`own-top.ts`, `went.ts`, `carry-failed.ts`, `stays-unsaid.ts`,
 `set-aside.ts`, `second-name.ts`, and `left-unseen.ts` for whether
 a session may have left with its node not seeing it go, by one look
 at every quest's handover and at what is staged), arriving

@@ -158,6 +158,16 @@ export interface CarryingPlaces {
 	/** The README of each quest above it; read from this machine's quests by default. */
 	readonly above?: (quest: string) => readonly CarriedAbove[];
 	/**
+	 * Writes a note into the session's conversation, which its carry then
+	 * takes with it; with none, nothing is said there.
+	 */
+	readonly note?: (text: string) => void | Promise<void>;
+	/**
+	 * How many facts are remembered in a folder under no quest; this
+	 * machine's memory store's by default.
+	 */
+	readonly loose?: (folder: string) => Promise<number>;
+	/**
 	 * The hold already taken for this carry, as an ordered one takes it
 	 * at its order and lets it go itself; else the carry takes its own,
 	 * timed by `timing`.
