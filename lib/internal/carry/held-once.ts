@@ -34,7 +34,14 @@
  * as the broker's trees are on a room whose home lies off its disk,
  * and no machine takes a tree by a hidden name, so spelled under home
  * it would pass the look before a carry and be refused once it had
- * arrived (room-takes.ts).
+ * arrived (room-takes.ts). So does one its record names through a
+ * link, at its name or on the way down to it: a fenced command can
+ * put a link at its own tree's name in the shared trees, and spelled
+ * by where that leads the carry would name another session's place
+ * as this one's tree. Only a record that spells each folder down from
+ * the shared trees as it lies is spelled by home's link; the cost is
+ * that a tree recorded through a link of its own stays refused for a
+ * room, as it was.
  *
  * The folders are read as the carry begins. A link moved between that
  * and the carry's git is not seen, as no tree's place is.
@@ -79,8 +86,8 @@ function spelledUnder(path: string, home: string): boolean {
 /**
  * The tree at `path` as `home`'s link to a room's shared trees reaches
  * it; nothing where it is gone, home has no such folder, it lies
- * nowhere inside what that leads to, or a folder down to it from
- * there is hidden.
+ * nowhere inside what that leads to, a folder down to it from there
+ * is hidden, or `path` doesn't spell those folders as they lie.
  */
 function reachedFromHome(path: string, home: string): string | undefined {
 	const link = join(home, ...ROOM_TREES_LINK);
@@ -94,7 +101,13 @@ function reachedFromHome(path: string, home: string): string | undefined {
 	const plain = inside
 		.split(sep)
 		.every((part) => part !== "" && !part.startsWith("."));
-	return plain ? join(link, inside) : undefined;
+	// As it lies: the path ends in those very folders, and what it
+	// names above them leads to the shared trees, so no link stands at
+	// any of them.
+	const asItLies =
+		path.endsWith(`${sep}${inside}`) &&
+		leadsTo(path.slice(0, -inside.length - 1)) === shared;
+	return plain && asItLies ? join(link, inside) : undefined;
 }
 
 /**

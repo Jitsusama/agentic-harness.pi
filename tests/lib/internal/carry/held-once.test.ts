@@ -7,7 +7,7 @@
 
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	folderAt,
@@ -156,7 +156,11 @@ describe("a tree its records spell only as home's link to the shared trees leads
 	it("stays as it was spelled where a link outside the shared trees names it", () => {
 		const linked = join(root, "linked");
 		symlinkSync(onDisk, linked);
+		// One whose last folders are named as the tree's are, too.
+		const alike = join(standing(join(root, "elsewhere", "app")), "src");
+		symlinkSync(onDisk, alike);
 
+		expect(heldOnce([alike], home)).toEqual([alike]);
 		expect(heldOnce([linked], home)).toEqual([linked]);
 	});
 
@@ -181,6 +185,7 @@ describe("a tree its records spell only as home's link to the shared trees leads
 			shared,
 			above,
 		]);
+		expect(heldOnce([`${shared}${sep}`], home)).toEqual([`${shared}${sep}`]);
 	});
 
 	it("stays as it was spelled on a machine whose home has no such link", () => {

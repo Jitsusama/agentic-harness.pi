@@ -74,7 +74,9 @@ export interface PinsReading {
  * spelled as the carry spells the trees it takes too (held-once.ts),
  * so a snapshot the records name where it lies on a room's disk is
  * the tree the carry asks of; every spelling the records gave stays
- * beside that one, since a carry may be handed any of them.
+ * beside that one, since a carry may be handed any of them. Each is
+ * spelled alone: a carry handed one spelling asks by what that one
+ * folds to, which the fold of them all may let go.
  */
 export function pinsOf(
 	pinned: readonly string[],
@@ -83,7 +85,10 @@ export function pinsOf(
 	owner: string,
 	{ read = readHandover }: PinsReading = {},
 ): Pins {
-	const all = new Set([...pinned, ...heldOnce(pinned, home)]);
+	const all = new Set([
+		...pinned,
+		...pinned.flatMap((one) => heldOnce([one], home)),
+	]);
 	const done = doneFileOf(into, owner);
 	let worked: readonly string[] | undefined;
 	return {

@@ -1370,7 +1370,11 @@ folder twice to a desk. A tree the room's own tool cut in its
 shared trees has the second spelling alone, so a carry spells it
 under home itself, as that link reaches it: named where it lies on
 the room's disk, no session holding one could be carried to
-another room. A carried tree is filed as cut by
+another room. A done file written so names a pinned snapshot under
+home too, which code from before this doesn't weigh as that
+snapshot's last copy: so where this is undone, let each handover a
+room wrote since arrive, or be fetched, first. A carried tree is
+filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another
