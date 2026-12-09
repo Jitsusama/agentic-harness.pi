@@ -24,6 +24,27 @@
  * the answer listed as it was. A question of the session's own is
  * never replaced so. A run that ends with no words says nothing and
  * ends nothing.
+ *
+ * A run that ends again on the line it last said, with no word of
+ * theirs since, says nothing anew: the want stands as it first stood,
+ * with the words of the reply that first said it. On 9 December a
+ * seat ended eleven runs in seventeen minutes on one `Needs you:`
+ * line, each started by a peer's message, and each end said the ask
+ * again with that reply's own words, so its person was told of one
+ * ask eleven times. The first reply is the one that lays the ask
+ * out; those after it mostly say a peer wrote and nothing changed.
+ * An ask whose line changed is said, and so is the same line once
+ * they have written, since their words ended the one before. So is
+ * a reply that answers a line of theirs, a `Blocked:` that names
+ * nothing, and a line its file says stands that nothing is saying.
+ *
+ * The line is the ask's name. A reply that asks something else and
+ * ends on the very line that stands is taken for that ask, and the
+ * row keeps the first reply's words until they write: a reply's
+ * other words differ every run, so nothing else tells a repeat from
+ * a new ask, and saying each anew is what told them eleven times.
+ * This holds with the person not away; a run their absence judges
+ * says its `Blocked:` as it did (index.ts).
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -86,9 +107,35 @@ function unseen(ctx: ExtensionContext): boolean {
 	);
 }
 
-/** The wants of a session whose person is not away, over `wanting`. */
-export function hereWants(wanting: KeptWants): HereWants {
+/** Whether a want of `kind` is being said to the person now. */
+export type Stands = (kind: KeptKind) => boolean;
+
+/**
+ * The wants of a session whose person is not away, over `wanting`;
+ * `stands` says whether a kind is being said now.
+ */
+export function hereWants(
+	wanting: KeptWants,
+	stands: Stands = (kind) => sessionWants().stands?.(kind) ?? false,
+): HereWants {
 	const answering: Answering = freshAnswering();
+	/**
+	 * Whether `line` is what this kind already says, still unanswered,
+	 * so a run ending on it tells its person nothing new. Never for a
+	 * reply that answers a line of theirs, whose words are what they
+	 * wait for; nor a `Blocked:` that names nothing, since nothing tells
+	 * two of those apart; nor where the kind is not being said now,
+	 * whatever its file holds, so saying it mends that.
+	 */
+	const saidAlready = (
+		kind: KeptKind,
+		line: string,
+		answers: boolean,
+	): boolean =>
+		!answers &&
+		line !== BLOCKED_UNSAID &&
+		stands(kind) &&
+		wanting.says(kind, line);
 	return {
 		wrote(at) {
 			// Words written before it first stood answer nothing it asks.
@@ -113,16 +160,15 @@ export function hereWants(wanting: KeptWants): HereWants {
 			if (ending === "done" || ending === "waiting") wanting.settle("blocked");
 			if (ending === "blocked") {
 				if (unread) wanting.settle("question");
-				wanting.say(
-					"blocked",
-					blockedLine(text) || BLOCKED_UNSAID,
-					undefined,
-					text,
-				);
+				const line = blockedLine(text) || BLOCKED_UNSAID;
+				if (saidAlready("blocked", line, answers)) return;
+				wanting.say("blocked", line, undefined, text);
 				return;
 			}
 			const asked = askIn(text);
 			if (asked !== undefined) {
+				// The line it last said: nothing is said anew.
+				if (saidAlready("question", asked, answers)) return;
 				// Its line asks; the launcher shows the whole.
 				wanting.say("question", asked, undefined, text);
 				return;

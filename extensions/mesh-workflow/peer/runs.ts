@@ -18,6 +18,7 @@ import { onTurnEnd } from "../../../lib/internal/session/turn-end.ts";
 import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
 import { keepHolding } from "../../../lib/mesh/kept-holding.ts";
 import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
+import { opensWithStartWords } from "../../../lib/mesh/own-window.ts";
 import { toolDetail } from "../../../lib/mesh/step.ts";
 import { localDay, noUsage, withCall } from "../../../lib/mesh/usage.ts";
 import { LEASES_KEPT } from "../../../lib/mesh/worker-leases.ts";
@@ -33,6 +34,7 @@ import type { Handing } from "./handing.ts";
 import type { Hearing } from "./hearing.ts";
 import type { HeavyWork } from "./heavy.ts";
 import { delivered, type MeshState } from "./mesh.ts";
+import { ownWindowNow } from "./own-window.ts";
 import type { SensingLoad } from "./sensing.ts";
 import { CARRY_NAME } from "./start.ts";
 
@@ -41,6 +43,21 @@ const STILL_WAITS = "still waiting as a compaction landed";
 
 /** What begins a run a host carries on, which pi's runForHost names it. */
 const CARRIED_ON = "continue";
+
+/**
+ * Whether a start's words opened this session's log, for its roll to
+ * carry (lib/mesh/own-window.ts). Nothing where the log can't be read:
+ * the fresh log then reads as a start's, and its seat takes turns.
+ */
+function startedSoFar(m: MeshState): { readonly started?: boolean } {
+	try {
+		const branch = m.ctx?.sessionManager.getBranch?.();
+		return branch === undefined ? {} : { started: opensWithStartWords(branch) };
+	} catch {
+		// A stale context: the roll carries no word of it.
+		return {};
+	}
+}
 
 /** Follow this peer's session through its runs and its end. */
 export function onRuns(
@@ -116,6 +133,7 @@ export function onRuns(
 		}
 		(carry.carried as Record<string, unknown>)[CARRY_NAME] = {
 			session: m.peer.session,
+			...startedSoFar(m),
 		};
 	});
 
@@ -125,6 +143,8 @@ export function onRuns(
 		// As the log is read at start: a launcher talk or an RPC client's
 		// prompt is a person's too.
 		if (isPersonText(event.text)) m.peer?.setDriven();
+		// His first line may make the window his own (own-window.ts).
+		ownWindowNow(m);
 		if (event.source === "interactive") {
 			m.pausing.talked();
 			m.moving.typed();

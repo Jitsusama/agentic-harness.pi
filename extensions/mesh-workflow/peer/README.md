@@ -15,6 +15,8 @@ another in a circle.
   raised for the person.
 - `handing.ts`: handing messages to the model, in full or as a
   glance, with a turn or without.
+- `own-window.ts`: whether the session is its person's own window
+  right now, where an agent's ask starts no turn.
 - `steerer.ts`: the person's words and acts from outside the window,
   through the steer inboxes.
 - `hearing.ts`: who is still there, taking each message once, judging
