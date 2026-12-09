@@ -28,7 +28,7 @@ import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import { cutTreeDir, treeRecordDir } from "../work-records.ts";
 import { aboveIn, layAbove } from "./above.ts";
-import { carryOf, holdArrived } from "./arrival-holds.ts";
+import { arrivalMemory, carryOf, holdArrived } from "./arrival-holds.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
@@ -217,15 +217,19 @@ async function arriveTimed(
 	// names is written down only where it is the one asked to arrive.
 	const sessions = handover.session !== handover.quest;
 	const asked = handover.session === arriving.session;
+	const records = arriving.records ?? treeRecordDir();
 	const holding =
 		!sessions || !asked
 			? undefined
 			: {
-					records: arriving.records ?? treeRecordDir(),
+					records,
 					trees,
 					home,
 					session: handover.session,
 					carry: carryOf(handover.at),
+					// One for the whole arrival, so each tree's askings open
+					// only the records that changed since the last.
+					memory: arrivalMemory(records, handover.session),
 				};
 	for (const tree of handover.trees) {
 		const line = await watch.step("tree", async () => {

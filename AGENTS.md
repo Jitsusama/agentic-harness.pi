@@ -269,7 +269,9 @@ rules, and where it doesn't yet.
   temp folder on ext4 or btrfs, where a file written out shows its
   next write in its times (`writeOutTells`), a file system that
   takes a name that isn't text (APFS answers `EILSEQ`), a
-  `/dev/full` (a record that opens and takes no line), an account a
+  `/dev/full` (a record that opens and takes no line), a temp
+  folder whose disk says when a folder was made
+  (`keepsTimeOfMaking`), an account a
   file's mode holds back (not root), or a platform. The browser lane fails without
   a Chrome rather than skipping.
 - **Sleeps:** a fixed sleep in a test says why in a comment. The

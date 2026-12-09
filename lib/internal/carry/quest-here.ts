@@ -214,6 +214,22 @@ export function runsByRecord(
 	}
 }
 
+/**
+ * Whether a pi on this machine runs `session` again, as a settle asks
+ * before it lets the session's place here go: by the process its
+ * record in the registry at `dir` names, and that alone. A record
+ * that can't be read, names no process or names one this machine
+ * can't ask after counts as none running, and no host's roster is
+ * asked, as a settle has read one since before arrivals asked: a
+ * settle that took a roster's word would refuse where it never has,
+ * and nothing here shows a roster lets go of a session carried away.
+ */
+export function runsAgain(dir: string, session: string): boolean {
+	return runsByRecord(dir, session, false, (record) =>
+		runsHere(record) ? "runs" : "gone",
+	);
+}
+
 function readRecords(dir: string): SessionRecord[] {
 	let names: string[];
 	try {

@@ -120,7 +120,7 @@ import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
 import {
 	questHere,
-	runsByRecord,
+	runsAgain,
 	runsHere,
 } from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
@@ -157,14 +157,6 @@ const SESSION_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 function say(line: object): void {
 	process.stdout.write(`${JSON.stringify(line)}\n`);
 }
-
-/**
- * Whether a pi on this machine runs `session` again, by its record
- * here; a record that can't be read, or can't say, counts as none
- * running, as a settle has read one since before arrivals asked.
- */
-const runsAgain = (session: string): boolean =>
-	runsByRecord(sessionRegistryDir(), session, false);
 
 function refuse(why: string): never {
 	say({ kind: "failed", why });
@@ -271,7 +263,7 @@ if (settling) {
 		from: handoverOf(workspaces, quest, thisMachine()),
 		session,
 		home,
-		runsHere: runsAgain(session),
+		runsHere: runsAgain(sessionRegistryDir(), session),
 		holderOf: (folder) =>
 			holderIn(folder, {
 				brokerHolds: async (tree) =>

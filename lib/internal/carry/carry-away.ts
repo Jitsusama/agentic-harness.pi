@@ -48,7 +48,7 @@ import {
 	rmSync,
 	statSync,
 } from "node:fs";
-import { basename, isAbsolute, join, relative } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { constants, createGzip } from "node:zlib";
 import type { Exec } from "../../core/exec/index.ts";
@@ -311,7 +311,14 @@ function ranIn(
 			const path = underHome(tree.path, home);
 			return { path, inside: relative(realOf(path), real) };
 		})
-		.find(({ inside }) => !inside.startsWith("..") && !isAbsolute(inside));
+		// A folder may be named with two dots first, as `..cache` is, and
+		// lie inside all the same: only `..` itself, or below it, climbs.
+		.find(
+			({ inside }) =>
+				inside !== ".." &&
+				!inside.startsWith(`..${sep}`) &&
+				!isAbsolute(inside),
+		);
 	return holding === undefined
 		? named
 		: withinHome(join(holding.path, holding.inside), home);

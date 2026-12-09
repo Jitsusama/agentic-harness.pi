@@ -78,11 +78,15 @@
 import { lstatSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { workingIn } from "../../core/internal/quest/workspace.ts";
-import { createTreeMemory } from "../../core/work/memory.ts";
 import { FROM_MACHINE, sessionAddress } from "../../mesh/address.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { CARRIED } from "../work-records.ts";
-import { arrivedOf, followed } from "./arrival-holds.ts";
+import {
+	type ArrivalMemory,
+	arrivedOf,
+	followed,
+	memoryOf,
+} from "./arrival-holds.ts";
 import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
@@ -97,6 +101,8 @@ interface Asking {
 	readonly session: string;
 	/** The carry arriving, by its done file's time; nothing where it says none. */
 	readonly carry?: string;
+	/** The arrival's one memory of those records, where it keeps one. */
+	readonly memory?: ArrivalMemory;
 }
 
 /**
@@ -111,15 +117,16 @@ interface Asking {
  * default, a caller that forgot would move a running session's tree.
  */
 export function notOwnEarlier(
-	{ records, session, carry }: Asking,
+	asking: Asking,
 	named: string,
 	at: string,
 	runs: () => boolean,
 	working: Working = workingIn,
 ): string | undefined {
-	let held: ReturnType<ReturnType<typeof createTreeMemory>["recall"]>;
+	const { session, carry } = asking;
+	let held: ReturnType<ArrivalMemory["recall"]>;
 	try {
-		held = createTreeMemory(records, { sessions: () => [session] }).recall();
+		held = memoryOf(asking).recall();
 	} catch (error) {
 		return `the work tool's records couldn't be read: ${messageOf(error)}`;
 	}
@@ -153,7 +160,7 @@ export function notOwnEarlier(
 		return "this carry arrived here before, so what stands there holds what the session did since";
 	}
 	if (runs()) {
-		return "a pi on this machine runs this session by now, so the tree is the one it works in";
+		return "a pi on this machine runs this session by now, or its record here can't say that none does, so the tree may be the one it works in";
 	}
 	const there = working(at).map((one) =>
 		typeof one === "number" ? `process ${one}` : `session ${one}`,

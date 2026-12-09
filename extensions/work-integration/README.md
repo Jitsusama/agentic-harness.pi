@@ -1032,6 +1032,10 @@ moved, to tell the person. Where the machine says no making time
 for a folder and gives the time it last changed instead, a folder
 moved reads as another, so each return there is put back and
 refused, and nothing is lost.
+For the moment the place stands empty between the two renames, a
+reading of the records by another process drops the record of a
+tree whose folder is gone, as it does one removed by hand, and the
+carries that record kept go with it.
 Nothing removes a tree put aside, and one put
 aside carries no name of whose it was beyond its place and time, so
 each such return costs the room one more checkout's files until
@@ -1042,7 +1046,11 @@ more put aside, whole. Each tree an
 arrival made is written down in the broker's records as held by the
 session, as the work tool writes one a session takes up but naming
 no process, so a carry onward from here takes it; a tree with a
-record keeps it and gains the session. It is filed as cut by
+record keeps it and gains the session. A record filed under the
+name the work tool itself gives such a tree names no process until
+the session's pi asks the tool for it, so another session that asks
+for that tree meanwhile is handed the folder, as any is whose
+holders have all ended. It is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another

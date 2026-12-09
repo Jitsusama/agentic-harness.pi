@@ -90,7 +90,9 @@ export interface TreeMemory {
 	 * copy read before the lock would write an older word back. Only
 	 * where no such record stands is `held`'s kept. `how.arrived`
 	 * changes it there: handed what that record says, or nothing, it
-	 * answers what is written, and nothing writes none.
+	 * answers what is written, and nothing writes none. It is asked
+	 * only where a record is written, so never of a tree only named
+	 * whose record is left as it is.
 	 */
 	rememberHeldByUs(
 		held: HeldTree,
@@ -1844,13 +1846,16 @@ export function createTreeMemory(
 						...rest
 					} = held;
 					const own = records.find((tree) => isRecordOf(tree, held));
-					const owners = found?.owners ?? held.owners;
+					// The key's own record's first: a twin's holders written onto
+					// it would stay there once the twin is gone.
+					const holders = own ?? found;
+					const owners = holders?.owners ?? held.owners;
 					const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
 					const filed = asked ? undefined : keptTimes(held, found, usedAt);
 					this.remember({
 						...rest,
 						...(owners === undefined ? {} : { owners }),
-						...sessionsWith(found ?? held),
+						...sessionsWith(holders ?? held),
 						...(usedAt === undefined ? {} : { usedAt }),
 						...arrivedNow(held, own, how.arrived),
 					});

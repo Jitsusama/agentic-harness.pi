@@ -166,6 +166,11 @@ export interface Holding {
 	readonly session: string;
 	/** The carry arriving ({@link carryOf}); nothing where its done file names none. */
 	readonly carry?: string;
+	/**
+	 * The one memory this arrival reads and writes the records through
+	 * ({@link arrivalMemory}); each asking makes its own without one.
+	 */
+	readonly memory?: ArrivalMemory;
 }
 
 /**
@@ -197,6 +202,30 @@ function keyOf(path: string, trees: string, home: string): string {
 	return `carried-${named.replace(UNSAFE_IN_KEY, "-")}-${print}`;
 }
 
+/** A memory of the work tool's records, as an arrival reads and writes them. */
+export type ArrivalMemory = ReturnType<typeof createTreeMemory>;
+
+/**
+ * A memory of the work tool's `records` for an arrival of `session`,
+ * made once and handed to each asking of that arrival. A memory keeps
+ * what each record's file held and opens only those that changed
+ * since, so an arrival that made a fresh one for each tree, three
+ * times over, opened every record on the machine each time: seconds
+ * apiece where a desk holds thousands, in a hold its mover waits on.
+ */
+export function arrivalMemory(records: string, session: string): ArrivalMemory {
+	return createTreeMemory(records, { sessions: () => [session] });
+}
+
+/** The memory `asking` was handed, or one of its own where it was handed none. */
+export function memoryOf(asking: {
+	readonly records: string;
+	readonly session: string;
+	readonly memory?: ArrivalMemory;
+}): ArrivalMemory {
+	return asking.memory ?? arrivalMemory(asking.records, asking.session);
+}
+
 /** The folder `path` leads to, or `path` where it can't be followed. */
 export function followed(path: string): string {
 	try {
@@ -224,7 +253,7 @@ export async function holdArrived(
 	made: boolean,
 	stood?: string,
 ): Promise<string | undefined> {
-	const { records, trees, home, session, carry } = holding;
+	const { trees, home, session, carry } = holding;
 	const standing = made ? (stood ?? standsAs(path)) : undefined;
 	const arrived = (was: Arrived): Arrived => ({
 		...(made
@@ -242,7 +271,7 @@ export async function holdArrived(
 		arrived: (was: unknown): Arrived => arrived(arrivedOf({ arrived: was })),
 	};
 	try {
-		const memory = createTreeMemory(records, { sessions: () => [session] });
+		const memory = memoryOf(holding);
 		const all = memory.recall();
 		const real = followed(path);
 		const named = all.filter(
@@ -297,10 +326,12 @@ export function namedOn(
 	records: string,
 	session: string,
 ): (path: string) => boolean {
+	// One for every path asked of, so the records are opened once.
+	const memory = arrivalMemory(records, session);
 	return (path) => {
 		try {
 			const real = followed(path);
-			return createTreeMemory(records, { sessions: () => [session] })
+			return memory
 				.recall()
 				.some(
 					(tree) =>
