@@ -32,7 +32,7 @@
  * is left for the person, whatever came before it.
  */
 
-import { endingOf } from "../../lib/internal/session/ending.ts";
+import { endingOf, lastLineOf } from "../../lib/internal/session/ending.ts";
 
 /** Markdown a model dresses a line's start in: a bullet, a number, a heading, emphasis. */
 const DRESSING = /^(?:(?:[-*+]|#{1,6}|\d+[.)])\s+)*[*_]*/;
@@ -82,6 +82,18 @@ function undressed(line: string): string {
 		.replace(DRESSING, "")
 		.replace(/[*_]+$/, "")
 		.trim();
+}
+
+/**
+ * Whether a reply's last line is the mark saying nothing, as
+ * `Needs you: nothing` does: its own word that nothing of it waits on
+ * its person. Only the last line counts, as for an ending, so a mark
+ * quoted higher up takes nothing back.
+ */
+export function needsNothing(text: string): boolean {
+	// Stub: the reading follows in the next commit.
+	void [text, lastLineOf];
+	return false;
 }
 
 /**

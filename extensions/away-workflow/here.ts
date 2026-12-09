@@ -13,9 +13,10 @@
  * launcher: before this their words from the launcher answered a
  * question and left it listed. Words written before a want first
  * stood answer nothing it asks. A later reply ends a `Blocked:` only
- * by saying nothing is left for them (`Done:`, `Waiting:`): a reply
- * to a peer's line, ending unmarked, is no word that the block is
- * over. While an answer is listed as unseen, a later reply nobody
+ * by saying nothing is left for them (`Done:`, `Waiting:`, or a last
+ * line `Needs you: nothing`): a reply to a peer's line, ending
+ * unmarked, is no word that the block is over. The same three take a
+ * question of the session's own back (carry-on.ts). While an answer is listed as unseen, a later reply nobody
  * sees is listed in its place, and one a window shows, or one with
  * nothing left for them, ends it. A question of the session's own is
  * never replaced so. A run that ends with no words says nothing and
@@ -38,7 +39,7 @@ import {
 	freshAnswering,
 	heard,
 } from "./answered.ts";
-import { askIn } from "./asking.ts";
+import { askIn, needsNothing } from "./asking.ts";
 import { type KeptKind, type KeptWants, sweepKept } from "./kept-wants.ts";
 
 /** What a `Blocked:` line that names nothing is listed as. */
@@ -106,7 +107,8 @@ export function hereWants(wanting: KeptWants): HereWants {
 			// An answer nobody has seen yet: a reply after it is one more.
 			const unread = standing?.answered === true;
 			// A block is over once a reply says nothing is left for them.
-			if (ending === "done" || ending === "waiting") wanting.settle("blocked");
+			if (ending === "done" || ending === "waiting" || needsNothing(text))
+				wanting.settle("blocked");
 			if (ending === "blocked") {
 				if (unread) wanting.settle("question");
 				wanting.say(

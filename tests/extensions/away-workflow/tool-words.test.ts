@@ -73,6 +73,26 @@ describe("what the away tool teaches of a message saved as a draft", () => {
 	});
 });
 
+describe("what the away tool teaches of an ask that no longer needs them", () => {
+	const line = AWAY_TOOL.promptGuidelines.find((one) =>
+		one.includes("`Needs you: nothing`"),
+	);
+
+	it("says what takes a listed ask back, in the line that teaches the mark", () => {
+		expect(line).toContain("end it with a last line starting `Needs you:`");
+		expect(line).toContain("stands until they answer it or");
+		expect(line).toContain(
+			"end a reply with the last line `Needs you: nothing`",
+		);
+	});
+
+	it("says never to write it while an ask still waits on them", () => {
+		expect(line).toContain(
+			"never write that line while an ask of yours still waits on them",
+		);
+	});
+});
+
 describe("what the away tool teaches of a push of a branch", () => {
 	const taught = AWAY_TOOL.promptGuidelines.filter((line) =>
 		line.includes("push of a branch"),

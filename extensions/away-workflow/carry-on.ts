@@ -25,7 +25,7 @@ import type { Notice } from "../../lib/internal/away/notify.ts";
 import type { PlanProgress } from "../../lib/internal/away/state.ts";
 import { endingOf } from "../../lib/internal/session/ending.ts";
 import type { OwnWants } from "../../lib/internal/session/wants.ts";
-import { askIn } from "./asking.ts";
+import { askIn, needsNothing } from "./asking.ts";
 import { MAX_NUDGES, type RunSummary } from "./keep-going.ts";
 import { withdrawNotices } from "./notices.ts";
 
@@ -74,10 +74,16 @@ export function endsAsking(text: string): boolean {
  * Whether a reply ends saying nothing is left for the person, which takes
  * back a question an earlier run asked: a session he has no window on
  * never hears him type, and its ask would otherwise stand for good.
+ *
+ * A last line `Needs you: nothing` says it as `Done:` and `Waiting:`
+ * do. On 9 December a seat's question was answered through a peer, it
+ * ended its next reply so, and its row stood on his list: only the two
+ * away endings took a question back, and a session he is not away from
+ * is taught neither.
  */
 export function saysNothingLeft(text: string): boolean {
 	const ending = endingOf(text);
-	return ending === "done" || ending === "waiting";
+	return ending === "done" || ending === "waiting" || needsNothing(text);
 }
 
 /**

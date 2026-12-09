@@ -6,8 +6,44 @@
 import { describe, expect, it } from "vitest";
 import {
 	askIn,
+	needsNothing,
 	needsYouLine,
 } from "../../../extensions/away-workflow/asking.ts";
+
+describe("a reply whose last line says nothing is needed", () => {
+	for (const last of [
+		"Needs you: nothing",
+		"Needs you: nothing.",
+		"**Needs you:** nothing",
+		"- Needs you: none for now",
+		"needs you: nothing more",
+	]) {
+		it(`reads "${last}" as its word that nothing waits on them`, () => {
+			expect(needsNothing(`It was answered elsewhere.\n\n${last}`)).toBe(true);
+		});
+	}
+
+	it("reads none where the mark asks for something", () => {
+		expect(needsNothing("Read it.\n\nNeeds you: your yes to merge")).toBe(
+			false,
+		);
+	});
+
+	it("reads none where the reply bears no mark", () => {
+		expect(needsNothing("Nothing is needed of you.")).toBe(false);
+	});
+
+	// A mark quoted or said higher up is no ending.
+	it("reads none where the mark is not its last line", () => {
+		expect(needsNothing("Needs you: nothing\n\nA peer's line was read.")).toBe(
+			false,
+		);
+	});
+
+	it("reads none of a reply with no words", () => {
+		expect(needsNothing("")).toBe(false);
+	});
+});
 
 describe("a reply marked as needing its person", () => {
 	it("is read from its last line, whatever dresses it", () => {

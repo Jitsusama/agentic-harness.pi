@@ -1086,6 +1086,41 @@ describe("saying what it wants of the person", () => {
 		]);
 	});
 
+	// On 9 December a seat's question was answered through a peer; its
+	// next reply ended so and its row stood on its person's list.
+	it("takes back a question when a later run ends Needs you: nothing", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Two ways on.\n\nNeeds you: which of the two?");
+		await pi.runEnds("A peer answered it.\n\nNeeds you: nothing");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["question", "which of the two?"],
+			["question", null],
+		]);
+	});
+
+	it("keeps a question through a later run that ends unmarked", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Two ways on.\n\nNeeds you: which of the two?");
+		await pi.runEnds("A peer's line was read.");
+
+		expect(saidOf(pi.wants)).toEqual([["question", "which of the two?"]]);
+	});
+
+	it("takes back a Blocked when a later run ends Needs you: nothing", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Blocked: your login to the registry.");
+		await pi.runEnds("A peer logged in.\n\nNeeds you: nothing");
+
+		expect(saidOf(pi.wants)).toContainEqual(["blocked", null]);
+	});
+
 	for (const ending of ["Waiting: #12 merging.", "Done: merged it."]) {
 		it(`takes back a question when a run away ends "${ending}"`, async () => {
 			const pi = activate();
