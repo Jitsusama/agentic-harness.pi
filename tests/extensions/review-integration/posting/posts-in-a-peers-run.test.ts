@@ -498,6 +498,15 @@ describe("a run that is still the person's", () => {
 		expect(posts()).toBe(1);
 	});
 
+	it("is one of theirs another's words are read into", async () => {
+		const { stub, hears, reviews, posts } = session([976]);
+		hears(`take a look at ${message}`);
+		await steered(stub, peersSteer("any news?"), "steer");
+
+		expect(await reviews(976)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
 	it("is one the mesh starts as a hold the session waited on ends", async () => {
 		const { stub, hears, reviews, posts } = session([974]);
 		hears(`take a look at ${message}`);

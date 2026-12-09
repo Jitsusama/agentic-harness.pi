@@ -144,7 +144,7 @@ const STILL = {
  * says so and doesn't read the change again for it.
  */
 const BEYOND =
-	"The person's ask that points at a link doesn't reach this change: its diff was first read in a run that another session's words began, its host puts it in the stack of no change read for that ask, and no read of the link was answered with its name. So nothing says they asked for a review of it.";
+	"The person's ask that points at a link doesn't reach this change: its diff was first read after another session's words began a run, with no line of theirs typed here since; its host puts it in the stack of no change read for that ask, and no read of the link was answered with its name. So nothing says they asked for a review of it.";
 
 /** What every {@link UNTYPED} line ends with: what the rule gives the person. */
 const NOBODYS =

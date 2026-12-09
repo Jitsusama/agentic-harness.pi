@@ -107,12 +107,15 @@ nothing, and after "stop the review" no line does. A pointing
 line's reach and a start's words live in the process: a pi that
 starts again keeps neither, so the reach is the shorter of a day
 and the time to the next start. A run that another session's
-words began adds less to it: from there until their next line, a
-change first read is in the line's reach only where its host puts
-it in the stack of a change the line had read, or an answer to a
-read of the link the line points at names it. Any other is said
-to be beyond the line, and its review waits on a showing and
-their word as an unasked one does (`begun.ts`).
+words began adds less to it: from there until the next line they
+type in the session's window, a change first read is in the
+line's reach only where its host puts it in the stack of a change
+the line had read, or an answer to a read of the link the line
+points at names it. Any other is said to be beyond the line, and
+its review waits on a showing and their word as an unasked one
+does (`begun.ts`). Another's words are a peer's message or steer,
+the machine's steer and a start's words; a hold ending or a wait
+on the person settling is the session's own work going on.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every

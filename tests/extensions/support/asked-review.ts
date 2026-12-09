@@ -60,6 +60,8 @@ export const session = (pulls: number[], more: object = {}) => {
 		...more,
 		...Object.assign({}, ...pulls.map((pull) => answered(pull))),
 		"api user": { stdout: JSON.stringify({ login: "joel", name: "Joel" }) },
+		// No other change is open beside those a case lists itself.
+		"pr list": { stdout: "[]" },
 	});
 	const hears = (text: string, source = "interactive", ctx: object = WINDOW) =>
 		stub.lifecycle.get("input")?.({ type: "input", text, source }, ctx);

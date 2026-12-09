@@ -8,13 +8,18 @@
  * that reading: which links the line holds, and whether a call the
  * session made was a read of one of them, so that what the call was
  * answered with is what the link leads to. A change such an answer
- * names is one the pointed message itself names, whoever's words the
- * session was following when it read the change.
+ * names is one that what the link leads to names, whoever's words the
+ * session was following when it read the change: for a chat
+ * message's link that is all its reader answered with, the thread or
+ * the channel from that time on, and not the one message alone.
  *
- * A read of a link holds the link in what it was given. A chat
- * message's link is seldom given whole: its reader takes the channel
- * and the time the link spells, so a call given both is a read of it
- * too, by the message's own time or its thread's.
+ * A read of a link holds the link in what it was given, as itself
+ * and not as the opening of a longer one. A chat message's link is
+ * seldom given whole: its reader takes the channel and the time the
+ * link spells, so a call given both is a read of it too, by the
+ * message's own time, as the link spells it or as a reader does, or
+ * by its thread's. A channel given by its name is not known for the
+ * link's, which spells only its id.
  *
  * The call is the session's, so this holds nothing against a session
  * that sets out to forge an answer: it bounds what another's words
@@ -38,14 +43,29 @@ const CHAT_MESSAGE = /\/archives\/([A-Z0-9]+)\/p(\d{10})(\d{6})(?!\d)/;
 /** The thread such a link says its message is in, by the thread's time. */
 const ITS_THREAD = /[?&]thread_ts=(\d{1,12}\.\d{1,9})/;
 
+/** What may follow a link in a longer one: more of a path or a number. */
+const MORE_OF_A_LINK = /^\/?[A-Za-z0-9_%~=+-]/;
+
+/** The first `most` characters of `text`, less a word the cut falls in. */
+function wholeWordsOf(text: string, most: number): string {
+	if (text.length <= most) return text;
+	let end = most;
+	// Stepped back by hand: a pattern anchored at the end tries every
+	// start of a long word.
+	while (end > 0 && !/\s/.test(text[end] ?? " ")) end -= 1;
+	return text.slice(0, end);
+}
+
 /**
  * The changes `answer` names, by a link or as its host labels one,
  * each by the key a change is kept by; from its first
- * {@link ANSWER_MOST} letters, since a message names what it is about
- * near its top and an answer can run to megabytes.
+ * {@link ANSWER_MOST} characters, since a message names what it is
+ * about near its top and an answer can run to megabytes. A word the
+ * cut falls in is left out, since a number cut short names another
+ * change.
  */
 export function changesNamedIn(answer: string): string[] {
-	const named = namedOn(answer.slice(0, ANSWER_MOST)).named;
+	const named = namedOn(wholeWordsOf(answer, ANSWER_MOST)).named;
 	return [...new Set(named.map((one) => `${one.repo}#${one.number}`))];
 }
 
@@ -81,16 +101,28 @@ function holds(given: string, word: string): boolean {
 	return false;
 }
 
+/** Whether `given` holds `link` itself, and not as the opening of a longer one. */
+function holdsLink(given: string, link: string): boolean {
+	let from = given.indexOf(link);
+	while (from >= 0) {
+		const end = from + link.length;
+		if (!MORE_OF_A_LINK.test(given.slice(end, end + 2))) return true;
+		from = given.indexOf(link, from + 1);
+	}
+	return false;
+}
+
 /**
  * Whether a call given `input` is a read of one of `links`: it was
  * given the link itself, or, for a chat message's link, its channel
- * and the time of the message or of the thread the link says it is in.
+ * and the time of the message, dotted or as the link spells it, or
+ * of the thread the link says it is in.
  */
 export function readsALink(input: unknown, links: readonly string[]): boolean {
 	const given = wordsOf(input);
 	if (given === undefined) return false;
 	return links.some((link) => {
-		if (given.includes(link)) return true;
+		if (holdsLink(given, link)) return true;
 		const at = CHAT_MESSAGE.exec(link);
 		if (at === null) return false;
 		const [, channel = "", seconds = "", rest = ""] = at;
@@ -98,6 +130,7 @@ export function readsALink(input: unknown, links: readonly string[]): boolean {
 		const thread = ITS_THREAD.exec(link)?.[1];
 		return (
 			holds(given, `${seconds}.${rest}`) ||
+			holds(given, `p${seconds}${rest}`) ||
 			(thread !== undefined && holds(given, thread))
 		);
 	});

@@ -98,12 +98,12 @@ import {
 	keepTypedLine,
 } from "../../lib/guardian/typed-lines.ts";
 import { startWordsOf } from "../../lib/internal/automated.ts";
-import {
-	isPersonsOwnText,
-	isPersonText,
-} from "../../lib/internal/session/driven.ts";
+import { isRecord } from "../../lib/internal/record.ts";
+import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
+import { isOthersSteerText } from "../../lib/mesh/steer.ts";
+import { SETTLED_OPENS } from "../../lib/mesh/waiting.ts";
 import {
 	forgetAsks,
 	hasPersonsWindow,
@@ -112,7 +112,13 @@ import {
 	noteStartedAsk,
 	pointedAt,
 } from "./asked.ts";
-import { noteBegun, noteNamed } from "./begun.ts";
+import {
+	noteBegun,
+	noteNamed,
+	noteRunOver,
+	noteTaken,
+	noteWaiting,
+} from "./begun.ts";
 
 /** How long a typed word stands: a working day's review, not a week's. */
 const TYPED_FOR_MS = 12 * 60 * 60 * 1000;
@@ -230,23 +236,46 @@ function isStartPrompt(state: Heard, text: string): boolean {
 }
 
 /**
- * The custom messages a peer's words reach a session in, as the mesh
- * names them (extensions/mesh-workflow/delivery.ts).
+ * The custom message the mesh starts a run with, as it names it
+ * (extensions/mesh-workflow/delivery.ts).
  */
-const PEERS_WORDS = new Set(["mesh", "mesh-glances"]);
+const MESH_TURN = "mesh";
+
+/** The tools that write what they are given and read nothing. */
+const WRITES_ONLY = new Set(["write", "edit"]);
+
+/**
+ * Whether a run the mesh starts with `message` is the session's own
+ * work going on: a hold it waited on is over, which delivers no
+ * peer's message, or what it raised for the person settled. Any
+ * other is begun over a peer's words: those delivered with it, or
+ * those handed over earlier that it is started to read.
+ */
+function isOwnMeshTurn(message: {
+	content: unknown;
+	details?: unknown;
+}): boolean {
+	const { details } = message;
+	if (isRecord(details) && Array.isArray(details.messages)) {
+		return details.messages.length === 0;
+	}
+	return answerOf(message.content).startsWith(SETTLED_OPENS);
+}
 
 /**
  * Whether words a session is given as a user's are another's: a
- * peer's or the machine's steer, or what a start left it. A turn the
- * harness starts itself is nobody's, and continues what came before.
+ * peer's or the machine's steer, under the harness's header or in
+ * the frame older logs hold, or what a start left it. Any other
+ * turn the harness starts itself is nobody's, and continues what
+ * came before.
  */
 function isOthersWords(text: string): boolean {
-	if (startWordsOf(text) !== undefined) return true;
-	return isPersonText(text) && !isPersonsOwnText(text);
+	return startWordsOf(text) !== undefined || isOthersSteerText(text);
 }
 
-/** What a call was answered with, as words. */
+/** What a call was answered with, or a message holds, as words. */
 function answerOf(content: unknown): string {
+	if (typeof content === "string") return content;
 	if (!Array.isArray(content)) return "";
 	return content
 		.flatMap((part: unknown) =>
@@ -264,6 +293,7 @@ function answerOf(content: unknown): string {
 export function hearTypedWords(pi: ExtensionAPI): void {
 	pi.on("agent_end", (_event, ctx) => {
 		noteRunEnd(ctx);
+		noteRunOver(ctx);
 		const state = heard(ctx);
 		state.runs = (state.runs ?? 0) + 1;
 	});
@@ -271,16 +301,24 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 	pi.on("before_agent_start", (event, ctx) => {
 		if (
 			event.messageType === "custom" &&
-			PEERS_WORDS.has(event.message.customType)
+			event.message.customType === MESH_TURN &&
+			!isOwnMeshTurn(event.message)
 		) {
 			noteBegun(ctx, "others");
 		}
 	});
+	// Another's words that waited for the run going begin what follows
+	// them as pi reads them.
+	pi.on("message_start", (event, ctx) => {
+		if (event.message.role !== "user") return;
+		noteTaken(ctx, answerOf(event.message.content));
+	});
 	// What a read of the link the person pointed at was answered with
 	// names the changes that link leads to.
 	pi.on("tool_result", (event, ctx) => {
+		if (event.isError || WRITES_ONLY.has(event.toolName)) return;
 		const pointed = pointedAt(ctx);
-		if (pointed === undefined || event.isError) return;
+		if (pointed === undefined) return;
 		const links = linksPointedAt(pointed.words);
 		if (links.length === 0 || !readsALink(event.input, links)) return;
 		noteNamed(ctx, pointed.line, changesNamedIn(answerOf(event.content)));
@@ -290,12 +328,14 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		// the session's node says.
 		if (event.source !== "interactive") {
 			if (noteStartedAsk(ctx, event.text)) noteBegun(ctx, "theirs");
-			// Read into a run under way, another's words began nothing.
-			else if (
-				event.streamingBehavior !== "steer" &&
-				isOthersWords(event.text)
-			) {
-				noteBegun(ctx, "others");
+			else if (isOthersWords(event.text)) {
+				// Queued behind a run under way, they begin what follows once
+				// pi reads them; read into it, they began nothing.
+				if (event.streamingBehavior === "followUp") {
+					noteWaiting(ctx, event.text);
+				} else if (event.streamingBehavior !== "steer") {
+					noteBegun(ctx, "others");
+				}
 			}
 			return;
 		}

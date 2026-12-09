@@ -222,11 +222,18 @@ async function seeChange(
 	);
 }
 
+/** A branch by its short name, however its host spells the ref. */
+const shortOf = (ref: string) => ref.replace(/^refs\/heads\//, "");
+
 /**
  * The changes `bound`'s host puts in its stack, each by the key a
  * change is kept by, where the run follows another's words and a
  * pointing line stands: what that line may take the change in by
- * (begun.ts). None where the host reads no stack or can't say now.
+ * (begun.ts). None where the host reads no stack, or where a head
+ * in it is named as its trunk is: a host that derives a stack from
+ * branch names puts every change based on the trunk beneath such a
+ * head, as a fork's own trunk is, so that stack joins nothing. Not
+ * told where the host can't say now.
  */
 async function matesWhereLed(
 	bound: BoundTarget,
@@ -234,8 +241,21 @@ async function matesWhereLed(
 	reach: Reach,
 ): Promise<string[] | undefined> {
 	if (reach === undefined || !begunByOthers(ctx)) return undefined;
-	const stack = await bound.stack().catch(() => undefined);
-	return (stack?.nodes ?? []).flatMap((node) => {
+	let stack: Awaited<ReturnType<BoundTarget["stack"]>>;
+	try {
+		stack = await bound.stack();
+	} catch {
+		return undefined;
+	}
+	if (stack === null) return [];
+	const { trunk } = stack;
+	if (
+		trunk !== undefined &&
+		stack.nodes.some((node) => shortOf(node.ref) === shortOf(trunk))
+	) {
+		return [];
+	}
+	return stack.nodes.flatMap((node) => {
 		if (node.change === undefined) return [];
 		const { ref, url } = node.change;
 		const key = changeKey({

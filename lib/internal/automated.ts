@@ -41,8 +41,11 @@ export function automatedHeader(reason: string): string {
  * Why an automated turn was sent, as its header says it, or nothing
  * where `text` opens with no header.
  */
-export function automatedReasonOf(_text: string): string | undefined {
-	return undefined;
+export function automatedReasonOf(text: string): string | undefined {
+	const opening = text.trimStart();
+	if (!opening.startsWith(HEADER_OPENING)) return undefined;
+	const close = opening.indexOf(".]", HEADER_OPENING.length);
+	return close < 0 ? undefined : opening.slice(HEADER_OPENING.length, close);
 }
 
 /** An automated turn: the header, then what it says. */
