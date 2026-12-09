@@ -893,6 +893,7 @@ export function answerLook(
 	id: string,
 	given: GivenAnswer,
 	now: Date = new Date(),
+	_showing?: number,
 ): Look | undefined {
 	const look = lookNow(dir, id);
 	if (!look || !answerable(look)) return undefined;
@@ -916,6 +917,7 @@ export function answerLateLook(
 	id: string,
 	given: GivenAnswer,
 	now: Date = new Date(),
+	_showing?: number,
 ): Look | undefined {
 	const look = lookNow(dir, id);
 	if (!look || answerable(look) || look.answeredAt !== undefined) {

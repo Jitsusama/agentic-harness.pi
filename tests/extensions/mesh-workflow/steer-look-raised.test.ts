@@ -5,11 +5,13 @@
  * late, answered whatever the second asked.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	ANSWER_NOT_TAKEN,
+	ANSWER_SHOWN_AGAIN,
 	answerLookSteered,
 	LOOK_SHOWN_AGAIN,
 } from "../../../extensions/mesh-workflow/steer.ts";
@@ -26,10 +28,13 @@ describe("an answer naming the showing of a look it read", () => {
 	let looks: string;
 	let said: string[];
 	let told: string[];
+	/** What each telling gave for the person's own list, where it did. */
+	let listed: (string | undefined)[];
 	beforeEach(() => {
 		looks = mkdtempSync(join(tmpdir(), "looks-shown-"));
 		said = [];
 		told = [];
+		listed = [];
 	});
 	afterEach(() => rmSync(looks, { recursive: true, force: true }));
 
@@ -63,13 +68,19 @@ describe("an answer naming the showing of a look it read", () => {
 		file: "f",
 	});
 
-	const take = (steer: Steer): boolean =>
+	const take = (
+		steer: Steer,
+		answering = { session: "s1", quest: "Q1" },
+	): boolean =>
 		answerLookSteered(
 			steer,
 			looks,
-			{ session: "s1", quest: "Q1" },
+			answering,
 			(text) => said.push(text),
-			(text) => told.push(text),
+			(text, onHisList) => {
+				told.push(text);
+				listed.push(onHisList);
+			},
 		);
 
 	it("is taken where the look still says that showing", () => {
@@ -95,6 +106,61 @@ describe("an answer naming the showing of a look it read", () => {
 		expect(looksIn(looks)[0]?.answer, "nothing kept").toBeUndefined();
 		expect(said, "the agent hears nothing").toEqual([]);
 		expect(told).toEqual([LOOK_SHOWN_AGAIN]);
+	});
+
+	it("tells the agent what the showing it answered asked", () => {
+		const id = shownTwice();
+
+		take(answer(id, "Yes", 2));
+
+		expect(said[0], "what the agent hears").toContain(
+			"Say whether to throw it away.",
+		);
+		expect(said[0]).not.toContain("Say whether to send it.");
+	});
+
+	it("says for the person's list that the look was shown again and still waits", () => {
+		// His list read "nothing here waits for it any more" of a look
+		// that waited still, as it now reads.
+		const id = shownTwice();
+
+		take(answer(id, "Yes", 1));
+
+		expect(ANSWER_SHOWN_AGAIN, "its own words").toMatch(/still waits/u);
+		expect(ANSWER_SHOWN_AGAIN).not.toBe(ANSWER_NOT_TAKEN);
+		expect(listed, "what his list is given").toEqual([ANSWER_SHOWN_AGAIN]);
+	});
+
+	it("gives the person's list no words of its own where the look is gone", () => {
+		take(answer("0000000000000000", "Yes", 1));
+
+		expect(listed, "what his list is given").toEqual([undefined]);
+	});
+
+	it("answers nothing where the look says no showing and the answer names one", () => {
+		// A look kept before looks counted, or one a writer rewrote.
+		const id = shownTwice();
+		const file = join(looks, `${id}.json`);
+		const { raised: _dropped, ...rest } = JSON.parse(
+			readFileSync(file, "utf8"),
+		) as Record<string, unknown>;
+		writeFileSync(file, JSON.stringify(rest));
+
+		expect(take(answer(id, "Yes", 2)), "the answer taken").toBe(false);
+		expect(looksIn(looks)[0]?.state).toBe("waiting");
+		expect(told).toEqual([LOOK_SHOWN_AGAIN]);
+	});
+
+	it("holds an answer to its showing for the session on the look's quest too", () => {
+		const id = shownTwice();
+		const onItsQuest = { session: "s2", quest: "Q1" };
+
+		expect(take(answer(id, "Yes", 1), onItsQuest), "an earlier showing").toBe(
+			false,
+		);
+		expect(take(answer(id, "Yes", 2), onItsQuest), "the one it says").toBe(
+			true,
+		);
 	});
 
 	it("answers nothing where what it names is no count", () => {

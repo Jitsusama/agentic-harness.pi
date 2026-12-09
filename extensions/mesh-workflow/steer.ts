@@ -290,6 +290,12 @@ export const LOOK_TAKES_CHOICES =
 export const LOOK_SHOWN_AGAIN =
 	"An answer from outside this window named another showing of something on the person's look list than the one it now says, so nothing was answered, and the look is as it was.";
 
+/**
+ * Why an answer's talk says it failed where its look was shown again
+ * after the person read it.
+ */
+export const ANSWER_SHOWN_AGAIN = "";
+
 /** The session a look's answer reaches, and its quest. */
 export interface Answering {
 	readonly session: string;
@@ -313,7 +319,7 @@ export function answerLookSteered(
 	looks: string,
 	answering: Answering,
 	say: (text: string) => void,
-	tell: (text: string) => void,
+	tell: (text: string, onHisList?: string) => void,
 ): boolean {
 	const { look: id, given, raised } = steer;
 	const look = looksIn(looks).find((one) => one.id === id);
@@ -389,6 +395,7 @@ export function markAnswer(
 	session: string,
 	taken: boolean,
 	at: Date = new Date(),
+	_why: string = ANSWER_NOT_TAKEN,
 ): void {
 	if (!isTalkId(talk)) return;
 	try {
