@@ -39,6 +39,7 @@
  * note had started a run between (council 000011, F40).
  */
 
+import { join } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -46,9 +47,15 @@ import type {
 import { hosted } from "../../lib/core/session/index.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
 import { isAway, onAwayChange } from "../../lib/internal/away/state.ts";
+import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
+import {
+	keepOwnLine,
+	ownLineOf,
+} from "../../lib/internal/session/own-lines.ts";
 import {
 	type Carry,
 	ROLLOVER_CARRY,
@@ -60,6 +67,7 @@ import {
 import { sayStrip } from "../../lib/internal/session/strip.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { findJobHost, type Job } from "../../lib/jobs/host.ts";
+import { loadedQuest } from "../../lib/mesh/address.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
@@ -377,17 +385,59 @@ export default function standingWidget(
 		restore(ctx);
 	});
 
+	/** This machine's name, as first read: one file a day for a session. */
+	let machine: string | undefined;
+	/** Whether the window was told that its lines aren't being kept. */
+	let unkeptSaid = false;
+	/**
+	 * Write a line of the person's to the one record of what they asked
+	 * for and where, as it is read: an account of it rebuilt from every
+	 * session's log came late and by hand. A line that can't be written
+	 * is dropped, never failing the prompt, and the window is told once,
+	 * since a record that stopped hearing lines would otherwise be found
+	 * out days later by what it lacked.
+	 */
+	const keepLine = (ctx: ExtensionContext, words: string, at: number) => {
+		try {
+			const session = ctx.sessionManager.getSessionId();
+			machine ??= thisMachine(env);
+			const why = keepOwnLine(
+				stateDir("own-lines"),
+				{
+					at,
+					session,
+					quest: loadedQuest(
+						session,
+						join(stateDir("quest-workflow"), "sessions"),
+					),
+					machine,
+					...ownLineOf(words),
+				},
+				zone,
+			);
+			if (why === undefined || unkeptSaid) return;
+			unkeptSaid = true;
+			ctx.ui.notify(
+				`The record of the lines you say isn't being written (${why}), so what you say here is kept only in this session's log.`,
+				"warning",
+			);
+		} catch {
+			// The record is a convenience: the line is read all the same.
+		}
+	};
+
 	// A line of the person's as pi reads it, typed at the window, sent by
 	// a client or said from the launcher: the prompt a run starts with,
 	// or a line read into a run. Words under the harness's header (a
 	// reopen's, a spawn's brief), in a peer's frame or written for a
 	// bare Resume are no line of theirs, though they come the same way,
 	// and a line pi never reads is no line here.
-	pi.on("message_start", async (event) => {
+	pi.on("message_start", async (event, ctx) => {
 		if (event.message.role === "assistant") worked = true;
 		const words = lineWords(event.message);
 		if (words === undefined || !isSaidLine(words)) return;
 		personSpoke(event.message.timestamp);
+		keepLine(ctx, words, event.message.timestamp);
 	});
 	// What each request sends: the person's line, then the note behind it.
 	pi.on("context", (event) => {
