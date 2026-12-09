@@ -2,23 +2,30 @@
  * A carry away from a cloud room starts no program a tree's own
  * settings name (lib/internal/carry/carry-away.ts): a fenced command
  * there writes those settings, and the carry's git runs outside every
- * fence. Through real git and real programs, each of which leaves a
- * mark where it ran; the same carry off a room shows the mark is one
- * the program does leave.
+ * fence. Nor one a repository inside the tree names, nor as a carried
+ * tree is let go there (settle.ts). Through real git and real
+ * programs, each of which leaves a mark where it ran; the same carry
+ * off a room shows the mark is one the program does leave.
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { createGitRebaser } from "../../../../lib/core/work/index.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import {
 	carryRest,
 	type RestLine,
 } from "../../../../lib/internal/carry/rest.ts";
+import {
+	type SettleLine,
+	settle,
+} from "../../../../lib/internal/carry/settle.ts";
 import { staysHere } from "../../../../lib/internal/carry/stays-here.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { QUEST, SESSION } from "./support/arriving.ts";
+import { snapshotOf } from "./support/last-copy.ts";
 import {
 	bareOrigin,
 	cloneAt,
@@ -52,11 +59,12 @@ async function treeOnRoom(does: string) {
 	writeFileSync(program, `#!/bin/sh\necho ran >> '${mark}'\n${does}\n`, {
 		mode: 0o755,
 	});
+	const into = join(folder(made, "scratch"), QUEST, "handover", "room");
 	/** Carries the tree away, from a room or from a machine that is none. */
-	const carried = async (onRoom: boolean) => {
+	const carried = async (onRoom: boolean, through: Exec = exec) => {
 		const away = await carryAway({
-			exec,
-			into: join(folder(made, "scratch"), QUEST, "handover", "room"),
+			exec: through,
+			into,
 			home: room.home,
 			quest: QUEST,
 			session: { id: SESSION, cwd: tree },
@@ -65,7 +73,68 @@ async function treeOnRoom(does: string) {
 		});
 		return away.trees[0];
 	};
-	return { room, tree, program, mark, carried };
+	return { room, tree, program, mark, into, carried };
+}
+
+/**
+ * A repository inside `tree`, named in the tree's index, whose own
+ * settings have `program` clean a file changed in it since: to the
+ * size it had, so git reads the file to tell.
+ */
+async function repositoryInside(tree: string, program: string): Promise<void> {
+	const inner = join(tree, "inner");
+	mkdirSync(inner);
+	await git(inner, "init", "-q");
+	await git(inner, "config", "user.email", "test@example.com");
+	await git(inner, "config", "user.name", "Test");
+	await git(inner, "config", "commit.gpgsign", "false");
+	await commit(inner, "inner.txt", "first\n");
+	await git(tree, "add", "inner");
+	await git(tree, "commit", "-q", "-m", "name the repository inside");
+	await git(inner, "config", "filter.theirs.clean", program);
+	writeFileSync(join(inner, ".gitattributes"), "* filter=theirs\n");
+	writeFileSync(join(inner, "inner.txt"), "other\n");
+}
+
+/**
+ * A worktree in a room's shared trees that was carried away, whose
+ * settings name a filesystem monitor since, let go: on a room, or on
+ * a machine that is none.
+ */
+async function letGoAfter(onRoom: boolean) {
+	const {
+		room,
+		tree: checkout,
+		program,
+		mark,
+		into,
+	} = await treeOnRoom("exit 1");
+	const tree = join(room.trees, "app-cut");
+	await git(checkout, "worktree", "add", "-q", "-b", "cut", tree);
+	await commit(tree, "cut.txt", "unpushed\n");
+	await carryAway({
+		exec,
+		into,
+		home: room.home,
+		quest: QUEST,
+		session: { id: SESSION, cwd: tree },
+		trees: [tree],
+		room,
+	});
+	await git(checkout, "config", "core.fsmonitor", program);
+	const lines: SettleLine[] = [];
+	await settle({
+		exec,
+		from: into,
+		session: SESSION,
+		home: room.home,
+		runsHere: false,
+		holderOf: async () => undefined,
+		forget: () => undefined,
+		say: (line) => lines.push(line),
+		...(onRoom ? { room } : {}),
+	});
+	return { lines, ran: existsSync(mark) };
 }
 
 /** Each setting that names a program by a name the tree chooses, and what has git start it. */
@@ -101,6 +170,72 @@ describe("a carry away from a cloud room", () => {
 			expect(existsSync(mark), "the program ran").toBe(false);
 		},
 	);
+
+	// A fenced command can make a repository inside the tree, settings
+	// and all, and name its folder in the tree's index: git starts in
+	// each folder so named as it reads the tree.
+	it("starts no program a repository inside the tree names, though the tree's index names its folder, and carries the tree", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("cat");
+		await repositoryInside(tree, program);
+
+		const went = await carried(true);
+
+		expect(went).toMatchObject({ kind: "carried", path: tree });
+		expect(existsSync(mark), "the program ran").toBe(false);
+	});
+
+	// A fenced command may write a setting while the carry reads the
+	// tree, and each reader takes a git that failed for git's own no:
+	// a tree whose head couldn't be told, or with no commits to bundle.
+	it("leaves the tree here saying which setting, where one is written once its first git has run", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("cat");
+		writeFileSync(join(tree, ".gitattributes"), "* filter=theirs\n");
+		let written = false;
+		const writing: Exec = async (command, args) => {
+			const said = await exec(command, args);
+			if (!written && args.includes("remote.origin.url")) {
+				written = true;
+				await git(tree, "config", "filter.theirs.clean", program);
+			}
+			return said;
+		};
+
+		const went = await carried(true, writing);
+
+		expect(written, "the setting was written as the tree was read").toBe(true);
+		expect(went).toMatchObject({ kind: "refused", path: tree });
+		expect(went?.kind === "refused" ? went.why : "").toMatch(
+			/name a program for filter\.theirs\.clean.+ So it wasn't read whole, nothing of it is carried, and it stays here\.$/u,
+		);
+		expect(existsSync(mark), "the program ran").toBe(false);
+	});
+
+	// A snapshot the carry doesn't take is asked only whether git reads
+	// a tree in it, which starts nothing: refused for its settings, it
+	// read as a last copy and held every carry of its session.
+	it("isn't held for a snapshot it doesn't take whose settings name such a program", async () => {
+		const { room, tree, program, mark, into } = await treeOnRoom("cat");
+		const snapshot = await snapshotOf(tree, join(room.trees, "snapshot-kept"));
+		const going = {
+			exec,
+			into,
+			home: room.home,
+			quest: QUEST,
+			session: { id: SESSION, cwd: room.home },
+			pinned: [snapshot],
+			room,
+		};
+		const first = await carryAway({ ...going, trees: [snapshot] });
+		await git(tree, "config", "filter.theirs.clean", program);
+
+		const next = await carryAway({ ...going, trees: [] });
+
+		expect(first.trees, "it went with work once").toMatchObject([
+			{ kind: "carried", path: snapshot },
+		]);
+		expect(next.trees).toEqual([]);
+		expect(existsSync(mark), "the program ran").toBe(false);
+	});
 
 	// Before a carry, a room it would go to is asked of with the trees'
 	// own git, their settings as they stand: which branch a tree is on,
@@ -195,6 +330,19 @@ describe("what is left of a quest carried away from a cloud room", () => {
 	);
 });
 
+// The session may be long gone when its old place is let go, and a
+// fenced command there may have written the tree's settings since.
+describe("a carried tree let go on a cloud room", () => {
+	it("starts no filesystem monitor its settings name since, and is let go", async () => {
+		const { lines, ran } = await letGoAfter(true);
+
+		expect(lines).toContainEqual(
+			expect.objectContaining({ kind: "tree", did: "let go" }),
+		);
+		expect(ran, "the program ran").toBe(false);
+	});
+});
+
 // What the cases above would miss without it: that each program is
 // one git does start for a carry's commands where nothing is put aside.
 describe("the same carry away from a machine that is no room", () => {
@@ -205,6 +353,21 @@ describe("the same carry away from a machine that is no room", () => {
 		await carried(false);
 
 		expect(existsSync(mark), "the program ran").toBe(true);
+	});
+
+	it("starts the program a repository inside the tree names, where the tree's index names its folder", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("cat");
+		await repositoryInside(tree, program);
+
+		await carried(false);
+
+		expect(existsSync(mark), "the program ran").toBe(true);
+	});
+
+	it("starts the filesystem monitor a carried tree's settings name since, as the tree is let go", async () => {
+		const { ran } = await letGoAfter(false);
+
+		expect(ran, "the program ran").toBe(true);
 	});
 
 	it.each(BY_NAME)(
