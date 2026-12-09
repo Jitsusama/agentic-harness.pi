@@ -18,6 +18,7 @@
  * machine whose settings live elsewhere leaves it off.
  */
 
+import { homedir } from "node:os";
 import { loadPackageConfig } from "../../internal/config/loader.ts";
 import { packageConfigPath } from "../../internal/paths.ts";
 import { isRecord } from "../../internal/record.ts";
@@ -29,16 +30,19 @@ export const NODE_WORD_FREES_KEY = "nodeWordFrees";
 /** What the sweep's line says where the switch is off. */
 export const SWITCHED_OFF = `the package config's ${WORK_SLUG}.${NODE_WORD_FREES_KEY} isn't true on this machine`;
 
+/** The file the switch is read from, under `home`. */
+export function nodeWordFreesFile(home: string = homedir()): string {
+	return packageConfigPath({}, home);
+}
+
 /**
- * Whether the config at `configPath`, the home folder's own unless
- * named, lets the node's word free a tree: only where the `work`
- * section says exactly `true`. A config that can't be read, or says
- * anything else, leaves it off.
+ * Whether the config under `home` lets the node's word free a tree:
+ * only where the `work` section says exactly `true`.
  */
 export async function nodeWordFreesOn(
-	configPath: string = packageConfigPath({}),
+	home: string = homedir(),
 ): Promise<boolean> {
-	const loaded = await loadPackageConfig(configPath);
+	const loaded = await loadPackageConfig(nodeWordFreesFile(home));
 	if (!loaded.ok) return false;
 	const section = loaded.config.sections[WORK_SLUG];
 	return isRecord(section) && section[NODE_WORD_FREES_KEY] === true;

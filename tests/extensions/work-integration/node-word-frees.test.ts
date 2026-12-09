@@ -8,7 +8,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeSigns } from "../../../extensions/work-integration/node-stands.ts";
 import {
 	freesNothingFor,
@@ -335,11 +335,62 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 
 		expect(answer.answers).toBeUndefined();
 		expect(answer.unfreed).toBe(
-			"the package config's work.nodeWordFrees isn't true on this machine",
+			"work.nodeWordFrees isn't true in ~/.config/pi/agentic-harness.pi/config.json on this machine",
 		);
 		expect(answer.stands, "it still keeps by what was read").toEqual(
 			new Map([["finished", "ended"]]),
 		);
+	});
+
+	describe("asked with no switch of the asker's own", () => {
+		let place: string;
+
+		/** A package config under `root`, as a config home, switched on. */
+		function switchedOnUnder(root: string): void {
+			const folder = join(root, "pi", "agentic-harness.pi");
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(
+				join(folder, "config.json"),
+				JSON.stringify({
+					version: 1,
+					sections: { work: { nodeWordFrees: true } },
+				}),
+			);
+		}
+
+		beforeEach(() => {
+			place = mkdtempSync(join(tmpdir(), "switch-home-"));
+			mkdirSync(join(place, "home"));
+			vi.stubEnv("HOME", join(place, "home"));
+			vi.stubEnv("XDG_CONFIG_HOME", join(place, "elsewhere"));
+		});
+
+		afterEach(() => {
+			vi.unstubAllEnvs();
+			rmSync(place, { recursive: true, force: true });
+		});
+
+		it("passes none on where only a config home elsewhere switches the word on", async () => {
+			switchedOnUnder(join(place, "elsewhere"));
+			const { said } = asking([whole()], { switchedOn: undefined });
+
+			const answer = await said;
+
+			expect(answer.answers).toBeUndefined();
+			expect(answer.unfreed).toBe(
+				"work.nodeWordFrees isn't true in ~/.config/pi/agentic-harness.pi/config.json on this machine",
+			);
+		});
+
+		it("passes them on where the home folder's own config switches it on", async () => {
+			switchedOnUnder(join(place, "home", ".config"));
+			const { said } = asking([whole()], { switchedOn: undefined });
+
+			const answer = await said;
+
+			expect(answer.unfreed).toBeUndefined();
+			expect(answer.answers).toHaveLength(1);
+		});
 	});
 
 	it("says what else stands in the way before it says the switch is off", async () => {
