@@ -14,6 +14,7 @@ import {
 	keysWhileWaiting,
 	NODE_STARTS_WITHIN_MS,
 	nodeStartsStill,
+	STAMPED_AHEAD_MS,
 	sameMachine,
 } from "../../../../lib/internal/carry/carried-join.ts";
 import {
@@ -451,7 +452,17 @@ describe("a carried session whose carry failed before it left", () => {
 			nodeStartsStill(word(NODE_STARTS_WITHIN_MS + 1), now),
 			"a moment past it",
 		).toBe(false);
-		expect(nodeStartsStill(word(-1), now), "stamped ahead").toBe(false);
+		// A stamp rounded up to its second, or a clock stepped back a
+		// moment: kept waiting on a key, the window would hold the session
+		// through the very minute its node starts it in.
+		expect(
+			nodeStartsStill(word(-STAMPED_AHEAD_MS), now),
+			"stamped a moment ahead",
+		).toBe(true);
+		expect(
+			nodeStartsStill(word(-STAMPED_AHEAD_MS - 1), now),
+			"stamped further ahead than that",
+		).toBe(false);
 		expect(nodeStartsStill({ step: "push" }, now), "no time").toBe(false);
 		expect(failedSays("kestrel", word(5 * 60_000), "01a1", now, true)).toBe(
 			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and it said so 5 minutes ago: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here. Press any key to close this window.",
@@ -470,13 +481,17 @@ describe("a carried session whose carry failed before it left", () => {
 
 	// Its node writes the word by this machine's clock, so one stamped
 	// ahead of it was said before that clock was set back, or by
-	// something else: it would read as said this minute for good.
-	it("promises no start where the word is stamped ahead of this clock", () => {
+	// something else: it would read as said this minute for good. One a
+	// moment ahead reads as just said.
+	it("promises no start where the word is stamped ahead of this clock by more than a moment", () => {
 		const now = 10 * 60_000;
 		const ahead = (by: number) =>
 			failedSays("kestrel", { step: "push", said: now + by }, "01a1", now);
 
-		expect(ahead(1)).toBe(
+		expect(ahead(STAMPED_AHEAD_MS)).toBe(
+			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again within 1 minute; `mycelium sessions` says where it is.",
+		);
+		expect(ahead(STAMPED_AHEAD_MS + 1)).toBe(
 			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and its word is stamped ahead of this machine's clock: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here.",
 		);
 		expect(ahead(60 * 60_000)).toContain(

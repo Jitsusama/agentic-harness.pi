@@ -22,16 +22,17 @@ import { hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	dropFailedCarries,
+	dropWrongCarries,
+	letInHere,
+} from "../../../../lib/internal/carry/set-aside.ts";
+import {
 	finishStaged,
 	stagingOf,
 } from "../../../../lib/internal/carry/stage.ts";
 import {
-	byHand,
 	carriedAway,
 	carryFailedHere,
-	dropFailedCarries,
-	dropWrongCarries,
-	letInHere,
 	neverLeft,
 	whereItWent,
 } from "../../../../lib/internal/carry/went.ts";
@@ -287,25 +288,10 @@ describe("letting a session in here on the word that its carry failed", () => {
 		expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
 	});
 
-	// Removed, or moved out of its handover, it is no longer what a
-	// later word of that carry is weighed against; and one that isn't
-	// the file its word names is another carry's, to be left.
-	it("asks that a file it couldn't move be renamed to the name it was meant for, and one that isn't the carry's only looked at", () => {
-		expect(byHand({ file: "/h/s.done.json", why: "EPERM" })).toBe(
-			"look at what stands there by hand",
-		);
-		expect(
-			byHand({
-				file: "/h/s.done.json",
-				why: "EPERM",
-				to: "/h/s.carry-dropped.json",
-			}),
-		).toBe(
-			"rename it by hand to /h/s.carry-dropped.json, and don't remove it, since a later word of that carry is weighed against it there",
-		);
-	});
-
-	it("answers what was left standing, with why, where the file couldn't be moved", () => {
+	// The file has a name of the start's own by then, and the second
+	// name holds something: a rename by hand to it is not the move
+	// that failed, so none is named.
+	it("answers what was left standing, with why and no name to move it to, where the file couldn't be moved", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		failed(workspaces, LEFT);
@@ -317,7 +303,6 @@ describe("letting a session in here on the word that its carry failed", () => {
 				{
 					file,
 					why: expect.stringMatching(/EISDIR|ENOTEMPTY|EEXIST/),
-					to: asideIn(workspaces),
 				},
 			],
 		});
@@ -450,6 +435,42 @@ describe("a failed carry's done file set aside where one was set aside before", 
 
 		expect(existsSync(file), "its done file stands").toBe(false);
 		expect(existsSync(asideIn(workspaces)), "set aside").toBe(true);
+	});
+});
+
+// A session still open here made one carry, and asks of that one: a
+// later carry of it, made by another pi once it ran here again, writes
+// its done file under the same name.
+describe("asking whether a window's own carry is the one that failed", () => {
+	it("answers the step where the failed carry holds the stamp the window's did", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+
+		expect(neverLeft(asked(workspaces), { stamp: stampOf(LEFT) })).toBe("push");
+	});
+
+	it("answers nothing where the failed carry is another, stamped since", () => {
+		const workspaces = folder(made, "workspaces");
+		const later = LEFT + 60_000;
+		done(workspaces, later);
+		failed(workspaces, later);
+
+		expect(
+			neverLeft(asked(workspaces), { stamp: stampOf(LEFT) }),
+			"asked of the window's own",
+		).toBeUndefined();
+		expect(neverLeft(asked(workspaces)), "asked of the newest").toBe("push");
+	});
+
+	// A window whose own done file couldn't be read as it was marked
+	// knows no stamp: it is not let in on a carry that holds one.
+	it("answers nothing where the window knows no stamp and the failed carry holds one", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+
+		expect(neverLeft(asked(workspaces), { stamp: undefined })).toBeUndefined();
 	});
 });
 

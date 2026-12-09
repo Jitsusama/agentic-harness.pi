@@ -60,6 +60,10 @@ const IDS = [
 	"s-hosted",
 	"s-again",
 	"s-closed",
+	"s-order",
+	"s-latch",
+	"s-other",
+	"s-threw",
 ];
 
 /** What a session that carried to penelope is turned away with. */
@@ -279,6 +283,106 @@ describe("a session that carried and stayed open here", () => {
 		expect(told, "whoever latched it as carried is told once").toBe(1);
 	});
 
+	// A window handed to the join, whose close still hangs, writes to
+	// nothing until its latch is told: said first, the one line went
+	// nowhere, and the mark it lifts as it is said never says it again.
+	it("tells whoever latched it as carried before it says so", async () => {
+		const { ctx, home } = session("s-order");
+		const written: string[] = [];
+		const saidBy: number[] = [];
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => saidBy.push(written.length),
+		});
+		nodeSaysFailed("s-order", done);
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation((text) => {
+				written.push(String(text));
+				return true;
+			});
+
+		try {
+			turnedAway("s-order");
+		} finally {
+			stderr.mockRestore();
+		}
+
+		expect(saidBy, "lines said by the time its latch was told").toEqual([0]);
+		expect(written).toEqual([`carry: s-order: ${STAYED}\n`]);
+	});
+
+	// Its done file is set aside and its hold let go by then: stopped
+	// there, it took nothing and nothing was left to lift its mark.
+	it("takes prompts again, and says so, though whoever latched it couldn't be told", async () => {
+		const { ctx, home } = session("s-latch");
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => {
+				throw new Error("its latch is gone");
+			},
+		});
+		nodeSaysFailed("s-latch", done);
+
+		let after: string | undefined = "unasked";
+		const written = stderrOf(() => {
+			after = turnedAway("s-latch");
+		});
+
+		expect(after, "once its node said so").toBeUndefined();
+		expect(written).toEqual([`carry: s-latch: ${STAYED}\n`]);
+		expect(takesPrompt(ctx), "a typed prompt is taken").toBe(true);
+	});
+
+	// The doors that look at its mark read any throw as a context gone,
+	// and one of them stops looking for good: a look that can't be made
+	// answers what the mark said until then, and the next is made anew.
+	it("stays as carried at a look that throws, and takes prompts at the next that doesn't", async () => {
+		const { ctx, home } = session("s-threw");
+		let broken = false;
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			now: () => {
+				if (broken) throw new Error("no clock");
+				return Date.now();
+			},
+		});
+		nodeSaysFailed("s-threw", done);
+
+		broken = true;
+		let during: string | undefined = "unasked";
+		const written = stderrOf(() => {
+			during = turnedAway("s-threw");
+		});
+		broken = false;
+
+		expect(during, "at the look that threw").toBe(LEFT);
+		expect(written, "nothing is said").toEqual([]);
+		expect(existsSync(done), "its done file stands").toBe(true);
+		expect(turnedAway("s-threw"), "at the look after").toBeUndefined();
+	});
+
+	// The session ran here again in another pi, which carried it under
+	// the same quest: that carry's done file took the place of this
+	// window's, and its failing says nothing of the one this window
+	// made, which went. Let in on it, this window took prompts into a
+	// session that had gone on elsewhere since.
+	it("stays as carried where the carry its node says failed is a later one, made by another pi", async () => {
+		const { ctx, home } = session("s-other");
+		const done = await carryThisSession(ctx, "penelope", { home });
+		const held = JSON.parse(readFileSync(done, "utf8")) as { at: string };
+		const later = new Date(Date.parse(held.at) + 1_000).toISOString();
+		writeFileSync(done, JSON.stringify({ ...held, at: later }));
+		nodeSaysFailed("s-other", done);
+
+		const written = stderrOf(() => turnedAway("s-other"));
+
+		expect(turnedAway("s-other"), "its own carry went").toBe(LEFT);
+		expect(written, "nothing is said").toEqual([]);
+		expect(takesPrompt(ctx), "a typed prompt is taken").toBe(false);
+		expect(existsSync(done), "the later carry's done file stands").toBe(true);
+	});
+
 	it("says so on its screen where it has one, and not on standard error", async () => {
 		const { ctx, home, said } = session("s-screen", true);
 		const done = await carryThisSession(ctx, "penelope", { home });
@@ -361,7 +465,7 @@ describe("a session that carried and stayed open here", () => {
 		const written = stderrOf(() => turnedAway("s-linked"));
 
 		expect(written).toEqual([
-			`carry: s-linked: ${STAYED} Its done file, ${done}, couldn't be set aside, so a later carry of its quest would push it again: rename it by hand to ${join(handover, "s-linked.carry-dropped.json")}, and don't remove it, since a later word of that carry is weighed against it there. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
+			`carry: s-linked: ${STAYED} Its done file, ${done}, couldn't be set aside, so a later carry of its quest would push it again: look at what stands there by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
 		]);
 		expect(turnedAway("s-linked")).toBeUndefined();
 		expect(existsSync(join(real, "s-linked.done.json")), "it stands").toBe(

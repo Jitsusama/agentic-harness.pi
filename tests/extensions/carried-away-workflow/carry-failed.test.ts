@@ -6,6 +6,7 @@
  * is judged by its mark alone, which its own carry lifts.
  */
 import {
+	chmodSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -56,9 +57,27 @@ afterEach(putBack);
 
 const LINE = "This session was carried to kestrel and is closing here.";
 
-/** What a person is asked to do with a carry's file that couldn't be moved to its name `as`. */
-const byHandTo = (handover: string, as: "dropped" | "opened") =>
-	`rename it by hand to ${join(handover, `${SESSION}.carry-${as}.json`)}, and don't remove it, since a later word of that carry is weighed against it there`;
+/** What a person is asked to do with a failed carry's file the disk wouldn't name twice. */
+const byHandTo = (handover: string) =>
+	`rename it by hand to ${join(handover, `${SESSION}.carry-dropped.json`)}, and don't remove it, since a later word of that carry is weighed against it there`;
+
+/** What he is asked to do with one that wasn't moved for what its handover is. */
+const LOOK_BY_HAND = "look at what stands there by hand";
+
+/**
+ * Runs `look` with the handover of `workspaces` taking no new name,
+ * as a folder its start can't write does; root writes any folder.
+ */
+async function unwritable(workspaces: string, look: () => unknown) {
+	const handover = dirname(doneFileIn(workspaces));
+	chmodSync(handover, 0o500);
+	try {
+		await look();
+	} finally {
+		// So the folder can be taken out whatever failed above.
+		chmodSync(handover, 0o700);
+	}
+}
 
 describe("a start on a session whose carry from here failed before it left", () => {
 	it("is let in, asking no node where it went", async () => {
@@ -181,9 +200,33 @@ describe("a start on a session whose carry from here failed before it left", () 
 			expect(existsSync(join(real, `${SESSION}.done.json`)), "it stands").toBe(
 				true,
 			);
-			const line = `carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: ${byHandTo(handover, "dropped")}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`;
+			const line = `carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: ${LOOK_BY_HAND}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`;
 			expect(said).toEqual(mode === "tui" ? [{ line, kind: "warning" }] : []);
 			expect(written).toEqual(mode === "tui" && !under ? [] : [`${line}\n`]);
+		},
+	);
+
+	// Nothing was named, and the file is the carry's: his rename is the
+	// move that failed, to the name a later word is weighed against.
+	it.skipIf(process.getuid?.() === 0)(
+		"is let in, and says to rename the done file by hand and never remove it, where the disk wouldn't name it twice",
+		async () => {
+			const workspaces = failedCarry(carried());
+			const handover = dirname(doneFileIn(workspaces));
+			const handlers = loaded({ workspaces });
+			const { ctx, said } = context("tui");
+
+			await unwritable(workspaces, () => start(handlers, ctx));
+
+			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+			expect(said.map(({ line }) => line)).toEqual([
+				expect.stringMatching(
+					new RegExp(
+						`^carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: ${byHandTo(handover)}\\. What moving it said: EACCES: `,
+						"u",
+					),
+				),
+			]);
 		},
 	);
 
@@ -282,7 +325,7 @@ describe("a start the person's variable opens on a session away by one carry, an
 		await start(loaded({ workspaces, process: naming }), ctx);
 
 		expect(said.map(({ line }) => line).slice(1)).toEqual([
-			`carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: ${byHandTo(handover, "dropped")}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
+			`carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: ${LOOK_BY_HAND}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
 		]);
 	});
 });
@@ -491,6 +534,59 @@ describe("a start the person's variable opens on a session whose carry's word wa
 		);
 	});
 
+	// Its node takes a word back where it finds the session may run
+	// elsewhere, as while this start asks it: the carry is then no
+	// longer one the variable settles, nothing is set aside, and the
+	// start after is turned away by it as by any other.
+	it("is not told the carry is set aside for good where its word went while its node was asked", async () => {
+		const workspaces = wrong();
+		const { ctx, said } = context("tui");
+		const handlers = loaded({
+			workspaces,
+			process: naming,
+			rows: () => {
+				rmSync(wordIn(workspaces));
+				return [];
+			},
+		});
+
+		await start(handlers, ctx);
+
+		expect(said).toHaveLength(1);
+		expect(said[0]?.line).toContain(
+			" Its node said that carry failed before it left, but a machine said home since that its arrival there began.",
+		);
+		expect(said[0]?.line).not.toContain("set aside for good");
+		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
+			true,
+		);
+	});
+
+	// Nothing reads the name it would have had, so he is asked only to
+	// give it that name, and told nothing is weighed against it there.
+	it.skipIf(process.getuid?.() === 0)(
+		"says to rename that done file by hand to a name nothing reads, where the disk wouldn't name it twice",
+		async () => {
+			const workspaces = wrong();
+			const handover = dirname(doneFileIn(workspaces));
+			const { ctx, said } = context("tui");
+			const handlers = loaded({ workspaces, process: naming });
+
+			await unwritable(workspaces, () => start(handlers, ctx));
+
+			const [opened, ...rest] = said.map(({ line }) => line);
+			expect(opened).not.toContain("set aside for good");
+			expect(rest).toEqual([
+				expect.stringMatching(
+					new RegExp(
+						`^carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: rename it by hand to ${join(handover, `${SESSION}.carry-opened.json`)}, a name nothing reads\\. What moving it said: EACCES: `,
+						"u",
+					),
+				),
+			]);
+		},
+	);
+
 	it("says nothing of a word, as the variable opens one no word was said of", async () => {
 		const { ctx, said } = context("tui");
 
@@ -539,7 +635,7 @@ describe("a start the person's variable opens on a session whose carry's word wa
 			);
 			expect(opened).not.toContain("set aside for good");
 			expect(rest).toEqual([
-				`carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: ${byHandTo(handover, "opened")}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
+				`carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: ${LOOK_BY_HAND}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
 			]);
 			expect(written).toEqual(
 				under ? [opened, ...rest].map((line) => `${line}\n`) : [],

@@ -20,6 +20,8 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	NameSwapped,
+	NeverNamed,
 	type SettingAside,
 	setAsideNamed,
 } from "../../../../lib/internal/carry/second-name.ts";
@@ -261,28 +263,177 @@ describe("a link under the first name", () => {
 		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
 		expect(names(), "names of the file it leads to").toBe(1);
 	});
+});
 
-	// The call's own name lies in the folder too. A link put over it
-	// while the file is read, however long that takes, once had the
-	// file it leads to named there for good, with nothing said.
-	it("has the file it leads to never named, where it took the call's own name once the file there was judged", () => {
+// The call's own name lies in the folder too. A link put over it once
+// had the file it leads to named there for good, with nothing said.
+// So it is looked at before each of the four namings made from it.
+describe("a link put over the call's own name for the file", () => {
+	/** Puts a link to `path` over the name a call in `dir` gave the file. */
+	function swapped(dir: string, path: string): void {
+		const own = readdirSync(dir).find((name) =>
+			/^s\.carry-dropped\.json\.[0-9a-f-]{36}$/u.test(name),
+		);
+		if (own === undefined) throw new Error("the call has no name of its own");
+		rmSync(join(dir, own));
+		symlinkSync(path, join(dir, own));
+	}
+	const ENDED = /no longer names it, so nothing more was named from it$/u;
+
+	it("has the file it leads to never named the second name, put there while the file was judged", () => {
 		const { path, names } = hidden();
 		const { dir, file, setting } = standing({ name: following });
 
 		expect(() =>
 			setAsideNamed({
 				...setting,
-				meant: (own) => {
-					rmSync(own);
-					symlinkSync(path, own);
+				meant: () => {
+					swapped(dir, path);
 					return true;
 				},
 			}),
-		).toThrow(/came to name something else/);
+		).toThrow(ENDED);
 
 		expect(held(file), "under its first name").toBe("the carry's\n");
 		expect(readdirSync(dir)).toEqual([FILE]);
 		expect(names(), "names of the file it leads to").toBe(1);
+	});
+
+	// Another file has the second name, so the file is named beside it
+	// and renamed over it: the naming after the one that found it there.
+	it("has the file it leads to never renamed over another file's second name, put there once that was found", () => {
+		const { path, names } = hidden();
+		const { dir, file, aside, setting } = standing();
+		writeFileSync(aside, "another's\n");
+
+		expect(() =>
+			setAsideNamed({
+				...setting,
+				name: (from, to) => {
+					if (to === aside) swapped(dir, path);
+					following(from, to);
+				},
+			}),
+		).toThrow(NameSwapped);
+
+		expect(held(file), "under its first name").toBe("the carry's\n");
+		expect(held(aside), "the other file's name").toBe("another's\n");
+		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
+		expect(names(), "names of the file it leads to").toBe(1);
+	});
+
+	// Its first name is gone by then, so the file is left under its
+	// second alone, which the kind thrown lets a caller say.
+	it("has the file it leads to never given the first name back, put there as the word went", () => {
+		const reads = [true];
+		const { path, names } = hidden();
+		const { dir, aside, setting } = standing({ name: following });
+
+		expect(() =>
+			setAsideNamed({
+				...setting,
+				said: () => {
+					if (reads.length === 0) swapped(dir, path);
+					return reads.shift() ?? false;
+				},
+			}),
+		).toThrow(NameSwapped);
+
+		expect(held(aside), "under its second name").toBe("the carry's\n");
+		expect(readdirSync(dir)).toEqual([ASIDE]);
+		expect(names(), "names of the file it leads to").toBe(1);
+	});
+
+	// Another call took the second name away meanwhile, so this one
+	// would give the file its first again as it ends.
+	it("has the file it leads to never named as the call ends, put there once both names went", () => {
+		const reads = [true, true];
+		const { path, names } = hidden();
+		const { dir, aside, setting } = standing({ name: following });
+
+		expect(() =>
+			setAsideNamed({
+				...setting,
+				said: () => {
+					if (reads.length === 1) {
+						rmSync(aside);
+						swapped(dir, path);
+					}
+					return reads.shift() ?? false;
+				},
+			}),
+		).toThrow(NameSwapped);
+
+		expect(readdirSync(dir)).toEqual([]);
+		expect(names(), "names of the file it leads to").toBe(1);
+	});
+
+	// Its own name removed says the same as one swapped: nothing there
+	// is the file any more.
+	it("ends the same where the call's own name is gone, and no link there", () => {
+		const { dir, file, setting } = standing();
+
+		expect(() =>
+			setAsideNamed({
+				...setting,
+				meant: (own) => {
+					rmSync(own);
+					return true;
+				},
+			}),
+		).toThrow(NameSwapped);
+
+		expect(held(file), "under its first name").toBe("the carry's\n");
+		expect(readdirSync(dir)).toEqual([FILE]);
+	});
+});
+
+// Nothing was named then, so a person's rename by hand is the very
+// move that failed: a caller tells that apart by the kind thrown.
+describe("a file the disk won't name a second time", () => {
+	it("stands as it did, the call saying what the naming said, as its own kind", () => {
+		const { dir, file, setting } = standing({
+			name: () => {
+				throw refused("EPERM");
+			},
+		});
+
+		let thrown: unknown;
+		try {
+			setAsideNamed(setting);
+		} catch (error) {
+			// Looked at below.
+			thrown = error;
+		}
+
+		expect(thrown).toBeInstanceOf(NeverNamed);
+		expect((thrown as Error).message).toBe("EPERM: link");
+		expect(held(file), "under its first name").toBe("the carry's\n");
+		expect(readdirSync(dir)).toEqual([FILE]);
+	});
+
+	// Named once, a later naming that fails is no such thing: the file
+	// has a name of the call's by then, and the second may stand.
+	it("throws what the disk said, as no kind of its own, where a later naming fails", () => {
+		let named = 0;
+		const { setting } = standing({
+			name: (from, to) => {
+				named += 1;
+				if (named > 1) throw refused("EPERM");
+				linkSync(from, to);
+			},
+		});
+
+		let thrown: unknown;
+		try {
+			setAsideNamed(setting);
+		} catch (error) {
+			// Looked at below.
+			thrown = error;
+		}
+
+		expect(thrown).not.toBeInstanceOf(NeverNamed);
+		expect((thrown as Error).message).toBe("EPERM: link");
 	});
 });
 

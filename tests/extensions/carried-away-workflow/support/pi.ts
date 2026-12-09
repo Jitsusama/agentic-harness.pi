@@ -145,7 +145,8 @@ export function loaded({
 	now = NOW,
 }: {
 	workspaces?: string;
-	rows?: readonly NodeSession[] | undefined;
+	/** The node's rows, or what answers them as it is asked. */
+	rows?: readonly NodeSession[] | (() => readonly NodeSession[]) | undefined;
 	process?: { env: NodeJS.ProcessEnv; pid: number; args: string[] };
 	/** The time it reads, or what reads it each time it looks. */
 	now?: number | (() => number);
@@ -160,7 +161,7 @@ export function loaded({
 		now: typeof now === "number" ? () => now : now,
 		rows: async () => {
 			asked += 1;
-			return rows;
+			return typeof rows === "function" ? rows() : rows;
 		},
 		...own,
 		quiet: () => {

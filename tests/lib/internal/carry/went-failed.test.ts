@@ -23,10 +23,12 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-	carriedAway,
-	carryFailedHere,
 	dropFailedCarries,
 	dropWrongCarries,
+} from "../../../../lib/internal/carry/set-aside.ts";
+import {
+	carriedAway,
+	carryFailedHere,
 	failedCarryHere,
 	neverLeft,
 	startTurnedAway,
@@ -590,8 +592,9 @@ describe("setting aside the done file of each carry of a session that failed", (
 
 	// A fenced command writes its own quest's scratch, and can swap a
 	// folder there for a link to a handover it can't write: read through
-	// it, another quest's done file would be the one set aside.
-	it("moves nothing through a handover that is a link, and says what it left standing", () => {
+	// it, another quest's done file would be the one set aside. Nor is
+	// a name given to rename it to by hand, which would go through it.
+	it("moves nothing through a handover that is a link, and says what it left standing, naming no way to move it", () => {
 		const unwritable = folder(made, "workspaces");
 		const real = done(unwritable, LEFT);
 		failed(unwritable, LEFT);
@@ -613,7 +616,6 @@ describe("setting aside the done file of each carry of a session that failed", (
 			{
 				file: through,
 				why: `${join(workspaces, QUEST, "handover", HERE)} is a link or no folder, so the carry isn't placed through it.`,
-				to: asideIn(workspaces),
 			},
 		]);
 
@@ -765,7 +767,7 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 		expect(existsSync(here), "the carry that failed").toBe(true);
 	});
 
-	it("moves nothing through a handover that is a link, and says what it left standing", () => {
+	it("moves nothing through a handover that is a link, and says what it left standing, naming no way to move it", () => {
 		const unwritable = folder(made, "workspaces");
 		const real = done(unwritable, LEFT);
 		failed(unwritable, LEFT);
@@ -781,13 +783,6 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 			{
 				file: join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
 				why: `${join(workspaces, QUEST, "handover", HERE)} is a link or no folder, so the carry isn't placed through it.`,
-				to: join(
-					workspaces,
-					QUEST,
-					"handover",
-					HERE,
-					`${SESSION}.carry-opened.json`,
-				),
 			},
 		]);
 
