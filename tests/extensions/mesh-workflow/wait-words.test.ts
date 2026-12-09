@@ -19,6 +19,17 @@ describe("mesh_wait", () => {
 		);
 	});
 
+	// The person, the same day, of a commit a session kept back and laid
+	// a wait over: "you don't ever need my permission to push a branch."
+	// Said before the draft's sentence, which the case above holds last.
+	it("says a push of a branch is no row, but for one that replaces or goes to trunk", async () => {
+		const started = await startSession();
+
+		expect(started.tools.get("mesh_wait")?.description).toContain(
+			" Not for a push of a branch to the remote its checkout fetches from, which needs nobody's word unless it replaces what the remote holds or goes to trunk: push it. Not for a message saved as a draft",
+		);
+	});
+
 	// A council, 8 December: put after the first sentence, the words
 	// made "It shows in the launcher's Needs You" read as the draft.
 	it("keeps what it says of the item together", async () => {

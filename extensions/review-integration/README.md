@@ -68,7 +68,15 @@ line they type in the session's window that names a change, by its
 link or as `owner/name#12`, and asks for a review of it ("review",
 "feedback", "take a look at") lets that session publish its review
 of that change when it is ready: any verdict, no showing first and
-no second word. A line that asks the same and names no change but
+no second word. So do words that do nothing but point at it: "see",
+"check" or "check out" and the change, with no other word but
+"this" and a courtesy, on every line typed. Among other words ("see"
+a change "for context"), beside another line of words, or as a
+question, the same verb names a reference and asks nothing; and of
+such an ask the tools say the line pointed, never that a review was
+asked for, since whether one is wanted is the session's reading.
+"Don't check" a change takes its review back. A line that asks the
+same and names no change but
 holds a link, as one to a message that asks them for a review, is
 their ask for each change whose diff the session reads in the
 run that line started. Which change a message means is the

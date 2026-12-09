@@ -285,6 +285,25 @@ function recalled(
 }
 
 describe("a conversation held from a compacted log", () => {
+	// A log that lost an entry is known by its branch's first entry
+	// naming a parent the log lacks; the view chained its own from
+	// nothing, so a start read a torn log as whole (8 December).
+	it("still begins at the parent a torn log lost", () => {
+		const file = compactedLog();
+		const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+		const at = lines.findIndex((line) => line.includes('"early one"'));
+		const cut = (lines[at] ?? "").slice(0, 40);
+		lines.splice(at, 2, `${cut}${lines[at + 1] ?? ""}`);
+		writeFileSync(file, `${lines.join("\n")}\n`);
+		const lost = SessionManager.open(file).getBranch()[0]?.parentId;
+
+		const held = hold(file);
+
+		expect(lost, "the log is torn").toEqual(expect.stringMatching(/\S/));
+		expect(held.getBranch()[0]?.parentId).toBe(lost);
+		expect(texts(held.getBranch())).toContain("after");
+	});
+
 	it("holds no message from before the kept entry", () => {
 		const held = hold(compactedLog());
 		expect(texts(held.getEntries())).toEqual([

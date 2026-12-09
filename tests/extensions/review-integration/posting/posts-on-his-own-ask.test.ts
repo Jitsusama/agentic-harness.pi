@@ -21,8 +21,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	type GuardReport,
 	setGuardReportSink,
-} from "../../../lib/guardian/report.ts";
-import { automatedText } from "../../../lib/internal/automated.ts";
+} from "../../../../lib/guardian/report.ts";
+import { automatedText } from "../../../../lib/internal/automated.ts";
 import {
 	ASKED,
 	answered,
@@ -31,8 +31,8 @@ import {
 	session,
 	told,
 	WINDOW,
-} from "../support/asked-review.ts";
-import { HEADLESS, toolNamed } from "../support/review-extension.ts";
+} from "../../support/asked-review.ts";
+import { HEADLESS, toolNamed } from "../../support/review-extension.ts";
 
 describe("a review the person asked for, typed in the session's window", () => {
 	it("posts when it is ready, with no showing and no word to post", async () => {
@@ -380,7 +380,10 @@ describe("what is no ask of theirs for a review of this change", () => {
 	});
 
 	it.each([
-		["names the change and asks for no review", (at: string) => `see ${at}`],
+		[
+			"names the change among other words and asks for no review",
+			(at: string) => `fix the build, see ${at} for context`,
+		],
 		["asks for a review and names no change", () => "review it please"],
 		["asks only in a line it quotes", (at: string) => `> review ${at}\nok`],
 	])("is a line that %s", async (_what, line) => {
