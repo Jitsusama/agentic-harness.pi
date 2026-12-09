@@ -9,7 +9,10 @@
  * The first reloads one conversation onto three new versions, reading the
  * host's heap through its inspector after a forced collection each time,
  * and holds the heap after the third within a bound of the first: well
- * under one copy's worth. Failing, it names what holds the first version's
+ * under one copy's worth. A reading at or over that bound is made again,
+ * since the old runtime's teardown may still be running and only a copy
+ * kept for good stays over it (support/falls-under.ts). Failing, it names
+ * every reading and what holds the first version's
  * scripts and counts those each later version left, from a heap snapshot
  * of the sealed host. The second holds that
  * each old runtime's session_shutdown ends what mesh-workflow leaves
@@ -27,6 +30,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
+import { readUntilUnder } from "./support/falls-under.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
 import {
 	onHostPi,
@@ -66,6 +70,14 @@ const GROWTH_BOUND = 8 * MB;
 
 /** How long a reload's teardown is given to finish before the heap is read. */
 const SETTLE_MS = 3_000;
+
+/**
+ * How many times a heap at or over the bound is read, a settle apart,
+ * which gives a teardown still running on a loaded machine half a minute
+ * to end. A case that fails after them names every reading, so whether
+ * the heap was falling is on the record.
+ */
+const MOST_READINGS = 10;
 
 let sealed: Seal;
 let host: HostProcess | undefined;
@@ -155,12 +167,23 @@ it(
 		await onHostPi(skip, said, async (pi) => {
 			const { install, conversation, inspecting } = await openedOnOne(pi);
 			const heaps: number[] = [];
+			const every: string[] = [];
 			for (const [moved, name] of VERSIONS.slice(1).entries()) {
 				await reloadOnto(install, conversation, name, moved);
-				heaps.push(await inspecting.heapAfterCollect());
+				// The first reading sets the mark the later ones are held to.
+				const mark = (heaps[0] ?? Number.POSITIVE_INFINITY) + GROWTH_BOUND;
+				const readings = await readUntilUnder(
+					() => inspecting.heapAfterCollect(),
+					mark,
+					{ most: MOST_READINGS, rest: () => pause(SETTLE_MS) },
+				);
+				heaps.push(readings.at(-1) ?? 0);
+				every.push(
+					readings.map((bytes) => (bytes / MB).toFixed(1)).join(" then "),
+				);
 			}
 
-			const read = heaps.map((bytes) => `${(bytes / MB).toFixed(1)} MB`);
+			const read = every.map((readings) => `${readings} MB`);
 			const grew = (heaps.at(-1) ?? 0) - (heaps[0] ?? 0);
 			// What holds the first version, and how many scripts each later
 			// one left: later versions holding as many is a copy kept at each

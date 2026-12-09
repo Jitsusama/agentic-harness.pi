@@ -26,8 +26,13 @@ export interface ReadAgain {
  */
 export async function readUntilUnder(
 	read: () => Promise<number>,
-	_under: number,
-	_again: ReadAgain,
+	under: number,
+	again: ReadAgain,
 ): Promise<number[]> {
-	return [await read()];
+	const readings = [await read()];
+	while (readings.length < again.most && (readings.at(-1) ?? 0) >= under) {
+		await again.rest();
+		readings.push(await read());
+	}
+	return readings;
 }
