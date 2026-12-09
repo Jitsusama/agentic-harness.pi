@@ -241,13 +241,14 @@ async function arriveTimed(
 				notOwn:
 					holding === undefined
 						? undefined
-						: (named, at) =>
+						: (named, at, seen) =>
 								notOwnEarlier(
 									holding,
 									named,
 									at,
 									arriving.runsHere ?? (() => true),
 									arriving.working,
+									seen,
 								),
 			});
 			if (came.earlier !== undefined || came.stranded !== undefined) {

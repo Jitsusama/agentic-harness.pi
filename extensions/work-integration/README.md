@@ -1044,7 +1044,9 @@ tree would move that work aside; a done file that says no `at`
 puts nothing aside. An arrival told nothing of whether a pi runs
 the session, or whose session record can't be read, names no
 process or names one this machine can't ask of, counts one as
-running, and so does one a host's roster keeps. An arrival killed
+running, and so does one a host's roster keeps. The roster is asked
+only of a session whose record stands here: one with no record
+counts as not running, whatever a roster keeps. An arrival killed
 between putting its tree in place and its record leaves a record
 that names the folder put aside, so the session's next return
 there is refused until a person moves the tree out. A tree an arrival made before arrivals wrote such records
@@ -1065,6 +1067,16 @@ moved, to tell the person. Where the machine says no making time
 for a folder and gives the time it last changed instead, a folder
 moved reads as another, so each return there is put back and
 refused, and nothing is lost.
+Both renames of the tree put aside go through the folder its place
+lies in, opened before the first and held open, never by that
+folder's name: a link put above the place between the look and a
+rename sends neither wherever it leads, and where the folder is a
+link as it is opened nothing is moved. A folder moved back goes
+into the folder it came out of, and the line says where that lies
+by then where it isn't where it was. Only Linux names an open
+folder as a path; elsewhere the renames go by name. The rename that
+puts the carried tree in its place goes by name on any machine, and
+a tree it sent elsewhere is taken out again and the arrival refused.
 For the moment the place stands empty between the two renames, a
 reading of the records by another process drops the record of a
 tree whose folder is gone, as it does one removed by hand, and the
@@ -1079,11 +1091,17 @@ more put aside, whole. Each tree an
 arrival made is written down in the broker's records as held by the
 session, as the work tool writes one a session takes up but naming
 no process, so a carry onward from here takes it; a tree with a
-record keeps it and gains the session. A record filed under the
-name the work tool itself gives such a tree names no process until
-the session's pi asks the tool for it, so another session that asks
-for that tree meanwhile is handed the folder, as any is whose
-holders have all ended. It is filed as cut by
+record keeps it and gains the session. Its record is filed under
+`carried-`, its place and a print of its path, never under the name
+the work tool gives a tree it cuts there: a folder's name is a done
+file's word, and the tool hands whatever stands in a record under
+its own name to the next session that asks for that tree. So the
+work tool, asked for the branch a carried tree stands at, says a
+folder stands at the place rather than taking the tree up. The
+carry onward reads such a tree with git as its own settings have
+it, which on a room a fenced command may have written, as it does
+any room tree its session holds: nothing here puts those settings
+aside yet. It is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another

@@ -182,7 +182,9 @@ export function runsNow(
 
 /**
  * Whether a pi on this machine runs `session`, by its record in the
- * registry at `dir`, asked of `runs`. No record says none does. One
+ * registry at `dir`, asked of `runs`. No record says none does, and
+ * `runs` isn't asked, so a roster that keeps a session with no record
+ * here counts for nothing. One
  * that can't be read, or reads as no record, or whose pi this machine
  * can't say runs or not, says `unread`: a caller that would move a
  * running session's work has it count as running, and says so by
@@ -221,8 +223,10 @@ export function runsByRecord(
  * that can't be read, names no process or names one this machine
  * can't ask after counts as none running, and no host's roster is
  * asked, as a settle has read one since before arrivals asked: a
- * settle that took a roster's word would refuse where it never has,
- * and nothing here shows a roster lets go of a session carried away.
+ * settle that took a roster's word would refuse where it never has.
+ * A roster drops a hold once a deliberate close commits; no test here
+ * shows a carry away's close of a hosted session is one by the time
+ * its settle asks.
  */
 export function runsAgain(dir: string, session: string): boolean {
 	return runsByRecord(dir, session, false, (record) =>

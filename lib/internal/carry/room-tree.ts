@@ -152,7 +152,9 @@ const LEFT_AFTER_MS = 24 * 60 * 60 * 1000;
  * have moved meanwhile, or another's work come to lie beside it.
  * `notOwn` says why a tree standing there behind the carried one isn't
  * the arriving session's own to put aside, or nothing where it is; left
- * out, as for trees no session held, none is put aside.
+ * out, as for trees no session held, none is put aside. It is handed
+ * the folder that was looked at there before the tree was read, which
+ * is the one the move is held to, where one was.
  */
 export async function roomTree(
 	exec: Exec,
@@ -161,13 +163,13 @@ export async function roomTree(
 	path: string,
 	room: Room,
 	astray: () => string | undefined,
-	notOwn?: () => string | undefined,
+	notOwn?: (seen?: string) => string | undefined,
 ): Promise<Made> {
 	const standing = () => notAsCarried(exec, tree, from, path, room);
 	// Why what stands there stays; nothing where it is put aside.
-	const stays = (other: Other): string | undefined => {
+	const stays = (other: Other, seen?: string): string | undefined => {
 		if (other.behind !== true || notOwn === undefined) return other.why;
-		const why = notOwn();
+		const why = notOwn(seen);
 		return why === undefined ? undefined : `${other.why} ${NOT_ASIDE}: ${why}.`;
 	};
 	const returns = existsSync(path);
@@ -217,7 +219,9 @@ export async function roomTree(
 		if (!returns) return no("Something arrived there while it was made.");
 		// The session's earlier tree is judged again, since something may
 		// have come to work in it while the carried one was made.
-		const why = stays(other);
+		// The records are asked about the folder seen before it was read,
+		// the one the move is held to, not whichever stands there by now.
+		const why = stays(other, seen);
 		if (why !== undefined) return no(why);
 		judged = seen;
 		return undefined;

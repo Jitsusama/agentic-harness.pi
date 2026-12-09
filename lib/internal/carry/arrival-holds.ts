@@ -43,10 +43,14 @@
  * a second one names is not written on the first. Such a record may
  * name processes that have ended, which a sweep reads as spent: the
  * sweep's own rules for a tree with work in it then decide, as for
- * any tree whose holders ended. One with none is
- * filed under its folder's name where it lies among the broker's
- * trees, as the broker files one there, and under a name made of its
- * place anywhere else. It is the carry's (`CARRIED`, work-records.ts),
+ * any tree whose holders ended. One with none is filed under a name
+ * made of its place, among the broker's trees as anywhere else, and
+ * never under the name the broker would file that folder by: a
+ * folder's name is a done file's word, and the broker hands whatever
+ * a record of that name points at to the next session that asks for
+ * the repository and branch the name stands for, unchecked. So the
+ * work tool, asked for that branch, finds no tree of its own there
+ * and says a folder stands at the place. It is the carry's (`CARRIED`, work-records.ts),
  * which no broker loads, so no sweep and no release takes it: a
  * clone's or a room tree's branches lie nowhere else, and a tree
  * outside the broker's trees may be the person's own, so such a
@@ -95,7 +99,6 @@
 
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import { type ProcessFacts, systemFacts } from "../../core/process/index.ts";
 import type { HeldTree } from "../../core/work/broker.ts";
 import { createTreeMemory } from "../../core/work/memory.ts";
@@ -160,8 +163,6 @@ const STOOD_ALREADY =
 export interface Holding {
 	/** The folder of the work broker's records. */
 	readonly records: string;
-	/** Where the work broker cuts this machine's trees. */
-	readonly trees: string;
 	readonly home: string;
 	readonly session: string;
 	/** The carry arriving ({@link carryOf}); nothing where its done file names none. */
@@ -187,16 +188,12 @@ const NO_PROCESS: ProcessFacts = {
 const UNSAFE_IN_KEY = /[^a-zA-Z0-9._-]+/g;
 
 /**
- * The key a tree at `path` with no record is filed under: its folder's
- * name directly within the broker's `trees`, where the broker names
- * each tree's folder for its key, and elsewhere its place under `home`
- * with a print of the whole path, so two places that read alike once
- * slashes go are still two records.
+ * The key a tree at `path` with no record is filed under: its place
+ * under `home` with a print of the whole path, so two places that
+ * read alike once slashes go are still two records, and none is a
+ * key the broker makes for a tree of its own.
  */
-function keyOf(path: string, trees: string, home: string): string {
-	if (dirname(resolve(path)) === resolve(trees)) {
-		return path.slice(dirname(path).length + 1);
-	}
+function keyOf(path: string, home: string): string {
 	const named = withinHome(path, home).replace(/^~\//, "");
 	const print = createHash("sha256").update(path).digest("hex").slice(0, 8);
 	return `carried-${named.replace(UNSAFE_IN_KEY, "-")}-${print}`;
@@ -253,7 +250,7 @@ export async function holdArrived(
 	made: boolean,
 	stood?: string,
 ): Promise<string | undefined> {
-	const { trees, home, session, carry } = holding;
+	const { home, session, carry } = holding;
 	const standing = made ? (stood ?? standsAs(path)) : undefined;
 	const arrived = (was: Arrived): Arrived => ({
 		...(made
@@ -298,7 +295,7 @@ export async function holdArrived(
 		}
 		if (!made) return STOOD_ALREADY;
 		const [found] = named;
-		const key = keyOf(path, trees, home);
+		const key = keyOf(path, home);
 		const other =
 			found === undefined
 				? all.find((tree) => tree.identity.key === key)

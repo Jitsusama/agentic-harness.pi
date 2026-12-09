@@ -109,8 +109,13 @@ interface Here {
 	 * Why the tree the records name `named`, standing at `at` in a
 	 * room's shared trees, isn't the arriving session's own to put
 	 * aside, or nothing where it is; left out where no session arrives.
+	 * `seen` is the folder looked at there that a move is held to.
 	 */
-	readonly notOwn?: (named: string, at: string) => string | undefined;
+	readonly notOwn?: (
+		named: string,
+		at: string,
+		seen?: string,
+	) => string | undefined;
 }
 
 /** The whole seconds left of `seconds` from now, as `clock` reads it. */
@@ -167,7 +172,9 @@ export async function arriveTree(
 			placed.at,
 			here.room,
 			astray,
-			notOwn === undefined ? undefined : () => notOwn(path, placed.at),
+			notOwn === undefined
+				? undefined
+				: (seen) => notOwn(path, placed.at, seen),
 		);
 		return { ...line, ...made };
 	}

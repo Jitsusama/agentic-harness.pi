@@ -44,15 +44,19 @@
  * place between the look and the rename, so the folder judged is
  * known by the disk's own number for it and the time it was made,
  * and what the rename moved is looked at again: anything else is
- * moved back by the place's name, and nothing is put aside. That
- * much is best effort. A folder that isn't the one judged is moved
- * for the length of two renames; where the place's name leads
- * elsewhere by the second, it goes there, and where the second
- * fails it stays in the folder for trees put aside. Each is said,
- * and the second on the tree's line too, as `stranded` and never as
- * the session's `earlier` tree: it is somebody else's folder, lying
- * where their commands can't write, so the session is steered to
- * tell a person and not to read its own work there.
+ * moved back, and nothing is put aside. The folder the place lies in
+ * is held open for both renames ([`held-folder.ts`](held-folder.ts)),
+ * so neither takes a folder from, or puts one, wherever a link put
+ * above the place since would lead: what is moved comes out of the
+ * folder that was opened and goes back into it. A folder that isn't
+ * the one judged is still moved for the length of two renames, and
+ * where the second fails it stays in the folder for trees put aside.
+ * That is said, and on the tree's line too, as `stranded` and never
+ * as the session's `earlier` tree: it is somebody else's folder,
+ * lying where their commands can't write, so the session is steered
+ * to tell a person and not to read its own work there. On a system
+ * that names no open file as a path, the renames go by the place's
+ * name as before, and one that led elsewhere by the second is said.
  *
  * What it doesn't do: remove a tree put aside, ever, so each return
  * with work since costs the room one more checkout's files until
@@ -76,7 +80,7 @@
  */
 
 import { lstatSync, mkdirSync, renameSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { workingIn } from "../../core/internal/quest/workspace.ts";
 import { FROM_MACHINE, sessionAddress } from "../../mesh/address.ts";
 import { giveSteer } from "../../mesh/steer.ts";
@@ -87,6 +91,7 @@ import {
 	followed,
 	memoryOf,
 } from "./arrival-holds.ts";
+import { type HeldFolder, heldFolder, OPEN_FILES } from "./held-folder.ts";
 import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
@@ -115,6 +120,10 @@ interface Asking {
  * its links lead and another's as a done file names it. Whether a pi
  * runs the session is the caller's to say, each time: left to a
  * default, a caller that forgot would move a running session's tree.
+ * `seen` is the folder its caller looked at there and will hold the
+ * move to ({@link standsAs}): the records are matched against that
+ * one, so a folder swapped in and out around this asking isn't put
+ * aside on another's record. Left out, what stands there is looked at.
  */
 export function notOwnEarlier(
 	asking: Asking,
@@ -122,6 +131,7 @@ export function notOwnEarlier(
 	at: string,
 	runs: () => boolean,
 	working: Working = workingIn,
+	seen?: string,
 ): string | undefined {
 	const { session, carry } = asking;
 	let held: ReturnType<ArrivalMemory["recall"]>;
@@ -149,7 +159,7 @@ export function notOwnEarlier(
 	if (!trees.every((tree) => alone(tree.sessions))) {
 		return "the work tool's records don't say this session alone holds it";
 	}
-	const stands = standsAs(at);
+	const stands = seen ?? standsAs(at);
 	if (stands === undefined || !made.some((one) => one.stood === stands)) {
 		return "the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since";
 	}
@@ -216,19 +226,18 @@ interface NotAside {
  * within `trees` and the time `at`; answers where it lies now, or why
  * it couldn't be moved, which leaves it where it stood. A name already
  * taken there by a folder that holds anything refuses the rename, and
- * so does a place whose folder leads elsewhere than its path says by
- * now, as where a link was put above it: the rename would take a
+ * so does a place whose folder is no folder of its own at that path
+ * by now, as where a link was put above it: the rename would take a
  * folder from wherever that leads, one no fence may grant its
- * session. A link put there between that look and the rename still
- * has it moved; what follows then says so.
+ * session. That folder is held open from then on ({@link heldFolder},
+ * with `open` where open files are named), so a link put there since
+ * changes nothing of what is moved.
  * What was moved is looked at again: where it isn't the folder
  * `judged` ({@link standsAs}), as where another took the place since,
- * it goes back by the place's name and nothing is put aside. The
- * place is looked at once more then: where its folder leads
- * elsewhere than it did before the first rename, as where a link
- * was put above it between the two, or what was moved, a folder or
- * not, isn't what lies there, that is said; and where it couldn't go
- * back, the answer names where it `lies`.
+ * it goes back into the folder it came out of and nothing is put
+ * aside. Where that folder lies elsewhere by then, or what was moved,
+ * a folder or not, isn't what lies there, that is said; and where it
+ * couldn't go back, the answer names where it `lies`.
  */
 export function putAside(
 	path: string,
@@ -236,19 +245,33 @@ export function putAside(
 	aside: string,
 	at: number,
 	judged: string,
+	open: string = OPEN_FILES,
 ): { readonly at: string } | NotAside {
 	const name = relative(trees, path).split(sep).join("+");
 	const kept = join(aside, `${name}.earlier-${at}`);
-	// Where the place's folder leads now, to know a move back by its
-	// name went where the move away came from.
-	const led = followed(dirname(path));
-	if (led !== dirname(path)) {
+	const folder = heldFolder(dirname(path), open);
+	if (folder === undefined) {
 		return {
 			refused: `The folder its place lies in, ${dirname(path)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
 		};
 	}
 	try {
-		renameSync(path, kept);
+		return movedAside(folder, path, kept, judged);
+	} finally {
+		folder.close();
+	}
+}
+
+/** {@link putAside}, once the `folder` the place lies in is held. */
+function movedAside(
+	folder: HeldFolder,
+	path: string,
+	kept: string,
+	judged: string,
+): { readonly at: string } | NotAside {
+	const place = join(folder.at, basename(path));
+	try {
+		renameSync(place, kept);
 	} catch (error) {
 		return {
 			refused: `The tree this session left there before couldn't be put aside at ${kept}: ${messageOf(error)}`,
@@ -259,36 +282,61 @@ export function putAside(
 	// its number alone.
 	const moved = entryAt(kept);
 	try {
-		renameSync(kept, path);
+		renameSync(kept, place);
 	} catch (error) {
 		return {
 			refused: `What stood there when it came to be put aside isn't the tree judged this session's own, and it couldn't be put back, so it lies at ${kept}: ${messageOf(error)}`,
 			lies: kept,
 		};
 	}
+	const lies = folder.lies();
 	if (
 		moved !== undefined &&
-		entryAt(path) === moved &&
-		followed(dirname(path)) === led
+		entryAt(place) === moved &&
+		lies === dirname(path)
 	) {
 		return { refused: NOT_JUDGED };
 	}
+	const unjudged =
+		"What stood there when it came to be put aside isn't the tree judged this session's own.";
+	if (folder.byName) {
+		return {
+			refused: `${unjudged} It was moved back by the name of its place, ${path}, which led elsewhere by then, so it lies wherever that name led and not where it stood.`,
+		};
+	}
+	const where =
+		lies === undefined
+			? "which lies nowhere that can be named by now"
+			: `which lies at ${checkoutSaid(lies)} by now`;
 	return {
-		refused: `What stood there when it came to be put aside isn't the tree judged this session's own. It was moved back by the name of its place, ${path}, which led elsewhere by then, so it lies wherever that name led and not where it stood.`,
+		refused: `${unjudged} It was moved back into the folder it came out of, ${where}, not at ${dirname(path)}.`,
 	};
 }
 
 /**
  * Puts the tree kept at `kept` back at `path`, where the carried one
  * couldn't take its place; answers where it is left where it couldn't
- * be, or nothing.
+ * be, or nothing. It goes into the folder its place lies in, held as
+ * {@link putAside} holds it, and not at all where that is no folder
+ * of its own at that path by now: by the name alone, a link put there
+ * would have the session's tree land wherever it leads.
  */
-export function putBack(kept: string, path: string): string | undefined {
+export function putBack(
+	kept: string,
+	path: string,
+	open: string = OPEN_FILES,
+): string | undefined {
+	const folder = heldFolder(dirname(path), open);
+	if (folder === undefined) {
+		return `${keptAt(kept)}, since the folder its place lies in, ${dirname(path)}, leads elsewhere by now and nothing is moved through it`;
+	}
 	try {
-		renameSync(kept, path);
+		renameSync(kept, join(folder.at, basename(path)));
 		return undefined;
 	} catch (error) {
 		return `${keptAt(kept)}, since it couldn't be put back: ${messageOf(error)}`;
+	} finally {
+		folder.close();
 	}
 }
 
