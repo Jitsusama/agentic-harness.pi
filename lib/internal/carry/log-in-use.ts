@@ -61,8 +61,8 @@
  * in the moments its arrival runs. Nor a pi on a Mac whose machine
  * changed time zone since it started, which reads as gone, its start
  * being printed there as local time; nor one of two pis on a session
- * after the other quit, until its next heartbeat opens their record
- * again; nor a note that the session is moving to a host, which names
+ * after the other quit, where their record names the one that quit,
+ * until its next heartbeat opens their record again; nor a note that the session is moving to a host, which names
  * its log by path as a park does and is asked after by nothing here.
  */
 
@@ -232,28 +232,38 @@ function recordSays(
 	} catch (error) {
 		// No record here: no pi here has loaded it.
 		if (isGone(error)) return undefined;
-		return untold(
-			`its record here couldn't be read (${messageOf(error)}), ${UNTOLD}`,
+		return (
+			parkSays(session, asking) ??
+			untold(
+				`its record here couldn't be read (${messageOf(error)}), ${UNTOLD}`,
+			)
 		);
 	}
 	const record = recordIn(written);
 	if (record === undefined) {
-		return untold(`its record here is none this harness reads, ${UNTOLD}`);
+		return (
+			parkSays(session, asking) ??
+			untold(`its record here is none this harness reads, ${UNTOLD}`)
+		);
 	}
 	const said = processSays(record, asking);
 	if (said?.answers) return said;
 	// Its pi wrote its marker before it recorded that it parked and
 	// stopped, so a marker not there at the look before this record was
 	// read is there by now, where it parked at all: whether the record
-	// was read saying so, or read as open and its process found gone.
+	// was read saying so, read as open and its process found gone, or
+	// couldn't be read at all, which says nothing of when it parked.
 	return parkSays(session, asking) ?? said;
 }
 
 /**
  * Why the logs of the session `record` is of can't be renamed for what
  * it says of its pi, or nothing where it says that pi is gone. A copy
- * here answers the session's address only where its pi runs and hasn't
- * said it ended: one that is ending takes no steer.
+ * here answers the session's address where the process it names runs,
+ * whether or not its pi said it ended: two pis on one session share
+ * its record, so one that quit closes it under the other's process,
+ * which runs on and takes a steer. One that is only ending takes none,
+ * and is over in moments; the two can't be told apart from here.
  */
 function processSays(
 	record: SessionRecord,
@@ -275,7 +285,7 @@ function processSays(
 	}
 	const found = probe(record.process);
 	if (found === "matching") {
-		return ended ? untold(STILL_ENDING) : answered(RUNS_HERE);
+		return answered(ended ? STILL_ENDING : RUNS_HERE);
 	}
 	const why = unseenSays(record.process, found, ended, asking);
 	return why === undefined ? undefined : untold(why);
@@ -379,8 +389,13 @@ export function logInUseAmong(
 export interface LooksKept {
 	/** Why the logs of `session` are left, as an arrival asks it (arrive.ts). */
 	readonly inUse: (session: string) => string | undefined;
-	/** Whether any look so far said a copy here answers, or couldn't be made. */
-	readonly answered: () => boolean;
+	/** Whether the arrival asked that yet, of any session. */
+	readonly looked: () => boolean;
+	/**
+	 * Whether any look said a copy here answers, or couldn't be made;
+	 * where none was made yet, `session` is looked at now.
+	 */
+	readonly answered: (session: string) => boolean;
 }
 
 /**
@@ -388,26 +403,42 @@ export interface LooksKept {
  * of the session here answers its address, or may. A look that throws
  * saw no park, no roster and no record, so a copy may answer for all
  * it says: it counts as one, and its fault is passed on to the
- * arrival, which leaves the logs and says it.
+ * arrival, which leaves the logs and says it. An arrival that placed
+ * no log of the session, or whose done file names another, asks
+ * nothing of its logs, so nothing was kept: asked then whether a copy
+ * answers, the look is made, and one that throws is a copy that may.
  */
 export function keepingLooks(
 	look: (session: string) => LogHeld | undefined,
 ): LooksKept {
 	let answered = false;
+	let looked = false;
+	const inUse = (session: string): string | undefined => {
+		looked = true;
+		let held: LogHeld | undefined;
+		try {
+			held = look(session);
+		} catch (error) {
+			// Nothing was seen, so nothing says no copy here answers.
+			answered = true;
+			throw error;
+		}
+		if (held?.answers) answered = true;
+		return held?.why;
+	};
 	return {
-		inUse: (session) => {
-			let held: LogHeld | undefined;
-			try {
-				held = look(session);
-			} catch (error) {
-				// Nothing was seen, so nothing says no copy here answers.
-				answered = true;
-				throw error;
+		inUse,
+		looked: () => looked,
+		answered: (session) => {
+			if (!looked) {
+				try {
+					inUse(session);
+				} catch {
+					// Counted above as a copy that may answer.
+				}
 			}
-			if (held?.answers) answered = true;
-			return held?.why;
+			return answered;
 		},
-		answered: () => answered,
 	};
 }
 

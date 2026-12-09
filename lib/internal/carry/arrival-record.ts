@@ -39,6 +39,17 @@ export interface ArrivalRecord {
 	 * none of its lead's standing rules, and no line it said tells so.
 	 */
 	readonly unlaid?: string;
+	/**
+	 * Who carried it and why, where its carry said, and whether the
+	 * session's steer of that was withheld: a copy of it here that
+	 * answers its address would have taken it as its own carry. A steer
+	 * dies with the copy that took it, so this is where it is kept.
+	 */
+	readonly carried?: {
+		readonly by: string;
+		readonly why: string;
+		readonly withheld: boolean;
+	};
 }
 
 /** The file `session`'s last arrival is recorded in. */

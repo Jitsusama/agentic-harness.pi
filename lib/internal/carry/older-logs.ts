@@ -41,7 +41,11 @@
  * lines.
  *
  * A folder of the store that is there and can't be listed may hold
- * the log pi opens first, so it is said with the logs left, and why.
+ * the log pi opens first, as may one that lists its names and lets
+ * none be looked at, and a file named as the session's log that can't
+ * be read may be one. Each is said, and why, apart from the logs left:
+ * none is known to be a log, and what puts a log right, renaming it,
+ * puts none of them right.
  *
  * What it leaves as it found it: a start that names an older log by its
  * path finds no file there, and pi then starts an empty session under
@@ -52,7 +56,14 @@
  * one's, or reached through a link, is passed by and not said.
  */
 
-import { lstatSync, readdirSync, renameSync, statSync } from "node:fs";
+import {
+	closeSync,
+	lstatSync,
+	openSync,
+	readdirSync,
+	renameSync,
+	statSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { sessionAddress } from "../../mesh/address.ts";
 import { cutMiddle, oneLine } from "../../mesh/one-line.ts";
@@ -72,6 +83,11 @@ export interface OlderLogs {
 	readonly aside: readonly string[];
 	/** Each that couldn't be, and why: `pi --session` in its folder still opens it. */
 	readonly kept: readonly string[];
+	/**
+	 * Each place in the store that couldn't be looked at, and why: a
+	 * folder that may hold an older log, or a file that may be one.
+	 */
+	readonly unseen: readonly string[];
 }
 
 /** How the older logs are put aside. */
@@ -102,11 +118,8 @@ export function olderLogsAside(
 	{ move = renameSync, held }: PuttingAside = {},
 ): OlderLogs {
 	const aside: string[] = [];
-	const { found, unlisted } = logsOf(id, sessions, dirname(placed));
-	const kept = unlisted.map(
-		({ folder, why }) =>
-			`${folder}: this folder of pi's store couldn't be listed (${why}), so whether it holds an older log of the session isn't known`,
-	);
+	const kept: string[] = [];
+	const { found, unseen } = logsOf(id, sessions, dirname(placed));
 	for (const older of found) {
 		const came = fileAt(placed);
 		if (came === undefined) {
@@ -132,15 +145,21 @@ export function olderLogsAside(
 			kept.push(`${older}: ${messageOf(error)}`);
 		}
 	}
-	return { aside, kept };
+	return { aside, kept, unseen: unseen.map(({ at, why }) => `${at}: ${why}`) };
 }
 
 /** What a log left where it was costs, and what puts it right. */
 export const UNTIL_RENAMED =
 	"Until such a log is renamed to end otherwise than .jsonl, once nothing uses it, pi started in its folder opens it in place of the one that came, and a carry of the session at rest may take it for the session's log.";
 
+/** What a place that couldn't be looked at costs, and what puts it right. */
+export const UNTIL_SEEN =
+	"An older log there is one pi started in its folder opens in place of the one that came: once the place can be looked at, as where its mode is put right, rename any log of the session there to end otherwise than .jsonl, once nothing uses it.";
+
 /** What the session told of the logs left is told beside them. */
 export interface TellingLeft {
+	/** Each place in pi's store that couldn't be looked at, and why. */
+	readonly unseen?: readonly string[];
 	/**
 	 * Whether a copy of the session on this machine answers its address,
 	 * or may (log-in-use.ts): then nothing is told, since that copy would
@@ -162,8 +181,10 @@ export interface TellingLeft {
  * Tells the arriving `session`, through its own steer inbox under
  * `root`, of each older log `left` where it was and why, as the
  * machine's pi-carry rather than the person; answers the steer's file
- * name, or nothing where none was left, or a copy here answers its
- * address, or the arrival didn't end whole, and nothing is told. Each
+ * name, or nothing where none was left and every place was looked at,
+ * or a copy here answers its address, or the arrival didn't end whole,
+ * and nothing is told. The places that couldn't be looked at are
+ * counted and said apart, with what puts those right. Each
  * is said on one line, cut in its
  * middle past {@link MOST_OF_ONE} characters, and past the first
  * {@link MOST_TOLD} only counted: a log's path holds a folder's name
@@ -176,23 +197,37 @@ export function tellLeft(
 	root: string,
 	session: string,
 	left: readonly string[],
-	{ answered = false, record, whole = true }: TellingLeft = {},
+	{ answered = false, record, whole = true, unseen = [] }: TellingLeft = {},
 ): string | undefined {
-	if (left.length === 0 || answered || !whole) return undefined;
-	const how =
-		left.length === 1
-			? "1 older log of it on this machine was left where it was"
-			: `${left.length} older logs of it on this machine were left where they were`;
+	if (answered || !whole) return undefined;
+	if (left.length === 0 && unseen.length === 0) return undefined;
 	const said = (text: string) => cutMiddle(oneLine(text), MOST_OF_ONE);
-	const named = left.slice(0, MOST_TOLD).map(said);
-	const more = left.length - named.length;
 	const where =
 		record === undefined
 			? "which its arrival's own lines named"
 			: `which its arrival's record names, ${said(record)}`;
-	const rest = more > 0 ? `; and ${more} more, ${where}` : "";
+	const each = (all: readonly string[]) => {
+		const named = all.slice(0, MOST_TOLD).map(said);
+		const more = all.length - named.length;
+		return `${named.join("; ")}${more > 0 ? `; and ${more} more, ${where}` : ""}`;
+	};
+	const logs =
+		left.length === 1
+			? "1 older log of it on this machine was left where it was"
+			: `${left.length} older logs of it on this machine were left where they were`;
+	const places = `${unseen.length === 1 ? "1 place" : `${unseen.length} places`} in pi's store here couldn't be looked at`;
+	const told = [
+		...(left.length === 0
+			? []
+			: [`and ${logs}: ${each(left)}. ${UNTIL_RENAMED}`]),
+		...(unseen.length === 0
+			? []
+			: [
+					`${left.length === 0 ? "and" : "Beside that,"} ${places}: ${each(unseen)}. ${UNTIL_SEEN}`,
+				]),
+	];
 	return giveSteer(root, sessionAddress(session), {
-		text: `This session arrived here, and ${how}: ${named.join("; ")}${rest}. ${UNTIL_RENAMED} Carry on where you left off, and say so to the person where it matters to what they do next.`,
+		text: `This session arrived here, ${told.join(" ")} Carry on where you left off, and say so to the person where it matters to what they do next.`,
 		from: FROM_MACHINE,
 		by: PI_CARRY,
 		at: new Date().toISOString(),
@@ -252,59 +287,95 @@ function goneFrom(path: string): boolean {
 	}
 }
 
-/** A folder of pi's store that is there and couldn't be listed, and why. */
-interface Unlisted {
-	readonly folder: string;
+/** A place in pi's store that is there and couldn't be looked at, and why. */
+interface Unseen {
+	readonly at: string;
 	readonly why: string;
 }
 
 /**
  * Every log of the session `id` in pi's store `sessions`, in order:
  * those named as pi names one, and in the folder `beside` those under
- * any name; and each folder there that couldn't be listed.
+ * any name; and each place there that couldn't be looked at.
  */
 function logsOf(
 	id: string,
 	sessions: string,
 	beside: string,
-): { found: string[]; unlisted: Unlisted[] } {
+): { found: string[]; unseen: Unseen[] } {
 	const found: string[] = [];
-	const unlisted: Unlisted[] = [];
+	const unseen: Unseen[] = [];
 	const own = fileAt(beside);
-	for (const folder of namesIn(sessions, unlisted)) {
+	for (const folder of namesIn(sessions, unseen)) {
 		const under = join(sessions, folder);
-		if (!is(under, "folder")) continue;
+		if (!is(under, "folder", unseen)) continue;
 		const ending = fileAt(under) === own ? SESSION_LOG : `_${id}${SESSION_LOG}`;
-		for (const name of namesIn(under, unlisted)) {
+		for (const name of namesIn(under, unseen)) {
 			if (!name.endsWith(ending)) continue;
 			const path = join(under, name);
-			if (is(path, "file") && headerId(path) === id) found.push(path);
+			if (!is(path, "file", unseen)) continue;
+			if (headerId(path) === id) found.push(path);
+			else if (name.endsWith(`_${id}${SESSION_LOG}`)) unread(path, unseen);
 		}
 	}
-	return { found, unlisted };
+	return { found, unseen };
 }
 
 /**
  * The names in the folder at `path`, in order, or none where it can't
- * be listed: one that is there and can't be is added to `unlisted`.
+ * be listed: one that is there and can't be is added to `unseen`.
  */
-function namesIn(path: string, unlisted: Unlisted[]): string[] {
+function namesIn(path: string, unseen: Unseen[]): string[] {
 	try {
 		return readdirSync(path).sort();
 	} catch (error) {
 		// No folder there holds no log to open; one that is there may.
-		if (!isGone(error)) unlisted.push({ folder: path, why: messageOf(error) });
+		if (!isGone(error)) {
+			unseen.push({
+				at: path,
+				why: `this folder of pi's store couldn't be listed (${messageOf(error)}), so whether it holds an older log of the session isn't known`,
+			});
+		}
 		return [];
 	}
 }
 
-/** Whether what lies at `path` is itself a folder, or a plain file, and no link to one. */
-function is(path: string, kind: "folder" | "file"): boolean {
+/**
+ * Whether what lies at `path` is itself a folder, or a plain file, and
+ * no link to one. One that is there and can't be looked at is added to
+ * `unseen`: a folder that lists its names and lets none be looked at
+ * would otherwise read as one whose every log went since.
+ */
+function is(path: string, kind: "folder" | "file", unseen: Unseen[]): boolean {
 	try {
 		const stats = lstatSync(path);
 		return kind === "folder" ? stats.isDirectory() : stats.isFile();
-	} catch {
-		// Gone since it was listed.
+	} catch (error) {
+		// Gone since it was listed: nothing is there to open.
+		if (!isGone(error)) {
+			unseen.push({
+				at: path,
+				why: `it couldn't be looked at (${messageOf(error)}), so whether it is, or holds, an older log of the session isn't known`,
+			});
+		}
 		return false;
+	}
+}
+
+/**
+ * Adds the file at `path`, named as pi names a log of the session and
+ * naming no session this could read, to `unseen` where it can't be
+ * opened to read: one that opens names another session, or none.
+ */
+function unread(path: string, unseen: Unseen[]): void {
+	try {
+		closeSync(openSync(path, "r"));
+	} catch (error) {
+		// Gone since it was listed: nothing is there to open.
+		if (isGone(error)) return;
+		unseen.push({
+			at: path,
+			why: `it is named as a log of the session and couldn't be read (${messageOf(error)}), so whether it is one isn't known`,
+		});
 	}
 }

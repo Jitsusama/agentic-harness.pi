@@ -201,8 +201,11 @@ would have its next start read the session as living here.
   (`<time>_<id>.jsonl`), in another folder than the one that came is
   placed in, or one reached through a link, is passed by and not said,
   though pi started in its folder opens it. A folder of pi's store
-  that is there and can't be listed may hold such a log, so it is
-  named with the logs left, and why.
+  that is there and can't be listed may hold such a log, as may one
+  that lists its names and lets none be looked at, and a file named
+  for the session that can't be read may be one. Each is named, and
+  why, under `unseen`, apart from the logs left: none is counted as
+  a log, and the steer says of those what puts a place right.
 - Only a whole arrival's last line names the logs it renamed, under
   `aside`, and those it left, each with why, under `notAside`; the
   ones left are said on stderr too, and to the session that arrived,
@@ -213,12 +216,20 @@ would have its next start read the session as living here.
   log right and leaves that to the session: nothing checks that what
   the session then renames is unused. No steer is given where a copy
   of the session here answers its address, or may: a pi here runs it,
-  in whichever realm, it is parked or on a roster, its park couldn't
+  in whichever realm, or the process its record names runs though
+  its pi wrote that it ended, as one of two pis on it does once the
+  other quit, it is parked or on a roster, its park couldn't
   be looked at, or the look itself failed. That copy would take the
   steer in place of the one that came, and a kept one's holder would
   start it on the log left; standard error says so, naming the
-  record. The steer of who carried it is held back there too, and
-  standard error says who and why in its place. A roster that
+  record. The steer of who carried it is held back too where such a
+  copy may answer and a log was left, a place couldn't be looked at
+  or the arrival looked at none of its logs, as one that placed no
+  log does; with every older log put aside, the copy woken is on the
+  log that came, and is steered. Held back, who carried it and why
+  are said on standard error and kept in the arrival's record, under
+  `carried`, with `withheld`. A pi that is only ending, its process
+  not yet gone, reads as such a copy for those moments. A roster that
   couldn't be read leaves the log and holds no steer back: it is
   every session's on the machine, so read as a copy that may answer
   it kept each arrival here from telling its session, and a host
@@ -226,8 +237,8 @@ would have its next start read the session as living here.
   back where the record names a process that can't be seen from the
   pid namespace asked from, though a pi may run there: a record left
   behind is likelier than a copy that runs. An arrival told to stop
-  while its logs were put aside ends not whole with them named in
-  the line before its last, and steers nothing: it starts no pi
+  once its logs were put aside ends not whole with them named in
+  a line it said before that, and steers nothing: it starts no pi
   here, and a later arrival asks again. The line is kept under
   `arrivals/` in the quest's scratch until the session's next arrival
   writes over it, after which a log's `.aside-<time>` name is all

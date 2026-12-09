@@ -140,6 +140,12 @@ export interface OnQuestInput {
 	env?: CarriedEnvironment;
 	/** Its log, whose header names the folder pi opens it in by its id. */
 	sessionFile?: string;
+	/**
+	 * The folder its pi runs in, where `cwd` is another: one swapped onto
+	 * is recorded for the folder its log names, by a pi that works on in
+	 * its own.
+	 */
+	runsIn?: string;
 }
 
 /**
@@ -195,7 +201,7 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 						...(input.env ? { env: input.env } : {}),
 					}),
 					folderNamedBy(input.sessionFile, input.sessionId),
-					input.cwd,
+					input.runsIn ?? input.cwd,
 				)
 			: startedAs(existing, input.env, input.process);
 		// A session that reaches this code is running a process that
@@ -206,18 +212,19 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		saveRecord(input.questId ? switchQuest(owned, input.questId, now) : owned);
 		return;
 	}
-	saveRecord(
-		openRecord({
-			sessionId: input.sessionId,
-			instanceId: input.instanceId,
-			cwd: input.cwd,
-			...(input.questId ? { questId: input.questId } : {}),
-			...(input.process ? { process: input.process } : {}),
-			...(input.terminal ? { terminal: input.terminal } : {}),
-			...(input.env ? { env: input.env } : {}),
-			now,
-		}),
-	);
+	const fresh = openRecord({
+		sessionId: input.sessionId,
+		instanceId: input.instanceId,
+		cwd: input.cwd,
+		...(input.questId ? { questId: input.questId } : {}),
+		...(input.process ? { process: input.process } : {}),
+		...(input.terminal ? { terminal: input.terminal } : {}),
+		...(input.env ? { env: input.env } : {}),
+		now,
+	});
+	// The sweep holds the folders sessions work in by their records.
+	const runsIn = input.runsIn ?? input.cwd;
+	saveRecord(runsIn === input.cwd ? fresh : { ...fresh, ranIn: runsIn });
 }
 
 /**
@@ -306,7 +313,9 @@ export function trackSession(input: OnQuestInput, release?: () => void): void {
  * do; a resumed conversation from elsewhere says its own on start.
  * The successor's log is named with it, so one that came back from
  * another machine is recorded in the folder that log names: its own
- * start finds a record already its own and moves it nowhere.
+ * start finds a record already its own and moves it nowhere. This pi
+ * works on in the folder it runs in, which the record keeps beside
+ * the log's, so a sweep holds the tree it works in.
  */
 export function handOverSession(
 	from: OnQuestInput,
@@ -320,6 +329,7 @@ export function handOverSession(
 	const successor: OnQuestInput = {
 		sessionId: header.id,
 		cwd: header.cwd ?? from.cwd,
+		runsIn: from.cwd,
 		instanceId: from.instanceId,
 		sessionFile: targetSessionFile,
 		...(carriesQuest && from.questId ? { questId: from.questId } : {}),

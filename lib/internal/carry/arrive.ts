@@ -117,6 +117,12 @@ export type ArrivalLine =
 			 * placed.
 			 */
 			readonly notAside?: readonly string[];
+			/**
+			 * Each place in pi's store a whole arrival couldn't look at, and
+			 * why: a folder that may hold an older log, or a file that may be
+			 * one. None is known to be a log, so none is counted as one left.
+			 */
+			readonly unseen?: readonly string[];
 	  };
 
 /** What arriving needs; its scratch, sessions and unzip bound place the session. */
@@ -332,12 +338,13 @@ async function placeArrived(
 		...(handover.fence === undefined ? {} : { fence: handover.fence }),
 		...(older.aside.length === 0 ? {} : { aside: older.aside }),
 		...(older.kept.length === 0 ? {} : { notAside: older.kept }),
+		...(older.unseen.length === 0 ? {} : { unseen: older.unseen }),
 	});
 	return true;
 }
 
 /** No older log put aside, and none said to be left. */
-const NONE_OLDER: OlderLogs = { aside: [], kept: [] };
+const NONE_OLDER: OlderLogs = { aside: [], kept: [], unseen: [] };
 
 /**
  * Puts aside the logs the session left here in other folders than the
@@ -373,7 +380,7 @@ function olderAside(
 	// A stop told while the log was placed, or while what uses it was
 	// asked, puts none aside: its arrival fails, and a later one asks
 	// again. One told while they are put aside is seen only once they
-	// are, so that arrival fails with them named in the line before.
+	// are, so that arrival fails with them named in a line it said.
 	if (arriving.signal?.aborted) return NONE_OLDER;
 	// Each log's fault is caught and said with that log, so nothing is
 	// thrown from here once the session's log is placed.

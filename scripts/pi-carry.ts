@@ -24,9 +24,10 @@
  * `{"kind": "sessions", "sessions", "fence"}`, the fence naming what the
  * session ran under for the node to start it under again. A whole
  * arrival's line names under `aside` each older log of the session it
- * renamed so pi opens only the one placed, and under `notAside` each it
- * left, with why (lib/internal/carry/older-logs.ts), each of which it
- * says on stderr too. It adds the
+ * renamed so pi opens only the one placed, under `notAside` each it
+ * left, with why, and under `unseen` each place in pi's store it
+ * couldn't look at for one (lib/internal/carry/older-logs.ts), each of
+ * which it says on stderr too. It adds the
  * quest's carried notes this machine's memory lacks, and appends how
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
@@ -115,7 +116,11 @@ import {
 } from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
-import { tellLeft, UNTIL_RENAMED } from "../lib/internal/carry/older-logs.ts";
+import {
+	tellLeft,
+	UNTIL_RENAMED,
+	UNTIL_SEEN,
+} from "../lib/internal/carry/older-logs.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
 import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
@@ -394,6 +399,9 @@ if (arriving) {
 	// nothing here looks at it again, so each is said where the other
 	// things that didn't go are said, with what puts it right.
 	const leftWhere: string[] = [];
+	// A place that couldn't be looked at is no log left, and is put
+	// right otherwise, so it is said apart.
+	const unseen: string[] = [];
 	for (const line of said) {
 		if (line.kind !== "sessions") continue;
 		for (const left of line.notAside ?? []) {
@@ -402,7 +410,27 @@ if (arriving) {
 				`pi-carry: an older log of ${session} is left where it was: ${oneLine(left)}. ${UNTIL_RENAMED}\n`,
 			);
 		}
+		for (const place of line.unseen ?? []) {
+			unseen.push(place);
+			process.stderr.write(
+				`pi-carry: a place in pi's store couldn't be looked at for an older log of ${session}: ${oneLine(place)}. ${UNTIL_SEEN}\n`,
+			);
+		}
 	}
+	// Whether a copy of the session here answers its address, or may: it
+	// would take a steer in place of the one that came, and a kept one's
+	// holder would start it for that steer. An arrival that looked at
+	// none of its logs, as one that placed none does, looks now. Where
+	// every older log was put aside, the copy woken is on the log that
+	// came, so only one that may be on another is kept from a steer.
+	const looked = looks.looked();
+	const answered = looks.answered(session);
+	const onAnother =
+		answered && (!looked || leftWhere.length > 0 || unseen.length > 0);
+	const carriedAs =
+		carrier === undefined || why === undefined
+			? undefined
+			: { by: carrier, why: why.trim() };
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();
@@ -414,6 +442,9 @@ if (arriving) {
 			whole,
 			said,
 			...(unlaid === undefined ? {} : { unlaid }),
+			...(carriedAs === undefined
+				? {}
+				: { carried: { ...carriedAs, withheld: whole && onAnother } }),
 		});
 		record = arrivalRecordOf(scratch, session);
 	} catch (error) {
@@ -426,16 +457,20 @@ if (arriving) {
 	// A copy of it here that answers its address would take that word in
 	// its place, and a kept one's holder would start it on the log left.
 	// One that didn't end whole starts no pi here, so it is told nothing.
-	const answered = looks.answered();
 	try {
 		tellLeft(steerRoot(), session, leftWhere, {
 			answered,
 			whole,
+			unseen,
 			...(record === undefined ? {} : { record }),
 		});
-		if (whole && answered && leftWhere.length > 0) {
+		if (whole && answered && leftWhere.length + unseen.length > 0) {
+			const what = [
+				...(leftWhere.length > 0 ? ["the older logs left"] : []),
+				...(unseen.length > 0 ? ["the places that couldn't be looked at"] : []),
+			].join(" and ");
 			process.stderr.write(
-				`pi-carry: ${session} isn't steered of the older logs left, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
+				`pi-carry: ${session} isn't steered of ${what}, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
 			);
 		}
 	} catch (error) {
@@ -467,21 +502,17 @@ if (arriving) {
 	}
 	// Its work is in place and home was told so: a note that can't be
 	// written never has a carry that arrived read as one that didn't.
-	// A copy of it here that answers its address would take the note as
-	// its own carry, and a kept one be woken for it on the log it left,
-	// so there it is said here and not steered.
-	if (whole && carrier !== undefined && why !== undefined && answered) {
+	// A copy of it here on another log that answers its address would
+	// take the note as its own carry, and a kept one be woken for it on
+	// the log it left, so there it is said here, kept in the arrival's
+	// record, and not steered.
+	if (whole && carriedAs !== undefined && onAnother) {
 		process.stderr.write(
-			`pi-carry: ${session} isn't steered of who carried it, since a copy of it here may answer its address and would take that word as its own: it was carried by ${carrier}, for ${oneLine(why.trim())}.\n`,
+			`pi-carry: ${session} isn't steered of who carried it, since a copy of it here may answer its address and would take that word as its own: it was carried by ${carriedAs.by}, for ${oneLine(carriedAs.why)}${record === undefined ? "" : `, as its arrival's record keeps, ${oneLine(record)}`}.\n`,
 		);
-	} else if (whole && carrier !== undefined && why !== undefined) {
+	} else if (whole && carriedAs !== undefined) {
 		try {
-			tellCarried(steerRoot(), {
-				session,
-				from,
-				by: carrier,
-				why: why.trim(),
-			});
+			tellCarried(steerRoot(), { session, from, ...carriedAs });
 		} catch (error) {
 			process.stderr.write(
 				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
