@@ -15,6 +15,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -218,6 +219,29 @@ describe("a done file the disk wouldn't name a second time", () => {
 		expect(stood).toEqual([
 			{ file, why: "EPERM: operation not permitted, link" },
 		]);
+	});
+
+	// A handover that is a link is one a fenced command may have made
+	// to reach another quest's: a rename by hand through it would move
+	// a file in a folder the line never named.
+	it("is left with no name to rename it to, where its handover is a link by the time the naming failed", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		const handover = dirname(file);
+
+		const stood = dropFailedCarries(asked(workspaces), () => {
+			renameSync(handover, `${handover}.real`);
+			symlinkSync(`${handover}.real`, handover);
+			throw refused();
+		});
+
+		expect(stood).toEqual([
+			{ file, why: "EPERM: operation not permitted, link" },
+		]);
+		expect(byHand(stood[0] ?? { file, why: "" })).toBe(
+			"look at what stands there by hand",
+		);
 	});
 });
 

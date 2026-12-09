@@ -6,15 +6,23 @@
  * alone.
  */
 
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	linkSync,
+	mkdirSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	carryFailedDoubtOf,
 	carryFailedFileOf,
 	carryFailedOf,
+	carryFailedWeighed,
 	doubtSaid,
 	failedSaidIn,
+	stepSaid,
 } from "../../../../lib/internal/carry/carry-failed.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -50,6 +58,76 @@ describe("why a word that a carry failed isn't believed", () => {
 		expect(none, "none lies there").toBeUndefined();
 		expect(carryFailedOf(dir, SESSION, DONE), "it is believed").toBe("push");
 		expect(carryFailedDoubtOf(dir, SESSION, DONE)).toBeUndefined();
+	});
+
+	// A start its node proved never left this machine is a step of its
+	// own: a bare `start` may have been asked, and is believed by no
+	// reader, this one or an older one that looks at the step alone.
+	it("believes a start that was never sent, and no start said any other way", () => {
+		const dir = folder(made, "handover");
+		word(dir, failedAt("start-unsent"));
+		const unsent = carryFailedOf(dir, SESSION, DONE);
+		word(dir, { ...failedAt("start"), asked: "none" });
+
+		expect(unsent).toBe("start-unsent");
+		expect(carryFailedDoubtOf(dir, SESSION, DONE)).toBe(
+			"it names a step after which something may have started",
+		);
+	});
+
+	it("names each step as a line says it", () => {
+		expect(stepSaid("push")).toBe("push");
+		expect(stepSaid("share")).toBe("share");
+		expect(stepSaid("start-unsent")).toBe("start, which was never sent");
+	});
+
+	// Read twice, a word written between the two readings would be
+	// neither believed nor doubted.
+	it("is weighed in one reading, as the word believed or why it isn't", () => {
+		const dir = folder(made, "handover");
+		const none = carryFailedWeighed(dir, SESSION, DONE);
+		word(dir, failedAt("push"));
+		const believed = carryFailedWeighed(dir, SESSION, DONE);
+		word(dir, failedAt("arrive"));
+
+		expect(none).toBeUndefined();
+		expect(believed).toEqual({
+			word: { step: "push", said: Date.parse("2026-12-08T18:00:05Z") },
+		});
+		expect(carryFailedWeighed(dir, SESSION, DONE)).toEqual({
+			doubted: "it names a step after which something may have started",
+		});
+	});
+
+	// The one reason that is no judgement of the word: the machine
+	// couldn't read it, and the kernel's code says what to mend. Root
+	// reads any file, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"says a word it couldn't read wasn't read, with the kernel's code for why",
+		() => {
+			const dir = folder(made, "handover");
+			chmodSync(word(dir, failedAt("push")), 0o000);
+
+			const doubted = carryFailedDoubtOf(dir, SESSION, DONE);
+
+			expect(doubted).toBe(
+				"it couldn't be read (EACCES), which says nothing of what it holds",
+			);
+			expect(carryFailedOf(dir, SESSION, DONE), "nor is it believed").toBe(
+				undefined,
+			);
+		},
+	);
+
+	// Only its start is read, so a word made longer than any a node
+	// writes is cut short and never believed on what was read of it.
+	it("doubts a word past the most that is read, whatever its start holds", () => {
+		const dir = folder(made, "handover");
+		word(dir, { ...failedAt("push"), padding: "x".repeat(64 * 1024) });
+
+		expect(carryFailedDoubtOf(dir, SESSION, DONE)).toBe(
+			"it doesn't read as a word",
+		);
 	});
 
 	const doubts: [string, unknown, string][] = [
@@ -157,5 +235,32 @@ describe("where a node kept what a failed pi-carry said", () => {
 
 		expect(failedSaidIn(dir), "a link").toBeUndefined();
 		expect(failedSaidIn(other), "a folder").toBeUndefined();
+	});
+
+	// A fenced command can put a link in its quest's handover's place.
+	// The path said would read as lying in this quest's handover, and
+	// what a person opened by it would be wherever the link leads.
+	it("is nothing where its handover folder is a link", () => {
+		const scratch = folder(made, "scratch");
+		const elsewhere = folder(made, "elsewhere");
+		writeFileSync(join(elsewhere, "pi-carry.failed.txt"), PLANTED);
+		mkdirSync(join(scratch, "handover"));
+		const handover = join(scratch, "handover", "here");
+		symlinkSync(elsewhere, handover);
+
+		expect(failedSaidIn(handover)).toBeUndefined();
+		expect(failedSaidIn(elsewhere), "where it does lie").toBe(
+			join(elsewhere, "pi-carry.failed.txt"),
+		);
+	});
+
+	// A second name of a file is that file, wherever its first lies.
+	it("is nothing where the file has a second name on the disk", () => {
+		const dir = folder(made, "handover");
+		const elsewhere = folder(made, "elsewhere");
+		writeFileSync(join(elsewhere, "another.txt"), PLANTED);
+		linkSync(join(elsewhere, "another.txt"), join(dir, "pi-carry.failed.txt"));
+
+		expect(failedSaidIn(dir)).toBeUndefined();
 	});
 });

@@ -156,6 +156,28 @@ describe("a start on a session whose carry from here failed before it left", () 
 		expect(existsSync(note), "a note its windows would join by").toBe(false);
 	});
 
+	// Opened by the person's variable, nothing says the carry failed:
+	// the session may run where the note says, and a plain pi is none of
+	// a host's windows, so the note is how they join the copy that runs.
+	it("leaves that note where a plain pi opens it by the person's variable", async () => {
+		const env = {
+			AGENTS_RUNTIME_DIR: folder("runtime"),
+			[OPEN_HERE_ENV]: SESSION,
+		};
+		const note = carriedNotePath(SESSION, env);
+		noteCarried(note, "kestrel");
+		const handlers = loaded({
+			workspaces: carried(),
+			process: { env, pid: 1, args: [] },
+		});
+		const { ctx } = context("tui");
+
+		await start(handlers, ctx);
+
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+		expect(existsSync(note), "a note a host's windows join by").toBe(true);
+	});
+
 	// Left standing, a later carry of its quest would push that done
 	// file again as it is, and start a second copy on the other machine.
 	it("sets the done file of that carry aside, where no share reads it as one", async () => {

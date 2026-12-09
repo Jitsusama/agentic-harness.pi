@@ -1,9 +1,11 @@
 /**
  * What a start turned away says of what lies beside its carry's done
  * file: of a word that the carry failed which isn't believed, why, in
- * the reader's own words and no letter of the word; and where its node
- * kept all a failed pi-carry said, by path alone. Without either,
- * whoever finds those files can't tell why the start was refused.
+ * the reader's own words and no letter of the word; and, beside a word
+ * doubted or proved wrong, the file lying under the name its node
+ * keeps what a failed pi-carry said by, as a file on the disk and not
+ * as the node's. Without either, whoever finds those files can't tell
+ * why the start was refused.
  */
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -50,6 +52,10 @@ async function refused(workspaces: string, log = LEFT - 1000) {
 const saidIn = (workspaces: string) =>
 	join(dirname(doneFileIn(workspaces)), "pi-carry.failed.txt");
 
+/** How a refusal names the file lying there, and whose it may be. */
+const lies = (workspaces: string) =>
+	` A file lies at ${saidIn(workspaces)}, under the name its node keeps what a failed pi-carry said by; a command under a fence can write that name too.`;
+
 describe("a start turned away from a session beside whose done file something lies", () => {
 	it("says why a word that its carry failed isn't believed, in no letter of the word", async () => {
 		const workspaces = carried();
@@ -85,19 +91,42 @@ describe("a start turned away from a session beside whose done file something li
 		);
 	});
 
-	it("names where its node kept what a failed pi-carry said, and nothing of what it holds", async () => {
+	// The file is whichever carry of the quest failed last, and a fenced
+	// command can write its name: with no word of this session's carry
+	// beside it, nothing ties it to the start refused.
+	it("names no file where no word of its carry lies beside it", async () => {
 		const workspaces = carried();
 		writeFileSync(saidIn(workspaces), PLANTED);
 
 		const line = await refused(workspaces);
 
+		expect(line, "it is turned away").toContain(`Session ${SESSION} was `);
+		expect(line).not.toContain("A file lies at");
+		expect(line).not.toContain("pi-carry.failed.txt");
+		expect(line, "no word lies there to doubt").not.toContain(DOUBT);
+	});
+
+	it("names the file lying beside a word it doubts, as a file a fenced command can write too, and nothing of what it holds", async () => {
+		const workspaces = carried();
+		writeFileSync(saidIn(workspaces), PLANTED);
+		writeFileSync(
+			wordIn(workspaces),
+			JSON.stringify({
+				session: SESSION,
+				step: "start",
+				done: new Date(LEFT).toISOString(),
+			}),
+		);
+
+		const line = await refused(workspaces);
+
 		expect(line).toContain(
-			` All the last pi-carry that failed for its quest here said is kept in ${saidIn(workspaces)}.`,
+			`${DOUBT}it names a step after which something may have started.${lies(workspaces)}`,
 		);
 		expect(line, "what the file holds is another program's").not.toContain(
 			PLANTED,
 		);
-		expect(line, "no word lies there to doubt").not.toContain(DOUBT);
+		expect(line, "never said as the node's own").not.toContain("is kept in");
 	});
 
 	it("says neither where neither lies there", async () => {
@@ -120,8 +149,8 @@ describe("a start turned away from a session beside whose done file something li
 
 		expect(line).toContain("Its node said that carry failed before it left");
 		expect(line).not.toContain(DOUBT);
-		expect(line, "what was kept is named all the same").toContain(
-			` is kept in ${saidIn(workspaces)}.`,
+		expect(line, "the file lying there is named all the same").toContain(
+			lies(workspaces),
 		);
 	});
 });

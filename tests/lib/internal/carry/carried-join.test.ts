@@ -407,7 +407,7 @@ describe("a carried session whose carry failed before it left", () => {
 	// own environment, without the fence the session was started under.
 	it("says the step it failed at and that its node starts it here, within what time", () => {
 		const now = 10 * 60_000;
-		const fresh = (step: "push" | "share", ago: number) =>
+		const fresh = (step: "push" | "share" | "start-unsent", ago: number) =>
 			failedSays("kestrel", { step, said: now - ago }, "01a1", now);
 
 		expect(fresh("push", 0)).toBe(
@@ -415,6 +415,10 @@ describe("a carried session whose carry failed before it left", () => {
 		);
 		expect(fresh("share", NODE_STARTS_WITHIN_MS)).toContain(
 			"failed at the share, before anything started there, so the session is still this machine's. Its node starts it here again within 1 minute;",
+		);
+		// Said as "the start", the line would read as something started.
+		expect(fresh("start-unsent", 0)).toContain(
+			"Its carry to kestrel failed at the start, which was never sent, before anything started there, so the session is still this machine's.",
 		);
 	});
 
