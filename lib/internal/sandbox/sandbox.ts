@@ -84,6 +84,10 @@ import {
 	fencedCommand,
 	isHandedName,
 } from "../fence/fence-command.ts";
+import {
+	type ConfigHomeReader,
+	keptConfigHome,
+} from "../fence/fence-config-home.ts";
 import { fenceDevCopies, gitGlobalIn } from "../fence/fence-dev.ts";
 import { DIRENV_VARIABLE, fencedDirenv } from "../fence/fence-direnv.ts";
 import type { Disk } from "../fence/fence-disk.ts";
@@ -528,6 +532,8 @@ export type Sandbox =
 			readonly nixDoors?: NixDoorDisk;
 			/** What reads the machine's grants, unless `machineGrants`. */
 			readonly grants?: GrantsReader;
+			/** What finds the config home's folders to keep, unless `keptConfigHome`. */
+			readonly configHome?: ConfigHomeReader;
 	  })
 	| (Logged & {
 			readonly kind: "seatbelt";
@@ -987,9 +993,16 @@ export function wrapFor(
 			const granted = served ? undefined : naming;
 			// Read-only to every command, a language server's too.
 			const inboxes = steerInboxes(place.env);
+			// This pi's own, whatever the command's settings name: pi reads
+			// its settings by its own.
+			const configHome = (sandbox.configHome ?? keptConfigHome)(
+				home,
+				runtimeDir,
+			);
 			const fence = {
 				home,
 				runtimeDir,
+				...(configHome.length > 0 ? { configHome } : {}),
 				...(served ? { served } : {}),
 				...(workerSocket ? { workerSocket } : {}),
 				...(inboxes ? { steerInboxes: inboxes } : {}),

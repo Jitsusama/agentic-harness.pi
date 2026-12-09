@@ -21,8 +21,11 @@
  * cut. Starting pi there with `--approve` is the person's own word, and
  * pi never asks this then.
  *
- * A carry puts a tree among the broker's and writes no record of it,
- * and records that can't be read name no tree. So the no doesn't rest
+ * A carry puts a tree among the broker's, and the record its arrival
+ * writes says a carry made it, which never reads as an agent's cut:
+ * what it holds came from another machine, and it may be the person's
+ * own checkout, which pi's own store answers for as before. Records
+ * that can't be read name no tree. So the no doesn't rest
  * on the record alone: a folder among the broker's trees whose .pi
  * holds code is answered no whether or not a record names it. The yes
  * does rest on it: where nothing says an agent cut the folder and it

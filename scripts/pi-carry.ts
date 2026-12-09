@@ -93,7 +93,6 @@
  * on stdout, before any of the person's state is read.
  */
 
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -119,12 +118,8 @@ import {
 	tellOfKept,
 	untoldOf,
 } from "../lib/internal/carry/arrival-record.ts";
-import {
-	type ArrivalLine,
-	arrive,
-	arrivedIn,
-	lackingOf,
-} from "../lib/internal/carry/arrive.ts";
+import { arrive, arrivedIn, lackingOf } from "../lib/internal/carry/arrive.ts";
+import { arrivingHere } from "../lib/internal/carry/arriving-here.ts";
 import { beginsOf } from "../lib/internal/carry/begins.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
@@ -154,7 +149,11 @@ import {
 	UNTIL_SEEN,
 } from "../lib/internal/carry/older-logs.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
-import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
+import {
+	questHere,
+	runsAgain,
+	runsHere,
+} from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
 import {
 	holderIn,
@@ -181,7 +180,6 @@ import {
 } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
-import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import { isParked } from "../lib/internal/session/park.ts";
 import { treeRecordDir } from "../lib/internal/work-records.ts";
@@ -196,21 +194,6 @@ const SESSION_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 
 function say(line: object): void {
 	process.stdout.write(`${JSON.stringify(line)}\n`);
-}
-
-/** Whether a pi on this machine runs `session` again, by its record here. */
-function runsAgain(session: string): boolean {
-	try {
-		const record = parseSessionRecord(
-			JSON.parse(
-				readFileSync(join(sessionRegistryDir(), `${session}.json`), "utf8"),
-			),
-		);
-		return record !== undefined && runsHere(record);
-	} catch {
-		// No record here, or none readable: no pi here has loaded it since.
-		return false;
-	}
 }
 
 function refuse(why: string): never {
@@ -318,7 +301,7 @@ if (settling) {
 		from: handoverOf(workspaces, quest, thisMachine()),
 		session,
 		home,
-		runsHere: runsAgain(session),
+		runsHere: runsAgain(sessionRegistryDir(), session),
 		holderOf: (folder) =>
 			holderIn(folder, {
 				brokerHolds: async (tree) =>
@@ -380,13 +363,21 @@ if (arriving) {
 		}
 		process.exit(0);
 	}
-	const said: ArrivalLine[] = [];
 	// Why the READMEs above its quest weren't laid, kept in its record.
 	let unlaid: string | undefined;
-	const sayKept = (line: ArrivalLine) => {
-		said.push(line);
-		say(line);
-	};
+	// The room, whether a pi here runs the session, and the telling of
+	// its trees as its lines are said: made where a test holds each.
+	const here = arrivingHere({
+		session,
+		registry: sessionRegistryDir(),
+		steers: steerRoot(),
+		records: treeRecordDir(),
+		room: roomShared(),
+		say,
+		warn: (line) => process.stderr.write(`pi-carry: ${line}\n`),
+	});
+	const { said } = here;
+	const sayKept = here.arriving.say;
 	// On a worker, home is told this arrival is under way before it is
 	// told how it ended: one started again for the same carry would
 	// otherwise be given up on at home for the first one's end.
@@ -422,7 +413,7 @@ if (arriving) {
 		home,
 		scratch,
 		sessions: sessionsDir(home),
-		room: roomShared(),
+		...here.arriving,
 		// A machine with the person's desk holds its own quests, and takes
 		// no README from a done file a room wrote.
 		...(onRoom() ? { aboveInto: workspaces } : {}),
@@ -434,7 +425,6 @@ if (arriving) {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
-		say: sayKept,
 		signal,
 		inUse: looks.inUse,
 		// Written down at once, as untold (recordKeptFirst says why).
@@ -661,6 +651,9 @@ if (arriving) {
 			recorded("failed", keptAs);
 		}
 	}
+	// Whole or not: a tree put aside stays so, and one the records don't
+	// name the session on is left behind by a carry onward from here.
+	here.ended();
 	process.exit(whole ? 0 : 1);
 }
 

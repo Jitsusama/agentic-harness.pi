@@ -126,6 +126,7 @@ const PROCESS_TESTS = [
 	"tests/scripts/pi-carry-ran-here.test.ts",
 	"tests/scripts/pi-carry-untold.test.ts",
 	"tests/scripts/pi-carry-above.test.ts",
+	"tests/scripts/pi-carry-unheld.test.ts",
 	"tests/scripts/carried-join-not-whole.test.ts",
 	"tests/scripts/carried-join-failed.test.ts",
 	"tests/scripts/pi-fence.test.ts",
