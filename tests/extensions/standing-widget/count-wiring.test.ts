@@ -13,6 +13,7 @@ import type { TUI } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	COUNT_EVERY_MS,
+	COUNT_STALE_MS,
 	type CountPlaces,
 } from "../../../extensions/standing-widget/count.ts";
 import standingWidget from "../../../extensions/standing-widget/index.ts";
@@ -46,13 +47,20 @@ let base: string;
 let places: CountPlaces;
 /** The quest each session is on, as the quest workflow would say. */
 let quests: Map<string, string>;
+/** Answers to give the next reads of a session's quest, before the map's. */
+let answers: Promise<string | undefined>[];
+/** What was said on pi's bus, each with its name. */
+let emitted: [string, unknown][];
 beforeEach(() => {
 	base = mkdtempSync(join(tmpdir(), "strip-count-wiring-"));
 	quests = new Map();
+	answers = [];
+	emitted = [];
 	places = {
 		ownChanges: join(base, "own-changes"),
 		// Answered at once, so a read is over by the event loop's next turn.
-		questOf: async (session) => quests.get(session),
+		questOf: (session) =>
+			answers.shift() ?? Promise.resolve(quests.get(session)),
 	};
 	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
 	vi.setSystemTime(NOON);
@@ -94,7 +102,12 @@ function loaded(session = "the-session") {
 	let tool: { execute: (...args: unknown[]) => Promise<unknown> } | undefined;
 	const widgets = new Map<string, Rendered>();
 	const pi = {
-		events: { emit: () => {}, on: () => () => {} },
+		events: {
+			emit: (name: string, data: unknown) => {
+				emitted.push([name, data]);
+			},
+			on: () => () => {},
+		},
 		on: (event: string, handler: Handler) => handlers.set(event, handler),
 		registerTool: (registered: typeof tool) => {
 			tool = registered;
@@ -130,14 +143,28 @@ function loaded(session = "the-session") {
 			await handlers.get("session_start")?.({ reason: "startup" }, ctx);
 			await read();
 		},
+		/** Time passes, the clock coming round as often as it does in it. */
+		pass: async (ms: number) => {
+			vi.advanceTimersByTime(ms);
+			await read();
+		},
 		/** The clock comes round to the next read of the count. */
 		tick: async () => {
 			vi.advanceTimersByTime(COUNT_EVERY_MS);
 			await read();
 		},
 		shutdown: () => handlers.get("session_shutdown")?.({}, ctx),
-		call: (params: object) =>
-			tool?.execute("call-1", params, undefined, undefined, ctx),
+		/** Call the standing tool, for the words it answers with. */
+		call: async (params: object): Promise<string> => {
+			const answer = (await tool?.execute(
+				"call-1",
+				params,
+				undefined,
+				undefined,
+				ctx,
+			)) as { content: { text: string }[] } | undefined;
+			return answer?.content[0]?.text ?? "";
+		},
 		strip: () => widgets.get("standing")?.render(100),
 	};
 }
@@ -257,5 +284,102 @@ describe("the quest's count on the strip", () => {
 		await session.tick();
 
 		expect(session.strip()).toEqual(["✓ Landed        0 of 1 on main"]);
+	});
+
+	// With the real readers a record that couldn't be read was read as
+	// no quest, and the count left the strip until the next read.
+	it("stands as it was through a read that fails", async () => {
+		onQuest("the-session", QUEST);
+		keepProposed(places.ownChanges, QUEST, [pull(1)]);
+		stands(pull(1), { state: "open", readAt: NOON });
+		const session = loaded();
+		await session.start();
+
+		answers.push(Promise.reject(new Error("the record can't be read")));
+		await session.tick();
+
+		expect(session.strip()).toEqual(["✓ Landed        0 of 1 on main"]);
+	});
+
+	it("drops a read still under way as the session starts again", async () => {
+		const other = "QEST-20261202-OTHER1";
+		onQuest("the-session", QUEST);
+		keepProposed(places.ownChanges, QUEST, [pull(1)]);
+		keepProposed(places.ownChanges, other, [pull(7), pull(8)]);
+		let late: (quest: string) => void = () => {};
+		answers.push(
+			new Promise((answer) => {
+				late = answer;
+			}),
+		);
+		const session = loaded();
+		await session.start();
+		await session.start();
+		expect(session.strip()).toEqual([
+			"✓ Landed        0 of 1 on main, 1 not yet read",
+		]);
+
+		late(other);
+		await read();
+
+		expect(
+			session.strip(),
+			"the first start's read, answered late, is another start's",
+		).toEqual(["✓ Landed        0 of 1 on main, 1 not yet read"]);
+	});
+
+	it("says when its open changes were read once that is long ago, with time alone", async () => {
+		onQuest("the-session", QUEST);
+		keepProposed(places.ownChanges, QUEST, [pull(1)]);
+		stands(pull(1), { state: "open", readAt: NOON });
+		const session = loaded();
+		await session.start();
+		expect(session.strip()).toEqual(["✓ Landed        0 of 1 on main"]);
+
+		await session.pass(COUNT_STALE_MS + COUNT_EVERY_MS);
+
+		expect(session.strip()).toEqual([
+			"✓ Landed        0 of 1 on main, read 12:00",
+		]);
+	});
+
+	it("says the count in the tool's answer, as the strip reads", async () => {
+		onQuest("the-session", QUEST);
+		keepProposed(places.ownChanges, QUEST, [pull(1)]);
+		stands(pull(1), {
+			state: "merged",
+			readAt: NOON,
+			mergedAt: NOON - 20 * MINUTE,
+			onTrunk: true,
+		});
+		const session = loaded();
+		await session.start();
+
+		expect(await session.call({ landed: "the fence fix" })).toBe(
+			"The strip above the input now reads:\nLanded: 1 of 1 on main, last 11:40 · the fence fix",
+		);
+		// It said "no strip shows" with the count still on the strip.
+		expect(await session.call({ landed: "" })).toBe(
+			"The standing says nothing now, so the strip shows only its quest's count:\nLanded: 1 of 1 on main, last 11:40",
+		);
+		expect(session.strip()).toEqual([
+			"✓ Landed      11:40  1 of 1 on main, last 11:40",
+		]);
+	});
+
+	it("leaves the count out of what is said of the strip on the bus", async () => {
+		onQuest("the-session", QUEST);
+		keepProposed(places.ownChanges, QUEST, [pull(1)]);
+		stands(pull(1), { state: "open", readAt: NOON });
+		const session = loaded();
+		await session.start();
+		await session.call({ landed: "the fence fix" });
+
+		expect(
+			emitted.length,
+			"the strip is said on the bus for the session's presence",
+		).toBeGreaterThan(0);
+		expect(JSON.stringify(emitted)).toContain("the fence fix");
+		expect(JSON.stringify(emitted)).not.toContain("on main");
 	});
 });

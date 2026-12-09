@@ -42,12 +42,18 @@ left Landed naming the change before.
   (`lib/mesh/looks/own-landed.ts`), and the strip reads that record
   each half minute on a clock of its own, so the row moves in a
   window whose session is doing nothing. A change closed unmerged is
-  in neither figure, and one merged beneath another change counts as
-  proposed until it reaches trunk. Where the count isn't fresh it
-  says how: "2 not yet read" of changes no host was asked of yet, or
-  "read 13:40" once the open ones were last read more than twenty
-  minutes ago. A session on no quest, or whose quest proposed
-  nothing, shows the row as before.
+  in neither figure, and one merged beneath another change counts
+  as proposed until the change it went into, among the quest's own,
+  reaches trunk. What the count doesn't know it says: "last seen
+  14:02" where a host gave no time for the newest, "1 merged beneath
+  another" of one whose way to trunk isn't known, "2 not yet read"
+  of changes no host was asked of yet, "1 unanswered" of one its
+  host gave no answer for, and "read 13:40" once the open ones were
+  last read more than twenty minutes ago. A record that can't be
+  read leaves the count as it stood, rather than showing none. A
+  session on no quest, or whose quest proposed nothing, shows the
+  row as before, and the `standing` tool's answer says the count is
+  there, so a session knows what its person sees.
 - Each change is kept as a `standing` entry on the session, so a park,
   a rejoin or a reload, each of which starts the session again, shows
   the latest again. A session that never set it shows nothing.

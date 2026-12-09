@@ -12,12 +12,16 @@
  * session is doing nothing, and the session's own words stay beside it.
  *
  * A count is only as fresh as its reads, so it says where it isn't:
- * how many changes no host was yet asked of, or when the open ones
- * were last read once that is longer ago than a few turns of the ask.
+ * how many changes merged beneath another and aren't known on trunk,
+ * how many no host was yet asked of, how many a host gave no answer
+ * for (the record beside each keeps why), or when the open ones were
+ * last read once that is longer ago than a few turns of the ask. A
+ * record that can't be read throws, so the strip keeps the count it
+ * had.
  */
 
 import { stateDir } from "../../lib/internal/paths.ts";
-import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
+import { questRecordedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { ownChangesBeside } from "../../lib/mesh/looks/own-changes.ts";
 import {
 	ownChanges,
@@ -59,7 +63,8 @@ export interface Counted {
 
 /**
  * The count of the quest `session` is on, or none: on no quest, or one
- * that proposed nothing still standing.
+ * that proposed nothing still standing. A session's record, or its
+ * quest's, that is there and can't be read throws.
  */
 export async function countFor(
 	session: string,
@@ -67,7 +72,7 @@ export async function countFor(
 ): Promise<Tally | undefined> {
 	const quest = await (places.questOf
 		? places.questOf(session)
-		: questLoadedIn(session, places.sessions));
+		: questRecordedIn(session, places.sessions));
 	return quest ? tallyOf(ownChanges(places.ownChanges, quest)) : undefined;
 }
 
@@ -82,9 +87,16 @@ export function counted(
 	timeOf: (at: number) => string,
 ): Counted {
 	const said = [`${tally.onMain} of ${tally.proposed} on main`];
-	if (tally.last !== undefined) said.push(`last ${timeOf(tally.last)}`);
-	if (tally.unread > 0) {
-		said.push(`${tally.unread} not yet read`);
+	if (tally.last !== undefined) {
+		// A host that says no time of a merge: when it was read as landed.
+		const how = tally.lastSeen ? "last seen" : "last";
+		said.push(`${how} ${timeOf(tally.last)}`);
+	}
+	if (tally.beneath > 0) said.push(`${tally.beneath} merged beneath another`);
+	if (tally.unread > 0) said.push(`${tally.unread} not yet read`);
+	if (tally.unanswered > 0) said.push(`${tally.unanswered} unanswered`);
+	if (tally.unread > 0 || tally.unanswered > 0) {
+		// Said already: the count waits on those.
 	} else if (
 		tally.readAt !== undefined &&
 		now - tally.readAt > COUNT_STALE_MS

@@ -17,7 +17,7 @@ import {
 } from "./standing.ts";
 
 /** What stands between the count and the session's own words. */
-const BESIDE = " · ";
+export const BESIDE = " · ";
 
 /** How each line is named on the strip, with its mark and colour. */
 const SHOWN: Record<

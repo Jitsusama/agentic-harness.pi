@@ -106,7 +106,7 @@ import {
 	standingAfter,
 	standingOf,
 } from "./standing.ts";
-import { personZone, stripRows, timeOf } from "./strip.ts";
+import { BESIDE, personZone, stripRows, timeOf } from "./strip.ts";
 import {
 	carriedStretch,
 	isMerge,
@@ -332,7 +332,8 @@ export default function standingWidget(
 
 	/**
 	 * Read the quest's count again, and draw the strip where it changed.
-	 * A read that fails leaves the count as it stood for the next.
+	 * A read that fails throws before the count is touched, so it stands
+	 * as it was for the next.
 	 */
 	const recount = async (ctx: ExtensionContext, start: number) => {
 		const tally = await countFor(ctx.sessionManager.getSessionId(), places);
@@ -551,7 +552,7 @@ export default function standingWidget(
 			sayStrip(pi.events, ctx.sessionManager.getSessionId(), standing);
 			const shown = show(ctx);
 			return {
-				content: [{ type: "text", text: answerFor(standing, shown) }],
+				content: [{ type: "text", text: answerFor(standing, shown, count) }],
 				details: { standing },
 			};
 		},
@@ -583,13 +584,23 @@ function saidIn(params: StandingSaid): StandingSaid {
 /**
  * The tool's answer: the strip as it now reads, that it is down, or that
  * it is kept but `shown` nowhere, as in a session with no terminal.
+ * `count` is what the Landed row says by itself of the quest's changes,
+ * which a session that said nothing still shows.
  */
-function answerFor(standing: Standing, shown: boolean): string {
+function answerFor(
+	standing: Standing,
+	shown: boolean,
+	count?: Counted,
+): string {
 	if (!saysAnything(standing)) {
+		// Stub: the mends follow in the next commit.
 		return "The standing says nothing now, so no strip shows.";
 	}
+	const landed = [count && undefined, standing.landed?.text]
+		.filter((one) => one !== undefined)
+		.join(BESIDE);
 	const said = [
-		standing.landed && `Landed: ${standing.landed.text}`,
+		landed !== "" && `Landed: ${landed}`,
 		standing.now && `Now: ${standing.now.text}`,
 		standing.waitingOn && `Waiting on: ${standing.waitingOn.text}`,
 	].filter((line): line is string => typeof line === "string");

@@ -232,21 +232,38 @@ export function carryProposed(dir: string, from: string, to: string): void {
 	}
 }
 
+/** Whether an error says only that nothing is there. */
+function isMissing(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		"code" in error &&
+		(error.code === "ENOENT" || error.code === "ENOTDIR")
+	);
+}
+
 /**
- * Each change kept as proposed under `owner`, with the file that keeps
- * it, for what is kept beside one (own-landed.ts).
+ * The files that keep what `owner` proposed, for what is kept beside
+ * each (own-landed.ts): none where it keeps nothing yet. A folder that
+ * is there and can't be listed throws, so a reader that shows a count
+ * of them keeps the one it had rather than showing none.
  */
-export function proposedFiles(
-	dir: string,
-	owner: string,
-): { url: string; file: string }[] {
+export function proposedFiles(dir: string, owner: string): string[] {
 	if (owner.trim() === "") return [];
 	const folder = ownerFolder(dir, owner);
-	return changeFiles(folder).flatMap((name) => {
-		const file = join(folder, name);
-		const url = readChange(file);
-		return url === undefined ? [] : [{ url, file }];
-	});
+	try {
+		return readdirSync(folder)
+			.filter((name) => name.endsWith(".json"))
+			.sort()
+			.map((name) => join(folder, name));
+	} catch (error) {
+		if (isMissing(error)) return [];
+		throw error;
+	}
+}
+
+/** The change `file` keeps as proposed, or nothing where it is torn. */
+export function changeKeptIn(file: string): string | undefined {
+	return readChange(file);
 }
 
 /** The URLs kept as proposed under any of `owners`. */

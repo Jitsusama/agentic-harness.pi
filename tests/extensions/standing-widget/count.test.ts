@@ -3,7 +3,13 @@
  * fresh, and which quest's a session reads.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,11 +18,30 @@ import {
 	counted,
 	countFor,
 } from "../../../extensions/standing-widget/count.ts";
-import { keepProposed } from "../../../lib/mesh/looks/own-changes.ts";
-import { keepStands, ownChanges } from "../../../lib/mesh/looks/own-landed.ts";
+import {
+	keepProposed,
+	ownerFolder,
+} from "../../../lib/mesh/looks/own-changes.ts";
+import {
+	keepStands,
+	ownChanges,
+	type Tally,
+} from "../../../lib/mesh/looks/own-landed.ts";
 
 const NOON = Date.parse("2026-12-08T12:00:00Z");
 const MINUTE = 60_000;
+
+/** A tally with nothing unknown in it, but for what `over` says. */
+function tally(over: Partial<Tally>): Tally {
+	return {
+		proposed: 0,
+		onMain: 0,
+		beneath: 0,
+		unread: 0,
+		unanswered: 0,
+		...over,
+	};
+}
 
 /** A time as its hour and minute in UTC. */
 function clock(at: number): string {
@@ -27,7 +52,7 @@ describe("the count's words", () => {
 	it("say how many are on main, of how many, and when the last landed", () => {
 		expect(
 			counted(
-				{ proposed: 5, onMain: 3, last: NOON - 40 * MINUTE, unread: 0 },
+				tally({ proposed: 5, onMain: 3, last: NOON - 40 * MINUTE }),
 				NOON,
 				clock,
 			),
@@ -38,16 +63,60 @@ describe("the count's words", () => {
 	});
 
 	it("say only the count where none has landed", () => {
-		expect(counted({ proposed: 2, onMain: 0, unread: 0 }, NOON, clock)).toEqual(
-			{ words: "0 of 2 on main" },
-		);
+		expect(counted(tally({ proposed: 2 }), NOON, clock)).toEqual({
+			words: "0 of 2 on main",
+		});
 	});
 
 	it("say how many changes no host was yet asked of", () => {
 		expect(
-			counted({ proposed: 4, onMain: 1, last: NOON, unread: 2 }, NOON, clock)
-				.words,
+			counted(
+				tally({ proposed: 4, onMain: 1, last: NOON, unread: 2 }),
+				NOON,
+				clock,
+			).words,
 		).toBe("1 of 4 on main, last 12:00, 2 not yet read");
+	});
+
+	// A machine that can't ask a host said "not yet read" for good, as
+	// though the next turn would read them.
+	it("say how many a host gave no answer for, apart from those never asked of", () => {
+		expect(
+			counted(
+				tally({
+					proposed: 5,
+					onMain: 1,
+					last: NOON,
+					unread: 1,
+					unanswered: 2,
+					readAt: NOON - COUNT_STALE_MS - MINUTE,
+				}),
+				NOON,
+				clock,
+			).words,
+		).toBe("1 of 5 on main, last 12:00, 1 not yet read, 2 unanswered");
+	});
+
+	it("say how many merged beneath another and aren't known on trunk", () => {
+		expect(
+			counted(
+				tally({ proposed: 3, onMain: 1, last: NOON, beneath: 2 }),
+				NOON,
+				clock,
+			).words,
+		).toBe("1 of 3 on main, last 12:00, 2 merged beneath another");
+	});
+
+	// A host that says no time of a merge: the time is when it was read
+	// as landed, which may be long after it did.
+	it("say the last was seen landed where its host says no time of it", () => {
+		expect(
+			counted(
+				tally({ proposed: 1, onMain: 1, last: NOON, lastSeen: true }),
+				NOON,
+				clock,
+			).words,
+		).toBe("1 of 1 on main, last seen 12:00");
 	});
 
 	it("say when the open ones were read, once that is long ago", () => {
@@ -55,7 +124,7 @@ describe("the count's words", () => {
 
 		expect(
 			counted(
-				{ proposed: 2, onMain: 1, last: readAt, unread: 0, readAt },
+				tally({ proposed: 2, onMain: 1, last: readAt, readAt }),
 				NOON,
 				clock,
 			).words,
@@ -65,7 +134,7 @@ describe("the count's words", () => {
 	it("say nothing of a read within a few turns of the ask", () => {
 		expect(
 			counted(
-				{ proposed: 2, onMain: 0, unread: 0, readAt: NOON - COUNT_STALE_MS },
+				tally({ proposed: 2, readAt: NOON - COUNT_STALE_MS }),
 				NOON,
 				clock,
 			).words,
@@ -120,8 +189,41 @@ describe("which count a session reads", () => {
 			proposed: 2,
 			onMain: 1,
 			last: NOON,
+			beneath: 0,
 			unread: 1,
+			unanswered: 0,
 		});
+	});
+
+	// Read as none, a record that couldn't be read took the count off
+	// the strip until the next read.
+	it("throws where the session's record is there and can't be read", async () => {
+		mkdirSync(join(places.sessions, "a-session.json"));
+
+		await expect(countFor("a-session", places)).rejects.toThrow();
+	});
+
+	it("throws where the session's record doesn't parse", async () => {
+		writeFileSync(join(places.sessions, "a-session.json"), '{"sessionId":');
+
+		await expect(countFor("a-session", places)).rejects.toThrow();
+	});
+
+	it("throws where the quest's record is there and can't be listed", async () => {
+		const quest = "QEST-20261201-ABC123";
+		onQuest("a-session", quest);
+		keepProposed(places.ownChanges, quest, [
+			"https://github.com/acme/widgets/pull/1",
+		]);
+		const folder = ownerFolder(places.ownChanges, quest);
+		chmodSync(folder, 0o000);
+		try {
+			// One who may read anything lists it all the same.
+			if (process.getuid?.() === 0) return;
+			await expect(countFor("a-session", places)).rejects.toThrow();
+		} finally {
+			chmodSync(folder, 0o700);
+		}
 	});
 
 	it("reads none for a session on no quest", async () => {

@@ -275,6 +275,11 @@ export interface MeshState {
 	steerRoot: string | undefined;
 	/** The last restart in place asked of this session, if any. */
 	restartAsked: RestartAsk | undefined;
+	/**
+	 * The asks about quests' own changes under way, by quest, and whether
+	 * one more is owed as each ends (own-landed.ts).
+	 */
+	ownAsks: Map<string, { again: boolean }>;
 	// Prompts open for the person, which a move waits out.
 	prompts: number;
 	// What waits for this run's end, heard with the rest of it (runs.ts).
