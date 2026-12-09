@@ -54,6 +54,7 @@ import { wroteSaid } from "../../../../lib/internal/quest/sessions/sprout-seed.t
 import { isPersonWords } from "../../../../lib/internal/session/driven.ts";
 import {
 	startUnasked,
+	startWords,
 	takeStartedAsk,
 	type Unasked,
 } from "../../../../lib/internal/session/started-ask.ts";
@@ -456,6 +457,10 @@ describe("a sprouted session's start, where its node says who asked it", () => {
 
 		expect(taken(words)).toBeUndefined();
 		expect(startUnasked(ref), "noted").toBe("node");
+		expect(
+			startWords(ref),
+			"what it was asked with is kept, for a line typed there to take up",
+		).toBe("heavily review https://chat.example/p1");
 	});
 
 	it("notes why its node's word is no ask, where it says they asked with other words", async () => {

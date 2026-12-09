@@ -78,18 +78,38 @@ asked for, since whether one is wanted is the session's reading.
 "Don't check" a change takes its review back. A line that asks the
 same and names no change but
 holds a link, as one to a message that asks them for a review, is
-their ask for each change whose diff the session reads in the
-run that line started. Which change a message means is the
-session's reading, so the program bounds when: the read begins
-after the line was typed and before that run ends or anything
-else arrives, be it their next line, a command to pi, an
-extension's message or words over rpc; a line typed to wait for
-the run going reaches the run it starts. Until its diff is read
+their ask for each change whose diff the session reads while
+that line stands. Which change a message means is the session's
+reading, so the program bounds when: the read begins after the
+line was typed, and the line stands until a review has gone on
+it and the run that sent it has ended, a day at most, or until
+they say not to review or point at another link. Until 9 December
+it ended with its own run and at whatever arrived first, a peer's
+message among them; that day a review the person asked for took
+several runs, with lines of theirs and a peer's word between
+them, and then waited on "post it" from them, twice. So a
+stack-mate read in a later run is covered, and one first read
+after the run its review went in is not. Until its diff is read
 nothing says they asked for a review of a change, and one they
 said not to review is out of reach until they name it. A peer's
-message read inside that run is not told apart, so a change it
-speaks of may be read there. Words with no change and no link
-ask for nothing.
+message read while the line stands is not told apart, so a change
+it speaks of may be read there. Words with no change and no link
+ask for nothing, but for one case: in a session started with
+words that are nobody's ask, as a cell another session started
+for them is, a line they type there that asks for a review and
+names nothing is their ask for what the start named or pointed
+at, since the start's words say which and their line that a
+review is wanted. A start that asked for no review gives such a
+line nothing. The start is taken up once, and they are told in
+their window as it is, with the start's words; a line that thanks
+for a review, asks about one or says one is done takes up
+nothing, and after "stop the review" no line does. A pointing
+line's reach and a start's words live in the process: a pi that
+starts again keeps neither, so the reach is the shorter of a day
+and the time to the next start. Not bounded: a run begun by other
+words than theirs while a pointing line stands may read a change,
+and its review then posts as asked; ending the reach there would
+refuse a stack-mate first read in such a run.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
@@ -176,7 +196,14 @@ session's window, a line the person then types there that says to
 post, as "post them", "yes post it", "send those" or "go ahead",
 lets that draft be published as it was shown, with the verdict it
 was shown with, once. They name no change and no verdict. One line
-reaches every draft shown before it. A line that says not to, as
+reaches every draft shown before it; and, in the run it was typed
+in or began, each draft that stood when it was typed and had been
+shown in no form, as it is then shown: on 9 December a "post it"
+typed while the batch that rendered two drafts was still running
+was stamped before the showing, and the reviews waited for it a
+second time. A draft they had read in another form, or one begun
+after they typed, takes a line typed since its showing. A line
+that says not to, as
 "don't post them yet" or "do not send those", opens nothing,
 whatever else it says. As each review goes they are
 told in their window which change it goes on, with which verdict
@@ -190,7 +217,8 @@ since, where its host says its head. The render says first, above
 the document, what a publish sends that the document leaves out: the
 verdict, and each thread it resolves or reopens and each reaction
 (`renderSends`). The line is the last thing they typed here,
-came after the showing and holds a word that says to post (post,
+came after the showing or in the run that showed it, and holds a
+word that says to post (post,
 send, publish, submit, ship, go ahead), outside a quoted line. A
 later line of theirs without one closes it. Whether a line that
 holds one is a question, or says not to, is the session's to read
