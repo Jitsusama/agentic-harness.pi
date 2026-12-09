@@ -20,23 +20,61 @@
  * tree holds. Off a room nothing changes, since the fence there keeps
  * a repository's settings read-only.
  *
+ * A fenced command there can make a repository inside the tree too,
+ * with settings of its own, and name its folder in the tree's index as
+ * a submodule (a gitlink): a `status` and an `add` each start a git in
+ * that folder, which reads those settings and starts the filter they
+ * name (run on git 2.56.1, 9 December). So each git is also told to
+ * enter no repository inside its tree, as pi's other git is where one
+ * could have been put (`nested-gits.ts`): a `status` and a `diff`
+ * pass by what such a folder holds, and an `add` leaves each folder
+ * the index names so out, since it enters one whatever its settings
+ * say. Nothing is refused for a repository inside, so a submodule's
+ * commit moved and never committed stays behind with what the folder
+ * holds, which no carry takes. The tree is refused, and no git run in
+ * it, only where its index can't be listed for those folders, where a
+ * folder its sparse index keeps closed stands in it, as pi's other
+ * git refuses both, or where the folder named holds no `.git` of its
+ * own and the git asks more than where its tree's top lies.
+ *
  * The settings are read as each git is asked for, so one written
  * since the last is seen; one written between that reading and the
  * git it is for is not, for a setting that goes by a name the tree
- * chooses. A git that names no tree with `-C` first runs as asked: a
- * carry away runs none. So do the looks before a carry, at which
- * branch a tree is on and whether a rebase is halted in it
- * (stays-here.ts, the work tool's rebase): they ask git only where a
- * tree's head stands, which reads none of its files and starts no
- * program its settings name, and a tree refused there for a filter
- * would read as one whose head can't be told.
+ * chooses, and nor is a folder named in the index between its listing
+ * and an `add`. A git that names no tree with `-C` first runs as
+ * asked: a carry away runs none. So do the looks before a carry, at
+ * which branch a tree is on and whether a rebase is halted in it
+ * (stays-here.ts, the work tool's rebase), and the look at whether
+ * git reads a tree in a snapshot a carry doesn't take (last-copy.ts):
+ * they ask git only where a tree's head or top stands, which reads
+ * none of its files and starts no program its settings name, and a
+ * tree refused there for a filter would read as one whose head can't
+ * be told.
  */
 
 import { spawnSync } from "node:child_process";
-import { dirname } from "node:path";
+import { lstatSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
+import {
+	gitlinksOf,
+	KEPT_CLOSED,
+	keptAhead,
+	listed,
+} from "../sandbox/index-gitlinks.ts";
+import {
+	commandOf,
+	entersRegardless,
+	keptOut,
+	NOT_ENTERED,
+	PLAIN,
+} from "../sandbox/nested-gits.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
-import { GIT_REFUSED, roomWrites } from "../sandbox/tree-git.ts";
+import {
+	GIT_REFUSED,
+	namedGitFolder,
+	roomWrites,
+} from "../sandbox/tree-git.ts";
 import { GIT_GAVE_UP } from "./last-copy.ts";
 
 /** A room, as far as a carry's git is held on it: the trees its sessions share. */
@@ -89,8 +127,106 @@ export function whyNotRun(said: ExecResult): string | undefined {
 }
 
 /**
+ * What `read` answers of a tree, given the `exec` to read it with; or
+ * `notRun`, told why, where any git it asked for wasn't run.
+ *
+ * On a cloud room any git of a tree's may be one that isn't run, for a
+ * setting written since the git before it, and each reader takes a
+ * git that failed for git's own no: a commit count that wasn't run
+ * read as no commits to bundle, and the tree went as carried with its
+ * head on no remote. So a tree any of whose gits wasn't run is said
+ * in the words of the first, whatever was read of it besides.
+ */
+export async function wholeOrNotRun<Read>(
+	exec: Exec,
+	read: (heard: Exec) => Promise<Read>,
+	notRun: (why: string) => Read,
+): Promise<Read> {
+	let refused: string | undefined;
+	const answered = await read(async (command, args) => {
+		const said = await exec(command, args);
+		refused ??= whyNotRun(said);
+		return said;
+	});
+	return refused === undefined
+		? answered
+		: notRun(
+				`${refused} So it wasn't read whole, nothing of it is carried, and it stays here.`,
+			);
+}
+
+/**
+ * The folder holding the index of the tree at `tree`: its `.git`
+ * folder, or the one its `.git` file names; nothing where `tree`
+ * holds neither, as a folder inside a tree does.
+ */
+function gitFolderOf(tree: string): string | undefined {
+	try {
+		const dotGit = join(tree, ".git");
+		return lstatSync(dotGit).isDirectory() ? dotGit : namedGitFolder(tree);
+	} catch {
+		// Nothing stands there to name one.
+		return undefined;
+	}
+}
+
+/** Why no git of a carry runs in a tree, after what is wrong with it. */
+const NOT_ENTERED_WHY =
+	"On a cloud room a sandboxed command can make a repository inside a tree, with settings of its own, and git would start there too, outside every fence. So no git of a carry was run in it.";
+
+/**
+ * What the git asked for in `words`, which name `tree` with `-C`
+ * first, is given so it starts in no repository inside that tree,
+ * with its words so told; or why it isn't run. The index is listed
+ * off the caller's thread where it is large, and the listing kept
+ * while the index stands unchanged (`index-gitlinks.ts`).
+ */
+async function keptOutOfInner(
+	tree: string,
+	words: readonly string[],
+): Promise<
+	| { readonly given: readonly string[]; readonly words: readonly string[] }
+	| { readonly refused: string }
+> {
+	const gitDir = gitFolderOf(tree);
+	if (gitDir === undefined) {
+		// Git reads the tree above from such a folder, and a carry asks
+		// only that of one: where its top lies, which starts nothing.
+		return commandOf(words) === "rev-parse"
+			? { given: NOT_ENTERED, words }
+			: {
+					refused: `${tree} holds no .git of its own, so the tree git would read from it, and the repositories inside that tree, aren't known. ${NOT_ENTERED_WHY}`,
+				};
+	}
+	const naming = ["-C", tree];
+	await keptAhead(gitDir, naming);
+	const links = gitlinksOf(tree, gitDir, naming, listed, Date.now());
+	if (links === undefined) {
+		return {
+			refused: `${tree}'s index couldn't be read for the repositories inside it: it isn't one plain file, git failed to list it, or it names a path that isn't text, leads out of the tree or into a git folder. ${NOT_ENTERED_WHY}`,
+		};
+	}
+	if ("shut" in links) {
+		const where = PLAIN.test(links.shut) ? ` at ${links.shut}` : "";
+		return {
+			refused: `${tree} holds a folder its sparse index keeps closed${where}. Git left to open it enters any repository one names inside, and git told to leave it closed passes over what changed there. ${NOT_ENTERED_WHY} Remove that folder, or open it (\`git sparse-checkout add\`).`,
+		};
+	}
+	if (links.links.length > 0 && entersRegardless(words)) {
+		return {
+			refused: `${tree}'s index names a repository inside it, and the git asked for enters each whatever it is told. ${NOT_ENTERED_WHY}`,
+		};
+	}
+	return {
+		given: [...(links.closed ? KEPT_CLOSED : []), ...NOT_ENTERED],
+		words: keptOut(words, links.links, false),
+	};
+}
+
+/**
  * `exec` for a carry away on `room`: each git that names a tree with
- * `-C` first runs with that tree's own settings put aside, or isn't
+ * `-C` first runs with that tree's own settings put aside and told to
+ * enter no repository inside it ({@link keptOutOfInner}), or isn't
  * run and answers {@link GIT_REFUSED} with why, where they name a
  * program that can't be. Where git itself gives up reading them, as
  * in a snapshot whose checkout is gone, it answers as that git did,
@@ -140,10 +276,13 @@ export function ownSettingsAsideOnRoom(
 				? notRun(GIT_REFUSED, aside.refused)
 				: notRun(GIT_GAVE_UP, gaveUp);
 		}
+		const inner = await keptOutOfInner(tree, args.slice(at));
+		if ("refused" in inner) return notRun(GIT_REFUSED, inner.refused);
 		return exec(command, [
 			...args.slice(0, at),
 			...aside.args,
-			...args.slice(at),
+			...inner.given,
+			...inner.words,
 		]);
 	};
 }

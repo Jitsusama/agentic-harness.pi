@@ -277,6 +277,7 @@ if (settling) {
 			}),
 		forget: (folder) => createTreeMemory(treeRecordDir()).forget(folder),
 		say,
+		room: roomShared(),
 	});
 	process.exit(settled ? 0 : 1);
 }

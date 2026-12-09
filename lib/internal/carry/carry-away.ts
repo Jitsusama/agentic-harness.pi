@@ -82,7 +82,7 @@ import type { CarriedNote } from "./notes.ts";
 import {
 	ownSettingsAsideOnRoom,
 	type RoomTrees,
-	whyNotRun,
+	wholeOrNotRun,
 } from "./room-git.ts";
 import { sparseOf } from "./sparse.ts";
 import { handoverMade, type Stage, staged } from "./stage.ts";
@@ -225,7 +225,7 @@ async function carryAll(
 	// again and again until a person acts. One it takes is tried, so git
 	// says whether it reads a tree there.
 	const paths = heldOnce(carrying.trees, home);
-	const held = await lastCopiesOf(exec, pins, [], paths);
+	const held = await lastCopiesOf(carrying.exec, pins, [], paths);
 	if (held.length > 0) throw new CarryNotWhole(held);
 	const sessionFile =
 		file === undefined
@@ -248,7 +248,7 @@ async function carryAll(
 	}
 	// Whole or not: placing would take the earlier done file out, where
 	// a tree this carry tried was refused for it.
-	const last = await lastCopiesOf(exec, pins, trees);
+	const last = await lastCopiesOf(carrying.exec, pins, trees);
 	if (last.length > 0) {
 		const untried = last.filter((one) => !trees.includes(one));
 		throw new CarryNotWhole([...trees, ...untried]);
@@ -450,7 +450,8 @@ function writtenAt(notBefore?: Date): string {
  * a session's before it did ({@link lastCopiesOf}).
  * `watch` times each tree and the done file, as a session's carry
  * does; where no done file is written, it times taking the earlier one
- * out as a place step of its own.
+ * out as a place step of its own. On a cloud room, `room`, each tree
+ * is read with the room's git (room-git.ts).
  */
 export async function carryQuestTrees(
 	exec: Exec,
@@ -461,6 +462,7 @@ export async function carryQuestTrees(
 	largest = SHARE_LARGEST_FILE,
 	watch: Stopwatch = stopwatch(Date),
 	pinned: readonly string[] = [],
+	room?: RoomTrees,
 ): Promise<QuestTreesCarried> {
 	handoverMade(into);
 	const paths = heldOnce(held, home);
@@ -478,7 +480,7 @@ export async function carryQuestTrees(
 			return { trees: [...last, ...heldBackWith(first.path, paths, [])] };
 		}
 		const trees = await stageTrees(
-			exec,
+			ownSettingsAsideOnRoom(exec, room),
 			paths,
 			stage.folder,
 			home,
@@ -543,13 +545,18 @@ async function stageTrees(
 	for (const path of paths) {
 		const within = await watch.step("tree", async () =>
 			withinShare(
-				await carryTreeAway(
+				await wholeOrNotRun<TreeCarried>(
 					exec,
-					path,
-					stage,
-					home,
-					owner,
-					pins.pinned(path) ? pins : undefined,
+					(heard) =>
+						carryTreeAway(
+							heard,
+							path,
+							stage,
+							home,
+							owner,
+							pins.pinned(path) ? pins : undefined,
+						),
+					(why) => ({ kind: "refused", path, why }),
 				),
 				stage,
 				largest,
@@ -636,10 +643,8 @@ async function carryTreeAway(
 	// git -C walks up, so a folder inside another tree would be read as
 	// that tree; and a git that never started answers nothing at all.
 	const asked = await exec("git", ["-C", path, "rev-parse", "--show-toplevel"]);
-	const unread = whyNotRun(asked);
-	if (unread !== undefined) {
-		return no(`${unread} So nothing of it was read, and it stays here.`);
-	}
+	// One that wasn't run on a room is said in its refusal's words,
+	// whatever is said of it here (stageTrees).
 	if (asked.code !== 0) {
 		const gone =
 			pins !== undefined && asked.code === GIT_GAVE_UP

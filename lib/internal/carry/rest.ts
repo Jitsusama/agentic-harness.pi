@@ -38,7 +38,7 @@ import {
 import { folderNamed } from "./held-once.ts";
 import { messageOf } from "./message.ts";
 import type { QuestHere } from "./quest-here.ts";
-import { ownSettingsAsideOnRoom, type RoomTrees } from "./room-git.ts";
+import type { RoomTrees } from "./room-git.ts";
 import {
 	type Reading,
 	type Stopwatch,
@@ -179,7 +179,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 			here.quest,
 			(watch: Stopwatch) =>
 				carryQuestTrees(
-					ownSettingsAsideOnRoom(exec, carrying.room),
+					exec,
 					left,
 					into,
 					home,
@@ -187,6 +187,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					largest,
 					watch,
 					pinned,
+					carrying.room,
 				),
 			(carried) => carried.file !== undefined,
 		);
