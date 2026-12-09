@@ -100,7 +100,16 @@ for them is, a line they type there that asks for a review and
 names nothing is their ask for what the start named or pointed
 at, since the start's words say which and their line that a
 review is wanted. A start that asked for no review gives such a
-line nothing.
+line nothing. The start is taken up once, and they are told in
+their window as it is, with the start's words; a line that thanks
+for a review, asks about one or says one is done takes up
+nothing, and after "stop the review" no line does. A pointing
+line's reach and a start's words live in the process: a pi that
+starts again keeps neither, so the reach is the shorter of a day
+and the time to the next start. Not bounded: a run begun by other
+words than theirs while a pointing line stands may read a change,
+and its review then posts as asked; ending the reach there would
+refuse a stack-mate first read in such a run.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
@@ -187,11 +196,14 @@ session's window, a line the person then types there that says to
 post, as "post them", "yes post it", "send those" or "go ahead",
 lets that draft be published as it was shown, with the verdict it
 was shown with, once. They name no change and no verdict. One line
-reaches every draft shown before it, and every draft shown in the
-run it was typed in or began: on 9 December a "post it" typed
-while the batch that rendered two drafts was still running was
-stamped before the showing, and the reviews waited for it a second
-time. A line that says not to, as
+reaches every draft shown before it; and, in the run it was typed
+in or began, each draft that stood when it was typed and had been
+shown in no form, as it is then shown: on 9 December a "post it"
+typed while the batch that rendered two drafts was still running
+was stamped before the showing, and the reviews waited for it a
+second time. A draft they had read in another form, or one begun
+after they typed, takes a line typed since its showing. A line
+that says not to, as
 "don't post them yet" or "do not send those", opens nothing,
 whatever else it says. As each review goes they are
 told in their window which change it goes on, with which verdict

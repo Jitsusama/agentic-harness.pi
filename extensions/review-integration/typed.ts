@@ -22,14 +22,18 @@
  *   whose change has taken commits since. The render names the
  *   verdict and everything else a publish sends.
  * - The line is the last thing he typed here, holds a word that says
- *   to post, and came after the showing or in the run that showed
- *   it, typed while that run went or beginning it: on 9 December his
- *   "post it" came while the batch that rendered two drafts was still
- *   running, was stamped before the showing, and the reviews waited
- *   for it a second time. A showing in a later run takes a later
- *   line. A later line of his without one closes it; whether a line
- *   with one is a question or says not to is the session's to read,
- *   as a person would.
+ *   to post, and came after the showing; or in the run that showed
+ *   it, of a draft that stood when he typed and had been shown in no
+ *   form: on 9 December his "post it" came while the batch that
+ *   rendered two drafts was still running, was stamped before the
+ *   showing, and the reviews waited for it a second time. A showing
+ *   in a later run takes a later line, as does a draft he had read
+ *   in another form, and one begun after he typed: "go ahead", said
+ *   of something else, opens no review written since. A run is
+ *   counted by its end, so one pi tried again reads as two, and a
+ *   word typed before the retry is asked for again. A later line of
+ *   his without one closes it; whether a line with one is a question
+ *   or says not to is the session's to read, as a person would.
  * - He is told in his window, as each review goes, which change it
  *   goes on, with which verdict and on which line of his. It is
  *   counted under the publishing guard as let through.
@@ -124,6 +128,13 @@ interface Line {
 	 * before this one kept has none, and reaches no later showing.
 	 */
 	readonly reaches?: number;
+	/**
+	 * The drafts that stood when it was typed and had been shown in no
+	 * form: the ones a showing later in its run is reached in. A draft
+	 * he had read in another form, or one begun after he typed, takes
+	 * a line typed since its showing.
+	 */
+	readonly unseen?: ReadonlySet<string>;
 	/** The drafts a call has tried a send of on it. */
 	readonly used: Set<string>;
 }
@@ -148,6 +159,8 @@ interface Heard {
 	shown: Map<string, { mark: string; order: number; run?: number }>;
 	/** How many runs have ended here. */
 	runs?: number;
+	/** Each draft that has held something here, by its id. */
+	drafted?: Set<string>;
 	/** The last line the person typed here, whatever it said. */
 	last?: Line;
 	/**
@@ -214,8 +227,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 	});
 	pi.on("input", (event, ctx) => {
 		// The first words of a start the person asked are their ask, as
-		// the session's node says: the run they begin is the one it
-		// reaches.
+		// the session's node says.
 		if (event.source !== "interactive") {
 			noteStartedAsk(ctx, event.text);
 			return;
@@ -244,6 +256,9 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 			// One typed to wait for the run going begins the next.
 			reaches:
 				(state.runs ?? 0) + (event.streamingBehavior === "followUp" ? 1 : 0),
+			unseen: new Set(
+				[...(state.drafted ?? [])].filter((id) => !state.shown.has(id)),
+			),
 			used: new Set(),
 		};
 	});
@@ -253,6 +268,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 export function forgetTypedWords(session: ExtensionContext): void {
 	const state = heard(session);
 	state.shown.clear();
+	state.drafted?.clear();
 	delete state.last;
 	delete state.lines;
 	forgetAsks(session);
@@ -366,6 +382,17 @@ export function asItStands(state: Marked, head?: string): DraftAsShown {
 }
 
 /**
+ * The draft of this id holds something in `ctx`'s session: a line
+ * typed from here on may be about it.
+ */
+export function noteDrafted(ctx: ExtensionContext, id: string): void {
+	if (!hasPersonsWindow(ctx)) return;
+	const state = heard(ctx);
+	state.drafted ??= new Set();
+	state.drafted.add(id);
+}
+
+/**
  * The tool rendered `draft` in `ctx`'s window. Shown again unchanged it
  * keeps its place, so a line typed since the first showing still
  * reaches it; changed, it is as new.
@@ -407,16 +434,18 @@ function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
 	if (shown === undefined) return { lacks: "showing" };
 	if (shown.mark !== draft.mark) return { lacks: "showing again" };
 	const line = state.last;
-	// Typed since the showing, or in the run that then showed it: he
-	// types while a run goes, and what he reads as it ends is what it
-	// shows. A showing in a run his line neither was typed in nor began
-	// is one he has said nothing of.
+	// Typed since the showing, or in the run that then showed a draft
+	// that stood unshown when he typed: he types while a run goes, and
+	// what he reads as it ends is what it shows. A showing in a run his
+	// line neither was typed in nor began is one he has said nothing
+	// of, as is a draft he had read in another form, or one begun after.
 	const since =
 		line !== undefined &&
 		(line.order >= shown.order ||
 			(line.reaches !== undefined &&
 				shown.run !== undefined &&
-				shown.run <= line.reaches));
+				shown.run <= line.reaches &&
+				line.unseen?.has(draft.id) === true));
 	if (
 		line === undefined ||
 		!line.asks ||

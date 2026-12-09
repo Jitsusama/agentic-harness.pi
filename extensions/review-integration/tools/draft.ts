@@ -38,7 +38,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
 import { notPosted } from "../posting.ts";
 import { anchorLabel, GLYPH } from "../render.ts";
-import { asItStands, noteShown } from "../typed.ts";
+import { asItStands, noteDrafted, noteShown } from "../typed.ts";
 import { decideFinding } from "./draft-decide.ts";
 import { walkFixes } from "./draft-fixes.ts";
 import { planOrPublish, publishStack } from "./draft-publish.ts";
@@ -171,6 +171,8 @@ export async function runDraft(
 			// without opening it: once, since after them it isn't empty.
 			const begun = isEmpty(reopened);
 			const answer = await act(reopened);
+			// From here a word of theirs to post may be about it.
+			if (!isEmpty(reopened)) noteDrafted(ctx, reopened.state.id);
 			if (!begun || isEmpty(reopened)) return answer;
 			const unposted = await notPosted(bound, ctx);
 			return unposted ? withLine(answer, unposted) : answer;

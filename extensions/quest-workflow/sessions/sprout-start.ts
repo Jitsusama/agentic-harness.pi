@@ -333,8 +333,8 @@ const NOT_TAKEN: Record<Exclude<Unasked, "node">, string> = {
  * Keep, for the hearing of typed words, whose ask this start was: the
  * person's where this machine's node says so of the seed as it came
  * (`asked`), with the first words about to be said, so the words the
- * work was asked with are their ask in the run those start and no
- * other (lib/internal/session/started-ask.ts). Anything else, a node
+ * work was asked with are their ask from the run those start
+ * (lib/internal/session/started-ask.ts). Anything else, a node
  * that can't be asked among it, is noted as nobody's with why, so a
  * refusal can say what it holds; a node that said the person asked,
  * yet not so that it can be taken, goes in the host's log too, since

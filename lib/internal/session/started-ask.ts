@@ -9,8 +9,9 @@
  * are the ones that node hashed, those words are their ask, as a line
  * typed in a window is. The start keeps it here, with the first words
  * it then says to the session, and the hearing of typed words takes it
- * when exactly those words arrive, so the ask reaches the run they
- * start and no other.
+ * when exactly those words arrive, so the ask is of what the session
+ * reads from then, for as long as the hearing lets a pointing ask
+ * stand (extensions/review-integration/asked.ts).
  *
  * Once, whichever process asks: taking it leaves a file named by the
  * ask's second and hash, and an ask whose file stands is taken by
@@ -22,7 +23,10 @@
  * An ask taken lives in its process: a pi that starts again finds the
  * file and takes nothing, and its refusal says the ask was taken
  * before. Why a start's words are nobody's is kept for that refusal
- * ({@link Unasked}), so a review left waiting says what holds it.
+ * ({@link Unasked}), so a review left waiting says what holds it, and
+ * the words themselves for a line the person then types there to
+ * take up ({@link startWords}): those of a start nobody vouched for,
+ * and those of an ask of theirs that was taken before.
  */
 
 import {
@@ -125,6 +129,8 @@ export function takeStartedAsk(
 			(error as NodeJS.ErrnoException).code === "EEXIST"
 				? "taken"
 				: "unwritten";
+		// Their words stay, for a line they type here to take up.
+		kept.words = ask.text;
 		return undefined;
 	}
 	return ask;
