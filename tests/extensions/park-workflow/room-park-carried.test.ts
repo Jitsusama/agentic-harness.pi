@@ -174,28 +174,60 @@ describe("a room's seat that a carry brought", () => {
 		};
 
 		it("is parked as any seat is, its wake finding its conversation there", async () => {
-			const { reads, record } = arrived();
-			watching(BEGINS, { startReads: reads }, () => record);
+			const { reads, tree, record } = arrived();
+			const begun: string[] = [];
+			const asksBegins = (session: string) => {
+				begun.push(session);
+				return tree;
+			};
+			watching(BEGINS, { startReads: reads, asksBegins }, () => record);
 
 			expect(ask(true)).toEqual({ session: SESSION, check: true, ready: true });
 			expect(ask().why).toBeUndefined();
 			await vi.waitFor(() => expect(kept, "its node was asked").toBe(1));
+			expect(
+				begun,
+				"the launcher's program was asked by its id, once for the looks and afresh as it parked",
+			).toEqual([SESSION, SESSION]);
 		});
 
-		it("is still refused where the folder it arrived in has gone", () => {
-			const { reads, tree, record } = arrived();
-			rmSync(tree, { recursive: true });
-			watching(BEGINS, { startReads: reads }, () => record);
+		it("is still refused where the launcher's program names no folder, as an older one that knows no such question", () => {
+			const { reads, record } = arrived();
+			const asksBegins = () => undefined;
+			watching(BEGINS, { startReads: reads, asksBegins }, () => record);
 
 			expect(ask().why).toBe(START_MISSES);
 			expect(kept, "its node was asked nothing").toBe(0);
 		});
 
-		it("is still refused where its room's launcher doesn't say so", () => {
-			const { reads, record } = arrived();
-			watching(ROOM, { startReads: reads }, () => record);
+		it("is still refused where the program names no folder as it parks, though a look was answered", () => {
+			const { reads, tree, record } = arrived();
+			let asked = 0;
+			const asksBegins = () => {
+				asked += 1;
+				return asked === 1 ? tree : undefined;
+			};
+			watching(BEGINS, { startReads: reads, asksBegins }, () => record);
 
 			expect(ask().why).toBe(START_MISSES);
+			expect(kept, "its node was asked nothing").toBe(0);
+		});
+
+		it.each([
+			["doesn't say so", ROOM],
+			["says no", { ...ROOM, PI_ROOM_BEGINS_CARRIED: "0" }],
+			["says yes in another word", { ...ROOM, PI_ROOM_BEGINS_CARRIED: "yes" }],
+		])("is still refused where its room's launcher %s", (_what, env) => {
+			const { reads, tree, record } = arrived();
+			let asked = 0;
+			const asksBegins = () => {
+				asked += 1;
+				return tree;
+			};
+			watching(env, { startReads: reads, asksBegins }, () => record);
+
+			expect(ask().why).toBe(START_MISSES);
+			expect(asked, "the launcher's program is asked nothing").toBe(0);
 		});
 	});
 

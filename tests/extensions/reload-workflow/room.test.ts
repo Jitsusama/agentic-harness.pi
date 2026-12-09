@@ -100,6 +100,11 @@ interface Seat {
 	 * lies in the folder pi keeps for a tree that is there.
 	 */
 	arrivedWhole?: boolean;
+	/**
+	 * What the launcher's program answers of where the session begins,
+	 * each time it is asked; the folder it arrived in, where none is given.
+	 */
+	begins?: (tree: string, nth: number) => string | undefined;
 }
 
 /**
@@ -122,6 +127,7 @@ function seat({
 	at,
 	arrived = false,
 	arrivedWhole = false,
+	begins = (tree) => tree,
 }: Seat = {}) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
 	made.push(root);
@@ -172,6 +178,8 @@ function seat({
 	const clock = { at };
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
 	const asked: { socket: string; command: readonly string[] }[] = [];
+	// Each session the launcher's program was asked the beginning of.
+	const begun: string[] = [];
 	// What it asked its node, in the order asked.
 	const order: ("take back" | "name")[] = [];
 	// Those asks among each arming of its exit as parked, and each
@@ -229,6 +237,10 @@ function seat({
 			},
 			link,
 			startReads: reads,
+			asksBegins: (session) => {
+				begun.push(session);
+				return begins(tree, begun.length);
+			},
 			spreadMs,
 			lookMs: LOOK_MS,
 			heldMs,
@@ -286,6 +298,7 @@ function seat({
 		answerBack: () => releaseBack?.(),
 		entries,
 		asked,
+		begun,
 		order,
 		steps,
 		restarts,
@@ -508,13 +521,87 @@ describe("a room's seat that stays on the code it runs", () => {
 		expect(room.whys()).toEqual([]);
 	});
 
-	it("never asks for that one where its launcher doesn't say so", async () => {
-		const room = seat({ arrivedWhole: true });
+	it.each([
+		["doesn't say so", {}],
+		["says no", { PI_ROOM_BEGINS_CARRIED: "0" }],
+		["says yes in another word", { PI_ROOM_BEGINS_CARRIED: "true" }],
+		["says so with more", { PI_ROOM_BEGINS_CARRIED: "1 " }],
+	])("never asks for that one where its launcher %s", async (_what, said) => {
+		const room = seat({ arrivedWhole: true, env: said });
 
 		await quietFor(LOOK_MS * 3);
 
 		expect(room.order).toEqual([]);
 		expect(room.quits).toEqual([]);
+		expect(room.begun, "the launcher's program is asked nothing").toEqual([]);
+	});
+
+	it("asks the launcher's own program where it begins, by the id its start will name", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+		});
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(new Set(room.begun)).toEqual(new Set([SESSION]));
+	});
+
+	it("never asks for that one where the launcher's program names no folder, as an older one that knows no such question", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+			begins: () => undefined,
+		});
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
+		]);
+	});
+
+	it("keeps what the program answered from one look to the next, and asks afresh as it goes", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			busy: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+		});
+		await quietFor(LOOK_MS * 3);
+		const looked = room.begun.length;
+		room.state.idle = true;
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(looked, "three looks ask it once").toBe(1);
+		expect(room.begun.length, "and its going asks again").toBe(2);
+	});
+
+	it("stays, and takes back what it named, where the program names no folder as it goes, though a look was answered", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+			begins: (tree, nth) => (nth === 1 ? tree : undefined),
+		});
+
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+		await quietFor(LOOK_MS);
+
+		expect(room.quits).toEqual([]);
+		expect(room.steps).toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
+		]);
 	});
 
 	it("never asks it as its run ends either", async () => {

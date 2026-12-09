@@ -136,3 +136,15 @@ function foldersIn(sessions: string): string[] {
 		return [];
 	}
 }
+
+/** What is told of where a start made again begins a session. */
+export type Begins =
+	| { readonly folder: string }
+	| { readonly why: string }
+	| undefined;
+
+/** Where a start made again begins `session`, where a folder is told. */
+export function beginsOf(sessions: string, session: string): Begins {
+	const folder = beginsIn(sessions, session);
+	return folder === undefined ? undefined : { folder };
+}

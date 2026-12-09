@@ -444,6 +444,11 @@ export interface WatchOptions {
 	readonly folder?: string;
 	/** The folder a room's start made again reads its conversation from. */
 	readonly startReads?: string;
+	/**
+	 * Put a room's launcher's question of where a start made again
+	 * begins a carried session, to the program the launcher asks.
+	 */
+	readonly asksBegins?: (session: string) => string | undefined;
 	readonly now?: () => number;
 	/** pi's own arguments, which a holder naming no restart runs again. */
 	readonly args?: readonly string[];
@@ -927,7 +932,9 @@ export function watch(
 			? startMisses(
 					ctx.sessionManager.getSessionFile(),
 					options.startReads,
-					env[BEGINS_CARRIED_ENV] === "1",
+					env[BEGINS_CARRIED_ENV] === "1"
+						? { session, asks: () => undefined }
+						: undefined,
 				)
 			: undefined;
 		if (misses !== undefined) return misses;

@@ -10,6 +10,9 @@
  */
 export const ASKED_WRONGLY = 64;
 
+/** What begins exits with where a carried record leads to no one folder. */
+export const NO_BEGINNING = 65;
+
 /** What `pi-carry --help` says, each line within 72 columns. */
 export const CARRY_HELP = `pi-carry carries a quest's work from one of the person's machines
 to another, as \`mycelium carry\` asks it. A carry, an arrival and a

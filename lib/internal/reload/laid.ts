@@ -153,7 +153,7 @@ export function roomStartReads(): string {
 export function startMisses(
 	sessionFile: string | undefined,
 	startReads = roomStartReads(),
-	beginsCarried = false,
+	begins?: BeginsCarried,
 ): string | undefined {
 	if (sessionFile === undefined) return START_UNREAD;
 	let reads: string;
@@ -166,7 +166,7 @@ export function startMisses(
 		return START_UNREAD;
 	}
 	if (lies === reads) return undefined;
-	return beginsCarried && beginsWhereItLies(sessionFile, reads, lies)
+	return begins !== undefined && beginsWhereItLies(sessionFile, reads, lies)
 		? undefined
 		: START_MISSES;
 }
@@ -184,6 +184,14 @@ function beginsWhereItLies(
 	const id = recordSays(sessionFile)?.id;
 	const begins = id === undefined ? undefined : beginsIn(reads, id);
 	return begins !== undefined && sessionFolderOf(reads, begins) === lies;
+}
+
+/** The launcher's question of where a carried session begins. */
+export interface BeginsCarried {
+	/** The id the start made again will name. */
+	readonly session: string;
+	/** Puts the question for a session, answering the folder told. */
+	readonly asks: (session: string) => string | undefined;
 }
 
 /** What the node answered an ask to start a hold again. */

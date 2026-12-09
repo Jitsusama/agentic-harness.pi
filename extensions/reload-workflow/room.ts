@@ -111,6 +111,11 @@ export interface RoomOptions {
 	 * sessions folder itself, as a room's launcher names it.
 	 */
 	readonly startReads?: string;
+	/**
+	 * Put the launcher's question of where a start made again begins a
+	 * carried session, to the program the launcher asks.
+	 */
+	readonly asksBegins?: (session: string) => string | undefined;
 	readonly spreadMs?: number;
 	readonly lookMs?: number;
 	/** How long a refusal that may pass holds off the next ask. */
@@ -361,7 +366,13 @@ export function followLaid(
 			const misses =
 				lies === undefined
 					? undefined
-					: startMisses(lies, startReads, env[BEGINS_CARRIED_ENV] === "1");
+					: startMisses(
+							lies,
+							startReads,
+							env[BEGINS_CARRIED_ENV] === "1"
+								? { session, asks: () => undefined }
+								: undefined,
+						);
 			if (misses !== undefined) {
 				sayWhy(
 					`another harness is laid, and ${misses}, so it keeps the code it runs`,

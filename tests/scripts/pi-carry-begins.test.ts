@@ -4,15 +4,20 @@
  * a plain start reads its record or none can be told.
  */
 
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { sessionFolderOf } from "../../lib/internal/quest/reopening/carried.ts";
+import { askBegins } from "../../lib/internal/reload/begins-asked.ts";
+import { START_MISSES, startMisses } from "../../lib/internal/reload/laid.ts";
 import { folder, removeAll } from "../lib/internal/carry/support/machines.ts";
 import {
 	leavingWith,
 	linesOf,
 	machineIn,
+	PI_CARRY,
 	piCarry,
 	piCarrySaid,
 } from "./support/carry-machines.ts";
@@ -26,6 +31,52 @@ afterEach(() => removeAll(made));
 /** Asks pi-carry where a start made again begins `words`. */
 const begins = (env: NodeJS.ProcessEnv, ...words: string[]) =>
 	piCarrySaid(env, "begins", ...words);
+
+/**
+ * A machine holding a record of the session as a carry lays one: in
+ * the folder pi keeps for a tree that is there, beneath its sessions
+ * folder.
+ */
+function arrivedOn(name: string) {
+	const one = machineIn(made, name, folder(made, "cache"));
+	const home = realpathSync(one.home);
+	const sessions = join(home, ".pi", "agent", "sessions");
+	const tree = join(home, "a-tree");
+	mkdirSync(tree);
+	const lay = (lies: string, file = `${SESSION}.jsonl`) => {
+		mkdirSync(lies, { recursive: true });
+		const record = join(lies, file);
+		writeFileSync(
+			record,
+			`${JSON.stringify({ type: "session", id: SESSION, cwd: tree })}\n`,
+		);
+		return record;
+	};
+	const lies = sessionFolderOf(sessions, tree);
+	return { ...one, sessions, tree, lies, lay, record: lay(lies) };
+}
+
+/**
+ * A folder holding a program named pi-carry, as a room's PATH names
+ * its own: a shell's lines that `does` gives.
+ */
+function programThat(does: string): string {
+	const bin = folder(made, "bin");
+	writeFileSync(join(bin, "pi-carry"), `#!/bin/sh\n${does}\n`);
+	chmodSync(join(bin, "pi-carry"), 0o755);
+	return bin;
+}
+
+/** What `asked` gives with `bin` first on this process's PATH. */
+function withFirstOnPath<T>(bin: string, asked: () => T): T {
+	const path = process.env.PATH;
+	process.env.PATH = `${bin}:${path}`;
+	try {
+		return asked();
+	} finally {
+		process.env.PATH = path;
+	}
+}
 
 describe("pi-carry begins", () => {
 	it("names the folder an arrived session's start made again begins in, as where named it", {
@@ -94,5 +145,107 @@ describe("pi-carry begins", () => {
 				why: "Say which session's start made again it is, alone: pi-carry begins --session <id>.",
 			},
 		]);
+	});
+
+	it("says why, and ends as with no beginning, where two records of it lie beneath", async () => {
+		const one = arrivedOn("twice");
+		one.lay(join(one.sessions, "--another--"));
+
+		const said = await begins(one.env, "--session", SESSION);
+
+		expect(said.code).toBe(65);
+		expect(said.stdout.startsWith("/"), "no line a launcher takes").toBe(false);
+		expect(linesOf(said.stdout)).toEqual([
+			{
+				kind: "failed",
+				why: `No start made again is led to ${SESSION}: 2 records of it lie beneath pi's sessions folder, and a start is led to one alone.`,
+			},
+		]);
+	});
+
+	it("answers still where a pipe nothing writes to bears a record's name beside it", {
+		timeout: 30_000,
+	}, () => {
+		const one = arrivedOn("piped");
+		execFileSync("mkfifo", [join(one.lies, "a-pipe.jsonl")]);
+		execFileSync("mkfifo", [join(one.sessions, "a-pipe.jsonl")]);
+
+		// Stopped at twenty seconds, so one that waits on the pipe ends too.
+		const said = spawnSync(
+			"node",
+			[
+				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+				PI_CARRY,
+				"begins",
+				"--session",
+				SESSION,
+			],
+			{ env: one.env, encoding: "utf8", timeout: 20_000 },
+		);
+
+		expect({ code: said.status, stdout: said.stdout }).toEqual({
+			code: 0,
+			stdout: `${one.tree}\n`,
+		});
+	});
+
+	describe("asked by a seat, as its room's launcher asks it", () => {
+		/** The script as it stands, run for the machine `env` is. */
+		const asItStands = (env: NodeJS.ProcessEnv) =>
+			programThat(
+				[
+					`HOME='${env.HOME}'`,
+					`XDG_STATE_HOME='${env.XDG_STATE_HOME}'`,
+					`XDG_DATA_HOME='${env.XDG_DATA_HOME}'`,
+					`XDG_CONFIG_HOME='${env.XDG_CONFIG_HOME}'`,
+					`XDG_CACHE_HOME='${env.XDG_CACHE_HOME}'`,
+					"export HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME",
+					`exec node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON '${PI_CARRY}' "$@"`,
+				].join("\n"),
+			);
+		const seat = { session: SESSION, asks: askBegins };
+
+		it("finds its conversation where the room's program is this one", {
+			timeout: 30_000,
+		}, () => {
+			const one = arrivedOn("asked");
+			const bin = asItStands(one.env);
+
+			const misses = withFirstOnPath(bin, () =>
+				startMisses(one.record, one.sessions, seat),
+			);
+
+			expect(misses).toBeUndefined();
+		});
+
+		it("misses it where the room's program is an older one that knows no such question", () => {
+			const one = arrivedOn("older");
+			const bin = programThat(
+				[
+					`printf '%s\\n' '{"kind":"failed","why":"Say what to carry."}'`,
+					"exit 64",
+				].join("\n"),
+			);
+
+			const misses = withFirstOnPath(bin, () =>
+				startMisses(one.record, one.sessions, seat),
+			);
+
+			expect(misses).toBe(START_MISSES);
+		});
+
+		it("misses it where this one says why it names no folder", {
+			timeout: 30_000,
+		}, () => {
+			const one = arrivedOn("asked-twice");
+			one.lay(join(one.sessions, "--another--"));
+			const bin = asItStands(one.env);
+
+			const misses = withFirstOnPath(bin, () =>
+				startMisses(one.record, one.sessions, seat),
+			);
+
+			expect(misses).toBe(START_MISSES);
+		});
 	});
 });

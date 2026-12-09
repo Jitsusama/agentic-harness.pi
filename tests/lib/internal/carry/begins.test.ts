@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { beginsIn } from "../../../../lib/internal/carry/begins.ts";
+import { beginsOf } from "../../../../lib/internal/carry/begins.ts";
 import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carried.ts";
 
 const SESSION = "01a1af3c-26bc-7b80-990f-37848859ff67";
@@ -37,6 +37,18 @@ beforeEach(() => {
 afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
+
+/** The folder a start made again begins `session` in, where one is told. */
+function beginsIn(store: string, session: string): string | undefined {
+	const begins = beginsOf(store, session);
+	return begins !== undefined && "folder" in begins ? begins.folder : undefined;
+}
+
+/** Why no folder is told for `session`, where a carried record of it lies. */
+function whyNone(store: string, session: string): string | undefined {
+	const begins = beginsOf(store, session);
+	return begins !== undefined && "why" in begins ? begins.why : undefined;
+}
 
 /** A record of `id` that says it runs in `cwd`, laid in `folder`. */
 function lay(folder: string, id: string, cwd: unknown, name = `${id}.jsonl`) {
@@ -125,6 +137,65 @@ describe("the folder a start made again begins a carried session in", () => {
 		expect(beginsIn(sessions, SESSION)).toBeUndefined();
 	});
 
+	it.each([
+		["a carriage return", "a\rtree"],
+		["a line separator", "a\u2028tree"],
+		["a paragraph separator", "a\u2029tree"],
+		["a tab", "a\ttree"],
+		["an escape", "a\u001btree"],
+	])("is none where the folder it names holds %s", (_what, name) => {
+		const broken = join(root, "trees", name);
+		mkdirSync(broken);
+		lay(sessionFolderOf(sessions, broken), SESSION, broken);
+
+		expect(beginsIn(sessions, SESSION)).toBeUndefined();
+	});
+
+	it("is none where its record names a folder by a path longer than any that is there", () => {
+		const long = join(root, "d".repeat(5_000));
+		lay(join(sessions, "--a-long-one--"), SESSION, long);
+
+		expect(whyNone(sessions, SESSION)).toBe(
+			"its record names no folder that is there, by its own whole path on one line",
+		);
+	});
+
+	it("is none where its record names a file, not a folder", () => {
+		const file = join(root, "trees", "a-file");
+		writeFileSync(file, "");
+		lay(sessionFolderOf(sessions, file), SESSION, file);
+
+		expect(beginsIn(sessions, SESSION)).toBeUndefined();
+	});
+
+	it("is none where its record lies in a folder kept for another than it names", () => {
+		lay(join(sessions, "--somewhere-else--"), SESSION, tree);
+
+		expect(beginsIn(sessions, SESSION)).toBeUndefined();
+	});
+
+	it("passes over what bears a record's name and is no file to read, a folder among them", () => {
+		lay(sessionFolderOf(sessions, tree), SESSION, tree);
+		mkdirSync(join(sessionFolderOf(sessions, tree), "a-folder.jsonl"));
+		symlinkSync(
+			join(root, "nowhere"),
+			join(sessionFolderOf(sessions, tree), "a-link.jsonl"),
+		);
+
+		expect(beginsIn(sessions, SESSION)).toBe(tree);
+	});
+
+	it("reads a record laid as a link to a file, as pi does", () => {
+		lay(join(root, "kept"), SESSION, tree);
+		mkdirSync(sessionFolderOf(sessions, tree));
+		symlinkSync(
+			join(root, "kept", `${SESSION}.jsonl`),
+			join(sessionFolderOf(sessions, tree), "linked.jsonl"),
+		);
+
+		expect(beginsIn(sessions, SESSION)).toBe(tree);
+	});
+
 	it("is none for a session no record names", () => {
 		lay(sessionFolderOf(sessions, tree), OTHER, tree);
 
@@ -154,5 +225,46 @@ describe("the folder a start made again begins a carried session in", () => {
 		);
 
 		expect(beginsIn(sessions, SESSION)).toBeUndefined();
+	});
+});
+
+describe("why no folder is told for a session a carry brought", () => {
+	it("is that more than one record of it lies beneath, a start being led to one alone", () => {
+		lay(sessionFolderOf(sessions, tree), SESSION, tree);
+		lay(join(sessions, "--another--"), SESSION, tree);
+
+		expect(whyNone(sessions, SESSION)).toBe(
+			"2 records of it lie beneath pi's sessions folder, and a start is led to one alone",
+		);
+	});
+
+	it("is that its record names no folder that is there", () => {
+		lay(sessionFolderOf(sessions, tree), SESSION, join(root, "gone"));
+
+		expect(whyNone(sessions, SESSION)).toBe(
+			"its record names no folder that is there, by its own whole path on one line",
+		);
+	});
+
+	it("is that its record lies in another folder than pi keeps for the one it names", () => {
+		lay(join(sessions, "--somewhere-else--"), SESSION, tree);
+
+		expect(whyNone(sessions, SESSION)).toBe(
+			"its record lies in another folder than the one pi keeps for the folder it names",
+		);
+	});
+
+	it("is never said where a plain start reads what there is: a record directly in the sessions folder, or none of it at all", () => {
+		lay(sessionFolderOf(sessions, tree), SESSION, join(root, "gone"));
+		lay(sessions, SESSION, tree);
+
+		expect(beginsOf(sessions, SESSION)).toBeUndefined();
+		expect(beginsOf(sessions, OTHER)).toBeUndefined();
+	});
+
+	it("is never said where a folder is told", () => {
+		lay(sessionFolderOf(sessions, tree), SESSION, tree);
+
+		expect(beginsOf(sessions, SESSION)).toEqual({ folder: tree });
 	});
 });
