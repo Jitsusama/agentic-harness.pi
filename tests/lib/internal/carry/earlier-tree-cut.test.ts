@@ -202,7 +202,12 @@ describe("a session carried back to the room whose work tool cut its tree", () =
 		expect(why).toBe(stays(NOT_BUILT_ON));
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
-		expect(existsSync(room.aside), "a folder for trees put aside").toBe(false);
+		// The folder for trees put aside may be made by the look before
+		// the carried commits are here, which can't yet tell.
+		expect(
+			existsSync(room.aside) ? readdirSync(room.aside) : [],
+			"the trees put aside",
+		).toEqual([]);
 	});
 
 	it("stays as it stood where the records name another session on it too", async () => {

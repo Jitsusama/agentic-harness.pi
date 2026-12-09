@@ -1285,7 +1285,20 @@ it back. The folder that stands there must be that one, since a path
 outlives what stood at it, and the arriving carry must not be among
 those, since a carry started again after the session worked in its
 tree would move that work aside; a done file that says no `at`
-puts nothing aside. An arrival told nothing of whether a pi runs
+puts nothing aside.
+A tree the room's own work tool cut has no carry's record, since
+its session left the room with it and comes back to it. It is put
+aside too, by the same rule of who holds it and what works in it,
+where the carried tree builds on it: it stands on the carried
+branch at a commit the carried head has behind it, which git says
+in the carried clone and never in the tree that stands there. One
+committed in since it left, on another branch or none, or come
+back to with nothing committed since, stays, so a return with
+only unsaved edits is still refused on the room that cut its tree.
+No record says which carries came to such a tree: one moved back
+behind the carried head by hand, with that carry then started
+again, is put aside whole for the carried one.
+An arrival told nothing of whether a pi runs
 the session, or whose session record can't be read, names no
 process or names one this machine can't ask of, counts one as
 running, and so does one a host's roster keeps. The roster is asked
