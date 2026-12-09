@@ -96,7 +96,7 @@ describe("a review asked for where the session was started", () => {
 		expect(told.at(-1)).toContain("Posted a review on Shopify/world#282");
 	});
 
-	it("posts on each change read in that run, once each", async () => {
+	it("posts on each change read in that run, and again on one it has reviewed", async () => {
 		const { begins, reads, drafts, publishes, reviews, posts } = startedWith(
 			[283, 284],
 			`review what ${message} asks for`,
@@ -107,8 +107,8 @@ describe("a review asked for where the session was started", () => {
 		expect(await reviews(284)).toContain(STARTED);
 		await reads(283);
 		await drafts(283);
-		expect(await publishes(283)).toMatch(REFUSED);
-		expect(posts()).toBe(2);
+		expect(await publishes(283)).toContain(STARTED);
+		expect(posts()).toBe(3);
 	});
 
 	it("posts on a change read in that run though its review is ready only after", async () => {

@@ -55,6 +55,7 @@ import {
 } from "./engine.ts";
 import { guardPublishes } from "./guard-publish.ts";
 import { watchQueued } from "./queued.ts";
+import { takeUpSeat } from "./seat.ts";
 import { settleModule } from "./tools/ask-tool.ts";
 import {
 	registerAskTool,
@@ -472,6 +473,22 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		// registry the new session has not rebuilt yet.
 		forgetWorkLayer();
 		watchForWorkLayer(pi);
+		// The ask a review seat was started with is taken up again from
+		// its seed and its node's word, with what its own log kept of it
+		// (seat.ts). After the housekeeping, and never ending the start:
+		// a log that can't be read or written costs the seat its ask,
+		// not the session its tools.
+		try {
+			takeUpSeat(ctx, {
+				write: (customType, data) => pi.appendEntry(customType, data),
+				restore: event.reason === "startup",
+			});
+		} catch (error) {
+			const why = error instanceof Error ? error.message : String(error);
+			process.stderr.write(
+				`[review-integration] a seat's ask couldn't be taken up: ${why}\n`,
+			);
+		}
 		void reclaimRoundTranscripts(say, (text) => {
 			try {
 				pi.sendMessage(
