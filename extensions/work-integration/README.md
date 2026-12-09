@@ -621,6 +621,35 @@ which tree's take held it. The turns add up to the share, and the
 pass after the idle phase is not timed, as it is not what overran.
 The line only says so: a take begun still runs to its end, and a
 run that fails, or a take that never ends, leaves no such line.
+A run that gives the other providers' trees a share before the idle
+phase lets that share and the ended worktrees take turns going
+first, run by run, by a file beside the lock (`share-led.json`,
+`sweep-turns.ts`): on 9 December a run at home kept 267 ended
+worktrees, left 70 unjudged and spent its five minutes there, so the
+other providers' share got none and 232 of their folders stood, as
+in the runs before it. `ledBy` on the line says which went first,
+and `stepsMs` how long each step before the idle phase took: reading
+what is held, listing each repository, the orphans, the removals a
+run left stopped, readying and listing what the shares judge
+(`readied`), the ended worktrees, the branches they settled and
+asking the holders again (`heldAgain`). The other providers' share
+says its own time in `othersFirstMs`, and with it the steps add up
+to what the run spent reaching the idle phase, whichever share led.
+The file is written as the run chooses, so a run killed in its first
+share still gives the next the other; a run whose moment was over
+before either share writes nothing, so its leader leads again. A
+file that can't be written leaves the same share leading run after
+run, and each such line says why in `ledUnwritten`. Where another
+sweep takes the lock in a leading share of the other providers'
+trees, the ended worktrees are not walked and are counted in
+`endedLeft`. It orders the judging and no more: it takes no tree a
+run would have kept. A branch trunk holds, settled, can go one run
+sooner where the other providers' tree that had it out went first.
+A provider's call that hangs in a leading share costs the ended
+worktrees that run, where it cost them nothing before; `ledBy`,
+`othersFirstMs` and `othersFirstSlowest` say so. A host's own
+sweeps give no such share, so they write no file and say no
+`ledBy`; `stepsMs` is on every run's line.
 A sweep stands down for an act the machine has armed, a switch to a
 new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms
@@ -720,7 +749,29 @@ over once keeps its providers in the word, which only a run that
 loads all it is given without them takes out. A runner that finds it
 can't work in the place at all (git won't run, or it can't see every
 process) takes its word back and says nothing, as does one run by
-hand with `PI_SWEEP_BY_HAND` set.
+hand with `PI_SWEEP_BY_HAND` set to anything but `0`. A run by hand
+is one a person asked for, so it rests after no sweep and, where it
+can stand down, is not held to a run's five minutes of judging or
+two of asking (`sweepMinutes`, `sweep-call.ts`): it judges until
+its trees are judged or its runner's 80 minutes end, and gives the
+other providers' trees twenty minutes before its idle phase where a
+timer's run gives one, so one run can take a backlog that the
+timer's runs take a slice at a time. Its idle phase is still 200
+takes and half an hour at most. It still stands down for a call or
+an armed act, waits out a stalled disk between trees and pauses
+between takes. A run by hand that can't ask whether its person is
+on a call, or has no place to look for an armed act
+(`PI_SWEEP_ARMED` or `XDG_RUNTIME_DIR`), keeps a run's minutes and
+says so: both looks fail open, and the minutes were then all that
+ended a run, as on 8 December one read through two calls. Past its
+80 minutes a run still asks the trees left in its listing their
+status, and a call or an armed act begun then ends that asking.
+Left as they are: a run by hand that a call stands down part way
+leaves the timer's runs their whole rest, so whoever started it
+starts it again; one killed part way loses the statuses it read,
+which the next run reads again; and it runs under none of its
+unit's limits unless whoever starts it gives it a scope that has
+them.
 Each tree in its `taken` says `why`, given where it was taken and
 saying only what that rule read: that every session its record named
 had ended and what holds its commits, which provider judged it, that
@@ -960,6 +1011,58 @@ index so the tree's own index and files are never touched, and is
 absent when it was clean. A tree on no branch, or one gone from
 the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
+On a cloud room, where a fenced command writes a tree's own git
+settings and the carry's git runs outside every fence, each git a
+carry runs in a tree is given that tree's own settings put aside
+first, read as that git is asked for (`room-git.ts`, by
+`own-settings.ts`): a filesystem monitor, hooks, a pager and the
+like are the machine's or git's own, and a tree whose settings name
+a program that can't be put aside, as a clean filter or a textconv
+driver is, has no git run in it but the ones that ask only where
+its head or top stands, in the words a carry asks them today, and
+is refused, naming the setting to
+unset, since taking its changes without the filter would carry
+other changes than it holds; on no branch it is passed over as on
+any machine. A fenced command there can make a
+repository inside a tree too, with settings of its own, and name
+its folder in the tree's index, where git starts as it reads the
+tree: so each git is also told to enter no repository inside its
+tree, and to say one that changed in a line whatever the tree's
+`diff.submodule` says, and what such a folder holds stays behind,
+which no carry takes. The folders are listed from the index that
+git reads, the copy the changes are taken on included, found as
+git finds it from the tree's `.git`, by a git told to fetch
+nothing: with no setting put aside, one that opened a closed
+folder fetched its tree by the transport the settings name. An
+index that git couldn't list whole for that is one that can't be
+listed, since the git after it fetches the tree and would enter a
+repository the listing left out; a plain git that reads the index
+whole cures it. A tree
+is refused for one only
+where its index can't be listed for them or a folder its sparse
+index keeps closed stands in it. A tree any of whose gits wasn't
+run is refused in the words of
+the first, since a commit count that wasn't run would read as no
+commits to bundle. Letting a carried tree go there (`pi-carry
+settle`) reads it with the same git, and then removes it with a
+git that isn't. This stops a setting laid and left, and doesn't
+end what a fenced command chooses: a setting written between that
+reading and the git it is for is not seen, nor a folder named in
+the tree's own index between its listing and a git that reads it,
+so a command that keeps writing either can win that turn, and one
+that watches the tree's git folder, or lays a named pipe where git
+reads its head, can choose it. Such a pipe holds each reading on
+the caller's thread until its time runs out. Where a tree keeps a
+split index, git reads all but the latest changes from the shared
+index in the tree's own git folder, whatever copy it is given.
+Only programs are put aside: a tree's `core.worktree` still names
+the folder an `add` reads. A git that meets an object the tree
+lacks still fetches it from the remote the tree names, by the
+machine's own transport. Off a
+room the carry's
+git runs as before: the fence there keeps a repository's settings
+read-only, and nothing keeps that git out of a repository inside a
+tree.
 A tree every record of its folder names a snapshot pinned at a
 commit, whose `.git` names its entry in a checkout that is gone
 and that git therefore reads no tree in, is passed over with
@@ -1175,10 +1278,15 @@ any left there with no record: a git tree on that branch is handed
 over as already cut, and filed under the tool's own name beside the
 carry's record; anything else is refused, saying a folder stands at
 the place. The
-carry onward reads such a tree with git as its own settings have
-it, which on a room a fenced command may have written, as it does
-any room tree its session holds: nothing here puts those settings
-aside yet. It is filed as cut by
+carry onward reads such a tree, as it does any room tree its
+session holds, with the tree's own settings put aside (above),
+since on a room a fenced command may have written them. Where two
+records spell one folder two ways, as the carry's under home and
+the tool's own as home's link leads, a carry takes the folder once,
+under home, as a done file names a tree and where a room takes one
+(`lib/internal/carry/held-once.ts`): each spelling taken for a tree
+refused a carry to another room before it began, and named the
+folder twice to a desk. It is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another

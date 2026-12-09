@@ -375,6 +375,10 @@ describe("a place a room's shared trees take by its name alone", () => {
 		["world/trees/app", "a place under no home"],
 		["~/world/trees/", "the trees folder, written with a slash after it"],
 		["~/world/trees//src", "a src under no name"],
+		["~/world/trees/.app", "a name a dot hides"],
+		["~/world/trees/app/lib", "a folder that is no src"],
+		["~/world/trees/app/src/lib", "a place within a src"],
+		["~/world/app", "a place beside the trees"],
 	])("doesn't take %s, %s", (named) => {
 		expect(roomSharesPlace(named), named).toBe(false);
 	});

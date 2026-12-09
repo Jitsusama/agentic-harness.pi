@@ -107,6 +107,20 @@ const INSIDE = `${PART}(/${PART})*`;
  * its mode. Before the entries comes a line saying whether the
  * repository's settings allow a sparse index ({@link CLOSES}).
  *
+ * A git that ends well has failed too where it said `error:` or
+ * `fatal:`, which it is told to say in its own English whatever
+ * language the machine speaks:
+ * told to fetch nothing ({@link readingAt}), it says it couldn't read
+ * a closed folder's tree the objects lack, lists the rest and ends 0,
+ * and the git that runs next, told no such thing, fetches that tree
+ * and enters a repository it names (run on git 2.56.1, 9 December;
+ * council 000081 on #3109). Its warnings and hints fail nothing. The
+ * line is written once that git has ended, after its last entry.
+ * What it costs: a tree whose settings open a sparse index over
+ * trees its objects lack, as a partial clone's can, is one pi's git
+ * is refused in until a plain git has read that index whole. What it
+ * gives: no repository is left out of a listing and then entered.
+ *
  * A sparse index is listed as it stands, a folder it keeps closed as
  * one entry. Opening them has git read every tree under each, which in
  * a World tree on optimus, whose trees aren't all on disk, hadn't
@@ -122,7 +136,7 @@ const INSIDE = `${PART}(/${PART})*`;
  * 2.56.1; council 000017 on #2690, F16). Such an entry reaches pi,
  * which reads an index holding one as an index it can't read.
  */
-const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; git "$@" ls-files --sparse --stage --full-name -z -- :/ || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -E '^(100644|100755|120000) [0-9a-f]+ [0-3]\t${INSIDE}$'`;
+const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; test "$( { LC_ALL=C git "$@" ls-files --sparse --stage --full-name -z -- :/ 2>&1 >&3 3>&- || echo 'fatal: git failed'; } | LC_ALL=C grep -a -c -E '^(error|fatal):')" = 0 || printf 'FAILED\\0'; } 3>&1 | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -E '^(100644|100755|120000) [0-9a-f]+ [0-3]\t${INSIDE}$'`;
 
 /**
  * Bytes as the text they spell, or nothing where they spell none.
@@ -143,16 +157,54 @@ export function textOf(bytes: Uint8Array): string | undefined {
 }
 
 /**
- * Git's own listing, with this process's environment: the whole index
- * by names from the top, whatever folder pi stands in.
+ * Git's own listing, with this process's environment but told to
+ * fetch nothing ({@link readingAt}): the whole index by names from
+ * the top, whatever folder pi stands in.
  */
 export const listed: Gitlinks = (naming) => {
 	const ran = spawnSync("sh", listing(naming), {
 		timeout: LISTING_MS,
 		stdio: ["ignore", "pipe", "ignore"],
+		env: readingAt(undefined),
 	});
 	return linksOf(ran.status, ran.stdout);
 };
+
+/**
+ * Git's own listing of the index file in `gitDir` itself, whichever
+ * the repository `naming` names keeps as its own: a git given an
+ * index to write (`GIT_INDEX_FILE`), as a copy made for it, reads
+ * that file, and the repository's own may name other folders since.
+ */
+export const listedThere: Gitlinks = (naming, gitDir) => {
+	const ran = spawnSync("sh", listing(naming), {
+		timeout: LISTING_MS,
+		stdio: ["ignore", "pipe", "ignore"],
+		env: readingAt(join(gitDir, "index")),
+	});
+	return linksOf(ran.status, ran.stdout);
+};
+
+/**
+ * The environment a listing's git runs in: this process's, told to
+ * fetch no object its repository lacks, and with the index file at
+ * `index` named in place of the repository's own where one is given.
+ *
+ * The listing runs with the repository's own settings, none put
+ * aside. Where they say no index is sparse, git reading a sparse one
+ * opens each folder it keeps closed, and fetches a tree the objects
+ * lack from the remote that promises it, by the transport those
+ * settings name: a program a sandboxed command chose, started outside
+ * its sandbox (run on git 2.56.1, 9 December; council 000080 on
+ * #3109). Told so, git says it couldn't read that tree and lists the
+ * rest, which the listing counts as an index it couldn't read. A git
+ * older than 2.45 doesn't know the word and fetches as before.
+ */
+const readingAt = (index: string | undefined): NodeJS.ProcessEnv => ({
+	...process.env,
+	GIT_NO_LAZY_FETCH: "1",
+	...(index === undefined ? {} : { GIT_INDEX_FILE: index }),
+});
 
 /** The shell's words for the listing of the repository `naming` names. */
 const listing = (naming: readonly string[]) => [
@@ -180,8 +232,9 @@ const LISTING_BYTES = 1024 * 1024;
  */
 function listedAhead(
 	naming: readonly string[],
+	index: string | undefined,
 ): Promise<readonly string[] | undefined> {
-	return listingAhead(naming, LISTING_BYTES).then((ended) =>
+	return listingAhead(naming, LISTING_BYTES, index).then((ended) =>
 		ended === undefined ? undefined : linksOf(ended.status, ended.stdout),
 	);
 }
@@ -244,11 +297,13 @@ function namesOf(
  * more than `most` or ran past {@link LISTING_MS}. The shell runs in
  * a process group of its own, which is ended whole: its own end would
  * leave git and the filters running and holding the pipe this waits
- * on (council 000006 on #2675, F1, F14, F15, F21).
+ * on (council 000006 on #2675, F1, F14, F15, F21). It lists the index
+ * file at `index` where one is named ({@link listedThere}).
  */
 function listingAhead(
 	naming: readonly string[],
 	most: number,
+	index?: string,
 ): Promise<{ status: number | null; stdout: Buffer } | undefined> {
 	return new Promise((resolve) => {
 		const chunks: Buffer[] = [];
@@ -256,6 +311,7 @@ function listingAhead(
 		const child = spawn("sh", listing(naming), {
 			detached: true,
 			stdio: ["ignore", "pipe", "ignore"],
+			env: readingAt(index),
 		});
 		const end = (
 			ended: { status: number | null; stdout: Buffer } | undefined,
@@ -611,17 +667,20 @@ const reading = new Map<string, Promise<boolean>>();
  * the index is small, split, isn't a plain file or couldn't be listed,
  * the look reads it as it always did. A stamp its clock hasn't ticked
  * past is waited out first, as one is just after pi's own git wrote
- * the index. Gits asked together wait on one reading (F2, F22).
+ * the index. Gits asked together wait on one reading (F2, F22). With
+ * `there`, the index read is the file in `gitDir` itself, as
+ * {@link listedThere} reads it for the look.
  */
 export function keptAhead(
 	gitDir: string,
 	naming: readonly string[],
+	there = false,
 ): Promise<boolean> {
 	const index = join(gitDir, "index");
 	if (!large(index)) return Promise.resolve(false);
 	const under = reading.get(index);
 	if (under !== undefined) return under;
-	const made = readAhead(index, gitDir, naming).finally(() =>
+	const made = readAhead(index, gitDir, naming, there).finally(() =>
 		reading.delete(index),
 	);
 	reading.set(index, made);
@@ -633,6 +692,7 @@ async function readAhead(
 	index: string,
 	gitDir: string,
 	naming: readonly string[],
+	there: boolean,
 ): Promise<boolean> {
 	await writtenOut(index);
 	let stamp = stampOf(index, Date.now());
@@ -643,7 +703,7 @@ async function readAhead(
 	}
 	if (stamp === undefined || !stamp.settled || split(gitDir)) return false;
 	if (kept.get(index)?.stamp === stamp.says) return true;
-	const links = await listedAhead(naming);
+	const links = await listedAhead(naming, there ? index : undefined);
 	if (links === undefined) return false;
 	// Kept only where the index still stands as it was stamped: the look
 	// would pass over any other, and it would push out one worth keeping.

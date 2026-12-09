@@ -47,6 +47,7 @@ import {
 	roomSharesPlace,
 } from "./arrival-place.ts";
 import { withinHome } from "./handover.ts";
+import { heldOnce } from "./held-once.ts";
 import { isGone, staysHere } from "./stays-here.ts";
 
 /** The machine a session would leave: its home and the broker's trees. */
@@ -62,10 +63,12 @@ function thisMachine(): LeavingFrom {
 
 /**
  * The trees among `held`, still on this machine, that no room takes
- * where they lie.
+ * where they lie. A folder its records spell two ways is one tree,
+ * judged by its spelling under home (held-once.ts), as the carry
+ * names it.
  */
 function untaken(held: readonly string[], from: LeavingFrom): string[] {
-	return held.filter((tree) => {
+	return heldOnce(held, from.home).filter((tree) => {
 		if (isGone(tree)) return false;
 		const named = withinHome(tree, from.home);
 		if (!named.startsWith("~")) return true;

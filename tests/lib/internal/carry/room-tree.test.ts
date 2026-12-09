@@ -649,6 +649,9 @@ describe("a tree a room's shared trees don't take", () => {
 				did: "refused",
 				why: expect.stringMatching(/^It couldn't be put in place: .*ENOENT/),
 			});
+			expect(unput, "no open file's path is said").toMatchObject({
+				why: expect.not.stringContaining("/proc/"),
+			});
 			expect(visibleIn(room.trees), "in the shared trees").toEqual([]);
 		});
 

@@ -130,7 +130,15 @@ import {
 	removeAside,
 	whyGitKeeps,
 } from "./sweep-take.ts";
-import { ENDED_JUDGED, OTHERS_JUDGED, turnsAt } from "./sweep-turns.ts";
+import {
+	ENDED_JUDGED,
+	leadingShare,
+	OTHERS_JUDGED,
+	rememberLed,
+	SHARE_LED,
+	type Share,
+	turnsAt,
+} from "./sweep-turns.ts";
 import {
 	ENDED_AT_HELD_COMMIT,
 	ENDED_AT_PIN,
@@ -468,6 +476,21 @@ export interface LeftTree {
 	why: string;
 }
 
+/** The steps a sweep times before the idle phase, by name. */
+export type StepsMs = Partial<
+	Record<
+		| "held"
+		| "listed"
+		| "orphans"
+		| "stopped"
+		| "readied"
+		| "ended"
+		| "branches"
+		| "heldAgain",
+		number
+	>
+>;
+
 /** What one sweep did. */
 export interface SweepOutcome {
 	/** Why it did nothing at all, when another sweep was running. */
@@ -546,7 +569,8 @@ export interface SweepOutcome {
 	stoodDownFor?: string;
 	/**
 	 * How many ended worktrees it left unjudged or untaken when
-	 * `stopsJudgingAt` came, each kept for the next run.
+	 * `stopsJudgingAt` came, each kept for the next run, and every one
+	 * of them where another sweep took the lock in a share before theirs.
 	 */
 	endedLeft?: number;
 	/**
@@ -563,6 +587,29 @@ export interface SweepOutcome {
 	othersUnjudged?: string;
 	/** How long the other providers' share before the idle phase took. */
 	othersFirstMs?: number;
+	/**
+	 * Which of the two shares of ended trees went first, the ended
+	 * worktrees or the other providers' trees, where the latter are
+	 * given a share before the idle phase: they take turns, run by run.
+	 */
+	ledBy?: Share;
+	/**
+	 * Why who led could not be written, where it could not: the file as
+	 * it stood names the same leader to the next run, so the shares
+	 * take no turns until it can be written.
+	 */
+	ledUnwritten?: string;
+	/**
+	 * How long each step before the idle phase took, in milliseconds
+	 * awake, the other providers' share apart (`othersFirstMs`): reading
+	 * what is held, finding each tree's repository, the orphans, the
+	 * removals a run before left stopped, readying and listing what the
+	 * shares judge, the ended worktrees, the branches they settled and
+	 * asking the holders again. With the share's own time they add up
+	 * to what the run spent reaching the idle phase, whichever share
+	 * led, so a run that reached no share says where its moment went.
+	 */
+	stepsMs?: StepsMs;
 	/**
 	 * The turn that took longest in the other providers' share before
 	 * the idle phase: whose it was and how long, so a share past its
@@ -760,6 +807,19 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		return { ...outcome, rested: restingNow };
 	}
 	turnAt = awake();
+	// Each step before the idle phase is timed from the end of the one
+	// before it, so the steps add up to what the run spent reaching it.
+	let stepFrom = turnAt;
+	const stepBegins = () => {
+		stepFrom = awake();
+	};
+	const stepEnds = (step: keyof StepsMs) => {
+		const at = awake();
+		const steps = outcome.stepsMs ?? {};
+		steps[step] = (steps[step] ?? 0) + Math.round(at - stepFrom);
+		outcome.stepsMs = steps;
+		stepFrom = at;
+	};
 	// Whether it got past standing down: only then is there an end to
 	// rest after.
 	let pastStandingDown = false;
@@ -986,11 +1046,14 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				return `its record couldn't be read again: ${error instanceof Error ? error.message : String(error)}`;
 			}
 		};
+		stepEnds("held");
 		const repositories = await byRepository(deps, ended, outcome);
+		stepEnds("listed");
 		for (const tree of repositories.orphans) {
 			if (past()) leftForTheNextRun(tree, outcome, left);
 			else await takeOrphan(deps, facts, tree, outcome);
 		}
+		stepEnds("orphans");
 		if (deps.treesDir !== undefined) {
 			// Every recorded tree and every claim is somebody's, whatever
 			// git makes of it, and so is the folder holding one.
@@ -1008,6 +1071,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				past,
 			);
 		}
+		stepEnds("stopped");
 		// Kept beside the lock, as one sweep at a time holds it.
 		const endedKept = savedWhileOurs(
 			// An ended tree may sit at a commit alone, on no branch.
@@ -1055,7 +1119,27 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 					};
 		/** The unpushed and landed trees taken, between which the runner pauses. */
 		const paced = { takes: 0 };
-		try {
+		const keptDir = join(dirname(deps.lockPath), KEPT_BRANCHES);
+		/** Judge the ended worktrees, then drop the branches they settled. */
+		const walkEnded = async () => {
+			try {
+				await walkSlices();
+			} finally {
+				// A take throwing ends the run, and what it judged before stays.
+				endedKept.save();
+			}
+			stepEnds("ended");
+			await dropSettledBranches(
+				deps,
+				[...repositories.byMain.keys()],
+				held.filter((tree) => tree.providerId === GIT_WORKTREE),
+				now - PUSHED_SETTLE_MS,
+				outcome,
+				await branchesKeptFor(deps.exec, keptDir, await deps.liveSessions?.()),
+			);
+			stepEnds("branches");
+		};
+		const walkSlices = async () => {
 			for (const slice of slicesOf(judging)) {
 				// The slice's repositories, the one holding its first tree first.
 				const inSlice = new Map<string, HeldTree[]>();
@@ -1067,6 +1151,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 					try {
 						await sweepRepository(sliced, facts, main, trees, {
 							past,
+							stoodDown,
 							asksPast,
 							asksBegin,
 							asksEnd,
@@ -1090,19 +1175,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 					}
 				}
 			}
-		} finally {
-			// A take throwing ends the run, and what it judged before stays.
-			endedKept.save();
-		}
-		const keptDir = join(dirname(deps.lockPath), KEPT_BRANCHES);
-		await dropSettledBranches(
-			deps,
-			[...repositories.byMain.keys()],
-			held.filter((tree) => tree.providerId === GIT_WORKTREE),
-			now - PUSHED_SETTLE_MS,
-			outcome,
-			await branchesKeptFor(deps.exec, keptDir, await deps.liveSessions?.()),
-		);
+		};
 		const live = [
 			...new Map(heldHere.map((tree) => [tree.path, tree])).values(),
 		];
@@ -1113,14 +1186,21 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		// and the idle takes it judges.
 		// Kept beside the lock, as one sweep at a time holds it.
 		const turns = turnsAt(join(dirname(deps.lockPath), OTHERS_JUDGED));
-		const others = turns.inTurn(
-			deps.memory
-				.recall()
-				.filter(
-					(tree) =>
-						tree.providerId !== GIT_WORKTREE && !heldPaths.has(tree.path),
-				),
-		);
+		// Listed as their share begins and no sooner, and once: a share
+		// that follows the ended walk judges the records as they stand
+		// after it, as it did before the shares took turns.
+		let listedOthers: HeldTree[] | undefined;
+		const othersNow = (): HeldTree[] => {
+			listedOthers ??= turns.inTurn(
+				deps.memory
+					.recall()
+					.filter(
+						(tree) =>
+							tree.providerId !== GIT_WORKTREE && !heldPaths.has(tree.path),
+					),
+			);
+			return listedOthers;
+		};
 		// Written as the idle verdicts are, at most so often, so a run stopped
 		// midway loses little of its turns. Another sweep's lock is another
 		// sweep's file to write.
@@ -1134,7 +1214,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		// Told each turn's end, while the share before the idle phase runs.
 		let turnEnded: ((path: string) => void) | undefined;
 		const judgeOthers = (stop: () => boolean) =>
-			judgeOtherProviders(deps, facts, release, others, judged, stop, {
+			judgeOtherProviders(deps, facts, release, othersNow(), judged, stop, {
 				kept: remembered,
 				untilSpent: spendable,
 				outcome,
@@ -1145,7 +1225,10 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				},
 			});
 		const { othersFirstWithinMs } = deps;
-		if (othersFirstWithinMs !== undefined) {
+		/** Judge the other providers' ended trees for the share given them. */
+		const othersFirst = async (within: number) => {
+			othersNow();
+			stepEnds("readied");
 			const othersBegan = awake();
 			// Each turn runs from the end of the one before it, or from the
 			// share's start, so the turns add up to the share: what is saved
@@ -1161,9 +1244,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				}
 			};
 			try {
-				await judgeOthers(
-					() => past() || awake() - othersBegan >= othersFirstWithinMs,
-				);
+				await judgeOthers(() => past() || awake() - othersBegan >= within);
 			} catch (error) {
 				// A judgement or take failing leaves the idle phase to go as
 				// before, and the rest of these trees, the one that failed
@@ -1172,7 +1253,6 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				outcome.othersUnjudged = messageOf(error);
 			}
 			turnEnded = undefined;
-			outcome.othersFirstMs = Math.round(awake() - othersBegan);
 			// Written now, as a fault in the phases between the shares ends the
 			// run before the last share's write.
 			saveTurns();
@@ -1180,7 +1260,53 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			// last take, the one crossing its bound, or one that threw can each
 			// have outlasted the lock.
 			if (!release.ours()) outcome.lockLost = true;
+			// The share says its own time, its last write with it, so no step
+			// is charged it and none of the run's time falls between the two.
+			outcome.othersFirstMs = Math.round(awake() - othersBegan);
+			stepBegins();
+		};
+		// The two shares take turns going first, where the other providers'
+		// trees are given one: the ended worktrees alone can spend a run's
+		// whole moment, as at home on 9 December, where a run kept 267 of
+		// them, left 70 and gave the others' share no time at all, 232 of
+		// their folders left. Led by turns, each is reached every second
+		// run whatever the other costs. Which led is written as the run
+		// chooses, so a run killed in its first share still gives the
+		// next run the other. A run whose moment is over before either
+		// share writes nothing: its leader judged nothing, and leads the
+		// next run too. Nor does one whose lock another sweep holds, as
+		// the file is that sweep's to write.
+		let ledBy: Share | undefined;
+		if (othersFirstWithinMs !== undefined) {
+			const ledFile = join(dirname(deps.lockPath), SHARE_LED);
+			ledBy = leadingShare(ledFile);
+			outcome.ledBy = ledBy;
+			if (release.ours() && !past()) {
+				const unwritten = rememberLed(ledFile, ledBy);
+				if (unwritten !== undefined) outcome.ledUnwritten = unwritten;
+			}
 		}
+		stepEnds("readied");
+		if (othersFirstWithinMs !== undefined && ledBy === "others") {
+			await othersFirst(othersFirstWithinMs);
+			if (outcome.lockLost) {
+				// A lock another sweep took in the share is that sweep's
+				// worktrees to judge, as it is its idle trees: walked here too,
+				// two sweeps would ask and take the same trees at once.
+				outcome.endedLeft = (outcome.endedLeft ?? 0) + judging.length;
+			} else {
+				await walkEnded();
+			}
+		} else {
+			await walkEnded();
+			if (othersFirstWithinMs !== undefined) {
+				await othersFirst(othersFirstWithinMs);
+			}
+		}
+		// Listed before the idle phase where no share was: its takes are
+		// of trees held, so none of them is among these.
+		othersNow();
+		stepEnds("readied");
 		const letGo = await stillLetGo(
 			deps.claims,
 			ask,
@@ -1188,6 +1314,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			idleMayTake,
 			outcome,
 		);
+		stepEnds("heldAgain");
 		const { idleWithinMs } = deps;
 		// Read as the idle phase begins, not as the run does: the ended trees
 		// before it can spend the whole bound, leaving only a host's share.
@@ -1373,7 +1500,9 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		try {
 			if ((await judgeOthers(past)) !== "done") {
 				outcome.othersLeft = new Set(
-					others.map((one) => one.path).filter((path) => !judged.has(path)),
+					othersNow()
+						.map((one) => one.path)
+						.filter((path) => !judged.has(path)),
 				).size;
 			}
 		} finally {
@@ -2104,6 +2233,8 @@ async function sweepRepository(
 	held: {
 		/** Whether the run's moment to stop has come. */
 		past: () => boolean;
+		/** Why the run stands down now, asked afresh until it has. */
+		stoodDown: () => string | undefined;
 		/** Whether its time for asking trees their status is up. */
 		asksPast: () => boolean;
 		/** Says a tree is about to be asked, from the first of which that time runs. */
@@ -2164,12 +2295,14 @@ async function sweepRepository(
 	// through a switch armed just after it began, nine of them a
 	// gigabyte or more of memory each. An unasked tree reads as unread,
 	// never as clean. A run past its moment alone asks on: it saves what
-	// it remembers of each status, which an unasked tree would lose.
+	// it remembers of each status, which an unasked tree would lose. It
+	// asks of the stand-down afresh, since its moment answers before
+	// that is looked at: a call begun past the moment ends the asking.
 	// Nor is one asked once the run's time for asking is up, counted
 	// from the first tree asked: those asked by then are still judged
 	// and taken.
 	const stopsAsking = () =>
-		(held.past() && outcome.stoodDownFor !== undefined) || held.asksPast();
+		(held.past() && held.stoodDown() !== undefined) || held.asksPast();
 	// A tree an earlier sweep kept at a commit only it holds, at a stamp
 	// that reads the same, is asked no status: nothing a status reads
 	// could change that answer. On 9 December a run asked for its two
