@@ -8,7 +8,7 @@
  * the carry's doors, and from one room to another.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
@@ -158,6 +158,24 @@ describe("the snapshots a carry from a room weighs, which its records spell only
 		expect(pins.worked(), "what the earlier carry took work of").toEqual([
 			named,
 		]);
+	});
+
+	// The records may spell one snapshot twice, and a session's own may
+	// hold the spelling the fold let go: read as no pin, its last copy
+	// would be placed over.
+	it("stay pinned by every spelling the records gave them", async () => {
+		const room = await roomOf(made, await bareOrigin(made));
+		const lies = join(folder(made, "volume"), "kept");
+		mkdirSync(lies);
+		const linked = join(room.home, "kept");
+		symlinkSync(lies, linked);
+
+		const pins = pinsOf([lies, linked], "/into", room.home, SESSION, {
+			read: () => undefined,
+		});
+
+		expect(pins.pinned(lies), "by where it lies").toBe(true);
+		expect(pins.pinned(linked), "by home's link to it").toBe(true);
 	});
 });
 

@@ -143,7 +143,7 @@ describe("a carry to a room", () => {
 		expect(refusesRooms([led, whole], here), "from afar").toBeUndefined();
 	});
 
-	it("is refused for one lying deeper there, or under a hidden name, named as home's link reaches it", () => {
+	it("is refused for one lying deeper there, named as home's link reaches it, and for one under a hidden name, named as it stands", () => {
 		const disk = join(root, "disk", "trees");
 		const deeper = standing(join(disk, "app", "src", "lib"));
 		const hidden = standing(join(disk, ".app", "src"));
@@ -154,7 +154,7 @@ describe("a carry to a room", () => {
 			`it holds ~/world/trees/app/src/lib, which ${ROOM} doesn't take`,
 		);
 		expect(roomRefuses(ROOM, [hidden], here), "hidden").toBe(
-			`it holds ~/world/trees/.app/src, which ${ROOM} doesn't take`,
+			`it holds ${hidden}, which ${ROOM} doesn't take`,
 		);
 	});
 
@@ -281,6 +281,28 @@ describe("a tree the broker cut outside home", () => {
 
 		expect(roomRefuses(ROOM, [tree], outside)).toBe(
 			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
+	});
+
+	// A room whose home lies off its disk keeps the broker's trees in a
+	// hidden folder of the shared trees, which home's link reaches too.
+	// Another room keeps its own elsewhere and takes no hidden name, so
+	// such a tree arrives nowhere: refused here, while the session runs.
+	it("is refused for a room where it lies in a hidden folder of the shared trees", () => {
+		const disk = join(root, "disk", "trees");
+		const lane = {
+			home: here.home,
+			trees: join(disk, ".work", "lane", "trees"),
+		};
+		const tree = standing(join(lane.trees, "cut"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [tree], lane)).toBe(
+			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
+		expect(refusesRooms([tree], lane), "from afar").toBe(
+			`it holds ${tree}, which no room takes`,
 		);
 	});
 });

@@ -150,6 +150,17 @@ describe("a tree its records spell only as home's link to the shared trees leads
 		expect(heldOnce([tree, onDisk], own)).toEqual([tree, onDisk]);
 	});
 
+	// A hidden folder there is the room's own: the broker's trees on a
+	// room whose home lies off its disk, or what an arrival is making.
+	// No machine takes a tree by such a name.
+	it("stays as it was spelled where any folder down to it from the shared trees is hidden", () => {
+		const shared = join(root, "disk", "trees");
+		const own = standing(join(shared, ".work", "lane", "trees", "cut"));
+		const inside = standing(join(shared, "app", ".cache"));
+
+		expect(heldOnce([own, inside], home)).toEqual([own, inside]);
+	});
+
 	// A record that names a tree under home is a done file's name for
 	// it already, so it is left as the record has it.
 	it("stays as it was spelled where a record names it under home through another link there", () => {
