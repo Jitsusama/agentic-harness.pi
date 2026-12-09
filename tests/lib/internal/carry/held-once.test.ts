@@ -130,11 +130,16 @@ describe("a tree its records spell only as home's link to the shared trees leads
 		]);
 	});
 
-	it("stays as it was spelled where it is gone, or is the shared trees themselves", () => {
-		const shared = join(root, "disk", "trees");
+	it("stays as it was spelled where it is gone, is the shared trees themselves, or is the folder they lie in", () => {
+		const above = join(root, "disk");
+		const shared = join(above, "trees");
 		const gone = join(shared, "gone", "src");
 
-		expect(heldOnce([gone, shared], home)).toEqual([gone, shared]);
+		expect(heldOnce([gone, shared, above], home)).toEqual([
+			gone,
+			shared,
+			above,
+		]);
 	});
 
 	it("stays as it was spelled on a machine whose home has no such link", () => {

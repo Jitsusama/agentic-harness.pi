@@ -41,7 +41,7 @@
  */
 
 import { realpathSync } from "node:fs";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { ROOM_TREES_LINK } from "./arrival-place.ts";
 import { underHome, withinHome } from "./handover.ts";
 
@@ -88,14 +88,13 @@ function reachedFromHome(path: string, home: string): string | undefined {
 	const folder = leadsTo(path);
 	if (shared === undefined || folder === undefined) return undefined;
 	const inside = relative(shared, folder);
-	const outside =
-		inside === "" ||
-		inside === ".." ||
-		inside.startsWith(`..${sep}`) ||
-		isAbsolute(inside);
-	if (outside) return undefined;
-	const hidden = inside.split(sep).some((part) => part.startsWith("."));
-	return hidden ? undefined : join(link, inside);
+	// One rule says all three: the shared trees themselves are no folder
+	// down, each way out of them begins with `..`, and a hidden folder
+	// begins with a dot as well.
+	const plain = inside
+		.split(sep)
+		.every((part) => part !== "" && !part.startsWith("."));
+	return plain ? join(link, inside) : undefined;
 }
 
 /**
