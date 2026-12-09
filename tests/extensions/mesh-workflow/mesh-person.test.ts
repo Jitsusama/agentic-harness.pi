@@ -9,7 +9,10 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { QUEST_CONCLUDED } from "../../../lib/internal/quest/fields/concluded.ts";
 import { SESSION_PROPOSED_CHANGES } from "../../../lib/internal/session/landings.ts";
-import { wantsShown } from "../../../lib/internal/session/wants.ts";
+import {
+	sessionWants,
+	wantsShown,
+} from "../../../lib/internal/session/wants.ts";
 import { looksIn } from "../../../lib/mesh/looks/looks.ts";
 import {
 	keepProposed,
@@ -198,6 +201,48 @@ describe("the person's look list, from show_person", () => {
 			expect(marked?.content[0]?.text).toContain("no control or format marks");
 			expect(looksIn(join(fixture.root, "looks")), "none was kept").toEqual([]);
 		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	// Council 000047, A: a look to read waits beneath what the session
+	// asks of him, and its session was told it was on his list.
+	it("says on a room that a look to read waits, where the session already asks him something", async () => {
+		onQuest();
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession();
+		vi.stubEnv(WORKER_SOCKET_VARIABLE, "/run/mycelium/worker.sock");
+		const wants = sessionWants();
+		wants.raise("approval", "Send the draft?", new Date(), {
+			choices: [{ value: "allow", label: "Allow" }],
+			take: () => {},
+		});
+		try {
+			const read = {
+				...pr,
+				kind: "page",
+				target: "https://example.com/status-bar",
+				act: "Just See",
+				choices: undefined,
+				follows: undefined,
+			};
+			const waits = await tools.get("show_person")?.execute("call-s", read);
+
+			expect(waits?.content[0]?.text).toContain(
+				"Kept for the person, behind what this session already asks of them: The status bar at narrow widths.",
+			);
+			expect(waits?.content[0]?.text).not.toContain("On the person's look");
+
+			wants.end("approval");
+			const listed = await tools.get("show_person")?.execute("call-s", {
+				...read,
+				target: "https://example.com/other-bar",
+			});
+			expect(listed?.content[0]?.text).toContain(
+				"On the person's look list: The status bar at narrow widths.",
+			);
+		} finally {
+			wants.end("approval");
 			vi.unstubAllEnvs();
 		}
 	});
