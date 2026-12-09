@@ -291,7 +291,13 @@ describe("what reading a script with its words is paid for", () => {
 	it("keeps one text for the readings that make it alike", () => {
 		// Each of 5,120 readings makes the same 110,000 characters,
 		// which kept apart are more than one string holds.
-		expect(judged("/srv/self.sh")).toBeNull();
+		// Nothing is found in it; it is named unread, not read whole.
+		expect(judged("/srv/self.sh")).toMatchObject({
+			projects: [],
+			writes: [],
+			grave: [],
+			unread: ["/srv/self.sh"],
+		});
 	});
 
 	it("places a file's runs first without reading each folder again", () => {
@@ -299,7 +305,13 @@ describe("what reading a script with its words is paid for", () => {
 		// folders held a command twelve seconds.
 		const from = performance.now();
 
-		expect(judged("bash far-down.sh")).toBeNull();
+		// Nothing is found in it; it is named unread, not read whole.
+		expect(judged("bash far-down.sh")).toMatchObject({
+			projects: [],
+			writes: [],
+			grave: [],
+			unread: ["far-down.sh"],
+		});
 		expect(performance.now() - from).toBeLessThan(4000);
 	});
 
@@ -333,4 +345,39 @@ describe("what reading a script with its words is paid for", () => {
 			expect(judged(command, 26_000)?.unread).toEqual([]);
 		},
 	);
+});
+
+// The risk register's row on a script past the sixteenth. A file
+// named past the limit was said only where something else was
+// found: with nothing found the answer was null, so a delete in
+// the seventeenth file ran with no word that it went unread.
+describe("a command whose files go unread where nothing read reaches production", () => {
+	const quiet = (count: number) =>
+		Array.from({ length: count }, (_, at) => `bash q${at}.sh`).join("; ");
+	const fetched = (path: string) =>
+		path === "last.sh" ? `${DELETE}\n` : "true\n";
+
+	it("names each file left unread, with nothing found to do", () => {
+		const found = judgeWithScripts(`${quiet(16)}; bash last.sh`, PROD, fetched);
+
+		expect(found).toMatchObject({
+			projects: [],
+			writes: [],
+			grave: [],
+			graveIn: [],
+			unread: ["last.sh"],
+		});
+		expect(found?.scripts).toHaveLength(16);
+	});
+
+	it("is still judged by a file within the limit", () => {
+		const found = judgeWithScripts(`${quiet(15)}; bash last.sh`, PROD, fetched);
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("is nothing where each file was read and none reaches production", () => {
+		expect(judgeWithScripts(quiet(16), PROD, fetched)).toBeNull();
+	});
 });

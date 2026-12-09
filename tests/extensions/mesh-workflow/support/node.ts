@@ -5,11 +5,14 @@
  */
 
 import { mkdirSync } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { fixture } from "./mesh.ts";
 
 let servers: Server[] = [];
+
+/** Every client the nodes hold, hung up on when they close. */
+let clients: Socket[] = [];
 
 /** The kinds the nodes were asked to list since the last `closeNodes`, in order. */
 export const nodeAsked: string[] = [];
@@ -32,6 +35,7 @@ export async function node(
 	mkdirSync(join(runtime, "mycelium"), { recursive: true });
 	const server = createServer((client) => {
 		client.setEncoding("utf8");
+		clients.push(client);
 		// A session that gave up on its ask hangs up before the answer is
 		// written; the node has nothing to do about that but stop writing.
 		client.on("error", () => client.destroy());
@@ -78,8 +82,14 @@ export async function node(
 	return { MYCELIUM_REALM: "work", XDG_RUNTIME_DIR: runtime };
 }
 
-/** Close every node a test started, and forget what they were asked. */
+/**
+ * Close every node a test started, and forget what they were asked. A
+ * session given one as its worker machine's door keeps a line open to
+ * it, which a node closing hangs up on rather than waits out.
+ */
 export async function closeNodes(): Promise<void> {
+	for (const client of clients) client.destroy();
+	clients = [];
 	await Promise.all(
 		servers.map((server) => new Promise((done) => server.close(done))),
 	);

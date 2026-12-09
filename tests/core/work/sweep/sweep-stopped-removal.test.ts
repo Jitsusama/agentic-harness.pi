@@ -278,6 +278,37 @@ describe("removals stopped part way", () => {
 		).toHaveLength(2);
 	});
 
+	it("finishes no more of them once the run has stood down", async () => {
+		const { memory, state } = await setUp();
+		const old = STOPPED_REMOVAL_MS + HOUR;
+		const leftovers = ["000001", "000002", "000003"].map((name) =>
+			leftover(state, `snapshot-github-o-r-${name}`, old),
+		);
+		// A call begins in the pause after the first removal.
+		let stood: string | undefined;
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory,
+			claims: [],
+			lockPath: join(state, "sweep.lock"),
+			facts: machine,
+			treesDir: state,
+			busyAmong: async () => new Set(),
+			betweenIdleTakes: async () => {
+				stood = "a call";
+			},
+			standsDownFor: () => stood,
+		});
+
+		expect(outcome.taken, "how many it finished").toHaveLength(1);
+		expect(
+			leftovers.filter((path) => existsSync(path)),
+			"what waits for the next sweep",
+		).toHaveLength(2);
+		expect(outcome.stoodDownFor, "why it stood down").toBe("a call");
+	});
+
 	it("keeps one whose checkout sits in a folder below its top, as World's does", async () => {
 		const { memory, state } = await setUp();
 		const old = STOPPED_REMOVAL_MS + HOUR;

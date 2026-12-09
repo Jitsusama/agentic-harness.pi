@@ -22,6 +22,10 @@ import { join } from "node:path";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
 import { extractSection } from "../../../lib/internal/quest/documents/quest-doc.ts";
 import { orchestrationOf } from "../../../lib/internal/quest/fields/orchestration.ts";
+import {
+	aboveOf,
+	readmeFor,
+} from "../../../lib/internal/quest/workspace/above.ts";
 import type { StandingContextWording } from "../../../lib/prompt/index.ts";
 import type { QuestFrontMatter } from "../../../lib/quest/types.ts";
 
@@ -36,6 +40,14 @@ export const STANDING_RULES: StandingContextWording = {
 			? `${LABEL} Now: no orchestrator's standing rules apply. This supersedes the standing rules given earlier.`
 			: `${LABEL} Now: ${text} This supersedes the standing rules given earlier.`,
 };
+
+/**
+ * What the rules end with where the orchestrator's README is a copy a
+ * carry brought: an edit made since, on the machine the quest lives
+ * on, is not in it.
+ */
+const CARRIED =
+	"These were read from a copy of that README brought here with this session's carry, as old as that carry: the quest itself lives on another machine, and an edit made there since is not in them.";
 
 /** Reads a quest's README by id, or undefined when it has none. */
 export type ReadmeReader = (quest: string) => string | undefined;
@@ -52,13 +64,19 @@ export function standingRulesFor(
 	return rulesOf(quest, orchestratorOf(quest, read), read);
 }
 
+/**
+ * The orchestrator's rules, said to be `carried` where they were read
+ * from a copy, then the quest's own Context where it stands.
+ */
 function rulesOf(
 	quest: string,
 	by: string | undefined,
 	read: ReadmeReader,
+	carried = false,
 ): string | null {
+	const above = by === undefined ? null : rulesIn(by, read(by));
 	const parts = [
-		by === undefined ? null : rulesIn(by, read(by)),
+		above !== null && carried ? `${above}\n\n${CARRIED}` : above,
 		ownContextOf(quest, read(quest)),
 	].filter((part) => part !== null);
 	return parts.length === 0 ? null : parts.join("\n\n");
@@ -67,16 +85,22 @@ function rulesOf(
 /**
  * The standing rules for whichever quest is loaded, read again only
  * when the loaded quest, its own README (a reparent, a moved mark, its
- * own Context) or its orchestrator's README changes, since the prompt
- * asks on every turn.
+ * own Context), its orchestrator's README or the copies a carry laid
+ * for it changes, since the prompt asks on every turn. `workspaces`
+ * names the quests' scratches: on a
+ * machine the session was carried to, the orchestrator's README is
+ * read from the copy its carry laid beside them, where no quest of
+ * that id lives here (quest/workspace/above.ts), and the rules say so.
  */
 export function standingRules(
 	questsRoot: () => string,
+	workspaces?: () => string,
 ): (quest: string | null) => string | null {
 	let last:
 		| {
 				quest: string;
 				own?: number;
+				laid?: number;
 				by?: string;
 				mtime?: number;
 				rules: string | null;
@@ -84,16 +108,29 @@ export function standingRules(
 		| undefined;
 	return (quest) => {
 		if (!quest) return null;
-		const read = readmeIn(questsRoot());
+		const found = (id: string) =>
+			readmeFor(
+				questsRoot(),
+				id,
+				workspaces === undefined
+					? undefined
+					: { workspaces: workspaces(), quest },
+			);
+		const read: ReadmeReader = (id) => textAt(found(id).path);
 		const own = modified(join(questsRoot(), quest, "README.md"));
-		const same = last?.quest === quest && last.own === own;
-		const by = same ? last?.by : orchestratorOf(quest, read);
-		const mtime =
-			by === undefined
+		// A carry lays its copies in a folder that takes the last one's place.
+		const laid =
+			workspaces === undefined
 				? undefined
-				: modified(join(questsRoot(), by, "README.md"));
+				: modified(aboveOf(workspaces(), quest));
+		const same =
+			last?.quest === quest && last.own === own && last.laid === laid;
+		const by = same ? last?.by : orchestratorOf(quest, read);
+		const from = by === undefined ? undefined : found(by);
+		const mtime = from === undefined ? undefined : modified(from.path);
 		if (!same || last === undefined || last.mtime !== mtime) {
-			last = { quest, own, by, mtime, rules: rulesOf(quest, by, read) };
+			const rules = rulesOf(quest, by, read, from?.copy);
+			last = { quest, own, laid, by, mtime, rules };
 		}
 		return last.rules;
 	};
@@ -138,14 +175,17 @@ function ownContextOf(
 
 /** A reader of each quest's README under a quests root. */
 export function readmeIn(questsRoot: string): ReadmeReader {
-	return (quest) => {
-		try {
-			return readFileSync(join(questsRoot, quest, "README.md"), "utf8");
-		} catch {
-			// No README, no quest: the walk stops there.
-			return undefined;
-		}
-	};
+	return (quest) => textAt(join(questsRoot, quest, "README.md"));
+}
+
+/** The README at `path`, or nothing where none can be read. */
+function textAt(path: string): string | undefined {
+	try {
+		return readFileSync(path, "utf8");
+	} catch {
+		// No README, no quest: the walk stops there.
+		return undefined;
+	}
 }
 
 function modified(path: string): number | undefined {
