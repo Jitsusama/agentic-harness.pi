@@ -33,11 +33,23 @@ function places() {
 	return { root, dir, elsewhere };
 }
 
-/** A system that names no open file as a path: a folder that isn't there. */
-const noOpenFiles = () => join(folder(made, "system"), "fd");
+/** A system that names no open file as a path, as `heldFolder` is told of one. */
+const noOpenFiles = () => null;
 
 // Only Linux names an open file as a path, which is what holds a folder.
-describe.skipIf(!existsSync(OPEN_FILES))("a folder held open", () => {
+const holdsOpen = OPEN_FILES !== null && existsSync(OPEN_FILES);
+
+// A room is Linux, and by its name alone a fenced command there turns
+// where a folder leads: nothing is held rather than held so.
+describe("a folder asked for where open files should be named and aren't", () => {
+	it("is none, though it is a folder of its own", () => {
+		const { dir } = places();
+
+		expect(heldFolder(dir, join(folder(made, "system"), "fd"))).toBeUndefined();
+	});
+});
+
+describe.skipIf(!holdsOpen)("a folder held open", () => {
 	it("takes what is renamed into it, though a link stands under its name by then", () => {
 		const { root, dir, elsewhere } = places();
 		const tree = join(root, "src");

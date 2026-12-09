@@ -65,7 +65,7 @@ const { carried, carriedOn } = arrivals(made);
 
 /** The print a record's key carries of the whole path it is filed for. */
 const printOfPath = (path: string) =>
-	createHash("sha256").update(path).digest("hex").slice(0, 8);
+	createHash("sha256").update(path).digest("hex").slice(0, 32);
 
 /** A room's own folders, as an arrival on it is given them. */
 const foldersOf = ({ trees, store, making, aside }: TestRoom) => ({
@@ -242,7 +242,7 @@ describe("a session that arrives with a tree", () => {
 		expect(written(records)).toEqual([
 			{
 				identity: {
-					key: expect.stringMatching(/^carried-src-app-[0-9a-f]{8}$/),
+					key: expect.stringMatching(/^carried-src-app-[0-9a-f]{32}$/),
 					shareable: false,
 				},
 				path: join(home, "src", "app"),

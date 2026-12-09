@@ -20,10 +20,20 @@ import { folder, removeAll } from "./support/machines.ts";
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
-/** Whether the disk the tests' folders lie on keeps when a folder was made. */
+/**
+ * Whether the disk the tests' folders lie on keeps when a folder was
+ * made: it says a time at all, and the same one once the folder is
+ * renamed, which the time of a folder's last change, handed out in
+ * its place where the machine says no making time, is not.
+ */
 function keepsTimeOfMaking(): boolean {
-	const dir = folder(made, "probe");
-	return lstatSync(dir, { bigint: true }).birthtimeNs !== 0n;
+	const root = folder(made, "probe");
+	const dir = join(root, "made");
+	mkdirSync(dir);
+	const { birthtimeNs } = lstatSync(dir, { bigint: true });
+	renameSync(dir, join(root, "moved"));
+	const moved = lstatSync(join(root, "moved"), { bigint: true }).birthtimeNs;
+	return birthtimeNs !== 0n && moved === birthtimeNs;
 }
 
 describe("which folder stands at a path", () => {

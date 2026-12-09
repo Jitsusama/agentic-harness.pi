@@ -29,6 +29,7 @@ import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
+import { NOT_HELD } from "../../../../lib/internal/carry/held-folder.ts";
 import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
 import { treesHeldByNow } from "../../../../lib/internal/work-records.ts";
 import { sessionAddress } from "../../../../lib/mesh/address.ts";
@@ -625,7 +626,7 @@ describe("a returning session's tree as the carried one is put in its place", ()
 
 		expect(refused).toEqual({
 			did: "refused",
-			why: `The folder its place lies in, ${dirname(tree)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+			why: `The folder its place lies in, ${dirname(tree)}, ${NOT_HELD}, so the tree this session left there before isn't moved through it.`,
 		});
 		expect(readdirSync(theirs), "what the link leads to").toEqual([
 			"theirs.txt",

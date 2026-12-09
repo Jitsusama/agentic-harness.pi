@@ -31,7 +31,10 @@ import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
-import { OPEN_FILES } from "../../../../lib/internal/carry/held-folder.ts";
+import {
+	NOT_HELD,
+	OPEN_FILES,
+} from "../../../../lib/internal/carry/held-folder.ts";
 import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
 import { standsAs } from "../../../../lib/internal/carry/stands-as.ts";
 import { SESSION } from "./support/arriving.ts";
@@ -99,12 +102,12 @@ function linkedElsewhere(trees: string, path: string): string {
 	return elsewhere;
 }
 
-/** A system that names no open file as a path: a folder that isn't there. */
-const noOpenFiles = () => join(folder(made, "system"), "fd");
+/** A system that names no open file as a path, as `heldFolder` is told of one. */
+const noOpenFiles = () => null;
 
 /** Why a case skips where a folder can't be held open: only Linux names an open file as a path. */
 const BY_NAME = "this system names no open file as a path";
-const holdsOpen = existsSync(OPEN_FILES);
+const holdsOpen = OPEN_FILES !== null && existsSync(OPEN_FILES);
 
 describe("a folder moved as a tree came to be put aside that isn't the one judged", () => {
 	it("is put back where it stood, and nothing is put aside", () => {
@@ -159,7 +162,7 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 		const put = putAside(path, trees, aside, 7, judged ?? "");
 
 		expect(put).toEqual({
-			refused: `The folder its place lies in, ${dirname(path)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+			refused: `The folder its place lies in, ${dirname(path)}, ${NOT_HELD}, so the tree this session left there before isn't moved through it.`,
 		});
 		expect(renamed, "what it renamed").toEqual([]);
 		expect(readdirSync(join(elsewhere, "src")), "where the link leads").toEqual(
@@ -277,7 +280,7 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 
 		expect(put).toEqual({ refused: NOT_JUDGED });
 		expect(linked).toEqual({
-			refused: `The folder its place lies in, ${dirname(path)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+			refused: `The folder its place lies in, ${dirname(path)}, ${NOT_HELD}, so the tree this session left there before isn't moved through it.`,
 		});
 		expect(readdirSync(join(elsewhere, "src")), "where the link leads").toEqual(
 			["another.txt"],
@@ -326,12 +329,50 @@ describe("a tree put aside that goes back, the carried one having found no place
 			const left = putBack(kept, path, open?.());
 
 			expect(left).toBe(
-				`the tree this session left there before is kept whole at ${kept}, since the folder its place lies in, ${dirname(path)}, leads elsewhere by now and nothing is moved through it`,
+				`the tree this session left there before is kept whole at ${kept}, since the folder its place lies in, ${dirname(path)}, ${NOT_HELD}, and nothing is moved through it`,
 			);
 			expect(readdirSync(elsewhere), "where the link leads").toEqual([]);
 			expect(readdirSync(kept), "what lies aside").toEqual(["theirs.txt"]);
 		},
 	);
+
+	// The folder is held from the look to the rename: a link put at its
+	// name between the two takes the session's tree nowhere.
+	it("goes into the folder that was looked at, though a link is put at that folder's name as it is moved", ({
+		skip,
+	}) => {
+		skip(!holdsOpen, BY_NAME);
+		const { trees, aside, path, kept } = placeTaken();
+		putAside(path, trees, aside, 7, standsAs(path) ?? "");
+		const elsewhere = join(folder(made, "elsewhere"), "app");
+		mkdirSync(elsewhere);
+		asItIsMovedFrom(kept, () => {
+			renameSync(dirname(path), join(trees, "app-moved"));
+			symlinkSync(elsewhere, dirname(path));
+		});
+
+		const left = putBack(kept, path);
+
+		expect(left, "what it says is left").toBeUndefined();
+		expect(readdirSync(elsewhere), "where the link leads").toEqual([]);
+		expect(
+			readdirSync(join(trees, "app-moved", "src")),
+			"the folder it came out of",
+		).toEqual(["theirs.txt"]);
+	});
+
+	// A process on Linux that can't name its open files holds nothing:
+	// by the name alone, a fenced command on a room turns where it goes.
+	it("stays aside where open files should be named here and aren't", () => {
+		const { trees, aside, path, kept } = placeTaken();
+		putAside(path, trees, aside, 7, standsAs(path) ?? "");
+
+		const left = putBack(kept, path, join(folder(made, "system"), "fd"));
+
+		expect(left).toContain(`${dirname(path)}, ${NOT_HELD}, and nothing is`);
+		expect(readdirSync(kept), "what lies aside").toEqual(["theirs.txt"]);
+		expect(existsSync(path), "something stands at its place").toBe(false);
+	});
 
 	it("stays aside where the disk won't have it back, saying what the disk said", () => {
 		const { trees, aside, path, kept } = placeTaken();
