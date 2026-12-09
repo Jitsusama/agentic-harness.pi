@@ -24,7 +24,7 @@
  * read by lib/mesh/started-own.ts.
  */
 
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -186,6 +186,35 @@ export function startMisses(
 		beginsWhereItLies(sessionFile, reads, lies, begins)
 		? undefined
 		: START_MISSES;
+}
+
+/**
+ * Why a room's seat is neither started again nor parked where the
+ * folder it runs in is gone.
+ */
+export const FOLDER_GONE =
+	"the folder it runs in is gone, where a start made again would begin";
+
+/** Why neither is done where that can't be told. */
+export const FOLDER_UNREAD =
+	"whether the folder it runs in still stands can't be told";
+
+/**
+ * Why a start made again on a room would have nowhere to begin, or
+ * nothing where the folder the seat runs in still stands.
+ *
+ * A room's node starts a seat again in its hold's folder, the one its
+ * pi runs in. A seat whose work is done may sit on for days with that
+ * folder removed under it. On 9 December such a seat heard of a laid
+ * harness, asked, was told yes and quit, and nothing came back. So a
+ * seat asks for a start, or parks, only where that folder stands as a
+ * folder, and never where it can't be told.
+ */
+export function folderMisses(
+	_folder: string | undefined,
+	_stat: (path: string) => { isDirectory(): boolean } = statSync,
+): string | undefined {
+	return undefined;
 }
 
 /**

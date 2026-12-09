@@ -124,6 +124,11 @@ export interface RoomOptions {
 	 */
 	readonly startReads?: string;
 	/**
+	 * The folder a start made again begins in: the one this pi runs
+	 * in, which is its hold's.
+	 */
+	readonly folder?: () => string | undefined;
+	/**
 	 * Put the launcher's question of where a start made again begins a
 	 * carried session, to the program the launcher asks.
 	 */

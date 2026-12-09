@@ -106,6 +106,10 @@ interface Seat {
 	 * each time it is asked; the folder it arrived in, where none is given.
 	 */
 	begins?: (tree: string, nth: number) => string | undefined;
+	/** The folder it runs in was removed under it. */
+	folderGone?: boolean;
+	/** Nothing says which folder it runs in. */
+	folderUntold?: boolean;
 }
 
 /**
@@ -129,6 +133,8 @@ function seat({
 	arrived = false,
 	arrivedWhole = false,
 	begins = (tree) => tree,
+	folderGone = false,
+	folderUntold = false,
 }: Seat = {}) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
 	made.push(root);
@@ -146,6 +152,8 @@ function seat({
 		symlinkSync(join(root, name), link);
 	};
 	lay(current ? "was" : "now");
+	const runs = join(root, "runs-in");
+	if (!folderGone) mkdirSync(runs);
 	const reads = join(root, "sessions");
 	const tree = join(root, "a-tree");
 	if (arrivedWhole) mkdirSync(tree);
@@ -238,6 +246,7 @@ function seat({
 			},
 			link,
 			startReads: reads,
+			folder: () => (folderUntold ? undefined : runs),
 			asksBegins: (session) => {
 				begun.push(session);
 				return begins(tree, begun.length);
@@ -311,6 +320,7 @@ function seat({
 		writeLog,
 		laid: join(root, "now"),
 		was: join(root, "was"),
+		runs,
 		log,
 		/** Each reason it gave for staying on the code it runs. */
 		whys: () =>
@@ -603,6 +613,94 @@ describe("a room's seat that stays on the code it runs", () => {
 		expect(room.whys()).toEqual([
 			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
 		]);
+	});
+
+	it("never asks where the folder it runs in is gone, and says why once", async () => {
+		const room = seat({ folderGone: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in is gone, where a start made again would begin, so it keeps the code it runs",
+		]);
+		expect(
+			room.entries[0]?.data.folder,
+			"which folder, for whoever reads the log after",
+		).toBe(room.runs);
+	});
+
+	it("never asks where a file lies in place of the folder it runs in", async () => {
+		const room = seat({ folderGone: true });
+		writeFileSync(room.runs, "");
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in is gone, where a start made again would begin, so it keeps the code it runs",
+		]);
+	});
+
+	it("never asks where nothing says which folder it runs in", async () => {
+		const room = seat({ folderUntold: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and whether the folder it runs in still stands can't be told, so it keeps the code it runs",
+		]);
+	});
+
+	it("never asks for a seat without its folder as its run ends either", async () => {
+		const room = seat({ folderGone: true, spreadMs: MINUTE });
+
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+	});
+
+	it("stays, and takes back what it named, where its folder went while its node was asked", async () => {
+		const room = seat();
+		room.gate.hold = true;
+		await until("its node to be asked", () => room.order.includes("name"));
+
+		rmSync(room.runs, { recursive: true });
+		room.answer();
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+		await quietFor(LOOK_MS);
+
+		expect(
+			room.quits,
+			"a quit here is an exit nothing undoes: the start would have nowhere to begin",
+		).toEqual([]);
+		expect(room.steps).toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in is gone, where a start made again would begin, so it keeps the code it runs",
+		]);
+	});
+
+	it("goes once the folder it runs in stands again", async () => {
+		const room = seat({ folderGone: true });
+		await quietFor(LOOK_MS * 2);
+
+		mkdirSync(room.runs);
+		await until("it to quit as parked", () => room.quits.length === 1);
+
+		expect(room.order).toEqual(["take back", "name"]);
 	});
 
 	it("never asks it as its run ends either", async () => {
