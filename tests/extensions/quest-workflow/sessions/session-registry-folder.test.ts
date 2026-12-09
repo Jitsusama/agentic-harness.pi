@@ -9,10 +9,10 @@
  * finds no log of it.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordSession } from "../../../../extensions/quest-workflow/session-registry.ts";
 import {
 	readRecord,
@@ -26,6 +26,15 @@ import {
 
 const NOW = new Date("2026-07-28T18:00:00.000Z");
 const SESSION = "sess-1";
+
+// A record takes a folder from a log only where it is one on this
+// machine, so the folders a log names here are real.
+const FOLDERS = mkdtempSync(join(tmpdir(), "session-registry-folders-"));
+const ARRIVED = join(FOLDERS, "arrived");
+const PLACED_FOR = join(FOLDERS, "placed-for");
+mkdirSync(ARRIVED);
+mkdirSync(PLACED_FOR);
+afterAll(() => rmSync(FOLDERS, { recursive: true, force: true }));
 
 let stateHome: string;
 let savedStateHome: string | undefined;
@@ -74,13 +83,13 @@ describe("the folder a resumed session's record names", () => {
 
 		recordSession({
 			sessionId: SESSION,
-			cwd: "/arrived",
+			cwd: ARRIVED,
 			instanceId: "inst-2",
-			sessionFile: logNaming("/arrived"),
+			sessionFile: logNaming(ARRIVED),
 		});
 
 		expect(readRecord(SESSION)).toMatchObject({
-			cwd: "/arrived",
+			cwd: ARRIVED,
 			instanceId: "inst-2",
 			openedAt: NOW.toISOString(),
 		});
@@ -127,12 +136,12 @@ describe("the folder a resumed session's record names", () => {
 
 		recordSession({
 			sessionId: SESSION,
-			cwd: "/arrived",
+			cwd: ARRIVED,
 			instanceId: "inst-2",
-			sessionFile: logNaming("/arrived"),
+			sessionFile: logNaming(ARRIVED),
 		});
 
-		expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+		expect(readRecord(SESSION)).toMatchObject({ cwd: ARRIVED });
 		expect(readRecord(SESSION)).not.toHaveProperty("ranIn");
 	});
 
@@ -142,7 +151,20 @@ describe("the folder a resumed session's record names", () => {
 		["its log names no folder", () => logNaming()],
 		// Restore starts a session in the folder its record names.
 		["its log names a folder by no whole path", () => logNaming("arrived")],
-		["the log is another session's", () => logNaming("/arrived", "sess-2")],
+		["the log is another session's", () => logNaming(ARRIVED, "sess-2")],
+		// Restore couldn't start it there: a folder removed since, or one
+		// of another machine's.
+		[
+			"its log names a folder that isn't on this machine",
+			() => logNaming(join(FOLDERS, "removed")),
+		],
+		[
+			"its log names a file",
+			() => {
+				writeFileSync(join(FOLDERS, "a-file"), "");
+				return logNaming(join(FOLDERS, "a-file"));
+			},
+		],
 	])(
 		"stays the one it named, with the folder its pi runs in beside it, where %s",
 		(_, file) => {
@@ -171,11 +193,11 @@ describe("the folder a resumed session's record names", () => {
 			sessionId: SESSION,
 			cwd: "/opened-from",
 			instanceId: "inst-1",
-			sessionFile: logNaming("/placed-for"),
+			sessionFile: logNaming(PLACED_FOR),
 		});
 
 		expect(readRecord(SESSION)).toMatchObject({
-			cwd: "/placed-for",
+			cwd: PLACED_FOR,
 			ranIn: "/opened-from",
 		});
 	});
@@ -183,7 +205,11 @@ describe("the folder a resumed session's record names", () => {
 	it.each([
 		["its log isn't written yet", () => join(stateHome, "no-such.jsonl")],
 		["its log names a folder by no whole path", () => logNaming("placed")],
-		["the log is another session's", () => logNaming("/placed-for", "sess-2")],
+		["the log is another session's", () => logNaming(PLACED_FOR, "sess-2")],
+		[
+			"its log names a folder that isn't on this machine",
+			() => logNaming(join(FOLDERS, "removed")),
+		],
 	])(
 		"is the one its pi runs in where no record of it was here and %s",
 		(_, file) => {
@@ -214,13 +240,13 @@ describe("the folder a resumed session's record names", () => {
 
 		recordSession({
 			sessionId: SESSION,
-			cwd: "/arrived",
+			cwd: ARRIVED,
 			instanceId: "inst-2",
 			process: running,
-			sessionFile: logNaming("/arrived"),
+			sessionFile: logNaming(ARRIVED),
 		});
 
-		expect(folderRecorded()).toBe("/arrived");
+		expect(folderRecorded()).toBe(ARRIVED);
 	});
 
 	// Recorded again by the process that runs it, as when its quest is
@@ -232,10 +258,10 @@ describe("the folder a resumed session's record names", () => {
 
 		recordSession({
 			sessionId: SESSION,
-			cwd: "/arrived",
+			cwd: ARRIVED,
 			instanceId: "inst-1",
 			process: running,
-			sessionFile: logNaming("/arrived"),
+			sessionFile: logNaming(ARRIVED),
 		});
 
 		expect(folderRecorded()).toBe("/before");

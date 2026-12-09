@@ -19,6 +19,7 @@ import {
 	carriedAway,
 	OPEN_HERE_ENV,
 	startTurnedAway,
+	tookSince,
 	whereItWent,
 } from "../../../../lib/internal/carry/went.ts";
 import type { NodeSession } from "../../../../lib/mesh/node.ts";
@@ -446,6 +447,30 @@ describe("whether a session carried from this machine has run here since", () =>
 		expect(carriedAway({ ...asked, log: workspaces })?.at, "a folder").toBe(
 			LEFT,
 		);
+	});
+
+	// An arrival renames a log that took none, so it asks which of the
+	// two a no is: took none, or couldn't be read.
+	it("tells a log that took no message since from one whose end couldn't be read", () => {
+		const logs = folder(made, "logs");
+		const log = (name: string, ...lines: string[]) => {
+			writeFileSync(join(logs, name), lines.map((one) => `${one}\n`).join(""));
+			return join(logs, name);
+		};
+
+		expect(tookSince(join(logs, "none"), LEFT), "no file").toBeUndefined();
+		expect(tookSince(logs, LEFT), "a folder").toBeUndefined();
+		expect(tookSince(log("a", line("session", LEFT)), LEFT), "no message").toBe(
+			false,
+		);
+		expect(
+			tookSince(log("b", line("message", LEFT)), LEFT),
+			"a message as it left",
+		).toBe(false);
+		expect(
+			tookSince(log("c", line("message", LEFT + 1)), LEFT),
+			"a message since",
+		).toBe(true);
 	});
 });
 

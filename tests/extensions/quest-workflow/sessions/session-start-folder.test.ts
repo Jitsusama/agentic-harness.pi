@@ -39,10 +39,14 @@ const SESSION = "a";
 const ENDED = new Date("2026-07-28T18:00:00.000Z");
 
 let root: string;
+/** A folder on this machine that the session's log names. */
+let arrived: string;
 let uninstall: (() => void) | undefined;
 
 beforeEach(async () => {
 	root = mkdtempSync(join(tmpdir(), "session-start-folder-"));
+	arrived = join(root, "arrived");
+	mkdirSync(arrived);
 	vi.stubEnv("XDG_STATE_HOME", join(root, "state"));
 	const owner = await tickedOwnerNow();
 	if (!owner) throw new Error("test process has no identity");
@@ -83,13 +87,13 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-/** The session's log, whose header names the folder `/arrived`. */
-function logNamingArrived(): string {
+/** The session's log, whose header names the folder `arrived`, or `named`. */
+function logNamingArrived(named = arrived): string {
 	const path = join(root, "logs", `${SESSION}.jsonl`);
 	mkdirSync(join(root, "logs"), { recursive: true });
 	writeFileSync(
 		path,
-		`${JSON.stringify({ type: "session", id: SESSION, cwd: "/arrived" })}\n`,
+		`${JSON.stringify({ type: "session", id: SESSION, cwd: named })}\n`,
 	);
 	return path;
 }
@@ -132,9 +136,46 @@ it("records a session resumed at its start in the folder its log names", async (
 		);
 	});
 
-	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+	expect(readRecord(SESSION)).toMatchObject({ cwd: arrived });
 	expect(readRecord(SESSION)?.closedAt, "it runs again").toBeUndefined();
 });
+
+// Restore starts a session in the folder its record names: one whose
+// log names a folder that was removed since, or another machine's, is
+// recorded where its pi runs, which is a folder that is there.
+it.each([
+	["is gone", () => join(root, "removed")],
+	[
+		"is a file",
+		() => {
+			writeFileSync(join(root, "a-file"), "");
+			return join(root, "a-file");
+		},
+	],
+])(
+	"records a session resumed where the folder its log names %s in the folder its pi runs in",
+	async (_, named) => {
+		const pi = fakePi();
+		const state = createQuestState({
+			questsRoot: join(root, "quests"),
+			autoloadFromCwd: false,
+		});
+		const budgets = { keep: async () => undefined, forget: () => undefined };
+		followSessionLife(pi, state, budgets as unknown as BudgetKeeper, undefined);
+		const [start] = pi.recorded.handlers.get("session_start") ?? [];
+		if (!start) throw new Error("quest-workflow follows no session start");
+
+		await withSession(SESSION, async () => {
+			await start(
+				{ type: "session_start", reason: "resume" },
+				contextKeeping(logNamingArrived(named())),
+			);
+		});
+
+		expect(readRecord(SESSION)?.cwd).toBe("/before");
+		expect(readRecord(SESSION)?.ranIn).toBe(root);
+	},
+);
 
 // A quest made in a session whose start recorded nothing, as one
 // started before this extension loaded, is the first to record it.
@@ -150,7 +191,7 @@ it("records a session a quest is made in, resumed and not yet recorded, in the f
 	);
 
 	succeeded(created);
-	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+	expect(readRecord(SESSION)).toMatchObject({ cwd: arrived });
 });
 
 // Its log can't be asked after, so nothing says where it was placed:
@@ -200,7 +241,7 @@ it("records a session another session's pi swaps onto in the folder its log name
 	expect(onto).toBe(SESSION);
 	// The swapping pi works on in its own folder, which a sweep holds by
 	// the record alone.
-	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived", ranIn: root });
+	expect(readRecord(SESSION)).toMatchObject({ cwd: arrived, ranIn: root });
 	expect(readRecord(SESSION)?.closedAt, "it runs again").toBeUndefined();
 });
 
@@ -209,7 +250,7 @@ it("records one swapped onto that no record names yet beside the folder that pi 
 	mkdirSync(join(root, "logs"), { recursive: true });
 	writeFileSync(
 		log,
-		`${JSON.stringify({ type: "session", id: "c", cwd: "/arrived" })}\n`,
+		`${JSON.stringify({ type: "session", id: "c", cwd: arrived })}\n`,
 	);
 	const swapping = { sessionId: "b", cwd: root, instanceId: "inst-swapping" };
 
@@ -217,7 +258,7 @@ it("records one swapped onto that no record names yet beside the folder that pi 
 	withSession("b", stopHeartbeat);
 
 	expect(onto).toBe("c");
-	expect(readRecord("c")).toMatchObject({ cwd: "/arrived", ranIn: root });
+	expect(readRecord("c")).toMatchObject({ cwd: arrived, ranIn: root });
 });
 
 // Restore starts a session in the folder its record names, so a log
@@ -242,13 +283,13 @@ it("names one folder alone where the pi that swaps runs in the folder the log na
 	const log = logNamingArrived();
 	const swapping = {
 		sessionId: "b",
-		cwd: "/arrived",
+		cwd: arrived,
 		instanceId: "inst-swapping",
 	};
 
 	withSession("b", () => handOverSession(swapping, log));
 	withSession("b", stopHeartbeat);
 
-	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+	expect(readRecord(SESSION)).toMatchObject({ cwd: arrived });
 	expect(readRecord(SESSION)).not.toHaveProperty("ranIn");
 });

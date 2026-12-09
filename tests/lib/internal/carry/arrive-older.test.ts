@@ -9,6 +9,7 @@
  */
 
 import {
+	appendFileSync,
 	chmodSync,
 	existsSync,
 	mkdirSync,
@@ -325,5 +326,59 @@ describe("the log a session left here, once the one a carry brought is placed", 
 			readFileSync(left, "utf8"),
 			"the other session's own log stands",
 		).toContain("from before it left");
+	});
+});
+
+// A session that comes back where it ran is placed under the name its
+// log there has, and that write takes the place of what stands there.
+describe("the log a carry's copy is placed over", () => {
+	/** Where the session's log is placed for its scratch in `store`. */
+	const placedIn = (store: string, scratch: string) =>
+		join(sessionFolderOf(store, scratch), named(SESSION));
+
+	it("is renamed first, which the last line says, where it took lines here the copy doesn't begin with", async () => {
+		const { from, home, store, scratch } = await leftBehind("another");
+		const clock = { now: () => 86_400_000, sleep: async () => {} };
+		await arriveAt(home, from, clock, [], { sessions: store });
+		const placed = placedIn(store, scratch);
+		appendFileSync(placed, "typed here while it was away\n");
+
+		const { whole, said } = await arriveAt(home, from, clock, [], {
+			sessions: store,
+		});
+
+		const before = `${placed}.aside-19700102T000000000Z`;
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+			before,
+		});
+		expect(readFileSync(before, "utf8")).toContain(
+			"typed here while it was away",
+		);
+		expect(readFileSync(placed, "utf8"), "the copy that came").not.toContain(
+			"typed here",
+		);
+	});
+
+	it("is written over, and nothing said of it, where the copy begins with all it holds", async () => {
+		const { from, home, store, scratch } = await leftBehind("another");
+		await arriveAt(home, from, fakeClock(), [], { sessions: store });
+
+		const { said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+		});
+		expect(
+			readdirSync(sessionFolderOf(store, scratch)).filter((name) =>
+				name.includes(".aside-"),
+			),
+			"none was renamed",
+		).toEqual([]);
 	});
 });
