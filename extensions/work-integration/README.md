@@ -749,14 +749,29 @@ over once keeps its providers in the word, which only a run that
 loads all it is given without them takes out. A runner that finds it
 can't work in the place at all (git won't run, or it can't see every
 process) takes its word back and says nothing, as does one run by
-hand with `PI_SWEEP_BY_HAND` set. A run by hand is one a person
-asked for, so it rests after no sweep and is not held to a run's
-five minutes of judging or two of asking (`sweepMoment`,
-`sweep-call.ts`): it judges until its trees are judged or its
-runner's 80 minutes end, so one run can take a backlog that the
-timer's runs take a slice at a time. It still stands down for a
-call or an armed act, waits out a stalled disk between trees and
-pauses between takes.
+hand with `PI_SWEEP_BY_HAND` set to anything but `0`. A run by hand
+is one a person asked for, so it rests after no sweep and, where it
+can stand down, is not held to a run's five minutes of judging or
+two of asking (`sweepMinutes`, `sweep-call.ts`): it judges until
+its trees are judged or its runner's 80 minutes end, and gives the
+other providers' trees twenty minutes before its idle phase where a
+timer's run gives one, so one run can take a backlog that the
+timer's runs take a slice at a time. Its idle phase is still 200
+takes and half an hour at most. It still stands down for a call or
+an armed act, waits out a stalled disk between trees and pauses
+between takes. A run by hand that can't ask whether its person is
+on a call, or has no place to look for an armed act
+(`PI_SWEEP_ARMED` or `XDG_RUNTIME_DIR`), keeps a run's minutes and
+says so: both looks fail open, and the minutes were then all that
+ended a run, as on 8 December one read through two calls. Past its
+80 minutes a run still asks the trees left in its listing their
+status, and a call or an armed act begun then ends that asking.
+Left as they are: a run by hand that a call stands down part way
+leaves the timer's runs their whole rest, so whoever started it
+starts it again; one killed part way loses the statuses it read,
+which the next run reads again; and it runs under none of its
+unit's limits unless whoever starts it gives it a scope that has
+them.
 Each tree in its `taken` says `why`, given where it was taken and
 saying only what that rule read: that every session its record named
 had ended and what holds its commits, which provider judged it, that

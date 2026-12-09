@@ -51,6 +51,14 @@ function armedPath(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 /**
+ * Whether this run has a place to look for an armed act. One with
+ * none reads nothing as armed, so it can't stand down for one.
+ */
+export function looksForArmed(env: NodeJS.ProcessEnv): boolean {
+	return armedPath(env) !== undefined;
+}
+
+/**
  * The act the machine has armed at `now`, in words for a log line, as
  * `an armed switch (WHY)`; nothing where none is. The file standing is
  * the sign, so one whose line can't be read or isn't in its form still
