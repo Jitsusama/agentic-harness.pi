@@ -85,6 +85,14 @@ describe("a held tree named by its folder", () => {
 		expect(heldByName(held, other)).toBeUndefined();
 	});
 
+	it("is not found by a name that leads to its folder only from where pi runs", () => {
+		// The folder the tests run from holds one called tests, which a
+		// name that is no whole path would lead to from here alone.
+		const held = [record("here-one", realpathSync("tests"))];
+
+		expect(heldByName(held, "tests")).toBeUndefined();
+	});
+
 	it("is not found by a name with nothing at it, nor is that an error", () => {
 		const { byLink } = linked();
 		const held = [
