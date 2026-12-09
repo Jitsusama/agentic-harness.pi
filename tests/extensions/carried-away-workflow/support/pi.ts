@@ -150,6 +150,7 @@ export function loaded({
 	process: own = { env: {}, pid: 1, args: [] },
 	now = NOW,
 	records = folder("records"),
+	lookMs,
 	send = (message: unknown, how: unknown) => {
 		sent.push({ message, how });
 	},
@@ -157,6 +158,8 @@ export function loaded({
 	workspaces?: string;
 	/** Where the work tool's records lie; a folder holding none unless said. */
 	records?: string;
+	/** How long a start waits on its look at those records; its own unless said. */
+	lookMs?: number;
 	/** What the pi does with a message sent to its session. */
 	send?: (message: unknown, how: unknown) => void;
 	/** The node's rows, or what answers them as it is asked. */
@@ -176,6 +179,7 @@ export function loaded({
 	carriedAwayWorkflow({
 		workspaces,
 		records,
+		...(lookMs === undefined ? {} : { lookMs }),
 		here: HERE,
 		now: typeof now === "number" ? () => now : now,
 		rows: async () => {

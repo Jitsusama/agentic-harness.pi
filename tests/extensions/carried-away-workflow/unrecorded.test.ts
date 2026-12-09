@@ -130,24 +130,29 @@ describe("a start of a session where it arrived with a tree no record names it o
 	});
 
 	// Records that can't be looked at name nobody, and say nothing either.
-	it("tells it nothing where the records can't be read, and keeps nothing, so the next start looks again", async () => {
-		const { workspaces } = arrivedWithTree();
-		const locked = folder("locked");
-		const records = join(locked, "records");
-		mkdirSync(records);
-		const handlers = loaded({ workspaces, records });
-		const { ctx } = context("tui");
-		chmodSync(locked, 0o000);
+	// Root reads through any mode; unrecorded-late.test.ts holds the
+	// same for any account, by a reading that fails.
+	it.skipIf(process.getuid?.() === 0)(
+		"tells it nothing where the records can't be read, and keeps nothing, so the next start looks again",
+		async () => {
+			const { workspaces } = arrivedWithTree();
+			const locked = folder("locked");
+			const records = join(locked, "records");
+			mkdirSync(records);
+			const handlers = loaded({ workspaces, records });
+			const { ctx } = context("tui");
+			chmodSync(locked, 0o000);
 
-		try {
-			await expect(start(handlers, ctx)).resolves.toBeUndefined();
-		} finally {
-			chmodSync(locked, 0o700);
-		}
+			try {
+				await expect(start(handlers, ctx)).resolves.toBeUndefined();
+			} finally {
+				chmodSync(locked, 0o700);
+			}
 
-		expect(sent).toEqual([]);
-		expect(appended).toEqual([]);
-	});
+			expect(sent).toEqual([]);
+			expect(appended).toEqual([]);
+		},
+	);
 
 	// It says only: the look leaves every record as it was, one whose
 	// tree's folder isn't there just now among them.

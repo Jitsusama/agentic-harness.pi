@@ -120,6 +120,8 @@ export interface CarriedLooking {
 	readonly workspaces?: string;
 	/** The folder the work tool's records of trees lie in. */
 	readonly records?: string;
+	/** How long a start waits on its look at those records, in milliseconds. */
+	readonly lookMs?: number;
 	/** This machine, as its carries name their handover. */
 	readonly here?: string;
 	/** Every session the node holds, or nothing where it didn't answer. */
