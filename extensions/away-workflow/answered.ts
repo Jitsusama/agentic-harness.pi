@@ -47,14 +47,10 @@ export function heard(memory: Answering, at: number): void {
 	memory.heardAt = Math.max(memory.heardAt ?? at, at);
 }
 
-/** The line is answered by a run that is judged elsewhere, or not at all. */
-export function forget(memory: Answering): void {
-	delete memory.heardAt;
-}
-
 /**
  * Whether the reply settling at `now` answers a line its person wrote
- * within the eight hours, taking the line as answered either way.
+ * within the eight hours, taking the line as answered either way: by
+ * this run, by one judged elsewhere, or not at all.
  */
 export function answersLine(memory: Answering, now: number): boolean {
 	const at = memory.heardAt;
