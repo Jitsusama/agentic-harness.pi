@@ -9,6 +9,7 @@
 
 import { homedir } from "node:os";
 import { basename } from "node:path";
+import { takesKept } from "../internal/carry/arrival-takes.ts";
 import { withinHome } from "../internal/carry/handover.ts";
 import {
 	isMachineName,
@@ -140,7 +141,9 @@ export function isFromPerson(from: string | undefined): boolean {
  * from an orchestrator or `here`'s node: `from` and `by` one address,
  * or both `node@<here>` as written, never the person or the machine, a
  * machine's name to go to, and a reason. With no `here`, a node's carry
- * is none.
+ * is none. Where it holds a `takes`, the word of the room it goes to
+ * is kept with it, and one that is no word is kept as a room's that
+ * said nothing, never as a carry no word came with.
  */
 export function orderedFrom(
 	parsed: object,
@@ -156,7 +159,10 @@ export function orderedFrom(
 	}
 	// Last, since a node's name sends it to this machine's record.
 	const by = orderedBy("by" in parsed ? parsed.by : undefined, from, here);
-	return by === undefined ? undefined : { to, why, by };
+	if (by === undefined) return undefined;
+	return "takes" in parsed
+		? { to, why, by, takes: takesKept(parsed.takes) }
+		: { to, why, by };
 }
 
 /**

@@ -18,9 +18,9 @@
  * when nothing of its own would be lost: no background job out (a work
  * push moved to the background is one), no lease held by it or its
  * hands, no rebase halted part-way in a tree it holds, no tree the room
- * it would go to doesn't take (lib/internal/carry/room-takes.ts), no
- * message waiting, no prompt open for the person, no words typed and
- * unsent.
+ * it would go to doesn't take, by its name or by the room's own word in
+ * the order (lib/internal/carry/room-takes.ts), no message waiting, no
+ * prompt open for the person, no words typed and unsent.
  * Any of those refuses at once, the run under way untouched. A run under
  * way alone is let finish the turn it is on, as Pause does, and any other
  * run that starts meanwhile is ended; once it has ended, what holds is
@@ -776,7 +776,7 @@ export interface HoldsAt {
  * What keeps a session from an ordered carry besides a run under way:
  * what would keep it from moving (moving.ts's holdsOf, its run aside),
  * the leases it holds, a rebase halted in a tree it holds, a tree the
- * room it would go to doesn't take, and a
+ * room it would go to doesn't take or doesn't say it makes, and a
  * harness its install left long ago (lib/internal/carry/current-code.ts),
  * read only before the run is waited on or ended (`runEnded` false), so
  * a bar passed during the wait never refuses a carry whose run is gone.
