@@ -63,6 +63,7 @@ import {
 } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { automatedReasonOf } from "../internal/automated.ts";
 import { removeTree } from "../internal/files/remove-tree.ts";
 import { isMachineName } from "../internal/machine/machine.ts";
 import { isMoveTarget } from "../internal/session/move.ts";
@@ -167,13 +168,25 @@ export const ANSWERED_A_LOOK =
 const PERSON_ASKERS = new Set(["the person", FROM_PERSON, "joel"]);
 
 /**
+ * How the harness's header ends its reason over a steer that is not
+ * the person's, the machine's or a peer agent's, as
+ * extensions/mesh-workflow/steer.ts frames them.
+ */
+export const NOT_THE_PERSONS_STEER =
+	"not by the person, through this session's steer inbox";
+
+/**
  * Whether `text`, as a session is given it, is a steer someone other
  * than the person wrote: the machine's, or a peer agent's asking from
  * outside the window, as extensions/mesh-workflow/steer.ts frames them.
- * Neither carries the automated header, so without this both read as
- * the person's words.
+ * They come under the harness's header, whose reason says so; logs
+ * hold them from before they did, in frames with no header, which
+ * without this read as the person's words.
  */
 export function isOthersSteerText(text: string): boolean {
+	if (automatedReasonOf(text)?.endsWith(NOT_THE_PERSONS_STEER) === true) {
+		return true;
+	}
 	if (text.startsWith(MACHINE_SAYS)) return true;
 	if (!text.startsWith("[")) return false;
 	const at = text.indexOf(ASKING_FROM_OUTSIDE);

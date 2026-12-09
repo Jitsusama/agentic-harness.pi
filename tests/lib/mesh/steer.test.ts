@@ -755,6 +755,27 @@ describe("whether words a session is given are a steer someone else wrote", () =
 		).toBe(true);
 	});
 
+	it("names them under the harness's header, as they are framed now", () => {
+		expect(
+			isOthersSteerText(
+				"[Automated message, no human input: asked by abc123, not by the person, through this session's steer inbox.] Please answer first.\n\nhi",
+			),
+			"a peer agent's",
+		).toBe(true);
+		expect(
+			isOthersSteerText(
+				"[Automated message, no human input: said by this machine's mycelium node, not by the person, through this session's steer inbox.]\n\nhi",
+			),
+			"the machine's",
+		).toBe(true);
+		expect(
+			isOthersSteerText(
+				"[Automated message, no human input: background jobs are reporting.] not by the person, through this session's steer inbox",
+			),
+			"another automated turn whose body holds the words",
+		).toBe(false);
+	});
+
 	it("names none of the person's, nor words merely mentioning the phrase", () => {
 		for (const asker of ["The person", "Joel", "JOEL", "Person"])
 			expect(

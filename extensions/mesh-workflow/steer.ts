@@ -29,6 +29,7 @@ import {
 	ASKING_FROM_OUTSIDE,
 	inboxOf,
 	isPersonsTalk,
+	NOT_THE_PERSONS_STEER,
 	type Steer,
 	type Taken,
 	takenSteers,
@@ -229,14 +230,14 @@ export interface SteeredInto {
 export function steerText(steer: Steer, into: SteeredInto): string {
 	if (steer.from === FROM_MACHINE) {
 		const who = steer.by ?? "mycelium node";
-		return `${automatedHeader(`said by this machine's ${who}, not by the person, through this session's steer inbox`)}\n\n${steer.text}`;
+		return `${automatedHeader(`said by this machine's ${who}, ${NOT_THE_PERSONS_STEER}`)}\n\n${steer.text}`;
 	}
 	const answer = "answer first, in a line or two, then do what is asked";
 	if (!isFromPerson(steer.from)) {
 		// Asked, but not by the person, so a stop's parking and the mesh's
 		// driven mark must not take it for Joel's words. Never busy: a
 		// peer's words wait for the run's end (`steerDelivery`).
-		return `${automatedHeader(`asked by ${steer.from}, not by the person, through this session's steer inbox`)} Please ${answer}.\n\n${steer.text}`;
+		return `${automatedHeader(`asked by ${steer.from}, ${NOT_THE_PERSONS_STEER}`)} Please ${answer}.\n\n${steer.text}`;
 	}
 	// Busy, the person's words may turn the work as well as ask about it,
 	// so the session is told to carry on only where they ask nothing else.
