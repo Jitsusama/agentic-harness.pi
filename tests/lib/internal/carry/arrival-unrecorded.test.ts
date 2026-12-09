@@ -129,12 +129,14 @@ describe("the trees an arrival put in place that stand", () => {
 	});
 
 	// A record is the quest's own commands' to write, up to a megabyte:
-	// what a start looks at for it is bounded, as what it says is.
+	// what a start looks at for it is bounded, as what it says is. The
+	// first place is gone, and counts among the twenty all the same: the
+	// bound is on what is looked for, not on what is found.
 	it("looks at no more than the first twenty places an arrival names", () => {
 		const disk = folder(made, "disk");
 		const trees = Array.from({ length: 25 }, (_, n) => {
 			const path = join(disk, `t${String(n).padStart(2, "0")}`);
-			mkdirSync(path);
+			if (n > 0) mkdirSync(path);
 			return path;
 		});
 		const workspaces = arrived(
@@ -142,7 +144,7 @@ describe("the trees an arrival put in place that stand", () => {
 		);
 
 		expect(placedIn(workspaces, SESSION)).toEqual([
-			{ at: AT, trees: trees.slice(0, 20) },
+			{ at: AT, trees: trees.slice(1, 20) },
 		]);
 	});
 
