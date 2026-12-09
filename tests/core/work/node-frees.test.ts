@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type ClaimSaid,
 	claimsIn,
+	judgedByNode,
 	type SessionSaid,
 	spentByNode,
 } from "../../../lib/core/work/node-frees.ts";
@@ -414,5 +415,112 @@ describe("the trees the node's word counts as spent", () => {
 		});
 
 		expect(spent).toEqual([]);
+	});
+});
+
+describe("each guard on the node's word, alone", () => {
+	it("never counts a tree no record is of, though one within it is freed", () => {
+		const spent = spentByNode({
+			answers: [[said("/trees/a/inner", { two: watched })]],
+			records: [record("/trees/a/inner", "two")],
+			trees: ["/trees/a"],
+			real: written,
+		});
+
+		expect(spent).toEqual([]);
+	});
+
+	it("never counts one a second record reaches, said free of no session", () => {
+		const spent = spentByNode({
+			answers: [
+				[
+					said("/trees/a", { one: watched }),
+					said("/links/to-a", {}, "free", "the-link.json"),
+				],
+			],
+			records: [record("/trees/a", "one"), record("/links/to-a")],
+			trees: ["/trees/a"],
+			real: (path) => (path === "/links/to-a" ? "/trees/a" : path),
+		});
+
+		expect(spent).toEqual([]);
+	});
+
+	it("never counts one a second node says kept of, naming no session", () => {
+		const spent = spentByNode({
+			answers: [
+				[said("/trees/a", { one: watched })],
+				[said("/trees/a", {}, "kept")],
+			],
+			records: [record("/trees/a", "one")],
+			trees: ["/trees/a"],
+			real: written,
+		});
+
+		expect(spent).toEqual([]);
+	});
+});
+
+describe("why the node's word counts a tree unspent", () => {
+	/** Why the one tree asked of isn't spent. */
+	function why(
+		answers: readonly (readonly ClaimSaid[])[],
+		sessions: readonly string[] = ["one"],
+	): string | undefined {
+		const [judged] = judgedByNode({
+			answers,
+			records: [{ path: "/trees/a", sessions }],
+			trees: ["/trees/a"],
+			real: written,
+		});
+		return judged?.why;
+	}
+
+	it("says nothing of a tree it counts spent", () => {
+		expect(why([[said("/trees/a", { one: watched })]])).toBeUndefined();
+	});
+
+	it("names the record that names no tree, which may be of any", () => {
+		expect(
+			why([
+				[
+					said("/trees/a", { one: watched }),
+					said(undefined, {}, "kept", "torn.json"),
+				],
+			]),
+		).toBe("the record torn.json names no tree, so it may be of any");
+	});
+
+	it("says the node says nothing of a record of it", () => {
+		expect(why([[said("/trees/b", { two: watched })]])).toBe(
+			"the node says nothing of a record of it",
+		);
+	});
+
+	it("says the word the node says of it where that isn't free", () => {
+		expect(why([[said("/trees/a", { one: watched }, "lesser")]])).toBe(
+			"the node says lesser of a record of it",
+		);
+		expect(why([[said("/trees/a", { one: { is: "runs" } }, "kept")]])).toBe(
+			"the node says kept of a record of it",
+		);
+	});
+
+	it("says the node didn't watch a session leave", () => {
+		expect(
+			why([[said("/trees/a", { one: { is: "ended", by: ["own", "seen"] } })]]),
+		).toBe("the node didn't watch a session of it leave");
+	});
+
+	it("says no node says it free where every node says nothing", () => {
+		expect(why([[said("/trees/a", { one: { is: "unknown" } }, "kept")]])).toBe(
+			"no node says a record of it free",
+		);
+	});
+
+	it("says its records here name other sessions", () => {
+		expect(why([[said("/trees/a", { one: watched })]], ["one", "two"])).toBe(
+			"its records here name other sessions than the node was asked of",
+		);
 	});
 });

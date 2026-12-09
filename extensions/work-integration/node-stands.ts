@@ -33,6 +33,10 @@ import {
 import type { UseSigns } from "../../lib/core/work/in-use.ts";
 import { type ClaimSaid, claimsIn } from "../../lib/core/work/node-frees.ts";
 import {
+	nodeWordFreesOn,
+	SWITCHED_OFF,
+} from "../../lib/core/work/node-frees-config.ts";
+import {
 	type NodeStands,
 	type Standing,
 	standingsIn,
@@ -44,7 +48,11 @@ import { WORKER_SOCKET_FOLDER } from "../../lib/internal/fence/fence-worker-sock
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
-import { nodeSockets } from "../../lib/mesh/node.ts";
+import {
+	homeNodeSocket,
+	nodeSocket,
+	nodeSockets,
+} from "../../lib/mesh/node.ts";
 import {
 	freesNothingFor,
 	nodesReader,
@@ -87,10 +95,21 @@ export interface NodeReading {
 	here?: string;
 	/** The time now, in milliseconds since the epoch. */
 	now?: () => number;
-	/** The node's reader to run, its links followed, where one is found. */
+	/** The node's reader the system's own profile holds, where it holds one. */
 	reader?: () => string | undefined;
+	/** The sockets of this session's realm's node and of home's. */
+	own?: () => readonly string[];
 	/** Why a word asked for so frees no tree, or nothing where it may. */
 	freesNothing?: (asked: WordAsked) => string | undefined;
+	/** Whether this machine's config lets the node's word free a tree. */
+	switchedOn?: () => Promise<boolean>;
+}
+
+/** The sockets of this session's realm's node and of home's, where named. */
+function ownSockets(): string[] {
+	return [nodeSocket(), homeNodeSocket()].flatMap((socket) =>
+		socket === undefined ? [] : [socket],
+	);
 }
 
 /** One node's answer: how its sessions stand, and its records where read. */
@@ -158,36 +177,71 @@ async function readOne(
 	return { stands: read, ...(claims === undefined ? {} : { claims }) };
 }
 
+/** What is asked of every node at once. */
+type Asking = Required<
+	Pick<
+		NodeReading,
+		"sockets" | "reader" | "own" | "freesNothing" | "switchedOn"
+	>
+>;
+
+/** Every node's answer from `reader`, in the order of `sockets`. */
+function readEach(
+	exec: Exec,
+	reader: string,
+	records: string,
+	sockets: readonly string[],
+): Promise<(OneAnswer | string)[]> {
+	return Promise.all(
+		sockets.map((socket) => readOne(exec, reader, records, socket)),
+	);
+}
+
 /** Every node's answer as one, and why the first that wasn't read wasn't. */
 async function readAll(
 	exec: Exec,
 	records: string,
-	asking: Required<Pick<NodeReading, "sockets" | "reader" | "freesNothing">>,
+	asking: Asking,
 ): Promise<NodeStands> {
 	const sockets = asking.sockets();
 	if (sockets.length === 0) {
 		const none = "no node's socket stands on this machine";
 		return { stands: new Map(), unread: none, unfreed: none };
 	}
-	// Found once for every node asked, and run by where it truly lies,
-	// so what is run is what was judged.
-	const reader = asking.reader();
-	const answers = await Promise.all(
-		sockets.map((socket) =>
-			readOne(exec, reader ?? "mycelium", records, socket),
-		),
-	);
+	// The system's own reader is the one whose word may free, so it is
+	// run where there is one, by where it truly lies. Where it reads
+	// less than every node, as one older than the ask does, the reader
+	// the search path finds is run instead, as before: its word keeps
+	// what the other couldn't, and frees nothing.
+	const sealed = asking.reader();
+	let reader = sealed;
+	let answers =
+		sealed === undefined
+			? undefined
+			: await readEach(exec, sealed, records, sockets);
+	const short = answers?.find((one) => typeof one === "string");
+	if (answers === undefined || short !== undefined) {
+		reader = undefined;
+		answers = await readEach(exec, "mycelium", records, sockets);
+	}
 	const read = answers.filter((one) => typeof one !== "string");
 	const unread = answers.find((one) => typeof one === "string");
 	// A word that frees is every node's, whole: one unread, or read only
 	// far enough to keep by, frees nothing that run.
 	const claims = read.flatMap((one) => (one.claims ? [one.claims] : []));
-	const unfreed =
-		typeof unread === "string"
-			? unread
-			: claims.length < read.length
-				? "a node's answer isn't read record by record here"
-				: asking.freesNothing({ reader, sockets });
+	const unsound =
+		typeof short === "string"
+			? `the system's own reader wasn't read: ${short}`
+			: typeof unread === "string"
+				? unread
+				: claims.length < read.length
+					? "a node's answer isn't read record by record here"
+					: asking.freesNothing({ reader, sockets, own: asking.own() });
+	// The switch is read last and only where all else is sound, so a
+	// machine it is off on still says what else stands in the way.
+	// Stub: the switch isn't read yet.
+	void SWITCHED_OFF;
+	const unfreed = unsound;
 	return {
 		stands: standingsTogether(read.map((one) => one.stands)),
 		...(typeof unread === "string" ? { unread } : {}),
@@ -278,7 +332,9 @@ export function nodeSigns(
 			readAll(exec, reading.records ?? treeRecordDir(), {
 				sockets: reading.sockets ?? (() => socketsToAsk(nodeSockets())),
 				reader: reading.reader ?? nodesReader,
+				own: reading.own ?? ownSockets,
 				freesNothing: reading.freesNothing ?? freesNothingFor,
+				switchedOn: reading.switchedOn ?? nodeWordFreesOn,
 			}),
 		),
 		leftAlive: standingFor(now, () =>

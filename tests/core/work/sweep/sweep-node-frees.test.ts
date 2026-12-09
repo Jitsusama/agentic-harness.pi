@@ -5,7 +5,7 @@
  * unpushed tree for as long as the quest lived.
  */
 
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ClaimSaid } from "../../../../lib/core/work/node-frees.ts";
@@ -121,6 +121,13 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 
 		expect(first.kept).toEqual([{ path: lesser.tree, why: CLAIMED }]);
 		expect(second.kept).toEqual([{ path: inferred.tree, why: CLAIMED }]);
+		expect(first.node?.unspent, "the line says what stood in the way").toEqual({
+			"the node says lesser of a record of it": 1,
+		});
+		expect(second.node?.unspent).toEqual({
+			"the node didn't watch a session of it leave": 1,
+		});
+		expect(first.node?.spent).toBeUndefined();
 	});
 
 	it("keeps a freed tree holding a file no commit has, as one nobody claims is kept", async () => {
@@ -129,6 +136,7 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 
 		const outcome = await sweep([line(tree, "free")]);
 
+		expect(outcome.node?.spent, "the word did count it spent").toBe(1);
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.kept).toEqual([
 			{
@@ -136,6 +144,153 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 				why: "it has uncommitted changes, which exist nowhere else",
 			},
 		]);
+	});
+
+	it("keeps a freed tree whose own history alone holds a commit, read just before it would go", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "soon dropped");
+		// The branch moves back a commit, which its tree's history alone
+		// then holds; the one before is still on no remote.
+		await git(tree, "checkout", "-q", "-B", "claimed-work", "HEAD~1");
+		await settle(tree);
+
+		const outcome = await sweep([line(tree, "free")]);
+
+		expect(outcome.node?.spent).toBe(1);
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept.map((one) => one.path)).toEqual([tree]);
+		expect(outcome.kept[0]?.why).not.toBe(CLAIMED);
+		expect(existsSync(tree), "the tree stands").toBe(true);
+	});
+
+	it("keeps a freed tree a stash was made on, as its quest's claim always did", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+		writeFileSync(join(tree, "notes.txt"), "set aside\n");
+		await git(tree, "stash", "push", "-q", "--include-untracked");
+		await settle(tree);
+
+		const outcome = await sweep([line(tree, "free")]);
+
+		expect(outcome.node?.spent).toBe(1);
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "its quest claims it and a stash was made on it, which exists nowhere else",
+			},
+		]);
+	});
+
+	it("keeps a freed detached tree whose own history alone holds a commit", async () => {
+		const made = await setUp();
+		const tree = await made.cut("a-snapshot", ["--detach", "@", "main"]);
+		await git(
+			tree,
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"only in its reflog",
+		);
+		await git(tree, "checkout", "-q", "--detach", "main");
+		await settle(tree);
+		const record = made.memory.recall().find((one) => one.path === tree);
+		if (record === undefined) throw new Error("the tree has no record");
+		made.memory.remember({ ...record, sessions: ["finished"] });
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory: made.memory,
+			claims: { held: [], untilSpent: [tree], idleMayTake: [] },
+			lockPath: made.lockPath,
+			facts: machine,
+			liveSessions: async () => new Set<string>(),
+			betweenIdleTakes: async () => {},
+			nodeStands: async () => ({
+				stands: new Map([["finished", "ended" as const]]),
+				answers: [[line(tree, "free")]],
+			}),
+			leftAlive: async () => new Set<string>(),
+		});
+
+		expect(outcome.node?.spent).toBe(1);
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "its quest claims it, and its history holds a commit no remote holds",
+			},
+		]);
+		expect(existsSync(tree), "the tree stands").toBe(true);
+	});
+
+	it("keeps it as claimed where a second record reaches it by a link and its session runs", async () => {
+		const { made, tree, record, sweep } = await claimedAndLeft();
+		const link = join(made.lockPath, "..", "a-link-to-it");
+		symlinkSync(tree, link);
+		made.memory.remember({
+			...record,
+			identity: { key: "the-link", shareable: false },
+			path: link,
+			sessions: ["still-here"],
+		});
+
+		const outcome = await sweep([
+			line(tree, "free"),
+			{
+				claim: "the-link.json",
+				tree: link,
+				is: "kept",
+				sessions: new Map([["still-here", { is: "runs" }]]),
+			},
+		]);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept.find((one) => one.path === tree)?.why).toBe(CLAIMED);
+		expect(outcome.node?.unspent).toEqual({
+			"the node says kept of a record of it": 1,
+		});
+		expect(existsSync(tree), "the tree stands").toBe(true);
+	});
+
+	it("keeps a freed tree whose records can't be read again as it would go", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
+		const recall = made.memory.recall.bind(made.memory);
+		let failing = false;
+		let failed = false;
+
+		const outcome = await sweep([line(tree, "free")], {
+			exec: async (command, args) => {
+				// Its branch's stashes are read just before its record is locked.
+				if (args.includes("stash")) failing = true;
+				return exec(command, args);
+			},
+			memory: {
+				...made.memory,
+				// Once its stashes are read, a record's sessions can't be: the
+				// one read of them left is the one made as the tree would go.
+				recall: () => {
+					const unreadable = failing;
+					return recall().map((one) =>
+						Object.defineProperty({ ...one }, "sessions", {
+							enumerable: true,
+							get: () => {
+								if (!unreadable) return one.sessions;
+								failed = true;
+								throw new Error("the records folder went away");
+							},
+						}),
+					);
+				},
+			},
+		});
+
+		expect(failed, "the records failed as the sweep ran").toBe(true);
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept.find((one) => one.path === tree)?.why).toBe(
+			"its quest claims it again: its record couldn't be read again: the records folder went away",
+		);
+		expect(existsSync(tree), "the tree stands").toBe(true);
 	});
 
 	it("keeps a freed tree whose record gained a session since the node was asked", async () => {
@@ -162,7 +317,7 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 		expect(outcome.kept).toEqual([
 			{
 				path: tree,
-				why: "its record names a session the node wasn't asked of",
+				why: "its quest claims it again: its records here name other sessions than the node was asked of",
 			},
 		]);
 		expect(existsSync(tree), "the tree stands").toBe(true);

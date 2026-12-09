@@ -95,6 +95,12 @@ export interface NodeTally {
 	 * it, as {@link NodeStands.unfreed} says.
 	 */
 	unfreed?: string;
+	/**
+	 * Why the node's word, asked for as one that may free, still didn't
+	 * count such a tree spent: how many trees for each reason
+	 * (node-frees.ts).
+	 */
+	unspent?: Record<string, number>;
 }
 
 /** Whether `word` is one of the five a node says a session stands by. */

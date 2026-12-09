@@ -212,3 +212,15 @@ export function spentByNode(ask: SpentAsk): string[] {
 		return recorded.size > 0 && sameSet(named, recorded);
 	});
 }
+
+/** A tree the node's word was asked of, and why it isn't spent by it. */
+export interface NodeJudged {
+	tree: string;
+	why?: string;
+}
+
+/** Stub: every tree asked of, none with why it isn't spent. */
+export function judgedByNode(ask: SpentAsk): NodeJudged[] {
+	const spent = new Set(spentByNode(ask));
+	return ask.trees.filter((tree) => spent.has(tree)).map((tree) => ({ tree }));
+}

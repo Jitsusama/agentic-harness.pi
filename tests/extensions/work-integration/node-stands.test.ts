@@ -18,7 +18,6 @@ import {
 	socketsToAsk,
 } from "../../../extensions/work-integration/node-stands.ts";
 import type { ExecResult } from "../../../lib/core/exec/index.ts";
-import type { NodeStands } from "../../../lib/core/work/node-stands.ts";
 import { arrivalRecordOf } from "../../../lib/internal/carry/arrival-record.ts";
 import {
 	handoverOf,
@@ -34,14 +33,6 @@ beforeEach(() => {
 afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
-
-/** What a reading says for keeping trees, without what it says for freeing. */
-function kept(said: NodeStands): Pick<NodeStands, "stands" | "unread"> {
-	return {
-		stands: said.stands,
-		...(said.unread === undefined ? {} : { unread: said.unread }),
-	};
-}
 
 /** A reader's answer naming how each session stands, a record each. */
 function answering(sessions: Record<string, string>): ExecResult {
@@ -84,6 +75,8 @@ describe("asking the node how sessions stand", () => {
 			exec,
 			sockets: () => ["/run/a-node/home-worker.sock"],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
 			reader: () => undefined,
 		}).nodeStands();
 
@@ -98,7 +91,11 @@ describe("asking the node how sessions stand", () => {
 				"json",
 			],
 		]);
-		expect(kept(said)).toEqual({ stands: new Map([["away", "carried"]]) });
+		expect(said).toEqual({
+			stands: new Map([["away", "carried"]]),
+			unfreed:
+				"the node's reader wasn't the one the system's own profile holds",
+		});
 	});
 
 	it("reads nothing from a reader too old to know the ask, and says its words", async () => {
@@ -112,6 +109,9 @@ describe("asking the node how sessions stand", () => {
 			exec,
 			sockets: () => ["/run/a-node/home-worker.sock"],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 		}).nodeStands();
 
 		expect(said.stands).toEqual(new Map());
@@ -126,20 +126,30 @@ describe("asking the node how sessions stand", () => {
 			exec: reader({ code: 124, stdout: "", stderr: "" }).exec,
 			sockets,
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 		}).nodeStands();
 		const odd = await nodeSigns({
 			exec: reader({ code: 0, stdout: "kept 3\n", stderr: "" }).exec,
 			sockets,
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 		}).nodeStands();
 
-		expect(kept(late)).toEqual({
+		expect(late).toEqual({
 			stands: new Map(),
 			unread: "the node's reader at /run/a-node/home-worker.sock ran past 20 s",
+			unfreed:
+				"the node's reader at /run/a-node/home-worker.sock ran past 20 s",
 		});
-		expect(kept(odd)).toEqual({
+		expect(odd).toEqual({
 			stands: new Map(),
 			unread:
+				"the node's reader at /run/a-node/home-worker.sock answered what isn't read here: it ends with no count of its records",
+			unfreed:
 				"the node's reader at /run/a-node/home-worker.sock answered what isn't read here: it ends with no count of its records",
 		});
 	});
@@ -151,11 +161,16 @@ describe("asking the node how sessions stand", () => {
 			},
 			sockets: () => ["/run/a-node/home-worker.sock"],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 		}).nodeStands();
 
-		expect(kept(said)).toEqual({
+		expect(said).toEqual({
 			stands: new Map(),
 			unread:
+				"the node's reader at /run/a-node/home-worker.sock couldn't be run: spawn failed",
+			unfreed:
 				"the node's reader at /run/a-node/home-worker.sock couldn't be run: spawn failed",
 		});
 	});
@@ -167,12 +182,16 @@ describe("asking the node how sessions stand", () => {
 			exec,
 			sockets: () => [],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 		}).nodeStands();
 
 		expect(asked).toEqual([]);
-		expect(kept(said)).toEqual({
+		expect(said).toEqual({
 			stands: new Map(),
 			unread: "no node's socket stands on this machine",
+			unfreed: "no node's socket stands on this machine",
 		});
 	});
 
@@ -190,15 +209,20 @@ describe("asking the node how sessions stand", () => {
 				"/run/a-node/work-worker.sock",
 			],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 		}).nodeStands();
 
 		expect(asked.map((one) => one[4])).toEqual([
 			"/run/a-node/home-worker.sock",
 			"/run/a-node/work-worker.sock",
 		]);
-		expect(kept(said)).toEqual({
+		expect(said).toEqual({
 			stands: new Map([["away", "carried"]]),
 			unread:
+				"the node's reader at /run/a-node/work-worker.sock failed (exit 1): no node answers",
+			unfreed:
 				"the node's reader at /run/a-node/work-worker.sock failed (exit 1): no node answers",
 		});
 	});
@@ -213,6 +237,9 @@ describe("asking the node how sessions stand", () => {
 			exec,
 			sockets: () => ["/run/a-node/home-worker.sock"],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 			now: () => now,
 		});
 
@@ -239,6 +266,9 @@ describe("asking the node how sessions stand", () => {
 			},
 			sockets: () => ["/run/a-node/home-worker.sock"],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 			now: () => now,
 		});
 
@@ -269,6 +299,9 @@ describe("asking the node how sessions stand", () => {
 			},
 			sockets: () => ["/run/a-node/home-worker.sock"],
 			records: "/state/work/cut",
+			// The system's own reader is none of these cases': none is found,
+			// so no case reads this machine's profile.
+			reader: () => undefined,
 			now: () => 1_000_000 + ran * 60_000,
 		});
 

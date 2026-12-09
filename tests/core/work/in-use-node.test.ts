@@ -219,6 +219,10 @@ describe("trees the node's word keeps", () => {
 			unread:
 				"the node's word couldn't be asked for: the reader's folder is gone",
 		});
+		expect(using.said, "a word not read frees nothing, and says why").toEqual({
+			unfreed:
+				"the node's word couldn't be asked for: the reader's folder is gone",
+		});
 	});
 
 	it("keeps no tree by a mark where the handovers can't be listed, and says so", async () => {

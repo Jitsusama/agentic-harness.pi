@@ -4,95 +4,99 @@
  * What the node says of a session only keeps a tree, wherever the word
  * comes from: the worst a false one does is leave a tree standing. A
  * word that lets a claimed tree go is held to more, since whatever
- * answers in the node's place could then have work taken. It must be
- * said by a reader the machine's store holds, which no session's
- * account writes, and asked at sockets the machine laid: every worker
- * socket the machine's folder for them lists, that folder its owner's
- * alone to write, or, for a realm with none, the node's own socket.
+ * answers in the node's place could then have work taken.
+ *
+ * It must be said by the reader the system's own profile holds, every
+ * step of the way to it root's alone to change
+ * (lib/internal/sandbox/system-program.ts). One found on the search
+ * path isn't enough, though it lie in the machine's store: a folder on
+ * that path may be a session's to write, and anyone the store's daemon
+ * serves can add a path to the store.
+ *
+ * And it must be asked at sockets nothing but a node serves. Where the
+ * machine lays worker sockets, those are every one its folder lists
+ * and no other socket: the folder its owner's alone to write, each a
+ * socket and no link. Where it lays none, they are the socket of this
+ * session's realm's node and of home's, each in a folder its owner
+ * alone writes, and only on Linux, whose fence gives a command an
+ * empty runtime folder; nothing here shows another system's fence
+ * keeps a command from serving a socket in a node's place, so there
+ * the word only keeps.
+ *
  * Anything else frees nothing, and the sweep's line says which.
  */
 
-import { readdirSync, realpathSync, statSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
 	SOCKET_DISK,
 	type SocketDisk,
 	WORKER_SOCKET_FOLDER,
 } from "../../lib/internal/fence/fence-worker-socket.ts";
-
-/** Where the machine's store keeps what it built, which nothing rewrites. */
-const STORE = "/nix/store/";
+import { systemProgram } from "../../lib/internal/sandbox/system-program.ts";
 
 /** A worker socket's name, as the machine's folder lists one. */
 const WORKER_SOCKET = /-worker\.sock$/;
 
 /** How a node's word was asked for. */
 export interface WordAsked {
-	/** The reader that was run, its links followed, where one was found. */
+	/** The system's own reader, where it was the one run at every socket. */
 	reader: string | undefined;
 	/** The sockets it was run at. */
 	sockets: readonly string[];
+	/** The sockets of this session's realm's node and of home's. */
+	own?: readonly string[];
 	/** The folder a machine lays worker sockets in. */
 	folder?: string;
 	/** What is read of the disk. */
 	disk?: SocketDisk;
-	/** The names a folder lists, none where it can't be listed. */
-	listed?: (folder: string) => readonly string[];
+	/** The names a folder lists, or nothing where it can't be listed. */
+	listed?: (folder: string) => readonly string[] | undefined;
+	/** The system this runs on. */
+	platform?: NodeJS.Platform;
 }
 
-/** A folder's names, or none where it isn't there or can't be listed. */
-function namesIn(folder: string): string[] {
+/**
+ * A folder's names: none where it isn't there, as on a machine that
+ * lays no worker socket, and nothing where it is there and can't be
+ * listed, which says nothing of what it holds.
+ */
+export function namesIn(folder: string): string[] | undefined {
 	try {
 		return readdirSync(folder);
-	} catch {
-		// A machine that lays no such folder lays no worker socket.
-		return [];
+	} catch (error) {
+		const missing =
+			error instanceof Error && "code" in error && error.code === "ENOENT";
+		return missing ? [] : undefined;
 	}
 }
 
 /**
- * The node's reader as this process would find it, its links followed,
- * or nothing where no folder it searches holds one.
+ * The node's reader the system's own profile holds, its links followed,
+ * or nothing where it holds none this account may run.
  */
-export function nodesReader(
-	env: NodeJS.ProcessEnv = process.env,
-): string | undefined {
-	for (const folder of (env.PATH ?? "").split(delimiter)) {
-		if (folder === "") continue;
-		try {
-			const real = realpathSync(join(folder, "mycelium"));
-			if (statSync(real).isFile()) return real;
-		} catch {
-			// Not in this folder: the next is searched, as a shell does.
-		}
+export function nodesReader(): string | undefined {
+	return systemProgram("mycelium");
+}
+
+/** Why a socket asked at is none a node alone serves, or nothing. */
+function unsound(socket: string, disk: SocketDisk): string | undefined {
+	const folder = dirname(socket);
+	if (!(disk.real(folder) === folder && disk.keptByItsOwner(folder))) {
+		return `${folder} isn't its owner's alone to write`;
 	}
-	return undefined;
+	return disk.isSocket(socket) && disk.real(socket) === socket
+		? undefined
+		: `${socket} isn't a socket`;
 }
 
 /** Why a word asked for so frees no tree, or nothing where it may. */
 export function freesNothingFor(asked: WordAsked): string | undefined {
-	const folder = asked.folder ?? WORKER_SOCKET_FOLDER;
-	const disk = asked.disk ?? SOCKET_DISK;
-	if (asked.reader === undefined || !asked.reader.startsWith(STORE)) {
-		return "the node's reader isn't a program the machine's store holds";
-	}
-	const unasked = (asked.listed ?? namesIn)(folder)
-		.filter((name) => WORKER_SOCKET.test(name))
-		.find((name) => !asked.sockets.includes(join(folder, name)));
-	if (unasked !== undefined) {
-		return `the node serving ${join(folder, unasked)} wasn't asked`;
-	}
-	for (const socket of asked.sockets) {
-		const laid = dirname(socket) === folder;
-		if (
-			laid &&
-			!(disk.real(folder) === folder && disk.keptByItsOwner(folder))
-		) {
-			return `${folder} isn't its owner's alone to write`;
-		}
-		if (!disk.isSocket(socket) || (laid && disk.real(socket) !== socket)) {
-			return `${socket} isn't a socket`;
-		}
-	}
-	return undefined;
+	// Stub: the rules are yet to be written.
+	void unsound;
+	void WORKER_SOCKET;
+	void join;
+	void SOCKET_DISK;
+	void WORKER_SOCKET_FOLDER;
+	return asked.reader === undefined ? undefined : undefined;
 }

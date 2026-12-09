@@ -1,33 +1,30 @@
 /**
  * When the node's word, as it was asked for, may free a tree: only said
- * by a reader the machine's store holds, at sockets the machine laid,
- * every node answering whole. Anything less keeps as before.
+ * by the reader the system's own profile holds, at sockets nothing but
+ * a node serves, every node answering whole. Anything less keeps as
+ * before.
  */
 
-import {
-	chmodSync,
-	mkdirSync,
-	mkdtempSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nodeSigns } from "../../../extensions/work-integration/node-stands.ts";
 import {
 	freesNothingFor,
-	nodesReader,
+	namesIn,
 } from "../../../extensions/work-integration/node-word-frees.ts";
 import type { ExecResult } from "../../../lib/core/exec/index.ts";
 import type { SocketDisk } from "../../../lib/internal/fence/fence-worker-socket.ts";
 
-/** A reader the machine's store holds. */
-const STORED = "/nix/store/abc-a-node-1.0/bin/mycelium";
+/** The reader the system's own profile holds, in these cases. */
+const SEALED = "/nix/store/abc-a-node-1.0/bin/mycelium";
 
 /** The folder a machine lays worker sockets in, in these cases. */
 const LAID = "/run/a-node";
+
+/** A node's own socket, in the account's runtime folder. */
+const OWN = "/runtime/a-node/home.sock";
 
 /** A disk where every path is itself, a socket, in a folder kept well. */
 const sound: SocketDisk = {
@@ -40,27 +37,32 @@ const sound: SocketDisk = {
 /** What a word was asked by, sound unless `other` says otherwise. */
 function asked(other: Partial<Parameters<typeof freesNothingFor>[0]> = {}) {
 	return {
-		reader: STORED,
+		reader: SEALED,
 		sockets: [`${LAID}/home-worker.sock`],
 		folder: LAID,
 		disk: sound,
 		listed: () => ["home-worker.sock"],
+		platform: "linux" as const,
 		...other,
 	};
 }
 
-describe("whether a node's word may free a tree", () => {
-	it("may, said by the store's reader at every worker socket the machine laid", () => {
+/** A word asked at the node's own socket, on a machine that lays none. */
+function askedAtOwn(
+	other: Partial<Parameters<typeof freesNothingFor>[0]> = {},
+) {
+	return asked({ sockets: [OWN], own: [OWN], listed: () => [], ...other });
+}
+
+describe("whether a node's word may free a tree, on a machine that lays worker sockets", () => {
+	it("may, said by the system's reader at every worker socket laid", () => {
 		expect(freesNothingFor(asked())).toBeUndefined();
 	});
 
-	it("may not from a reader the store doesn't hold, or none found", () => {
-		const why = "the node's reader isn't a program the machine's store holds";
-
-		expect(freesNothingFor(asked({ reader: "/home/a/bin/mycelium" }))).toBe(
-			why,
+	it("may not where the system's own reader wasn't the one run", () => {
+		expect(freesNothingFor(asked({ reader: undefined }))).toBe(
+			"the node's reader wasn't the one the system's own profile holds",
 		);
-		expect(freesNothingFor(asked({ reader: undefined }))).toBe(why);
 	});
 
 	it("may not while a worker socket the folder lists wasn't asked", () => {
@@ -69,6 +71,30 @@ describe("whether a node's word may free a tree", () => {
 				asked({ listed: () => ["home-worker.sock", "work-worker.sock"] }),
 			),
 		).toBe(`the node serving ${LAID}/work-worker.sock wasn't asked`);
+	});
+
+	it("may not where a socket outside the laid folder was asked too", () => {
+		expect(
+			freesNothingFor(
+				asked({
+					sockets: [`${LAID}/home-worker.sock`, OWN],
+					own: [OWN],
+				}),
+			),
+		).toBe(`${OWN} was asked, and it is no worker socket the machine laid`);
+	});
+
+	it("may not where a name in the laid folder that is no worker socket was asked", () => {
+		expect(
+			freesNothingFor(
+				asked({
+					sockets: [`${LAID}/home-worker.sock`, `${LAID}/made-up.sock`],
+					listed: () => ["home-worker.sock", "made-up.sock"],
+				}),
+			),
+		).toBe(
+			`${LAID}/made-up.sock was asked, and it is no worker socket the machine laid`,
+		);
 	});
 
 	it("may not where the folder is a link or others may write it", () => {
@@ -109,98 +135,189 @@ describe("whether a node's word may free a tree", () => {
 		).toBe(`${socket} isn't a socket`);
 	});
 
-	it("may at the node's own socket on a machine that lays no worker socket", () => {
-		expect(
-			freesNothingFor(
-				asked({ sockets: ["/runtime/a-node/home.sock"], listed: () => [] }),
-			),
-		).toBeUndefined();
+	it("may not where the folder can't be listed", () => {
+		expect(freesNothingFor(asked({ listed: () => undefined }))).toBe(
+			`${LAID} couldn't be listed, so which worker sockets the machine lays isn't known`,
+		);
 	});
 });
 
-describe("the node's reader as this process finds it", () => {
+describe("whether a node's word may free a tree, on a machine that lays no worker socket", () => {
+	it("may at this session's realm's node's own socket, on Linux", () => {
+		expect(freesNothingFor(askedAtOwn())).toBeUndefined();
+	});
+
+	it("may at that socket and home's together", () => {
+		const home = "/runtime/a-node/the-home.sock";
+
+		expect(
+			freesNothingFor(askedAtOwn({ sockets: [OWN, home], own: [OWN, home] })),
+		).toBeUndefined();
+	});
+
+	it("may not where any other socket the node's folder holds was asked", () => {
+		const other = "/runtime/a-node/made-up.sock";
+
+		expect(freesNothingFor(askedAtOwn({ sockets: [OWN, other] }))).toBe(
+			`${other} was asked, and it is neither this session's realm's node's socket nor home's`,
+		);
+		expect(freesNothingFor(askedAtOwn({ own: [] }))).toBe(
+			`${OWN} was asked, and it is neither this session's realm's node's socket nor home's`,
+		);
+	});
+
+	it("may not where the socket's folder is a link or others may write it", () => {
+		const why = "/runtime/a-node isn't its owner's alone to write";
+
+		expect(
+			freesNothingFor(
+				askedAtOwn({ disk: { ...sound, keptByItsOwner: () => false } }),
+			),
+		).toBe(why);
+		expect(
+			freesNothingFor(
+				askedAtOwn({
+					disk: {
+						...sound,
+						real: (path) =>
+							path === "/runtime/a-node" ? "/tmp/elsewhere" : path,
+					},
+				}),
+			),
+		).toBe(why);
+	});
+
+	it("may not where the socket is a link, or no socket", () => {
+		expect(
+			freesNothingFor(
+				askedAtOwn({
+					disk: {
+						...sound,
+						real: (path) => (path === OWN ? "/tmp/another.sock" : path),
+					},
+				}),
+			),
+		).toBe(`${OWN} isn't a socket`);
+		expect(
+			freesNothingFor(
+				askedAtOwn({ disk: { ...sound, isSocket: () => false } }),
+			),
+		).toBe(`${OWN} isn't a socket`);
+	});
+
+	it("may not on a system whose fence isn't known to keep a command off the node's folder", () => {
+		expect(freesNothingFor(askedAtOwn({ platform: "darwin" }))).toBe(
+			"this machine lays no worker socket, and nothing shows its fence keeps a command from serving a socket in a node's place",
+		);
+	});
+});
+
+describe("the names a folder lists", () => {
 	let root: string;
 
 	beforeEach(() => {
-		root = mkdtempSync(join(tmpdir(), "node-reader-"));
+		root = mkdtempSync(join(tmpdir(), "laid-folder-"));
 	});
 
 	afterEach(() => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	it("is the first on the search path, its links followed", () => {
-		const store = join(root, "store", "bin");
-		const linked = join(root, "linked");
-		mkdirSync(store, { recursive: true });
-		mkdirSync(linked);
-		writeFileSync(join(store, "mycelium"), "#!/bin/sh\n");
-		chmodSync(join(store, "mycelium"), 0o755);
-		symlinkSync(join(store, "mycelium"), join(linked, "mycelium"));
+	it("are what it holds", () => {
+		mkdirSync(join(root, "laid"));
+		writeFileSync(join(root, "laid", "home-worker.sock"), "");
 
-		const found = nodesReader({
-			PATH: [join(root, "empty"), linked, store].join(":"),
-		});
-
-		expect(found).toMatch(/[/]store[/]bin[/]mycelium$/);
+		expect(namesIn(join(root, "laid"))).toEqual(["home-worker.sock"]);
 	});
 
-	it("is none where no folder searched holds one", () => {
-		expect(nodesReader({ PATH: join(root, "empty") })).toBeUndefined();
-		expect(nodesReader({})).toBeUndefined();
+	it("are none where there is no such folder", () => {
+		expect(namesIn(join(root, "never-laid"))).toEqual([]);
+	});
+
+	it("are unknown where it is there and can't be listed", () => {
+		writeFileSync(join(root, "a-file"), "");
+
+		expect(namesIn(join(root, "a-file"))).toBeUndefined();
 	});
 });
 
 describe("the answers a sweep may count a claimed tree spent by", () => {
-	/** A reader's answer of one record, its session ended as watched. */
-	const WHOLE: ExecResult = {
-		code: 0,
-		stdout: `${[
-			{
-				claim: "a-record.json",
-				tree: "/trees/done",
-				is: "free",
-				why: "every session ended",
-				sessions: {
-					finished: { is: "ended", by: ["own", "seen", "leaving"] },
+	/** A reader's whole answer of one record, its session ended as watched. */
+	function whole(claim = "a-record.json"): ExecResult {
+		return {
+			code: 0,
+			stdout: `${[
+				{
+					claim,
+					tree: "/trees/done",
+					is: "free",
+					why: "every session ended",
+					sessions: {
+						finished: { is: "ended", by: ["own", "seen", "leaving"] },
+					},
 				},
-			},
-			{ claims: 1 },
-		]
-			.map((line) => JSON.stringify(line))
-			.join("\n")}\n`,
+				{ claims: 1 },
+			]
+				.map((line) => JSON.stringify(line))
+				.join("\n")}\n`,
+			stderr: "",
+		};
+	}
+
+	/** An answer read far enough to keep by and no further. */
+	const PARTLY: ExecResult = {
+		code: 0,
+		stdout: `${JSON.stringify({
+			claim: "a-record.json",
+			tree: "/trees/done",
+			is: "free",
+			sessions: { finished: { is: "ended", by: "own" } },
+		})}\n${JSON.stringify({ claims: 1 })}\n`,
 		stderr: "",
 	};
 
-	/** Ask one node, or two, each answering as `results` say in turn. */
+	/** A reader that knows nothing of the ask. */
+	const TOO_OLD: ExecResult = {
+		code: 64,
+		stdout: "",
+		stderr: "unrecognised subcommand\n",
+	};
+
+	/**
+	 * Ask a node a socket, each answering the system's reader as
+	 * `results` say in turn and the search path's as `byPath` say.
+	 */
 	function asking(
 		results: readonly ExecResult[],
 		other: Partial<Parameters<typeof nodeSigns>[0]> = {},
+		byPath: readonly ExecResult[] = results,
 	) {
 		const ran: string[] = [];
-		let next = 0;
+		const sockets = results.map((_, at) => `${LAID}/realm-${at}-worker.sock`);
 		const signs = nodeSigns({
-			exec: async (command: string) => {
+			exec: async (command: string, args: readonly string[]) => {
 				ran.push(command);
-				const result = results[next];
-				next += 1;
-				return result ?? { code: 1, stdout: "", stderr: "no answer" };
+				const at = sockets.indexOf(args[3] ?? "");
+				const said = (command === SEALED ? results : byPath)[at];
+				return said ?? { code: 1, stdout: "", stderr: "no answer" };
 			},
-			sockets: () => results.map((_, at) => `${LAID}/realm-${at}-worker.sock`),
+			sockets: () => sockets,
 			records: "/state/work/cut",
-			reader: () => STORED,
+			reader: () => SEALED,
+			own: () => [OWN],
 			freesNothing: () => undefined,
+			switchedOn: async () => true,
 			...other,
 		});
 		return { ran, said: signs.nodeStands() };
 	}
 
-	it("passes each node's records on, run by the reader where it truly lies", async () => {
-		const { ran, said } = asking([WHOLE]);
+	it("passes each node's records on, read by the system's own reader", async () => {
+		const { ran, said } = asking([whole()]);
 
 		const answer = await said;
 
-		expect(ran).toEqual([STORED]);
+		expect(ran).toEqual([SEALED]);
 		expect(answer.unfreed).toBeUndefined();
 		expect(answer.answers?.map((one) => one.map((line) => line.is))).toEqual([
 			["free"],
@@ -211,57 +328,117 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 		});
 	});
 
-	it("passes none on where the word wasn't asked for as one that frees must be", async () => {
-		const { said } = asking([WHOLE], {
-			freesNothing: ({ reader, sockets }) =>
-				`asked by ${reader} at ${sockets.join(" and ")}`,
-		});
+	it("passes none on where this machine's config doesn't switch the word on to free", async () => {
+		const { said } = asking([whole()], { switchedOn: async () => false });
 
 		const answer = await said;
 
 		expect(answer.answers).toBeUndefined();
 		expect(answer.unfreed).toBe(
-			`asked by ${STORED} at ${LAID}/realm-0-worker.sock`,
+			"the package config's work.nodeWordFrees isn't true on this machine",
 		);
 		expect(answer.stands, "it still keeps by what was read").toEqual(
 			new Map([["finished", "ended"]]),
 		);
 	});
 
-	it("passes none on where one of two nodes wasn't read, and says which", async () => {
-		const { said } = asking([
-			WHOLE,
-			{ code: 1, stdout: "", stderr: "no node answers\n" },
-		]);
+	it("says what else stands in the way before it says the switch is off", async () => {
+		let read = 0;
+		const { said } = asking([whole()], {
+			freesNothing: () => "the sockets weren't sound",
+			switchedOn: async () => {
+				read += 1;
+				return false;
+			},
+		});
+
+		expect((await said).unfreed).toBe("the sockets weren't sound");
+		expect(read, "the config wasn't read").toBe(0);
+	});
+
+	it("passes on both of two nodes' records, neither dropped", async () => {
+		const { said } = asking([whole("one.json"), whole("two.json")]);
 
 		const answer = await said;
 
-		expect(answer.answers).toBeUndefined();
-		expect(answer.unfreed).toBe(
-			`the node's reader at ${LAID}/realm-1-worker.sock failed (exit 1): no node answers`,
+		expect(answer.answers?.map((one) => one.map((line) => line.claim))).toEqual(
+			[["one.json"], ["two.json"]],
 		);
 	});
 
-	it("passes none on where an answer reads far enough to keep by and no further", async () => {
-		const { said } = asking([
-			{
-				code: 0,
-				stdout: `${JSON.stringify({
-					claim: "a-record.json",
-					tree: "/trees/done",
-					is: "free",
-					sessions: { finished: { is: "ended", by: "own" } },
-				})}\n${JSON.stringify({ claims: 1 })}\n`,
-				stderr: "",
-			},
-		]);
+	it("passes none on where one of two nodes' answers isn't read record by record", async () => {
+		const { said } = asking([whole(), PARTLY]);
 
 		const answer = await said;
 
-		expect(answer.stands).toEqual(new Map([["finished", "ended"]]));
 		expect(answer.answers).toBeUndefined();
 		expect(answer.unfreed).toBe(
 			"a node's answer isn't read record by record here",
+		);
+		expect(answer.stands, "it still keeps by what was read").toEqual(
+			new Map([["finished", "ended"]]),
+		);
+	});
+
+	it("says how the word was asked for to what judges whether it may free", async () => {
+		const { said } = asking([whole()], {
+			freesNothing: ({ reader, sockets, own }) =>
+				`asked by ${reader} at ${sockets.join(" and ")}, own ${own?.join(" and ")}`,
+		});
+
+		const answer = await said;
+
+		expect(answer.answers).toBeUndefined();
+		expect(answer.unfreed).toBe(
+			`asked by ${SEALED} at ${LAID}/realm-0-worker.sock, own ${OWN}`,
+		);
+		expect(answer.stands, "it still keeps by what was read").toEqual(
+			new Map([["finished", "ended"]]),
+		);
+	});
+
+	it("keeps by the search path's reader where the system's own reads less than every node, and frees nothing", async () => {
+		const { ran, said } = asking([whole(), TOO_OLD], {}, [whole(), whole()]);
+
+		const answer = await said;
+
+		expect(ran).toEqual([SEALED, SEALED, "mycelium", "mycelium"]);
+		expect(answer.stands).toEqual(new Map([["finished", "ended"]]));
+		expect(answer.unread).toBeUndefined();
+		expect(answer.answers).toBeUndefined();
+		expect(answer.unfreed).toBe(
+			`the system's own reader wasn't read: the node's reader at ${LAID}/realm-1-worker.sock failed (exit 64): unrecognised subcommand`,
+		);
+	});
+
+	it("runs the search path's reader where the system's profile holds none, and frees nothing", async () => {
+		const { ran, said } = asking([whole()], {
+			reader: () => undefined,
+			freesNothing: freesNothingFor,
+		});
+
+		const answer = await said;
+
+		expect(ran).toEqual(["mycelium"]);
+		expect(answer.stands).toEqual(new Map([["finished", "ended"]]));
+		expect(answer.answers).toBeUndefined();
+		expect(answer.unfreed).toBe(
+			"the node's reader wasn't the one the system's own profile holds",
+		);
+	});
+
+	it("passes none on where neither reader reads one of two nodes, and says which", async () => {
+		const failed = { code: 1, stdout: "", stderr: "no node answers\n" };
+		const { said } = asking([whole(), failed]);
+
+		const answer = await said;
+
+		expect(answer.answers).toBeUndefined();
+		expect(answer.unread).toBe(
+			`the node's reader at ${LAID}/realm-1-worker.sock failed (exit 1): no node answers`,
+		);
+		expect(answer.unfreed).toBe(
+			`the system's own reader wasn't read: the node's reader at ${LAID}/realm-1-worker.sock failed (exit 1): no node answers`,
 		);
 	});
 
