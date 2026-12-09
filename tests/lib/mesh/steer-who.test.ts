@@ -81,8 +81,8 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 
 	// The node copies what the room it goes to declared of its pi-carry
 	// (lib/internal/carry/arrival-takes.ts): its word is kept as it came
-	// for the session to judge, and one that is no line reads as a room
-	// that said nothing, never as a node that didn't ask.
+	// for the session to judge, and one that is no line is kept as a
+	// word that couldn't be read, never as a node that didn't ask.
 	it("keeps the word of the room it goes to, where its node wrote one", () => {
 		const ordered = {
 			act: "ordered-carry",
@@ -113,8 +113,9 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 			["null", null],
 			["a line far past any a pi-carry prints", "x".repeat(401)],
 		] as const) {
-			expect(taking(takes)?.takes, what).toBe("unsaid");
+			expect(taking(takes)?.takes, what).toBe("unread");
 		}
+		expect(taking("")?.takes, "an empty word is still a word").toBe("");
 	});
 
 	it("takes no ordered carry that claims the person or misses its words", () => {

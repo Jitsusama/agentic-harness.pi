@@ -195,7 +195,7 @@ describe("a session holding a tree a room doesn't take", () => {
 		reading.trees = [tree];
 		try {
 			expect(await holds(ROOM, "unsaid"), "a room that says nothing").toBe(
-				`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room says nothing of its own`,
+				`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room declared nothing of its pi-carry: \`pi-carry takes\`, run there, prints what to declare`,
 			);
 			expect(
 				await holds(ROOM, '{"takes":1,"roomTrees":true}'),

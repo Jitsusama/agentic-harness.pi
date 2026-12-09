@@ -33,11 +33,14 @@ import { type RoomDisk, roomShared } from "../paths.ts";
 /** What stands for a room that declared nothing of its pi-carry. */
 export const UNSAID = "unsaid";
 
+/** What an order keeps for a word that came and couldn't be kept. */
+export const UNREAD = "unread";
+
 /** Longer than any line a pi-carry prints, so no word of one. */
 const MOST = 400;
 
 /** What a room's word says of a tree in the trees its sessions share. */
-export type RoomTreesSaid = "made" | "not made" | "unsaid";
+export type RoomTreesSaid = "made" | "not made" | "unsaid" | "unread";
 
 /**
  * The line `pi-carry takes` prints on the machine whose disk is

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	takesSaid,
+	UNREAD,
 	UNSAID,
 } from "../../../../lib/internal/carry/arrival-takes.ts";
 import {
@@ -285,6 +286,9 @@ describe("a carry whose order holds the room's word on what its arrival takes", 
 	const made: string[] = [];
 	afterEach(() => removeAll(made));
 
+	/** What every refusal by the word says of such a tree. */
+	const ONLY_SAID = `which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so`;
+
 	/** A disk whose marks are a room's, or not. */
 	const said = (room: boolean) => takesSaid({ isFolder: () => room });
 
@@ -306,8 +310,64 @@ describe("a carry whose order holds the room's word on what its arrival takes", 
 				here,
 			),
 		).toBe(
-			`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room says nothing of its own`,
+			`it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room declared nothing of its pi-carry: \`pi-carry takes\`, run there, prints what to declare`,
 		);
+	});
+
+	// An empty word is one the node wrote, so it is no order from a
+	// node that writes none, which would go as before.
+	it("is refused the same for an empty word", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered({ to: ROOM, takes: "" }, [tree], exec, here),
+		).toMatch(/and the room declared nothing of its pi-carry: /);
+	});
+
+	// What mends it lies with whatever wrote the word, a node or a
+	// later pi-carry, so it isn't said as a room that declared none.
+	it.each([
+		["one its order couldn't keep", UNREAD],
+		["one of a later shape", '{"takes":2,"roomTrees":true}'],
+	])(
+		"is refused for it where the word that came is %s, saying it can't be read",
+		async (_, takes) => {
+			const tree = await shared();
+
+			expect(
+				await roomRefusesOrdered({ to: ROOM, takes }, [tree], exec, here),
+			).toBe(
+				`it holds ~/world/trees/app/src, ${ONLY_SAID}, and what came as the room's word is no line this harness reads: \`pi-carry takes\`, run there, prints one`,
+			);
+		},
+	);
+
+	// A room's own work tool records such a tree by where it lies on
+	// the room's disk alone, which home's link leads to: the tree a
+	// session leaving one room for another holds.
+	it("is refused for a tree its records spell as home's link leads, once, however often it is recorded", async () => {
+		const disk = join(root, "disk", "trees");
+		const led = await cloneAt(await bareOrigin(made), join(disk, "app", "src"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+		const named = join(here.home, "world", "trees", "app", "src");
+		const going = { to: ROOM, takes: UNSAID };
+		const refused = `it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room declared nothing of its pi-carry: \`pi-carry takes\`, run there, prints what to declare`;
+
+		expect(await roomRefusesOrdered(going, [led], exec, here)).toBe(refused);
+		expect(
+			await roomRefusesOrdered(going, [led, named], exec, here),
+			"by both spellings",
+		).toBe(refused);
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: said(true) },
+				[led],
+				exec,
+				here,
+			),
+			"where the room says it makes one",
+		).toBeUndefined();
 	});
 
 	it("is refused for it where the room's pi-carry says it makes no such tree", async () => {
@@ -321,7 +381,7 @@ describe("a carry whose order holds the room's word on what its arrival takes", 
 				here,
 			),
 		).toBe(
-			`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room's says it makes none`,
+			`it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room's pi-carry says it makes none`,
 		);
 	});
 
