@@ -100,6 +100,22 @@ describe("the reading of a sparse index's gitlinks", () => {
 		);
 	});
 
+	// What a listing says of a sparse index hangs on a setting, which
+	// changes with the index file untouched (council 000082 on #3109).
+	it("says git may close a folder once the settings allow a sparse index, though the index stands as it was at the look before", async () => {
+		await git(repo, "sparse-checkout", "reapply", "--no-sparse-index");
+		const before = nestedGits(outer(), undefined, later);
+		await git(repo, "config", "--worktree", "index.sparse", "true");
+
+		const after = nestedGits(outer(), undefined, later);
+
+		expect(before, "the look before, its listing kept").toEqual({
+			...ALONE,
+			closed: undefined,
+		});
+		expect(after, "the look after").toEqual(ALONE);
+	});
+
 	it("refuses git while a folder the index keeps closed stands in the working tree", () => {
 		// Git opens that folder itself then, and would enter a repository
 		// its tree names inside, which no listing that leaves it closed says.
