@@ -4,7 +4,13 @@
  * lies in a folder of its own beneath, so it is never parked there.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus, type EventBus } from "@earendil-works/pi-coding-agent";
@@ -14,6 +20,7 @@ import {
 	type WatchOptions,
 	watch,
 } from "../../../extensions/park-workflow/watch.ts";
+import { sessionFolderOf } from "../../../lib/internal/quest/reopening/carried.ts";
 import {
 	START_MISSES,
 	START_UNREAD,
@@ -148,6 +155,48 @@ describe("a room's seat that a carry brought", () => {
 		expect(ask(true).why).toBe(START_UNREAD);
 		expect(kept, "its node was asked nothing").toBe(0);
 		expect(exits).toEqual([]);
+	});
+
+	describe("on a room whose launcher begins a wake in the folder it arrived in", () => {
+		const BEGINS = { ...ROOM, PI_ROOM_BEGINS_CARRIED: "1" };
+		/** The folder a start reads, and its record where a carry laid it. */
+		const arrived = () => {
+			const reads = realpathSync(folder);
+			const tree = join(reads, "a-tree");
+			mkdirSync(tree);
+			const record = join(sessionFolderOf(reads, tree), "session.jsonl");
+			mkdirSync(sessionFolderOf(reads, tree));
+			writeFileSync(
+				record,
+				`${JSON.stringify({ type: "session", id: SESSION, cwd: tree })}\n`,
+			);
+			return { reads, tree, record };
+		};
+
+		it("is parked as any seat is, its wake finding its conversation there", async () => {
+			const { reads, record } = arrived();
+			watching(BEGINS, { startReads: reads }, () => record);
+
+			expect(ask(true)).toEqual({ session: SESSION, check: true, ready: true });
+			expect(ask().why).toBeUndefined();
+			await vi.waitFor(() => expect(kept, "its node was asked").toBe(1));
+		});
+
+		it("is still refused where the folder it arrived in has gone", () => {
+			const { reads, tree, record } = arrived();
+			rmSync(tree, { recursive: true });
+			watching(BEGINS, { startReads: reads }, () => record);
+
+			expect(ask().why).toBe(START_MISSES);
+			expect(kept, "its node was asked nothing").toBe(0);
+		});
+
+		it("is still refused where its room's launcher doesn't say so", () => {
+			const { reads, record } = arrived();
+			watching(ROOM, { startReads: reads }, () => record);
+
+			expect(ask().why).toBe(START_MISSES);
+		});
 	});
 
 	it("is not refused for that off a room, where no node wakes it by its id", () => {

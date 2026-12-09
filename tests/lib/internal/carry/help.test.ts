@@ -24,12 +24,14 @@ describe("pi-carry's help", () => {
 			"where QUEST --from MACHINE --session ID\n",
 			"fence QUEST --from MACHINE --session ID\n",
 			"settle QUEST --session ID\n",
+			"begins --session ID\n",
 		];
 		for (const usage of usages) {
 			const line = usage.startsWith(" ") ? usage : `  pi-carry ${usage}`;
 			expect(CARRY_HELP).toContain(`\n${line}`);
 		}
-		for (const form of ["--to", "arrive", "where", "fence", "settle"]) {
+		const forms = ["--to", "arrive", "where", "fence", "settle", "begins"];
+		for (const form of forms) {
 			expect(CARRY_HELP).toMatch(new RegExp(`\\n  ${form} +\\S`));
 		}
 	});

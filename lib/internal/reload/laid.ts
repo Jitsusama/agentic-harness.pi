@@ -134,6 +134,7 @@ export function roomStartReads(): string {
 export function startMisses(
 	sessionFile: string | undefined,
 	startReads = roomStartReads(),
+	_beginsCarried = false,
 ): string | undefined {
 	if (sessionFile === undefined) return START_UNREAD;
 	let reads: string;

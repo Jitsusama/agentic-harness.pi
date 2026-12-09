@@ -6,6 +6,7 @@
 import {
 	mkdirSync,
 	mkdtempSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -13,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carried.ts";
 import {
 	againCommand,
 	askAgain,
@@ -530,5 +532,83 @@ describe("a conversation a start made again on a room would miss", () => {
 		} finally {
 			vi.unstubAllEnvs();
 		}
+	});
+});
+
+describe("a carried conversation, where a room's launcher begins a start made again in the folder it arrived in", () => {
+	const SESSION = "the-session";
+
+	/** A record a carry laid, in the folder pi keeps for where it arrived. */
+	function carried() {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "carried-")));
+		made.push(root);
+		const reads = join(root, "sessions");
+		const tree = join(root, "trees", "a-tree");
+		mkdirSync(tree, { recursive: true });
+		const first = `${JSON.stringify({ type: "session", id: SESSION, cwd: tree })}\n`;
+		const lay = (folder: string, line = first) => {
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(join(folder, "one.jsonl"), line);
+			return join(folder, "one.jsonl");
+		};
+		return {
+			root,
+			reads,
+			tree,
+			lay,
+			record: lay(sessionFolderOf(reads, tree)),
+		};
+	}
+
+	it("is none that start would miss", () => {
+		const { reads, record } = carried();
+
+		expect(startMisses(record, reads, true)).toBeUndefined();
+	});
+
+	it("is one it would miss where the launcher doesn't say it does", () => {
+		const { reads, record } = carried();
+
+		expect(startMisses(record, reads, false)).toBe(START_MISSES);
+		expect(startMisses(record, reads)).toBe(START_MISSES);
+	});
+
+	it("is one it would miss once the folder it arrived in has gone", () => {
+		const { reads, tree, record } = carried();
+		rmSync(tree, { recursive: true });
+
+		expect(startMisses(record, reads, true)).toBe(START_MISSES);
+	});
+
+	it("is one it would miss where a record of it lies directly in the folder a start reads too", () => {
+		const { reads, record, lay } = carried();
+		lay(reads);
+
+		expect(startMisses(record, reads, true)).toBe(START_MISSES);
+	});
+
+	it("is one it would miss lying anywhere but where the launcher looks, though a record of it lies there", () => {
+		const { root, reads, lay } = carried();
+
+		expect(startMisses(lay(join(root, "elsewhere")), reads, true)).toBe(
+			START_MISSES,
+		);
+		expect(
+			startMisses(lay(join(reads, "--somewhere-else--")), reads, true),
+		).toBe(START_MISSES);
+	});
+
+	it("is one it would miss whose first line names no session", () => {
+		const { reads, tree, lay } = carried();
+
+		expect(
+			startMisses(lay(sessionFolderOf(reads, tree), "{}\n"), reads, true),
+		).toBe(START_MISSES);
+	});
+
+	it("is still none lying directly in the folder a start reads", () => {
+		const { reads } = carried();
+
+		expect(startMisses(join(reads, "two.jsonl"), reads, true)).toBeUndefined();
 	});
 });

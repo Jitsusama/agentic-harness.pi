@@ -11,6 +11,7 @@
 import {
 	mkdirSync,
 	mkdtempSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -28,6 +29,7 @@ import {
 	stopFollowingLaid,
 } from "../../../extensions/reload-workflow/room.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
+import { sessionFolderOf } from "../../../lib/internal/quest/reopening/carried.ts";
 import { spreadOf } from "../../../lib/internal/reload/follow.ts";
 import type { AgainAnswer } from "../../../lib/internal/reload/laid.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
@@ -93,6 +95,11 @@ interface Seat {
 	at?: number;
 	/** A carry brought it: its log lies in a folder of its own beneath. */
 	arrived?: boolean;
+	/**
+	 * A carry brought it, its record saying where it arrived: its log
+	 * lies in the folder pi keeps for a tree that is there.
+	 */
+	arrivedWhole?: boolean;
 }
 
 /**
@@ -114,8 +121,9 @@ function seat({
 	current = false,
 	at,
 	arrived = false,
+	arrivedWhole = false,
 }: Seat = {}) {
-	const root = mkdtempSync(join(tmpdir(), "room-"));
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
 	made.push(root);
 	for (const name of ["was", "now", "next"]) {
 		mkdirSync(join(root, name));
@@ -132,12 +140,20 @@ function seat({
 	};
 	lay(current ? "was" : "now");
 	const reads = join(root, "sessions");
-	const lies = arrived ? join(reads, "--world-trees-a-tree--") : reads;
+	const tree = join(root, "a-tree");
+	if (arrivedWhole) mkdirSync(tree);
+	const beneath = arrivedWhole
+		? sessionFolderOf(reads, tree)
+		: join(reads, "--world-trees-a-tree--");
+	const lies = arrived || arrivedWhole ? beneath : reads;
 	mkdirSync(lies, { recursive: true });
 	const log = join(lies, "log.jsonl");
 	const written = { log: !noLog };
+	const first = arrivedWhole
+		? JSON.stringify({ type: "session", id: SESSION, cwd: tree })
+		: "{}";
 	const writeLog = () => {
-		writeFileSync(log, "{}\n");
+		writeFileSync(log, `${first}\n`);
 		written.log = true;
 	};
 	if (!noLog) writeLog();
@@ -476,6 +492,29 @@ describe("a room's seat that stays on the code it runs", () => {
 			"where its record lies, for whoever reads the log after",
 		).toMatch(/sessions\/--world-trees-a-tree--\/log\.jsonl$/);
 		expect(room.entries[0]?.data.reads).toMatch(/sessions$/);
+	});
+
+	it("asks for one a carry brought, where its launcher says it begins a start made again in the folder it arrived in", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: { PI_ROOM_BEGINS_CARRIED: "1" },
+		});
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.asked.map((ask) => ask.command)).toEqual([
+			["pi", "--session", SESSION],
+		]);
+		expect(room.whys()).toEqual([]);
+	});
+
+	it("never asks for that one where its launcher doesn't say so", async () => {
+		const room = seat({ arrivedWhole: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
 	});
 
 	it("never asks it as its run ends either", async () => {
