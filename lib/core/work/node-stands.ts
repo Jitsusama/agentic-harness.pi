@@ -106,22 +106,37 @@ function lineOf(text: string): unknown {
 /**
  * How each session stands, as the reader's answer says: a line a
  * record, each with the sessions it names, then a last line counting
- * the records. Nothing where the answer isn't whole: a line that is no
- * JSON, a session standing by no word known here, no count at its end
- * or a count of other than the lines before it, as an answer cut short
- * has.
+ * the records, as `mycelium claims FOLDER -o json` prints them (its
+ * PROTOCOL.md under "mycelium claims", and `Judged` and `Counts` in
+ * its src/claims.rs, which writes `sessions` on every line). Where the
+ * answer isn't whole it says why instead, in words for a log: a line
+ * that is no record's, a session standing by no word known here, no
+ * count at its end or a count of other than the lines before it, as an
+ * answer cut short has. Reading part of one would be no harm, since a
+ * standing only ever keeps a tree, but an answer is taken whole or not
+ * at all so that what a run kept is what its log says it read.
  */
-export function standingsIn(answer: string): Map<string, Standing> | undefined {
+export function standingsIn(answer: string): Map<string, Standing> | string {
 	const lines = answer.split("\n").filter((line) => line.trim() !== "");
 	const counts = lineOf(lines.pop() ?? "");
-	if (!isRecord(counts) || counts.claims !== lines.length) return undefined;
+	if (!isRecord(counts) || typeof counts.claims !== "number") {
+		return "it ends with no count of its records";
+	}
+	if (counts.claims !== lines.length) {
+		return `its count is of ${counts.claims} records and it holds ${lines.length}`;
+	}
 	const stands = new Map<string, Standing>();
-	for (const text of lines) {
+	for (const [at, text] of lines.entries()) {
 		const line = lineOf(text);
-		if (!isRecord(line) || !isRecord(line.sessions)) return undefined;
+		if (!isRecord(line) || !isRecord(line.sessions)) {
+			return `its line ${at + 1} is no record's line`;
+		}
 		for (const [session, entry] of Object.entries(line.sessions)) {
 			const standing = standingOf(entry);
-			if (standing === undefined) return undefined;
+			if (standing === undefined) {
+				const word = JSON.stringify(isRecord(entry) ? entry.is : entry);
+				return `its line ${at + 1} says a session stands by a word not known here: ${String(word).slice(0, 40)}`;
+			}
 			const before = stands.get(session);
 			stands.set(
 				session,

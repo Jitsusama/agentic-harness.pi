@@ -8,7 +8,12 @@
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Standing } from "../../../../lib/core/work/node-stands.ts";
-import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
+import {
+	type SweepDeps,
+	sweepEndedTrees,
+} from "../../../../lib/core/work/sweep.ts";
+import { git } from "../../../support/git-fixture.ts";
+import { IDLE, leaveAlone } from "../support/idle-worktree.ts";
 import { disposeAll, exec, machine, setUp } from "../support/sweep-live.ts";
 
 afterEach(disposeAll);
@@ -25,11 +30,14 @@ async function cutFor(sessions: readonly string[]) {
 		}
 		trees[session] = tree;
 	}
+	/** How many times a sweep asked the node how sessions stand. */
+	const asked = { times: 0 };
 	/** Sweep with a node saying `given`, and a handover marking `marked`. */
 	const sweep = (
 		given: Record<string, Standing>,
 		marked: readonly string[] = [],
 		unread?: string,
+		more: Partial<SweepDeps> = {},
 	) =>
 		sweepEndedTrees({
 			exec,
@@ -38,13 +46,17 @@ async function cutFor(sessions: readonly string[]) {
 			lockPath: made.lockPath,
 			facts: machine,
 			liveSessions: async () => new Set<string>(),
-			nodeStands: async () => ({
-				stands: new Map(Object.entries(given)),
-				...(unread === undefined ? {} : { unread }),
-			}),
+			nodeStands: async () => {
+				asked.times += 1;
+				return {
+					stands: new Map(Object.entries(given)),
+					...(unread === undefined ? {} : { unread }),
+				};
+			},
 			leftAlive: async () => new Set(marked),
+			...more,
 		});
-	return { trees, sweep };
+	return { made, trees, sweep, asked };
 }
 
 describe("a sweep told how the node says sessions stand", () => {
@@ -108,5 +120,35 @@ describe("a sweep told how the node says sessions stand", () => {
 			unknownAsBefore: 0,
 			unread: "no reader is here",
 		});
+	});
+
+	it("keeps one the node's word keeps from the idle rules too, however long unused", async () => {
+		const { made, trees, sweep } = await cutFor(["carried-off"]);
+		const tree = trees["carried-off"] ?? "";
+		// Pushed, clean and a day unused: what the idle rules take from a
+		// session still open, and what the ended rules take once settled.
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "work");
+		await git(tree, "push", "-q", "origin", "carried-off");
+		await leaveAlone(made, tree, IDLE, ["carried-off"]);
+
+		const outcome = await sweep({ "carried-off": "carried" }, [], undefined, {
+			busyAmong: async () => new Set(),
+		});
+
+		expect(outcome.taken).toEqual([]);
+		expect(existsSync(tree), "the carried session's tree stands").toBe(true);
+		expect(outcome.node?.carried).toBe(1);
+	});
+
+	it("asks the node once a run, and not again as a claimed tree goes", async () => {
+		const { trees, sweep, asked } = await cutFor(["finished"]);
+		const tree = trees.finished ?? "";
+
+		const outcome = await sweep({ finished: "ended" }, [], undefined, {
+			claims: { held: [], untilSpent: [tree], idleMayTake: [] },
+		});
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([tree]);
+		expect(asked.times, "the node was asked as the run began").toBe(1);
 	});
 });

@@ -442,6 +442,27 @@ with 2,061 cost 29 s and 19 s a take, so a run took 20 of 1,800.
 Dropping a merged branch with `git branch -D` still reads them all,
 but that cost 0.27 s with 1,130, and detached snapshots, most of
 what a sweep takes, have no branch to drop.
+A tree whose sessions all read as ended here is still kept where the
+machine's node says one of them stands: it runs, is parked, or was
+carried to another machine, where it lives on though no process here
+is its own. The node is asked once a run, before any record's lock
+is taken, by its own reader over the folder of tree records: at the
+worker socket the machine lays for each realm's node, and where it
+lays none, at the node's own. A session the node says nothing of
+keeps a tree only where this machine's side of a quest's handover
+holds a done file of its carry that reads as one and it hasn't come
+back whole since; a file that is only a name marks nothing, nor does
+another machine's side. A tree kept this way is left whole for that
+run, out of the idle rules below too, since those can take a tree
+the ended rules keep. The node's word only ever keeps: a reader that
+is missing, too old to know the ask, refuses, runs past twenty
+seconds or answers what isn't read here changes nothing, an answer
+is taken whole or not at all, and the trees are judged as before.
+The log line's `node` counts the trees kept, as `runs`, `parked`,
+`carried` and `marked`, those left to the old rules as
+`unknownAsBefore`, and in `unread` why a reader wasn't read, down to
+the line and word of an answer. `tidy` and `reclaim` keep by the
+same word and say nothing of an unread node.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,
 and one the broker never cut are left alone; one claimed only until
@@ -524,12 +545,27 @@ call or an armed act, begins on no tree after the one it was on: a
 judgement or a take begun runs to its end, since a take cut off part
 way would have a tree to put back.
 
-A run is short. It asks ended trees their status for two minutes
-from the first one it asks, and judges and takes for five from when
-its turn came (`sweep-call.ts`); a take or a provider's call begun by
+A run is short. It asks ended trees their status for two minutes,
+counted while it asks, and judges and takes for five from when its
+turn came (`sweep-call.ts`); a take or a provider's call begun by
 then runs to its end, and the rest is kept for the next run, which
-begins at another repository and another tree in each, chosen by
-chance, so every tree gets its turn whatever the runs' spacing.
+begins with it: when each ended tree was last judged is kept in
+`ended-judged.json` beside the lock, and a run asks and judges first
+the trees never judged or left by the run before, then those judged
+longest ago, in one order across every repository. Git is asked a
+repository at a time, so that order is cut into slices, the first
+tree alone and each slice twice the last, and a slice's trees are
+asked repository by repository: a repository that gains a new tree
+each run no longer goes first and spends the asking on trees judged a
+run before. Each slice is judged before the next is asked, so a run
+too short for every tree takes what it asked first. So every tree is judged within as few runs as hold them
+all, where a start drawn by chance alone, as it was, gave each a run
+only by chance: on 8 December two runs judged 199 and then 156 of
+about 300 trees. Chance still orders the trees judged equally long
+ago. The turns are written as each repository's share of a slice
+ends, so a run its unit stops keeps what it judged. They only order
+a run, so one remembered wrong costs a tree a later run and never
+lets one go.
 Before each tree the outside runner waits while the disk stalls, half
 a minute at most, and it says each tree in its journal as
 `pi-sweep: asked PATH: clean, in 84 ms`.
@@ -594,7 +630,7 @@ offer one. A tree that reads clean is asked each sweep, so no take
 begins on a stale answer. Only a sweep that ran saves, never one that
 rested or found another running, and it keeps, for the rest of its
 day, what an earlier sweep learnt of a tree it didn't reach, since a
-run asks for two minutes and the next begins elsewhere.
+run asks for two minutes and the next begins with what it left.
 
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.

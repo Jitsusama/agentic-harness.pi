@@ -3,12 +3,26 @@
  * what is asked of it, what a failed asking comes to, and which
  * sessions a handover marks as having left alive.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { nodeSigns } from "../../../extensions/work-integration/node-stands.ts";
+import {
+	nodeSigns,
+	socketsToAsk,
+} from "../../../extensions/work-integration/node-stands.ts";
 import type { ExecResult } from "../../../lib/core/exec/index.ts";
+import { arrivalRecordOf } from "../../../lib/internal/carry/arrival-record.ts";
+import {
+	handoverOf,
+	writeHandover,
+} from "../../../lib/internal/carry/handover.ts";
 
 let root: string;
 
@@ -116,7 +130,7 @@ describe("asking the node how sessions stand", () => {
 		expect(odd).toEqual({
 			stands: new Map(),
 			unread:
-				"the node's reader at /run/a-node/home-worker.sock answered what isn't read here",
+				"the node's reader at /run/a-node/home-worker.sock answered what isn't read here: it ends with no count of its records",
 		});
 	});
 
@@ -136,7 +150,7 @@ describe("asking the node how sessions stand", () => {
 		});
 	});
 
-	it("asks no reader on a machine that lays no worker socket", async () => {
+	it("asks no reader on a machine where no node's socket stands", async () => {
 		const { asked, exec } = reader(answering({}));
 
 		const said = await nodeSigns({
@@ -148,7 +162,7 @@ describe("asking the node how sessions stand", () => {
 		expect(asked).toEqual([]);
 		expect(said).toEqual({
 			stands: new Map(),
-			unread: "this machine lays no node's worker socket",
+			unread: "no node's socket stands on this machine",
 		});
 	});
 
@@ -179,7 +193,7 @@ describe("asking the node how sessions stand", () => {
 		});
 	});
 
-	it("asks again only once its last answer is half a minute old", async () => {
+	it("asks again only once its last answer came half a minute ago", async () => {
 		const { asked, exec } = reader(
 			answering({ away: "carried" }),
 			answering({ away: "ended" }),
@@ -202,36 +216,159 @@ describe("asking the node how sessions stand", () => {
 		expect(within).toBe(first);
 		expect(after.stands).toEqual(new Map([["away", "ended"]]));
 	});
+
+	it("counts the half minute from when the answer came, however long it took", async () => {
+		let now = 1_000_000;
+		let ran = 0;
+		const signs = nodeSigns({
+			exec: async () => {
+				ran += 1;
+				// A reader that takes most of its twenty seconds to answer.
+				now += 19_000;
+				return answering({ away: "carried" });
+			},
+			sockets: () => ["/run/a-node/home-worker.sock"],
+			records: "/state/work/cut",
+			now: () => now,
+		});
+
+		await signs.nodeStands();
+		now += 29_999;
+		await signs.nodeStands();
+
+		expect(
+			ran,
+			"asked 48 s after it began, 30 s short a tick after it came",
+		).toBe(1);
+
+		now += 1;
+		await signs.nodeStands();
+
+		expect(ran, "asked again half a minute after the answer came").toBe(2);
+	});
+
+	it("runs one reader for two askings made while it still runs", async () => {
+		let ran = 0;
+		let answer: (result: ExecResult) => void = () => {};
+		const signs = nodeSigns({
+			exec: () => {
+				ran += 1;
+				return new Promise<ExecResult>((resolve) => {
+					answer = resolve;
+				});
+			},
+			sockets: () => ["/run/a-node/home-worker.sock"],
+			records: "/state/work/cut",
+			now: () => 1_000_000 + ran * 60_000,
+		});
+
+		const first = signs.nodeStands();
+		const second = signs.nodeStands();
+		answer(answering({ away: "carried" }));
+
+		expect(await second).toBe(await first);
+		expect(ran).toBe(1);
+	});
+});
+
+describe("the socket each realm's node is asked at", () => {
+	/** A file standing in for a socket: only its standing there is read. */
+	function standing(path: string): string {
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, "");
+		return path;
+	}
+
+	it("asks at the worker socket the machine lays for a realm", () => {
+		const laid = join(root, "laid");
+		const worker = standing(join(laid, "home-worker.sock"));
+		const own = standing(join(root, "runtime", "home.sock"));
+
+		expect(socketsToAsk([own], laid)).toEqual([worker]);
+	});
+
+	it("asks at the node's own socket where the machine lays no worker socket", () => {
+		const own = standing(join(root, "runtime", "home.sock"));
+
+		expect(socketsToAsk([own], join(root, "never-made"))).toEqual([own]);
+	});
+
+	it("asks each realm at its own, and none for a realm with neither", () => {
+		const laid = join(root, "laid");
+		const worker = standing(join(laid, "work-worker.sock"));
+		const home = standing(join(root, "runtime", "home.sock"));
+
+		expect(
+			socketsToAsk(
+				[
+					home,
+					join(root, "runtime", "work.sock"),
+					join(root, "runtime", "gone.sock"),
+				],
+				laid,
+			),
+		).toEqual([home, worker]);
+	});
 });
 
 describe("the sessions a handover marks as having left alive", () => {
-	/** Lay `name` in the handover `machine` keeps of `quest`. */
-	function laid(quest: string, machine: string, name: string): void {
-		const dir = join(root, quest, "handover", machine);
+	const HERE = "a-desk";
+
+	/** A done file of `session`'s carry from `machine`, for `quest`. */
+	function carried(quest: string, machine: string, session: string): string {
+		const dir = handoverOf(root, quest, machine);
 		mkdirSync(dir, { recursive: true });
-		writeFileSync(join(dir, name), "{}\n");
+		return writeHandover(dir, { session, quest, cwd: "~/work", trees: [] });
 	}
 
-	it("names each with a done file or a start mark, in any quest's handover", async () => {
-		laid("QEST-ONE", "a-desk", "left-with-a-done-file.done.json");
-		laid("QEST-ONE", "a-desk", "a-bundle-of-its-tree.bundle");
-		laid("QEST-TWO", "a-room", "started-elsewhere.started");
+	const marked = async () =>
+		[...(await nodeSigns({ workspaces: root, here: HERE }).leftAlive())].sort();
+
+	it("names each session a done file here says was carried from this machine", async () => {
+		carried("QEST-ONE", HERE, "left-from-here");
+		carried("QEST-TWO", HERE, "left-too");
+		writeFileSync(
+			join(handoverOf(root, "QEST-ONE", HERE), "a-bundle-of-its-tree.bundle"),
+			"",
+		);
 		mkdirSync(join(root, "QEST-THREE", "tmp"), { recursive: true });
 		writeFileSync(join(root, "a-stray-file"), "");
 
-		const marked = await nodeSigns({ workspaces: root }).leftAlive();
+		expect(await marked()).toEqual(["left-from-here", "left-too"]);
+	});
 
-		expect([...marked].sort()).toEqual([
-			"left-with-a-done-file",
-			"started-elsewhere",
-		]);
+	it("names none a done file only names, as a fenced command could lay one", async () => {
+		const dir = handoverOf(root, "QEST-ONE", HERE);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "only-a-name.done.json"), "{}\n");
+		writeFileSync(join(dir, "started-elsewhere.started"), "");
+
+		expect(await marked()).toEqual([]);
+	});
+
+	it("names none another machine's handover holds, which arrived here", async () => {
+		carried("QEST-ONE", "a-room", "came-from-a-room");
+
+		expect(await marked()).toEqual([]);
+	});
+
+	it("names none that came back whole since it left", async () => {
+		const done = carried("QEST-ONE", HERE, "back-again");
+		const left = new Date(Date.now() - 60 * 60 * 1000);
+		utimesSync(done, left, left);
+		const record = arrivalRecordOf(join(root, "QEST-ONE"), "back-again");
+		mkdirSync(dirname(record), { recursive: true });
+		writeFileSync(record, `${JSON.stringify({ whole: true })}\n`);
+
+		expect(await marked()).toEqual([]);
 	});
 
 	it("names none where no quest has a scratch folder here", async () => {
-		const marked = await nodeSigns({
+		const none = await nodeSigns({
 			workspaces: join(root, "not-there"),
+			here: HERE,
 		}).leftAlive();
 
-		expect([...marked]).toEqual([]);
+		expect([...none]).toEqual([]);
 	});
 });

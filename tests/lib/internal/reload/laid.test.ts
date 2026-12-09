@@ -6,6 +6,7 @@
 import {
 	mkdirSync,
 	mkdtempSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -13,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carried.ts";
 import {
 	againCommand,
 	askAgain,
@@ -530,5 +532,122 @@ describe("a conversation a start made again on a room would miss", () => {
 		} finally {
 			vi.unstubAllEnvs();
 		}
+	});
+});
+
+describe("a carried conversation, where a room's launcher begins a start made again in the folder it arrived in", () => {
+	const SESSION = "the-session";
+
+	/** A record a carry laid, in the folder pi keeps for where it arrived. */
+	function carried() {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "carried-")));
+		made.push(root);
+		const reads = join(root, "sessions");
+		const tree = join(root, "trees", "a-tree");
+		mkdirSync(tree, { recursive: true });
+		const first = `${JSON.stringify({ type: "session", id: SESSION, cwd: tree })}\n`;
+		const lay = (folder: string, line = first) => {
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(join(folder, "one.jsonl"), line);
+			return join(folder, "one.jsonl");
+		};
+		return {
+			root,
+			reads,
+			tree,
+			lay,
+			record: lay(sessionFolderOf(reads, tree)),
+		};
+	}
+
+	/** The launcher's program, answering `folder` and saying what it was asked. */
+	const answering = (folder: string | undefined) => {
+		const asked: string[] = [];
+		return {
+			asked,
+			begins: {
+				session: SESSION,
+				asks: (session: string) => {
+					asked.push(session);
+					return folder;
+				},
+			},
+		};
+	};
+
+	it("is none that start would miss, the launcher's program naming the folder it arrived in", () => {
+		const { reads, tree, record } = carried();
+		const program = answering(tree);
+
+		expect(startMisses(record, reads, program.begins)).toBeUndefined();
+		expect(program.asked, "asked by the id its start names").toEqual([SESSION]);
+	});
+
+	it("is one it would miss where the launcher doesn't say it begins there", () => {
+		const { reads, record } = carried();
+
+		expect(startMisses(record, reads)).toBe(START_MISSES);
+	});
+
+	it("is one it would miss where the launcher's program names no folder, though its record lies whole: an older program knows no such question", () => {
+		const { reads, record } = carried();
+
+		expect(startMisses(record, reads, answering(undefined).begins)).toBe(
+			START_MISSES,
+		);
+	});
+
+	it("is one it would miss where the program names another folder than the one pi keeps its record's for", () => {
+		const { root, reads, record } = carried();
+		const other = join(root, "trees", "another");
+		mkdirSync(other);
+
+		expect(startMisses(record, reads, answering(other).begins)).toBe(
+			START_MISSES,
+		);
+	});
+
+	it("is one it would miss where its record is another session's than the start will name, and the program is asked nothing", () => {
+		const { reads, tree, record } = carried();
+		const program = answering(tree);
+
+		expect(
+			startMisses(record, reads, {
+				...program.begins,
+				session: "another-session",
+			}),
+		).toBe(START_MISSES);
+		expect(program.asked).toEqual([]);
+	});
+
+	it("is one it would miss lying anywhere but where the launcher is led, though the program names a folder", () => {
+		const { root, reads, tree, lay } = carried();
+		const { begins } = answering(tree);
+
+		expect(startMisses(lay(join(root, "elsewhere")), reads, begins)).toBe(
+			START_MISSES,
+		);
+		expect(
+			startMisses(lay(join(reads, "--somewhere-else--")), reads, begins),
+		).toBe(START_MISSES);
+	});
+
+	it("is one it would miss whose first line names no session", () => {
+		const { reads, tree, lay } = carried();
+		const { begins } = answering(tree);
+
+		expect(
+			startMisses(lay(sessionFolderOf(reads, tree), "{}\n"), reads, begins),
+		).toBe(START_MISSES);
+	});
+
+	it("is still none lying directly in the folder a start reads, and the program is asked nothing", () => {
+		const { reads, tree } = carried();
+		const program = answering(tree);
+
+		expect(
+			startMisses(join(reads, "two.jsonl"), reads, program.begins),
+		).toBeUndefined();
+		expect(program.asked).toEqual([]);
 	});
 });

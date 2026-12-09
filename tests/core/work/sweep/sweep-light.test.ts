@@ -413,9 +413,10 @@ describe("a sweep of ended trees", () => {
 				judgesWithinMs,
 			});
 
-		const short = await sweep(60_000);
+		// Less than one status takes, so the first tree asked is past it.
+		const short = await sweep(20_000);
 
-		expect(short.taken, "what a run of one minute took").toEqual([]);
+		expect(short.taken, "what a run of twenty seconds took").toEqual([]);
 		expect(short.endedLeft, "how many it left").toBe(3);
 		expect(
 			ended.map((tree) => existsSync(tree)),
@@ -478,6 +479,9 @@ describe("a sweep of ended trees", () => {
 			writeFileSync(join(tree, "notes.txt"), "unsaved\n");
 			ended.push(tree);
 		}
+		// One moment for every walk, so each tree is judged as long ago as
+		// the others and the start alone orders them.
+		const moment = Date.now();
 		const walk = async (walkFrom: number): Promise<string[]> => {
 			const asked: string[] = [];
 			await sweepEndedTrees({
@@ -486,6 +490,7 @@ describe("a sweep of ended trees", () => {
 				claims: [],
 				lockPath,
 				facts: machine,
+				now: () => moment,
 				walkFrom,
 				walked: (tree) => asked.push(tree.path),
 			});

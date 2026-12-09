@@ -61,27 +61,75 @@ describe("the node's answer of how sessions stand", () => {
 		expect(read).toEqual(stands({ twice: "carried" }));
 	});
 
-	it("reads nothing of an answer cut short of its count", () => {
+	it("reads an answer as the node's reader writes one", () => {
+		// Lines as `Judged` and `Counts` serialise in mycelium's
+		// src/claims.rs: a tree it couldn't name is null, and every line
+		// has its sessions, none where the record can't be read.
+		const written = [
+			'{"claim":"a.json","tree":"/trees/a","is":"kept","why":"carried","sessions":{"s-1":{"is":"carried","to":"a-room"}}}',
+			'{"claim":"b.json","tree":"/trees/b","is":"free","why":"ended","sessions":{"s-2":{"is":"ended","since":"2026-12-01T00:00:00Z","by":["own","seen"]}}}',
+			'{"claim":"c.json","tree":null,"is":"kept","why":"unread","sessions":{}}',
+			'{"claims":3,"free":1,"lesser":0,"kept":2,"runs":0,"parked":0,"carried":1,"unknown":0,"grace":0,"unjudged":0,"seat":0,"rules":0,"shared":0,"unnamed":0,"unread":1}',
+		].join("\n");
+
+		expect(standingsIn(`${written}\n`)).toEqual(
+			stands({ "s-1": "carried", "s-2": "ended" }),
+		);
+	});
+
+	it("takes a keeping word over an end two records say of one session", () => {
+		for (const keeps of ["runs", "parked", "carried"] as const) {
+			expect(
+				standingsIn(answer([line({ twice: "ended" }), line({ twice: keeps })])),
+				`ended, then ${keeps}`,
+			).toEqual(stands({ twice: keeps }));
+			expect(
+				standingsIn(answer([line({ twice: keeps }), line({ twice: "ended" })])),
+				`${keeps}, then ended`,
+			).toEqual(stands({ twice: keeps }));
+		}
+	});
+
+	it("says why of an answer cut short of its count", () => {
 		const whole = answer([line({ here: "runs" }), line({ gone: "ended" })]);
 		const cut = whole.split("\n").slice(0, 1).join("\n");
 
-		expect(standingsIn(cut), "no count at its end").toBeUndefined();
-		expect(
-			standingsIn(answer([line({ here: "runs" })], 2)),
-			"a count of more records than it holds",
-		).toBeUndefined();
+		expect(standingsIn(cut)).toBe("it ends with no count of its records");
+		expect(standingsIn(answer([line({ here: "runs" })], 2))).toBe(
+			"its count is of 2 records and it holds 1",
+		);
+		expect(standingsIn("")).toBe("it ends with no count of its records");
 	});
 
-	it("reads nothing of an answer holding a word it doesn't know", () => {
+	it("says which line holds a word it doesn't know, and the word", () => {
 		expect(
-			standingsIn(answer([line({ odd: { is: "elsewhere" } })])),
-			"a standing by a later node's word",
-		).toBeUndefined();
+			standingsIn(
+				answer([line({ fine: "runs" }), line({ odd: { is: "elsewhere" } })]),
+			),
+		).toBe(
+			'its line 2 says a session stands by a word not known here: "elsewhere"',
+		);
+	});
+
+	it("says which line is no record's line", () => {
+		expect(standingsIn(`not json\n${JSON.stringify({ claims: 1 })}\n`)).toBe(
+			"its line 1 is no record's line",
+		);
 		expect(
-			standingsIn(`not json\n${JSON.stringify({ claims: 1 })}\n`),
-			"a line that is no JSON",
-		).toBeUndefined();
-		expect(standingsIn(""), "no answer at all").toBeUndefined();
+			standingsIn(
+				answer([line({ fine: "runs" }), { claim: "b.json", tree: "/trees/b" }]),
+			),
+			"a line with no sessions, which the reader always writes",
+		).toBe("its line 2 is no record's line");
+	});
+
+	it("joins two nodes' answers by a keeping word over an end", () => {
+		const together = standingsTogether([
+			stands({ mine: "ended", theirs: "carried" }),
+			stands({ mine: "parked", theirs: "ended" }),
+		]);
+
+		expect(together).toEqual(stands({ mine: "parked", theirs: "carried" }));
 	});
 
 	it("joins two nodes' answers by the most said, an end over nothing", () => {
