@@ -271,6 +271,12 @@ describe("what a session says of rooms", () => {
 			),
 			"a tree at home's world/trees",
 		).toBeUndefined();
+		expect(
+			refusesRooms([cut], here, [
+				standing(join(here.home, "world", "trees", "lib")),
+			]),
+			"a tree of its quest at home's world/trees",
+		).toBeUndefined();
 	});
 
 	it("says the tree no room takes, as a carry there would be refused", () => {
