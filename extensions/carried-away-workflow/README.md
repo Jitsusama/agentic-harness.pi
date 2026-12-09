@@ -174,8 +174,11 @@ would have its next start read the session as living here.
   log under that name until the copy is written. What it holds of
   other kinds past what the two share is written over with it.
   Where it can be given no other name, or names another session
-  than the one that came, nothing is placed and the arrival fails,
-  saying why. Where the log that came then couldn't be placed, the
+  than the one that came, or the one that came names another than
+  the arrival was asked for, nothing is placed and the arrival
+  fails, saying why: a done file and the log beside it are a fenced
+  command's to write, and on their word no other session's log is
+  replaced. Where the log that came then couldn't be placed, the
   one kept is left as it was found; where that fails too, as where
   another file has its name by then, the arrival's failure and its
   last line say where it lies. An arrival that isn't whole tells of
@@ -184,21 +187,36 @@ would have its next start read the session as living here.
   of the session here may answer on another log than the one that
   came, as one a pi here runs always is, and the log is then named
   under `untold` in the arrival's record, which each later arrival
-  carries on and tells of once it can steer. That record lies in
-  the quest's scratch, so only a name of that kind, of a plain file
-  in pi's store, is taken from it, at most twenty; a record removed
+  carries on and tells of once it can steer. It is written there
+  before any steer is, so an arrival that ends between the two has
+  it told twice rather than never; once a steer names it, the
+  record keeps it under `told`, which is where a steer of more than
+  five says the rest are named. That record lies in
+  the quest's scratch, so it is read only as a plain file, never
+  through a link or a pipe, and only a name of that kind, of a
+  plain file in pi's store whose header names no other session, is
+  taken from it, at most twenty; one that can't be looked at is
+  left out by itself. A record removed
   or rewritten by the quest's own commands loses the word, and the
-  log stays where it lies. Nothing asks first whether a pi here
-  still writes the log at the placed path: one that does goes on
-  writing into the log it opened, which is the one kept. The log
-  that came is staged in a folder of the quest's scratch and opened
-  again by its path as it is compared, and that scratch is one a
-  fenced command writes. Two arrivals that keep a log in the same
+  log stays where it lies; so does the later of two arrivals of one
+  session that write the record at once. Nothing asks first whether
+  a pi here still writes the log at the placed path: pi writes its
+  log by name, so what such a pi writes next lands in the log that
+  came, after lines that lack the entries its own name as their
+  parents, and the log kept holds what it wrote until then; the
+  steer is withheld from it. The log that came is copied whole into
+  pi's store first, where no fenced command writes, and that copy
+  is the one held against the log that stands and then given its
+  name; a message the standing log takes between that comparison
+  and the rename is still written over. pi rewrites a log whole
+  when it opens one of an older format, so a log one machine's pi
+  rewrote reads as holding a message the other lacks, and is kept
+  where it needn't be. Two arrivals that keep a log in the same
   millisecond each give it a name of its own; only on a disk that
   names no file twice may they give it one name, the second writing
   over the first. A done file that names another session
-  than the one arriving still has that session's log placed, and
-  the log it is placed over kept; its older logs are left where
+  than the one arriving still has that session's log placed where
+  no log stands under its name; its older logs are left where
   they are, and nothing is said of them.
 - An arrival that isn't whole leaves the older logs where they were
   and names none but the one under `before`. So does a whole one that can't tell that no pi here
@@ -268,7 +286,7 @@ would have its next start read the session as living here.
   are the store's and not the session's, so every arrival there says
   them, each one, with no bound on how many. The tests that make a
   place unseen skip as root, where no file's mode holds a look back,
-  and two of the look at a pi's process need a pid namespace that
+  and three of the look at a pi's process need a pid namespace that
   can be read.
 - Only a whole arrival's last line names the logs it renamed, under
   `aside`, and those it left, each with why, under `notAside`; the

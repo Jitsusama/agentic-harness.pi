@@ -17,10 +17,12 @@
  * ended and the files it lacked. One that comes whole takes it away.
  */
 
-import { lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { readPlain } from "../../core/work/plain-file.ts";
 import { cutWhole } from "../../mesh/one-line.ts";
 import { errnoOf } from "../files/errno.ts";
+import { headerId } from "../quest/reopening/carried.ts";
 import { writeWhole } from "../write-whole.ts";
 import type { ArrivalLine } from "./arrive.ts";
 import { handoverMade, unlinked } from "./stage.ts";
@@ -59,6 +61,12 @@ export interface ArrivalRecord {
 	 * ({@link untoldOf}).
 	 */
 	readonly untold?: readonly string[];
+	/**
+	 * Each such log this arrival's steer told the session of. The steer
+	 * names the first few and says this record names the rest, so they
+	 * are kept here, and no later arrival carries them on.
+	 */
+	readonly told?: readonly string[];
 }
 
 /**
@@ -72,42 +80,74 @@ const MOST_UNTOLD = 20;
 const KEPT_FIRST = /\.jsonl\.aside-\d{8}T\d{9}Z(-\d+)?$/u;
 
 /**
+ * The most of an arrival's record that is read for what it carries
+ * on: far past what twenty paths and an arrival's lines run to.
+ */
+const RECORD_LIMIT = 1024 * 1024;
+
+/**
  * The logs `session`'s last arrival recorded as kept first and told
  * to nobody, which still stand: read before that record is written
  * over, to be carried on. The record lies in the quest's scratch,
  * which the quest's own commands can write, and what it names is said
- * to a session as the machine's words, so only a path that is named
- * as a log kept first, lies in pi's store `sessions` as written and
- * is a plain file there is taken from it. None where there is no
+ * to a session as the machine's words. So it is read only where it is
+ * a plain file, never through a link nor waited on as a pipe is, and
+ * no further than {@link RECORD_LIMIT}; and only a path that is named
+ * as a log kept first, lies in pi's store `sessions` as written, is a
+ * plain file there and names no other session in its header is taken
+ * from it. Each path is judged by itself: one that can't be looked at
+ * is left out, and the rest are carried on. None where there is no
  * record, or none that reads.
+ *
+ * What it doesn't do: carry on the word of a log whose folder can't
+ * be looked at just now, which the next record then no longer names;
+ * or keep a quest's command from removing the record or the word in
+ * it, so that a log kept first is told to nobody.
  */
 export function untoldOf(
 	scratch: string,
 	session: string,
 	sessions: string,
 ): readonly string[] {
+	let untold: unknown;
 	try {
 		const record: unknown = JSON.parse(
-			readFileSync(arrivalRecordOf(scratch, session), "utf8"),
+			readPlain(arrivalRecordOf(scratch, session), RECORD_LIMIT) ?? "",
 		);
-		const untold = (record as { untold?: unknown } | null)?.untold;
-		if (!Array.isArray(untold)) return [];
-		const store = `${resolve(sessions)}${sep}`;
-		return untold
-			.filter(
-				(path): path is string =>
-					typeof path === "string" &&
-					resolve(path) === path &&
-					path.startsWith(store) &&
-					KEPT_FIRST.test(path) &&
-					lstatSync(path, { throwIfNoEntry: false })?.isFile() === true,
-			)
-			.slice(-MOST_UNTOLD);
+		untold = (record as { untold?: unknown } | null)?.untold;
 	} catch {
-		// No record, none that reads, or a log that can't be looked at:
-		// nothing is carried on, and the arrival goes on as it would.
+		// No record, or none that reads: nothing is carried on, and the
+		// arrival goes on as it would.
 		return [];
 	}
+	if (!Array.isArray(untold)) return [];
+	const store = `${resolve(sessions)}${sep}`;
+	return untold
+		.filter(
+			(path): path is string =>
+				typeof path === "string" &&
+				resolve(path) === path &&
+				path.startsWith(store) &&
+				KEPT_FIRST.test(path) &&
+				keptFor(path, session),
+		)
+		.slice(-MOST_UNTOLD);
+}
+
+/**
+ * Whether a plain file stands at `path` whose header names no session
+ * but `session`. One kept because it couldn't be held against the log
+ * that came may have no header that reads, and is its session's still.
+ */
+function keptFor(path: string, session: string): boolean {
+	try {
+		if (!lstatSync(path).isFile()) return false;
+	} catch {
+		// Not there by now, or its folder can't be looked at.
+		return false;
+	}
+	const names = headerId(path);
+	return names === undefined || names === session;
 }
 
 /**
@@ -210,6 +250,11 @@ export function leaveArrival(
  * the look fails as it exists, and it is looked at again once the
  * record is written: one that became a link meanwhile throws too, so
  * no caller names a record that may lie wherever that link led.
+ *
+ * What it doesn't do: keep a record from being written where such a
+ * link led, where the folder was swapped for one between the first
+ * look and the write. The second look finds that out after the
+ * bytes have landed, as a file of this session's name there.
  */
 export function recordArrival(
 	scratch: string,

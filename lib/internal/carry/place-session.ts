@@ -44,10 +44,11 @@ export interface Placing {
  * scratch's tmp/, which is never shared, under its own name, and that
  * copy is removed once placed. One that unzips past
  * `placing.largestUnzipped` is refused, saying so, once it passes it.
- * `before` is handed where the file will be written and the file that
- * comes, unzipped, ahead of the write: what stands there is written
- * over, so a caller keeps it then where it must, and where it throws
- * nothing is placed.
+ * `before` is handed where the file will be written and the copy
+ * that will stand there, staged whole in pi's store, ahead of the
+ * rename that puts it there: what stands there is written over, so a
+ * caller keeps it then where it must, and where it throws nothing is
+ * placed.
  */
 export async function placeSession(
 	id: string,

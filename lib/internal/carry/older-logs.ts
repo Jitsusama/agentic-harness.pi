@@ -229,6 +229,13 @@ export interface KeepingBefore {
 	readonly longest?: number;
 	/** Names the file at `from` a second time, as `to`, as a hard link does. */
 	readonly name?: (from: string, to: string) => void;
+	/**
+	 * The session the arrival was asked for. A log that stands is
+	 * written over only for it: a done file and the log beside it are
+	 * both a quest's commands' to write, so one naming another session
+	 * would otherwise have that session's log replaced on its word.
+	 */
+	readonly asked?: string;
 }
 
 /**
@@ -250,18 +257,26 @@ export interface KeepingBefore {
  *
  * It throws where the log that stands there names another session
  * than the one that comes, as where a done file names its log after
- * another's: nothing is then written over it. And it throws where
- * the rename does.
+ * another's, and where the one that comes names another session than
+ * the arrival was `asked` for, as where a done file was written to
+ * name one: nothing is then written over the log that stands, which
+ * is what each refusal is for. And it throws where the rename does.
  */
 export function keptBefore(
 	path: string,
 	coming: string,
 	now: number,
-	{ compared, longest, name = linkSync }: KeepingBefore = {},
+	{ compared, longest, name = linkSync, asked }: KeepingBefore = {},
 ): string | undefined {
 	if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
+	const comes = headerId(coming);
+	if (asked !== undefined && comes !== asked) {
+		throw new Error(
+			`the log that came names another session than ${asked}, the one asked to arrive, so the log that stands at ${path} isn't written over on its word`,
+		);
+	}
 	const stands = headerId(path);
-	if (stands !== undefined && stands !== headerId(coming)) {
+	if (stands !== undefined && stands !== comes) {
 		throw new Error(
 			`the log that stands at ${path} is another session's, so the one that came isn't written over it`,
 		);

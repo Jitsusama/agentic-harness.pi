@@ -130,9 +130,12 @@ export function placeCarried(
  * Unlike Restore's, this placing writes over a copy already there: the
  * session went on where it was carried from, so the copy it brings is
  * newer than any this machine kept from an earlier visit. `before` is
- * handed where it will be written and the file that comes, ahead of
- * the write, so a caller can keep what stands there; where it throws,
- * nothing is written.
+ * handed where it will be written and the copy that will stand there,
+ * staged whole beside that place in pi's store and not yet renamed
+ * over it, so a caller can keep what stands there by what it holds
+ * beyond those very bytes; where it throws, nothing is written. The
+ * carried `file` lies where its quest's commands can write, so what
+ * was held against the log that stands is never read from it again.
  */
 export function placeTakenOver(
 	id: string,
@@ -143,8 +146,13 @@ export function placeTakenOver(
 ): string | undefined {
 	if (!SAFE_ID.test(id) || headerId(file) !== id) return undefined;
 	const path = join(sessionFolderOf(sessions, homeCwd), basename(file));
-	before?.(path, file);
-	writePlaced(file, path, homeCwd);
+	writePlaced(
+		file,
+		path,
+		homeCwd,
+		COPY_BYTES,
+		before === undefined ? undefined : (staged) => before(path, staged),
+	);
 	return path;
 }
 
@@ -154,12 +162,15 @@ export function placeTakenOver(
  * line is held, and every byte after it is copied as it stands, so a log
  * of any size costs one chunk of memory. A header that isn't JSON, or
  * passes {@link HEADER_BYTES}, throws before anything is written.
+ * `staged` is handed the whole copy before it takes the name `to`,
+ * and keeps it from taking it where it throws.
  */
 export function writePlaced(
 	from: string,
 	to: string,
 	homeCwd: string,
 	chunk = COPY_BYTES,
+	staged?: (copy: string) => void,
 ): void {
 	const fd = openSync(from, "r");
 	try {
@@ -185,6 +196,7 @@ export function writePlaced(
 					}
 				},
 				{ durable: true },
+				staged,
 			);
 		} finally {
 			noteWriteMadeElsewhere(to);

@@ -331,7 +331,9 @@ async function placeArrived(
 			realpathSync(cwd),
 			arriving,
 			(path, coming) => {
-				before = keptBefore(path, coming, arriving.clock.now());
+				before = keptBefore(path, coming, arriving.clock.now(), {
+					asked: arriving.session,
+				});
 				stood = path;
 			},
 		);
