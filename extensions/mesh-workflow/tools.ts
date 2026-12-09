@@ -56,6 +56,7 @@ import {
 	lowerLook,
 	raiseLook,
 	tellLooksThrough,
+	whereSaid,
 } from "./look-want.ts";
 import { refusedSection } from "./refusals.ts";
 import { sendDrawing } from "./send-drawing.ts";
@@ -596,12 +597,14 @@ export function registerTools(
 			const look = pointAt(at.looks, pointing, pointer, now);
 			const again = stood.some((one) => one.id === look.id);
 			const told = await lookTold(at, look, again, now);
+			// A look to read can wait beneath what the session asks of him.
+			let listed = true;
 			if (looksCross()) {
 				tellLooksThrough(tellPick);
-				raiseLook(look, tellPick);
+				listed = raiseLook(look, tellPick);
 			}
 			return answer(
-				`On the person's look list: ${look.title}. ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
+				`${whereSaid(look.title, listed)} ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
 				{ look, ...(told.record ? { ask: told.record } : {}) },
 			);
 		}),

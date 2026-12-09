@@ -380,7 +380,10 @@ describe("what is no ask of theirs for a review of this change", () => {
 	});
 
 	it.each([
-		["names the change and asks for no review", (at: string) => `see ${at}`],
+		[
+			"names the change among other words and asks for no review",
+			(at: string) => `fix the build, see ${at} for context`,
+		],
 		["asks for a review and names no change", () => "review it please"],
 		["asks only in a line it quotes", (at: string) => `> review ${at}\nok`],
 	])("is a line that %s", async (_what, line) => {

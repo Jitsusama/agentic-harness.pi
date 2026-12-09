@@ -22,6 +22,9 @@ import {
 /** What a refusal says while the last line points at a link. */
 const POINTED = "asks for a review of what a link leads to";
 
+/** What a refusal says of a change a line did nothing but point at. */
+const ONLY_POINTS = "does nothing but point";
+
 /** What only a line that named this change is said to have done. */
 const NAMED = "The person asked for a review of this change";
 
@@ -51,6 +54,68 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 		expect(await reviews(261, "approve")).toContain(
 			`Posted an approval on Shopify/world#261 ${ASKED}: "take a look at ${message}".`,
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("is their ask where the line does nothing but say to see the change", async () => {
+		const { hears, reviews, posts } = session([271]);
+		hears(`see ${link(271)}`);
+
+		expect(await reviews(271)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	// Whether a review is what a bare pointer wants is the session's
+	// reading, so the program says what the line did and no more.
+	it("says of a change a line only points at that a review of it posts, and never that they asked for one", async () => {
+		const { hears, call } = session([272]);
+		hears(`see ${link(272)}`);
+
+		const said = await call("review_say", 272, {
+			action: "comment",
+			body: "This sinks where it is deep.",
+		});
+
+		expect(said).toContain(ONLY_POINTS);
+		expect(said).toContain("Where a review is what they want");
+		expect(said).not.toContain(NAMED);
+	});
+
+	it("says of a link a line only points at that a review posts where the link asks one, and never that the line asks one", async () => {
+		const { hears, call } = session([273]);
+		hears(`see ${message}`);
+
+		const seen = await call("review_see", 273, { action: "change" });
+
+		expect(seen).toContain("does nothing but point at a link");
+		expect(seen).not.toContain(POINTED);
+		expect(seen).not.toContain(NAMED);
+	});
+
+	it("is taken back by a later line that says not to check the change", async () => {
+		const { hears, reviews, posts } = session([274]);
+		hears(`check ${link(274)}`);
+		hears(`don't check ${link(274)} after all`);
+
+		expect(await reviews(274)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is no ask where the pointer stands beside another line of words", async () => {
+		const { hears, reviews, posts } = session([275]);
+		hears(`fix the build the way this one did\nsee ${link(275)}`);
+
+		expect(await reviews(275)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is their ask where the line does nothing but say to see the message", async () => {
+		const { hears, reviews, posts } = session([270]);
+		hears(`see ${message}`);
+
+		expect(await reviews(270, "approve")).toContain(
+			`Posted an approval on Shopify/world#270 ${ASKED}: "see ${message}".`,
 		);
 		expect(posts()).toBe(1);
 	});
@@ -317,7 +382,7 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 	it.each([
 		["holds no link", "take a look"],
-		["asks for nothing of the link", `see ${message}`],
+		["points at the link among other words", `see ${message} for context`],
 	])("is no ask where it %s", async (_what, line) => {
 		const { hears, reviews, posts } = session([269]);
 		hears(line);

@@ -95,6 +95,7 @@ import {
 	changeKey,
 	isNamed,
 	type NamedChange,
+	pointsAlone,
 	reviewsAskedFor,
 	reviewsTakenBack,
 	takesEveryReviewBack,
@@ -126,6 +127,12 @@ interface Ask {
 	readonly order: number;
 	readonly at: number;
 	readonly names: readonly NamedChange[];
+	/**
+	 * Whether the line did nothing but point at what it names. Whether
+	 * a review is what such a line wants is the session's reading, so
+	 * nothing says of it that the person asked for one.
+	 */
+	readonly pointer?: true;
 	/**
 	 * For an ask that points at a link and names no change: each change,
 	 * by its key, whose diff the session read while this was the last
@@ -239,6 +246,7 @@ function keep(
 		order: state.order,
 		at: heard.at,
 		names: heard.names,
+		...(pointsAlone(heard.text) ? { pointer: true as const } : {}),
 		...(points ? { read: new Set<string>() } : {}),
 		...(heard.started === undefined ? {} : { started: heard.started }),
 	};
@@ -428,6 +436,21 @@ function whosePointing(pointing: Ask): string {
 	return pointing.started === undefined
 		? "The person's last line"
 		: "What the person started this session with";
+}
+
+/**
+ * Whether what lets a review of `change` post in `session`, or would
+ * once its diff is read, is a line that did nothing but point.
+ */
+export function onlyPointedAt(
+	session: ExtensionContext,
+	change: ChangeRef,
+	url?: string,
+): boolean {
+	const ask =
+		standing(session, change, url) ??
+		pointingAt(asked(session), keyOf(change, url));
+	return ask?.pointer === true;
 }
 
 /** What an ask held to a head says of a change whose host says none. */
