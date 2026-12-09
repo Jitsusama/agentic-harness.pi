@@ -106,6 +106,8 @@ const WHO = "carried-away";
 export interface CarriedLooking {
 	/** The folder every quest's scratch lies in. */
 	readonly workspaces?: string;
+	/** The folder the work tool's records of trees lie in. */
+	readonly records?: string;
 	/** This machine, as its carries name their handover. */
 	readonly here?: string;
 	/** Every session the node holds, or nothing where it didn't answer. */
