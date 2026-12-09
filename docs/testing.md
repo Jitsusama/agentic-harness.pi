@@ -258,13 +258,17 @@ no test file fails the check at once, whatever the base does: five runs
 on 5 December read one that wouldn't start, at the head and the base
 alike, as a failure the base shares. A judging's first run gives the
 process lane a file for each two cores to run at once
-(`PI_HOST_WORKERS`, at most eight), in a group of its own that starts
-once the unit lane has ended, since vitest refuses two lanes of one
-group that differ in their workers. Until 9 December that run went
+(`PI_HOST_WORKERS`, at most eight, and only a whole number counts),
+in a group of its own that never runs beside the unit lane's, since
+vitest refuses two lanes of one group that differ in their workers,
+and it says on its first lines how many it chose. Until 9 December
+that run went
 without, the process lane a file at a time, and a change that reached
 every test took 51 min 45 s on 192 cores, where the same head's two
-lanes run apart took 676 s on 88. Every later run, and every run at
-the base, whose config may not hold that group, still goes without.
+lanes run apart took 676 s on 88. Every later run still goes without,
+a run of every test again after errors no file is named for among
+them, and so does every run at the base, whose config may not hold
+that group: what is judged beside the base ran as the base runs.
 A test file that fails runs once more, and what
 still fails runs at the base too: only a failure the base doesn't share
 fails the check, since a change that reaches every test runs main's own
@@ -461,7 +465,8 @@ something, keep its budget small enough that a starved run says so in
 seconds.
 
 Those tests now have their own lane, `process`, listed by name in
-`vitest.config.ts` and run one file at a time on one worker. Capping
+`vitest.config.ts` and run one file at a time on one worker, but on a
+lender, in its host run and a lent check's first run. Capping
 the pool was not enough on its own: a supervisor test competing with
 four workers of ordinary tests starves the very child it is watching,
 and the failure reads as a reviewer that would not spawn rather than

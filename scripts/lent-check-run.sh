@@ -72,12 +72,24 @@ trap 'rm -rf "$reports"' EXIT
 # scripts/host-run.sh counts them and vitest.config.ts caps.
 cores=$(nproc 2> /dev/null || echo 2)
 half=$((cores / 2))
-workers=${PI_HOST_WORKERS:-$((half > 0 ? half : 1))}
+workers=$((half > 0 ? half : 1))
+chosen="one for each two of $cores cores"
+# Only a whole number above none is a count. Anything else the shell
+# names is left unread, since the count joins the words that start
+# vitest, where a second word would run in vitest's place.
+if [[ ${PI_HOST_WORKERS:-} =~ ^[1-9][0-9]*$ ]]; then
+  workers=$PI_HOST_WORKERS
+  chosen="as its shell names"
+fi
+echo "lent-check-run: a first run's process files run $workers at once, $chosen, which vitest.config.ts caps" >&2
+# `many` alone sets the count a run carries, so one of that name in the
+# shell reaches no run.
+unset at_once
 
 # Runs vitest's unit and process lanes on WORDS, its report to REPORT.
 # Only a run `many` starts carries PI_HOST_WORKERS, and with it the
-# process lane runs its files side by side once the unit lane has
-# ended, in a group of its own (vitest.config.ts). Every other run goes
+# process lane runs its files side by side in a group of its own,
+# apart from the unit lane's (vitest.config.ts). Every other run goes
 # without, whatever the shell set, and runs the process lane a file at
 # a time: what failed is judged as it always ran, and at BASE a config
 # from before that group has vitest refuse the two lanes together with
@@ -86,13 +98,15 @@ workers=${PI_HOST_WORKERS:-$((half > 0 ? half : 1))}
 tests() {
   local report=$1
   shift
-  env -u PI_HOST_WORKERS ${at_once:+PI_HOST_WORKERS=$at_once} \
+  env -u PI_HOST_WORKERS ${at_once:+"PI_HOST_WORKERS=$at_once"} \
     pnpm exec vitest run --project unit --project process --passWithNoTests \
     --reporter=default --reporter=json --outputFile.json="$report" "$@"
 }
 
 # Runs WORDS, a command, its tests given the count of process files to
-# run at once. For a first run of all a judging reaches: one worker
+# run at once. For a judging's first run alone, of all it reaches, and
+# never for a run that is judged beside one at BASE, which goes
+# without: the two would differ in more than the commit. One worker
 # took a change that reached every test 51 min 45 s on 192 cores on
 # 9 December, where the same head's two lanes run apart took 676 s on
 # 88.
@@ -224,15 +238,13 @@ judge() {
   if ((errors > 0)); then
     local asked=("$@")
     errors_from "$reports/$name.errors"
-    local again=()
     if ((${#from[@]} > 0)); then
       echo "lent-check-run: $errors errors came outside any test, from ${#from[@]} test files, which run again alone" >&2
       asked=(--no-file-parallelism "${from[@]}")
     else
       echo "lent-check-run: $errors errors came outside any test, from no file vitest names, so every test runs again" >&2
-      again=(many)
     fi
-    "${again[@]}" everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "${asked[@]}" || true
+    everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "${asked[@]}" || true
     errors=$(unhandled "$reports/$name-errors.errors")
     if ((errors > 0)); then
       echo "lent-check-run: $errors errors came outside any test again, so the same tests run at $base" >&2
