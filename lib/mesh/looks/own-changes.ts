@@ -139,7 +139,7 @@ export function ownChangesBeside(looks: string): string {
 }
 
 /** The folder an owner's record is kept in: a quest's id or a session's. */
-function ownerFolder(dir: string, owner: string): string {
+export function ownerFolder(dir: string, owner: string): string {
 	return join(dir, owner.replace(/[^\w-]/g, "_"));
 }
 
@@ -230,6 +230,40 @@ export function carryProposed(dir: string, from: string, to: string): void {
 			constants.COPYFILE_EXCL,
 		);
 	}
+}
+
+/** Whether an error says only that nothing is there. */
+function isMissing(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		"code" in error &&
+		(error.code === "ENOENT" || error.code === "ENOTDIR")
+	);
+}
+
+/**
+ * The files that keep what `owner` proposed, for what is kept beside
+ * each (own-landed.ts): none where it keeps nothing yet. A folder that
+ * is there and can't be listed throws, so a reader that shows a count
+ * of them keeps the one it had rather than showing none.
+ */
+export function proposedFiles(dir: string, owner: string): string[] {
+	if (owner.trim() === "") return [];
+	const folder = ownerFolder(dir, owner);
+	try {
+		return readdirSync(folder)
+			.filter((name) => name.endsWith(".json"))
+			.sort()
+			.map((name) => join(folder, name));
+	} catch (error) {
+		if (isMissing(error)) return [];
+		throw error;
+	}
+}
+
+/** The change `file` keeps as proposed, or nothing where it is torn. */
+export function changeKeptIn(file: string): string | undefined {
+	return readChange(file);
 }
 
 /** The URLs kept as proposed under any of `owners`. */
