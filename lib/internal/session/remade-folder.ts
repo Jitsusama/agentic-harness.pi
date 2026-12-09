@@ -43,9 +43,11 @@ function kernelsFolder(): string | undefined {
  * whatever stands at its path now; never where it can't be asked.
  */
 export function sitsInRemoved(
-	_named: () => string | undefined = kernelsFolder,
+	named: () => string | undefined = kernelsFolder,
 ): boolean {
-	return false;
+	// A folder whose own name ends so reads as removed too, which only
+	// ever keeps what would otherwise go.
+	return named()?.endsWith(DELETED) === true;
 }
 
 /**

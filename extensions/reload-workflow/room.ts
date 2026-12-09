@@ -9,8 +9,9 @@
  * conversation across a start, since one started again anywhere else
  * opens an empty conversation; only where its record lies where that
  * start reads it, which one a carry brought does not (laid.ts's
- * `startMisses`); only where the folder it runs in still stands, since
- * its node starts it again there (`folderMisses`); and only once
+ * `startMisses`); only where the folder it runs in still stands and
+ * is the one it began in, since its node starts it again there
+ * (`folderMisses`); and only once
  * nothing would be lost: no
  * run under way, no prompt open, no background job out, no reload
  * waiting, no work being carried. Only the seat itself follows: a pi
@@ -75,6 +76,7 @@ import {
 	askQuit,
 	takeBackQuit,
 } from "../../lib/internal/session/quit-asker.ts";
+import { sitsInRemoved } from "../../lib/internal/session/remade-folder.ts";
 import { logWritten } from "../../lib/internal/session/restart-checks.ts";
 import { CALL_VARIABLE } from "../../lib/internal/shell/reap.ts";
 import { findJobHost } from "../../lib/jobs/host.ts";
@@ -179,6 +181,7 @@ export function followLaid(
 		env = process.env,
 		link = LAID_HARNESS,
 		startReads = roomStartReads(),
+		sitsRemoved = sitsInRemoved,
 		asksBegins = askBegins,
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
@@ -336,7 +339,7 @@ export function followLaid(
 				// And the folder that start begins in, which may have gone
 				// while the node was asked.
 				const runsIn = ctx.cwd;
-				const nowhere = folderMisses(runsIn);
+				const nowhere = folderMisses(runsIn, { removed: sitsRemoved });
 				if (nowhere !== undefined) {
 					clear = (await takeBack(socket)).ok;
 					retryAt = now() + heldMs;
@@ -427,7 +430,7 @@ export function followLaid(
 			// One whose folder was removed under it, as a finished seat's
 			// is: its node would have nowhere to start it again.
 			const runsIn = ctx.cwd;
-			const nowhere = folderMisses(runsIn);
+			const nowhere = folderMisses(runsIn, { removed: sitsRemoved });
 			if (nowhere !== undefined) {
 				sayWhy(
 					`another harness is laid, and ${nowhere}, so it keeps the code it runs`,

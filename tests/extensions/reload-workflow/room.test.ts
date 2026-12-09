@@ -110,6 +110,8 @@ interface Seat {
 	folderGone?: boolean;
 	/** A file lies where the folder it runs in was. */
 	folderFile?: boolean;
+	/** Its folder was removed and another made at its path. */
+	folderRemade?: boolean;
 	/** Nothing says which folder it runs in. */
 	folderUntold?: boolean;
 }
@@ -137,6 +139,7 @@ function seat({
 	begins = (tree) => tree,
 	folderGone = false,
 	folderFile = false,
+	folderRemade = false,
 	folderUntold = false,
 }: Seat = {}) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
@@ -188,7 +191,7 @@ function seat({
 		// Whether pi's quit holds; where it doesn't, the seat stays up.
 		quitHolds: true,
 		// Whether the kernel names the folder this pi sits in removed.
-		removed: false,
+		removed: folderRemade,
 	};
 	const clock = { at };
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
@@ -712,8 +715,7 @@ describe("a room's seat that stays on the code it runs", () => {
 	});
 
 	it("never asks where its folder was removed and another made at its path", async () => {
-		const room = seat();
-		room.state.removed = true;
+		const room = seat({ folderRemade: true });
 
 		await quietFor(LOOK_MS * 3);
 

@@ -48,19 +48,25 @@ const unasked = () => undefined;
 
 describe("sitsInRemoved", () => {
 	it("is so where the kernel names this process's folder removed", () => {
-		expect(sitsInRemoved(removedFrom("/world/trees/a-tree"))).toBe(true);
+		expect(
+			sitsInRemoved(removedFrom("/world/trees/a-tree")),
+			"named removed",
+		).toBe(true);
 	});
 
 	it("is not so where the kernel names a folder that stands", () => {
-		expect(sitsInRemoved(() => "/world/trees/a-tree")).toBe(false);
+		expect(
+			sitsInRemoved(() => "/world/trees/a-tree"),
+			"named as standing",
+		).toBe(false);
 	});
 
 	it("is not so where the kernel can't be asked, as on a Mac", () => {
-		expect(sitsInRemoved(unasked)).toBe(false);
+		expect(sitsInRemoved(unasked), "nothing says removed").toBe(false);
 	});
 
 	it("reads the folder this process sits in, which stands", () => {
-		expect(sitsInRemoved()).toBe(false);
+		expect(sitsInRemoved(), "the test's own folder stands").toBe(false);
 	});
 });
 
