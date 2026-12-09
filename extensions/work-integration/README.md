@@ -725,6 +725,22 @@ rested or found another running, and it keeps, for the rest of its
 day, what an earlier sweep learnt of a tree it didn't reach, since a
 run asks for two minutes and the next begins with what it left.
 
+An ended tree kept for holding more than a branch no remote holds, or
+for sitting at a commit no branch or tag holds, is remembered in
+`ended-kept.json`, beside the lock, at the stamp an idle tree's keep
+is remembered at below. A later run passes the first over once its
+status is read, since a landed head or a remote coming to hold it may
+still take it, and the second with its status unasked, each while
+its stamp reads the same, for a week at most. `endedStood` says how
+many a run passed over, and its journal names each one it passed
+over unasked, with why. A ref other than origin's trunk coming to
+hold such a commit shows in no stamp, so that tree goes once its
+verdict lapses; removing its entry, or the file, has the next run
+judge it again. One kept for its changes is not remembered here,
+as the statuses above already answer it without git, nor is a keep
+made while git didn't answer, or of a tree whose record can't say
+when it was last used.
+
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
 
@@ -1032,7 +1048,135 @@ one line each, `{"kind": "tree", "path",
 "branch", "did": "cloned" | "fetched" | "refused", "why"?}`. A
 folder with another origin or changes of its own, or a branch
 holding commits the carried one lacks, is refused, never written
-over; a tree that already stands as carried is left as it is. Each
+over; a tree that already stands as carried is left as it is. On a
+room, where a tree placed in the trees its sessions share is made
+from the room's store and never written into, the tree its session
+left at that place before, behind what it is carried back with,
+makes way whole: it is renamed into `.pi-work/.returned` in those
+trees, the carried one takes its place, the line names where it is
+kept in `earlier`, a refused line too where the carried one then
+couldn't be made, and a line that found another arrival's carried
+tree there once the earlier one was aside; the session is told by
+a steer, written as that tree came, before the records are asked
+of it, and tried again as the arrival ends, so only an arrival
+killed within the call that moved it tells nobody: its retry
+finds the carried tree standing, or, killed before that one was
+put there, an empty place it makes a tree at with no word of the
+one put aside, which lies in the room's folder for those under its
+place's name.
+Only a tree the broker's records say a carry made and this session
+alone holds, with no process and no hosted conversation working in
+it and no pi here running the session by now, is put aside, so no
+tree is moved from under another session or from under the session
+itself; any other is refused where it stands, saying which of those
+it failed. Every record of the folder is read, however it spells
+the path: one must say a carry made it, and none may name another
+session. That record also says, in `arrived`, which folder the
+arrival made, by the disk's number for it and when it was made,
+looked at before it was put in place, and the last twenty carries
+that arrived in it, each by its done file's `at`. Every write of
+the record keeps what it says of that as read under its lock, so a
+session that takes the record up from an older copy writes none of
+it back. The folder that stands there must be that one, since a path
+outlives what stood at it, and the arriving carry must not be among
+those, since a carry started again after the session worked in its
+tree would move that work aside; a done file that says no `at`
+puts nothing aside. An arrival told nothing of whether a pi runs
+the session, or whose session record can't be read, names no
+process or names one this machine can't ask of, counts one as
+running, and so does one a host's roster keeps. The roster is asked
+only of a session whose record stands here: one with no record
+counts as not running, whatever a roster keeps. An arrival killed
+between putting its tree in place and its record leaves a record
+that names the folder put aside, so the session's next return
+there is refused until a person moves the tree out. A tree an arrival made before arrivals wrote such records
+stays where it stands until a person moves it out of the place.
+The records read are this account's own, so a room whose
+sessions keep separate state folders judges by less than that; a
+second session a node seated in the same folder is seen only while
+a process of it works there; and a record goes on naming a session
+that was since carried on from here.
+Only the folder that was judged is left put aside: it is known by
+the disk's own number for it and when it was made, what the rename
+moved is looked at again, and a folder that took the place in
+between is moved back and the place looked at once more before the
+arrival is refused. Where it couldn't be moved back, the line names
+where it lies in `stranded`, never in `earlier`, and the session is
+told in words of its own that a folder which isn't its tree was
+moved, to tell the person. Where the machine says no making time
+for a folder and gives the time it last changed instead, a folder
+moved reads as another, so each return there is put back and
+refused, and nothing is lost.
+Both renames of the tree put aside go through the folder its place
+lies in, opened before the first and held open, never by that
+folder's name: a link put above the place between the look and a
+rename sends neither wherever it leads, and where the folder is a
+link as it is opened nothing is moved. A folder moved back goes
+into the folder it came out of, and the line says where that lies
+by then where it isn't where it was. Only Linux names an open
+folder as a path; elsewhere the renames go by name, and on Linux a
+process that can't name its open files holds no folder, so nothing
+is moved. The rename that puts the carried tree in its place goes
+through that folder held the same way. A tree whose place came to
+lead elsewhere as it was put in, or whose folder was moved from
+there, is removed in that folder, by a removal started in it and
+told the tree's name alone, never by its place's name, which would
+remove whatever that leads to by then; the arrival is refused. It
+isn't moved back to where arrivals make their clones, which no
+fenced command reaches: what stands under its name in that folder
+by then may be a folder a fenced command put there, and that is
+what goes, the clone lying on under whatever name it was given.
+For the moment the place stands empty between the two renames, a
+reading of the records by another process drops the record of a
+tree whose folder is gone, as it does one removed by hand, and the
+carries that record kept go with it.
+Nothing removes a tree put aside, and one put
+aside carries no name of whose it was beyond its place and time, so
+each such return costs the room one more checkout's files until
+someone takes them out. An older carried tree isn't told from a
+newer one standing there, so a session carried back with less than
+it left, by a carry that hasn't arrived there, has the tree with
+more put aside, whole. Each tree an
+arrival made is written down in the broker's records as held by the
+session, as the work tool writes one a session takes up but naming
+no process, so a carry onward from here takes it; a tree with a
+record keeps it and gains the session. Its record is filed under
+`carried-`, its place and a print of its path, never under the name
+the work tool gives a tree it cuts there: a folder's name is a done
+file's word, and the tool hands whatever stands in a record under
+its own name to the next session that asks for that tree. The key
+spells out no more than the end of a long place, so its file's name
+fits a disk's, and carries enough of the print that no done file
+can be written whose tree takes another's key. So the work tool
+finds no record of its own for a carried tree. Asked for the branch
+one stands on among its own trees, it reads the folder as it does
+any left there with no record: a git tree on that branch is handed
+over as already cut, and filed under the tool's own name beside the
+carry's record; anything else is refused, saying a folder stands at
+the place. The
+carry onward reads such a tree with git as its own settings have
+it, which on a room a fenced command may have written, as it does
+any room tree its session holds: nothing here puts those settings
+aside yet. It is filed as cut by
+`carried`, a worktree cut from a checkout here too, which no sweep
+and no release takes, and which never reads as a tree an agent cut
+when a folder's trust is weighed: what it holds came from another
+machine, and it may be the person's own checkout. Code from before
+these records reads one as a tree an agent cut, so where this is
+undone, remove each record whose `providerId` is `carried` from
+the work tool's records folder first; and a pi that started before
+this reads one so until it is started again, so a machine's pi and
+hosts are started again before an arrival runs there. A tree that stood
+here before the arrival gets no record, since a done file can name
+any, and that holds for one an arrival made and was killed before
+writing down. Where the record isn't written the tree still
+arrives, and its line says so in `unheld`; the session that arrived
+is steered by each such arrival, as the machine's `pi-carry`, with
+up to five such trees in quotes and why, to push what it commits
+there before it is carried on; the rest are in the arrival's
+record. No later arrival writes that record, so a carry onward
+leaves such a tree behind. Trees carried under the quest's own id
+get none. Each
 note the memory store here lacks for the quest, judged by its text,
 is added, so arriving twice adds nothing. The session's file is
 placed where pi finds it from its folder here, by that folder's real

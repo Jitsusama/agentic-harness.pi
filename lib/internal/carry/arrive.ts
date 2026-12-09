@@ -11,6 +11,9 @@
  * come may take. Each tree is then put in
  * place as [`arrive-tree.ts`](arrive-tree.ts) says, cloned or fetched,
  * and refused, never written over, where something of its own stands.
+ * Each one made is written down in the work broker's records as held
+ * by the session ([`arrival-holds.ts`](arrival-holds.ts)), so a carry
+ * onward from here takes it.
  *
  * The session is placed for its own folder only where a tree it brought
  * holds that folder, and otherwise for its quest's scratch, so it never
@@ -23,14 +26,16 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
-import { cutTreeDir } from "../work-records.ts";
+import { cutTreeDir, treeRecordDir } from "../work-records.ts";
 import { aboveIn, layAbove } from "./above.ts";
+import { arrivalMemory, carryOf, holdArrived } from "./arrival-holds.ts";
 import {
 	arriveTree,
 	CATCHING_UP,
 	secondsLeft,
 	type TreeLine,
 } from "./arrive-tree.ts";
+import { notOwnEarlier, type Working } from "./earlier-tree.ts";
 import {
 	doneFileOf,
 	type HandedTree,
@@ -141,12 +146,35 @@ export interface Arriving extends Placing {
 	readonly aboveLeft?: (why: string) => void;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
+	/** The work broker's records; its own folder unless a test names one. */
+	readonly records?: string;
 	/**
 	 * On a room, the trees folder its sessions share and the store they
 	 * borrow, where a tree placed in that folder is made; left out on any
 	 * other machine, which takes no tree there.
 	 */
 	readonly room?: Room;
+	/**
+	 * What works in a folder, asked before a returning session's earlier
+	 * tree on a room is put aside; what the machine says unless a test
+	 * says otherwise.
+	 */
+	readonly working?: Working;
+	/**
+	 * Whether a pi on this machine runs the arriving session by now,
+	 * asked before its earlier tree on a room is put aside, which then
+	 * stays. Left out, one counts as running, so a caller that never
+	 * says puts no tree aside, and never moves one from under its pi.
+	 */
+	readonly runsHere?: () => boolean;
+	/**
+	 * Hears of a tree for which a folder was moved, put aside or left
+	 * astray, as soon as its tree came and before the records are
+	 * asked of it, which can wait a minute on their locks: an arrival
+	 * killed there would leave what the session left here where
+	 * nothing says. Its line is said after, as every tree's.
+	 */
+	readonly moved?: (line: TreeLine) => void;
 	/**
 	 * Stops the wait for the done file once it aborts, so an arrival
 	 * told to stop still ends, refused at the wait, and is timed. It is
@@ -183,15 +211,66 @@ async function arriveTimed(
 	}
 	const trees = arriving.trees ?? cutTreeDir();
 	const brought: HandedTree[] = [];
+	// Trees carried under the quest's own id are ones no session held:
+	// its README names them, and no session's record does. And a done
+	// file lies where a fenced command can write one, so the session it
+	// names is written down only where it is the one asked to arrive.
+	const sessions = handover.session !== handover.quest;
+	const asked = handover.session === arriving.session;
+	const records = arriving.records ?? treeRecordDir();
+	const holding =
+		!sessions || !asked
+			? undefined
+			: {
+					records,
+					trees,
+					home,
+					session: handover.session,
+					carry: carryOf(handover.at),
+					// One for the whole arrival, so each tree's askings open
+					// only the records that changed since the last.
+					memory: arrivalMemory(records, handover.session),
+				};
 	for (const tree of handover.trees) {
-		const line = await watch.step("tree", () =>
-			arriveTree(arriving.exec, tree, from, {
+		const line = await watch.step("tree", async () => {
+			const { stood, ...came } = await arriveTree(arriving.exec, tree, from, {
 				home,
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
 				room: arriving.room,
-			}),
-		);
+				notOwn:
+					holding === undefined
+						? undefined
+						: (named, at, seen) =>
+								notOwnEarlier(
+									holding,
+									named,
+									at,
+									arriving.runsHere ?? (() => true),
+									arriving.working,
+									seen,
+								),
+			});
+			if (came.earlier !== undefined || came.stranded !== undefined) {
+				arriving.moved?.(came);
+			}
+			if (came.did === "refused") return came;
+			if (holding === undefined) {
+				return sessions
+					? {
+							...came,
+							unheld: `Its done file names session ${handover.session}, not ${arriving.session}, the one asked to arrive, so the work tool's records were left as they are and a carry onward from here leaves it behind.`,
+						}
+					: came;
+			}
+			const unheld = await holdArrived(
+				holding,
+				came.path,
+				came.did !== "fetched",
+				stood,
+			);
+			return unheld === undefined ? came : { ...came, unheld };
+		});
 		say(line);
 		if (line.did === "refused") watch.fail("tree");
 		else brought.push(tree);

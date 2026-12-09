@@ -13,11 +13,14 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	closeSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readdirSync,
+	renameSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -29,6 +32,7 @@ import {
 	firstLines,
 	noneFound,
 	removalReason,
+	removeNamedIn,
 	removerFolders,
 	removeTree,
 	removeTreeOff,
@@ -247,6 +251,53 @@ describe("removing a tree", () => {
 		expect(() => removeTree(join(folder, "gone"))).not.toThrow();
 		await expect(removeTreeOff(join(folder, "gone"))).resolves.toBeUndefined();
 	});
+
+	// The removal is started in the folder and told the name alone, so
+	// a link put where the folder's own name stood leads it nowhere.
+	it("removes what one name holds in a folder, in that folder though a link stands under the folder's name by then", () => {
+		const held = filled(join(folder, "held", "tree", "deep"), 2);
+		const outside = filled(join(folder, "outside", "tree"), 3);
+		const opened = openSync(join(folder, "held"), "r");
+		try {
+			renameSync(join(folder, "held"), join(folder, "moved"));
+			symlinkSync(join(folder, "outside"), join(folder, "held"));
+			const open = `/proc/self/fd/${opened}`;
+
+			removeNamedIn(existsSync(open) ? open : join(folder, "moved"), "tree");
+		} finally {
+			closeSync(opened);
+		}
+
+		expect(existsSync(held), "what the name held").toBe(false);
+		expect(readdirSync(join(folder, "moved")), "the folder itself").toEqual([]);
+		expect(readdirSync(outside), "where the link leads").toHaveLength(3);
+	});
+
+	it("takes nothing under the name as done, and removes a link named, never what it names", () => {
+		const outside = filled(join(folder, "outside"), 2);
+		symlinkSync(outside, join(folder, "link"));
+
+		removeNamedIn(folder, "link");
+
+		expect(() => removeNamedIn(folder, "gone")).not.toThrow();
+		expect(existsSync(join(folder, "link")), "the link is gone").toBe(false);
+		expect(readdirSync(outside)).toHaveLength(2);
+	});
+
+	// By a name of more than one part, or none, rm would walk out of the
+	// folder it was started in.
+	it.each(["", ".", "..", "../outside", "a/b", "/etc"])(
+		"removes nothing by %j, which is no one name in a folder",
+		(name) => {
+			const outside = filled(join(folder, "outside"), 2);
+			mkdirSync(join(folder, "in"));
+
+			expect(() => removeNamedIn(join(folder, "in"), name)).toThrow(
+				"is no one name in a folder",
+			);
+			expect(readdirSync(outside)).toHaveLength(2);
+		},
+	);
 
 	it("leaves a full folder in place when no rm is root's", async () => {
 		const tree = filled(join(folder, "tree", "deep"), 2);

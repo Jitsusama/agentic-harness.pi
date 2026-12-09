@@ -84,11 +84,20 @@ export interface TreeMemory {
 	 * only names the tree: then a record already naming this session is
 	 * left unwritten, and one that doesn't gains it with its use and its
 	 * file's time kept, so naming a tree never keeps it from an idle sweep.
+	 *
+	 * What the record says of how the tree `arrived` is the held key's
+	 * own record's as read under the lock, never `held`'s: a caller's
+	 * copy read before the lock would write an older word back. Only
+	 * where no such record stands is `held`'s kept. `how.arrived`
+	 * changes it there: handed what that record says, or nothing, it
+	 * answers what is written, and nothing writes none. It is asked
+	 * only where a record is written, so never of a tree only named
+	 * whose record is left as it is.
 	 */
 	rememberHeldByUs(
 		held: HeldTree,
 		facts?: ProcessFacts,
-		how?: { asked?: boolean },
+		how?: { asked?: boolean; arrived?: (was: unknown) => unknown },
 	): Promise<void>;
 	/** Forget one, once it has genuinely gone. */
 	forget(path: string): void;
@@ -1329,6 +1338,22 @@ export async function standingOff(
 }
 
 /**
+ * What a record written now says of how its tree arrived, as a field
+ * to spread: what the held key's `own` record says as it was read
+ * under the lock, `changed` where its writer asks, and `held`'s only
+ * where no such record stands. Nothing writes none.
+ */
+function arrivedNow(
+	held: HeldTree,
+	own: HeldTree | undefined,
+	changed: ((was: unknown) => unknown) | undefined,
+): { arrived?: unknown } {
+	const was = own === undefined ? held.arrived : own.arrived;
+	const now = changed === undefined ? was : changed(own?.arrived);
+	return now === undefined ? {} : { arrived: now };
+}
+
+/**
  * Remember trees in a directory of small files, one per tree.
  *
  * A file per tree rather than one index, for the same reason the attachment
@@ -1811,13 +1836,32 @@ export function createTreeMemory(
 					// otherwise read as fallen, and keeps its use.
 					if (!asked && records.some((tree) => isRecordOf(tree, held))) return;
 					const found = records.find((tree) => tree.path === held.path);
-					const { going: _, usedAt: __, ...rest } = held;
+					// Who holds it is taken from this reading, as below: a caller's
+					// copy read before the lock would write out whoever joined since.
+					const {
+						sessions: _____,
+						going: _,
+						usedAt: __,
+						owners: ___,
+						arrived: ____,
+						...rest
+					} = held;
+					const own = records.find((tree) => isRecordOf(tree, held));
+					// The key's own record's, never a twin's: written onto this key
+					// they would stay there once the twin is gone, and a twin whose
+					// holders have all ended would have this record read as ended
+					// too, where one that names nobody is held. Nor the copy's where
+					// the key's own record stands: one that names nobody by now says
+					// so, and a holder taken off since the copy was read stays off.
+					const owners = own === undefined ? held.owners : own.owners;
 					const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
 					const filed = asked ? undefined : keptTimes(held, found, usedAt);
 					this.remember({
 						...rest,
-						...sessionsWith(held),
+						...(owners === undefined ? {} : { owners }),
+						...sessionsWith(own ?? held),
 						...(usedAt === undefined ? {} : { usedAt }),
+						...arrivedNow(held, own, how.arrived),
 					});
 					const file = fileFor(held.identity.key);
 					if (filed !== undefined) utimesSync(file, filed.atime, filed.mtime);
@@ -1859,7 +1903,13 @@ export function createTreeMemory(
 				const before = owners.filter(
 					(one) => isOwner(one) && !sameOwner(one, us),
 				);
-				const { sessions: _, going: __, usedAt: ___, ...rest } = held;
+				const {
+					sessions: _,
+					going: __,
+					usedAt: ___,
+					arrived: ____,
+					...rest
+				} = held;
 				const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
 				const file = fileFor(held.identity.key);
 				const filed = asked ? undefined : keptTimes(held, found, usedAt);
@@ -1868,6 +1918,7 @@ export function createTreeMemory(
 					owners: [...before, us],
 					...sessionsWith(found ?? held),
 					...(usedAt === undefined ? {} : { usedAt }),
+					...arrivedNow(held, own, how.arrived),
 				});
 				// The file's time dates an ask too, so naming it keeps that.
 				if (filed !== undefined) utimesSync(file, filed.atime, filed.mtime);
