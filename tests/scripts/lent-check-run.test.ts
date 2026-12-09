@@ -269,6 +269,9 @@ describe("lent-check-run.sh", () => {
 		expect(answered.code, answered.said).toBe(0);
 		expect(answered.workers("head")).toBe(String(CORES / 2));
 		expect(answered.workers("package")).toBe(String(CORES / 2));
+		expect(answered.said).toContain(
+			`lent-check-run: a first run's process files run ${CORES / 2} at once, one for each two of ${CORES} cores, which vitest.config.ts caps`,
+		);
 	});
 
 	it("gives them the count its shell names instead, where it names one", async () => {
@@ -277,6 +280,22 @@ describe("lent-check-run.sh", () => {
 		expect(answered.code, answered.said).toBe(0);
 		expect(answered.workers("head")).toBe("3");
 		expect(answered.workers("package")).toBe("3");
+		expect(answered.said).toContain(
+			"lent-check-run: a first run's process files run 3 at once, as its shell names, which vitest.config.ts caps",
+		);
+	});
+
+	// Spliced into the words that start vitest, a count of two words
+	// would have `env` run the second in vitest's place.
+	it("counts the cores instead where its shell names what is no count", async () => {
+		const counts: string[] = [];
+		for (const named of ["2 true", "0", "many", "-4", ""]) {
+			const answered = await judged({}, { PI_HOST_WORKERS: named });
+			expect(answered.code, answered.said).toBe(0);
+			counts.push(answered.workers("head"));
+		}
+
+		expect(counts).toEqual(new Array(5).fill(String(CORES / 2)));
 	});
 
 	// What failed is judged as it always ran, the process lane a file at
@@ -290,7 +309,8 @@ describe("lent-check-run.sh", () => {
 				"head-alone": FAILS,
 				"head-alone-again": FAILS,
 			},
-			{ PI_HOST_WORKERS: "3" },
+			// A count of the script's own name, as a shell might hold.
+			{ PI_HOST_WORKERS: "3", at_once: "9" },
 		);
 
 		expect(answered.code, answered.said).toBe(1);
@@ -302,7 +322,11 @@ describe("lent-check-run.sh", () => {
 		expect(answered.workers("head-alone-again")).toBe("unset");
 	});
 
-	it("gives the count to every test run again after errors vitest names no file for, and none to that run at the base", async () => {
+	// Errors that come again are looked for at the base, which runs
+	// without a count, so the head's run of them goes without one too:
+	// errors that only a loaded lender raises would otherwise count
+	// against the head alone.
+	it("gives no count to every test run again after errors vitest names no file for, at the head or the base", async () => {
 		const answered = await judged({
 			"head.errors": "2\n",
 			"head.from": "?\n",
@@ -311,7 +335,8 @@ describe("lent-check-run.sh", () => {
 		});
 
 		expect(answered.code, answered.said).toBe(0);
-		expect(answered.workers("head-errors")).toBe(String(CORES / 2));
+		expect(answered.workers("head")).toBe(String(CORES / 2));
+		expect(answered.workers("head-errors")).toBe("unset");
 		expect(answered.workers("base-errors")).toBe("unset");
 	});
 

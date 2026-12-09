@@ -10,6 +10,10 @@
  * only run it a file at a time: about 52 minutes for a change that
  * reaches every test, against under 12 for the two lanes run apart on
  * the same cores (9 December).
+ *
+ * These cases read the config against vitest's rule as its
+ * `groupSpecs` holds it; tests/setup/lanes-start-together.test.ts
+ * starts vitest itself on both lanes.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -72,11 +76,20 @@ describe("the lanes of one vitest", () => {
 		expect(refused(read)).toEqual([]);
 	});
 
-	it("run the process lane after the unit lane, in a group of its own, where it is given files to run at once", async () => {
-		const read = await lanes("8");
+	it("run the process lane in a group of its own where it is given files to run at once", async () => {
+		const read = await lanes("5");
+
+		expect(read.map((lane) => lane.workers)[1]).toBe(5);
+		expect(refused(read)).toEqual([]);
+		expect(read.map((lane) => lane.group)).toEqual([0, 1]);
+	});
+
+	// A lent check names a file for each two cores, 96 on a lender of
+	// 192, and each process file starts hosts of its own.
+	it("run at most eight process files at once, whatever count is named", async () => {
+		const read = await lanes("96");
 
 		expect(read.map((lane) => lane.workers)[1]).toBe(8);
-		expect(refused(read)).toEqual([]);
 		expect(read.map((lane) => lane.group)).toEqual([0, 1]);
 	});
 
