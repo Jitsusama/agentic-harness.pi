@@ -26,6 +26,7 @@ import {
 	arrivalRecordOf,
 	RECORD_LIMIT,
 	recordArrival,
+	recordKeptFirst,
 	tellOfKept,
 	untoldOf,
 } from "../../../../lib/internal/carry/arrival-record.ts";
@@ -342,6 +343,36 @@ describe("a record whose arrival said a great deal", () => {
 		expect(untoldOf(scratch, SESSION, store)).toEqual([kept]);
 	});
 
+	// The limit is one of bytes, which is what is read: a record under it
+	// in letters and over it in bytes would read as none the next time.
+	it("is held to what is read by its bytes, where its lines are of letters that take several", () => {
+		const { scratch, store, keptLog } = arrivedIn();
+		const kept = keptLog();
+		const said: ArrivalLine[] = Array.from({ length: 40 }, (_, at) => ({
+			kind: "failed" as const,
+			why: `${at} ${"\u00e9".repeat(20_000)}`,
+		}));
+		recordArrival(scratch, SESSION, {
+			at: "2026-12-07T07:01:00.000Z",
+			from: "tern",
+			whole: false,
+			said,
+			untold: [kept],
+		});
+
+		const record = arrivalRecordOf(scratch, SESSION);
+		const written = JSON.parse(readFileSync(record, "utf8"));
+		expect(
+			JSON.stringify(said).length,
+			"all of it, counted in letters",
+		).toBeLessThan(RECORD_LIMIT);
+		expect(statSync(record).size, "the record's size").toBeLessThanOrEqual(
+			RECORD_LIMIT,
+		);
+		expect(written.saidLeftOut, "how many it says it left out").toBe(20);
+		expect(untoldOf(scratch, SESSION, store)).toEqual([kept]);
+	});
+
 	it("says nothing of lines left out where all of them fit", () => {
 		const { scratch } = arrivedIn();
 		recordArrival(scratch, SESSION, {
@@ -368,6 +399,54 @@ describe("a record whose arrival said a great deal", () => {
 		);
 
 		expect(untoldOf(scratch, SESSION, store)).toEqual([]);
+	});
+});
+
+// An arrival killed while it reads the session's older logs has said
+// no line that names the log its copy was placed over: this record is
+// then the only word of it.
+describe("the record an arrival writes at once for a log it kept first", () => {
+	const ARRIVAL = {
+		at: "2026-12-07T07:01:00.000Z",
+		from: "tern",
+		said: lines(2, 10),
+	};
+
+	it("names that log after those carried on, as untold, and says the arrival hasn't come whole", () => {
+		const { scratch, keptLog } = arrivedIn();
+		const earlier = keptLog();
+		const kept = keptLog("20261108T090000000Z");
+
+		recordKeptFirst(scratch, SESSION, ARRIVAL, [earlier], kept);
+
+		expect(
+			JSON.parse(readFileSync(arrivalRecordOf(scratch, SESSION), "utf8")),
+		).toEqual({ ...ARRIVAL, whole: false, untold: [earlier, kept] });
+	});
+
+	// A second return to the folder finds the log the first kept there
+	// carried on already.
+	it("names a log once that was carried on and kept", () => {
+		const { scratch, keptLog } = arrivedIn();
+		const earlier = keptLog();
+		const kept = keptLog("20261108T090000000Z");
+
+		recordKeptFirst(scratch, SESSION, ARRIVAL, [kept, earlier], kept);
+
+		expect(
+			JSON.parse(readFileSync(arrivalRecordOf(scratch, SESSION), "utf8"))
+				.untold,
+		).toEqual([kept, earlier]);
+	});
+
+	it("is what the next arrival carries on, where the one that wrote it was killed", () => {
+		const { scratch, store, keptLog } = arrivedIn();
+		const earlier = keptLog();
+		const kept = keptLog("20261108T090000000Z");
+
+		recordKeptFirst(scratch, SESSION, ARRIVAL, [earlier], kept);
+
+		expect(untoldOf(scratch, SESSION, store)).toEqual([earlier, kept]);
 	});
 });
 
