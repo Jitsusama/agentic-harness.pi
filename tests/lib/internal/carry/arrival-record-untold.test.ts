@@ -11,8 +11,10 @@
 import { execFileSync } from "node:child_process";
 import {
 	mkdirSync,
+	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	unlinkSync,
 	writeFileSync,
@@ -20,10 +22,14 @@ import {
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	ARRIVALS,
 	arrivalRecordOf,
+	RECORD_LIMIT,
 	recordArrival,
+	tellOfKept,
 	untoldOf,
 } from "../../../../lib/internal/carry/arrival-record.ts";
+import type { ArrivalLine } from "../../../../lib/internal/carry/arrive.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
@@ -262,5 +268,176 @@ describe("the logs an arrival's record carries on as told to nobody", () => {
 		rmSync(store, { recursive: true });
 
 		expect(untoldOf(scratch, SESSION, store)).toEqual([]);
+	});
+
+	// No arrival writes a record through such a link, so one read
+	// through it would never be replaced, and would be told of again
+	// at every arrival.
+	it("are none where the folder the records go in is a link to the one that holds the record", () => {
+		const { scratch, store, keptLog, naming } = arrivedIn();
+		const kept = keptLog();
+		naming([kept]);
+		const arrivals = join(scratch, ARRIVALS);
+		const real = join(scratch, "moved");
+		renameSync(arrivals, real);
+		symlinkSync(real, arrivals);
+
+		expect(untoldOf(scratch, SESSION, store), "through a link").toEqual([]);
+		unlinkSync(arrivals);
+		renameSync(real, arrivals);
+		expect(untoldOf(scratch, SESSION, store), "in the folder itself").toEqual([
+			kept,
+		]);
+	});
+});
+
+/** `count` lines an arrival said, each `chars` long or so. */
+const lines = (count: number, chars: number): ArrivalLine[] =>
+	Array.from({ length: count }, (_, at) => ({
+		kind: "failed" as const,
+		why: `${at} ${"w".repeat(chars)}`,
+	}));
+
+describe("a record whose arrival said a great deal", () => {
+	// A plain file is read no further than a few KiB unless more is
+	// asked for, and one cut short reads as no record.
+	it("still carries on what it names where its lines run past a few KiB", () => {
+		const { scratch, store, keptLog } = arrivedIn();
+		const kept = keptLog();
+		recordArrival(scratch, SESSION, {
+			at: "2026-12-07T07:01:00.000Z",
+			from: "tern",
+			whole: true,
+			said: lines(40, 1000),
+			untold: [kept],
+		});
+
+		const record = arrivalRecordOf(scratch, SESSION);
+		expect(statSync(record).size, "the record's size").toBeGreaterThan(40_000);
+		expect(JSON.parse(readFileSync(record, "utf8")).said).toHaveLength(40);
+		expect(untoldOf(scratch, SESSION, store)).toEqual([kept]);
+	});
+
+	// An arrival that waits hours on many files says them all again
+	// each half minute, and what the record carries on is written last.
+	it("is written without the first of its lines where they would take it past what is read, and still carries on what it names", () => {
+		const { scratch, store, keptLog } = arrivedIn();
+		const kept = keptLog();
+		const said = lines(300, 10_000);
+		recordArrival(scratch, SESSION, {
+			at: "2026-12-07T07:01:00.000Z",
+			from: "tern",
+			whole: false,
+			said,
+			untold: [kept],
+		});
+
+		const record = arrivalRecordOf(scratch, SESSION);
+		const written = JSON.parse(readFileSync(record, "utf8"));
+		expect(statSync(record).size, "the record's size").toBeLessThanOrEqual(
+			RECORD_LIMIT,
+		);
+		expect(written.saidLeftOut, "how many it says it left out").toBe(225);
+		expect(written.said, "the last it said").toEqual(said.slice(225));
+		expect(untoldOf(scratch, SESSION, store)).toEqual([kept]);
+	});
+
+	it("says nothing of lines left out where all of them fit", () => {
+		const { scratch } = arrivedIn();
+		recordArrival(scratch, SESSION, {
+			at: "2026-12-07T07:01:00.000Z",
+			from: "tern",
+			whole: true,
+			said: lines(3, 10),
+		});
+
+		const written = JSON.parse(
+			readFileSync(arrivalRecordOf(scratch, SESSION), "utf8"),
+		);
+		expect(written).not.toHaveProperty("saidLeftOut");
+		expect(written.said).toHaveLength(3);
+	});
+
+	it("reads as carrying nothing on where what stands as it passes what is read", () => {
+		const { scratch, store, keptLog, naming } = arrivedIn();
+		const kept = keptLog();
+		naming([kept]);
+		writeFileSync(
+			arrivalRecordOf(scratch, SESSION),
+			JSON.stringify({ pad: "p".repeat(RECORD_LIMIT), untold: [kept] }),
+		);
+
+		expect(untoldOf(scratch, SESSION, store)).toEqual([]);
+	});
+});
+
+describe("the word of the logs an arrival kept first", () => {
+	/** What `record` and `tell` were asked, in order. */
+	function asked(told: () => void = () => {}) {
+		const did: string[] = [];
+		const record = (as: "untold" | "told") => {
+			did.push(`record ${as}`);
+			return `/record/${as}`;
+		};
+		const tell = (at: string | undefined) => {
+			did.push(`tell ${at}`);
+			told();
+		};
+		return { did, record, tell };
+	}
+
+	it("is written down as untold before the session is told, and as told only after", () => {
+		const { did, record, tell } = asked();
+
+		const as = tellOfKept(["/kept"], false, record, tell);
+
+		expect(did).toEqual([
+			"record untold",
+			"tell /record/untold",
+			"record told",
+		]);
+		expect(as).toBe("told");
+	});
+
+	it("stays untold where the telling threw, which is thrown on", () => {
+		const { did, record, tell } = asked(() => {
+			throw new Error("no inbox");
+		});
+
+		expect(() => tellOfKept(["/kept"], false, record, tell)).toThrow(
+			"no inbox",
+		);
+		expect(did).toEqual(["record untold", "tell /record/untold"]);
+	});
+
+	it("stays untold where the steer was withheld", () => {
+		const { did, record, tell } = asked();
+
+		const as = tellOfKept(["/kept"], true, record, tell);
+
+		expect(did).toEqual(["record untold", "tell /record/untold"]);
+		expect(as).toBe("untold");
+	});
+
+	it("is not written down a second time where no log was kept", () => {
+		const { did, record, tell } = asked();
+
+		const as = tellOfKept([], false, record, tell);
+
+		expect(did).toEqual(["record untold", "tell /record/untold"]);
+		expect(as).toBe("untold");
+	});
+
+	it("tells all the same where its record couldn't be written, of no record", () => {
+		const did: string[] = [];
+
+		tellOfKept(
+			["/kept"],
+			true,
+			() => undefined,
+			(at) => did.push(`tell ${at}`),
+		);
+
+		expect(did).toEqual(["tell undefined"]);
 	});
 });

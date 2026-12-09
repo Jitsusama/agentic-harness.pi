@@ -268,7 +268,9 @@ it("records one swapped onto in the folder that pi runs in where its log names a
 	mkdirSync(join(root, "logs"), { recursive: true });
 	writeFileSync(
 		log,
-		`${JSON.stringify({ type: "session", id: "c", cwd: "arrived" })}\n`,
+		// A folder wherever this runs, so only its being no whole path
+		// keeps it out.
+		`${JSON.stringify({ type: "session", id: "c", cwd: "." })}\n`,
 	);
 	const swapping = { sessionId: "b", cwd: root, instanceId: "inst-swapping" };
 

@@ -149,8 +149,10 @@ describe("the folder a resumed session's record names", () => {
 		["its log isn't named", () => undefined],
 		["its log can't be read", () => join(stateHome, "no-such.jsonl")],
 		["its log names no folder", () => logNaming()],
-		// Restore starts a session in the folder its record names.
-		["its log names a folder by no whole path", () => logNaming("arrived")],
+		// Restore starts a session in the folder its record names. Named
+		// as one that is a folder wherever this runs, so only its being
+		// no whole path keeps it out.
+		["its log names a folder by no whole path", () => logNaming(".")],
 		["the log is another session's", () => logNaming(ARRIVED, "sess-2")],
 		// Restore couldn't start it there: a folder removed since, or one
 		// of another machine's.
@@ -204,7 +206,7 @@ describe("the folder a resumed session's record names", () => {
 
 	it.each([
 		["its log isn't written yet", () => join(stateHome, "no-such.jsonl")],
-		["its log names a folder by no whole path", () => logNaming("placed")],
+		["its log names a folder by no whole path", () => logNaming(".")],
 		["the log is another session's", () => logNaming(PLACED_FOR, "sess-2")],
 		[
 			"its log names a folder that isn't on this machine",

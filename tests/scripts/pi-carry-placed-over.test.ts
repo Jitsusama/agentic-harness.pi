@@ -13,8 +13,10 @@
 import {
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -80,6 +82,43 @@ describe("pi-carry, arriving where the session's log stands under the name the o
 			undefined,
 		);
 		expect(record().told, "the record names what was told").toEqual([before]);
+	});
+
+	// The early record is the only word of that log an arrival killed
+	// while it reads the older ones leaves, so one that can't be written
+	// is said as it fails, by name, and the arrival goes on.
+	it("says at once where the log kept first couldn't be recorded, and arrives all the same", {
+		timeout: 90_000,
+	}, async () => {
+		const { arrive, told, recordAt, keptAs, steered } =
+			await cameBackToItsLog();
+		// A link where the arrivals folder stood: no record is written
+		// through one, since whoever made it chose where that lands.
+		const elsewhere = join(dirname(dirname(recordAt)), "elsewhere");
+		mkdirSync(elsewhere);
+		rmSync(dirname(recordAt), { recursive: true });
+		symlinkSync(elsewhere, dirname(recordAt));
+
+		const arrived = await arrive();
+
+		const before = keptAs.exec(arrived.stderr)?.[1] ?? "";
+		const lines = arrived.stderr.split("\n");
+		const early = lines.findIndex((line) =>
+			line.startsWith(
+				`pi-carry: couldn't record the log kept first at once, ${before}: `,
+			),
+		);
+		const last = lines.findIndex((line) =>
+			line.startsWith("pi-carry: couldn't record this arrival: "),
+		);
+		expect(before, "the log was kept first").not.toBe("");
+		expect(early, "the early record's failure names the log").not.toBe(-1);
+		expect(last, "the record written as it ends failed too").toBeGreaterThan(
+			early,
+		);
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(readdirSync(elsewhere), "nothing went through the link").toEqual([]);
+		expect(told().map((steer) => steer.text)).toEqual([steered(before)]);
 	});
 
 	// No later arrival finds that log again, so a steer that can't be
@@ -221,7 +260,7 @@ describe("pi-carry, arriving where the session's log stands under the name the o
 		const arrived = await arrive();
 		const again = await arrive();
 
-		expect(record().untold, "the first carried it on").toBe(undefined);
+		expect(record().untold, "once told, none is carried on").toBe(undefined);
 		expect(existsSync(before), "the log was kept first").toBe(true);
 		expect(arrived.code, "it arrived whole").toBe(0);
 		expect(arrived.stderr, "which kept none itself").not.toContain(

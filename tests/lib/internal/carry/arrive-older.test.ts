@@ -162,6 +162,77 @@ describe("the log a session left here, once the one a carry brought is placed", 
 		expect(existsSync(left), "it is left where it was").toBe(true);
 	});
 
+	// A person's stop comes as a signal, whose listener runs only once
+	// the arrival lets the loop turn: placing a log that isn't gzipped
+	// and asking what uses it only read and write files.
+	it("is left where it was by an arrival whose stop, told as what uses it was asked, is heard only once the loop turns", async () => {
+		const { from, home, store, left } = await leftBehind();
+		const stop = new AbortController();
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+			signal: stop.signal,
+			inUse: () => {
+				setImmediate(() => stop.abort("a person stopped it"));
+				return undefined;
+			},
+		});
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(said.slice(-2)).toEqual([
+			{
+				kind: "failed",
+				why: "Stopped while placing its session: a person stopped it.",
+			},
+			{ kind: "sessions", sessions: [] },
+		]);
+		expect(existsSync(left), "it is left where it was").toBe(true);
+	});
+
+	// Each older log is read whole as it is put aside, with no turn of
+	// the loop between them.
+	it("ends not whole, naming what it put aside, where its stop, told as it did so, is heard only once the loop turns", async () => {
+		const { from, home, store, left } = await leftBehind();
+		const stop = new AbortController();
+		const still = fakeClock();
+		let asked = false;
+
+		const { whole, said } = await arriveAt(
+			home,
+			from,
+			{
+				...still,
+				now: () => {
+					if (asked) setImmediate(() => stop.abort("a person stopped it"));
+					return still.now();
+				},
+			},
+			[],
+			{
+				sessions: store,
+				signal: stop.signal,
+				inUse: () => {
+					asked = true;
+					return undefined;
+				},
+			},
+		);
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(existsSync(left), "it was put aside by then").toBe(false);
+		expect(said.slice(-3)).toEqual([
+			expect.objectContaining({
+				kind: "sessions",
+				aside: [expect.stringContaining(`${left}.aside-`)],
+			}),
+			{
+				kind: "failed",
+				why: "Stopped while placing its session: a person stopped it.",
+			},
+			{ kind: "sessions", sessions: [] },
+		]);
+	});
+
 	// The rename is done by then, so the arrival that fails for the stop
 	// still names what it moved, in a line before its last.
 	it("names what it put aside where it was told to stop as it did so, and ends not whole", async () => {
@@ -450,12 +521,39 @@ describe("the log a carry's copy is placed over", () => {
 		);
 	});
 
+	// The session's older logs are read next, each whole: an arrival
+	// killed while they are has said no line, and no later arrival
+	// finds a log kept first again.
+	it("is told of at once where it is kept, before what uses the session's logs is asked", async () => {
+		const { from, home, store, scratch } = await leftBehind("another");
+		const clock = { now: () => 86_400_000, sleep: async () => {} };
+		await arriveAt(home, from, clock, [], { sessions: store });
+		const placed = placedIn(store, scratch);
+		appendFileSync(placed, typed("typed here while it was away"));
+		const order: string[] = [];
+
+		const { said } = await arriveAt(home, from, clock, [], {
+			sessions: store,
+			kept: (at) => order.push(`kept at ${at}`),
+			inUse: () => {
+				order.push("asked what uses its logs");
+				return undefined;
+			},
+		});
+
+		const before = `${placed}.aside-19700102T000000000Z`;
+		expect(order).toEqual([`kept at ${before}`, "asked what uses its logs"]);
+		expect(said.at(-1)).toMatchObject({ kind: "sessions", before });
+	});
+
 	it("is written over, and nothing said of it, where the copy begins with all it holds", async () => {
 		const { from, home, store, scratch } = await leftBehind("another");
 		await arriveAt(home, from, fakeClock(), [], { sessions: store });
+		const kept: string[] = [];
 
 		const { said } = await arriveAt(home, from, fakeClock(), [], {
 			sessions: store,
+			kept: (at) => kept.push(at),
 		});
 
 		expect(said.at(-1)).toEqual({
@@ -463,6 +561,7 @@ describe("the log a carry's copy is placed over", () => {
 			sessions: [{ id: SESSION, cwd: scratch }],
 		});
 		expect(renamedIn(store, scratch), "none was kept").toEqual([]);
+		expect(kept, "what it was told was kept").toEqual([]);
 	});
 
 	// A pi that closes writes entries once its copy is cut. Counted,
@@ -492,10 +591,10 @@ describe("the log a carry's copy is placed over", () => {
 		);
 	});
 
-	// The log kept to make way is the one log of the session there:
-	// left under a name pi lists nowhere alone, a start there began an
-	// empty session, and the next arrival found nothing to hold against.
-	it("stands under its own name alone where the copy couldn't be written after it was kept", async () => {
+	// The copy is staged whole before the log that stands is looked at,
+	// so a write refused before anything is staged keeps no log. One
+	// that fails once the log is kept is arrive-older-took-name's.
+	it("stands as it was, with none kept, where nothing could be staged to write the copy", async () => {
 		const { from, home, store, scratch } = await leftBehind("another");
 		await arriveAt(home, from, fakeClock(), [], { sessions: store });
 		const placed = placedIn(store, scratch);
