@@ -417,7 +417,7 @@ describe("reading which changes a typed line asks a review of", () => {
 	});
 
 	it.each([
-		["names a change and asks for no review", "see Shopify/world#12"],
+		["names a change and asks for no review", "compare Shopify/world#12"],
 		["asks for a review and names no change", "review it"],
 		["asks and names only in a quoted line", "> review Shopify/world#12"],
 		["holds review only inside another word", "preview Shopify/world#12"],
@@ -427,9 +427,12 @@ describe("reading which changes a typed line asks a review of", () => {
 		],
 		[
 			"holds the word only in a link's own letters",
-			"see https://github.com/Shopify/review/pull/12",
+			"compare https://github.com/Shopify/review/pull/12",
 		],
-		["holds the word only in a label's own letters", "see Shopify/review#12"],
+		[
+			"holds the word only in a label's own letters",
+			"compare Shopify/review#12",
+		],
 		["says a review is done", "I reviewed Shopify/world#12 yesterday"],
 		["says not to review it", "don't review Shopify/world#12 after all"],
 		["says to stop", "stop reviewing Shopify/world#12"],
@@ -469,6 +472,43 @@ describe("reading which changes a typed line asks a review of", () => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});
 
+	// UCG59E, 8 December: he typed "see" and a link, a review came of
+	// it, and its posting was held four and a half minutes for his yes.
+	it.each([
+		"see https://github.com/Shopify/world/pull/12",
+		"See: https://github.com/Shopify/world/pull/12.",
+		"please check https://github.com/Shopify/world/pull/12",
+		"check out https://github.com/Shopify/world/pull/12, please",
+		"see https://github.com/Shopify/world/pull/12 and https://github.com/Shopify/world/pull/12",
+	])("takes a change a line does nothing but point at: %s", (line) => {
+		expect(reviewsAskedFor(line)).toEqual([world("12")]);
+	});
+
+	it("takes a label a line does nothing but point at", () => {
+		expect(reviewsAskedFor("see Shopify/world#12")).toEqual([
+			{ repo: "shopify/world", number: "12" },
+		]);
+	});
+
+	// Among other words the link is a reference, and a review posted on
+	// it would be in the person's name unasked.
+	it.each([
+		"fix it, see https://github.com/Shopify/world/pull/12 for context",
+		"see how https://github.com/Shopify/world/pull/12 did it",
+		"see https://github.com/Shopify/world/pull/12 for the reason",
+		"I see https://github.com/Shopify/world/pull/12",
+		"check that https://github.com/Shopify/world/pull/12 merged",
+		"don't check https://github.com/Shopify/world/pull/12 yet",
+		"seen https://github.com/Shopify/world/pull/12",
+		"https://github.com/Shopify/world/pull/12",
+		"> see https://github.com/Shopify/world/pull/12",
+	])(
+		"takes none from a line that points among other words, or says none: %s",
+		(line) => {
+			expect(reviewsAskedFor(line)).toEqual([]);
+		},
+	);
+
 	it("leaves a quoted line's change out of an ask made outside it", () => {
 		expect(
 			reviewsAskedFor("> Shopify/world#12\nreview Shopify/world#13"),
@@ -488,6 +528,13 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 		// Which link leads to a change to review is not the program's to
 		// tell: what bounds this is the run the line starts.
 		"look at why https://builds.example/runs/7 is red",
+		// A line that does nothing but point at it (UCG59E, 8 December).
+		`see ${message}`,
+		`See ${message}.`,
+		`please check ${message}`,
+		`check out: ${message}`,
+		`see ${message}, ${message} and ${message}`,
+		`thanks for that\nsee ${message}`,
 	])(
 		"is so of a line that asks and holds a link that is no change: %s",
 		(line) => {
@@ -497,8 +544,18 @@ describe("reading whether a typed line asks a review of what a link leads to", (
 
 	it.each([
 		["holds no link", "take a look"],
-		["asks for nothing", `see ${message}`],
-		["asks only in a link's own letters", "see https://chat.example/review/17"],
+		["asks for nothing", `compare ${message}`],
+		["is a link and no word", message],
+		["points with no link", "see"],
+		["points among other words", `see ${message} for context`],
+		["points after other words", `fix the build, see ${message}`],
+		["points at what it says to see in it", `see what ${message} says`],
+		["points only in a quoted line", `> see ${message}\nok`],
+		["points and says not to post", `see ${message}\ndon't post it`],
+		[
+			"asks only in a link's own letters",
+			"compare https://chat.example/review/17",
+		],
 		["asks only in a quoted line", `> take a look at ${message}\nok`],
 		["says not to", `don't review ${message} yet`],
 		["says not to look at it", `don't look at ${message} yet`],
