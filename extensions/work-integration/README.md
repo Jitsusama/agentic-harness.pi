@@ -442,6 +442,66 @@ with 2,061 cost 29 s and 19 s a take, so a run took 20 of 1,800.
 Dropping a merged branch with `git branch -D` still reads them all,
 but that cost 0.27 s with 1,130, and detached snapshots, most of
 what a sweep takes, have no branch to drop.
+A tree whose sessions all read as ended here is still kept where the
+machine's node says one of them stands: it runs, is parked, or was
+carried to another machine, where it lives on though no process here
+is its own. The node is asked once a run, before any record's lock
+is taken, by its own reader over the folder of tree records: at the
+worker socket the machine lays for each realm's node, and where it
+lays none, at the node's own. A session the node says nothing of
+keeps a tree only where this machine's side of a quest's handover
+holds a done file of its carry that reads as one and it hasn't come
+back whole since; a file that is only a name marks nothing, nor does
+another machine's side. A tree kept this way is left whole for that
+run, out of the idle rules below too, since those can take a tree
+the ended rules keep. The node's word only ever keeps: a reader that
+is missing, too old to know the ask, refuses, runs past twenty
+seconds or answers what isn't read here changes nothing, an answer
+is taken whole or not at all, and the trees are judged as before.
+The log line's `node` counts the trees kept, as `runs`, `parked`,
+`carried` and `marked`, those left to the old rules as
+`unknownAsBefore`, and in `unread` why a reader wasn't read, down to
+the line and word of an answer. `tidy` and `reclaim` keep by the
+same word and say nothing of an unread node.
+A tree a live quest claims until spent stayed for as long as the
+quest lived where its branch was on no remote, though every session
+it was cut for had ended. The node's reader says a record `free`
+once each session it names ended there a day ago, and such a tree
+now loses one keep among the ended trees and no other: the one that
+held a claimed tree on a branch no remote holds. That road reads the
+tree again just before it goes, for a stash made on its branch, a
+commit only its own history holds and a file git's status hides, and
+its branch stays in the checkout. Every other keep stands as it did:
+a claimed tree a stash was made on stays, and so does a detached one
+at a commit no remote holds or with one only its history holds. It
+is counted spent only where every record of that tree, of one around
+it and of one within it reads `free`, each of its sessions an end the
+node watched leave (by `own`, `seen` and `leaving`, those three), and
+the sessions named are the ones its records here name. That is
+judged again under the record's lock as it goes, each link followed
+anew, and a read that fails there keeps the tree. The word must also
+have been asked for as one that frees must be. Its reader is the one
+the system's own profile holds, which only the machine's owner lays;
+one found by the search path still keeps trees and frees none. Where
+the machine's folder of worker sockets lists any, every one listed
+is asked and no other, that folder its owner's alone to write; where
+it lists none, only this session's realm's node and home's are
+asked, and only on Linux, where the fence leaves a command nowhere
+to serve a socket in a node's place. Every node must answer whole.
+Otherwise nothing is spent that run, and the log line's
+`node.unfreed` says why. `node.spent` counts the trees so judged,
+and `node.unspent` counts the rest by what stood in the way, as "the
+node says kept of a record of it". Last, the machine's owner must
+have switched the word on to free, as `"nodeWordFrees": true` in the
+package config's `work` section. A node says it watched a session
+leave, and a build of it older than its fix for a look that read
+nothing says so of a leaving it never saw; no answer says which
+build a node runs, so the config does. It is off unless written, the
+word then keeping trees as before and freeing none, and it is read
+only where all else is sound, so a machine with it off still says in
+`unfreed` what else stands in the way. The first runs on a machine
+are worth reading for those three before it is turned on.
+`tidy` and `reclaim` read a quest's claim as before.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,
 and one the broker never cut are left alone; one claimed only until

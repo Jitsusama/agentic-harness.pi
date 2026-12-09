@@ -78,6 +78,8 @@ const idle: {
 	takesNone?: boolean;
 	/** How many kept idle trees the run passed over unjudged. */
 	stood?: number;
+	/** What the node's word of sessions kept, as the run counted it. */
+	node?: Record<string, number | string>;
 	/** How many idle trees of each of three kinds its time left unjudged. */
 	left?: number;
 	/** How many trees git or a provider wouldn't remove. */
@@ -149,6 +151,7 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 			kept: [...keeps],
 			...(idle.partly === undefined ? {} : { idleUnjudged: idle.partly }),
 			...(idle.stood === undefined ? {} : { idleStood: idle.stood }),
+			...(idle.node === undefined ? {} : { node: idle.node }),
 			...(idle.left === undefined
 				? {}
 				: {
@@ -195,6 +198,7 @@ beforeEach(() => {
 	delete idle.partly;
 	delete idle.takesNone;
 	delete idle.stood;
+	delete idle.node;
 	delete idle.left;
 	delete idle.refuses;
 	keeps.length = 0;
@@ -545,6 +549,29 @@ it("says how many kept idle trees it passed over unjudged", async () => {
 		idleStood?: number;
 	};
 	expect(line.idleStood, "the kept trees it passed over").toBe(828);
+});
+
+it("says what the node's word of sessions kept, and why it wasn't read", async () => {
+	idle.node = {
+		runs: 2,
+		parked: 0,
+		carried: 1,
+		marked: 1,
+		unknownAsBefore: 3,
+		unread: "no node's socket stands on this machine",
+	};
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		node?: Record<string, number | string>;
+	};
+	expect(line.node, "the node's keeps, as the run counted them").toEqual(
+		idle.node,
+	);
 });
 
 it("writes each take's reason into its line, as the sweep gave it", async () => {
