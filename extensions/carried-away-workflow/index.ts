@@ -56,9 +56,10 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/host.ts";
 import { endConversation } from "../../lib/core/session/owner.ts";
-import { namedOn } from "../../lib/internal/carry/arrival-holds.ts";
 import {
-	toldIn,
+	lookedIn,
+	placedIn,
+	UNRECORDED_LOOKED,
 	UNRECORDED_TOLD,
 	unrecordedOf,
 	unrecordedSaid,
@@ -99,7 +100,10 @@ import {
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
-import { treeRecordDir } from "../../lib/internal/work-records.ts";
+import {
+	treeRecordDir,
+	treesHeldByNow,
+} from "../../lib/internal/work-records.ts";
 import {
 	type NodeSession,
 	nodeSessionsAt,
@@ -169,7 +173,7 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 						if (ctx.hasUI) ctx.ui.notify(stood, "warning");
 						if (!ctx.hasUI || hosted()) process.stderr.write(`${stood}\n`);
 					}
-					tellUnrecorded(pi, ctx, asked.workspaces, looking.records);
+					await tellUnrecorded(pi, ctx, asked.workspaces, looking.records);
 					return;
 				}
 				away = settled.away;
@@ -299,38 +303,59 @@ const LOOK = "`mycelium sessions` says where each session runs.";
 /**
  * Tells the session, once for each arrival, of the trees its arrival
  * here put in place and the work tool's records in `records` don't
- * name it on (arrival-unrecorded.ts). Steered, so it starts no turn,
- * and kept in its log, which is what says an arrival was told of.
+ * name it on (arrival-unrecorded.ts). It starts no turn and is
+ * steered into none. The session's log keeps which arrivals were
+ * looked at, told of or not, so each costs one reading of the
+ * records, and that one off the thread, where it reads them for
+ * this session's trees alone and removes none. A start waits on it
+ * no longer than {@link LOOK_WITHIN_MS}; one that ran late, or
+ * records that can't be read, say nothing and keep nothing, so the
+ * next start looks again.
  */
-function tellUnrecorded(
+async function tellUnrecorded(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
 	workspaces: string,
 	records: string = treeRecordDir(),
-): void {
+): Promise<void> {
 	try {
 		const session = ctx.sessionManager.getSessionId();
-		const found = unrecordedOf(
+		const placed = placedIn(
 			workspaces,
 			session,
-			namedOn(records, session),
-			toldIn(ctx.sessionManager.getEntries()),
+			lookedIn(ctx.sessionManager.getEntries()),
 		);
-		if (found.length === 0) return;
-		pi.sendMessage(
-			{
-				customType: UNRECORDED_TOLD,
-				content: unrecordedSaid(session, found),
-				display: true,
-				details: { arrivals: found.map((one) => one.at) },
-			},
-			{ deliverAs: "steer" },
-		);
+		if (placed.length === 0) return;
+		const held = await treesHeldByNow(session, records, LOOK_WITHIN_MS);
+		const found = unrecordedOf(placed, held);
+		if (found.length > 0) {
+			pi.sendMessage(
+				{
+					customType: UNRECORDED_TOLD,
+					content: unrecordedSaid(session, found),
+					display: true,
+					details: { arrivals: found.map((one) => one.at) },
+				},
+				{ triggerTurn: false },
+			);
+		}
+		pi.appendEntry(UNRECORDED_LOOKED, {
+			arrivals: placed.map((one) => one.at),
+		});
 	} catch {
 		// A word of what a carry would leave is no reason to keep a
-		// session from starting: it starts untold, and is told next time.
+		// session from starting: it starts untold, with nothing kept, and
+		// the next start looks again.
 	}
 }
+
+/**
+ * How long a start waits on the work tool's records for the trees
+ * its session holds. A listing this process keeps answers at once;
+ * a reading of thousands of records on a loaded machine has run for
+ * most of a minute, which no start is held for.
+ */
+const LOOK_WITHIN_MS = 2_000;
 
 function stoodOf(session: string, stood: Stood): string {
 	const { file, why } = stood;

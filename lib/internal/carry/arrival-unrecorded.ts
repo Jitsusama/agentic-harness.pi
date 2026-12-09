@@ -14,10 +14,19 @@
  * commit made in it since.
  *
  * So the pi that starts the session reads what its arrival recorded
- * and tells it of each tree left so, once for each arrival. It costs
- * one look for a record in each quest's scratch at a start, and where
- * the pi-carry is this harness's own it finds nothing to say: every
- * tree is then named in the records or its line says why not.
+ * and tells it of each tree left so. Each arrival is looked at once:
+ * the session's log keeps that it was ({@link UNRECORDED_LOOKED}), as
+ * state, which a host's view of a log keeps through a compaction
+ * where a message goes. It costs one look for a record in each
+ * quest's scratch at a start, and, once for each arrival that placed
+ * a tree which stands, one reading of the work tool's records for
+ * the session's trees, off the thread, by whoever asks. Where the
+ * pi-carry is this harness's own that reading finds every tree named
+ * and nothing is said.
+ *
+ * What a start looks at is bounded as what it says is: an arrival's
+ * record is a megabyte at most, so the places it names are made one
+ * and only the first few are looked at on disk ({@link MOST_ASKED}).
  *
  * It says, and writes no record. The records are what a fence grants
  * a session its trees by, and an arrival's record lies in the quest's
@@ -29,24 +38,31 @@
  *
  * What it doesn't do: keep a quest's command from writing a record
  * that names a folder of its choosing, which the session is then told
- * to push from, or from removing one, so nothing is told; tell again
- * of an arrival once the session's log holds the telling, though a
- * tree's record went after it; or tell a session whose pi is as old
- * as its pi-carry.
+ * to push from, or from removing one, so nothing is told; look again
+ * at an arrival once the session's log holds that it was looked at,
+ * though a tree's record went after it; look at the places an arrival
+ * names past the first few; or tell a session whose pi is as old as
+ * its pi-carry. Every quest's scratch is read for the session's
+ * record, so a command of another quest that knows a session's name
+ * can write one for it.
  */
 
 import { readdirSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { count } from "../../ui/count.ts";
 import { isRecord } from "../record.ts";
+import { followed } from "./arrival-holds.ts";
 import { recordRead } from "./arrival-record.ts";
 import { checkoutSaid } from "./last-copy.ts";
 
-/** The message a session is told of such trees with, as its log keeps it. */
+/** The message a session is told of such trees with. */
 export const UNRECORDED_TOLD = "carry-unrecorded-trees";
 
-/** One arrival's trees that no record names its session on. */
-export interface Unrecorded {
+/** The entry a session's log keeps of the arrivals it was looked at for. */
+export const UNRECORDED_LOOKED = "carry-unrecorded-looked";
+
+/** One arrival's trees: those it placed that stand, or those of them no record names. */
+export interface ArrivalTrees {
 	/** When it arrived, as its record says. */
 	readonly at: string;
 	/** Each such tree's place. */
@@ -56,54 +72,67 @@ export interface Unrecorded {
 /** The most trees a telling names; the rest it counts. */
 const MOST_TOLD = 5;
 
+/** The most places one arrival names that are looked at on disk. */
+const MOST_ASKED = 20;
+
 /** The longest a record's time is taken as one. */
 const MOST_TIME = 40;
 
 /**
- * The arrivals a session's log shows it was told of already, by the
- * time each telling's details name.
+ * The arrivals a session's log shows it was looked at for already, by
+ * the time each such entry names.
  */
-export function toldIn(entries: readonly unknown[]): ReadonlySet<string> {
-	const told = new Set<string>();
+export function lookedIn(entries: readonly unknown[]): ReadonlySet<string> {
+	const looked = new Set<string>();
 	for (const entry of entries) {
 		if (!isRecord(entry)) continue;
-		if (entry.type !== "custom_message") continue;
-		if (entry.customType !== UNRECORDED_TOLD) continue;
-		const arrivals = isRecord(entry.details) ? entry.details.arrivals : [];
+		if (entry.type !== "custom") continue;
+		if (entry.customType !== UNRECORDED_LOOKED) continue;
+		const arrivals = isRecord(entry.data) ? entry.data.arrivals : [];
 		if (!Array.isArray(arrivals)) continue;
-		for (const at of arrivals) if (typeof at === "string") told.add(at);
+		for (const at of arrivals) if (typeof at === "string") looked.add(at);
 	}
-	return told;
+	return looked;
 }
 
 /**
  * Each arrival of `session` recorded in a quest's scratch under
- * `workspaces` that cloned or fetched a tree which still stands, whose
- * line says nothing of its record, and which `heldNow` says the
- * records don't name the session on; in the order of the quests'
- * names, each tree once. An arrival in `told` is left out, as is one
- * whose record doesn't read or names no time.
+ * `workspaces` that cloned or fetched a tree which still stands and
+ * whose line says nothing of its record, with those trees; in the
+ * order of the quests' names, each tree once. The places an arrival
+ * names are made one before any is looked at, and only the first
+ * {@link MOST_ASKED} are. An arrival in `looked` is left out, as is
+ * one whose record doesn't read or names no time.
  */
-export function unrecordedOf(
+export function placedIn(
 	workspaces: string,
 	session: string,
-	heldNow: (path: string) => boolean,
-	told: ReadonlySet<string> = new Set(),
-): readonly Unrecorded[] {
+	looked: ReadonlySet<string> = new Set(),
+): readonly ArrivalTrees[] {
 	return questsIn(workspaces).flatMap((quest) => {
 		const arrival = arrivalIn(join(workspaces, quest), session);
-		if (arrival === undefined || told.has(arrival.at)) return [];
-		const trees = [
-			...new Set(
-				arrival.said.flatMap((line) => {
-					const path = placedBy(line);
-					return path !== undefined && stands(path) && !heldNow(path)
-						? [path]
-						: [];
-				}),
-			),
-		];
+		if (arrival === undefined || looked.has(arrival.at)) return [];
+		const named = new Set(arrival.said.flatMap((line) => placedBy(line) ?? []));
+		const trees = [...named].slice(0, MOST_ASKED).filter(stands);
 		return trees.length === 0 ? [] : [{ at: arrival.at, trees }];
+	});
+}
+
+/**
+ * The arrivals among `placed` with a tree that isn't among `held`,
+ * the folders the work tool's records name the session on, however
+ * either spells it; each with those trees alone.
+ */
+export function unrecordedOf(
+	placed: readonly ArrivalTrees[],
+	held: readonly string[],
+): readonly ArrivalTrees[] {
+	const named = new Set(held.flatMap((path) => [path, followed(path)]));
+	return placed.flatMap(({ at, trees }) => {
+		const left = trees.filter(
+			(path) => !named.has(path) && !named.has(followed(path)),
+		);
+		return left.length === 0 ? [] : [{ at, trees: left }];
 	});
 }
 
@@ -114,7 +143,7 @@ export function unrecordedOf(
  */
 export function unrecordedSaid(
 	session: string,
-	found: readonly Unrecorded[],
+	found: readonly ArrivalTrees[],
 ): string {
 	const trees = [...new Set(found.flatMap((one) => one.trees))];
 	const more = trees.length - MOST_TOLD;

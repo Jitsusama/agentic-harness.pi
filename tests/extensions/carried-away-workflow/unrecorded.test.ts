@@ -7,25 +7,34 @@
  * arrival was looked at, so the records are read for it once.
  */
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
 	rmSync,
-	writeFileSync,
+	utimesSync,
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
-import { recordArrival } from "../../../lib/internal/carry/arrival-record.ts";
 import {
+	arrivalRecordOf,
+	recordArrival,
+} from "../../../lib/internal/carry/arrival-record.ts";
+import {
+	UNRECORDED_LOOKED as LOOKED,
 	UNRECORDED_TOLD,
 	unrecordedSaid,
 } from "../../../lib/internal/carry/arrival-unrecorded.ts";
 import {
 	appended,
+	carried,
 	context,
+	exitListenersOf,
 	folder,
+	LEFT,
 	loaded,
+	on,
 	putBack,
 	QUEST,
 	SESSION,
@@ -36,9 +45,6 @@ import {
 afterEach(putBack);
 
 const AT = "2026-12-09T10:00:00.000Z";
-
-/** What a log keeps of the arrivals its session was looked at for. */
-const LOOKED = "carry-unrecorded-looked";
 
 /** Quests' scratch where the session's arrival recorded a tree it cloned, which stands. */
 function arrivedWithTree(): { workspaces: string; tree: string } {
@@ -123,15 +129,21 @@ describe("a start of a session where it arrived with a tree no record names it o
 		).toEqual([{ type: LOOKED, data: { arrivals: [AT] } }]);
 	});
 
-	// Records that can't be read name nobody, and say nothing either.
+	// Records that can't be looked at name nobody, and say nothing either.
 	it("tells it nothing where the records can't be read, and keeps nothing, so the next start looks again", async () => {
 		const { workspaces } = arrivedWithTree();
-		const records = join(folder("records"), "no-folder");
-		writeFileSync(records, "");
+		const locked = folder("locked");
+		const records = join(locked, "records");
+		mkdirSync(records);
 		const handlers = loaded({ workspaces, records });
 		const { ctx } = context("tui");
+		chmodSync(locked, 0o000);
 
-		await expect(start(handlers, ctx)).resolves.toBeUndefined();
+		try {
+			await expect(start(handlers, ctx)).resolves.toBeUndefined();
+		} finally {
+			chmodSync(locked, 0o700);
+		}
 
 		expect(sent).toEqual([]);
 		expect(appended).toEqual([]);
@@ -156,6 +168,35 @@ describe("a start of a session where it arrived with a tree no record names it o
 
 		expect(readdirSync(records).sort()).toEqual(before);
 		expect(existsSync(tree), "and the tree stands").toBe(true);
+	});
+
+	// Its log here has left: a message written into it would be in no
+	// copy that went. The arrival is from before that carry, as its
+	// record's own time on disk says.
+	it("tells it nothing at a start that is turned away, of a session that runs elsewhere now", async () => {
+		const workspaces = carried();
+		const tree = join(folder("disk"), "app");
+		mkdirSync(tree);
+		const before = LEFT - 60 * 60_000;
+		recordArrival(join(workspaces, QUEST), SESSION, {
+			at: new Date(before).toISOString(),
+			from: "/handover/desk",
+			whole: true,
+			said: [{ kind: "tree", path: tree, branch: "main", did: "cloned" }],
+		});
+		utimesSync(
+			arrivalRecordOf(join(workspaces, QUEST), SESSION),
+			before / 1000,
+			before / 1000,
+		);
+		const handlers = loaded({ workspaces, rows: [on("penelope")] });
+		const { ctx, said } = context("tui");
+
+		await exitListenersOf(async () => start(handlers, ctx));
+
+		expect(said, "it is turned away").toHaveLength(1);
+		expect(sent).toEqual([]);
+		expect(appended).toEqual([]);
 	});
 
 	// A reload is of a session this pi already opened and told.

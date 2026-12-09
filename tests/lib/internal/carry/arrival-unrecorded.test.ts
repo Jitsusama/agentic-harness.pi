@@ -5,7 +5,8 @@
  * than the harness its pi runs leaves behind. The record of an arrival
  * lies in the quest's scratch, which the quest's own commands can
  * write, so it is read only as a plain file in a folder of its own,
- * and each place it names is said bounded, on one line, in quotes.
+ * only the first few places it names are looked at, and each is said
+ * bounded, on one line, in quotes.
  */
 
 import {
@@ -23,8 +24,9 @@ import {
 	recordArrival,
 } from "../../../../lib/internal/carry/arrival-record.ts";
 import {
-	toldIn,
-	UNRECORDED_TOLD,
+	lookedIn,
+	placedIn,
+	UNRECORDED_LOOKED,
 	unrecordedOf,
 	unrecordedSaid,
 } from "../../../../lib/internal/carry/arrival-unrecorded.ts";
@@ -71,11 +73,8 @@ function arrived(
 	return workspaces;
 }
 
-/** Records that name the session on nothing. */
-const none = () => false;
-
-describe("the trees an arrival left unrecorded", () => {
-	it("names each tree it cloned or fetched that stands and no record names the session on", () => {
+describe("the trees an arrival put in place that stand", () => {
+	it("names each tree it cloned or fetched that stands", () => {
 		const app = standing("app");
 		const lib = standing("lib");
 		const workspaces = arrived([
@@ -84,24 +83,20 @@ describe("the trees an arrival left unrecorded", () => {
 			{ kind: "sessions", sessions: [] },
 		]);
 
-		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([
+		expect(placedIn(workspaces, SESSION)).toEqual([
 			{ at: AT, trees: [app, lib] },
 		]);
 	});
 
-	it("leaves out a tree the records name the session on, and one its arrival told it of itself", () => {
+	it("leaves out a tree its arrival told the session of itself", () => {
 		const app = standing("app");
-		const held = standing("held");
 		const said = standing("said");
 		const workspaces = arrived([
 			tree(app),
-			tree(held),
 			tree(said, { unheld: "It stood here before." }),
 		]);
 
-		expect(unrecordedOf(workspaces, SESSION, (path) => path === held)).toEqual([
-			{ at: AT, trees: [app] },
-		]);
+		expect(placedIn(workspaces, SESSION)).toEqual([{ at: AT, trees: [app] }]);
 	});
 
 	it("leaves out a tree that was refused, one whose folder went and a place that is no folder", () => {
@@ -116,9 +111,7 @@ describe("the trees an arrival left unrecorded", () => {
 			tree(app),
 		]);
 
-		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([
-			{ at: AT, trees: [app] },
-		]);
+		expect(placedIn(workspaces, SESSION)).toEqual([{ at: AT, trees: [app] }]);
 	});
 
 	it("names a tree once, and none whose place isn't written whole", () => {
@@ -132,9 +125,7 @@ describe("the trees an arrival left unrecorded", () => {
 			tree(app),
 		]);
 
-		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([
-			{ at: AT, trees: [app] },
-		]);
+		expect(placedIn(workspaces, SESSION)).toEqual([{ at: AT, trees: [app] }]);
 	});
 
 	// A record is the quest's own commands' to write, up to a megabyte:
@@ -150,7 +141,7 @@ describe("the trees an arrival left unrecorded", () => {
 			trees.flatMap((path) => [tree(path), tree(path)]),
 		);
 
-		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([
+		expect(placedIn(workspaces, SESSION)).toEqual([
 			{ at: AT, trees: trees.slice(0, 20) },
 		]);
 	});
@@ -160,7 +151,7 @@ describe("the trees an arrival left unrecorded", () => {
 		const other = { kind: "note", path: app, did: "cloned" };
 		const workspaces = arrived([other as unknown as ArrivalLine]);
 
-		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([]);
+		expect(placedIn(workspaces, SESSION)).toEqual([]);
 	});
 
 	it("reads the session's arrival for each quest, in the order of their names, and no other session's", () => {
@@ -178,13 +169,13 @@ describe("the trees an arrival left unrecorded", () => {
 			said: [tree(standing("theirs"))],
 		});
 
-		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([
+		expect(placedIn(workspaces, SESSION)).toEqual([
 			{ at: AT, trees: [app] },
 			{ at: "2026-12-09T11:00:00.000Z", trees: [lib] },
 		]);
 	});
 
-	it("leaves out an arrival the session was told of, and one that left no such tree", () => {
+	it("leaves out an arrival the session was looked at for, and one that placed no such tree", () => {
 		const app = standing("app");
 		const workspaces = arrived([tree(app)]);
 		arrived([tree(standing("lib"), { unheld: "It stood here before." })], {
@@ -194,10 +185,10 @@ describe("the trees an arrival left unrecorded", () => {
 		});
 
 		expect(
-			unrecordedOf(workspaces, SESSION, none),
-			"the one with a tree left so is named",
+			placedIn(workspaces, SESSION),
+			"the one with such a tree is named",
 		).toEqual([{ at: AT, trees: [app] }]);
-		expect(unrecordedOf(workspaces, SESSION, none, new Set([AT]))).toEqual([]);
+		expect(placedIn(workspaces, SESSION, new Set([AT]))).toEqual([]);
 	});
 
 	// The folder is the quest's own commands' to write: one made a link
@@ -208,7 +199,7 @@ describe("the trees an arrival left unrecorded", () => {
 		const workspaces = arrived([tree(app)]);
 		const scratch = join(workspaces, QUEST);
 		expect(
-			unrecordedOf(workspaces, SESSION, none),
+			placedIn(workspaces, SESSION),
 			"it is named while the record is a plain file in its own folder",
 		).toHaveLength(1);
 
@@ -217,7 +208,7 @@ describe("the trees an arrival left unrecorded", () => {
 		renameSync(record, aside);
 		symlinkSync(aside, record);
 		expect(
-			unrecordedOf(workspaces, SESSION, none),
+			placedIn(workspaces, SESSION),
 			"a record that is a link is not read",
 		).toEqual([]);
 
@@ -227,7 +218,7 @@ describe("the trees an arrival left unrecorded", () => {
 		renameSync(join(scratch, ARRIVALS), moved);
 		symlinkSync(moved, join(scratch, ARRIVALS));
 		expect(
-			unrecordedOf(workspaces, SESSION, none),
+			placedIn(workspaces, SESSION),
 			"nor one in a folder that is a link",
 		).toEqual([]);
 	});
@@ -251,10 +242,41 @@ describe("the trees an arrival left unrecorded", () => {
 		mkdirSync(join(third, ARRIVALS), { recursive: true });
 		writeFileSync(arrivalRecordOf(third, SESSION), "{ not json");
 
-		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([]);
+		expect(placedIn(workspaces, SESSION)).toEqual([]);
 		expect(
-			unrecordedOf(join(workspaces, "nowhere"), SESSION, none),
+			placedIn(join(workspaces, "nowhere"), SESSION),
 			"nor from scratches that can't be listed",
+		).toEqual([]);
+	});
+});
+
+describe("the trees among them that no record names the session on", () => {
+	const LATER = "2026-12-09T11:00:00.000Z";
+
+	it("leaves out each tree the records name, and an arrival all of whose trees they name", () => {
+		const placed = [
+			{ at: AT, trees: ["/w/app", "/w/held"] },
+			{ at: LATER, trees: ["/w/held"] },
+		];
+
+		expect(unrecordedOf(placed, ["/w/held", "/w/other"])).toEqual([
+			{ at: AT, trees: ["/w/app"] },
+		]);
+		expect(unrecordedOf(placed, []), "with no tree held").toEqual(placed);
+	});
+
+	it("knows a tree the records spell through a link, and one the arrival does", () => {
+		const app = standing("app");
+		const lib = standing("lib");
+		const links = folder(made, "links");
+		symlinkSync(app, join(links, "app"));
+		symlinkSync(lib, join(links, "lib"));
+
+		expect(
+			unrecordedOf(
+				[{ at: AT, trees: [app, join(links, "lib")] }],
+				[join(links, "app"), lib],
+			),
 		).toEqual([]);
 	});
 });
@@ -315,33 +337,32 @@ describe("what a session is told of them", () => {
 	});
 });
 
-describe("the arrivals a log shows its session was told of", () => {
-	const told = (arrivals: unknown, customType = UNRECORDED_TOLD) => ({
-		type: "custom_message",
+describe("the arrivals a log shows its session was looked at for", () => {
+	const looked = (arrivals: unknown, customType = UNRECORDED_LOOKED) => ({
+		type: "custom",
 		customType,
-		content: "…",
-		details: { arrivals },
+		data: { arrivals },
 	});
 
-	it("takes each time a telling names, from every telling in the log", () => {
+	it("takes each time such an entry names, from every one in the log", () => {
 		expect([
-			...toldIn([
+			...lookedIn([
 				{ type: "message" },
-				told([AT]),
-				told(["2026-12-09T11:00:00.000Z", 7]),
+				looked([AT]),
+				looked(["2026-12-09T11:00:00.000Z", 7]),
 			]),
 		]).toEqual([AT, "2026-12-09T11:00:00.000Z"]);
 	});
 
 	it("takes nothing from another kind of entry, or one that names no arrivals", () => {
 		expect([
-			...toldIn([
-				told([AT], "mesh-noted"),
-				{ ...told([AT]), type: "custom" },
-				told(AT),
-				{ type: "custom_message", customType: UNRECORDED_TOLD },
+			...lookedIn([
+				looked([AT], "mesh-noted"),
+				{ ...looked([AT]), type: "custom_message" },
+				looked(AT),
+				{ type: "custom", customType: UNRECORDED_LOOKED },
 				null,
-				"told",
+				"looked",
 			]),
 		]).toEqual([]);
 	});

@@ -141,23 +141,32 @@ its pi runs, which writes no record and says nothing: the tree then
 stands unrecorded, and a carry onward leaves it behind with what was
 committed in it since.
 
-So the session is told of each such tree, once for each arrival, in a
-message steered into its conversation that starts no turn: how many,
-the first five by place, and to push what is committed in them before
-it is carried on. Its log keeps which arrivals it was told of, so a
-later start tells it nothing again.
+So the session is told of each such tree in a message that starts no
+turn and is steered into none: how many, the first five by place, and
+to push what is committed in them before it is carried on. Each
+arrival is looked at once. The session's log keeps which were, told
+of or not, as state (`carry-unrecorded-looked`), which a host's view
+of a log keeps through a compaction where a message goes.
 
 What it gives: a session that would lose commits at its next carry
 hears so while it can still push. What it costs: one look for a record
-in each quest's scratch at a start, and nothing is said where the
+in each quest's scratch at a start; and, once for each arrival that
+placed a tree which stands, one reading of the work tool's records
+for the session's trees. That reading runs off the thread and removes
+no record, and a start waits on it for two seconds at most. One that
+ran late, or records that can't be read, say nothing and keep
+nothing, so the next start looks again. Nothing is said where the
 pi-carry is this harness's own.
 
 It says, and writes no record. The records are what a fence grants a
 session its trees by, and an arrival's record lies in the quest's
-scratch, where a fenced command can write one. So it also can't keep
-such a command from naming a folder of its choosing there, which the
-session is then told to push from, or from removing the record, so
-nothing is told.
+scratch, where a fenced command can write one. So what a start does
+for it is bounded: the places it names are made one, and only the
+first twenty are looked at on disk. It can't keep such a command from
+naming a folder of its choosing there, which the session is then told
+to push from, or from removing the record, so nothing is told. Every
+quest's scratch is read for the session's record, so a command of
+another quest that knows the session's name can write one for it.
 
 ## Where It Doesn't Apply
 
