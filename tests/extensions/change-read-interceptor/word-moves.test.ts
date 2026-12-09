@@ -5,25 +5,19 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+	takeUpWord,
+	WORD_WORK,
+} from "../../../extensions/change-read-interceptor/word.ts";
+import {
 	REARM_EVERY_MS,
 	REARM_MS,
 	SETTLE_MS,
-	takeUpWord,
 	WORD_WATCH_MS,
-	WORD_WORK,
 	type Word,
 	type WordEnd,
-} from "../../../extensions/change-read-interceptor/word.ts";
-import {
-	begun,
-	latest,
-	moves,
-	passes,
-	promised,
-	standInWatcher,
-	UNIT,
-	watching,
-} from "./stand-ins.ts";
+} from "../../../lib/mesh/unit-word.ts";
+import { latest, standInWatcher } from "../../support/sense-stand-ins.ts";
+import { begun, moves, passes, promised, UNIT, watching } from "./stand-ins.ts";
 
 describe("a watch a reload's new load takes up", () => {
 	it("watches on through the new watcher, lowering the old sense, with what it last heard", async () => {
@@ -238,16 +232,33 @@ describe("a watch a move carries", () => {
 		expect(stage.jobs.outcomes[0]?.summary).toContain("checks failing");
 	});
 
-	it("keeps to the two hours it began with, and says where the node told nothing", async () => {
+	it("keeps to the two hours it began with", async () => {
 		const { stage, taking } = takenUp(CARRIED);
 		taking?.start(stage.jobs.adopt("j7"));
+		moves(latest(stage.senses), { checks: "pending" });
 
 		stage.clock.advance(WORD_WATCH_MS - 60 * 60_000 - 1);
 		expect(stage.jobs.outcomes).toEqual([]);
 		stage.clock.advance(1);
 
+		expect(stage.jobs.outcomes[0]?.summary).toMatch(
+			/^No word that shop\/world#12 came to rest in two hours of watching\. /,
+		);
+	});
+
+	// It came with its job, so the session was told to expect word: a
+	// node that takes the want and never reads the change would leave
+	// it waiting on silence.
+	it("says after three minutes where the node here tells nothing of it", async () => {
+		const { stage, taking } = takenUp(CARRIED);
+		taking?.start(stage.jobs.adopt("j7"));
+
+		stage.clock.advance(SETTLE_MS - 1);
+		expect(stage.jobs.outcomes).toEqual([]);
+		stage.clock.advance(1);
+
 		expect(stage.jobs.outcomes[0]?.summary).toBe(
-			"No word that shop/world#12 came to rest in two hours of watching. The node told nothing of it. Nothing watches it for this session now.",
+			"Nothing on this machine has told of shop/world#12 since this session was carried here. The node told nothing of it. Read it yourself when it matters.",
 		);
 	});
 
@@ -257,6 +268,7 @@ describe("a watch a move carries", () => {
 			startedAt: Date.parse("2026-12-09T00:00:00Z"),
 		});
 		taking?.start(stage.jobs.adopt("j7"));
+		moves(latest(stage.senses), { checks: "pending" });
 
 		stage.clock.advance(WORD_WATCH_MS);
 

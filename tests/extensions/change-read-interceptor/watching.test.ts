@@ -4,29 +4,26 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-	APART_MS,
 	countRead,
+	takeUpRead,
+} from "../../../extensions/change-read-interceptor/watching.ts";
+import { WORD_WORK } from "../../../extensions/change-read-interceptor/word.ts";
+import {
+	APART_MS,
 	newReadWatching,
 	PROMISE_WAIT_MS,
 	QUIET_MS,
 	rearmWords,
-	takeUpRead,
 	WATCHES_MOST,
 	WITHIN_MS,
-} from "../../../extensions/change-read-interceptor/watching.ts";
+} from "../../../lib/mesh/read-watching.ts";
+import { SETTLE_MS } from "../../../lib/mesh/unit-word.ts";
 import {
-	SETTLE_MS,
-	WORD_WORK,
-} from "../../../extensions/change-read-interceptor/word.ts";
-import {
-	moves,
-	passes,
-	READ,
 	standInClock,
 	standInJobs,
 	standInWatcher,
-	UNIT,
-} from "./stand-ins.ts";
+} from "../../support/sense-stand-ins.ts";
+import { moves, passes, READ, UNIT } from "./stand-ins.ts";
 
 const OTHER = { unit: "changes/delta/shop/world/13", label: "shop/world#13" };
 const THIRD = { unit: "changes/delta/shop/world/14", label: "shop/world#14" };
