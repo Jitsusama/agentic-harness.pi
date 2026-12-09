@@ -207,7 +207,7 @@ function keptFor(pins: Pins, path: string, ended?: number): string {
 }
 
 /** Whether `top`, the tree git read from `path`, is the folder at `path` itself. */
-function isOwnTree(top: string, path: string): boolean {
+export function isOwnTree(top: string, path: string): boolean {
 	try {
 		return realpathSync(top) === realpathSync(path);
 	} catch {

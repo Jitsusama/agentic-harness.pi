@@ -9,7 +9,10 @@
  * nothing the carry lacks: on the branch it was carried on, at the
  * commit carried, with uncommitted changes the same as the patch that
  * went. One holding anything since keeps every tree where it is, named
- * with why, since its work went nowhere. Only a worktree is let go, and
+ * with why, since its work went nowhere. So does one holding a file
+ * git is told to pass over, as a sparse checkout's settings or a mark
+ * laid by hand can have it, since no patch says what was written
+ * there. Only a worktree is let go, and
  * by git, which leaves its branch naming its commits; a checkout of its
  * own stays, being the person's. Files git ignores go with the worktree,
  * as the carry left them out: build output, never work. A tree another
@@ -30,13 +33,14 @@ import { join, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { count, verb } from "../../ui/count.ts";
 import { tidyTree } from "../files/remove-tree.ts";
-import { patchChanges } from "./changes.ts";
+import { passedOver, patchChanges } from "./changes.ts";
 import {
 	doneFileOf,
 	type HandedTree,
 	readHandover,
 	underHome,
 } from "./handover.ts";
+import { whyTopElsewhere } from "./own-top.ts";
 import { ownSettingsAsideOnRoom, type RoomTrees } from "./room-git.ts";
 
 /** One line settling says, as `pi-carry settle` prints it. */
@@ -209,6 +213,14 @@ async function judge(settling: Settling, tree: HandedTree): Promise<Judged> {
 		return { kind: "kept", why: "git couldn't say what it is." };
 	}
 	if (gitDir === common) return { kind: "stays" };
+	// Before any git reads its files: its changes are taken anew below,
+	// by an add that reads whichever folder its settings name.
+	const top = await ask("rev-parse", "--show-toplevel");
+	if (top === undefined) {
+		return { kind: "kept", why: "git couldn't say where its top lies." };
+	}
+	const elsewhere = await whyTopElsewhere(exec, folder, top);
+	if (elsewhere !== undefined) return { kind: "kept", why: elsewhere };
 	const holder = await settling.holderOf(folder);
 	if (holder !== undefined) return { kind: "kept", why: holder };
 	const branch = await ask("symbolic-ref", "--short", "-q", "HEAD");
@@ -224,6 +236,8 @@ async function judge(settling: Settling, tree: HandedTree): Promise<Judged> {
 			why: `It has commits since the carry, which stood at ${tree.head.slice(0, 12)}.`,
 		};
 	}
+	const unseen = await passedOver(exec, folder);
+	if (unseen !== undefined) return { kind: "kept", why: unseen };
 	const changes = await sameChanges(exec, folder, tree, from);
 	return changes === true
 		? { kind: "whole", folder, gitDir: common }
