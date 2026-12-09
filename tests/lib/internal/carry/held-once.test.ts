@@ -149,6 +149,15 @@ describe("a tree its records spell only as home's link to the shared trees leads
 
 		expect(heldOnce([tree, onDisk], own)).toEqual([tree, onDisk]);
 	});
+
+	// A record that names a tree under home is a done file's name for
+	// it already, so it is left as the record has it.
+	it("stays as it was spelled where a record names it under home through another link there", () => {
+		const other = join(home, "mine");
+		symlinkSync(onDisk, other);
+
+		expect(heldOnce([other], home)).toEqual([other]);
+	});
 });
 
 describe("the folder a path leads to", () => {
