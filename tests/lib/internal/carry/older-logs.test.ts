@@ -96,6 +96,7 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
 			aside: [],
 			kept: [],
+			unseen: [],
 		});
 		for (const other of others) {
 			expect(existsSync(other), `${other} is left`).toBe(true);
@@ -123,6 +124,7 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
 			aside: [],
 			kept: [],
+			unseen: [],
 		});
 		for (const other of others) {
 			expect(existsSync(other), `${other} is left`).toBe(true);
@@ -209,6 +211,7 @@ describe("the older logs of a session put aside once its carried copy is placed"
 			kept: [
 				`${left}: the log that came isn't to be found at ${placed}, so none can be told from it`,
 			],
+			unseen: [],
 		});
 		expect(existsSync(left), "it is left").toBe(true);
 	});
@@ -254,6 +257,7 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		).toEqual({
 			aside: [],
 			kept: [`${left}: a pi here runs it`, `${other}: a pi here runs it`],
+			unseen: [],
 		});
 		expect(readdirSync(join(store, "--home--"))).toEqual([NAME]);
 	});
@@ -341,15 +345,17 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		const store = join(folder(made, "store"), "none");
 
 		expect(olderLogsAside(SESSION, join(store, "x", NAME), store, NOW)).toEqual(
-			{ aside: [], kept: [] },
+			{ aside: [], kept: [], unseen: [] },
 		);
 	});
 
 	// A folder that is there and can't be listed may hold the very log
 	// pi opens first: passed by unsaid, the arrival read as one that
-	// left none. Root lists any folder, whatever its mode.
+	// left none. It is no log left where it was, so it is said apart from
+	// those: what puts a log right puts no folder right. Root lists any
+	// folder, whatever its mode.
 	it.skipIf(process.getuid?.() === 0)(
-		"says a folder of the store it couldn't list, since that may hold an older log, and puts the others aside",
+		"says a folder of the store it couldn't list apart from the logs left, since that may hold an older log, and puts the others aside",
 		() => {
 			const store = folder(made, "store");
 			const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
@@ -359,10 +365,16 @@ describe("the older logs of a session put aside once its carried copy is placed"
 			chmodSync(shut, 0o000);
 
 			try {
-				const { aside, kept } = olderLogsAside(SESSION, placed, store, NOW);
+				const { aside, kept, unseen } = olderLogsAside(
+					SESSION,
+					placed,
+					store,
+					NOW,
+				);
 
 				expect(aside).toEqual([`${moved}${ASIDE}`]);
-				expect(kept).toEqual([
+				expect(kept, "no log is said to be left").toEqual([]);
+				expect(unseen).toEqual([
 					expect.stringMatching(
 						new RegExp(
 							`^${shut}: this folder of pi's store couldn't be listed \\(EACCES: .+\\), so whether it holds an older log of the session isn't known$`,
@@ -377,13 +389,76 @@ describe("the older logs of a session put aside once its carried copy is placed"
 		},
 	);
 
+	// A folder that lists its names and lets none be looked at reads the
+	// same as one whose every log went since: only the first is said.
+	it.skipIf(process.getuid?.() === 0)(
+		"says a log it couldn't look at, as in a folder that only lists its names",
+		() => {
+			const store = folder(made, "store");
+			const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+			const hidden = logIn(store, "--b--");
+			const shut = join(store, "--b--");
+			chmodSync(shut, 0o400);
+
+			try {
+				expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
+					aside: [],
+					kept: [],
+					unseen: [
+						expect.stringMatching(
+							new RegExp(
+								`^${hidden}: it couldn't be looked at \\(EACCES: .+\\), so whether it is, or holds, an older log of the session isn't known$`,
+								"u",
+							),
+						),
+					],
+				});
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(shut, 0o700);
+			}
+		},
+	);
+
+	// pi names a log for its session, so one so named that can't be read
+	// is likelier the session's than not, and pi may read it tomorrow.
+	it.skipIf(process.getuid?.() === 0)(
+		"says a file named as a log of the session that it couldn't read, and none named for another",
+		() => {
+			const store = folder(made, "store");
+			const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
+			const shut = logIn(store, "--b--");
+			const others = logIn(
+				store,
+				"--b--",
+				"2026-11-07_another.jsonl",
+				"another",
+			);
+			chmodSync(shut, 0o000);
+			chmodSync(others, 0o000);
+
+			expect(olderLogsAside(SESSION, placed, store, NOW)).toEqual({
+				aside: [],
+				kept: [],
+				unseen: [
+					expect.stringMatching(
+						new RegExp(
+							`^${shut}: it is named as a log of the session and couldn't be read \\(EACCES: .+\\), so whether it is one isn't known$`,
+							"u",
+						),
+					),
+				],
+			});
+		},
+	);
+
 	// A plain file holds no log, so it is no folder left unlisted.
 	it("finds none where the store is no folder", () => {
 		const store = join(folder(made, "store"), "a-file");
 		writeFileSync(store, "no folder");
 
 		expect(olderLogsAside(SESSION, join(store, "x", NAME), store, NOW)).toEqual(
-			{ aside: [], kept: [] },
+			{ aside: [], kept: [], unseen: [] },
 		);
 	});
 });
@@ -504,6 +579,54 @@ describe("the session told of the older logs an arrival left", () => {
 		const root = folder(made, "steer");
 
 		expect(tellLeft(root, SESSION, [])).toBeUndefined();
+		expect(told(root)).toEqual([]);
+	});
+
+	const SEEN =
+		"An older log there is one pi started in its folder opens in place of the one that came: once the place can be looked at, as where its mode is put right, rename any log of the session there to end otherwise than .jsonl, once nothing uses it.";
+	const ON =
+		"Carry on where you left off, and say so to the person where it matters to what they do next.";
+
+	// A place that couldn't be looked at is no log left: it is counted
+	// apart, and what puts it right is said of it and not of a log.
+	it("is told of a place that couldn't be looked at apart from the logs left", () => {
+		const root = folder(made, "steer");
+
+		tellLeft(root, SESSION, ["/a/one.jsonl: a pi here runs it"], {
+			unseen: ["/b: this folder of pi's store couldn't be listed (EACCES)"],
+		});
+
+		expect(told(root).map((steer) => steer.text)).toEqual([
+			`This session arrived here, and 1 older log of it on this machine was left where it was: /a/one.jsonl: a pi here runs it. ${UNTIL.slice(0, -ON.length - 1)} Beside that, 1 place in pi's store here couldn't be looked at: /b: this folder of pi's store couldn't be listed (EACCES). ${SEEN} ${ON}`,
+		]);
+	});
+
+	it("is told of places that couldn't be looked at where no log was left, each on one line and past five only counted", () => {
+		const root = folder(made, "steer");
+		const unseen = [1, 2, 3, 4, 5, 6].map(
+			(n) => `/b/${n}\nx: it couldn't be listed`,
+		);
+
+		tellLeft(root, SESSION, [], { unseen });
+
+		const named = [1, 2, 3, 4, 5]
+			.map((n) => `/b/${n} x: it couldn't be listed`)
+			.join("; ");
+		expect(told(root).map((steer) => steer.text)).toEqual([
+			`This session arrived here, and 6 places in pi's store here couldn't be looked at: ${named}; and 1 more, which its arrival's own lines named. ${SEEN} ${ON}`,
+		]);
+	});
+
+	it("is told nothing of such a place where a copy of it here answers, or its arrival didn't end whole", () => {
+		const root = folder(made, "steer");
+		const unseen = ["/b: it couldn't be listed"];
+
+		expect(
+			tellLeft(root, SESSION, [], { unseen, answered: true }),
+		).toBeUndefined();
+		expect(
+			tellLeft(root, SESSION, [], { unseen, whole: false }),
+		).toBeUndefined();
 		expect(told(root)).toEqual([]);
 	});
 });

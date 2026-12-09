@@ -198,6 +198,39 @@ it("records a session another session's pi swaps onto in the folder its log name
 	withSession("b", stopHeartbeat);
 
 	expect(onto).toBe(SESSION);
-	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+	// The swapping pi works on in its own folder, which a sweep holds by
+	// the record alone.
+	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived", ranIn: root });
 	expect(readRecord(SESSION)?.closedAt, "it runs again").toBeUndefined();
+});
+
+it("records one swapped onto that no record names yet beside the folder that pi runs in", () => {
+	const log = join(root, "logs", "never-recorded.jsonl");
+	mkdirSync(join(root, "logs"), { recursive: true });
+	writeFileSync(
+		log,
+		`${JSON.stringify({ type: "session", id: "c", cwd: "/arrived" })}\n`,
+	);
+	const swapping = { sessionId: "b", cwd: root, instanceId: "inst-swapping" };
+
+	const onto = withSession("b", () => handOverSession(swapping, log));
+	withSession("b", stopHeartbeat);
+
+	expect(onto).toBe("c");
+	expect(readRecord("c")).toMatchObject({ cwd: "/arrived", ranIn: root });
+});
+
+it("names one folder alone where the pi that swaps runs in the folder the log names", () => {
+	const log = logNamingArrived();
+	const swapping = {
+		sessionId: "b",
+		cwd: "/arrived",
+		instanceId: "inst-swapping",
+	};
+
+	withSession("b", () => handOverSession(swapping, log));
+	withSession("b", stopHeartbeat);
+
+	expect(readRecord(SESSION)).toMatchObject({ cwd: "/arrived" });
+	expect(readRecord(SESSION)).not.toHaveProperty("ranIn");
 });

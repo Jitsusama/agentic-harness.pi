@@ -5,7 +5,7 @@
  * and at a record that must not be taken on trust.
  */
 
-import { utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -109,6 +109,14 @@ describe("whether a copy of a session here answers its address", () => {
 			HOSTED_HERE,
 		],
 		["a pi here runs it", { probe: () => "matching" }, opened(), RUNS_HERE],
+		// Two pis on one session share its record: one that quit closes it
+		// under the other's process, which runs on and answers.
+		[
+			"its pi recorded that it ended and the process its record names runs",
+			{ probe: () => "matching" },
+			closeRecord(opened(), "quit", NOW),
+			/^its own pi recorded that it ended and the process its record names still runs/u,
+		],
 	])("says one does, or may, where %s", (_, asking, record, why) => {
 		const held = logInUseAmong(SESSION, [registryWith(record)], undefined, {
 			...QUIET,
@@ -126,12 +134,6 @@ describe("whether a copy of a session here answers its address", () => {
 			"whether its pi runs isn't known",
 			{ probe: () => "unknown" },
 			opened(),
-			undefined,
-		],
-		[
-			"its pi recorded that it ended and hasn't stopped",
-			{ probe: () => "matching" },
-			closeRecord(opened(), "quit", NOW),
 			undefined,
 		],
 		[
@@ -269,10 +271,45 @@ describe("the looks an arrival keeps for what it tells afterwards", () => {
 
 		expect(looks.inUse("gone")).toBeUndefined();
 		expect(looks.inUse("unknown")).toBe("it isn't known");
-		expect(looks.answered(), "before any said a copy answers").toBe(false);
+		expect(looks.looked(), "whether a look was made").toBe(true);
+		expect(looks.answered("kept"), "before any said a copy answers").toBe(
+			false,
+		);
 		expect(looks.inUse("kept")).toBe("it is parked");
 		expect(looks.inUse("gone")).toBeUndefined();
-		expect(looks.answered(), "once one said a copy answers").toBe(true);
+		expect(looks.answered("gone"), "once one said a copy answers").toBe(true);
+	});
+
+	// An arrival that placed no log of the session, or whose done file
+	// names another, never asks what holds its logs: asked whether a copy
+	// answers, it looks then, and once.
+	it("look when asked whether a copy answers, where no look was made before", () => {
+		const asked: string[] = [];
+		const looks = keepingLooks((session) => {
+			asked.push(session);
+			return session === "kept"
+				? { why: "it is parked", answers: true }
+				: undefined;
+		});
+
+		expect(looks.looked(), "before anything is asked").toBe(false);
+		expect(looks.answered("kept"), "of one a holder keeps").toBe(true);
+		expect(looks.answered("kept"), "asked again").toBe(true);
+		expect(asked, "what was looked at").toEqual(["kept"]);
+		expect(
+			keepingLooks(() => undefined).answered("gone"),
+			"of one nothing holds",
+		).toBe(false);
+	});
+
+	it("count a look made only then that couldn't be made as a copy that may answer, throwing nothing", () => {
+		const looks = keepingLooks(() => {
+			throw new Error("the realms folder is no folder");
+		});
+
+		expect(looks.answered(SESSION), "whether a copy here may answer").toBe(
+			true,
+		);
 	});
 
 	// A look that failed saw nothing: no park, no roster and no record,
@@ -285,7 +322,9 @@ describe("the looks an arrival keeps for what it tells afterwards", () => {
 		expect(() => looks.inUse(SESSION)).toThrow(
 			"the realms folder is no folder",
 		);
-		expect(looks.answered(), "whether a copy here may answer").toBe(true);
+		expect(looks.answered(SESSION), "whether a copy here may answer").toBe(
+			true,
+		);
 	});
 });
 
@@ -341,6 +380,8 @@ describe("a session whose own pi recorded that it parked", () => {
 		["an open record whose pi is gone by then", opened(), "gone"],
 		["a record of another ending", closeRecord(opened(), "quit", NOW), "gone"],
 		["a record whose pi couldn't be asked after", opened(), "unknown"],
+		// What it holds says nothing of its pi, so nor of when it parked.
+		["a record this harness reads as none", { sessionId: SESSION }, "gone"],
 	])("is found held parked after %s", (_, record, found) => {
 		let looks = 0;
 		const held = logInUseAmong(SESSION, [registryWith(record)], undefined, {
@@ -353,6 +394,24 @@ describe("a session whose own pi recorded that it parked", () => {
 		});
 
 		expect(held).toEqual({ why: PARKED_HERE, answers: true });
+	});
+
+	it("is found held parked after a record that couldn't be read", () => {
+		const registry = registryWith();
+		mkdirSync(join(registry, `${SESSION}.json`));
+		let looks = 0;
+		const asking: AskingHere = {
+			...QUIET,
+			parked: () => {
+				looks += 1;
+				return looks > 1;
+			},
+		};
+
+		expect(logInUseAmong(SESSION, [registry], undefined, asking)).toEqual({
+			why: PARKED_HERE,
+			answers: true,
+		});
 	});
 
 	it("isn't asked after again where a pi here runs it, or it has no record", () => {

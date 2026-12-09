@@ -11,7 +11,14 @@
  */
 
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -365,10 +372,92 @@ describe("pi-carry, arriving where the session left an older log in another fold
 
 		expect(arrived.code, "it arrived whole").toBe(0);
 		expect(told(), "its holder would start it on the log left").toEqual([]);
-		expect(arrived.stderr.split("\n")).toContain(
-			`pi-carry: ${SESSION} isn't steered of who carried it, since a copy of it here may answer its address and would take that word as its own: it was carried by Z9Y8X7, for its camera work needs the Mac.`,
-		);
+		const said = new RegExp(
+			`^pi-carry: ${SESSION} isn't steered of who carried it, since a copy of it here may answer its address and would take that word as its own: it was carried by Z9Y8X7, for its camera work needs the Mac, as its arrival's record keeps, (\\S+/arrivals/${SESSION}\\.json)\\.$`,
+			"mu",
+		).exec(arrived.stderr);
+		// Standard error dies with the hold that ran this: the record is
+		// where who carried it, and why, can still be read.
+		expect(JSON.parse(readFileSync(said?.[1] ?? "", "utf8")).carried).toEqual({
+			by: "Z9Y8X7",
+			why: "its camera work\nneeds the Mac",
+			withheld: true,
+		});
 	});
+
+	// With no older log left, a copy a holder wakes is on the log that
+	// came: the word of who carried it is its own.
+	it("tells the session who carried it where it is held parked and no older log of it is left", {
+		timeout: 60_000,
+	}, async () => {
+		const { state, before, older, arrive, told } = await carriedToWhereItRan();
+		rmSync(older);
+		writeParked(
+			{
+				session: SESSION,
+				sessionFile: older,
+				cwd: before,
+				addresses: [],
+				parkedAt: new Date().toISOString(),
+				pid: 1,
+				wake: join(state("park-workflow"), "wake"),
+			},
+			state("park-workflow"),
+		);
+
+		const arrived = await arrive("--by", "Z9Y8X7", "--why", "its camera work");
+
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(arrived.stderr).toBe("");
+		expect(told().map((steer) => steer.text)).toEqual([
+			expect.stringMatching(
+				/^This session was carried here from \S+ by Z9Y8X7, for its camera work\. /u,
+			),
+		]);
+	});
+
+	// A folder that can't be listed may hold the log pi opens first. It
+	// is no log left, so it is said apart, with what puts a place right.
+	// Root lists any folder, whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"says a folder of pi's store it couldn't list apart from the logs left, on both streams and to the session",
+		{ timeout: 60_000 },
+		async () => {
+			const { older, arrive, tree, told } = await carriedToWhereItRan();
+			const shut = join(dirname(dirname(older)), "--shut--");
+			mkdirSync(shut, { mode: 0o000 });
+
+			try {
+				const arrived = await arrive();
+
+				const unseen = new RegExp(
+					`^${shut}: this folder of pi's store couldn't be listed \\(EACCES: .+\\), so whether it holds an older log of the session isn't known$`,
+					"u",
+				);
+				expect(arrived.code, "it arrived whole").toBe(0);
+				expect(linesOf(arrived.stdout).at(-1)).toEqual({
+					kind: "sessions",
+					sessions: [{ id: SESSION, cwd: tree }],
+					aside: [expect.stringContaining(`${older}.aside-`)],
+					unseen: [expect.stringMatching(unseen)],
+				});
+				expect(arrived.stderr).toMatch(
+					new RegExp(
+						`^pi-carry: a place in pi's store couldn't be looked at for an older log of ${SESSION}: ${shut}: .+ isn't known\\. An older log there is one pi started in its folder opens in place of the one that came: .+\\n$`,
+						"u",
+					),
+				);
+				expect(told().map((steer) => steer.text)).toEqual([
+					expect.stringMatching(
+						/^This session arrived here, and 1 place in pi's store here couldn't be looked at: /u,
+					),
+				]);
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(shut, 0o700);
+			}
+		},
+	);
 
 	// With no copy here to take it, the word of who carried it goes.
 	it("tells the session who carried it where a log is left and no copy of it here is known to answer", {
