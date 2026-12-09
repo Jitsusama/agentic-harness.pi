@@ -304,8 +304,18 @@ describe("whether a session whose carry from this machine failed is away", () =>
 		failed(gone, LEFT);
 		const went = folder(made, "workspaces");
 		done(went, LEFT);
+		// A word of the carry before lies there still, and the session
+		// went by its next carry and came back: no carry of it failed.
+		const back = folder(made, "workspaces");
+		failed(back, LEFT - 20 * 60_000);
+		done(back, LEFT);
+		arrived(back, LEFT + 60_000);
 
 		expect(neverLeft(asked(workspaces))).toBe("share");
+		expect(
+			neverLeft(asked(back)),
+			"come back, beside an earlier carry's word",
+		).toBeUndefined();
 		expect(
 			neverLeft(asked(gone)),
 			"a carry before it is not come back from",

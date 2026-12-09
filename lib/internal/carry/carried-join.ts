@@ -177,27 +177,50 @@ export function gaveUpSays(gaveUp: string, parks: boolean): string {
  * it says what opens the session here. Nor does one whose word is
  * stamped ahead of `now`: its node writes the word by this machine's
  * own clock, so such a word was said before that clock was set back,
- * or by something else, and would read as fresh for good.
+ * or by something else, and would read as fresh for good. Where the
+ * window `stays` for a key, which it may only once no start is
+ * coming, the line says so.
  */
 export function failedSays(
 	to: string,
 	failed: FailedWord,
 	session: string,
 	now: number,
+	stays = false,
 ): string {
-	const within = count(Math.round(NODE_STARTS_WITHIN_MS / 60_000), "minute");
+	const minutes = Math.round(NODE_STARTS_WITHIN_MS / 60_000);
+	const within = count(minutes, "minute");
 	const still = `Its carry to ${to} failed at the ${failed.step}, before anything started there, so the session is still this machine's.`;
-	const age = failed.said === undefined ? undefined : now - failed.said;
-	if (age !== undefined && age >= 0 && age <= NODE_STARTS_WITHIN_MS) {
+	if (nodeStartsStill(failed, now)) {
 		return `${still} Its node starts it here again within ${within}; \`mycelium sessions\` says where it is.`;
 	}
+	const age = failed.said === undefined ? undefined : now - failed.said;
+	const long = (past: number) => {
+		const ago = Math.round(past / 60_000);
+		// Rounded down to the wait itself, it would read as inside it.
+		return ago > minutes ? count(ago, "minute") : `over ${within}`;
+	};
 	const when =
 		age === undefined
 			? "its word doesn't say when that was"
 			: age < 0
 				? "its word is stamped ahead of this machine's clock"
-				: `it said so ${count(Math.round(age / 60_000), "minute")} ago`;
-	return `${still} Its node starts it here again only within ${within} of saying so, and ${when}: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${session}\` opens it here.`;
+				: `it said so ${long(age)} ago`;
+	const key = stays ? " Press any key to close this window." : "";
+	return `${still} Its node starts it here again only within ${within} of saying so, and ${when}: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${session}\` opens it here.${key}`;
+}
+
+/**
+ * Whether its node may still start a session whose carry it said
+ * `failed`, at `now`: only within {@link NODE_STARTS_WITHIN_MS} of
+ * saying so, by a word that says when and isn't stamped ahead. While
+ * it may, a window that holds the session keeps that start back, so
+ * it ends at once; past it, the window may stay to be read.
+ */
+export function nodeStartsStill(failed: FailedWord, now: number): boolean {
+	if (failed.said === undefined) return false;
+	const age = now - failed.said;
+	return age >= 0 && age <= NODE_STARTS_WITHIN_MS;
 }
 
 /**

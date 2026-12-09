@@ -135,15 +135,20 @@ would have its next start read the session as living here.
   came whole: the
   session starts here as one never carried, and that start sets the
   done file aside as `<session>.carry-dropped.json`, so a later carry
-  of its quest doesn't push it again. It is named a second time, the
-  word read again, and only then its first name taken away, so the
-  done file stands for as long as its word isn't sure; the word is
-  read once more after, and one that went in between gives the done
-  file its name again. What was named is judged, not what was read:
-  where the file under the second name isn't the done file the word
-  quotes, as when the session's next carry wrote its own in between,
-  the second name is taken back and the file stands. Where it
-  can't be moved, the
+  of its quest doesn't push it again. Each start names it once more
+  for itself, under a name no other holds, and then as the file set
+  aside; the word is read again, and only then its first name taken
+  away, so the done file stands for as long as its word isn't sure;
+  the word is read once more after, and one that went in between
+  gives the done file its name again, from that start's own name of
+  it (`lib/internal/carry/second-name.ts`). A name is taken away by
+  moving it and judging what was moved, so a file that took the name
+  in between keeps it. What was named is judged, not what was read:
+  where it isn't the done file the word quotes, as when the
+  session's next carry wrote its own in between, it stands as it
+  is. A carry staged for that handover whose process is gone is
+  finished first, while the done file it is judged by still stands.
+  Where it can't be moved, the
   start says so and why on its screen, or on standard error where
   it has none, naming the file; one another start of the session set
   aside a moment before is no failure. Set aside, it is
@@ -245,8 +250,12 @@ would have its next start read the session as living here.
   opens the session here where it runs nowhere. Its node starts
   nothing where a hold still named the session when the minute was
   over, and tries no failed carry again, so a window that found the
-  word in time may still promise a start that doesn't come. The line
-  is gone with a window that closes as the join ends.
+  word in time may still promise a start that doesn't come. While a
+  start may still come the window ends at once, since its own hold
+  would keep that start back, and the line is gone with a window
+  that closes as the join ends. Once none is coming, a window under
+  no holder stays until a key; left so, it names the session for as
+  long as it stays, as any join does.
 - A session still open once it carried, carried again while it
   stayed open, keeps its mark whatever its node says of the second
   carry. That carry's done file took the place of the first's, so a
@@ -260,12 +269,25 @@ would have its next start read the session as living here.
 - Setting a done file aside gives it a second name before its first
   is taken away, which a disk that takes no hard links refuses: the
   start is let in all the same, saying the file stands and why.
-- The second name is a hard link of whatever stands under the done
-  file's name at that moment, judged only once it is made. On a Mac
-  a hard link follows a link, so a fenced command that swaps the done
-  file for a link to a file its fence hides, at that moment, has that
-  file named in its quest's handover until the next line removes the
-  name: an instant, not none.
+- The name a start makes for itself is a hard link of whatever
+  stands under the done file's name at that moment, judged only once
+  it is made. On a Mac a hard link follows a link, so a fenced
+  command that swaps the done file for a link to a file its fence
+  hides, at that moment, has that file named in its quest's handover
+  until the next line removes the name: an instant, not none.
+- A start killed between two of those steps leaves the name it made
+  for itself, `<session>.carry-dropped.json.<id>`, which nothing
+  reads and the handover's next push carries. Killed in the instant
+  after it moved a name that turned out to be another file's, it
+  leaves that file under such a name alone.
+- A machine's word home is its newest alone. Where an arrival there
+  came whole and a later one of the same carry didn't, the later
+  word is the one read, and a word that the carry failed is believed
+  again; so is one a command under that machine's fence writes over
+  its own.
+- A carried hold made before a reload onto this change can't be told
+  its session never left: it lapses by its own time, and until then
+  refuses the node's next carry of the session as a second one.
 - A session runs the extension its pi loaded as it started. A host
   that has been up since before this change still turns its node's
   start away, though a window that found the word has said the node

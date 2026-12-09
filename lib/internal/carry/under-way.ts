@@ -121,7 +121,11 @@ interface Entry {
 	readonly unleft: () => void;
 }
 
-/** The version changes with the shape. */
+/**
+ * The version changes with the shape. `unleft` was added without one,
+ * so a host's engine on the code before still sees these carries, and
+ * {@link carryNeverLeft} asks it only of an entry that has it.
+ */
 const UNDER_WAY_KEY = "agentic-harness.carry.under-way.v1";
 
 const underWay = () =>
@@ -219,10 +223,15 @@ export function closeLanded(session: string): void {
  * `session` never left, as the carry that carried it says once its
  * node said that carry failed before anything started elsewhere: the
  * holds of its carries that carried go, since the close each waits on
- * isn't coming. A carry still under way keeps its own.
+ * isn't coming. A carry still under way keeps its own. A hold made by
+ * the module a reload replaced, before holds could be told so, is
+ * passed by, and lapses by its own time: asked, it would throw at the
+ * look that lifts the session's mark, each time.
  */
 export function carryNeverLeft(session: string): void {
-	for (const entry of [...(underWay().get(session) ?? [])]) entry.unleft();
+	for (const entry of [...(underWay().get(session) ?? [])]) {
+		(entry as Partial<Entry>).unleft?.();
+	}
 }
 
 /**

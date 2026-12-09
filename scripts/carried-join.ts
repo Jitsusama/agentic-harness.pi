@@ -61,6 +61,7 @@ import {
 	failedSays,
 	gaveUpSays,
 	keysWhileWaiting,
+	nodeStartsStill,
 } from "../lib/internal/carry/carried-join.ts";
 import { failedCarryHere } from "../lib/internal/carry/went.ts";
 import { thisMachine } from "../lib/internal/machine/machine.ts";
@@ -134,8 +135,15 @@ const arrival = await arrivalOf(
 	to,
 );
 if ("failed" in arrival) {
+	const now = Date.now();
+	// While its node may still start the session, this window's hold on
+	// it keeps that start back, so it ends at once. Once none is coming,
+	// the line is all that says what opens it: under no holder the
+	// window stays until a key, so it is read.
+	const stays = !held && !nodeStartsStill(arrival.failed, now);
+	say(failedSays(to, arrival.failed, session, now, stays));
+	if (stays) await keys.next();
 	keys.release();
-	say(failedSays(to, arrival.failed, session, Date.now()));
 	process.exit(0);
 }
 if ("gaveUp" in arrival) {

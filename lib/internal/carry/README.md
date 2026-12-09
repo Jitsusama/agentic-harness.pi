@@ -11,7 +11,8 @@ Many entries because a carry is one protocol read end to end, each
 step in a file that changes for its own reason: what is staged
 (`stage.ts`, `changes.ts`, `sparse.ts`, `session-logs.ts`), the
 handover's shape (`handover.ts`), leaving (`carry-away.ts`, `rest.ts`,
-`stays-here.ts`, `last-copy.ts`, `went.ts`, `carry-failed.ts`), arriving
+`stays-here.ts`, `last-copy.ts`, `went.ts`, `carry-failed.ts`,
+`second-name.ts`), arriving
 (`arrive.ts`, `arrive-tree.ts`,
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
 `room-takes.ts`, `clone-aside.ts`), settling (`settle.ts`,

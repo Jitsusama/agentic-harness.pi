@@ -387,9 +387,11 @@ function openedOf(
  * joins it there once the close ends its view; a note that can't be
  * written only costs them that. A close that fails leaves the note,
  * since the session is there all the same. No note is left where its
- * carry's word was `wrong`: joined there unsaid, a window would show
- * the copy and never that the log here alone holds what the session
- * took on that word, so its windows end and the close says why.
+ * carry's word was `wrong`, and the one its carry wrote as it asked
+ * its own close, good for minutes yet, is taken back: joined there
+ * unsaid, a window would show the copy and never that the log here
+ * alone holds what the session took on that word, so its windows end
+ * and the close says why.
  */
 function closeInHost(
 	ctx: ExtensionContext,
@@ -400,8 +402,9 @@ function closeInHost(
 	wrong: boolean,
 ): void {
 	process.stderr.write(`pi-host: ${line}\n`);
-	if (where.kind === "there" && !wrong) {
-		const note = carriedNotePath(session, env);
+	const note = carriedNotePath(session, env);
+	if (wrong) unnoteCarried(note);
+	else if (where.kind === "there") {
 		try {
 			noteCarried(note, where.to);
 		} catch {
