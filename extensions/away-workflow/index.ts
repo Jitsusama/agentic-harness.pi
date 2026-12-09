@@ -91,11 +91,7 @@ import {
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
-import {
-	blockedLine,
-	endingOf,
-	restingLine,
-} from "../../lib/internal/session/ending.ts";
+import { endingOf, restingLine } from "../../lib/internal/session/ending.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import {
@@ -131,7 +127,7 @@ import {
 	movedOn,
 	moveWaits,
 } from "./held-back.ts";
-import { BLOCKED_UNSAID, hereWants } from "./here.ts";
+import { hereWants } from "./here.ts";
 import { afterJobWait, freshJobWait } from "./job-wait.ts";
 import {
 	afterRun,
@@ -425,12 +421,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			reached.blockedSaid.clear();
 		}
 		if (verdict.kind === "rest" && verdict.why === "blocked") {
-			wanting.say(
-				"blocked",
-				blockedLine(finished.lastText) || BLOCKED_UNSAID,
-				undefined,
-				finished.lastText,
-			);
+			here.restedBlocked(finished.lastText);
 			reachUnlessWanted(
 				"blocked",
 				blockedNotice(where(), since, finished.lastText, reached),

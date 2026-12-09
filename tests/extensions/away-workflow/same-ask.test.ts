@@ -58,6 +58,8 @@ function session(id: string | null = "sess-1") {
 		live,
 		/** A run ends on `text`. */
 		ends: (text: string) => here.settled(ctx as never, text),
+		/** A run his absence judges rests blocked on `text`. */
+		rests: (text: string) => here.restedBlocked(text),
 		/** Each time a want was said, its settles left out. */
 		says: () => said.filter((one) => one[1] !== null),
 	};
@@ -181,6 +183,75 @@ describe("an ask that only looks the same", () => {
 		ends(`A peer wrote; nothing changes.\n\n${ASK}`);
 
 		expect(says()).toHaveLength(2);
+	});
+});
+
+describe("a run his absence judges that rests on the block it last said", () => {
+	const BLOCK = "Blocked: the login needs his hands";
+
+	it("says the block once, however many runs rest on it", () => {
+		const { said, rests } = session();
+
+		rests(`The registry refused.\n\n${BLOCK}`);
+		for (let run = 2; run <= 11; run++) {
+			rests(`A peer wrote (run ${run}); nothing changes.\n\n${BLOCK}`);
+		}
+
+		expect(said).toEqual([
+			[
+				"blocked",
+				BLOCK.slice("Blocked: ".length),
+				`The registry refused.\n\n${BLOCK}`,
+			],
+		]);
+	});
+
+	it("says a block whose words changed", () => {
+		const { says, rests } = session();
+
+		rests(BLOCK);
+		rests("Blocked: the token expired, and only he can renew it");
+
+		expect(says()).toHaveLength(2);
+	});
+
+	it("says a block that names nothing each time", () => {
+		const { says, rests } = session();
+
+		rests("The login failed.\n\nBlocked:");
+		rests("The disk is full.\n\nBlocked:");
+
+		expect(says()).toHaveLength(2);
+		expect(says()[1]?.[2]).toContain("The disk is full.");
+	});
+
+	it("says it again where its file says it stands and nothing is being said", () => {
+		const { says, live, rests } = session();
+
+		rests(BLOCK);
+		live.clear();
+		rests(`A peer wrote; nothing changes.\n\n${BLOCK}`);
+
+		expect(says()).toHaveLength(2);
+	});
+
+	it("says it again once a run between ended with nothing left for him", () => {
+		const { says, rests, ends } = session();
+
+		rests(BLOCK);
+		ends("A peer lent one.\n\nDone: published.");
+		rests(BLOCK);
+
+		expect(says()).toHaveLength(2);
+	});
+
+	it("says the block he was told of here, as he left, nothing anew", () => {
+		const { says, rests, ends } = session();
+
+		ends(`The registry refused.\n\n${BLOCK}`);
+		rests(`A peer wrote; nothing changes.\n\n${BLOCK}`);
+
+		expect(says()).toHaveLength(1);
 	});
 });
 

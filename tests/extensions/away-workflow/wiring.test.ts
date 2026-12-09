@@ -898,6 +898,61 @@ describe("saying what it wants of the person", () => {
 		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
 	});
 
+	// 9 December: with him away, a seat's runs each ended on one
+	// `Blocked:` line, each started by a peer's message, and each rest
+	// said the want again with that reply's own words.
+	it("says a Blocked: once, however many runs rest on it while away", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Built it.\n\nBlocked: needs your npm one-time password.");
+		for (let run = 2; run <= 4; run++) {
+			await pi.runEnds(
+				`A peer wrote (run ${run}).\n\nBlocked: needs your npm one-time password.`,
+			);
+		}
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+		]);
+		expect(
+			askedOf(pi.wants),
+			"it keeps the words of the reply that first laid the ask out",
+		).toEqual(["Built it.\n\nBlocked: needs your npm one-time password."]);
+	});
+
+	it("says a Blocked: whose words changed while away", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Blocked: the token expired, and only you can renew it.");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", "the token expired, and only you can renew it."],
+		]);
+	});
+
+	it("says a bare Blocked: each time while away, as nothing tells two apart", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("The login failed.\n\nBlocked:");
+		await pi.runEnds("The disk is full.\n\nBlocked:");
+
+		expect(askedOf(pi.wants)).toEqual([
+			"The login failed.\n\nBlocked:",
+			"The disk is full.\n\nBlocked:",
+		]);
+	});
+
 	it("takes a Blocked run's want back when a later run, sent back or woken, ends otherwise", async () => {
 		const pi = activate();
 		pi.wakeable("a Needs You item, npm-otp, not yet settled");

@@ -67,7 +67,7 @@ import { askIn, needsNothing } from "./asking.ts";
 import { type KeptKind, type KeptWants, sweepKept } from "./kept-wants.ts";
 
 /** What a `Blocked:` line that names nothing is listed as. */
-export const BLOCKED_UNSAID = "Blocked, and it didn't say on what";
+const BLOCKED_UNSAID = "Blocked, and it didn't say on what";
 
 /** What the session's events tell of its person being here. */
 export interface HereWants {
@@ -79,6 +79,11 @@ export interface HereWants {
 	wrote(at: number): readonly KeptKind[];
 	/** A run settled on `text` with them not away, in a session they can read. */
 	settled(ctx: ExtensionContext, text: string, now?: number): void;
+	/**
+	 * A run their absence judges rests blocked, on `text`: what it is
+	 * blocked on is said for them.
+	 */
+	restedBlocked(text: string): void;
 	/**
 	 * A run ended that isn't judged here: one stopped, or one their
 	 * absence judges. Their line before it is answered by it all the same.
@@ -184,6 +189,14 @@ export function hereWants(
 			}
 			// Shown in a window now, or with nothing left for them.
 			if (unread) wanting.settle("question");
+		},
+		restedBlocked(text) {
+			wanting.say(
+				"blocked",
+				blockedLine(text) || BLOCKED_UNSAID,
+				undefined,
+				text,
+			);
 		},
 		passed() {
 			forget(answering);
