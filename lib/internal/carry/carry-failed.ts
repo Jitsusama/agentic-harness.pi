@@ -16,7 +16,9 @@
  * (handover.ts): one JSON object naming the `session`, the `step`,
  * `push` or `share`, and as `done` the stamp that done file holds as
  * when it was written (its `at`), with the `carry`, the machine it was
- * `to` and the time `at` for whoever reads it. The node takes every
+ * `to` and the time `at` for whoever reads it; the window that waits on
+ * the carry reads that time, to promise no start its node no longer
+ * makes (carried-join.ts). The node takes every
  * such word in the folder away before it pushes that folder again.
  *
  * It is believed where it names the session, its step is one of those
@@ -72,6 +74,26 @@ export function carryFailedOf(
 	session: string,
 	done: unknown,
 ): FailedStep | undefined {
+	return carryFailedWordOf(dir, session, done)?.step;
+}
+
+/** A word that is believed: the step, and when its node said so. */
+export interface FailedWord {
+	readonly step: FailedStep;
+	/** Its `at`, in epoch milliseconds, where that reads as a time. */
+	readonly said?: number;
+}
+
+/**
+ * What {@link carryFailedOf} answers, with when the word was said
+ * where it holds that: its node acts on a word only for so long, so
+ * what is promised of one depends on its age.
+ */
+export function carryFailedWordOf(
+	dir: string,
+	session: string,
+	done: unknown,
+): FailedWord | undefined {
 	if (typeof done !== "string" || done === "") return undefined;
 	let word: unknown;
 	try {
@@ -84,5 +106,8 @@ export function carryFailedOf(
 	}
 	if (!isRecord(word)) return undefined;
 	if (word.session !== session || word.done !== done) return undefined;
-	return STEPS.find((step) => step === word.step);
+	const step = STEPS.find((one) => one === word.step);
+	if (step === undefined) return undefined;
+	const said = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
+	return Number.isNaN(said) ? { step } : { step, said };
 }

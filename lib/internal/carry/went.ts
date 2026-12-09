@@ -72,11 +72,12 @@
 import {
 	closeSync,
 	fstatSync,
+	linkSync,
 	lstatSync,
 	openSync,
 	readdirSync,
 	readSync,
-	renameSync,
+	rmSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { readPlain } from "../../core/work/plain-file.ts";
@@ -89,9 +90,13 @@ import {
 	startedSince,
 } from "./arrival-home.ts";
 import { arrivalRecordOf } from "./arrival-record.ts";
-import { namesAFile } from "./beside-record.ts";
+import { codeOf, namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
-import { carryFailedOf, type FailedStep } from "./carry-failed.ts";
+import {
+	carryFailedWordOf,
+	type FailedStep,
+	type FailedWord,
+} from "./carry-failed.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
@@ -303,8 +308,12 @@ interface Carry {
 	readonly aside?: true;
 	/** When its done file was written, in epoch milliseconds. */
 	readonly at: number;
+	/** The stamp its done file holds of when it was written, where it holds one. */
+	readonly stamp: unknown;
 	/** The step its node says it failed at, before anything started. */
 	readonly failed: FailedStep | undefined;
+	/** When its node said so, in epoch milliseconds, where its word says. */
+	readonly said?: number;
 	/**
 	 * Its node said it failed before anything started, and a machine
 	 * said home since that a pi started there: the word was wrong, and
@@ -334,24 +343,26 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		const file = doneFileOf(handover, session);
 		const standing = handed(file, session, now);
 		if (standing !== undefined) {
-			const { at } = standing;
+			const { at, stamp } = standing;
 			// The word says nothing started; a machine that said home since
 			// that a pi did start there says otherwise.
 			const started = startedSince(scratch, session, at, now);
-			const word = carryFailedOf(handover, session, standing.stamp);
+			const word = carryFailedWordOf(handover, session, stamp);
 			const wrong = started && word !== undefined;
 			carries.push({
 				quest,
 				file,
 				at,
-				failed: started ? undefined : word,
+				stamp,
+				failed: started ? undefined : word?.step,
+				...saidOf(word),
 				...(wrong ? { wrong: true as const } : {}),
 			});
 		}
 		const dropped = join(handover, `${session}${DROPPED}`);
 		const aside = handed(dropped, session, now);
 		if (aside === undefined) return carries;
-		const { at } = aside;
+		const { at, stamp } = aside;
 		// Only a carry with a word was ever set aside, so a pi started
 		// since reads as that word having been wrong. The word home may
 		// answer a later carry of the quest instead, whose own done file
@@ -361,18 +372,34 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 				quest,
 				file: dropped,
 				at,
+				stamp,
 				failed: undefined,
 				aside: true,
 				wrong: true,
 			});
 			return carries;
 		}
-		const failed = carryFailedOf(handover, session, aside.stamp);
-		if (failed !== undefined) {
-			carries.push({ quest, file: dropped, at, failed, aside: true });
+		const word = carryFailedWordOf(handover, session, stamp);
+		if (word !== undefined) {
+			carries.push({
+				quest,
+				file: dropped,
+				at,
+				stamp,
+				failed: word.step,
+				...saidOf(word),
+				aside: true,
+			});
 		}
 		return carries;
 	});
+}
+
+/** When `word` was said, as a field to spread, where it says. */
+function saidOf(word: { readonly said?: number } | undefined): {
+	readonly said?: number;
+} {
+	return word?.said === undefined ? {} : { said: word.said };
 }
 
 /**
@@ -385,12 +412,22 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
  * too.
  */
 export function carryFailedHere(asked: AwayAsked): FailedStep | undefined {
+	return failedCarryHere(asked)?.step;
+}
+
+/**
+ * What {@link carryFailedHere} answers, with when its node said so
+ * where the word holds that: a window that finds the word long after
+ * promises nothing its node no longer does.
+ */
+export function failedCarryHere(asked: AwayAsked): FailedWord | undefined {
 	const carries = carriesOf(asked, namesIn(asked.workspaces));
 	const newest = carries.reduce<Carry | undefined>(
 		(last, carry) => (last === undefined || carry.at > last.at ? carry : last),
 		undefined,
 	);
-	return newest?.failed;
+	if (newest?.failed === undefined) return undefined;
+	return { step: newest.failed, ...saidOf(newest) };
 }
 
 /**
@@ -465,13 +502,19 @@ export function neverLeft(asked: AwayAsked): FailedStep | undefined {
  * command can make of its own quest's to reach another's. Answers the
  * done files left standing, each with why, which the next start tries
  * again; one gone meanwhile, as another start of the session sets it
- * aside a moment before, is none.
+ * aside a moment before, is none. A done file whose word was taken
+ * back since it was read is left standing unsaid: it is a carry that
+ * left, which {@link carriedAway} then answers. `name` is a test's.
  */
-export function dropFailedCarries(asked: AwayAsked): Stood[] {
+export function dropFailedCarries(
+	asked: AwayAsked,
+	name: Naming = linkSync,
+): Stood[] {
 	return setAside(
 		asked,
 		(carry) => carry.failed !== undefined && !carry.aside,
 		DROPPED,
+		name,
 	);
 }
 
@@ -483,11 +526,13 @@ export function dropFailedCarries(asked: AwayAsked): Stood[] {
  * in and the move, where it finds the session started elsewhere, and a
  * done file whose word went is a carry that left: nothing is set
  * aside for it, and the session is turned away as for any other.
+ * `name` is a test's.
  */
 export function letInHere(
 	asked: AwayAsked,
+	name: Naming = linkSync,
 ): { readonly stood: Stood[] } | { readonly away: Away } {
-	const stood = dropFailedCarries(asked);
+	const stood = dropFailedCarries(asked, name);
 	const away = carriedAway(asked);
 	return away === undefined ? { stood } : { away };
 }
@@ -498,23 +543,43 @@ export interface Stood {
 	readonly why: string;
 }
 
+/** Names the file at `from` a second time, as `to`, as a hard link does. */
+type Naming = (from: string, to: string) => void;
+
 /**
  * Renames the file of each carry of `asked.session` that `which`
  * picks to the session's file `named`, in its own handover; answers
  * those left where they were.
+ *
+ * It is renamed in two steps, named a second time and then its first
+ * name taken away, with the word that the carry failed read again
+ * between them. Its node takes that word back where it finds the
+ * session started elsewhere, at any moment, and a done file set aside
+ * with no word reads as a carry long over: so one whose word went
+ * since it was read keeps its first name, and is a carry that left.
+ * The done file stands under that name until the word was read, too,
+ * since its node also takes a word back once the done file is gone.
  */
 function setAside(
 	asked: AwayAsked,
 	which: (carry: Carry) => boolean,
 	named: string,
+	name: Naming,
 ): Stood[] {
 	const stood: Stood[] = [];
 	for (const carry of carriesOf(asked, namesIn(asked.workspaces))) {
 		if (!which(carry)) continue;
 		const handover = dirname(carry.file);
+		const aside = join(handover, `${asked.session}${named}`);
 		try {
 			unlinked(handover);
-			renameSync(carry.file, join(handover, `${asked.session}${named}`));
+			const ours = namedAlso(carry.file, aside, name);
+			const unsaid =
+				carry.failed !== undefined &&
+				carryFailedWordOf(handover, asked.session, carry.stamp) === undefined;
+			// A second name another start gave it is that start's to take back.
+			if (!unsaid) rmSync(carry.file);
+			else if (ours) rmSync(aside);
 		} catch (error) {
 			// One gone since it was read stands nowhere; any other stands, and
 			// its start goes on all the same, told why.
@@ -523,6 +588,33 @@ function setAside(
 		}
 	}
 	return stood;
+}
+
+/**
+ * Names the file at `from` a second time, as `to`, in the place of
+ * whatever stood there: the file of an earlier carry, long over.
+ * Answers whether this call named it; not where `to` is that very
+ * file already, as another start of the session names it a moment
+ * before.
+ */
+function namedAlso(from: string, to: string, name: Naming): boolean {
+	try {
+		name(from, to);
+		return true;
+	} catch (error) {
+		if (codeOf(error) !== "EEXIST") throw error;
+		if (sameFile(from, to)) return false;
+		rmSync(to);
+		name(from, to);
+		return true;
+	}
+}
+
+/** Whether `one` and `other` name one file; throws where either is gone. */
+function sameFile(one: string, other: string): boolean {
+	const first = lstatSync(one, { bigint: true });
+	const second = lstatSync(other, { bigint: true });
+	return first.ino === second.ino && first.dev === second.dev;
 }
 
 /**
@@ -538,7 +630,7 @@ function setAside(
  * moves none. Answers the files left where they were, each with why.
  */
 export function dropWrongCarries(asked: AwayAsked): Stood[] {
-	return setAside(asked, (carry) => carry.wrong === true, OPENED);
+	return setAside(asked, (carry) => carry.wrong === true, OPENED, linkSync);
 }
 
 /** What asking whether a start on a session is turned away needs. */

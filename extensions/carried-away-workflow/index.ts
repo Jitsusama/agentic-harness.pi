@@ -60,6 +60,7 @@ import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import {
 	type Away,
 	carriedAway,
+	dropFailedCarries,
 	dropWrongCarries,
 	letInHere,
 	OPEN_HERE_ENV,
@@ -164,9 +165,13 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				// He chose this machine, so a carry whose word was wrong, which
 				// nothing it takes here outweighs, turns no later start away.
 				const unsettled = dropWrongCarries(asked);
+				// It runs here again, so another carry of it that failed is none
+				// of its either, as at a start that was let in.
+				const stood = dropFailedCarries(asked);
 				const lines = [
 					openedOf(session, away, where, unsettled.length === 0),
 					...unsettled.map((left) => unsettledOf(session, left)),
+					...stood.map((left) => stoodOf(session, left)),
 				];
 				for (const line of lines) {
 					// With no screen, standard error: a host's journal, or a script's.
@@ -181,7 +186,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				closeInHost(ctx, session, where, line, env);
 				return;
 			}
-			if (where.kind !== "there" || ctx.mode !== "tui") {
+			// Handed to the join, a window draws over what it was told: one
+			// whose carry's word was wrong is told first that its log here may
+			// hold what the copy elsewhere lacks, and joins by the line's words.
+			if (where.kind !== "there" || ctx.mode !== "tui" || away.wrong) {
 				refuseStart(ctx, line, WHO);
 				return;
 			}
@@ -276,6 +284,17 @@ function unsettledOf(session: string, { file, why }: Stood): string {
 const WORD_WAS_WRONG =
 	"Its node said that carry failed before it left, but a machine said home since that its arrival there began";
 
+/**
+ * What a start turned away for such a carry is told of its log here:
+ * a start let in on that word may have taken lines the copy elsewhere
+ * never saw, which is why the log's own say counts for nothing.
+ */
+const TOOK_HERE =
+	"whatever the session took here on that word is in its log here alone";
+
+/** What his variable settles for such a carry, beyond the one start. */
+const EVERY_LATER = ", which also lets every later start of it open here";
+
 /** How long ago `ms` was, in whole minutes, as a line says it. */
 function agoOf(ms: number): string {
 	const minutes = Math.round(ms / 60_000);
@@ -286,7 +305,10 @@ function agoOf(ms: number): string {
 /**
  * What a start turned away says: where the session is, as surely as
  * it is known and no more, what not opening its log here keeps, and
- * the way on, last, as a person copies it.
+ * the way on, last, as a person copies it. Where the carry's word was
+ * wrong, each says so, what the log here may hold, and what the
+ * variable then settles; the one that names a machine to join names
+ * the variable too, which it otherwise leaves out.
  */
 function refusalOf(
 	session: string,
@@ -296,6 +318,8 @@ function refusalOf(
 ): string {
 	const through = `${OPEN_HERE_ENV}=${session} pi --session ${session}`;
 	const left = `was carried from this machine at ${new Date(away.at).toISOString()}`;
+	const wrong = away.wrong ? ` ${WORD_WAS_WRONG}: ${TOOK_HERE}.` : "";
+	const later = away.wrong ? EVERY_LATER : "";
 	switch (where.kind) {
 		case "there": {
 			const seen = {
@@ -303,21 +327,25 @@ function refusalOf(
 				arrived: ", which said it arrived whole",
 				arriving: ", where its arrival is under way",
 			}[where.seen];
-			return `Session ${session} was carried to ${where.to}${seen}, so its log here wasn't opened: ${KEEPS}. Join it there with: ${carriedJoinWords(session, where.to).join(" ")}`;
+			const open = away.wrong
+				? ` To open it here all the same, only once it runs nowhere${later}: ${through}.`
+				: "";
+			return `Session ${session} was carried to ${where.to}${seen}, so its log here wasn't opened: ${KEEPS}.${wrong}${open} Join it there with: ${carriedJoinWords(session, where.to).join(" ")}`;
 		}
 		case "listed":
-			return `Session ${session} ${left} and was last said to be on ${where.to}, though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, only once it runs nowhere: ${through}. To join it on ${where.to}: ${carriedJoinWords(session, where.to).join(" ")}`;
+			return `Session ${session} ${left} and was last said to be on ${where.to}, though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}.${wrong} ${LOOK} To open it here all the same, only once it runs nowhere${later}: ${through}. To join it on ${where.to}: ${carriedJoinWords(session, where.to).join(" ")}`;
 		case "unstarted":
-			return `Session ${session} was carried to ${where.to}, which said its arrival didn't come whole (${JSON.stringify(where.why)}). Its log here still wasn't opened: an arrival tried again there would run beside it. ${LOOK} To open it here, once it runs nowhere: ${through}`;
-		case "unknown":
+			return `Session ${session} was carried to ${where.to}, which said its arrival didn't come whole (${JSON.stringify(where.why)}). Its log here still wasn't opened: an arrival tried again there would run beside it.${wrong} ${LOOK} To open it here, once it runs nowhere${later}: ${through}`;
+		case "unknown": {
 			// An arrival says nothing home until it began, and takes a while.
 			if (now - away.at <= ARRIVAL_WAIT_MS) {
-				return `Session ${session} was carried from this machine ${agoOf(now - away.at)} and its arrival may still be under way, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, only once it runs nowhere: ${through}`;
+				return `Session ${session} was carried from this machine ${agoOf(now - away.at)} and its arrival may still be under way, so its log here wasn't opened: ${KEEPS}.${wrong} ${LOOK} To open it here all the same, only once it runs nowhere${later}: ${through}`;
 			}
-			if (away.wrong) {
-				return `Session ${session} ${left}. ${WORD_WAS_WRONG}, and nothing here says it came back or where it runs now, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, only once it runs nowhere, which also lets every later start of it open here: ${through}`;
-			}
-			return `Session ${session} ${left} and nothing here says it came back or where it runs, so its log here wasn't opened: ${KEEPS}. ${LOOK} To open it here all the same, as when it runs nowhere: ${through}`;
+			// One whose word was wrong started somewhere, so it is opened
+			// here only once that is known to have ended.
+			const once = away.wrong ? "only once" : "as when";
+			return `Session ${session} ${left} and nothing here says it came back or where it runs, so its log here wasn't opened: ${KEEPS}.${wrong} ${LOOK} To open it here all the same, ${once} it runs nowhere${later}: ${through}`;
+		}
 	}
 }
 

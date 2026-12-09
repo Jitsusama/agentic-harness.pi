@@ -16,7 +16,11 @@
  * left, as where its node said the carry failed before anything
  * started elsewhere: asked at each look, so whatever asks first,
  * a prompt, a steer or a reload, finds the session let in, and none
- * answers differently from another.
+ * answers differently from another. It is asked only where nothing
+ * had turned the session away before that carry began: a session
+ * still open once it carried may be carried again, and a word that
+ * the second carry failed says nothing of the first, which went, nor
+ * of a start that was turned away for a session that is elsewhere.
  *
  * Turning a start away asks pi to end, or a host to close the
  * conversation, and neither is done at once: a quit waits on its
@@ -73,17 +77,29 @@ function putBack(
 }
 
 /**
+ * What `turned` was marked with before its own carry began: the mark
+ * beneath those of carries under way, which last only while one is.
+ */
+function earlier(turned: Turned): Turned | undefined {
+	let before = turned.before;
+	while (before?.while !== undefined) before = before.before;
+	return before;
+}
+
+/**
  * The mark `session` is held by. One whose time is over is taken back
  * for good, so nothing that holds the session later brings it back,
  * and what the session was marked with before it stands again. One
  * that lasts until the session is said never to have left goes with
- * all it was marked with before, which was its carry under way.
+ * all it was marked with before, which was its carry under way; where
+ * something turned the session away before that carry, it is asked
+ * nothing and stands.
  */
 function heldOf(session: string): Turned | undefined {
 	const mark = markOf(session);
 	const held = mark.get();
 	if (held?.session !== session) return undefined;
-	if (held.until?.() === true) {
+	if (earlier(held) === undefined && held.until?.() === true) {
 		// Asking may have marked it anew: only this mark is taken back.
 		if (mark.get() === held) mark.clear();
 		return heldOf(session);

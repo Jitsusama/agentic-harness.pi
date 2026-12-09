@@ -56,13 +56,20 @@ left in a shell opens no other. Where the carry it opens past is one
 whose word that it failed was wrong, that start renames the carry's
 file to `<session>.carry-opened.json`, which nothing reads, so the
 starts after open without the variable: nothing the session takes
-here outweighs such a carry, and he would be asked at each. The line
-that turned the start away says a machine said the session's arrival
-began there and that the variable lets every later start open here,
-and the line of the start it opens says the carry is set aside for
-good. It is settled as that start opens, before anything is typed, so
-a start made only to read the log settles it too. Where the file
-can't be moved, the start says so and why, naming it.
+here outweighs such a carry, and he would be asked at each. Every
+line that turns a start away for such a carry says a machine said the
+session's arrival began there, that whatever the session took here on
+the word is in its log here alone, and that the variable lets every
+later start open here; the line that names a machine to join names
+the variable too. A window its holder runs isn't handed to the join
+for such a carry: the join would draw over that line, so the start
+ends with it, the join's words last. The line of the start the
+variable opens says the carry is set aside for good. It is settled as
+that start opens, before anything is typed, so a start made only to
+read the log settles it too. Where the file can't be moved, the start
+says so and why, naming it. A start the variable opens also sets
+aside the done file of any other carry of the session that failed, as
+a start that was let in does.
 
 A start that is turned away takes no prompt, a command typed with `!`
 is refused before it runs, and any run another extension starts on it
@@ -99,7 +106,10 @@ no screen:
   (below): the session never left. The mark itself asks at each look,
   so a prompt, a talk from outside the window and a reload find it
   lifted together, and the carry says once, on its screen or on
-  standard error, that the session takes prompts here again.
+  standard error, that the session takes prompts here again; or,
+  where a carry asked since holds it by then, that it takes nothing
+  until that one ends. The mark asks only where nothing had turned
+  the session away before that carry began.
 
 A talk sent to it from outside its window says it failed and why,
 rather than standing at delivered, and an answer given from away is
@@ -122,7 +132,10 @@ would have its next start read the session as living here.
   came whole: the
   session starts here as one never carried, and that start sets the
   done file aside as `<session>.carry-dropped.json`, so a later carry
-  of its quest doesn't push it again; where it can't be moved, the
+  of its quest doesn't push it again. It is named a second time, the
+  word read again, and only then its first name taken away, so the
+  done file stands for as long as its word isn't sure; where it
+  can't be moved, the
   start says so and why on its screen, or on standard error where
   it has none, naming the file; one another start of the session set
   aside a moment before is no failure. Set aside, it is
@@ -208,19 +221,41 @@ would have its next start read the session as living here.
   that comes only after a later carry of the same quest failed, and
   was set aside over the first, is weighed against nothing.
 - The window says its node starts the session within a minute. That
-  minute is a copy of the node's own wait, not read from it.
+  minute is a copy of the node's own wait, not read from it, and is
+  counted from the time the word holds: past it, or where the word
+  holds no time, the window says instead that `pi --session ID`
+  opens the session here where it runs nowhere. Its node starts
+  nothing where a hold still named the session when the minute was
+  over, and tries no failed carry again, so a window that found the
+  word in time may still promise a start that doesn't come. The line
+  is gone with a window that closes as the join ends.
+- A session still open once it carried, carried again while it
+  stayed open, keeps its mark whatever its node says of the second
+  carry. That carry's done file took the place of the first's, so a
+  word that the second failed says nothing of the first, which
+  went. A start of it is judged by the files alone, and is let in on
+  the second carry's word for as long as that stands.
+- A done file set aside is believed as a done file is. A command
+  under a fence that writes one, with a word home in an outbox of
+  the quest, has every start of the session here turned away
+  whatever its log holds, until the person's variable opens it.
+- Setting a done file aside gives it a second name before its first
+  is taken away, which a disk that takes no hard links refuses: the
+  start is let in all the same, saying the file stands and why.
 - A word is taken back by nothing here. Its node removes it before it
   pushes that handover again, and where it finds the session may run
   elsewhere after all; were a done file pushed again with its word
   still beside it, a start here would be let in until the other
   machine's first word of the arrival came home. A start let in on
-  the word, and a session still open, look once more as they set the
-  done file aside: where the word went in between, the done file
-  stands, the start is turned away and the open session keeps its
-  mark. A word taken back once the done file is set aside is past
-  that look: the file set aside says nothing without its word, so
-  the session stays let in, and only its node's own hold on a second
-  start keeps it from running twice.
+  the word, and a session still open, look once more before they set
+  the done file aside, and read the word again once it has its
+  second name: where the word went in between, the done file stands
+  under its own name, the start is turned away and the open session
+  keeps its mark. A word taken back once the done file's own name is
+  gone is past that look, and its node takes every word back then:
+  the file set aside says nothing without its word, so the session
+  stays let in, and only its node's own hold on a second start keeps
+  it from running twice.
 - A done file names no machine. Until the machine a session went to
   says a word home, and for a carry to a machine the node can't see
   that says none, the session is known only as away, so its start is

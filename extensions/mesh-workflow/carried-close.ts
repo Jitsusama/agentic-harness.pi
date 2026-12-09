@@ -123,6 +123,9 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 	if (handedOver) closing.handOver?.quiet();
 	try {
 		closing.close(failed, () => {
+			// Said never to have left, it takes runs here again: a close that
+			// lands after is told to nobody, and its window joins nothing.
+			if (stoodDown) return;
 			if (settle() || goneTo === undefined || saidLate) return;
 			saidLate = true;
 			// The deadline took the hand-over back; the session went all the

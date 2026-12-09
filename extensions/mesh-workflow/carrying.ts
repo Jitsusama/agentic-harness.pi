@@ -319,7 +319,8 @@ function left(to: string): string {
  * says it is away (went.ts's neverLeft). Answering that it didn't, it
  * sets that carry's done file aside, lets its hold go, tells whoever
  * latched the session as carried and says so once, on its screen and,
- * with none or in a host, on standard error.
+ * with none or in a host, on standard error. It is asked only where
+ * nothing turned the session away before this carry (turned-away.ts).
  */
 function unleft(
 	ctx: CarriedContext,
@@ -346,7 +347,9 @@ function unleft(
 		const { stood } = settled;
 		carryNeverLeft(session);
 		places.neverLeft?.();
-		const line = `${stayed(to, step)}${stood.map(standsYet).join("")}`;
+		// A carry asked since holds it yet, and marks it as this is said.
+		const next = carryUnderWay(session);
+		const line = `${stayed(to, step, next)}${stood.map(standsYet).join("")}`;
 		let seen = false;
 		try {
 			if (ctx.hasUI) {
@@ -363,9 +366,16 @@ function unleft(
 	};
 }
 
-/** What a session whose carry to `to` failed at `step` says as it takes prompts again. */
-function stayed(to: string, step: string): string {
-	return `This session's carry to ${to} failed at its ${step}, as its node said, before anything started there, so it never left: it takes prompts here again.`;
+/**
+ * What a session whose carry to `to` failed at `step` says as it takes
+ * prompts again; or, where a carry to `next` is under way by then,
+ * that it takes none until that ends.
+ */
+function stayed(to: string, step: string, next: string | undefined): string {
+	const never = `This session's carry to ${to} failed at its ${step}, as its node said, before anything started there, so it never left`;
+	return next === undefined
+		? `${never}: it takes prompts here again.`
+		: `${never}; its carry to ${next} is under way, so it takes nothing here until that ends.`;
 }
 
 /** What is said of a failed carry's done file that couldn't be set aside, and why. */

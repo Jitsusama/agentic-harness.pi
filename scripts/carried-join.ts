@@ -45,7 +45,9 @@
  * kept for it, and waits only so long for that
  * (`NODE_STARTS_WITHIN_MS`); a pi this window started, or named to its
  * holder, would run in an environment that isn't the session's, with
- * none of the fence it was started under.
+ * none of the fence it was started under. A window that finds the word
+ * once that wait is over promises no start, and says what opens the
+ * session here.
  * Its words are read by later versions than the one
  * that wrote them, as host-join's are: keep every flag above accepted.
  */
@@ -60,7 +62,7 @@ import {
 	gaveUpSays,
 	keysWhileWaiting,
 } from "../lib/internal/carry/carried-join.ts";
-import { carryFailedHere } from "../lib/internal/carry/went.ts";
+import { failedCarryHere } from "../lib/internal/carry/went.ts";
 import { thisMachine } from "../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import {
@@ -126,14 +128,14 @@ const arrival = await arrivalOf(
 				now: Date.now(),
 			}),
 		failed: () =>
-			carryFailedHere({ workspaces, session, here, now: Date.now() }),
+			failedCarryHere({ workspaces, session, here, now: Date.now() }),
 	},
 	session,
 	to,
 );
 if ("failed" in arrival) {
 	keys.release();
-	say(failedSays(to, arrival.failed));
+	say(failedSays(to, arrival.failed, session, Date.now()));
 	process.exit(0);
 }
 if ("gaveUp" in arrival) {

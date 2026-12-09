@@ -22,7 +22,7 @@
 import { NODE_PATIENCE_MS, type NodeSession } from "../../mesh/node.ts";
 import { count } from "../../ui/count.ts";
 import type { ArrivalSaid } from "./arrival-home.ts";
-import type { FailedStep } from "./carry-failed.ts";
+import type { FailedWord } from "./carry-failed.ts";
 
 /** How long a carried session may take to arrive before the window gives up. */
 export const ARRIVAL_WAIT_MS = 20 * 60_000;
@@ -76,10 +76,11 @@ export interface ArrivalLooking {
 	 */
 	readonly ended?: () => ArrivalSaid | undefined;
 	/**
-	 * The step this carry failed at, where its node said it failed
-	 * before anything started on the machine it was for.
+	 * The step this carry failed at and when its node said so, where it
+	 * said the carry failed before anything started on the machine it
+	 * was for.
 	 */
-	readonly failed?: () => FailedStep | undefined;
+	readonly failed?: () => FailedWord | undefined;
 }
 
 /**
@@ -89,7 +90,7 @@ export interface ArrivalLooking {
 export type Arrival =
 	| { readonly attach: readonly string[] }
 	| { readonly gaveUp: string }
-	| { readonly failed: FailedStep };
+	| { readonly failed: FailedWord };
 
 /**
  * Looks for `session` arrived on `to` until it has words to join it by,
@@ -100,7 +101,7 @@ export type Arrival =
  * machine said is quoted as its claim. A row with words is joined
  * whatever was said, and a word that it came whole changes nothing.
  * It ends too at the look that finds this machine's node said the
- * carry failed before anything started there, answering the step.
+ * carry failed before anything started there, answering its word.
  */
 export async function arrivalOf(
 	looking: ArrivalLooking,
@@ -166,15 +167,34 @@ export function gaveUpSays(gaveUp: string, parks: boolean): string {
 }
 
 /**
- * What a window says of a carry to `to` that failed at `step` before
- * anything started there, as it ends. It starts nothing itself: a
- * holder runs what it is named in its own environment, and a window's
- * pi would run in the window's, neither under the fence the session
- * was started with, which its node kept and starts it under.
+ * What a window says at `now` of a carry of `session` to `to` that
+ * `failed` before anything started there, as it ends. It starts
+ * nothing itself: a holder runs what it is named in its own
+ * environment, and a window's pi would run in the window's, neither
+ * under the fence the session was started with, which its node kept
+ * and starts it under. Its node starts it only within
+ * {@link NODE_STARTS_WITHIN_MS} of saying so, so a window that finds
+ * the word later, as one woken again or a join typed by hand does,
+ * or finds one that doesn't say when it was said, promises no start:
+ * it says what opens the session here.
  */
-export function failedSays(to: string, step: FailedStep): string {
+export function failedSays(
+	to: string,
+	failed: FailedWord,
+	session: string,
+	now: number,
+): string {
 	const within = count(Math.round(NODE_STARTS_WITHIN_MS / 60_000), "minute");
-	return `Its carry to ${to} failed at the ${step}, before anything started there, so the session is still this machine's. Its node starts it here again within ${within}; \`mycelium sessions\` says where it is.`;
+	const still = `Its carry to ${to} failed at the ${failed.step}, before anything started there, so the session is still this machine's.`;
+	const age = failed.said === undefined ? undefined : now - failed.said;
+	if (age !== undefined && age <= NODE_STARTS_WITHIN_MS) {
+		return `${still} Its node starts it here again within ${within}; \`mycelium sessions\` says where it is.`;
+	}
+	const when =
+		age === undefined
+			? "its word doesn't say when that was"
+			: `it said so ${count(Math.round(age / 60_000), "minute")} ago`;
+	return `${still} Its node starts it here again only within ${within} of saying so, and ${when}: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${session}\` opens it here.`;
 }
 
 /**
