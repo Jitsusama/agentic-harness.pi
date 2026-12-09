@@ -205,7 +205,17 @@ across a start (`PI_ROOM_KEEPS_SESSIONS`), where a wake would open
 an empty one, and a seat whose record lies anywhere but directly in
 pi's sessions folder, as one a carry brought does, since its node
 wakes it by its id from that folder alone and would find nothing;
-the clock's park of such a seat is refused the same. A pi that a
+the clock's park of such a seat is refused the same. One a carry
+brought parks all the same where its launcher says it begins a wake
+in the folder the seat arrived in (`PI_ROOM_BEGINS_CARRIED`), and
+its record is the one that launcher is led to: the seat asks the
+program the launcher asks, by the same name
+(`lib/internal/reload/begins-asked.ts`), keeps its answer five
+minutes between looks and asks afresh as it parks. A parked seat
+is woken by whatever launcher and program its room runs at that
+wake, which may be days on: what it was answered as it parked is
+not asked again, so a room whose image moved back in between
+wakes it where no conversation is found. A pi that a
 seat's command started never parks: its
 node finds a hold by the asker's forebears, so its park would name
 and mark the seat's.

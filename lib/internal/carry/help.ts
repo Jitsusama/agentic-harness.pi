@@ -10,13 +10,24 @@
  */
 export const ASKED_WRONGLY = 64;
 
+/**
+ * What `pi-carry begins` exits with where a record of the session lies
+ * beneath pi's sessions folder and no one folder can be told for it:
+ * sysexits' code for data that can't be used, which a launcher starts
+ * on as it always did.
+ */
+export const NO_BEGINNING = 65;
+
 /** What `pi-carry --help` says, each line within 72 columns. */
 export const CARRY_HELP = `pi-carry carries a quest's work from one of the person's machines
 to another, as \`mycelium carry\` asks it. A carry, an arrival and a
 settling print a JSON line for each thing they do, as every form does
-when asked wrongly. Where and fence print a bare answer: fence says
-off for a session that runs unfenced, and nothing when its carry kept
-no fence. Both say on stderr why they couldn't.
+when asked wrongly. Where, fence and begins print a bare answer:
+fence says off for a session that runs unfenced, and nothing when
+its carry kept no fence. Where and fence say on stderr why they
+couldn't. Begins prints nothing, and ends well, where a plain start
+reads what there is. Its answer is taken only when it exits 0 and
+prints one line that is a whole path.
 
 Usage:
   pi-carry QUEST --to MACHINE
@@ -25,6 +36,7 @@ Usage:
   pi-carry where QUEST --from MACHINE --session ID
   pi-carry fence QUEST --from MACHINE --session ID
   pi-carry settle QUEST --session ID
+  pi-carry begins --session ID
 
 Forms:
   --to     carry the sessions no pi runs and the trees no session
@@ -35,11 +47,14 @@ Forms:
   where    print the folder the arrived session starts in
   fence    print what PI_SANDBOX the arrived session starts under
   settle   let go of the trees a confirmed carry left here
+  begins   print the folder a start made again begins a session a
+           carry brought in, for a room's launcher to enter
 
 A value starting with a dash goes in one word, as --why=-h.
 
 It exits 0 when done, 1 when it couldn't do all it was asked, a line
-saying why, and ${ASKED_WRONGLY} when asked wrongly.
+saying why, and ${ASKED_WRONGLY} when asked wrongly. Begins exits ${NO_BEGINNING}, a line
+saying why, where a carried session's record leads to no one folder.
 `;
 
 /**

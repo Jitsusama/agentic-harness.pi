@@ -99,6 +99,16 @@ interface WorktreeAsk {
 	 */
 	readonly from?: number;
 	/**
+	 * Where a tree stands in the caller's own order, the lowest asked
+	 * first, after `from` has turned them: a caller that remembers
+	 * which it reached last time ranks the others lower. Trees ranked
+	 * alike stay as `from` left them, as all do when absent. It only
+	 * orders: every tree found is asked whatever it answers, where a
+	 * caller handed the list could have left one out, to be read as
+	 * clean.
+	 */
+	readonly rank?: (path: string) => number;
+	/**
 	 * Whether a quest claims the tree until spent, given the path as git
 	 * names it. Only such a tree is asked whether a stash was made on it
 	 * and, detached, whether a remote holds its commit: a second walk over
@@ -226,6 +236,23 @@ async function stashesIn(exec: Exec, treePath: string): Promise<Stash[]> {
 }
 
 /** Read a tree's state with plain git. */
+/**
+ * `trees` by `rank`, the lowest first, those ranked alike as given;
+ * as given when there is none. Every tree given is in the answer.
+ */
+function ranked<T extends { path: string }>(
+	trees: readonly T[],
+	rank: ((path: string) => number) | undefined,
+): readonly T[] {
+	if (rank === undefined) return trees;
+	const ranks = new Map(trees.map((tree) => [tree, rank(tree.path)]));
+	const of = (tree: T) => ranks.get(tree) ?? 0;
+	// By comparing, so a rank that is no number moves no tree past another.
+	return [...trees].sort((one, two) =>
+		of(one) < of(two) ? -1 : of(one) > of(two) ? 1 : 0,
+	);
+}
+
 export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 	/**
 	 * Which of `commits` some branch, remote-tracking branch or tag holds.
@@ -456,7 +483,8 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 					? 0
 					: ((Math.floor(options.from ?? 0) % toAsk.length) + toAsk.length) %
 						toAsk.length;
-			const asking = [...toAsk.slice(first), ...toAsk.slice(0, first)];
+			const round = [...toAsk.slice(first), ...toAsk.slice(0, first)];
+			const asking = ranked(round, options.rank);
 			// Asked per tree, because a dirty tree is the one refusal here
 			// that cannot be recovered from and no listing reports it. Only
 			// whether it is clean, so an untracked folder is one line rather

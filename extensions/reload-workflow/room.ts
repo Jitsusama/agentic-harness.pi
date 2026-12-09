@@ -31,6 +31,10 @@ import type {
 import { hosted, sessionCell } from "../../lib/core/session/index.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import {
+	askBegins,
+	askedWithin,
+} from "../../lib/internal/reload/begins-asked.ts";
+import {
 	FOLLOW_ENV,
 	SPREAD_MS,
 	spreadOf,
@@ -40,6 +44,8 @@ import {
 	type AgainAnswer,
 	againCommand,
 	askAgain,
+	BEGINS_CARRIED_ENV,
+	type BeginsCarried,
 	fromBeforeAgain,
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
@@ -81,6 +87,13 @@ import { HELD_MS } from "./held.ts";
 /** How often the seat reads its node's harness link. */
 const LOOK_EVERY_MS = 30_000;
 
+/**
+ * How long a look keeps what the launcher's program answered of where
+ * a carried seat's start begins: each ask starts that program. The
+ * seat asks afresh as it goes, whatever a look kept.
+ */
+const BEGINS_KEPT_MS = 5 * 60_000;
+
 /** Who asks pi to quit as the seat starts again. */
 const QUIT_BY = "reload-workflow, starting again on the harness its node laid";
 
@@ -110,6 +123,11 @@ export interface RoomOptions {
 	 * sessions folder itself, as a room's launcher names it.
 	 */
 	readonly startReads?: string;
+	/**
+	 * Put the launcher's question of where a start made again begins a
+	 * carried session, to the program the launcher asks.
+	 */
+	readonly asksBegins?: (session: string) => string | undefined;
 	readonly spreadMs?: number;
 	readonly lookMs?: number;
 	/** How long a refusal that may pass holds off the next ask. */
@@ -156,6 +174,7 @@ export function followLaid(
 		env = process.env,
 		link = LAID_HARNESS,
 		startReads = roomStartReads(),
+		asksBegins = askBegins,
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
 		heldMs = HELD_MS,
@@ -185,6 +204,11 @@ export function followLaid(
 		return undefined;
 	}
 	const session = ctx.sessionManager.getSessionId();
+	// Only a launcher that says it begins a carried session's start
+	// where it arrived is asked where; a look keeps its answer a while.
+	const begins = (asks: BeginsCarried["asks"]): BeginsCarried | undefined =>
+		env[BEGINS_CARRIED_ENV] === "1" ? { session, asks } : undefined;
+	const lookBegins = begins(askedWithin(asksBegins, BEGINS_KEPT_MS, now));
 	const place = spreadOf(session, spreadMs);
 	// When this runtime first saw another harness laid, the start of an
 	// idle seat's place in the spread.
@@ -290,6 +314,20 @@ export function followLaid(
 					clear = (await takeBack(socket)).ok;
 					return;
 				}
+				// Asked afresh, last of all: what a look kept may be minutes
+				// old, and a record laid since, or another program under the
+				// launcher's name, would leave this quit with no start to
+				// follow it.
+				const misses = startMisses(sessionFile, startReads, begins(asksBegins));
+				if (misses !== undefined) {
+					clear = (await takeBack(socket)).ok;
+					retryAt = now() + heldMs;
+					sayWhy(
+						`another harness is laid, and ${misses}, so it keeps the code it runs`,
+						{ laid, lies: sessionFile, reads: startReads },
+					);
+					return;
+				}
 				goes = true;
 			} finally {
 				// It stays up: a later quit is a quit, not a park.
@@ -358,7 +396,9 @@ export function followLaid(
 			// One with no record named yet is held below, for its log.
 			const lies = ctx.sessionManager.getSessionFile();
 			const misses =
-				lies === undefined ? undefined : startMisses(lies, startReads);
+				lies === undefined
+					? undefined
+					: startMisses(lies, startReads, lookBegins);
 			if (misses !== undefined) {
 				sayWhy(
 					`another harness is laid, and ${misses}, so it keeps the code it runs`,
