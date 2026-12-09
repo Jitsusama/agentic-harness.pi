@@ -23,6 +23,7 @@ import {
 	noteCarried,
 } from "../../../lib/internal/session/carried-note.ts";
 import {
+	letIn,
 	turnAway,
 	turnedAway,
 } from "../../../lib/internal/session/turned-away.ts";
@@ -119,17 +120,41 @@ describe("a start on a session whose carry from here failed before it left", () 
 				process: { env, pid: 1, args: [] },
 			});
 			const { ctx } = context("print");
+			// A host keeps the mark for each conversation, while it is
+			// installed: asked after, a plain pi's is read, which no hosted
+			// start wrote.
+			let takes = false;
 			try {
 				await start(handlers, ctx);
+				takes = takesInput(handlers, ctx);
 			} finally {
 				write.mockRestore();
 				uninstall();
 			}
 
-			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+			expect(takes, "it takes a prompt").toBe(true);
 			expect(existsSync(note), "a note its windows would join by").toBe(false);
 		},
 	);
+
+	// The note is as stale whoever opens the session here: a plain pi
+	// let in beside a host's windows would leave them to join a machine
+	// the session isn't on.
+	it("takes that note back where a plain pi is let in too", async () => {
+		const env = { AGENTS_RUNTIME_DIR: folder("runtime") };
+		const note = carriedNotePath(SESSION, env);
+		noteCarried(note, "kestrel");
+		const handlers = loaded({
+			workspaces: failedCarry(carried()),
+			process: { env, pid: 1, args: [] },
+		});
+		const { ctx } = context("tui");
+
+		await start(handlers, ctx);
+
+		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+		expect(existsSync(note), "a note its windows would join by").toBe(false);
+	});
 
 	// Left standing, a later carry of its quest would push that done
 	// file again as it is, and start a second copy on the other machine.
@@ -189,14 +214,17 @@ describe("a start on a session whose carry from here failed before it left", () 
 					written.push(String(text));
 					return true;
 				});
+			// Asked while its host is installed, whose mark a hosted start wrote.
+			let takes = false;
 			try {
 				await start(handlers, ctx);
+				takes = takesInput(handlers, ctx);
 			} finally {
 				stderr.mockRestore();
 				uninstall();
 			}
 
-			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+			expect(takes, "it takes a prompt").toBe(true);
 			expect(existsSync(join(real, `${SESSION}.done.json`)), "it stands").toBe(
 				true,
 			);
@@ -453,6 +481,8 @@ describe("a start turned away from a session whose carry's word was wrong", () =
 			await new Promise((done) => setImmediate(done));
 			line = turnedAway(SESSION);
 		} finally {
+			// Its mark is the host's, which a plain pi's clearing never reaches.
+			letIn(SESSION);
 			uninstall();
 		}
 
@@ -538,29 +568,38 @@ describe("a start the person's variable opens on a session whose carry's word wa
 	// elsewhere, as while this start asks it: the carry is then no
 	// longer one the variable settles, nothing is set aside, and the
 	// start after is turned away by it as by any other.
-	it("is not told the carry is set aside for good where its word went while its node was asked", async () => {
-		const workspaces = wrong();
-		const { ctx, said } = context("tui");
-		const handlers = loaded({
-			workspaces,
-			process: naming,
-			rows: () => {
-				rmSync(wordIn(workspaces));
-				return [];
-			},
-		});
+	// One let in on the word, whose start couldn't move the file, holds a
+	// message later than the carry: with the word gone its log says it
+	// lives here, and nothing was moved all the same.
+	it.each([
+		["holds nothing since that carry", LEFT - 1000],
+		["holds what it took on that word", LEFT + 120_000],
+	])(
+		"is not told the carry is set aside for good where its word went while its node was asked, and its log %s",
+		async (_what, last) => {
+			const workspaces = wrong();
+			const { ctx, said } = context("tui", logWith(last));
+			const handlers = loaded({
+				workspaces,
+				process: naming,
+				rows: () => {
+					rmSync(wordIn(workspaces));
+					return [];
+				},
+			});
 
-		await start(handlers, ctx);
+			await start(handlers, ctx);
 
-		expect(said).toHaveLength(1);
-		expect(said[0]?.line).toContain(
-			" Its node said that carry failed before it left, but a machine said home since that its arrival there began.",
-		);
-		expect(said[0]?.line).not.toContain("set aside for good");
-		expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
-			true,
-		);
-	});
+			expect(said).toHaveLength(1);
+			expect(said[0]?.line).toContain(
+				" Its node said that carry failed before it left, but a machine said home since that its arrival there began.",
+			);
+			expect(said[0]?.line).not.toContain("set aside for good");
+			expect(existsSync(doneFileIn(workspaces)), "its done file stands").toBe(
+				true,
+			);
+		},
+	);
 
 	// Nothing reads the name it would have had, so he is asked only to
 	// give it that name, and told nothing is weighed against it there.
@@ -621,14 +660,17 @@ describe("a start the person's variable opens on a session whose carry's word wa
 					written.push(String(text));
 					return true;
 				});
+			// Asked while its host is installed, whose mark a hosted start wrote.
+			let takes = false;
 			try {
 				await start(handlers, ctx);
+				takes = takesInput(handlers, ctx);
 			} finally {
 				stderr.mockRestore();
 				uninstall();
 			}
 
-			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+			expect(takes, "it takes a prompt").toBe(true);
 			const [opened, ...rest] = said.map(({ line }) => line);
 			expect(opened).toContain(
 				" Its node said that carry failed before it left, but a machine said home since that its arrival there began. ",

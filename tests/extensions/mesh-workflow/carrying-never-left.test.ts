@@ -64,6 +64,8 @@ const IDS = [
 	"s-latch",
 	"s-other",
 	"s-threw",
+	"s-gone",
+	"s-both",
 ];
 
 /** What a session that carried to penelope is turned away with. */
@@ -357,9 +359,69 @@ describe("a session that carried and stayed open here", () => {
 		broken = false;
 
 		expect(during, "at the look that threw").toBe(LEFT);
-		expect(written, "nothing is said").toEqual([]);
+		expect(written, "what it threw is said").toEqual([
+			"carry: s-threw: couldn't look whether its carry to penelope ever left (no clock), so it stays as carried here and each look asks again; this is said once.\n",
+		]);
 		expect(existsSync(done), "its done file stands").toBe(true);
 		expect(turnedAway("s-threw"), "at the look after").toBeUndefined();
+	});
+
+	// A look that throws every time left a session shut beside its
+	// node's word with no line anywhere to find it by; one line a mark
+	// is enough, and a line a look would fill a host's journal.
+	it("says what a look threw once, however many looks throw after", async () => {
+		const { ctx, home } = session("s-threw");
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			now: () => {
+				throw new Error("no clock\nat all");
+			},
+		});
+		nodeSaysFailed("s-threw", done);
+
+		const written = stderrOf(() => {
+			turnedAway("s-threw");
+			turnedAway("s-threw");
+			turnedAway("s-threw");
+		});
+
+		expect(written).toEqual([
+			"carry: s-threw: couldn't look whether its carry to penelope ever left (no clock at all), so it stays as carried here and each look asks again; this is said once.\n",
+		]);
+		expect(turnedAway("s-threw"), "it stays as carried").toBe(LEFT);
+	});
+
+	// Its done file is written by then, so the carry went: a context
+	// gone stale as it bundled, which throws at any read, reported it as
+	// refused, and a second carry wrote its work again.
+	it("answers its done file and stays as carried where its context went stale once that file was written", async () => {
+		const { ctx, home } = session("s-gone");
+		const file = join(
+			questWorkspacesRoot(),
+			QUEST,
+			"handover",
+			thisMachine(),
+			"s-gone.done.json",
+		);
+		const gone = Object.defineProperty({ ...ctx }, "sessionManager", {
+			get: () => {
+				if (existsSync(file)) throw new Error("This extension ctx is stale");
+				return ctx.sessionManager;
+			},
+		}) as CarriedContext;
+
+		const done = await carryThisSession(gone, "penelope", { home });
+		const before = turnedAway("s-gone");
+		nodeSaysFailed("s-gone", done);
+		let after: string | undefined = "unasked";
+		const written = stderrOf(() => {
+			after = turnedAway("s-gone");
+		});
+
+		expect(done, "the done file it wrote").toBe(file);
+		expect(before, "it is marked as carried").toBe(LEFT);
+		expect(after, "and its mark still asks of that carry").toBeUndefined();
+		expect(written).toEqual([`carry: s-gone: ${STAYED}\n`]);
 	});
 
 	// The session ran here again in another pi, which carried it under
@@ -471,6 +533,38 @@ describe("a session that carried and stayed open here", () => {
 		expect(existsSync(join(real, "s-linked.done.json")), "it stands").toBe(
 			true,
 		);
+	});
+
+	// The carry under way writes its own done file under that name, so
+	// a rename typed a minute after the line was said would move the
+	// live carry's: nothing is asked of a hand there.
+	it("asks no rename by hand of a done file that couldn't be set aside, where its next carry is under way", async () => {
+		const { ctx, home } = session("s-both");
+		const done = await carryThisSession(ctx, "penelope", { home });
+		nodeSaysFailed("s-both", done);
+		closeLanded("s-both");
+		const handover = dirname(done);
+		const real = `${handover}.real`;
+		renameSync(handover, real);
+		symlinkSync(real, handover);
+		const written: string[] = [];
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation((text) => {
+				written.push(String(text));
+				return true;
+			});
+
+		try {
+			// It is refused in the end, for the handover that is a link.
+			await carryThisSession(ctx, "kestrel", { home }).catch(() => undefined);
+		} finally {
+			stderr.mockRestore();
+		}
+
+		expect(written.filter((line) => line.includes("never left"))).toEqual([
+			`carry: s-both: This session's carry to penelope failed at its push, as its node said, before anything started there, so it never left; its carry to kestrel is under way, so it takes nothing here until that ends. Its done file, ${done}, couldn't be set aside, and the carry under way writes its own under that name, so leave it as it is. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
+		]);
 	});
 
 	// Its node takes the word back where it finds the session started

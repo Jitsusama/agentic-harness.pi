@@ -275,9 +275,13 @@ describe("carried-join, where the session's carry failed before it left", () => 
 				{ timeout: 20_000, interval: 50 },
 			);
 			expect(said).toContain(
-				`Its node starts it here again only within 1 minute of saying so, and it said so 12 minutes ago: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${SESSION}\` opens it here. Press any key to close this window.`,
+				`Its node starts it here again only within 1 minute of saying so, and it said so 12 minutes ago: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${SESSION}\` opens it here, under the fence of the shell it is typed in and not the one its node kept for it. Press any key to close this window.`,
 			);
 			expect(said).not.toContain("again within 1 minute;");
+			// A window that ends by itself does so as it says its line, so
+			// half a second with no exit is the stay; the wait is real time,
+			// since the window is another process.
+			await new Promise((done) => setTimeout(done, 500));
 			expect(ended, "it ended before a key was typed").toBeUndefined();
 			joining.stdin.write("q");
 
