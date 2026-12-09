@@ -141,7 +141,7 @@ async function startSession(): Promise<{
 		{
 			sessionManager: {
 				getSessionId: () => "this-session",
-				getBranch: () => [],
+				getEntries: () => [],
 			},
 			// A screen, whose notices are what the person is told.
 			hasUI: true,

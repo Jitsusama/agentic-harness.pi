@@ -450,7 +450,7 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		keepAsks(ctx, event.reason === "startup");
 		// The ask a review seat was started with is kept in its own log,
 		// and stands again where its node still says so (seat.ts).
-		await takeUpSeat(ctx, {
+		takeUpSeat(ctx, {
 			write: (customType, data) => pi.appendEntry(customType, data),
 			restore: event.reason === "startup",
 		});

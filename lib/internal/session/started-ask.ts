@@ -222,38 +222,56 @@ export async function startAskedByPerson(
 	return asked;
 }
 
-/** What names an ask a seat took: when it was asked, and its hash. */
-export interface SeatAskTaken {
-	readonly at: number;
-	readonly words: string;
-}
-
 /**
- * Whether the node of this machine still says the person asked the
- * start of the hold this process runs in with the very ask `taken`
- * names: the same hash, asked at the same time. A seat that starts
- * again on its own conversation asks this, having no seed to hash and
- * no first words to take an ask by, and its ask stands for the seat's
- * life, so no age ends it: only a node that says otherwise, or none.
- * A time further ahead than two clocks drift is no ask, as at a start.
+ * Whether the node of this machine says the person asked the start of
+ * the hold this process runs in with the seed `raw`. A stub: says no.
  */
 export async function seatAskedByPerson(
-	taken: SeatAskTaken,
+	raw: string | undefined,
 	env: NodeJS.ProcessEnv,
 	now: number = Date.now(),
 	ask: (socket: string) => Promise<PersonAsked | undefined> = personAskedStart,
 ): Promise<PersonAsked | Unasked> {
-	const socket = workerSocket(env);
-	if (socket === undefined) return "node";
-	let asked: PersonAsked | undefined;
-	try {
-		asked = await ask(socket);
-	} catch {
-		// A node that can't be asked says nothing: the ask is nobody's.
-		return "node";
-	}
-	if (asked === undefined) return "node";
-	if (asked.words !== taken.words || asked.at !== taken.at) return "other";
-	if (asked.at > now + CLOCKS_APART_MS) return "lapsed";
-	return asked;
+	void raw;
+	void env;
+	void now;
+	void ask;
+	return "node";
+}
+
+/** The ask a seat that started again was started with. */
+export interface SeatsAsk {
+	readonly text: string;
+	readonly at: number;
+	readonly from: string;
+	readonly words: string;
+}
+
+/** A stub: asks nobody. */
+export function askSeatsNode(
+	session: SessionRef,
+	raw: string | undefined,
+	asked: (raw: string) => Promise<PersonAsked | Unasked> = (seed) =>
+		seatAskedByPerson(seed, process.env),
+): Promise<void> {
+	void session;
+	void raw;
+	void asked;
+	return Promise.resolve();
+}
+
+/** A stub: no seat's node has said. */
+export function seatsAsk(session: SessionRef): SeatsAsk | undefined {
+	void session;
+	return undefined;
+}
+
+/** A stub: waits for nothing. */
+export function seatsAskSettled(
+	session: SessionRef,
+	most = 10_000,
+): Promise<void> {
+	void session;
+	void most;
+	return Promise.resolve();
 }

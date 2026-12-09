@@ -66,6 +66,7 @@ import {
 } from "../../../lib/internal/quest/sessions/sprout-seed.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
 import {
+	askSeatsNode,
 	keepStartedAsk,
 	noteStartUnasked,
 	startAskedByPerson,
@@ -490,11 +491,13 @@ async function madeId(
 export function hushReplayedSprout(
 	state: QuestState,
 	ctx: ExtensionContext,
+	again: (ctx: ExtensionContext, raw: string) => Promise<void> = askSeatsNode,
 ): void {
 	const hints = pendingWords(ctx).hints;
 	if (hints && state.questId && sproutSeedFrom(hints.sprout)) {
 		hints.firstWords = "";
 	}
+	void again;
 }
 
 /** A quest found holding an alias, its folder, and whether it has ended. */

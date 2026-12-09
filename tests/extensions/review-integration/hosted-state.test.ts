@@ -97,7 +97,7 @@ async function conversation(id: string) {
 			{
 				hasUI: false,
 				cwd: root,
-				sessionManager: { getSessionId: () => id, getBranch: () => [] },
+				sessionManager: { getSessionId: () => id, getEntries: () => [] },
 			},
 		),
 	);

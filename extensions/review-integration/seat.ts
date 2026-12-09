@@ -29,12 +29,6 @@
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import {
-	type SeatAskTaken,
-	seatAskedByPerson,
-	type Unasked,
-} from "../../lib/internal/session/started-ask.ts";
-import type { PersonAsked } from "../../lib/mesh/started-own.ts";
-import {
 	hasPersonsWindow,
 	keepSeatBy,
 	restoreSeat,
@@ -53,45 +47,29 @@ const KEYS_MOST = 200;
 /** A hash as a node says one. */
 const HASH = /^[0-9a-f]{64}$/u;
 
-/** How a seat's start is told its log and its node. */
+/** How a seat's start is told its log. */
 export interface SeatStart {
 	/** Write an entry to the session's log. */
 	readonly write: (customType: string, data: unknown) => void;
 	/** Whether pi has just started on the session's own conversation. */
 	readonly restore: boolean;
-	/** Whether its node still says the person asked with the ask taken. */
-	readonly asked?: (taken: SeatAskTaken) => Promise<PersonAsked | Unasked>;
 }
 
 /** A session as a seat's start reads it: which it is, and its log. */
 export interface SeatSession {
 	readonly sessionManager: {
 		getSessionId(): string;
-		getBranch(): readonly unknown[];
+		getEntries(): readonly unknown[];
 	};
 }
 
-/**
- * Keep in `ctx`'s log, from here on, what its seat holds of the ask
- * it was started with; and where pi has just started on the session's
- * own conversation, take up again the ask its log last kept, where
- * its node still says the person asked it.
- */
-export async function takeUpSeat(
-	ctx: SeatSession,
-	start: SeatStart,
-): Promise<void> {
+/** A stub: keeps the log told, and takes nothing up. */
+export function takeUpSeat(ctx: SeatSession, start: SeatStart): void {
 	const session = ctx.sessionManager.getSessionId();
 	keepSeatBy(ctx, (held) => start.write(SEAT_ASK, { session, ...held }));
 	if (!start.restore) return;
-	const kept = seatKeptIn(ctx.sessionManager.getBranch(), session);
-	if (kept === undefined || kept.stopped) return;
-	const asked =
-		start.asked ??
-		((taken: SeatAskTaken) => seatAskedByPerson(taken, process.env));
-	const said = await asked({ at: kept.at, words: kept.words });
-	if (typeof said === "string") return;
-	restoreSeat(ctx, { ...kept, from: said.from });
+	void seatKeptIn(ctx.sessionManager.getEntries(), session);
+	void restoreSeat;
 }
 
 /** The strings of `value`, or nothing where it is no short list of them. */

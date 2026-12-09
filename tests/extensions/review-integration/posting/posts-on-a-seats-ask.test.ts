@@ -10,16 +10,24 @@
  * never opens. The ask a start carried was spent by its first review
  * and lived in one process. It now stands for what the seat says on
  * the change it named until that change is merged or closed or he
- * says to stop, and the seat's own log keeps it, taken up again only
- * where its node still says he asked it.
+ * says to stop. A pi that starts on the seat's conversation takes it
+ * up again from the seed it is handed and its node's word for that
+ * seed, and from its own log only what no node knows: what it had
+ * read, what he said not to review, and whether he said to stop.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SEAT_ASK } from "../../../../extensions/review-integration/seat.ts";
+import { setGuardReportSink } from "../../../../lib/guardian/report.ts";
+import { seedAskHash } from "../../../../lib/internal/quest/sessions/sprout-seed.ts";
 import {
-	SEAT_ASK,
-	takeUpSeat,
-} from "../../../../extensions/review-integration/seat.ts";
-import { keepStartedAsk } from "../../../../lib/internal/session/started-ask.ts";
+	askSeatsNode,
+	keepStartedAsk,
+	type Unasked,
+} from "../../../../lib/internal/session/started-ask.ts";
 import {
 	answered,
 	link,
@@ -44,6 +52,13 @@ const HELD = [
 	"agentic-harness.pi/first-prompt",
 ];
 
+/** The process ends: what it held of any session is gone. */
+const forgets = () => {
+	for (const held of HELD) {
+		delete (globalThis as Record<symbol, unknown>)[Symbol.for(held)];
+	}
+};
+
 /** The seat's own log, which goes where its conversation goes. */
 const log = (customType: string, data: unknown) =>
 	void WINDOW.sessionManager.appendCustomEntry(customType, data);
@@ -51,10 +66,32 @@ const log = (customType: string, data: unknown) =>
 /** What the seat's log last kept of its ask. */
 const kept = (): unknown =>
 	WINDOW.sessionManager
-		.getBranch()
+		.getEntries()
 		.filter((entry) => entry.type === "custom" && entry.customType === SEAT_ASK)
 		.map((entry) => (entry.type === "custom" ? entry.data : undefined))
 		.at(-1);
+
+let home: string;
+
+beforeEach(() => {
+	home = realpathSync(mkdtempSync(join(tmpdir(), "seat-asks-")));
+	vi.stubEnv("HOME", home);
+	vi.stubEnv("XDG_STATE_HOME", join(home, ".local", "state"));
+	vi.stubEnv("MYCELIUM_WORKER_SOCKET", "");
+	// The cases share one log: each starts with none of its own kept.
+	log(SEAT_ASK, { session: "an-earlier-seat" });
+});
+
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+/** An answer a case gives when it chooses to. */
+const later = <T>() => {
+	let give: (value: T) => void = () => {};
+	const answer = new Promise<T>((resolve) => {
+		give = resolve;
+	});
+	return { answer, give };
+};
 
 /** One change by morgan as its host answers it once it is `state`. */
 const ended = (pull: number, state: "closed" | "merged") => {
@@ -73,42 +110,90 @@ const ended = (pull: number, state: "closed" | "merged") => {
 	};
 };
 
-/** Each case's ask is its own: one taken is taken for good. */
-let asks = 0x5ea7;
+/** What a node says of a start the person asked. */
+interface Said {
+	readonly at: number;
+	readonly from: string;
+	readonly words: string;
+}
 
-/** A seat its node says the person asked the start of with `text`. */
-const seated = async (pulls: number[], text: string, more: object = {}) => {
+/**
+ * A seat started with a seed whose words are `text`, which its node
+ * says the person asked: not yet begun, so a case says whether this
+ * process took the ask or one before it did.
+ */
+const seat = (pulls: number[], text: string, more: object = {}) => {
 	const made = session(pulls, more);
-	asks += 1;
-	const taken = {
+	const raw = JSON.stringify({ v: 1, words: text });
+	const said: Said = {
 		at: Date.now() - HOUR,
 		from: "home",
-		words: asks.toString(16).padStart(64, "0"),
+		words: seedAskHash(raw) ?? "",
 	};
-	await takeUpSeat(WINDOW, { write: log, restore: false });
-	keepStartedAsk(WINDOW, { ...taken, text, firstWords: FIRST });
-	made.hears(FIRST, "extension");
+	// The seat's log is the session's, as pi's own writes to it.
+	Object.assign(made.stub.pi, { appendEntry: log });
+	const begins = (reason = "startup") =>
+		made.stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason },
+			WINDOW,
+		);
 	const ends = () =>
 		made.stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+	/** The start hands the seed over again, its node saying `says`. */
+	const replays = (
+		says: Unasked | Said | (() => Promise<Unasked | Said>) = said,
+	) =>
+		askSeatsNode(WINDOW, raw, async () =>
+			typeof says === "function" ? says() : says,
+		);
 	/** pi starts again on the seat's conversation, its node saying `says`. */
-	const startsAgain = async (says: "node" | "other" | typeof taken = taken) => {
-		for (const held of HELD) {
-			delete (globalThis as Record<symbol, unknown>)[Symbol.for(held)];
-		}
-		const asked: string[] = [];
-		await takeUpSeat(WINDOW, {
-			write: log,
-			restore: true,
-			asked: async (one) => {
-				asked.push(one.words);
-				return says;
-			},
-		});
-		return asked;
+	const startsAgain = async (
+		says: Unasked | Said = said,
+		reason = "startup",
+	) => {
+		forgets();
+		const asking = replays(says);
+		await begins(reason);
+		await asking;
 	};
 	const says = (pull: number) => made.call("review_say", pull, COMMENT);
-	return { ...made, ...taken, ends, startsAgain, says };
+	return { ...made, ...said, raw, begins, ends, replays, startsAgain, says };
 };
+
+/** A seat that takes its ask in this process, as its first words arrive. */
+const seated = async (pulls: number[], text: string, more: object = {}) => {
+	const made = seat(pulls, text, more);
+	await made.begins();
+	keepStartedAsk(WINDOW, {
+		text,
+		at: made.at,
+		from: made.from,
+		words: made.words,
+		firstWords: FIRST,
+	});
+	made.hears(FIRST, "extension");
+	return made;
+};
+
+/** A peer's message begins the seat's next run, as the mesh delivers one. */
+const peerBegins = (stub: ReturnType<typeof session>["stub"]) =>
+	stub.lifecycle.get("before_agent_start")?.(
+		{
+			type: "before_agent_start",
+			messageType: "custom",
+			message: {
+				role: "custom",
+				customType: "mesh",
+				content: "a peer asks for a look at another change",
+				details: {
+					messages: [{ id: "m-1", from: "abc123" }],
+					glanced: [],
+					turn: true,
+				},
+			},
+		},
+		WINDOW,
+	);
 
 describe("the ask a review seat was started with, once its review has gone", () => {
 	it("posts a second review of the change its words name", async () => {
@@ -122,7 +207,7 @@ describe("the ask a review seat was started with, once its review has gone", () 
 		expect(posts()).toBe(2);
 	});
 
-	it("posts a reply on that change, sent by itself", async () => {
+	it("posts a remark on that change, sent by itself", async () => {
 		const { ends, reviews, says, posts } = await seated(
 			[942],
 			`review ${link(942)}`,
@@ -141,7 +226,7 @@ describe("the ask a review seat was started with, once its review has gone", () 
 		expect(posts()).toBe(1);
 	});
 
-	it("posts a reply on a change read in answering a start that points at a link", async () => {
+	it("posts a remark on a change read in answering a start that points at a link", async () => {
 		const { ends, reviews, says, posts } = await seated(
 			[944],
 			`heavily review ${message}`,
@@ -194,7 +279,7 @@ describe("the ask a review seat was started with, once its review has gone", () 
 		},
 	);
 
-	it("posts no reply on a change its words did not name", async () => {
+	it("posts no remark on a change its words did not name", async () => {
 		const { reads, reviews, says, posts } = await seated(
 			[948, 949],
 			`review ${link(948)}`,
@@ -206,7 +291,7 @@ describe("the ask a review seat was started with, once its review has gone", () 
 		expect(posts()).toBe(1);
 	});
 
-	it("posts no reply on a change not read, where its words point at a link", async () => {
+	it("posts no remark on a change not read, where its words point at a link", async () => {
 		const { ends, reviews, says, posts } = await seated(
 			[950, 951],
 			`heavily review ${message}`,
@@ -246,18 +331,17 @@ describe("the ask a review seat was started with, once its review has gone", () 
 });
 
 describe("a review seat that starts again on its own conversation", () => {
-	it("keeps the ask it took in its own log, with whose session took it", async () => {
+	it("keeps in its own log only what no node knows of the ask it took", async () => {
 		const taken = await seated([961], `review ${link(961)}`);
 
 		expect(kept()).toEqual({
 			session: WINDOW.sessionManager.getSessionId(),
-			text: `review ${link(961)}`,
 			at: taken.at,
-			from: "home",
 			words: taken.words,
 			read: [],
 			declined: [],
 			reaches: false,
+			byOthers: false,
 			stopped: false,
 		});
 	});
@@ -271,13 +355,7 @@ describe("a review seat that starts again on its own conversation", () => {
 		expect(kept()).toMatchObject({ read: ["shopify/world#962"] });
 	});
 
-	it("asks its node of the very ask it took", async () => {
-		const { words, startsAgain } = await seated([963], `review ${link(963)}`);
-
-		expect(await startsAgain()).toEqual([words]);
-	});
-
-	it("posts a reply on the change its ask named, with no first words said", async () => {
+	it("posts a remark on the change its ask named, with no first words said", async () => {
 		const { reviews, startsAgain, says, posts } = await seated(
 			[964],
 			`review ${link(964)}`,
@@ -300,7 +378,7 @@ describe("a review seat that starts again on its own conversation", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("posts a reply on a change it had read in answering a start that points at a link", async () => {
+	it("posts a remark on a change it had read in answering a start that points at a link", async () => {
 		const { ends, reviews, startsAgain, says, posts } = await seated(
 			[966],
 			`heavily review ${message}`,
@@ -351,18 +429,6 @@ describe("a review seat that starts again on its own conversation", () => {
 		expect(posts()).toBe(0);
 	});
 
-	it("keeps nothing of an ask another session's log kept, and asks its node nothing", async () => {
-		const { startsAgain, reviews, posts } = await seated(
-			[971],
-			`review ${link(971)}`,
-		);
-		log(SEAT_ASK, { ...(kept() as object), session: "another-session" });
-
-		expect(await startsAgain()).toEqual([]);
-		expect(await reviews(971)).toMatch(REFUSED);
-		expect(posts()).toBe(0);
-	});
-
 	it("keeps nothing once the person said to stop, though its node still says they asked", async () => {
 		const { hears, startsAgain, reviews, posts } = await seated(
 			[972],
@@ -371,7 +437,7 @@ describe("a review seat that starts again on its own conversation", () => {
 		hears("stop the review");
 
 		expect(kept()).toMatchObject({ stopped: true });
-		expect(await startsAgain()).toEqual([]);
+		await startsAgain();
 		expect(await reviews(972)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
 	});
@@ -389,25 +455,247 @@ describe("a review seat that starts again on its own conversation", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("takes up nothing where pi did not start on the session's own conversation", async () => {
-		const { reviews, posts } = await seated([975], `review ${link(975)}`);
-		await reviews(975);
-		for (const held of HELD) {
-			delete (globalThis as Record<symbol, unknown>)[Symbol.for(held)];
-		}
-		const asked: string[] = [];
+	it("still follows another's words it followed when pi stopped", async () => {
+		const { stub, reads, startsAgain, reviews, posts } = await seated(
+			[975, 976],
+			`heavily review ${message}`,
+		);
+		await reads(975);
+		await peerBegins(stub);
 
-		await takeUpSeat(WINDOW, {
-			write: log,
-			restore: false,
-			asked: async (one) => {
-				asked.push(one.words);
-				return "node";
+		expect(kept()).toMatchObject({ byOthers: true });
+		await startsAgain();
+		expect(await reviews(976)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("stands through a reload, which leaves what the process holds", async () => {
+		const { reviews, begins, says, posts } = await seated(
+			[977],
+			`review ${link(977)}`,
+		);
+		await reviews(977);
+		const before = kept();
+		await begins("reload");
+
+		expect(await says(977)).not.toMatch(REFUSED);
+		expect(kept()).toBe(before);
+		expect(posts()).toBe(2);
+	});
+
+	it.each(["new", "resume", "fork"])(
+		"takes up nothing where the session becomes another by %s",
+		async (reason) => {
+			const { reviews, startsAgain, posts } = await seated(
+				[978],
+				`review ${link(978)}`,
+			);
+			await reviews(978);
+			await startsAgain(undefined, reason);
+
+			expect(await reviews(978)).toMatch(REFUSED);
+			expect(posts()).toBe(1);
+		},
+	);
+});
+
+describe("a review seat whose ask a pi before this one took", () => {
+	it("takes it up from its seed where its log kept nothing of it", async () => {
+		const { startsAgain, reviews, posts } = seat([981], `review ${link(981)}`);
+		await startsAgain();
+
+		expect(await reviews(981)).toContain(`${STARTED}: "review ${link(981)}"`);
+		expect(kept()).toMatchObject({ read: [], stopped: false });
+		expect(posts()).toBe(1);
+	});
+
+	it("comes back with nothing read on a pointing start, and reads on", async () => {
+		const { startsAgain, reads, says, posts } = seat(
+			[982],
+			`heavily review ${message}`,
+		);
+		await startsAgain();
+
+		expect(await says(982), "before it is read").toMatch(REFUSED);
+		await reads(982);
+		expect(await says(982)).not.toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("waits for its node's word where a remark comes before it", async () => {
+		const { at, from, words, begins, replays, says, posts } = seat(
+			[983],
+			`review ${link(983)}`,
+		);
+		const node = later<Said>();
+		void replays(() => node.answer);
+		await begins();
+
+		const going = says(983);
+		node.give({ at, from, words });
+
+		expect(await going).not.toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("asks its node again where it couldn't be asked as pi started", async () => {
+		const { at, from, words, begins, replays, says, posts } = seat(
+			[984],
+			`review ${link(984)}`,
+		);
+		let asked = 0;
+		await replays(async () => {
+			asked += 1;
+			return asked === 1 ? "node" : { at, from, words };
+		});
+		await begins();
+
+		expect(await says(984)).not.toMatch(REFUSED);
+		expect(asked, "times its node was asked").toBe(2);
+		expect(posts()).toBe(1);
+	});
+
+	it("ends for good where the person types to stop before its node has said", async () => {
+		const made = seat([985], `review ${link(985)}`);
+		const node = later<Said>();
+		const asking = made.replays(() => node.answer);
+		await made.begins();
+		made.hears("stop the review");
+		node.give({ at: made.at, from: made.from, words: made.words });
+		await asking;
+
+		expect(kept()).toMatchObject({ stopped: true });
+		expect(await made.reviews(985)).toMatch(REFUSED);
+		await made.startsAgain();
+		expect(await made.reviews(985)).toMatch(REFUSED);
+		expect(made.posts()).toBe(0);
+	});
+});
+
+describe("what a seat's log can say of its ask", () => {
+	const mine = () => WINDOW.sessionManager.getSessionId();
+
+	it("gives no change its words name: the words are the seed's alone", async () => {
+		const { at, words, startsAgain, reviews, posts } = seat(
+			[986, 987],
+			`review ${link(986)}`,
+		);
+		log(SEAT_ASK, {
+			session: mine(),
+			text: `review ${link(987)}`,
+			from: "home",
+			at,
+			words,
+			read: ["shopify/world#987"],
+			declined: [],
+			reaches: true,
+			byOthers: false,
+			stopped: false,
+		});
+		await startsAgain();
+
+		expect(await reviews(987)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it.each([
+		["another ask", { words: "f".repeat(64) }],
+		["another time", { at: 1 }],
+		["a list out of shape", { read: "shopify/world#988" }],
+	])("gives nothing read where it names %s", async (_what, forged) => {
+		const { at, words, startsAgain, says, posts } = seat(
+			[988],
+			`heavily review ${message}`,
+		);
+		log(SEAT_ASK, {
+			session: mine(),
+			at,
+			words,
+			read: ["shopify/world#988"],
+			declined: [],
+			reaches: true,
+			byOthers: false,
+			stopped: false,
+			...forged,
+		});
+		await startsAgain();
+
+		expect(await says(988)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("ends the ask where it says the person said to stop, whatever else it holds", async () => {
+		const { startsAgain, reviews, posts } = seat([989], `review ${link(989)}`);
+		log(SEAT_ASK, { session: mine(), stopped: true });
+		await startsAgain();
+
+		expect(await reviews(989)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is told again what a write that threw did not keep", async () => {
+		const made = seat([990], `review ${link(990)}`);
+		let fails = true;
+		Object.assign(made.stub.pi, {
+			appendEntry: (customType: string, data: unknown) => {
+				if (fails) throw new Error("no log to write to");
+				log(customType, data);
 			},
 		});
+		await made.begins();
+		keepStartedAsk(WINDOW, {
+			text: `review ${link(990)}`,
+			at: made.at,
+			from: made.from,
+			words: made.words,
+			firstWords: FIRST,
+		});
+		made.hears(FIRST, "extension");
+		expect(kept(), "while it can't be written").toEqual({
+			session: "an-earlier-seat",
+		});
+		fails = false;
+		await made.ends();
 
-		expect(asked).toEqual([]);
-		expect(await reviews(975)).toMatch(REFUSED);
+		expect(kept()).toMatchObject({ words: made.words, stopped: false });
+	});
+});
+
+describe("the ask a review seat was started with, beside what else it hears", () => {
+	it("stands after fifty lines the person typed that each ask for a review", async () => {
+		const { hears, says, posts } = await seated([991], `review ${link(991)}`);
+		for (let pull = 2000; pull < 2050; pull += 1) {
+			hears(`review ${link(pull)}`);
+		}
+
+		expect(await says(991)).not.toMatch(REFUSED);
 		expect(posts()).toBe(1);
+	});
+
+	it("reaches no further change once a remark went on a pointing start and that run was over", async () => {
+		const { reads, says, ends, reviews, posts } = await seated(
+			[992, 993],
+			`heavily review ${message}`,
+		);
+		await reads(992);
+		await says(992);
+		await ends();
+
+		expect(await reviews(993)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("counts each remark that goes on it as let through, with whose word it is", async () => {
+		const { says } = await seated([994], `review ${link(994)}`);
+		const waved: string[] = [];
+		setGuardReportSink((report) => {
+			if (report.kind === "waved") waved.push(report.title);
+		});
+
+		await says(994);
+
+		expect(waved).toEqual([
+			"review_say on Shopify/world#994 on the ask the person started this session with, by home's node's reading of who asked its start",
+		]);
 	});
 });
