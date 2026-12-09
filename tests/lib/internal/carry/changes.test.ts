@@ -137,12 +137,13 @@ describe("the look at assumed files before a carry's add", () => {
 		writeFileSync(edited, "");
 		// The person's own git, which hears of the edit and writes its index.
 		await git(tree, "status", "--porcelain");
-
-		const patched = await patchChanges(exec, tree, into, "app");
-
+		// Before the carry, whose own add asks the same monitor.
 		expect(existsSync(edited), "the monitor named the file to that git").toBe(
 			false,
 		);
+
+		const patched = await patchChanges(exec, tree, into, "app");
+
 		expect(patched).toEqual({ kind: "patched", patch: "app.patch" });
 		expect(readFileSync(join(into, "app.patch"), "utf8")).toMatch(
 			/^\+edited since the commit$/mu,
