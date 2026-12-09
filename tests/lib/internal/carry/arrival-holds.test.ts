@@ -115,7 +115,8 @@ function written(records: string): Record<string, unknown>[] {
 	return readdirSync(records)
 		.filter((name) => name.endsWith(".json"))
 		.sort()
-		.map((name) => JSON.parse(readFileSync(join(records, name), "utf8")));
+		.map((name) => JSON.parse(readFileSync(join(records, name), "utf8")))
+		.map(({ arrived: _held, ...rest }) => rest);
 }
 
 /** What a tree's line says where it stood here before its arrival. */

@@ -1,0 +1,99 @@
+/**
+ * Which folder stands at a path, whatever its name since, and what
+ * lies at a path itself: by the disk's own number, and for a folder
+ * the time it was made.
+ */
+
+import {
+	lstatSync,
+	mkdirSync,
+	renameSync,
+	rmdirSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { entryAt, standsAs } from "../../../../lib/internal/carry/stands-as.ts";
+import { folder, removeAll } from "./support/machines.ts";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+/** Whether the disk the tests' folders lie on keeps when a folder was made. */
+function keepsTimeOfMaking(): boolean {
+	const dir = folder(made, "probe");
+	return lstatSync(dir, { bigint: true }).birthtimeNs !== 0n;
+}
+
+describe("which folder stands at a path", () => {
+	it("is said by the disk's number for it and when it was made", () => {
+		const dir = join(folder(made, "judged"), "src");
+		mkdirSync(dir);
+		const { dev, ino, birthtimeNs } = lstatSync(dir, { bigint: true });
+
+		expect(standsAs(dir)).toBe(`${dev}:${ino}:${birthtimeNs}`);
+	});
+
+	it("is the same folder under another name", () => {
+		const root = folder(made, "judged");
+		const dir = join(root, "src");
+		mkdirSync(dir);
+		const judged = standsAs(dir);
+
+		renameSync(dir, join(root, "moved"));
+
+		expect(judged, "what stood there").toEqual(expect.any(String));
+		expect(standsAs(join(root, "moved"))).toBe(judged);
+	});
+
+	// The disk gives a folder's number again once the folder is removed.
+	it.skipIf(!keepsTimeOfMaking())(
+		"is another folder where one was made at the name once the first was removed",
+		() => {
+			const dir = join(folder(made, "judged"), "src");
+			mkdirSync(dir);
+			const judged = standsAs(dir);
+
+			rmdirSync(dir);
+			mkdirSync(dir);
+
+			expect(standsAs(dir)).not.toBe(judged);
+		},
+	);
+
+	it("is nothing where nothing stands, or what stands is a file or a link to a folder", () => {
+		const root = folder(made, "judged");
+		mkdirSync(join(root, "real"));
+		writeFileSync(join(root, "file"), "no folder\n");
+		symlinkSync(join(root, "real"), join(root, "link"));
+
+		expect(standsAs(join(root, "none")), "nothing").toBeUndefined();
+		expect(standsAs(join(root, "file")), "a file").toBeUndefined();
+		expect(standsAs(join(root, "link")), "a link").toBeUndefined();
+	});
+});
+
+describe("what lies at a path itself", () => {
+	it("is said by the disk's number for it, whatever it is, and is the same under another name", () => {
+		const root = folder(made, "entry");
+		writeFileSync(join(root, "file"), "a file\n");
+		const { dev, ino } = lstatSync(join(root, "file"), { bigint: true });
+
+		expect(entryAt(join(root, "file"))).toBe(`${dev}:${ino}`);
+		renameSync(join(root, "file"), join(root, "moved"));
+		expect(entryAt(join(root, "moved"))).toBe(`${dev}:${ino}`);
+	});
+
+	it("is a link's own, not what the link leads to", () => {
+		const root = folder(made, "entry");
+		mkdirSync(join(root, "real"));
+		symlinkSync(join(root, "real"), join(root, "link"));
+
+		expect(entryAt(join(root, "link"))).not.toBe(entryAt(join(root, "real")));
+	});
+
+	it("is nothing where nothing lies", () => {
+		expect(entryAt(join(folder(made, "entry"), "none"))).toBeUndefined();
+	});
+});

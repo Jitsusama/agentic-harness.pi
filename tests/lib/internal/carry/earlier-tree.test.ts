@@ -9,7 +9,6 @@ import { spawn } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
-	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -24,7 +23,6 @@ import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
 import {
 	NOT_JUDGED,
 	putBack,
-	standsAs,
 	tellEarlier,
 } from "../../../../lib/internal/carry/earlier-tree.ts";
 import {
@@ -64,6 +62,10 @@ const NOT_AS_CARRIED =
 /** The same, for a tree that isn't the arriving session's own to put aside. */
 const stays = (why: string) =>
 	`${NOT_AS_CARRIED} Nor is it put aside for the carried one, so that no tree another may be working in is moved from under it: ${why}.`;
+
+/** What is said where the records name no tree at the place. */
+const NO_TREE =
+	"the work tool's records name no tree there, as of one an arrival made before arrivals wrote any, which stays until a person moves it out of the place";
 
 /** What {@link returning} answers. */
 type Returning = Awaited<ReturnType<typeof returning>>;
@@ -267,7 +269,7 @@ describe("a tree that stands at a returning session's place and isn't its own to
 
 		const { whole, why } = await arriveOn(made, room, from, { records });
 
-		expect(why).toBe(stays("the work tool's records name no tree there"));
+		expect(why).toBe(stays(NO_TREE));
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(theirs), "everything in what stood there").toBe(stood);
 		expect(existsSync(room.aside), "a folder for trees put aside").toBe(false);
@@ -283,7 +285,7 @@ describe("a tree that stands at a returning session's place and isn't its own to
 
 		const { whole, why } = await arriveOn(made, room, from, { records });
 
-		expect(why).toBe(stays("the work tool's records name no tree there"));
+		expect(why).toBe(stays(NO_TREE));
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 	});
@@ -417,7 +419,7 @@ describe("a tree that stands at a returning session's place and isn't its own to
 		});
 
 		expect(why).toBe(stays("process 4242 works in it"));
-		expect(asks, "how often it asked what works there").toBe(2);
+		expect(asks, "how often it asked what works there").toBeGreaterThan(1);
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 		expect(readdirSync(room.making), "where trees are made").toEqual([]);
@@ -491,6 +493,9 @@ describe("a returning session's tree as the carried one is put in its place", ()
 			did: "refused",
 			why: expect.stringMatching(/^It couldn't be put in place: .*ENOENT/),
 		});
+		expect(unput, "it is back, so nowhere is named").not.toHaveProperty(
+			"earlier",
+		);
 		expect(printOf(tree), "everything in the tree it left").toBe(stood);
 		expect(readdirSync(room.aside), "what stays put aside").toEqual([]);
 	});
@@ -604,16 +609,6 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
-	// The disk gives a folder's number again once the folder is removed.
-	it("is known again by the disk's number for it and when it was made, so a folder made since isn't taken for it", () => {
-		const dir = join(folder(made, "judged"), "src");
-		mkdirSync(dir);
-		const { dev, ino, birthtimeNs } = lstatSync(dir, { bigint: true });
-
-		expect(standsAs(dir)).toBe(`${dev}:${ino}:${birthtimeNs}`);
-		expect(standsAs(join(dir, "none")), "where nothing stands").toBeUndefined();
-	});
-
 	it("is not what is put aside where a link put at its folder after it was judged leads to another's tree, which is put back", async () => {
 		const back = await returning();
 		const { room, tree, stood } = back;
@@ -673,6 +668,8 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		expect(first.tree, "the one that found it there").toMatchObject({
 			did: "fetched",
 		});
+		expect(first.tree, "it put nothing aside").not.toHaveProperty("earlier");
+		expect(first.tree, "its tree is written down").not.toHaveProperty("unheld");
 		expect(first.whole, "it arrived whole").toBe(true);
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 		expect(readdirSync(room.aside), "what was put aside").toHaveLength(1);

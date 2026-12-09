@@ -8,6 +8,7 @@
 
 import { execFile } from "node:child_process";
 import {
+	cpSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -129,8 +130,11 @@ interface Arriving {
 	readonly records?: string;
 	/** What works in a folder; what the machine says where left out. */
 	readonly working?: (folder: string) => readonly (number | string)[];
-	/** Whether a pi here runs the arriving session; none does where left out. */
-	readonly runsHere?: () => boolean;
+	/**
+	 * Whether a pi here runs the arriving session: none does where left
+	 * out, and the arrival is told nothing of it where this is `null`.
+	 */
+	readonly runsHere?: (() => boolean) | null;
 	/** The session asked to arrive; the one carried where left out. */
 	readonly session?: string;
 }
@@ -145,7 +149,7 @@ export async function arriveOn(
 		reaches,
 		records,
 		working,
-		runsHere,
+		runsHere = () => false,
 		session,
 	}: Arriving = {},
 ) {
@@ -180,7 +184,7 @@ export async function arriveOn(
 			// Spread in, since an arrival told neither asks the machine.
 			...(records === undefined ? {} : { records }),
 			...(working === undefined ? {} : { working }),
-			...(runsHere === undefined ? {} : { runsHere }),
+			...(runsHere === null ? {} : { runsHere }),
 		});
 		const tree = said.find((line) => line.kind === "tree");
 		return {
@@ -217,6 +221,8 @@ export async function returningTo(
 	return {
 		room,
 		records,
+		/** The carry it first arrived there by, which it has moved on from. */
+		first: first.from,
 		tree,
 		/** The tree as the records name it: under the room's home. */
 		named: join(room.home, ...place),
@@ -224,6 +230,19 @@ export async function returningTo(
 		head: back.head,
 		stood: printOf(tree),
 	};
+}
+
+/**
+ * The carry at `from` once more under another done file's time, as a
+ * second carry of the same tree: answers its handover.
+ */
+export function carriedAgain(made: string[], from: string, at: string) {
+	const again = join(folder(made, "scratch"), QUEST, "handover", "desk");
+	cpSync(from, again, { recursive: true });
+	const file = doneFileOf(again, SESSION);
+	const handover = JSON.parse(readFileSync(file, "utf8"));
+	writeFileSync(file, JSON.stringify({ ...handover, at }));
+	return again;
 }
 
 /** Makes the carried tree's done file say its bundle left out `needs`. */
