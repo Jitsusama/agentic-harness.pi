@@ -192,10 +192,11 @@ would have its next start read the session as living here.
   refusal and the window's line as it gives up say why it didn't
   count: it names another session, answers another done file, names
   a step a start may follow, is a link or no plain file, doesn't
-  read as a word, couldn't be read (with the kernel's code for why,
+  read as a word, is longer than any word a node writes, whatever
+  its start holds, couldn't be read (with the kernel's code for why,
   which says nothing of what it holds, so the start after may be
   let in), or lies beside a done file that holds no stamp for a
-  word to answer. The reason is one of those seven, in this
+  word to answer. The reason is one of those eight, in this
   reader's own words and never a letter of the word's, since a
   command under a fence can write that name. Beside such a word, or
   one a machine's word home proved wrong, the refusal also says
@@ -203,8 +204,12 @@ would have its next start read the session as living here.
   folder, the name the node keeps all its last failed `pi-carry`
   said by: the path and nothing the file holds, and as what lies on
   the disk, not as the node's, since a command under a fence can
-  write that name too. It is said beside no other carry, since the
-  file is whichever carry of the quest failed last; a link or a
+  write that name too. The word beside it is why the file may bear
+  on this start and no proof of whose it is: a fenced command can
+  write the word as well. It is said beside no other carry, since
+  the file is whichever carry of the quest failed last, and for the
+  same reason not beside a word that answers another done file,
+  which is an earlier carry's; a link or a
   folder under that name is passed over, a file with a second name
   on the disk too, and the name wherever its folder is a link. A
   note the carry left a host's windows is taken back by whichever
@@ -234,6 +239,18 @@ would have its next start read the session as living here.
   `carryFailedSteps`, its last presence too: a node writes a step
   only where the session's harness names it, since a harness that
   doesn't know the step doubts the word and the session stays shut.
+  Three cases the field can't cover, each ending with the session
+  shut and none let in: a host started before the field was known
+  rewrites a presence without it as it rests or wakes a session,
+  until that host is restarted; a conversation a host closed leaves
+  no presence once it has closed, so a node that reads the field
+  only as it writes the word finds none, and has to read it while
+  the session still runs; and after a roll
+  back to a harness that doesn't know a step, a session parked
+  since before it goes on naming the step until it is woken.
+- A look at the mark that throws is said on the screen where a
+  context still reads, and else on standard error, which a host
+  keeps in its journal and a plain pi's screen draws over.
 - The window is told of the session's newest carry alone. Where that
   one failed and an earlier carry of it, under another quest, still
   reads as not come back from, the window says its node starts the

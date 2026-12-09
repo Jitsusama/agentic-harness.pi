@@ -156,10 +156,16 @@ export interface Away {
 	 * pi-carry said by (carry-failed.ts), set only beside a word that
 	 * this carry failed, doubted or proved wrong: the file is whichever
 	 * carry of its quest failed last, so beside a carry nothing says
-	 * failed it would send a person to another's. A path alone.
+	 * failed it would send a person to another's. For the same reason
+	 * it is left out beside a word doubted as answering another done
+	 * file, which is an earlier carry's word and so an earlier carry's
+	 * file. A path alone.
 	 */
 	readonly failedSaid?: string;
 }
+
+/** The doubt of a word that is an earlier carry's, by its own stamp. */
+const OF_ANOTHER_DONE: Doubt = "it answers another done file than this one";
 
 /** When the plain file at `path` was last written, or nothing where none is. */
 export function writtenAt(path: string): number | undefined {
@@ -383,7 +389,9 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 					: undefined;
 			const wrong = started && word !== undefined;
 			const failedSaid =
-				doubted !== undefined || wrong ? failedSaidIn(handover) : undefined;
+				(doubted !== undefined && doubted !== OF_ANOTHER_DONE) || wrong
+					? failedSaidIn(handover)
+					: undefined;
 			carries.push({
 				quest,
 				file,
@@ -405,6 +413,8 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		// answer a later carry of the quest instead, whose own done file
 		// is then the newer and the one weighed.
 		if (startedSince(scratch, session, madeAt(at, stamp))) {
+			// Proved wrong as one standing is, so its file is named the same.
+			const failedSaid = failedSaidIn(handover);
 			carries.push({
 				quest,
 				file: dropped,
@@ -413,6 +423,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 				failed: undefined,
 				aside: true,
 				wrong: true,
+				...(failedSaid === undefined ? {} : { failedSaid }),
 			});
 			return carries;
 		}

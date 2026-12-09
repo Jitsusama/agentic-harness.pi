@@ -136,6 +136,7 @@ export type Doubt =
 	| `it couldn't be read (${string}), which says nothing of what it holds`
 	| "the done file holds no stamp for a word to answer"
 	| "it doesn't read as a word"
+	| "it is longer than any word a node writes"
 	| "it names another session"
 	| "it answers another done file than this one"
 	| "it names a step after which something may have started";
@@ -221,7 +222,13 @@ export function carryFailedWeighed(
 	session: string,
 	done: unknown,
 ): Weighed | undefined {
-	const reading = readPlainSaying(carryFailedFileOf(dir, session), WORD_LIMIT);
+	// A byte past the most, each as a character of its own, so a file
+	// longer than that is known as one and never read as its start.
+	const reading = readPlainSaying(
+		carryFailedFileOf(dir, session),
+		WORD_LIMIT + 1,
+		"latin1",
+	);
 	if (reading.kind === "none") return undefined;
 	if (reading.kind === "other") {
 		return { doubted: "it is a link or no plain file" };
@@ -236,11 +243,16 @@ export function carryFailedWeighed(
 	if (typeof done !== "string" || done === "") {
 		return { doubted: "the done file holds no stamp for a word to answer" };
 	}
+	// Whatever its start holds: a whole word and then padding past the
+	// most would read as that word.
+	if (reading.text.length > WORD_LIMIT) {
+		return { doubted: "it is longer than any word a node writes" };
+	}
 	let word: unknown;
 	try {
-		word = JSON.parse(reading.text);
+		word = JSON.parse(Buffer.from(reading.text, "latin1").toString("utf8"));
 	} catch {
-		// Cut short, past the most that is read, or never JSON.
+		// Never JSON.
 		return { doubted: "it doesn't read as a word" };
 	}
 	if (!isRecord(word)) return { doubted: "it doesn't read as a word" };
