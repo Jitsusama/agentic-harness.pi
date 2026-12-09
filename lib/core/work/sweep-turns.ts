@@ -108,3 +108,20 @@ export function turnsAt(file: string, now: number = Date.now()): Turns {
 		},
 	};
 }
+
+/**
+ * The file beside the sweep's lock that keeps which of the two shares
+ * of ended trees went first in the run before.
+ */
+export const SHARE_LED = "share-led.json";
+
+/** One of the two shares of ended trees a bounded run judges. */
+export type Share = "ended" | "others";
+
+/** Which share goes first in the run that reads `file`. */
+export function leadingShare(_file: string): Share {
+	return "ended";
+}
+
+/** Write that `led` went first. */
+export function rememberLed(_file: string, _led: Share): void {}

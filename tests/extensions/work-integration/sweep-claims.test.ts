@@ -650,6 +650,31 @@ it("says which kinds of refusal kept the trees pi's git wouldn't run in, and the
 	});
 });
 
+it("says which share of the ended trees led, and how long each step before the idle phase took", async () => {
+	// On 9 December a run took none of 232 folders and nothing written
+	// said what had spent its five minutes before them.
+	idle.more = {
+		ledBy: "others",
+		stepsMs: { held: 40, listed: 900, ended: 240_000 },
+	};
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		ledBy: unknown;
+		stepsMs: unknown;
+	};
+	expect(line.ledBy, "the share that led").toBe("others");
+	expect(line.stepsMs, "the steps' times").toEqual({
+		held: 40,
+		listed: 900,
+		ended: 240_000,
+	});
+});
+
 it("names at most ten trees a lock kept, the first ten it met", async () => {
 	const locked = Array.from({ length: 12 }, (_, pid) => ({
 		path: `/t/locked-${pid}`,

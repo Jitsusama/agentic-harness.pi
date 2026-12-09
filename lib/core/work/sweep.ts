@@ -130,7 +130,12 @@ import {
 	removeAside,
 	whyGitKeeps,
 } from "./sweep-take.ts";
-import { ENDED_JUDGED, OTHERS_JUDGED, turnsAt } from "./sweep-turns.ts";
+import {
+	ENDED_JUDGED,
+	OTHERS_JUDGED,
+	type Share,
+	turnsAt,
+} from "./sweep-turns.ts";
 import {
 	ENDED_AT_HELD_COMMIT,
 	ENDED_AT_PIN,
@@ -468,6 +473,14 @@ export interface LeftTree {
 	why: string;
 }
 
+/** The steps a sweep times before the idle phase, by name. */
+export type StepsMs = Partial<
+	Record<
+		"held" | "listed" | "orphans" | "stopped" | "ended" | "branches",
+		number
+	>
+>;
+
 /** What one sweep did. */
 export interface SweepOutcome {
 	/** Why it did nothing at all, when another sweep was running. */
@@ -563,6 +576,21 @@ export interface SweepOutcome {
 	othersUnjudged?: string;
 	/** How long the other providers' share before the idle phase took. */
 	othersFirstMs?: number;
+	/**
+	 * Which of the two shares of ended trees went first, the ended
+	 * worktrees or the other providers' trees, where the latter are
+	 * given a share before the idle phase: they take turns, run by run.
+	 */
+	ledBy?: Share;
+	/**
+	 * How long each step before the idle phase took, in milliseconds
+	 * awake, the other providers' share apart (`othersFirstMs`): reading
+	 * what is held, finding each tree's repository, the orphans, the
+	 * removals a run before left stopped, the ended worktrees and the
+	 * branches they settled. A run that reached no share says where its
+	 * moment went.
+	 */
+	stepsMs?: StepsMs;
 	/**
 	 * The turn that took longest in the other providers' share before
 	 * the idle phase: whose it was and how long, so a share past its
