@@ -15,6 +15,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +24,7 @@ import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
-import { RAN_SINCE } from "../../../../lib/internal/carry/older-logs.ts";
+import { HOLDS_MORE } from "../../../../lib/internal/carry/older-logs.ts";
 import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carried.ts";
 import {
 	arrivals,
@@ -208,26 +209,29 @@ describe("the log a session left here, once the one a carry brought is placed", 
 	});
 
 	// What the copy that came never had isn't hidden unsaid.
-	it("is left where it was, with why, where it took a message here since the session left", async () => {
+	it("is left where it was, with why, where it holds a message the one that came doesn't", async () => {
 		const { from, home, store, left, scratch } = await leftBehind();
-		const asked: string[] = [];
+		const typed = JSON.stringify({
+			type: "message",
+			timestamp: "2026-11-07T09:00:00.000Z",
+			message: { role: "user", content: "typed here" },
+		});
+		writeFileSync(
+			left,
+			`${JSON.stringify({ type: "session", id: SESSION })}\n${typed}\n`,
+		);
 
 		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
 			sessions: store,
 			inUse: () => undefined,
-			ranSince: (log) => {
-				asked.push(log);
-				return true;
-			},
 		});
 
 		expect(whole, "it arrived whole").toBe(true);
 		expect(said.at(-1)).toEqual({
 			kind: "sessions",
 			sessions: [{ id: SESSION, cwd: scratch }],
-			notAside: [`${left}: ${RAN_SINCE}`],
+			notAside: [`${left}: ${HOLDS_MORE}`],
 		});
-		expect(asked).toEqual([left]);
 		expect(existsSync(left), "it is left where it was").toBe(true);
 	});
 
@@ -336,12 +340,25 @@ describe("the log a carry's copy is placed over", () => {
 	const placedIn = (store: string, scratch: string) =>
 		join(sessionFolderOf(store, scratch), named(SESSION));
 
-	it("is renamed first, which the last line says, where it took lines here the copy doesn't begin with", async () => {
+	/** A message's line saying `text`, as pi writes one a person typed. */
+	const typed = (text: string) =>
+		`${JSON.stringify({
+			type: "message",
+			timestamp: "2026-11-07T09:00:00.000Z",
+			message: { role: "user", content: text },
+		})}\n`;
+	/** The names in the placed log's folder that a log renamed has. */
+	const renamedIn = (store: string, scratch: string) =>
+		readdirSync(sessionFolderOf(store, scratch)).filter((name) =>
+			name.includes(".aside-"),
+		);
+
+	it("is renamed first, which the last line says, where it took a message here the copy doesn't hold", async () => {
 		const { from, home, store, scratch } = await leftBehind("another");
 		const clock = { now: () => 86_400_000, sleep: async () => {} };
 		await arriveAt(home, from, clock, [], { sessions: store });
 		const placed = placedIn(store, scratch);
-		appendFileSync(placed, "typed here while it was away\n");
+		appendFileSync(placed, typed("typed here while it was away"));
 
 		const { whole, said } = await arriveAt(home, from, clock, [], {
 			sessions: store,
@@ -374,11 +391,65 @@ describe("the log a carry's copy is placed over", () => {
 			kind: "sessions",
 			sessions: [{ id: SESSION, cwd: scratch }],
 		});
-		expect(
-			readdirSync(sessionFolderOf(store, scratch)).filter((name) =>
-				name.includes(".aside-"),
-			),
-			"none was renamed",
-		).toEqual([]);
+		expect(renamedIn(store, scratch), "none was renamed").toEqual([]);
+	});
+
+	// A pi that closes writes entries once its copy is cut. Counted,
+	// every return to the folder a session ran in would rename a whole
+	// log and tell the person of turns nobody took.
+	it("is written over too where all it took here since is what its pi wrote as it closed", async () => {
+		const { from, home, store, scratch } = await leftBehind("another");
+		await arriveAt(home, from, fakeClock(), [], { sessions: store });
+		const placed = placedIn(store, scratch);
+		appendFileSync(
+			placed,
+			`${JSON.stringify({ type: "custom", customType: "presence-kept" })}\n`,
+		);
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+		});
+		expect(renamedIn(store, scratch), "none was renamed").toEqual([]);
+		expect(readFileSync(placed, "utf8"), "the copy that came").not.toContain(
+			"presence-kept",
+		);
+	});
+
+	// The log renamed to make way is the one log of the session there:
+	// left under a name pi lists nowhere, a start there began an empty
+	// session, and the next arrival found nothing to hold against.
+	it("has its name again where the copy couldn't be written after it was renamed", async () => {
+		const { from, home, store, scratch } = await leftBehind("another");
+		await arriveAt(home, from, fakeClock(), [], { sessions: store });
+		const placed = placedIn(store, scratch);
+		appendFileSync(placed, typed("typed here while it was away"));
+		// What a write stages in, as a plain file: no log is written there.
+		const staging = join(sessionFolderOf(store, scratch), ".writing");
+		rmSync(staging, { recursive: true });
+		writeFileSync(staging, "");
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		expect(whole, "it placed nothing").toBe(false);
+		expect(said.slice(-2)).toEqual([
+			{
+				kind: "failed",
+				// The write's own why, and no word of a log left renamed.
+				why: `2026-11-07_${SESSION}.jsonl couldn't be placed: ${staging} is a link or no folder, so nothing is staged there.`,
+			},
+			{ kind: "sessions", sessions: [] },
+		]);
+		expect(renamedIn(store, scratch), "none is left renamed").toEqual([]);
+		expect(readFileSync(placed, "utf8"), "it stands as it was").toContain(
+			"typed here while it was away",
+		);
 	});
 });

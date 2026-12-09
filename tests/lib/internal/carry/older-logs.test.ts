@@ -18,8 +18,8 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	HOLDS_MORE,
 	olderLogsAside,
-	RAN_SINCE,
 	tellLeft,
 } from "../../../../lib/internal/carry/older-logs.ts";
 import { sessionAddress } from "../../../../lib/mesh/address.ts";
@@ -464,101 +464,77 @@ describe("the older logs of a session put aside once its carried copy is placed"
 	});
 });
 
-// A log the person opened here and worked in since the session left
-// holds turns the copy that came never had: put aside unsaid, they were
-// in no listing and no word said where.
-describe("an older log that took a message here since the session left", () => {
+// A log the person opened here and worked in while the session was
+// away holds turns the copy that came never had: put aside unsaid,
+// they were in no listing and no word said where. What it holds says
+// so, and no clock: when the session left is a file's word.
+describe("an older log that holds a message the one that came doesn't", () => {
+	/** A message's line, as pi writes one. */
+	const message = (text: string) =>
+		JSON.stringify({
+			type: "message",
+			timestamp: "2026-11-07T09:00:00.000Z",
+			message: { role: "user", content: text },
+		});
+	/** A log's whole text under a header for `cwd`. */
+	const lines = (cwd: string, ...said: string[]) =>
+		[JSON.stringify({ type: "session", id: SESSION, cwd }), ...said, ""].join(
+			"\n",
+		);
+
 	it("is left where it was, saying why, while the rest are put aside", () => {
 		const store = folder(made, "store");
 		const placed = logIn(store, "--scratch--", NAME, SESSION, "came");
 		const ran = logIn(store, "--home-src-app--");
 		const rested = logIn(store, "--home-other--");
-		const asked: string[] = [];
+		writeFileSync(ran, lines("/home/src/app", message("typed here")));
 
-		const older = olderLogsAside(SESSION, placed, store, NOW, {
-			ranSince: (log) => {
-				asked.push(log);
-				return log === ran;
-			},
-		});
+		const older = olderLogsAside(SESSION, placed, store, NOW);
 
 		expect(older).toEqual({
 			aside: [`${rested}${ASIDE}`],
-			kept: [`${ran}: ${RAN_SINCE}`],
+			kept: [`${ran}: ${HOLDS_MORE}`],
 			unseen: [],
 		});
 		expect(readFileSync(ran, "utf8"), "it stands as it was").toContain(
-			"\nold\n",
+			"typed here",
 		);
-		expect(asked, "the log that came is never asked of").toEqual([rested, ran]);
 	});
 
-	// What came holds a message later than the session left wherever it
-	// ran on since, so a copy of it an earlier arrival placed for another
-	// folder reads as one that ran here. It holds nothing the log that
-	// came lacks, under a header placing rewrote.
+	// A copy of it an earlier arrival placed for another folder holds
+	// messages as late as any, and nothing the log that came lacks,
+	// under a header placing rewrote: a message's time says nothing.
 	it("is put aside all the same where the log that came begins with all it holds", () => {
 		const store = folder(made, "store");
-		const lines = (cwd: string, ...said: string[]) =>
-			[JSON.stringify({ type: "session", id: SESSION, cwd }), ...said, ""].join(
-				"\n",
-			);
 		const placed = logIn(store, "--scratch--");
 		const copy = logIn(store, "--home-src-app--");
 		const longer = logIn(store, "--home-other--");
-		writeFileSync(placed, lines("/scratch", "one", "two"));
-		writeFileSync(copy, lines("/home/src/app", "one"));
-		writeFileSync(longer, lines("/home/other", "one", "two", "three"));
+		const [one, two, three] = ["one", "two", "three"].map(message);
+		writeFileSync(placed, lines("/scratch", `${one}`, `${two}`));
+		writeFileSync(copy, lines("/home/src/app", `${one}`));
+		writeFileSync(longer, lines("/home/other", `${one}`, `${two}`, `${three}`));
 
-		const older = olderLogsAside(SESSION, placed, store, NOW, {
-			ranSince: () => true,
-		});
+		const older = olderLogsAside(SESSION, placed, store, NOW);
 
 		expect(older).toEqual({
 			aside: [`${copy}${ASIDE}`],
-			kept: [`${longer}: ${RAN_SINCE}`],
+			kept: [`${longer}: ${HOLDS_MORE}`],
 			unseen: [],
 		});
 	});
 
-	// Short of knowing that it holds nothing more, it isn't hidden.
-	it("is left too where whether it did couldn't be read, saying that", () => {
+	// One left for what uses it says that why, whatever it holds.
+	it("is left for what uses it, and not for what it holds, where every log is", () => {
 		const store = folder(made, "store");
 		const placed = logIn(store, "--scratch--");
 		const left = logIn(store, "--home-src-app--");
-
-		const older = olderLogsAside(SESSION, placed, store, NOW, {
-			ranSince: () => {
-				throw new Error("EIO: read");
-			},
-		});
-
-		expect(older).toEqual({
-			aside: [],
-			kept: [
-				`${left}: whether it took a message here since the session left couldn't be read (EIO: read), so it is left where it can be read`,
-			],
-			unseen: [],
-		});
-	});
-
-	// One left for what uses it says that why, and is read by nothing.
-	it("is never asked of where every log is left for what uses it", () => {
-		const store = folder(made, "store");
-		const placed = logIn(store, "--scratch--");
-		const left = logIn(store, "--home-src-app--");
-		let asked = 0;
+		writeFileSync(left, lines("/home/src/app", message("typed here")));
 
 		const older = olderLogsAside(SESSION, placed, store, NOW, {
 			held: "a pi here runs it",
-			ranSince: () => {
-				asked += 1;
-				return true;
-			},
 		});
 
 		expect(older.kept).toEqual([`${left}: a pi here runs it`]);
-		expect(asked).toBe(0);
 	});
 });
 

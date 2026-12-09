@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -124,6 +124,14 @@ function asked(
 	});
 	return { why, probed };
 }
+
+/**
+ * Whether this machine keeps pid namespaces and won't show this
+ * process its own: what is asked from can't then be read, and every
+ * answer is that it can't tell.
+ */
+const HIDES_ITS_PID_SPACE =
+	process.platform === "linux" && !existsSync("/proc/self/ns/pid");
 
 describe("whether the logs a session left here may be renamed", () => {
 	it("says nothing where no pi here ever loaded it", () => {
@@ -479,60 +487,71 @@ describe("whether the logs a session left here may be renamed", () => {
 		);
 	});
 
-	it("reads this process's own pid namespace where it isn't told", () => {
-		const here = pidNamespaceHere();
-		const elsewhere = { ...ITS_PI, pidSpace: "pid:[1]" };
-		const counted = here === undefined ? ITS_PI : { ...ITS_PI, pidSpace: here };
-		const gone = {
-			probe: () => "gone" as const,
-			parked: () => false,
-			rosters: () => rostersKeep(),
-		};
+	it.skipIf(HIDES_ITS_PID_SPACE)(
+		"reads this process's own pid namespace where it isn't told",
+		() => {
+			const here = pidNamespaceHere();
+			const elsewhere = { ...ITS_PI, pidSpace: "pid:[1]" };
+			const counted =
+				here === undefined ? ITS_PI : { ...ITS_PI, pidSpace: here };
+			const gone = {
+				probe: () => "gone" as const,
+				parked: () => false,
+				rosters: () => rostersKeep(),
+			};
 
-		expect(
-			logInUse(SESSION, registryWith(JSON.stringify(opened(elsewhere))), gone),
-		).toBe(
-			`the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`,
-		);
-		expect(
-			logInUse(SESSION, registryWith(JSON.stringify(opened(counted))), gone),
-			"one counted where this process is",
-		).toBeUndefined();
-	});
+			expect(
+				logInUse(
+					SESSION,
+					registryWith(JSON.stringify(opened(elsewhere))),
+					gone,
+				),
+			).toBe(
+				`the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`,
+			);
+			expect(
+				logInUse(SESSION, registryWith(JSON.stringify(opened(counted))), gone),
+				"one counted where this process is",
+			).toBeUndefined();
+		},
+	);
 
 	// Held to the machine's own word of a process that ran and then didn't.
-	it("says a pi here runs it while a process this machine started runs, and nothing once it is gone", async () => {
-		const its = spawn("sleep", ["600"], { stdio: "ignore" });
-		const gone = once(its, "exit");
-		try {
-			if (its.pid === undefined) throw new Error("no process was started");
-			const named = identityFromInspection(
-				hostname(),
-				its.pid,
-				localProcessDeps().inspect(its.pid),
-			);
-			if (named === undefined) throw new Error("its start couldn't be read");
-			const space = pidNamespaceHere();
-			const registry = registryWith(
-				JSON.stringify(
-					opened({
-						...named,
-						...(space === undefined ? {} : { pidSpace: space }),
-					}),
-				),
-			);
+	it.skipIf(HIDES_ITS_PID_SPACE)(
+		"says a pi here runs it while a process this machine started runs, and nothing once it is gone",
+		async () => {
+			const its = spawn("sleep", ["600"], { stdio: "ignore" });
+			const gone = once(its, "exit");
+			try {
+				if (its.pid === undefined) throw new Error("no process was started");
+				const named = identityFromInspection(
+					hostname(),
+					its.pid,
+					localProcessDeps().inspect(its.pid),
+				);
+				if (named === undefined) throw new Error("its start couldn't be read");
+				const space = pidNamespaceHere();
+				const registry = registryWith(
+					JSON.stringify(
+						opened({
+							...named,
+							...(space === undefined ? {} : { pidSpace: space }),
+						}),
+					),
+				);
 
-			const running = logInUse(SESSION, registry);
-			its.kill("SIGKILL");
-			await gone;
+				const running = logInUse(SESSION, registry);
+				its.kill("SIGKILL");
+				await gone;
 
-			expect(running).toBe(RUNS_HERE);
-			expect(logInUse(SESSION, registry)).toBeUndefined();
-		} finally {
-			// Whatever failed above, nothing is left running.
-			its.kill("SIGKILL");
-		}
-	});
+				expect(running).toBe(RUNS_HERE);
+				expect(logInUse(SESSION, registry)).toBeUndefined();
+			} finally {
+				// Whatever failed above, nothing is left running.
+				its.kill("SIGKILL");
+			}
+		},
+	);
 
 	// pi's store is the machine's, and each realm keeps its own records.
 	it("asks every realm's registry, and says the first why any of them gives", () => {

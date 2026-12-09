@@ -310,6 +310,54 @@ describe("a session taken over from another machine", () => {
 		expect(rest).toHaveLength(40_002);
 	});
 
+	// What stands where it will be written is the caller's to keep.
+	it("hands where it will be written and the file that comes, ahead of the write", () => {
+		const store = folder();
+		const carried = join(folder(), FILE);
+		writeFileSync(carried, sessionText("01a19111-sbx1", "/Users/joel/src/app"));
+		const earlier = join(sessionFolderOf(store, "/home/joel/src/app"), FILE);
+		mkdirSync(join(earlier, ".."), { recursive: true });
+		writeFileSync(earlier, "what it was before it left\n");
+		const handed: string[] = [];
+
+		placeTakenOver(
+			"01a19111-sbx1",
+			carried,
+			"/home/joel/src/app",
+			store,
+			(path, coming) => {
+				handed.push(path, coming, readFileSync(path, "utf8"));
+			},
+		);
+
+		expect(handed).toEqual([earlier, carried, "what it was before it left\n"]);
+		expect(readFileSync(earlier, "utf8"), "then written over").toContain(
+			'"content":"hi"',
+		);
+	});
+
+	it("writes nothing where what it hands them to throws", () => {
+		const store = folder();
+		const carried = join(folder(), FILE);
+		writeFileSync(carried, sessionText("01a19111-sbx1", "/Users/joel/src/app"));
+		const earlier = join(sessionFolderOf(store, "/home/joel/src/app"), FILE);
+		mkdirSync(join(earlier, ".."), { recursive: true });
+		writeFileSync(earlier, "what it was before it left\n");
+
+		expect(() =>
+			placeTakenOver(
+				"01a19111-sbx1",
+				carried,
+				"/home/joel/src/app",
+				store,
+				() => {
+					throw new Error("it couldn't be kept");
+				},
+			),
+		).toThrow("it couldn't be kept");
+		expect(readFileSync(earlier, "utf8")).toBe("what it was before it left\n");
+	});
+
 	it("is never placed from a file that names another session", () => {
 		const carried = join(folder(), FILE);
 		writeFileSync(carried, sessionText("someone-else", "/Users/joel"));

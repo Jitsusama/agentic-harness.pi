@@ -1,10 +1,10 @@
 /**
  * pi-carry arriving with a session that comes back to a machine it once
  * ran on, through real git and two machines that go by different names.
- * Whether a log it left here took a message since it left is counted
- * from this machine's own carry of it, never from the carry that brings
- * it back; and where nothing says when it left, the log is held against
- * the one that came all the same.
+ * Whether a log it left here is put aside is read from what the log
+ * holds alone: a message the one that came lacks leaves it, whatever
+ * this machine's own carry of it says of when it left, and what its pi
+ * wrote as it closed doesn't.
  */
 
 import {
@@ -17,7 +17,7 @@ import {
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { doneFileOf, handoverOf } from "../../lib/internal/carry/handover.ts";
-import { RAN_SINCE } from "../../lib/internal/carry/older-logs.ts";
+import { HOLDS_MORE } from "../../lib/internal/carry/older-logs.ts";
 import {
 	machineRecordOf,
 	thisMachine,
@@ -96,6 +96,12 @@ async function comingBack(leftHere: number | undefined) {
 					message: { role: "user", content: "one more thing" },
 				})}\n`,
 			),
+		/** Adds what a pi writes as it closes, which is no message. */
+		closed: () =>
+			appendFileSync(
+				older,
+				`${JSON.stringify({ type: "custom", customType: "presence-kept" })}\n`,
+			),
 		arrive: async () => {
 			const arrived = await piCarrySaid(
 				to.env,
@@ -112,8 +118,6 @@ async function comingBack(leftHere: number | undefined) {
 }
 
 describe("pi-carry, arriving where the session left a log before it went away", () => {
-	// The carry that brings it back was written after every message the
-	// person typed here meanwhile: counted from that, none would be since.
 	it("leaves a log that took a message between this machine's carry of it and the one that brings it back, and again at the next arrival", {
 		timeout: 90_000,
 	}, async () => {
@@ -127,18 +131,49 @@ describe("pi-carry, arriving where the session left a log before it went away", 
 		const left = {
 			kind: "sessions",
 			sessions: [{ id: SESSION, cwd: tree }],
-			notAside: [`${older}: ${RAN_SINCE}`],
+			notAside: [`${older}: ${HOLDS_MORE}`],
 		};
 		expect(first, "the first arrival").toEqual({ code: 0, last: left });
 		expect(again, "the one after").toEqual({ code: 0, last: left });
 		expect(existsSync(older), "it stands where it was").toBe(true);
 	});
 
-	it("puts aside a log whose last message is older than this machine's carry of it", {
+	// When it left is a done file's word, which a command in the quest's
+	// fence can write and date: one dated after the message would hide
+	// the turns the person took here, were its time asked.
+	it.each([
+		["this machine's carry of it is dated after that message", HOUR],
+		["no carry from this machine stands", undefined],
+	])(
+		"leaves a log that holds a message the one that came lacks where %s",
+		{
+			timeout: 60_000,
+		},
+		async (_, leftHere) => {
+			const { older, tree, said, arrive } = await comingBack(leftHere);
+			said(2 * HOUR);
+
+			const arrived = await arrive();
+
+			expect(arrived).toEqual({
+				code: 0,
+				last: {
+					kind: "sessions",
+					sessions: [{ id: SESSION, cwd: tree }],
+					notAside: [`${older}: ${HOLDS_MORE}`],
+				},
+			});
+		},
+	);
+
+	// Counted, the log of every session that closed before it was
+	// carried would be left for good, and opened in place of the one
+	// that came.
+	it("puts aside a log that holds past the one that came only what its pi wrote as it closed", {
 		timeout: 60_000,
 	}, async () => {
-		const { older, tree, said, arrive } = await comingBack(HOUR);
-		said(2 * HOUR);
+		const { older, tree, closed, arrive } = await comingBack(2 * HOUR);
+		closed();
 
 		const arrived = await arrive();
 
@@ -148,26 +183,6 @@ describe("pi-carry, arriving where the session left a log before it went away", 
 				kind: "sessions",
 				sessions: [{ id: SESSION, cwd: tree }],
 				aside: [expect.stringContaining(`${older}.aside-`)],
-			},
-		});
-	});
-
-	// Nothing says when it left, so only what the log holds can say that
-	// renaming it hides nothing.
-	it("leaves a log that holds what the one that came lacks where no carry from this machine stands", {
-		timeout: 60_000,
-	}, async () => {
-		const { older, tree, said, arrive } = await comingBack(undefined);
-		said(2 * HOUR);
-
-		const arrived = await arrive();
-
-		expect(arrived).toEqual({
-			code: 0,
-			last: {
-				kind: "sessions",
-				sessions: [{ id: SESSION, cwd: tree }],
-				notAside: [`${older}: ${RAN_SINCE}`],
 			},
 		});
 	});

@@ -6,10 +6,12 @@
  * that came. The arrival puts it aside, and leaves it, saying so,
  * where this machine's own record, in whichever realm keeps it, says a
  * pi here still runs the session, or its own marker that the session
- * is held parked, or where it took a message here since the session
- * left. The session that arrived is told of a log left, unless a copy
- * of it here would take that word in its place, and its arrival's
- * record says what became of the word of who carried it.
+ * is held parked, or where it holds a message the one that came
+ * doesn't. The session that arrived is told of a log left, unless a
+ * copy of it here would take that word in its place, and its arrival's
+ * record says what became of the word of who carried it. A log the one
+ * that came is placed over is renamed first where it holds such a
+ * message, and the session told of it, whole arrival or not.
  */
 
 import { execFile, spawnSync } from "node:child_process";
@@ -18,6 +20,7 @@ import {
 	chmodSync,
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -28,7 +31,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { doneFileOf, handoverOf } from "../../lib/internal/carry/handover.ts";
 import { PARKED_HERE, RUNS_HERE } from "../../lib/internal/carry/log-in-use.ts";
-import { RAN_SINCE } from "../../lib/internal/carry/older-logs.ts";
+import { HOLDS_MORE, READ_THERE } from "../../lib/internal/carry/older-logs.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { sessionFolderOf } from "../../lib/internal/quest/reopening/carried.ts";
 import {
@@ -523,9 +526,9 @@ describe("pi-carry, arriving where the session left an older log in another fold
 		});
 	});
 
-	// What the person took here since the session left is in no copy
-	// that came: put aside unsaid, nothing would say where it went.
-	it("leaves a log that took a message here since the session was last carried from this machine, telling the session", {
+	// What the person took here while the session was away is in no
+	// copy that came: put aside unsaid, nothing would say where it went.
+	it("leaves a log that holds a message the one that came doesn't, telling the session", {
 		timeout: 60_000,
 	}, async () => {
 		const { older, arrive, tree, told } = await carriedToWhereItRan();
@@ -541,7 +544,7 @@ describe("pi-carry, arriving where the session left an older log in another fold
 
 		const arrived = await arrive();
 
-		const left = `${older}: ${RAN_SINCE}`;
+		const left = `${older}: ${HOLDS_MORE}`;
 		expect(arrived.code, "it arrived whole").toBe(0);
 		expect(linesOf(arrived.stdout).at(-1)).toEqual({
 			kind: "sessions",
@@ -619,6 +622,105 @@ describe("pi-carry, arriving where the session left an older log in another fold
 			/^This session was carried here from \S+ by Z9Y8X7, for its camera work\. /u,
 		);
 		expect(kept()).toMatchObject({ steer: "given" });
+	});
+
+	/** A message's line, as pi writes one a person typed. */
+	const typed = `${JSON.stringify({
+		type: "message",
+		id: "a1b2c3d4",
+		timestamp: "2026-11-07T09:00:00.000Z",
+		message: { role: "user", content: "one more thing" },
+	})}\n`;
+
+	/**
+	 * The session arrived once already, so its log stands where the one
+	 * that comes is placed, and took a message there since: answers that
+	 * log, and what the arrival says of one renamed before it is written.
+	 * Where its tree is `refused`, another repository stands where that
+	 * would go, so each arrival places its log for the quest's scratch
+	 * and none is whole.
+	 */
+	async function cameBackToItsLog(refused = false) {
+		const there = await carriedToWhereItRan();
+		if (refused) await cloneAt(await bareOrigin(made), there.tree);
+		const first = await there.arrive();
+		expect(first.code, "its first arrival").toBe(refused ? 1 : 0);
+		const last = linesOf(first.stdout).at(-1) as
+			| { sessions?: { cwd: string }[] }
+			| undefined;
+		const cwd = last?.sessions?.[0]?.cwd ?? "";
+		const under = sessionFolderOf(dirname(there.placed), cwd);
+		const name = readdirSync(under).find((one) => one.endsWith(".jsonl"));
+		const log = join(under, name ?? "");
+		appendFileSync(log, typed);
+		const renamed = new RegExp(
+			`^pi-carry: the log of ${SESSION} that stood where the one that came was placed held a message it doesn't, so it was renamed first: (${log}\\.aside-\\d{8}T\\d{9}Z)\\. ${READ_THERE}$`,
+			"mu",
+		);
+		const steered = (before: string) =>
+			`This session arrived here, and the log of it that stood where this one was placed held a message this one doesn't, so it was renamed before this one was written: ${before}. ${READ_THERE} Carry on where you left off, and say so to the person where it matters to what they do next.`;
+		return { ...there, log, renamed, steered };
+	}
+
+	// A session that comes back to the folder it ran in is placed under
+	// the name its log there has: what that log took here meanwhile
+	// would be gone with the write.
+	it("renames the log the one that came is placed over where it holds a message that one doesn't, saying so on both streams and to the session", {
+		timeout: 90_000,
+	}, async () => {
+		const { arrive, tree, told, log, renamed, steered } =
+			await cameBackToItsLog();
+
+		const arrived = await arrive();
+
+		const before = renamed.exec(arrived.stderr)?.[1] ?? "";
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(arrived.stderr.split("\n")).toHaveLength(2);
+		expect(linesOf(arrived.stdout).at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: tree }],
+			before,
+		});
+		expect(readFileSync(before, "utf8")).toContain("one more thing");
+		expect(readFileSync(log, "utf8"), "the one that came").not.toContain(
+			"one more thing",
+		);
+		expect(told().map((steer) => steer.text)).toEqual([steered(before)]);
+	});
+
+	// Its holder starts it by its log's path, which is the one that
+	// came by now: no copy woken is on another log, so it is told.
+	it("tells the session of the log renamed first though it is held parked here, where no other log of it is left", {
+		timeout: 90_000,
+	}, async () => {
+		const { parked, arrive, told, log, renamed, steered } =
+			await cameBackToItsLog();
+		parked(log);
+
+		const arrived = await arrive();
+
+		const before = renamed.exec(arrived.stderr)?.[1] ?? "";
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(arrived.stderr).not.toContain("isn't steered of");
+		expect(told().map((steer) => steer.text)).toEqual([steered(before)]);
+	});
+
+	// An arrival that isn't whole starts no pi, and the one after finds
+	// the copy this one placed where the renamed log stood: nothing
+	// would ever say where the person's turns went.
+	it("tells the session of the log renamed first though the arrival didn't come whole, once, however many follow", {
+		timeout: 120_000,
+	}, async () => {
+		const { arrive, told, renamed, steered } = await cameBackToItsLog(true);
+
+		const refused = await arrive();
+		const again = await arrive();
+
+		const before = renamed.exec(refused.stderr)?.[1] ?? "";
+		expect(refused.code, "it didn't arrive whole").toBe(1);
+		expect(again.code, "nor the one after").toBe(1);
+		expect(again.stderr, "which renamed none").not.toContain("renamed first");
+		expect(told().map((steer) => steer.text)).toEqual([steered(before)]);
 	});
 
 	it("leaves it where this machine's marker says the session is held parked, steering nothing", {

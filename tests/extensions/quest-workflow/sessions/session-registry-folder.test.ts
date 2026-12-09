@@ -103,12 +103,12 @@ describe("the folder a resumed session's record names", () => {
 
 		recordSession({
 			sessionId: SESSION,
-			cwd: "/gone-on-in",
+			cwd: PLACED_FOR,
 			instanceId: "inst-2",
-			sessionFile: logNaming("/before"),
+			sessionFile: logNaming(ARRIVED),
 		});
 
-		expect(folderRecorded()).toBe("/before");
+		expect(folderRecorded()).toBe(ARRIVED);
 	});
 
 	// The sweep holds the folders sessions work in by their records, and
@@ -118,14 +118,14 @@ describe("the folder a resumed session's record names", () => {
 
 		recordSession({
 			sessionId: SESSION,
-			cwd: "/gone-on-in",
+			cwd: PLACED_FOR,
 			instanceId: "inst-2",
-			sessionFile: logNaming("/before"),
+			sessionFile: logNaming(ARRIVED),
 		});
 
 		expect(readRecord(SESSION)).toMatchObject({
-			cwd: "/before",
-			ranIn: "/gone-on-in",
+			cwd: ARRIVED,
+			ranIn: PLACED_FOR,
 		});
 	});
 
