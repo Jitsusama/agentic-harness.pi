@@ -16,16 +16,8 @@ import {
 	type Word,
 	type WordEnd,
 } from "../../../lib/mesh/unit-word.ts";
-import {
-	begun,
-	latest,
-	moves,
-	passes,
-	promised,
-	standInWatcher,
-	UNIT,
-	watching,
-} from "./stand-ins.ts";
+import { latest, standInWatcher } from "../../support/sense-stand-ins.ts";
+import { begun, moves, passes, promised, UNIT, watching } from "./stand-ins.ts";
 
 describe("a watch a reload's new load takes up", () => {
 	it("watches on through the new watcher, lowering the old sense, with what it last heard", async () => {

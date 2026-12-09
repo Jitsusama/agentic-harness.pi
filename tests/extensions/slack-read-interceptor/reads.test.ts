@@ -11,10 +11,12 @@ import {
 const THREAD = {
 	unit: "slack/acme/channels/C0123ABCD/1744741123.450239",
 	label: "the Slack thread 1744741123.450239 in C0123ABCD",
+	thread: true,
 };
 const CHANNEL = {
 	unit: "slack/acme/channels/C0123ABCD",
 	label: "the Slack channel C0123ABCD",
+	thread: false,
 };
 
 /** The units a call reads in the workspace `acme`. */
@@ -63,8 +65,39 @@ describe("a read of a Slack thread", () => {
 		},
 	);
 
+	// Which of two times another reader takes is its to say.
+	it("takes one time said twice, and none where two times differ", () => {
+		const twice = { message_ts: "1744741123.450239", ts: "1744741123.450239" };
+		const differing = {
+			ts: "1744741500.000100",
+			thread_ts: "1744741123.450239",
+		};
+
+		expect(
+			read("slack_read_thread", { channel_id: "C0123ABCD", ...twice }),
+		).toEqual([THREAD]);
+		expect(
+			read("slack_read_thread", { channel_id: "C0123ABCD", ...differing }),
+		).toEqual([]);
+	});
+
+	it("reads past a key sent empty to the one that names it", () => {
+		expect(
+			read("slack_read_thread", {
+				channel_id: "",
+				channel: "C0123ABCD",
+				message_ts: "",
+				ts: "1744741123.450239",
+			}),
+		).toEqual([THREAD]);
+	});
+
 	it.each([
 		["no time", {}],
+		[
+			"a number beside a time",
+			{ message_ts: 1744741123.450239, ts: "1744741123.450239" },
+		],
 		// A number has lost the digits a thread is told by.
 		["a time given as a number", { message_ts: 1744741123.450239 }],
 		["a time in no shape Slack gives", { message_ts: "yesterday" }],
@@ -88,6 +121,7 @@ describe("a read of a Slack channel", () => {
 			{
 				unit: "slack/acme/channels/G0123ABCD",
 				label: "the Slack channel G0123ABCD",
+				thread: false,
 			},
 		]);
 	});
@@ -101,6 +135,17 @@ describe("a read of a Slack channel", () => {
 		).toEqual([CHANNEL]);
 	});
 
+	// A model that fills every field sends these on a plain read.
+	it.each([
+		["an empty cursor", { cursor: "" }],
+		["a null cursor", { cursor: null }],
+		["an empty latest", { latest: "" }],
+	])("is still one with %s", (_why, more) => {
+		expect(
+			read("slack_read_channel", { channel_id: "C0123ABCD", ...more }),
+		).toEqual([CHANNEL]);
+	});
+
 	// A session going back through a channel's history reads it many
 	// times and waits on nothing.
 	it.each([
@@ -110,6 +155,73 @@ describe("a read of a Slack channel", () => {
 		expect(
 			read("slack_read_channel", { channel_id: "C0123ABCD", ...more }),
 		).toEqual([]);
+	});
+});
+
+describe("a read run by name through the tool gateway", () => {
+	const args = { channel_id: "C0123ABCD", message_ts: "1744741123.450239" };
+
+	it.each([
+		[
+			"the tool named as `name`",
+			{ name: "slack_read_thread", arguments: args },
+		],
+		[
+			"its arguments as JSON text",
+			{ tool_name: "slack_read_thread", arguments: JSON.stringify(args) },
+		],
+		[
+			"a field beside its arguments",
+			{
+				tool_name: "slack_read_thread",
+				channel_id: "C0123ABCD",
+				arguments: { message_ts: "1744741123.450239" },
+			},
+		],
+		[
+			"the tool under pi's MCP name",
+			{ tool_name: "mcp__tool_gateway__slack_read_thread", arguments: args },
+		],
+	])("is told with %s", (_what, input) => {
+		expect(read("tool_gateway_run_read_tool", input)).toEqual([THREAD]);
+	});
+
+	it.each([
+		"run_tool",
+		"run_read_tool",
+		"mcp__tool_gateway__tool_gateway_run_read_tool",
+	])("is told when the runner is `%s`", (runner) => {
+		expect(
+			read(runner, { tool_name: "slack_read_thread", arguments: args }),
+		).toEqual([THREAD]);
+	});
+
+	it("is told when the read itself goes by pi's MCP name", () => {
+		expect(read("mcp__tool_gateway__slack_read_thread", args)).toEqual([
+			THREAD,
+		]);
+	});
+
+	it.each([
+		// Handed on, it would page back through history.
+		[
+			"a cursor beside its arguments",
+			{ tool_name: "slack_read_thread", arguments: args, cursor: "bmV4dA==" },
+		],
+		[
+			"two names that differ",
+			{
+				tool_name: "slack_read_thread",
+				name: "slack_read_channel",
+				arguments: args,
+			},
+		],
+		[
+			"arguments that are no record",
+			{ tool_name: "slack_read_thread", arguments: "C0123ABCD" },
+		],
+	])("is none with %s", (_what, input) => {
+		expect(read("tool_gateway_run_read_tool", input)).toEqual([]);
 	});
 });
 
@@ -153,6 +265,7 @@ describe("the workspace", () => {
 			{
 				unit: "slack/example-co/channels/C0123ABCD",
 				label: "the Slack channel C0123ABCD",
+				thread: false,
 			},
 		]);
 	});
@@ -176,6 +289,28 @@ describe("a unit a move carried", () => {
 		expect(readOf(THREAD.unit)).toEqual(THREAD);
 		expect(readOf(CHANNEL.unit)).toEqual(CHANNEL);
 	});
+
+	// What names a unit and what reads one back never drift apart.
+	it.each(["example-co", "ex.ample_co-1", "A9"])(
+		"is read back as it was named, in the workspace `%s`",
+		(workspace) => {
+			const named = [
+				...slackReads(
+					"slack_read_channel",
+					{ channel_id: "C0123ABCD" },
+					workspace,
+				),
+				...slackReads(
+					"slack_read_thread",
+					{ channel_id: "G0123ABCD", ts: "1744741123.450239" },
+					workspace,
+				),
+			];
+
+			expect(named).toHaveLength(2);
+			expect(named.map((one) => readOf(one.unit))).toEqual(named);
+		},
+	);
 
 	it.each([
 		"changes/delta/shop/world/12",

@@ -107,7 +107,10 @@ export interface WordSubject<S> {
 	 * How `record` says it stands, and whether the node read that since
 	 * the want; nothing where the record tells none of it.
 	 */
-	standIn(record: Sensed): { stand: S; since: boolean } | undefined;
+	standIn(
+		record: Sensed,
+		known: { readonly first: boolean; readonly last: S | undefined },
+	): { stand: S; since: boolean } | undefined;
 	/**
 	 * Whether, standing so, there is nothing to wait for: `since` as
 	 * {@link standIn} said it, `promised` whether a job holds the wait.
@@ -119,6 +122,11 @@ export interface WordSubject<S> {
 	lastStood(stand: S | undefined): string;
 	/** What a read is told beside its result while job `id` holds the wait. */
 	note(id: string, stand: S | undefined): string;
+	/** How a standing is written into a move's record, and read back. */
+	readonly kept?: {
+		as(stand: S): unknown;
+		from(value: unknown): S | undefined;
+	};
 }
 
 /** A watch for word of one unit. */
@@ -243,7 +251,7 @@ export function watchUnitWord<S>(
 	const heardBy = (mine: number): Heard => ({
 		word: (record) => {
 			if (!fresh(mine)) return;
-			const told = subject.standIn(record);
+			const told = subject.standIn(record, { first: false, last: undefined });
 			if (told === undefined) {
 				if (record.unread === 0) return;
 				if (job === undefined) return end("untold");

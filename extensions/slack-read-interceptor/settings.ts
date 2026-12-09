@@ -11,6 +11,7 @@
  */
 
 import {
+	type ConfigLoadResult,
 	getSection,
 	loadPackageConfig,
 	type SectionParse,
@@ -46,10 +47,23 @@ export const parseSlackReadSettings: SectionParse<SlackReadSettings> = (
 	return { ok: true, value: { workspace } };
 };
 
+/** What a machine's config settles: a workspace, or why none is taken. */
+export interface Settled {
+	readonly workspace?: string;
+	/** What the window is told, where the config's workspace can't be taken. */
+	readonly warning?: string;
+}
+
 /** The workspace the package's config names, where it names one. */
-export async function settledWorkspace(): Promise<string | undefined> {
-	const loaded = await loadPackageConfig();
-	if (!loaded.ok) return undefined;
-	return getSection(loaded.config, SETTINGS_SECTION, parseSlackReadSettings)
-		.value.workspace;
+export async function settledWorkspace(
+	load: () => Promise<ConfigLoadResult> = loadPackageConfig,
+): Promise<Settled> {
+	const loaded = await load();
+	if (!loaded.ok) return {};
+	const { workspace } = getSection(
+		loaded.config,
+		SETTINGS_SECTION,
+		parseSlackReadSettings,
+	).value;
+	return workspace === undefined ? {} : { workspace };
 }

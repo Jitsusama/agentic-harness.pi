@@ -31,6 +31,8 @@ export interface SlackRead {
 	readonly unit: string;
 	/** How it is named to the model. */
 	readonly label: string;
+	/** Whether it is a thread, which has a count of replies. */
+	readonly thread: boolean;
 }
 
 /** The tool that reads a thread, and the one that reads a channel. */
@@ -72,10 +74,12 @@ function named(workspace: string, channel: string, time?: string): SlackRead {
 		? {
 				unit: `slack/${workspace}/channels/${channel}`,
 				label: `the Slack channel ${channel}`,
+				thread: false,
 			}
 		: {
 				unit: `slack/${workspace}/channels/${channel}/${time}`,
 				label: `the Slack thread ${time} in ${channel}`,
+				thread: true,
 			};
 }
 

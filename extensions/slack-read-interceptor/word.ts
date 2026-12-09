@@ -42,8 +42,8 @@ import { readOf, type SlackRead } from "./reads.ts";
 export const SLACK_WORD_WORK = "slack-word";
 
 /** The sense a watch of `unit`, a thread or a channel, goes by. */
-export function slackSense(unit: string): string {
-	return `${unit} on=latest,replies`;
+export function slackSense(read: SlackRead): string {
+	return `${read.unit} on=latest,replies`;
 }
 
 /** The shapes a thread's newest message's time and its count of replies are said in. */
@@ -97,7 +97,7 @@ function subjectOf(read: SlackRead): WordSubject<Stand> {
 	return {
 		unit,
 		label,
-		sense: slackSense(unit),
+		sense: slackSense(read),
 		work: SLACK_WORD_WORK,
 		rested: "moved",
 		standIn: (record) => standIn(record, unit),

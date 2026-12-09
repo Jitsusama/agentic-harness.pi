@@ -16,9 +16,9 @@ import {
 	WORD_WATCH_MS,
 	type Word,
 } from "../../../lib/mesh/unit-word.ts";
+import { latest } from "../../support/sense-stand-ins.ts";
 import {
 	begun,
-	latest,
 	moves,
 	passes,
 	promised,

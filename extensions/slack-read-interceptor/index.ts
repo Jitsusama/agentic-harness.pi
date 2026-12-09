@@ -32,7 +32,7 @@ import {
 } from "../../lib/mesh/read-watching.ts";
 import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
 import { slackReads } from "./reads.ts";
-import { settledWorkspace } from "./settings.ts";
+import { type Settled, settledWorkspace } from "./settings.ts";
 import { SLACK_WORD_WORK, takeUpSlackWord, watchSlackWord } from "./word.ts";
 
 /** The slot keeping a session's reads of Slack across its reloads. */
@@ -45,8 +45,8 @@ function readsHere(): ReadWatching {
 
 /** What the extension runs by, where a test stands in for the machine. */
 export interface SlackReadFrom {
-	/** The workspace the machine's node reads Slack for, where one is set. */
-	readonly workspace?: () => Promise<string | undefined>;
+	/** What the machine's config settles of the workspace. */
+	readonly settled?: () => Promise<Settled>;
 	readonly env?: NodeJS.ProcessEnv;
 }
 
@@ -77,7 +77,7 @@ export default function slackReadInterceptor(
 		rearmWords(readsHere(), deps.watcher);
 		if (!home) return;
 		try {
-			workspace = await (from.workspace ?? settledWorkspace)();
+			workspace = (await (from.settled ?? settledWorkspace)()).workspace;
 		} catch {
 			// A config that can't be read names no workspace.
 			workspace = undefined;

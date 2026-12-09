@@ -19,14 +19,11 @@ import {
 } from "../../../lib/mesh/read-watching.ts";
 import { SETTLE_MS } from "../../../lib/mesh/unit-word.ts";
 import {
-	moves,
-	passes,
-	READ,
 	standInClock,
 	standInJobs,
 	standInWatcher,
-	UNIT,
-} from "./stand-ins.ts";
+} from "../../support/sense-stand-ins.ts";
+import { moves, passes, READ, UNIT } from "./stand-ins.ts";
 
 const OTHER = { unit: "changes/delta/shop/world/13", label: "shop/world#13" };
 const THIRD = { unit: "changes/delta/shop/world/14", label: "shop/world#14" };

@@ -12,8 +12,9 @@ import { offerCarried } from "../../../lib/jobs/take-up.ts";
 import { APART_MS } from "../../../lib/mesh/read-watching.ts";
 import { announceSenseWatcher } from "../../../lib/mesh/sense-watch.ts";
 import { type FakePi, fakePi } from "../../support/fake-pi.ts";
+import { standInJobs, standInWatcher } from "../../support/sense-stand-ins.ts";
 import { installTestHost } from "../../support/session-host.ts";
-import { moves, standInJobs, standInWatcher, UNIT } from "./stand-ins.ts";
+import { moves, UNIT } from "./stand-ins.ts";
 
 let host: ReturnType<typeof installTestHost>;
 let pi: FakePi;

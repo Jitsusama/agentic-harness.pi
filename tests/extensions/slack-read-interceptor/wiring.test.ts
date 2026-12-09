@@ -12,32 +12,37 @@ import { offerCarried } from "../../../lib/jobs/take-up.ts";
 import { APART_MS } from "../../../lib/mesh/read-watching.ts";
 import { announceSenseWatcher } from "../../../lib/mesh/sense-watch.ts";
 import { type FakePi, fakePi } from "../../support/fake-pi.ts";
-import { installTestHost } from "../../support/session-host.ts";
 import {
+	latest,
 	standInJobs,
 	standInWatcher,
-} from "../change-read-interceptor/stand-ins.ts";
-import { stands, UNIT } from "./stand-ins.ts";
+} from "../../support/sense-stand-ins.ts";
+import { installTestHost } from "../../support/session-host.ts";
+import { CHANNEL, stands, UNIT } from "./stand-ins.ts";
 
 let host: ReturnType<typeof installTestHost>;
 let pi: FakePi;
 let senses: ReturnType<typeof standInWatcher>;
 let jobs: ReturnType<typeof standInJobs>;
+/** What the window was told as a session started. */
+let notices: string[];
+
+/** Start, or start again as a reload does, the session the extension is in. */
+async function started(): Promise<void> {
+	const [start] = pi.recorded.handlers.get("session_start") ?? [];
+	const ui = { notify: (said: string) => notices.push(said) };
+	await withSession("a", () => Promise.resolve(start?.({}, { ui })));
+}
 
 /**
- * Load the extension on a machine whose config names `workspace`, or
- * none where it is null.
+ * Load the extension on a machine whose config settles `settled`: the
+ * workspace `acme`, unless a case says otherwise.
  */
 async function loaded(
-	workspace: string | null = "acme",
-	env: NodeJS.ProcessEnv = {},
+	settled: { workspace?: string; warning?: string } = { workspace: "acme" },
 ): Promise<void> {
-	slackReadInterceptor(pi, {
-		workspace: async () => workspace ?? undefined,
-		env,
-	});
-	const [start] = pi.recorded.handlers.get("session_start") ?? [];
-	await withSession("a", () => Promise.resolve(start?.({}, {})));
+	slackReadInterceptor(pi, { settled: async () => settled });
+	await started();
 }
 
 beforeEach(() => {
@@ -47,11 +52,13 @@ beforeEach(() => {
 	pi = fakePi();
 	senses = standInWatcher();
 	jobs = standInJobs();
+	notices = [];
 	announceSenseWatcher(pi.events, () => senses.watcher);
 	announceJobHost(pi.events, jobs.host);
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	jobs.stop();
 	host.dispose();
 	vi.useRealTimers();
@@ -144,20 +151,95 @@ describe("the Slack read interceptor", () => {
 	// The node matches a unit byte for byte, and nothing on a machine
 	// tells the workspace's name but the setting.
 	it("does nothing on a machine whose config names no workspace", async () => {
-		await loaded(null);
+		await loaded({});
 		await handed(THREAD);
 
 		expect(await handed(THREAD)).toBeUndefined();
 		expect(senses.watches).toEqual([]);
+		expect(notices).toEqual([]);
 	});
 
-	// Another realm's node takes a want for Slack and never reads it.
-	it("does nothing in a realm that is not the machine's home", async () => {
-		await loaded("acme", { MYCELIUM_REALM: "side", PI_HOME_REALM: "main" });
+	it("tells the window why, where the config's workspace can't be taken", async () => {
+		await loaded({ warning: "Slack read interceptor: it is no one part." });
 		await handed(THREAD);
 
 		expect(await handed(THREAD)).toBeUndefined();
 		expect(senses.watches).toEqual([]);
+		expect(notices).toEqual(["Slack read interceptor: it is no one part."]);
+	});
+
+	// Which realm's node reads Slack is the machine's to say, and a
+	// node that takes the want and never reads it tells nothing: so a
+	// session in any realm says the sense, and none is named here.
+	it("says the sense in whichever realm the session is in", async () => {
+		vi.stubEnv("MYCELIUM_REALM", "side");
+		vi.stubEnv("PI_HOME_REALM", "main");
+		await loaded();
+		await handed(THREAD);
+
+		void handed(THREAD);
+
+		expect(senses.watches).toHaveLength(1);
+	});
+
+	it("watches a channel read twice for its newest message alone", async () => {
+		await loaded();
+		const read = result("slack_read_channel", { channel_id: "C0123ABCD" });
+		await handed(read);
+
+		void handed(read);
+
+		expect(latest(senses).said).toBe(`${CHANNEL.unit} on=latest`);
+	});
+
+	it("has a new load take up the watches that stand as its session starts", async () => {
+		await loaded();
+		await handed(THREAD);
+		const second = handed(THREAD);
+		const [watched] = senses.watches;
+		if (watched === undefined) throw new Error("no sense was said");
+		await stands(watched);
+		await second;
+
+		await started();
+
+		expect(watched.stopped, "whether the old sense was lowered").toBe(true);
+		expect(senses.live().map((one) => one.said)).toEqual([
+			`${UNIT} on=latest,replies`,
+		]);
+	});
+
+	it("watches no thread again whose job the person stopped", async () => {
+		await loaded();
+		await handed(THREAD);
+		const second = handed(THREAD);
+		await stands(latest(senses));
+		await second;
+
+		jobs.stop("person");
+		await handed(THREAD);
+		await handed(THREAD);
+
+		expect(senses.watches).toHaveLength(1);
+	});
+
+	it("watches no more than four threads for a session at once", async () => {
+		await loaded();
+		for (let at = 1; at <= 5; at += 1) {
+			const thread = result("slack_read_thread", {
+				channel_id: "C0123ABCD",
+				message_ts: `174474112${at}.450239`,
+			});
+			await handed(thread);
+			const second = handed(thread);
+			if (at <= 4)
+				await stands(latest(senses), {
+					unit: latest(senses).said.split(" ")[0],
+				});
+			await second;
+		}
+
+		expect(senses.watches).toHaveLength(4);
 	});
 
 	it("takes up a watch a move carried in, under the job it is given", async () => {

@@ -66,7 +66,7 @@ export interface ReadWatching {
 }
 
 /** A session that has read nothing yet. */
-export function newReadWatching(): ReadWatching {
+export function newReadWatching(_most?: number): ReadWatching {
 	return { units: new Map() };
 }
 
