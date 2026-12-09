@@ -52,7 +52,10 @@ import { stateDir } from "../../lib/internal/paths.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
-import { keepOwnLine } from "../../lib/internal/session/own-lines.ts";
+import {
+	keepOwnLine,
+	ownLineOf,
+} from "../../lib/internal/session/own-lines.ts";
 import {
 	type Carry,
 	ROLLOVER_CARRY,
@@ -382,6 +385,47 @@ export default function standingWidget(
 		restore(ctx);
 	});
 
+	/** This machine's name, as first read: one file a day for a session. */
+	let machine: string | undefined;
+	/** Whether the window was told that its lines aren't being kept. */
+	let unkeptSaid = false;
+	/**
+	 * Write a line of the person's to the one record of what they asked
+	 * for and where, as it is read: an account of it rebuilt from every
+	 * session's log came late and by hand. A line that can't be written
+	 * is dropped, never failing the prompt, and the window is told once,
+	 * since a record that stopped hearing lines would otherwise be found
+	 * out days later by what it lacked.
+	 */
+	const keepLine = (ctx: ExtensionContext, words: string, at: number) => {
+		try {
+			const session = ctx.sessionManager.getSessionId();
+			machine ??= thisMachine(env);
+			const why = keepOwnLine(
+				stateDir("own-lines"),
+				{
+					at,
+					session,
+					quest: loadedQuest(
+						session,
+						join(stateDir("quest-workflow"), "sessions"),
+					),
+					machine,
+					...ownLineOf(words),
+				},
+				zone,
+			);
+			if (why === undefined || unkeptSaid) return;
+			unkeptSaid = true;
+			ctx.ui.notify(
+				`The record of the lines you say isn't being written (${why}), so what you say here is kept only in this session's log.`,
+				"warning",
+			);
+		} catch {
+			// The record is a convenience: the line is read all the same.
+		}
+	};
+
 	// A line of the person's as pi reads it, typed at the window, sent by
 	// a client or said from the launcher: the prompt a run starts with,
 	// or a line read into a run. Words under the harness's header (a
@@ -393,19 +437,7 @@ export default function standingWidget(
 		const words = lineWords(event.message);
 		if (words === undefined || !isSaidLine(words)) return;
 		personSpoke(event.message.timestamp);
-		// The one record of what the person asked for and where, written
-		// as the line is read: an account of it rebuilt from every
-		// session's log came late and by hand. A line that can't be
-		// written is dropped there, never failing the prompt.
-		const session = ctx.sessionManager.getSessionId();
-		keepOwnLine(stateDir("own-lines"), {
-			at: event.message.timestamp,
-			session,
-			quest: loadedQuest(session, join(stateDir("quest-workflow"), "sessions")),
-			machine: thisMachine(env),
-			words,
-			how: "typed",
-		});
+		keepLine(ctx, words, event.message.timestamp);
 	});
 	// What each request sends: the person's line, then the note behind it.
 	pi.on("context", (event) => {

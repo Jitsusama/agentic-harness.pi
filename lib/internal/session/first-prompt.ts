@@ -66,6 +66,33 @@ export function startPrompts(args: readonly string[] = process.argv.slice(2)): {
 	}
 }
 
+/**
+ * Whether `words`, a line pi read, is one these command-line words
+ * handed it: the first message, alone or behind the text of the files
+ * named with it, or a message after it. Words handed in on standard
+ * input are not known here.
+ */
+export function isStartPrompt(
+	words: string,
+	args: readonly string[] = process.argv.slice(2),
+): boolean {
+	try {
+		const { messages, fileArgs } = parseArgs([...args]);
+		const [first, ...later] = messages;
+		if (
+			first !== undefined &&
+			first !== "" &&
+			(words === first || (fileArgs.length > 0 && words.endsWith(first)))
+		) {
+			return true;
+		}
+		return later.some((one) => one !== "" && one === words);
+	} catch {
+		// Words pi's parser can't read: pi refuses them itself, with no prompt.
+		return false;
+	}
+}
+
 /** Whether the conversation's first prompt is still to become a run. */
 export function firstPromptPending(
 	args: readonly string[] = process.argv.slice(2),

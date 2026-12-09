@@ -148,18 +148,46 @@ left Landed naming the change before.
 - Each line the person says is written, as it is read, to one record
   (`lib/internal/session/own-lines.ts`): a file a day and machine in
   the realm's state folder `own-lines`, named
-  `<local date>-from-<machine>.jsonl`, each line a JSON object with
-  `at`, `session`, `address`, `quest` (the one loaded then, or
-  `null`), `machine` and `words`, whole. A line was kept only in the
-  log of the session it was said to, so an account of what he asked
+  `<date>-from-<machine>.jsonl`, each line a JSON object with `at`,
+  `session`, `address`, `quest` (the one loaded then, or `null`),
+  `machine`, `how` and `words`. A line was kept only in the log of
+  the session it was said to, so an account of what the person asked
   for, and where, was rebuilt from thousands of logs by hand and came
   late. It is written here because this is where a line is told from
   the harness's own words, a peer's frame and a bare Resume, none of
-  which is kept. The folder and its files are the account's alone, a
-  line that can't be written is dropped without failing the prompt,
-  and nothing sends the record anywhere, so a machine's lines stay on
-  it. It is no proof of who wrote a line: any process of the account
-  can add one, as it can to a session's log.
+  which is kept.
+  - The date is the person's where the session's start names their
+    zone, as a cloud room's does, and the machine's otherwise. The
+    machine's name is read once a session.
+  - `how` says how the line came, since not every word read as the
+    person's is theirs. `typed`: at the window, or a client's plain
+    line. `outside`: from the launcher, kept in the frame the harness
+    puts round it. `look`: an answer picked from the look list, kept
+    in the harness's sentence, whose title and ask are the session's
+    own words. `skill`: a skill asked for by name, kept as
+    `/skill:NAME` and what followed it, not as the skill's text.
+    `start`: handed to pi on its command line, as a room's brief and
+    a script's prompt are, which nobody at the machine typed.
+  - Not kept: an answer picked in an ask, which goes back as the
+    tool's answer; a talk held while the session is paused; an image
+    said with a line; the typed form of a prompt template, which is
+    kept as pi expanded it. A line pi reads twice is written twice.
+  - It is an account to read, never a yes or a grant, and no proof of
+    who wrote a line: any process of the account that can write the
+    folder can add one, as it can to a session's log.
+  - The folder is kept from other accounts (0700, its files 0600,
+    narrowed where they stood wider), and a line is written through
+    no link, to no file with a second name and to nothing that is no
+    plain file, never waiting on a pipe. It is not hidden from a
+    command run inside the fence on Linux, which can read it as it
+    can a session's log, since the sessions that account for the
+    person's asks run fenced and must read it. It is a second copy of
+    any secret typed; nothing prunes it yet, and removing a session's
+    log leaves its lines here.
+  - A line that can't be written is dropped without failing the
+    prompt, and the window is told once a session, with the reason.
+    Nothing sends the record anywhere, so a machine's lines stay on
+    it.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told none of
   the notes, is never sent back and has no line kept.
