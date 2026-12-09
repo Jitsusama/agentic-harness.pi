@@ -22,7 +22,7 @@
 import type { NodeSession } from "../../mesh/node.ts";
 import { count } from "../../ui/count.ts";
 import type { ArrivalSaid } from "./arrival-home.ts";
-import type { FailedWord } from "./carry-failed.ts";
+import { type FailedWord, stepSaid } from "./carry-failed.ts";
 
 /** How long a carried session may take to arrive before the window gives up. */
 export const ARRIVAL_WAIT_MS = 20 * 60_000;
@@ -191,7 +191,7 @@ export function failedSays(
 ): string {
 	const minutes = Math.round(NODE_STARTS_WITHIN_MS / 60_000);
 	const within = count(minutes, "minute");
-	const still = `Its carry to ${to} failed at the ${failed.step}, before anything started there, so the session is still this machine's.`;
+	const still = `Its carry to ${to} failed at the ${stepSaid(failed.step)}, before anything started there, so the session is still this machine's.`;
 	if (nodeStartsStill(failed, now)) {
 		return `${still} Its node starts it here again within ${within}; \`mycelium sessions\` says where it is.`;
 	}

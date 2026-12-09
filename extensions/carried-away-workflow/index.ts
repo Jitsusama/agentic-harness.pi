@@ -97,6 +97,7 @@ import {
 	nodeSessionsAt,
 	nodeSocket,
 } from "../../lib/mesh/node.ts";
+import { codesShown } from "../../lib/mesh/one-line.ts";
 
 /** Who asks, as a quit or a host's close names it. */
 const WHO = "carried-away";
@@ -168,7 +169,11 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const where = whereItWent(away, { ...asked, rows });
 			if (env[OPEN_HERE_ENV] === session) {
 				letIn(session);
-				unnoted(session, env);
+				// The session may still run where its note says. A host that
+				// opens it here runs the conversation its windows view, so the
+				// note goes; a plain pi is none of theirs, and the note is how
+				// they join the copy that does run.
+				if (hosted()) unnoted(session, env);
 				// He chose this machine, so a carry whose word was wrong, which
 				// nothing it takes here outweighs, turns no later start away.
 				const { stood: unsettled, moved } = dropWrongCarries(asked);
@@ -317,14 +322,18 @@ const TOOK_HERE =
  * file: of a word that isn't believed, why, being one of the
  * reader's own few reasons and no letter of the word
  * (carry-failed.ts), since whoever finds that word can't otherwise
- * tell why the start was refused all the same; and where its node
- * kept what a failed pi-carry said, by path alone.
+ * tell why the start was refused all the same; and, beside such a
+ * word or one proved wrong, where a file lies under the name its node
+ * keeps what a failed pi-carry said by. That is said as what lies on
+ * the disk and never as its node's: a command under a fence can write
+ * the name, and a line that vouched for it would send a person to
+ * read that command's words as this machine's.
  */
 function besideOf(away: Away): string {
 	const kept =
 		away.failedSaid === undefined
 			? ""
-			: ` All the last pi-carry that failed for its quest here said is kept in ${away.failedSaid}.`;
+			: ` A file lies at ${codesShown(away.failedSaid)}, under the name its node keeps what a failed pi-carry said by; a command under a fence can write that name too.`;
 	return `${doubtSaid(away.doubted)}${kept}`;
 }
 
@@ -419,8 +428,9 @@ function openedOf(
  * Takes back, for a session that is let in here, the note its carry
  * wrote as it asked its host's close, good for minutes yet: a window
  * whose view of it ended meanwhile would read the note and join a
- * machine the session isn't on. Whoever opens it here takes it back,
- * a plain pi too: the note is as stale under either.
+ * machine the session isn't on. Whoever is let in here on its node's
+ * word takes it back, a plain pi too: the note is as stale under
+ * either. Opened by the person's variable, only a host does.
  */
 function unnoted(session: string, env: NodeJS.ProcessEnv): void {
 	unnoteCarried(carriedNotePath(session, env));

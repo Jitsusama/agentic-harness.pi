@@ -91,9 +91,10 @@ import { arrivalRecordOf } from "./arrival-record.ts";
 import { namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
 import {
-	carryFailedDoubtOf,
 	carryFailedFileOf,
+	carryFailedWeighed,
 	carryFailedWordOf,
+	type Doubt,
 	type FailedStep,
 	type FailedWord,
 	failedSaidIn,
@@ -149,11 +150,13 @@ export interface Away {
 	 * (carry-failed.ts): a start turned away says it, so whoever finds
 	 * that file knows why it didn't count.
 	 */
-	readonly doubted?: string;
+	readonly doubted?: Doubt;
 	/**
-	 * Where its node kept all the last pi-carry that failed for its
-	 * quest said, where a node here keeps that (carry-failed.ts): a
-	 * path alone, for the person to read.
+	 * Where a file lies under the name a node keeps what a failed
+	 * pi-carry said by (carry-failed.ts), set only beside a word that
+	 * this carry failed, doubted or proved wrong: the file is whichever
+	 * carry of its quest failed last, so beside a carry nothing says
+	 * failed it would send a person to another's. A path alone.
 	 */
 	readonly failedSaid?: string;
 }
@@ -340,8 +343,8 @@ export interface Carry {
 	 */
 	readonly wrong?: true;
 	/** Why a word beside its standing done file isn't believed, where one lies there. */
-	readonly doubted?: string;
-	/** Where its node kept what a failed pi-carry said, beside its standing done file. */
+	readonly doubted?: Doubt;
+	/** Where a file named as a failed pi-carry's lies, beside a word doubted or wrong. */
 	readonly failedSaid?: string;
 }
 
@@ -370,13 +373,17 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			// The word says nothing started; a machine that said home since
 			// that a pi did start there says otherwise.
 			const started = startedSince(scratch, session, madeAt(at, stamp));
-			const word = carryFailedWordOf(handover, session, stamp);
-			const wrong = started && word !== undefined;
+			// Read once: what is believed and what is doubted are one look.
+			const weighed = carryFailedWeighed(handover, session, stamp);
+			const word =
+				weighed !== undefined && "word" in weighed ? weighed.word : undefined;
 			const doubted =
-				word === undefined
-					? carryFailedDoubtOf(handover, session, stamp)
+				weighed !== undefined && "doubted" in weighed
+					? weighed.doubted
 					: undefined;
-			const failedSaid = failedSaidIn(handover);
+			const wrong = started && word !== undefined;
+			const failedSaid =
+				doubted !== undefined || wrong ? failedSaidIn(handover) : undefined;
 			carries.push({
 				quest,
 				file,

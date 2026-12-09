@@ -412,6 +412,14 @@ export interface Presence {
 	 */
 	readonly fence?: FenceKind;
 	/**
+	 * The steps its harness believes in a word that its carry failed
+	 * (lib/internal/carry/carry-failed.ts), never empty. A mycelium node
+	 * writes a step only where the session's presence names it; missing
+	 * from a peer whose harness doesn't say, which believes `push` and
+	 * `share` alone or no word at all.
+	 */
+	readonly carryFailedSteps?: readonly string[];
+	/**
 	 * What its harness leases: `background` when each command it hands
 	 * to the background holds a heavy lease until it ends, so a node
 	 * moving only idle sessions can judge it; missing from a peer whose
@@ -1336,6 +1344,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
 		...screenSaid(one.screen),
 		...(isFenceKind(one.fence) ? { fence: one.fence } : {}),
+		...stepsSaid(one.carryFailedSteps),
 		...(isPresenceLeases(one.leases)
 			? { leases: { background: one.leases.background } }
 			: {}),
@@ -1374,6 +1383,24 @@ function readsAsTime(time: string | undefined): time is string {
 /** Whether a value is one of the fence kinds a presence says. */
 function isFenceKind(value: unknown): value is FenceKind {
 	return value === "none" || value === "fence" || value === "strict";
+}
+
+/** The most failed-carry steps a presence is read as naming. */
+const MOST_STEPS = 16;
+
+/**
+ * The failed-carry steps a presence names: its strings, each a short
+ * word of letters, digits and dashes, and no field where none is.
+ */
+function stepsSaid(value: unknown): { carryFailedSteps?: string[] } {
+	if (!Array.isArray(value)) return {};
+	const steps = value
+		.filter(
+			(one): one is string =>
+				typeof one === "string" && /^[a-z0-9-]{1,32}$/.test(one),
+		)
+		.slice(0, MOST_STEPS);
+	return steps.length > 0 ? { carryFailedSteps: steps } : {};
 }
 
 /** Whether a value says what a harness leases. */

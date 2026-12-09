@@ -77,6 +77,10 @@ import {
 	readmesAboveHere,
 } from "../../lib/internal/carry/above.ts";
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
+import {
+	type FailedStep,
+	stepSaid,
+} from "../../lib/internal/carry/carry-failed.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
 import { handoverOf, readHandover } from "../../lib/internal/carry/handover.ts";
@@ -339,10 +343,14 @@ function left(to: string): string {
  * the line is said, since a window whose close still hangs wrote to
  * nothing until then. A look that throws before anything was moved
  * answers that it left: the doors that look here read any throw as a
- * context gone, and one of them then stops looking for good. The
- * first such look says on standard error what it threw, so a session
- * that stays shut beside its node's word has a line to be found by;
- * the looks after say nothing more.
+ * context gone, and one of them then stops looking for good. Such a
+ * look says what it threw, on the session's screen and, with none or
+ * in a host, on standard error, so a session that stays shut beside
+ * its node's word has a line to be found by. The looks after say
+ * nothing more unless what they threw is something else, which is
+ * then the cause that holds it shut; no more than
+ * {@link MOST_THROWS_SAID} lines are said for one mark, since a line
+ * a look would fill a host's journal.
  *
  * Nothing of `ctx` is read as this is made, and only its screen at a
  * look: the done file is written by now, so the carry went, and a
@@ -356,18 +364,30 @@ function unleft(
 	const { session, log, to, done } = carry;
 	const own = { stamp: readHandover(done)?.at };
 	const looked = lookedAt(ctx, to, places, { session, log, own });
-	let said = false;
+	let last: string | undefined;
+	let lines = 0;
 	return () => {
 		try {
 			return looked();
 		} catch (error) {
 			// Nothing here says it never left, so it stays as carried.
-			if (!said) lookThrew(session, to, error);
-			said = true;
+			const threw = codesShown(oneLine(messageOf(error)));
+			if (threw !== last && lines < MOST_THROWS_SAID) {
+				lines += 1;
+				told(
+					ctx,
+					session,
+					`couldn't look whether its carry to ${oneLine(to)} ever left (${threw}), so it stays as carried here and each look asks again; this is said again only where what a look threw changes.`,
+				);
+			}
+			last = threw;
 			return false;
 		}
 	};
 }
+
+/** The most lines one mark says of looks that threw. */
+const MOST_THROWS_SAID = 4;
 
 /** A carry that went, as the look at its mark asks of it. */
 interface Carried {
@@ -378,14 +398,27 @@ interface Carried {
 	readonly done: string;
 }
 
-/** Says on standard error that a look at `session`'s mark threw, and what. */
-function lookThrew(session: string, to: string, error: unknown): void {
+/**
+ * Says `line` of `session` on its screen where it has one and, with
+ * none or in a host, on standard error: a screen draws over standard
+ * error, and a host's is its journal. Neither failing is thrown, since
+ * what is said changes nothing of what the look answered.
+ */
+function told(ctx: CarriedContext, session: string, line: string): void {
+	let seen = false;
 	try {
-		process.stderr.write(
-			`${WHO}: ${session}: couldn't look whether its carry to ${oneLine(to)} ever left (${oneLine(messageOf(error))}), so it stays as carried here and each look asks again; this is said once.\n`,
-		);
+		if (ctx.hasUI) {
+			ctx.ui.notify(line, "warning");
+			seen = true;
+		}
 	} catch {
-		// Standard error is closed; it stays as carried either way.
+		// The screen is gone with its context: standard error has it.
+	}
+	if (seen && !hosted()) return;
+	try {
+		process.stderr.write(`${WHO}: ${session}: ${line}\n`);
+	} catch {
+		// Standard error is closed; the look's answer stands either way.
 	}
 }
 
@@ -426,23 +459,11 @@ function lookedAt(
 		}
 		// A carry asked since holds it yet, and marks it as this is said.
 		const next = carryUnderWay(session);
-		const line = `${stayed(to, step, next)}${stood.map((one) => standsYet(one, next)).join("")}`;
-		let seen = false;
-		try {
-			if (ctx.hasUI) {
-				ctx.ui.notify(line, "warning");
-				seen = true;
-			}
-		} catch {
-			// The screen is gone with its context: standard error has it.
-		}
-		if (!seen || hosted()) {
-			try {
-				process.stderr.write(`${WHO}: ${session}: ${line}\n`);
-			} catch {
-				// Standard error is closed; the session takes prompts either way.
-			}
-		}
+		told(
+			ctx,
+			session,
+			`${stayed(to, step, next)}${stood.map((one) => standsYet(one, next)).join("")}`,
+		);
 		return true;
 	};
 }
@@ -452,8 +473,12 @@ function lookedAt(
  * prompts again; or, where a carry to `next` is under way by then,
  * that it takes none until that ends.
  */
-function stayed(to: string, step: string, next: string | undefined): string {
-	const never = `This session's carry to ${to} failed at its ${step}, as its node said, before anything started there, so it never left`;
+function stayed(
+	to: string,
+	step: FailedStep,
+	next: string | undefined,
+): string {
+	const never = `This session's carry to ${to} failed at its ${stepSaid(step)}, as its node said, before anything started there, so it never left`;
 	return next === undefined
 		? `${never}: it takes prompts here again.`
 		: `${never}; its carry to ${next} is under way, so it takes nothing here until that ends.`;
@@ -462,8 +487,11 @@ function stayed(to: string, step: string, next: string | undefined): string {
 /**
  * What is said of a failed carry's done file that couldn't be set
  * aside, and why. Where a carry to `next` is under way, nothing is
- * asked of a hand: that carry writes its own done file under the same
- * name, and a rename typed a moment later would move that one.
+ * asked of a hand while it goes: that carry writes its own done file
+ * under the same name, and a rename typed a moment later would move
+ * that one. It may be refused before it writes one, though, and this
+ * line is the last said of the file that stands, so it says what to
+ * do then.
  */
 function standsYet(stood: Stood, next: string | undefined): string {
 	const { file, why } = stood;
@@ -471,7 +499,7 @@ function standsYet(stood: Stood, next: string | undefined): string {
 	const then =
 		next === undefined
 			? `so a later carry of its quest would push it again: ${byHand(stood)}`
-			: `and the carry under way writes its own under that name, so leave it as it is`;
+			: `and the carry under way writes its own under that name, so leave it as it is while that carry goes; should that carry be refused before it writes one, a later carry of its quest would push this one again: ${byHand(stood)}`;
 	return ` Its done file, ${file}, couldn't be set aside, ${then}. What moving it said: ${why}`;
 }
 
