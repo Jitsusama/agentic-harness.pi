@@ -610,7 +610,7 @@ December a run kept 27 trees for that one reason, and nothing
 written said whether a `.git` was a link, a repository stood
 unguarded or a folder held no `.git`. A tree whose repository is
 gone is refused too, and is counted as gone, not here.
-`othersSlowest` names the other providers' tree whose turn took
+`othersFirstSlowest` names the other providers' tree whose turn took
 longest in the run, and how long: the same run's share for those
 trees took 110 s against a bound of 60, and nothing said which
 tree's take held it. The line only says so: a take begun still runs

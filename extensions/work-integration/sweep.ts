@@ -47,7 +47,7 @@ import {
 import { armedAct } from "../../lib/core/work/sweep-armed.ts";
 import type { Walked } from "../../lib/core/work/sweep-light.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
-import { gitRefusedSaid } from "../../lib/core/work/sweep-refused.ts";
+import { keptForGit } from "../../lib/core/work/sweep-refused.ts";
 import {
 	SWEEP_REST_MS,
 	sweeperHereSince,
@@ -906,7 +906,7 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...held(outcome.kept),
 		// keptFor counts a refused git as one reason too, so which kinds of
 		// refusal kept trees, and one tree of each, are said here.
-		...gitRefusedSaid(outcome.gitRefused),
+		...keptForGit(outcome.gitWouldntRun),
 		dropped: outcome.dropped,
 		// Each named with its commit, so a wrong one can be put back; a
 		// sweep takes at most 500 a checkout, so a first one's line is long
@@ -953,9 +953,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 			: { othersFirstMs: outcome.othersFirstMs }),
 		// Which of those trees' turns took longest, so a share past its
 		// bound says what held it.
-		...(outcome.othersSlowest === undefined
+		...(outcome.othersFirstSlowest === undefined
 			? {}
-			: { othersSlowest: outcome.othersSlowest }),
+			: { othersFirstSlowest: outcome.othersFirstSlowest }),
 		...(outcome.othersUnjudged === undefined
 			? {}
 			: { othersUnjudged: outcome.othersUnjudged }),

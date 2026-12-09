@@ -566,12 +566,12 @@ export interface SweepOutcome {
 	 * either share: whose it was and how long, so a share past its bound
 	 * says which tree held it.
 	 */
-	othersSlowest?: { path: string; ms: number };
+	othersFirstSlowest?: { path: string; ms: number };
 	/**
 	 * The trees kept because pi's git wouldn't run there, each with the
 	 * refusal's words, so the log says which kinds of refusal kept them.
 	 */
-	gitRefused?: GitRefusal[];
+	gitWouldntRun?: GitRefusal[];
 	/**
 	 * Whether another sweep held this one's lock as that share ended, so
 	 * its idle phase took nothing, as `idleUnjudged` says.
@@ -1133,8 +1133,8 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				outcome,
 				taken: (path) => {
 					const ms = Math.round(awake() - turnBegan);
-					if (ms > (outcome.othersSlowest?.ms ?? 0)) {
-						outcome.othersSlowest = { path, ms };
+					if (ms > (outcome.othersFirstSlowest?.ms ?? 0)) {
+						outcome.othersFirstSlowest = { path, ms };
 					}
 					turns.judged(path, deps.now?.() ?? Date.now());
 					if (awake() - turnsSavedAt >= VERDICTS_SAVED_EVERY_MS) saveTurns();
@@ -1505,8 +1505,8 @@ async function byRepository(
 				// Only where the refusal is the reason said: a tree whose
 				// repository is gone is refused too, and is said as gone.
 				if (found.unread === "refused" && gitDir === undefined) {
-					outcome.gitRefused = [
-						...(outcome.gitRefused ?? []),
+					outcome.gitWouldntRun = [
+						...(outcome.gitWouldntRun ?? []),
 						{ path: tree.path, said: found.said },
 					];
 				}

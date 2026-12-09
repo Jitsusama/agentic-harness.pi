@@ -31,6 +31,7 @@ import {
 	disposeAll,
 	elsewhere,
 	exec,
+	listedByKey,
 	machine,
 	machineWithUs,
 	pinnedWhereNoRefHolds,
@@ -789,11 +790,14 @@ describe("taking the snapshots a live session pinned and left", () => {
 		).toBeUndefined();
 	});
 
-	it("names the other providers' tree whose turn took longest, and how long it took", async () => {
+	it("names the tree whose turn took longest in the other providers' first share, and how long", async () => {
 		// On 9 December a share bound to a minute took 110 s at home, and
 		// nothing written said which tree's take held it.
 		const setup = await setUp();
-		const spent = [setup.elsewhereTree("quick"), setup.elsewhereTree("slow")];
+		listedByKey(setup);
+		const spent = ["a-quick", "b-slow", "c-quick"].map((key) =>
+			setup.elsewhereTree(key),
+		);
 
 		const outcome = await sweepSpentBeside(
 			setup,
@@ -805,10 +809,36 @@ describe("taking the snapshots a live session pinned and left", () => {
 			},
 		);
 
+		expect(outcome.taken, "all three were taken").toHaveLength(3);
+		expect(
+			outcome.othersFirstSlowest,
+			"neither the first nor the last",
+		).toEqual({ path: spent[1], ms: 150_000 });
+	});
+
+	it("names no tree of the pass after the idle phase as what held the first share", async () => {
+		// That pass is bound by the run's moment alone, so its turns are
+		// often the longer, and none of them was in the share that overran.
+		const setup = await setUp();
+		listedByKey(setup);
+		const spent = ["a-first", "b-after"].map((key) => setup.elsewhereTree(key));
+
+		// The first take spends the minute the share has.
+		const outcome = await sweepSpentBeside(
+			setup,
+			spent,
+			60_000,
+			async (held, spend) => {
+				if (held.path === spent[1]) spend(90_000);
+				rmSync(held.path, { recursive: true, force: true });
+			},
+		);
+
 		expect(outcome.taken, "both were taken").toHaveLength(2);
-		expect(outcome.othersSlowest, "the slowest turn").toEqual({
-			path: spent[1],
-			ms: 150_000,
+		expect(outcome.othersFirstMs, "the share's own time").toBe(60_000);
+		expect(outcome.othersFirstSlowest, "the share's one turn").toEqual({
+			path: spent[0],
+			ms: 60_000,
 		});
 	});
 

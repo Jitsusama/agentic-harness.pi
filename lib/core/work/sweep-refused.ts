@@ -28,8 +28,8 @@ export const GIT_REFUSALS_NAMED = 8;
  * The kinds of refusal among `refused`, the commonest first: how many
  * trees each kept and the first of them, or nothing when none was.
  */
-export function gitRefusedSaid(refused: readonly GitRefusal[] | undefined): {
-	gitRefused?: Record<string, { count: number; first: string }>;
+export function keptForGit(refused: readonly GitRefusal[] | undefined): {
+	keptForGit?: Record<string, { count: number; first: string }>;
 } {
 	if (refused === undefined || refused.length === 0) return {};
 	const kinds = new Map<string, { count: number; first: string }>();
@@ -42,7 +42,7 @@ export function gitRefusedSaid(refused: readonly GitRefusal[] | undefined): {
 		});
 	}
 	return {
-		gitRefused: Object.fromEntries(
+		keptForGit: Object.fromEntries(
 			[...kinds]
 				.sort(([, a], [, b]) => b.count - a.count)
 				.slice(0, GIT_REFUSALS_NAMED),

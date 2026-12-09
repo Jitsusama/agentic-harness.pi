@@ -622,13 +622,13 @@ it("writes each take's reason into its line, as the sweep gave it", async () => 
 
 it("says which kinds of refusal kept the trees pi's git wouldn't run in, and the slowest turn", async () => {
 	idle.more = {
-		gitRefused: [
+		gitWouldntRun: [
 			{
 				path: "/t/linked",
 				said: "/t/linked's .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.",
 			},
 		],
-		othersSlowest: { path: "/world/trees/big", ms: 98_000 },
+		othersFirstSlowest: { path: "/world/trees/big", ms: 98_000 },
 	};
 
 	await sweepAndLog({
@@ -637,14 +637,14 @@ it("says which kinds of refusal kept the trees pi's git wouldn't run in, and the
 	});
 
 	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
-		gitRefused: unknown;
-		othersSlowest: unknown;
+		keptForGit: unknown;
+		othersFirstSlowest: unknown;
 	};
-	expect(line.gitRefused, "the kinds of refusal").toEqual({
-		"a folder's .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.":
+	expect(line.keptForGit, "the kinds of refusal").toEqual({
+		"its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to":
 			{ count: 1, first: "/t/linked" },
 	});
-	expect(line.othersSlowest, "the slowest turn").toEqual({
+	expect(line.othersFirstSlowest, "the slowest turn").toEqual({
 		path: "/world/trees/big",
 		ms: 98_000,
 	});
