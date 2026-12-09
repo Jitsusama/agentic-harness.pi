@@ -110,7 +110,39 @@ showing. A line that says not to review asks for nothing it
 names, whatever else it says, and words of several lines ask
 for nothing that any line of them turns down. The ask is one
 the process heard itself, never one read from the session's log,
-and it lapses after a day. The words a session was started with
+and it lapses after a day.
+
+A typed ask outlives pi starting again (`asked-kept.ts`): the hosts
+that hold sessions start again several times a day, and each start
+cost the person a second word for a review already under way. What
+a session was asked is written beside pi's state, and the same
+session takes it back as pi starts. It comes back smaller than it
+was held: the changes a line named or had read in answering it,
+what was settled and turned down, and each ask's own time, never
+renewed. No pointing line's reach comes back, so a change first
+read after the start takes a new word; no head, so the session
+reads the change again before it posts; and no words, so the ask
+is said back as a line typed at its time. A change is written down
+as posted on before anything is sent, so a start in between loses
+a post and never makes one twice.
+
+What holds a record to their word, since whatever could write one
+could ask in their name: it is kept only where the fence holds its
+folder read-only for a session's commands, which is Linux with no
+worker machine and the folder truly beneath the home's
+`.local/state/pi`; a Mac and a room keep nothing, and a start
+there forgets every ask, as before. Reading one back takes it: the
+pi that reads must win the making of a mark beside it, which a pi
+started by a fenced command can't write, and a second pi finds
+made. A record is this machine's, so a carried session reads none,
+and one holding anything but what a record holds is dropped whole.
+Not held: unfenced, a command can write a record, as it can drive
+pi; a person who opens one session in two pis has its asks in
+whichever took them; a record that could be neither written nor
+removed, as on a disk gone read-only, lies stale until it can; and
+an ask a session was started with is not kept.
+
+The words a session was started with
 are no ask: whoever started pi wrote them, and any session can
 start one. A cell started for a review the person asked for
 elsewhere waits for its node's own record of who asked, and until

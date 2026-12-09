@@ -85,7 +85,14 @@
  * showing and his word (typed.ts).
  *
  * An ask lapses after {@link ASKED_FOR_MS} and is forgotten when the
- * session becomes another or pi starts again.
+ * session becomes another. A typed one outlives pi starting again
+ * where the machine's fence holds what is kept of it (asked-kept.ts):
+ * the hosts that hold sessions start again several times a day, and
+ * each start cost him a second word for a review already under way.
+ * What comes back is less than was held: the changes a line named or
+ * had read, never a pointing line's reach nor a head, and no words,
+ * so it is said back as a line typed at its time. An ask a session
+ * was started with is not kept, and elsewhere a start forgets all.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -107,6 +114,16 @@ import {
 	takeStartedAsk,
 } from "../../lib/internal/session/started-ask.ts";
 import { count } from "../../lib/ui/count.ts";
+import {
+	type Keeping,
+	type Kept,
+	keepingOf,
+	keptFolder,
+	lineHash,
+	removeKept,
+	takeKept,
+	writeKept,
+} from "./asked-kept.ts";
 
 /** How long an ask stands: a review asked for today, not last week's. */
 const ASKED_FOR_MS = 24 * 60 * 60 * 1000;
@@ -144,6 +161,13 @@ interface Ask {
 	 * said the person asked.
 	 */
 	readonly started?: string;
+	/** The hash its line was kept under, for one taken back. */
+	readonly hash?: string;
+	/**
+	 * For an ask taken back as pi started again: only when it was typed
+	 * was kept, and `text` says that in place of its words.
+	 */
+	readonly kept?: true;
 }
 
 /** What a session was asked to review, and what it has read. */
@@ -169,6 +193,88 @@ interface Asked {
 	 * not named in an ask since: no pointing line reaches it.
 	 */
 	declined?: Set<string>;
+	/** Where its typed asks are kept while pi starts again, if anywhere. */
+	keeping?: Keeping;
+}
+
+/** `state`'s typed asks as a record holds them: no words, no heads, nothing of a start's. */
+function keptOf(state: Asked): Kept {
+	return {
+		order: state.order,
+		asks: state.asks
+			.filter((ask) => ask.started === undefined)
+			.map((ask) => ({
+				at: ask.at,
+				order: ask.order,
+				hash: ask.hash ?? lineHash(ask.text),
+				names: ask.names,
+				...(ask.pointer === true ? { pointer: true as const } : {}),
+				...(ask.read === undefined ? {} : { read: [...ask.read] }),
+			})),
+		settled: [...state.settled],
+		declined: [...(state.declined ?? [])],
+	};
+}
+
+/**
+ * Write down what `state` holds now, where it is kept. Answers whether
+ * what lies on disk says no more than `state` does: so of a session
+ * that keeps nothing, and of a record that couldn't be written and
+ * was removed.
+ */
+function keepNow(state: Asked): boolean {
+	return state.keeping === undefined || writeKept(state.keeping, keptOf(state));
+}
+
+/** When a line was typed, said of one whose words weren't kept. */
+function typedAt(at: number): string {
+	const stamp = new Date(at).toISOString();
+	return `a line typed at ${stamp.slice(0, 10)} ${stamp.slice(11, 16)}Z, kept while pi started again`;
+}
+
+/**
+ * Keep `session`'s typed asks from here on, where this machine keeps
+ * them (asked-kept.ts) and a person types here; and where pi has
+ * just started and `restore` says so, first take back what the same
+ * session was asked before: each ask not lapsed, of the changes it
+ * named or had read, with what was settled and declined since.
+ */
+export function keepAsks(session: ExtensionContext, restore: boolean): void {
+	const state = asked(session);
+	delete state.keeping;
+	if (!hasPersonsWindow(session)) return;
+	const keeping = keepingOf(
+		keptFolder(),
+		session.sessionManager.getSessionId(),
+	);
+	if (keeping === undefined) return;
+	if (!restore) {
+		state.keeping = keeping;
+		return;
+	}
+	const kept = takeKept(keeping);
+	// Another process holds it: one alone keeps a session's asks.
+	if (kept === "lost") return;
+	state.keeping = keeping;
+	if (kept === "none") return;
+	const since = Date.now() - ASKED_FOR_MS;
+	state.order = Math.max(state.order, kept.order);
+	for (const [key, at] of kept.settled) state.settled.set(key, at);
+	if (kept.declined.length > 0) state.declined = new Set(kept.declined);
+	for (const ask of kept.asks) {
+		if (ask.at <= since) continue;
+		state.asks.push({
+			text: typedAt(ask.at),
+			order: ask.order,
+			at: ask.at,
+			names: ask.names,
+			hash: ask.hash,
+			kept: true,
+			...(ask.pointer === true ? { pointer: true as const } : {}),
+			...(ask.read === undefined ? {} : { read: new Set(ask.read) }),
+		});
+	}
+	keepNow(state);
 }
 
 /** What `session` was asked and has read, kept for its life in this process. */
@@ -221,6 +327,7 @@ export function noteAsk(
 	const names = reviewsAskedFor(text);
 	for (const named of names) state.declined?.delete(keyOfNamed(named));
 	keep(state, { text, at: Date.now(), names, waits });
+	keepNow(state);
 }
 
 /**
@@ -318,6 +425,7 @@ export function forgetAsks(session: ExtensionContext): void {
 	state.read.clear();
 	state.declined?.clear();
 	delete state.pointing;
+	if (state.keeping !== undefined) removeKept(state.keeping);
 	forgetStartedAsk(session);
 }
 
@@ -341,7 +449,11 @@ export function noteRead(
 	state.read.set(key, head);
 	const pointing = state.pointing?.ask;
 	if (pointing === undefined || pointing !== reach) return;
-	if (state.declined?.has(key) !== true) pointing.read?.add(key);
+	const read = pointing.read;
+	if (read === undefined || read.has(key)) return;
+	if (state.declined?.has(key) === true) return;
+	read.add(key);
+	keepNow(state);
 }
 
 /**
@@ -524,7 +636,8 @@ export function askedGrant(
 		};
 	}
 	const what = `${called(review.verdict)} on ${change.label}`;
-	const line = `"${ask.text.slice(0, LINE_MOST)}"`;
+	const line =
+		ask.kept === true ? ask.text : `"${ask.text.slice(0, LINE_MOST)}"`;
 	const where = review.url === undefined ? "" : `: ${review.url}`;
 	const remarks =
 		review.remarks === 0 ? "no remarks" : count(review.remarks, "remark");
@@ -545,6 +658,9 @@ export function askedGrant(
 			// whichever line is said back.
 			state.order += 1;
 			state.settled.set(key, state.order);
+			// Written down before anything is sent: a pi that starts again
+			// between the two loses this post and never makes it twice.
+			keepNow(state);
 			tells(`Posting ${what}, because you asked for a review of it: ${line}`);
 		},
 		done(guard, landed) {
