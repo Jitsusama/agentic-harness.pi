@@ -149,6 +149,19 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
 	return stdout.trim();
 }
 
+/**
+ * Whether this machine's git fetches nothing where it is told so
+ * (`GIT_NO_LAZY_FETCH`), as git does from 2.45 on: an older one
+ * doesn't know the word, and fetches what its objects lack.
+ */
+export async function gitHoldsItsFetch(): Promise<boolean> {
+	const { stdout } = await execFileAsync("git", ["version"]);
+	const [major = 0, minor = 0] = (
+		/(\d+)\.(\d+)/u.exec(stdout)?.slice(1) ?? []
+	).map(Number);
+	return major > 2 || (major === 2 && minor >= 45);
+}
+
 /** An environment with none of the variables git reads its settings from. */
 export function withoutGitSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	return Object.fromEntries(

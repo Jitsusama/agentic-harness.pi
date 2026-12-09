@@ -35,7 +35,7 @@ import {
 	settle,
 } from "../../../../lib/internal/carry/settle.ts";
 import { staysHere } from "../../../../lib/internal/carry/stays-here.ts";
-import { git } from "../../../support/git-fixture.ts";
+import { git, gitHoldsItsFetch } from "../../../support/git-fixture.ts";
 import { QUEST, SESSION } from "./support/arriving.ts";
 import { snapshotOf } from "./support/last-copy.ts";
 import {
@@ -51,6 +51,12 @@ import { roomOf } from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
+
+/**
+ * Whether git fetches nothing where told so: the listing's git is
+ * told, and one that doesn't know the word starts the transport.
+ */
+const holdsItsFetch = await gitHoldsItsFetch();
 
 /**
  * A session's tree in a room's shared trees, with a commit no remote
@@ -401,19 +407,22 @@ describe("a carry away from a cloud room", () => {
 	// repositories inside reads the index with no setting put aside, so
 	// it is told to fetch nothing, and an index it couldn't list whole
 	// for that is one that couldn't be read.
-	it("starts no transport the tree's settings name as its index is listed, where a closed folder's tree would be fetched", async () => {
-		const { tree, program, mark, carried } = await treeOnRoom("exit 1");
-		await closedFolderToFetch(tree, program);
+	it.skipIf(!holdsItsFetch)(
+		"starts no transport the tree's settings name as its index is listed, where a closed folder's tree would be fetched",
+		async () => {
+			const { tree, program, mark, carried } = await treeOnRoom("exit 1");
+			await closedFolderToFetch(tree, program);
 
-		const went = await carried(true);
+			const went = await carried(true);
 
-		expect(existsSync(mark), "the program ran").toBe(false);
-		expect(went).toMatchObject({
-			kind: "refused",
-			path: tree,
-			why: expect.stringContaining("index couldn't be read"),
-		});
-	});
+			expect(existsSync(mark), "the program ran").toBe(false);
+			expect(went).toMatchObject({
+				kind: "refused",
+				path: tree,
+				why: expect.stringContaining("index couldn't be read"),
+			});
+		},
+	);
 
 	// A fenced command may write a setting while the carry reads the
 	// tree, and each reader takes a git that failed for git's own no:
@@ -594,14 +603,17 @@ describe("a carried tree let go on a cloud room", () => {
 	// it can't read a closed folder's tree, and the git after it fetches
 	// that tree by git's own transport and reads every name in it: so
 	// such a listing counts as an index that couldn't be read.
-	it("starts no program of a repository in a closed folder whose tree git fetches since, and is kept", async () => {
-		const { lines, ran } = await letGoAfter(true, ENTERED_ONCE_FETCHED);
+	it.skipIf(!holdsItsFetch)(
+		"starts no program of a repository in a closed folder whose tree git fetches since, and is kept",
+		async () => {
+			const { lines, ran } = await letGoAfter(true, ENTERED_ONCE_FETCHED);
 
-		expect(lines).toContainEqual(
-			expect.objectContaining({ kind: "tree", did: "kept" }),
-		);
-		expect(ran, "the program ran").toBe(false);
-	});
+			expect(lines).toContainEqual(
+				expect.objectContaining({ kind: "tree", did: "kept" }),
+			);
+			expect(ran, "the program ran").toBe(false);
+		},
+	);
 });
 
 // What the cases above would miss without it: that each program is

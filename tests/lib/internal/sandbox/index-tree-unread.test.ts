@@ -9,6 +9,7 @@
  * Real git, since what is told is what git lists.
  */
 
+import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -69,8 +70,14 @@ describe("a listing whose git opens a closed folder", () => {
 	it("names no repository where its git only warns", async () => {
 		await opened();
 		await git(repo, "config", "core.fsyncObjectFiles", "true");
+		const said = spawnSync("git", ["-C", repo, "ls-files"], {
+			encoding: "utf8",
+		});
 
 		expect(listed(naming(), gitDir())).toEqual([]);
+		expect(said.stderr, "the case rests on a git that warns").toMatch(
+			/^warning: /mu,
+		);
 	});
 });
 

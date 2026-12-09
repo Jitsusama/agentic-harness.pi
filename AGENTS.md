@@ -267,7 +267,9 @@ rules, and where it doesn't yet.
   sets, under which a killed host can't be given 1 (`givesNoCore`),
   a git built without its fsmonitor daemon (`gitHasTheDaemon`), a
   `/tmp` the run may write (the sandbox grants only `TMPDIR`), a
-  git that doesn't translate what it says (`gitTranslates`), a C
+  git that doesn't translate what it says (`gitTranslates`,
+  `translated`), a git before 2.45, which fetches though told not
+  to (`gitHoldsItsFetch`), a C
   compiler (`compiles`), a tmpfs the run may write (`tmpfs`), a
   temp folder on ext4 or btrfs, where a file written out shows its
   next write in its times (`writeOutTells`), a file system that
