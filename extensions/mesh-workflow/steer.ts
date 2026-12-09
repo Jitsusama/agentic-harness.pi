@@ -282,6 +282,21 @@ export const LOOK_GONE =
 export const LOOK_TAKES_CHOICES =
 	"An answer from outside this window came in words for something on the person's look list that takes only its choices, so nothing was answered and it still waits for a pick.";
 
+/**
+ * What the window says of an answer that named another showing of its
+ * look than the one its record says: the look was pointed at again
+ * after the person read it, or the answer names none a look says.
+ */
+export const LOOK_SHOWN_AGAIN =
+	"An answer from outside this window named another showing of something on the person's look list than the one it now says, so nothing was answered, and the look is as it was.";
+
+/**
+ * Why an answer's talk says it failed where its look was shown again
+ * after the person read it.
+ */
+export const ANSWER_SHOWN_AGAIN =
+	"it was shown again after this answer was given, so nothing took the answer: it still waits, as it now reads";
+
 /** The session a look's answer reaches, and its quest. */
 export interface Answering {
 	readonly session: string;
@@ -295,7 +310,9 @@ export interface Answering {
  * answered by the one on its quest now. When the look no longer waits
  * or isn't this session's to answer, `tell` says so on screen; when it
  * was this session's and left his list unanswered, the agent hears the
- * pick too, since nothing else will act on it. Answers whether the
+ * pick too, since nothing else will act on it. An answer naming a
+ * showing (`raised`) is held to the one the look's record says, and
+ * answers nothing, late or not, where they differ. Answers whether the
  * agent heard it.
  */
 export function answerLookSteered(
@@ -303,17 +320,35 @@ export function answerLookSteered(
 	looks: string,
 	answering: Answering,
 	say: (text: string) => void,
-	tell: (text: string) => void,
+	tell: (text: string, onHisList?: string) => void,
 ): boolean {
-	const { look: id, given } = steer;
+	const { look: id, given, raised } = steer;
 	const look = looksIn(looks).find((one) => one.id === id);
 	const ours =
 		look !== undefined &&
 		(look.session === answering.session ||
 			(look.quest !== undefined && look.quest === answering.quest));
+	// Held to the showing it read, where it names one: a look pointed
+	// at again keeps its id, and may ask something else of the same
+	// choices. Neither taken nor kept as a late pick.
+	const shownAgain = (): false => {
+		tell(LOOK_SHOWN_AGAIN, ANSWER_SHOWN_AGAIN);
+		return false;
+	};
+	if (ours && raised !== undefined && look.raised !== raised) {
+		return shownAgain();
+	}
+	// The take reads the look again and holds the answer to its showing
+	// there too: a pointing from another session can land after the
+	// listing above, and its look is not this pick's to answer.
 	const answered =
-		ours && given !== undefined ? answerLook(looks, look.id, given) : undefined;
+		ours && given !== undefined
+			? answerLook(looks, look.id, given, undefined, raised)
+			: undefined;
 	if (!answered) {
+		if (ours && raised !== undefined && showingNow(looks, look.id) !== raised) {
+			return shownAgain();
+		}
 		const waits = look?.state === "waiting" || look?.state === "opened";
 		// He picked on a look this session took off his list before the
 		// pick came: the agent hears it, since only it can still act on it
@@ -321,7 +356,7 @@ export function answerLookSteered(
 		// Kept on the look, held to what it takes, and only once.
 		const late =
 			ours && !waits && given !== undefined
-				? answerLateLook(looks, look.id, given)
+				? answerLateLook(looks, look.id, given, undefined, raised)
 				: undefined;
 		if (late) say(lateAnswerText(late, steer.from));
 		tell(
@@ -333,6 +368,11 @@ export function answerLookSteered(
 	}
 	say(lookAnswerText(answered, steer.from));
 	return true;
+}
+
+/** The showing look `id` says now, read again; none where it is gone. */
+function showingNow(looks: string, id: string): number | undefined {
+	return looksIn(looks).find((one) => one.id === id)?.raised;
 }
 
 /** What the agent reads of the person's answer to a look. */
@@ -365,6 +405,9 @@ export const ANSWER_NOT_TAKEN =
  * Mark an answer under the talk the node gave it, as a talk is marked,
  * so the person's list says it was taken, or that nothing took it,
  * rather than leaving every answer "not taken up" (KP0L6A, 2 Dec).
+ * Nothing took it for `why`, where what it answers gave a reason of
+ * its own: a look shown again still waits, and his list must not say
+ * nothing does.
  */
 export function markAnswer(
 	inbox: string,
@@ -372,11 +415,12 @@ export function markAnswer(
 	session: string,
 	taken: boolean,
 	at: Date = new Date(),
+	why: string = ANSWER_NOT_TAKEN,
 ): void {
 	if (!isTalkId(talk)) return;
 	try {
 		if (!taken) {
-			sayTalk(inbox, talk, { stage: "failed", why: ANSWER_NOT_TAKEN }, at);
+			sayTalk(inbox, talk, { stage: "failed", why }, at);
 			return;
 		}
 		sayTalk(inbox, talk, { stage: "delivered", session, text: "" }, at);
