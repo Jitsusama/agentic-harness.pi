@@ -11,7 +11,9 @@
  * start reads it, which one a carry brought does not (laid.ts's
  * `startMisses`); only where the folder it runs in still stands and
  * is the one it began in, since its node starts it again there
- * (`folderMisses`); and only once
+ * (`folderMisses`); only where the tree a sprout's seat runs in still
+ * stands on its sprout's branch, since its room takes no other
+ * (sprout-tree.ts's `treeMoved`); and only once
  * nothing would be lost: no
  * run under way, no prompt open, no background job out, no reload
  * waiting, no work being carried. Only the seat itself follows: a pi
@@ -60,6 +62,7 @@ import {
 } from "../../lib/internal/reload/laid.ts";
 import type { Loaded } from "../../lib/internal/reload/loaded.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
+import { treeMoved } from "../../lib/internal/reload/sprout-tree.ts";
 import { whatHolds } from "../../lib/internal/session/free.ts";
 import { moveWaiting } from "../../lib/internal/session/move-waiting.ts";
 import {
@@ -349,6 +352,18 @@ export function followLaid(
 					);
 					return;
 				}
+				// And the tree, which a run may have moved to another branch
+				// while the node was asked.
+				const moved = treeMoved(runsIn, env);
+				if (moved !== undefined) {
+					clear = (await takeBack(socket)).ok;
+					retryAt = now() + heldMs;
+					sayWhy(
+						`another harness is laid, and ${moved}, so it keeps the code it runs`,
+						{ laid, folder: runsIn },
+					);
+					return;
+				}
 				goes = true;
 			} finally {
 				// It stays up: a later quit is a quit, not a park.
@@ -434,6 +449,16 @@ export function followLaid(
 			if (nowhere !== undefined) {
 				sayWhy(
 					`another harness is laid, and ${nowhere}, so it keeps the code it runs`,
+					{ laid, folder: runsIn },
+				);
+				return;
+			}
+			// One a sprout started whose tree has left its sprout's branch:
+			// its room would refuse to take the tree and begin outside it.
+			const moved = treeMoved(runsIn, env);
+			if (moved !== undefined) {
+				sayWhy(
+					`another harness is laid, and ${moved}, so it keeps the code it runs`,
 					{ laid, folder: runsIn },
 				);
 				return;
