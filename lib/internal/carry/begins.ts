@@ -6,9 +6,10 @@
  * that folder only at the arrival. A start made again is
  * `pi --session ID` and nothing more, so its launcher asks here which
  * folder the record of that id says it runs in, begins there and names
- * the folder pi keeps for it, as the arrival did. The seat asks the
- * same before it quits for such a start (lib/internal/reload/laid.ts),
- * so neither goes where the other wouldn't follow.
+ * the folder pi keeps for it, as the arrival did. The seat puts the
+ * launcher's own question to the launcher's own program before it
+ * quits for such a start (lib/internal/reload/begins-asked.ts), so it
+ * goes only where that start would follow.
  */
 
 import {
@@ -74,26 +75,48 @@ export function recordSays(file: string): RecordSays | undefined {
 }
 
 /**
- * The folder the record of `session` says it runs in, where a start
- * made again would have to begin there to read it: exactly one record
- * of that id lies beneath `sessions`, in the folder pi keeps for the
- * folder it names, and none lies directly in `sessions`, which a start
- * reads as it is. The folder is there and named by its own whole path,
- * on one line, so a launcher takes it as it is printed.
+ * Where a start made again begins a session: the folder to begin in;
+ * or why none can be told though a record of it lies beneath pi's
+ * sessions folder, which a plain start then misses; or nothing, where
+ * a plain start reads what there is.
  */
-export function beginsIn(
-	sessions: string,
-	session: string,
-): string | undefined {
+export type Begins =
+	| { readonly folder: string }
+	| { readonly why: string }
+	| undefined;
+
+/**
+ * Where a start made again begins `session`. It is the folder its
+ * record says it runs in, where a start would have to begin there to
+ * read it: exactly one record of that id lies beneath `sessions`, in
+ * the folder pi keeps for the folder it names, and none lies directly
+ * in `sessions`, which a start reads as it is. The folder is there and
+ * named by its own whole path, on one line, so a launcher takes it as
+ * it is printed.
+ */
+export function beginsOf(sessions: string, session: string): Begins {
 	if (recordsOf(sessions, session).length > 0) return undefined;
 	const found = foldersIn(sessions).flatMap((folder) =>
 		recordsOf(folder, session).map((says) => ({ folder, cwd: says.cwd })),
 	);
 	const [only] = found;
-	if (only === undefined || found.length !== 1) return undefined;
+	if (only === undefined) return undefined;
+	if (found.length !== 1) {
+		return {
+			why: `${found.length} records of it lie beneath pi's sessions folder, and a start is led to one alone`,
+		};
+	}
 	const { folder, cwd } = only;
-	if (!isWholeFolder(cwd)) return undefined;
-	return sessionFolderOf(sessions, cwd) === folder ? cwd : undefined;
+	if (!isWholeFolder(cwd)) {
+		return {
+			why: "its record names no folder that is there, by its own whole path on one line",
+		};
+	}
+	return sessionFolderOf(sessions, cwd) === folder
+		? { folder: cwd }
+		: {
+				why: "its record lies in another folder than the one pi keeps for the folder it names",
+			};
 }
 
 /** Whether `cwd` is a folder that is there, by its own whole path. */
@@ -120,9 +143,25 @@ function recordsOf(folder: string, session: string): RecordSays[] {
 	}
 	return names
 		.filter((name) => name.endsWith(".jsonl"))
-		.map((name) => recordSays(join(folder, name)))
+		.map((name) => join(folder, name))
+		.filter(isPlainFile)
+		.map(recordSays)
 		.filter((says) => says !== undefined)
 		.filter((says) => says.id === session);
+}
+
+/**
+ * Whether `path` is a file to read, itself or through a link: a pipe
+ * bearing a record's name would hold whoever opens it until something
+ * wrote to it, and with it every start that asks.
+ */
+function isPlainFile(path: string): boolean {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		// Gone, or a link that leads nowhere: no record.
+		return false;
+	}
 }
 
 /** The folders lying directly in `sessions`, each by its path. */
@@ -135,16 +174,4 @@ function foldersIn(sessions: string): string[] {
 		// No sessions folder: nothing was laid beneath it.
 		return [];
 	}
-}
-
-/** What is told of where a start made again begins a session. */
-export type Begins =
-	| { readonly folder: string }
-	| { readonly why: string }
-	| undefined;
-
-/** Where a start made again begins `session`, where a folder is told. */
-export function beginsOf(sessions: string, session: string): Begins {
-	const folder = beginsIn(sessions, session);
-	return folder === undefined ? undefined : { folder };
 }

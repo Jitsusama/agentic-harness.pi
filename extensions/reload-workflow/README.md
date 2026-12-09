@@ -186,11 +186,24 @@ loads the install and the install is `main`.
     in the folder the seat arrived in: the launcher asks
     `pi-carry begins --session <its id>` which folder the record
     runs in, enters it and names the folder pi keeps for it, as at
-    the arrival. The seat reads the same answer first
-    (`lib/internal/carry/begins.ts`) and asks only where its own
-    record is the one that answer leads to: one record of its id
-    beneath pi's sessions folder, none directly in it, and the
-    folder it arrived in still there.
+    the arrival. The seat puts that question first, to the program
+    the launcher asks and by the same name
+    (`lib/internal/reload/begins-asked.ts`), since on a room that
+    name is the room's own harness and not the laid one this seat
+    follows: an older one that knows no such question answers
+    nothing, and the seat stays. It takes an answer by a launcher's
+    rule, an exit of 0 and one line that is a whole path, and asks
+    only where its own record is the one that answer leads to, and
+    is the record of the id its start will name. A look keeps an
+    answer five minutes; the seat asks afresh last of all before it
+    quits, and where that misses it takes back what it named and
+    stays.
+  - What it is answered holds for that moment. The start is made by
+    whatever launcher and program its room runs when it comes, so a
+    room whose image changes in between, or a record laid beside
+    its own after the last ask, is not seen. No test starts pi: the
+    tests run the program and a stand-in for the launcher's asking,
+    and a room's first such start is watched by hand.
   - It goes at a moment that loses nothing: with no run under way, no
     message waiting, no background job out, no prompt open, nothing
     typed, no reload waiting and no carry or move of its work under

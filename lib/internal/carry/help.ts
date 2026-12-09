@@ -10,7 +10,12 @@
  */
 export const ASKED_WRONGLY = 64;
 
-/** What begins exits with where a carried record leads to no one folder. */
+/**
+ * What `pi-carry begins` exits with where a record of the session lies
+ * beneath pi's sessions folder and no one folder can be told for it:
+ * sysexits' code for data that can't be used, which a launcher starts
+ * on as it always did.
+ */
 export const NO_BEGINNING = 65;
 
 /** What `pi-carry --help` says, each line within 72 columns. */
@@ -21,7 +26,8 @@ when asked wrongly. Where, fence and begins print a bare answer:
 fence says off for a session that runs unfenced, and nothing when
 its carry kept no fence. Where and fence say on stderr why they
 couldn't. Begins prints nothing, and ends well, where a plain start
-reads the session's record or no one folder can be told.
+reads what there is. Its answer is taken only when it exits 0 and
+prints one line that is a whole path.
 
 Usage:
   pi-carry QUEST --to MACHINE
@@ -47,7 +53,8 @@ Forms:
 A value starting with a dash goes in one word, as --why=-h.
 
 It exits 0 when done, 1 when it couldn't do all it was asked, a line
-saying why, and ${ASKED_WRONGLY} when asked wrongly.
+saying why, and ${ASKED_WRONGLY} when asked wrongly. Begins exits ${NO_BEGINNING}, a line
+saying why, where a carried session's record leads to no one folder.
 `;
 
 /**
