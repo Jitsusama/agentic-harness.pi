@@ -228,6 +228,27 @@ describe("letting the old place go", () => {
 		);
 	});
 
+	// Git told to assume a file unchanged shows no edit to it either
+	// (run on git 2.56.1: its status is empty and its add ends well).
+	it("keeps a tree holding a file git is told to assume unchanged", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await git(tree, "update-index", "--assume-unchanged", "work.txt");
+		writeFileSync(join(tree, "work.txt"), "edited by hand\n");
+		await carried(home, from, [tree]);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/^It holds work\.txt, which git/u),
+		});
+		expect(readFileSync(join(tree, "work.txt"), "utf8")).toBe(
+			"edited by hand\n",
+		);
+	});
+
 	it("keeps a tree whose index git can't list, saying so", async () => {
 		const { home, tree, from } = await homeWithWorktree();
 		await carried(home, from, [tree]);
