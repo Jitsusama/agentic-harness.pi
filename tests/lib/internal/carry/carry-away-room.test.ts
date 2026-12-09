@@ -47,7 +47,7 @@ import {
 	removeAll,
 } from "./support/machines.ts";
 import { questHere } from "./support/resting.ts";
-import { roomOf } from "./support/room.ts";
+import { fromHome, roomOf } from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -55,12 +55,16 @@ afterEach(() => removeAll(made));
 /**
  * A session's tree in a room's shared trees, with a commit no remote
  * has, a change and a file never added, and a program beside the room
- * that marks where it ran and then does `does`.
+ * that marks where it ran and then does `does`. `led` is where it lies
+ * on the room's disk, which is how the room's work tool records it;
+ * `tree` is the same folder as home's link reaches it, which is how a
+ * carry spells it (lib/internal/carry/held-once.ts).
  */
 async function treeOnRoom(does: string) {
 	const origin = await bareOrigin(made);
 	const room = await roomOf(made, origin);
-	const tree = await cloneAt(origin, join(room.trees, "app", "src"));
+	const led = await cloneAt(origin, join(room.trees, "app", "src"));
+	const tree = fromHome(room, led);
 	await git(tree, "checkout", "-q", "-b", "topic");
 	await commit(tree, "work.txt", "unpushed\n");
 	writeFileSync(join(tree, "README.md"), "changed, never committed\n");
@@ -79,13 +83,13 @@ async function treeOnRoom(does: string) {
 			into,
 			home: room.home,
 			quest: QUEST,
-			session: { id: SESSION, cwd: tree },
-			trees: [tree],
+			session: { id: SESSION, cwd: led },
+			trees: [led],
 			...(onRoom ? { room } : {}),
 		});
 		return away.trees[0];
 	};
-	return { room, tree, program, mark, into, carried };
+	return { room, led, tree, program, mark, into, carried };
 }
 
 /** A repository made at `path`, with one commit. */
@@ -462,7 +466,7 @@ describe("a carry away from a cloud room", () => {
 		const next = await carryAway({ ...going, trees: [] });
 
 		expect(first.trees, "it went with work once").toMatchObject([
-			{ kind: "carried", path: snapshot },
+			{ kind: "carried", path: fromHome(room, snapshot) },
 		]);
 		expect(next.trees).toEqual([]);
 		expect(existsSync(mark), "the program ran").toBe(false);
@@ -513,7 +517,7 @@ describe("a carry away from a cloud room", () => {
 		expect(away.trees).toEqual([
 			{
 				kind: "skipped",
-				path: snapshot,
+				path: fromHome(room, snapshot),
 				why: expect.stringMatching(
 					/^The work tool pinned it as a snapshot and the checkout it was cut from, ".+\/gone", is gone/u,
 				),
@@ -531,7 +535,7 @@ describe("what is left of a quest carried away from a cloud room", () => {
 	] as const)(
 		"starts no filesystem monitor the settings of %s name",
 		async (_, resting) => {
-			const { room, tree, program, mark } = await treeOnRoom("exit 1");
+			const { room, led, tree, program, mark } = await treeOnRoom("exit 1");
 			await git(tree, "config", "core.fsmonitor", program);
 			const said: RestLine[] = [];
 
@@ -542,10 +546,10 @@ describe("what is left of a quest carried away from a cloud room", () => {
 				here: questHere(
 					resting
 						? {
-								resting: [{ id: SESSION, cwd: tree }],
-								held: [{ path: tree, sessions: [SESSION] }],
+								resting: [{ id: SESSION, cwd: led }],
+								held: [{ path: led, sessions: [SESSION] }],
 							}
-						: { trees: [tree] },
+						: { trees: [led] },
 				),
 				room,
 				say: (line) => said.push(line),

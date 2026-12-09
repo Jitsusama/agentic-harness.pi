@@ -126,10 +126,48 @@ describe("a carry to a room", () => {
 
 		expect(roomRefuses(ROOM, [named, led], here)).toBeUndefined();
 		expect(roomRefuses(ROOM, [led, named], here)).toBeUndefined();
-		expect(
-			roomRefuses(ROOM, [led], here),
-			"spelled only as the link leads, it is still no place a room takes",
-		).toBe(`it holds ${led}, which ${ROOM} doesn't take`);
+	});
+
+	// A room's work tool cuts a tree in the shared trees and records it
+	// by where it lies on the room's disk alone: each session working in
+	// such a repository holds one, which a room makes all the same.
+	it("isn't refused for a tree its records spell only as home's link leads, by its name or as its src", () => {
+		const disk = join(root, "disk", "trees");
+		const led = standing(join(disk, "app", "src"));
+		const whole = standing(join(disk, "whole"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [led], here), "as its src").toBeUndefined();
+		expect(roomRefuses(ROOM, [whole], here), "by its name").toBeUndefined();
+		expect(refusesRooms([led, whole], here), "from afar").toBeUndefined();
+	});
+
+	it("is refused for one lying deeper there, named as home's link reaches it, and for one under a hidden name, named as it stands", () => {
+		const disk = join(root, "disk", "trees");
+		const deeper = standing(join(disk, "app", "src", "lib"));
+		const hidden = standing(join(disk, ".app", "src"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [deeper], here), "deeper").toBe(
+			`it holds ~/world/trees/app/src/lib, which ${ROOM} doesn't take`,
+		);
+		expect(roomRefuses(ROOM, [hidden], here), "hidden").toBe(
+			`it holds ${hidden}, which ${ROOM} doesn't take`,
+		);
+	});
+
+	it("is refused for a tree outside home that no link of home's trees leads to", () => {
+		const disk = join(root, "disk", "trees");
+		const beside = standing(join(root, "disk", "other", "app", "src"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		mkdirSync(disk, { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [beside], here)).toBe(
+			`it holds ${beside}, which ${ROOM} doesn't take`,
+		);
 	});
 
 	it("names the first it wouldn't take and counts the rest", () => {
@@ -243,6 +281,28 @@ describe("a tree the broker cut outside home", () => {
 
 		expect(roomRefuses(ROOM, [tree], outside)).toBe(
 			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
+	});
+
+	// A room whose home lies off its disk keeps the broker's trees in a
+	// hidden folder of the shared trees, which home's link reaches too.
+	// Another room keeps its own elsewhere and takes no hidden name, so
+	// such a tree arrives nowhere: refused here, while the session runs.
+	it("is refused for a room where it lies in a hidden folder of the shared trees", () => {
+		const disk = join(root, "disk", "trees");
+		const lane = {
+			home: here.home,
+			trees: join(disk, ".work", "lane", "trees"),
+		};
+		const tree = standing(join(lane.trees, "cut"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [tree], lane)).toBe(
+			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
+		expect(refusesRooms([tree], lane), "from afar").toBe(
+			`it holds ${tree}, which no room takes`,
 		);
 	});
 });
