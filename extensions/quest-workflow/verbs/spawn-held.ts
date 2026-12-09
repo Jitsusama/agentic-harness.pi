@@ -1371,11 +1371,15 @@ export async function spawnHeld(
 		const came = answer.mayLand
 			? "No answer came"
 			: "No answer this harness can read came";
+		// A node that began it and left it did answer, and it did start.
+		const said = answer.began
+			? `${asked.machine}'s start began, and its node saw no session of it: ${answer.reason}. It may still run there`
+			: `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there`;
 		return {
 			ok: false,
 			refusal: onLog
-				? `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, as session ${onLog}, so look for it there. Spawned again from this session within ten minutes of this answer, it is refused rather than asked again, since a second start could put two pis on its log.${unshared}`
-				: `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
+				? `${said}, as session ${onLog}, so look for it there. Spawned again from this session within ten minutes of this answer, it is refused rather than asked again, since a second start could put two pis on its log.${unshared}`
+				: `${said}, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
 			mayStillStart: true,
 		};
 	}

@@ -194,9 +194,12 @@ Pieces, so a change to one piece touches that piece's note.
   a call that was itself an ask again and may still have started
   is sent to look on the mesh and tell the person, not to ask a
   third time. A lane answered out of a name's shape is said to
-  have begun, quoting none of the answer. A refusal that opens
-  with where the start began is read as ended only where its
-  words say so. Beside what to do next, only the lines
+  have begun, quoting none of the answer. A refusal that says
+  where the start began, wherever in it, is read as ended only
+  where its words say so, and as left running first where they
+  say that, since a holder's own error after them may hold any
+  words. Such a start is said to have begun and to maybe still
+  run, not as one no answer came from. Beside what to do next, only the lines
   `mycelium sprout` says itself are kept from its stderr, since
   any other may relay a node's or a peer's words. A folder
   opening with `~` is refused before mycelium is asked, since it

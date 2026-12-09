@@ -241,11 +241,17 @@ export type StartAnswer =
 			readonly ok: false;
 			readonly reason: string;
 			/**
-			 * The node took the ask and answered nothing in time, or sent it
-			 * on to a machine that answered it nothing, so the start may still
-			 * land, and asking again under its name joins it.
+			 * The node took the ask and answered nothing in time, sent it on
+			 * to a machine that answered it nothing, or began it and left it
+			 * running with no session of it seen, so the start may still land,
+			 * and asking again under its name joins it.
 			 */
 			readonly mayLand?: true;
+			/**
+			 * The node says it began the start and left it: its answer came,
+			 * naming where it runs, so it is no start that went unanswered.
+			 */
+			readonly began?: true;
 			/**
 			 * Nothing began: the node refused in its own words, or no node was
 			 * there to ask. An answer this harness can't read says neither,
@@ -351,22 +357,38 @@ const SENT_UNANSWERED = [
 
 /**
  * What a node says of a start it began whose session never showed
- * (mycelium's `never_present`): it opens with where it started, and it
- * is ended only where the words say so. "so it is left on M", "so
- * ending it failed" and "so ending it stopped" each leave it running.
+ * (mycelium's `never_present`, and its worker's `present` for a lane
+ * beside): it says where it started and as which hold, anywhere in the
+ * refusal, since a node that passes another's words on may open with
+ * its own.
  */
-const BEGAN = /^it started\b/;
+const BEGAN = /\bit started (?:on \S+ )?as \S+/;
+
+/**
+ * The node's words for one it began and left running. They are looked
+ * for first and win, since what follows "so ending it failed: " is a
+ * holder's own error, which may hold any words, an ending's among them.
+ */
+const BEGAN_AND_LEFT = [
+	/, so it is left on\b/,
+	/, so ending it (?:failed|stopped)\b/,
+	/: it may yet be\b/,
+];
+
+/** The node's words for one it began that ended, or that it ended. */
 const BEGAN_AND_ENDED = [
 	/, so it was ended\b/,
 	/\bbefore a session of it was present\b/,
 ];
 
-/** Whether a refusal's words say a start that may still run somewhere. */
-function mayStillRun(refused: string): boolean {
-	if (SENT_UNANSWERED.some((said) => said.test(refused))) return true;
-	return (
-		BEGAN.test(refused) && !BEGAN_AND_ENDED.some((said) => said.test(refused))
-	);
+/**
+ * Whether a refusal's words say a start the node began that may still
+ * run: one it says it left, or one whose ending its words don't say.
+ */
+function beganAndMayRun(refused: string): boolean {
+	if (!BEGAN.test(refused)) return false;
+	if (BEGAN_AND_LEFT.some((said) => said.test(refused))) return true;
+	return !BEGAN_AND_ENDED.some((said) => said.test(refused));
 }
 
 /** A start's answer read: started, or the node's reason it didn't. */
@@ -380,7 +402,12 @@ export function startedFrom(line: string): StartAnswer {
 	const refused = isRecord(reply) ? reply.Err : undefined;
 	if (typeof refused === "string") {
 		const reason = shownLines(refused, MOST_REASON);
-		if (mayStillRun(refused)) return { ok: false, reason, mayLand: true };
+		if (beganAndMayRun(refused)) {
+			return { ok: false, reason, mayLand: true, began: true };
+		}
+		if (SENT_UNANSWERED.some((said) => said.test(refused))) {
+			return { ok: false, reason, mayLand: true };
+		}
 		return {
 			ok: false,
 			reason: reason || `the node refused and said ${NOTHING_SHOWN}`,
