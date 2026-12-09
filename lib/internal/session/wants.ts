@@ -36,6 +36,12 @@
  * November). An answer given there reaches the panel that raised the
  * want by the want's id, through {@link Wants.answer}, and the panel
  * takes it as if it were typed.
+ * A want keeps its id as asks are raised over one another, so each ask
+ * says which raising it is (`raised`), and an answer naming one is taken
+ * only while the want says that raising: an ask raised over the one the
+ * person read, offering the same value, took his answer as its own. An
+ * answer naming none goes to whichever ask the want says, as a launcher
+ * from before the name sends it.
  *
  * A want can carry the whole of what it asks beside its one line, its
  * paragraphs kept, since a run ending on several questions said only the
@@ -194,7 +200,7 @@ export type GivenAnswer =
 /** An ask's choices read from outside, or nothing when they are not. */
 export function askFrom(value: unknown): WantAsk | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { choices, recommended, allowOther, look } = value as Record<
+	const { choices, recommended, allowOther, look, raised } = value as Record<
 		string,
 		unknown
 	>;
@@ -221,7 +227,13 @@ export function askFrom(value: unknown): WantAsk | undefined {
 		...(typeof recommended === "string" ? { recommended } : {}),
 		...(typeof allowOther === "boolean" ? { allowOther } : {}),
 		...lookPart(lookFrom(look)),
+		...(isRaising(raised) ? { raised } : {}),
 	};
+}
+
+/** Whether `value` names a raising: a count from one up. */
+export function isRaising(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function lookPart(look: WantLook | undefined): { look?: WantLook } {
@@ -412,6 +424,8 @@ interface Raising {
 	readonly ask?: AskedWant;
 	/** Whether its ask only shows the person something. */
 	readonly shows: boolean;
+	/** Which raising it is, among all its session's wants raised. */
+	readonly raised: number;
 }
 
 /**
@@ -436,6 +450,7 @@ interface Said {
 	readonly said: string;
 	readonly asked?: string;
 	readonly ask?: AskedWant;
+	readonly raised?: number;
 }
 
 /** What `want` says: its topmost raising, the last in its order. */
@@ -448,12 +463,17 @@ function sameSaid(one: Said | undefined, other: Said | undefined): boolean {
 	return (
 		one?.said === other?.said &&
 		one?.asked === other?.asked &&
-		one?.ask === other?.ask
+		one?.ask === other?.ask &&
+		// An ask is said with its raising, so two raisings of one ask differ.
+		(one?.ask === undefined || one?.raised === other?.raised)
 	);
 }
 
-/** The ask's choices as said on the bus, without what takes an answer. */
-function choicesOf(ask: AskedWant): WantAsk {
+/**
+ * The ask's choices as said on the bus, without what takes an answer,
+ * and which raising it is, when it is one.
+ */
+function choicesOf(ask: AskedWant, raised: number | undefined): WantAsk {
 	return {
 		choices: ask.choices.map((one) => ({
 			value: one.value,
@@ -465,6 +485,7 @@ function choicesOf(ask: AskedWant): WantAsk {
 		...(ask.recommended === undefined ? {} : { recommended: ask.recommended }),
 		...(ask.allowOther === undefined ? {} : { allowOther: ask.allowOther }),
 		...lookPart(unscrubbed(ask.look)),
+		...(raised === undefined ? {} : { raised }),
 	};
 }
 
@@ -507,12 +528,16 @@ export function createWants(): Wants {
 			since: want.since,
 			said: now.said,
 			...(now.asked === undefined ? {} : { asked: now.asked }),
-			...(now.ask ? { ask: choicesOf(now.ask) } : {}),
+			...(now.ask ? { ask: choicesOf(now.ask, now.raised) } : {}),
 		});
 	};
 	const end = (kind: WantKind) => {
 		if (standing.delete(kind)) say({ kind, said: null });
 	};
+	// Counted across every kind and never again from one while these
+	// wants live, so no two raisings of one want share a name: a want
+	// keeps its id as its raisings come and go.
+	let raisings = 0;
 	// Each standing raising by its lowering, so it can be said anew in place.
 	const places = new WeakMap<
 		() => void,
@@ -547,6 +572,7 @@ export function createWants(): Wants {
 			...(whole === undefined ? {} : { asked: whole }),
 			...(ask === undefined ? {} : { ask }),
 			shows: onlyShows(kind, ask),
+			raised: ++raisings,
 		};
 		// Over those that only show, which stand first, and under the rest.
 		const beneathIt = want.raisings.filter((one) => one.shows).length;
@@ -608,10 +634,14 @@ export function createWants(): Wants {
 		},
 		end,
 		stands: (kind) => standing.has(kind),
-		answer(id, given) {
+		answer(id, given, raised = undefined) {
 			for (const [kind, want] of standing) {
 				if (wantId(kind, want.since) !== id) continue;
-				const ask = saidBy(want)?.ask;
+				const said = saidBy(want);
+				// One naming a raising answers the ask its writer read, so
+				// no ask raised since, or said again from beneath, takes it.
+				if (raised !== undefined && said?.raised !== raised) return false;
+				const ask = said?.ask;
 				if (!(ask && offers(ask, given))) return false;
 				ask.take(given);
 				return true;

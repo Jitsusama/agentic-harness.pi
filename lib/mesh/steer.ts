@@ -18,7 +18,9 @@
  * `pi`), and a `fill` puts its `text` in the prompt without sending it.
  * An `answer` answers the open ask the session's want `want` names, with
  * one of its choices as `value` or the person's words as `other`, or the
- * look `look` names with one of its choices as `value`. Words from
+ * look `look` names with one of its choices as `value`; an answer to a
+ * want may name the raising it read as `raised`, the count the want's
+ * ask said, and is then taken only while the want still says it. Words from
  * `"joel"`, the launcher, reach a session at work in the run under way,
  * once its current round of tools ends, as typing in its window does
  * (Joel, 26 November, replacing his 12 November rule that they wait for
@@ -67,6 +69,7 @@ import {
 	type GivenAnswer,
 	givenFrom,
 	HOME_ASK_WANT,
+	isRaising,
 } from "../internal/session/wants.ts";
 import { writeWhole } from "../internal/write-whole.ts";
 import {
@@ -369,6 +372,11 @@ export function steerFrom(
 			? parsed.look
 			: undefined;
 	const given = asked === "answer" ? givenFrom(parsed) : undefined;
+	// A raising named is a count; one named as anything else answers no
+	// ask, since taken as naming none it would go to whichever is said.
+	const named = asked === "answer" && "raised" in parsed;
+	const naming: unknown = "raised" in parsed ? parsed.raised : undefined;
+	const raised = named && isRaising(naming) ? naming : undefined;
 	// A carry or move goes nowhere without a to, nor a fill without words,
 	// nor an answer without what it answers and what it gives. A look
 	// takes one of its choices as a value, or his own words as other,
@@ -377,7 +385,9 @@ export function steerFrom(
 		((asked === "carry" || asked === "move") && to === undefined) ||
 		(asked === "fill" && said === "") ||
 		(asked === "answer" &&
-			(given === undefined || (want === undefined && look === undefined)))
+			(given === undefined ||
+				(want === undefined && look === undefined) ||
+				(named && raised === undefined)))
 			? undefined
 			: asked;
 	// Words would start the run a pause, stop or close is ending, and a
@@ -412,6 +422,7 @@ export function steerFrom(
 		...(act === "answer" && want ? { want } : {}),
 		...(act === "answer" && look ? { look } : {}),
 		...(act === "answer" && given ? { given } : {}),
+		...(act === "answer" && raised ? { raised } : {}),
 		file,
 	};
 }

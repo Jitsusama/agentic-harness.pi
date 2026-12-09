@@ -159,7 +159,7 @@ describe("an ask that only shows something", () => {
 			kind: "approval",
 			since: AT.toISOString(),
 			said: "Look: the page",
-			ask: { choices: [{ value: SEEN, label: "Just See" }] },
+			ask: { choices: [{ value: SEEN, label: "Just See" }], raised: 2 },
 		});
 		expect(
 			answerWant(wantId("approval", AT.toISOString()), { value: SEEN }, wants),

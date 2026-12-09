@@ -140,7 +140,14 @@ In place of words ([Steer](steer.md)), a steer may carry an
   `recommended` and `allowOther`); a tabbed one says only its
   words. An answer for a want that has ended, with a value it
   doesn't offer, or with words where it takes none answers
-  nothing, and the window says so in a line. An answer with
+  nothing, and the window says so in a line. A want keeps its id
+  as asks are raised over one another, so each ask says which
+  raising it is (`raised`, a count, in `ask`), and an answer
+  may name the one it read as `raised`: it is then taken only
+  while the want still says that raising, so an ask raised
+  since, offering the same value, never takes it as its own. An
+  answer naming none goes to whichever ask the want says, and
+  one whose `raised` is no count is no act. An answer with
   `look` naming a look by its id in place of `want`, and `value`
   one of its choices, answers that look instead: it resolves
   with what he picked, and the agent is told what he answered and
