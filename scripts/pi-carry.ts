@@ -10,6 +10,7 @@
  *   node scripts/pi-carry.ts where <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts fence <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts settle <quest> --session <id>
+ *   node scripts/pi-carry.ts begins --session <id>
  *
  * The first, run on the machine the quest leaves once its steered
  * sessions have carried their own, carries the rest into the quest's
@@ -61,6 +62,15 @@
  * something live here stands in one, or a pi runs the session here
  * again (KP0L6A [e034b3f1], [893e1f9f]).
  *
+ * The sixth, asked by a room's launcher as it starts a session again
+ * by its id, prints the folder that session's record says it runs in
+ * and nothing else, where the record lies as a carry laid it: beneath
+ * pi's sessions folder, in the folder pi keeps for where it arrived
+ * (lib/internal/carry/begins.ts). The launcher begins there and names
+ * that folder, as it did at the arrival. It prints nothing, and exits
+ * 0, where a plain start reads the record or no one folder can be
+ * told, so the launcher starts as it always did.
+ *
  * Each exits 64 when it was asked wrongly. `--help` says how to ask it,
  * on stdout, before any of the person's state is read.
  */
@@ -92,6 +102,7 @@ import {
 	arrivedIn,
 	lackingOf,
 } from "../lib/internal/carry/arrive.ts";
+import { beginsIn } from "../lib/internal/carry/begins.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
 import {
@@ -194,6 +205,24 @@ const { values, positionals } = (() => {
 		return refuse(messageOf(error));
 	}
 })();
+
+if (positionals[0] === "begins") {
+	const { session, to, from, by, why } = values;
+	const more = [to, from, by, why].some((word) => word !== undefined);
+	if (
+		positionals.length > 1 ||
+		more ||
+		session === undefined ||
+		!SESSION_ID.test(session)
+	) {
+		refuse(
+			"Say which session's start made again it is, alone: pi-carry begins --session <id>.",
+		);
+	}
+	const folder = beginsIn(sessionsDir(homedir()), session);
+	if (folder !== undefined) process.stdout.write(`${folder}\n`);
+	process.exit(0);
+}
 
 const settling = positionals[0] === "settle";
 const arriving =

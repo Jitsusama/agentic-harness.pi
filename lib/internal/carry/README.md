@@ -13,7 +13,8 @@ step in a file that changes for its own reason: what is staged
 handover's shape (`handover.ts`), leaving (`carry-away.ts`, `rest.ts`,
 `stays-here.ts`, `last-copy.ts`, `went.ts`), arriving (`arrive.ts`, `arrive-tree.ts`,
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
-`room-takes.ts`, `clone-aside.ts`), settling (`settle.ts`,
+`room-takes.ts`, `clone-aside.ts`), where a start made again begins
+what arrived (`begins.ts`), settling (`settle.ts`,
 `settle-tree.ts`), the notes and runs that go along (`notes.ts`,
 `judged-notes.ts`, `same-notes.ts`, `shared-*.ts`, `runs-outbox.ts`,
 `above.ts`)

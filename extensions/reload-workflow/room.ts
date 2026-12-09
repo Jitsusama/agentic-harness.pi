@@ -40,6 +40,7 @@ import {
 	type AgainAnswer,
 	againCommand,
 	askAgain,
+	BEGINS_CARRIED_ENV,
 	fromBeforeAgain,
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
@@ -358,7 +359,9 @@ export function followLaid(
 			// One with no record named yet is held below, for its log.
 			const lies = ctx.sessionManager.getSessionFile();
 			const misses =
-				lies === undefined ? undefined : startMisses(lies, startReads);
+				lies === undefined
+					? undefined
+					: startMisses(lies, startReads, env[BEGINS_CARRIED_ENV] === "1");
 			if (misses !== undefined) {
 				sayWhy(
 					`another harness is laid, and ${misses}, so it keeps the code it runs`,

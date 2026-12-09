@@ -181,6 +181,16 @@ loads the install and the install is `main`.
     back: such a seat keeps the code it runs, and its entry says
     where its record lies and which folder a start reads. Where
     neither can be told it keeps its code too.
+  - A seat a carry brought asks all the same where its launcher set
+    `PI_ROOM_BEGINS_CARRIED=1`, which says a start made again begins
+    in the folder the seat arrived in: the launcher asks
+    `pi-carry begins --session <its id>` which folder the record
+    runs in, enters it and names the folder pi keeps for it, as at
+    the arrival. The seat reads the same answer first
+    (`lib/internal/carry/begins.ts`) and asks only where its own
+    record is the one that answer leads to: one record of its id
+    beneath pi's sessions folder, none directly in it, and the
+    folder it arrived in still there.
   - It goes at a moment that loses nothing: with no run under way, no
     message waiting, no background job out, no prompt open, nothing
     typed, no reload waiting and no carry or move of its work under

@@ -14,9 +14,11 @@ export const ASKED_WRONGLY = 64;
 export const CARRY_HELP = `pi-carry carries a quest's work from one of the person's machines
 to another, as \`mycelium carry\` asks it. A carry, an arrival and a
 settling print a JSON line for each thing they do, as every form does
-when asked wrongly. Where and fence print a bare answer: fence says
-off for a session that runs unfenced, and nothing when its carry kept
-no fence. Both say on stderr why they couldn't.
+when asked wrongly. Where, fence and begins print a bare answer:
+fence says off for a session that runs unfenced, and nothing when
+its carry kept no fence. Where and fence say on stderr why they
+couldn't. Begins prints nothing, and ends well, where a plain start
+reads the session's record or no one folder can be told.
 
 Usage:
   pi-carry QUEST --to MACHINE
@@ -25,6 +27,7 @@ Usage:
   pi-carry where QUEST --from MACHINE --session ID
   pi-carry fence QUEST --from MACHINE --session ID
   pi-carry settle QUEST --session ID
+  pi-carry begins --session ID
 
 Forms:
   --to     carry the sessions no pi runs and the trees no session
@@ -35,6 +38,8 @@ Forms:
   where    print the folder the arrived session starts in
   fence    print what PI_SANDBOX the arrived session starts under
   settle   let go of the trees a confirmed carry left here
+  begins   print the folder a start made again begins a session a
+           carry brought in, for a room's launcher to enter
 
 A value starting with a dash goes in one word, as --why=-h.
 

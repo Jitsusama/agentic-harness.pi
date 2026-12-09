@@ -26,6 +26,8 @@ import { existsSync, realpathSync } from "node:fs";
 import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { beginsIn, recordSays } from "../carry/begins.ts";
+import { sessionFolderOf } from "../quest/reopening/carried.ts";
 
 /** The link a room's node lays its harness under, read as a session starts. */
 export const LAID_HARNESS = "/nix/var/nix/profiles/node-harness";
@@ -37,6 +39,16 @@ export const LAID_HARNESS = "/nix/var/nix/profiles/node-harness";
  * conversation, so a seat that doesn't read it never asks.
  */
 export const KEEPS_SESSIONS_ENV = "PI_ROOM_KEEPS_SESSIONS";
+
+/**
+ * The variable a room's launcher sets to `1` where it begins a start
+ * made again in the folder a carried session arrived in: it asks
+ * `pi-carry begins` which folder the record of the id it is given
+ * runs in, enters it and names the folder pi keeps for it, as it does
+ * at the arrival. Without it such a start reads pi's sessions folder
+ * alone, so a carried seat that doesn't read it never asks.
+ */
+export const BEGINS_CARRIED_ENV = "PI_ROOM_BEGINS_CARRIED";
 
 /**
  * What the launcher needs of a laid harness before it starts a session
@@ -130,11 +142,18 @@ export function roomStartReads(): string {
  * still names the folder it arrived in as where it runs, and pi asks
  * of such a start whether to fork it. Only a hand's copy has that
  * shape, and whoever lays it sets the folder it names.
+ *
+ * Where the launcher begins a carried session's start in the folder
+ * it arrived in (`beginsCarried`, {@link BEGINS_CARRIED_ENV}), a
+ * record beneath passes too, when it is the one the launcher's own
+ * asking would be answered with: `pi-carry begins` reads the same
+ * {@link beginsIn} this does, so the seat goes only where that start
+ * would follow.
  */
 export function startMisses(
 	sessionFile: string | undefined,
 	startReads = roomStartReads(),
-	_beginsCarried = false,
+	beginsCarried = false,
 ): string | undefined {
 	if (sessionFile === undefined) return START_UNREAD;
 	let reads: string;
@@ -146,7 +165,25 @@ export function startMisses(
 		// A folder that isn't there holds no record a start could read.
 		return START_UNREAD;
 	}
-	return lies === reads ? undefined : START_MISSES;
+	if (lies === reads) return undefined;
+	return beginsCarried && beginsWhereItLies(sessionFile, reads, lies)
+		? undefined
+		: START_MISSES;
+}
+
+/**
+ * Whether the record in `sessionFile`, lying in `lies`, is the one a
+ * launcher that asks where a carried session begins would be led to:
+ * the folder its id is answered with is the one pi keeps `lies` for.
+ */
+function beginsWhereItLies(
+	sessionFile: string,
+	reads: string,
+	lies: string,
+): boolean {
+	const id = recordSays(sessionFile)?.id;
+	const begins = id === undefined ? undefined : beginsIn(reads, id);
+	return begins !== undefined && sessionFolderOf(reads, begins) === lies;
 }
 
 /** What the node answered an ask to start a hold again. */

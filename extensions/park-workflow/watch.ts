@@ -20,6 +20,7 @@ import { hosted } from "../../lib/core/session/index.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
 	againCommand,
+	BEGINS_CARRIED_ENV,
 	KEEPS_SESSIONS_ENV,
 	startMisses,
 } from "../../lib/internal/reload/laid.ts";
@@ -923,7 +924,11 @@ export function watch(
 		// One a carry brought: its node would wake it as a bare id, which
 		// finds no conversation where its record lies (laid.ts).
 		const misses = room
-			? startMisses(ctx.sessionManager.getSessionFile(), options.startReads)
+			? startMisses(
+					ctx.sessionManager.getSessionFile(),
+					options.startReads,
+					env[BEGINS_CARRIED_ENV] === "1",
+				)
 			: undefined;
 		if (misses !== undefined) return misses;
 		// A drain or a roll waits on this park to restart its host, so a
