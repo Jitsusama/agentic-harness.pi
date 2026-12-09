@@ -47,19 +47,21 @@ function piRecall(
 	child.stderr.on("data", (part) => {
 		stderr += String(part);
 	});
+	// A run that stops reading a long ask closes its end first.
+	child.stdin.on("error", () => {});
 	child.stdin.end(sent);
 	return new Promise((resolve) => {
 		child.on("close", (code) => resolve({ code, stdout, stderr }));
 	});
 }
 
-/** An ask for `word` in each of `ids`. */
-function ask(ids: readonly string[], word: string): string {
+/** An ask for `word` in each of `ids`, its asker waiting `within` ms. */
+function ask(ids: readonly string[], word: string, within = 20_000): string {
 	return JSON.stringify({
 		ask: "recall",
 		sessions: ids.map((id) => ({ id, all: [word], any: [] })),
 		most: 20,
-		within: 20_000,
+		within,
 	});
 }
 
@@ -139,9 +141,43 @@ describe("pi-recall", () => {
 			const none = await piRecall("recall, please");
 			expect(none.code).toBe(2);
 			expect(none.stdout).toBe("");
-			const long = await piRecall(`${" ".repeat(300 * 1024)}{}`);
+			// An ask it would answer, were it not past the most read.
+			writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "the gate"),
+			]);
+			const long = await piRecall(
+				`${" ".repeat(300 * 1024)}${ask(["s1"], "gate")}`,
+			);
 			expect(long.code).toBe(2);
 			expect(long.stdout).toBe("");
+			expect(long.stderr).toContain("runs past");
+		},
+	);
+
+	it(
+		"answers each session as unread, and ends well, where its asker's wait is all but over",
+		RUN_WITHIN,
+		async () => {
+			writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "the gate"),
+			]);
+			// A wait of a millisecond is over before node has started.
+			const ran = await piRecall(ask(["s1"], "gate", 1));
+			expect(ran.code).toBe(0);
+			expect(JSON.parse(ran.stdout)).toEqual({ recalled: [], unread: ["s1"] });
+		},
+	);
+
+	it(
+		"ends badly, saying why and answering nothing, where the sessions folder can't be listed",
+		RUN_WITHIN,
+		async () => {
+			const ran = await piRecall(ask(["secret-session"], "hunter2"));
+			expect(ran.code).toBe(1);
+			expect(ran.stdout).toBe("");
+			expect(ran.stderr).toContain("can't be listed");
+			expect(ran.stderr).not.toContain("hunter2");
+			expect(ran.stderr).not.toContain("secret-session");
 		},
 	);
 
@@ -150,7 +186,9 @@ describe("pi-recall", () => {
 			typed("e1", "the gate"),
 		]);
 		const before = readdirSync(home, { recursive: true }).sort();
-		await piRecall(ask(["s1"], "gate"));
+		const ran = await piRecall(ask(["s1"], "gate"));
+		expect(ran.code).toBe(0);
+		expect(JSON.parse(ran.stdout).unread).toEqual([]);
 		expect(readdirSync(home, { recursive: true }).sort()).toEqual(before);
 	});
 });

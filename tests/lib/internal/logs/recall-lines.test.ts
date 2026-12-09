@@ -3,20 +3,33 @@
  * folder of logs written for each test as pi writes its own.
  */
 
-import { appendFileSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	appendFileSync,
+	closeSync,
+	mkdirSync,
+	rmSync,
+	symlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RecallAsk } from "../../../../lib/internal/logs/recall-ask.ts";
 import {
+	opened,
 	type RecallAnswer,
+	type RecallFrom,
+	ROLLED_RECORD,
 	recalled,
 	sessionsFolder,
 } from "../../../../lib/internal/logs/recall-lines.ts";
+import { ROLLOVER_RECORD } from "../../../../lib/internal/session/rollover.ts";
 import {
 	addToLog,
 	logsFolder,
 	replied,
+	rolledRecord,
 	typed,
+	writeFork,
 	writeLog,
 } from "../../../support/written-logs.ts";
 
@@ -44,9 +57,27 @@ function asking(
 	};
 }
 
-/** The answer to `ask` from the test's folder, read with time to spare. */
-function answer(ask: RecallAsk): RecallAnswer {
-	return recalled(ask, { folder, until: Date.now() + 60_000 });
+/**
+ * The answer to `ask` from the test's folder, read with time to spare
+ * unless `over` says otherwise.
+ */
+function answer(ask: RecallAsk, over: Partial<RecallFrom> = {}): RecallAnswer {
+	const found = recalled(ask, { folder, until: 1, now: () => 0, ...over });
+	if (found === undefined) throw new Error("the folder wasn't listed");
+	return found;
+}
+
+/**
+ * A clock that says one more each time it is asked, from 1: a read
+ * held until N is late at its Nth asking. It is asked before each log
+ * is opened and before each line of one after its first.
+ */
+function ticking(): () => number {
+	let asked = 0;
+	return () => {
+		asked += 1;
+		return asked;
+	};
 }
 
 /** The texts found for the first session answered, as they are ordered. */
@@ -192,6 +223,101 @@ describe("which logs are a session's", () => {
 		expect(answer(asking(["s1"], ["gate"])).unread).toEqual(["s1"]);
 	});
 
+	it("looks in no folder that is a link", () => {
+		const elsewhere = logsFolder("recall-elsewhere");
+		try {
+			writeLog(elsewhere, "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "gate"),
+			]);
+			symlinkSync(elsewhere, join(folder, "--linked--"));
+			expect(answer(asking(["s1"], ["gate"])).unread).toEqual(["s1"]);
+		} finally {
+			rmSync(elsewhere, { recursive: true, force: true });
+		}
+	});
+
+	it("opens a plain file alone: no link to one, no pipe, no folder", () => {
+		const real = writeLog(folder, "kept.jsonl", [typed("e1", "gate")]);
+		const link = join(folder, "linked.jsonl");
+		symlinkSync(real, link);
+		const pipe = join(folder, "piped.jsonl");
+		execFileSync("mkfifo", [pipe]);
+		expect(opened(link), "a link to a log").toBeUndefined();
+		expect(opened(pipe), "a pipe nobody writes to").toBeUndefined();
+		expect(opened(folder), "a folder").toBeUndefined();
+		expect(opened(join(folder, "none.jsonl")), "no file").toBeUndefined();
+		const log = opened(real);
+		try {
+			expect(log?.size).toBeGreaterThan(0);
+		} finally {
+			if (log !== undefined) closeSync(log.fd);
+		}
+	});
+
+	it("takes the log named for the later time where two are named for one session", () => {
+		writeLog(folder, "--src--/2026-12-09T10-00-00-000Z_s1.jsonl", [
+			typed("e1", "the later gate"),
+		]);
+		writeLog(folder, "--zzz--/2026-12-08T10-00-00-000Z_s1.jsonl", [
+			typed("e1", "the earlier gate"),
+		]);
+		writeLog(folder, "2026-12-07T10-00-00-000Z_s1.jsonl", [
+			typed("e1", "the earliest gate"),
+		]);
+		expect(texts(answer(asking(["s1"], ["gate"])))).toEqual(["the later gate"]);
+	});
+
+	it("reads a session's id as what follows the name's first underscore", () => {
+		writeLog(folder, "2026-12-09T10-00-00-000Z_a_b.jsonl", [
+			typed("e1", "gate"),
+		]);
+		const found = answer(asking(["a_b", "b"], ["gate"]));
+		expect(found.recalled.map((one) => one.id)).toEqual(["a_b"]);
+		expect(found.unread).toEqual(["b"]);
+	});
+
+	it("reads nothing of the session a fork was made from", () => {
+		const parent = writeLog(folder, "2026-12-08T10-00-00-000Z_s0.jsonl", [
+			typed("a1", "the gate before the fork"),
+			typed("a2", "a gate the parent went on to"),
+		]);
+		writeFork(
+			folder,
+			"2026-12-09T10-00-00-000Z_s1.jsonl",
+			[typed("a1", "the gate before the fork"), typed("b1", "the fork's gate")],
+			parent,
+		);
+		const found = answer(asking(["s1"], ["gate"]));
+		expect(texts(found)).toEqual([
+			"the fork's gate",
+			"the gate before the fork",
+		]);
+		expect(found.recalled[0]?.older).toBe(0);
+	});
+
+	it("reads back from the newest record where a log holds two", () => {
+		const older = writeLog(folder, "2026-12-07T10-00-00-000Z_s0.jsonl", [
+			typed("a1", "the oldest gate"),
+		]);
+		const newer = writeLog(folder, "2026-12-08T10-00-00-000Z_s1.jsonl", [
+			typed("b1", "the older gate"),
+		]);
+		writeLog(
+			folder,
+			"2026-12-09T10-00-00-000Z_s2.jsonl",
+			[rolledRecord(newer), typed("c1", "the gate")],
+			older,
+		);
+		expect(texts(answer(asking(["s2"], ["gate"])))).toEqual([
+			"the gate",
+			"the older gate",
+		]);
+	});
+
+	it("knows a rollover's record by the name rollover.ts writes it under", () => {
+		expect(ROLLED_RECORD).toBe(ROLLOVER_RECORD);
+	});
+
 	it("reads back through the logs a log rolled over from, each entry once", () => {
 		const first = writeLog(
 			folder,
@@ -283,19 +409,71 @@ describe("what a read is held to", () => {
 		writeLog(folder, "2026-12-09T10-00-00-000Z_s2.jsonl", [
 			typed("e1", "gate"),
 		]);
-		// The clock is asked once before each log is opened, and passes
-		// the read's end after the first.
-		let asked = 0;
-		const found = recalled(asking(["s1", "s2"], ["gate"]), {
-			folder,
-			until: 1_000,
-			now: () => {
-				asked += 1;
-				return asked > 1 ? 2_000 : 0;
-			},
+		// Asked before s1's log and before its second line, then before
+		// s2's log, where it is late.
+		const found = answer(asking(["s1", "s2"], ["gate"]), {
+			until: 3,
+			now: ticking(),
 		});
 		expect(found.recalled.map((one) => one.id)).toEqual(["s1"]);
 		expect(found.unread).toEqual(["s2"]);
+	});
+
+	it("leaves a session unread where the time runs out between its own log's lines", () => {
+		writeLog(folder, "2026-12-09T10-00-00-000Z_s1.jsonl", [
+			typed("e1", "gate one"),
+			typed("e2", "gate two"),
+			typed("e3", "gate three"),
+		]);
+		// Asked before the log, then before its second line, its third
+		// and its fourth, where it is late.
+		const found = answer(asking(["s1"], ["gate"]), {
+			until: 4,
+			now: ticking(),
+		});
+		expect(found).toEqual({ recalled: [], unread: ["s1"] });
+	});
+
+	it("joins a line that lies across the chunks a log is read in", () => {
+		writeLog(folder, "2026-12-09T10-00-00-000Z_s1.jsonl", [
+			typed("e1", "the first gate, said at some length"),
+			replied("e2", "and the second gate"),
+		]);
+		const whole = answer(asking(["s1"], ["gate"]));
+		expect(texts(whole)).toEqual([
+			"and the second gate",
+			"the first gate, said at some length",
+		]);
+		for (const chunkBytes of [1, 7, 64])
+			expect(answer(asking(["s1"], ["gate"]), { chunkBytes })).toEqual(whole);
+	});
+
+	it.each([
+		["read in one chunk", 1024 * 1024],
+		["read across chunks", 32],
+	])(
+		"passes over a line past the longest, %s, and reads the next",
+		(_how, chunkBytes) => {
+			writeLog(folder, "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "a short gate"),
+				typed("e2", `a long gate ${"and on ".repeat(60)}`),
+				typed("e3", "a last gate"),
+			]);
+			const found = answer(asking(["s1"], ["gate"]), {
+				chunkBytes,
+				longestLineBytes: 200,
+			});
+			expect(texts(found)).toEqual(["a last gate", "a short gate"]);
+		},
+	);
+
+	it("reads an entry's text to a bound, and says more may hold the words past it", () => {
+		writeLog(folder, "2026-12-09T10-00-00-000Z_s1.jsonl", [
+			typed("e1", "gate one\ngate two\ngate three"),
+		]);
+		const found = answer(asking(["s1"], ["gate"]), { entryTextMost: 17 });
+		expect(texts(found)).toEqual(["gate two", "gate one"]);
+		expect(found.recalled[0]?.older).toBe("more");
 	});
 
 	it("gives what it found, and says more may hold it, where time ends in an older log", () => {
@@ -308,14 +486,11 @@ describe("what a read is held to", () => {
 			[typed("b1", "one gate")],
 			first,
 		);
-		let asked = 0;
-		const found = recalled(asking(["s1"], ["gate"]), {
-			folder,
-			until: 1_000,
-			now: () => {
-				asked += 1;
-				return asked > 1 ? 2_000 : 0;
-			},
+		// Asked before s1's log and before its second and third lines,
+		// then before the older log, where it is late.
+		const found = answer(asking(["s1"], ["gate"]), {
+			until: 4,
+			now: ticking(),
 		});
 		expect(found).toEqual({
 			recalled: [
@@ -338,11 +513,7 @@ describe("what a read is held to", () => {
 		writeLog(folder, "2026-12-09T10-00-00-000Z_s2.jsonl", [
 			typed("e1", "gate"),
 		]);
-		const found = recalled(asking(["s1", "s2"], ["gate"]), {
-			folder,
-			until: Date.now() + 60_000,
-			textMost: 20,
-		});
+		const found = answer(asking(["s1", "s2"], ["gate"]), { textMost: 20 });
 		expect(found).toEqual({
 			recalled: [
 				{
@@ -356,6 +527,27 @@ describe("what a read is held to", () => {
 			],
 			unread: ["s2"],
 		});
+	});
+
+	it("counts the text it may say in bytes, not characters", () => {
+		writeLog(folder, "2026-12-09T10-00-00-000Z_s1.jsonl", [
+			typed("e1", "gate \u00e9t\u00e9"),
+			typed("e2", "gate \u00e9l\u00e8ve"),
+		]);
+		// Nineteen characters in the two, and twenty-three bytes.
+		const found = answer(asking(["s1"], ["gate"]), { textMost: 20 });
+		expect(texts(found)).toEqual(["gate \u00e9l\u00e8ve"]);
+		expect(found.recalled[0]?.older).toBe("more");
+	});
+
+	it("answers nothing where the folder can't be listed", () => {
+		expect(
+			recalled(asking(["s1"], ["gate"]), {
+				folder: join(folder, "none"),
+				until: 1,
+				now: () => 0,
+			}),
+		).toBeUndefined();
 	});
 
 	it("reads a log added to since it was last asked of", () => {

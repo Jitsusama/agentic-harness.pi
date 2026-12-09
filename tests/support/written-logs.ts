@@ -26,16 +26,27 @@ export function logsFolder(test: string): string {
 	return mkdtempSync(join(tmpdir(), `written-logs-${test}-`));
 }
 
-/**
- * Writes the log `named`, a path under `folder`, as `entries` after a
- * first line that says `parent` is what it rolled over from, and gives
- * where it is.
- */
-export function writeLog(
+/** The record a log that rolled over from `parent` holds, as rollover.ts writes one. */
+export function rolledRecord(parent: string): unknown {
+	return {
+		type: "custom",
+		id: "rolled",
+		customType: "session-rollover",
+		data: {
+			parentSession: parent,
+			parentLeaf: "leaf",
+			dropped: 0,
+			carried: {},
+		},
+	};
+}
+
+/** Writes the log `named` under `folder`: a first line naming `parent`, then `entries`. */
+function written(
 	folder: string,
 	named: string,
 	entries: readonly unknown[],
-	parent?: string,
+	parent: string | undefined,
 ): string {
 	const path = join(folder, named);
 	mkdirSync(dirname(path), { recursive: true });
@@ -48,6 +59,40 @@ export function writeLog(
 	writeFileSync(path, `${JSON.stringify(header)}\n`);
 	addToLog(path, entries);
 	return path;
+}
+
+/**
+ * Writes the log `named`, a path under `folder`, as `entries`, and
+ * gives where it is. With a `parent` it is a log that rolled over from
+ * that one: its first line names it, and it holds a rollover's record
+ * of it before its entries.
+ */
+export function writeLog(
+	folder: string,
+	named: string,
+	entries: readonly unknown[],
+	parent?: string,
+): string {
+	return written(
+		folder,
+		named,
+		parent === undefined ? entries : [rolledRecord(parent), ...entries],
+		parent,
+	);
+}
+
+/**
+ * Writes the log `named` as a fork of the session whose log is
+ * `parent`: its first line names it, as pi writes a fork's, and it
+ * holds no record of a rollover.
+ */
+export function writeFork(
+	folder: string,
+	named: string,
+	entries: readonly unknown[],
+	parent: string,
+): string {
+	return written(folder, named, entries, parent);
 }
 
 /** Adds `entries` to a log, each a line. */

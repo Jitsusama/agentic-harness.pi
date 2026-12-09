@@ -102,9 +102,29 @@ export interface RecallFrom {
 	/** When the read stops, epoch ms. */
 	readonly until: number;
 	/** The clock, asked once before each log is opened and each chunk after its first. */
-	readonly now?: () => number;
+	readonly now: () => number;
 	/** The most bytes of text the answer holds, for tests. */
 	readonly textMost?: number;
+	/** How much of a log is read at once, for tests. */
+	readonly chunkBytes?: number;
+	/** The longest line read, for tests. */
+	readonly longestLineBytes?: number;
+	/** The most of an entry's text read for lines, for tests. */
+	readonly entryTextMost?: number;
+}
+
+/** How a log's line says it is a rollover's record: not yet read. */
+export const ROLLED_RECORD = "";
+
+/** A log opened to read. */
+interface Opened {
+	readonly fd: number;
+	readonly size: number;
+}
+
+/** The file at `path` opened to read: not yet written. */
+export function opened(_path: string): Opened | undefined {
+	return undefined;
 }
 
 /**
@@ -349,8 +369,11 @@ function recalledOf(
  * more, and each after it is unread, as is each with no log here,
  * with one that can't be read, or that the time ran out before.
  */
-export function recalled(ask: RecallAsk, from: RecallFrom): RecallAnswer {
-	const now = from.now ?? Date.now;
+export function recalled(
+	ask: RecallAsk,
+	from: RecallFrom,
+): RecallAnswer | undefined {
+	const now = from.now;
 	const late = (): boolean => now() >= from.until;
 	const logs = new Map<string, string>();
 	logsIn(from.folder, true, logs);

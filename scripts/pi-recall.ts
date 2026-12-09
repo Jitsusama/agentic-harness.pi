@@ -86,6 +86,7 @@ if (folder === undefined)
 const answer = recalled(ask, {
 	folder,
 	until: started + ask.within - spare(ask.within),
+	now: () => Date.now(),
 });
 // One line: JSON as it is written here holds no line break, and no
 // line found holds a separator of lines.

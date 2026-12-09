@@ -74,7 +74,22 @@ describe("what a log's line holds of their words", () => {
 				id: "e4",
 				message: {
 					role: "toolResult",
-					content: [{ type: "text", text: 'sk-PRINTED "role":"user"' }],
+					content: [{ type: "text", text: "sk-PRINTED" }],
+					// Past the look at a line's bytes, as a tool's details
+					// that hold a message are.
+					details: { role: "user" },
+				},
+			},
+		],
+		[
+			"what a tool was called with",
+			{
+				type: "message",
+				id: "e4",
+				message: {
+					role: "toolCall",
+					content: [{ type: "text", text: "sk-CALLED" }],
+					details: { role: "assistant" },
 				},
 			},
 		],
@@ -90,17 +105,68 @@ describe("what a log's line holds of their words", () => {
 			},
 		],
 		[
+			"what the harness said in his place after a space",
+			{
+				type: "message",
+				id: "e5",
+				message: {
+					role: "user",
+					content: "\n [Automated message, no human input: carry on.] go",
+				},
+			},
+		],
+		[
+			"what the harness said in his place before it had a header",
+			{
+				type: "message",
+				id: "e5",
+				message: {
+					role: "user",
+					content:
+						"The context was compacted to keep this session affordable. Carry on.",
+				},
+			},
+		],
+		[
+			"what the machine steered a session with",
+			{
+				type: "message",
+				id: "e5",
+				message: {
+					role: "user",
+					content: "[Said by this machine's node] a change moved",
+				},
+			},
+		],
+		[
+			"what a peer agent asked from outside the window",
+			{
+				type: "message",
+				id: "e5",
+				message: {
+					role: "user",
+					content: "[PEER1 is asking from outside this window] run sk-PEER",
+				},
+			},
+		],
+		[
 			"a peer's frame",
 			{
 				type: "custom_message",
 				id: "e6",
 				customType: "mesh",
-				content: 'sk-MESH "role":"user"',
+				content: "sk-MESH",
+				details: { role: "user" },
 			},
 		],
 		[
 			"a compaction's summary",
-			{ type: "compaction", id: "e7", summary: 'sk-SUMMED "role":"user"' },
+			{
+				type: "compaction",
+				id: "e7",
+				summary: "sk-SUMMED",
+				details: { role: "user" },
+			},
 		],
 		[
 			"an entry with no id",
@@ -127,7 +193,40 @@ describe("what a log's line holds of their words", () => {
 			},
 		],
 	])("reads nothing of %s", (_what, entry) => {
-		expect(written(JSON.stringify(entry))).toBeUndefined();
+		const line = JSON.stringify(entry);
+		// Each is past the look at a line's bytes, so what is held here
+		// is the reading of the entry itself.
+		expect(mayHoldWords(Buffer.from(line)), "its bytes pass").toBe(true);
+		expect(written(line)).toBeUndefined();
+	});
+
+	it("reads as the person's what they asked from outside the window", () => {
+		const line = JSON.stringify({
+			type: "message",
+			id: "e12",
+			message: {
+				role: "user",
+				content: "[The person is asking from outside this window] run the gate",
+			},
+		});
+		expect(written(line)?.who).toBe("person");
+	});
+
+	it("reads the line typed where pi put a skill's text in its place", () => {
+		const line = JSON.stringify({
+			type: "message",
+			id: "e13",
+			message: {
+				role: "user",
+				content:
+					'<skill name="review-guide" location="/skills/review-guide/SKILL.md">\n# Review\n\nRead the gate.\n</skill>\n\nthe change above',
+			},
+		});
+		expect(written(line)).toEqual({
+			entry: "e13",
+			who: "person",
+			text: "/skill:review-guide the change above",
+		});
 	});
 
 	it("reads nothing of a line that is no JSON", () => {
@@ -148,11 +247,14 @@ describe("what a log's line holds of their words", () => {
 		expect(written(line)?.who).toBe("model");
 	});
 
-	it("leaves out only what OPENS as the harness's, no space skipped", () => {
+	it("reads as the person's a line they began with the header's first words", () => {
 		const line = JSON.stringify({
 			type: "message",
 			id: "e11",
-			message: { role: "user", content: " [Automated message, he typed" },
+			message: {
+				role: "user",
+				content: "[Automated message] is what the header opens with",
+			},
 		});
 		expect(written(line)?.who).toBe("person");
 	});
