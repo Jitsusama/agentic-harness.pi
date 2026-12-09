@@ -139,7 +139,11 @@ export function sproutSeedFrom(
  * absent. Only those two, so what a later node adds to a seed changes
  * nothing. Nothing where `raw` is no JSON object, is another version,
  * or holds either as anything but a string: a node says no ask of such
- * a seed.
+ * a seed. The join is not one to one: words that end in a line feed
+ * and a link, with no link beside them, hash as those words and that
+ * link apart do. Both seeds hold the same letters in the same order,
+ * so what a node vouches for is still what the person typed, and only
+ * where its link begins can differ.
  */
 export function seedAskHash(raw: string | undefined): string | undefined {
 	const asked = seedAsked(raw);
