@@ -63,12 +63,13 @@ describe("the trees a carry takes, each folder once", () => {
 		]);
 	});
 
-	it("keeps the first spelling where neither lies under home", () => {
+	it("keeps the first spelling where neither lies under home, nor where home's link leads", () => {
+		const elsewhere = standing(join(root, "disk", "elsewhere", "app"));
 		const linked = join(root, "linked");
-		symlinkSync(onDisk, linked);
+		symlinkSync(elsewhere, linked);
 
-		expect(heldOnce([linked, onDisk], home)).toEqual([linked]);
-		expect(heldOnce([onDisk, linked], home)).toEqual([onDisk]);
+		expect(heldOnce([linked, elsewhere], home)).toEqual([linked]);
+		expect(heldOnce([elsewhere, linked], home)).toEqual([elsewhere]);
 	});
 
 	it("keeps the first spelling where both lie under home", () => {
@@ -92,10 +93,61 @@ describe("the trees a carry takes, each folder once", () => {
 		const beside = standing(join(root, "disk", "trees", "app", "src2"));
 
 		expect(heldOnce([onDisk, inside, beside], home)).toEqual([
-			onDisk,
-			inside,
-			beside,
+			underHome,
+			join(underHome, "pkg"),
+			join(home, "world", "trees", "app", "src2"),
 		]);
+	});
+});
+
+// A room's work tool cuts a tree in the trees its sessions share and
+// records it by where it lies on the room's disk, which no done file
+// can name under home: so a carry spells it as home's link reaches it.
+describe("a tree its records spell only as home's link to the shared trees leads", () => {
+	it("is spelled under home, by that link", () => {
+		expect(heldOnce([onDisk], home)).toEqual([underHome]);
+	});
+
+	it("is spelled so by its name there too, and where another link names it", () => {
+		const whole = standing(join(root, "disk", "trees", "whole"));
+		const linked = join(root, "linked");
+		symlinkSync(onDisk, linked);
+
+		expect(heldOnce([whole, linked], home)).toEqual([
+			join(home, "world", "trees", "whole"),
+			underHome,
+		]);
+	});
+
+	it("keeps its place among the others", () => {
+		const cut = standing(join(home, "trees", "cut"));
+		const other = standing(join(home, "src", "other"));
+
+		expect(heldOnce([cut, onDisk, other], home)).toEqual([
+			cut,
+			underHome,
+			other,
+		]);
+	});
+
+	it("stays as it was spelled where it is gone, or is the shared trees themselves", () => {
+		const shared = join(root, "disk", "trees");
+		const gone = join(shared, "gone", "src");
+
+		expect(heldOnce([gone, shared], home)).toEqual([gone, shared]);
+	});
+
+	it("stays as it was spelled on a machine whose home has no such link", () => {
+		const bare = standing(join(root, "bare-home"));
+
+		expect(heldOnce([onDisk], bare)).toEqual([onDisk]);
+	});
+
+	it("stays as it was spelled where home's trees are a folder of its own", () => {
+		const own = standing(join(root, "own-home"));
+		const tree = standing(join(own, "world", "trees", "app", "src"));
+
+		expect(heldOnce([tree, onDisk], own)).toEqual([tree, onDisk]);
 	});
 });
 
