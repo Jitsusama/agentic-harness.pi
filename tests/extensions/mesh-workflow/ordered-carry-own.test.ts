@@ -109,6 +109,39 @@ describe("a carry a session asked of itself, on the machine it leaves", () => {
 	});
 });
 
+// A session on a quest goes by its quest's address, which the node
+// stamps its own carry with: it is known as its own by the inbox it
+// lay in (lib/mesh/steer-who.ts), never by the session's id.
+describe("a carry a session on a quest asked of itself, on the machine it leaves", () => {
+	const own = { ...order("SEAT01"), itself: true } as const;
+
+	it("closes as its own asking, never as its quest's address's order", async () => {
+		const one = session();
+
+		await one.ordering.order(own);
+
+		expect(one.said).toEqual([
+			"Carried to penelope, as it asked itself for its build needs more cores; closing.",
+		]);
+		expect(one.did).toEqual([
+			"close: a carry to penelope it asked of itself, for its build needs more cores",
+		]);
+	});
+
+	it("refuses it as its own asking, though it has no session yet", async () => {
+		const one = session({
+			holds: async () => "a work job is out",
+			session: () => undefined,
+		});
+
+		await one.ordering.order(own);
+
+		expect(one.said).toEqual([
+			"This session refused a carry to penelope it asked of itself: a work job is out. It stays here, working.",
+		]);
+	});
+});
+
 describe("a carry another address ordered, on the machine it leaves", () => {
 	it.each([
 		["another session's own address", ANOTHER, () => SESSION],

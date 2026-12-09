@@ -393,6 +393,18 @@ export interface Surroundings {
 	 * at the next refresh.
 	 */
 	readonly onSetAside?: (groups: readonly string[]) => void;
+	/**
+	 * The senses its log kept on another machine, which it was carried
+	 * from (senses-kept.ts): they stand in place of any its presence here
+	 * last held, which is older than its time there.
+	 */
+	readonly carriedSenses?: readonly Sense[];
+	/**
+	 * Told the senses it holds each time one is said or lowered, so its
+	 * log keeps them for a machine it is carried to. One that throws
+	 * costs only the keeping.
+	 */
+	readonly onSenses?: (senses: readonly Sense[]) => void;
 }
 
 /** How long a step said stands before a newer one is said. */
@@ -850,10 +862,18 @@ export function localPeer(at: Surroundings): Peer {
 				: undefined,
 		);
 	const personal = () => [...wanting.values()].filter(forPerson);
-	// What it wants word of from outside, as its last presence said it.
+	// What it wants word of from outside, as its last presence said it,
+	// or as its log kept it on the machine it was carried from.
 	const senses = new Map<string, Sense>(
-		sensesIn(before?.wanting).map((one) => [one.id, one]),
+		(at.carriedSenses ?? sensesIn(before?.wanting)).map((one) => [one.id, one]),
 	);
+	const sensesChanged = () => {
+		try {
+			at.onSenses?.([...senses.values()]);
+		} catch {
+			// Only the keeping is lost: the presence still says them.
+		}
+	};
 	let usage = carriedUsage(before?.usage, new Date(now()));
 	// Never carried from its last presence: its job host says them again
 	// at each start, and a start asks it (lib/jobs/waits.ts).
@@ -1289,10 +1309,12 @@ export function localPeer(at: Surroundings): Peer {
 		sense(sense) {
 			senses.set(sense.id, sense);
 			publish();
+			sensesChanged();
 		},
 		unsense(id) {
 			if (!senses.delete(id)) return false;
 			publish();
+			sensesChanged();
 			return true;
 		},
 		refresh,
