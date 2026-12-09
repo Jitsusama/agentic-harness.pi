@@ -151,13 +151,33 @@ would have its next start read the session as living here.
   for the session to tell him: it may hold what the copy that came
   never had. It is renamed all the same where the log that came
   begins, past its header, with all it holds; short of knowing
-  either, it is left. That is judged only while a carry of the
-  session from this machine stands that it hasn't come back from, by
-  the log's last message. With none, as for a second arrival of one
-  carry whose first came whole, such a log is renamed with the rest,
-  kept whole under its new name; and a log left for it is renamed by
-  a later arrival once the session was carried from here again and
-  the log took no message since. An arrival that isn't whole leaves the older log where it was
+  either, it is left, and where the two couldn't be held against
+  each other the word says that and not that it holds more. Whether
+  it took a message is judged by the log's last message, counted
+  from the newest carry of the session from this machine that it
+  hasn't come back from. With none, as for a second arrival of one
+  carry whose first came whole, or where that carry or the log's
+  end can't be read, nothing says when it left, so the log is held
+  against the one that came all the same: it is renamed only where
+  that one begins with all it holds, and a log left once is left by
+  each arrival after, until it is renamed by hand or the session is
+  carried from here again and it takes no message since. What the
+  carry is counted from lies in the quest's scratch: a fenced
+  command that writes a later done file there has a log that took a
+  message read as one that took none, and renamed, which the last
+  line still names under `aside`.
+- A session that comes back to the folder it ran in is placed under
+  the name its log there has, which writes over that log. Where the
+  log that came doesn't begin, past its header, with all the one
+  there holds, or the two can't be held against each other, that one
+  is renamed first, as an older log is, and the last line names it
+  under `before`; it is said on stderr and in the session's steer
+  too, with that what it took here is in no other copy. Where it
+  can't be renamed nothing is placed and the arrival fails, saying
+  why. Nothing asks first whether a pi here still writes that log:
+  one that does goes on writing under the name, into the log that
+  came.
+- An arrival that isn't whole leaves the older log where it was
   and names none. So does a whole one that can't tell that no pi here
   writes that log and no holder starts it by its path: the session is
   parked or on a host's roster, or a roster here or the park markers
@@ -271,14 +291,19 @@ would have its next start read the session as living here.
   write, so the record a steer names is the machine's word only as
   it was written, which the steer says; where the folder the records
   go in is a link, nothing is written through it and the arrival
-  says so. Each is a whole copy that nothing removes or lists:
+  says so, and where it became one while the record was written the
+  record is named to nobody. Each log put aside is a whole copy that nothing removes or lists:
   `find ~/.pi/agent/sessions -name '*.jsonl.aside-*'` names them, and
   one is safe to remove once nothing in it is wanted that the
   session's log doesn't hold.
 - A session that came back is recorded in the folder its log names
   once a pi here has started it, a whole path read from a log whose
   header names the session, whether a record here named it before or
-  not. Until then its record names the
+  not, and only where that path is a folder on this machine: a log
+  that names a folder removed since, or another machine's, leaves
+  the record where it was, or in the folder its pi runs in where it
+  had none, since Restore can start a session in neither. Until then
+  its record names the
   folder it left, so Restore run before that start begins it there,
   where pi asks whether to fork the one that came. One resumed by its
   log's file and gone on with in another folder is recorded in its
@@ -286,6 +311,7 @@ would have its next start read the session as living here.
   that holds the folders sessions work in by their records holds
   that one too.
 - A log's last message is looked for in its last 64 MiB. Past that it
-  reads as not run since.
+  reads as not run since to a start; an arrival, which would rename
+  it, holds it against the log that came.
 - Under a holder, the window of a start that is turned away may close
   before its line is read. The line is in the system log.

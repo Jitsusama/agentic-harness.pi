@@ -17,9 +17,10 @@
  * ended and the files it lacked. One that comes whole takes it away.
  */
 
-import { lstatSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { cutWhole } from "../../mesh/one-line.ts";
+import { errnoOf } from "../files/errno.ts";
 import { writeWhole } from "../write-whole.ts";
 import type { ArrivalLine } from "./arrive.ts";
 import { handoverMade, unlinked } from "./stage.ts";
@@ -147,7 +148,10 @@ export function leaveArrival(
  * writing nothing, where the folder the records go in is a link or no
  * folder: a fenced command of the quest can make it one, and an
  * arrival runs outside that fence, so it would write wherever the link
- * led.
+ * led. The folder is made here by itself, so one made as a link since
+ * the look fails as it exists, and it is looked at again once the
+ * record is written: one that became a link meanwhile throws too, so
+ * no caller names a record that may lie wherever that link led.
  */
 export function recordArrival(
 	scratch: string,
@@ -155,14 +159,26 @@ export function recordArrival(
 	record: ArrivalRecord,
 ): void {
 	const folder = join(scratch, ARRIVALS);
-	const found = lstatSync(folder, { throwIfNoEntry: false });
-	if (found !== undefined && !found.isDirectory()) {
-		throw new Error(
-			`${folder} is a link or no folder, so this arrival isn't recorded through it.`,
-		);
+	mkdirSync(scratch, { recursive: true });
+	try {
+		mkdirSync(folder);
+	} catch (error) {
+		// Already there, as whatever the look below finds it to be.
+		if (errnoOf(error) !== "EEXIST") throw error;
 	}
+	folderStill(folder, "so this arrival isn't recorded through it");
 	writeWhole(
 		arrivalRecordOf(scratch, session),
 		`${JSON.stringify(record, null, 2)}\n`,
 	);
+	folderStill(
+		folder,
+		"by the time this arrival's record was written, so where that record lies isn't known",
+	);
+}
+
+/** Throws, saying `so`, unless `folder` is itself a folder and no link. */
+function folderStill(folder: string, so: string): void {
+	if (lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return;
+	throw new Error(`${folder} is a link or no folder, ${so}.`);
 }

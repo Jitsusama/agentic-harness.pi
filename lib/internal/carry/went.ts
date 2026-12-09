@@ -224,16 +224,26 @@ function messageAt(line: string): number | undefined {
  * newest.
  */
 export function ranSince(path: string, left: number): boolean {
+	return tookSince(path, left) === true;
+}
+
+/**
+ * As {@link ranSince}, and nothing where that isn't known: the log's
+ * end couldn't be read, or holds no message in the most of it read.
+ * A start reads that as not run since; an arrival, which would rename
+ * the log, asks what it holds instead (older-logs.ts).
+ */
+export function tookSince(path: string, left: number): boolean | undefined {
 	for (const most of LOG_END_BYTES) {
 		const end = endOf(path, most);
-		if (end === undefined) return false;
+		if (end === undefined) return undefined;
 		for (let i = end.lines.length - 1; i >= 0; i -= 1) {
 			const at = messageAt(end.lines[i] ?? "");
 			if (at !== undefined) return at > left;
 		}
 		if (end.whole) return false;
 	}
-	return false;
+	return undefined;
 }
 
 /**

@@ -129,16 +129,21 @@ export function placeCarried(
  *
  * Unlike Restore's, this placing writes over a copy already there: the
  * session went on where it was carried from, so the copy it brings is
- * newer than any this machine kept from an earlier visit.
+ * newer than any this machine kept from an earlier visit. `before` is
+ * handed where it will be written and the file that comes, ahead of
+ * the write, so a caller can keep what stands there; where it throws,
+ * nothing is written.
  */
 export function placeTakenOver(
 	id: string,
 	file: string,
 	homeCwd: string,
 	sessions: string,
+	before?: (path: string, coming: string) => void,
 ): string | undefined {
 	if (!SAFE_ID.test(id) || headerId(file) !== id) return undefined;
 	const path = join(sessionFolderOf(sessions, homeCwd), basename(file));
+	before?.(path, file);
 	writePlaced(file, path, homeCwd);
 	return path;
 }

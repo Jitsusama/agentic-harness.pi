@@ -41,7 +41,7 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
-import { type OlderLogs, olderLogsAside } from "./older-logs.ts";
+import { keptBefore, type OlderLogs, olderLogsAside } from "./older-logs.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import type { Room } from "./room-tree.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
@@ -123,6 +123,12 @@ export type ArrivalLine =
 			 * one. None is known to be a log, so none is counted as one left.
 			 */
 			readonly unseen?: readonly string[];
+			/**
+			 * The log that stood where the one that came was placed, by the
+			 * name it was given first, where it held lines that one doesn't
+			 * begin with: what it took here since is there to read.
+			 */
+			readonly before?: string;
 	  };
 
 /** What arriving needs; its scratch, sessions and unzip bound place the session. */
@@ -187,9 +193,10 @@ export interface Arriving extends Placing {
 	readonly inUse?: (session: string) => string | undefined;
 	/**
 	 * Whether the log at a path took a message here since the session
-	 * arriving was last carried from this machine (went.ts): it holds
-	 * what the copy that came never had, so it is left and said. Left
-	 * out, none is asked of.
+	 * arriving was last carried from this machine (went.ts), or may
+	 * have: it may hold what the copy that came never had, so it is left
+	 * and said unless the log that came begins with all it holds
+	 * (older-logs.ts). Left out, none is asked of.
 	 */
 	readonly ranSince?: (log: string) => boolean;
 }
@@ -310,6 +317,10 @@ async function placeArrived(
 	}
 	mkdirSync(cwd, { recursive: true });
 	let placed: string | undefined;
+	// A session that comes back to the folder it ran in is placed under
+	// the name its log there has: what that log took here meanwhile is
+	// kept under another name before it is written over.
+	let before: string | undefined;
 	try {
 		// pi finds a session in the folder it derives from where it runs, as
 		// its real path, though the node's shell enters `cwd` through any
@@ -319,6 +330,9 @@ async function placeArrived(
 			join(from, sessionFile),
 			realpathSync(cwd),
 			arriving,
+			(path, coming) => {
+				before = keptBefore(path, coming, arriving.clock.now());
+			},
 		);
 	} catch (error) {
 		say({
@@ -346,6 +360,7 @@ async function placeArrived(
 		...(older.aside.length === 0 ? {} : { aside: older.aside }),
 		...(older.kept.length === 0 ? {} : { notAside: older.kept }),
 		...(older.unseen.length === 0 ? {} : { unseen: older.unseen }),
+		...(before === undefined ? {} : { before }),
 	});
 	return true;
 }
@@ -365,11 +380,12 @@ const NONE_OLDER: OlderLogs = { aside: [], kept: [], unseen: [] };
  * that session's logs. Where a pi here may still write them, or a
  * holder start them by their path, each is left and said with why.
  *
- * Nothing compares what an older log holds with what came. One that
- * took a message here since the session was last carried from this
- * machine, as where a person opened it here meanwhile, is left and
- * said, where the arrival can ask that; any other is put aside, kept
- * whole under the name the line says.
+ * One that took a message here since the session was last carried
+ * from this machine, or may have, as where a person opened it here
+ * meanwhile, is held against the log that came where the arrival can
+ * ask that: it is left and said unless that one begins with all it
+ * holds. Any other is put aside unread, kept whole under the name the
+ * line says.
  */
 function olderAside(
 	arriving: Arriving,

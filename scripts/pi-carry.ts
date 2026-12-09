@@ -27,7 +27,9 @@
  * renamed so pi opens only the one placed, under `notAside` each it
  * left, with why, and under `unseen` each place in pi's store it
  * couldn't look at for one (lib/internal/carry/older-logs.ts), each of
- * which it says on stderr too. It adds the
+ * which it says on stderr too; and any arrival's line names under
+ * `before` the log the one that came was placed over, where that one
+ * held lines it doesn't begin with and so was renamed first. It adds the
  * quest's carried notes this machine's memory lacks, and appends how
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
@@ -118,6 +120,7 @@ import {
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import {
+	READ_THERE,
 	tellLeft,
 	UNTIL_RENAMED,
 	UNTIL_SEEN,
@@ -136,7 +139,7 @@ import {
 	keepTiming,
 	type Timed,
 } from "../lib/internal/carry/timings.ts";
-import { carriedAway, ranSince } from "../lib/internal/carry/went.ts";
+import { carriedAway, tookSince } from "../lib/internal/carry/went.ts";
 import {
 	getSection,
 	loadPackageConfig,
@@ -376,7 +379,10 @@ if (arriving) {
 		signal,
 		inUse: looks.inUse,
 		// A log here that took a message since the session last left this
-		// machine may hold what the copy that came never had.
+		// machine may hold what the copy that came never had, so it is held
+		// against that copy before it is renamed. So is one of which that
+		// isn't known: no carry from here stands, or none could be read, so
+		// nothing says when it left, or the log's end couldn't be read.
 		ranSince: (log) => {
 			const away = carriedAway({
 				workspaces,
@@ -384,7 +390,7 @@ if (arriving) {
 				here: thisMachine(),
 				now: Date.now(),
 			});
-			return away !== undefined && ranSince(log, away.at);
+			return away === undefined || tookSince(log, away.at) !== false;
 		},
 		timed: (timed) =>
 			logTiming(
@@ -415,8 +421,16 @@ if (arriving) {
 	// A place that couldn't be looked at is no log left, and is put
 	// right otherwise, so it is said apart.
 	const unseen: string[] = [];
+	// The log the one that came was placed over, where it held more.
+	let before: string | undefined;
 	for (const line of said) {
 		if (line.kind !== "sessions") continue;
+		if (line.before !== undefined) {
+			before = line.before;
+			process.stderr.write(
+				`pi-carry: the log of ${session} that stood where the one that came was placed held lines it doesn't begin with, so it was renamed first: ${oneLine(before)}. ${READ_THERE}\n`,
+			);
+		}
 		for (const left of line.notAside ?? []) {
 			leftWhere.push(left);
 			process.stderr.write(
@@ -480,12 +494,14 @@ if (arriving) {
 			whole,
 			unseen,
 			...(record === undefined ? {} : { record }),
+			...(before === undefined ? {} : { before }),
 		});
-		if (whole && answered && leftWhere.length + unseen.length > 0) {
-			const what = [
-				...(leftWhere.length > 0 ? ["the older logs left"] : []),
-				...(unseen.length > 0 ? ["the places that couldn't be looked at"] : []),
-			].join(" and ");
+		const what = [
+			...(leftWhere.length > 0 ? ["the older logs left"] : []),
+			...(unseen.length > 0 ? ["the places that couldn't be looked at"] : []),
+			...(before === undefined ? [] : ["the log renamed before it"]),
+		].join(" and ");
+		if (whole && answered && what !== "") {
 			process.stderr.write(
 				`pi-carry: ${session} isn't steered of ${what}, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
 			);

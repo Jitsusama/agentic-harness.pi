@@ -36,8 +36,18 @@
  * (`ranSince`), such a log is left and said, for the session to tell
  * the person, unless the log that came begins with all it holds, as a
  * copy an earlier arrival of the same carry placed for another folder
- * does. It costs a second log of the session until one is renamed,
- * which the word says.
+ * does. One of which nothing says when the session left, or whose end
+ * can't be read, is judged the same way, by what it holds alone. It
+ * costs a second log of the session until one is renamed, which the
+ * word says.
+ *
+ * The log the one that came is placed over is asked the same before it
+ * is written (`keptBefore`): a session that comes back to the folder
+ * it ran in is placed under the name its log there has, and what that
+ * log took here meanwhile would otherwise be gone, not renamed. Where
+ * the log that came doesn't begin with all it holds, it is renamed as
+ * the others are, first, and said apart, as the one log here that
+ * was written over.
  *
  * Nothing reads what an arrival writes once its hold ends, so the
  * session that arrived is told of each log left (`tellLeft`), by a
@@ -113,16 +123,23 @@ export interface PuttingAside {
 	readonly held?: string;
 	/**
 	 * Whether the log at a path took a message since the session was
-	 * last carried from this machine: it is then left and said, unless
-	 * the log that came begins with all it holds. Left out, none is
-	 * asked of, and one that did is put aside.
+	 * last carried from this machine, or may have, as where nothing says
+	 * when it left: it is then left and said, unless the log that came
+	 * begins with all it holds. Left out, none is asked of, and one that
+	 * did is put aside.
 	 */
 	readonly ranSince?: (log: string) => boolean;
+	/** How much of two logs is held to compare them, at a time; a test names less. */
+	readonly compared?: number;
 }
 
 /** Why a log is left that took a message since the session left. */
 export const RAN_SINCE =
-	"it took a message after this session was last carried from this machine and holds lines the log that came doesn't begin with, so it is left where the person can read them";
+	"it holds lines the log that came doesn't begin with, and took a message after this session was last carried from this machine or nothing says it took none, so it is left where the person can read them";
+
+/** Why a log is left that couldn't be held against the one that came. */
+export const NOT_COMPARED =
+	"it may have taken a message after this session was last carried from this machine, and whether the log that came begins with all it holds couldn't be read, so it is left where it can be read";
 
 /**
  * Puts aside every log of the session `id` in pi's store `sessions` but
@@ -138,7 +155,7 @@ export function olderLogsAside(
 	placed: string,
 	sessions: string,
 	now: number,
-	{ move = renameSync, held, ranSince }: PuttingAside = {},
+	{ move = renameSync, held, ranSince, compared }: PuttingAside = {},
 ): OlderLogs {
 	const aside: string[] = [];
 	const kept: string[] = [];
@@ -154,7 +171,7 @@ export function olderLogsAside(
 		// By its name first: two looks at one path can differ where the
 		// placed log is written again between them.
 		if (older === placed || fileAt(older) === came) continue;
-		const why = held ?? ranSays(older, placed, ranSince);
+		const why = held ?? ranSays(older, placed, ranSince, compared);
 		if (why !== undefined) {
 			kept.push(`${older}: ${why}`);
 			continue;
@@ -176,12 +193,13 @@ export function olderLogsAside(
  * Why the log at `older` is left for what it took since the session
  * left, as `ranSince` says, or nothing where it took nothing, the log
  * at `placed` begins with all it holds, or none is asked. Short of
- * knowing, it is left: what it may hold is in no other copy.
+ * knowing either, it is left: what it may hold is in no other copy.
  */
 function ranSays(
 	older: string,
 	placed: string,
 	ranSince: PuttingAside["ranSince"],
+	compared: number | undefined,
 ): string | undefined {
 	try {
 		if (!ranSince?.(older)) return undefined;
@@ -189,7 +207,31 @@ function ranSays(
 		// Nothing said it took none.
 		return `whether it took a message here since the session left couldn't be read (${messageOf(error)}), so it is left where it can be read`;
 	}
-	return beginsWith(placed, older) ? undefined : RAN_SINCE;
+	const begins = beginsWith(placed, older, compared);
+	if (begins === undefined) return NOT_COMPARED;
+	return begins ? undefined : RAN_SINCE;
+}
+
+/**
+ * Renames the log that stands at `path`, where the log at `coming` is
+ * about to be placed over it, beside itself with the time `now` after
+ * its name, and answers that name; nothing where no plain file stands
+ * there, or where `coming` begins with all it holds, so that writing
+ * over it loses nothing. One that can't be held against `coming` is
+ * renamed too: what it may hold is in no other copy. It throws where
+ * the rename does, so nothing is then written over it.
+ */
+export function keptBefore(
+	path: string,
+	coming: string,
+	now: number,
+	compared?: number,
+): string | undefined {
+	if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
+	if (beginsWith(coming, path, compared) === true) return undefined;
+	const to = freeName(`${path}.aside-${stampOf(now)}`);
+	renameSync(path, to);
+	return to;
 }
 
 /** How much of two logs is held to compare them, at a time. */
@@ -199,9 +241,14 @@ const COMPARED_AT_ONCE = 2 ** 20;
  * Whether the log at `came` begins, past its header, with all the log
  * at `older` holds past its own: a log is only added to, and placing
  * one rewrites its header alone, so `older` then holds nothing `came`
- * lacks. Not where either can't be read, or has no whole header.
+ * lacks. Nothing where either can't be read, or has no whole header:
+ * the two were then never held against each other.
  */
-function beginsWith(came: string, older: string): boolean {
+function beginsWith(
+	came: string,
+	older: string,
+	chunk = COMPARED_AT_ONCE,
+): boolean | undefined {
 	const open: number[] = [];
 	try {
 		const [its, their] = [older, came].map((path) => {
@@ -209,16 +256,17 @@ function beginsWith(came: string, older: string): boolean {
 			open.push(fd);
 			return { fd, at: pastHeader(fd), size: fstatSync(fd).size };
 		});
-		if (its?.at === undefined || their?.at === undefined) return false;
+		if (its?.at === undefined || their?.at === undefined) return undefined;
 		let left = its.size - its.at;
 		if (left > their.size - their.at) return false;
-		const one = Buffer.alloc(COMPARED_AT_ONCE);
-		const other = Buffer.alloc(COMPARED_AT_ONCE);
+		const one = Buffer.alloc(chunk);
+		const other = Buffer.alloc(chunk);
 		for (let done = 0; left > 0; ) {
-			const most = Math.min(left, COMPARED_AT_ONCE);
+			const most = Math.min(left, chunk);
 			const read = readSync(its.fd, one, 0, most, its.at + done);
-			if (read === 0) return false;
-			if (!filled(their.fd, other, read, their.at + done)) return false;
+			// Shorter than it was a moment ago: no longer the log looked at.
+			if (read === 0) return undefined;
+			if (!filled(their.fd, other, read, their.at + done)) return undefined;
 			if (!one.subarray(0, read).equals(other.subarray(0, read))) return false;
 			done += read;
 			left -= read;
@@ -226,7 +274,7 @@ function beginsWith(came: string, older: string): boolean {
 		return true;
 	} catch {
 		// One that can't be read isn't known to hold nothing more.
-		return false;
+		return undefined;
 	} finally {
 		for (const fd of open) closeSync(fd);
 	}
@@ -280,6 +328,11 @@ export interface TellingLeft {
 	 * what it left, so nothing is told.
 	 */
 	readonly whole?: boolean;
+	/**
+	 * The log the one that came was placed over, by the name it was
+	 * given first, where it held lines that one doesn't begin with.
+	 */
+	readonly before?: string;
 }
 
 /**
@@ -289,7 +342,8 @@ export interface TellingLeft {
  * name, or nothing where none was left and every place was looked at,
  * or a copy here answers its address, or the arrival didn't end whole,
  * and nothing is told. The places that couldn't be looked at are
- * counted and said apart, with what puts those right. Each
+ * counted and said apart, with what puts those right, and so is the
+ * log the one that came was placed over, where that was kept. Each
  * is said on one line, cut in its
  * middle past {@link MOST_OF_ONE} characters, and past the first
  * {@link MOST_TOLD} only counted: a log's path holds a folder's name
@@ -304,10 +358,18 @@ export function tellLeft(
 	root: string,
 	session: string,
 	left: readonly string[],
-	{ answered = false, record, whole = true, unseen = [] }: TellingLeft = {},
+	{
+		answered = false,
+		record,
+		whole = true,
+		unseen = [],
+		before,
+	}: TellingLeft = {},
 ): string | undefined {
 	if (answered || !whole) return undefined;
-	if (left.length === 0 && unseen.length === 0) return undefined;
+	if (left.length === 0 && unseen.length === 0 && before === undefined) {
+		return undefined;
+	}
 	const said = (text: string) => cutMiddle(oneLine(text), MOST_OF_ONE);
 	const where =
 		record === undefined
@@ -323,16 +385,17 @@ export function tellLeft(
 			? "1 older log of it on this machine was left where it was"
 			: `${left.length} older logs of it on this machine were left where they were`;
 	const places = `${unseen.length === 1 ? "1 place" : `${unseen.length} places`} in pi's store here couldn't be looked at`;
-	const told = [
-		...(left.length === 0
-			? []
-			: [`and ${logs}: ${each(left)}. ${UNTIL_RENAMED}`]),
-		...(unseen.length === 0
-			? []
-			: [
-					`${left.length === 0 ? "and" : "Beside that,"} ${places}: ${each(unseen)}. ${UNTIL_SEEN}`,
-				]),
-	];
+	const told: string[] = [];
+	const next = () => (told.length === 0 ? "and" : "Beside that,");
+	if (left.length > 0) {
+		told.push(`${next()} ${logs}: ${each(left)}. ${UNTIL_RENAMED}`);
+	}
+	if (unseen.length > 0) {
+		told.push(`${next()} ${places}: ${each(unseen)}. ${UNTIL_SEEN}`);
+	}
+	if (before !== undefined) {
+		told.push(`${next()} ${WRITTEN_OVER}: ${said(before)}. ${READ_THERE}`);
+	}
 	return giveSteer(root, sessionAddress(session), {
 		text: `This session arrived here, ${told.join(" ")} Carry on where you left off, and say so to the person where it matters to what they do next.`,
 		from: FROM_MACHINE,
@@ -340,6 +403,14 @@ export function tellLeft(
 		at: new Date().toISOString(),
 	});
 }
+
+/** What became of the log the one that came was placed over. */
+const WRITTEN_OVER =
+	"the log of it that stood where this one was placed held lines this one doesn't begin with, so it was renamed before this one was written";
+
+/** What a log so renamed holds, and what it costs. */
+export const READ_THERE =
+	"What it took here while this session was away is there to read and in no other copy; pi lists it under no session.";
 
 /** How many logs left where they were a steer names; the rest it counts. */
 const MOST_TOLD = 5;

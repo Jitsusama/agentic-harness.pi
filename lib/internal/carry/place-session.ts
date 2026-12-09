@@ -44,15 +44,20 @@ export interface Placing {
  * scratch's tmp/, which is never shared, under its own name, and that
  * copy is removed once placed. One that unzips past
  * `placing.largestUnzipped` is refused, saying so, once it passes it.
+ * `before` is handed where the file will be written and the file that
+ * comes, unzipped, ahead of the write: what stands there is written
+ * over, so a caller keeps it then where it must, and where it throws
+ * nothing is placed.
  */
 export async function placeSession(
 	id: string,
 	file: string,
 	cwd: string,
 	placing: Placing,
+	before?: (path: string, coming: string) => void,
 ): Promise<string | undefined> {
 	if (!file.endsWith(ZIPPED)) {
-		return placeTakenOver(id, file, cwd, placing.sessions);
+		return placeTakenOver(id, file, cwd, placing.sessions, before);
 	}
 	const tmp = join(placing.scratch, "tmp");
 	mkdirSync(tmp, { recursive: true });
@@ -65,7 +70,7 @@ export async function placeSession(
 			atMost(placing.largestUnzipped ?? LARGEST_UNZIPPED),
 			createWriteStream(plain),
 		);
-		return placeTakenOver(id, plain, cwd, placing.sessions);
+		return placeTakenOver(id, plain, cwd, placing.sessions, before);
 	} finally {
 		tidyTree(unzipping);
 	}

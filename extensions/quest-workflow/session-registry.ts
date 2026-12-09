@@ -11,6 +11,7 @@
  * from their own files.
  */
 
+import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { sessionSlot } from "../../lib/core/session/slot.ts";
 import {
@@ -140,12 +141,6 @@ export interface OnQuestInput {
 	env?: CarriedEnvironment;
 	/** Its log, whose header names the folder pi opens it in by its id. */
 	sessionFile?: string;
-	/**
-	 * The folder its pi runs in, where `cwd` is another: one swapped onto
-	 * is recorded for the folder its log names, by a pi that works on in
-	 * its own.
-	 */
-	runsIn?: string;
 }
 
 /**
@@ -201,7 +196,7 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 						...(input.env ? { env: input.env } : {}),
 					}),
 					folderNamedBy(input.sessionFile, input.sessionId),
-					input.runsIn ?? input.cwd,
+					input.cwd,
 				)
 			: startedAs(existing, input.env, input.process);
 		// A session that reaches this code is running a process that
@@ -226,15 +221,16 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		now,
 	});
 	// The sweep holds the folders sessions work in by their records.
-	const runsIn = input.runsIn ?? input.cwd;
-	saveRecord(runsIn === fresh.cwd ? fresh : { ...fresh, ranIn: runsIn });
+	saveRecord(input.cwd === fresh.cwd ? fresh : { ...fresh, ranIn: input.cwd });
 }
 
 /**
  * The folder the log of `session` at `file` names, or nothing where
  * none can be read. Restore starts a session in the folder its record
- * names, so only a whole path is taken, and only from a log whose
- * header says it is this session's.
+ * names, so only a whole path is taken, only from a log whose header
+ * says it is this session's, and only where that path is a folder on
+ * this machine: a log's folder may have been removed since, or be
+ * another machine's, and a session can't be started in either.
  */
 function folderNamedBy(
 	file: string | undefined,
@@ -243,7 +239,13 @@ function folderNamedBy(
 	if (file === undefined) return undefined;
 	const header = sessionLogHeader(file);
 	if (header?.id !== session || header.cwd === undefined) return undefined;
-	return isAbsolute(header.cwd) ? header.cwd : undefined;
+	if (!isAbsolute(header.cwd)) return undefined;
+	try {
+		return statSync(header.cwd).isDirectory() ? header.cwd : undefined;
+	} catch {
+		// Not there, or not to be looked at: no folder to start it in.
+		return undefined;
+	}
 }
 
 /**
@@ -333,7 +335,6 @@ export function handOverSession(
 		sessionId: header.id,
 		// Its record's folder is read from its log, held to a whole path.
 		cwd: from.cwd,
-		runsIn: from.cwd,
 		instanceId: from.instanceId,
 		sessionFile: targetSessionFile,
 		...(carriesQuest && from.questId ? { questId: from.questId } : {}),
