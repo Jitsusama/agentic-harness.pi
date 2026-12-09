@@ -154,8 +154,9 @@ function nodeSaysFailed(): void {
 	);
 }
 
-// Each case is given 70 s: a session first looks at its inbox three
-// seconds after it starts, and each wait below may take its ten.
+// Each case is given 30 s, so one that hangs says so soon: a session
+// first looks at its inbox three seconds after it starts, as it does
+// for a person, and each of its two waits below may take its ten.
 describe("a session its own mesh carried, whose close failed and whose node then said the carry failed", () => {
 	it("takes its node's next order where an order carried it", async () => {
 		const one = await carriedSession();
@@ -167,7 +168,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 		expect(
 			one.told.filter((text) => text.includes("came once this session was")),
 		).toEqual([]);
-	}, 70_000);
+	}, 30_000);
 
 	// A run is stopped by what the last Carry latched, and nothing but
 	// the run itself may have looked at the session since the word came.
@@ -183,7 +184,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 		expect(stopped, "runs stopped while it was held as carried").toBe(1);
 		expect(one.aborts(), "none stopped once its node said so").toBe(1);
 		expect(turnedAway(session), "its mark is gone").toBeUndefined();
-	}, 70_000);
+	}, 30_000);
 
 	// An order carried it and its close never landed; that hold had its
 	// time, said here as the registry is told, since the time itself is a
@@ -208,7 +209,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 			one.told.slice(told).filter((text) => text.includes("never left")),
 			"said of the carry that failed",
 		).toEqual([]);
-	}, 70_000);
+	}, 30_000);
 
 	// The other way about: a person's Carry carried it and its close
 	// never landed, and the order that carried it next is the one that
@@ -224,5 +225,5 @@ describe("a session its own mesh carried, whose close failed and whose node then
 
 		expect(one.aborts(), "times the run was stopped").toBeGreaterThan(0);
 		expect(turnedAway(session)).toContain("was carried to penelope");
-	}, 70_000);
+	}, 30_000);
 });

@@ -11,14 +11,16 @@ import {
 	chmodSync,
 	existsSync,
 	mkdirSync,
+	rmSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { noteCarried } from "../../lib/internal/session/carried-note.ts";
+import { PARKED_EXIT } from "../../lib/internal/session/park.ts";
 import { folder, removeAll } from "../lib/internal/carry/support/machines.ts";
 
 const run = promisify(execFile);
@@ -85,8 +87,9 @@ function homeWithFailedCarry(saidAgo = 0) {
 		}),
 	);
 	utimesSync(done, carried / 1000, carried / 1000);
+	const word = join(handover, `${SESSION}.carry-failed.json`);
 	writeFileSync(
-		join(handover, `${SESSION}.carry-failed.json`),
+		word,
 		JSON.stringify({
 			session: SESSION,
 			carry: `${SESSION}:then`,
@@ -96,7 +99,7 @@ function homeWithFailedCarry(saidAgo = 0) {
 			at: new Date(Date.now() - saidAgo).toISOString(),
 		}),
 	);
-	return { home, env, started, done };
+	return { home, env, started, done, word };
 }
 
 /**
@@ -184,6 +187,47 @@ describe("carried-join, where the session's carry failed before it left", () => 
 		expect(joined.code, joined.how).toBe(0);
 		expect(existsSync(again), "it named a next start").toBe(false);
 		expect(existsSync(wake), "it wrote a wake").toBe(false);
+		expect(existsSync(started), "it ran a pi").toBe(false);
+	});
+
+	// The case above shows nothing unless that join knew it was held:
+	// the same holder's record, with no word and an arrival that didn't
+	// come whole, is named the join to start again and parks.
+	it("parks under that same holder, naming it the join again, where no word is there", {
+		timeout: 30_000,
+	}, async () => {
+		const { home, env, started, done, word } = homeWithFailedCarry();
+		rmSync(word);
+		const said = join(
+			dirname(dirname(dirname(done))),
+			"outbox.from-kestrel",
+			`${SESSION}.arrival.json`,
+		);
+		mkdirSync(dirname(said));
+		writeFileSync(
+			said,
+			JSON.stringify({
+				session: SESSION,
+				at: new Date().toISOString(),
+				whole: false,
+				why: "No file came.",
+				lacking: [],
+			}),
+		);
+		const held = join(home, "held");
+		mkdirSync(held);
+		const wake = join(held, "7df34a34.wake");
+		const again = join(held, "7df34a34.again");
+
+		const joined = await joinRun(
+			["--to", "kestrel"],
+			{ ...env, MYCELIUM_WAKE: wake, MYCELIUM_AGAIN: again },
+			join(held, "7df34a34.json"),
+		);
+
+		expect(joined.stdout, joined.how).toContain("didn't come whole");
+		expect(joined.code, joined.how).toBe(PARKED_EXIT);
+		expect(existsSync(again), "it named a next start").toBe(true);
 		expect(existsSync(started), "it ran a pi").toBe(false);
 	});
 

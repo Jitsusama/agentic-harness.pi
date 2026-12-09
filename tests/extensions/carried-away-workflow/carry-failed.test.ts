@@ -28,6 +28,7 @@ import {
 	doneFileIn,
 	exitListenersOf,
 	failedCarry,
+	folder,
 	HERE,
 	holderFor,
 	joinOn,
@@ -321,6 +322,53 @@ describe("a start turned away from a session whose carry's word was wrong", () =
 		expect(existsSync(holder.again), "its holder is told nothing").toBe(false);
 		expect(quieted, "times it went quiet").toBe(0);
 		expect(ctx.shutdown).toHaveBeenCalledOnce();
+	});
+
+	// A host's conversation has no screen: left a note of where it runs,
+	// each window viewing it would join the copy there and never see the
+	// line, which went to the host's journal alone.
+	it("leaves a host's windows no note to join it by, and has the close say why", async () => {
+		const runtime = folder("runtime");
+		const closed: Array<{ id: string; reason: string }> = [];
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "work-background",
+			owner: { pid: process.pid, startedAt: 1 },
+			close(id: string, reason: string) {
+				closed.push({ id, reason });
+			},
+		} as unknown as Host);
+		const write = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
+		// A host keeps the mark for each conversation, while it is installed.
+		let line: string | undefined;
+		try {
+			const handlers = loaded({
+				workspaces: wrong(),
+				process: { env: { AGENTS_RUNTIME_DIR: runtime }, pid: 1, args: [] },
+			});
+			await start(handlers, context("print", logWith(LEFT + 120_000)).ctx);
+			// The close a host is asked isn't awaited; this is its next turn.
+			await new Promise((done) => setImmediate(done));
+			line = turnedAway(SESSION);
+		} finally {
+			uninstall();
+		}
+
+		expect(closed).toEqual([
+			{
+				id: SESSION,
+				reason:
+					"closed, asked by carried-away, since it was carried to kestrel; its log here alone holds what it took on a word that its carry failed, which was wrong, and the host's journal says what opens it here",
+			},
+		]);
+		expect(
+			existsSync(join(runtime, "pi-carried")),
+			"a note its windows would join by",
+		).toBe(false);
+		expect(line).toContain(` ${WRONG} To open it here`);
+		expect(write).toHaveBeenCalledWith(`pi-host: ${line}\n`);
 	});
 });
 

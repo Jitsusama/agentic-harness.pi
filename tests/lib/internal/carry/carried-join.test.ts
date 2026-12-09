@@ -12,11 +12,13 @@ import {
 	failedSays,
 	gaveUpSays,
 	keysWhileWaiting,
-	LONGEST_LOOK_MS,
 	NODE_STARTS_WITHIN_MS,
 	sameMachine,
 } from "../../../../lib/internal/carry/carried-join.ts";
-import type { NodeSession } from "../../../../lib/mesh/node.ts";
+import {
+	NODE_PATIENCE_MS,
+	type NodeSession,
+} from "../../../../lib/mesh/node.ts";
 
 const ATTACH = ["gcp-provider", "run", "kestrel", "--", "mycelium", "attach"];
 
@@ -434,9 +436,51 @@ describe("a carried session whose carry failed before it left", () => {
 		);
 	});
 
+	// Its node writes the word by this machine's clock, so one stamped
+	// ahead of it was said before that clock was set back, or by
+	// something else: it would read as said this minute for good.
+	it("promises no start where the word is stamped ahead of this clock", () => {
+		const now = 10 * 60_000;
+		const ahead = (by: number) =>
+			failedSays("kestrel", { step: "push", said: now + by }, "01a1", now);
+
+		expect(ahead(1)).toBe(
+			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and its word is stamped ahead of this machine's clock: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here.",
+		);
+		expect(ahead(60 * 60_000)).toContain(
+			", and its word is stamped ahead of this machine's clock: ",
+		);
+	});
+
 	// Its node starts the session only once no hold names it, and stops
-	// waiting for that: the window must be gone well inside that wait.
-	it("looks often enough to end inside the time its node waits for the hold to go", () => {
-		expect(LONGEST_LOOK_MS * 2).toBeLessThan(NODE_STARTS_WITHIN_MS);
+	// waiting for that: the window must be gone well inside that wait,
+	// however long it had looked before the word came.
+	it("ends at the look after the word comes, each look well inside the time its node waits for the hold to go", async () => {
+		let word: { step: "push" } | undefined;
+		const look = {
+			...looking([here]),
+			failed: () => word,
+		};
+		const pause = look.pause;
+		look.pause = async (ms: number) => {
+			await pause(ms);
+			// Said during the twelfth wait, long after the waits stopped growing.
+			if (look.pauses.length === 12) word = { step: "push" };
+		};
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			failed: { step: "push" },
+		});
+		expect(look.pauses, "no wait after the one it came in").toHaveLength(12);
+		const longest = Math.max(...look.pauses);
+		expect(look.pauses.slice(-3), "the waits stopped growing").toEqual([
+			longest,
+			longest,
+			longest,
+		]);
+		expect(
+			(longest + NODE_PATIENCE_MS) * 2,
+			"its longest wait and its node's answer, twice over",
+		).toBeLessThan(NODE_STARTS_WITHIN_MS);
 	});
 });

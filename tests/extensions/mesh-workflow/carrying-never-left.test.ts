@@ -248,6 +248,36 @@ describe("a session that carried and stayed open here", () => {
 		expect(told).toBe(1);
 	});
 
+	// By then its done file is set aside and its hold let go, and only
+	// an answer that it never left lifts its mark: a write that threw
+	// past that left it taking nothing, and nothing left to lift it.
+	it("takes prompts again though standard error is closed as it would say so", async () => {
+		const { ctx, home } = session("s-closed");
+		let told = 0;
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => told++,
+		});
+		nodeSaysFailed("s-closed", done);
+		let tried = 0;
+		const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => {
+			tried += 1;
+			throw new Error("write EPIPE");
+		});
+
+		let after: string | undefined = "unasked";
+		try {
+			after = turnedAway("s-closed");
+		} finally {
+			stderr.mockRestore();
+		}
+
+		expect(after, "once its node said so").toBeUndefined();
+		expect(tried, "times it tried to say so").toBe(1);
+		expect(takesPrompt(ctx), "a typed prompt is taken").toBe(true);
+		expect(told, "whoever latched it as carried is told once").toBe(1);
+	});
+
 	it("says so on its screen where it has one, and not on standard error", async () => {
 		const { ctx, home, said } = session("s-screen", true);
 		const done = await carryThisSession(ctx, "penelope", { home });

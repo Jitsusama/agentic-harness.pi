@@ -39,6 +39,7 @@ import {
 	failed,
 	HERE,
 	LEFT,
+	NOW,
 	OTHER,
 	openedIn,
 	QUEST,
@@ -182,6 +183,38 @@ describe("whether a session whose carry from this machine failed is away", () =>
 
 		expect(carriedAway(asked(workspaces))).toBeUndefined();
 		expect(carryFailedHere(asked(workspaces))).toBe("push");
+	});
+
+	// A done file put back by copy is written anew, minutes after its
+	// carry: weighed by the file's time, what a machine said home in
+	// between read as an earlier carry's, and the wrong word stood.
+	it("is still away where a machine said home after its carry and before its done file was put back by copy", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT + 5 * 60_000, QUEST, stampOf(LEFT));
+		failed(workspaces, LEFT);
+		saidHome(workspaces, LEFT + 2 * 60_000, { arriving: true });
+
+		expect(carriedAway(asked(workspaces))).toEqual({
+			at: LEFT + 5 * 60_000,
+			quests: [QUEST],
+			wrong: true,
+		});
+		expect(carryFailedHere(asked(workspaces))).toBeUndefined();
+	});
+
+	// A machine whose clock runs ahead says home a word stamped ahead of
+	// this one. Left out, the word that the carry failed stood for as
+	// long as that clock was ahead, and a start was let in beside it.
+	it("is still away where a machine said home since, stamped ahead of this machine's clock", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		saidHome(workspaces, NOW + 5 * 60_000, { arriving: true });
+
+		expect(carriedAway(asked(workspaces))?.wrong, "its word was wrong").toBe(
+			true,
+		);
+		expect(neverLeft(asked(workspaces))).toBeUndefined();
 	});
 
 	it("is still away where the word names another session, or a step a start may follow", () => {
