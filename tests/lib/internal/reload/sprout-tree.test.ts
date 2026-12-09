@@ -3,6 +3,7 @@
  * again would take, over real folders.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -127,6 +128,14 @@ describe("the tree a sprout's seat runs in", () => {
 		expect(treeMoved(folder, {})).toBe(UNREAD);
 	});
 
+	it("is not where a pipe lies in place of what it stands on, and waits on nothing", () => {
+		const folder = treeAt(`w-${NAME}`);
+		mkdirSync(join(folder, "..", "..", ".git"));
+		execFileSync("mkfifo", [join(folder, "..", "..", ".git", "HEAD")]);
+
+		expect(treeMoved(folder, {})).toBe(UNREAD);
+	});
+
 	it("says a long branch's name only so far", () => {
 		const folder = treeAt(`w-${NAME}`, `ref: refs/heads/${"b".repeat(300)}\n`);
 
@@ -220,6 +229,15 @@ describe("the tree a sprout's seat runs in", () => {
 
 		it("is not where it holds no branch of its sprout's name", () => {
 			const folder = treeAt(`w-${NAME}`, "ref: refs/heads/a-work-branch\n");
+
+			expect(treeMoved(folder, WORD)).toBe(NO_BRANCH_OF_IT);
+		});
+
+		it("is not where a folder of its sprout's name holds longer branches", () => {
+			const folder = treeAt(`w-${NAME}`, `ref: refs/heads/${NAME}/a-part\n`);
+			const heads = join(folder, "..", "..", ".git", "refs", "heads", NAME);
+			mkdirSync(heads, { recursive: true });
+			writeFileSync(join(heads, "a-part"), `${"e4".repeat(20)}\n`);
 
 			expect(treeMoved(folder, WORD)).toBe(NO_BRANCH_OF_IT);
 		});
