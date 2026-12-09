@@ -702,12 +702,15 @@ export async function mainCheckoutOf(
 /**
  * The main checkout of the repository a tree was cut from, or why git
  * couldn't say: pi refused to run git there, as it does in a tree whose
- * repository the fence doesn't guard, or git ran and failed.
+ * repository the fence doesn't guard, with the refusal's words, or git
+ * ran and failed.
  */
 export async function checkoutOf(
 	exec: Exec,
 	path: string,
-): Promise<{ main: string } | { unread: "refused" | "failed" }> {
+): Promise<
+	{ main: string } | { unread: "refused"; said: string } | { unread: "failed" }
+> {
 	const common = await exec("git", [
 		"-C",
 		path,
@@ -715,7 +718,9 @@ export async function checkoutOf(
 		"--path-format=absolute",
 		"--git-common-dir",
 	]);
-	if (common.code === GIT_REFUSED) return { unread: "refused" };
+	if (common.code === GIT_REFUSED) {
+		return { unread: "refused", said: common.stderr };
+	}
 	if (common.code !== 0) return { unread: "failed" };
 	const dir = common.stdout.trim();
 	return { main: basename(dir) === ".git" ? dirname(dir) : dir };
