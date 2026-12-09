@@ -38,6 +38,9 @@ import { startWordsOf } from "../internal/automated.ts";
 import { isPersonText, userTextOf } from "../internal/session/driven.ts";
 import type { Heed } from "./attention.ts";
 
+/** The name the mesh carries its own under when a log rolls over. */
+export const MESH_CARRY = "mesh";
+
 /** What says whether a session is its person's own window. */
 export interface Seat {
 	/** A pi of its own with a window, and no conversation in a pi host. */
@@ -66,7 +69,10 @@ export function isOwnWindow(seat: Seat): boolean {
  * past, since a job's report may come before anyone speaks. False
  * where no user has said anything yet.
  */
-export function opensWithStartWords(branch: readonly unknown[]): boolean {
+export function opensWithStartWords(
+	branch: readonly unknown[],
+	_carry: string = MESH_CARRY,
+): boolean {
 	for (const entry of branch) {
 		const text = userTextOf(entry);
 		if (text === undefined) continue;

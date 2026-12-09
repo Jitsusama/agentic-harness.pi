@@ -9,8 +9,10 @@ import {
 	START_WORDS_REASON,
 	spawnReason,
 } from "../../../lib/internal/automated.ts";
+import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
 import {
 	isOwnWindow,
+	MESH_CARRY,
 	opensWithStartWords,
 	type Seat,
 	turnsOwnWindow,
@@ -109,5 +111,41 @@ describe("what starts a turn in a person's own window", () => {
 		const heed = { attention: "turn", why: "put to it", addressed: true };
 
 		expect(turnsOwnWindow(heed as never), "an agent's ask").toBe(false);
+	});
+});
+
+describe("a log that rolled over, its first words left in the old log", () => {
+	/** The record a roll leaves, carrying `mesh` under the mesh's name. */
+	const rolled = (mesh: unknown) => ({
+		type: "custom",
+		customType: ROLLOVER_RECORD,
+		data: {
+			parentSession: "/logs/before.jsonl",
+			parentLeaf: "e0",
+			dropped: 12,
+			carried: mesh === undefined ? {} : { [MESH_CARRY]: mesh },
+		},
+	});
+	/** What a rolled log keeps: words a person typed, and the record. */
+	const kept = (mesh: unknown) => [user("how far along is it?"), rolled(mesh)];
+
+	it("is a start's where its roll said a start opened it", () => {
+		const branch = kept({ session: "s-1", started: true });
+
+		expect(opensWithStartWords(branch), "an agent's seat").toBe(true);
+	});
+
+	it("is no start's where its roll said none opened it", () => {
+		const branch = kept({ session: "s-1", started: false });
+
+		expect(opensWithStartWords(branch), "his own window").toBe(false);
+	});
+
+	it.each([
+		["a roll from before the mesh said either", { session: "s-1" }],
+		["a roll the mesh carried nothing across", undefined],
+		["a roll whose word is no yes or no", { started: "no" }],
+	] as const)("is taken as a start's after %s", (_what, mesh) => {
+		expect(opensWithStartWords(kept(mesh)), "left as it was").toBe(true);
 	});
 });
