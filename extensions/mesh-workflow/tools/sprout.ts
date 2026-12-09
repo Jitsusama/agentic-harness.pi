@@ -80,10 +80,12 @@ export async function sproutFrom(
 		...(params.machine !== undefined ? { on: params.machine } : {}),
 		...(address ? { from: address } : {}),
 		...(name ? { once: name } : {}),
+		// A name the call brought is an earlier answer's: an ask again.
+		...(name && given ? { again: true } : {}),
 		...(seat.worker ? { worker: true } : {}),
 	};
 	const answered = await sprout(sprouting, cwd, run, signal);
-	if (!answered.ok) return unstarted(answered);
+	if (!answered.ok) return unstarted(answered, Boolean(name && given));
 	if ("sprouted" in answered) return began(answered.sprouted, name);
 	// A worker's ask names no cell to tie to, and its seat has no launcher.
 	return started(answered.started, seat.worker ? undefined : address, seat);
@@ -105,21 +107,26 @@ function nameRefused(
 	}
 	return shapedAsName(given)
 		? undefined
-		: "a name is the one an earlier answer gave, of letters, digits, dots and dashes alone, so give it as it was written";
+		: "a name is the one an earlier answer gave, a letter or digit and then letters, digits, dots, dashes or underscores, 64 in all at most, so give it as it was written";
 }
 
 /**
  * What a sprout that didn't begin, or may have, says: why, and the name
  * it was asked under wherever mycelium ran under one, since only an ask
- * under that name is sure to begin no second lane.
+ * under that name is sure to begin no second lane. One that was itself
+ * an ask `again` and may still have started is told no way to ask a
+ * third time, which would be answered the same.
  */
-function unstarted(answered: Extract<SproutAnswer, { ok: false }>): Answer {
+function unstarted(
+	answered: Extract<SproutAnswer, { ok: false }>,
+	again: boolean,
+): Answer {
 	const under = "under" in answered ? answered.under : undefined;
 	const named = under ? { name: under } : {};
 	const how = `call mesh_sprout with the same words, folder and machine, and name: "${under}"`;
 	if (answered.mayLand) {
-		const again = under ? ` To ask again, ${how}.` : "";
-		return answer(`The sprout may have started; ${answered.reason}.${again}`, {
+		const next = under && !again ? ` To ask again, ${how}.` : "";
+		return answer(`The sprout may have started; ${answered.reason}.${next}`, {
 			mayLand: true,
 			...named,
 		});
