@@ -81,7 +81,9 @@ export interface HereWants {
 	settled(ctx: ExtensionContext, text: string, now?: number): void;
 	/**
 	 * A run their absence judges rests blocked, on `text`: what it is
-	 * blocked on is said for them.
+	 * blocked on is said for them, once while that line stands, as with
+	 * them here. No line of theirs is being answered: one would have
+	 * ended the absence.
 	 */
 	restedBlocked(text: string): void;
 	/**
@@ -191,12 +193,9 @@ export function hereWants(
 			if (unread) wanting.settle("question");
 		},
 		restedBlocked(text) {
-			wanting.say(
-				"blocked",
-				blockedLine(text) || BLOCKED_UNSAID,
-				undefined,
-				text,
-			);
+			const line = blockedLine(text) || BLOCKED_UNSAID;
+			if (saidAlready("blocked", line, false)) return;
+			wanting.say("blocked", line, undefined, text);
 		},
 		passed() {
 			forget(answering);

@@ -244,8 +244,9 @@ a line nothing is saying though its file holds it.
 
 The line is the ask's name. A reply that asks something else and
 ends on the very line that stands is taken for the ask you have, and
-its row keeps the first reply until you write. While you are away a
-`Blocked:` is said at every rest as it was; its notice comes once.
+its row keeps the first reply until you write. While you are away it
+is the same for a `Blocked:` a run rests on: the line it last said is
+not said anew, and its notice comes once.
 
 Your words from the launcher take these back as a typed line does,
 unless they were written before the want first stood.
