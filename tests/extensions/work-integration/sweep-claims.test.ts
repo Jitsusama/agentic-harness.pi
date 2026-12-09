@@ -675,6 +675,22 @@ it("says which share of the ended trees led, and how long each step before the i
 	});
 });
 
+it("says that who led could not be written, and why", async () => {
+	idle.more = { ledBy: "others", ledUnwritten: "EISDIR: a folder stands" };
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		ledUnwritten: unknown;
+	};
+	expect(line.ledUnwritten, "why the turn went unwritten").toBe(
+		"EISDIR: a folder stands",
+	);
+});
+
 it("names at most ten trees a lock kept, the first ten it met", async () => {
 	const locked = Array.from({ length: 12 }, (_, pid) => ({
 		path: `/t/locked-${pid}`,

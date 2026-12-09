@@ -479,7 +479,14 @@ export interface LeftTree {
 /** The steps a sweep times before the idle phase, by name. */
 export type StepsMs = Partial<
 	Record<
-		"held" | "listed" | "orphans" | "stopped" | "ended" | "branches",
+		| "held"
+		| "listed"
+		| "orphans"
+		| "stopped"
+		| "readied"
+		| "ended"
+		| "branches"
+		| "heldAgain",
 		number
 	>
 >;
@@ -585,6 +592,8 @@ export interface SweepOutcome {
 	 * given a share before the idle phase: they take turns, run by run.
 	 */
 	ledBy?: Share;
+	/** Why who led could not be written, where it could not. */
+	ledUnwritten?: string;
 	/**
 	 * How long each step before the idle phase took, in milliseconds
 	 * awake, the other providers' share apart (`othersFirstMs`): reading

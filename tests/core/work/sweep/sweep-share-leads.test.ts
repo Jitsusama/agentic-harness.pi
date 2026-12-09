@@ -10,7 +10,14 @@
  * went run after run, the worktrees always first.
  */
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
@@ -36,6 +43,8 @@ const MINUTE = 60_000;
  * status a minute long, beside three spent trees of another provider
  * whose every take is a minute long too, and a sweep of them given two
  * minutes, one of them the other providers' share where `share` says so.
+ * Each run may be given what its first status, its first take and its
+ * every ask of the holders do beside, and a moment already over.
  */
 async function bothShares(share: number | "none" = MINUTE) {
 	const setup = await setUp();
@@ -51,9 +60,22 @@ async function bothShares(share: number | "none" = MINUTE) {
 	);
 	for (const tree of spent) settleFolder(tree);
 	let clock = 0;
-	const run = async () => {
+	const led = join(dirname(setup.lockPath), SHARE_LED);
+	const run = async (
+		during: {
+			/** As the first worktree's status is asked. */
+			firstStatus?: () => void;
+			/** As the first spent tree is taken. */
+			firstTake?: () => void;
+			/** As the holders are asked, each time; they then let one go. */
+			holdersAsked?: () => void;
+			/** Whether its moment is over as it begins. */
+			over?: boolean;
+		} = {},
+	) => {
 		const began = clock;
 		const asked: string[] = [];
+		let takes = 0;
 		const slow: Exec = async (command, args) => {
 			const answer = await exec(command, args);
 			const tree = args[args.indexOf("-C") + 1] ?? "";
@@ -62,33 +84,62 @@ async function bothShares(share: number | "none" = MINUTE) {
 				args.includes("status") &&
 				ended.includes(tree)
 			) {
+				if (asked.length === 0) during.firstStatus?.();
 				asked.push(tree);
 				clock += MINUTE;
 			}
 			return answer;
 		};
+		const { holdersAsked } = during;
 		const outcome = await sweepEndedTrees({
 			exec: slow,
 			memory: setup.memory,
-			claims: [],
+			claims:
+				holdersAsked === undefined
+					? []
+					: async () => {
+							holdersAsked();
+							// One let go, so they are asked again before the idle phase.
+							return { held: [], untilSpent: [], idleMayTake: ["/t/none"] };
+						},
 			lockPath: setup.lockPath,
 			// A take holds the tree as this process meanwhile.
 			facts: machineWithUs,
 			busyAmong: async () => new Set(),
 			providers: () => [
 				elsewhere(undefined, async (held) => {
+					if (takes++ === 0) during.firstTake?.();
 					clock += MINUTE;
 					rmSync(held.path, { recursive: true, force: true });
 				}),
 			],
 			awake: () => clock,
-			stopsJudgingAt: began + 2 * MINUTE,
+			stopsJudgingAt: during.over ? began : began + 2 * MINUTE,
 			asksWithinMs: 2 * MINUTE,
 			...(share === "none" ? {} : { othersFirstWithinMs: share }),
 		});
 		return { outcome, asked, took: outcome.taken.map((one) => one.path) };
 	};
-	return { run, ended, spent, led: join(dirname(setup.lockPath), SHARE_LED) };
+	/** Another sweep's lock where this one's stood, as after a long sleep. */
+	const lockTaken = () => {
+		renameSync(setup.lockPath, `${setup.lockPath}.aside`);
+		writeFileSync(setup.lockPath, "1");
+	};
+	/** Have every listing of the records take a second, and say the time. */
+	const slowListing = () => {
+		const recall = setup.memory.recall.bind(setup.memory);
+		setup.memory.recall = () => {
+			clock += 1000;
+			return recall();
+		};
+		return () => clock;
+	};
+	return { run, ended, spent, led, lockTaken, slowListing };
+}
+
+/** What `file` says led, or nothing where it isn't there. */
+function ledIn(file: string): unknown {
+	return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 }
 
 describe("the two shares of a bounded sweep's ended trees", () => {
@@ -136,14 +187,79 @@ describe("the two shares of a bounded sweep's ended trees", () => {
 		expect(existsSync(led), "a run with one share wrote who led").toBe(false);
 	});
 
-	it("writes who led as the run chooses, so a run stopped in its first share gives the next the other", async () => {
+	it("has written who led by its first share's first tree, whichever share that is", async () => {
+		// A run killed or failing in its first share still gives the next
+		// run the other: written as the run ends, it would not.
 		const { run, led } = await bothShares();
+		const seen: unknown[] = [];
 
+		await run({ firstStatus: () => seen.push(ledIn(led)) });
+		await run({ firstTake: () => seen.push(ledIn(led)) });
+
+		expect(seen, "what the file said as each first share began").toEqual([
+			{ led: "ended" },
+			{ led: "others" },
+		]);
+	});
+
+	it("leaves the file to the sweep that holds the lock", async () => {
+		const { run, led, lockTaken } = await bothShares();
+
+		const { outcome } = await run({ holdersAsked: lockTaken });
+
+		expect(outcome.ledBy, "who led").toBe("ended");
+		expect(ledIn(led), "what it wrote under another sweep's lock").toBe(
+			undefined,
+		);
+	});
+
+	it("walks no ended worktree once another sweep took its lock in the share that led", async () => {
+		// The lock's one promise is that two sweeps never judge the same
+		// trees at once, and the walk asks nothing of the lock itself.
+		const { run, lockTaken } = await bothShares();
 		await run();
 
-		expect(JSON.parse(readFileSync(led, "utf8")), "who led").toEqual({
+		const second = await run({ firstTake: lockTaken });
+
+		expect(second.outcome.ledBy, "who led").toBe("others");
+		expect(second.outcome.lockLost, "the lost lock said").toBe(true);
+		expect(second.asked, "the worktrees asked their status").toEqual([]);
+		expect(second.outcome.endedLeft, "the worktrees left").toBe(3);
+	});
+
+	it("gives the same share the lead again after a run whose moment was over before either", async () => {
+		// Its leader judged nothing, so a turn spent on it would give the
+		// other share two runs running.
+		const { run, led } = await bothShares();
+		await run();
+
+		const over = await run({ over: true });
+		const after = ledIn(led);
+		const next = await run();
+
+		expect(over.outcome.ledBy, "who led the run that was over").toBe("others");
+		expect(over.took, "what it took").toEqual([]);
+		expect(after, "what the file says after it").toEqual({
 			led: "ended",
 		});
+		expect(next.outcome.ledBy, "who led the run after").toBe("others");
+	});
+
+	it("says its turn went unwritten, and goes on, where the file can't be written", async () => {
+		// The file as it stood names the same leader to every run after,
+		// so a line must say the shares have stopped taking turns.
+		const { run, led, spent } = await bothShares();
+		await run();
+		mkdirSync(`${led}.writing`);
+
+		const second = await run();
+		const third = await run();
+
+		expect(second.took, "the run still judged").toEqual([spent[0]]);
+		expect(second.outcome.ledUnwritten, "why it went unwritten").toEqual(
+			expect.any(String),
+		);
+		expect(third.outcome.ledBy, "who led the run after").toBe("others");
 	});
 
 	it("says how long each step before the idle phase took, the other providers' share apart", async () => {
@@ -158,8 +274,40 @@ describe("the two shares of a bounded sweep's ended trees", () => {
 			listed: 0,
 			orphans: 0,
 			stopped: 0,
+			readied: 0,
 			ended: MINUTE,
 			branches: 0,
+			heldAgain: 0,
 		});
 	});
+
+	it.each([
+		["the ended worktrees", 0],
+		["the other providers' trees", 1],
+	])(
+		"has its steps and the share add up to what it spent reaching the idle phase where %s led",
+		async (_, runsBefore) => {
+			// A run on a loaded disk says where its moment went only if no
+			// stretch of it falls between two figures.
+			const { run, slowListing } = await bothShares();
+			for (let ran = 0; ran < runsBefore; ran++) await run();
+			const clock = slowListing();
+			const began = clock();
+			const asks: number[] = [];
+
+			const { outcome } = await run({
+				holdersAsked: () => {
+					asks.push(clock());
+				},
+			});
+
+			const steps = outcome.stepsMs ?? {};
+			const said =
+				Object.values(steps).reduce((sum, ms) => sum + ms, 0) +
+				(outcome.othersFirstMs ?? 0);
+			expect(asks, "the holders asked as it began and again").toHaveLength(2);
+			expect(said, "what its figures add up to").toBe((asks[1] ?? 0) - began);
+			expect(steps.readied, "listing what the shares judge").toBeGreaterThan(0);
+		},
+	);
 });

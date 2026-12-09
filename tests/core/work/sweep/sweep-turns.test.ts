@@ -7,6 +7,7 @@
 
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -73,6 +74,21 @@ describe("the file that says which share led", () => {
 		expect(() => rememberLed(file, "ended")).not.toThrow();
 		expect(existsSync(file), "no file was written").toBe(false);
 		expect(leadingShare(file)).toBe("ended");
+	});
+
+	it("says why, and throws nothing, where what stands at its writing name can't be removed", () => {
+		const file = join(folder(), SHARE_LED);
+		writeFileSync(file, JSON.stringify({ led: "ended" }));
+		mkdirSync(`${file}.writing`);
+
+		const why = rememberLed(file, "others");
+
+		expect(why, "why the turn went unwritten").toEqual(expect.any(String));
+		expect(leadingShare(file), "the lead the file still gives").toBe("others");
+	});
+
+	it("says nothing where it wrote", () => {
+		expect(rememberLed(join(folder(), SHARE_LED), "others")).toBe(undefined);
 	});
 
 	it("leaves no half-written file beside it", () => {

@@ -139,7 +139,7 @@ export function leadingShare(file: string): Share {
 }
 
 /** Write that `led` went first, where a write that fails costs a turn. */
-export function rememberLed(file: string, led: Share): void {
+export function rememberLed(file: string, led: Share): string | undefined {
 	// One name serves, as only the sweep holding the lock writes.
 	const next = `${file}.writing`;
 	try {
@@ -148,4 +148,5 @@ export function rememberLed(file: string, led: Share): void {
 	} catch {
 		rmSync(next, { force: true });
 	}
+	return undefined;
 }
