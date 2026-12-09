@@ -20,8 +20,9 @@ import { type CallWatch, watchCall } from "../../lib/internal/calls/watch.ts";
 export const ON_A_CALL = "a call the person is on";
 
 /**
- * How long a run asks ended trees their status, from the first one it
- * asks. The trees asked by then are still judged and taken.
+ * How long a run asks ended trees their status, counted while it asks
+ * and not while it judges. The trees asked by then are still judged
+ * and taken.
  */
 export const SWEEP_ASKS_WITHIN_MS = 2 * 60 * 1000;
 

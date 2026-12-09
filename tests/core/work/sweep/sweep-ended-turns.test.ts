@@ -45,8 +45,6 @@ const asksStatus = (
 interface Run {
 	/** How long it asks for; ninety seconds, two trees, when absent. */
 	asksWithinMs?: number;
-	/** How many trees its first slice holds. */
-	slice?: number;
 	/** Hears each tree just before its status is asked. */
 	asking?: (tree: string) => void;
 }
@@ -138,7 +136,6 @@ async function fiveKept() {
 			asksWithinMs: how.asksWithinMs ?? 90_000,
 			judgesWithinMs: 10 * 60_000,
 			walkFrom,
-			...(how.slice === undefined ? {} : { endedSlice: how.slice }),
 		});
 		return asked;
 	};
@@ -176,9 +173,9 @@ describe("the turns of ended sessions' trees", () => {
 			const { ended, run } = await fiveKept();
 
 			const asked = [
-				...(await run(start, { slice: 2 })),
-				...(await run(start, { slice: 2 })),
-				...(await run(start, { slice: 2 })),
+				...(await run(start)),
+				...(await run(start)),
+				...(await run(start)),
 			];
 
 			expect([...new Set(asked)].sort(), "the trees three runs asked").toEqual(
@@ -218,10 +215,10 @@ describe("the turns of ended sessions' trees", () => {
 
 	it("asks a tree made since the last run before any it has judged", async () => {
 		const { run, more } = await fiveKept();
-		for (const _ of [1, 2, 3]) await run(0, { slice: 2 });
+		for (const _ of [1, 2, 3]) await run(0);
 		const fresh = await more("a-fresh");
 
-		const asked = await run(0, { slice: 2 });
+		const asked = await run(0);
 
 		expect(asked[0], "the tree asked first").toBe(fresh);
 	});
@@ -233,12 +230,12 @@ describe("a repository given a fresh tree each run", () => {
 		// with a tree never judged went first each run and spent the
 		// asking, on trees judged a run or two ago.
 		const { run, more, others } = await fiveKept();
-		for (const _ of [1, 2, 3]) await run(0, { slice: 2 });
+		for (const _ of [1, 2, 3]) await run(0);
 		const asked: string[] = [];
 
 		for (const key of ["a-new-one", "a-new-two", "a-new-three", "a-new-four"]) {
 			await more(key);
-			asked.push(...(await run(0, { slice: 2 })));
+			asked.push(...(await run(0)));
 		}
 
 		expect(
@@ -249,23 +246,20 @@ describe("a repository given a fresh tree each run", () => {
 });
 
 describe("what a run remembers of its turns", () => {
-	it("writes each slice's trees as the slice ends, so a run killed later keeps them", async () => {
+	it("writes the trees it judged as it goes, so a run killed later keeps them", async () => {
 		// Written once at its end, a run its unit stopped remembered
 		// nothing, and the next began with the same trees.
 		const { run, turns } = await fiveKept();
 		const written: string[][] = [];
 
 		const asked = await run(0, {
-			slice: 2,
-			asksWithinMs: 150_000,
 			asking: () => written.push(existsSync(turns) ? keptIn(turns) : []),
 		});
 
-		expect(asked, "the trees it asked").toHaveLength(3);
-		expect(
-			written[2]?.sort(),
-			"what was written as the third was asked",
-		).toEqual(asked.slice(0, 2).sort());
+		expect(asked, "the trees it asked").toHaveLength(2);
+		expect(written[1], "what was written as the second was asked").toEqual(
+			asked.slice(0, 1),
+		);
 	});
 
 	it("writes nothing once another sweep holds its lock", async () => {

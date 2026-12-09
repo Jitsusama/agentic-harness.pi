@@ -14,6 +14,10 @@
  * gave each a turn only by chance: on 8 December two runs judged 199
  * and then 156 of about 300. Turns only order the judging, so whatever
  * they remember wrong costs a tree a later turn, never lets one go.
+ *
+ * The file is read as its neighbour is (`sweep-idle-kept.ts`), whole,
+ * and trusted for no more than an order: whatever it holds, no tree
+ * goes by it.
  */
 
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -50,20 +54,32 @@ function isTimes(value: unknown): value is Record<string, number> {
 	);
 }
 
-/** The times kept in `file`, or none when it can't be read whole. */
-function readTimes(file: string): Map<string, number> {
+/**
+ * The times kept in `file`, or none when it can't be read whole. A time
+ * ahead of `now`, as a clock set back or a file written wrong leaves,
+ * is read as now: kept as it stands, its tree would go behind every
+ * other until the clock caught up, which a bounded run might never
+ * reach.
+ */
+function readTimes(file: string, now: number): Map<string, number> {
 	try {
 		const read: unknown = JSON.parse(readFileSync(file, "utf8"));
-		return new Map(isTimes(read) ? Object.entries(read) : []);
+		if (!isTimes(read)) return new Map();
+		return new Map(
+			Object.entries(read).map(([path, at]) => [
+				path,
+				Math.min(Math.max(at, 0), now),
+			]),
+		);
 	} catch {
 		// None yet, or torn: the trees go in the order given, as before.
 		return new Map();
 	}
 }
 
-/** The turns kept in `file`. */
-export function turnsAt(file: string, _now: number = Date.now()): Turns {
-	const times = readTimes(file);
+/** The turns kept in `file`, as read at `now`, in ms since the epoch. */
+export function turnsAt(file: string, now: number = Date.now()): Turns {
+	const times = readTimes(file, now);
 	return {
 		inTurn(trees) {
 			// A stable sort, so trees never judged keep the order given.
