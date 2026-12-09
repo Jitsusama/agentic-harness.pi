@@ -91,9 +91,9 @@ function undressed(line: string): string {
  * quoted higher up takes nothing back.
  */
 export function needsNothing(text: string): boolean {
-	// Stub: the reading follows in the next commit.
-	void [text, lastLineOf];
-	return false;
+	const bare = undressed(lastLineOf(text));
+	if (!NEEDS_YOU.test(bare)) return false;
+	return NOTHING.test(undressed(bare.replace(NEEDS_YOU, "")));
 }
 
 /**

@@ -19,29 +19,33 @@ describe("a reply whose last line says nothing is needed", () => {
 		"needs you: nothing more",
 	]) {
 		it(`reads "${last}" as its word that nothing waits on them`, () => {
-			expect(needsNothing(`It was answered elsewhere.\n\n${last}`)).toBe(true);
+			const reply = `It was answered elsewhere.\n\n${last}`;
+
+			expect(needsNothing(reply), "said nothing is needed").toBe(true);
 		});
 	}
 
 	it("reads none where the mark asks for something", () => {
-		expect(needsNothing("Read it.\n\nNeeds you: your yes to merge")).toBe(
-			false,
-		);
+		const reply = "Read it.\n\nNeeds you: your yes to merge";
+
+		expect(needsNothing(reply), "said nothing is needed").toBe(false);
 	});
 
 	it("reads none where the reply bears no mark", () => {
-		expect(needsNothing("Nothing is needed of you.")).toBe(false);
+		const reply = "Nothing is needed of you.";
+
+		expect(needsNothing(reply), "said nothing is needed").toBe(false);
 	});
 
 	// A mark quoted or said higher up is no ending.
 	it("reads none where the mark is not its last line", () => {
-		expect(needsNothing("Needs you: nothing\n\nA peer's line was read.")).toBe(
-			false,
-		);
+		const reply = "Needs you: nothing\n\nA peer's line was read.";
+
+		expect(needsNothing(reply), "said nothing is needed").toBe(false);
 	});
 
 	it("reads none of a reply with no words", () => {
-		expect(needsNothing("")).toBe(false);
+		expect(needsNothing(""), "said nothing is needed").toBe(false);
 	});
 });
 

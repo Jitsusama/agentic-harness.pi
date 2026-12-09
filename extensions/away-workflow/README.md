@@ -169,7 +169,14 @@ What counts as asking you, away or not (`here.ts`):
   paragraphs, so a closing remark under it hides nothing, with what
   it needs on that line, on the lines under it or in the paragraph
   after it. A mark that says "nothing" asks nothing, and a quoted one
-  is not the reply's own.
+  is not the reply's own. As a reply's last line, `Needs you: nothing`
+  is its word that nothing of it waits on you, and takes back a
+  question or a `Blocked:` an earlier reply left standing, as `Done:`
+  and `Waiting:` do. On 9 December a seat's question was answered
+  through a peer and its row stood on your list, since a session you
+  are not away from is taught neither ending. The model is taught the
+  line beside the mark, and never to write it while an ask of its own
+  still waits on you.
 - **A question the reply ends on:** its last line, or the line its
   closing list of choices stands under. A question with anything else
   after it is taken as answered or rhetorical, and so are a quoted
@@ -184,7 +191,8 @@ What counts as asking you, away or not (`here.ts`):
 - **A run that ends `Blocked:`,** which was listed only while you
   were away, though the machine's word of an absence stood wrong for
   23 hours that week. It stands until you write to the session or a
-  later run ends `Done:` or `Waiting:`, past the end of the absence
+  later run ends `Done:`, `Waiting:` or, with you not away,
+  `Needs you: nothing`, past the end of the absence
   it was said in: back at the machine, you have still not given it
   what it needs. A later run that ends unmarked, as a reply to a
   peer's line does, leaves it standing.
