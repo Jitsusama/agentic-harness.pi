@@ -84,6 +84,14 @@ export interface OrderedCarry {
 	 * so a refusal stamped with it is never a later carry's.
 	 */
 	readonly put?: Date;
+	/**
+	 * What the room it goes to says its pi-carry's arrival takes
+	 * (lib/internal/carry/arrival-takes.ts), as its node copied the
+	 * room's declaration into the steer: the line as the room wrote it,
+	 * or the word for a room that declared none. Absent from a node that
+	 * writes none, whose carry is judged as it was before any word.
+	 */
+	readonly takes?: string;
 }
 
 /**

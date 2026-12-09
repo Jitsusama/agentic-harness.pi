@@ -146,6 +146,19 @@ export async function roomRefusesCarry(
 }
 
 /**
+ * As {@link roomRefusesCarry}, for a carry whose order may hold the
+ * room's word. Not built yet: the word is not judged.
+ */
+export async function roomRefusesOrdered(
+	going: { readonly to: string; readonly takes?: string },
+	held: readonly string[],
+	exec: Exec,
+	from?: LeavingFrom,
+): Promise<string | undefined> {
+	return roomRefusesCarry(going.to, held, exec, from);
+}
+
+/**
  * `why`, a refusal as {@link roomRefuses} says it, said to the person
  * who asked for the carry: with what a room takes and what to do next,
  * since the reason alone names no way on. The reason itself stays as

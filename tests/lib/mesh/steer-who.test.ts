@@ -79,6 +79,44 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 		);
 	});
 
+	// The node copies what the room it goes to declared of its pi-carry
+	// (lib/internal/carry/arrival-takes.ts): its word is kept as it came
+	// for the session to judge, and one that is no line reads as a room
+	// that said nothing, never as a node that didn't ask.
+	it("keeps the word of the room it goes to, where its node wrote one", () => {
+		const ordered = {
+			act: "ordered-carry",
+			to: "penelope",
+			why: "its camera work needs the Mac",
+			by: "WCJQSG",
+			from: "WCJQSG",
+		};
+		const taking = (takes: unknown) =>
+			steerFrom(JSON.stringify({ ...ordered, takes }), "f")?.ordered;
+
+		expect(taking('{"takes":1,"roomTrees":true}')).toEqual({
+			to: "penelope",
+			why: "its camera work needs the Mac",
+			by: "WCJQSG",
+			takes: '{"takes":1,"roomTrees":true}',
+		});
+		expect(taking("unsaid")?.takes, "a room that declared nothing").toBe(
+			"unsaid",
+		);
+		expect(
+			steerFrom(JSON.stringify(ordered), "f")?.ordered,
+			"none from a node that wrote none",
+		).not.toHaveProperty("takes");
+		for (const [what, takes] of [
+			["an object", { takes: 1, roomTrees: true }],
+			["a yes", true],
+			["null", null],
+			["a line far past any a pi-carry prints", "x".repeat(401)],
+		] as const) {
+			expect(taking(takes)?.takes, what).toBe("unsaid");
+		}
+	});
+
 	it("takes no ordered carry that claims the person or misses its words", () => {
 		const ordered = {
 			act: "ordered-carry",

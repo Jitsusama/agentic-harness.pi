@@ -3,7 +3,9 @@
  * saying why, and in words even where what was thrown says nothing: a
  * carry that can't see a tree mustn't leave it behind unasked. One
  * holding a tree the room it would go to doesn't take is held too,
- * naming the tree, while it still runs here.
+ * naming the tree, while it still runs here, and so is one holding a
+ * tree bound for a room's shared trees where the room's own word, as
+ * its order holds it, doesn't say its pi-carry makes one.
  */
 
 import { execFileSync } from "node:child_process";
@@ -73,7 +75,7 @@ const UNTAKEN = new RegExp(
  * What holds a session holding nothing else, as an ordered carry asks
  * after its run, of the machine `to` where it names one.
  */
-const holds = (to?: string) =>
+const holds = (to?: string, takes?: string) =>
 	orderedHolds(
 		{
 			ctx,
@@ -81,7 +83,9 @@ const holds = (to?: string) =>
 			prompts: 0,
 			board: createBoard(mkdtempSync(join(tmpdir(), "ordered-trees-"))),
 			session: SESSION,
-			...(to === undefined ? {} : { to }),
+			...(to === undefined
+				? {}
+				: { going: { to, ...(takes === undefined ? {} : { takes }) } }),
 		},
 		true,
 	);
@@ -176,6 +180,31 @@ describe("a session holding a tree a room doesn't take", () => {
 			expect(why).toMatch(UNTAKEN);
 		} finally {
 			reading.trees = undefined;
+		}
+	});
+
+	// A leaving machine can't see a room, so the room's own word comes
+	// in the order: a tree bound for its shared trees is carried only
+	// where that word says its pi-carry makes one.
+	it("is held for a tree bound for the room's shared trees where the order holds the room's word and it says nothing, and goes where it says so or no word came", async () => {
+		const home = mkdtempSync(join(tmpdir(), "ordered-trees-home-"));
+		const tree = join(home, "world", "trees", "app", "src");
+		mkdirSync(tree, { recursive: true });
+		execFileSync("git", ["init", "-q", tree]);
+		vi.stubEnv("HOME", home);
+		reading.trees = [tree];
+		try {
+			expect(await holds(ROOM, "unsaid"), "a room that says nothing").toBe(
+				`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room says nothing of its own`,
+			);
+			expect(
+				await holds(ROOM, '{"takes":1,"roomTrees":true}'),
+				"a room that says it makes one",
+			).toBeUndefined();
+			expect(await holds(ROOM), "an order with no word").toBeUndefined();
+		} finally {
+			reading.trees = undefined;
+			vi.unstubAllEnvs();
 		}
 	});
 

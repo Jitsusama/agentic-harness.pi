@@ -12,10 +12,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	takesSaid,
+	UNSAID,
+} from "../../../../lib/internal/carry/arrival-takes.ts";
+import {
 	type LeavingFrom,
 	refusesRooms,
 	roomRefuses,
 	roomRefusesCarry,
+	roomRefusesOrdered,
 	toThePerson,
 } from "../../../../lib/internal/carry/room-takes.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -267,6 +272,143 @@ describe("a tree a carry leaves here", () => {
 		expect(await roomRefusesCarry(ROOM, [tree, other], exec, here)).toBe(
 			`it holds ~/src/lib, which ${ROOM} doesn't take`,
 		);
+	});
+});
+
+// A leaving machine can't see a room, and a room whose pi-carry is
+// older than its harness refuses a tree bound for its shared trees
+// once the session has ended here. So the room says what its
+// pi-carry takes, its node's order carries that word, and the session
+// is kept here, running, where the word doesn't say such a tree is
+// made.
+describe("a carry whose order holds the room's word on what its arrival takes", () => {
+	const made: string[] = [];
+	afterEach(() => removeAll(made));
+
+	/** A disk whose marks are a room's, or not. */
+	const said = (room: boolean) => takesSaid({ isFolder: () => room });
+
+	/** A tree on a branch at home's world/trees, as a room's own lies. */
+	const shared = async (name = "app") =>
+		cloneAt(
+			await bareOrigin(made),
+			join(here.home, "world", "trees", name, "src"),
+		);
+
+	it("is refused for a tree bound for the room's shared trees where the room said nothing", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[cut, tree],
+				exec,
+				here,
+			),
+		).toBe(
+			`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room says nothing of its own`,
+		);
+	});
+
+	it("is refused for it where the room's pi-carry says it makes no such tree", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: said(false) },
+				[tree],
+				exec,
+				here,
+			),
+		).toBe(
+			`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room's says it makes none`,
+		);
+	});
+
+	it("goes where the room's pi-carry says it makes such a tree", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: said(true) },
+				[cut, tree],
+				exec,
+				here,
+			),
+		).toBeUndefined();
+	});
+
+	// A node from before the word wrote none: judged as it always was.
+	it("goes as before where its order holds no word", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered({ to: ROOM }, [cut, tree], exec, here),
+		).toBeUndefined();
+	});
+
+	// Every pi-carry puts a tree in the work broker's trees.
+	it("is never refused by the word for a tree the broker cut", async () => {
+		expect(
+			await roomRefusesOrdered({ to: ROOM, takes: UNSAID }, [cut], exec, here),
+		).toBeUndefined();
+	});
+
+	it("isn't refused for a tree the carry leaves here, on no branch or gone", async () => {
+		const tree = await shared();
+		await git(tree, "checkout", "-q", "--detach");
+		const gone = join(here.home, "world", "trees", "gone", "src");
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[tree, gone],
+				exec,
+				here,
+			),
+		).toBeUndefined();
+	});
+
+	it("says the first such tree and counts the rest", async () => {
+		const one = await shared();
+		const other = await shared("lib");
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[one, other],
+				exec,
+				here,
+			),
+		).toMatch(/^it holds ~\/world\/trees\/app\/src and 1 more, which /);
+	});
+
+	// What no room takes is said first, as it always was: the word
+	// changes nothing a room's name alone already refuses.
+	it("says a tree no room takes before the room's word", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[tree, checkout],
+				exec,
+				here,
+			),
+		).toBe(`it holds ~/src/app, which ${ROOM} doesn't take`);
+	});
+
+	it("asks nothing of a machine that is no room, whatever word came", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: "laptop", takes: UNSAID },
+				[tree],
+				exec,
+				here,
+			),
+		).toBeUndefined();
 	});
 });
 
