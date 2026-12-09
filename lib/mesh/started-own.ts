@@ -48,6 +48,14 @@ export interface PersonAsked {
  */
 export const STARTED_WITHIN_MS = 10_000;
 
+/**
+ * How long a start may say it is still going before it is taken as
+ * nobody's. Short beside {@link STARTED_WITHIN_MS}: a node keeps a
+ * start's line as soon as the start is done, and a hold it keeps no
+ * line of answers the same way for good.
+ */
+export const STARTED_GOING_MS = 3_000;
+
 /** How long before a start still going is asked of again. */
 export const STARTED_AGAIN_MS = 200;
 
@@ -100,6 +108,7 @@ export async function personAskedStart(
 	socket: string,
 	withinMs: number = STARTED_WITHIN_MS,
 	againMs: number = STARTED_AGAIN_MS,
+	_goingMs: number = STARTED_GOING_MS,
 ): Promise<PersonAsked | undefined> {
 	const until = Date.now() + withinMs;
 	for (;;) {

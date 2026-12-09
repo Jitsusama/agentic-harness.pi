@@ -117,6 +117,16 @@ describe("asking a node whose ask this session's start was", () => {
 		expect(heard.connections.length).toBeGreaterThan(1);
 	});
 
+	// A hold its node keeps no line of answers so for good, and a
+	// session there should not wait as long as a slow node is given.
+	it("stops asking of a start that never settles well before a slow node's time is up", async () => {
+		await node(() => [JSON.stringify(going)]);
+		const began = performance.now();
+
+		expect(await personAskedStart(socket(), 5_000, 20, 200)).toBeUndefined();
+		expect(performance.now() - began).toBeLessThan(2_000);
+	});
+
 	it("asks once of a start that is kept and nobody the person asked", async () => {
 		const heard = await node(() => [JSON.stringify(started())]);
 
