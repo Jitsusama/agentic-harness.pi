@@ -1123,16 +1123,25 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			turnsSavedAt = awake();
 		};
 		const judged = new Set<string>();
-		const judgeOthers = (stop: () => boolean) =>
-			judgeOtherProviders(deps, facts, release, others, judged, stop, {
+		const judgeOthers = (stop: () => boolean) => {
+			// Each turn is timed from the one before it, or from the pass's
+			// start, so the phases between the two passes count for none.
+			let turnBegan = awake();
+			return judgeOtherProviders(deps, facts, release, others, judged, stop, {
 				kept: remembered,
 				untilSpent: spendable,
 				outcome,
 				taken: (path) => {
+					const ms = Math.round(awake() - turnBegan);
+					if (ms > (outcome.othersSlowest?.ms ?? 0)) {
+						outcome.othersSlowest = { path, ms };
+					}
 					turns.judged(path, deps.now?.() ?? Date.now());
 					if (awake() - turnsSavedAt >= VERDICTS_SAVED_EVERY_MS) saveTurns();
+					turnBegan = awake();
 				},
 			});
+		};
 		const { othersFirstWithinMs } = deps;
 		if (othersFirstWithinMs !== undefined) {
 			const othersBegan = awake();
@@ -1493,6 +1502,14 @@ async function byRepository(
 					path: tree.path,
 					why: unreadWhy(found.unread, gitDir),
 				});
+				// Only where the refusal is the reason said: a tree whose
+				// repository is gone is refused too, and is said as gone.
+				if (found.unread === "refused" && gitDir === undefined) {
+					outcome.gitRefused = [
+						...(outcome.gitRefused ?? []),
+						{ path: tree.path, said: found.said },
+					];
+				}
 			}
 			continue;
 		}

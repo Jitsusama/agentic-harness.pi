@@ -600,6 +600,21 @@ December its journal held nothing of runs 80 minutes long. The line
 says how long it waited its turn, where it did, and that its moment
 stopped it with what that left, so a run cut short doesn't read as
 one that finished.
+The log's line counts the commonest reasons trees were kept in
+`keptFor`. A tree pi's git wouldn't run in is one reason there
+whatever the refusal, so `gitRefused` says which kinds of refusal
+kept them: each refusal's first sentence past the door it may open
+with, its paths said as a folder, with how many trees it kept and
+the first of them, the eight commonest (`sweep-refused.ts`). On 9
+December a run kept 27 trees for that one reason, and nothing
+written said whether a `.git` was a link, a repository stood
+unguarded or a folder held no `.git`. A tree whose repository is
+gone is refused too, and is counted as gone, not here.
+`othersSlowest` names the other providers' tree whose turn took
+longest in the run, and how long: the same run's share for those
+trees took 110 s against a bound of 60, and nothing said which
+tree's take held it. The line only says so: a take begun still runs
+to its end.
 A sweep stands down for an act the machine has armed, a switch to a
 new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms

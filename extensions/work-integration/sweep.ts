@@ -951,6 +951,11 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.othersFirstMs === undefined
 			? {}
 			: { othersFirstMs: outcome.othersFirstMs }),
+		// Which of those trees' turns took longest, so a share past its
+		// bound says what held it.
+		...(outcome.othersSlowest === undefined
+			? {}
+			: { othersSlowest: outcome.othersSlowest }),
 		...(outcome.othersUnjudged === undefined
 			? {}
 			: { othersUnjudged: outcome.othersUnjudged }),
