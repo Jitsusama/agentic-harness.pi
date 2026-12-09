@@ -64,7 +64,10 @@ later start open here; the line that names a machine to join names
 the variable too. A window its holder runs isn't handed to the join
 for such a carry: the join would draw over that line, so the start
 ends with it, the join's words last. The line of the start the
-variable opens says the carry is set aside for good. It is settled as
+variable opens says the carry is set aside for good, where it is:
+its node is asked in between, so the line says it of what stands
+once the moves are made, and not where one is left to move or the
+session reads as away still. It is settled as
 that start opens, before anything is typed, so a start made only to
 read the log settles it too. Where the file can't be moved, the start
 says so and why, naming it. A start the variable opens also sets
@@ -114,8 +117,12 @@ no screen:
   its screen or on
   standard error, that the session takes prompts here again; or,
   where a carry asked since holds it by then, that it takes nothing
-  until that one ends. The mark asks only where nothing had turned
-  the session away before that carry began.
+  until that one ends. Whoever latched the session as carried is
+  told before that line is said, since a window whose close still
+  hangs writes to nothing until then. The mark asks only where
+  nothing had turned the session away before that carry began, and
+  only of the carry the window made, by the stamp its done file held
+  as the mark was made.
 
 A talk sent to it from outside its window says it failed and why,
 rather than standing at delivered, and an answer given from away is
@@ -254,8 +261,9 @@ would have its next start read the session as living here.
 - The window says its node starts the session within a minute. That
   minute is a copy of the node's own wait, not read from it, and is
   counted from the time the word holds: past it, where the word
-  holds no time, or where that time is ahead of this machine's
-  clock, the window says instead that `pi --session ID`
+  holds no time, or where that time is more than two seconds ahead
+  of this machine's clock, the window says instead that
+  `pi --session ID`
   opens the session here where it runs nowhere. Its node starts
   nothing where a hold still named the session when the minute was
   over, and tries no failed carry again, so a window that found the
@@ -274,16 +282,22 @@ would have its next start read the session as living here.
   node started it again or the close failed and it stayed open.
 - A move, and a host's own restarts, ask a carry's hold as it
   stands: for a session that never left and that nothing has looked
-  at, they wait out the hold's quarter hour. A hosted session's
+  at, they wait out the hold's quarter hour. A look at the mark
+  that throws before anything was moved answers that the session
+  left, and the next look is made anew. A hosted session's
   follower looks at the mark twice as it hands a reload to its
   host; only the first of those looks is tested, the second being
   reached with a hold only where a carry began while git was asked.
 - A session still open once it carried, carried again while it
-  stayed open, keeps its mark whatever its node says of the second
-  carry. That carry's done file took the place of the first's, so a
-  word that the second failed says nothing of the first, which
-  went. A start of it is judged by the files alone, and is let in on
-  the second carry's word for as long as that stands.
+  stayed open or by another pi once it ran here again, keeps its
+  mark whatever its node says of the second carry. That carry's
+  done file took the place of the first's, so a word that the second
+  failed says nothing of the first, which went: the mark lifts only
+  on a word of a carry whose done file holds the stamp the window's
+  own did. A window whose done file couldn't be read as it was
+  marked knows no stamp and keeps its mark. A start of it is judged
+  by the files alone, and is let in on the second carry's word for
+  as long as that stands.
 - A done file set aside is believed as a done file is. A command
   under a fence that writes one, with a word home in an outbox of
   the quest, has every start of the session here turned away
@@ -293,7 +307,13 @@ would have its next start read the session as living here.
   start is let in all the same, saying the file stands and why, and
   asking that it be renamed by hand to the name it was meant for and
   not removed: under that name alone a later word of the carry is
-  weighed against it. Nothing checks that it was. A
+  weighed against it. Nothing checks that it was. That is asked
+  only where the naming itself was refused and the file still reads
+  as the carry's; for the name the variable's start gives, which
+  nothing reads, it asks for the rename alone. Where the file
+  wasn't moved for what its handover or the name it would take is
+  (a link, another file, a folder that isn't empty), it asks only
+  that he look at what stands there. A
   word that was wrong is then counted against that carry only while
   the word lies beside its done file: once its node takes the word
   back, what the session took here on it reads as its having run
@@ -309,8 +329,13 @@ would have its next start read the session as living here.
   name away in that instant keeps it. The start's own name lies in
   the handover too and is looked at again before each name made
   from it, so a link put over it has the same instant at each and
-  no longer: the start then ends its move, saying the file stands.
-  Nothing here ran on a Mac.
+  no longer: the start then ends its move, saying where the file
+  lies, which is under the name it was set aside as where its first
+  name had gone by then. No look follows those later namings, so
+  what a link followed in that instant led to keeps the name it was
+  given until a person renames it, and the handover is asked whether
+  it is a link once for each file set aside, not before each name
+  made in it. Nothing here ran on a Mac.
 - Those names of a start's own, three at most, are made in the
   handover and gone within the call, at any start that is let in and
   any look at an open session's mark, not only inside a carry. A
@@ -326,11 +351,14 @@ would have its next start read the session as living here.
   judge it, gives the name back. Where a file newer still took the
   name in that instant, that one keeps it and the one moved is
   gone, as a done file is once a newer carry's takes its place.
-- A start killed between two of those steps leaves the name it made
-  for itself, `<session>.carry-dropped.json.<id>`, which nothing
-  reads and the handover's next push carries. Killed in the instant
-  after it moved a name that turned out to be another file's, it
-  leaves that file under such a name alone.
+- A start killed between two of those steps leaves the names it made
+  for itself, which nothing reads and the handover's next push
+  carries: `<session>.carry-dropped.json.<id>`, or
+  `<session>.carry-opened.json.<id>` from a start the variable
+  opened, and beside either the same name ending `.next` or
+  `.taken`. Killed in the instant after it moved a name that turned
+  out to be another file's, it leaves that file under the name
+  ending `.taken` alone, which may be a newer carry's done file.
 - A machine's word home is its newest alone. Where an arrival there
   came whole and a later one of the same carry didn't, the later
   word is the one read, and a word that the carry failed is believed

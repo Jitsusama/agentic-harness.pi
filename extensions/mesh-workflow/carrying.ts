@@ -79,7 +79,7 @@ import {
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
-import { handoverOf } from "../../lib/internal/carry/handover.ts";
+import { handoverOf, readHandover } from "../../lib/internal/carry/handover.ts";
 import {
 	type CarriedNote,
 	keepingHolds,
@@ -90,6 +90,11 @@ import {
 	type LeavingFrom,
 	roomRefusesCarry,
 } from "../../lib/internal/carry/room-takes.ts";
+import {
+	byHand,
+	letInHere,
+	type Stood,
+} from "../../lib/internal/carry/set-aside.ts";
 import {
 	type Act,
 	keepTiming,
@@ -104,12 +109,7 @@ import {
 	type HoldTiming,
 	holdForCarry,
 } from "../../lib/internal/carry/under-way.ts";
-import {
-	byHand,
-	letInHere,
-	neverLeft,
-	type Stood,
-} from "../../lib/internal/carry/went.ts";
+import { neverLeft } from "../../lib/internal/carry/went.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questsDir } from "../../lib/internal/paths.ts";
@@ -282,7 +282,7 @@ async function carryOut(
 	const back = turnAway(id, leaving(to), { while: () => hold.holds() });
 	try {
 		const file = await carriedOut(ctx, to, places, from);
-		turnAway(id, left(to), { until: unleft(ctx, to, places) });
+		turnAway(id, left(to), { until: unleft(ctx, to, places, file) });
 		return file;
 	} catch (error) {
 		back();
@@ -325,15 +325,49 @@ function left(to: string): string {
  * latched the session as carried and says so once, on its screen and,
  * with none or in a host, on standard error. It is asked only where
  * nothing turned the session away before this carry (turned-away.ts).
+ *
+ * It asks of the carry that wrote the done file at `done` alone, by
+ * the stamp that file holds now: the session may run here again in
+ * another pi and be carried from it, and that carry's failing says
+ * nothing of this one, which went. Whoever was latched is told before
+ * the line is said, since a window whose close still hangs wrote to
+ * nothing until then. A look that throws before anything was moved
+ * answers that it left: the doors that look here read any throw as a
+ * context gone, and one of them then stops looking for good.
  */
 function unleft(
 	ctx: CarriedContext,
 	to: string,
 	places: CarryingPlaces,
+	done: string,
 ): () => boolean {
 	const sessions = ctx.sessionManager;
 	const session = sessions.getSessionId();
 	const log = sessions.getSessionFile();
+	const own = { stamp: readHandover(done)?.at };
+	const looked = lookedAt(ctx, to, places, { session, log, own });
+	return () => {
+		try {
+			return looked();
+		} catch {
+			// Nothing here says it never left, so it stays as carried.
+			return false;
+		}
+	};
+}
+
+/** One look of {@link unleft}, for the `session` whose own carry is `own`. */
+function lookedAt(
+	ctx: CarriedContext,
+	to: string,
+	places: CarryingPlaces,
+	of: {
+		readonly session: string;
+		readonly log: string | undefined;
+		readonly own: { readonly stamp: unknown };
+	},
+): () => boolean {
+	const { session, log, own } = of;
 	return () => {
 		const asked = () => ({
 			workspaces: questWorkspacesRoot(),
@@ -342,7 +376,7 @@ function unleft(
 			...(log === undefined ? {} : { log }),
 			now: (places.now ?? Date.now)(),
 		});
-		const step = neverLeft(asked());
+		const step = neverLeft(asked(), own);
 		if (step === undefined) return false;
 		// Its node may take that word back before the done file is moved:
 		// asked again, a carry whose word went is one that left.
@@ -350,7 +384,13 @@ function unleft(
 		if ("away" in settled) return false;
 		const { stood } = settled;
 		carryNeverLeft(session);
-		places.neverLeft?.();
+		try {
+			places.neverLeft?.();
+		} catch {
+			// A latch that can't be told keeps what it held. The done file is
+			// set aside and the hold let go by now, so the session takes
+			// prompts all the same: stopped here, nothing would lift its mark.
+		}
 		// A carry asked since holds it yet, and marks it as this is said.
 		const next = carryUnderWay(session);
 		const line = `${stayed(to, step, next)}${stood.map(standsYet).join("")}`;

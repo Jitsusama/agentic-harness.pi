@@ -175,9 +175,10 @@ export function gaveUpSays(gaveUp: string, parks: boolean): string {
  * the word later, as one woken again or a join typed by hand does,
  * or finds one that doesn't say when it was said, promises no start:
  * it says what opens the session here. Nor does one whose word is
- * stamped ahead of `now`: its node writes the word by this machine's
- * own clock, so such a word was said before that clock was set back,
- * or by something else, and would read as fresh for good. Where the
+ * stamped ahead of `now` by more than {@link STAMPED_AHEAD_MS}: its
+ * node writes the word by this machine's own clock, so such a word
+ * was said before that clock was set back, or by something else, and
+ * would read as fresh for good. Where the
  * window `stays` for a key, which it may only once no start is
  * coming, the line says so.
  */
@@ -213,15 +214,27 @@ export function failedSays(
 /**
  * Whether its node may still start a session whose carry it said
  * `failed`, at `now`: only within {@link NODE_STARTS_WITHIN_MS} of
- * saying so, by a word that says when and isn't stamped ahead. While
- * it may, a window that holds the session keeps that start back, so
- * it ends at once; past it, the window may stay to be read.
+ * saying so, by a word that says when and isn't stamped ahead by
+ * more than {@link STAMPED_AHEAD_MS}. While it may, a window that
+ * holds the session keeps that start back, so it ends at once; past
+ * it, the window may stay to be read.
  */
 export function nodeStartsStill(failed: FailedWord, now: number): boolean {
 	if (failed.said === undefined) return false;
 	const age = now - failed.said;
-	return age >= 0 && age <= NODE_STARTS_WITHIN_MS;
+	return age >= -STAMPED_AHEAD_MS && age <= NODE_STARTS_WITHIN_MS;
 }
+
+/**
+ * How far ahead of this machine's clock a word may be stamped and
+ * still read as just said: a stamp rounded up to its second, or a
+ * clock stepped back a moment between the write and the look, would
+ * otherwise have a window stay for a key through the very minute its
+ * node starts the session in, and so keep that start back. A word
+ * this little ahead stops reading as fresh moments later than it
+ * should, and no longer.
+ */
+export const STAMPED_AHEAD_MS = 2_000;
 
 /**
  * Whether two names name one machine: mycelium may say `kestrel.local`

@@ -58,14 +58,16 @@ import { hosted } from "../../lib/core/session/host.ts";
 import { endConversation } from "../../lib/core/session/owner.ts";
 import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import {
-	type Away,
 	byHand,
-	carriedAway,
 	dropFailedCarries,
 	dropWrongCarries,
 	letInHere,
-	OPEN_HERE_ENV,
 	type Stood,
+} from "../../lib/internal/carry/set-aside.ts";
+import {
+	type Away,
+	carriedAway,
+	OPEN_HERE_ENV,
 	type Where,
 	whereItWent,
 } from "../../lib/internal/carry/went.ts";
@@ -171,8 +173,13 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				// It runs here again, so another carry of it that failed is none
 				// of its either, as at a start that was let in.
 				const stood = dropFailedCarries(asked);
+				// Said of what stands now, not of what was read before the node
+				// was asked: a word taken back meanwhile leaves a carry no move
+				// here set aside, which turns the next start away as before.
+				const settled =
+					unsettled.length === 0 && carriedAway(askedOf(ctx)) === undefined;
 				const lines = [
-					openedOf(session, away, where, unsettled.length === 0),
+					openedOf(session, away, where, settled),
 					...unsettled.map((left) => unsettledOf(session, left)),
 					...stood.map((left) => stoodOf(session, left)),
 				];
@@ -359,8 +366,8 @@ function refusalOf(
  * What a start the person's variable opened says: that the variable
  * opened the log, and what was known of where the session is, since
  * he typed it and is owed what it may cost; and, where the carry's
- * word was wrong and `settled` says its file was set aside, that
- * later starts open unasked.
+ * word was wrong and `settled` says no carry turns a start away any
+ * more, that later starts open unasked.
  */
 function openedOf(
 	session: string,

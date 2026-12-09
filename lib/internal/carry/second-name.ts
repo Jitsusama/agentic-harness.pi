@@ -28,12 +28,34 @@
  * where a fenced command can put a link over it as well, so it is
  * looked at again before each naming made from it, and one that is
  * no longer the file ends the call with nothing more named: the
- * instant between that look and the naming is all a link has.
+ * instant between that look and the naming is all a link has. No
+ * look follows those namings, so what such a link led to keeps the
+ * name it was given in that instant until a person renames it.
+ *
+ * The two ways a call ends that a caller tells a person of apart are
+ * thrown as their own kinds: the file never given the call's own
+ * name, where nothing was named at all, and that name swapped under
+ * the call, where the file may be left under its second name alone.
  */
 
 import { randomUUID } from "node:crypto";
 import { linkSync, lstatSync, renameSync, rmSync } from "node:fs";
 import { codeOf } from "./beside-record.ts";
+import { messageOf } from "./message.ts";
+
+/**
+ * Thrown where the file couldn't be given the call's own name, as on
+ * a disk that names no file twice: nothing was named, and the file
+ * stands as it did. It says what the naming said.
+ */
+export class NeverNamed extends Error {}
+
+/**
+ * Thrown where the call's own name for the file came to name
+ * something else: nothing more was named from it. Where the first
+ * name was taken away by then, the file is left under its second.
+ */
+export class NameSwapped extends Error {}
 
 /** Names the file at `from` a second time, as `to`, as a hard link does. */
 export type Naming = (from: string, to: string) => void;
@@ -72,10 +94,14 @@ export function setAsideNamed(setting: SettingAside): boolean {
 	if (stood === undefined) return false;
 	// Whatever is named from the call's own name is the file looked at.
 	const name: Naming = (from, to) => {
-		if (from === own && plainAt(own) !== stood) throw new Error(NOT_OWN);
+		if (from === own && !names(own, stood)) throw new NameSwapped(NOT_OWN);
 		naming(from, to);
 	};
-	naming(file, own);
+	try {
+		naming(file, own);
+	} catch (error) {
+		throw new NeverNamed(messageOf(error), { cause: error });
+	}
 	try {
 		if (plainAt(own) !== stood || !meant(own)) return false;
 		alsoNamed(own, aside, name);
@@ -95,7 +121,17 @@ export function setAsideNamed(setting: SettingAside): boolean {
 
 /** Why a call ends that found another file under its own name for the file. */
 const NOT_OWN =
-	"the name this call gave the file to move it by came to name something else, so nothing more was named from it";
+	"the name this call gave the file to move it by no longer names it, so nothing more was named from it";
+
+/** Whether the plain file `stood` is what stands at `path`; not where nothing does. */
+function names(path: string, stood: string): boolean {
+	try {
+		return plainAt(path) === stood;
+	} catch {
+		// Nothing stands there, so it names no file.
+		return false;
+	}
+}
 
 /**
  * Which plain file stands at `path`, by the disk's own number for it,
