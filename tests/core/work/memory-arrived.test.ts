@@ -8,10 +8,45 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProcessFacts } from "../../../lib/core/process/index.ts";
 import type { HeldTree } from "../../../lib/core/work/broker.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
+
+/**
+ * The order a folder's names are listed in, where a test sets one: a
+ * disk lists its files in no order a test can rest on, and which of a
+ * folder's records is read first decides what an unfixed writer took.
+ */
+const listing = vi.hoisted(
+	(): { order?: (names: string[]) => string[] } => ({}),
+);
+vi.mock("node:fs", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs")>();
+	return {
+		...fs,
+		readdirSync: ((path: string, options?: never) => {
+			const found: unknown[] = fs.readdirSync(path, options);
+			const names = found.filter((one) => typeof one === "string");
+			return listing.order === undefined || names.length !== found.length
+				? found
+				: listing.order(names);
+		}) as unknown as typeof fs.readdirSync,
+	};
+});
+
+/** Lists the record filed under `key` before every other, or after. */
+const listed = (key: string, first: boolean) => (names: string[]) => {
+	const own = names.filter((name) => name.startsWith(`${key}.`));
+	const rest = names.filter((name) => !name.startsWith(`${key}.`));
+	return first ? [...own, ...rest] : [...rest, ...own];
+};
+
+/** Each place a tree's own record may be listed among its twins'. */
+const ORDERS = [
+	["before its twins", true],
+	["after its twins", false],
+] as const;
 
 let root: string;
 let cut: string;
@@ -40,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	listing.order = undefined;
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -177,29 +213,34 @@ describe.each(HOLDERS)(
 			).toEqual(["s-one"]);
 		});
 
-		it("is its own record's, never a twin's filed under another key", async () => {
-			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
-			const tree = placed("app");
-			// One listed before its own and one after, on any disk: a folder
-			// lists its files in no order a test can rest on.
-			for (const key of ["a-twin", "z-twin"]) {
-				memory.remember({
-					...tree,
-					identity: { key, shareable: false },
-					arrived: { carries: ["the twin's"] },
-				});
-			}
-			memory.remember(tree);
+		it.each(ORDERS)(
+			"is its own record's, never a twin's filed under another key, listed %s",
+			async (_, first) => {
+				const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+				const tree = placed("app");
+				for (const key of ["a-twin", "z-twin"]) {
+					memory.remember({
+						...tree,
+						identity: { key, shareable: false },
+						arrived: { carries: ["the twin's"] },
+					});
+				}
+				memory.remember(tree);
+				listing.order = listed("app", first);
 
-			await memory.rememberHeldByUs(tree, facts);
+				await createTreeMemory(cut, {
+					sessions: () => ["s-one"],
+				}).rememberHeldByUs(tree, facts);
 
-			expect(arrivedOf("app"), "its own").toBeUndefined();
-			for (const key of ["a-twin", "z-twin"]) {
-				expect(arrivedOf(key), "the twin's").toEqual({
-					carries: ["the twin's"],
-				});
-			}
-		});
+				listing.order = undefined;
+				expect(arrivedOf("app"), "its own").toBeUndefined();
+				for (const key of ["a-twin", "z-twin"]) {
+					expect(arrivedOf(key), "the twin's").toEqual({
+						carries: ["the twin's"],
+					});
+				}
+			},
+		);
 	},
 );
 
@@ -207,24 +248,31 @@ describe.each(HOLDERS)(
 // names its session and no process: a twin's holders written onto it
 // would stay there once the twin is gone, and nothing takes a session
 // off a carry's record.
-it("keeps its own record's holders, never a twin's, where it is written with no process it can name", async () => {
-	const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
-	const tree = placed("app");
-	for (const key of ["a-twin", "z-twin"]) {
-		memory.remember({
-			...tree,
-			identity: { key, shareable: false },
-			owners: [{ pid: 1, startedAt: 1 }],
-			sessions: ["s-twin"],
-		});
-	}
-	memory.remember({ ...tree, sessions: ["s-own"] });
+it.each(ORDERS)(
+	"keeps its own record's holders, never a twin's, where it is written with no process it can name, listed %s",
+	async (_, first) => {
+		const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+		const tree = placed("app");
+		for (const key of ["a-twin", "z-twin"]) {
+			memory.remember({
+				...tree,
+				identity: { key, shareable: false },
+				owners: [{ pid: 1, startedAt: 1 }],
+				sessions: ["s-twin"],
+			});
+		}
+		memory.remember({ ...tree, sessions: ["s-own"] });
+		listing.order = listed("app", first);
 
-	await memory.rememberHeldByUs(tree, UNKNOWN);
+		await createTreeMemory(cut, {
+			sessions: () => ["s-one"],
+		}).rememberHeldByUs(tree, UNKNOWN);
 
-	const own = createTreeMemory(cut)
-		.recall()
-		.find((one) => one.identity.key === "app");
-	expect(own?.sessions).toEqual(["s-own", "s-one"]);
-	expect(own?.owners, "no twin's processes").toBeUndefined();
-});
+		listing.order = undefined;
+		const own = createTreeMemory(cut)
+			.recall()
+			.find((one) => one.identity.key === "app");
+		expect(own?.sessions).toEqual(["s-own", "s-one"]);
+		expect(own?.owners, "no twin's processes").toBeUndefined();
+	},
+);

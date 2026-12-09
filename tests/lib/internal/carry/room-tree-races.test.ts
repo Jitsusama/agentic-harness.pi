@@ -144,8 +144,9 @@ describe("a returning session's tree whose place was taken as the carried one wa
 			for (const clone of readdirSync(room.making)) {
 				rmSync(join(room.making, clone), { recursive: true });
 			}
-			renaming.before = (_from, to) => {
-				if (to !== tree) return;
+			// Only the move back comes out of the folder for trees put aside.
+			renaming.before = (from) => {
+				if (!from.startsWith(room.aside)) return;
 				throw new Error("EACCES: the disk won't have it back");
 			};
 		});

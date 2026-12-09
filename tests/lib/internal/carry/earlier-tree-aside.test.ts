@@ -1,10 +1,10 @@
 /**
  * What becomes of a folder that was moved as a tree came to be put
- * aside and isn't the one judged the session's own: it goes back by
- * the place's name, and where it can't, or the name leads elsewhere by
- * then, that is said, and never as the session's earlier tree. The
- * instant between the two renames is reached by a rename that is told
- * of first.
+ * aside and isn't the one judged the session's own: it goes back into
+ * the folder it came out of, whatever that folder's name leads to by
+ * then, and where it can't, that is said, and never as the session's
+ * earlier tree. The instant before each rename is reached by a rename
+ * that is told of first.
  */
 
 import {
@@ -13,19 +13,25 @@ import {
 	readdirSync,
 	readFileSync,
 	renameSync,
+	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { carryOf } from "../../../../lib/internal/carry/arrival-holds.ts";
 import {
+	asideUnready,
 	NOT_JUDGED,
+	notOwnEarlier,
 	putAside,
+	putBack,
 } from "../../../../lib/internal/carry/earlier-tree.ts";
 import {
 	doneFileOf,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
+import { OPEN_FILES } from "../../../../lib/internal/carry/held-folder.ts";
 import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
 import { standsAs } from "../../../../lib/internal/carry/stands-as.ts";
 import { SESSION } from "./support/arriving.ts";
@@ -74,8 +80,34 @@ function asItIsMovedTo(to: string, once: () => void): void {
 	};
 }
 
+/** Does `once` as what lies at `from` is renamed, the first time. */
+function asItIsMovedFrom(from: string, once: () => void): void {
+	renaming.before = (asked) => {
+		if (asked !== from) return;
+		renaming.before = undefined;
+		once();
+	};
+}
+
+/** Another's folder elsewhere, and the place's folder made a link to it. */
+function linkedElsewhere(trees: string, path: string): string {
+	const elsewhere = join(folder(made, "elsewhere"), "app");
+	mkdirSync(join(elsewhere, "src"), { recursive: true });
+	writeFileSync(join(elsewhere, "src", "another.txt"), "another's\n");
+	renameSync(dirname(path), join(trees, "app-moved"));
+	symlinkSync(elsewhere, dirname(path));
+	return elsewhere;
+}
+
+/** A system that names no open file as a path: a folder that isn't there. */
+const noOpenFiles = () => join(folder(made, "system"), "fd");
+
+/** Why a case skips where a folder can't be held open: only Linux names an open file as a path. */
+const BY_NAME = "this system names no open file as a path";
+const holdsOpen = existsSync(OPEN_FILES);
+
 describe("a folder moved as a tree came to be put aside that isn't the one judged", () => {
-	it("is put back by the place's name, and nothing is put aside", () => {
+	it("is put back where it stood, and nothing is put aside", () => {
 		const { trees, aside, path } = placeTaken();
 
 		const put = putAside(path, trees, aside, 7, "1:2:3");
@@ -101,7 +133,7 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 
 	it("is named where it lies, where it couldn't be put back", () => {
 		const { trees, aside, path, kept } = placeTaken();
-		asItIsMovedTo(path, () => {
+		asItIsMovedFrom(kept, () => {
 			throw new Error("EACCES: the disk won't have it back");
 		});
 
@@ -119,11 +151,7 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 	// no fence may grant the session, so nothing is renamed at all.
 	it("is not moved at all where the folder its place lies in leads elsewhere before the first rename", () => {
 		const { trees, aside, path } = placeTaken();
-		const elsewhere = join(folder(made, "elsewhere"), "app");
-		mkdirSync(join(elsewhere, "src"), { recursive: true });
-		writeFileSync(join(elsewhere, "src", "another.txt"), "another's\n");
-		renameSync(dirname(path), join(trees, "app-moved"));
-		symlinkSync(elsewhere, dirname(path));
+		const elsewhere = linkedElsewhere(trees, path);
 		const judged = standsAs(join(elsewhere, "src"));
 		const renamed: string[] = [];
 		renaming.before = (from) => renamed.push(from);
@@ -140,18 +168,96 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 		expect(readdirSync(aside), "what was put aside").toEqual([]);
 	});
 
-	// A link put above the place between the two renames takes the
-	// second wherever it leads.
-	it("is said to lie elsewhere where the place's name led elsewhere by the time it was put back", () => {
-		const { trees, aside, path } = placeTaken();
+	// A link put above the place between the two renames would take the
+	// second wherever it leads: a folder written where no fence grants.
+	it("goes back into the folder it came out of, not through a link put above the place by then, and that is said", ({
+		skip,
+	}) => {
+		skip(!holdsOpen, BY_NAME);
+		const { trees, aside, path, kept } = placeTaken();
 		const elsewhere = join(folder(made, "elsewhere"), "app");
 		mkdirSync(elsewhere);
-		asItIsMovedTo(path, () => {
+		asItIsMovedFrom(kept, () => {
 			renameSync(dirname(path), join(trees, "app-moved"));
 			symlinkSync(elsewhere, dirname(path));
 		});
 
 		const put = putAside(path, trees, aside, 7, "1:2:3");
+
+		expect(put).toEqual({
+			refused: `What stood there when it came to be put aside isn't the tree judged this session's own. It was moved back into the folder it came out of, which lies at "${join(trees, "app-moved")}" by now, not at ${dirname(path)}.`,
+		});
+		expect(readdirSync(elsewhere), "where the link leads").toEqual([]);
+		expect(
+			readdirSync(join(trees, "app-moved", "src")),
+			"the folder it came out of",
+		).toEqual(["theirs.txt"]);
+		expect(readdirSync(aside), "what was put aside").toEqual([]);
+	});
+
+	// A link put above the place between the look and the first rename
+	// would have a folder taken from wherever it leads, one no fence
+	// grants, and put where fenced commands write.
+	it("takes nothing from where a link put above the place for the first rename leads, and is put back where it stood", ({
+		skip,
+	}) => {
+		skip(!holdsOpen, BY_NAME);
+		const { trees, aside, path, kept } = placeTaken();
+		let elsewhere = "";
+		asItIsMovedTo(kept, () => {
+			elsewhere = linkedElsewhere(trees, path);
+			// The folder is back under its name by the second rename.
+			asItIsMovedFrom(kept, () => {
+				rmSync(dirname(path));
+				renameSync(join(trees, "app-moved"), dirname(path));
+			});
+		});
+
+		const put = putAside(path, trees, aside, 7, "1:2:3");
+
+		expect(put).toEqual({ refused: NOT_JUDGED });
+		expect(readdirSync(join(elsewhere, "src")), "where the link led").toEqual([
+			"another.txt",
+		]);
+		expect(readdirSync(path), "what stands at the place").toEqual([
+			"theirs.txt",
+		]);
+		expect(readdirSync(aside), "what was put aside").toEqual([]);
+	});
+
+	it("is the one judged still where a link was put above the place for the rename, and nothing where that leads is moved", ({
+		skip,
+	}) => {
+		skip(!holdsOpen, BY_NAME);
+		const { trees, aside, path, kept } = placeTaken();
+		const judged = standsAs(path);
+		let elsewhere = "";
+		asItIsMovedTo(kept, () => {
+			elsewhere = linkedElsewhere(trees, path);
+		});
+
+		const put = putAside(path, trees, aside, 7, judged ?? "");
+
+		expect(put).toEqual({ at: kept });
+		expect(readdirSync(kept), "what was put aside").toEqual(["theirs.txt"]);
+		expect(readdirSync(join(elsewhere, "src")), "where the link led").toEqual([
+			"another.txt",
+		]);
+	});
+
+	// Only Linux names an open file as a path. Elsewhere the renames go
+	// by the place's name, and one that led elsewhere by the second is
+	// said.
+	it("goes back by the place's name on a system that names no open file, and is said to lie wherever that led", () => {
+		const { trees, aside, path, kept } = placeTaken();
+		const elsewhere = join(folder(made, "elsewhere"), "app");
+		mkdirSync(elsewhere);
+		asItIsMovedFrom(kept, () => {
+			renameSync(dirname(path), join(trees, "app-moved"));
+			symlinkSync(elsewhere, dirname(path));
+		});
+
+		const put = putAside(path, trees, aside, 7, "1:2:3", noOpenFiles());
 
 		expect(put).toEqual({
 			refused: `What stood there when it came to be put aside isn't the tree judged this session's own. It was moved back by the name of its place, ${path}, which led elsewhere by then, so it lies wherever that name led and not where it stood.`,
@@ -160,6 +266,22 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 			"theirs.txt",
 		]);
 		expect(readdirSync(aside), "what was put aside").toEqual([]);
+	});
+
+	it("is put back where it stood on such a system too, and refused through a link there", () => {
+		const { trees, aside, path } = placeTaken();
+
+		const put = putAside(path, trees, aside, 7, "1:2:3", noOpenFiles());
+		const elsewhere = linkedElsewhere(trees, path);
+		const linked = putAside(path, trees, aside, 8, "1:2:3", noOpenFiles());
+
+		expect(put).toEqual({ refused: NOT_JUDGED });
+		expect(linked).toEqual({
+			refused: `The folder its place lies in, ${dirname(path)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+		});
+		expect(readdirSync(join(elsewhere, "src")), "where the link leads").toEqual(
+			["another.txt"],
+		);
 	});
 
 	it("is left aside where it is the one judged, under its place and the time", () => {
@@ -171,6 +293,134 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 		expect(judged, "the folder judged").toEqual(expect.any(String));
 		expect(put).toEqual({ at: kept });
 		expect(readdirSync(kept)).toEqual(["theirs.txt"]);
+	});
+});
+
+describe("a tree put aside that goes back, the carried one having found no place", () => {
+	it("lies at its place again", () => {
+		const { trees, aside, path, kept } = placeTaken();
+		putAside(path, trees, aside, 7, standsAs(path) ?? "");
+
+		const left = putBack(kept, path);
+
+		expect(left, "what it says is left").toBeUndefined();
+		expect(readdirSync(path)).toEqual(["theirs.txt"]);
+		expect(readdirSync(aside), "what lies aside").toEqual([]);
+	});
+
+	// By its name alone, the session's own tree would land wherever a
+	// link put above its place leads.
+	it.each([
+		["", undefined],
+		[" on a system that names no open file", noOpenFiles],
+	])(
+		"stays aside, and is said to, where the folder its place lies in is a link by then%s",
+		(_, open) => {
+			const { trees, aside, path, kept } = placeTaken();
+			putAside(path, trees, aside, 7, standsAs(path) ?? "");
+			const elsewhere = join(folder(made, "elsewhere"), "app");
+			mkdirSync(elsewhere);
+			renameSync(dirname(path), join(trees, "app-moved"));
+			symlinkSync(elsewhere, dirname(path));
+
+			const left = putBack(kept, path, open?.());
+
+			expect(left).toBe(
+				`the tree this session left there before is kept whole at ${kept}, since the folder its place lies in, ${dirname(path)}, leads elsewhere by now and nothing is moved through it`,
+			);
+			expect(readdirSync(elsewhere), "where the link leads").toEqual([]);
+			expect(readdirSync(kept), "what lies aside").toEqual(["theirs.txt"]);
+		},
+	);
+
+	it("stays aside where the disk won't have it back, saying what the disk said", () => {
+		const { trees, aside, path, kept } = placeTaken();
+		putAside(path, trees, aside, 7, standsAs(path) ?? "");
+		asItIsMovedFrom(kept, () => {
+			throw new Error("EACCES: the disk won't have it back");
+		});
+
+		const left = putBack(kept, path);
+
+		expect(left).toBe(
+			`the tree this session left there before is kept whole at ${kept}, since it couldn't be put back: EACCES: the disk won't have it back`,
+		);
+	});
+});
+
+describe("the room's folder for trees put aside", () => {
+	// A link at the folder it lies in would have it made, and a tree
+	// then renamed, wherever that link leads.
+	it("isn't ready where the folder it lies in is a link, and nothing is made where that leads", () => {
+		const trees = folder(made, "trees");
+		const elsewhere = folder(made, "elsewhere");
+		const work = join(trees, ".pi-work");
+		symlinkSync(elsewhere, work);
+
+		const unready = asideUnready(join(work, ".returned"));
+
+		expect(unready).toBe(
+			`The room's folder for trees put aside lies past a link at ${work}, which would send what an arrival writes wherever it leads, so no tree is put aside through it.`,
+		);
+		expect(readdirSync(elsewhere), "where the link leads").toEqual([]);
+	});
+
+	it("is made, with the folder it lies in, where neither stands", () => {
+		const aside = join(folder(made, "trees"), ".pi-work", ".returned");
+
+		expect(asideUnready(aside), "why it isn't ready").toBeUndefined();
+		expect(readdirSync(aside), "what it holds").toEqual([]);
+	});
+});
+
+// The move is held to the folder looked at before the tree was read.
+// Asked about whichever stands there by then, the records could vouch
+// for a folder swapped in for the asking and out again before the move.
+describe("the folder a returning session's records are asked about", () => {
+	it("is the one looked at before the tree was read, which the move is held to", async () => {
+		const { room, from, tree } = await returningTo(made);
+		const [handed] = readHandover(doneFileOf(from, SESSION))?.trees ?? [];
+		if (handed === undefined) throw new Error("no tree was carried");
+		const before = standsAs(tree);
+		const seen: (string | undefined)[] = [];
+		const notOwn = (one?: string) => {
+			seen.push(one);
+			return undefined;
+		};
+
+		await roomTree(exec, handed, from, tree, room, () => undefined, notOwn);
+
+		expect(before, "the folder that stood there").toEqual(expect.any(String));
+		expect(seen.at(-1), "what the last asking was handed").toBe(before);
+	});
+
+	it("isn't the session's own where the records name another folder than the one seen, whatever stands there as they are asked", async () => {
+		const { room, records, from, tree, named } = await returningTo(made);
+		const carry = carryOf(readHandover(doneFileOf(from, SESSION))?.at);
+		const holding = {
+			records,
+			home: room.home,
+			session: SESSION,
+			...(carry === undefined ? {} : { carry }),
+		};
+		const asked = (seen?: string) =>
+			notOwnEarlier(
+				holding,
+				named,
+				tree,
+				() => false,
+				() => [],
+				seen,
+			);
+
+		expect(carry, "the carry arriving").toEqual(expect.any(String));
+		expect(
+			asked(standsAs(tree)),
+			"the folder its arrival made",
+		).toBeUndefined();
+		expect(asked("1:2:3")).toBe(
+			"the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since",
+		);
 	});
 });
 
@@ -194,8 +444,8 @@ describe("a returning session's tree as another folder is moved in its stead and
 				renameSync(tree, moved);
 				mkdirSync(tree);
 				writeFileSync(join(tree, "theirs.txt"), "another's\n");
-				renaming.before = (asked, to) => {
-					if (to !== tree || !asked.startsWith(room.aside)) return;
+				renaming.before = (asked) => {
+					if (!asked.startsWith(room.aside)) return;
 					throw new Error("EACCES: the disk won't have it back");
 				};
 				return undefined;
@@ -244,8 +494,8 @@ describe("a returning session's tree as another folder is moved in its stead and
 				renameSync(tree, moved);
 				mkdirSync(tree);
 				writeFileSync(join(tree, "theirs.txt"), "another's\n");
-				renaming.before = (asked, to) => {
-					if (to !== tree || !asked.startsWith(room.aside)) return;
+				renaming.before = (asked) => {
+					if (!asked.startsWith(room.aside)) return;
 					throw new Error("EACCES: the disk won't have it back");
 				};
 				return [];

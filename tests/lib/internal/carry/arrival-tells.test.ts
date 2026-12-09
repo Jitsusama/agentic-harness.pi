@@ -120,6 +120,28 @@ describe("telling an arrived session of its trees", () => {
 		]);
 	});
 
+	it("tells again of a place whose folder lies stranded elsewhere than it told of", () => {
+		const root = folder(made, "steer");
+		const { teller } = telling(root);
+		const stranded = {
+			kind: "tree",
+			path: "/home/w/world/trees/app",
+			did: "refused",
+			stranded: "/kept/app.earlier-2",
+		} as const;
+		teller.said(stranded);
+		steersOf(root);
+
+		const same = teller.said({ ...stranded });
+		const told = teller.said({ ...stranded, stranded: "/kept/app.earlier-9" });
+
+		expect(same, "the same folder, told of already").toBeUndefined();
+		expect(told, "the steer's name").toEqual(expect.any(String));
+		expect(steersOf(root)).toEqual([
+			expect.stringMatching(/to "\/kept\/app\.earlier-9"/),
+		]);
+	});
+
 	it("tells of a folder that isn't the session's, moved and not moved back, as its line is said and in words of its own", () => {
 		const root = folder(made, "steer");
 		const { teller } = telling(root);

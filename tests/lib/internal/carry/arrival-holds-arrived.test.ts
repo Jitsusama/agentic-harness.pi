@@ -24,7 +24,6 @@ import {
 import { standsAs } from "../../../../lib/internal/carry/stands-as.ts";
 import { SESSION } from "./support/arriving.ts";
 import { folder, removeAll } from "./support/machines.ts";
-import { TREES } from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -35,7 +34,7 @@ function arrivedAt() {
 	const records = join(folder(made, "records"), "cut");
 	const tree = join(home, "src", "app");
 	mkdirSync(tree, { recursive: true });
-	const holding = { records, trees: join(home, TREES), home, session: SESSION };
+	const holding = { records, home, session: SESSION };
 	return { records, tree, holding };
 }
 

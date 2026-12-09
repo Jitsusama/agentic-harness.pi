@@ -346,6 +346,22 @@ describe("the carried tree put in the place of one put aside", () => {
 		);
 	});
 
+	// A session told of a folder moved where none was would look for
+	// work put aside that nothing put there.
+	it("is told of nowhere where no folder was moved for it", async () => {
+		const { room, records, first } = await returningTo(made);
+		const heard: unknown[] = [];
+
+		const { tree: line } = await arriveOn(made, room, first, {
+			records,
+			moved: (told) => heard.push(told),
+		});
+
+		expect(line, "the line of its tree").toMatchObject({ kind: "tree" });
+		expect(line, "no folder put aside").not.toHaveProperty("earlier");
+		expect(heard, "what was told of as moved").toEqual([]);
+	});
+
 	// What was made is looked at where it was made, which no fenced
 	// command writes: the place is anyone's a moment after.
 	it("is recorded as the folder the arrival made, whatever stands at its place by the time its record is written", async () => {

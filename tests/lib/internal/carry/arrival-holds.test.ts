@@ -4,6 +4,7 @@
  * with it, so a carry onward from here finds the trees it holds.
  */
 
+import { createHash } from "node:crypto";
 import {
 	copyFileSync,
 	existsSync,
@@ -61,6 +62,10 @@ const made: string[] = [];
 afterEach(() => removeAll(made));
 
 const { carried, carriedOn } = arrivals(made);
+
+/** The print a record's key carries of the whole path it is filed for. */
+const printOfPath = (path: string) =>
+	createHash("sha256").update(path).digest("hex").slice(0, 8);
 
 /** A room's own folders, as an arrival on it is given them. */
 const foldersOf = ({ trees, store, making, aside }: TestRoom) => ({
@@ -250,7 +255,7 @@ describe("a session that arrives with a tree", () => {
 
 	// Filed as git's own, a worktree would read as an agent's cut for
 	// trust, and as one nobody is known to hold for a sweep.
-	it("files a tree among the work tool's under its folder's name, as the carry's whether it is a clone or a worktree", async () => {
+	it("files a tree among the work tool's under a name of its place, as the carry's whether it is a clone or a worktree", async () => {
 		const origin = await bareOrigin(made);
 		const { from } = await carriedFrom(made, origin, [TREES, "app-topic"]);
 		const cloning = folder(made, "arriving");
@@ -262,16 +267,22 @@ describe("a session that arrives with a tree", () => {
 		await arriveWith(cloning, from, cloned);
 		await arriveWith(cutting, from, cut);
 
+		const keyIn = (home: string) =>
+			expect.stringMatching(
+				new RegExp(
+					`^carried-.*app-topic-${printOfPath(join(home, TREES, "app-topic"))}$`,
+				),
+			);
 		expect(written(cloned)).toEqual([
 			expect.objectContaining({
-				identity: { key: "app-topic", shareable: false },
+				identity: { key: keyIn(cloning), shareable: false },
 				path: join(cloning, TREES, "app-topic"),
 				providerId: "carried",
 			}),
 		]);
 		expect(written(cut)).toEqual([
 			expect.objectContaining({
-				identity: { key: "app-topic", shareable: false },
+				identity: { key: keyIn(cutting), shareable: false },
 				path: join(cutting, TREES, "app-topic"),
 				providerId: "carried",
 			}),
@@ -297,7 +308,7 @@ describe("a session that arrives with a tree", () => {
 		createTreeMemory(records).remember(earlier);
 
 		const unheld = await holdArrived(
-			{ records, trees: join(home, TREES), home, session: SESSION },
+			{ records, home, session: SESSION },
 			tree,
 			true,
 		);
@@ -338,7 +349,7 @@ describe("a session that arrives with a tree", () => {
 		const before = written(records);
 
 		const unheld = await holdArrived(
-			{ records, trees: join(home, TREES), home, session: SESSION },
+			{ records, home, session: SESSION },
 			tree,
 			true,
 		);
@@ -437,7 +448,7 @@ describe("a session that arrives with a tree", () => {
 		const before = written(records);
 
 		const unheld = await holdArrived(
-			{ records, trees: join(home, TREES), home, session: SESSION },
+			{ records, home, session: SESSION },
 			join(home, "app"),
 			false,
 		);
@@ -446,17 +457,18 @@ describe("a session that arrives with a tree", () => {
 		expect(written(records), "the records after").toEqual(before);
 	});
 
-	// A record's file is named for its key, and a done file names the
-	// folder a key among the work tool's trees is read from.
+	// A record's file is named for its key, so one that holds another
+	// tree under the key this one would take is somebody's record.
 	it("writes none over a record of another tree filed under the name this one would take", async () => {
 		const home = folder(made, "arriving");
 		const other = join(home, "src", "theirs");
 		mkdirSync(other, { recursive: true });
-		const tree = join(home, TREES, "carried-src-theirs");
+		const tree = join(home, "src", "app");
 		mkdirSync(tree, { recursive: true });
+		const key = `carried-src-app-${printOfPath(tree)}`;
 		const records = join(folder(made, "records"), "cut");
 		createTreeMemory(records).remember({
-			identity: { key: "carried-src-theirs", shareable: false },
+			identity: { key, shareable: false },
 			path: other,
 			providerId: "carried",
 			sessions: ["s-other"],
@@ -464,15 +476,44 @@ describe("a session that arrives with a tree", () => {
 		const before = written(records);
 
 		const unheld = await holdArrived(
-			{ records, trees: join(home, TREES), home, session: SESSION },
+			{ records, home, session: SESSION },
 			tree,
 			true,
 		);
 
 		expect(unheld).toBe(
-			`The work tool's records hold another tree, "${other}", under the name this one is filed under, "carried-src-theirs", so it wasn't written over and a carry onward from here leaves this tree behind.`,
+			`The work tool's records hold another tree, "${other}", under the name this one is filed under, "${key}", so it wasn't written over and a carry onward from here leaves this tree behind.`,
 		);
 		expect(written(records), "the records after").toEqual(before);
+	});
+
+	// A folder's name among the work tool's trees is a done file's word,
+	// and the broker hands whatever a record of that name points at to
+	// the next session asking for the branch the name stands for.
+	it("files a tree it made among the work tool's trees under a name of its place, never the name the broker files that folder by", async () => {
+		const home = folder(made, "arriving");
+		const tree = join(home, TREES, "worktree-app-topic");
+		mkdirSync(tree, { recursive: true });
+		const records = join(folder(made, "records"), "cut");
+
+		const unheld = await holdArrived(
+			{ records, home, session: SESSION },
+			tree,
+			true,
+		);
+
+		expect(unheld, "it was written").toBeUndefined();
+		const [record, ...more] = written(records);
+		expect(more, "one record").toEqual([]);
+		expect(record).toMatchObject({
+			identity: {
+				key: expect.stringMatching(
+					new RegExp(`^carried-.*worktree-app-topic-${printOfPath(tree)}$`),
+				),
+			},
+			path: tree,
+			providerId: "carried",
+		});
 	});
 
 	// A fenced command can write a done file, so the session one names
@@ -563,7 +604,7 @@ describe("a session that arrives with a tree", () => {
 				branch: "topic",
 				did: "cloned",
 				unheld: expect.stringMatching(
-					/^The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: .+/,
+					/^The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: "[^"\n]+"$/,
 				),
 			},
 		]);
@@ -690,7 +731,6 @@ describe("telling an arrived session which trees the records don't name it on", 
 		};
 		const holding = {
 			records: elsewhere,
-			trees: join(home, TREES),
 			home,
 			session: SESSION,
 			carry: "t1",
