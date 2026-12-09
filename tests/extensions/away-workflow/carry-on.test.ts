@@ -94,13 +94,87 @@ describe("what the session is told", () => {
 		const wanting = {
 			say: () => {},
 			settle: (kind: string) => settled.push(kind),
+			standing: () => ({ said: "Shall I merge?" }),
 		};
 		askedNotice("PLAN-9", "Shall I merge?", memory);
 
-		takeBackOnNothingLeft("Took it.\n\nWaiting: #12.", wanting, memory);
+		const taken = takeBackOnNothingLeft(
+			"Took it.\n\nWaiting: #12.",
+			wanting,
+			memory,
+		);
 
 		expect(settled).toEqual(["question"]);
+		expect(taken, "an ending is its own record").toBeUndefined();
 		expect(askedNotice("PLAN-9", "Shall I deploy?", memory)).toBeDefined();
+	});
+
+	it("answers with the question a Needs you: nothing line took back", () => {
+		const memory = freshCarryOn();
+		const settled: string[] = [];
+		const wanting = {
+			say: () => {},
+			settle: (kind: string) => settled.push(kind),
+			standing: () => ({ said: "Shall I merge?" }),
+		};
+		askedNotice("PLAN-9", "Shall I merge?", memory);
+
+		const taken = takeBackOnNothingLeft(
+			"A peer merged it.\n\nNeeds you: nothing, a peer merged it.",
+			wanting,
+			memory,
+		);
+
+		expect(settled).toEqual(["question"]);
+		expect(taken).toEqual({
+			asked: "Shall I merge?",
+			by: "Needs you: nothing, a peer merged it.",
+		});
+		expect(askedNotice("PLAN-9", "Shall I deploy?", memory)).toBeDefined();
+	});
+
+	// The session asked nothing: the row says a reply answered them
+	// unseen, which the model cannot know stands.
+	it("takes back no unseen answer by a Needs you: nothing line", () => {
+		const memory = freshCarryOn();
+		const settled: string[] = [];
+		const wanting = {
+			say: () => {},
+			settle: (kind: string) => settled.push(kind),
+			standing: () =>
+				({ said: "Answered you: green.", answered: true }) as const,
+		};
+
+		const taken = takeBackOnNothingLeft(
+			"Told the peer.\n\nNeeds you: nothing",
+			wanting,
+			memory,
+		);
+		expect(settled, "left to the window that shows it").toEqual([]);
+		expect(taken).toBeUndefined();
+
+		takeBackOnNothingLeft("Done: all of it.", wanting, memory);
+		expect(settled, "an ending still ends it").toEqual(["question"]);
+	});
+
+	it("takes nothing back, and says nothing, where no question stands", () => {
+		const memory = freshCarryOn();
+		const wanting = {
+			say: () => {},
+			settle: () => {},
+			standing: () => undefined,
+		};
+
+		expect(
+			takeBackOnNothingLeft("Read it.\n\nNeeds you: nothing", wanting, memory),
+		).toBeUndefined();
+		expect(
+			takeBackOnNothingLeft(
+				"Read it.\n\nNeeds you: nothing else",
+				wanting,
+				memory,
+			),
+		).toBeUndefined();
 	});
 
 	it("keeps a question standing and carries on with the rest", () => {
@@ -111,6 +185,19 @@ describe("what the session is told", () => {
 			carryOnText(open, true),
 			"a Waiting: line would take a standing question back",
 		).toContain("it still needs their answer, end with `Blocked:`");
+	});
+
+	// The carry-on is where a run closes on what it could do with its
+	// question still out: it names every line that would take it back.
+	it("tells a run under a standing question each line that takes it back", () => {
+		const text = carryOnText(open, true);
+
+		expect(text).toContain(
+			"a `Done:` or `Waiting:` line takes the question back, and so does a last line `Needs you: nothing`",
+		);
+		expect(text).toContain(
+			"write none of the three while it still needs their answer",
+		);
 	});
 });
 
