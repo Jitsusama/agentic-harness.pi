@@ -45,7 +45,7 @@ import {
 	startUnasked,
 	type Unasked,
 } from "../../lib/internal/session/started-ask.ts";
-import { askedGrant, isAsked, pointedAtBy } from "./asked.ts";
+import { askedGrant, isAsked, onlyPointedAt, pointedAtBy } from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
@@ -125,6 +125,10 @@ const STILL = {
 		"The person asked for a review of this change, and that posts on their ask: put what there is to say in a draft with review_draft and publish that.",
 	pointed:
 		"asks for a review of what a link leads to. Where this change is what it leads to, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their ask.",
+	"only pointed":
+		"The person's line does nothing but point, at this change or at a link that led here, and a review of it posts on that. Where a review is what they want of it, put what there is to say in a draft with review_draft and publish that.",
+	"only pointed at a link":
+		"does nothing but point at a link. Where what it leads to asks them for a review of this change, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their line.",
 	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
 };
 
@@ -225,13 +229,17 @@ export async function postingFor(
 			ask !== undefined && "spent" in ask
 				? `${listed.why} Also, the line the person typed ("${ask.spent.slice(0, SPENT_MOST)}") spoke of one change and went on ${ask.on}, so it asks for no comment here: one goes here once a line they type in this session's window names this change or speaks of several.`
 				: listed.why;
+		// Whether a bare pointer wants a review is the session's reading.
+		const bare = onlyPointedAt(session, change, proposal.url);
 		if (isAsked(session, change, proposal.url)) {
-			return { may: false, why: `${why} ${STILL.asked}`, asked: true };
+			const still = bare ? STILL["only pointed"] : STILL.asked;
+			return { may: false, why: `${why} ${still}`, asked: true };
 		}
 		// Of a change the session picked nothing says the person asked.
 		const pointer = pointedAtBy(session, change, proposal.url);
 		if (pointer !== undefined) {
-			return { may: false, why: `${why} ${pointer} ${STILL.pointed}` };
+			const pointed = bare ? STILL["only pointed at a link"] : STILL.pointed;
+			return { may: false, why: `${why} ${pointer} ${pointed}` };
 		}
 		const untyped = ask === undefined ? nobodys : "";
 		return { may: false, why: `${why}${untyped} ${STILL.draft}` };
