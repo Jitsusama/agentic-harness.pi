@@ -963,6 +963,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		// each step before the idle phase took, so a run that reached none
 		// of one share says what spent its moment.
 		...(outcome.ledBy === undefined ? {} : { ledBy: outcome.ledBy }),
+		...(outcome.ledUnwritten === undefined
+			? {}
+			: { ledUnwritten: outcome.ledUnwritten }),
 		...(outcome.stepsMs === undefined ? {} : { stepsMs: outcome.stepsMs }),
 		...(outcome.lockLost ? { lockLost: true } : {}),
 		// A run whose holders' let-go trees came to none says why, so eight

@@ -630,12 +630,26 @@ other providers' share got none and 232 of their folders stood, as
 in the runs before it. `ledBy` on the line says which went first,
 and `stepsMs` how long each step before the idle phase took: reading
 what is held, listing each repository, the orphans, the removals a
-run left stopped, the ended worktrees and the branches they settled.
-The other providers' share says its own time in `othersFirstMs`. The
-file is written as the run chooses, so a run killed in its first
-share still gives the next the other. It orders the judging and no
-more: it frees nothing a run would have kept. A host's own sweeps
-give no such share, so they write none and say neither.
+run left stopped, readying and listing what the shares judge
+(`readied`), the ended worktrees, the branches they settled and
+asking the holders again (`heldAgain`). The other providers' share
+says its own time in `othersFirstMs`, and with it the steps add up
+to what the run spent reaching the idle phase, whichever share led.
+The file is written as the run chooses, so a run killed in its first
+share still gives the next the other; a run whose moment was over
+before either share writes nothing, so its leader leads again. A
+file that can't be written leaves the same share leading run after
+run, and each such line says why in `ledUnwritten`. Where another
+sweep takes the lock in a leading share of the other providers'
+trees, the ended worktrees are not walked and are counted in
+`endedLeft`. It orders the judging and no more: it takes no tree a
+run would have kept. A branch trunk holds, settled, can go one run
+sooner where the other providers' tree that had it out went first.
+A provider's call that hangs in a leading share costs the ended
+worktrees that run, where it cost them nothing before; `ledBy`,
+`othersFirstMs` and `othersFirstSlowest` say so. A host's own
+sweeps give no such share, so they write no file and say no
+`ledBy`; `stepsMs` is on every run's line.
 A sweep stands down for an act the machine has armed, a switch to a
 new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms

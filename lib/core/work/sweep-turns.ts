@@ -138,15 +138,25 @@ export function leadingShare(file: string): Share {
 	}
 }
 
-/** Write that `led` went first, where a write that fails costs a turn. */
+/**
+ * Write that `led` went first. A write that fails costs a turn and no
+ * more, and answers why, so its run can say that the turns stand
+ * still: the file as it stood names the same leader to the next run.
+ */
 export function rememberLed(file: string, led: Share): string | undefined {
 	// One name serves, as only the sweep holding the lock writes.
 	const next = `${file}.writing`;
 	try {
 		writeFileSync(next, JSON.stringify({ led }));
 		renameSync(next, file);
-	} catch {
-		rmSync(next, { force: true });
+		return undefined;
+	} catch (error) {
+		try {
+			rmSync(next, { force: true });
+		} catch {
+			// A folder standing at that name, say: nothing here removes it,
+			// and the run goes on, saying its turn went unwritten.
+		}
+		return error instanceof Error ? error.message : String(error);
 	}
-	return undefined;
 }
