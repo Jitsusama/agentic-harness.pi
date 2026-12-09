@@ -74,6 +74,7 @@ import {
 	type TreeMemory,
 } from "./memory.ts";
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
+import type { NodeTally } from "./node-stands.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
 	checkoutOf,
@@ -499,6 +500,11 @@ export interface SweepOutcome {
 	 * reads the same.
 	 */
 	endedStood?: number;
+	/**
+	 * What the node's word of how sessions stand kept, and how many trees
+	 * it said nothing of were judged as before, where a node was asked.
+	 */
+	node?: NodeTally;
 	/**
 	 * Whether `stopsJudgingAt` came before or during the idle phase, which
 	 * then took nothing more.

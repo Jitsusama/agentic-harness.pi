@@ -15,6 +15,7 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { HeldTree, TreeBroker } from "./broker.ts";
+import type { NodeStands, NodeTally } from "./node-stands.ts";
 import { readPlain } from "./plain-file.ts";
 
 /** What tells a tree is in use beyond its record's owners. */
@@ -56,6 +57,18 @@ export interface UseSigns {
 	 * since a session that resumed in a new process may be working in it.
 	 */
 	bootedAt?: number;
+	/**
+	 * How the machine's node says the sessions the records name stand
+	 * (node-stands.ts). Asked only of trees nothing above keeps, and it
+	 * only ever keeps one: where it can't be read the trees are judged as
+	 * without it.
+	 */
+	nodeStands?(): Promise<NodeStands>;
+	/**
+	 * The sessions a handover on this machine marks as having left alive,
+	 * by session id. Asked only where the node says nothing of a session.
+	 */
+	leftAlive?(): Promise<ReadonlySet<string>>;
 }
 
 /**
@@ -64,6 +77,27 @@ export interface UseSigns {
  * named whose git has moved since this boot began.
  */
 export async function treesInUse(
+	signs: UseSigns,
+	trees: readonly HeldTree[],
+): Promise<HeldTree[]> {
+	return (await inUseWithNode(signs, trees)).trees;
+}
+
+/**
+ * The trees something is working in, as {@link treesInUse} names them,
+ * and with them those the node's word keeps, in the order given, beside
+ * a count of what that word did where a node was asked.
+ */
+export async function inUseWithNode(
+	signs: UseSigns,
+	trees: readonly HeldTree[],
+): Promise<{ trees: HeldTree[]; node?: NodeTally }> {
+	// The node isn't asked yet.
+	return { trees: await inUseHere(signs, trees) };
+}
+
+/** The trees this machine's own signs say something is working in. */
+async function inUseHere(
 	signs: UseSigns,
 	trees: readonly HeldTree[],
 ): Promise<HeldTree[]> {
