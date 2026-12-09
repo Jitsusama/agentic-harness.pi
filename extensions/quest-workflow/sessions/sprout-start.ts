@@ -487,6 +487,11 @@ async function madeId(
  * Say nothing of a sprout's seed on a start that restored a quest
  * instead: its environment was replayed onto a session that made its
  * quest before, and the node's prose would only ask for a second one.
+ * The seed still says what the session was started with, so its node
+ * is asked again whose ask that was (`again`), off the start's path:
+ * a seat the person started for a review takes its ask up again from
+ * it (lib/internal/session/started-ask.ts). A node that can't be
+ * asked leaves the start as it was, and the host's log says so.
  */
 export function hushReplayedSprout(
 	state: QuestState,
@@ -494,10 +499,15 @@ export function hushReplayedSprout(
 	again: (ctx: ExtensionContext, raw: string) => Promise<void> = askSeatsNode,
 ): void {
 	const hints = pendingWords(ctx).hints;
-	if (hints && state.questId && sproutSeedFrom(hints.sprout)) {
-		hints.firstWords = "";
-	}
-	void again;
+	const raw = hints?.sprout;
+	if (!hints || !raw || !state.questId || !sproutSeedFrom(raw)) return;
+	hints.firstWords = "";
+	again(ctx, raw).catch((error: unknown) => {
+		const why = error instanceof Error ? error.message : String(error);
+		process.stderr.write(
+			`[quest-workflow] a replayed sprout's node couldn't be asked who asked its start: ${why}\n`,
+		);
+	});
 }
 
 /** A quest found holding an alias, its folder, and whether it has ended. */

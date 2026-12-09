@@ -100,9 +100,10 @@
  * remark, reply and follow-up on a change it names or read, by a
  * draft's publish or a remark sent by itself, until that change is
  * merged or closed, he says not to review it, or he says to stop.
- * The seat's own log keeps it, and a pi that starts on that
- * conversation takes it up where its node still says he asked that
- * very ask (seat.ts). No window of his shows it, so the
+ * A pi that starts on the seat again takes it up from the seed that
+ * start is handed and its node's word for that seed, and from the
+ * seat's own log only what no node knows of it (seat.ts). No window
+ * of his shows it, so the
  * session is told to say what went, or that its send failed. That he
  * asked is the word of the machine whose node counted the start, its
  * reading of the process that asked, and never proof: an agent there
@@ -145,6 +146,7 @@ import { type SessionRef, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import {
 	forgetStartedAsk,
+	seatsAsk,
 	startWords,
 	takeStartedAsk,
 } from "../../lib/internal/session/started-ask.ts";
@@ -159,7 +161,14 @@ import {
 	takeKept,
 	writeKept,
 } from "./asked-kept.ts";
-import { forgetBegun, isBeyond, takesIn } from "./begun.ts";
+import {
+	begunByOthers,
+	forgetBegun,
+	isBeyond,
+	noteBegun,
+	takesIn,
+	tellBegun,
+} from "./begun.ts";
 
 /** How long an ask stands: a review asked for today, not last week's. */
 const ASKED_FOR_MS = 24 * 60 * 60 * 1000;
@@ -243,14 +252,22 @@ interface Asked {
 	seat?: Seat;
 }
 
-/** The ask a session's seat was started with, as its log keeps it. */
+/** The ask a session's seat was started with, and its log. */
 interface Seat {
 	ask?: Ask;
 	/** The hash its node said, which names the ask. */
 	words?: string;
-	write?: (held: SeatHeld) => void;
-	/** What the log was last told, so the same is told once. */
+	write?: (held: SeatKept) => void;
+	/** Whether the run the seat is in follows another's words. */
+	others?: () => boolean;
+	/** What the log last kept, so the same is written once. */
 	last?: string;
+	/**
+	 * Set where pi started on the seat again, until its node has said
+	 * the person asked and the ask is taken up, or they say to stop:
+	 * what the log kept of it before, where it kept any.
+	 */
+	again?: { readonly kept?: SeatKept };
 }
 
 /** `state`'s typed asks as a record holds them: no words, no heads, nothing of a start's. */
@@ -283,34 +300,66 @@ function keepNow(state: Asked): void {
 	keepSeat(state);
 }
 
+/** The most changes a seat's log keeps in either list: the newest. */
+const SEAT_KEYS_MOST = 200;
+
 /**
  * Tell the seat's log what `state` holds of the ask it was started
- * with, where that changed since it was last told. One taken back
+ * with, where that changed since the log last kept it. One taken back
  * whole is told as stopped, so no start after takes it up. A log that
- * can't be written leaves the ask to this process, as it was.
+ * can't be written leaves the ask to this process, as it was, and is
+ * told again at the next change.
  */
 function keepSeat(state: Asked): void {
 	const seat = state.seat;
 	if (seat?.ask === undefined || seat.words === undefined) return;
 	const { ask } = seat;
-	const held: SeatHeld = {
-		text: ask.text,
+	writeSeat(seat, {
 		at: ask.at,
-		from: ask.started ?? "",
 		words: seat.words,
-		read: [...(ask.read ?? [])],
-		declined: [...(state.declined ?? [])],
+		read: [...(ask.read ?? [])].slice(-SEAT_KEYS_MOST),
+		declined: [...(state.declined ?? [])].slice(-SEAT_KEYS_MOST),
 		reaches: state.pointing?.ask === ask && state.pointing.posted !== true,
+		byOthers: seat.others?.() === true,
 		stopped: !state.asks.includes(ask),
-	};
+	});
+}
+
+/** Write `held` to `seat`'s log, where it differs from what that last kept. */
+function writeSeat(seat: Seat, held: SeatKept): void {
+	if (seat.write === undefined) return;
 	const told = JSON.stringify(held);
 	if (told === seat.last) return;
-	seat.last = told;
 	try {
-		seat.write?.(held);
+		seat.write(held);
+		// Only what the log took is kept as told.
+		seat.last = told;
 	} catch {
-		// With no log to write to, a start after takes nothing up.
+		// With no log to write to, a start after reads what it last kept.
 	}
+}
+
+/**
+ * The person said to stop: a seat pi started again on, whose ask its
+ * node has yet to say, takes none up from here, and its log is told
+ * so, since no later start may take it up either. It names the ask
+ * the log kept before, where it kept one, and none otherwise: a stop
+ * stands whichever ask it is read beside.
+ */
+function stopSeatAgain(state: Asked): void {
+	const seat = state.seat;
+	if (seat?.again === undefined) return;
+	const kept = seat.again.kept;
+	delete seat.again;
+	writeSeat(seat, {
+		at: kept?.at ?? 0,
+		words: kept?.words ?? "",
+		read: [],
+		declined: [],
+		reaches: false,
+		byOthers: false,
+		stopped: true,
+	});
 }
 
 /** When a line was typed, said of one whose words weren't kept. */
@@ -369,11 +418,15 @@ export function keepAsks(session: ExtensionContext, restore: boolean): void {
 	keepNow(state);
 }
 
-/** What a seat holds of the ask it was started with, as its log keeps it. */
-export interface SeatHeld {
-	readonly text: string;
+/**
+ * What a seat's log keeps of the ask it was started with: only what
+ * no node knows. Its words are in no entry: they are the seed's, read
+ * again at each start, so nothing written to the log chooses which
+ * change the ask names.
+ */
+export interface SeatKept {
+	/** When the person asked, as the seat's node said it. */
 	readonly at: number;
-	readonly from: string;
 	/** The hash its node said, which names the ask. */
 	readonly words: string;
 	/** Each change, by its key, read in answering a pointing ask. */
@@ -382,6 +435,8 @@ export interface SeatHeld {
 	readonly declined: readonly string[];
 	/** Whether a pointing ask still reaches a change read from here on. */
 	readonly reaches: boolean;
+	/** Whether the run the seat was in followed another's words. */
+	readonly byOthers: boolean;
 	/** Whether the person took every review back. */
 	readonly stopped: boolean;
 }
@@ -389,43 +444,89 @@ export interface SeatHeld {
 /** Have `write` told what `session`'s seat holds of its ask as that changes. */
 export function keepSeatBy(
 	session: SessionRef,
-	write: (held: SeatHeld) => void,
+	write: (held: SeatKept) => void,
 ): void {
-	const state = asked(session);
-	state.seat = { ...state.seat, write };
+	const state = slot(session);
+	state.seat = {
+		...state.seat,
+		write,
+		others: () => begunByOthers(session),
+	};
+	// Whose words the seat follows is kept as it changes, not at the
+	// next read: a pi that stops mid-run still follows them after.
+	tellBegun(session, () => keepSeat(slot(session)));
 }
 
 /**
- * Stand `held` again in `session`, as its seat starts on its own
- * conversation and its node still says the person asked it: the ask
- * of the changes it named or had read, less those they said not to
- * review, its reach of a change read from here on standing only where
- * it stood when the log was last told. Nothing where one stands here
- * already, or where they took every review back.
+ * pi started on `session`'s own conversation: its seat's ask is taken
+ * up again once its node says the person asked with the seed this
+ * start was handed, with what its log `kept` of it before, where it
+ * kept any. Nothing where the log says they said to stop.
  */
-export function restoreSeat(session: SessionRef, held: SeatHeld): void {
-	const state = asked(session);
-	if (state.seat?.ask !== undefined || held.stopped) return;
+export function seatStartsAgain(
+	session: SessionRef,
+	kept: SeatKept | undefined,
+): void {
+	if (kept?.stopped === true) return;
+	const state = slot(session);
+	if (state.seat?.ask !== undefined) return;
+	state.seat = {
+		...state.seat,
+		again: kept === undefined ? {} : { kept },
+	};
+}
+
+/**
+ * Take up again the ask `session`'s seat was started with, where pi
+ * started on it again and its node has now said the person asked
+ * with its seed: the seed's words, of the changes they name or, for
+ * words that point at a link, of each change read from here. What
+ * the log kept is honoured only where it names this very ask, the
+ * same hash asked at the same time: the changes a pointing ask had
+ * read, less those they said not to review, its reach standing only
+ * where it stood, and whose words the run followed. A log that kept
+ * nothing of this ask, as one a pi before this mend wrote, gives the
+ * ask with nothing read. What is not held: a log another account can
+ * write can name, for a pointing ask, changes as read that never
+ * were, and can leave out a stop; no node knows either, so neither
+ * can be checked against one.
+ */
+function takeSeatAgain(session: SessionRef, state: Asked): void {
+	const seat = state.seat;
+	const again = seat?.again;
+	if (seat === undefined || again === undefined) return;
+	const said = seatsAsk(session);
+	if (said === undefined) return;
+	delete seat.again;
+	if (seat.ask !== undefined) return;
+	const kept =
+		again.kept?.at === said.at && again.kept.words === said.words
+			? again.kept
+			: undefined;
 	const taken = keep(state, {
-		text: held.text,
-		at: held.at,
-		names: reviewsAskedFor(held.text),
-		started: held.from,
+		text: said.text,
+		at: said.at,
+		names: reviewsAskedFor(said.text),
+		started: said.from,
 	});
 	const ask = state.asks.at(-1);
 	if (!taken || ask === undefined) return;
-	for (const key of held.read) ask.read?.add(key);
-	if (!held.reaches && state.pointing?.ask === ask) delete state.pointing;
-	if (held.declined.length > 0) {
-		state.declined ??= new Set();
-		for (const key of held.declined) state.declined.add(key);
+	for (const key of kept?.read ?? []) ask.read?.add(key);
+	if (kept?.reaches === false && state.pointing?.ask === ask) {
+		delete state.pointing;
 	}
-	state.seat = { ...state.seat, ask, words: held.words };
+	if (kept !== undefined && kept.declined.length > 0) {
+		state.declined ??= new Set();
+		for (const key of kept.declined) state.declined.add(key);
+	}
+	seat.ask = ask;
+	seat.words = said.words;
+	if (kept?.byOthers === true) noteBegun(session, "others");
 	keepSeat(state);
 }
 
-/** What `session` was asked and has read, kept for its life in this process. */
-function asked(session: SessionRef): Asked {
+/** What `session` holds of this, with nothing taken up. */
+function slot(session: SessionRef): Asked {
 	// Named anew with its shape, as typed.ts names its own: a session
 	// reloaded from a build that kept another record starts this empty.
 	return sessionSlot<Asked>("pi:review-asked:2", session, () => ({
@@ -434,6 +535,17 @@ function asked(session: SessionRef): Asked {
 		read: new Map(),
 		order: 0,
 	}));
+}
+
+/**
+ * What `session` was asked and has read, kept for its life in this
+ * process; a seat's ask its node has said since is taken up first, so
+ * every reading of what stands sees it.
+ */
+function asked(session: SessionRef): Asked {
+	const state = slot(session);
+	takeSeatAgain(session, state);
+	return state;
 }
 
 /** The key a named change is kept by: as {@link changeKey} says a label's. */
@@ -462,6 +574,7 @@ export function noteAsk(session: ExtensionContext, text: string): void {
 		state.asks.length = 0;
 		delete state.pointing;
 		state.startSpent = true;
+		stopSeatAgain(state);
 	}
 	const back = reviewsTakenBack(text);
 	if (back.length > 0) {
@@ -604,6 +717,20 @@ export function noteRunEnd(session: ExtensionContext): void {
 	const state = asked(session);
 	if (state.pointing?.posted === true) delete state.pointing;
 	keepSeat(state);
+}
+
+/**
+ * `session`'s seat sent a remark by itself on the ask it was started
+ * with. Where that ask points at a link, its reach ends with this
+ * run, as it does once a review has gone: a seat that only ever sent
+ * remarks would otherwise take in every change it read for its life.
+ */
+export function noteSeatSaid(session: ExtensionContext): void {
+	const state = asked(session);
+	const pointing = state.pointing;
+	if (pointing === undefined || pointing.ask !== state.seat?.ask) return;
+	pointing.posted = true;
+	keepNow(state);
 }
 
 /**

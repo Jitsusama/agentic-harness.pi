@@ -46,7 +46,7 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { sessionSlot } from "../../lib/core/session/index.ts";
+import { type SessionRef, sessionSlot } from "../../lib/core/session/index.ts";
 
 /** The most changes kept as named by what one line points at. */
 const NAMED_MOST = 200;
@@ -64,10 +64,12 @@ interface Begun {
 	beyond: WeakMap<object, Set<string>>;
 	/** Another's words queued behind the run going, until pi reads them. */
 	waiting: string[];
+	/** Told each time whose words the session follows may have changed. */
+	told?: () => void;
 }
 
 /** What `session` holds of this, kept for its life in this process. */
-function begun(session: ExtensionContext): Begun {
+function begun(session: SessionRef): Begun {
 	return sessionSlot<Begun>("pi:review-begun", session, () => ({
 		named: new WeakMap(),
 		beyond: new WeakMap(),
@@ -76,17 +78,24 @@ function begun(session: ExtensionContext): Begun {
 }
 
 /** Words reached `session` that begin a run, or a line of the person's did. */
-export function noteBegun(
-	session: ExtensionContext,
-	by: "theirs" | "others",
-): void {
+export function noteBegun(session: SessionRef, by: "theirs" | "others"): void {
 	const state = begun(session);
 	if (by === "others") {
 		state.byOthers = true;
-		return;
+	} else {
+		delete state.byOthers;
+		state.beyond = new WeakMap();
 	}
-	delete state.byOthers;
-	state.beyond = new WeakMap();
+	state.told?.();
+}
+
+/**
+ * Have `told` called each time whose words `session` follows may have
+ * changed: a seat's log keeps it, so a pi that starts again on a run
+ * another's words began still follows them (asked.ts).
+ */
+export function tellBegun(session: SessionRef, told: () => void): void {
+	begun(session).told = told;
 }
 
 /** Another's `words` reached `session` to wait for the run going to end. */
@@ -107,6 +116,7 @@ export function noteTaken(session: ExtensionContext, words: string): void {
 	if (at < 0) return;
 	state.waiting.splice(at, 1);
 	state.byOthers = true;
+	state.told?.();
 }
 
 /**
@@ -119,10 +129,11 @@ export function noteRunOver(session: ExtensionContext): void {
 	if (state.waiting.length === 0) return;
 	state.waiting = [];
 	state.byOthers = true;
+	state.told?.();
 }
 
 /** Whether the run `session` is in follows words that are not the person's. */
-export function begunByOthers(session: ExtensionContext): boolean {
+export function begunByOthers(session: SessionRef): boolean {
 	return begun(session).byOthers === true;
 }
 

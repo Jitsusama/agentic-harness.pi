@@ -204,14 +204,34 @@ names or the seat read in answering it, by `review_draft` or
 review sent settles it, and no clock ends it once taken. It ends
 for a change that is merged or closed, for one they say not to
 review, and whole when they say to stop or the session becomes
-another. The seat's log keeps it with the session that took it,
-and a pi that starts on that conversation takes it up again only
-where its node still says they asked that very ask; what they
-stopped or turned down stays so. Still refused: a change the ask
-did not name and the seat did not read in answering it, a fork of
-the seat, and a session no start of theirs was for. A seat moved
-to another machine runs in another hold, whose node says nothing
-of that ask, so it takes none up there.
+another. A remark sent by itself on an ask that points at a link
+ends that ask's reach with its run, as a review does.
+
+A pi that starts on the seat again takes the ask up from the seed
+that start is handed and its node's word for that seed: the words
+are the seed's and whose they are is the node's, at every start,
+so a seat that took its ask before any of this was kept takes it
+up too. Where the node can't be asked as pi starts, it is asked
+again when the seat next posts. The seat's log keeps only what no
+node knows, with the session that wrote it: what a pointing ask
+had read, what they said not to review, whose words the run
+followed and whether they said to stop. It counts only beside the
+ask it names; their stop counts whatever else an entry holds.
+Still refused: a change the ask did not name and the seat did not
+read in answering it, a fork of the seat, and a session no start
+of theirs was for. A seat moved to another machine runs in
+another hold, whose node says nothing of that ask, so it takes
+none up there.
+
+Not held: on a machine that keeps a session's files where another
+account can write them, the seat's log is that account's to write
+too. It can't widen an ask that names its change; for one that
+points at a link it can name changes as read, and for any it can
+leave out a stop, since no node knows either. A second pi started
+in the seat's hold with its seed, on a session that restores a
+quest, takes the same ask up, as do two pis on one conversation.
+A rollover ends the seat's ask: the session it becomes is handed
+no seed.
 
 For a review they did not ask for by name, one thing more lets it
 go there: the person's own typed word (`typed.ts`). Once

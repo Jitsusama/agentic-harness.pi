@@ -685,6 +685,18 @@ describe("the ask a review seat was started with, beside what else it hears", ()
 		expect(posts()).toBe(1);
 	});
 
+	it("posts nothing on a merged change read in answering a start that points at a link", async () => {
+		const { reads, says, posts } = await seated(
+			[],
+			`heavily review ${message}`,
+			ended(995, "merged"),
+		);
+		await reads(995);
+
+		expect(await says(995)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
 	it("counts each remark that goes on it as let through, with whose word it is", async () => {
 		const { says } = await seated([994], `review ${link(994)}`);
 		const waved: string[] = [];

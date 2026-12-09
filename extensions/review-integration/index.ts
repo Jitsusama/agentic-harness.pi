@@ -448,12 +448,6 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		// Their typed asks for a review are kept while pi starts again,
 		// and taken back by the same session once it has (asked-kept.ts).
 		keepAsks(ctx, event.reason === "startup");
-		// The ask a review seat was started with is kept in its own log,
-		// and stands again where its node still says so (seat.ts).
-		takeUpSeat(ctx, {
-			write: (customType, data) => pi.appendEntry(customType, data),
-			restore: event.reason === "startup",
-		});
 		// Which session this is, from the only thing that knows. What a
 		// session has attached is scoped by it, and a session that cannot
 		// say who it is shares a directory with every other one.
@@ -479,6 +473,22 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 		// registry the new session has not rebuilt yet.
 		forgetWorkLayer();
 		watchForWorkLayer(pi);
+		// The ask a review seat was started with is taken up again from
+		// its seed and its node's word, with what its own log kept of it
+		// (seat.ts). After the housekeeping, and never ending the start:
+		// a log that can't be read or written costs the seat its ask,
+		// not the session its tools.
+		try {
+			takeUpSeat(ctx, {
+				write: (customType, data) => pi.appendEntry(customType, data),
+				restore: event.reason === "startup",
+			});
+		} catch (error) {
+			const why = error instanceof Error ? error.message : String(error);
+			process.stderr.write(
+				`[review-integration] a seat's ask couldn't be taken up: ${why}\n`,
+			);
+		}
 		void reclaimRoundTranscripts(say, (text) => {
 			try {
 				pi.sendMessage(

@@ -20,17 +20,23 @@
  * keeps the second from posting on the first's ask. A file is cleared
  * once its ask is past standing, when the next ask is taken.
  *
- * An ask taken is its taker's alone: a pi that starts with the same
- * seed again finds the file and takes nothing, and its refusal says
- * the ask was taken before. The session that took it keeps it in its
- * own log, and a pi that starts on that conversation asks the node
- * whether the very ask it took still stands
- * ({@link seatAskedByPerson}). Why a start's words are nobody's is
- * kept for that refusal
+ * An ask taken is its taker's alone: a fresh pi that starts with the
+ * same seed finds the file and takes nothing, and its refusal says
+ * the ask was taken before. The session that took it holds it for
+ * its life, and a pi that starts on that session again, which its
+ * start tells by the quest it restored, is handed the seed again and
+ * asks the node of it ({@link askSeatsNode}): the file is not read
+ * there, since the ask is taken up by the seat that took it. Why a
+ * start's words are nobody's is kept for a refusal
  * ({@link Unasked}), so a review left waiting says what holds it, and
  * the words themselves for a line the person then types there to
  * take up ({@link startWords}): those of a start nobody vouched for,
  * and those of an ask of theirs that was taken before.
+ *
+ * Not held: which session of a hold is the seat. A second pi started
+ * in the seat's hold with its seed, on a session that restores a
+ * quest, is answered as the seat is and takes the same ask up. It
+ * gains the ask that hold was started with and nothing wider.
  */
 
 import {
@@ -45,7 +51,7 @@ import { type SessionRef, sessionSlot } from "../../core/session/index.ts";
 import { type PersonAsked, personAskedStart } from "../../mesh/started-own.ts";
 import { workerSocket } from "../../mesh/worker-socket.ts";
 import { stateDir } from "../paths.ts";
-import { seedAskHash } from "../quest/sessions/sprout-seed.ts";
+import { seedAskHash, seedAskText } from "../quest/sessions/sprout-seed.ts";
 
 /** How long an ask a start carried stands: as long as a typed one. */
 export const STARTED_ASK_FOR_MS = 24 * 60 * 60 * 1000;
@@ -82,6 +88,22 @@ interface Started {
 	unasked?: Unasked;
 	/** What a start that is nobody's ask was asked with. */
 	words?: string;
+	/** What a seat pi started again on holds of asking its node. */
+	seat?: SeatAgain;
+}
+
+/** A seat pi started again on: its seed's words, and its node's word. */
+interface SeatAgain {
+	/** The words and link its seed holds. */
+	readonly text: string;
+	/** Ask its node whether the person asked with that seed. */
+	readonly again: () => Promise<PersonAsked | Unasked>;
+	/** The asking under way. */
+	asking?: Promise<void>;
+	/** The ask, where the node said the person asked. */
+	ask?: SeatsAsk;
+	/** Why it is nobody's, where the node last said so. */
+	unasked?: Unasked;
 }
 
 function started(session: SessionRef): Started {
@@ -104,6 +126,7 @@ export function forgetStartedAsk(session: SessionRef): void {
 	delete kept.ask;
 	delete kept.unasked;
 	delete kept.words;
+	delete kept.seat;
 }
 
 /**
@@ -223,8 +246,11 @@ export async function startAskedByPerson(
 }
 
 /**
- * Whether the node of this machine says the person asked the start of
- * the hold this process runs in with the seed `raw`. A stub: says no.
+ * The person's ask of the start whose seed is `raw`, for a seat pi
+ * has started again on: as {@link startAskedByPerson} says it, with
+ * no age that ends it. A seat's ask stands for the seat's life, so
+ * only a node that says otherwise ends it, or none. A time further
+ * ahead than two clocks drift is no ask, as at a first start.
  */
 export async function seatAskedByPerson(
 	raw: string | undefined,
@@ -232,46 +258,124 @@ export async function seatAskedByPerson(
 	now: number = Date.now(),
 	ask: (socket: string) => Promise<PersonAsked | undefined> = personAskedStart,
 ): Promise<PersonAsked | Unasked> {
-	void raw;
-	void env;
-	void now;
-	void ask;
-	return "node";
+	const socket = workerSocket(env);
+	const hash = seedAskHash(raw);
+	if (socket === undefined || hash === undefined) return "node";
+	let asked: PersonAsked | undefined;
+	try {
+		asked = await ask(socket);
+	} catch {
+		// A node that can't be asked says nothing: the ask is nobody's.
+		return "node";
+	}
+	if (asked === undefined) return "node";
+	if (asked.words !== hash) return "other";
+	if (asked.at > now + CLOCKS_APART_MS) return "lapsed";
+	return asked;
 }
 
 /** The ask a seat that started again was started with. */
 export interface SeatsAsk {
+	/** The words and link its seed holds. */
 	readonly text: string;
+	/** When the person asked, by the clock of the node that counted it. */
 	readonly at: number;
+	/** The machine whose node said the person asked. */
 	readonly from: string;
+	/** The hash the node said, which names the ask. */
 	readonly words: string;
 }
 
-/** A stub: asks nobody. */
+/**
+ * Ask whether the person asked the start of `session`, a seat pi has
+ * started again on with the seed `raw`, and keep what `asked` says:
+ * the seed's words as their ask where its node says they asked with
+ * this very seed ({@link seatsAsk}), and otherwise why they are
+ * nobody's, with the words for a line typed there to take up, as a
+ * first start keeps them. The ask a seat took is in no process once
+ * pi stops, and its own log can't say it: whoever writes that log
+ * would choose the words. The seed is handed to each start of the
+ * hold again, and the node's hash binds its words, so a seat takes
+ * its ask up from those two, one that took it before this was kept
+ * anywhere included. A seed that asks for nothing asks no node.
+ * Resolves once the node has said, and never rejects.
+ */
 export function askSeatsNode(
 	session: SessionRef,
 	raw: string | undefined,
 	asked: (raw: string) => Promise<PersonAsked | Unasked> = (seed) =>
 		seatAskedByPerson(seed, process.env),
 ): Promise<void> {
-	void session;
-	void raw;
-	void asked;
-	return Promise.resolve();
+	const text = seedAskText(raw);
+	if (raw === undefined || text === undefined) return Promise.resolve();
+	const kept = started(session);
+	const seat: SeatAgain = { text, again: () => asked(raw) };
+	kept.seat = seat;
+	return askAgain(kept, seat);
 }
 
-/** A stub: no seat's node has said. */
+/** Ask `seat`'s node, and keep in `kept` what it says. */
+function askAgain(kept: Started, seat: SeatAgain): Promise<void> {
+	const asking = (async () => {
+		let said: PersonAsked | Unasked;
+		try {
+			said = await seat.again();
+		} catch {
+			// A node that can't be asked says nothing of who asked.
+			said = "node";
+		}
+		// The session became another while its node was asked.
+		if (kept.seat !== seat) return;
+		delete seat.asking;
+		if (typeof said === "string") {
+			delete seat.ask;
+			seat.unasked = said;
+			kept.unasked = said;
+			kept.words = seat.text;
+			return;
+		}
+		delete seat.unasked;
+		seat.ask = { text: seat.text, ...said };
+		delete kept.unasked;
+		delete kept.words;
+	})();
+	seat.asking = asking;
+	return asking;
+}
+
+/**
+ * The ask `session`'s seat was started with, where pi started again
+ * on it and its node has said the person asked with its seed. Nothing
+ * while the node is asked, where it said otherwise, or where no start
+ * handed this session a seed again.
+ */
 export function seatsAsk(session: SessionRef): SeatsAsk | undefined {
-	void session;
-	return undefined;
+	return started(session).seat?.ask;
 }
 
-/** A stub: waits for nothing. */
-export function seatsAskSettled(
+/**
+ * Wait, `most` milliseconds at most, for `session`'s node to say
+ * whether the person asked its seat's start. A node that couldn't be
+ * asked, or said none, is asked again first: a seat starts when its
+ * machine is busiest, and one answer missed then would hold every
+ * remark of the seat's for good. One that said the person asked with
+ * other words, or at no time an ask stands from, has said.
+ */
+export async function seatsAskSettled(
 	session: SessionRef,
 	most = 10_000,
 ): Promise<void> {
-	void session;
-	void most;
-	return Promise.resolve();
+	const kept = started(session);
+	const seat = kept.seat;
+	if (seat === undefined) return;
+	if (seat.asking === undefined && seat.unasked === "node") {
+		void askAgain(kept, seat);
+	}
+	if (seat.asking === undefined) return;
+	let over: ReturnType<typeof setTimeout> | undefined;
+	const waited = new Promise<void>((resolve) => {
+		over = setTimeout(resolve, most);
+	});
+	await Promise.race([seat.asking, waited]);
+	clearTimeout(over);
 }

@@ -42,6 +42,7 @@ import {
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import {
+	seatsAskSettled,
 	startUnasked,
 	type Unasked,
 } from "../../lib/internal/session/started-ask.ts";
@@ -222,6 +223,10 @@ export async function postingFor(
 	const said = await byTheList(bound, proposal);
 	if (said.may) return said;
 	const listed = said;
+	// A seat pi started again on takes its ask up once its node has
+	// said the person asked it: waited for here, where a post would
+	// otherwise be refused for an answer still on its way.
+	await seatsAskSettled(session);
 	// A start whose words are nobody's ask is told what that holds, only
 	// where nothing the person typed since stands for this change: beside
 	// a line of theirs it would say nobody typed.
