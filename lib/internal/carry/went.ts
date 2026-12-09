@@ -199,11 +199,9 @@ function endOf(
 /**
  * When the log line `line` says a message was written that shows the
  * session ran: nothing for any other entry, nor for a message whose
- * run was aborted, which only an assistant's says. An arrival asks
- * the same of each line an older log holds that the log that came
- * lacks (older-logs.ts).
+ * run was aborted, which only an assistant's says.
  */
-export function messageAt(line: string): number | undefined {
+function messageAt(line: string): number | undefined {
 	let entry: unknown;
 	try {
 		entry = JSON.parse(line);

@@ -40,7 +40,8 @@
  * it. Entries of other kinds count for nothing, as they do to a start
  * (went.ts): a pi that closes writes some once its copy is cut, and a
  * start that is turned away writes one, none of them a turn. No time
- * is asked. When the session left is a done file's word, which a
+ * is asked, of the log or of a message, so one with no time on it
+ * counts as any other. When the session left is a done file's word, which a
  * fenced command can write, and the copy is cut before that file is.
  * It costs a read of each older log, once for one renamed, and a
  * second log of the session until one left is renamed, which the
@@ -51,9 +52,14 @@
  * it ran in is placed under the name its log there has, and what that
  * log took here meanwhile would otherwise be gone, not renamed. Where
  * it holds a message the log that came doesn't, or the two can't be
- * held against each other, it is renamed as the others are, first,
- * and said apart, as the one log here that was written over. What it
- * holds of other kinds past what they share is written over with it.
+ * held against each other, it is first given a second name, as the
+ * others are renamed to, and said apart, as the one log here that
+ * was written over: the log that came then takes its first name in
+ * one step, so no start in between finds the folder without a log.
+ * What it holds of other kinds past what they share is written over
+ * with it. One that names another session is never written over: a
+ * done file is a fenced command's to write, and one naming its log
+ * after another session's would have that session's log replaced.
  *
  * Nothing reads what an arrival writes once its hold ends, so the
  * session that arrived is told of each log left (`tellLeft`), by a
@@ -64,9 +70,12 @@
  * Nor is it told of them by an arrival that didn't end whole, which
  * starts no pi here: a later one asks again, and may put aside what
  * this one left. What was left is then in the arrival's record and
- * its own lines. The log renamed before the one that came was written
+ * its own lines. The log kept before the one that came was written
  * is told all the same, since no later arrival finds it again: the
- * steer waits in the session's inbox until it is started here.
+ * steer waits in the session's inbox until it is started here. Where
+ * that steer is withheld too, the word of the log is carried on in
+ * the arrival's record, from each arrival to the next, until one
+ * gives it (arrival-record.ts).
  *
  * A folder of the store that is there and can't be listed may hold
  * the log pi opens first, as may one that lists its names and lets
@@ -87,11 +96,13 @@
 import {
 	closeSync,
 	fstatSync,
+	linkSync,
 	lstatSync,
 	openSync,
 	readdirSync,
 	readSync,
 	renameSync,
+	rmSync,
 	statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -99,11 +110,10 @@ import { sessionAddress } from "../../mesh/address.ts";
 import { cutMiddle, oneLine } from "../../mesh/one-line.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { FROM_MACHINE } from "../../mesh/steer-who.ts";
-import { isGone } from "../files/errno.ts";
+import { errnoOf, isGone } from "../files/errno.ts";
 import { headerId } from "../quest/reopening/carried.ts";
 import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
-import { messageAt } from "./went.ts";
 
 /** What a session file pi lists is named with. */
 const SESSION_LOG = ".jsonl";
@@ -132,6 +142,8 @@ export interface PuttingAside {
 	readonly held?: string;
 	/** How much of two logs is held to compare them, at a time; a test names less. */
 	readonly compared?: number;
+	/** The most of one line that is held to read it; a test names less. */
+	readonly longest?: number;
 }
 
 /** Why a log is left that holds a message the one that came lacks. */
@@ -156,7 +168,7 @@ export function olderLogsAside(
 	placed: string,
 	sessions: string,
 	now: number,
-	{ move = renameSync, held, compared }: PuttingAside = {},
+	{ move = renameSync, held, compared, longest }: PuttingAside = {},
 ): OlderLogs {
 	const aside: string[] = [];
 	const kept: string[] = [];
@@ -172,8 +184,11 @@ export function olderLogsAside(
 		// By its name first: two looks at one path can differ where the
 		// placed log is written again between them.
 		if (older === placed || fileAt(older) === came) continue;
-		const why = held ?? leftFor(older, placed, compared);
+		const why = held ?? leftFor(older, placed, compared, longest);
 		if (why !== undefined) {
+			// Gone as it was read, as where another arrival of the same
+			// carry renamed it: nothing is left there to open.
+			if (why === NOT_COMPARED && goneFrom(older)) continue;
 			kept.push(`${older}: ${why}`);
 			continue;
 		}
@@ -199,50 +214,97 @@ function leftFor(
 	older: string,
 	placed: string,
 	compared: number | undefined,
+	longest: number | undefined,
 ): string | undefined {
-	const more = beyond(placed, older, compared);
+	const more = beyond(placed, older, compared, longest);
 	if (more === undefined) return NOT_COMPARED;
 	return more === "a message" ? HOLDS_MORE : undefined;
 }
 
+/** How a log is kept before it is written over; a test says otherwise. */
+export interface KeepingBefore {
+	/** How much of the two logs is held to compare them, at a time. */
+	readonly compared?: number;
+	/** The most of one line that is held to read it. */
+	readonly longest?: number;
+	/** Names the file at `from` a second time, as `to`, as a hard link does. */
+	readonly name?: (from: string, to: string) => void;
+}
+
 /**
- * Renames the log that stands at `path`, where the log at `coming` is
- * about to be placed over it, beside itself with the time `now` after
- * its name, and answers that name; nothing where no plain file stands
- * there, or where it holds no message `coming` lacks, so that writing
- * over it loses no turn. One that can't be held against `coming` is
- * renamed too: what it may hold is in no other copy. It throws where
- * the rename does, so nothing is then written over it.
+ * Keeps the log that stands at `path`, where the log at `coming` is
+ * about to be placed over it, under a second name beside itself, with
+ * the time `now` after its name, and answers that name; nothing where
+ * no plain file stands there, or where it holds no message `coming`
+ * lacks, so that writing over it loses no turn. One that can't be
+ * held against `coming` is kept too: what it may hold is in no other
+ * copy.
+ *
+ * It keeps its first name as well, until the log that comes is
+ * renamed over it in one step: a start in its folder meanwhile opens
+ * it, never an empty session, and an arrival killed between the two
+ * leaves it as it was, with one name more. Only on a disk that names
+ * no file twice is it renamed, and then has no first name until the
+ * copy is written; there, two arrivals in one millisecond may give
+ * it one name, the second writing over the first.
+ *
+ * It throws where the log that stands there names another session
+ * than the one that comes, as where a done file names its log after
+ * another's: nothing is then written over it. And it throws where
+ * the rename does.
  */
 export function keptBefore(
 	path: string,
 	coming: string,
 	now: number,
-	compared?: number,
+	{ compared, longest, name = linkSync }: KeepingBefore = {},
 ): string | undefined {
 	if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
-	const more = beyond(coming, path, compared);
+	const stands = headerId(path);
+	if (stands !== undefined && stands !== headerId(coming)) {
+		throw new Error(
+			`the log that stands at ${path} is another session's, so the one that came isn't written over it`,
+		);
+	}
+	const more = beyond(coming, path, compared, longest);
 	if (more === "nothing" || more === "entries") return undefined;
-	const to = freeName(`${path}.aside-${stampOf(now)}`);
-	renameSync(path, to);
-	return to;
+	for (;;) {
+		const to = freeName(`${path}.aside-${stampOf(now)}`);
+		try {
+			name(path, to);
+			return to;
+		} catch (error) {
+			// Another arrival took that name since the look: the next free
+			// one is tried, and nothing of its is written over.
+			if (errnoOf(error) === "EEXIST") continue;
+			// A disk that names no file twice: it goes by the one name.
+			renameSync(path, to);
+			return to;
+		}
+	}
 }
 
 /**
- * Gives the log {@link keptBefore} renamed to `aside` its name `path`
- * back, where the log that came couldn't be placed after all, so a
- * failed place leaves it as it found it. Answers nothing where it has
- * the name again, or where it lies and why where it hasn't: a file
- * that took the name meanwhile keeps it.
+ * Leaves the log {@link keptBefore} kept as `aside` as it was found,
+ * where the log that came couldn't be placed after all: its second
+ * name is taken away where it still has its first, `path`, and where
+ * it was renamed it is given that name back. Answers nothing where it
+ * stands under `path` alone again, or where it lies and why where it
+ * doesn't: a file that took the name meanwhile keeps it.
  */
 export function putBackBefore(
 	aside: string,
 	path: string,
 ): { readonly at: string; readonly why: string } | undefined {
-	if (standsAt(path)) {
-		return { at: aside, why: "another file has its name by now" };
-	}
 	try {
+		const kept = plainAt(aside);
+		if (standsAt(path)) {
+			if (kept === undefined || plainAt(path) !== kept) {
+				return { at: aside, why: "another file has its name by now" };
+			}
+			rmSync(aside);
+			return undefined;
+		}
 		renameSync(aside, path);
 		return undefined;
 	} catch (error) {
@@ -270,6 +332,7 @@ function beyond(
 	came: string,
 	older: string,
 	chunk = COMPARED_AT_ONCE,
+	longest?: number,
 ): Beyond | undefined {
 	const open: number[] = [];
 	try {
@@ -302,7 +365,9 @@ function beyond(
 			done += read;
 		}
 		if (!differ) return "nothing";
-		return messageFrom(its.fd, line, its.size, chunk) ? "a message" : "entries";
+		const message = messageFrom(its.fd, line, its.size, chunk, longest);
+		if (message === undefined) return undefined;
+		return message ? "a message" : "entries";
 	} catch {
 		// One that can't be read isn't known to hold nothing more.
 		return undefined;
@@ -320,20 +385,52 @@ function sameUntil(one: Buffer, other: Buffer): number {
 }
 
 /**
+ * The most of one line that is held to read it: far past any entry pi
+ * writes, a tool's whole output among them. A log's lines are a
+ * fenced command's to write where it lies in a folder one can reach,
+ * and a line is held whole to be read.
+ */
+const MOST_OF_A_LINE = 64 * 2 ** 20;
+
+/**
+ * Whether the log line `line` is a message that shows the session
+ * ran, as a start reads one (went.ts), but for its time, which
+ * nothing here asks: any entry of that kind but one whose run was
+ * aborted, which only an assistant's says.
+ */
+function isMessage(line: string): boolean {
+	let entry: unknown;
+	try {
+		entry = JSON.parse(line);
+	} catch {
+		// A line cut short, or no entry.
+		return false;
+	}
+	if (typeof entry !== "object" || entry === null) return false;
+	const { type, message } = entry as Record<string, unknown>;
+	if (type !== "message") return false;
+	const said = (message ?? {}) as { stopReason?: unknown };
+	return said.stopReason !== "aborted";
+}
+
+/**
  * Whether a line of the log open as `fd`, from `from` to `size`, is a
  * message. Its last line counts though nothing ends it: a line cut
- * short reads as no entry.
+ * short reads as no entry. Nothing where a line runs past
+ * {@link MOST_OF_A_LINE}: it was never read, so it isn't known to be
+ * none.
  */
 function messageFrom(
 	fd: number,
 	from: number,
 	size: number,
 	chunk: number,
-): boolean {
+	most = MOST_OF_A_LINE,
+): boolean | undefined {
 	const held = Buffer.alloc(chunk);
 	let parts: Buffer[] = [];
-	const isMessage = () =>
-		messageAt(Buffer.concat(parts).toString("utf8")) !== undefined;
+	let length = 0;
+	const isMessageHeld = () => isMessage(Buffer.concat(parts).toString("utf8"));
 	for (let at = from; at < size; ) {
 		const read = readSync(fd, held, 0, Math.min(chunk, size - at), at);
 		if (read === 0) break;
@@ -345,14 +442,17 @@ function messageFrom(
 			end = had.indexOf(0x0a, start)
 		) {
 			parts.push(Buffer.from(had.subarray(start, end)));
-			if (isMessage()) return true;
+			if (isMessageHeld()) return true;
 			parts = [];
+			length = 0;
 			start = end + 1;
 		}
 		parts.push(Buffer.from(had.subarray(start)));
+		length += read - start;
+		if (length > most) return undefined;
 		at += read;
 	}
-	return isMessage();
+	return isMessageHeld();
 }
 
 /** The most of a log read for its header: far past any pi writes. */
@@ -405,12 +505,14 @@ export interface TellingLeft {
 	 */
 	readonly whole?: boolean;
 	/**
-	 * The log the one that came was placed over, by the name it was
-	 * given first, where it held a message that one lacks. No later
-	 * arrival finds it again, so it is told whether this one ended
-	 * whole or not.
+	 * Each log a copy that came was placed over, by the name it was
+	 * kept under first, where it held a message that copy lacks or
+	 * couldn't be held against it: this arrival's, and those of
+	 * arrivals before it that told no session (arrival-record.ts). No
+	 * later arrival finds one again, so each is told whether this one
+	 * ended whole or not.
 	 */
-	readonly before?: string;
+	readonly before?: readonly string[];
 }
 
 /**
@@ -419,8 +521,8 @@ export interface TellingLeft {
  * machine's pi-carry rather than the person; answers the steer's file
  * name, or nothing where none was left and every place was looked at,
  * or a copy here answers its address, and nothing is told. An arrival
- * that didn't end whole tells only of the log it renamed before the
- * one that came was written. The places that couldn't be looked at are
+ * that didn't end whole tells only of the logs kept before a copy
+ * that came was written over them. The places that couldn't be looked at are
  * counted and said apart, with what puts those right, and so is the
  * log the one that came was placed over, where that was kept. Each
  * is said on one line, cut in its
@@ -442,13 +544,13 @@ export function tellLeft(
 		record,
 		whole = true,
 		unseen: places = [],
-		before,
+		before = [],
 	}: TellingLeft = {},
 ): string | undefined {
 	if (answered) return undefined;
 	const left = whole ? logsLeft : [];
 	const unseen = whole ? places : [];
-	if (left.length === 0 && unseen.length === 0 && before === undefined) {
+	if (left.length === 0 && unseen.length === 0 && before.length === 0) {
 		return undefined;
 	}
 	const said = (text: string) => cutMiddle(oneLine(text), MOST_OF_ONE);
@@ -474,8 +576,10 @@ export function tellLeft(
 	if (unseen.length > 0) {
 		told.push(`${next()} ${looked}: ${each(unseen)}. ${UNTIL_SEEN}`);
 	}
-	if (before !== undefined) {
-		told.push(`${next()} ${WRITTEN_OVER}: ${said(before)}. ${READ_THERE}`);
+	if (before.length > 0) {
+		told.push(
+			`${next()} ${keptFirst(before.length)}: ${each(before)}. ${READ_THERE}`,
+		);
 	}
 	return giveSteer(root, sessionAddress(session), {
 		text: `This session arrived here, ${told.join(" ")} Carry on where you left off, and say so to the person where it matters to what they do next.`,
@@ -485,13 +589,21 @@ export function tellLeft(
 	});
 }
 
-/** What became of the log the one that came was placed over. */
-const WRITTEN_OVER =
-	"the log of it that stood where this one was placed held a message this one doesn't, so it was renamed before this one was written";
+/**
+ * What became of `count` logs a copy that came was placed over. It
+ * says both reasons one is kept, since which it was isn't carried on,
+ * and no more of the copy than that it is placed: one kept first
+ * whose copy then couldn't be written is said the same way.
+ */
+export function keptFirst(count: number): string {
+	return count === 1
+		? "a log of it that stood where the one that came is placed held a message that one doesn't, or couldn't be held against it, so it was kept under another name first"
+		: `${count} logs of it that stood where one that came is placed held a message that one doesn't, or couldn't be held against it, so each was kept under another name first, by this arrival or one before it`;
+}
 
-/** What a log so renamed holds, and what it costs. */
+/** What a log so kept holds, and what it costs. */
 export const READ_THERE =
-	"What it took here while this session was away is there to read and in no other copy; pi lists it under no session.";
+	"What such a log took here while this session was away is there to read and in no other copy; pi lists it under no session.";
 
 /** How many logs left where they were a steer names; the rest it counts. */
 const MOST_TOLD = 5;
@@ -516,6 +628,12 @@ function fileAt(path: string): string | undefined {
 		// Unreadable: no file known to be the same as another.
 		return undefined;
 	}
+}
+
+/** Which plain file is named `path` itself, no link followed, or nothing for none. */
+function plainAt(path: string): string | undefined {
+	const found = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+	return found?.isFile() ? `${found.dev}:${found.ino}` : undefined;
 }
 
 /** `now` as a file's name takes it: its ISO time, digits and letters only. */

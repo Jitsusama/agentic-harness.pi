@@ -145,10 +145,19 @@ export interface LogHeld {
 	 * holder does couldn't be looked at.
 	 */
 	readonly answers: boolean;
+	/**
+	 * Whether a pi here runs the session as this is asked, its turns
+	 * held from the log it opened: a steer reaches that pi at once,
+	 * whatever log stands under its name by then.
+	 */
+	readonly runs?: true;
 }
 
 /** Left, with a copy here that answers the session's address, or may. */
 const answered = (why: string): LogHeld => ({ why, answers: true });
+
+/** Left, with a pi here that runs the session and answers its address. */
+const running = (why: string): LogHeld => ({ why, answers: true, runs: true });
 
 /** Left for what couldn't be told, with no copy here known to answer. */
 const untold = (why: string): LogHeld => ({ why, answers: false });
@@ -257,6 +266,28 @@ function recordSays(
 }
 
 /**
+ * Whether the record of `session` in `registry` names a pi that runs.
+ * It asks nothing else: a record that isn't there, can't be read or
+ * names no process says of no pi that it runs, and the park is not
+ * looked at again.
+ */
+function runsBy(
+	session: string,
+	registry: string,
+	asking: AskingHere,
+): boolean {
+	let written: string;
+	try {
+		written = readFileSync(join(registry, `${session}.json`), "utf8");
+	} catch {
+		// None there, or none that can be read: it names no pi that runs.
+		return false;
+	}
+	const record = recordIn(written);
+	return record !== undefined && processSays(record, asking)?.runs === true;
+}
+
+/**
  * Why the logs of the session `record` is of can't be renamed for what
  * it says of its pi, or nothing where it says that pi is gone. A copy
  * here answers the session's address where the process it names runs,
@@ -285,7 +316,7 @@ function processSays(
 	}
 	const found = probe(record.process);
 	if (found === "matching") {
-		return answered(ended ? STILL_ENDING : RUNS_HERE);
+		return running(ended ? STILL_ENDING : RUNS_HERE);
 	}
 	const why = unseenSays(record.process, found, ended, asking);
 	return why === undefined ? undefined : untold(why);
@@ -373,7 +404,14 @@ export function logInUseAmong(
 	asking: AskingHere = {},
 ): LogHeld | undefined {
 	let first = heldHere(session, asking);
-	if (first?.answers) return first;
+	if (first?.answers) {
+		// A copy kept here may be run by a pi as well, which its why
+		// doesn't say: the records are asked for that alone.
+		const runs = registries.some((registry) =>
+			runsBy(session, registry, asking),
+		);
+		return runs ? { ...first, runs: true } : first;
+	}
 	for (const registry of registries) {
 		const said = recordSays(session, registry, asking);
 		if (said?.answers) return said;
@@ -396,6 +434,11 @@ export interface LooksKept {
 	 * where none was made yet, `session` is looked at now.
 	 */
 	readonly answered: (session: string) => boolean;
+	/**
+	 * Whether any look so far said a pi here runs the session, or
+	 * couldn't be made. It makes no look itself: ask `answered` first.
+	 */
+	readonly runs: () => boolean;
 }
 
 /**
@@ -412,6 +455,7 @@ export function keepingLooks(
 	look: (session: string) => LogHeld | undefined,
 ): LooksKept {
 	let answered = false;
+	let runs = false;
 	let looked = false;
 	const inUse = (session: string): string | undefined => {
 		looked = true;
@@ -419,11 +463,13 @@ export function keepingLooks(
 		try {
 			held = look(session);
 		} catch (error) {
-			// Nothing was seen, so nothing says no copy here answers.
+			// Nothing was seen, so nothing says no copy here answers, or runs.
 			answered = true;
+			runs = true;
 			throw error;
 		}
 		if (held?.answers) answered = true;
+		if (held?.runs) runs = true;
 		return held?.why;
 	};
 	return {
@@ -439,6 +485,7 @@ export function keepingLooks(
 			}
 			return answered;
 		},
+		runs: () => runs,
 	};
 }
 

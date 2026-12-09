@@ -30,9 +30,11 @@
  * couldn't look at for one (lib/internal/carry/older-logs.ts), each of
  * which it says on stderr too; and any arrival's line names under
  * `before` the log the one that came was placed over, where that one
- * held a message it doesn't and so was renamed first, or where it lies
- * if the log that came then couldn't be placed and it couldn't be given
- * its name back. It adds the
+ * held a message it doesn't, or couldn't be held against it, and so
+ * was kept under another name first, or where it lies if the log that
+ * came then couldn't be placed and it couldn't be left as it was. One
+ * no session is steered of is carried on in the arrival's record
+ * under `untold`, from each arrival to the next. It adds the
  * quest's carried notes this machine's memory lacks, and appends how
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
@@ -110,6 +112,7 @@ import {
 	type CarriedSteer,
 	leaveArrival,
 	recordArrival,
+	untoldOf,
 } from "../lib/internal/carry/arrival-record.ts";
 import {
 	type ArrivalLine,
@@ -138,6 +141,7 @@ import {
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import {
+	keptFirst,
 	READ_THERE,
 	tellLeft,
 	UNTIL_RENAMED,
@@ -401,6 +405,10 @@ if (arriving) {
 			whyRealmsUnlisted("state"),
 		),
 	);
+	// The logs earlier arrivals kept before a copy was written over them
+	// and told nobody of: read before this arrival's record replaces
+	// the one that names them.
+	const carriedOn = untoldOf(scratch, session, sessionsDir(home));
 	const whole = await arrive({
 		exec,
 		from: handover,
@@ -459,7 +467,7 @@ if (arriving) {
 		if (line.before !== undefined) {
 			before = line.before;
 			process.stderr.write(
-				`pi-carry: the log of ${session} that stood where the one that came was placed held a message it doesn't, so it was renamed first: ${oneLine(before)}. ${READ_THERE}\n`,
+				`pi-carry: for ${session}, ${keptFirst(1)}: ${oneLine(before)}. ${READ_THERE}\n`,
 			);
 		}
 		for (const left of line.notAside ?? []) {
@@ -479,15 +487,21 @@ if (arriving) {
 	// would take a steer in place of the one that came, and a kept one's
 	// holder would start it for that steer. An arrival that looked at
 	// none of its logs, as one that placed none does, looks now; one
-	// that didn't end whole steers nothing but of a log it renamed
-	// before the one that came was written, so short of that it asks
-	// nothing. Where no other log of it was found here, no copy woken
-	// is known to be on one, so only one that may be on another is
-	// kept from a steer.
+	// that didn't end whole steers nothing but of a log kept before a
+	// copy that came was written over it, by itself or an arrival
+	// before it, so short of that it asks nothing. Where no other log
+	// of it was found here, no copy woken is known to be on one, so
+	// only one that may be on another is kept from a steer; and a pi
+	// that runs it holds the turns of the log it opened, whatever
+	// stands under that name by now, so it is on another always.
+	const kept = [
+		...new Set([...carriedOn, ...(before === undefined ? [] : [before])]),
+	];
 	const looked = looks.looked();
-	const answered = (whole || before !== undefined) && looks.answered(session);
+	const answered = (whole || kept.length > 0) && looks.answered(session);
 	const onAnother =
-		answered && (!looked || leftWhere.length > 0 || unseen.length > 0);
+		answered &&
+		(looks.runs() || !looked || leftWhere.length > 0 || unseen.length > 0);
 	const carriedAs =
 		carrier === undefined || why === undefined
 			? undefined
@@ -495,13 +509,19 @@ if (arriving) {
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();
-	const recorded = (steer: CarriedSteer): string | undefined => {
+	// What it kept first and tells nobody of is written with it, for the
+	// next arrival to carry on.
+	const recorded = (
+		steer: CarriedSteer,
+		untold: readonly string[],
+	): string | undefined => {
 		try {
 			recordArrival(scratch, session, {
 				at,
 				from,
 				whole,
 				said,
+				...(untold.length === 0 ? {} : { untold }),
 				...(unlaid === undefined ? {} : { unlaid }),
 				...(carriedAs === undefined
 					? {}
@@ -515,28 +535,32 @@ if (arriving) {
 			return undefined;
 		}
 	};
-	const record = recorded(!whole ? "none" : onAnother ? "withheld" : "given");
+	const carriedSteer = !whole ? "none" : onAnother ? "withheld" : "given";
+	let untold = onAnother ? kept : [];
+	const record = recorded(carriedSteer, untold);
 	// Nothing reads these streams once the hold that ran this ends, so
 	// the session that arrived is told too: it alone can put one right.
 	// A copy of it here that answers its address would take that word in
 	// its place, and a kept one's holder would start it on the log left;
 	// one that can only be on the log that came is told. An arrival that
-	// didn't end whole starts no pi here, so it tells only of the log it
-	// renamed first, which no later arrival finds again.
+	// didn't end whole starts no pi here, so it tells only of the logs
+	// kept first, which no later arrival finds again.
 	try {
 		tellLeft(steerRoot(), session, leftWhere, {
 			answered: onAnother,
 			whole,
 			unseen,
+			before: kept,
 			...(record === undefined ? {} : { record }),
-			...(before === undefined ? {} : { before }),
 		});
 		const what = [
 			...(whole && leftWhere.length > 0 ? ["the older logs left"] : []),
 			...(whole && unseen.length > 0
 				? ["the places that couldn't be looked at"]
 				: []),
-			...(before === undefined ? [] : ["the log renamed before it"]),
+			...(kept.length === 0
+				? []
+				: ["the logs kept before a copy was written over them"]),
 		].join(" and ");
 		if (onAnother && what !== "") {
 			process.stderr.write(
@@ -547,6 +571,11 @@ if (arriving) {
 		process.stderr.write(
 			`pi-carry: couldn't tell the session of the older logs left: ${messageOf(error)}\n`,
 		);
+		// Its record said they were told, as they were about to be.
+		if (!onAnother && kept.length > 0) {
+			untold = kept;
+			recorded(carriedSteer, untold);
+		}
 	}
 	// That record stays here, and the hold ends with an arrival that
 	// isn't whole, so the machine it left reads why in the handover.
@@ -588,7 +617,7 @@ if (arriving) {
 				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
 			);
 			// Its record said the word was given, as it was about to be.
-			recorded("failed");
+			recorded("failed", untold);
 		}
 	}
 	process.exit(whole ? 0 : 1);

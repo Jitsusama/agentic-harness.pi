@@ -17,8 +17,8 @@
  * ended and the files it lacked. One that comes whole takes it away.
  */
 
-import { lstatSync, mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { cutWhole } from "../../mesh/one-line.ts";
 import { errnoOf } from "../files/errno.ts";
 import { writeWhole } from "../write-whole.ts";
@@ -50,6 +50,64 @@ export interface ArrivalRecord {
 		readonly why: string;
 		readonly steer: CarriedSteer;
 	};
+	/**
+	 * Each log kept under another name before a copy was written over
+	 * it (older-logs.ts) that no session was steered of yet, by this
+	 * arrival or one before it. No later arrival finds such a log
+	 * again, and this record is written over by the next, so the word
+	 * of it is carried from record to record until a steer takes it
+	 * ({@link untoldOf}).
+	 */
+	readonly untold?: readonly string[];
+}
+
+/**
+ * The most logs kept first that a record carries on: each is one
+ * return of the session to a folder it ran in, with turns taken there
+ * meanwhile, that nobody was told of.
+ */
+const MOST_UNTOLD = 20;
+
+/** What a log kept first is named with, after its own name (older-logs.ts). */
+const KEPT_FIRST = /\.jsonl\.aside-\d{8}T\d{9}Z(-\d+)?$/u;
+
+/**
+ * The logs `session`'s last arrival recorded as kept first and told
+ * to nobody, which still stand: read before that record is written
+ * over, to be carried on. The record lies in the quest's scratch,
+ * which the quest's own commands can write, and what it names is said
+ * to a session as the machine's words, so only a path that is named
+ * as a log kept first, lies in pi's store `sessions` as written and
+ * is a plain file there is taken from it. None where there is no
+ * record, or none that reads.
+ */
+export function untoldOf(
+	scratch: string,
+	session: string,
+	sessions: string,
+): readonly string[] {
+	try {
+		const record: unknown = JSON.parse(
+			readFileSync(arrivalRecordOf(scratch, session), "utf8"),
+		);
+		const untold = (record as { untold?: unknown } | null)?.untold;
+		if (!Array.isArray(untold)) return [];
+		const store = `${resolve(sessions)}${sep}`;
+		return untold
+			.filter(
+				(path): path is string =>
+					typeof path === "string" &&
+					resolve(path) === path &&
+					path.startsWith(store) &&
+					KEPT_FIRST.test(path) &&
+					lstatSync(path, { throwIfNoEntry: false })?.isFile() === true,
+			)
+			.slice(-MOST_UNTOLD);
+	} catch {
+		// No record, none that reads, or a log that can't be looked at:
+		// nothing is carried on, and the arrival goes on as it would.
+		return [];
+	}
 }
 
 /**

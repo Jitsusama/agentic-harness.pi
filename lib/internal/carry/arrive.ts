@@ -129,9 +129,11 @@ export type ArrivalLine =
 			 */
 			readonly unseen?: readonly string[];
 			/**
-			 * The log that stood where the one that came was placed, by the
-			 * name it was given first, where it held lines that one doesn't
-			 * begin with: what it took here since is there to read.
+			 * The log that stood where the one that came is placed, by the
+			 * name it was kept under first, where it held a message that one
+			 * doesn't or couldn't be held against it: what it took here
+			 * since is there to read. Said too where that copy then couldn't
+			 * be placed and the log couldn't be left as it was found.
 			 */
 			readonly before?: string;
 	  };
@@ -334,15 +336,16 @@ async function placeArrived(
 			},
 		);
 	} catch (error) {
-		// Nothing was placed, so the log renamed to make way for it goes
-		// back under its name; one that can't is said, with where it lies.
+		// Nothing was placed, so the log kept under a second name for it
+		// is left as it was found; one that can't be is said, with where
+		// it lies.
 		const lies =
 			before === undefined || stood === undefined
 				? undefined
 				: putBackBefore(before, stood);
 		say({
 			kind: "failed",
-			why: `${sessionFile} couldn't be placed: ${messageOf(error)}${lies === undefined ? "" : ` The log that stood there was renamed first and couldn't be given its name back (${lies.why}), so it lies at ${lies.at}.`}`,
+			why: `${sessionFile} couldn't be placed: ${messageOf(error)}${lies === undefined ? "" : ` The log that stood there was kept under another name first and couldn't be left as it was (${lies.why}), so it lies at ${lies.at}.`}`,
 		});
 		say({
 			kind: "sessions",
