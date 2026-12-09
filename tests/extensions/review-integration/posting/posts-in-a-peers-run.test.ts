@@ -6,13 +6,23 @@
  * (posts-on-a-pointing-line.test.ts), and a peer's message may begin
  * one of them. A change first read in such a run is theirs only where
  * the program can say so without the session's reading: its host
- * says it is in the stack of a change that line had read, or the
- * message the line points at itself names it. Any other is one the
- * peer's words led to, and nothing is posted on it in their name.
+ * says it is in the stack of a change that line had read, or an
+ * answer to a read of the link the line points at names it. Any
+ * other is one the peer's words led to, and nothing is posted on it
+ * in their name.
+ *
+ * Another's words are given here as the mesh gives them: a delivery
+ * that carries a peer's message, and a steer framed by the function
+ * that frames every steer a session reads.
  */
 
 import { describe, expect, it } from "vitest";
-import { automatedText } from "../../../../lib/internal/automated.ts";
+import { steerText } from "../../../../extensions/mesh-workflow/steer.ts";
+import { settledText } from "../../../../extensions/mesh-workflow/wait.ts";
+import {
+	automatedText,
+	START_WORDS_REASON,
+} from "../../../../lib/internal/automated.ts";
 import {
 	ASKED,
 	link,
@@ -30,7 +40,7 @@ const message = "https://chat.example/archives/C0ABC123DEF/p1796742949475689";
 const READS_IT = { channel_id: "C0ABC123DEF", message_ts: "1796742949.475689" };
 
 /** What a refusal says of a change a peer's run led to. */
-const LED_THERE = "first read in a run that another session's words began";
+const LED_THERE = "first read after another session's words began a run";
 
 /** What a refusal says while a pointing line may yet reach a change. */
 const POINTED = "asks for a review of what a link leads to";
@@ -39,23 +49,56 @@ const POINTED = "asks for a review of what a link leads to";
 const ends = (stub: Stub) =>
 	stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
 
-/** A peer's message begins the session's next run. */
-const peerBegins = (stub: Stub) =>
+/** A message of the mesh's begins the session's next run. */
+const meshBegins = (stub: Stub, message: object) =>
 	stub.lifecycle.get("before_agent_start")?.(
 		{
 			type: "before_agent_start",
 			messageType: "custom",
-			message: {
-				role: "custom",
-				customType: "mesh",
-				content: "a peer asks for a look at another change",
-			},
+			message: { role: "custom", customType: "mesh", ...message },
 		},
 		WINDOW,
 	);
 
+/** A peer's message begins the session's next run, as the mesh delivers one. */
+const peerBegins = (stub: Stub) =>
+	meshBegins(stub, {
+		content: "a peer asks for a look at another change",
+		details: {
+			messages: [{ id: "m-1", from: "abc123" }],
+			glanced: [],
+			turn: true,
+		},
+	});
+
+/** Words reach the session as a user's from outside its window. */
+const steered = (stub: Stub, text: string, streamingBehavior?: string) =>
+	stub.lifecycle.get("input")?.(
+		{
+			type: "input",
+			text,
+			source: "extension",
+			...(streamingBehavior === undefined ? {} : { streamingBehavior }),
+		},
+		WINDOW,
+	);
+
+/** pi reads words that waited for the run going to end. */
+const readsQueued = (stub: Stub, text: string) =>
+	stub.lifecycle.get("message_start")?.(
+		{
+			type: "message_start",
+			message: { role: "user", content: [{ type: "text", text }] },
+		},
+		WINDOW,
+	);
+
+/** A peer's steer, as a session reads one. */
+const peersSteer = (text: string) =>
+	steerText({ text, from: "abc123", file: "f" }, { busy: false });
+
 /** A call of the session's, given `input`, is answered with `text`. */
-const answers = (stub: Stub, input: object, text: string) =>
+const answers = (stub: Stub, input: object, text: string, isError = false) =>
 	stub.lifecycle.get("tool_result")?.(
 		{
 			type: "tool_result",
@@ -63,7 +106,7 @@ const answers = (stub: Stub, input: object, text: string) =>
 			toolCallId: "call-1",
 			input,
 			content: [{ type: "text", text }],
-			isError: false,
+			isError,
 		},
 		WINDOW,
 	);
@@ -178,9 +221,68 @@ describe("a change first read in a run another session's words began", () => {
 		await reads(946);
 		await ends(stub);
 		await peerBegins(stub);
+		// One read beyond the line vouches for no mate of its own.
+		await reads(947);
 
 		expect(await reviews(948)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
+	});
+
+	it("is no part of it where all that joins the two is a head named as the trunk is", async () => {
+		// 962 comes from a fork's main onto main, so every change based on
+		// main, 961 among them, lists as sitting on its branch.
+		const { stub, hears, reads, reviews, posts } = session([], {
+			...one(961, "feature", "main"),
+			...one(962, "main", "main"),
+			"--head main": { stdout: JSON.stringify([listed(962, "main", "main")]) },
+			"--base main": {
+				stdout: JSON.stringify([
+					listed(961, "feature", "main"),
+					listed(962, "main", "main"),
+				]),
+			},
+			"--base feature": { stdout: "[]" },
+		});
+		hears(`holistically review ${message}`);
+		await reads(961);
+		await ends(stub);
+		await peerBegins(stub);
+
+		expect(await reviews(962)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is not said to be beyond it where its host couldn't say its stack, and a later read takes it in", async () => {
+		const listing = { code: 1, stdout: "", stderr: "the host is away" };
+		const { stub, hears, reads, reviews, drafts, publishes, posts } = session(
+			[],
+			{
+				...one(963, "below", "main"),
+				...one(964, "above", "below"),
+				"--head below": listing,
+				"--head main": { stdout: "[]" },
+				"--base below": {
+					stdout: JSON.stringify([listed(964, "above", "below")]),
+				},
+				"--base above": { stdout: "[]" },
+			},
+		);
+		hears(`holistically review ${message}`);
+		await reads(963);
+		await ends(stub);
+		await peerBegins(stub);
+
+		const refusal = await reviews(964);
+		expect(refusal).toMatch(REFUSED);
+		expect(refusal).not.toContain(LED_THERE);
+		expect(refusal).toContain(POINTED);
+
+		listing.code = 0;
+		listing.stdout = JSON.stringify([listed(963, "below", "main")]);
+		await reads(964);
+		await drafts(964);
+		expect(await publishes(964)).toContain(ASKED);
+		expect(posts()).toBe(1);
 	});
 
 	it("is theirs where the message their line points at names it", async () => {
@@ -203,6 +305,33 @@ describe("a change first read in a run another session's words began", () => {
 
 		expect(await reviews(950)).toContain(ASKED);
 		expect(posts()).toBe(1);
+	});
+
+	it("is no longer said to be beyond it once a read of the link is answered with its name", async () => {
+		const { stub, hears, reviews, publishes, posts } = session([965]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await peerBegins(stub);
+		expect(await reviews(965)).toContain(LED_THERE);
+		await answers(stub, READS_IT, `Could you review ${link(965)}?`);
+
+		const refusal = await publishes(965);
+
+		expect(refusal).not.toContain(LED_THERE);
+		expect(refusal).toContain(POINTED);
+		expect(await reviews(965)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is no part of it where the read that names it failed", async () => {
+		const { stub, hears, reviews, posts } = session([966]);
+		hears(`take a look at ${message}`);
+		await answers(stub, READS_IT, `no such thread; see ${link(966)}`, true);
+		await ends(stub);
+		await peerBegins(stub);
+
+		expect(await reviews(966)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
 	});
 
 	it("is no part of it where only the answer to another call names it", async () => {
@@ -247,12 +376,101 @@ describe("a change first read in a run another session's words began", () => {
 		const { stub, hears, reviews, posts } = session([954]);
 		hears(`take a look at ${message}`);
 		await ends(stub);
-		hears(
-			`[ABC123 is asking from outside this window] review ${link(954)} too`,
-			"extension",
-		);
+		await steered(stub, peersSteer(`review ${link(954)} too`));
 
 		expect(await reviews(954)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is no part of it where the machine's steer began the run", async () => {
+		const { stub, hears, reviews, posts } = session([967]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await steered(
+			stub,
+			steerText(
+				{ text: `review ${link(967)} too`, from: "machine", file: "f" },
+				{ busy: false },
+			),
+		);
+
+		expect(await reviews(967)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is no part of it where a peer's steer in the frame of older logs began the run", async () => {
+		const { stub, hears, reviews, posts } = session([968]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await steered(
+			stub,
+			`[ABC123 is asking from outside this window] review ${link(968)} too`,
+		);
+
+		expect(await reviews(968)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is no part of it where a start's words began the run", async () => {
+		const { stub, hears, reviews, posts } = session([969]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await steered(
+			stub,
+			automatedText(START_WORDS_REASON, `review ${link(969)} too`),
+		);
+
+		expect(await reviews(969)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is no part of it once a peer's steer that waited for their run is read", async () => {
+		const { stub, hears, reads, reviews, drafts, publishes, posts } = session([
+			970, 971,
+		]);
+		const waits = peersSteer(`review ${link(971)} too`);
+		hears(`take a look at ${message}`);
+		// Queued behind the run their line began, it has begun nothing yet.
+		await steered(stub, waits, "followUp");
+		await reads(970);
+		await readsQueued(stub, waits);
+
+		expect(await reviews(971)).toMatch(REFUSED);
+		await drafts(970);
+		expect(await publishes(970)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is no part of it in a run begun to read what peers had sent", async () => {
+		const { stub, hears, reviews, posts } = session([972]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await meshBegins(stub, {
+			content: "Woken from parking. The mesh messages above reached you.",
+		});
+
+		expect(await reviews(972)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("stays beyond the line through the person's words from outside the window", async () => {
+		const { stub, hears, reviews, posts } = session([973]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await peerBegins(stub);
+		await ends(stub);
+		// Whoever writes a steer says who it is from.
+		await steered(
+			stub,
+			steerText(
+				{ text: "carry on with that review", from: "joel", file: "f" },
+				{ busy: false },
+			),
+		);
+
+		const refusal = await reviews(973);
+
+		expect(refusal).toContain("no line of theirs typed here since");
 		expect(posts()).toBe(0);
 	});
 });
@@ -271,20 +489,48 @@ describe("a run that is still the person's", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("is one of theirs a peer's steer is read into", async () => {
+	it("is one of theirs while a peer's steer waits for it to end", async () => {
 		const { stub, hears, reviews, posts } = session([956]);
 		hears(`take a look at ${message}`);
-		await stub.lifecycle.get("input")?.(
-			{
-				type: "input",
-				text: "[ABC123 is asking from outside this window] any news?",
-				source: "extension",
-				streamingBehavior: "steer",
-			},
-			WINDOW,
-		);
+		await steered(stub, peersSteer("any news?"), "followUp");
 
 		expect(await reviews(956)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is one the mesh starts as a hold the session waited on ends", async () => {
+		const { stub, hears, reviews, posts } = session([974]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await meshBegins(stub, {
+			content: "A hold this peer waited on is over.",
+			details: { messages: [], glanced: [], turn: true },
+		});
+
+		expect(await reviews(974)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is one the mesh starts as what waited on the person settles", async () => {
+		const { stub, hears, reviews, posts } = session([975]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await meshBegins(stub, {
+			content: settledText([
+				{
+					id: "login",
+					title: "Sign in to the host",
+					why: "only they can",
+					minutes: 1,
+					window: null,
+					quest: "QEST-1",
+					ready: true,
+					doneWhen: { by: "person" },
+				},
+			]),
+		});
+
+		expect(await reviews(975)).toContain(ASKED);
 		expect(posts()).toBe(1);
 	});
 

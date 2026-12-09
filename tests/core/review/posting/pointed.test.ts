@@ -81,6 +81,62 @@ describe("a call that reads a pointed link", () => {
 		).toBe(false);
 	});
 
+	it("is none given a longer link that only opens with the pointed one", () => {
+		const issue = "https://github.com/Shopify/world/issues/12";
+		expect(
+			readsALink({ url: `${issue}8` }, [issue]),
+			"another issue, whose number opens with this one's",
+		).toBe(false);
+		expect(
+			readsALink({ url: `${issue}/extra` }, [issue]),
+			"a page beneath the pointed one",
+		).toBe(false);
+		expect(
+			readsALink({ url: `${issue}#issuecomment-7` }, [issue]),
+			"the pointed page at one of its own remarks",
+		).toBe(true);
+		expect(readsALink(`open ${issue}.`, [issue]), "at a sentence's end").toBe(
+			true,
+		);
+	});
+
+	it("is one given a threaded chat link less its query, or with it spelled for a page", () => {
+		expect(
+			readsALink({ target: MESSAGE }, [THREADED]),
+			"the message's link with no query",
+		).toBe(true);
+		expect(
+			readsALink({ target: THREADED.replace("&", "&amp;") }, [THREADED]),
+			"the link as a page spells its ampersand",
+		).toBe(true);
+		expect(
+			readsALink(
+				{
+					target: "https://chat.example/archives/C0ABC123DEF/p1796742949475680",
+				},
+				[THREADED],
+			),
+			"another message of that channel",
+		).toBe(false);
+	});
+
+	it("takes a channel and a time only as whole words", () => {
+		expect(
+			readsALink(
+				{ channel_id: "XC0ABC123DEF9", message_ts: "1796742949.475689" },
+				[MESSAGE],
+			),
+			"the channel inside a longer word",
+		).toBe(false);
+		expect(
+			readsALink(
+				{ channel_id: "C0ABC123DEF", message_ts: "11796742949.4756891" },
+				[MESSAGE],
+			),
+			"the time inside a longer number",
+		).toBe(false);
+	});
+
 	it("is none where no link was pointed at, or the call was given nothing", () => {
 		expect(readsALink({ url: MESSAGE }, []), "no link pointed at").toBe(false);
 		expect(readsALink(undefined, [MESSAGE]), "a call given nothing").toBe(
@@ -115,5 +171,15 @@ describe("the changes an answer names", () => {
 	it("are read from its opening alone where it runs long", () => {
 		const long = `${"x".repeat(600_000)} ${CHANGE}`;
 		expect(changesNamedIn(long)).toEqual([]);
+	});
+
+	it("name no change by a number the cut of a long answer shortened", () => {
+		// The cut falls after "94" of the link's 941.
+		const lead = "x".repeat(256 * 1024 - CHANGE.length);
+		expect(changesNamedIn(`${lead} ${CHANGE} and more`)).toEqual([]);
+		expect(
+			changesNamedIn(`${CHANGE} ${lead} ${CHANGE}`),
+			"one named whole before the cut",
+		).toEqual(["shopify/world#941"]);
 	});
 });

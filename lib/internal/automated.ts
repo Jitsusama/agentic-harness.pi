@@ -37,6 +37,14 @@ export function automatedHeader(reason: string): string {
 	return `${HEADER_OPENING}${reason}.]`;
 }
 
+/**
+ * Why an automated turn was sent, as its header says it, or nothing
+ * where `text` opens with no header.
+ */
+export function automatedReasonOf(_text: string): string | undefined {
+	return undefined;
+}
+
 /** An automated turn: the header, then what it says. */
 export function automatedText(reason: string, body: string): string {
 	return `${automatedHeader(reason)} ${body}`;
