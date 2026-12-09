@@ -51,10 +51,11 @@ export interface NodeBlind {
 	/** Each node not read: its realm, and why in the reader's words. */
 	nodes: readonly { realm: string; why: string }[];
 	/**
-	 * The nodes read, record by record, where nothing but the nodes not
-	 * read kept their word from freeing.
+	 * What the nodes read said, record by record, where nothing but the
+	 * nodes not read kept their word from freeing. Never what a tree is
+	 * spent by: it is counted from, and no more.
 	 */
-	answers?: readonly (readonly ClaimSaid[])[];
+	restSaid?: readonly (readonly ClaimSaid[])[];
 	/** What else kept the word from freeing, where something did. */
 	besides?: string;
 }
@@ -135,7 +136,11 @@ export interface NodeTally {
  * The line a run says of the nodes it couldn't read, `spent` the trees
  * the nodes it did read say spent, which were kept for them.
  */
-export function blindSaid(blind: NodeBlind, spent: number): string {
+export function blindSaid(
+	blind: NodeBlind,
+	kept?: { spent: number; alone: number },
+): string {
+	const spent = kept?.spent ?? 0;
 	const realms = blind.nodes.map((one) => one.realm);
 	const alone = realms.length === 1;
 	const who = alone

@@ -1,6 +1,7 @@
 // How the node's word of sessions is read, and which trees it keeps.
 import { describe, expect, it } from "vitest";
 import {
+	blindSaid,
 	nodeKeepOf,
 	type Standing,
 	standingsIn,
@@ -27,6 +28,70 @@ function line(sessions: Record<string, unknown>): object {
 
 const stands = (given: Record<string, Standing>) =>
 	new Map(Object.entries(given));
+
+describe("the line a run says of nodes the system's own reader couldn't read", () => {
+	const one = [{ realm: "work", why: "its reader failed" }];
+	const three = [
+		...one,
+		{ realm: "play", why: "its reader ran long" },
+		{ realm: "rest", why: "its reader answered nothing" },
+	];
+	const OPENS =
+		"the system's own reader couldn't read the node of realm work, so the node's word freed no tree";
+
+	it("counts the trees the nodes read say spent and those only that node could speak for", () => {
+		const said = [
+			{ spent: 1, alone: 0 },
+			{ spent: 2, alone: 0 },
+			{ spent: 0, alone: 1 },
+			{ spent: 0, alone: 3 },
+			{ spent: 1, alone: 1 },
+		].map((kept) => blindSaid({ nodes: one, restSaid: [] }, kept));
+
+		expect(said).toEqual([
+			`${OPENS}: 1 tree the nodes read say spent was kept for it (its reader failed)`,
+			`${OPENS}: 2 trees the nodes read say spent were kept for it (its reader failed)`,
+			`${OPENS}: 1 tree only it could speak for was kept for it (its reader failed)`,
+			`${OPENS}: 3 trees only it could speak for were kept for it (its reader failed)`,
+			`${OPENS}: 1 tree the nodes read say spent and 1 tree only it could speak for were kept for it (its reader failed)`,
+		]);
+	});
+
+	it("says no claimed tree waited where none did", () => {
+		expect(
+			blindSaid({ nodes: one, restSaid: [] }, { spent: 0, alone: 0 }),
+		).toBe(`${OPENS}: no claimed tree waited on it (its reader failed)`);
+	});
+
+	it("says what else stood in the way in place of a count", () => {
+		expect(
+			blindSaid(
+				{ nodes: one, besides: "the switch is off" },
+				{ spent: 4, alone: 4 },
+			),
+		).toBe(
+			`${OPENS}, and would have freed none had it read it: the switch is off (its reader failed)`,
+		);
+	});
+
+	it("says no count where none was taken, as where no node was read", () => {
+		expect(blindSaid({ nodes: one })).toBe(`${OPENS} (its reader failed)`);
+	});
+
+	it("names each of several nodes, and each one's why", () => {
+		expect(
+			blindSaid(
+				{ nodes: three.slice(0, 2), restSaid: [] },
+				{ spent: 1, alone: 2 },
+			),
+		).toBe(
+			"the system's own reader couldn't read the nodes of realms work and play, so the node's word freed no tree: 1 tree the nodes read say spent and 2 trees only they could speak for were kept for them (its reader failed; its reader ran long)",
+		);
+		expect(blindSaid({ nodes: three, besides: "the switch is off" })).toBe(
+			"the system's own reader couldn't read the nodes of realms work, play and rest, so the node's word freed no tree, and would have freed none had it read them: the switch is off (its reader failed; its reader ran long; its reader answered nothing)",
+		);
+	});
+});
 
 describe("the node's answer of how sessions stand", () => {
 	it("reads each session's standing, said under `is` or as a word", () => {

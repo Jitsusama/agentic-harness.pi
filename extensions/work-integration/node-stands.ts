@@ -111,6 +111,8 @@ export interface NodeReading {
 	freesNothing?: (asked: WordAsked) => string | undefined;
 	/** Whether this machine's config lets the node's word free a tree. */
 	switchedOn?: () => Promise<boolean>;
+	/** The folder the machine lays worker sockets in, one a realm. */
+	workerFolder?: string;
 }
 
 /** The sockets of this session's realm's node and of home's, where named. */
@@ -239,7 +241,7 @@ async function blindTo(
 				((await asking.switchedOn()) ? undefined : SWITCHED_OFF));
 	return {
 		nodes,
-		...(besides === undefined ? { answers: claims } : { besides }),
+		...(besides === undefined ? { restSaid: claims } : { besides }),
 	};
 }
 

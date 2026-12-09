@@ -917,9 +917,12 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				spendable,
 				real,
 				false,
-				blind.answers,
+				blind.restSaid,
 			).filter((one) => one.why === undefined && waitingAt.has(one.tree));
-			outcome.node.blind = blindSaid(blind, spentByRest.length);
+			outcome.node.blind = blindSaid(blind, {
+				spent: spentByRest.length,
+				alone: 0,
+			});
 		}
 		if (outcome.node !== undefined && waiting.length > 0) {
 			const spent = waiting.filter((tree) =>

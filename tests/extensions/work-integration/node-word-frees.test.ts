@@ -307,6 +307,7 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 			own: () => [OWN],
 			freesNothing: () => undefined,
 			switchedOn: async () => true,
+			workerFolder: LAID,
 			...other,
 		});
 		return { ran, said: signs.nodeStands() };
@@ -475,8 +476,58 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 			},
 		]);
 		expect(
-			answer.blind?.answers?.map((one) => one.map((line) => line.claim)),
+			answer.blind?.restSaid?.map((one) => one.map((line) => line.claim)),
 		).toEqual([["a-record.json"]]);
+		expect(answer.blind?.besides).toBeUndefined();
+	});
+
+	it("names a node asked at its own socket by that socket's whole name", async () => {
+		const own = "/runtime/a-node/play-worker.sock";
+		const answer = await nodeSigns({
+			exec: async (_command: string, args: readonly string[]) =>
+				args[3] === own ? TOO_OLD : whole(),
+			sockets: () => [`${LAID}/work-worker.sock`, own],
+			records: "/state/work/cut",
+			reader: () => SEALED,
+			own: () => [own],
+			freesNothing: () => undefined,
+			switchedOn: async () => true,
+			workerFolder: LAID,
+		}).nodeStands();
+
+		expect(answer.blind?.nodes.map((one) => one.realm)).toEqual([
+			"play-worker",
+		]);
+	});
+
+	it("names every node and passes nothing on where the system's own reader read none", async () => {
+		const answer = await asking([TOO_OLD, TOO_OLD], {}, [whole(), whole()])
+			.said;
+
+		expect(answer.blind?.nodes.map((one) => one.realm)).toEqual([
+			"realm-0",
+			"realm-1",
+		]);
+		expect(answer.blind?.restSaid).toBeUndefined();
+		expect(answer.blind?.besides).toBeUndefined();
+	});
+
+	it("still keeps by what was read where what else stands in the way can't be told", async () => {
+		const { said } = asking(
+			[whole(), TOO_OLD],
+			{
+				switchedOn: async () => {
+					throw new Error("the config can't be read");
+				},
+			},
+			[whole(), whole()],
+		);
+
+		const answer = await said;
+
+		expect(answer.stands).toEqual(new Map([["finished", "ended"]]));
+		expect(answer.blind?.nodes.map((one) => one.realm)).toEqual(["realm-1"]);
+		expect(answer.blind?.restSaid).toBeUndefined();
 		expect(answer.blind?.besides).toBeUndefined();
 	});
 
@@ -489,7 +540,7 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 		}).said;
 		const partly = await asking([PARTLY, TOO_OLD]).said;
 
-		expect([off, unsound, partly].map((one) => one.blind?.answers)).toEqual([
+		expect([off, unsound, partly].map((one) => one.blind?.restSaid)).toEqual([
 			undefined,
 			undefined,
 			undefined,

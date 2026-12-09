@@ -82,8 +82,13 @@ async function claimedAndLeft() {
 	return { made, tree, record, sweep };
 }
 
-/** Why a stand-in node's reader says it wasn't read. */
-const UNKNOWN_ASK = "its reader failed (exit 1): unknown ask";
+/** Why a node's reader wasn't read, as the reading says it. */
+const UNKNOWN_ASK =
+	"the node's reader at /run/a-node/second-worker.sock failed (exit 1): not a request: unknown variant `Stands`";
+
+/** How a line of a node not read opens. */
+const SECOND_UNREAD =
+	"the system's own reader couldn't read the node of realm second, so the node's word freed no tree";
 
 describe("a sweep one of whose nodes the system's own reader couldn't read", () => {
 	/** A node's word that frees nothing, `blind` what it says of that. */
@@ -94,70 +99,131 @@ describe("a sweep one of whose nodes the system's own reader couldn't read", () 
 			blind,
 		}),
 	});
+	const second = [{ realm: "second", why: UNKNOWN_ASK }];
 
 	it("keeps a claimed tree the nodes read free, and says which node kept how many", async () => {
 		const { tree, sweep } = await claimedAndLeft();
 
 		const outcome = await sweep(
 			[],
-			blindly({
-				nodes: [{ realm: "second", why: UNKNOWN_ASK }],
-				answers: [[line(tree, "free")]],
-			}),
+			blindly({ nodes: second, restSaid: [[line(tree, "free")]] }),
 		);
 
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
 		expect(outcome.node?.spent).toBeUndefined();
 		expect(outcome.node?.blind).toBe(
-			`the node of realm second wasn't read, so the node's word freed no tree: 1 tree the nodes read say spent was kept for it (${UNKNOWN_ASK})`,
+			`${SECOND_UNREAD}: 1 tree the nodes read say spent was kept for it (${UNKNOWN_ASK})`,
 		);
 	});
 
-	it("says no tree waited on it where the nodes read free none", async () => {
+	it("counts a tree the nodes read say nothing of as one only that node could speak for", async () => {
 		const { tree, sweep } = await claimedAndLeft();
 
 		const outcome = await sweep(
 			[],
 			blindly({
-				nodes: [{ realm: "second", why: UNKNOWN_ASK }],
-				answers: [[line(tree, "lesser")]],
-			}),
-		);
-
-		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
-		expect(outcome.node?.blind).toBe(
-			`the node of realm second wasn't read, so the node's word freed no tree: no tree the nodes read say spent waited on it (${UNKNOWN_ASK})`,
-		);
-	});
-
-	it("says what else stood in the way rather than a count, and names each node of several", async () => {
-		const { tree, sweep } = await claimedAndLeft();
-
-		const outcome = await sweep(
-			[],
-			blindly({
-				nodes: [
-					{ realm: "second", why: UNKNOWN_ASK },
-					{ realm: "third", why: "its reader ran past 20 s" },
+				nodes: second,
+				restSaid: [
+					[
+						{
+							claim: "a-record.json",
+							tree,
+							is: "kept",
+							sessions: new Map([["finished", { is: "unknown" }]]),
+						},
+					],
 				],
-				besides: "the switch is off",
 			}),
 		);
 
 		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
 		expect(outcome.node?.blind).toBe(
-			`the nodes of realms second and third weren't read, so the node's word freed no tree, and would have freed none had they been: the switch is off (${UNKNOWN_ASK}; its reader ran past 20 s)`,
+			`${SECOND_UNREAD}: 1 tree only it could speak for was kept for it (${UNKNOWN_ASK})`,
 		);
 	});
 
-	it("says nothing of it where every node was read", async () => {
+	it("counts no tree the nodes read keep by their own word", async () => {
 		const { tree, sweep } = await claimedAndLeft();
 
-		const outcome = await sweep([line(tree, "free")]);
+		const outcome = await sweep(
+			[],
+			blindly({ nodes: second, restSaid: [[line(tree, "lesser")]] }),
+		);
 
-		expect(outcome.node?.spent).toBe(1);
-		expect(outcome.node?.blind).toBeUndefined();
+		expect(outcome.node?.blind).toBe(
+			`${SECOND_UNREAD}: no claimed tree waited on it (${UNKNOWN_ASK})`,
+		);
+	});
+
+	it("counts no tree still in use, whatever the nodes read say of it", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
+		const used = await landed(made.cut, "used-work");
+		await settle(used);
+		const record = made.memory.recall().find((one) => one.path === used);
+		if (record === undefined) throw new Error("the tree has no record");
+		made.memory.remember({ ...record, sessions: ["running"] });
+
+		const outcome = await sweep([], {
+			...blindly({
+				nodes: second,
+				restSaid: [
+					[
+						line(tree, "free"),
+						{
+							claim: "used.json",
+							tree: used,
+							is: "free",
+							sessions: new Map([["running", { is: "ended", by: WATCHED }]]),
+						},
+					],
+				],
+			}),
+			claims: { held: [], untilSpent: [tree, used], idleMayTake: [] },
+			liveSessions: async () => new Set(["running"]),
+		});
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.node?.blind).toBe(
+			`${SECOND_UNREAD}: 1 tree the nodes read say spent was kept for it (${UNKNOWN_ASK})`,
+		);
+	});
+
+	it("says the line on a run where no claimed tree waits at all", async () => {
+		const { sweep } = await claimedAndLeft();
+
+		const outcome = await sweep([], {
+			...blindly({ nodes: second, restSaid: [[]] }),
+			claims: { held: [], untilSpent: [], idleMayTake: [] },
+		});
+
+		expect(outcome.node?.unfreed, "no tree waited on the word").toBeUndefined();
+		expect(outcome.node?.blind).toBe(
+			`${SECOND_UNREAD}: no claimed tree waited on it (${UNKNOWN_ASK})`,
+		);
+	});
+
+	it("says what else stood in the way rather than a count", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+
+		const outcome = await sweep(
+			[],
+			blindly({ nodes: second, besides: "the switch is off" }),
+		);
+
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
+		expect(outcome.node?.blind).toBe(
+			`${SECOND_UNREAD}, and would have freed none had it read it: the switch is off (${UNKNOWN_ASK})`,
+		);
+	});
+
+	it("says no count where its reader read no node at all", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+
+		const outcome = await sweep([], blindly({ nodes: second }));
+
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
+		expect(outcome.node?.blind).toBe(`${SECOND_UNREAD} (${UNKNOWN_ASK})`);
 	});
 });
 
