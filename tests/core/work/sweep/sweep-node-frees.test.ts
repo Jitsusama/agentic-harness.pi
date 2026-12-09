@@ -9,6 +9,7 @@ import { existsSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ClaimSaid } from "../../../../lib/core/work/node-frees.ts";
+import type { NodeBlind } from "../../../../lib/core/work/node-stands.ts";
 import {
 	type SweepDeps,
 	sweepEndedTrees,
@@ -80,6 +81,85 @@ async function claimedAndLeft() {
 		});
 	return { made, tree, record, sweep };
 }
+
+/** Why a stand-in node's reader says it wasn't read. */
+const UNKNOWN_ASK = "its reader failed (exit 1): unknown ask";
+
+describe("a sweep one of whose nodes the system's own reader couldn't read", () => {
+	/** A node's word that frees nothing, `blind` what it says of that. */
+	const blindly = (blind: NodeBlind) => ({
+		nodeStands: async () => ({
+			stands: new Map([["finished", "ended" as const]]),
+			unfreed: `the system's own reader wasn't read: ${UNKNOWN_ASK}`,
+			blind,
+		}),
+	});
+
+	it("keeps a claimed tree the nodes read free, and says which node kept how many", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+
+		const outcome = await sweep(
+			[],
+			blindly({
+				nodes: [{ realm: "second", why: UNKNOWN_ASK }],
+				answers: [[line(tree, "free")]],
+			}),
+		);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
+		expect(outcome.node?.spent).toBeUndefined();
+		expect(outcome.node?.blind).toBe(
+			`the node of realm second wasn't read, so the node's word freed no tree: 1 tree the nodes read say spent was kept for it (${UNKNOWN_ASK})`,
+		);
+	});
+
+	it("says no tree waited on it where the nodes read free none", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+
+		const outcome = await sweep(
+			[],
+			blindly({
+				nodes: [{ realm: "second", why: UNKNOWN_ASK }],
+				answers: [[line(tree, "lesser")]],
+			}),
+		);
+
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
+		expect(outcome.node?.blind).toBe(
+			`the node of realm second wasn't read, so the node's word freed no tree: no tree the nodes read say spent waited on it (${UNKNOWN_ASK})`,
+		);
+	});
+
+	it("says what else stood in the way rather than a count, and names each node of several", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+
+		const outcome = await sweep(
+			[],
+			blindly({
+				nodes: [
+					{ realm: "second", why: UNKNOWN_ASK },
+					{ realm: "third", why: "its reader ran past 20 s" },
+				],
+				besides: "the switch is off",
+			}),
+		);
+
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED }]);
+		expect(outcome.node?.blind).toBe(
+			`the nodes of realms second and third weren't read, so the node's word freed no tree, and would have freed none had they been: the switch is off (${UNKNOWN_ASK}; its reader ran past 20 s)`,
+		);
+	});
+
+	it("says nothing of it where every node was read", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+
+		const outcome = await sweep([line(tree, "free")]);
+
+		expect(outcome.node?.spent).toBe(1);
+		expect(outcome.node?.blind).toBeUndefined();
+	});
+});
 
 describe("a sweep told which claimed trees the node counts spent", () => {
 	it("takes a claimed tree the node frees, as one nobody claims goes", async () => {

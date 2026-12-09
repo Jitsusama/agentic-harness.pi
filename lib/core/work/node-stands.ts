@@ -39,6 +39,26 @@ const MOST_SAID_FIRST: readonly Standing[] = [
 /** Why the node's word keeps a tree. */
 export type NodeKeep = "runs" | "parked" | "carried" | "marked";
 
+/**
+ * The nodes the system's own reader couldn't read while it read the
+ * rest. The word frees nothing that run all the same: a session one
+ * realm's node watched leave may have been brought back under
+ * another's, which only that node's answer rules out. This is what a
+ * run says of it, so a machine whose one node can't be asked isn't
+ * left freeing nothing with nobody told.
+ */
+export interface NodeBlind {
+	/** Each node not read: its realm, and why in the reader's words. */
+	nodes: readonly { realm: string; why: string }[];
+	/**
+	 * The nodes read, record by record, where nothing but the nodes not
+	 * read kept their word from freeing.
+	 */
+	answers?: readonly (readonly ClaimSaid[])[];
+	/** What else kept the word from freeing, where something did. */
+	besides?: string;
+}
+
 /** What a node's reader said of the sessions the records name. */
 export interface NodeStands {
 	/** How each session it answered for stands, by session id. */
@@ -59,6 +79,8 @@ export interface NodeStands {
 	answers?: readonly (readonly ClaimSaid[])[];
 	/** Why {@link answers} is left out, where it is. */
 	unfreed?: string;
+	/** The nodes the system's own reader couldn't read, where it read others. */
+	blind?: NodeBlind;
 }
 
 /**
@@ -101,6 +123,12 @@ export interface NodeTally {
 	 * (node-frees.ts).
 	 */
 	unspent?: Record<string, number>;
+	/**
+	 * Which realm's node the system's own reader couldn't read, why in
+	 * the reader's words, and how many trees the nodes it did read say
+	 * spent were kept for that: a line, said on every run it holds of.
+	 */
+	blind?: string;
 }
 
 /** Whether `word` is one of the five a node says a session stands by. */
