@@ -59,7 +59,7 @@ import { messageOf } from "./message.ts";
 /** The folder beside the quest scratches that carries stage in. */
 const STAGING_ROOT = CARRY_STAGING;
 /** What a staging folder's name starts with. */
-const STAGING = "carrying-";
+export const STAGING = "carrying-";
 /** Where a staging folder keeps what placed files replaced. */
 const BEFORE = ".before";
 /** A staging folder's record of whose carry it is. */
