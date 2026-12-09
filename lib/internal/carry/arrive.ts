@@ -168,6 +168,14 @@ export interface Arriving extends Placing {
 	 */
 	readonly runsHere?: () => boolean;
 	/**
+	 * Hears of a tree for which a folder was moved, put aside or left
+	 * astray, as soon as its tree came and before the records are
+	 * asked of it, which can wait a minute on their locks: an arrival
+	 * killed there would leave what the session left here where
+	 * nothing says. Its line is said after, as every tree's.
+	 */
+	readonly moved?: (line: TreeLine) => void;
+	/**
 	 * Stops the wait for the done file once it aborts, so an arrival
 	 * told to stop still ends, refused at the wait, and is timed. It is
 	 * read before each look, so a stop wins over a done file already
@@ -221,7 +229,7 @@ async function arriveTimed(
 				};
 	for (const tree of handover.trees) {
 		const line = await watch.step("tree", async () => {
-			const came = await arriveTree(arriving.exec, tree, from, {
+			const { stood, ...came } = await arriveTree(arriving.exec, tree, from, {
 				home,
 				trees,
 				left: secondsLeft(arriving.clock, CATCHING_UP),
@@ -238,6 +246,9 @@ async function arriveTimed(
 									arriving.working,
 								),
 			});
+			if (came.earlier !== undefined || came.stranded !== undefined) {
+				arriving.moved?.(came);
+			}
 			if (came.did === "refused") return came;
 			if (holding === undefined) {
 				return sessions
@@ -251,6 +262,7 @@ async function arriveTimed(
 				holding,
 				came.path,
 				came.did !== "fetched",
+				stood,
 			);
 			return unheld === undefined ? came : { ...came, unheld };
 		});

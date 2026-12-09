@@ -987,10 +987,10 @@ trees, the carried one takes its place, the line names where it is
 kept in `earlier`, a refused line too where the carried one then
 couldn't be made, and a line that found another arrival's carried
 tree there once the earlier one was aside; the session is told by
-a steer, written as that tree's line is said and tried again as
-the arrival ends, so only an arrival killed between the rename and
-the line tells nobody, and its retry finds the carried tree
-standing.
+a steer, written as that tree came, before the records are asked
+of it, and tried again as the arrival ends, so only an arrival
+killed within the call that moved it tells nobody, and its retry
+finds the carried tree standing.
 Only a tree the broker's records say a carry made and this session
 alone holds, with no process and no hosted conversation working in
 it and no pi here running the session by now, is put aside, so no
@@ -999,15 +999,22 @@ itself; any other is refused where it stands, saying which of those
 it failed. Every record of the folder is read, however it spells
 the path: one must say a carry made it, and none may name another
 session. That record also says, in `arrived`, which folder the
-arrival made, by the disk's number for it and when it was made, and
-the last twenty carries that arrived in it, each by its done file's
-`at`. The folder that stands there must be that one, since a path
+arrival made, by the disk's number for it and when it was made,
+looked at before it was put in place, and the last twenty carries
+that arrived in it, each by its done file's `at`. Every write of
+the record keeps what it says of that as read under its lock, so a
+session that takes the record up from an older copy writes none of
+it back. The folder that stands there must be that one, since a path
 outlives what stood at it, and the arriving carry must not be among
 those, since a carry started again after the session worked in its
 tree would move that work aside; a done file that says no `at`
 puts nothing aside. An arrival told nothing of whether a pi runs
-the session, or whose session record can't be read, counts one as
-running. A tree an arrival made before arrivals wrote such records
+the session, or whose session record can't be read, names no
+process or names one this machine can't ask of, counts one as
+running, and so does one a host's roster keeps. An arrival killed
+between putting its tree in place and its record leaves a record
+that names the folder put aside, so the session's next return
+there is refused until a person moves the tree out. A tree an arrival made before arrivals wrote such records
 stays where it stands until a person moves it out of the place.
 The records read are this account's own, so a room whose
 sessions keep separate state folders judges by less than that; a
@@ -1039,7 +1046,10 @@ record keeps it and gains the session. It is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another
-machine, and it may be the person's own checkout. A tree that stood
+machine, and it may be the person's own checkout. Code from before
+these records reads one as a tree an agent cut, so where this is
+undone, remove each record whose `providerId` is `carried` from
+the work tool's records folder first. A tree that stood
 here before the arrival gets no record, since a done file can name
 any, and that holds for one an arrival made and was killed before
 writing down. Where the record isn't written the tree still

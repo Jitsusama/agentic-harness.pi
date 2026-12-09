@@ -9,7 +9,12 @@
  * was made. The number alone is given again to a folder made once the
  * first is removed, so the time tells the two apart. A disk that keeps
  * no time of making says none for every folder, so there the number
- * alone is held to.
+ * alone is held to. The disk's own number as the machine counts its
+ * disks is left out: a record keeps what this answers across the
+ * days a session is away, and a disk mounted again, or a room
+ * started again, may be counted anew, which read every folder on it
+ * as another. A record names the path beside it, and no rename
+ * crosses disks, so nothing is told apart by it that these don't.
  *
  * What it doesn't do: hold where node is given no time of making and
  * says the time of the last change in its place, as on a kernel
@@ -30,7 +35,7 @@ export function standsAs(path: string): string | undefined {
 	try {
 		const found = lstatSync(path, { bigint: true });
 		return found.isDirectory()
-			? `${found.dev}:${found.ino}:${found.birthtimeNs}`
+			? `${found.ino}:${found.birthtimeNs}`
 			: undefined;
 	} catch {
 		// Nothing there can be looked at, so nothing there was judged.

@@ -8,21 +8,25 @@
  * nothing of it. One teller tells both, so the arrival's script holds
  * no telling of its own that only a real room would exercise.
  *
- * A folder that was moved is told of as its tree's line is said, not
- * as the arrival ends: every later tree, the notes and the session's
+ * A folder that was moved is told of as its tree came, not as the
+ * arrival ends: every later tree, the notes and the session's
  * placing lie between the two, an hour of them where a tree waits on
  * its origin, and an arrival killed there would leave what the session
- * left on the room where nothing says. A tree the records don't name
- * is told of at the end, since another arrival of the same carry may
- * write it down meanwhile.
+ * left on the room where nothing says. It is told of once, by where
+ * it stood and where it lies, however often its line is handed over:
+ * as it came, before the records are asked of it, and again among
+ * the lines said as the arrival ends. A tree the records don't name
+ * is told of at the end,
+ * since another arrival of the same carry may write it down
+ * meanwhile.
  *
  * Neither telling keeps the other from being tried, or the arrival
  * from ending as it would have: one that can't be written is said to
  * `warn` and, for a folder moved, tried once more as the arrival ends.
  *
  * What it doesn't do: tell anybody where the arrival is killed between
- * a folder's move and its tree's line, which is the making of the
- * tree's own line and no more. Its retry finds the carried tree
+ * a folder's move and the answer of the call that moved it, a rename
+ * or two and a look at its place. Its retry finds the carried tree
  * standing and has nothing to say of it.
  */
 
@@ -51,6 +55,11 @@ export interface TreeTeller {
 	ended(said: readonly Said[]): readonly string[];
 }
 
+/** What a line says was moved: its tree's place and where each folder lies. */
+function movedBy(line: Said): string {
+	return JSON.stringify([line.path, line.earlier, line.stranded]);
+}
+
 /**
  * A teller for `session`, through its steer inbox under `root`, of the
  * trees its arrival says were put aside and of those the records in
@@ -64,12 +73,13 @@ export function treeTeller(
 	records: string,
 	warn: (line: string) => void,
 ): TreeTeller {
-	/** The lines whose moved folder the session was told of. */
-	const told = new Set<Said>();
-	const earlier = (lines: readonly Said[]): string | undefined => {
+	/** The moved folders the session was told of, by {@link movedBy}. */
+	const told = new Set<string>();
+	const earlier = (said: readonly Said[]): string | undefined => {
+		const lines = said.filter((line) => !told.has(movedBy(line)));
 		try {
 			const name = tellEarlier(root, session, lines);
-			for (const line of lines) told.add(line);
+			for (const line of lines) told.add(movedBy(line));
 			return name;
 		} catch (error) {
 			// The arrival ends as it would have; only the telling is lost.
@@ -82,7 +92,7 @@ export function treeTeller(
 	return {
 		said: (line) => earlier([line]),
 		ended(said) {
-			const names = [earlier(said.filter((line) => !told.has(line)))];
+			const names = [earlier(said)];
 			try {
 				names.push(tellUnheld(root, session, said, namedOn(records, session)));
 			} catch (error) {

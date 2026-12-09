@@ -87,6 +87,12 @@ type Made =
 			readonly unsure?: string;
 			/** Where the tree the session left there before is kept. */
 			readonly earlier?: string;
+			/**
+			 * Which folder was made (stands-as.ts), looked at where it was
+			 * made, which no fenced command writes, before it was put in
+			 * place: what stands at its place a moment later may be another.
+			 */
+			readonly stood?: string;
 	  }
 	| {
 			readonly did: "fetched";
@@ -242,6 +248,7 @@ export async function roomTree(
 		}
 		kept = put.at;
 	}
+	const stood = standsAs(making);
 	try {
 		renameSync(making, path);
 	} catch (error) {
@@ -277,6 +284,7 @@ export async function roomTree(
 		did: "cloned",
 		...(settling?.unsure === undefined ? {} : { unsure: settling.unsure }),
 		...(kept === undefined ? {} : { earlier: kept }),
+		...(stood === undefined ? {} : { stood }),
 	};
 }
 

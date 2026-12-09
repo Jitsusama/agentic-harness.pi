@@ -79,6 +79,16 @@ export interface HeldTree {
 	 * one put back after a removal failed.
 	 */
 	going?: GoingMark;
+	/**
+	 * What whoever put the tree in place without cutting it says of how
+	 * it came, kept for that writer alone: nothing here reads it. Its
+	 * writer changes it under the record's lock
+	 * (`rememberHeldByUs`'s `how.arrived`), and every other write of the
+	 * record keeps what the disk says of it then, never a caller's copy
+	 * read before the lock, which would write an older word back over a
+	 * newer. Absent from every record nothing wrote one on.
+	 */
+	arrived?: unknown;
 }
 
 /**

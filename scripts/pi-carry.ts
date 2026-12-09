@@ -99,13 +99,8 @@ import {
 	leaveArrival,
 	recordArrival,
 } from "../lib/internal/carry/arrival-record.ts";
-import { treeTeller } from "../lib/internal/carry/arrival-tells.ts";
-import {
-	type ArrivalLine,
-	arrive,
-	arrivedIn,
-	lackingOf,
-} from "../lib/internal/carry/arrive.ts";
+import { arrive, arrivedIn, lackingOf } from "../lib/internal/carry/arrive.ts";
+import { arrivingHere } from "../lib/internal/carry/arriving-here.ts";
 import { beginsOf } from "../lib/internal/carry/begins.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
@@ -165,10 +160,11 @@ function say(line: object): void {
 
 /**
  * Whether a pi on this machine runs `session` again, by its record
- * here; a record that can't be read says `unread`.
+ * here; a record that can't be read, or can't say, counts as none
+ * running, as a settle has read one since before arrivals asked.
  */
-const runsAgain = (session: string, unread = false): boolean =>
-	runsByRecord(sessionRegistryDir(), session, unread);
+const runsAgain = (session: string): boolean =>
+	runsByRecord(sessionRegistryDir(), session, false);
 
 function refuse(why: string): never {
 	say({ kind: "failed", why });
@@ -337,19 +333,21 @@ if (arriving) {
 		}
 		process.exit(0);
 	}
-	const said: ArrivalLine[] = [];
 	// Why the READMEs above its quest weren't laid, kept in its record.
 	let unlaid: string | undefined;
-	const trees = treeTeller(steerRoot(), session, treeRecordDir(), (line) =>
-		process.stderr.write(`pi-carry: ${line}\n`),
-	);
-	const sayKept = (line: ArrivalLine) => {
-		said.push(line);
-		say(line);
-		// A folder moved is told of now: an arrival killed before it ends
-		// would leave what the session left here where nothing says.
-		trees.said(line);
-	};
+	// The room, whether a pi here runs the session, and the telling of
+	// its trees as its lines are said: made where a test holds each.
+	const here = arrivingHere({
+		session,
+		registry: sessionRegistryDir(),
+		steers: steerRoot(),
+		records: treeRecordDir(),
+		room: roomShared(),
+		say,
+		warn: (line) => process.stderr.write(`pi-carry: ${line}\n`),
+	});
+	const { said } = here;
+	const sayKept = here.arriving.say;
 	// On a worker, home is told this arrival is under way before it is
 	// told how it ended: one started again for the same carry would
 	// otherwise be given up on at home for the first one's end.
@@ -369,8 +367,7 @@ if (arriving) {
 		home,
 		scratch,
 		sessions: sessionsDir(home),
-		room: roomShared(),
-		runsHere: () => runsAgain(session, true),
+		...here.arriving,
 		// A machine with the person's desk holds its own quests, and takes
 		// no README from a done file a room wrote.
 		...(onRoom() ? { aboveInto: workspaces } : {}),
@@ -382,7 +379,6 @@ if (arriving) {
 			now: () => Date.now(),
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
-		say: sayKept,
 		signal,
 		timed: (timed) =>
 			logTiming(
@@ -462,7 +458,7 @@ if (arriving) {
 	}
 	// Whole or not: a tree put aside stays so, and one the records don't
 	// name the session on is left behind by a carry onward from here.
-	trees.ended(said);
+	here.ended();
 	process.exit(whole ? 0 : 1);
 }
 

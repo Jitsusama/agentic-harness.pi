@@ -208,7 +208,12 @@ interface NotAside {
  * Renames the tree at `path` whole into `aside`, under its place
  * within `trees` and the time `at`; answers where it lies now, or why
  * it couldn't be moved, which leaves it where it stood. A name already
- * taken there by a folder that holds anything refuses the rename.
+ * taken there by a folder that holds anything refuses the rename, and
+ * so does a place whose folder leads elsewhere than its path says by
+ * now, as where a link was put above it: the rename would take a
+ * folder from wherever that leads, one no fence may grant its
+ * session. A link put there between that look and the rename still
+ * has it moved; what follows then says so.
  * What was moved is looked at again: where it isn't the folder
  * `judged` ({@link standsAs}), as where another took the place since,
  * it goes back by the place's name and nothing is put aside. The
@@ -230,6 +235,11 @@ export function putAside(
 	// Where the place's folder leads now, to know a move back by its
 	// name went where the move away came from.
 	const led = followed(dirname(path));
+	if (led !== dirname(path)) {
+		return {
+			refused: `The folder its place lies in, ${dirname(path)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+		};
+	}
 	try {
 		renameSync(path, kept);
 	} catch (error) {

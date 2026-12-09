@@ -80,6 +80,13 @@ export interface TreeLine {
 	readonly stranded?: string;
 }
 
+/**
+ * A tree's line as it came, and, for one made in a room's shared
+ * trees, which folder was made (stands-as.ts): for the records alone,
+ * so it is taken off before the line is said.
+ */
+type Came = TreeLine & { readonly stood?: string };
+
 /** git run in one tree, three ways of hearing it, and its refs set. */
 type TreeGit = ViewGit;
 
@@ -124,7 +131,7 @@ export async function arriveTree(
 	tree: HandedTree,
 	from: string,
 	here: Here,
-): Promise<TreeLine> {
+): Promise<Came> {
 	const path = underHome(tree.path, here.home);
 	const git = gitIn(exec, path);
 	const line = { kind: "tree" as const, path, branch: tree.branch };

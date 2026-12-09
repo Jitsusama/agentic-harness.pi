@@ -30,6 +30,7 @@ import {
 	wasLost,
 } from "../quest/sessions/session-registry.ts";
 import { checkoutFolder, treesHere } from "../quest/workspace/tree-place.ts";
+import { rosterHolds } from "../session/host-holds.ts";
 import { type RecordedTree, recordedTrees } from "../work-records.ts";
 import { type CarriedAbove, readmesAboveHere } from "./above.ts";
 import { continuedSessions, neverRan } from "./session-logs.ts";
@@ -149,17 +150,49 @@ export function runsHere(record: SessionRecord): boolean {
 	);
 }
 
+/** What this machine can say of whether a session's pi runs now. */
+export type Runs = "runs" | "gone" | "unknown";
+
+/**
+ * What this machine says of whether `record`'s pi runs now. A session
+ * a host's roster keeps runs, whatever process its record names: the
+ * plain pi it moved from, or a host that ended and takes it up again.
+ * Else its process is asked of this machine: one that matches runs,
+ * one that is gone doesn't. A record that names no process, as one
+ * whose pi couldn't say its own start, or one this machine can't ask
+ * of, is unknown, unless the record says its session closed.
+ *
+ * What it can't see: a host's roster that can't be read keeps nothing
+ * here, so a hosted session whose record names a process since gone
+ * reads as gone while that roster is unreadable.
+ */
+export function runsNow(
+	record: SessionRecord,
+	kept: () => ReadonlyMap<string, string> = rosterHolds,
+): Runs {
+	if (kept().has(record.sessionId)) return "runs";
+	const probe =
+		record.process === undefined
+			? "unknown"
+			: probeProcess(record.process, localProcessDeps());
+	if (probe === "matching") return "runs";
+	if (probe === "gone") return "gone";
+	return record.closedAt === undefined ? "unknown" : "gone";
+}
+
 /**
  * Whether a pi on this machine runs `session`, by its record in the
  * registry at `dir`, asked of `runs`. No record says none does. One
- * that can't be read, or reads as no record, says `unread`: a caller
- * that would move a running session's work has it count as running.
+ * that can't be read, or reads as no record, or whose pi this machine
+ * can't say runs or not, says `unread`: a caller that would move a
+ * running session's work has it count as running, and says so by
+ * name, since left to a default one that forgot would move it.
  */
 export function runsByRecord(
 	dir: string,
 	session: string,
 	unread: boolean,
-	runs: (record: SessionRecord) => boolean = runsHere,
+	runs: (record: SessionRecord) => Runs = runsNow,
 ): boolean {
 	let text: string;
 	try {
@@ -171,9 +204,12 @@ export function runsByRecord(
 	}
 	try {
 		const record = parseSessionRecord(JSON.parse(text));
-		return record === undefined ? unread : runs(record);
+		if (record === undefined) return unread;
+		const now = runs(record);
+		return now === "unknown" ? unread : now === "runs";
 	} catch {
-		// Half written, so what it will say isn't known yet.
+		// Half written, or what was asked of it threw: what it will say
+		// isn't known yet.
 		return unread;
 	}
 }

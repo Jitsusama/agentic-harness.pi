@@ -71,6 +71,20 @@
  * there before, started again, isn't taken for a return with work
  * since. An arrival that finds its tree standing as carried adds its
  * carry to a record that names its session, and writes nothing else.
+ * Both are changed under the record's lock, from what the record says
+ * then (the broker's `arrived`, lib/core/work/broker.ts), so two
+ * arrivals at once each keep the other's carry, and a pi that takes
+ * the record up from a copy it read before never writes an older
+ * word back. Which folder was made is said by whoever made it, looked
+ * at where it was made, before any fenced command could reach it.
+ *
+ * What that leaves: a write that fails where the records name the
+ * session already is passed over unsaid, since the tree is held all
+ * the same. A record that then lacks this carry lets it, started
+ * again, put the tree aside, kept whole; one that names a folder
+ * since put aside, as where an arrival was killed between putting its
+ * tree in place and this record, refuses the session's next return
+ * until a person moves the tree out.
  *
  * What it doesn't do: take a session off a record once it is carried
  * on. The record is what a return finds its tree by, so it stays; and
@@ -126,8 +140,8 @@ export function carryOf(at: unknown): string | undefined {
  * carries that arrived in it; nothing of either where it says
  * neither, or says them as something else.
  */
-export function arrivedOf(tree: HeldTree): Arrived {
-	const said: unknown = (tree as { arrived?: unknown }).arrived;
+export function arrivedOf(tree: Pick<HeldTree, "arrived">): Arrived {
+	const said = tree.arrived;
 	if (typeof said !== "object" || said === null) return { carries: [] };
 	const { stood, carries } = said as Record<string, unknown>;
 	return {
@@ -200,17 +214,21 @@ export function followed(path: string): string {
  * spell its folder; and otherwise why it wasn't written, never
  * throwing: a tree that arrived stays arrived, and its line says what
  * the missing record costs. A carry's record that names the session
- * is told of this arrival: the folder it made, and its carry.
+ * is told of this arrival: the folder it made, and its carry. That
+ * folder is `stood` where whoever made it says which it is, and what
+ * stands at `path` by now where it doesn't.
  */
 export async function holdArrived(
 	holding: Holding,
 	path: string,
 	made: boolean,
+	stood?: string,
 ): Promise<string | undefined> {
 	const { records, trees, home, session, carry } = holding;
+	const standing = made ? (stood ?? standsAs(path)) : undefined;
 	const arrived = (was: Arrived): Arrived => ({
 		...(made
-			? { stood: standsAs(path) }
+			? { stood: standing }
 			: was.stood === undefined
 				? {}
 				: { stood: was.stood }),
@@ -219,6 +237,10 @@ export async function holdArrived(
 				? was.carries
 				: [...was.carries, carry].slice(-MOST_CARRIES),
 	});
+	// What the record says as it is written, read under its lock.
+	const how = {
+		arrived: (was: unknown): Arrived => arrived(arrivedOf({ arrived: was })),
+	};
 	try {
 		const memory = createTreeMemory(records, { sessions: () => [session] });
 		const all = memory.recall();
@@ -236,10 +258,7 @@ export async function holdArrived(
 				return undefined;
 			}
 			try {
-				await memory.rememberHeldByUs(
-					{ ...carried, arrived: now } as HeldTree,
-					NO_PROCESS,
-				);
+				await memory.rememberHeldByUs(carried, NO_PROCESS, how);
 			} catch {
 				// The record names the session all the same, so the tree is
 				// held. One that doesn't say which folder stands there keeps
@@ -256,20 +275,17 @@ export async function holdArrived(
 				? all.find((tree) => tree.identity.key === key)
 				: undefined;
 		if (other !== undefined) {
-			return `The work tool's records hold another tree, ${checkoutSaid(other.path)}, under the name this one is filed under, ${key}, so it wasn't written over and a carry onward from here leaves this tree behind.`;
+			return `The work tool's records hold another tree, ${checkoutSaid(other.path)}, under the name this one is filed under, ${checkoutSaid(key)}, so it wasn't written over and a carry onward from here leaves this tree behind.`;
 		}
 		const held: HeldTree = found ?? {
 			identity: { key, shareable: false },
 			path,
 			providerId: CARRIED,
 		};
-		await memory.rememberHeldByUs(
-			{ ...held, arrived: arrived({ carries: [] }) } as HeldTree,
-			NO_PROCESS,
-		);
+		await memory.rememberHeldByUs(held, NO_PROCESS, how);
 		return undefined;
 	} catch (error) {
-		return `The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: ${messageOf(error)}`;
+		return `The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: ${checkoutSaid(messageOf(error))}`;
 	}
 }
 
@@ -320,7 +336,8 @@ const MOST_WHY_SAID = 600;
  * carry onward leaves such a tree behind, and the lines that said so
  * went to streams that end with the arrival's hold. A place
  * and a why hold what a done file and the records wrote, so each is
- * held to one line and a bound, and the place is in quotes. A tree
+ * held to one line and a bound, and the place is in quotes, as is
+ * each name or error a why holds, by whoever wrote the why. A tree
  * `heldNow` says the records name the session on by now is left
  * out, as one another arrival of the same carry made and wrote down
  * since. Answers the steer's file name, or nothing where every tree
