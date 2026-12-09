@@ -124,11 +124,16 @@ words the carry refuses with
 (`lib/mesh/presence-rooms.ts`, `lib/internal/carry/room-takes.ts`):
 `it holds ~/src/app, which no room takes`, the first such tree
 by its path and how many more. A carry passes a tree for a room
-only in the work broker's trees: a room on an older harness puts
-one nowhere else, so a session holding one anywhere else could
-arrive without it; the carry is refused where it
-stands, and whoever chooses what to move to a room reads here
-that it stays without ordering one. It is written again as the
+only in the work broker's trees, or at `~/world/trees` by its
+name or as its `src`, which a room makes in the trees its
+sessions share: a room puts one nowhere else, so a session
+holding one anywhere else could arrive without it; the carry is
+refused where it stands, and whoever chooses what to move to a
+room reads here that it stays without ordering one. A room on a
+harness from before its arrival made trees there still refuses
+such a tree on arrival, as does one whose store doesn't hold the
+tree's repository or a commit it needs yet, which a session can't
+see from here. It is written again as the
 trees change and stands through a park. The key is absent,
 never `null`, where no room would refuse it, where the records
 folder is out of reach, which reads as holding nothing, and

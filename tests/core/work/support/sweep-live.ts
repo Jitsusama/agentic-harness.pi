@@ -182,6 +182,7 @@ export async function setUp() {
 				| "stopsJudgingAt"
 				| "standsDownFor"
 				| "exec"
+				| "walked"
 			>
 		> = {},
 	) =>

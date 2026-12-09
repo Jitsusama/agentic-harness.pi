@@ -90,7 +90,12 @@ export interface Handover {
 	 * order's steer's millisecond plus one (the mesh workflow's
 	 * ordered-carry.ts), which is after the start its node read before
 	 * it put the steer, whatever the clock did since. Absent from older
-	 * harnesses, and not judged with the rest: nothing here reads it.
+	 * harnesses, and not judged with the rest. An arrival keeps it as
+	 * its carry's name (arrival-holds.ts's carryOf), by which a carry
+	 * that arrived in a tree before isn't taken for a return with work
+	 * since: so each carry of a session must write one of its own, of
+	 * at most 64 characters, and a done file with none puts no tree
+	 * aside (earlier-tree.ts).
 	 */
 	readonly at?: unknown;
 	/**

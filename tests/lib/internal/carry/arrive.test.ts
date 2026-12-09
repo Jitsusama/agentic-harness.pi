@@ -510,6 +510,10 @@ describe("arriving with a carried session", () => {
 			path: tree,
 			branch: "topic",
 			did: "fetched",
+			// No record is written on a done file's word for a tree that
+			// stood here, so its line says a carry onward leaves it.
+			unheld:
+				"It stood here before this arrival and the work tool's records don't name this session on it, so a carry onward from here leaves it behind.",
 		});
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 	});
