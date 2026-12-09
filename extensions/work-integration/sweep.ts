@@ -211,6 +211,7 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 				paths: [],
 				untilSpent: [],
 				idleMayTake: [],
+				claimedBy: new Map(),
 				answering: [],
 			};
 			pi.events.emit(WORK_TREE_CLAIMS, claims);
@@ -219,6 +220,7 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 				held: claims.paths,
 				untilSpent: claims.untilSpent ?? [],
 				idleMayTake: claims.idleMayTake ?? [],
+				claimedBy: claims.claimedBy ?? new Map(),
 			};
 		},
 		// Whoever listed a tree it took stops listing a folder that is gone.
@@ -264,13 +266,15 @@ export function judgedProviders(): string[] {
 export type SweepEnd = "ran" | "partly" | "rested" | "skipped" | "failed";
 
 /**
- * The trees held for good, those held only until spent, and of those
- * the ones their holders let idle rules take while they live.
+ * The trees held for good, those held only until spent, of those the
+ * ones their holders let idle rules take while they live, and the ids
+ * of the quests that list each.
  */
 export interface SweepHolds {
 	held: string[];
 	untilSpent: string[];
 	idleMayTake?: string[];
+	claimedBy?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** What a sweep asks of whoever runs it. */

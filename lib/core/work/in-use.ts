@@ -74,6 +74,24 @@ export interface UseSigns {
 	 * by session id. Asked only where the node says nothing of a session.
 	 */
 	leftAlive?(): Promise<ReadonlySet<string>>;
+	/**
+	 * Why `session` may have left this machine alive with nothing here
+	 * to show it, or nothing where what `quests`, the quests that list
+	 * its tree, hold of a carry was read and shows none of it. Asked,
+	 * afresh each time, only of a tree the node says `lesser`
+	 * (node-frees.ts); without it such a tree is kept.
+	 */
+	leftUnseen?(session: string, quests: readonly string[]): string | undefined;
+	/**
+	 * One look at what this machine holds of carries, answering as
+	 * {@link UseSigns.leftUnseen} does for any number of sessions without
+	 * reading again: for the first pass over every tree, never for a
+	 * tree about to go. Without it each session is asked afresh.
+	 */
+	unseenLook?(): (
+		session: string,
+		quests: readonly string[],
+	) => string | undefined;
 }
 
 /** The sessions a tree's record names, where it names them soundly. */

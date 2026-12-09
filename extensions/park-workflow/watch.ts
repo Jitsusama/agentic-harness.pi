@@ -92,6 +92,10 @@ import {
 import { exitWith } from "../../lib/internal/session/parked-exit.ts";
 import { askQuit } from "../../lib/internal/session/quit-asker.ts";
 import {
+	restartCarried,
+	startsAgainOn,
+} from "../../lib/internal/session/restart-carries.ts";
+import {
 	logWritten,
 	restartRefused,
 } from "../../lib/internal/session/restart-checks.ts";
@@ -687,17 +691,20 @@ export function watch(
 	// since the reload an install move brings starts it afresh under a
 	// person who may still be there.
 	const watchedFrom = now();
-	const holding = (): Holding => ({
+	// `carries`: a start again on its own log, which takes its bash
+	// calls with it (lib/internal/session/restart-carries.ts).
+	const holding = (carries = false): Holding => ({
 		agentIdle: ctx.isIdle(),
 		pendingMessages: ctx.hasPendingMessages(),
 		...jobsHolding(
 			findJobHost(bus),
-			inBackgroundHost(options.platform) &&
-				hosted()?.carries?.(session) === true &&
-				// A roll carries them under a window too, since the window
-				// follows the conversation onto its fresh child.
-				(hosted()?.viewed?.(session) !== true ||
-					hosted()?.rolling?.(session) === true),
+			carries ||
+				(inBackgroundHost(options.platform) &&
+					hosted()?.carries?.(session) === true &&
+					// A roll carries them under a window too, since the window
+					// follows the conversation onto its fresh child.
+					(hosted()?.viewed?.(session) !== true ||
+						hosted()?.rolling?.(session) === true)),
 			now(),
 		),
 		prompting: prompts > 0,
@@ -1166,6 +1173,15 @@ export function watch(
 	// through its host's drain, and so does a line `stay` in the switch,
 	// which a person can write while sessions run; neither holds one
 	// its person asks for by hand.
+	/** Whether `log` is the log this session runs on now. */
+	const runsOn = (log: string): boolean => {
+		try {
+			return ctx.sessionManager.getSessionFile() === log;
+		} catch {
+			// A context gone stale names no log: nothing is carried.
+			return false;
+		}
+	};
 	const restartInto = (fresh: string, asked = false): string | undefined => {
 		if (parked) return "parking already";
 		if (hosted()) return HOST_PARKS;
@@ -1173,7 +1189,14 @@ export function watch(
 		if (!asked && switchStays(options.switchPath)) return SWITCH_STAYS;
 		const ask: ParkAsk = { session, refusals: [], restart: true };
 		bus.emit(PARK_ASK, ask);
-		const why = whatHolds(holding()) ?? ask.refusals[0] ?? unheld();
+		// On the log it runs on, the start reads what this quit writes of
+		// its bash calls and takes them up, so one out within its watch
+		// holds it no longer. A rollover's fresh log is another log, whose
+		// start would read nothing of them: there every job holds.
+		// Only where the job workflow on this bus says it carries them:
+		// one loaded from before it would stop them at the quit, unsaid.
+		const carries = runsOn(fresh) && restartCarried(bus, session);
+		const why = whatHolds(holding(carries)) ?? ask.refusals[0] ?? unheld();
 		if (why !== undefined) return why;
 		if (!existsSync(fresh)) return "its fresh log isn't written";
 		// A holder that takes no command would run the one that opened the
@@ -1226,6 +1249,10 @@ export function watch(
 		// takes it back as it loads (takeBackRestartPark), since its holder
 		// saw no exit and never clears it.
 		sayParked(env, options.pid ?? process.pid);
+		// Marked as its exit is armed, past every refusal: from here each
+		// quit of this process starts `fresh` again, so one on that log
+		// carries its calls however long it takes to come.
+		startsAgainOn(fresh);
 		(options.restartWith ?? restartWith)(fresh, throughHolder);
 		askQuit("park-workflow, restarting onto fresh code");
 		void ctx.shutdown();

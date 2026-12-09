@@ -357,8 +357,9 @@ looks into a note that never showed; nothing reads it.
 `/harness restart` is the same restart, now, at a moment its person
 chose, so it goes even while they are at the window: the one way an
 orchestrator they always watch takes such an install. It is still
-refused mid-turn, with background jobs out or with no holder, and
-says why. Neither restart waits for parking to be on;
+refused mid-turn, with no holder, or with a background job out that
+can't go with it, and says why: a bash call within its watch goes
+with it (park-workflow's README says which jobs hold). Neither restart waits for parking to be on;
 `PI_PARK=off` and a line `stay` in the park switch hold the one
 nobody asked for, and not this one. An orchestrator's sessions at
 work don't hold a restart
