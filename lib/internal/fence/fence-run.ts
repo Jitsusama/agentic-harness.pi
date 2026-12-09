@@ -430,7 +430,8 @@ export function fenceRunText(
 	const worker = workerSocket ? { workerSocket } : {};
 	const inboxes = steerInboxes(env);
 	const steer = inboxes ? { steerInboxes: inboxes } : {};
-	// Kept in a strict run too, whose folder may hold it.
+	// Kept in a strict run's root too, whose folder may hold it; a
+	// session run strict by landrun alone has no root and keeps none.
 	const configHome = (sandbox.configHome ?? keptConfigHome)(home, runtimeDir);
 	const settings = configHome.length > 0 ? { configHome } : {};
 	// Nix by the agents' door, as a shell's strict command reaches it

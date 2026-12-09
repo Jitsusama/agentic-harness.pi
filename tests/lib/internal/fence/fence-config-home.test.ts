@@ -24,6 +24,7 @@ import {
 	fenceRefusesWrite,
 } from "../../../../lib/internal/fence/fence.ts";
 import {
+	boundConfigHome,
 	judgedConfigHome,
 	keptConfigHome,
 } from "../../../../lib/internal/fence/fence-config-home.ts";
@@ -322,6 +323,17 @@ describe("what is kept of a config home, handed to the fence", () => {
 		expect(closed, "one that leads nowhere aside was dropped").toEqual(
 			expect.arrayContaining(elsewhere),
 		);
+		// Each is named with why, for the fence to say once.
+		const { left } = boundConfigHome(
+			[...aimed, "/data/settings/gone"],
+			mountsOf(fenceArgs(place, disk)),
+			disk,
+		);
+		expect(left.map(({ path }) => path)).toEqual([
+			...aimed,
+			"/data/settings/gone",
+		]);
+		expect(left.at(-1)?.why).toBe("it is no folder there");
 	});
 
 	// A pin is a writable bind of the disk outside: laid for a folder of
