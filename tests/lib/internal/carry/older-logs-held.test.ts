@@ -40,6 +40,8 @@ const NAME = `2026-11-07_${SESSION}.jsonl`;
 const NOW = Date.parse("2026-12-08T13:21:00.431Z");
 /** What a log put aside at `NOW` is named with, after its own name. */
 const ASIDE = ".aside-20261208T132100431Z";
+/** What a log kept first is named with at the same moment. */
+const KEPT = ".kept-20261208T132100431Z";
 
 /** What a disk that names no file twice answers a hard link with. */
 const namesNoneTwice = () => {
@@ -335,7 +337,7 @@ describe("an older log that couldn't be held against the one that came", () => {
 				logText("/home/src/app", entryOf(20)),
 			);
 
-			expect(keptBefore(stood, coming, NOW, asked)).toBe(`${stood}${ASIDE}`);
+			expect(keptBefore(stood, coming, NOW, asked)).toBe(`${stood}${KEPT}`);
 			expect(
 				keptBefore(stood, coming, NOW, { compared: 4 }),
 				"read whole, it holds no message",
@@ -429,11 +431,11 @@ describe("the log the one that came is about to be placed over", () => {
 
 		const kept = keptBefore(stood, coming, NOW);
 
-		expect(kept).toBe(`${stood}${ASIDE}`);
+		expect(kept).toBe(`${stood}${KEPT}`);
 		expect(readFileSync(stood, "utf8")).toContain("typed here");
-		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toContain("typed here");
+		expect(readFileSync(`${stood}${KEPT}`, "utf8")).toContain("typed here");
 		expect(statSync(stood).ino, "the two names are one file's").toBe(
-			statSync(`${stood}${ASIDE}`).ino,
+			statSync(`${stood}${KEPT}`).ino,
 		);
 	});
 
@@ -442,12 +444,12 @@ describe("the log the one that came is about to be placed over", () => {
 
 		const kept = keptBefore(stood, coming, NOW, { name: namesNoneTwice });
 
-		expect(kept).toBe(`${stood}${ASIDE}`);
+		expect(kept).toBe(`${stood}${KEPT}`);
 		expect(
 			existsSync(stood),
 			"a first name for it, before the copy is written",
 		).toBe(false);
-		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toContain("typed here");
+		expect(readFileSync(`${stood}${KEPT}`, "utf8")).toContain("typed here");
 	});
 
 	// Renamed there, it would write over the other arrival's kept log,
@@ -465,12 +467,12 @@ describe("the log the one that came is about to be placed over", () => {
 			},
 		});
 
-		expect(kept).toBe(`${stood}${ASIDE}-2`);
-		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toBe(
+		expect(kept).toBe(`${stood}${KEPT}-2`);
+		expect(readFileSync(`${stood}${KEPT}`, "utf8")).toBe(
 			"another arrival's kept log",
 		);
 		expect(statSync(stood).ino, "it stands under its name too").toBe(
-			statSync(`${stood}${ASIDE}-2`).ino,
+			statSync(`${stood}${KEPT}-2`).ino,
 		);
 	});
 
@@ -487,14 +489,14 @@ describe("the log the one that came is about to be placed over", () => {
 		);
 
 		expect(readFileSync(stood, "utf8")).toBe(was);
-		expect(existsSync(`${stood}${ASIDE}`), "a second name for it").toBe(false);
+		expect(existsSync(`${stood}${KEPT}`), "a second name for it").toBe(false);
 	});
 
 	it("keeps it as ever where the one coming names the session the arrival was asked for", () => {
 		const { coming, stood } = tookMore();
 
 		expect(keptBefore(stood, coming, NOW, { asked: SESSION })).toBe(
-			`${stood}${ASIDE}`,
+			`${stood}${KEPT}`,
 		);
 	});
 
@@ -541,7 +543,7 @@ describe("the log the one that came is about to be placed over", () => {
 		);
 
 		expect(readFileSync(stood, "utf8")).toBe(theirs);
-		expect(existsSync(`${stood}${ASIDE}`), "a second name for it").toBe(false);
+		expect(existsSync(`${stood}${KEPT}`), "a second name for it").toBe(false);
 	});
 
 	it.each([
@@ -567,7 +569,7 @@ describe("the log the one that came is about to be placed over", () => {
 
 		expect(keptBefore(stood, coming, NOW, { compared: 4 })).toBeUndefined();
 		expect(existsSync(stood), "it stands under its name").toBe(true);
-		expect(existsSync(`${stood}${ASIDE}`), "a second name for it").toBe(false);
+		expect(existsSync(`${stood}${KEPT}`), "a second name for it").toBe(false);
 	});
 
 	// What it may hold is in no other copy.
@@ -576,8 +578,8 @@ describe("the log the one that came is about to be placed over", () => {
 		const coming = logOf(store, "handover", logText("/there", message("one")));
 		const stood = logOf(store, "--home-src-app--", "no header's line");
 
-		expect(keptBefore(stood, coming, NOW)).toBe(`${stood}${ASIDE}`);
-		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toBe("no header's line");
+		expect(keptBefore(stood, coming, NOW)).toBe(`${stood}${KEPT}`);
+		expect(readFileSync(`${stood}${KEPT}`, "utf8")).toBe("no header's line");
 	});
 
 	it("takes the first name that is free where one was put aside in the same tick", () => {
@@ -588,10 +590,10 @@ describe("the log the one that came is about to be placed over", () => {
 			"--home-src-app--",
 			logText("/x", message("other")),
 		);
-		writeFileSync(`${stood}${ASIDE}`, "an earlier one");
+		writeFileSync(`${stood}${KEPT}`, "an earlier one");
 
-		expect(keptBefore(stood, coming, NOW)).toBe(`${stood}${ASIDE}-2`);
-		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toBe("an earlier one");
+		expect(keptBefore(stood, coming, NOW)).toBe(`${stood}${KEPT}-2`);
+		expect(readFileSync(`${stood}${KEPT}`, "utf8")).toBe("an earlier one");
 	});
 
 	it("is nothing where no log stands there, or what stands there is no plain file", () => {
@@ -678,8 +680,8 @@ describe("the log kept first, where the one that came wasn't placed after all", 
 		const store = folder(made, "store");
 		const stood = join(store, "--home-src-app--", NAME);
 
-		expect(putBackBefore(`${stood}${ASIDE}`, stood)).toEqual({
-			at: `${stood}${ASIDE}`,
+		expect(putBackBefore(`${stood}${KEPT}`, stood)).toEqual({
+			at: `${stood}${KEPT}`,
 			why: expect.stringContaining("ENOENT"),
 		});
 	});

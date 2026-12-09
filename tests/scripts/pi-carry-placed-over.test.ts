@@ -126,9 +126,11 @@ describe("pi-carry, arriving where the session's log stands under the name the o
 	it("carries the name on where the session couldn't be told, and tells it once the next arrival can", {
 		timeout: 120_000,
 	}, async () => {
-		const { arrive, told, record, state, keptAs, steered } =
+		const { arrive, told, record, recordAt, state, keptAs, steered } =
 			await cameBackToItsLog();
 		// A plain file where the steer inboxes go: none can be written.
+		const UNTOLD =
+			"pi-carry: couldn't tell the session of the logs kept before a copy was written over them: ";
 		rmSync(state("steer"), { recursive: true, force: true });
 		mkdirSync(dirname(state("steer")), { recursive: true });
 		writeFileSync(state("steer"), "no folder");
@@ -140,9 +142,18 @@ describe("pi-carry, arriving where the session's log stands under the name the o
 		const arrived = await arrive();
 
 		expect(untold.code, "it arrived whole").toBe(0);
-		expect(untold.stderr).toContain(
-			"pi-carry: couldn't tell the session of the older logs left: ",
-		);
+		// The line says what went untold as it was, a log kept first and
+		// no older one left, and where the record lies that names it.
+		const line = untold.stderr
+			.split("\n")
+			.find((one) => one.startsWith(UNTOLD));
+		expect(line, untold.stderr).toBeDefined();
+		expect(
+			line?.endsWith(
+				`; its arrival's record names the logs kept as untold still, ${recordAt}`,
+			),
+			line,
+		).toBe(true);
 		expect(existsSync(before), "the log was kept first").toBe(true);
 		expect(carriedOn.untold).toEqual([before]);
 		expect(carriedOn.told, "nothing was told").toBe(undefined);
@@ -159,7 +170,7 @@ describe("pi-carry, arriving where the session's log stands under the name the o
 		const { arrive, told, record, recordAt, log, keptAs } =
 			await cameBackToItsLog();
 		const earlier = Array.from({ length: 6 }, (_, day) => {
-			const kept = `${log}.aside-2026110${day + 1}T090000000Z`;
+			const kept = `${log}.kept-2026110${day + 1}T090000000Z`;
 			writeFileSync(
 				kept,
 				`${JSON.stringify({ type: "session", id: SESSION })}\n`,

@@ -102,7 +102,7 @@ describe("the log kept before a carry's copy that then wasn't written", () => {
 
 		const { whole, said } = await again();
 
-		const lies = `${placed}.aside-19700102T000000000Z`;
+		const lies = `${placed}.kept-19700102T000000000Z`;
 		expect(whole, "it arrived whole").toBe(true);
 		expect(said.at(-1)).toMatchObject({ kind: "sessions", before: lies });
 		expect(readFileSync(lies, "utf8"), "what it took is there").toContain(
@@ -152,13 +152,13 @@ describe("the log kept before a carry's copy that then wasn't written", () => {
 
 		const { whole, said } = await again();
 
-		const lies = `${placed}.aside-19700102T000000000Z`;
+		const lies = `${placed}.kept-19700102T000000000Z`;
 		expect(whole, "it placed nothing").toBe(false);
 		expect(said.slice(-2)).toEqual([
 			{
 				kind: "failed",
 				why: expect.stringMatching(
-					/ couldn't be placed: ENOSPC: no space left on device, write The log that stood there was kept under another name first and couldn't be left as it was \(another file has its name by now\), so it lies at .*\.aside-19700102T000000000Z\.$/u,
+					/ couldn't be placed: ENOSPC: no space left on device, write The log that stood there was kept under another name first and couldn't be left as it was \(another file has its name by now\), so it lies at .*\.kept-19700102T000000000Z\.$/u,
 				),
 			},
 			{ kind: "sessions", sessions: [], before: lies },
@@ -170,7 +170,7 @@ describe("the log kept before a carry's copy that then wasn't written", () => {
 			"the two stand side by side",
 		).toEqual([
 			`2026-11-07_${SESSION}.jsonl`,
-			`2026-11-07_${SESSION}.jsonl.aside-19700102T000000000Z`,
+			`2026-11-07_${SESSION}.jsonl.kept-19700102T000000000Z`,
 		]);
 		expect(readFileSync(lies, "utf8"), "what it took is there").toContain(
 			"typed here",

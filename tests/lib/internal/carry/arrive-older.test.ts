@@ -164,7 +164,12 @@ describe("the log a session left here, once the one a carry brought is placed", 
 
 	// A person's stop comes as a signal, whose listener runs only once
 	// the arrival lets the loop turn: placing a log that isn't gzipped
-	// and asking what uses it only read and write files.
+	// and asking what uses it only read and write files. The stop here
+	// and in the test below stands in for one as a step queued before
+	// the arrival waits, so these hold that it waits a turn, and not
+	// the second turn it waits, which is for a signal that the loop
+	// hears only after a look made before it was told: a real signal
+	// told to a process is what would show that one.
 	it("is left where it was by an arrival whose stop, told as what uses it was asked, is heard only once the loop turns", async () => {
 		const { from, home, store, left } = await leftBehind();
 		const stop = new AbortController();
@@ -421,7 +426,7 @@ describe("the log a carry's copy is placed over", () => {
 	/** The names in the placed log's folder that a log kept first has. */
 	const renamedIn = (store: string, scratch: string) =>
 		readdirSync(sessionFolderOf(store, scratch)).filter((name) =>
-			name.includes(".aside-"),
+			name.includes(".kept-"),
 		);
 
 	// A done file and the log beside it are both a fenced command's to
@@ -470,7 +475,7 @@ describe("the log a carry's copy is placed over", () => {
 			sessions: store,
 		});
 
-		const before = `${placed}.aside-19700102T000000000Z`;
+		const before = `${placed}.kept-19700102T000000000Z`;
 		expect(whole, "it arrived whole").toBe(true);
 		expect(said.at(-1)).toEqual({
 			kind: "sessions",
@@ -502,7 +507,7 @@ describe("the log a carry's copy is placed over", () => {
 			sessions: store,
 		});
 
-		const before = `${placed}.aside-19700102T000000000Z`;
+		const before = `${placed}.kept-19700102T000000000Z`;
 		expect(
 			readHandover(doneFileOf(from, SESSION))?.sessionFile,
 			"it came gzipped",
@@ -541,7 +546,7 @@ describe("the log a carry's copy is placed over", () => {
 			},
 		});
 
-		const before = `${placed}.aside-19700102T000000000Z`;
+		const before = `${placed}.kept-19700102T000000000Z`;
 		expect(order).toEqual([`kept at ${before}`, "asked what uses its logs"]);
 		expect(said.at(-1)).toMatchObject({ kind: "sessions", before });
 	});

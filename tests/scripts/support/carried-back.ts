@@ -203,7 +203,7 @@ export async function cameBackToItsLog(
 	appendFileSync(log, TYPED);
 	/** The line on stderr that names the log kept first, capturing its name. */
 	const keptAs = new RegExp(
-		`^pi-carry: for ${session}, ${keptFirst(1)}: (${log}\\.aside-\\d{8}T\\d{9}Z)\\. ${READ_THERE}$`,
+		`^pi-carry: for ${session}, ${keptFirst(1)}: (${log}\\.kept-\\d{8}T\\d{9}Z)\\. ${READ_THERE}$`,
 		"mu",
 	);
 	const steered = (before: string) =>

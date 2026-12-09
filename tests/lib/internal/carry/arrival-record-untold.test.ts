@@ -46,7 +46,7 @@ function arrivedIn() {
 	mkdirSync(under);
 	/** A log kept first in the store, by the name one is given. */
 	const keptLog = (stamp = "20261107T090000000Z", inFolder = under) => {
-		const path = join(inFolder, `2026-11-07_${SESSION}.jsonl.aside-${stamp}`);
+		const path = join(inFolder, `2026-11-07_${SESSION}.jsonl.kept-${stamp}`);
 		writeFileSync(path, "what it took here\n");
 		return path;
 	};
@@ -170,7 +170,7 @@ describe("the logs an arrival's record carries on as told to nobody", () => {
 		// as a file that is gone.
 		const unseen = join(
 			under,
-			`${"x".repeat(300)}.jsonl.aside-20261107T090000000Z`,
+			`${"x".repeat(300)}.jsonl.kept-20261107T090000000Z`,
 		);
 		naming([first, unseen, second]);
 
@@ -178,7 +178,14 @@ describe("the logs an arrival's record carries on as told to nobody", () => {
 	});
 
 	it.each([
-		["a log pi lists", (kept: string) => kept.replace(/\.aside-.*$/u, "")],
+		["a log pi lists", (kept: string) => kept.replace(/\.kept-.*$/u, "")],
+		// The scratch is a fenced command's to write: a record it rewrote
+		// to name the logs an arrival only put aside, which hold nothing
+		// the placed one lacks, would have the session told they do.
+		[
+			"a log that was only put aside",
+			(kept: string) => kept.replace(".kept-", ".aside-"),
+		],
 		["no log", (kept: string) => join(dirname(kept), "notes.txt")],
 		[
 			"a log kept first and something after",
@@ -210,13 +217,10 @@ describe("the logs an arrival's record carries on as told to nobody", () => {
 		const kept = keptLog();
 		const link = join(
 			under,
-			`linked_${SESSION}.jsonl.aside-20261107T090000000Z`,
+			`linked_${SESSION}.jsonl.kept-20261107T090000000Z`,
 		);
 		symlinkSync(kept, link);
-		const dir = join(
-			under,
-			`folder_${SESSION}.jsonl.aside-20261107T090000000Z`,
-		);
+		const dir = join(under, `folder_${SESSION}.jsonl.kept-20261107T090000000Z`);
 		mkdirSync(dir);
 		naming([link, dir, kept]);
 
@@ -424,9 +428,9 @@ describe("the record an arrival writes at once for a log it kept first", () => {
 		).toEqual({ ...ARRIVAL, whole: false, untold: [earlier, kept] });
 	});
 
-	// A second return to the folder finds the log the first kept there
-	// carried on already.
-	it("names a log once that was carried on and kept", () => {
+	// A log kept takes a name nothing stands under, so none carried on
+	// has it: should one ever, it is named once, where it was first.
+	it("names a log once that was carried on and kept, where it was first named", () => {
 		const { scratch, keptLog } = arrivedIn();
 		const earlier = keptLog();
 		const kept = keptLog("20261108T090000000Z");
@@ -439,7 +443,9 @@ describe("the record an arrival writes at once for a log it kept first", () => {
 		).toEqual([kept, earlier]);
 	});
 
-	it("is what the next arrival carries on, where the one that wrote it was killed", () => {
+	// The reading alone: an arrival killed after it wrote this is driven
+	// as a process (tests/scripts/pi-carry-killed.test.ts).
+	it("is read back as what the next arrival carries on", () => {
 		const { scratch, store, keptLog } = arrivedIn();
 		const earlier = keptLog();
 		const kept = keptLog("20261108T090000000Z");
