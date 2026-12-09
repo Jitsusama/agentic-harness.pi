@@ -33,7 +33,8 @@ function bound() {
 	const bus = createEventBus();
 	const heard: WantEvent[] = [];
 	onWants(bus, (want) => heard.push(want));
-	const wants = createWants();
+	// Counting from nothing, so a case can say a raising by its number.
+	const wants = createWants(0);
 	wants.bind(bus);
 	return { bus, heard, wants };
 }
@@ -471,7 +472,7 @@ describe("an ask answered from away", () => {
 				kind: "question",
 				since: AT.toISOString(),
 				said: "Keep the bar?",
-				ask: CHOICES,
+				ask: { ...CHOICES, raised: 1 },
 			},
 		]);
 	});
@@ -526,7 +527,7 @@ describe("an ask answered from away", () => {
 			kind: "approval",
 			since: AT.toISOString(),
 			said: "Send the draft?",
-			ask: { choices: [{ value: "allow", label: "Allow" }] },
+			ask: { choices: [{ value: "allow", label: "Allow" }], raised: 1 },
 		});
 		expect(answerWant(id, { value: "allow" }, wants), "the gate").toBe(true);
 		expect(gate).toEqual([{ value: "allow" }]);

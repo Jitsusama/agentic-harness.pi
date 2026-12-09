@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	ANSWER_GONE,
@@ -33,6 +34,7 @@ import { isPersonText } from "../../../lib/internal/session/driven.ts";
 import {
 	forgetWants,
 	type GivenAnswer,
+	onWants,
 	sessionWants,
 	wantId,
 } from "../../../lib/internal/session/wants.ts";
@@ -76,6 +78,94 @@ describe("an answer steered from the launcher", () => {
 
 		expect(taken, "the ask took the choice").toEqual([{ value: "keep" }]);
 		expect(told, "nothing said on screen").toEqual([]);
+		lower();
+	});
+
+	/** Two asks of one want in session `s1`, with the raising each said. */
+	function raisedOver() {
+		const bus = createEventBus();
+		const said: (number | undefined)[] = [];
+		onWants(bus, (want) => {
+			if ("ask" in want) said.push(want.ask?.raised);
+		});
+		withSession("s1", () => sessionWants().bind(bus));
+		const { taken, lower } = open();
+		const over: GivenAnswer[] = [];
+		const lowerOver = withSession("s1", () =>
+			sessionWants().raise("question", "Drop the bar?", AT, {
+				choices: [{ value: "keep", label: "Keep it" }],
+				take: (given) => over.push(given),
+			}),
+		);
+		const [beneath, standing] = said;
+		return {
+			taken,
+			over,
+			beneath,
+			standing,
+			lower: () => {
+				lowerOver();
+				lower();
+			},
+		};
+	}
+
+	/** An answer as the launcher writes one, naming `raised`, read and given. */
+	function answers(raised: unknown): { took: boolean; told: string[] } {
+		const steer = steerFrom(
+			JSON.stringify({ act: "answer", want: WANT, value: "keep", raised }),
+			"f",
+		);
+		const told: string[] = [];
+		const took =
+			steer !== undefined &&
+			answerSteered(steer, "s1", (text) => told.push(text));
+		return { took, told };
+	}
+
+	it("gives an answer naming a raising to no ask raised over it since", () => {
+		const { taken, over, beneath, standing, lower } = raisedOver();
+
+		const { took, told } = answers(beneath);
+
+		expect(
+			[typeof beneath, typeof standing, beneath !== standing],
+			"each ask said a raising of its own",
+		).toEqual(["number", "number", true]);
+		expect(took, "the ask raised since took it").toBe(false);
+		expect({ taken, over }, "neither ask took it").toEqual({
+			taken: [],
+			over: [],
+		});
+		expect(told, "the window says why").toEqual([ANSWER_GONE]);
+		lower();
+	});
+
+	it("gives an answer naming the raising that stands to its ask", () => {
+		const { taken, over, standing, lower } = raisedOver();
+
+		const { took, told } = answers(standing);
+
+		expect(took, "taken").toBe(true);
+		expect({ taken, over }, "by the ask raised over").toEqual({
+			taken: [],
+			over: [{ value: "keep" }],
+		});
+		expect(told, "nothing said on screen").toEqual([]);
+		lower();
+	});
+
+	it("gives an answer naming what is no count to no ask, and says so", () => {
+		const { taken, over, lower } = raisedOver();
+
+		const { took, told } = answers("2");
+
+		expect(took, "not taken").toBe(false);
+		expect({ taken, over }, "neither ask took it").toEqual({
+			taken: [],
+			over: [],
+		});
+		expect(told, "the window says an answer was lost").toEqual([ANSWER_GONE]);
 		lower();
 	});
 
