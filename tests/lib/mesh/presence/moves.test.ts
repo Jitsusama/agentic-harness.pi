@@ -1,13 +1,17 @@
 /**
  * What this session's peer says for a node that would move it: a move
  * waiting or called off, whether a person drives it, how its commands
- * are fenced and what it leases.
+ * are fenced, what it leases and which failed-carry steps it believes.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localPeer } from "../../../../lib/mesh/peer.ts";
+import {
+	createPresences,
+	rewritePresence,
+} from "../../../../lib/mesh/presence.ts";
 import { session, surroundingsAt } from "./support/presences.ts";
 
 let root: string;
@@ -123,5 +127,84 @@ describe("this session's peer", () => {
 			unsaid.presences.of(session),
 			"left out where the harness doesn't say",
 		).not.toHaveProperty("leases");
+	});
+
+	// A node writes a step in the word that a carry failed only where
+	// the session's harness names it: a harness that doesn't know the
+	// step would doubt the word, and its session would stay unopened.
+	it("says which steps of a failed carry its harness believes, and goes on saying them once it has ended", () => {
+		const steps = ["push", "share", "start-unsent"];
+		const at = { ...surroundings(), carryFailedSteps: steps };
+		const peer = localPeer(at);
+		expect(at.presences.of(session)?.carryFailedSteps).toEqual(steps);
+
+		// Its node may write the word after the session it carried ended.
+		peer.end();
+
+		expect(at.presences.of(session), "it ended").toHaveProperty("ended");
+		expect(at.presences.of(session)?.carryFailedSteps).toEqual(steps);
+	});
+
+	it("says no steps where its harness names none", () => {
+		const unsaid = surroundings();
+		localPeer(unsaid);
+		const none = {
+			...surroundingsAt(join(root, "none")),
+			carryFailedSteps: [],
+		};
+		localPeer(none);
+
+		expect(unsaid.presences.of(session)).not.toHaveProperty("carryFailedSteps");
+		expect(
+			none.presences.of(session),
+			"never an empty list, which reads as a harness that believes none",
+		).not.toHaveProperty("carryFailedSteps");
+	});
+
+	// A host rewrites a session's presence from the file as read (a
+	// park, a wake), so what a read drops is gone from what it writes.
+	it("keeps the steps through a presence read and written again", () => {
+		const steps = ["push", "share", "start-unsent"];
+		const at = { ...surroundings(), carryFailedSteps: steps };
+		localPeer(at);
+
+		const kept = join(root, "presence");
+		rewritePresence(kept, session, (one) => ({ ...one, repo: "again" }));
+
+		const read = createPresences(kept).of(session);
+		expect(read?.repo, "it was rewritten").toBe("again");
+		expect(read?.carryFailedSteps).toEqual(steps);
+	});
+
+	// A presence file is whatever its writer left: only short words are
+	// read as steps, and only so many.
+	it("reads as steps only the short words a presence names", () => {
+		const kept = join(root, "presence");
+		mkdirSync(kept, { recursive: true });
+		const said = (carryFailedSteps: unknown) => {
+			writeFileSync(
+				join(kept, "s-read.json"),
+				JSON.stringify({
+					session: "s-read",
+					addresses: ["Z9Y8X7"],
+					groups: [],
+					carryFailedSteps,
+				}),
+			);
+			return createPresences(kept).of("s-read");
+		};
+
+		expect(
+			said(["push", 7, "Start Now", "", "x".repeat(33), "start-unsent"])
+				?.carryFailedSteps,
+		).toEqual(["push", "start-unsent"]);
+		expect(
+			said(Array.from({ length: 40 }, (_, i) => `step-${i}`))?.carryFailedSteps,
+			"no more than sixteen",
+		).toHaveLength(16);
+		expect(said("push"), "no list").not.toHaveProperty("carryFailedSteps");
+		expect(said([7, ""]), "none of them a step").not.toHaveProperty(
+			"carryFailedSteps",
+		);
 	});
 });

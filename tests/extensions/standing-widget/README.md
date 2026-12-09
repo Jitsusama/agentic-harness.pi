@@ -11,3 +11,5 @@ Landed line is behind a merge, with each note's words.
 pi's events, down to what a request is sent, and
 `stale-wiring.test.ts` the Landed line's through its bus, both on the
 session `told-session.ts` loads, with the clock moved by hand.
+`own-lines-wiring.test.ts` drives the record of the person's lines
+the same way: what is written as a line is read, and what is not.

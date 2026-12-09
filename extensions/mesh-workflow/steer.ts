@@ -25,6 +25,7 @@ import {
 	looksIn,
 } from "../../lib/mesh/looks/looks.ts";
 import {
+	ANSWERED_A_LOOK,
 	ASKING_FROM_OUTSIDE,
 	inboxOf,
 	isPersonsTalk,
@@ -350,7 +351,7 @@ export function lookAnswerText(look: Look, from?: string): string {
 	const promised = picked?.follows
 		? ` The look said this would follow, though his list may not have shown it, so it is no yes to it: ${picked.follows}`
 		: "";
-	return `[${asker(from)} answered from outside this window what this session put on their look list, "${look.title}".${asked} ${said}${promised} Act on it, and take nothing back: the look is already off their list.]`;
+	return `[${asker(from)}${ANSWERED_A_LOOK}, "${look.title}".${asked} ${said}${promised} Act on it, and take nothing back: the look is already off their list.]`;
 }
 
 /** What an answer's talk says the session made of it, when it took it. */
@@ -433,7 +434,7 @@ export function lateAnswerText(look: Look, from?: string): string {
 		? `They picked: ${picked.label}.`
 		: `They answered in their own words: ${JSON.stringify(look.answer ?? "")}.`;
 	const asked = look.ask ? ` It asked: ${look.ask}` : "";
-	return `[${asker(from)} answered from outside this window what this session put on their look list, "${look.title}", after ${leftHow(look.how)}, so nothing on their list took it.${asked} ${said} Act on it if it still holds, and ask again in a new look if it needs their word now.]`;
+	return `[${asker(from)}${ANSWERED_A_LOOK}, "${look.title}", after ${leftHow(look.how)}, so nothing on their list took it.${asked} ${said} Act on it if it still holds, and ask again in a new look if it needs their word now.]`;
 }
 
 /** Nothing, for a look that failed: what still waits, the next one takes. */

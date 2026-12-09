@@ -9,14 +9,18 @@
  * all the same, told why. What the person is then asked to do by hand
  * is said only as far as this knows it to be safe: to rename the file
  * only where the disk wouldn't name it a second time and it still
- * reads as that carry's, so that his move is the very one that failed;
- * and to look, no more, where the move was refused for what the
- * handover is, or ended for what a name in it came to be. A handover
- * that is a link is one a fenced command may have made to reach
- * another quest's, and a rename by hand would go through it.
+ * reads as that carry's, so that his move is the very one that failed,
+ * and the name it would take is free or a plain file's and its
+ * handover still no link as that is said; and to look, no more, where
+ * the move was refused for what the handover is, or ended for what a
+ * name in it came to be. A handover that is a link is one a fenced
+ * command may have made to reach another quest's, and a rename by
+ * hand would go through it, as one onto a folder or a link would put
+ * the file inside what that leads to. That look is made as the line
+ * is composed, so it holds for that moment and no later.
  */
 
-import { linkSync, rmSync } from "node:fs";
+import { linkSync, lstatSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { carryFailedWordOf } from "./carry-failed.ts";
 import { messageOf } from "./message.ts";
@@ -68,7 +72,7 @@ export function dropFailedCarries(
 		DROPPED,
 		name,
 		unname,
-	);
+	).stood;
 }
 
 /**
@@ -101,10 +105,26 @@ export function letInHere(
  * he chose this machine once, knowing a machine said the session
  * started there, and what he was told then stands. Nothing is moved
  * through a handover that is a link, as {@link dropFailedCarries}
- * moves none. Answers the files left where they were, each with why.
+ * moves none. Answers the files left where they were, each with why,
+ * and the carries it did set aside: only those are settled for good,
+ * and a caller that found nothing left standing has moved nothing
+ * where no carry read as wrong any more. `name` and `unname` are a
+ * test's.
  */
-export function dropWrongCarries(asked: AwayAsked): Stood[] {
-	return setAside(asked, (carry) => carry.wrong === true, OPENED, linkSync);
+export function dropWrongCarries(
+	asked: AwayAsked,
+	name: Naming = linkSync,
+	unname: (path: string) => void = rmSync,
+): SetAside {
+	return setAside(asked, (carry) => carry.wrong === true, OPENED, name, unname);
+}
+
+/** What setting carries aside came to. */
+export interface SetAside {
+	/** The files left where they were, each with why. */
+	readonly stood: Stood[];
+	/** The carries whose file lies under the name it was set aside by. */
+	readonly moved: readonly Carry[];
 }
 
 /** A carry's file that couldn't be set aside, and why it stands. */
@@ -112,6 +132,13 @@ export interface Stood {
 	/** Where it stands: under its own name, or its second alone. */
 	readonly file: string;
 	readonly why: string;
+	/**
+	 * Set where it lies under the name it was set aside by, alone, and
+	 * the word it was moved on went as it was: its own name couldn't be
+	 * given back, so under that name nothing reads it as a carry, though
+	 * its node no longer says it failed.
+	 */
+	readonly unsaid?: true;
 	/**
 	 * The name it would have been set aside under, where the disk
 	 * wouldn't name it a second time and it still reads as that carry's:
@@ -139,6 +166,17 @@ export function byHand({ to, weighed }: Stood): string {
 	return weighed
 		? `rename it by hand to ${to}, and don't remove it, since a later word of that carry is weighed against it there`
 		: `rename it by hand to ${to}, a name nothing reads`;
+}
+
+/**
+ * What is said of a done file that `stood` under its second name
+ * alone once its word went ({@link Stood.unsaid}), in place of what a
+ * file standing under its own name is told: no carry pushes it under
+ * that name, and what it leaves untold is that its node took the
+ * word back, so the session may have started elsewhere.
+ */
+export function leftUnsaid({ file, why }: Stood): string {
+	return `its node took back the word that its carry failed as the done file was set aside, and the file's own name couldn't be given back, so it lies at ${file} alone, where nothing reads it as a carry: the session may run elsewhere, which \`mycelium sessions\` says. What moving it said: ${why}`;
 }
 
 /**
@@ -174,8 +212,9 @@ function setAside(
 	named: string,
 	name: Naming,
 	unname: (path: string) => void = rmSync,
-): Stood[] {
+): SetAside {
 	const stood: Stood[] = [];
+	const moved: Carry[] = [];
 	const { session, now } = asked;
 	for (const carry of carriesHere(asked)) {
 		if (!which(carry)) continue;
@@ -185,25 +224,31 @@ function setAside(
 			const read = handed(path, session, now);
 			return read !== undefined && sameStamp(read.stamp, carry.stamp);
 		};
+		const said = () =>
+			carry.failed === undefined ||
+			carryFailedWordOf(handover, session, carry.stamp) !== undefined;
 		try {
 			unlinked(handover);
 			finishStaged(handover);
-			const moved = setAsideNamed({
+			const judged = setAsideNamed({
 				file: carry.file,
 				aside: to,
 				meant,
-				said: () =>
-					carry.failed === undefined ||
-					carryFailedWordOf(handover, session, carry.stamp) !== undefined,
+				said,
 				name,
 				unname,
 			});
-			if (!moved) stood.push({ file: carry.file, why: NOT_THE_ONE_READ });
+			if (!judged) stood.push({ file: carry.file, why: NOT_THE_ONE_READ });
+			// A word that went as it was moved left it under its first name.
+			else if (meant(to)) moved.push(carry);
 		} catch (error) {
 			const why = messageOf(error);
 			if (writtenAt(carry.file) !== undefined) {
 				// It stands, and its start goes on all the same, told why.
-				const byName = error instanceof NeverNamed && meant(carry.file);
+				const byName =
+					error instanceof NeverNamed &&
+					meant(carry.file) &&
+					takesByHand(handover, to);
 				stood.push({
 					file: carry.file,
 					why,
@@ -213,20 +258,36 @@ function setAside(
 				continue;
 			}
 			// One gone since it was read stands nowhere to say, as where
-			// another start set it aside a moment before. One this move left
-			// without its first name is said, with where it lies now.
-			if (error instanceof NameSwapped) {
-				stood.push({ file: to, why: `${why}; ${LEFT_ASIDE}` });
-			}
+			// another start set it aside a moment before, or where both its
+			// names went. One this move left without its first name lies
+			// under its second: set aside as it was meant to be, where its
+			// word still stands, and said, with where it lies, where that
+			// went.
+			if (!(error instanceof NameSwapped) || !meant(to)) continue;
+			if (said()) moved.push(carry);
+			else stood.push({ file: to, why, unsaid: true });
 		}
 	}
-	return stood;
+	return { stood, moved };
+}
+
+/**
+ * Whether a rename by hand of a done file to `to` would be the move
+ * that failed, as the line asking for it is composed: its handover is
+ * still no link, and nothing stands at `to`, or a plain file. Onto a
+ * folder, or a link to one, a person's rename would put the file
+ * inside it, out of both its names.
+ */
+function takesByHand(handover: string, to: string): boolean {
+	try {
+		unlinked(handover);
+		return lstatSync(to, { throwIfNoEntry: false })?.isFile() ?? true;
+	} catch {
+		// A handover that is a link, or a name that can't be looked at.
+		return false;
+	}
 }
 
 /** Why a done file stands whose name held another file once it was named again. */
 const NOT_THE_ONE_READ =
 	"what stood under its name by the time it was set aside isn't the done file its word names, so it was left as it is";
-
-/** What became of a done file whose move ended once its first name was taken away. */
-const LEFT_ASIDE =
-	"its own name was taken away by then and couldn't be given back, so what is left of it is under this name alone, where a start reads it as set aside";

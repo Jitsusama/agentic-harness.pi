@@ -367,6 +367,8 @@ export interface Surroundings {
 	readonly history?: LandingKeeper;
 	/** How its commands are fenced, when the harness says. */
 	readonly fence?: FenceKind;
+	/** The failed-carry steps its harness believes, when it says. */
+	readonly carryFailedSteps?: readonly string[];
 	/** What its harness leases, when it says (see Presence's `leases`). */
 	readonly leases?: PresenceLeases;
 	/**
@@ -966,6 +968,11 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session is shown in no window.
 			...(screen && !ended ? { screen } : {}),
 			...(at.fence ? { fence: at.fence } : {}),
+			// Said by an ended session too: its node may still be writing
+			// the word that its carry failed.
+			...(at.carryFailedSteps && at.carryFailedSteps.length > 0
+				? { carryFailedSteps: at.carryFailedSteps }
+				: {}),
 			...(at.leases ? { leases: at.leases } : {}),
 		};
 		const text = JSON.stringify(said);
