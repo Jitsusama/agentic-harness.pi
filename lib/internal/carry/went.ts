@@ -199,9 +199,11 @@ function endOf(
 /**
  * When the log line `line` says a message was written that shows the
  * session ran: nothing for any other entry, nor for a message whose
- * run was aborted, which only an assistant's says.
+ * run was aborted, which only an assistant's says. An arrival asks
+ * the same of each line an older log holds that the log that came
+ * lacks (older-logs.ts).
  */
-function messageAt(line: string): number | undefined {
+export function messageAt(line: string): number | undefined {
 	let entry: unknown;
 	try {
 		entry = JSON.parse(line);
@@ -223,27 +225,17 @@ function messageAt(line: string): number | undefined {
  * last message in its end: a log is only added to, so that is its
  * newest.
  */
-export function ranSince(path: string, left: number): boolean {
-	return tookSince(path, left) === true;
-}
-
-/**
- * As {@link ranSince}, and nothing where that isn't known: the log's
- * end couldn't be read, or holds no message in the most of it read.
- * A start reads that as not run since; an arrival, which would rename
- * the log, asks what it holds instead (older-logs.ts).
- */
-export function tookSince(path: string, left: number): boolean | undefined {
+function ranSince(path: string, left: number): boolean {
 	for (const most of LOG_END_BYTES) {
 		const end = endOf(path, most);
-		if (end === undefined) return undefined;
+		if (end === undefined) return false;
 		for (let i = end.lines.length - 1; i >= 0; i -= 1) {
 			const at = messageAt(end.lines[i] ?? "");
 			if (at !== undefined) return at > left;
 		}
 		if (end.whole) return false;
 	}
-	return undefined;
+	return false;
 }
 
 /**

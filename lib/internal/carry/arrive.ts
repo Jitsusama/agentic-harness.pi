@@ -41,7 +41,12 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
-import { keptBefore, type OlderLogs, olderLogsAside } from "./older-logs.ts";
+import {
+	keptBefore,
+	type OlderLogs,
+	olderLogsAside,
+	putBackBefore,
+} from "./older-logs.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import type { Room } from "./room-tree.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
@@ -191,14 +196,6 @@ export interface Arriving extends Placing {
 	 * aside, since nothing then says a rename is safe.
 	 */
 	readonly inUse?: (session: string) => string | undefined;
-	/**
-	 * Whether the log at a path took a message here since the session
-	 * arriving was last carried from this machine (went.ts), or may
-	 * have: it may hold what the copy that came never had, so it is left
-	 * and said unless the log that came begins with all it holds
-	 * (older-logs.ts). Left out, none is asked of.
-	 */
-	readonly ranSince?: (log: string) => boolean;
 }
 
 /**
@@ -321,6 +318,7 @@ async function placeArrived(
 	// the name its log there has: what that log took here meanwhile is
 	// kept under another name before it is written over.
 	let before: string | undefined;
+	let stood: string | undefined;
 	try {
 		// pi finds a session in the folder it derives from where it runs, as
 		// its real path, though the node's shell enters `cwd` through any
@@ -332,14 +330,25 @@ async function placeArrived(
 			arriving,
 			(path, coming) => {
 				before = keptBefore(path, coming, arriving.clock.now());
+				stood = path;
 			},
 		);
 	} catch (error) {
+		// Nothing was placed, so the log renamed to make way for it goes
+		// back under its name; one that can't is said, with where it lies.
+		const lies =
+			before === undefined || stood === undefined
+				? undefined
+				: putBackBefore(before, stood);
 		say({
 			kind: "failed",
-			why: `${sessionFile} couldn't be placed: ${messageOf(error)}`,
+			why: `${sessionFile} couldn't be placed: ${messageOf(error)}${lies === undefined ? "" : ` The log that stood there was renamed first and couldn't be given its name back (${lies.why}), so it lies at ${lies.at}.`}`,
 		});
-		say({ kind: "sessions", sessions: [] });
+		say({
+			kind: "sessions",
+			sessions: [],
+			...(lies === undefined ? {} : { before: lies.at }),
+		});
 		return false;
 	}
 	if (placed === undefined) {
@@ -380,12 +389,10 @@ const NONE_OLDER: OlderLogs = { aside: [], kept: [], unseen: [] };
  * that session's logs. Where a pi here may still write them, or a
  * holder start them by their path, each is left and said with why.
  *
- * One that took a message here since the session was last carried
- * from this machine, or may have, as where a person opened it here
- * meanwhile, is held against the log that came where the arrival can
- * ask that: it is left and said unless that one begins with all it
- * holds. Any other is put aside unread, kept whole under the name the
- * line says.
+ * Each is held against the log that came first: one that holds a
+ * message that log lacks, as where a person opened it here meanwhile,
+ * or that couldn't be held against it, is left and said. Any other is
+ * put aside, kept whole under the name the line says.
  */
 function olderAside(
 	arriving: Arriving,
@@ -414,12 +421,7 @@ function olderAside(
 		placed,
 		arriving.sessions,
 		arriving.clock.now(),
-		{
-			...(held === undefined ? {} : { held }),
-			...(arriving.ranSince === undefined
-				? {}
-				: { ranSince: arriving.ranSince }),
-		},
+		held === undefined ? {} : { held },
 	);
 }
 

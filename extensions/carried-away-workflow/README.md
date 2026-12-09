@@ -146,39 +146,46 @@ would have its next start read the session as living here.
   project and asks whether to fork it: the session itself is started
   in the folder the arrival named. A start that names the older log by
   its path finds no file and opens an empty session. An older log
-  that took a message since the session was last carried from this
-  machine, as one the person opened here meanwhile, is left and said,
-  for the session to tell him: it may hold what the copy that came
-  never had. It is renamed all the same where the log that came
-  begins, past its header, with all it holds; short of knowing
-  either, it is left, and where the two couldn't be held against
-  each other the word says that and not that it holds more. Whether
-  it took a message is judged by the log's last message, counted
-  from the newest carry of the session from this machine that it
-  hasn't come back from. With none, as for a second arrival of one
-  carry whose first came whole, or where that carry or the log's
-  end can't be read, nothing says when it left, so the log is held
-  against the one that came all the same: it is renamed only where
-  that one begins with all it holds, and a log left once is left by
-  each arrival after, until it is renamed by hand or the session is
-  carried from here again and it takes no message since. What the
-  carry is counted from lies in the quest's scratch: a fenced
-  command that writes a later done file there has a log that took a
-  message read as one that took none, and renamed, which the last
-  line still names under `aside`.
+  that holds a message the log that came lacks, as one the person
+  opened here meanwhile, is left and said, for the session to tell
+  him: it holds what the copy that came never had. Each older log is
+  held against the one that came, past their headers, and only a
+  message past what the two share counts: entries of other kinds,
+  as a pi that closes writes once its copy is cut, are no turn and
+  are renamed with the log. Where the two couldn't be held against
+  each other the log is left, and the word says that and not that
+  it holds more. No time is asked: when the session left is a done
+  file's word, which a fenced command in the quest's scratch can
+  write and date. A log left once is left by each arrival after,
+  until it is renamed by hand or a copy comes that holds its
+  messages.
 - A session that comes back to the folder it ran in is placed under
   the name its log there has, which writes over that log. Where the
-  log that came doesn't begin, past its header, with all the one
-  there holds, or the two can't be held against each other, that one
-  is renamed first, as an older log is, and the last line names it
-  under `before`; it is said on stderr and in the session's steer
-  too, with that what it took here is in no other copy. Where it
-  can't be renamed nothing is placed and the arrival fails, saying
-  why. Nothing asks first whether a pi here still writes that log:
-  one that does goes on writing under the name, into the log that
-  came.
-- An arrival that isn't whole leaves the older log where it was
-  and names none. So does a whole one that can't tell that no pi here
+  one there holds a message the log that came lacks, or the two
+  can't be held against each other, that one is renamed first, as
+  an older log is, and the last line names it under `before`; it is
+  said on stderr and in the session's steer too, with that what it
+  took here is in no other copy. What it holds of other kinds past
+  what the two share is written over with it. Where it can't be
+  renamed nothing is placed and the arrival fails, saying why.
+  Where it was renamed and the log that came then couldn't be
+  placed, it is given its name back; where that fails too, the
+  arrival's failure and its last line say where it lies. An arrival
+  that isn't whole tells of `before` all the same, on stderr and by
+  the steer, since no later arrival finds that log again; the steer
+  is withheld only where a copy of the session here may answer on
+  another log than the one that came. Nothing asks first whether a
+  pi here still writes the log at the placed path: one that does
+  goes on writing under the name, into the log that came, or into
+  the one renamed where its file is held open. The log that came is
+  staged in a folder of the quest's scratch and opened again by its
+  path as it is compared, and that scratch is one a fenced command
+  writes. Two arrivals that rename a log in the same millisecond
+  may give it one name, the second writing over the first. A done
+  file that names another session than the one arriving still has
+  that session's log placed and its older ones renamed.
+- An arrival that isn't whole leaves the older logs where they were
+  and names none but the one under `before`. So does a whole one that can't tell that no pi here
   writes that log and no holder starts it by its path: the session is
   parked or on a host's roster, or a roster here or the park markers
   can't be read, or the realms this machine keeps records for can't
@@ -311,7 +318,7 @@ would have its next start read the session as living here.
   that holds the folders sessions work in by their records holds
   that one too.
 - A log's last message is looked for in its last 64 MiB. Past that it
-  reads as not run since to a start; an arrival, which would rename
-  it, holds it against the log that came.
+  reads as not run since to a start; an arrival asks no time of it,
+  and holds it whole against the log that came.
 - Under a holder, the window of a start that is turned away may close
   before its line is read. The line is in the system log.
