@@ -242,7 +242,8 @@ rules, and where it doesn't yet.
   linter.
 - **Test levels:** the `unit` project, `tests/**/*.test.ts`; the
   `process` project, the files `PROCESS_TESTS` in
-  `vitest.config.ts` names, one at a time; `tests/screen/`, real
+  `vitest.config.ts` names, one at a time but on a lender;
+  `tests/screen/`, real
   pi on a terminal read back; `tests/core/browser/`, a real
   Chrome; and `tests/package/`, rules read across every file.
 - **Exemptions:** each list names its entries with why:

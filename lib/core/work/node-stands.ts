@@ -39,6 +39,27 @@ const MOST_SAID_FIRST: readonly Standing[] = [
 /** Why the node's word keeps a tree. */
 export type NodeKeep = "runs" | "parked" | "carried" | "marked";
 
+/**
+ * The nodes the system's own reader couldn't read while it read the
+ * rest. The word frees nothing that run all the same: a session one
+ * realm's node watched leave may have been brought back under
+ * another's, which only that node's answer rules out. This is what a
+ * run says of it, so a machine whose one node can't be asked isn't
+ * left freeing nothing with nobody told.
+ */
+export interface NodeBlind {
+	/** Each node not read: its realm, and why in the reader's words. */
+	nodes: readonly { realm: string; why: string }[];
+	/**
+	 * What the nodes read said, record by record, where nothing but the
+	 * nodes not read kept their word from freeing. Never what a tree is
+	 * spent by: it is counted from, and no more.
+	 */
+	restSaid?: readonly (readonly ClaimSaid[])[];
+	/** What else kept the word from freeing, where something did. */
+	besides?: string;
+}
+
 /** What a node's reader said of the sessions the records name. */
 export interface NodeStands {
 	/** How each session it answered for stands, by session id. */
@@ -59,6 +80,8 @@ export interface NodeStands {
 	answers?: readonly (readonly ClaimSaid[])[];
 	/** Why {@link answers} is left out, where it is. */
 	unfreed?: string;
+	/** The nodes the system's own reader couldn't read, where it read others. */
+	blind?: NodeBlind;
 }
 
 /**
@@ -101,6 +124,56 @@ export interface NodeTally {
 	 * (node-frees.ts).
 	 */
 	unspent?: Record<string, number>;
+	/**
+	 * Which realm's node the system's own reader couldn't read, why in
+	 * the reader's words, and how many trees the nodes it did read say
+	 * spent were kept for that: a line, said on every run it holds of.
+	 */
+	blind?: string;
+}
+
+/** How many trees, said as a count. */
+function trees(count: number): string {
+	return `${count} ${count === 1 ? "tree" : "trees"}`;
+}
+
+/**
+ * The line a run says of the nodes the system's own reader couldn't
+ * read. `kept` counts the claimed trees that waited on them: `spent`
+ * those the nodes read say spent, `alone` those the nodes read say
+ * nothing of, which only a node not read could speak for. Left out, no
+ * count was taken, as where no node was read; what else stood in the
+ * way is said in a count's place.
+ */
+export function blindSaid(
+	blind: NodeBlind,
+	kept?: { spent: number; alone: number },
+): string {
+	const realms = blind.nodes.map((one) => one.realm);
+	const one = realms.length === 1;
+	const who = one
+		? `the node of realm ${realms[0]}`
+		: `the nodes of realms ${realms.slice(0, -1).join(", ")} and ${realms.at(-1)}`;
+	const them = one ? "it" : "them";
+	const whys = blind.nodes.map((node) => node.why).join("; ");
+	const opens = `the system's own reader couldn't read ${who}, so the node's word freed no tree`;
+	if (blind.besides !== undefined) {
+		return `${opens}, and would have freed none had it read ${them}: ${blind.besides} (${whys})`;
+	}
+	if (kept === undefined) return `${opens} (${whys})`;
+	const parts = [
+		...(kept.spent > 0
+			? [`${trees(kept.spent)} the nodes read say spent`]
+			: []),
+		...(kept.alone > 0
+			? [`${trees(kept.alone)} only ${one ? "it" : "they"} could speak for`]
+			: []),
+	];
+	if (parts.length === 0) {
+		return `${opens}: no claimed tree waited on ${them} (${whys})`;
+	}
+	const were = kept.spent + kept.alone === 1 ? "was" : "were";
+	return `${opens}: ${parts.join(" and ")} ${were} kept for ${them} (${whys})`;
 }
 
 /** Whether `word` is one of the five a node says a session stands by. */
