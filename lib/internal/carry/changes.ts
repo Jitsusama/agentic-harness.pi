@@ -20,18 +20,26 @@
  * added there: the patch lacked the edit, the tree was said carried,
  * and letting it go deleted the file (run on git 2.56.1, 9 December,
  * in cones, cones in a sparse index and patterns that are no cones).
+ *
+ * Before the add, git looks once more at each file its index says to
+ * assume unchanged (`update-index --really-refresh`, on the copy): an
+ * edit to one shows in no status and goes with no add otherwise (run
+ * on git 2.56.1). A submodule is not looked into for it, and neither a
+ * conflict left in the index nor a file that changed stops it.
+ *
  * One file git still passes over, told or not: a file that stands
- * though its index entry says to skip it or to assume it unchanged,
- * where the tree's settings have git expect files outside the
- * patterns (`sparse.expectFilesOutsideOfPatterns`) or a person marked
- * it so by hand. {@link passedOver} names one, for a tree holding it
- * to be kept where it is.
+ * though its index entry says to skip it, where no sparse checkout
+ * has git look for it: a person marked it by hand in a tree that is
+ * not sparse, or git is told to expect files outside the patterns
+ * (`sparse.expectFilesOutsideOfPatterns`), as the tree's settings can
+ * say and as a carry on a cloud room says itself for a tree whose
+ * sparse index keeps folders closed. {@link passedOver} names one,
+ * for a tree holding it to be kept where it is.
  */
 
 import { randomBytes } from "node:crypto";
 import {
 	copyFileSync,
-	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	renameSync,
@@ -42,6 +50,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { tidyTree } from "../files/remove-tree.ts";
+import { stands } from "../sandbox/index-gitlinks.ts";
 import { WRITING } from "../write-whole.ts";
 
 /** What patching a tree's changes did. */
@@ -73,6 +82,14 @@ export async function patchChanges(
 		await copyIndex(exec, treePath, index);
 		const git = (args: readonly string[]) =>
 			exec("env", [`GIT_INDEX_FILE=${index}`, "git", "-C", treePath, ...args]);
+		const looked = await git([
+			"update-index",
+			"-q",
+			"--unmerged",
+			"--ignore-submodules",
+			"--really-refresh",
+		]);
+		if (looked.code !== 0) return refused("take its changes", looked.stderr);
 		const added = await git(["add", "-A", "--sparse"]);
 		if (added.code !== 0) return refused("take its changes", added.stderr);
 		mkdirSync(join(into, WRITING), { recursive: true });
@@ -99,20 +116,28 @@ export async function patchChanges(
 /**
  * Why the tree at `treePath` holds more than a patch of its changes
  * says: a path that stands there though git is told to pass over it,
- * its index entry saying to skip it (`S` in the listing) or to assume
- * it unchanged (a small letter), so nothing written to it shows in a
- * status or goes with an add. Nothing where no such path stands. A
- * folder a sparse index keeps closed is one entry, never opened here.
+ * its index entry saying to skip it (`S` or `s` in the listing), so
+ * nothing written to it shows in a status or goes with an add.
+ * Nothing where no such path stands. A folder a sparse index keeps
+ * closed is one entry, never opened here.
  *
  * What it gives: letting such a tree go deletes that file with
- * whatever was written to it, which no carry took. Its cost: a file
- * marked so and never edited keeps its tree too, since nothing here
- * reads whether it changed.
+ * whatever was written to it, which no carry took. A path that can't
+ * be looked at, or whose name reached here as no text, counts as
+ * standing: it may. Its cost: a file marked so and never edited keeps
+ * its tree too, since nothing here reads whether it changed.
+ *
+ * No listing is asked for where git itself looks ({@link looksItself}).
+ * Elsewhere the whole index is listed, and one longer than a command
+ * may say keeps its tree, saying so: a repository of millions of files
+ * in no sparse checkout, or in one told to expect files outside its
+ * patterns.
  */
 export async function passedOver(
 	exec: Exec,
 	treePath: string,
 ): Promise<string | undefined> {
+	if (await looksItself(exec, treePath)) return undefined;
 	const listed = await exec("git", [
 		"-C",
 		treePath,
@@ -124,26 +149,49 @@ export async function passedOver(
 	if (listed.code !== 0) {
 		return `git couldn't list what it passes over: ${listed.stderr.trim()}`;
 	}
-	const stands = listed.stdout
+	const held = listed.stdout
 		.split("\0")
-		.filter((entry) => /^[Sa-z] /u.test(entry))
+		.filter((entry) => /^[Ss] /u.test(entry))
 		.map((entry) => entry.slice(2).replace(/\/$/u, ""))
-		.find((path) => standsAt(join(treePath, path)));
-	return stands === undefined
-		? undefined
-		: `It holds ${stands}, which git is told to pass over, so nothing written there went with the carry. Take what it holds by hand or remove it, and the tree can go.`;
+		.find((path) => path.includes(NO_TEXT) || stands(join(treePath, path)));
+	if (held === undefined) return undefined;
+	const named = held.includes(NO_TEXT) ? "a path whose name isn't text" : held;
+	return `It holds ${named}, which git is told to pass over, so nothing written there went with the carry. Take what it holds by hand or remove it, and the tree can go.`;
 }
 
-/** Whether anything stands at `path`, a link that leads nowhere included. */
-function standsAt(path: string): boolean {
-	try {
-		lstatSync(path);
-		return true;
-	} catch {
-		// Nothing there, or a folder above it that can't be read: git
-		// would find no file to pass over either.
-		return false;
-	}
+/** What stands in a name for bytes that were no text. */
+const NO_TEXT = "\uFFFD";
+
+/** The first git that looks for a file it is told to skip: 2.36. */
+const LOOKS_FROM = [2, 36] as const;
+
+/**
+ * Whether git itself looks at each file the tree's index says to skip
+ * and takes one that stands, so its add passes over none: in a sparse
+ * checkout (`core.sparseCheckout`), unless told to expect files
+ * outside the patterns, from git 2.36 (by its release notes; run on
+ * 2.56.1 alone). Read through the same git as the add, so what a room
+ * tells that git is read here too. A git that doesn't say is taken
+ * not to look.
+ *
+ * What it gives: a sparse checkout of a large repository lists nearly
+ * every file as skipped, and World's listing ran to 284,626,480
+ * characters on a cloud room, past the 134,217,728 one command may
+ * say, so every such tree was kept at every settle.
+ */
+async function looksItself(exec: Exec, treePath: string): Promise<boolean> {
+	const git = (...args: string[]) => exec("git", ["-C", treePath, ...args]);
+	const set = async (name: string) =>
+		(await git("config", "--type=bool", "--get", name)).stdout.trim() ===
+		"true";
+	if (!(await set("core.sparseCheckout"))) return false;
+	if (await set("sparse.expectFilesOutsideOfPatterns")) return false;
+	const said = /^git version (\d+)\.(\d+)/u.exec((await git("version")).stdout);
+	if (said === null) return false;
+	const [major, minor] = [Number(said[1]), Number(said[2])];
+	return (
+		major > LOOKS_FROM[0] || (major === LOOKS_FROM[0] && minor >= LOOKS_FROM[1])
+	);
 }
 
 /**

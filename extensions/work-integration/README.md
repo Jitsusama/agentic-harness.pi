@@ -1011,11 +1011,20 @@ index so the tree's own index and files are never touched, and is
 absent when it was clean. In a sparse checkout it takes what stands
 outside the patterns too, an edit to a tracked file there and a
 file never added, which a plain `git add` passes over or refuses
-(`--sparse`). It can't take a file whose index entry says to skip
-it or to assume it unchanged though it stands, where the tree's
-settings have git expect files outside the patterns
-(`sparse.expectFilesOutsideOfPatterns`) or a person marked it by
-hand: git shows no change to one. A tree on no branch, or one gone
+(`--sparse`); that needs git 2.36, the first to look for a file it
+is told to skip; under an older one the edit stays behind and its
+tree is kept.
+An edit to a file git is told to assume unchanged goes too, since
+git is had to look at each such file once more before the add. It
+can't take a file whose index entry says to skip it though it
+stands, where no sparse checkout has git look for it: one a person
+marked by hand in a tree that isn't sparse, or one in a tree whose
+git is told to expect files outside the patterns
+(`sparse.expectFilesOutsideOfPatterns`), which a carry on a cloud
+room tells its own git for a tree whose sparse index keeps folders
+closed. Git shows no change to one, the carry says nothing of it,
+and letting the tree go keeps it and names the file. A tree on no
+branch, or one gone
 from the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
 On a cloud room, where a fenced command writes a tree's own git
@@ -1178,7 +1187,8 @@ named, the bundle's commits, its branch at its head and its patch.
 A patch that changes a file the sparse checkout leaves out is
 applied through the index, which is then put back as the head has
 it, since a plain apply refuses the whole patch for the file not
-being there. One line each, `{"kind": "tree", "path",
+being there; a file the patch removes there is then unmarked, so
+git shows it removed rather than left out. One line each, `{"kind": "tree", "path",
 "branch", "did": "cloned" | "fetched" | "refused", "why"?}`. A
 folder with another origin or changes of its own, or a branch
 holding commits the carried one lacks, is refused, never written

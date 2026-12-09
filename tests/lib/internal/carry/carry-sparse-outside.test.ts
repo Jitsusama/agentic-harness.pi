@@ -21,9 +21,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { arrivals } from "./support/arriving.ts";
-import { commit, folder, removeAll } from "./support/machines.ts";
+import { commit, exec, folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -36,15 +37,20 @@ const { carried, arriveAt } = arrivals(made);
  * `elsewhere`, which that checkout leaves out; a name given no text
  * is a tracked file written out there and then removed by hand.
  * `elsewhere` holds a second tracked file, `other.txt`, that nothing
- * here touches.
+ * here touches, and each of `more` beside it.
  */
 function sparseHolding(
 	written: Readonly<Record<string, string | undefined>>,
 	stood: readonly string[] = ["set", "--cone", "zone"],
+	more: readonly string[] = [],
 ) {
 	return async (tree: string) => {
 		mkdirSync(join(tree, "zone"));
 		mkdirSync(join(tree, "elsewhere"));
+		for (const name of more) {
+			writeFileSync(join(tree, "elsewhere", name), `${name}\n`);
+		}
+		await git(tree, "add", "elsewhere");
 		await commit(tree, "zone/kept.txt", "kept\n");
 		await commit(tree, "elsewhere/left.txt", "left\n");
 		await commit(tree, "elsewhere/other.txt", "other\n");
@@ -135,6 +141,95 @@ describe("a tree carried from a sparse checkout", () => {
 			).toBe(false);
 		},
 	);
+
+	// A removal that doesn't show is one a later commit leaves out, and
+	// changes left staged aren't as they left, so a git that failed at
+	// either step is said, not taken as done.
+	it.each([
+		[
+			"a removal doesn't show where git couldn't unmark its file",
+			"--no-skip-worktree",
+			/^Its changes remove a file git is told to skip.*doesn't show: fatal: no$/su,
+		],
+		[
+			"its changes stand staged where git couldn't put its index back",
+			"reset",
+			/^Its changes stand staged.*out of its index: fatal: no$/su,
+		],
+		// Put back unread, the index would say nothing of what to unmark.
+		[
+			"its changes stand staged where git couldn't say which files they remove",
+			"--diff-filter=D",
+			/^Its changes stand staged.*out of its index: fatal: no$/su,
+		],
+	])("says %s", async (_, failing, why) => {
+		const { from } = await carried(
+			undefined,
+			{},
+			sparseHolding({ "left.txt": undefined }),
+		);
+		const through: Exec = (command, args) =>
+			args.includes(failing)
+				? Promise.resolve({ code: 128, stdout: "", stderr: "fatal: no\n" })
+				: exec(command, args);
+
+		const { whole, said } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			undefined,
+			undefined,
+			undefined,
+			through,
+		);
+
+		expect(whole, "the arrival is not whole").toBe(false);
+		const line = said.find((each) => each.kind === "tree");
+		expect(String(line?.kind === "tree" && line.why)).toMatch(why);
+	});
+
+	// Git reads a file removed and one like it never added as a move,
+	// where it is asked for the files removed in other words.
+	it("takes a tracked file its checkout leaves out moved to another name", async () => {
+		const { from } = await carried(
+			undefined,
+			{},
+			sparseHolding({ "left.txt": undefined, "moved.txt": "left\n" }),
+		);
+
+		const { whole, tree } = await arrived(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(
+			await git(tree, "status", "--porcelain", "--untracked-files=all"),
+			"the removal and the new file came as they were left",
+		).toBe(
+			"M README.md\n D elsewhere/left.txt\n?? draft.txt\n?? elsewhere/moved.txt",
+		);
+	});
+
+	// More than one git is told of, so each lot of them is.
+	it("takes the removal of every file of many its checkout leaves out", async () => {
+		const many = Array.from({ length: 120 }, (_, i) => `many-${i}.txt`);
+		const { from } = await carried(
+			undefined,
+			{},
+			sparseHolding(
+				Object.fromEntries(many.map((name) => [name, undefined])),
+				undefined,
+				many,
+			),
+		);
+
+		const { whole, tree } = await arrived(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(
+			(await git(tree, "status", "--porcelain"))
+				.split("\n")
+				.filter((line) => /^ D elsewhere\/many-\d+\.txt$/u.test(line)),
+			"each removal came as it was left",
+		).toHaveLength(120);
+	});
 
 	it.each(KEPT_AS)(
 		"takes a file never added beside an edit its checkout leaves out, kept as %s",

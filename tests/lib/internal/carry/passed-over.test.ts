@@ -84,6 +84,7 @@ describe("what a tree holds that git is told to pass over", () => {
 
 	it.each([
 		["a git too old to look itself", { sparse: true, version: "2.35.9" }],
+		["a git that doesn't say which it is", { sparse: true, version: "" }],
 		[
 			"a git told to expect files outside the patterns",
 			{ sparse: true, expects: true },
