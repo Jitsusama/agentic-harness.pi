@@ -28,13 +28,16 @@
  * carry, and every one passes.
  *
  * The sessions weighed are the line's own and those of each record it
- * names in `from`, whatever the reader says of that record, since a
- * tree may be lesser by a neighbour's end alone. A name is its
- * writer's word, so one that isn't a single line of the same answer
- * keeps the tree. A line that names nothing is an older reader's, and
- * one that says there are more than it names leaves records unweighed:
- * both keep. Nothing is followed further: a named record's own names
- * are never read.
+ * names in `from`, since a tree may be lesser by a neighbour's end
+ * alone. A name is its writer's word, so one that isn't a single line
+ * of the same answer keeps the tree, and so does a named record the
+ * node says anything of but `lesser`, or kept only by a record beside
+ * it: its ends are held to the rules either way, and the node's word
+ * to keep it is held to as well. A line that names nothing is an older
+ * reader's, and one that says there are more than it names, or names
+ * them in a way not read here, leaves records unweighed: both keep
+ * that line's tree and leave the rest of the answer read. Nothing is
+ * followed further: a named record's own names are never read.
  */
 
 import { isRecord } from "../../internal/record.ts";
@@ -55,14 +58,17 @@ export interface ClaimSaid {
 	tree?: string;
 	/** `free`, `lesser` or `kept`. */
 	is: string;
+	/** Why it is so, as the reader's word: `shared` of one another keeps. */
+	why?: string;
 	/** How each session it names stands, by session id. */
 	sessions: ReadonlyMap<string, SessionSaid>;
 	/** On a `lesser` line, the file names of the records it is so by. */
 	from?: readonly string[];
-	/** On a `lesser` line, that there are more such records than named. */
+	/**
+	 * On a `lesser` line, that there are more such records than named,
+	 * or that what it says of them isn't read here, which keeps alike.
+	 */
 	more?: true;
-	/** Why the reader says it is so, where it says. */
-	why?: string;
 }
 
 /** What {@link spentByNode} is asked. */
@@ -128,15 +134,19 @@ function claimSaid(line: unknown): ClaimSaid | undefined {
 		sessions.set(session, stands);
 	}
 	const from = namedIn(line.from);
-	if (from === null) return undefined;
-	if (line.more !== undefined && line.more !== true) return undefined;
+	// What isn't read of the records it is lesser by keeps that line's
+	// tree, as more of them would, and leaves the answer's other lines
+	// read: a reader that writes `false` for none says none.
+	const more =
+		from === null || (line.more !== undefined && line.more !== false);
 	return {
 		claim: line.claim,
 		...(typeof line.tree === "string" ? { tree: line.tree } : {}),
 		is: line.is,
+		...(typeof line.why === "string" ? { why: line.why } : {}),
 		sessions,
-		...(from === undefined ? {} : { from }),
-		...(line.more === true ? { more: true as const } : {}),
+		...(from === undefined || from === null ? {} : { from }),
+		...(more ? { more: true as const } : {}),
 	};
 }
 
@@ -198,6 +208,16 @@ function endedByItsRules(stands: SessionSaid): boolean {
 }
 
 /**
+ * Whether a line a `lesser` line names is lesser in its own right, as
+ * the node says of it: `lesser`, or kept only by another record beside
+ * it. Its ends are held to the rules whatever it says; this keeps the
+ * tree where the node's own word of the record is to keep it.
+ */
+function lesserItself(line: ClaimSaid): boolean {
+	return line.is === "lesser" || (line.is === "kept" && line.why === "shared");
+}
+
+/**
  * Why a line said `lesser` doesn't count its tree spent, or nothing
  * where every session it rests on is weighed and passes. `answer` is
  * the answer the line came in, and `leftUnseen` says why a session may
@@ -208,24 +228,30 @@ function unweighed(
 	answer: readonly ClaimSaid[],
 	leftUnseen: (session: string) => string | undefined,
 ): string | undefined {
+	if (line.more === true) {
+		return "the node names more records it is lesser by than are read here";
+	}
 	if (line.from === undefined || line.from.length === 0) {
 		return "an older node says lesser of it and names no record it is so by";
-	}
-	if (line.more === true) {
-		return "the node names more records it is lesser by than it lists";
 	}
 	const weighed = [line];
 	for (const name of line.from) {
 		const named = answer.filter((one) => one.claim === name);
 		const [only] = named;
+		// The name is the node's to write, so it stays out of the words
+		// the sweep counts trees by.
 		if (only === undefined || named.length !== 1) {
-			return `the record ${name} it is lesser by isn't one line of the node's answer`;
+			return "a record it is lesser by isn't one line of the node's answer";
 		}
-		if (only !== line) weighed.push(only);
+		if (only === line) continue;
+		if (!lesserItself(only)) {
+			return "the node doesn't say lesser of a record it is lesser by";
+		}
+		weighed.push(only);
 	}
 	for (const one of weighed) {
 		if (one.sessions.size === 0) {
-			return `the record ${one.claim} it is lesser by names no session`;
+			return "a record it is lesser by names no session";
 		}
 		for (const [session, stands] of one.sessions) {
 			if (!endedByItsRules(stands)) {

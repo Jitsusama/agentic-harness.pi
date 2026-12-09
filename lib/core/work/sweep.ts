@@ -863,9 +863,14 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			listedBy.set(at, [...(listedBy.get(at) ?? []), ...quests]);
 		}
 		const weighing = deps.leftUnseen?.bind(deps);
-		// One look serves every tree of the first pass; a tree about to go
-		// is weighed afresh, since a carry may have begun since.
-		const weighedOnce = new Map<string, string | undefined>();
+		// One look serves every tree of the first pass, taken as the first
+		// of them asks; a tree about to go is weighed afresh, since a
+		// carry may have begun since.
+		let looked: typeof weighing;
+		const firstLook = (session: string, quests: readonly string[]) => {
+			looked ??= deps.unseenLook?.() ?? weighing;
+			return looked?.(session, quests);
+		};
 		const judgedNow = (
 			paths: readonly string[],
 			follow: (path: string) => string,
@@ -886,11 +891,9 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 							: {
 									leftUnseen: (session: string, tree: string) => {
 										const quests = listedBy.get(follow(tree)) ?? [];
-										if (afresh) return weighing(session, quests);
-										const key = [session, ...quests].join("\n");
-										if (!weighedOnce.has(key))
-											weighedOnce.set(key, weighing(session, quests));
-										return weighedOnce.get(key);
+										return afresh
+											? weighing(session, quests)
+											: firstLook(session, quests);
 									},
 								}),
 					});

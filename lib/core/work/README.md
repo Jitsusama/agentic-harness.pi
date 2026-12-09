@@ -50,7 +50,8 @@ Beside those it holds one switch, `nodeWordFrees`, which only as
 `extensions/work-integration/README.md` say why it is off by default.
 With it on, a tree the node says `lesser` counts as spent only once
 its caller's `leftUnseen` finds no sign of a session of it having
-left alive (`node-frees.ts`).
+left alive (`node-frees.ts`): one look (`unseenLook`) for a sweep's
+first pass over every tree, and an ask afresh as each tree goes.
 
 An entry written wrong is left out, and that checkout fetches and
 pushes as it always did. `extensions/work-integration/README.md`

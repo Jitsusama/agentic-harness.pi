@@ -115,7 +115,7 @@ export function answerTreeClaims(pi: ExtensionAPI, questsRoot: string): void {
 			claims.claimedBy,
 		);
 		if (!hosted() || claims.answering === undefined) {
-			if (anyLeftOut(walked, walks)) claims.idleMayTake?.splice(0);
+			if (anyLeftOut(walked, walks)) doubted(claims);
 			return;
 		}
 		claims.answering.push(
@@ -124,7 +124,7 @@ export function answerTreeClaims(pi: ExtensionAPI, questsRoot: string): void {
 					claimFrom(walks, into, claims.idleMayTake, last, claims.claimedBy);
 					// The last walk holds the trees of a quest it read; one
 					// neither walk read may hold any.
-					if (anyLeftOut(stores, walks, last)) claims.idleMayTake?.splice(0);
+					if (anyLeftOut(stores, walks, last)) doubted(claims);
 				},
 			),
 		);
@@ -171,8 +171,21 @@ export function liveQuestClaims(questsRoot: string): QuestTreeClaims {
 		claims.claimedBy,
 	);
 	// A quest the walk left out may hold any tree as its newest.
-	if (anyLeftOut(stores, walks)) claims.idleMayTake.length = 0;
+	if (anyLeftOut(stores, walks)) doubted(claims);
 	return claims;
+}
+
+/**
+ * Leaves `claims` naming no tree for idle rules to take and no quest
+ * as listing any, where a quest was left out of the walk: it may hold
+ * any tree as its newest, and may list any tree beside those named.
+ */
+function doubted(claims: {
+	idleMayTake?: string[];
+	claimedBy?: Map<string, string[]>;
+}): void {
+	claims.idleMayTake?.splice(0);
+	claims.claimedBy?.clear();
 }
 
 /**

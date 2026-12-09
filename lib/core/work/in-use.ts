@@ -82,7 +82,12 @@ export interface UseSigns {
 	 * (node-frees.ts); without it such a tree is kept.
 	 */
 	leftUnseen?(session: string, quests: readonly string[]): string | undefined;
-	/** One look answering as {@link leftUnseen} for a whole pass. */
+	/**
+	 * One look at what this machine holds of carries, answering as
+	 * {@link UseSigns.leftUnseen} does for any number of sessions without
+	 * reading again: for the first pass over every tree, never for a
+	 * tree about to go. Without it each session is asked afresh.
+	 */
 	unseenLook?(): (
 		session: string,
 		quests: readonly string[],
