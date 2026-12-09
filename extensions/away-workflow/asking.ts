@@ -15,8 +15,9 @@
  * taught to end on and is read for certain: on a line of its last two
  * paragraphs, so a closing remark under it hides nothing, with what
  * it needs on that line, on the lines under it or in the paragraph
- * after it. A mark that says "nothing" asks nothing, and a quoted one
- * is somebody else's. Unmarked, it asks
+ * after it. A mark that says "nothing" asks nothing, with or without
+ * its reason after it, and a quoted one is somebody else's. Unmarked,
+ * it asks
  * when it ends on a question: its last line, or the line its closing
  * list of choices stands under ("Which do you want?", then the two).
  * A question with anything else after it is taken as answered or
@@ -32,7 +33,7 @@
  * is left for the person, whatever came before it.
  */
 
-import { endingOf } from "../../lib/internal/session/ending.ts";
+import { endingOf, lastLineOf } from "../../lib/internal/session/ending.ts";
 
 /** Markdown a model dresses a line's start in: a bullet, a number, a heading, emphasis. */
 const DRESSING = /^(?:(?:[-*+]|#{1,6}|\d+[.)])\s+)*[*_]*/;
@@ -46,6 +47,17 @@ const FENCED = /^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm;
 /** What a mark says when its reply needs nothing: no ask at all. */
 const NOTHING =
 	/^(?:nothing|none|n\/a|no)(?:\s+(?:yet|more|else|now|further|here|at all|for now|right now))*[.!]?$/i;
+
+/** A flat nothing: the word, with at most how flat it is. */
+const FLAT =
+	/^(?:nothing|none)(?:\s+(?:at all|now|right now|here|needed|from you))*/i;
+
+/** What sets a flat nothing's reason off from it, or ends the line. */
+const SET_OFF = /^(?:[.!]?$|[.!,;:]\s+|\s*[-\u2013\u2014]+\s+|\s+\()/;
+
+/** A reason that holds something back, or asks after all. */
+const HOLDS_BACK =
+	/^(?:but|except|unless|until|besides|beyond|yet|other than|apart from|aside from)\b|\?[)*_]*$/i;
 
 /** A question mark that ends a line, with only its emphasis closing after it. */
 const ENDS_ASKING = /\?[*_]*$/;
@@ -85,6 +97,37 @@ function undressed(line: string): string {
 }
 
 /**
+ * Whether what a mark says is a flat nothing: `nothing` or `none`,
+ * alone or with its reason set off after it ("nothing, a peer
+ * answered it."). "Nothing else", "nothing more" and "nothing yet"
+ * are none: they say this reply adds no ask, and leave an earlier
+ * one standing. Nor is a reason that holds something back ("nothing,
+ * but ...") or ends on a question.
+ */
+function flatNothing(said: string): boolean {
+	const flat = FLAT.exec(said)?.[0];
+	if (flat === undefined) return false;
+	const rest = said.slice(flat.length);
+	const off = SET_OFF.exec(rest)?.[0];
+	if (off === undefined) return false;
+	return !HOLDS_BACK.test(rest.slice(off.length).trim());
+}
+
+/**
+ * Whether a reply's last line is the mark saying a flat nothing, as
+ * `Needs you: nothing` does: its own word that nothing of it waits on
+ * its person, which takes back a question an earlier reply asked.
+ * Only the last line counts, as for an ending, so a mark higher up,
+ * or one with a closing remark under it, takes nothing back; nor does
+ * a quoted one, which is somebody else's.
+ */
+export function needsNothing(text: string): boolean {
+	const bare = undressed(lastLineOf(text));
+	if (!NEEDS_YOU.test(bare)) return false;
+	return flatNothing(undressed(bare.replace(NEEDS_YOU, "")));
+}
+
+/**
  * What a reply says it needs its person for, where a line of its last
  * two paragraphs is marked `Needs you:`: what follows the mark, or,
  * where the mark stands alone, the lines under it, in its paragraph or
@@ -100,7 +143,9 @@ export function needsYouLine(text: string): string | undefined {
 			const bare = undressed(lines[at] ?? "");
 			if (!NEEDS_YOU.test(bare)) continue;
 			const said = undressed(bare.replace(NEEDS_YOU, ""));
-			if (said !== "") return NOTHING.test(said) ? undefined : said;
+			if (said !== "") {
+				return NOTHING.test(said) || flatNothing(said) ? undefined : said;
+			}
 			const rest = lines.slice(at + 1);
 			const under = (rest.length > 0 ? rest : (all[within + 1] ?? []))
 				.map(undressed)
