@@ -47,6 +47,9 @@ export interface PersonAsked {
  */
 export const STARTED_WITHIN_MS = 10_000;
 
+/** How long before a start still going is asked of again. */
+export const STARTED_AGAIN_MS = 200;
+
 /**
  * The person's ask in what a node answered `StartedOwn`, or nothing
  * where it says none whole.
@@ -78,6 +81,7 @@ const MACHINE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 export async function personAskedStart(
 	socket: string,
 	withinMs: number = STARTED_WITHIN_MS,
+	_againMs: number = STARTED_AGAIN_MS,
 ): Promise<PersonAsked | undefined> {
 	const answer = await askStarted(socket, withinMs);
 	return answer.ok ? personAskedIn(answer.said) : undefined;

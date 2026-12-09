@@ -29,6 +29,12 @@ const started = (asked?: unknown) => ({
 
 const persons = { by: "person", at: AT, words: HASH, from: "home" };
 
+/**
+ * What a node answers of a start still going: its line is kept only
+ * once the start is done, so it says the hold and nothing of when.
+ */
+const going = { Ok: { StartedOwn: { held: "hold-7", by: "unknown" } } };
+
 describe("whose ask a start was, as a node's answer says", () => {
 	it("is the person's where the node says so, with when, what and which machine", () => {
 		expect(personAskedIn(started(persons))).toEqual({
@@ -87,6 +93,35 @@ describe("asking a node whose ask this session's start was", () => {
 		expect(heard.connections.map((on) => on.said)).toEqual([
 			[{ StartedOwn: {} }],
 		]);
+	});
+
+	// A session that asks as it boots, before its node has kept the
+	// start's line, would otherwise take the person's ask as nobody's.
+	it("asks again of a start still going, and reads the person's ask once it is kept", async () => {
+		let asks = 0;
+		const heard = await node(() => {
+			asks += 1;
+			return [JSON.stringify(asks < 3 ? going : started(persons))];
+		});
+
+		const asked = await personAskedStart(socket(), 2_000, 20);
+
+		expect(asked).toEqual({ at: AT, words: HASH, from: "home" });
+		expect(heard.connections.length).toBe(3);
+	});
+
+	it("reads none of a start still going when its time is up", async () => {
+		const heard = await node(() => [JSON.stringify(going)]);
+
+		expect(await personAskedStart(socket(), 150, 20)).toBeUndefined();
+		expect(heard.connections.length).toBeGreaterThan(1);
+	});
+
+	it("asks once of a start that is kept and nobody the person asked", async () => {
+		const heard = await node(() => [JSON.stringify(started())]);
+
+		expect(await personAskedStart(socket(), 2_000, 20)).toBeUndefined();
+		expect(heard.connections.length).toBe(1);
 	});
 
 	it("reads none from a node from before it said who asked", async () => {
