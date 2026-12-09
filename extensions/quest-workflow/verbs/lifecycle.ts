@@ -115,6 +115,7 @@ import {
 	type QuestResult,
 	type QuestToolParams,
 	refuse,
+	sessionLogOf,
 } from "./shared.ts";
 
 /**
@@ -447,10 +448,12 @@ function trackOnQuest(
 	) {
 		return;
 	}
+	const sessionFile = sessionLogOf(ctx);
 	trackSession(
 		{
 			sessionId: sid,
 			cwd: ctx.cwd,
+			...(sessionFile ? { sessionFile } : {}),
 			questId: state.questId,
 			...captureSessionIdentity(),
 			...startedWith(),

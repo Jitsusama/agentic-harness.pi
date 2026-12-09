@@ -87,7 +87,7 @@ import {
 	CLOCKS_DIFFER_MS,
 	startedSince,
 } from "./arrival-home.ts";
-import { arrivalRecordOf } from "./arrival-record.ts";
+import { arrivalRecordOf, RECORD_LIMIT } from "./arrival-record.ts";
 import { namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
 import {
@@ -213,9 +213,6 @@ function madeAt(at: number, stamp: unknown): number {
 	const stamped = typeof stamp === "string" ? Date.parse(stamp) : Number.NaN;
 	return stamped < at ? stamped : at;
 }
-
-/** The most of an arrival's record read: far past any it writes. */
-const RECORD_LIMIT = 1024 * 1024;
 
 /**
  * Whether the arrival record at `path` says the arrival didn't come

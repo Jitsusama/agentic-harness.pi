@@ -129,17 +129,34 @@ export function placeCarried(
  *
  * Unlike Restore's, this placing writes over a copy already there: the
  * session went on where it was carried from, so the copy it brings is
- * newer than any this machine kept from an earlier visit.
+ * newer than any this machine kept from an earlier visit. `before` is
+ * handed where it will be written and the copy that will stand there,
+ * staged whole beside that place in pi's store and not yet renamed
+ * over it, so a caller can keep what stands there by what it holds
+ * beyond those very bytes; where it throws, nothing is written. The
+ * carried `file` lies where its quest's commands can write, so what
+ * was held against the log that stands is never read from it again,
+ * and the session the staged copy names is read from that copy: a
+ * file changed under its name between the look and the copy is
+ * thrown for, with nothing written.
  */
 export function placeTakenOver(
 	id: string,
 	file: string,
 	homeCwd: string,
 	sessions: string,
+	before?: (path: string, coming: string) => void,
 ): string | undefined {
 	if (!SAFE_ID.test(id) || headerId(file) !== id) return undefined;
 	const path = join(sessionFolderOf(sessions, homeCwd), basename(file));
-	writePlaced(file, path, homeCwd);
+	writePlaced(file, path, homeCwd, COPY_BYTES, (staged) => {
+		if (headerId(staged) !== id) {
+			throw new Error(
+				`the copy made of it doesn't name session ${id}, though the file did when it was looked at, so the file changed as it was read`,
+			);
+		}
+		before?.(path, staged);
+	});
 	return path;
 }
 
@@ -149,12 +166,15 @@ export function placeTakenOver(
  * line is held, and every byte after it is copied as it stands, so a log
  * of any size costs one chunk of memory. A header that isn't JSON, or
  * passes {@link HEADER_BYTES}, throws before anything is written.
+ * `staged` is handed the whole copy before it takes the name `to`,
+ * and keeps it from taking it where it throws.
  */
 export function writePlaced(
 	from: string,
 	to: string,
 	homeCwd: string,
 	chunk = COPY_BYTES,
+	staged?: (copy: string) => void,
 ): void {
 	const fd = openSync(from, "r");
 	try {
@@ -180,6 +200,7 @@ export function writePlaced(
 					}
 				},
 				{ durable: true },
+				staged,
 			);
 		} finally {
 			noteWriteMadeElsewhere(to);
@@ -329,7 +350,7 @@ function isCarriedSession(value: unknown): value is CarriedSession {
  * The id a session file's header names, or undefined when it names none.
  * Only its start is read: this runs every minute, and a file can be large.
  */
-function headerId(file: string): string | undefined {
+export function headerId(file: string): string | undefined {
 	let start: string;
 	try {
 		const fd = openSync(file, "r");
