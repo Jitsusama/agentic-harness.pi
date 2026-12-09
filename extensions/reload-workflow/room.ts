@@ -9,7 +9,10 @@
  * conversation across a start, since one started again anywhere else
  * opens an empty conversation; only where its record lies where that
  * start reads it, which one a carry brought does not (laid.ts's
- * `startMisses`); and only once nothing would be lost: no
+ * `startMisses`); only where the folder it runs in still stands and
+ * is the one it began in, since its node starts it again there
+ * (`folderMisses`); and only once
+ * nothing would be lost: no
  * run under way, no prompt open, no background job out, no reload
  * waiting, no work being carried. Only the seat itself follows: a pi
  * started from a seat's command is not its hold's program, and one run
@@ -46,6 +49,7 @@ import {
 	askAgain,
 	BEGINS_CARRIED_ENV,
 	type BeginsCarried,
+	folderMisses,
 	fromBeforeAgain,
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
@@ -72,6 +76,7 @@ import {
 	askQuit,
 	takeBackQuit,
 } from "../../lib/internal/session/quit-asker.ts";
+import { sitsInRemoved } from "../../lib/internal/session/remade-folder.ts";
 import { logWritten } from "../../lib/internal/session/restart-checks.ts";
 import { CALL_VARIABLE } from "../../lib/internal/shell/reap.ts";
 import { findJobHost } from "../../lib/jobs/host.ts";
@@ -123,6 +128,8 @@ export interface RoomOptions {
 	 * sessions folder itself, as a room's launcher names it.
 	 */
 	readonly startReads?: string;
+	/** Whether the kernel names the folder this pi sits in removed. */
+	readonly sitsRemoved?: () => boolean;
 	/**
 	 * Put the launcher's question of where a start made again begins a
 	 * carried session, to the program the launcher asks.
@@ -174,6 +181,7 @@ export function followLaid(
 		env = process.env,
 		link = LAID_HARNESS,
 		startReads = roomStartReads(),
+		sitsRemoved = sitsInRemoved,
 		asksBegins = askBegins,
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
@@ -328,6 +336,19 @@ export function followLaid(
 					);
 					return;
 				}
+				// And the folder that start begins in, which may have gone
+				// while the node was asked.
+				const runsIn = ctx.cwd;
+				const nowhere = folderMisses(runsIn, { removed: sitsRemoved });
+				if (nowhere !== undefined) {
+					clear = (await takeBack(socket)).ok;
+					retryAt = now() + heldMs;
+					sayWhy(
+						`another harness is laid, and ${nowhere}, so it keeps the code it runs`,
+						{ laid, folder: runsIn },
+					);
+					return;
+				}
 				goes = true;
 			} finally {
 				// It stays up: a later quit is a quit, not a park.
@@ -403,6 +424,17 @@ export function followLaid(
 				sayWhy(
 					`another harness is laid, and ${misses}, so it keeps the code it runs`,
 					{ laid, lies, reads: startReads },
+				);
+				return;
+			}
+			// One whose folder was removed under it, as a finished seat's
+			// is: its node would have nowhere to start it again.
+			const runsIn = ctx.cwd;
+			const nowhere = folderMisses(runsIn, { removed: sitsRemoved });
+			if (nowhere !== undefined) {
+				sayWhy(
+					`another harness is laid, and ${nowhere}, so it keeps the code it runs`,
+					{ laid, folder: runsIn },
 				);
 				return;
 			}

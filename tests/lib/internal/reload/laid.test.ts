@@ -19,6 +19,10 @@ import {
 	againCommand,
 	askAgain,
 	endOwn,
+	FOLDER_GONE,
+	FOLDER_REMADE,
+	FOLDER_UNREAD,
+	folderMisses,
 	fromBeforeAgain,
 	laidElsewhere,
 	nameAgain,
@@ -649,5 +653,80 @@ describe("a carried conversation, where a room's launcher begins a start made ag
 			startMisses(join(reads, "two.jsonl"), reads, program.begins),
 		).toBeUndefined();
 		expect(program.asked).toEqual([]);
+	});
+});
+
+describe("whether a start made again on a room would have a folder to begin in", () => {
+	/** A folder that stands, removed after the case. */
+	function standing(): string {
+		const folder = mkdtempSync(join(tmpdir(), "runs-in-"));
+		made.push(folder);
+		return folder;
+	}
+
+	it("says nothing where the folder the seat runs in stands", () => {
+		const folder = standing();
+
+		expect(folderMisses(folder)).toBeUndefined();
+	});
+
+	it("says the folder is gone where nothing lies there", () => {
+		expect(folderMisses(join(standing(), "removed"))).toBe(FOLDER_GONE);
+	});
+
+	it("says the folder is gone where a file lies in its place", () => {
+		const file = join(standing(), "a-file");
+		writeFileSync(file, "");
+
+		expect(folderMisses(file)).toBe(FOLDER_GONE);
+		expect(
+			folderMisses(join(file, "beneath")),
+			"a path through a file names no folder either",
+		).toBe(FOLDER_GONE);
+	});
+
+	it("can't tell where nothing names the folder", () => {
+		expect(folderMisses(undefined)).toBe(FOLDER_UNREAD);
+		expect(folderMisses("")).toBe(FOLDER_UNREAD);
+	});
+
+	it("can't tell where the folder won't be read", () => {
+		const refused = () => {
+			throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+		};
+
+		expect(
+			folderMisses("/somewhere", { stat: refused }),
+			"a folder that can't be looked at is not known to be gone, or to stand",
+		).toBe(FOLDER_UNREAD);
+	});
+
+	it("can't tell of a path that isn't whole, which names a folder only from where this pi sits", () => {
+		expect(folderMisses(".")).toBe(FOLDER_UNREAD);
+		expect(folderMisses("runs-in")).toBe(FOLDER_UNREAD);
+	});
+
+	it("says nothing of a folder reached through a link", () => {
+		const folder = standing();
+		const link = join(standing(), "a-link");
+		symlinkSync(folder, link);
+
+		expect(folderMisses(link)).toBeUndefined();
+	});
+
+	it("says the folder was made again where the kernel names this pi's own removed, though one stands at its path", () => {
+		const folder = standing();
+
+		expect(
+			folderMisses(folder, { removed: () => true }),
+			"a holder keeps the folder it began in, not the one made at its path since",
+		).toBe(FOLDER_REMADE);
+		expect(folderMisses(folder, { removed: () => false })).toBeUndefined();
+	});
+
+	it("says the folder is gone, not made again, where nothing stands at its path either", () => {
+		expect(
+			folderMisses(join(standing(), "removed"), { removed: () => true }),
+		).toBe(FOLDER_GONE);
 	});
 });
