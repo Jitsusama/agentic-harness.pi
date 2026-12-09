@@ -112,6 +112,28 @@ export interface WantAsk {
 	readonly look?: WantLook;
 }
 
+/** The one answer a look asking nothing back offers: that it was seen. */
+export const SEEN = "seen";
+
+/**
+ * Whether a want only shows the person something: an approval offering
+ * no choice but that it was seen and taking no words of his, as a look
+ * asking nothing back is raised. A launcher lists such a want among his
+ * looks and its session as wanting nothing, so it never stands over one
+ * that asks. The launcher's rule, conjunct for conjunct, read by the
+ * raising order and a presence alike: a question's values are its
+ * asker's to write, and one reading as seen makes it no look.
+ */
+export function onlyShows(kind: WantKind, ask: WantAsk | undefined): boolean {
+	return (
+		kind === "approval" &&
+		ask !== undefined &&
+		ask.choices.length === 1 &&
+		ask.choices[0]?.value === SEEN &&
+		ask.allowOther !== true
+	);
+}
+
 /** What a look opens, as show_person names it. */
 const LOOK_KINDS: ReadonlySet<string> = new Set([
 	"pr",
@@ -324,6 +346,8 @@ export interface Wants {
 	 * The answer lowers this raising; the want ends once every raising of
 	 * its kind is lowered, or when {@link Wants.end} ends it. `asked` is
 	 * the whole of what it asks, said beside its line (see `wholeAsk`).
+	 * One whose ask only shows something ({@link onlyShows}) is raised
+	 * beneath every raising that does not, and over those that do.
 	 */
 	raise(
 		kind: WantKind,
@@ -341,12 +365,14 @@ export interface Wants {
 	 */
 	resay?(lower: () => void, said: string, asked?: string): boolean;
 	/**
-	 * Raise a want of this kind beneath every raising of it standing, so
-	 * it marks the session and covers no raising's line or choices: it
-	 * is said once those above it are lowered. A copy from before this
-	 * was kept has no such method.
+	 * Raise a want of this kind beneath every raising of it standing
+	 * but those that only show something, so it marks the session and
+	 * covers no ask's line or choices: it is said once those above it
+	 * are lowered. A copy from before this was kept has no such method.
 	 */
 	raiseBeneath?(kind: WantKind, said: string): () => void;
+	/** Whether the raising `lower` lowers is what its want says now. */
+	saidNow?(lower: () => void): boolean;
 	/** End every raising of this kind, as the person's answer does. */
 	end(kind: WantKind): void;
 	/** Whether a want of this kind stands. */
@@ -373,15 +399,21 @@ interface Raising {
 	said: string;
 	asked?: string;
 	readonly ask?: AskedWant;
+	/** Whether its ask only shows the person something. */
+	readonly shows: boolean;
 }
 
 /**
- * A want standing, with every raising of it still up, oldest first. It
- * says its newest raising whole, line and choices together, so a pick
- * always answers what the person read (council 000035, C), and a raising
- * lowered gives the want back to the one beneath it: a look raised beside
- * a gate's approval, once answered, leaves the gate's line and choices
- * (council 000024, B).
+ * A want standing, with every raising of it still up, the one it says
+ * last. It says that raising whole, line and choices together, so a
+ * pick always answers what the person read (council 000035, C), and a
+ * raising lowered gives the want back to the one beneath it: a look
+ * raised beside a gate's approval, once answered, leaves the gate's line
+ * and choices (council 000024, B). In order: the raisings that only
+ * show something, oldest first; those raised beneath, newest first; the
+ * rest, oldest first. A launcher lists a want that only shows something
+ * among the person's looks and its session as wanting nothing, so one
+ * raised over a gate's approval hid the gate from him (8 December).
  */
 interface Standing {
 	readonly since: string;
@@ -395,7 +427,7 @@ interface Said {
 	readonly ask?: AskedWant;
 }
 
-/** What `want` says: its newest raising. */
+/** What `want` says: its topmost raising, the last in its order. */
 function saidBy(want: Standing): Said | undefined {
 	return want.raisings.at(-1);
 }
@@ -498,13 +530,16 @@ export function createWants(): Wants {
 			raisings: [],
 		};
 		const before = saidBy(want);
-		// The newest ask is the one an answer from away goes to.
+		// The topmost ask is the one an answer from away goes to.
 		const raising: Raising = {
 			said: line,
 			...(whole === undefined ? {} : { asked: whole }),
 			...(ask === undefined ? {} : { ask }),
+			shows: onlyShows(kind, ask),
 		};
-		if (beneath) want.raisings.unshift(raising);
+		// Over those that only show, which stand first, and under the rest.
+		const beneathIt = want.raisings.filter((one) => one.shows).length;
+		if (beneath || raising.shows) want.raisings.splice(beneathIt, 0, raising);
 		else want.raisings.push(raising);
 		standing.set(kind, want);
 		if (current === undefined || !sameSaid(before, saidBy(want))) {
@@ -552,6 +587,14 @@ export function createWants(): Wants {
 			raise(kind, said, now, ask, asked, false),
 		raiseBeneath: (kind, said) =>
 			raise(kind, said, new Date(), undefined, undefined, true),
+		saidNow(lower) {
+			const place = places.get(lower);
+			return (
+				place !== undefined &&
+				standing.get(place.kind) === place.want &&
+				saidBy(place.want) === place.raising
+			);
+		},
 		end,
 		stands: (kind) => standing.has(kind),
 		answer(id, given) {

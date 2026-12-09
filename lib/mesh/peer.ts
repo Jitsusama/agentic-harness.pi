@@ -93,7 +93,7 @@ import type { Stop } from "./stop.ts";
 import { ownedPrefixes, subjectsOf } from "./subjects.ts";
 import { carriedUsage, type SessionUsage } from "./usage.ts";
 import {
-	longestStanding,
+	shownFirst,
 	type Want,
 	type WantKind,
 	wantsThePerson,
@@ -874,7 +874,7 @@ export function localPeer(at: Surroundings): Peer {
 		if (disposed) return;
 		keep();
 		changed ??= new Date(now()).toISOString();
-		const waited = longestStanding(personal());
+		const waited = shownFirst(personal());
 		const doing = doingOf(at.records.doing, at.session);
 		const title = at.title?.();
 		const lines = Object.fromEntries(
@@ -1202,7 +1202,7 @@ export function localPeer(at: Surroundings): Peer {
 			return home;
 		},
 		get wants() {
-			return longestStanding(personal());
+			return shownFirst(personal());
 		},
 		get senses() {
 			return [...senses.values()];

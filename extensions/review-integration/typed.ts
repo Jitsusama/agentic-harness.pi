@@ -92,6 +92,7 @@ import {
 	hasPersonsWindow,
 	noteAsk,
 	noteRunEnd,
+	noteStartedAsk,
 } from "./asked.ts";
 
 /** How long a typed word stands: a working day's review, not a week's. */
@@ -193,7 +194,14 @@ function isStartPrompt(state: Heard, text: string): boolean {
 export function hearTypedWords(pi: ExtensionAPI): void {
 	pi.on("agent_end", (_event, ctx) => noteRunEnd(ctx));
 	pi.on("input", (event, ctx) => {
-		// Whatever arrives, heard below or not, a line before it that
+		// The first words of a start the person asked are their ask, as
+		// the session's node says: the run they begin is the one it
+		// reaches.
+		if (event.source !== "interactive") {
+			const waits = event.streamingBehavior === "followUp";
+			if (noteStartedAsk(ctx, event.text, waits)) return;
+		}
+		// Whatever else arrives, heard below or not, a line before it that
 		// points at a link reaches nothing read from here on.
 		endReach(ctx);
 		if (event.source !== "interactive") return;
