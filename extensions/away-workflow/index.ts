@@ -421,7 +421,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			reached.blockedSaid.clear();
 		}
 		if (verdict.kind === "rest" && verdict.why === "blocked") {
-			here.restedBlocked(finished.lastText);
+			here.restedBlocked(finished.lastText, false);
 			reachUnlessWanted(
 				"blocked",
 				blockedNotice(where(), since, finished.lastText, reached),

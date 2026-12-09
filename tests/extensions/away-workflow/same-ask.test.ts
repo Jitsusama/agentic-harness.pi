@@ -59,7 +59,7 @@ function session(id: string | null = "sess-1") {
 		/** A run ends on `text`. */
 		ends: (text: string) => here.settled(ctx as never, text),
 		/** A run his absence judges rests blocked on `text`. */
-		rests: (text: string) => here.restedBlocked(text),
+		rests: (text: string, answers = false) => here.restedBlocked(text, answers),
 		/** Each time a want was said, its settles left out. */
 		says: () => said.filter((one) => one[1] !== null),
 	};
@@ -235,14 +235,26 @@ describe("a run his absence judges that rests on the block it last said", () => 
 		expect(says()).toHaveLength(2);
 	});
 
-	it("says it again once a run between ended with nothing left for him", () => {
-		const { says, rests, ends } = session();
+	// A run his absence judges that ends with nothing left for him takes
+	// the block back itself (index.ts): none of those settles here.
+	it("says it again once the block was taken back between", () => {
+		const { says, rests, wants } = session();
 
 		rests(BLOCK);
-		ends("A peer lent one.\n\nDone: published.");
+		wants.settle("blocked");
 		rests(BLOCK);
 
 		expect(says()).toHaveLength(2);
+	});
+
+	it("says a reply that answers a line of his, though the block stands", () => {
+		const { says, rests } = session();
+
+		rests(BLOCK);
+		rests(`The log is above.\n\n${BLOCK}`, true);
+
+		expect(says()).toHaveLength(2);
+		expect(says()[1]?.[2]).toContain("The log is above.");
 	});
 
 	it("says the block he was told of here, as he left, nothing anew", () => {

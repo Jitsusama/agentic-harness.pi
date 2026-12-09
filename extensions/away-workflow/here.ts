@@ -85,7 +85,7 @@ export interface HereWants {
 	 * them here. No line of theirs is being answered: one would have
 	 * ended the absence.
 	 */
-	restedBlocked(text: string): void;
+	restedBlocked(text: string, answers: boolean): void;
 	/**
 	 * A run ended that isn't judged here: one stopped, or one their
 	 * absence judges. Their line before it is answered by it all the same.
@@ -192,7 +192,7 @@ export function hereWants(
 			// Shown in a window now, or with nothing left for them.
 			if (unread) wanting.settle("question");
 		},
-		restedBlocked(text) {
+		restedBlocked(text, _answers) {
 			const line = blockedLine(text) || BLOCKED_UNSAID;
 			if (saidAlready("blocked", line, false)) return;
 			wanting.say("blocked", line, undefined, text);

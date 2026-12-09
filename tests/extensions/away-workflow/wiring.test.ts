@@ -923,6 +923,48 @@ describe("saying what it wants of the person", () => {
 		).toEqual(["Built it.\n\nBlocked: needs your npm one-time password."]);
 	});
 
+	// Their words from the launcher end no absence, so a run it judges
+	// can answer a line of theirs: that reply's words are what they wait
+	// for, though it rests on the line that stands.
+	it("says the reply that answers words of theirs, though it rests on the same Blocked:", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+		const before = new Date(Date.now() - 60_000).toISOString();
+		await pi.runEnds("Built it.\n\nBlocked: needs your npm one-time password.");
+
+		// Written before the block stood, so they answer nothing it asks.
+		pi.events.emit(PERSON_TALKED, { at: before });
+		await pi.runEnds(
+			"The build log is above.\n\nBlocked: needs your npm one-time password.",
+		);
+
+		expect(askedOf(pi.wants)).toEqual([
+			"Built it.\n\nBlocked: needs your npm one-time password.",
+			"The build log is above.\n\nBlocked: needs your npm one-time password.",
+		]);
+	});
+
+	it("says a Blocked: again while away once a run between ended with nothing left", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("A peer lent one.\n\nDone: published.");
+		await pi.runEnds(
+			"It lapsed.\n\nBlocked: needs your npm one-time password.",
+		);
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", null],
+			["blocked", "needs your npm one-time password."],
+		]);
+	});
+
 	it("says a Blocked: whose words changed while away", async () => {
 		const pi = activate();
 		pi.wakeable("a Needs You item, not yet settled");
