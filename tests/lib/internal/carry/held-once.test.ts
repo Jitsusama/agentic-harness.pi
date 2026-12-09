@@ -153,6 +153,38 @@ describe("a tree its records spell only as home's link to the shared trees leads
 		expect(heldOnce([join(above, "src")], home)).toEqual([join(above, "src")]);
 	});
 
+	// A link above the tree may lead back to the shared trees themselves,
+	// at once or by a folder outside them: what the record names below
+	// it then lies at another place there, which its record never
+	// spelled.
+	it.each([
+		[
+			"at once",
+			(shared: string) => {
+				symlinkSync(shared, join(shared, "loop"));
+				return join(shared, "loop", "src");
+			},
+		],
+		[
+			"by a folder outside them",
+			(shared: string) => {
+				const out = standing(join(root, "out"));
+				symlinkSync(shared, join(out, "back"));
+				symlinkSync(out, join(shared, "away"));
+				return join(shared, "away", "back", "src");
+			},
+		],
+	])(
+		"stays as it was spelled where a link above it in the shared trees leads back to them, %s",
+		(_, recorded) => {
+			const shared = join(root, "disk", "trees");
+			standing(join(shared, "src"));
+			const tree = recorded(shared);
+
+			expect(heldOnce([tree], home)).toEqual([tree]);
+		},
+	);
+
 	it("stays as it was spelled where a link outside the shared trees names it", () => {
 		const linked = join(root, "linked");
 		symlinkSync(onDisk, linked);
