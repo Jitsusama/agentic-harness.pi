@@ -82,7 +82,10 @@ session's copy is owed and answer it on the old log.
 A host's conversation has no terminal of its own, so its host closes
 it instead, the reason in the host's journal. One that is on another
 machine first leaves a carried note, so each window viewing it joins
-it there. Where the close fails, the conversation stays open and
+it there; none is left where its carry's word was wrong, since a
+window joined there would show the copy and never that the log here
+alone holds what the session took on that word, so its windows end
+and the close says why. Where the close fails, the conversation stays open and
 turned away, and says why at each prompt somebody gave it. What an
 extension sent comes to nothing without a word, since nobody typed it
 and a job's result is sent again every half minute.
@@ -134,7 +137,12 @@ would have its next start read the session as living here.
   done file aside as `<session>.carry-dropped.json`, so a later carry
   of its quest doesn't push it again. It is named a second time, the
   word read again, and only then its first name taken away, so the
-  done file stands for as long as its word isn't sure; where it
+  done file stands for as long as its word isn't sure; the word is
+  read once more after, and one that went in between gives the done
+  file its name again. What was named is judged, not what was read:
+  where the file under the second name isn't the done file the word
+  quotes, as when the session's next carry wrote its own in between,
+  the second name is taken back and the file stands. Where it
   can't be moved, the
   start says so and why on its screen, or on standard error where
   it has none, naming the file; one another start of the session set
@@ -201,6 +209,15 @@ would have its next start read the session as living here.
   by nothing here: the session is let in for good while its copy
   runs there. A room whose clock runs more than a minute behind this
   one's has its word read as an earlier carry's, with the same end.
+  One whose clock runs ahead is believed however far: its word keeps
+  the session shut, with the way through, and so does a word a
+  fenced command stamps a year ahead, for every later carry of that
+  quest that fails, until the word is removed.
+- A carry is weighed from the earlier of its done file's stamp and
+  that file's own time, so a done file put back by copy still has
+  the words home said since its carry. A done file whose stamp was
+  written early has older words home counted against it, which
+  keeps the session shut.
 - One word lets in both a session still open here and its node's
   start of the same session. Only the node keeps the two apart, by
   starting the session once no hold names it; whether a host's
@@ -222,8 +239,9 @@ would have its next start read the session as living here.
   was set aside over the first, is weighed against nothing.
 - The window says its node starts the session within a minute. That
   minute is a copy of the node's own wait, not read from it, and is
-  counted from the time the word holds: past it, or where the word
-  holds no time, the window says instead that `pi --session ID`
+  counted from the time the word holds: past it, where the word
+  holds no time, or where that time is ahead of this machine's
+  clock, the window says instead that `pi --session ID`
   opens the session here where it runs nowhere. Its node starts
   nothing where a hold still named the session when the minute was
   over, and tries no failed carry again, so a window that found the
@@ -242,6 +260,18 @@ would have its next start read the session as living here.
 - Setting a done file aside gives it a second name before its first
   is taken away, which a disk that takes no hard links refuses: the
   start is let in all the same, saying the file stands and why.
+- The second name is a hard link of whatever stands under the done
+  file's name at that moment, judged only once it is made. On a Mac
+  a hard link follows a link, so a fenced command that swaps the done
+  file for a link to a file its fence hides, at that moment, has that
+  file named in its quest's handover until the next line removes the
+  name: an instant, not none.
+- A session runs the extension its pi loaded as it started. A host
+  that has been up since before this change still turns its node's
+  start away, though a window that found the word has said the node
+  starts it: hosts take this change before a node writes the word.
+  An older harness reads no file set aside, so going back to one
+  opens a session whose word was wrong beside its copy.
 - A word is taken back by nothing here. Its node removes it before it
   pushes that handover again, and where it finds the session may run
   elsewhere after all; were a done file pushed again with its word
@@ -251,11 +281,12 @@ would have its next start read the session as living here.
   the done file aside, and read the word again once it has its
   second name: where the word went in between, the done file stands
   under its own name, the start is turned away and the open session
-  keeps its mark. A word taken back once the done file's own name is
-  gone is past that look, and its node takes every word back then:
-  the file set aside says nothing without its word, so the session
-  stays let in, and only its node's own hold on a second start keeps
-  it from running twice.
+  keeps its mark. A word taken back as the done file's own name
+  goes is found by the look after, which gives the file that name
+  again. One taken back after that look is past it, and its node
+  takes every word back then: the file set aside says nothing
+  without its word, so the session stays let in, and only its node's
+  own hold on a second start keeps it from running twice.
 - A done file names no machine. Until the machine a session went to
   says a word home, and for a carry to a machine the node can't see
   that says none, the session is known only as away, so its start is

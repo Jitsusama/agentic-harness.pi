@@ -313,13 +313,15 @@ function latestWord(
  * Each word a worker said home of `session`'s arrival that lies in the
  * quest's scratch at `scratch` and counts for a carry whose done file
  * was written at `carried`, as {@link arrivalSaidHome} says one does,
- * with the worker whose folder holds it and when it was stamped.
+ * with the worker whose folder holds it and when it was stamped. One
+ * stamped ahead of `now` by more than clocks differ is none, where
+ * `now` is given.
  */
 function wordsSince(
 	scratch: string,
 	session: string,
 	carried: number,
-	now: number,
+	now?: number,
 ): { worker: string; at: number; word: Record<string, unknown> }[] {
 	const name = nameOf(session);
 	if (!NODE_TAKES.test(name)) return [];
@@ -333,7 +335,7 @@ function wordsSince(
 		if (word === undefined || word.session !== session) return [];
 		const at = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
 		if (!(at > carried - CLOCKS_DIFFER_MS)) return [];
-		if (at > now + CLOCKS_DIFFER_MS) return [];
+		if (now !== undefined && at > now + CLOCKS_DIFFER_MS) return [];
 		return [{ worker, at, word }];
 	});
 }
@@ -347,15 +349,19 @@ function wordsSince(
  * didn't come whole is none: that arrival started no pi, as the word
  * it would be weighed against says, and one tried again says first
  * that it is under way. Any other word counts, since only that one
- * says nothing started.
+ * says nothing started; and one stamped ahead of this machine's clock
+ * counts here, as it doesn't where a word says where the session is.
+ * Left out, the word that the carry failed would stand for as long as
+ * a machine's clock ran ahead, and a start be let in beside the copy
+ * there; counted, a session stays shut that the person's variable
+ * opens.
  */
 export function startedSince(
 	scratch: string,
 	session: string,
 	carried: number,
-	now: number,
 ): boolean {
-	return wordsSince(scratch, session, carried, now).some(
+	return wordsSince(scratch, session, carried).some(
 		({ word }) => word.whole !== false,
 	);
 }

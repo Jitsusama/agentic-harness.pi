@@ -360,7 +360,11 @@ function unleft(
 			// The screen is gone with its context: standard error has it.
 		}
 		if (!seen || hosted()) {
-			process.stderr.write(`${WHO}: ${session}: ${line}\n`);
+			try {
+				process.stderr.write(`${WHO}: ${session}: ${line}\n`);
+			} catch {
+				// Standard error is closed; the session takes prompts either way.
+			}
 		}
 		return true;
 	};

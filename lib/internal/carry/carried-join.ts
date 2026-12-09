@@ -19,7 +19,7 @@
  * it kept for it ({@link failedSays}).
  */
 
-import { NODE_PATIENCE_MS, type NodeSession } from "../../mesh/node.ts";
+import type { NodeSession } from "../../mesh/node.ts";
 import { count } from "../../ui/count.ts";
 import type { ArrivalSaid } from "./arrival-home.ts";
 import type { FailedWord } from "./carry-failed.ts";
@@ -33,15 +33,13 @@ const FIRST_PAUSE_MS = 1000;
 /** The longest wait between looks. */
 const LONGEST_PAUSE_MS = 15_000;
 
-/** The longest one look takes: its wait, then its node's answer. */
-export const LONGEST_LOOK_MS = LONGEST_PAUSE_MS + NODE_PATIENCE_MS;
-
 /**
  * How long a node waits, once it said a carry failed, for no hold to
  * name the session before it starts it here again; past that it starts
  * nothing. A window that waits on the carry holds the session until it
- * ends, so it must end well inside this: {@link LONGEST_LOOK_MS} is
- * held under half of it.
+ * ends, so it must end well inside this: its longest wait between
+ * looks, and the time its node may take to answer one, come to under
+ * half of it.
  */
 export const NODE_STARTS_WITHIN_MS = 60_000;
 
@@ -176,7 +174,10 @@ export function gaveUpSays(gaveUp: string, parks: boolean): string {
  * {@link NODE_STARTS_WITHIN_MS} of saying so, so a window that finds
  * the word later, as one woken again or a join typed by hand does,
  * or finds one that doesn't say when it was said, promises no start:
- * it says what opens the session here.
+ * it says what opens the session here. Nor does one whose word is
+ * stamped ahead of `now`: its node writes the word by this machine's
+ * own clock, so such a word was said before that clock was set back,
+ * or by something else, and would read as fresh for good.
  */
 export function failedSays(
 	to: string,
@@ -187,13 +188,15 @@ export function failedSays(
 	const within = count(Math.round(NODE_STARTS_WITHIN_MS / 60_000), "minute");
 	const still = `Its carry to ${to} failed at the ${failed.step}, before anything started there, so the session is still this machine's.`;
 	const age = failed.said === undefined ? undefined : now - failed.said;
-	if (age !== undefined && age <= NODE_STARTS_WITHIN_MS) {
+	if (age !== undefined && age >= 0 && age <= NODE_STARTS_WITHIN_MS) {
 		return `${still} Its node starts it here again within ${within}; \`mycelium sessions\` says where it is.`;
 	}
 	const when =
 		age === undefined
 			? "its word doesn't say when that was"
-			: `it said so ${count(Math.round(age / 60_000), "minute")} ago`;
+			: age < 0
+				? "its word is stamped ahead of this machine's clock"
+				: `it said so ${count(Math.round(age / 60_000), "minute")} ago`;
 	return `${still} Its node starts it here again only within ${within} of saying so, and ${when}: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${session}\` opens it here.`;
 }
 

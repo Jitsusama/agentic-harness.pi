@@ -69,6 +69,7 @@
  * or one to a machine the node can't see, is known only as away.
  */
 
+import { randomUUID } from "node:crypto";
 import {
 	closeSync,
 	fstatSync,
@@ -77,6 +78,7 @@ import {
 	openSync,
 	readdirSync,
 	readSync,
+	renameSync,
 	rmSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -93,6 +95,7 @@ import { arrivalRecordOf } from "./arrival-record.ts";
 import { codeOf, namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
 import {
+	carryFailedFileOf,
 	carryFailedWordOf,
 	type FailedStep,
 	type FailedWord,
@@ -177,13 +180,14 @@ function handed(
 	return handover?.session === session ? { at, stamp: handover.at } : undefined;
 }
 
-/** When the done file at `path` was written, where it is believed. */
-function handedAt(
-	path: string,
-	session: string,
-	now: number,
-): number | undefined {
-	return handed(path, session, now)?.at;
+/**
+ * When the carry was made whose done file, written at `at`, holds
+ * `stamp`: the earlier, since a done file put back by copy is written
+ * anew, and a word home said before that would read as an earlier's.
+ */
+function madeAt(at: number, stamp: unknown): number {
+	const stamped = typeof stamp === "string" ? Date.parse(stamp) : Number.NaN;
+	return stamped < at ? stamped : at;
 }
 
 /** The most of an arrival's record read: far past any it writes. */
@@ -346,7 +350,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			const { at, stamp } = standing;
 			// The word says nothing started; a machine that said home since
 			// that a pi did start there says otherwise.
-			const started = startedSince(scratch, session, at, now);
+			const started = startedSince(scratch, session, madeAt(at, stamp));
 			const word = carryFailedWordOf(handover, session, stamp);
 			const wrong = started && word !== undefined;
 			carries.push({
@@ -367,7 +371,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		// since reads as that word having been wrong. The word home may
 		// answer a later carry of the quest instead, whose own done file
 		// is then the newer and the one weighed.
-		if (startedSince(scratch, session, at, now)) {
+		if (startedSince(scratch, session, madeAt(at, stamp))) {
 			carries.push({
 				quest,
 				file: dropped,
@@ -460,11 +464,11 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 		if (placed === undefined) return false;
 		return namesIn(join(scratch, HANDOVER)).some((machine) => {
 			if (sameMachine(machine, here)) return false;
-			const came = handedAt(
+			const came = handed(
 				doneFileOf(handoverOf(workspaces, quest, machine), session),
 				session,
 				now,
-			);
+			)?.at;
 			return came !== undefined && came > left && placed > came;
 		});
 	});
@@ -482,9 +486,19 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
  * at, where nothing else says the session is away either: it never
  * left, so one still open here, turned away by that carry, takes what
  * it is given again. Nothing where that carry didn't fail, or a carry
- * before it is not come back from.
+ * before it is not come back from. It is asked at each look at an
+ * open session's mark, so no done file is read where no word lies
+ * beside one: a handover takes files from fenced commands, and a done
+ * file may be as large as a share takes.
  */
 export function neverLeft(asked: AwayAsked): FailedStep | undefined {
+	const { workspaces, session, here } = asked;
+	const word = (quest: string) =>
+		carryFailedFileOf(handoverOf(workspaces, quest, here), session);
+	const worded =
+		PLAIN_ID.test(session) &&
+		namesIn(workspaces).some((quest) => writtenAt(word(quest)) !== undefined);
+	if (!worded) return undefined;
 	const failed = carryFailedHere(asked);
 	if (failed === undefined) return undefined;
 	return carriedAway(asked) === undefined ? failed : undefined;
@@ -504,17 +518,20 @@ export function neverLeft(asked: AwayAsked): FailedStep | undefined {
  * again; one gone meanwhile, as another start of the session sets it
  * aside a moment before, is none. A done file whose word was taken
  * back since it was read is left standing unsaid: it is a carry that
- * left, which {@link carriedAway} then answers. `name` is a test's.
+ * left, which {@link carriedAway} then answers. `name` and `unname`
+ * are a test's.
  */
 export function dropFailedCarries(
 	asked: AwayAsked,
 	name: Naming = linkSync,
+	unname: (path: string) => void = rmSync,
 ): Stood[] {
 	return setAside(
 		asked,
 		(carry) => carry.failed !== undefined && !carry.aside,
 		DROPPED,
 		name,
+		unname,
 	);
 }
 
@@ -526,13 +543,14 @@ export function dropFailedCarries(
  * in and the move, where it finds the session started elsewhere, and a
  * done file whose word went is a carry that left: nothing is set
  * aside for it, and the session is turned away as for any other.
- * `name` is a test's.
+ * `name` and `unname` are a test's.
  */
 export function letInHere(
 	asked: AwayAsked,
 	name: Naming = linkSync,
+	unname: (path: string) => void = rmSync,
 ): { readonly stood: Stood[] } | { readonly away: Away } {
-	const stood = dropFailedCarries(asked, name);
+	const stood = dropFailedCarries(asked, name, unname);
 	const away = carriedAway(asked);
 	return away === undefined ? { stood } : { away };
 }
@@ -558,28 +576,48 @@ type Naming = (from: string, to: string) => void;
  * with no word reads as a carry long over: so one whose word went
  * since it was read keeps its first name, and is a carry that left.
  * The done file stands under that name until the word was read, too,
- * since its node also takes a word back once the done file is gone.
+ * since its node also takes a word back once the done file is gone;
+ * and the word is read once more after the name went, so one taken
+ * back between the two gets its name again.
+ *
+ * What was named is judged, not what was read: a newer carry's done
+ * file may stand under the name by then, or a link a fenced command
+ * put there, which a Mac's hard link follows. One whose stamp isn't
+ * the carry's loses its second name and stands, and a first name is
+ * taken away only while it names the file set aside.
  */
 function setAside(
 	asked: AwayAsked,
 	which: (carry: Carry) => boolean,
 	named: string,
 	name: Naming,
+	unname: (path: string) => void = rmSync,
 ): Stood[] {
 	const stood: Stood[] = [];
 	for (const carry of carriesOf(asked, namesIn(asked.workspaces))) {
 		if (!which(carry)) continue;
 		const handover = dirname(carry.file);
 		const aside = join(handover, `${asked.session}${named}`);
+		const said = () =>
+			carry.failed === undefined ||
+			carryFailedWordOf(handover, asked.session, carry.stamp) !== undefined;
+		const first = () => sameFile(carry.file, aside);
 		try {
 			unlinked(handover);
 			const ours = namedAlso(carry.file, aside, name);
-			const unsaid =
-				carry.failed !== undefined &&
-				carryFailedWordOf(handover, asked.session, carry.stamp) === undefined;
-			// A second name another start gave it is that start's to take back.
-			if (!unsaid) rmSync(carry.file);
-			else if (ours) rmSync(aside);
+			if (handed(aside, asked.session, asked.now)?.stamp !== carry.stamp) {
+				if (ours) rmSync(aside, { force: true });
+				stood.push({ file: carry.file, why: NOT_THE_ONE_READ });
+				continue;
+			}
+			if (said()) {
+				if (first()) unname(carry.file);
+				if (said()) continue;
+			}
+			// Its word went: a carry that left, under its own name, unless a newer
+			// carry's done file has that by now; another start's second name stays.
+			if (!first() && !renamed(aside, carry.file, name)) continue;
+			if (ours) rmSync(aside, { force: true });
 		} catch (error) {
 			// One gone since it was read stands nowhere; any other stands, and
 			// its start goes on all the same, told why.
@@ -590,31 +628,52 @@ function setAside(
 	return stood;
 }
 
+/** Why a done file stands whose name held another file once it was named again. */
+const NOT_THE_ONE_READ =
+	"what stood under its name by the time it was set aside isn't the done file its word names, so it was left as it is";
+
 /**
- * Names the file at `from` a second time, as `to`, in the place of
- * whatever stood there: the file of an earlier carry, long over.
- * Answers whether this call named it; not where `to` is that very
- * file already, as another start of the session names it a moment
- * before.
+ * Names the file at `from` a second time, as `to`, in the place of an
+ * earlier carry's, long over, which it replaces in one step, so another
+ * start doing the same a moment later finds this name and never none.
+ * Answers whether this call named it; not where `to` is that very file
+ * already, as another start of the session names it a moment before.
  */
 function namedAlso(from: string, to: string, name: Naming): boolean {
+	if (renamed(from, to, name)) return true;
+	if (sameFile(from, to)) return false;
+	const next = `${to}.${randomUUID()}`;
+	name(from, next);
+	try {
+		renameSync(next, to);
+	} finally {
+		// Renamed onto its own other name, it stays; else it is gone by now.
+		rmSync(next, { force: true });
+	}
+	return true;
+}
+
+/** Names the file at `from` also `to`, answering whether it did: not where a file has that name. */
+function renamed(from: string, to: string, name: Naming): boolean {
 	try {
 		name(from, to);
 		return true;
 	} catch (error) {
 		if (codeOf(error) !== "EEXIST") throw error;
-		if (sameFile(from, to)) return false;
-		rmSync(to);
-		name(from, to);
-		return true;
+		return false;
 	}
 }
 
-/** Whether `one` and `other` name one file; throws where either is gone. */
+/** Whether `one` and `other` name one file; not where either is gone. */
 function sameFile(one: string, other: string): boolean {
-	const first = lstatSync(one, { bigint: true });
-	const second = lstatSync(other, { bigint: true });
-	return first.ino === second.ino && first.dev === second.dev;
+	try {
+		const first = lstatSync(one, { bigint: true });
+		const second = lstatSync(other, { bigint: true });
+		return first.ino === second.ino && first.dev === second.dev;
+	} catch {
+		// One of them is gone: no one file has both names.
+		return false;
+	}
 }
 
 /**

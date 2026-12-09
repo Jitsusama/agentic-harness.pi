@@ -183,7 +183,7 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const line = refusalOf(session, away, where, now);
 			turnAway(session, line);
 			if (hosted()) {
-				closeInHost(ctx, session, where, line, env);
+				closeInHost(ctx, session, where, line, env, away.wrong === true);
 				return;
 			}
 			// Handed to the join, a window draws over what it was told: one
@@ -386,7 +386,10 @@ function openedOf(
  * machine leaves the windows viewing it a carried note first, so each
  * joins it there once the close ends its view; a note that can't be
  * written only costs them that. A close that fails leaves the note,
- * since the session is there all the same.
+ * since the session is there all the same. No note is left where its
+ * carry's word was `wrong`: joined there unsaid, a window would show
+ * the copy and never that the log here alone holds what the session
+ * took on that word, so its windows end and the close says why.
  */
 function closeInHost(
 	ctx: ExtensionContext,
@@ -394,9 +397,10 @@ function closeInHost(
 	where: Where,
 	line: string,
 	env: NodeJS.ProcessEnv,
+	wrong: boolean,
 ): void {
 	process.stderr.write(`pi-host: ${line}\n`);
-	if (where.kind === "there") {
+	if (where.kind === "there" && !wrong) {
 		const note = carriedNotePath(session, env);
 		try {
 			noteCarried(note, where.to);
@@ -411,9 +415,12 @@ function closeInHost(
 			: where.seen === "runs"
 				? `it runs on ${where.to}`
 				: `it was carried to ${where.to}`;
+	const unsaid = wrong
+		? "; its log here alone holds what it took on a word that its carry failed, which was wrong, and the host's journal says what opens it here"
+		: "";
 	endConversation(
 		ctx,
-		`${WHO}, since ${since}`,
+		`${WHO}, since ${since}${unsaid}`,
 		// The host's journal says a close that failed; it stays turned away.
 		() => undefined,
 	);
