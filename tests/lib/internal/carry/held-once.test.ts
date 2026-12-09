@@ -183,8 +183,23 @@ describe("a tree its records spell only as home's link to the shared trees leads
 				return join(root, "alias", "up", "src");
 			},
 		],
+		[
+			"at the very place a link outside names",
+			(shared: string) => {
+				symlinkSync(shared, join(shared, "inner"));
+				symlinkSync(join(shared, "inner"), join(root, "alias"));
+				return join(root, "alias", "src");
+			},
+		],
+		[
+			"from outside them",
+			(shared: string) => {
+				symlinkSync(shared, join(root, "hop"));
+				return join(root, "hop", "src");
+			},
+		],
 	])(
-		"stays as it was spelled where a link above it in the shared trees leads back to them, %s",
+		"stays as it was spelled where a link above it leads to the shared trees, %s",
 		(_, recorded) => {
 			const shared = join(root, "disk", "trees");
 			standing(join(shared, "src"));
