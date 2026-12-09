@@ -15,8 +15,16 @@ describe("a reply whose last line says nothing is needed", () => {
 		"Needs you: nothing",
 		"Needs you: nothing.",
 		"**Needs you:** nothing",
-		"- Needs you: none for now",
-		"needs you: nothing more",
+		"- Needs you: none",
+		"needs you: nothing at all",
+		"Needs you: nothing right now.",
+		"Needs you: nothing needed from you",
+		"Needs you: nothing, a peer answered it.",
+		"Needs you: nothing. The other seat merged it.",
+		"Needs you: nothing - answered through a peer",
+		"Needs you: nothing \u2014 answered through a peer",
+		"Needs you: nothing (a peer answered it)",
+		"Needs you: none; it was overtaken",
 	]) {
 		it(`reads "${last}" as its word that nothing waits on them`, () => {
 			const reply = `It was answered elsewhere.\n\n${last}`;
@@ -24,6 +32,43 @@ describe("a reply whose last line says nothing is needed", () => {
 			expect(needsNothing(reply), "said nothing is needed").toBe(true);
 		});
 	}
+
+	// Each says this reply adds no ask, or holds one back: an ask an
+	// earlier reply made still stands under it.
+	for (const last of [
+		"Needs you: nothing else",
+		"Needs you: nothing more",
+		"Needs you: nothing further.",
+		"Needs you: nothing yet",
+		"Needs you: none for now",
+		"Needs you: no",
+		"Needs you: n/a",
+		"Needs you: nothing, but say if the first is wrong",
+		"Needs you: nothing, unless you want the second",
+		"Needs you: nothing. Or shall I take the first?",
+		"Needs you: nothing-like",
+	]) {
+		it(`reads "${last}" as no word that an earlier ask is over`, () => {
+			const reply = `Read the peer's line.\n\n${last}`;
+
+			expect(needsNothing(reply), "said nothing is needed").toBe(false);
+		});
+	}
+
+	// A peer's reply, quoted as a run's last line, is the peer's word.
+	it("reads none where its last line quotes the mark", () => {
+		const reply = "The peer wrote:\n\n> Needs you: nothing";
+
+		expect(needsNothing(reply), "said nothing is needed").toBe(false);
+	});
+
+	// A closing remark under an asking mark hides nothing; one under
+	// this mark leaves what stands as it is.
+	it("reads none where a closing remark stands under the mark", () => {
+		const reply = "Needs you: nothing\nI'll keep watching the build.";
+
+		expect(needsNothing(reply), "said nothing is needed").toBe(false);
+	});
 
 	it("reads none where the mark asks for something", () => {
 		const reply = "Read it.\n\nNeeds you: your yes to merge";
@@ -37,7 +82,7 @@ describe("a reply whose last line says nothing is needed", () => {
 		expect(needsNothing(reply), "said nothing is needed").toBe(false);
 	});
 
-	// A mark quoted or said higher up is no ending.
+	// A mark said higher up is no ending.
 	it("reads none where the mark is not its last line", () => {
 		const reply = "Needs you: nothing\n\nA peer's line was read.";
 
@@ -95,6 +140,30 @@ describe("a reply marked as needing its person", () => {
 			needsYouLine("Needs you: the first.\nNeeds you: the second."),
 			"and of two in one paragraph",
 		).toBe("the second.");
+	});
+
+	// The reason a seat gives for its ask being over is no new ask.
+	it("is none where the mark says nothing and then why", () => {
+		for (const nothing of [
+			"nothing, a peer answered it.",
+			"nothing - answered through a peer",
+			"nothing (a peer answered it)",
+			"none needed. The other seat merged it.",
+		]) {
+			expect(
+				needsYouLine(`All green.\n\nNeeds you: ${nothing}`),
+				`a mark that says ${nothing}`,
+			).toBeUndefined();
+		}
+	});
+
+	it("is the line where its nothing holds an ask back", () => {
+		expect(
+			needsYouLine("Needs you: nothing, but say if the first is wrong"),
+		).toBe("nothing, but say if the first is wrong");
+		expect(needsYouLine("Needs you: nothing. Or shall I take the first?")).toBe(
+			"nothing. Or shall I take the first?",
+		);
 	});
 
 	it("is none where the mark is further up, mid-line, or says nothing", () => {
