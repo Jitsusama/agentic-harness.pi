@@ -734,7 +734,10 @@ describe("taking the snapshots a live session pinned and left", () => {
 		setup: Setup,
 		spent: readonly string[],
 		share?: number,
-		take: (held: HeldTree) => Promise<void> = async (held) => {
+		take: (
+			held: HeldTree,
+			spend: (ms: number) => void,
+		) => Promise<void> = async (held) => {
 			rmSync(held.path, { recursive: true, force: true });
 		},
 		memory: SweepDeps["memory"] = setup.memory,
@@ -754,7 +757,9 @@ describe("taking the snapshots a live session pinned and left", () => {
 			providers: () => [
 				elsewhere(undefined, async (held) => {
 					clock += 60_000;
-					await take(held);
+					await take(held, (ms) => {
+						clock += ms;
+					});
 				}),
 			],
 			awake: () => clock,
@@ -782,6 +787,29 @@ describe("taking the snapshots a live session pinned and left", () => {
 			outcome.othersLeft,
 			"a pass with every tree judged counted as stopped",
 		).toBeUndefined();
+	});
+
+	it("names the other providers' tree whose turn took longest, and how long it took", async () => {
+		// On 9 December a share bound to a minute took 110 s at home, and
+		// nothing written said which tree's take held it.
+		const setup = await setUp();
+		const spent = [setup.elsewhereTree("quick"), setup.elsewhereTree("slow")];
+
+		const outcome = await sweepSpentBeside(
+			setup,
+			spent,
+			60 * 60_000,
+			async (held, spend) => {
+				if (held.path === spent[1]) spend(90_000);
+				rmSync(held.path, { recursive: true, force: true });
+			},
+		);
+
+		expect(outcome.taken, "both were taken").toHaveLength(2);
+		expect(outcome.othersSlowest, "the slowest turn").toEqual({
+			path: spent[1],
+			ms: 150_000,
+		});
 	});
 
 	it("judges other providers' spent trees before the idle snapshots for the share its runner gives, the rest after", async () => {

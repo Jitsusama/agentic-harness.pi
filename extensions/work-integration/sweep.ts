@@ -47,6 +47,7 @@ import {
 import { armedAct } from "../../lib/core/work/sweep-armed.ts";
 import type { Walked } from "../../lib/core/work/sweep-light.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
+import { gitRefusedSaid } from "../../lib/core/work/sweep-refused.ts";
 import {
 	SWEEP_REST_MS,
 	sweeperHereSince,
@@ -903,6 +904,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		// keptFor counts a lock as one reason, so which trees it kept, and
 		// which lock and pid to look at, are said here.
 		...held(outcome.kept),
+		// keptFor counts a refused git as one reason too, so which kinds of
+		// refusal kept trees, and one tree of each, are said here.
+		...gitRefusedSaid(outcome.gitRefused),
 		dropped: outcome.dropped,
 		// Each named with its commit, so a wrong one can be put back; a
 		// sweep takes at most 500 a checkout, so a first one's line is long

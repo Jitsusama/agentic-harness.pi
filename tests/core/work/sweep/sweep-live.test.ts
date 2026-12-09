@@ -1127,6 +1127,14 @@ describe("trees whose git pi won't run", () => {
 			expect(outcome.kept).toEqual([
 				{ path: tree, why: "pi won't run git there, so it can't be judged" },
 			]);
+			expect(outcome.gitRefused, "the refusal's own words kept").toEqual([
+				{
+					path: tree,
+					said: expect.stringContaining(
+						"which the sandbox doesn't keep read-only",
+					),
+				},
+			]);
 			expect(existsSync(tree), `${tree} is kept`).toBe(true);
 		} finally {
 			rmSync(home, { recursive: true, force: true });

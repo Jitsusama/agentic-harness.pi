@@ -121,6 +121,7 @@ import {
 	standingRepository,
 	takeOrphan,
 } from "./sweep-orphan.ts";
+import type { GitRefusal } from "./sweep-refused.ts";
 import { markEnded, restingSince, STOOD_DOWN_REST_MS } from "./sweep-rest.ts";
 import {
 	type MovedAside,
@@ -560,6 +561,17 @@ export interface SweepOutcome {
 	othersUnjudged?: string;
 	/** How long the other providers' share before the idle phase took. */
 	othersFirstMs?: number;
+	/**
+	 * The turn among the other providers' trees that took longest, in
+	 * either share: whose it was and how long, so a share past its bound
+	 * says which tree held it.
+	 */
+	othersSlowest?: { path: string; ms: number };
+	/**
+	 * The trees kept because pi's git wouldn't run there, each with the
+	 * refusal's words, so the log says which kinds of refusal kept them.
+	 */
+	gitRefused?: GitRefusal[];
 	/**
 	 * Whether another sweep held this one's lock as that share ended, so
 	 * its idle phase took nothing, as `idleUnjudged` says.
