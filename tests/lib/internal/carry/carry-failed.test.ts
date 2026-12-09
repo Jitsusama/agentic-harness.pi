@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	carryFailedFileOf,
 	carryFailedOf,
+	carryFailedWordOf,
 } from "../../../../lib/internal/carry/carry-failed.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -47,6 +48,30 @@ describe("the word that a session's carry from here failed", () => {
 		expect(carryFailedFileOf("/scratch/handover/desk", SESSION)).toBe(
 			`/scratch/handover/desk/${SESSION}.carry-failed.json`,
 		);
+	});
+
+	// A window that finds the word long after it was left promises
+	// nothing its node no longer does.
+	it("says when its node said so, where the word holds a time that reads as one", () => {
+		const dir = folder(made, "handover");
+		word(dir, failedAt("push"));
+		const timed = carryFailedWordOf(dir, SESSION, DONE);
+		word(dir, { ...failedAt("share"), at: "lately" });
+		const untimed = carryFailedWordOf(dir, SESSION, DONE);
+		word(dir, { ...failedAt("share"), at: 1_796_000_000_000 });
+
+		expect(timed).toEqual({
+			step: "push",
+			said: Date.parse("2026-12-08T18:00:05Z"),
+		});
+		expect(untimed, "a time that reads as none").toEqual({ step: "share" });
+		expect(carryFailedWordOf(dir, SESSION, DONE), "a number").toEqual({
+			step: "share",
+		});
+		expect(
+			carryFailedWordOf(dir, SESSION, "2026-12-08T18:20:00.000Z"),
+			"of another done file",
+		).toBeUndefined();
 	});
 
 	it.each(["push", "share"] as const)(

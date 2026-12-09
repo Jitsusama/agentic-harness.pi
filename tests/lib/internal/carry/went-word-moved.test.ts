@@ -6,7 +6,7 @@
  * aside.
  */
 
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -63,6 +63,64 @@ describe("letting a session in here on the word that its carry failed", () => {
 		expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
 	});
 
+	// Between the read that found the word and the done file's setting
+	// aside, too: read again once the file has its second name, a word
+	// that went leaves the done file standing as it was.
+	it("takes back what it set aside, and answers the carry it is away by, where the word was taken back as the file was set aside", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		const word = failed(workspaces, LEFT);
+		const names: string[][] = [];
+
+		const settled = letInHere(asked(workspaces), (from, to) => {
+			linkSync(from, to);
+			names.push([from, to]);
+			rmSync(word);
+		});
+
+		expect(settled).toEqual({ away: { at: LEFT, quests: [QUEST] } });
+		expect(names, "what was named beside the done file").toEqual([
+			[file, asideIn(workspaces)],
+		]);
+		expect(existsSync(file), "its done file stands").toBe(true);
+		expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
+	});
+
+	// Named a second time by another start, whose own look at the word
+	// came before it went: that name is the other's to take back.
+	it("leaves both names where another start had named it a second time and the word was taken back since", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		const word = failed(workspaces, LEFT);
+		linkSync(file, asideIn(workspaces));
+
+		const settled = letInHere(asked(workspaces), (from, to) => {
+			rmSync(word);
+			linkSync(from, to);
+		});
+
+		expect(settled).toEqual({ away: { at: LEFT, quests: [QUEST] } });
+		expect(existsSync(file), "its done file stands").toBe(true);
+		expect(existsSync(asideIn(workspaces)), "the other's name").toBe(true);
+	});
+
+	// Its node takes a word back once the done file is gone, too, so the
+	// done file stands under both names until the word was read again.
+	it("leaves the done file standing until the word was read again", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		const stood: boolean[] = [];
+
+		dropFailedCarries(asked(workspaces), (from, to) => {
+			linkSync(from, to);
+			stood.push(existsSync(file));
+		});
+
+		expect(stood, "as it was named a second time").toEqual([true]);
+		expect(existsSync(file), "once the word was read again").toBe(false);
+	});
+
 	it("answers what was left standing, with why, where the file couldn't be moved", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
@@ -73,6 +131,44 @@ describe("letting a session in here on the word that its carry failed", () => {
 		expect(letInHere(asked(workspaces))).toEqual({
 			stood: [{ file, why: expect.stringMatching(/EISDIR|ENOTEMPTY|EEXIST/) }],
 		});
+	});
+});
+
+describe("a failed carry's done file set aside where one was set aside before", () => {
+	// An earlier carry of the quest failed and was set aside, and its
+	// word is long gone: it is a carry long over, and this one's takes
+	// its place.
+	it("takes the place of an earlier carry's, long over", () => {
+		const workspaces = folder(made, "workspaces");
+		const first = LEFT - 30 * 60_000;
+		done(workspaces, first);
+		failed(workspaces, first);
+		dropFailedCarries(asked(workspaces));
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+
+		expect(dropFailedCarries(asked(workspaces)), "left standing").toEqual([]);
+
+		expect(existsSync(file), "its done file stands").toBe(false);
+		expect(
+			JSON.parse(readFileSync(asideIn(workspaces), "utf8")).at,
+			"the carry set aside",
+		).toBe(new Date(LEFT).toISOString());
+	});
+
+	// Two starts of one session, or a start and the session still open,
+	// read the same carry a moment apart: the other has named the done
+	// file a second time and not yet taken its first name away.
+	it("takes the done file's first name away where another start had just named it a second time", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		linkSync(file, asideIn(workspaces));
+
+		expect(dropFailedCarries(asked(workspaces)), "left standing").toEqual([]);
+
+		expect(existsSync(file), "its done file stands").toBe(false);
+		expect(existsSync(asideIn(workspaces)), "set aside").toBe(true);
 	});
 });
 

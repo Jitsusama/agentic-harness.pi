@@ -36,11 +36,13 @@ const made: string[] = [];
 afterEach(() => removeAll(made));
 
 /**
- * A home whose session was carried two minutes ago, its node having
- * said since that the carry failed at its push, and a `pi` on its PATH
- * that writes the words it was started with to `started` and ends 7.
+ * A home whose session was carried a while ago, its node having said
+ * `saidAgo` milliseconds ago that the carry failed at its push, and a
+ * `pi` on its PATH that writes the words it was started with to
+ * `started` and ends 7. The join has no code that runs a pi, so that
+ * `pi` is a tripwire: it tells only of one that gains such code.
  */
-function homeWithFailedCarry() {
+function homeWithFailedCarry(saidAgo = 0) {
 	const home = folder(made, "joining");
 	const cache = folder(made, "cache");
 	const bin = join(home, "bin");
@@ -70,7 +72,7 @@ function homeWithFailedCarry() {
 	);
 	mkdirSync(handover, { recursive: true });
 	const done = join(handover, `${SESSION}.done.json`);
-	const carried = Date.now() - 120_000;
+	const carried = Date.now() - saidAgo - 120_000;
 	const stamp = new Date(carried).toISOString();
 	writeFileSync(
 		done,
@@ -91,7 +93,7 @@ function homeWithFailedCarry() {
 			to: "kestrel",
 			step: "push",
 			done: stamp,
-			at: new Date().toISOString(),
+			at: new Date(Date.now() - saidAgo).toISOString(),
 		}),
 	);
 	return { home, env, started, done };
@@ -182,6 +184,24 @@ describe("carried-join, where the session's carry failed before it left", () => 
 		expect(joined.code, joined.how).toBe(0);
 		expect(existsSync(again), "it named a next start").toBe(false);
 		expect(existsSync(wake), "it wrote a wake").toBe(false);
+		expect(existsSync(started), "it ran a pi").toBe(false);
+	});
+
+	// Its node waited a minute for no hold to name the session and then
+	// started nothing: a window that finds the word later, as a join
+	// typed by hand does, says what opens it rather than a start to come.
+	it("promises no start where its node said so long ago, and says what opens the session here", {
+		timeout: 30_000,
+	}, async () => {
+		const { env, started } = homeWithFailedCarry(12 * 60_000);
+
+		const joined = await joinRun(["--to", "kestrel"], env);
+
+		expect(joined.stdout, joined.how).toContain(
+			`Its node starts it here again only within 1 minute of saying so, and it said so 12 minutes ago: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${SESSION}\` opens it here.`,
+		);
+		expect(joined.stdout, joined.how).not.toContain("again within 1 minute;");
+		expect(joined.code, joined.how).toBe(0);
 		expect(existsSync(started), "it ran a pi").toBe(false);
 	});
 

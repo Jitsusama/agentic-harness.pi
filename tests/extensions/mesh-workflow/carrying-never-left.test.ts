@@ -28,6 +28,7 @@ import {
 	type CarriedContext,
 	carryThisSession,
 } from "../../../extensions/mesh-workflow/carrying.ts";
+import { type Host, installHost } from "../../../lib/core/session/host.ts";
 import { carryFailedFileOf } from "../../../lib/internal/carry/carry-failed.ts";
 import {
 	carryUnderWay,
@@ -56,6 +57,8 @@ const IDS = [
 	"s-ran",
 	"s-stale",
 	"s-unsaid",
+	"s-hosted",
+	"s-again",
 ];
 
 /** What a session that carried to penelope is turned away with. */
@@ -254,6 +257,63 @@ describe("a session that carried and stayed open here", () => {
 
 		expect(said).toEqual([STAYED]);
 		expect(written).toEqual([]);
+	});
+
+	// A host's conversation has a screen only while a window views it,
+	// so its journal is told too.
+	it("says so on its screen and on standard error where a host runs it", async () => {
+		const { ctx, home, said } = session("s-hosted", true);
+		const uninstall = installHost({ kind: "pi-durable" } as unknown as Host);
+
+		let written: string[] = [];
+		try {
+			const done = await carryThisSession(ctx, "penelope", { home });
+			nodeSaysFailed("s-hosted", done);
+			written = stderrOf(() => turnedAway("s-hosted"));
+		} finally {
+			letIn("s-hosted");
+			closeLanded("s-hosted");
+			uninstall();
+		}
+
+		expect(said).toEqual([STAYED]);
+		expect(written).toEqual([`carry: s-hosted: ${STAYED}\n`]);
+	});
+
+	// A carry asked once the hold of the one before had its time takes
+	// its own hold before it marks the session, and the mark it finds is
+	// asked first: the session is leaving again, so a line that it takes
+	// prompts would be untrue as it is said.
+	it("says its next carry is under way, and not that it takes prompts, where one holds it as the word is found", async () => {
+		const { ctx, home } = session("s-again");
+		let told = 0;
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			neverLeft: () => told++,
+		});
+		nodeSaysFailed("s-again", done);
+		closeLanded("s-again");
+		const written: string[] = [];
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation((text) => {
+				written.push(String(text));
+				return true;
+			});
+
+		try {
+			await carryThisSession(ctx, "kestrel", { home });
+		} finally {
+			stderr.mockRestore();
+		}
+
+		expect(written.filter((line) => line.includes("never left"))).toEqual([
+			"carry: s-again: This session's carry to penelope failed at its push, as its node said, before anything started there, so it never left; its carry to kestrel is under way, so it takes nothing here until that ends.\n",
+		]);
+		expect(told, "whoever latched it as carried is told").toBe(1);
+		expect(turnedAway("s-again"), "once that carry carried").toContain(
+			"was carried to kestrel",
+		);
 	});
 
 	// Left standing, the quest's next carry pushes that done file again

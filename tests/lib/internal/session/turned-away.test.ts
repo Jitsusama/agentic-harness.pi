@@ -277,6 +277,31 @@ describe("a session turned away until something says it never left", () => {
 		expect(awayForNow(SESSION), "the mark before it").toBe(false);
 	});
 
+	// A session still open once it carried may be carried again, and
+	// that carry writes its done file over the first's: a word that the
+	// second failed says nothing of the first, which went. Nor does it
+	// of a start that was turned away, whose session is elsewhere.
+	it.each([
+		["a carry before it had carried it", { until: () => false }],
+		["it stayed open turned away for good", "open" as const],
+		["a start of it was turned away", undefined],
+	])("stays turned away, asked nothing, where %s", (_, earlier) => {
+		let looks = 0;
+		turnAway(SESSION, "It was carried to penelope.", earlier);
+		turnAway(SESSION, "It is being carried to kestrel.", {
+			while: () => true,
+		});
+		turnAway(SESSION, "It was carried to kestrel.", {
+			until: () => {
+				looks += 1;
+				return true;
+			},
+		});
+
+		expect(turnedAway(SESSION)).toBe("It was carried to kestrel.");
+		expect(looks, "looks asked of").toBe(0);
+	});
+
 	// What it tells as it lifts may carry the session again, which
 	// marks it anew: that mark is the new carry's, and stands.
 	it("leaves a mark made while it was asked", () => {

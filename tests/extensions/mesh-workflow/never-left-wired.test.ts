@@ -174,35 +174,46 @@ describe("a session its own mesh carried, whose close failed and whose node then
 	it("runs again where a person's Carry carried it, the run itself looking at its mark", async () => {
 		const one = await carriedSession();
 		await one.carriedBy(CARRY, 1);
+		await one.fire("agent_start");
+		const stopped = one.aborts();
 		nodeSaysFailed();
 
 		await one.fire("agent_start");
 
-		expect(one.aborts(), "runs stopped").toBe(0);
+		expect(stopped, "runs stopped while it was held as carried").toBe(1);
+		expect(one.aborts(), "none stopped once its node said so").toBe(1);
 		expect(turnedAway(session), "its mark is gone").toBeUndefined();
 	}, 70_000);
 
 	// An order carried it and its close never landed; that hold had its
 	// time, said here as the registry is told, since the time itself is a
-	// quarter hour. A person's Carry then carried it, and failed.
-	it("takes its node's next order where a person's Carry carried it after an order had", async () => {
+	// quarter hour. A person's Carry then carried it, and failed. The
+	// order's carry went all the same, and its done file is the one the
+	// Carry wrote over: the word says nothing of it, so the session is
+	// still one that left.
+	it("stays carried where a person's Carry of it failed after an order had carried it", async () => {
 		const one = await carriedSession();
 		await one.carriedBy(ORDER, 1);
 		closeLanded(session);
 		await one.carriedBy(CARRY, 2);
+		const told = one.told.length;
 		nodeSaysFailed();
 
-		await one.carriedBy(ORDER, 3);
+		await one.fire("agent_start");
 
+		// Each latch that holds it as carried stops the run.
+		expect(one.aborts(), "times the run was stopped").toBeGreaterThan(0);
+		expect(turnedAway(session)).toContain("was carried to penelope");
 		expect(
-			one.told.filter((text) => text.includes("came once this session was")),
+			one.told.slice(told).filter((text) => text.includes("never left")),
+			"said of the carry that failed",
 		).toEqual([]);
 	}, 70_000);
 
 	// The other way about: a person's Carry carried it and its close
 	// never landed, and the order that carried it next is the one that
-	// failed. The Carry's latch is the one a starting run asks.
-	it("runs again where an order carried it after a person's Carry had", async () => {
+	// failed.
+	it("stays carried where an order's carry of it failed after a person's Carry had carried it", async () => {
 		const one = await carriedSession();
 		await one.carriedBy(CARRY, 1);
 		closeLanded(session);
@@ -211,7 +222,7 @@ describe("a session its own mesh carried, whose close failed and whose node then
 
 		await one.fire("agent_start");
 
-		expect(one.aborts(), "runs stopped").toBe(0);
-		expect(turnedAway(session), "its mark is gone").toBeUndefined();
+		expect(one.aborts(), "times the run was stopped").toBeGreaterThan(0);
+		expect(turnedAway(session)).toContain("was carried to penelope");
 	}, 70_000);
 });

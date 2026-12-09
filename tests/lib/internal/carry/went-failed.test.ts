@@ -12,8 +12,10 @@
 
 import {
 	existsSync,
+	linkSync,
 	mkdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -25,6 +27,7 @@ import {
 	carryFailedHere,
 	dropFailedCarries,
 	dropWrongCarries,
+	failedCarryHere,
 	neverLeft,
 	startTurnedAway,
 } from "../../../../lib/internal/carry/went.ts";
@@ -570,21 +573,48 @@ describe("setting aside the done file of each carry of a session that failed", (
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		failed(workspaces, LEFT);
-		let reads = 0;
-		const racing = {
-			...asked(workspaces),
-			// Read once as the carries are looked for, and again as each file
-			// is named to be moved: the moment between the look and the move.
-			get session() {
-				reads += 1;
-				if (reads > 1) rmSync(file, { force: true });
-				return SESSION;
-			},
-		};
+		let named = 0;
 
-		expect(dropFailedCarries(racing), "left standing").toEqual([]);
+		const stood = dropFailedCarries(asked(workspaces), (from, to) => {
+			named += 1;
+			// The moment between the look and the setting aside.
+			renameSync(from, to);
+			linkSync(from, to);
+		});
 
-		expect(reads, "it was named to be moved").toBe(2);
+		expect(stood, "left standing").toEqual([]);
+		expect(named, "it came to be set aside").toBe(1);
+		expect(existsSync(file), "its done file stands").toBe(false);
+		expect(existsSync(asideIn(workspaces)), "set aside by the other").toBe(
+			true,
+		);
+	});
+
+	it("answers when its node said the newest carry failed, beside the step", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		failed(workspaces, LEFT, "share");
+
+		expect(failedCarryHere(asked(workspaces))).toEqual({
+			step: "share",
+			said: LEFT + 5_000,
+		});
+		dropFailedCarries(asked(workspaces));
+		expect(failedCarryHere(asked(workspaces)), "once set aside").toEqual({
+			step: "share",
+			said: LEFT + 5_000,
+		});
+	});
+
+	it("answers no time where the word holds none that reads as one", () => {
+		const workspaces = folder(made, "workspaces");
+		done(workspaces, LEFT);
+		const word = failed(workspaces, LEFT);
+		const said = JSON.parse(readFileSync(word, "utf8"));
+		writeFileSync(word, JSON.stringify({ ...said, at: "lately" }));
+
+		expect(failedCarryHere(asked(workspaces))).toEqual({ step: "push" });
+		expect(failedCarryHere(asked(folder(made, "none")))).toBeUndefined();
 	});
 
 	it("leaves the done file of a carry that went, under another quest", () => {

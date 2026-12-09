@@ -6,6 +6,7 @@
  * is judged by its mark alone, which its own carry lifts.
  */
 import {
+	cpSync,
 	existsSync,
 	mkdirSync,
 	renameSync,
@@ -25,13 +26,19 @@ import {
 	carried,
 	context,
 	doneFileIn,
+	exitListenersOf,
 	failedCarry,
+	HERE,
+	holderFor,
+	joinOn,
 	KEEPS,
 	LEFT,
 	loaded,
 	logWith,
 	NOW,
+	on,
 	putBack,
+	quieted,
 	SESSION,
 	saidHome,
 	start,
@@ -177,6 +184,146 @@ describe("a start on a session whose carry from here failed before it left", () 
 	});
 });
 
+// Away by a carry under another quest, the session is opened by his
+// variable all the same. The carry that failed is none of it either
+// way, and left standing its done file would be pushed again.
+describe("a start the person's variable opens on a session away by one carry, another of which failed", () => {
+	const naming = { env: { [OPEN_HERE_ENV]: SESSION }, pid: 1, args: [] };
+	/** Quests' scratch with a failed carry, and one under another quest that went. */
+	function twice() {
+		const workspaces = failedCarry(carried());
+		const went = join(
+			workspaces,
+			"QEST-20261107-OTHER1",
+			"handover",
+			HERE,
+			`${SESSION}.done.json`,
+		);
+		mkdirSync(dirname(went), { recursive: true });
+		cpSync(doneFileIn(workspaces), went, { preserveTimestamps: true });
+		return { workspaces, went };
+	}
+
+	it("sets the failed carry's done file aside, and leaves the other's", async () => {
+		const { workspaces, went } = twice();
+		const { ctx, said } = context("tui");
+
+		await start(loaded({ workspaces, process: naming }), ctx);
+
+		expect(said, "it is told the variable opened it").toHaveLength(1);
+		expect(
+			existsSync(doneFileIn(workspaces)),
+			"the failed carry's done file stands",
+		).toBe(false);
+		expect(existsSync(went), "the done file of the carry that went").toBe(true);
+	});
+
+	it("says which done file couldn't be set aside, and why", async () => {
+		const { workspaces } = twice();
+		const handover = dirname(doneFileIn(workspaces));
+		const real = join(dirname(handover), "real");
+		renameSync(handover, real);
+		symlinkSync(real, handover);
+		const { ctx, said } = context("tui");
+
+		await start(loaded({ workspaces, process: naming }), ctx);
+
+		expect(said.map(({ line }) => line).slice(1)).toEqual([
+			`carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
+		]);
+	});
+});
+
+// What the session took here on a word that was wrong lies in its log
+// here alone, which the copy elsewhere never saw: every line that
+// turns a start away says so, and what his variable then settles.
+describe("a start turned away from a session whose carry's word was wrong", () => {
+	const WRONG =
+		"Its node said that carry failed before it left, but a machine said home since that its arrival there began: whatever the session took here on that word is in its log here alone.";
+	const LATER = ", which also lets every later start of it open here";
+	const LOOK = "`mycelium sessions` says where each session runs.";
+	const PAST = LEFT + 30 * 60_000;
+	/** Quests' scratch where kestrel said `word` home of a carry its node said failed. */
+	const wrong = (word: Record<string, unknown> = { arriving: true }) =>
+		saidHome(failedCarry(carried()), "kestrel", word);
+
+	/** What a start with no screen, looking as `looking` says, is turned away with. */
+	async function refused(looking: Parameters<typeof loaded>[0]) {
+		const handlers = loaded(looking);
+		const { ctx } = context("print", logWith(LEFT + 120_000));
+		vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+		vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+		await start(handlers, ctx);
+		return turnedAway(SESSION);
+	}
+
+	it("is told so, and how to open it here, where a machine says its arrival is under way", async () => {
+		const line = await refused({ workspaces: wrong() });
+
+		expect(line).toContain(
+			`Session ${SESSION} was carried to kestrel, where its arrival is under way, so its log here wasn't opened: ${KEEPS}. ${WRONG} To open it here all the same, only once it runs nowhere${LATER}: ${THROUGH}. Join it there with: `,
+		);
+		expect(line).toMatch(joinOn("kestrel"));
+	});
+
+	it("is told so where a machine was only last said to hold it", async () => {
+		const line = await refused({
+			workspaces: wrong(),
+			rows: [on("penelope", "ended")],
+			now: PAST,
+		});
+
+		expect(line).toContain(
+			` though nothing says it runs there now, so its log here wasn't opened: ${KEEPS}. ${WRONG} ${LOOK} To open it here all the same, only once it runs nowhere${LATER}: ${THROUGH}. To join it on penelope: `,
+		);
+	});
+
+	it("is told so where another machine said its arrival didn't come whole", async () => {
+		const line = await refused({
+			workspaces: saidHome(wrong(), "penelope", {
+				whole: false,
+				why: "No file came.",
+				lacking: [],
+			}),
+			now: PAST,
+		});
+
+		expect(line).toBe(
+			`Session ${SESSION} was carried to penelope, which said its arrival didn't come whole ("No file came."). Its log here still wasn't opened: an arrival tried again there would run beside it. ${WRONG} ${LOOK} To open it here, once it runs nowhere${LATER}: ${THROUGH}`,
+		);
+	});
+
+	// A word home that says neither that the arrival is under way nor
+	// how it ended names no place the session is, yet any word but one
+	// of an arrival not whole says a pi started.
+	it("is told so while its arrival may still be under way", async () => {
+		const line = await refused({ workspaces: wrong({}) });
+
+		expect(line).toBe(
+			`Session ${SESSION} was carried from this machine 10 minutes ago and its arrival may still be under way, so its log here wasn't opened: ${KEEPS}. ${WRONG} ${LOOK} To open it here all the same, only once it runs nowhere${LATER}: ${THROUGH}`,
+		);
+	});
+
+	// Handed to the join unsaid, its window would draw over the one
+	// line that says its log here may hold what the copy there lacks.
+	it("is told so on its screen, its window handed to no join, where its holder runs it", async () => {
+		const holder = holderFor(4242);
+		const handlers = loaded({
+			workspaces: wrong(),
+			process: { env: holder.env, pid: 4242, args: [] },
+		});
+		const { ctx, said } = context("tui");
+
+		await exitListenersOf(async () => start(handlers, ctx));
+
+		expect(said.map(({ line }) => line)).toEqual([turnedAway(SESSION)]);
+		expect(said[0]?.line).toContain(` ${WRONG} To open it here all the same`);
+		expect(existsSync(holder.again), "its holder is told nothing").toBe(false);
+		expect(quieted, "times it went quiet").toBe(0);
+		expect(ctx.shutdown).toHaveBeenCalledOnce();
+	});
+});
+
 // A word that was wrong outweighs what the session took here since
 // (went.ts), so nothing but his variable opens it. He chose this
 // machine by it, and the start after is not to ask him again.
@@ -226,7 +373,7 @@ describe("a start the person's variable opens on a session whose carry's word wa
 		await start(handlers, ctx);
 
 		expect(turnedAway(SESSION)).toBe(
-			`Session ${SESSION} was carried from this machine at ${new Date(LEFT).toISOString()}. Its node said that carry failed before it left, but a machine said home since that its arrival there began, and nothing here says it came back or where it runs now, so its log here wasn't opened: ${KEEPS}. \`mycelium sessions\` says where each session runs. To open it here all the same, only once it runs nowhere, which also lets every later start of it open here: ${THROUGH}`,
+			`Session ${SESSION} was carried from this machine at ${new Date(LEFT).toISOString()} and nothing here says it came back or where it runs, so its log here wasn't opened: ${KEEPS}. Its node said that carry failed before it left, but a machine said home since that its arrival there began: whatever the session took here on that word is in its log here alone. \`mycelium sessions\` says where each session runs. To open it here all the same, only once it runs nowhere, which also lets every later start of it open here: ${THROUGH}`,
 		);
 	});
 

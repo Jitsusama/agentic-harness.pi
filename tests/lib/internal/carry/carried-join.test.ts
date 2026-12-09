@@ -333,18 +333,21 @@ describe("a carried session the machine it went to said didn't come whole", () =
 // then says the push or the share failed, nothing started anywhere, so
 // the window stops looking for a row that never comes.
 describe("a carried session whose carry failed before it left", () => {
+	/** The word that it failed at its push, holding no time it was said. */
+	const PUSH = { step: "push" as const };
+
 	it("stops at the look that finds the word, saying the step, having waited no longer", async () => {
 		let looks = 0;
 		const look = {
 			...looking([here]),
 			failed: () => {
 				looks += 1;
-				return looks < 3 ? undefined : ("share" as const);
+				return looks < 3 ? undefined : { step: "share" as const, said: 5 };
 			},
 		};
 
 		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
-			failed: "share",
+			failed: { step: "share", said: 5 },
 		});
 		expect(look.pauses, "two waits, then the word").toEqual([1000, 2000]);
 		expect(look.said, "the wait was said once").toEqual([
@@ -353,10 +356,10 @@ describe("a carried session whose carry failed before it left", () => {
 	});
 
 	it("stops at its first look where the word is there already, saying nothing of a wait", async () => {
-		const look = { ...looking([here]), failed: () => "push" as const };
+		const look = { ...looking([here]), failed: () => PUSH };
 
 		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
-			failed: "push",
+			failed: PUSH,
 		});
 		expect(look.said).toEqual([]);
 	});
@@ -367,12 +370,12 @@ describe("a carried session whose carry failed before it left", () => {
 	it("says the word over a machine's saying its arrival didn't come whole", async () => {
 		const look = {
 			...looking([here]),
-			failed: () => "share" as const,
+			failed: () => ({ step: "share" as const }),
 			ended: () => ({ whole: false, why: "a tree was missing", lacking: [] }),
 		};
 
 		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
-			failed: "share",
+			failed: { step: "share" },
 		});
 	});
 
@@ -380,7 +383,7 @@ describe("a carried session whose carry failed before it left", () => {
 	it("joins it by a row with words whatever the word says", async () => {
 		const look = {
 			...looking([here, arrived]),
-			failed: () => "push" as const,
+			failed: () => PUSH,
 		};
 
 		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
@@ -399,10 +402,36 @@ describe("a carried session whose carry failed before it left", () => {
 	// The window starts nothing: a holder runs what it is named in its
 	// own environment, without the fence the session was started under.
 	it("says the step it failed at and that its node starts it here, within what time", () => {
-		expect(failedSays("kestrel", "push")).toBe(
+		const now = 10 * 60_000;
+		const fresh = (step: "push" | "share", ago: number) =>
+			failedSays("kestrel", { step, said: now - ago }, "01a1", now);
+
+		expect(fresh("push", 0)).toBe(
 			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again within 1 minute; `mycelium sessions` says where it is.",
 		);
-		expect(failedSays("kestrel", "share")).toContain("failed at the share,");
+		expect(fresh("share", NODE_STARTS_WITHIN_MS)).toContain(
+			"failed at the share, before anything started there, so the session is still this machine's. Its node starts it here again within 1 minute;",
+		);
+	});
+
+	// Its node waits that long for no hold to name the session and then
+	// starts nothing: a window that finds the word later, as one woken
+	// again or a join typed by hand, promises no start that isn't coming.
+	it("promises no start once its node's wait is over, and says what opens the session here", () => {
+		const now = 10 * 60_000;
+		const late = (ago: number) =>
+			failedSays("kestrel", { step: "push", said: now - ago }, "01a1", now);
+
+		expect(late(NODE_STARTS_WITHIN_MS + 1)).toBe(
+			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and it said so 1 minute ago: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here.",
+		);
+		expect(late(7.4 * 60_000)).toContain(", and it said so 7 minutes ago: ");
+	});
+
+	it("promises no start where the word doesn't say when it was said", () => {
+		expect(failedSays("kestrel", { step: "share" }, "01a1", 0)).toBe(
+			"Its carry to kestrel failed at the share, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and its word doesn't say when that was: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here.",
+		);
 	});
 
 	// Its node starts the session only once no hold names it, and stops
