@@ -17,12 +17,13 @@
  * once the session's work is in place. A carry the node of the machine
  * it left chose is said as that node's, never as an orchestrator's, and
  * one the session asked of itself, which the node stamps with the
- * session's own address, as its own.
+ * address the session goes by, its quest's where it is on one and its
+ * own otherwise, as its own.
  */
 
 import { join } from "node:path";
 import { readPlain } from "../../core/work/plain-file.ts";
-import { isAddress, sessionAddress } from "../../mesh/address.ts";
+import { isAddress, questAddress, sessionAddress } from "../../mesh/address.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { FROM_MACHINE, nodeMachine } from "../../mesh/steer-who.ts";
 import { writeWhole } from "../write-whole.ts";
@@ -104,14 +105,18 @@ function refusedAt(file: string): number {
 /** Who carried a session here, and why, as the node stamped it. */
 export interface CarriedBy {
 	readonly session: string;
-	/** The quest it was carried for, whose address it may go by. */
+	/**
+	 * The quest it was carried for, whose address it goes by where it
+	 * signs for that quest. An orchestrator's quest lies above this one,
+	 * so only a carry it asked of itself is stamped with this address.
+	 */
 	readonly quest?: string;
 	/** The machine it left. */
 	readonly from: string;
 	/**
-	 * The orchestrator's address that ordered it, the session's own for
-	 * a carry it asked of itself, or `node@<from>` for a carry the node
-	 * of the machine it left chose ([`carriedBy`]).
+	 * The orchestrator's address that ordered it, the one the session
+	 * goes by for a carry it asked of itself, or `node@<from>` for a
+	 * carry the node of the machine it left chose ([`carriedBy`]).
 	 */
 	readonly by: string;
 	readonly why: string;
@@ -138,11 +143,15 @@ export const PI_CARRY = "pi-carry";
  * Tells the arriving session, through its own steer inbox under `root`,
  * who carried it and why, as the machine's pi-carry rather than the
  * person; answers the steer's file name. A session carried by its own
- * address asked the carry itself, so no orchestrator is named for it.
+ * address, or by its quest's where the quest is given, asked the carry
+ * itself, so no orchestrator is named for it.
  */
 export function tellCarried(root: string, carried: CarriedBy): string {
 	const own = sessionAddress(carried.session);
-	const itself = carried.by.toUpperCase() === own;
+	const by = carried.by.toUpperCase();
+	const itself =
+		by === own ||
+		(carried.quest !== undefined && by === questAddress(carried.quest));
 	const node = nodeMachine(carried.by);
 	const whose = itself
 		? "The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking."
