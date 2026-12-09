@@ -4,12 +4,15 @@
  * (lib/core/work/node-stands.ts).
  *
  * The node's own reader is run over the folder of tree records, once
- * for each realm's node this machine runs, at that node's worker socket
- * where the machine lays it, never at one an environment names. What
+ * for each realm's node this machine runs: at the worker socket that
+ * node serves in the folder a machine lays for them, as a room and a
+ * desk on NixOS have, and where it serves none, as on a Mac, at the
+ * node's own socket. Which realms those are is read as the mesh reads
+ * them, the session's own among them, and the folder is fixed. What
  * comes back only ever keeps a tree, so a reader that is missing, too
  * old to know the ask, refuses, runs long or answers what isn't read
  * here changes nothing: the trees are judged as without it, and the
- * sweep's line says why once for that run.
+ * sweep's line says why for that run.
  */
 
 import { existsSync } from "node:fs";
@@ -28,7 +31,10 @@ import {
 	standingsIn,
 	standingsTogether,
 } from "../../lib/core/work/node-stands.ts";
-import { doneNames, HANDOVER } from "../../lib/internal/carry/handover.ts";
+import { doneNames, handoverOf } from "../../lib/internal/carry/handover.ts";
+import { carriedAway } from "../../lib/internal/carry/went.ts";
+import { WORKER_SOCKET_FOLDER } from "../../lib/internal/fence/fence-worker-socket.ts";
+import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
 import { nodeSockets } from "../../lib/mesh/node.ts";
@@ -37,23 +43,20 @@ import { nodeSockets } from "../../lib/mesh/node.ts";
 const READ_WITHIN_MS = 20_000;
 
 /**
- * How much of a reader's answer is held: a line a record, and a machine
- * has held 1,419 records, so a megabyte would cut a larger one short.
+ * How much of a reader's answer is held, a quarter of what a command's
+ * output may come to unasked, since a host other conversations share
+ * holds it and a machine in two realms holds two. A line is a record,
+ * a few hundred characters; a machine has held 1,419 records and the
+ * reader refuses a folder of more than 65,536.
  */
-const ANSWER_CHARS = 64 * 1024 * 1024;
+const ANSWER_CHARS = 32 * 1024 * 1024;
 
 /**
- * How long an answer stands before it is asked again. One sweep asks
- * for each tree a quest claims as it comes to take it, and each asking
- * runs the reader over every record.
+ * How long an answer stands once it came before it is asked for again.
+ * A sweep asks once a run; `work tidy` and `work reclaim` ask for each
+ * survey, several to one call.
  */
 const STANDS_FOR_MS = 30_000;
-
-/** Where a machine lays each realm's worker socket. */
-const WORKER_SOCKETS = "/run/mycelium";
-
-/** What a carry's other machine lays beside a done file once it started. */
-const STARTED = ".started";
 
 /** How many quests' handovers are listed at once. */
 const LISTED_AT_ONCE = 32;
@@ -62,7 +65,7 @@ const LISTED_AT_ONCE = 32;
 export interface NodeReading {
 	/** Runs the node's reader. */
 	exec?: Exec;
-	/** The worker socket of each realm's node this machine runs. */
+	/** The socket to ask each realm's node this machine runs at. */
 	sockets?: () => readonly string[];
 	/** The folder of tree records the reader is given. */
 	records?: string;
@@ -74,14 +77,20 @@ export interface NodeReading {
 	now?: () => number;
 }
 
-/** A stub: each realm's worker socket in `folder`, where one stands. */
+/**
+ * The socket to ask each node at, given each realm's own socket: its
+ * worker socket in `folder` where one stands there, else its own where
+ * that stands, and none for a realm with neither.
+ */
 export function socketsToAsk(
 	own: readonly string[],
-	folder: string = WORKER_SOCKETS,
+	folder: string = WORKER_SOCKET_FOLDER,
 ): string[] {
-	return own
-		.map((socket) => join(folder, `${basename(socket, ".sock")}-worker.sock`))
-		.filter((socket) => existsSync(socket));
+	return own.flatMap((socket) => {
+		const worker = join(folder, `${basename(socket, ".sock")}-worker.sock`);
+		if (existsSync(worker)) return [worker];
+		return existsSync(socket) ? [socket] : [];
+	});
 }
 
 /** The first line of what a reader said as it failed, cut to a line's length. */
@@ -119,7 +128,7 @@ async function readOne(
 	}
 	const read = standingsIn(ran.stdout);
 	return typeof read === "string"
-		? `the node's reader at ${socket} answered what isn't read here`
+		? `the node's reader at ${socket} answered what isn't read here: ${read}`
 		: read;
 }
 
@@ -132,7 +141,7 @@ async function readAll(
 	if (sockets.length === 0) {
 		return {
 			stands: new Map(),
-			unread: "this machine lays no node's worker socket",
+			unread: "no node's socket stands on this machine",
 		};
 	}
 	const answers = await Promise.all(
@@ -155,51 +164,61 @@ async function entriesOf(folder: string): Promise<string[]> {
 	}
 }
 
-/** The sessions the handovers of one quest mark, on any machine's side. */
-async function markedIn(scratch: string): Promise<string[]> {
-	const handover = join(scratch, HANDOVER);
-	const marked: string[] = [];
-	for (const machine of await entriesOf(handover)) {
-		const listing = await entriesOf(join(handover, machine));
-		marked.push(
-			...doneNames(listing),
-			...listing
-				.filter((name) => name.endsWith(STARTED))
-				.map((name) => name.slice(0, -STARTED.length)),
-		);
-	}
-	return marked;
-}
-
 /**
  * The sessions a handover on this machine marks as having left alive:
- * each with a done file it wrote as it left, or the mark another
- * machine lays once it started there, in any quest's handover.
+ * each a done file names in a quest's handover for this machine, that
+ * reads as that session's own and that hasn't come back since
+ * (lib/internal/carry/went.ts). A name alone marks none: a quest's
+ * scratch takes files from commands run under a fence, and a done file
+ * stays once its session is back, so believing names kept the trees of
+ * every session that ever left. Only the sessions a done file names
+ * here are asked after, so a machine nothing was carried from reads
+ * each quest's one folder and no more.
  */
-async function leftAlive(workspaces: string): Promise<ReadonlySet<string>> {
+async function leftAlive(
+	workspaces: string,
+	here: string,
+	now: number,
+): Promise<ReadonlySet<string>> {
 	const quests = await entriesOf(workspaces);
-	const marked = new Set<string>();
+	const named = new Set<string>();
 	for (let from = 0; from < quests.length; from += LISTED_AT_ONCE) {
 		const found = await Promise.all(
 			quests
 				.slice(from, from + LISTED_AT_ONCE)
-				.map((quest) => markedIn(join(workspaces, quest))),
+				.map((quest) => entriesOf(handoverOf(workspaces, quest, here))),
 		);
-		for (const one of found.flat()) marked.add(one);
+		for (const one of found.flatMap(doneNames)) named.add(one);
 	}
-	return marked;
+	return new Set(
+		[...named].filter(
+			(session) =>
+				carriedAway({ workspaces, session, here, now }) !== undefined,
+		),
+	);
 }
 
-/** `read`, asked again only once its last answer is `STANDS_FOR_MS` old. */
+/**
+ * `read`, asked again only once its last answer came `STANDS_FOR_MS`
+ * ago: counted from the answer, so a reader that takes its whole time
+ * isn't run again the moment it ends, and one still running is never
+ * run beside itself.
+ */
 function standingFor<T>(
 	now: () => number,
 	read: () => Promise<T>,
 ): () => Promise<T> {
-	let last: { at: number; answer: Promise<T> } | undefined;
+	let last: { came?: number; answer: Promise<T> } | undefined;
 	return () => {
-		const at = now();
-		if (last === undefined || at - last.at >= STANDS_FOR_MS) {
-			last = { at, answer: read() };
+		const stale =
+			last?.came !== undefined && now() - last.came >= STANDS_FOR_MS;
+		if (last === undefined || stale) {
+			const asked: { came?: number; answer: Promise<T> } = { answer: read() };
+			const came = () => {
+				asked.came = now();
+			};
+			asked.answer.then(came, came);
+			last = asked;
 		}
 		return last.answer;
 	};
@@ -222,7 +241,11 @@ export function nodeSigns(
 			),
 		),
 		leftAlive: standingFor(now, () =>
-			leftAlive(reading.workspaces ?? questWorkspacesRoot()),
+			leftAlive(
+				reading.workspaces ?? questWorkspacesRoot(),
+				reading.here ?? thisMachine(),
+				now(),
+			),
 		),
 	};
 }

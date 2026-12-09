@@ -15,7 +15,12 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { HeldTree, TreeBroker } from "./broker.ts";
-import { type NodeStands, type NodeTally, nodeKeepOf } from "./node-stands.ts";
+import {
+	type NodeStands,
+	type NodeTally,
+	nodeKeepOf,
+	type Standing,
+} from "./node-stands.ts";
 import { readPlain } from "./plain-file.ts";
 
 /** What tells a tree is in use beyond its record's owners. */
@@ -80,8 +85,12 @@ function sessionsOf(tree: HeldTree): string[] {
 
 /**
  * The trees something is working in: one a running session holds, one a
- * running process or a live session stands in, and one with no session
- * named whose git has moved since this boot began.
+ * running process or a live session stands in, one with no session
+ * named whose git has moved since this boot began, and one the node's
+ * word of its session keeps ({@link inUseWithNode}). Where a tree
+ * nothing here keeps is among them the node's reader is asked, which
+ * may take as long as it is given, so nothing calls this under a
+ * record's lock: what is asked there is {@link treesInUseHere}.
  */
 export async function treesInUse(
 	signs: UseSigns,
@@ -90,20 +99,33 @@ export async function treesInUse(
 	return (await inUseWithNode(signs, trees)).trees;
 }
 
+/** Why a sign that threw couldn't be read, in a line. */
+function unreadFor(error: unknown): string {
+	const why = error instanceof Error ? error.message : String(error);
+	return `the node's word couldn't be asked for: ${why.split("\n")[0]?.slice(0, 160)}`;
+}
+
 /**
  * The trees something is working in, as {@link treesInUse} names them,
- * and with them those the node's word keeps, in the order given, beside
- * a count of what that word did where a node was asked.
+ * in the order given, and of those the ones only the node's word keeps,
+ * beside a count of what that word did where a node was asked. The node
+ * is asked only where a tree is left that nothing here keeps, and a
+ * sign that fails is one that wasn't read: it keeps nothing more, and
+ * the count says why.
  */
 export async function inUseWithNode(
 	signs: UseSigns,
 	trees: readonly HeldTree[],
 ): Promise<{ trees: HeldTree[]; byNode: HeldTree[]; node?: NodeTally }> {
-	const here = new Set(await inUseHere(signs, trees));
-	if (signs.nodeStands === undefined) {
+	const here = new Set(await treesInUseHere(signs, trees));
+	const rest = trees.filter((tree) => !here.has(tree));
+	if (signs.nodeStands === undefined || rest.length === 0) {
 		return { trees: trees.filter((tree) => here.has(tree)), byNode: [] };
 	}
-	const said = await signs.nodeStands();
+	const said: NodeStands = await signs.nodeStands().catch((error: unknown) => ({
+		stands: new Map<string, Standing>(),
+		unread: unreadFor(error),
+	}));
 	const node: NodeTally = {
 		runs: 0,
 		parked: 0,
@@ -116,14 +138,18 @@ export async function inUseWithNode(
 	// nothing of: a machine with no such session lists no handover.
 	let marked: ReadonlySet<string> | undefined;
 	const kept = new Set<HeldTree>();
-	for (const tree of trees) {
-		if (here.has(tree)) continue;
+	for (const tree of rest) {
 		const sessions = sessionsOf(tree);
 		const unknown = sessions.filter(
 			(one) => said.stands.get(one) === "unknown",
 		);
-		if (unknown.length > 0) {
-			marked ??= (await signs.leftAlive?.()) ?? new Set<string>();
+		if (unknown.length > 0 && marked === undefined) {
+			marked = await (
+				signs.leftAlive?.() ?? Promise.resolve(new Set<string>())
+			).catch((error: unknown) => {
+				node.unread ??= unreadFor(error);
+				return new Set<string>();
+			});
 		}
 		const why = nodeKeepOf(sessions, said.stands, marked ?? new Set());
 		if (why !== undefined) {
@@ -135,16 +161,18 @@ export async function inUseWithNode(
 	}
 	return {
 		trees: trees.filter((tree) => here.has(tree) || kept.has(tree)),
-		byNode: [],
+		byNode: rest.filter((tree) => kept.has(tree)),
 		node,
 	};
 }
 
-/** A stub: the trees in use, the node asked as for {@link treesInUse}. */
-export const treesInUseHere = treesInUse;
-
-/** The trees this machine's own signs say something is working in. */
-async function inUseHere(
+/**
+ * The trees this machine's own signs say something is working in, read
+ * afresh and asking no node: what a take asks again under its record's
+ * lock, where a session that took the tree up since runs on this
+ * machine and so shows in these.
+ */
+export async function treesInUseHere(
 	signs: UseSigns,
 	trees: readonly HeldTree[],
 ): Promise<HeldTree[]> {
