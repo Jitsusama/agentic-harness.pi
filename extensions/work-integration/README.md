@@ -913,6 +913,19 @@ index so the tree's own index and files are never touched, and is
 absent when it was clean. A tree on no branch, or one gone from
 the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
+On a cloud room, where a fenced command writes a tree's own git
+settings and the carry's git runs outside every fence, each git a
+carry runs in a tree is given that tree's own settings put aside
+first, read as that git is asked for (`room-git.ts`, by
+`own-settings.ts`): a filesystem monitor, hooks, a pager and the
+like are the machine's or git's own, and a tree whose settings name
+a program that can't be put aside, as a clean filter or a textconv
+driver is, has no git run in it and is refused, naming the setting
+to unset, since taking its changes without the filter would carry
+other changes than it holds. A setting written between that reading
+and the git it is for is not seen. Off a room the carry's git runs
+as before, since the fence there keeps a repository's settings
+read-only.
 A tree every record of its folder names a snapshot pinned at a
 commit, whose `.git` names its entry in a checkout that is gone
 and that git therefore reads no tree in, is passed over with
@@ -1108,11 +1121,7 @@ the work tool gives a tree it cuts there: a folder's name is a done
 file's word, and the tool hands whatever stands in a record under
 its own name to the next session that asks for that tree. So the
 work tool, asked for the branch a carried tree stands at, says a
-folder stands at the place rather than taking the tree up. The
-carry onward reads such a tree with git as its own settings have
-it, which on a room a fenced command may have written, as it does
-any room tree its session holds: nothing here puts those settings
-aside yet. It is filed as cut by
+folder stands at the place rather than taking the tree up. It is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another

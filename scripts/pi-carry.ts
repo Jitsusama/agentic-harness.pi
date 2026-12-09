@@ -477,6 +477,7 @@ const whole = await carryRest({
 	into: handoverOf(workspaces, quest, thisMachine()),
 	home,
 	here,
+	room: roomShared(),
 	say,
 	clock: Date,
 	timed: (subject, timed) =>

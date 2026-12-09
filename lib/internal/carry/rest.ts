@@ -38,6 +38,7 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { QuestHere } from "./quest-here.ts";
+import { ownSettingsAsideOnRoom, type RoomTrees } from "./room-git.ts";
 import {
 	type Reading,
 	type Stopwatch,
@@ -69,6 +70,11 @@ export interface CarryingRest {
 	readonly into: string;
 	readonly home: string;
 	readonly here: QuestHere;
+	/**
+	 * The cloud room this machine is, where each tree's git runs with
+	 * the tree's own settings put aside (room-git.ts); none elsewhere.
+	 */
+	readonly room?: RoomTrees | undefined;
 	readonly say: (line: RestLine) => void;
 	/** The time each carry is timed by; a test gives a fake one. */
 	readonly clock: Reading;
@@ -138,6 +144,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					quest: here.quest,
 					session,
 					trees,
+					room: carrying.room,
 					pinned,
 					above: here.above,
 					largestFile: largest,
@@ -170,7 +177,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 			here.quest,
 			(watch: Stopwatch) =>
 				carryQuestTrees(
-					exec,
+					ownSettingsAsideOnRoom(exec, carrying.room),
 					left,
 					into,
 					home,

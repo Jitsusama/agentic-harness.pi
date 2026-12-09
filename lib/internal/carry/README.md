@@ -11,13 +11,14 @@ Many entries because a carry is one protocol read end to end, each
 step in a file that changes for its own reason: what is staged
 (`stage.ts`, `changes.ts`, `sparse.ts`, `session-logs.ts`), the
 handover's shape (`handover.ts`), leaving (`carry-away.ts`, `rest.ts`,
-`stays-here.ts`, `last-copy.ts`, `went.ts`, `carry-failed.ts`,
+`room-git.ts`, `stays-here.ts`, `last-copy.ts`, `went.ts`, `carry-failed.ts`,
 `set-aside.ts`, `second-name.ts`, and `left-unseen.ts` for whether
 a session may have left with its node not seeing it go, by one look
 at every quest's handover and at what is staged), arriving
 (`arrive.ts`, `arrive-tree.ts`,
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
-`room-takes.ts`, `earlier-tree.ts`, `stands-as.ts`, `clone-aside.ts`),
+`room-takes.ts`, `earlier-tree.ts`, `held-folder.ts`, `stands-as.ts`,
+`clone-aside.ts`),
 where a start
 made again begins what arrived, or why no one folder is told
 (`begins.ts`), settling (`settle.ts`,

@@ -78,6 +78,11 @@ import {
 	refusedAsUnread,
 } from "./last-copy.ts";
 import type { CarriedNote } from "./notes.ts";
+import {
+	ownSettingsAsideOnRoom,
+	type RoomTrees,
+	whyNotRun,
+} from "./room-git.ts";
 import { sparseOf } from "./sparse.ts";
 import { handoverMade, type Stage, staged } from "./stage.ts";
 import { goneCheckoutOf, headOf, standing } from "./stays-here.ts";
@@ -101,6 +106,12 @@ export interface Carrying {
 	};
 	/** The trees it holds, by their folders here. */
 	readonly trees: readonly string[];
+	/**
+	 * The cloud room this machine is, where a fenced command writes a
+	 * tree's own settings: each tree's git runs with them put aside
+	 * (room-git.ts). None on any other machine.
+	 */
+	readonly room?: RoomTrees | undefined;
 	/**
 	 * The trees the work tool pinned as snapshots, as its records say
 	 * (work-records.ts's `snapshotsAmong`): those among `trees`, and any
@@ -198,7 +209,8 @@ async function carryAll(
 	carrying: Carrying,
 	stage: Stage,
 ): Promise<CarriedAway> {
-	const { exec, into, home, session } = carrying;
+	const { into, home, session } = carrying;
+	const exec = ownSettingsAsideOnRoom(carrying.exec, carrying.room);
 	const watch = carrying.watch ?? stopwatch(Date);
 	// The file first, so one refused takes no tree's time.
 	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
@@ -627,6 +639,10 @@ async function carryTreeAway(
 	// git -C walks up, so a folder inside another tree would be read as
 	// that tree; and a git that never started answers nothing at all.
 	const asked = await exec("git", ["-C", path, "rev-parse", "--show-toplevel"]);
+	const unread = whyNotRun(asked);
+	if (unread !== undefined) {
+		return no(`${unread} So nothing of it was read, and it stays here.`);
+	}
 	if (asked.code !== 0) {
 		const gone =
 			pins !== undefined && asked.code === GIT_GAVE_UP
