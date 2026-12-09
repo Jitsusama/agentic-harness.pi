@@ -9,7 +9,8 @@
  *
  * The tree's own index and files are never touched. A copy of its index
  * takes `git add -A` (a copy rather than a fresh one, so git hashes only
- * what changed), and git writes the diff of that copy against HEAD
+ * what changed, and one kept at the index's own time, so git reads it
+ * as it would the tree's: {@link copyIndex}), and git writes the diff of that copy against HEAD
  * straight to a file, binary changes and all, since a string would mangle
  * a file that isn't UTF-8. The file is written in the folder's
  * `.writing` and renamed into place, so it is there whole or not at all.
@@ -61,13 +62,16 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
+import { isGone } from "../files/errno.ts";
 import { tidyTree } from "../files/remove-tree.ts";
 import { stands } from "../sandbox/index-gitlinks.ts";
 import { WRITING } from "../write-whole.ts";
+import { messageOf } from "./message.ts";
 
 /** What patching a tree's changes did. */
 export type Patched =
@@ -95,7 +99,8 @@ export async function patchChanges(
 	);
 	try {
 		const index = join(scratch, "index");
-		await copyIndex(exec, treePath, index);
+		const uncopied = await copyIndex(exec, treePath, index);
+		if (uncopied !== undefined) return uncopied;
 		// The work tree is said, so that no setting of the tree's names
 		// another folder for the look and the add to read (own-top.ts):
 		// one written since the carry looked would have its files hashed.
@@ -241,13 +246,32 @@ async function looksItself(exec: Exec, treePath: string): Promise<boolean> {
 
 /**
  * Copies the tree's index to `to`, so adding to the copy hashes only what
- * changed; a tree with no index yet leaves nothing, which git starts from.
+ * changed, answering a refusal where it couldn't; a tree with no index
+ * yet leaves nothing, which git starts from, hashing every file.
+ *
+ * The copy is given the index's own time of last change, to the whole
+ * second below it and read before the copy is made. Git reads again
+ * each file whose entry is no older than its index, which is all that
+ * tells an edit keeping a file's size and second. On a copy stamped
+ * when it was made every entry looked older, so an edit of the same
+ * length, made in the second its file was last added, went with no
+ * carry, and letting the tree go, which copies the same way, deleted
+ * it (run on git 2.56.1, 9 December; council 000091 on #3120). Its
+ * cost: git reads the files last added in the index's last second,
+ * as the tree's own git does.
+ *
+ * An index that is there and can't be copied, or one git can't name,
+ * refuses. What it gives: with no copy git starts from nothing and
+ * ends well, and in a sparse checkout that index holds only the files
+ * that stand, so the patch said every file the checkout leaves out
+ * was removed, which an arrival applies. Its cost: a carry refused
+ * where its scratch folder has no room for the index.
  */
 async function copyIndex(
 	exec: Exec,
 	treePath: string,
 	to: string,
-): Promise<void> {
+): Promise<Patched | undefined> {
 	const said = await exec("git", [
 		"-C",
 		treePath,
@@ -255,12 +279,20 @@ async function copyIndex(
 		"--git-path",
 		"index",
 	]);
-	if (said.code !== 0) return;
+	if (said.code !== 0) return refused("copy its index", said.stderr);
+	const from = resolve(treePath, said.stdout.trim());
 	try {
-		copyFileSync(resolve(treePath, said.stdout.trim()), to);
-	} catch {
+		// Before the copy: an index written between the two is then read
+		// as older than it is, which only has git read more files.
+		const written = Math.floor(statSync(from).mtimeMs / 1000);
+		copyFileSync(from, to);
+		utimesSync(to, written, written);
+	} catch (error) {
 		// No index yet: git builds the copy from nothing, hashing every file.
+		if (isGone(error)) return undefined;
+		return refused("copy its index", messageOf(error));
 	}
+	return undefined;
 }
 
 function refused(what: string, stderr: string): Patched {
