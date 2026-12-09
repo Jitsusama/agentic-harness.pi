@@ -26,6 +26,7 @@ import {
 	stagingOf,
 } from "../../../../lib/internal/carry/stage.ts";
 import {
+	byHand,
 	carriedAway,
 	carryFailedHere,
 	dropFailedCarries,
@@ -286,6 +287,24 @@ describe("letting a session in here on the word that its carry failed", () => {
 		expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
 	});
 
+	// Removed, or moved out of its handover, it is no longer what a
+	// later word of that carry is weighed against; and one that isn't
+	// the file its word names is another carry's, to be left.
+	it("asks that a file it couldn't move be renamed to the name it was meant for, and one that isn't the carry's only looked at", () => {
+		expect(byHand({ file: "/h/s.done.json", why: "EPERM" })).toBe(
+			"look at what stands there by hand",
+		);
+		expect(
+			byHand({
+				file: "/h/s.done.json",
+				why: "EPERM",
+				to: "/h/s.carry-dropped.json",
+			}),
+		).toBe(
+			"rename it by hand to /h/s.carry-dropped.json, and don't remove it, since a later word of that carry is weighed against it there",
+		);
+	});
+
 	it("answers what was left standing, with why, where the file couldn't be moved", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
@@ -294,7 +313,13 @@ describe("letting a session in here on the word that its carry failed", () => {
 		mkdirSync(join(asideIn(workspaces), "held"), { recursive: true });
 
 		expect(letInHere(asked(workspaces))).toEqual({
-			stood: [{ file, why: expect.stringMatching(/EISDIR|ENOTEMPTY|EEXIST/) }],
+			stood: [
+				{
+					file,
+					why: expect.stringMatching(/EISDIR|ENOTEMPTY|EEXIST/),
+					to: asideIn(workspaces),
+				},
+			],
 		});
 		// A name a start made for itself would be pushed with the handover.
 		expect(

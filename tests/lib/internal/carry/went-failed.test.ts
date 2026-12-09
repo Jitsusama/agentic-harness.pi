@@ -613,6 +613,7 @@ describe("setting aside the done file of each carry of a session that failed", (
 			{
 				file: through,
 				why: `${join(workspaces, QUEST, "handover", HERE)} is a link or no folder, so the carry isn't placed through it.`,
+				to: asideIn(workspaces),
 			},
 		]);
 
@@ -780,6 +781,13 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 			{
 				file: join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
 				why: `${join(workspaces, QUEST, "handover", HERE)} is a link or no folder, so the carry isn't placed through it.`,
+				to: join(
+					workspaces,
+					QUEST,
+					"handover",
+					HERE,
+					`${SESSION}.carry-opened.json`,
+				),
 			},
 		]);
 
