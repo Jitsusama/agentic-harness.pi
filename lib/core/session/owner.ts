@@ -1,8 +1,11 @@
 /** A session's owner: the pi process, or one conversation within a host. */
 import {
+	standingHere,
 	type TickedOwner,
+	type TickFacts,
 	tickedOwnerNow,
 	tickedStanding,
+	tickFacts,
 } from "../../internal/process-ticks.ts";
 import { askQuit, takeBackQuit } from "../../internal/session/quit-asker.ts";
 import { isOwner } from "../process/index.ts";
@@ -110,6 +113,7 @@ function messageOf(error: unknown): string {
 export async function endSession(
 	owner: TickedOwner,
 	why = "ended",
+	facts: TickFacts = tickFacts,
 ): Promise<void> {
 	if (!isOwner(owner))
 		throw new Error("Cannot end a session with an invalid owner");
@@ -130,10 +134,18 @@ export async function endSession(
 		await host.close(owner.session, why);
 		return;
 	}
-	const standing = await tickedStanding(owner);
+	const standing = await tickedStanding(owner, facts);
 	if (standing !== "running") {
 		throw new Error(
 			`Cannot end session: recorded process owner is ${standing}`,
+		);
+	}
+	// Found running is not found here: a process counted in a namespace
+	// below is running too, and the pid it calls itself names somebody
+	// else in the table a signal goes through.
+	if ((await standingHere(owner, facts)) !== "running") {
+		throw new Error(
+			"Cannot end session: its process counts its pid in another pid namespace, where a signal from here can't reach it",
 		);
 	}
 	process.kill(owner.pid, "SIGTERM");

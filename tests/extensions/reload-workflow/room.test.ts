@@ -50,6 +50,8 @@ import { quietFor, until } from "../../support/until.ts";
 /** How often a seat under test reads its node's link. */
 const LOOK_MS = 20;
 const MINUTE = 60_000;
+/** A sprout's name, as a start is given one. */
+const SPROUT = "sprout-1796760210339-73680d05";
 const SESSION = "01a24583-8364-767f-b626-0b2e14c90f66";
 const SOCKET = "/run/mycelium/work-worker.sock";
 /** This seat's place in a minute's spread, which its id fixes. */
@@ -106,6 +108,19 @@ interface Seat {
 	 * each time it is asked; the folder it arrived in, where none is given.
 	 */
 	begins?: (tree: string, nth: number) => string | undefined;
+	/** The folder it runs in was removed under it. */
+	folderGone?: boolean;
+	/** A file lies where the folder it runs in was. */
+	folderFile?: boolean;
+	/** Its folder was removed and another made at its path. */
+	folderRemade?: boolean;
+	/** Nothing says which folder it runs in. */
+	folderUntold?: boolean;
+	/**
+	 * A sprout started it: it runs in a tree cut under its sprout's
+	 * name, whose HEAD reads this.
+	 */
+	sproutHead?: string;
 }
 
 /**
@@ -129,6 +144,11 @@ function seat({
 	arrived = false,
 	arrivedWhole = false,
 	begins = (tree) => tree,
+	folderGone = false,
+	folderFile = false,
+	folderRemade = false,
+	folderUntold = false,
+	sproutHead,
 }: Seat = {}) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
 	made.push(root);
@@ -146,6 +166,17 @@ function seat({
 		symlinkSync(join(root, name), link);
 	};
 	lay(current ? "was" : "now");
+	const cut = join(root, `w-${SPROUT}`, "src");
+	const runs =
+		sproutHead === undefined
+			? join(root, "runs-in")
+			: join(cut, "system", "zone");
+	if (folderFile) writeFileSync(runs, "");
+	else if (!folderGone) mkdirSync(runs, { recursive: true });
+	if (sproutHead !== undefined) {
+		mkdirSync(join(cut, ".git"));
+		writeFileSync(join(cut, ".git", "HEAD"), sproutHead);
+	}
 	const reads = join(root, "sessions");
 	const tree = join(root, "a-tree");
 	if (arrivedWhole) mkdirSync(tree);
@@ -175,6 +206,8 @@ function seat({
 		stale: false,
 		// Whether pi's quit holds; where it doesn't, the seat stays up.
 		quitHolds: true,
+		// Whether the kernel names the folder this pi sits in removed.
+		removed: folderRemade,
 	};
 	const clock = { at };
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
@@ -208,6 +241,8 @@ function seat({
 		},
 	};
 	const ctx = {
+		// The folder this pi runs in, as the seat reads it of pi itself.
+		cwd: folderUntold ? undefined : runs,
 		hasUI,
 		isIdle: () => state.idle,
 		hasPendingMessages: () => state.pending,
@@ -238,6 +273,7 @@ function seat({
 			},
 			link,
 			startReads: reads,
+			sitsRemoved: () => state.removed,
 			asksBegins: (session) => {
 				begun.push(session);
 				return begins(tree, begun.length);
@@ -311,6 +347,7 @@ function seat({
 		writeLog,
 		laid: join(root, "now"),
 		was: join(root, "was"),
+		runs,
 		log,
 		/** Each reason it gave for staying on the code it runs. */
 		whys: () =>
@@ -603,6 +640,201 @@ describe("a room's seat that stays on the code it runs", () => {
 		expect(room.whys()).toEqual([
 			"another harness is laid, and its conversation lies where a start made again on its room doesn't read it, as one a carry brought does, so it keeps the code it runs",
 		]);
+	});
+
+	it("never asks where the folder it runs in is gone, and says why once", async () => {
+		const room = seat({ folderGone: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in is gone, where a start made again would begin, so it keeps the code it runs",
+		]);
+		expect(
+			room.entries[0]?.data.folder,
+			"which folder, for whoever reads the log after",
+		).toBe(room.runs);
+	});
+
+	// 9 December: a seat that had checked a change out quit for a laid
+	// harness, its room refused the tree it had left its branch in, and
+	// the start came up outside it at pi's own question, twice.
+	it.each([
+		[
+			"another branch",
+			"ref: refs/heads/joel/a-work-branch\n",
+			"joel/a-work-branch",
+		],
+		["no branch", `${"e4".repeat(20)}\n`, "no branch"],
+	])(
+		"never asks where its sprout's tree stands on %s, and says why once",
+		async (_, sproutHead, stands) => {
+			const room = seat({ sproutHead });
+
+			await quietFor(LOOK_MS * 3);
+
+			expect(room.order).toEqual([]);
+			expect(room.quits).toEqual([]);
+			expect(room.whys()).toEqual([
+				`another harness is laid, and its tree was cut as ${SPROUT} and stands on ${stands}, which a start made again would not take, and would begin outside it, so it keeps the code it runs`,
+			]);
+		},
+	);
+
+	it("asks where its sprout's tree stands on its sprout's branch", async () => {
+		const room = seat({ sproutHead: `ref: refs/heads/${SPROUT}\n` });
+
+		await until("it to quit as parked", () => room.quits.length === 1);
+
+		expect(room.order).toEqual(["take back", "name"]);
+	});
+
+	it("asks on a room whose cut takes a tree that moved", async () => {
+		const room = seat({
+			sproutHead: "ref: refs/heads/joel/a-work-branch\n",
+			env: { PI_ROOM_CUT_TAKES_MOVED: "1" },
+		});
+
+		await until("it to quit as parked", () => room.quits.length === 1);
+
+		expect(room.order).toEqual(["take back", "name"]);
+	});
+
+	it("never asks where a file lies in place of the folder it runs in", async () => {
+		const room = seat({ folderFile: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in is gone, where a start made again would begin, so it keeps the code it runs",
+		]);
+	});
+
+	it("never asks where nothing says which folder it runs in", async () => {
+		const room = seat({ folderUntold: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and whether the folder it runs in still stands can't be told, so it keeps the code it runs",
+		]);
+	});
+
+	it("never asks for a seat without its folder as its run ends either", async () => {
+		const room = seat({ folderGone: true, spreadMs: MINUTE });
+
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+	});
+
+	it("stays, and takes back what it named, where its tree left its sprout's branch while its node was asked", async () => {
+		const room = seat({
+			spreadMs: MINUTE,
+			sproutHead: `ref: refs/heads/${SPROUT}\n`,
+		});
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("its node to be asked", () => room.order.includes("name"));
+
+		writeFileSync(
+			join(room.runs, "..", "..", ".git", "HEAD"),
+			"ref: refs/heads/joel/a-work-branch\n",
+		);
+		room.answer();
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+		await quietFor(LOOK_MS);
+
+		expect(
+			room.quits,
+			"a quit here is an exit nothing undoes: the start would begin outside its tree",
+		).toEqual([]);
+		expect(room.steps).toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+	});
+
+	it("stays, and takes back what it named, where its folder went while its node was asked", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("its node to be asked", () => room.order.includes("name"));
+
+		rmSync(room.runs, { recursive: true });
+		room.answer();
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+		await quietFor(LOOK_MS);
+
+		expect(
+			room.quits,
+			"a quit here is an exit nothing undoes: the start would have nowhere to begin",
+		).toEqual([]);
+		expect(room.steps).toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in is gone, where a start made again would begin, so it keeps the code it runs",
+		]);
+	});
+
+	it("asks once a folder stands at its path, where its own was never removed", async () => {
+		const room = seat({ folderGone: true });
+		await quietFor(LOOK_MS * 2);
+
+		mkdirSync(room.runs);
+		await until("it to quit as parked", () => room.quits.length === 1);
+
+		expect(room.order).toEqual(["take back", "name"]);
+	});
+
+	it("never asks where its folder was removed and another made at its path", async () => {
+		const room = seat({ folderRemade: true });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(
+			room.order,
+			"a holder keeps the folder it began in, so a start may begin in the removed one",
+		).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and the folder it runs in was removed, whatever stands at its path now, and a start made again may begin in the removed one, so it keeps the code it runs",
+		]);
+	});
+
+	it("stays, and takes back what it named, where its folder was removed and made again while its node was asked", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("its node to be asked", () => room.order.includes("name"));
+
+		room.state.removed = true;
+		room.answer();
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+
+		expect(room.quits).toEqual([]);
+		expect(room.order).toEqual(["take back", "name", "take back"]);
 	});
 
 	it("never asks it as its run ends either", async () => {

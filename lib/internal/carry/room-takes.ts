@@ -15,8 +15,10 @@
  * name under home alone, `~/world/trees` by a tree's name or as its
  * `src`, since a room's home reaches those trees by that name whatever
  * it leads to here. It can't see the room, so four things a room may
- * still refuse on arrival pass here: a room on a harness from before
- * its arrival made such trees, a room whose broker cuts its trees
+ * still refuse on arrival pass here: a room whose pi-carry is from
+ * before its arrival made such trees (unless the carry's order holds
+ * the room's own word on that, {@link roomRefusesOrdered}, which the
+ * person's own Carry never does), a room whose broker cuts its trees
  * elsewhere than under home, a place where something already
  * stands in the room's shared trees that is neither the tree as
  * carried nor one this session's own arrival left there
@@ -52,6 +54,7 @@ import {
 	ROOM_CHECKOUT_ROOTS,
 	roomSharesPlace,
 } from "./arrival-place.ts";
+import { type RoomTreesSaid, roomTreesSaid } from "./arrival-takes.ts";
 import { withinHome } from "./handover.ts";
 import { heldOnce } from "./held-once.ts";
 import { isGone, staysHere } from "./stays-here.ts";
@@ -144,6 +147,56 @@ export async function roomRefusesCarry(
 	}
 	return refusal(to, named(going, leaving));
 }
+
+/**
+ * As {@link roomRefusesCarry}, for a carry whose order may hold the
+ * room's own word on what its pi-carry takes (`going.takes`,
+ * arrival-takes.ts). Where it holds one, a tree the carry takes that
+ * is bound for the room's shared trees is refused too, unless the
+ * word says its arrival makes such a tree: it gives a session that
+ * stays, running, rather than one ended here whose arrival refused
+ * its tree, and it costs every such carry to a room that declared
+ * nothing, whatever pi-carry it has, until its declaration is
+ * written. An order with no word is judged by the room's name alone,
+ * as every carry was. A tree in the broker's trees is never judged by
+ * the word: every pi-carry puts one there.
+ */
+export async function roomRefusesOrdered(
+	going: { readonly to: string; readonly takes?: string },
+	held: readonly string[],
+	exec: Exec,
+	from?: LeavingFrom,
+): Promise<string | undefined> {
+	const byName = await roomRefusesCarry(going.to, held, exec, from);
+	if (byName !== undefined || going.takes === undefined) return byName;
+	if (!isRoom(going.to)) return undefined;
+	const said = roomTreesSaid(going.takes);
+	if (said === "made") return undefined;
+	const leaving = from ?? thisMachine();
+	const shared: string[] = [];
+	for (const tree of heldOnce(held, leaving.home)) {
+		if (!roomSharesPlace(withinHome(tree, leaving.home))) continue;
+		if (!(await staysHere(exec, tree))) shared.push(tree);
+	}
+	const tree = named(shared, leaving);
+	if (tree === undefined) return undefined;
+	return `it holds ${tree}, which ${oneLine(going.to)} makes in the trees its sessions share only with a pi-carry that says so, and ${WORD_SAID[said]}`;
+}
+
+/**
+ * How a refusal ends for each word that doesn't say such a tree is
+ * made. A room that declared none and a word that can't be read are
+ * mended in different places, the room's declaration and whatever
+ * wrote the word, so each is said as itself, with the verb that
+ * prints the line.
+ */
+const WORD_SAID: Record<Exclude<RoomTreesSaid, "made">, string> = {
+	unsaid:
+		"the room declared nothing of its pi-carry: `pi-carry takes`, run there, prints what to declare",
+	unread:
+		"what came as the room's word is no line this harness reads: `pi-carry takes`, run there, prints one",
+	"not made": "the room's pi-carry says it makes none",
+};
 
 /**
  * `why`, a refusal as {@link roomRefuses} says it, said to the person

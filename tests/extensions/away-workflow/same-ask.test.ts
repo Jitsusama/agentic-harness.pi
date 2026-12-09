@@ -58,6 +58,8 @@ function session(id: string | null = "sess-1") {
 		live,
 		/** A run ends on `text`. */
 		ends: (text: string) => here.settled(ctx as never, text),
+		/** A run his absence judges rests blocked on `text`. */
+		rests: (text: string, answers = false) => here.restedBlocked(text, answers),
 		/** Each time a want was said, its settles left out. */
 		says: () => said.filter((one) => one[1] !== null),
 	};
@@ -181,6 +183,87 @@ describe("an ask that only looks the same", () => {
 		ends(`A peer wrote; nothing changes.\n\n${ASK}`);
 
 		expect(says()).toHaveLength(2);
+	});
+});
+
+describe("a run his absence judges that rests on the block it last said", () => {
+	const BLOCK = "Blocked: the login needs his hands";
+
+	it("says the block once, however many runs rest on it", () => {
+		const { said, rests } = session();
+
+		rests(`The registry refused.\n\n${BLOCK}`);
+		for (let run = 2; run <= 11; run++) {
+			rests(`A peer wrote (run ${run}); nothing changes.\n\n${BLOCK}`);
+		}
+
+		expect(said).toEqual([
+			[
+				"blocked",
+				BLOCK.slice("Blocked: ".length),
+				`The registry refused.\n\n${BLOCK}`,
+			],
+		]);
+	});
+
+	it("says a block whose words changed", () => {
+		const { says, rests } = session();
+
+		rests(BLOCK);
+		rests("Blocked: the token expired, and only he can renew it");
+
+		expect(says()).toHaveLength(2);
+	});
+
+	it("says a block that names nothing each time", () => {
+		const { says, rests } = session();
+
+		rests("The login failed.\n\nBlocked:");
+		rests("The disk is full.\n\nBlocked:");
+
+		expect(says()).toHaveLength(2);
+		expect(says()[1]?.[2]).toContain("The disk is full.");
+	});
+
+	it("says it again where its file says it stands and nothing is being said", () => {
+		const { says, live, rests } = session();
+
+		rests(BLOCK);
+		live.clear();
+		rests(`A peer wrote; nothing changes.\n\n${BLOCK}`);
+
+		expect(says()).toHaveLength(2);
+	});
+
+	// A run his absence judges that ends with nothing left for him takes
+	// the block back itself (index.ts): none of those settles here.
+	it("says it again once the block was taken back between", () => {
+		const { says, rests, wants } = session();
+
+		rests(BLOCK);
+		wants.settle("blocked");
+		rests(BLOCK);
+
+		expect(says()).toHaveLength(2);
+	});
+
+	it("says a reply that answers a line of his, though the block stands", () => {
+		const { says, rests } = session();
+
+		rests(BLOCK);
+		rests(`The log is above.\n\n${BLOCK}`, true);
+
+		expect(says()).toHaveLength(2);
+		expect(says()[1]?.[2]).toContain("The log is above.");
+	});
+
+	it("says the block he was told of here, as he left, nothing anew", () => {
+		const { says, rests, ends } = session();
+
+		ends(`The registry refused.\n\n${BLOCK}`);
+		rests(`A peer wrote; nothing changes.\n\n${BLOCK}`);
+
+		expect(says()).toHaveLength(1);
 	});
 });
 

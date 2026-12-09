@@ -24,12 +24,14 @@
  * read by lib/mesh/started-own.ts.
  */
 
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { createConnection } from "node:net";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { recordSays } from "../carry/begins.ts";
+import { isGone } from "../files/errno.ts";
 import { sessionFolderOf } from "../quest/reopening/carried.ts";
+import { sitsInRemoved } from "../session/remade-folder.ts";
 
 /** The link a room's node lays its harness under, read as a session starts. */
 export const LAID_HARNESS = "/nix/var/nix/profiles/node-harness";
@@ -186,6 +188,66 @@ export function startMisses(
 		beginsWhereItLies(sessionFile, reads, lies, begins)
 		? undefined
 		: START_MISSES;
+}
+
+/**
+ * Why a room's seat asks for no start made again where the folder it
+ * runs in is gone.
+ */
+export const FOLDER_GONE =
+	"the folder it runs in is gone, where a start made again would begin";
+
+/**
+ * Why not where that folder was removed and one stands at its path
+ * again: a holder keeps the folder it began in, not the path.
+ */
+export const FOLDER_REMADE =
+	"the folder it runs in was removed, whatever stands at its path now, and a start made again may begin in the removed one";
+
+/** Why not where that can't be told. */
+export const FOLDER_UNREAD =
+	"whether the folder it runs in still stands can't be told";
+
+/** How {@link folderMisses} reads the folder; the machine's own by default. */
+export interface FolderReads {
+	readonly stat?: (path: string) => { isDirectory(): boolean };
+	/** Whether the kernel names the folder this process sits in removed. */
+	readonly removed?: () => boolean;
+}
+
+/**
+ * Why a start made again on a room would have nowhere to begin, or
+ * nothing where the folder the seat runs in still stands.
+ *
+ * A room's node starts a seat again in its hold's folder, the one its
+ * pi runs in. A seat whose work is done may sit on for days with that
+ * folder removed under it. On 9 December such a seat heard of a laid
+ * harness, asked, was told yes and quit, and nothing came back. So a
+ * seat asks for a start only where that folder stands as a folder, by
+ * a whole path, and never where it can't be told.
+ *
+ * Nor where the kernel names the folder this pi sits in removed,
+ * though one stands at its path again: a holder that has run for hours
+ * keeps the folder it began in, not the path (session/remade-folder.ts),
+ * and whether a room's hold enters the path afresh is not read from
+ * here. A park's own way out is another's (session/park.ts) and asks
+ * nothing of this.
+ */
+export function folderMisses(
+	folder: string | undefined,
+	{ stat = statSync, removed = sitsInRemoved }: FolderReads = {},
+): string | undefined {
+	// A path that isn't whole names a folder only from where this pi
+	// sits, which is the very thing in question.
+	if (folder === undefined || !isAbsolute(folder)) return FOLDER_UNREAD;
+	try {
+		if (!stat(folder).isDirectory()) return FOLDER_GONE;
+	} catch (error) {
+		// Nothing there, or a file along the way, is a folder gone; any
+		// other failure says nothing of it either way.
+		return isGone(error) ? FOLDER_GONE : FOLDER_UNREAD;
+	}
+	return removed() ? FOLDER_REMADE : undefined;
 }
 
 /**

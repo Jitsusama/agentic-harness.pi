@@ -6,6 +6,10 @@ One process's shared state and how its callers take turns.
 
 - **`async-mutex.ts`**: a FIFO mutex for critical sections within
   one process.
+- **`nested.ts`**: the processes a reader sees that count their pids
+  in a namespace below its own, each by the pid it counts itself as
+  and its start, so a record a fenced pi wrote can be judged from
+  outside its fence.
 - **`pid-namespace.ts`**: whether this process is in a pid namespace
   of its own, as a fenced lane and a cloud room's pi are, where its
   pid names it to nobody outside.

@@ -512,7 +512,7 @@ export function createState(
 			stoppingFromOutside(m.ctx);
 			m.ctx.abort?.();
 		},
-		holds: (runEnded, to) =>
+		holds: (runEnded, going) =>
 			orderedHolds(
 				{
 					ctx: m.ctx,
@@ -521,7 +521,7 @@ export function createState(
 					board,
 					session: m.peer?.session ?? "",
 					ownCarry: orderedHold,
-					to,
+					going,
 				},
 				runEnded,
 			),

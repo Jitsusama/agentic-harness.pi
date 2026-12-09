@@ -11,6 +11,7 @@
  *   node scripts/pi-carry.ts fence <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts settle <quest> --session <id>
  *   node scripts/pi-carry.ts begins --session <id>
+ *   node scripts/pi-carry.ts takes
  *
  * The first, run on the machine the quest leaves once its steered
  * sessions have carried their own, carries the rest into the quest's
@@ -89,6 +90,14 @@
  * answer only at exit 0, as one line that is a whole path, and starts
  * as it always did on anything else.
  *
+ * The seventh prints one line saying what this pi-carry's arrival
+ * takes on the machine it is run on, and nothing else
+ * (lib/internal/carry/arrival-takes.ts). Whoever lays a pi-carry on a
+ * room writes that line into the room's declaration, so a machine a
+ * session would leave for the room is told, while the session still
+ * runs, whether a tree bound for the room's shared trees is made
+ * there. It reads none of the person's state.
+ *
  * Each exits 64 when it was asked wrongly. `--help` says how to ask it,
  * on stdout, before any of the person's state is read.
  */
@@ -118,6 +127,7 @@ import {
 	tellOfKept,
 	untoldOf,
 } from "../lib/internal/carry/arrival-record.ts";
+import { takesSaid } from "../lib/internal/carry/arrival-takes.ts";
 import { arrive, arrivedIn, lackingOf } from "../lib/internal/carry/arrive.ts";
 import { arrivingHere } from "../lib/internal/carry/arriving-here.ts";
 import { beginsOf } from "../lib/internal/carry/begins.ts";
@@ -231,6 +241,13 @@ const { values, positionals } = (() => {
 		return refuse(messageOf(error));
 	}
 })();
+
+if (positionals[0] === "takes") {
+	const more = Object.values(values).some((word) => word !== undefined);
+	if (positionals.length > 1 || more) refuse("Say it alone: pi-carry takes.");
+	process.stdout.write(`${takesSaid()}\n`);
+	process.exit(0);
+}
 
 if (positionals[0] === "begins") {
 	const { session, to, from, by, why } = values;
