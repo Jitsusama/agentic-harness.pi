@@ -52,9 +52,8 @@ async function manyFiles(tree: string): Promise<void> {
 }
 
 /**
- * What `work.txt` is edited to: longer than what was committed, since
- * git reads an edit of the same length, made in the second the file
- * was last added, as no change on an index copied a second later.
+ * What `work.txt` is edited to. An edit of the same length, made in
+ * the second the file was last added, is changes-index-copy.test.ts's.
  */
 const EDITED = "edited since the commit\n";
 
