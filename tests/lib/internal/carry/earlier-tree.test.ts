@@ -609,7 +609,7 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
-	it("is not what is put aside where a link put at its folder after it was judged leads to another's tree, which is put back", async () => {
+	it("is not moved at all where a link put at its folder after it was judged leads to another's tree", async () => {
 		const back = await returning();
 		const { room, tree, stood } = back;
 		const real = join(folder(made, "moved"), "app");
@@ -623,7 +623,10 @@ describe("a returning session's tree as the carried one is put in its place", ()
 			return undefined;
 		});
 
-		expect(refused).toEqual({ did: "refused", why: NOT_JUDGED });
+		expect(refused).toEqual({
+			did: "refused",
+			why: `The folder its place lies in, ${dirname(tree)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+		});
 		expect(readdirSync(theirs), "what the link leads to").toEqual([
 			"theirs.txt",
 		]);

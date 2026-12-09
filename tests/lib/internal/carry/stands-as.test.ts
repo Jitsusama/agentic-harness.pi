@@ -30,9 +30,20 @@ describe("which folder stands at a path", () => {
 	it("is said by the disk's number for it and when it was made", () => {
 		const dir = join(folder(made, "judged"), "src");
 		mkdirSync(dir);
-		const { dev, ino, birthtimeNs } = lstatSync(dir, { bigint: true });
+		const { ino, birthtimeNs } = lstatSync(dir, { bigint: true });
 
-		expect(standsAs(dir)).toBe(`${dev}:${ino}:${birthtimeNs}`);
+		expect(standsAs(dir)).toBe(`${ino}:${birthtimeNs}`);
+	});
+
+	// A record keeps it across the days a session is away, and a disk
+	// mounted again may be counted anew.
+	it("holds nothing of how the machine counts its disks", () => {
+		const dir = join(folder(made, "judged"), "src");
+		mkdirSync(dir);
+		const { dev } = lstatSync(dir, { bigint: true });
+
+		expect(standsAs(dir)?.split(":"), "its parts").toHaveLength(2);
+		expect(standsAs(dir)?.split(":")).not.toContain(String(dev));
 	});
 
 	it("is the same folder under another name", () => {

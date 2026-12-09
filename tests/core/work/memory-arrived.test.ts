@@ -1,0 +1,180 @@
+/**
+ * What a record says of how its tree arrived is the disk's as read
+ * under the record's lock, whoever writes the record: a session that
+ * takes the tree up from a copy it read earlier writes no older word
+ * back, and the one writer of that word changes it there.
+ */
+
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ProcessFacts } from "../../../lib/core/process/index.ts";
+import type { HeldTree } from "../../../lib/core/work/broker.ts";
+import { createTreeMemory } from "../../../lib/core/work/memory.ts";
+
+let root: string;
+let cut: string;
+
+/** This process, as one the machine says the start of. */
+const KNOWN: ProcessFacts = {
+	alive: (pid) => pid === process.pid,
+	startedAt: async (pid) => (pid === process.pid ? 5000 : undefined),
+};
+
+/** This process, as one the machine won't say the start of. */
+const UNKNOWN: ProcessFacts = {
+	alive: (pid) => pid === process.pid,
+	startedAt: async () => undefined,
+};
+
+/** Each way a holder is written down: with a process to name, and with none. */
+const HOLDERS = [
+	["a process it can name", KNOWN],
+	["no process it can name", UNKNOWN],
+] as const;
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "work-memory-arrived-"));
+	cut = join(root, "cut");
+});
+
+afterEach(() => {
+	rmSync(root, { recursive: true, force: true });
+});
+
+/** A tree on disk under `key`, as whoever put it in place filed it. */
+function placed(key: string, more: Partial<HeldTree> = {}): HeldTree {
+	const path = join(root, key);
+	mkdirSync(path, { recursive: true });
+	return {
+		identity: { key, shareable: false },
+		path,
+		providerId: "carried",
+		...more,
+	};
+}
+
+/** What the record under `key` says of how its tree arrived. */
+function arrivedOf(key: string): unknown {
+	return createTreeMemory(cut)
+		.recall()
+		.find((tree) => tree.identity.key === key)?.arrived;
+}
+
+describe.each(HOLDERS)(
+	"a record's word of how its tree arrived, written with %s",
+	(_how, facts) => {
+		it("stays the disk's where a session takes the tree up from a copy read before it changed", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+			memory.remember(placed("app", { arrived: { carries: ["first"] } }));
+			const [read] = memory.recall();
+			if (read === undefined) throw new Error("no record was read");
+			memory.remember({ ...read, arrived: { carries: ["first", "second"] } });
+
+			await memory.rememberHeldByUs(read, facts);
+
+			expect(arrivedOf("app")).toEqual({ carries: ["first", "second"] });
+		});
+
+		it("stays the disk's where the tree is only named, not asked for", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+			memory.remember(placed("app", { arrived: { carries: ["first"] } }));
+			const [read] = memory.recall();
+			if (read === undefined) throw new Error("no record was read");
+			memory.remember({ ...read, arrived: { carries: ["first", "second"] } });
+
+			await memory.rememberHeldByUs(read, facts, { asked: false });
+
+			expect(arrivedOf("app")).toEqual({ carries: ["first", "second"] });
+		});
+
+		it("is none where the disk's record says none, whatever the copy handed over says", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+			const tree = placed("app");
+			memory.remember(tree);
+
+			await memory.rememberHeldByUs(
+				{ ...tree, arrived: { carries: ["made up"] } },
+				facts,
+			);
+
+			expect(arrivedOf("app")).toBeUndefined();
+		});
+
+		it("is the copy's where no record of the tree stands yet", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+
+			await memory.rememberHeldByUs(
+				placed("app", { arrived: { carries: ["first"] } }),
+				facts,
+			);
+
+			expect(arrivedOf("app")).toEqual({ carries: ["first"] });
+		});
+
+		it("is what its writer makes of the disk's, handed what the record says under the lock", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+			memory.remember(placed("app", { arrived: { carries: ["first"] } }));
+			const [read] = memory.recall();
+			if (read === undefined) throw new Error("no record was read");
+			memory.remember({ ...read, arrived: { carries: ["first", "second"] } });
+			const handed: unknown[] = [];
+
+			await memory.rememberHeldByUs(read, facts, {
+				arrived: (was) => {
+					handed.push(was);
+					return { carries: ["first", "second", "third"] };
+				},
+			});
+
+			expect(handed, "what its writer was handed").toEqual([
+				{ carries: ["first", "second"] },
+			]);
+			expect(arrivedOf("app")).toEqual({
+				carries: ["first", "second", "third"],
+			});
+		});
+
+		it("hands its writer nothing where no record stands, and writes none where it answers none", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+			const handed: unknown[] = [];
+
+			await memory.rememberHeldByUs(
+				placed("app", { arrived: { carries: ["made up"] } }),
+				facts,
+				{
+					arrived: (was) => {
+						handed.push(was);
+						return undefined;
+					},
+				},
+			);
+
+			expect(handed).toEqual([undefined]);
+			expect(arrivedOf("app")).toBeUndefined();
+			expect(
+				createTreeMemory(cut).recall()[0]?.sessions,
+				"the record is written all the same",
+			).toEqual(["s-one"]);
+		});
+
+		it("is its own record's, never a twin's filed under another key", async () => {
+			const memory = createTreeMemory(cut, { sessions: () => ["s-one"] });
+			const tree = placed("app");
+			memory.remember({
+				...tree,
+				identity: { key: "a-twin", shareable: false },
+				arrived: { carries: ["the twin's"] },
+			});
+			memory.remember(tree);
+
+			await memory.rememberHeldByUs(tree, facts);
+
+			expect(arrivedOf("app"), "its own").toBeUndefined();
+			expect(arrivedOf("a-twin"), "the twin's").toEqual({
+				carries: ["the twin's"],
+			});
+		});
+	},
+);

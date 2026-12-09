@@ -450,7 +450,7 @@ describe("a session that arrives with a tree", () => {
 		);
 
 		expect(unheld).toBe(
-			`The work tool's records hold another tree, "${other}", under the name this one is filed under, carried-src-theirs, so it wasn't written over and a carry onward from here leaves this tree behind.`,
+			`The work tool's records hold another tree, "${other}", under the name this one is filed under, "carried-src-theirs", so it wasn't written over and a carry onward from here leaves this tree behind.`,
 		);
 		expect(written(records), "the records after").toEqual(before);
 	});

@@ -86,6 +86,40 @@ describe("telling an arrived session of its trees", () => {
 		expect(warned).toEqual([]);
 	});
 
+	it("tells once of a folder moved whose line is handed over again, as another line that says the same of it", () => {
+		const root = folder(made, "steer");
+		const { teller } = telling(root);
+		// As it came, before the records were asked of its tree.
+		teller.said({ ...ASIDE });
+		steersOf(root);
+		// As its line is said, with what the records said of it since.
+		const again = { ...ASIDE, unheld: "It couldn't be written." };
+
+		expect(teller.said(again), "told of once already").toBeUndefined();
+		const told = teller.ended([again]);
+
+		expect(told, "only what the records don't name").toHaveLength(1);
+		expect(steersOf(root)).toEqual([
+			expect.stringMatching(
+				/^This session arrived on this machine with 1 tree/,
+			),
+		]);
+	});
+
+	it("tells again of a place whose folder was moved elsewhere than it told of", () => {
+		const root = folder(made, "steer");
+		const { teller } = telling(root);
+		teller.said(ASIDE);
+		steersOf(root);
+
+		const told = teller.said({ ...ASIDE, earlier: "/kept/app.earlier-9" });
+
+		expect(told, "the steer's name").toEqual(expect.any(String));
+		expect(steersOf(root)).toEqual([
+			expect.stringMatching(/is kept at "\/kept\/app\.earlier-9"/),
+		]);
+	});
+
 	it("tells of a folder that isn't the session's, moved and not moved back, as its line is said and in words of its own", () => {
 		const root = folder(made, "steer");
 		const { teller } = telling(root);

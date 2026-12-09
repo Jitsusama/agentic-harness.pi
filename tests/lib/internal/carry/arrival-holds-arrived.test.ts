@@ -90,6 +90,77 @@ describe("the record of a tree an arrival made", () => {
 		});
 	});
 
+	// Whoever made it looked where it was made, which no fenced command
+	// writes; what stands at its place a moment later may be another.
+	it("says the folder its maker says it made, not what stands at its place by then", async () => {
+		const { records, tree, holding } = arrivedAt();
+		const stood = standsAs(tree);
+		madeAgain(tree);
+
+		await holdArrived({ ...holding, carry: "t1" }, tree, true, stood);
+
+		expect(stood, "the folder that was made").toEqual(expect.any(String));
+		expect(recordIn(records).arrived).toEqual({ stood, carries: ["t1"] });
+	});
+
+	it("keeps the carry of each of two arrivals that found the tree standing at once", async () => {
+		const { records, tree, holding } = arrivedAt();
+		await holdArrived({ ...holding, carry: "t1" }, tree, true);
+
+		// Each reads the record before either writes it.
+		await Promise.all([
+			holdArrived({ ...holding, carry: "t2" }, tree, false),
+			holdArrived({ ...holding, carry: "t3" }, tree, false),
+		]);
+
+		const { arrived } = recordIn(records) as {
+			arrived: { carries: string[] };
+		};
+		expect([...arrived.carries].sort()).toEqual(["t1", "t2", "t3"]);
+	});
+
+	it("keeps the folder a second arrival made where one that only found it standing writes after", async () => {
+		const { records, tree, holding } = arrivedAt();
+		await holdArrived({ ...holding, carry: "t1" }, tree, true);
+		madeAgain(tree);
+
+		await Promise.all([
+			holdArrived({ ...holding, carry: "t2" }, tree, true),
+			holdArrived({ ...holding, carry: "t3" }, tree, false),
+		]);
+
+		const { arrived } = recordIn(records) as {
+			arrived: { stood: string; carries: string[] };
+		};
+		expect(arrived.stood, "the folder that stands").toBe(standsAs(tree));
+		expect([...arrived.carries].sort()).toEqual(["t1", "t2", "t3"]);
+	});
+
+	// A pi that read the record before an arrival changed it writes its
+	// copy back as it takes the tree up: the carry must not go with it.
+	it.each([
+		["asks for the tree", undefined],
+		["only names the tree", { asked: false }],
+	] as const)(
+		"keeps a carry where a session that read the record before it %s after",
+		async (_what, how) => {
+			const { records, tree, holding } = arrivedAt();
+			await holdArrived({ ...holding, carry: "t1" }, tree, true);
+			const stood = standsAs(tree);
+			const memory = createTreeMemory(records, { sessions: () => [SESSION] });
+			const [read] = memory.recall();
+			if (read === undefined) throw new Error("no record was read");
+			await holdArrived({ ...holding, carry: "t2" }, tree, false);
+
+			await memory.rememberHeldByUs(read, undefined, how);
+
+			expect(recordIn(records).arrived).toEqual({
+				stood,
+				carries: ["t1", "t2"],
+			});
+		},
+	);
+
 	it("gains a carry that found the tree standing, and keeps the folder it says", async () => {
 		const { records, tree, holding } = arrivedAt();
 		await holdArrived({ ...holding, carry: "t1" }, tree, true);

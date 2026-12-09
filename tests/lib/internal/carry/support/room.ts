@@ -137,6 +137,11 @@ interface Arriving {
 	readonly runsHere?: (() => boolean) | null;
 	/** The session asked to arrive; the one carried where left out. */
 	readonly session?: string;
+	/**
+	 * Hears of a tree a folder was moved for, handed how many lines the
+	 * arrival had said by then.
+	 */
+	readonly moved?: (line: ArrivalLine, said: number) => void;
 }
 
 /** Arrives on `room`, keeping every line said and each git run. */
@@ -151,6 +156,7 @@ export async function arriveOn(
 		working,
 		runsHere = () => false,
 		session,
+		moved,
 	}: Arriving = {},
 ) {
 	const said: ArrivalLine[] = [];
@@ -185,6 +191,9 @@ export async function arriveOn(
 			...(records === undefined ? {} : { records }),
 			...(working === undefined ? {} : { working }),
 			...(runsHere === null ? {} : { runsHere }),
+			...(moved === undefined
+				? {}
+				: { moved: (line) => moved(line, said.length) }),
 		});
 		const tree = said.find((line) => line.kind === "tree");
 		return {

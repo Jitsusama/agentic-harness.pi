@@ -115,6 +115,31 @@ describe("a folder moved as a tree came to be put aside that isn't the one judge
 		expect(existsSync(path), "anything at the place").toBe(false);
 	});
 
+	// The rename would take a folder from wherever the link leads, one
+	// no fence may grant the session, so nothing is renamed at all.
+	it("is not moved at all where the folder its place lies in leads elsewhere before the first rename", () => {
+		const { trees, aside, path } = placeTaken();
+		const elsewhere = join(folder(made, "elsewhere"), "app");
+		mkdirSync(join(elsewhere, "src"), { recursive: true });
+		writeFileSync(join(elsewhere, "src", "another.txt"), "another's\n");
+		renameSync(dirname(path), join(trees, "app-moved"));
+		symlinkSync(elsewhere, dirname(path));
+		const judged = standsAs(join(elsewhere, "src"));
+		const renamed: string[] = [];
+		renaming.before = (from) => renamed.push(from);
+
+		const put = putAside(path, trees, aside, 7, judged ?? "");
+
+		expect(put).toEqual({
+			refused: `The folder its place lies in, ${dirname(path)}, leads elsewhere by now, so the tree this session left there before isn't moved through it.`,
+		});
+		expect(renamed, "what it renamed").toEqual([]);
+		expect(readdirSync(join(elsewhere, "src")), "where the link leads").toEqual(
+			["another.txt"],
+		);
+		expect(readdirSync(aside), "what was put aside").toEqual([]);
+	});
+
 	// A link put above the place between the two renames takes the
 	// second wherever it leads.
 	it("is said to lie elsewhere where the place's name led elsewhere by the time it was put back", () => {

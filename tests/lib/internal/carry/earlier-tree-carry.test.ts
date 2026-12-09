@@ -9,6 +9,7 @@
 import {
 	copyFileSync,
 	existsSync,
+	mkdirSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
@@ -302,5 +303,61 @@ describe("the carried tree put in the place of one put aside", () => {
 		expect(record.arrived.stood, "the folder that stands there").toBe(
 			standsAs(tree),
 		);
+	});
+
+	/** The one record in `records`, as it reads now. */
+	const recordIn = (records: string) =>
+		readdirSync(records)
+			.filter((name) => name.endsWith(".json"))
+			.map((name) => JSON.parse(readFileSync(join(records, name), "utf8")))[0];
+
+	// Its record may fail to be written, or the arrival be killed as it
+	// is: where the earlier tree lies is said before either.
+	it("is told of with where the earlier one lies before its record is written or any line of it said", async () => {
+		const { room, records, from } = await returningTo(made);
+		const heard: unknown[] = [];
+
+		const { tree: line, said } = await arriveOn(made, room, from, {
+			records,
+			moved: (told, lines) =>
+				heard.push({
+					told,
+					lines,
+					carries: recordIn(records).arrived.carries.length,
+				}),
+		});
+
+		expect(line).toMatchObject({ did: "cloned", earlier: expect.any(String) });
+		expect(heard).toEqual([
+			{
+				told: line,
+				lines: said.findIndex((one) => one === line),
+				carries: 1,
+			},
+		]);
+		expect(recordIn(records).arrived.carries, "the carries after").toHaveLength(
+			2,
+		);
+	});
+
+	// What was made is looked at where it was made, which no fenced
+	// command writes: the place is anyone's a moment after.
+	it("is recorded as the folder the arrival made, whatever stands at its place by the time its record is written", async () => {
+		const { room, records, from, tree } = await returningTo(made);
+		let madeAs: string | undefined;
+
+		const { tree: line } = await arriveOn(made, room, from, {
+			records,
+			moved: () => {
+				madeAs = standsAs(tree);
+				renameSync(tree, `${tree}.made`);
+				mkdirSync(tree);
+			},
+		});
+
+		expect(madeAs, "the folder it made").toEqual(expect.any(String));
+		expect(recordIn(records).arrived.stood).toBe(madeAs);
+		expect(standsAs(tree), "what stands there by then").not.toBe(madeAs);
+		expect(line, "the line of its tree").not.toHaveProperty("stood");
 	});
 });
