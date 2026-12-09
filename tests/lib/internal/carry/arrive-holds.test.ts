@@ -17,7 +17,10 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
-import { holdArrived } from "../../../../lib/internal/carry/arrival-holds.ts";
+import {
+	holdArrived,
+	tellUnheld,
+} from "../../../../lib/internal/carry/arrival-holds.ts";
 import {
 	type ArrivalLine,
 	type Arriving,
@@ -25,6 +28,8 @@ import {
 } from "../../../../lib/internal/carry/arrive.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import { doneFileOf } from "../../../../lib/internal/carry/handover.ts";
+import { sessionAddress } from "../../../../lib/mesh/address.ts";
+import { inboxOf, takeSteers } from "../../../../lib/mesh/steer.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	arrivals,
@@ -493,5 +498,72 @@ describe("a session that arrives with a tree", () => {
 				),
 			},
 		]);
+	});
+});
+
+// Nothing reads an arrival's lines once the hold that ran it ends.
+describe("telling an arrived session which trees the records don't name it on", () => {
+	const steersOf = (root: string) =>
+		takeSteers(inboxOf(root, sessionAddress(SESSION)), "1").steers;
+
+	it("steers it as the machine's pi-carry, naming each such tree in quotes with why", () => {
+		const root = folder(made, "steer");
+
+		tellUnheld(root, SESSION, [
+			{
+				kind: "tree",
+				path: "/home/w/src/app",
+				unheld: "It stood here before.",
+			},
+			{ kind: "tree", path: "/home/w/src/held" },
+			{
+				kind: "tree",
+				path: "/home/w/src/lib",
+				unheld: "No record\nwas written.",
+			},
+			{ kind: "sessions" },
+		]);
+
+		const [steer, ...more] = steersOf(root);
+		expect(more).toEqual([]);
+		expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
+		expect(steer).not.toHaveProperty("act");
+		expect(steer?.text).toBe(
+			'This session arrived on this machine with 2 trees the work tool\'s records don\'t name it on. A carry of it onward from here leaves each such tree behind, with what is committed in it since. "/home/w/src/app": It stood here before. "/home/w/src/lib": No record was written. No later arrival writes those records, and nothing else reads what an arrival said once it ends.',
+		);
+	});
+
+	it("names five and counts the rest, each why bounded", () => {
+		const root = folder(made, "steer");
+		const long = `${"a".repeat(2000)}.`;
+
+		tellUnheld(
+			root,
+			SESSION,
+			[1, 2, 3, 4, 5, 6, 7].map((n) => ({
+				kind: "tree",
+				path: `/home/w/src/t${n}`,
+				unheld: n === 1 ? long : "Unwritten.",
+			})),
+		);
+
+		const text = steersOf(root)[0]?.text ?? "";
+		expect(text).toContain("with 7 trees the work tool's records");
+		expect(text).toContain('"/home/w/src/t5": Unwritten. And 2 more,');
+		expect(text).not.toContain("/home/w/src/t6");
+		expect(text.length, "the long why is cut").toBeLessThan(1500);
+	});
+
+	it("says nothing where every tree was written down", () => {
+		const root = folder(made, "steer");
+
+		expect(
+			tellUnheld(root, SESSION, [
+				{ kind: "tree", path: "/home/w/src/app" },
+				{ kind: "failed", path: "/x", unheld: "Not a tree's line." },
+			]),
+		).toBeUndefined();
+
+		expect(steersOf(root)).toEqual([]);
 	});
 });

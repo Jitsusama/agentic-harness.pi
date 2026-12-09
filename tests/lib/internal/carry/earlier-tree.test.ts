@@ -5,12 +5,14 @@
  * and the arrival is refused as it was.
  */
 
+import { spawn } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -60,6 +62,13 @@ const NOT_AS_CARRIED =
 const stays = (why: string) =>
 	`${NOT_AS_CARRIED} Nor is it put aside for the carried one, so that no tree another may be working in is moved from under it: ${why}.`;
 
+/** How a folder that wasn't the one judged is refused, once it is put back. */
+const NOT_JUDGED =
+	"What stood there when it came to be put aside isn't the tree judged this session's own, so it was put back and nothing is put aside: only a tree that was judged is ever moved.";
+
+/** What {@link returning} answers. */
+type Returning = Awaited<ReturnType<typeof returning>>;
+
 /**
  * A session's tree carried to a room, where it arrived and left work,
  * and carried there again from elsewhere with a commit made since.
@@ -98,6 +107,16 @@ function rewritten(
 		const record = JSON.parse(readFileSync(file, "utf8"));
 		writeFileSync(file, JSON.stringify(changed(record)));
 	}
+}
+
+/** Files a second record of the tree at `path`, as `git-worktree` cut it. */
+function twinned(records: string, path: string, sessions: string[]): void {
+	createTreeMemory(records).remember({
+		identity: { key: "a-twin", shareable: false },
+		path,
+		providerId: "git-worktree",
+		sessions,
+	});
 }
 
 describe("a session carried back to a room where the tree it left stands", () => {
@@ -141,6 +160,30 @@ describe("a session carried back to a room where the tree it left stands", () =>
 		const [kept] = readdirSync(room.aside);
 		expect(kept).toMatch(/^app\.earlier-\d+$/);
 		expect(line).toMatchObject({ earlier: join(room.aside, kept ?? "") });
+		expect(whole, "it arrived whole").toBe(true);
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+	});
+
+	// The broker's records spell a folder as whoever wrote them did.
+	it("has it put aside where its record names it as its links lead", async () => {
+		const { room, records, tree, from, head } = await returning();
+		rewritten(records, (record) => ({ ...record, path: tree }));
+
+		const { whole, tree: line } = await arriveOn(made, room, from, { records });
+
+		expect(line).toMatchObject({ did: "cloned", earlier: expect.any(String) });
+		expect(whole, "it arrived whole").toBe(true);
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+	});
+
+	// One folder may be filed under two keys: a carry made it if one says so.
+	it("has it put aside where a second record of it, naming it alone, says something else cut it", async () => {
+		const { room, records, tree, named, from, head } = await returning();
+		twinned(records, named, [SESSION]);
+
+		const { whole, tree: line } = await arriveOn(made, room, from, { records });
+
+		expect(line).toMatchObject({ did: "cloned", earlier: expect.any(String) });
 		expect(whole, "it arrived whole").toBe(true);
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 	});
@@ -293,6 +336,27 @@ describe("a tree that stands at a returning session's place and isn't its own to
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 	});
 
+	// Each record of a folder is its own word on who holds it.
+	it.each([
+		["as the done file names it", (back: Returning) => back.named],
+		["as its links lead", (back: Returning) => back.tree],
+	])(
+		"stays where a second record of it, spelled %s, names another session",
+		async (_how, spelled) => {
+			const back = await returning();
+			const { room, records, tree, from, stood } = back;
+			twinned(records, spelled(back), ["01b2-another"]);
+
+			const { whole, why } = await arriveOn(made, room, from, { records });
+
+			expect(why).toBe(
+				stays("the work tool's records don't say this session alone holds it"),
+			);
+			expect(whole, "it arrived whole").toBe(false);
+			expect(printOf(tree), "everything in the tree").toBe(stood);
+		},
+	);
+
 	it("stays where the records can't be read", async () => {
 		const { room, records, from } = await returning();
 		rmSync(records, { recursive: true });
@@ -345,6 +409,26 @@ describe("a tree that stands at a returning session's place and isn't its own to
 		expect(readdirSync(room.making), "where trees are made").toEqual([]);
 		expect(readdirSync(room.aside), "what was put aside").toEqual([]);
 	});
+
+	// What an arrival asks the machine where it is told nothing else.
+	it.runIf(process.platform === "linux")(
+		"stays where a process of this machine works in it",
+		async () => {
+			const { room, records, tree, from, stood } = await returning();
+			const child = spawn("sleep", ["60"], { cwd: tree, stdio: "ignore" });
+			await new Promise((resolve) => child.once("spawn", resolve));
+
+			try {
+				const { whole, why } = await arriveOn(made, room, from, { records });
+
+				expect(why).toBe(stays(`process ${child.pid} works in it`));
+				expect(whole, "it arrived whole").toBe(false);
+				expect(printOf(tree), "everything in the tree").toBe(stood);
+			} finally {
+				child.kill();
+			}
+		},
+	);
 
 	// A carry of trees no session held arrives under the quest's own id.
 	it("stays, with nothing said of putting it aside, where no session's arrival asks", async () => {
@@ -412,8 +496,55 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		expect(sent).toEqual({
 			did: "refused",
 			why: `Its place came to lead elsewhere. And the tree this session left there before is kept whole at ${aside}.`,
+			earlier: aside,
 		});
 		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
+		expect(readdirSync(room.making), "where it was made").toEqual([]);
+	});
+
+	// Only the folder that was judged is moved: a fenced command on the
+	// room can put another at its place between the look and the rename.
+	it("is not what is put aside where another folder took its place after it was judged, which is put back", async () => {
+		const back = await returning();
+		const { room, tree, stood } = back;
+		const moved = join(folder(made, "moved"), "src");
+
+		const refused = await put(back, () => {
+			renameSync(tree, moved);
+			mkdirSync(tree);
+			writeFileSync(join(tree, "theirs.txt"), "another's\n");
+			return undefined;
+		});
+
+		expect(refused).toEqual({ did: "refused", why: NOT_JUDGED });
+		expect(readdirSync(tree), "what took its place").toEqual(["theirs.txt"]);
+		expect(printOf(moved), "everything in the tree it left").toBe(stood);
+		expect(readdirSync(room.aside), "what was put aside").toEqual([]);
+		expect(readdirSync(room.making), "where it was made").toEqual([]);
+	});
+
+	it("is not what is put aside where a link put at its folder after it was judged leads to another's tree, which is put back", async () => {
+		const back = await returning();
+		const { room, tree, stood } = back;
+		const real = join(folder(made, "moved"), "app");
+		const theirs = join(folder(made, "theirs"), "src");
+		mkdirSync(theirs);
+		writeFileSync(join(theirs, "theirs.txt"), "another's\n");
+
+		const refused = await put(back, () => {
+			renameSync(dirname(tree), real);
+			symlinkSync(dirname(theirs), dirname(tree));
+			return undefined;
+		});
+
+		expect(refused).toEqual({ did: "refused", why: NOT_JUDGED });
+		expect(readdirSync(theirs), "what the link leads to").toEqual([
+			"theirs.txt",
+		]);
+		expect(printOf(join(real, "src")), "everything in the tree it left").toBe(
+			stood,
+		);
+		expect(readdirSync(room.aside), "what was put aside").toEqual([]);
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
@@ -466,13 +597,21 @@ describe("telling a returning session where its earlier tree went", () => {
 			{
 				kind: "tree",
 				path: "/home/w/world/trees/app/src",
+				did: "cloned",
 				earlier: "/kept/app+src.earlier-1",
 			},
 			{ kind: "tree", path: "/home/w/world/trees/fetched" },
 			{
 				kind: "tree",
 				path: "/home/w/world/trees/lib",
+				did: "cloned",
 				earlier: "/kept/lib.earlier-2",
+			},
+			{
+				kind: "tree",
+				path: "/home/w/world/trees/sent",
+				did: "refused",
+				earlier: "/kept/sent.earlier-3",
 			},
 			{ kind: "sessions" },
 		]);
@@ -485,7 +624,7 @@ describe("telling a returning session where its earlier tree went", () => {
 		expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
 		expect(steer).not.toHaveProperty("act");
 		expect(steer?.text).toBe(
-			"This session was carried back to a machine it had left a tree on. Each tree that still stood at its place there was put aside whole, and the carried one made in its place: the one that stood at /home/w/world/trees/app/src is kept at /kept/app+src.earlier-1, and the one that stood at /home/w/world/trees/lib is kept at /kept/lib.earlier-2. The carried trees hold what this session was carried with; anything else it wants from one put aside is read there. Nothing removes a tree put aside.",
+			'This session was carried back to a machine it had left a tree on. Each tree that still stood at its place there was put aside whole for the carried one: the one that stood at "/home/w/world/trees/app/src" is kept at "/kept/app+src.earlier-1", with the carried one made in its place; the one that stood at "/home/w/world/trees/lib" is kept at "/kept/lib.earlier-2", with the carried one made in its place; the one that stood at "/home/w/world/trees/sent" is kept at "/kept/sent.earlier-3", and its place is left empty, since the carried one couldn\'t be put there. The carried trees hold what this session was carried with; anything else it wants from one put aside is read there. Nothing removes a tree put aside.',
 		);
 	});
 
