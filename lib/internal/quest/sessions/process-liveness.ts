@@ -22,6 +22,7 @@ import {
 import { hostedStanding } from "../../../core/session/registry.ts";
 import { sessionSlot } from "../../../core/session/slot.ts";
 import { currentBootToken } from "../../boot-token.ts";
+import { pidNamespaceHere } from "../../process/pid-namespace.ts";
 import {
 	startSecondsFromProcSync,
 	startTicksFromProcSync,
@@ -56,6 +57,14 @@ export interface ProcessIdentity {
 	 * captured, or on a host without them, is judged by its token.
 	 */
 	startTicks?: number;
+	/**
+	 * The pid namespace `pid` was counted in, as Linux names it. A pid
+	 * names a process only among those counted with it: a cloud room's
+	 * pi is pid 2 in a namespace of its own, and asked after from
+	 * another, that pid is some other process. Missing off Linux, which
+	 * has none, and from a record written before this was kept.
+	 */
+	pidSpace?: string;
 	/** The conversation, distinct from the process that hosts it. */
 	hosted?: { host: string; session: string; owner: TickedOwner };
 }
@@ -306,10 +315,12 @@ function readProcessIdentity(): ProcessIdentity | undefined {
 	// about a pid that means nothing any more.
 	const bootToken = currentBootToken();
 	const startTicks = startTicksFromProcSync(process.pid);
+	const pidSpace = pidNamespaceHere();
 	return {
 		...identity,
 		...(bootToken ? { bootToken } : {}),
 		...(startTicks !== undefined ? { startTicks } : {}),
+		...(pidSpace !== undefined ? { pidSpace } : {}),
 	};
 }
 

@@ -9,6 +9,7 @@ pi-spawner that reads pi's requests and answers with
 frames, a stand-in landrun that keeps only the variables it is told
 to, a fake pi for handing to an extension, a turn's end as pi says it
 to an extension, a throwaway git repository per test, a stub
-review provider, a carry held as carried whose session's mark says it never left, the machine's disk read as a room's or as no room's, a runtime of its own for job-workflow, a stand-in for a
+review provider, a carry held as carried whose session's mark says it never left, the machine's disk read as a room's or as no room's, a runtime of its own for job-workflow, a sense watcher, job host and
+clock a case of a watch for word drives by hand, a stand-in for a
 node's worker socket with a link opened to it, and a two-session host for
 conversation isolation tests.

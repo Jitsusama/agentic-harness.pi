@@ -208,6 +208,26 @@ describe("an arrival's record", () => {
 		expect(read(scratch)).toEqual(record);
 	});
 
+	// A fenced command of the quest can swap the folder for a link, and
+	// the arrival, run outside its fence, would write wherever it led.
+	it("writes nothing through an arrivals folder that is a link, saying so", () => {
+		const scratch = folder(made, "scratch");
+		const elsewhere = folder(made, "elsewhere");
+		symlinkSync(elsewhere, join(scratch, "arrivals"));
+
+		expect(() =>
+			recordArrival(scratch, SESSION, {
+				at: "2026-11-23T21:30:00.000Z",
+				from: "optimus",
+				whole: true,
+				said: [],
+			}),
+		).toThrow(
+			`${join(scratch, "arrivals")} is a link or no folder, so this arrival isn't recorded through it.`,
+		);
+		expect(readdirSync(elsewhere), "nothing was written there").toEqual([]);
+	});
+
 	it("writes a later arrival of the same session over the one before", () => {
 		const scratch = folder(made, "scratch");
 		const first: ArrivalRecord = {

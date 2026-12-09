@@ -56,7 +56,9 @@ export async function sessionsNobodyClosed(
  * The working folders of every session that may work in one again:
  * those {@link sessionsNobodyClosed} names, and those parked, which a
  * wake takes up in the folder they left. A hosted conversation's folder
- * is no process's working folder, so this is the only sign of it.
+ * is no process's working folder, so this is the only sign of it. One
+ * resumed by its log's file and gone on with in another folder is
+ * recorded in its log's, so the folder its pi runs in is named too.
  */
 export async function foldersOfSessionsNobodyClosed(
 	dir: string = sessionRegistryDir(),
@@ -68,7 +70,11 @@ export async function foldersOfSessionsNobodyClosed(
 			(record) =>
 				nobodyClosed(record, lostSince) || record.endReason === "parked",
 		)
-		.map((record) => record.cwd);
+		.flatMap((record) =>
+			typeof record.ranIn === "string"
+				? [record.cwd, record.ranIn]
+				: [record.cwd],
+		);
 }
 
 function nobodyClosed(record: SessionRecord, lostSince?: number): boolean {

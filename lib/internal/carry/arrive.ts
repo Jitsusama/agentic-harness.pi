@@ -46,6 +46,12 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
+import {
+	keptBefore,
+	type OlderLogs,
+	olderLogsAside,
+	putBackBefore,
+} from "./older-logs.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import type { Room } from "./room-tree.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
@@ -108,6 +114,33 @@ export type ArrivalLine =
 			 * again; absent when an older harness carried it.
 			 */
 			readonly fence?: FenceKind;
+			/**
+			 * The session's older logs in pi's store, each by the name it was
+			 * put aside under, so `pi --session` opens only the one placed
+			 * (older-logs.ts); absent where it had none, and where the arrival
+			 * isn't whole, which puts none aside.
+			 */
+			readonly aside?: readonly string[];
+			/**
+			 * Each older log a whole arrival left where it was, and why:
+			 * `pi --session` in its folder still opens it in place of the one
+			 * placed.
+			 */
+			readonly notAside?: readonly string[];
+			/**
+			 * Each place in pi's store a whole arrival couldn't look at, and
+			 * why: a folder that may hold an older log, or a file that may be
+			 * one. None is known to be a log, so none is counted as one left.
+			 */
+			readonly unseen?: readonly string[];
+			/**
+			 * The log that stood where the one that came is placed, by the
+			 * name it was kept under first, where it held a message that one
+			 * doesn't or couldn't be held against it: what it took here
+			 * since is there to read. Said too where that copy then couldn't
+			 * be placed and the log couldn't be left as it was found.
+			 */
+			readonly before?: string;
 	  };
 
 /** What arriving needs; its scratch, sessions and unzip bound place the session. */
@@ -185,6 +218,33 @@ export interface Arriving extends Placing {
 	 * rather than ending whole.
 	 */
 	readonly signal?: AbortSignal;
+	/**
+	 * Why the logs `session` left on this machine can't be renamed, or
+	 * nothing where it is known that no pi here writes them and no holder
+	 * starts them by their path (log-in-use.ts). Where it says why, each
+	 * is left where it is and said with that why. Left out, none is put
+	 * aside, since nothing then says a rename is safe.
+	 */
+	readonly inUse?: (session: string) => string | undefined;
+	/**
+	 * Hears where the log that stood at the session's place is kept,
+	 * the moment the one that came stands there and before the session's
+	 * older logs are read, which may take long: an arrival killed in
+	 * that stretch has said no line yet, and no later arrival finds such
+	 * a log again. It must not throw.
+	 */
+	readonly kept?: (at: string) => void;
+}
+
+/**
+ * Resolves once the event loop has looked for what came in since, so
+ * a stop told meanwhile has aborted its signal: a signal's listener
+ * runs only there, never between steps that only read and write
+ * files. Two turns, since the first may follow a look made before
+ * the stop was told.
+ */
+function heardSince(): Promise<void> {
+	return new Promise((heard) => setImmediate(() => setImmediate(heard)));
 }
 
 /**
@@ -287,7 +347,7 @@ async function arriveTimed(
 		return whole;
 	}
 	const placed = await watch.step("place", () =>
-		placeArrived(arriving, handover, sessionFile, brought),
+		placeArrived(arriving, handover, sessionFile, brought, whole),
 	);
 	if (!placed) watch.fail("place");
 	if (stoppedWhile(arriving, watch, "place")) {
@@ -328,13 +388,15 @@ function stoppedWhile(
 /**
  * Places the carried session's file `sessionFile` for the folder it
  * arrives in, `brought` being the trees that came, saying which sessions
- * now stand here; answers whether it was placed.
+ * now stand here; answers whether it was placed. The logs it left here
+ * in other folders are put aside where the arrival is `whole` so far.
  */
 async function placeArrived(
 	arriving: Arriving,
 	handover: Handover,
 	sessionFile: string,
 	brought: readonly HandedTree[],
+	whole: boolean,
 ): Promise<boolean> {
 	const { from, home, say } = arriving;
 	const cwd = arrivalFolder(
@@ -352,6 +414,11 @@ async function placeArrived(
 	}
 	mkdirSync(cwd, { recursive: true });
 	let placed: string | undefined;
+	// A session that comes back to the folder it ran in is placed under
+	// the name its log there has: what that log took here meanwhile is
+	// kept under another name before it is written over.
+	let before: string | undefined;
+	let stood: string | undefined;
 	try {
 		// pi finds a session in the folder it derives from where it runs, as
 		// its real path, though the node's shell enters `cwd` through any
@@ -361,13 +428,30 @@ async function placeArrived(
 			join(from, sessionFile),
 			realpathSync(cwd),
 			arriving,
+			(path, coming) => {
+				before = keptBefore(path, coming, arriving.clock.now(), {
+					asked: arriving.session,
+				});
+				stood = path;
+			},
 		);
 	} catch (error) {
+		// Nothing was placed, so the log kept under a second name for it
+		// is left as it was found; one that can't be is said, with where
+		// it lies.
+		const lies =
+			before === undefined || stood === undefined
+				? undefined
+				: putBackBefore(before, stood);
 		say({
 			kind: "failed",
-			why: `${sessionFile} couldn't be placed: ${messageOf(error)}`,
+			why: `${sessionFile} couldn't be placed: ${messageOf(error)}${lies === undefined ? "" : ` The log that stood there was kept under another name first and couldn't be left as it was (${lies.why}), so it lies at ${lies.at}.`}`,
 		});
-		say({ kind: "sessions", sessions: [] });
+		say({
+			kind: "sessions",
+			sessions: [],
+			...(lies === undefined ? {} : { before: lies.at }),
+		});
 		return false;
 	}
 	if (placed === undefined) {
@@ -378,14 +462,80 @@ async function placeArrived(
 		say({ kind: "sessions", sessions: [] });
 		return false;
 	}
+	if (before !== undefined) arriving.kept?.(before);
+	const older = whole
+		? await olderAside(arriving, handover, placed)
+		: NONE_OLDER;
 	// The node starts pi itself, so it, not this environment, sets the
 	// fence the session arrives under (KP0L6A [35567865]).
 	say({
 		kind: "sessions",
 		sessions: [{ id: handover.session, cwd }],
 		...(handover.fence === undefined ? {} : { fence: handover.fence }),
+		...(older.aside.length === 0 ? {} : { aside: older.aside }),
+		...(older.kept.length === 0 ? {} : { notAside: older.kept }),
+		...(older.unseen.length === 0 ? {} : { unseen: older.unseen }),
+		...(before === undefined ? {} : { before }),
 	});
 	return true;
+}
+
+/** No older log put aside, and none said to be left. */
+const NONE_OLDER: OlderLogs = { aside: [], kept: [], unseen: [] };
+
+/**
+ * Puts aside the logs the session left here in other folders than the
+ * one its log was `placed` for: each is older than that one, and pi
+ * would open it there before it. It is done only for an arrival whole
+ * so far that wasn't told to stop, since any other starts no pi and is
+ * tried again, and until then a start on the old log is turned away
+ * saying where the session is. It is done only for the session this
+ * arrival was asked for: the done file is another machine's to write,
+ * and a fenced command's, and one naming another session would hide
+ * that session's logs. Where a pi here may still write them, or a
+ * holder start them by their path, each is left and said with why.
+ *
+ * Each is held against the log that came first: one that holds a
+ * message that log lacks, as where a person opened it here meanwhile,
+ * or that couldn't be held against it, is left and said. Any other is
+ * put aside, kept whole under the name the line says.
+ */
+async function olderAside(
+	arriving: Arriving,
+	handover: Handover,
+	placed: string,
+): Promise<OlderLogs> {
+	if (handover.session !== arriving.session) return NONE_OLDER;
+	if (arriving.inUse === undefined) return NONE_OLDER;
+	let held: string | undefined;
+	try {
+		held = arriving.inUse(handover.session);
+	} catch (error) {
+		// Short of knowing, so each is left: the log that came is placed,
+		// and its arrival doesn't fail for a question that couldn't be asked.
+		held = `what uses it here couldn't be asked (${messageOf(error)})`;
+	}
+	// A stop told while the log was placed, or while what uses it was
+	// asked, puts none aside: its arrival fails, and a later one asks
+	// again. Placing a log that isn't gzipped and asking what uses it
+	// only read and write files, so the stop is given its turn to be
+	// heard here. One told while they are put aside is seen only once
+	// they are, so that arrival fails with them named in a line it said.
+	await heardSince();
+	if (arriving.signal?.aborted) return NONE_OLDER;
+	// Each log's fault is caught and said with that log, so nothing is
+	// thrown from here once the session's log is placed.
+	const older = olderLogsAside(
+		handover.session,
+		placed,
+		arriving.sessions,
+		arriving.clock.now(),
+		held === undefined ? {} : { held },
+	);
+	// Each was read whole, so a stop told meanwhile is heard before the
+	// arrival is asked whether it was stopped.
+	await heardSince();
+	return older;
 }
 
 /**

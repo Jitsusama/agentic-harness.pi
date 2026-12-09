@@ -28,7 +28,8 @@ folder. All but `advisor`, `convention-context` and
   `read-after-write-interceptor`, `remote-check-interceptor`,
   `sandbox-file-interceptor`,
   `secret-scrub-interceptor`, `session-ending-interceptor`,
-  `shell-habit-interceptor`, `unread-write-interceptor`
+  `shell-habit-interceptor`, `slack-read-interceptor`,
+  `unread-write-interceptor`
 
 - **Workflows** (`*-workflow`): orchestrate a multi-step or
   session-wide process with state and stages. This covers
