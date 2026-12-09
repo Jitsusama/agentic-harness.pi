@@ -16,6 +16,7 @@ import {
 	type Handover,
 	readHandover,
 } from "../../../../lib/internal/carry/handover.ts";
+import { heldOnce } from "../../../../lib/internal/carry/held-once.ts";
 import { pinsOf } from "../../../../lib/internal/carry/last-copy.ts";
 import {
 	carryRest,
@@ -176,6 +177,33 @@ describe("the snapshots a carry from a room weighs, which its records spell only
 
 		expect(pins.pinned(lies), "by where it lies").toBe(true);
 		expect(pins.pinned(linked), "by home's link to it").toBe(true);
+	});
+
+	// A carry asks by the fold of the trees it was handed, not of all
+	// the records hold: handed the disk's spelling alone, it asks by
+	// home's link to the shared trees, which no record gave.
+	it("stay pinned by the spelling a carry handed any one of them asks by", async () => {
+		const room = await roomOf(made, await bareOrigin(made));
+		const led = join(room.trees, "kept", "src");
+		mkdirSync(led, { recursive: true });
+		const mine = join(room.home, "mine");
+		symlinkSync(led, mine);
+		const records = [led, mine];
+
+		const pins = pinsOf(records, "/into", room.home, SESSION, {
+			read: () => undefined,
+		});
+
+		for (const handed of [[led], [mine], [led, mine], [mine, led]]) {
+			const [asked] = heldOnce(handed, room.home);
+			expect(
+				pins.pinned(asked ?? ""),
+				`handed ${handed.length} of them, ${handed[0] === led ? "the disk's" : "home's"} first`,
+			).toBe(true);
+		}
+		expect(heldOnce([led], room.home), "by home's link").toEqual([
+			fromHome(room, led),
+		]);
 	});
 });
 

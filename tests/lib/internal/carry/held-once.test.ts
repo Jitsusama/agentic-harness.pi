@@ -108,15 +108,56 @@ describe("a tree its records spell only as home's link to the shared trees leads
 		expect(heldOnce([onDisk], home)).toEqual([underHome]);
 	});
 
-	it("is spelled so by its name there too, and where another link names it", () => {
+	it("is spelled so by its name there too", () => {
 		const whole = standing(join(root, "disk", "trees", "whole"));
+
+		expect(heldOnce([whole], home)).toEqual([
+			join(home, "world", "trees", "whole"),
+		]);
+	});
+
+	it("is spelled so where home's link reaches the shared trees by a link more", () => {
+		const hop = join(root, "hop");
+		symlinkSync(join(root, "disk", "trees"), hop);
+		const far = standing(join(root, "far-home"));
+		mkdirSync(join(far, "world"));
+		symlinkSync(hop, join(far, "world", "trees"));
+
+		expect(heldOnce([onDisk], far)).toEqual([
+			join(far, "world", "trees", "app", "src"),
+		]);
+	});
+
+	it("is spelled from home as it was handed, where home is reached through a link", () => {
+		const linkedHome = join(root, "home-link");
+		symlinkSync(home, linkedHome);
+		const named = join(linkedHome, "world", "trees", "app", "src");
+
+		expect(heldOnce([onDisk], linkedHome)).toEqual([named]);
+		expect(heldOnce([underHome], linkedHome)).toEqual([named]);
+	});
+
+	// A fenced command can put a link at its own tree's name, or above
+	// it, in the shared trees. Spelled by where that leads, the tree
+	// would carry another session's place as its name: so only a record
+	// that spells each folder down from the shared trees as it lies is
+	// spelled by home's link.
+	it("stays as it was spelled where a link stands at its name in the shared trees, or above it there", () => {
+		const shared = join(root, "disk", "trees");
+		const atName = join(standing(join(shared, "mine")), "src");
+		symlinkSync(onDisk, atName);
+		const above = join(shared, "lane");
+		symlinkSync(join(shared, "app"), above);
+
+		expect(heldOnce([atName], home)).toEqual([atName]);
+		expect(heldOnce([join(above, "src")], home)).toEqual([join(above, "src")]);
+	});
+
+	it("stays as it was spelled where a link outside the shared trees names it", () => {
 		const linked = join(root, "linked");
 		symlinkSync(onDisk, linked);
 
-		expect(heldOnce([whole, linked], home)).toEqual([
-			join(home, "world", "trees", "whole"),
-			underHome,
-		]);
+		expect(heldOnce([linked], home)).toEqual([linked]);
 	});
 
 	it("keeps its place among the others", () => {
@@ -148,13 +189,6 @@ describe("a tree its records spell only as home's link to the shared trees leads
 		expect(heldOnce([onDisk], bare)).toEqual([onDisk]);
 	});
 
-	it("stays as it was spelled where home's trees are a folder of its own", () => {
-		const own = standing(join(root, "own-home"));
-		const tree = standing(join(own, "world", "trees", "app", "src"));
-
-		expect(heldOnce([tree, onDisk], own)).toEqual([tree, onDisk]);
-	});
-
 	// A hidden folder there is the room's own: the broker's trees on a
 	// room whose home lies off its disk, or what an arrival is making.
 	// No machine takes a tree by such a name.
@@ -162,8 +196,15 @@ describe("a tree its records spell only as home's link to the shared trees leads
 		const shared = join(root, "disk", "trees");
 		const own = standing(join(shared, ".work", "lane", "trees", "cut"));
 		const inside = standing(join(shared, "app", ".cache"));
+		const twoDots = standing(join(shared, "..cache", "src"));
+		const last = standing(join(shared, "app", "..x"));
 
-		expect(heldOnce([own, inside], home)).toEqual([own, inside]);
+		expect(heldOnce([own, inside, twoDots, last], home)).toEqual([
+			own,
+			inside,
+			twoDots,
+			last,
+		]);
 	});
 
 	// A record that names a tree under home is a done file's name for
