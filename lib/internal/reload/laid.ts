@@ -29,6 +29,7 @@ import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { recordSays } from "../carry/begins.ts";
+import { isGone } from "../files/errno.ts";
 import { sessionFolderOf } from "../quest/reopening/carried.ts";
 
 /** The link a room's node lays its harness under, read as a session starts. */
@@ -211,10 +212,17 @@ export const FOLDER_UNREAD =
  * folder, and never where it can't be told.
  */
 export function folderMisses(
-	_folder: string | undefined,
-	_stat: (path: string) => { isDirectory(): boolean } = statSync,
+	folder: string | undefined,
+	stat: (path: string) => { isDirectory(): boolean } = statSync,
 ): string | undefined {
-	return undefined;
+	if (folder === undefined || folder === "") return FOLDER_UNREAD;
+	try {
+		return stat(folder).isDirectory() ? undefined : FOLDER_GONE;
+	} catch (error) {
+		// Nothing there, or a file along the way, is a folder gone; any
+		// other failure says nothing of it either way.
+		return isGone(error) ? FOLDER_GONE : FOLDER_UNREAD;
+	}
 }
 
 /**

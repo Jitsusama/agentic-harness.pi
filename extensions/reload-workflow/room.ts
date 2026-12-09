@@ -9,7 +9,9 @@
  * conversation across a start, since one started again anywhere else
  * opens an empty conversation; only where its record lies where that
  * start reads it, which one a carry brought does not (laid.ts's
- * `startMisses`); and only once nothing would be lost: no
+ * `startMisses`); only where the folder it runs in still stands, since
+ * its node starts it again there (`folderMisses`); and only once
+ * nothing would be lost: no
  * run under way, no prompt open, no background job out, no reload
  * waiting, no work being carried. Only the seat itself follows: a pi
  * started from a seat's command is not its hold's program, and one run
@@ -46,6 +48,7 @@ import {
 	askAgain,
 	BEGINS_CARRIED_ENV,
 	type BeginsCarried,
+	folderMisses,
 	fromBeforeAgain,
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
@@ -179,6 +182,7 @@ export function followLaid(
 		env = process.env,
 		link = LAID_HARNESS,
 		startReads = roomStartReads(),
+		folder = () => ctx.cwd,
 		asksBegins = askBegins,
 		spreadMs = SPREAD_MS,
 		lookMs = LOOK_EVERY_MS,
@@ -333,6 +337,19 @@ export function followLaid(
 					);
 					return;
 				}
+				// And the folder that start begins in, which may have gone
+				// while the node was asked.
+				const runsIn = folder();
+				const nowhere = folderMisses(runsIn);
+				if (nowhere !== undefined) {
+					clear = (await takeBack(socket)).ok;
+					retryAt = now() + heldMs;
+					sayWhy(
+						`another harness is laid, and ${nowhere}, so it keeps the code it runs`,
+						{ laid, folder: runsIn },
+					);
+					return;
+				}
 				goes = true;
 			} finally {
 				// It stays up: a later quit is a quit, not a park.
@@ -408,6 +425,17 @@ export function followLaid(
 				sayWhy(
 					`another harness is laid, and ${misses}, so it keeps the code it runs`,
 					{ laid, lies, reads: startReads },
+				);
+				return;
+			}
+			// One whose folder was removed under it, as a finished seat's
+			// is: its node would have nowhere to start it again.
+			const runsIn = folder();
+			const nowhere = folderMisses(runsIn);
+			if (nowhere !== undefined) {
+				sayWhy(
+					`another harness is laid, and ${nowhere}, so it keeps the code it runs`,
+					{ laid, folder: runsIn },
 				);
 				return;
 			}
