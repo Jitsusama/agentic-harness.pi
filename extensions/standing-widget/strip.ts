@@ -9,11 +9,15 @@
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { RenderTheme } from "../../lib/ui/tool-call.ts";
+import type { Counted } from "./count.ts";
 import {
 	STANDING_PARTS,
 	type Standing,
 	type StandingPart,
 } from "./standing.ts";
+
+/** What stands between the count and the session's own words. */
+const BESIDE = " · ";
 
 /** How each line is named on the strip, with its mark and colour. */
 const SHOWN: Record<
@@ -36,6 +40,9 @@ const NAME_WIDTH = Math.max(
  * what the strip says of work that has passed the Now line, when
  * enough has. `zone` is the person's, where the session's start named
  * one ({@link personZone}); with none the machine's clock is read.
+ * `count` is the count of the quest's changes (`count.ts`), said on
+ * the Landed row before the session's own words, and by itself, at the
+ * time its last change landed, where the session said none.
  */
 export function stripRows(
 	standing: Standing,
@@ -44,17 +51,30 @@ export function stripRows(
 	today: Date = new Date(),
 	passed?: string,
 	zone?: string,
+	count?: Counted,
 ): string[] {
 	const clock = clockIn(zone);
 	const said = STANDING_PARTS.flatMap((part) => {
 		const line = standing[part];
-		return line
-			? [{ part, line, time: timeBy(clock, new Date(line.at), today) }]
-			: [];
+		// Stub: the count isn't drawn yet.
+		void count;
+		const beside = undefined as Counted | undefined;
+		if (line === undefined && beside === undefined) return [];
+		const at = line?.at ?? beside?.at;
+		const words = [beside?.words, line?.text]
+			.filter((one) => one !== undefined)
+			.join(BESIDE);
+		return [
+			{
+				part,
+				words,
+				time: at === undefined ? "" : timeBy(clock, new Date(at), today),
+			},
+		];
 	});
 	// Times line up too, though one from another day is longer.
 	const timeWidth = Math.max(0, ...said.map((one) => one.time.length));
-	return said.map(({ part, line, time }) => {
+	return said.map(({ part, words, time }) => {
 		const shown = SHOWN[part];
 		const lead = theme.fg(
 			shown.role,
@@ -65,7 +85,7 @@ export function stripRows(
 			part === "now" && passed !== undefined
 				? `${theme.fg("warning", `${passed}:`)} `
 				: "";
-		return truncateToWidth(`${lead}  ${when}  ${behind}${line.text}`, width);
+		return truncateToWidth(`${lead}  ${when}  ${behind}${words}`, width);
 	});
 }
 

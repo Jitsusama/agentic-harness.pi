@@ -12,6 +12,7 @@ import { questEnded } from "../../../lib/mesh/presence.ts";
 import { markOwnerRunning } from "../wait.ts";
 import { keepLooksFor, LOOKS_CHECK_MS } from "./looks.ts";
 import type { MeshState } from "./mesh.ts";
+import { askAboutThisQuests } from "./own-landed.ts";
 import { sweepWaits } from "./waits-swept.ts";
 
 /** Set the clock anew for `peer`, where this machine keeps looks. */
@@ -36,6 +37,8 @@ export function keepLooksClock(m: MeshState, peer: Peer): void {
 			).catch(() => {
 				// The looks unreadable now: kept again on the next tick.
 			});
+			// How the quest's own changes stand, for the count on its strip.
+			askAboutThisQuests(m, asking);
 			// An ask follows what it is of: closed once that left his
 			// list, opened where it stands with none said.
 			void m.asksTrue?.(ended);

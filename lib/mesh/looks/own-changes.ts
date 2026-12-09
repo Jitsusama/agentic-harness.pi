@@ -139,7 +139,7 @@ export function ownChangesBeside(looks: string): string {
 }
 
 /** The folder an owner's record is kept in: a quest's id or a session's. */
-function ownerFolder(dir: string, owner: string): string {
+export function ownerFolder(dir: string, owner: string): string {
 	return join(dir, owner.replace(/[^\w-]/g, "_"));
 }
 
@@ -230,6 +230,23 @@ export function carryProposed(dir: string, from: string, to: string): void {
 			constants.COPYFILE_EXCL,
 		);
 	}
+}
+
+/**
+ * Each change kept as proposed under `owner`, with the file that keeps
+ * it, for what is kept beside one (own-landed.ts).
+ */
+export function proposedFiles(
+	dir: string,
+	owner: string,
+): { url: string; file: string }[] {
+	if (owner.trim() === "") return [];
+	const folder = ownerFolder(dir, owner);
+	return changeFiles(folder).flatMap((name) => {
+		const file = join(folder, name);
+		const url = readChange(file);
+		return url === undefined ? [] : [{ url, file }];
+	});
 }
 
 /** The URLs kept as proposed under any of `owners`. */

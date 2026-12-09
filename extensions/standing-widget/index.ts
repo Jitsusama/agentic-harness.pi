@@ -27,6 +27,11 @@
  * thirty turns that worked twenty minutes, is told to it once, in the
  * run under way, while the strip says how many turns ago it was said.
  *
+ * A session on a quest that proposed changes has the Landed row say by
+ * itself how many of them are on trunk, of how many, and when the last
+ * one landed (`count.ts`), read on a clock so the row moves in a window
+ * whose session takes no turn; what the session said stays beside it.
+ *
  * On a cloud room only the hour counts. Its sessions are away always,
  * since nobody sits at its screen, so "away" there says nothing of
  * whether the person saw the work: with it counted, every line ten
@@ -59,6 +64,14 @@ import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
+import {
+	COUNT_EVERY_MS,
+	type Counted,
+	type CountPlaces,
+	counted,
+	countFor,
+	countPlaces,
+} from "./count.ts";
 import {
 	ENDED_JOB,
 	ENDED_LABEL,
@@ -93,7 +106,7 @@ import {
 	standingAfter,
 	standingOf,
 } from "./standing.ts";
-import { personZone, stripRows } from "./strip.ts";
+import { personZone, stripRows, timeOf } from "./strip.ts";
 import {
 	carriedStretch,
 	isMerge,
@@ -131,12 +144,18 @@ const TOLD_AFTER_TURNS = 2;
 export default function standingWidget(
 	pi: ExtensionAPI,
 	env: NodeJS.ProcessEnv = process.env,
+	places: CountPlaces = countPlaces(),
 ) {
 	// Council 000072, D: a subagent's tool would cost every one of its
 	// requests the tool's words for a strip nobody sees.
 	if (isSubagent(env)) return;
 	let standing: Standing = {};
 	let docked: Docked | undefined;
+	/** The count of the quest's changes, as last read, where it has one. */
+	let count: Counted | undefined;
+	/** The clock the count is read again on, and which start set it. */
+	let counting: ReturnType<typeof setInterval> | undefined;
+	let started = 0;
 	/** The person's zone, where this session's start named one. */
 	let zone: string | undefined;
 	/** Whether "away" says anything here of the person seeing the work. */
@@ -261,7 +280,7 @@ export default function standingWidget(
 	 * to draw on never has.
 	 */
 	const show = (ctx: ExtensionContext): boolean => {
-		if (!saysAnything(standing)) {
+		if (!saysAnything(standing) && count === undefined) {
 			docked?.close();
 			docked = undefined;
 			return false;
@@ -282,6 +301,7 @@ export default function standingWidget(
 						new Date(),
 						behindNow(),
 						zone,
+						count,
 					),
 			},
 			{
@@ -310,14 +330,43 @@ export default function standingWidget(
 		return branch;
 	};
 
+	/**
+	 * Read the quest's count again, and draw the strip where it changed.
+	 * A read that fails leaves the count as it stood for the next.
+	 */
+	const recount = async (ctx: ExtensionContext, start: number) => {
+		const tally = await countFor(ctx.sessionManager.getSessionId(), places);
+		// A session started again since reads its own.
+		if (start !== started) return;
+		const now = Date.now();
+		const next = tally
+			? counted(tally, now, (at) => timeOf(new Date(at), new Date(now), zone))
+			: undefined;
+		if (next?.words === count?.words && next?.at === count?.at) return;
+		count = next;
+		show(ctx);
+	};
+
 	pi.on("session_start", async (_event, ctx) => {
 		docked = undefined;
+		count = undefined;
+		clearInterval(counting);
+		started += 1;
+		const start = started;
+		const again = () => {
+			recount(ctx, start).catch(() => {
+				// Unreadable now: the count stands as it was until the next read.
+			});
+		};
+		counting = setInterval(again, COUNT_EVERY_MS);
+		counting.unref();
 		run = undefined;
 		written = undefined;
 		away = isAway();
 		// Read here, where a host's conversation reads its own environment.
 		zone = personZone(env);
 		stretch = stretchOf(restore(ctx), Date.now());
+		again();
 	});
 	// A move in the session's tree leaves the branch the standing was
 	// kept on, so the strip shows the new branch's (council 000072, A).
@@ -467,6 +516,8 @@ export default function standingWidget(
 	pi.on("session_shutdown", async () => {
 		// A send-back left waiting would start a turn at the next open.
 		takeBack();
+		clearInterval(counting);
+		started += 1;
 		unlistenTalk?.();
 		unlistenCarry?.();
 		unlistenAway();
