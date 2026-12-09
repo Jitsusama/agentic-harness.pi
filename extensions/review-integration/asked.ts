@@ -55,9 +55,11 @@
  *   session was started with words that are nobody's ask and his
  *   line asks for a review: that is his ask for what the start named
  *   or pointed at, once, and he is told so as it is taken
- *   ({@link takeUpStart}). Not held: a peer's message
- *   that reaches the session while the line stands is read by it as
- *   any other, so a change it speaks of may be read there.
+ *   ({@link takeUpStart}). From a run another session's
+ *   words began until their next line, a change first read is in
+ *   its reach only where its host puts it in the stack of a change
+ *   the line had read, or what the line points at names it
+ *   (begun.ts).
  * - Once: a review published settles every ask of that change made
  *   before it, however many lines asked and however the change is
  *   spelled to the tool. A remark sent outside a draft is no review
@@ -109,6 +111,11 @@
  * had read, never a pointing line's reach nor a head, and no words,
  * so it is said back as a line typed at its time. An ask a session
  * was started with is not kept, and elsewhere a start forgets all.
+ *
+ * Long because every function here reads or writes the one record
+ * of a session's asks, and what makes a line stand, lapse or settle
+ * is held between them: a split would hand that record's inner
+ * pieces to another file to keep in step.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -142,6 +149,7 @@ import {
 	takeKept,
 	writeKept,
 } from "./asked-kept.ts";
+import { forgetBegun, isBeyond, takesIn } from "./begun.ts";
 
 /** How long an ask stands: a review asked for today, not last week's. */
 const ASKED_FOR_MS = 24 * 60 * 60 * 1000;
@@ -510,6 +518,19 @@ export function forgetAsks(session: ExtensionContext): void {
 	delete state.pointing;
 	if (state.keeping !== undefined) removeKept(state.keeping);
 	forgetStartedAsk(session);
+	forgetBegun(session);
+}
+
+/**
+ * The pointing line that stands in `session`, and the words that say
+ * what it points at: its own, or the start's it took up.
+ */
+export function pointedAt(
+	session: ExtensionContext,
+): { readonly line: object; readonly words: string } | undefined {
+	const ask = reaching(asked(session));
+	if (ask === undefined) return undefined;
+	return { line: ask, words: ask.startedWith ?? ask.text };
 }
 
 /**
@@ -517,7 +538,9 @@ export function forgetAsks(session: ExtensionContext): void {
  * come, when the change stood at `head`; the read began in `reach`,
  * and is one made in answering a pointing line only where that line's
  * reach still stands: a line typed while a diff was on its way did
- * not ask for it.
+ * not ask for it. `mates` are the changes its host puts in its stack,
+ * told where the run follows another's words, which the line then
+ * takes it in by (begun.ts).
  */
 export function noteRead(
 	session: ExtensionContext,
@@ -525,6 +548,7 @@ export function noteRead(
 	url: string | undefined,
 	head: string | undefined,
 	reach: Reach,
+	mates?: readonly string[],
 ): void {
 	const key = keyOf(change, url);
 	if (key === undefined || head === undefined) return;
@@ -535,6 +559,7 @@ export function noteRead(
 	const read = pointing.read;
 	if (read === undefined || read.has(key)) return;
 	if (state.declined?.has(key) === true) return;
+	if (!takesIn(session, pointing, key, read, mates)) return;
 	read.add(key);
 	keepNow(state);
 }
@@ -542,13 +567,34 @@ export function noteRead(
 /**
  * The pointing line that may yet reach the change of this key: it
  * still stands, no review sent on the change since, and the change
- * not one the person said not to review.
+ * neither one the person said not to review nor one read beyond it.
  */
-function pointingAt(state: Asked, key: string | undefined): Ask | undefined {
+function pointingAt(
+	session: ExtensionContext,
+	key: string | undefined,
+): Ask | undefined {
+	const state = asked(session);
 	const pointing = reaching(state);
 	if (pointing === undefined || key === undefined) return undefined;
 	if (state.declined?.has(key) === true) return undefined;
+	if (isBeyond(session, pointing, key)) return undefined;
 	return (state.settled.get(key) ?? 0) > pointing.order ? undefined : pointing;
+}
+
+/**
+ * Whether `change` was read beyond the pointing line that stands in
+ * `session`: in a run another's words began, with nothing a program
+ * can say puts it in that line's reach.
+ */
+export function readBeyond(
+	session: ExtensionContext,
+	change: ChangeRef,
+	url?: string,
+): boolean {
+	const pointing = reaching(asked(session));
+	const key = keyOf(change, url);
+	if (pointing === undefined || key === undefined) return false;
+	return isBeyond(session, pointing, key);
 }
 
 /** The key `change` is kept by, from its label or else its page. */
@@ -622,7 +668,7 @@ export function pointedAtBy(
 	url?: string,
 ): string | undefined {
 	if (standing(session, change, url) !== undefined) return undefined;
-	const pointing = pointingAt(asked(session), keyOf(change, url));
+	const pointing = pointingAt(session, keyOf(change, url));
 	return pointing === undefined ? undefined : whosePointing(pointing);
 }
 
@@ -643,8 +689,7 @@ export function onlyPointedAt(
 	url?: string,
 ): boolean {
 	const ask =
-		standing(session, change, url) ??
-		pointingAt(asked(session), keyOf(change, url));
+		standing(session, change, url) ?? pointingAt(session, keyOf(change, url));
 	return ask?.pointer === true;
 }
 
@@ -693,7 +738,7 @@ export function askedGrant(
 	const key = keyOf(change, review.url);
 	const state = asked(ctx);
 	if (ask === undefined || key === undefined) {
-		const pointing = pointingAt(state, key);
+		const pointing = pointingAt(ctx, key);
 		if (pointing === undefined) return undefined;
 		const line = `${whosePointing(pointing)} ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
 		return {

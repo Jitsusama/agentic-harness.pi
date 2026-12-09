@@ -221,6 +221,7 @@ describe("a change first read in a run another session's words began", () => {
 		hears(`take a look at ${message}`);
 		await ends(stub);
 		await peerBegins(stub);
+		expect(await reviews(952)).toContain(LED_THERE);
 		hears("carry on with the review");
 
 		expect(await reviews(952)).toContain(ASKED);

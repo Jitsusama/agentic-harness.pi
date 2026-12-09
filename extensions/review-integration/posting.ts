@@ -45,7 +45,13 @@ import {
 	startUnasked,
 	type Unasked,
 } from "../../lib/internal/session/started-ask.ts";
-import { askedGrant, isAsked, onlyPointedAt, pointedAtBy } from "./asked.ts";
+import {
+	askedGrant,
+	isAsked,
+	onlyPointedAt,
+	pointedAtBy,
+	readBeyond,
+} from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
@@ -131,6 +137,14 @@ const STILL = {
 		"does nothing but point at a link. Where what it leads to asks them for a review of this change, read its diff with review_see diff and put what there is to say in a draft with review_draft: published, that posts on their line.",
 	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
 };
+
+/**
+ * What a refusal says of a change read beyond the person's pointing
+ * line (begun.ts): why that line asks nothing of it, so the session
+ * says so and doesn't read the change again for it.
+ */
+const BEYOND =
+	"The person's ask that points at a link doesn't reach this change: its diff was first read in a run that another session's words began, its host puts it in the stack of no change read for that ask, and no read of the link was answered with its name. So nothing says they asked for a review of it.";
 
 /** What every {@link UNTYPED} line ends with: what the rule gives the person. */
 const NOBODYS =
@@ -243,7 +257,10 @@ export async function postingFor(
 			return { may: false, why: `${why} ${pointer} ${pointed}` };
 		}
 		const untyped = ask === undefined ? nobodys : "";
-		return { may: false, why: `${why}${untyped} ${STILL.draft}` };
+		const beyond = readBeyond(session, change, proposal.url)
+			? ` ${BEYOND}`
+			: "";
+		return { may: false, why: `${why}${beyond}${untyped} ${STILL.draft}` };
 	}
 	// The person's own ask for a review of this change is their word.
 	const ask = askedGrant(session, {
@@ -264,9 +281,10 @@ export async function postingFor(
 	if ("done" in typed) return { may: true, granted: typed };
 	// Shown a draft, the person is at this window, whatever started it.
 	const untyped = ask === undefined && typed.lacks === "showing" ? nobodys : "";
+	const beyond = readBeyond(session, change, proposal.url) ? ` ${BEYOND}` : "";
 	return {
 		may: false,
-		why: `${listed.why}${untyped} ${ask?.unread ?? STILL[typed.lacks]}`,
+		why: `${listed.why}${beyond}${untyped} ${ask?.unread ?? STILL[typed.lacks]}`,
 	};
 }
 

@@ -85,6 +85,11 @@ import {
 	actAskedFor,
 	speaksOfOne,
 } from "../../lib/core/review/posting/asked-acts.ts";
+import {
+	changesNamedIn,
+	linksPointedAt,
+	readsALink,
+} from "../../lib/core/review/posting/pointed.ts";
 import { asksToPost } from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
@@ -92,7 +97,11 @@ import {
 	forgetTypedLines,
 	keepTypedLine,
 } from "../../lib/guardian/typed-lines.ts";
-import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
+import { startWordsOf } from "../../lib/internal/automated.ts";
+import {
+	isPersonsOwnText,
+	isPersonText,
+} from "../../lib/internal/session/driven.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
 import {
@@ -101,7 +110,9 @@ import {
 	noteAsk,
 	noteRunEnd,
 	noteStartedAsk,
+	pointedAt,
 } from "./asked.ts";
+import { noteBegun, noteNamed } from "./begun.ts";
 
 /** How long a typed word stands: a working day's review, not a week's. */
 const TYPED_FOR_MS = 12 * 60 * 60 * 1000;
@@ -218,6 +229,37 @@ function isStartPrompt(state: Heard, text: string): boolean {
 	return true;
 }
 
+/**
+ * The custom messages a peer's words reach a session in, as the mesh
+ * names them (extensions/mesh-workflow/delivery.ts).
+ */
+const PEERS_WORDS = new Set(["mesh", "mesh-glances"]);
+
+/**
+ * Whether words a session is given as a user's are another's: a
+ * peer's or the machine's steer, or what a start left it. A turn the
+ * harness starts itself is nobody's, and continues what came before.
+ */
+function isOthersWords(text: string): boolean {
+	if (startWordsOf(text) !== undefined) return true;
+	return isPersonText(text) && !isPersonsOwnText(text);
+}
+
+/** What a call was answered with, as words. */
+function answerOf(content: unknown): string {
+	if (!Array.isArray(content)) return "";
+	return content
+		.flatMap((part: unknown) =>
+			typeof part === "object" &&
+			part !== null &&
+			"text" in part &&
+			typeof part.text === "string"
+				? [part.text]
+				: [],
+		)
+		.join("\n");
+}
+
 /** Keep the last thing the person types to a session. */
 export function hearTypedWords(pi: ExtensionAPI): void {
 	pi.on("agent_end", (_event, ctx) => {
@@ -225,11 +267,36 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		const state = heard(ctx);
 		state.runs = (state.runs ?? 0) + 1;
 	});
+	// A run a peer's message begins follows the peer's words (begun.ts).
+	pi.on("before_agent_start", (event, ctx) => {
+		if (
+			event.messageType === "custom" &&
+			PEERS_WORDS.has(event.message.customType)
+		) {
+			noteBegun(ctx, "others");
+		}
+	});
+	// What a read of the link the person pointed at was answered with
+	// names the changes that link leads to.
+	pi.on("tool_result", (event, ctx) => {
+		const pointed = pointedAt(ctx);
+		if (pointed === undefined || event.isError) return;
+		const links = linksPointedAt(pointed.words);
+		if (links.length === 0 || !readsALink(event.input, links)) return;
+		noteNamed(ctx, pointed.line, changesNamedIn(answerOf(event.content)));
+	});
 	pi.on("input", (event, ctx) => {
 		// The first words of a start the person asked are their ask, as
 		// the session's node says.
 		if (event.source !== "interactive") {
-			noteStartedAsk(ctx, event.text);
+			if (noteStartedAsk(ctx, event.text)) noteBegun(ctx, "theirs");
+			// Read into a run under way, another's words began nothing.
+			else if (
+				event.streamingBehavior !== "steer" &&
+				isOthersWords(event.text)
+			) {
+				noteBegun(ctx, "others");
+			}
 			return;
 		}
 		const state = heard(ctx);
@@ -237,12 +304,16 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		// the second.
 		// Whoever started pi wrote these, which any session can do: they
 		// are no word of the person's to post, and no ask of theirs.
-		if (isStartPrompt(state, event.text)) return;
+		if (isStartPrompt(state, event.text)) {
+			noteBegun(ctx, "others");
+			return;
+		}
 		if (!hasPersonsWindow(ctx) || !isPersonsOwnText(event.text)) return;
 		const text = event.text.trim();
 		// A command is said to pi, not to the session.
 		if (text.startsWith("/") || text.startsWith("!")) return;
 		noteAsk(ctx, text);
+		noteBegun(ctx, "theirs");
 		// Kept for the guards that take a typed line as the person's yes.
 		keepTypedLine(ctx, text, Date.now());
 		const lines = linesOf(state);

@@ -92,9 +92,9 @@ stack-mate read in a later run is covered, and one first read
 after the run its review went in is not. Until its diff is read
 nothing says they asked for a review of a change, and one they
 said not to review is out of reach until they name it. A peer's
-message read while the line stands is not told apart, so a change
-it speaks of may be read there. Words with no change and no link
-ask for nothing, but for one case: in a session started with
+message read into a run their line began is not told apart, so a
+change it speaks of may be read there. Words with no change and
+no link ask for nothing, but for one case: in a session started with
 words that are nobody's ask, as a cell another session started
 for them is, a line they type there that asks for a review and
 names nothing is their ask for what the start named or pointed
@@ -106,10 +106,13 @@ for a review, asks about one or says one is done takes up
 nothing, and after "stop the review" no line does. A pointing
 line's reach and a start's words live in the process: a pi that
 starts again keeps neither, so the reach is the shorter of a day
-and the time to the next start. Not bounded: a run begun by other
-words than theirs while a pointing line stands may read a change,
-and its review then posts as asked; ending the reach there would
-refuse a stack-mate first read in such a run.
+and the time to the next start. A run that another session's
+words began adds less to it: from there until their next line, a
+change first read is in the line's reach only where its host puts
+it in the stack of a change the line had read, or an answer to a
+read of the link the line points at names it. Any other is said
+to be beyond the line, and its review waits on a showing and
+their word as an unasked one does (`begun.ts`).
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
