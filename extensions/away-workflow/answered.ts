@@ -22,6 +22,7 @@
  */
 
 import { lastLineOf } from "../../lib/internal/session/ending.ts";
+import { needsNothing } from "./asking.ts";
 
 /**
  * How long after their line a reply still counts as its answer: a
@@ -61,7 +62,15 @@ export function answersLine(memory: Answering, now: number): boolean {
 	return at !== undefined && now - at < ANSWERS_WITHIN_MS;
 }
 
-/** The line a reply that answered its person unseen is listed by. */
+/**
+ * The line a reply that answered its person unseen is listed by: its
+ * last, or the one above a closing `Needs you: nothing`, which tells
+ * them nothing of what it answered.
+ */
 export function answeredLine(text: string): string {
-	return `Answered you: ${lastLineOf(text)}`;
+	const last = lastLineOf(text);
+	const above = needsNothing(text)
+		? lastLineOf(text.slice(0, text.lastIndexOf(last)))
+		: "";
+	return `Answered you: ${above || last}`;
 }
