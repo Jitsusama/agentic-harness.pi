@@ -37,6 +37,7 @@ import {
 	SWITCHED_OFF,
 } from "../../lib/core/work/node-frees-config.ts";
 import {
+	type NodeBlind,
 	type NodeStands,
 	type Standing,
 	standingsIn,
@@ -147,6 +148,9 @@ function firstLine(text: string): string {
 	return (text.trim().split("\n")[0] ?? "").slice(0, 160);
 }
 
+/** Why a word frees nothing where a node's answer is read only to keep by. */
+const RECORDS_UNREAD = "a node's answer isn't read record by record here";
+
 /** One node's answer, or why it isn't read. */
 async function readOne(
 	exec: Exec,
@@ -204,6 +208,41 @@ function readEach(
 	);
 }
 
+/** The realm of the node asked at `socket`, as the socket is named. */
+function realmAt(socket: string): string {
+	return basename(socket, ".sock").replace(/-worker$/, "");
+}
+
+/**
+ * What a run says of the nodes the system's own reader, `sealed`,
+ * couldn't read among `answers`, its own of each of `sockets`: which
+ * they were, and what the rest said record by record where nothing
+ * else would have kept their word from freeing.
+ */
+async function blindTo(
+	answers: readonly (OneAnswer | string)[],
+	sockets: readonly string[],
+	sealed: string,
+	asking: Asking,
+): Promise<NodeBlind> {
+	const nodes = answers.flatMap((one, at) =>
+		typeof one === "string"
+			? [{ realm: realmAt(sockets[at] ?? ""), why: one }]
+			: [],
+	);
+	const read = answers.filter((one) => typeof one !== "string");
+	const claims = read.flatMap((one) => (one.claims ? [one.claims] : []));
+	const besides =
+		claims.length < read.length
+			? RECORDS_UNREAD
+			: (asking.freesNothing({ reader: sealed, sockets, own: asking.own() }) ??
+				((await asking.switchedOn()) ? undefined : SWITCHED_OFF));
+	return {
+		nodes,
+		...(besides === undefined ? { answers: claims } : { besides }),
+	};
+}
+
 /** Every node's answer as one, and why the first that wasn't read wasn't. */
 async function readAll(
 	exec: Exec,
@@ -227,6 +266,13 @@ async function readAll(
 			? undefined
 			: await readEach(exec, sealed, records, sockets);
 	const short = answers?.find((one) => typeof one === "string");
+	// What the system's own reader did read is said beside the node it
+	// couldn't, and frees nothing: the node not read may hold a session
+	// the others watched leave.
+	const blind =
+		sealed === undefined || answers === undefined || short === undefined
+			? undefined
+			: await blindTo(answers, sockets, sealed, asking);
 	if (answers === undefined || short !== undefined) {
 		reader = undefined;
 		answers = await readEach(exec, "mycelium", records, sockets);
@@ -242,7 +288,7 @@ async function readAll(
 			: typeof unread === "string"
 				? unread
 				: claims.length < read.length
-					? "a node's answer isn't read record by record here"
+					? RECORDS_UNREAD
 					: asking.freesNothing({ reader, sockets, own: asking.own() });
 	// The switch is read last and only where all else is sound, so a
 	// machine it is off on still says what else stands in the way.
@@ -252,6 +298,7 @@ async function readAll(
 		stands: standingsTogether(read.map((one) => one.stands)),
 		...(typeof unread === "string" ? { unread } : {}),
 		...(unfreed === undefined ? { answers: claims } : { unfreed }),
+		...(blind === undefined ? {} : { blind }),
 	};
 }
 

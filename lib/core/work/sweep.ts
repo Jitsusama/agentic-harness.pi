@@ -76,7 +76,7 @@ import {
 } from "./memory.ts";
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
 import { judgedByNode } from "./node-frees.ts";
-import type { NodeTally } from "./node-stands.ts";
+import { blindSaid, type NodeTally } from "./node-stands.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
 	checkoutOf,
@@ -875,11 +875,12 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			paths: readonly string[],
 			follow: (path: string) => string,
 			afresh = true,
+			from = answers,
 		) =>
-			answers === undefined
+			from === undefined
 				? []
 				: judgedByNode({
-						answers,
+						answers: from,
 						records: deps.memory.recall().map((tree) => ({
 							path: tree.path,
 							sessions: tree.sessions ?? [],
@@ -906,6 +907,20 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const waiting = ended.filter((tree) =>
 			spendable.includes(resolved(tree.path)),
 		);
+		// A node the system's own reader couldn't read frees nothing, and
+		// every run says which it was and what the rest would have spent,
+		// whether or not a tree waited.
+		const blind = using.said?.blind;
+		if (outcome.node !== undefined && blind !== undefined) {
+			const waitingAt = new Set(waiting.map((tree) => resolved(tree.path)));
+			const spentByRest = judgedNow(
+				spendable,
+				real,
+				false,
+				blind.answers,
+			).filter((one) => one.why === undefined && waitingAt.has(one.tree));
+			outcome.node.blind = blindSaid(blind, spentByRest.length);
+		}
 		if (outcome.node !== undefined && waiting.length > 0) {
 			const spent = waiting.filter((tree) =>
 				freed.has(resolved(tree.path)),

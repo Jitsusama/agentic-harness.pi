@@ -192,6 +192,7 @@ export async function inUseWithNode(
 		said: {
 			...(said.answers === undefined ? {} : { answers: said.answers }),
 			...(said.unfreed === undefined ? {} : { unfreed: said.unfreed }),
+			...(said.blind === undefined ? {} : { blind: said.blind }),
 		},
 	};
 }

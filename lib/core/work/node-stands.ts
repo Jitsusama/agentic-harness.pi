@@ -131,6 +131,27 @@ export interface NodeTally {
 	blind?: string;
 }
 
+/**
+ * The line a run says of the nodes it couldn't read, `spent` the trees
+ * the nodes it did read say spent, which were kept for them.
+ */
+export function blindSaid(blind: NodeBlind, spent: number): string {
+	const realms = blind.nodes.map((one) => one.realm);
+	const alone = realms.length === 1;
+	const who = alone
+		? `the node of realm ${realms[0]} wasn't read`
+		: `the nodes of realms ${realms.slice(0, -1).join(", ")} and ${realms.at(-1)} weren't read`;
+	const them = alone ? "it" : "them";
+	const cost =
+		blind.besides !== undefined
+			? `, and would have freed none had ${alone ? "it" : "they"} been: ${blind.besides}`
+			: spent === 0
+				? `: no tree the nodes read say spent waited on ${them}`
+				: `: ${spent} ${spent === 1 ? "tree" : "trees"} the nodes read say spent ${spent === 1 ? "was" : "were"} kept for ${them}`;
+	const whys = blind.nodes.map((one) => one.why).join("; ");
+	return `${who}, so the node's word freed no tree${cost} (${whys})`;
+}
+
 /** Whether `word` is one of the five a node says a session stands by. */
 function isStanding(word: unknown): word is Standing {
 	return MOST_SAID_FIRST.some((one) => one === word);
