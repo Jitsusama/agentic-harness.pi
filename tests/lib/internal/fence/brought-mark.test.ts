@@ -545,6 +545,27 @@ describe("the person's --approve lifting a mark", () => {
 		).toBe(false);
 	});
 
+	// A folder is written down as lifted the way it is looked for, in
+	// small letters: written as the disk cases it, one named with a
+	// capital would be lifted and still count as whole.
+	it("lifts a folder of a tree marked whole whose name holds a capital", () => {
+		const { tree, marks } = marked();
+		put(tree, "Docs/.pi/mcp.json");
+		markBrought(tree, { whole: "no trunk" }, marks);
+
+		expect(liftBrought(join(tree, "Docs"), marks), "a mark was lifted").toBe(
+			true,
+		);
+
+		expect(
+			broughtHeld(join(tree, "Docs"), [".pi/mcp.json"], marks),
+		).toBeUndefined();
+		expect(
+			liftBrought(join(tree, "Docs"), marks),
+			"a mark was lifted again",
+		).toBe(false);
+	});
+
 	it("keeps a folder lifted when a later carry is read by its files, counting those", () => {
 		const { tree, marks } = marked();
 		markBrought(tree, { whole: "no trunk" }, marks);

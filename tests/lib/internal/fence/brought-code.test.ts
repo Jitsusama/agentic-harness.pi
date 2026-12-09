@@ -516,6 +516,26 @@ describe("the .pi code a carry brought to a tree", () => {
 		).toEqual({ files: [".pi/extensions/hidden.ts"] });
 	});
 
+	// The trunk moved since the tree that stands was cut. What the trunk
+	// itself added since is its repository's own and no carry's: the
+	// carried head is held against the trunk where it left it, and not
+	// where the tree that stands did.
+	it("names only what the carried head adds to the trunk it left, where the tree stands on an older trunk", async () => {
+		const tree = await treeOnTopic();
+		const stood = await git(tree, "rev-parse", "HEAD");
+		put(tree, ".pi/extensions/later.ts");
+		await commitAll(tree);
+		await git(tree, "update-ref", "refs/remotes/origin/main", "HEAD");
+		put(tree, ".pi/extensions/brought.ts");
+		await commitAll(tree);
+		const carried = await git(tree, "rev-parse", "HEAD");
+		await git(tree, "reset", "-q", "--hard", stood);
+
+		expect(
+			await codeBrought(gitOf(tree), undefined, undefined, { carried }),
+		).toEqual({ files: [".pi/extensions/brought.ts"] });
+	});
+
 	it("counts every file whole where the carried head shares no commit with the trunk", async () => {
 		const tree = await treeOnTopic();
 		await git(tree, "checkout", "-q", "--orphan", "apart");
