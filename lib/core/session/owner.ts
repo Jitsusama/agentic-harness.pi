@@ -1,8 +1,10 @@
 /** A session's owner: the pi process, or one conversation within a host. */
 import {
 	type TickedOwner,
+	type TickFacts,
 	tickedOwnerNow,
 	tickedStanding,
+	tickFacts,
 } from "../../internal/process-ticks.ts";
 import { askQuit, takeBackQuit } from "../../internal/session/quit-asker.ts";
 import { isOwner } from "../process/index.ts";
@@ -110,6 +112,7 @@ function messageOf(error: unknown): string {
 export async function endSession(
 	owner: TickedOwner,
 	why = "ended",
+	facts: TickFacts = tickFacts,
 ): Promise<void> {
 	if (!isOwner(owner))
 		throw new Error("Cannot end a session with an invalid owner");
@@ -130,7 +133,7 @@ export async function endSession(
 		await host.close(owner.session, why);
 		return;
 	}
-	const standing = await tickedStanding(owner);
+	const standing = await tickedStanding(owner, facts);
 	if (standing !== "running") {
 		throw new Error(
 			`Cannot end session: recorded process owner is ${standing}`,

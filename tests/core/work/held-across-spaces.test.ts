@@ -36,6 +36,7 @@ function above(...below: { startedAt: number; pidSpace: string }[]): TickFacts {
 		pidSpace: () => MACHINES_OWN,
 		nested: async () => ({
 			began: Date.now(),
+			whole: true,
 			processes: below.map((one) => ({
 				pid: process.pid,
 				startTicks: 1,
@@ -99,6 +100,37 @@ it("the machine's own namespace says the holder ended once no process below is i
 			above({ startedAt: A_STARTED, pidSpace: SEAT_A }),
 		),
 	).toEqual([]);
+});
+
+it("the machine's own namespace says so though its own table wears that pid at that start", async () => {
+	const memory = await heldBySeatB();
+	const wearsIt: TickFacts = {
+		...above({ startedAt: A_STARTED, pidSpace: SEAT_A }),
+		startedAt: async () => B_STARTED,
+	};
+
+	expect(
+		await memory.otherHolders(path, wearsIt),
+		"a pid counted in seat B's namespace is not asked of the machine's own table",
+	).toEqual([]);
+});
+
+it("the holder's record keeps its start in ticks and its boot", async () => {
+	const memory = createTreeMemory(join(root, "records"));
+	const ticked: TickFacts = {
+		...seat(SEAT_B, B_STARTED),
+		startTicks: async () => 4242,
+		bootId: () => "boot-b",
+	};
+	await memory.rememberHeldByUs(
+		{ path, identity: { key: "shared", shareable: true }, providerId: "git" },
+		ticked,
+	);
+
+	expect(
+		await memory.otherHolders(path, seat(SEAT_A, A_STARTED)),
+		"a start in milliseconds moves with the boot clock, and ticks don't",
+	).toEqual([{ ...holder, bootId: "boot-b", startTicks: 4242 }]);
 });
 
 it("two seats started in the same second are two holders", async () => {

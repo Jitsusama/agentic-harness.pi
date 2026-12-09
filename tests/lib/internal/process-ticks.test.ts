@@ -88,6 +88,7 @@ function listing(
 ): NestedListing {
 	return {
 		began: Date.now(),
+		whole: true,
 		processes: processes.map(({ pid, ticks, pidSpace }) => ({
 			pid,
 			startTicks: ticks,
@@ -174,6 +175,99 @@ describe("a recorded process counted in another pid namespace", () => {
 		).toBe("gone");
 	});
 
+	it("is not taken for a neighbour started a tick later whose namespace can't be read", async () => {
+		// Another account's seat: its link refuses, so it names no namespace.
+		const above = reader(MACHINES_OWN, { 2: 7 }, async () =>
+			listing({ pid: 2, ticks: 501 }),
+		);
+
+		expect(
+			await tickedStanding(seat(500, SEAT_B), above),
+			"a start ten milliseconds off is another process where the record keeps ticks",
+		).toBe("gone");
+	});
+
+	it("is not ended by a listing that didn't see every process", async () => {
+		// A /proc mounted to hide other accounts' processes lists fewer.
+		const above = reader(MACHINES_OWN, { 2: 7 }, async () => ({
+			...listing(),
+			whole: false,
+		}));
+
+		expect(
+			await tickedStanding(seat(500, SEAT_B), above),
+			"a seat the listing couldn't have shown is not known to have ended",
+		).toBe("unknown");
+	});
+
+	it("is not ended by a listing begun before it could speak for it", async () => {
+		const young: SpacedOwner = {
+			pid: 2,
+			startedAt: Date.now() - 10_000,
+			pidSpace: SEAT_B,
+		};
+		const above = reader(MACHINES_OWN, { 2: 7 }, async () => listing());
+
+		expect(
+			await tickedStanding(young, above),
+			"a listing begun within a minute of a record's start may be older than the process",
+		).toBe("unknown");
+	});
+
+	it("is judged by the reader's table where its namespace isn't one", async () => {
+		const marred = { ...seat(500), pidSpace: 7 } as unknown as SpacedOwner;
+		const above = reader(MACHINES_OWN, { 2: 500 }, async () => listing());
+
+		expect(
+			await tickedStanding(marred, above),
+			"a namespace that isn't a name says nothing of where the pid was counted",
+		).toBe("running");
+	});
+
+	it("is judged by its start where its ticks aren't a count", async () => {
+		const marred = {
+			...seat(500, SEAT_A),
+			startTicks: "500",
+		} as unknown as SpacedOwner;
+		const same = reader(SEAT_A, { 2: 500 });
+
+		expect(
+			await tickedStanding(marred, same),
+			"ticks that aren't a count decide nothing",
+		).toBe("running");
+	});
+
+	it("can't be told by a reader that can't read its own namespace", async () => {
+		const unread = reader(undefined, { 2: 900 }, async () => listing());
+
+		expect(
+			await tickedStanding(seat(500, SEAT_B), unread),
+			"a reader that may be beside it can't say it ended",
+		).toBe("unknown");
+	});
+
+	it("has ended where the machine has no pid namespaces at all", async () => {
+		// As on a Mac, reading a record a room wrote.
+		const mac = reader(undefined, { 2: 900 });
+
+		expect(await tickedStanding(seat(500, SEAT_B), mac)).toBe("gone");
+	});
+
+	it("is handed to its host's own word once found from above", async () => {
+		const above: TickFacts = {
+			...reader(MACHINES_OWN, { 2: 7 }, async () =>
+				listing({ pid: 2, ticks: 500, pidSpace: SEAT_B }),
+			),
+			sessionStanding: () => "gone",
+		};
+		const hosted = { ...seat(500, SEAT_B), host: "host", session: "a" };
+
+		expect(
+			await tickedStanding(hosted, above),
+			"a conversation closed in a host that runs below is gone",
+		).toBe("gone");
+	});
+
 	it("is not ended where the processes below can't be read", async () => {
 		const above = reader(MACHINES_OWN, { 2: 7 }, async () => undefined);
 
@@ -223,9 +317,30 @@ describe("a recorded process counted in another pid namespace", () => {
 		).toBe("gone");
 		expect(asked).toHaveLength(2);
 		expect(
+			asked[0],
+			"the first ask wants a listing begun a minute after the record's start",
+		).toBe(seat(500).startedAt + 60_000);
+		expect(
 			(asked[1] ?? 0) > old.began,
 			`the second ask wants a listing begun after the first, ${old.began}, and asked for one after ${asked[1]}`,
 		).toBe(true);
+	});
+
+	it("still runs when the listing read afresh holds it too", async () => {
+		const old: NestedListing = {
+			...listing({ pid: 2, ticks: 500, pidSpace: SEAT_B }),
+			began: Date.now() - 10_000,
+		};
+		let asked = 0;
+		const above = reader(MACHINES_OWN, { 2: 7 }, async () => {
+			asked += 1;
+			return asked === 1
+				? old
+				: listing({ pid: 2, ticks: 500, pidSpace: SEAT_B });
+		});
+
+		expect(await tickedStanding(seat(500, SEAT_B), above)).toBe("running");
+		expect(asked).toBe(2);
 	});
 });
 
@@ -264,17 +379,63 @@ describe("one listing of the processes below, handed out again", () => {
 		expect(read, "one reading of /proc serves both").toBe(1);
 	});
 
-	it("is read again for an owner that started since it began", async () => {
+	it("is read again a second on for an owner that started since it began", async () => {
 		let read = 0;
-		const nested = listedOnce(() => {
-			read += 1;
-			return listing();
-		});
+		let clock = 0;
+		const nested = listedOnce(
+			() => {
+				read += 1;
+				return listing();
+			},
+			() => clock,
+		);
 
 		await nested(Date.now() - 5 * MINUTES);
-		await nested(Date.now());
+		clock = 1000;
+		await nested(Date.now() + MINUTES);
 
 		expect(read).toBe(2);
+	});
+
+	it("is not read twice in a second, whoever is asked after", async () => {
+		let read = 0;
+		let clock = 0;
+		const nested = listedOnce(
+			() => {
+				read += 1;
+				return listing();
+			},
+			() => clock,
+		);
+
+		await nested(Date.now() - 5 * MINUTES);
+		clock = 500;
+		// A record whose start is in the future asks for a listing no
+		// reading can be.
+		const again = await nested(Date.now() + 60 * MINUTES);
+
+		expect(read, "one walk of /proc a second, at most").toBe(1);
+		expect(again?.processes).toEqual([]);
+	});
+
+	it("is read again once kept half a minute, whoever is asked after", async () => {
+		let read = 0;
+		let clock = 0;
+		const nested = listedOnce(
+			() => {
+				read += 1;
+				return listing();
+			},
+			() => clock,
+		);
+
+		await nested(Date.now() - 5 * MINUTES);
+		clock = 31_000;
+		await nested(Date.now() - 5 * MINUTES);
+
+		expect(read, "a listing's age is counted by a clock nobody sets back").toBe(
+			2,
+		);
 	});
 
 	it("keeps no reading that failed", async () => {

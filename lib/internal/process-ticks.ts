@@ -204,7 +204,10 @@ export function ticksOfStat(stat: string): number | undefined {
  * will do; an earlier one is read again. A reading that failed is not
  * kept.
  */
-export function listedOnce(list: () => NestedListing | undefined): Nested {
+export function listedOnce(
+	list: () => NestedListing | undefined,
+	_clock: () => number = () => performance.now(),
+): Nested {
 	let kept: NestedListing | undefined;
 	return async (since) => {
 		if (kept === undefined || kept.began <= since) kept = list();

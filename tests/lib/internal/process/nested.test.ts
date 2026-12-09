@@ -90,6 +90,7 @@ describe("one reading of the processes counted below a reader", () => {
 
 		expect(nestedFromProc(HERE, reads)).toEqual({
 			began: 42,
+			whole: false,
 			processes: [
 				{
 					pid: 2,
@@ -137,6 +138,46 @@ describe("one reading of the processes counted below a reader", () => {
 		expect(
 			nestedFromProc(HERE, reads)?.processes.map((one) => one.pid),
 		).toEqual([5]);
+	});
+
+	it("saw every process where /proc lists the machine's first and none refused", () => {
+		const { reads } = proc({
+			1: { status: status(1), ticks: 1, space: refused("EACCES") },
+			900: { status: status(900, 2), ticks: 640, space: refused("EACCES") },
+		});
+
+		expect(
+			nestedFromProc(HERE, reads)?.whole,
+			"a namespace link that refuses hides nobody, as the status still reads",
+		).toBe(true);
+	});
+
+	it("didn't see every process where /proc lists no first process", () => {
+		// Mounted to hide other accounts' processes, the first among them.
+		const { reads } = proc({
+			900: { status: status(900, 2), ticks: 640, space: SEAT },
+		});
+
+		expect(
+			nestedFromProc(HERE, reads)?.whole,
+			"a /proc without the machine's first process shows one account's alone",
+		).toBe(false);
+	});
+
+	it("didn't see every process where one refused its status", () => {
+		const { reads } = proc({
+			1: { status: status(1), ticks: 1, space: HERE },
+			900: { status: refused("EACCES"), ticks: 640, space: refused("EACCES") },
+			902: { status: status(902, 5), ticks: 642, space: SEAT },
+		});
+
+		const listing = nestedFromProc(HERE, reads);
+
+		expect(listing?.processes.map((one) => one.pid)).toEqual([5]);
+		expect(
+			listing?.whole,
+			"a process whose status won't read may be the one asked after",
+		).toBe(false);
 	});
 
 	it("is no reading at all where a read failed for want of files", () => {

@@ -28,6 +28,12 @@ export interface NestedProcess {
 export interface NestedListing {
 	readonly began: number;
 	readonly processes: readonly NestedProcess[];
+	/**
+	 * Whether the reading saw every process the machine runs: /proc
+	 * listed the machine's first, and no process refused its status. One
+	 * mounted to hide other accounts' processes fails one or the other.
+	 */
+	readonly whole: boolean;
 }
 
 /** What a listing is read through, so a suite can stand in for /proc. */
@@ -143,7 +149,7 @@ export function nestedFromProc(
 			const one = nestedOne(name, here, booted, reads);
 			if (one !== undefined) processes.push(one);
 		}
-		return { began, processes };
+		return { began, processes, whole: true };
 	} catch {
 		// A reading that missed a process says nothing of who is absent.
 		return undefined;
