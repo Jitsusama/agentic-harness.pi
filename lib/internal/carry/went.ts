@@ -431,7 +431,8 @@ export function carryFailedHere(asked: AwayAsked): FailedStep | undefined {
  * of a window that waits and of an open session's mark, so no done
  * file is read where no word lies beside one: a handover takes files
  * from fenced commands, and a done file may be as large as a share
- * takes.
+ * takes. Any plain file under the word's name opens that read, so a
+ * fenced command that writes one has each look pay it: time alone.
  */
 export function failedCarryHere(asked: AwayAsked): FailedWord | undefined {
 	const { workspaces, session, here } = asked;
@@ -573,6 +574,24 @@ export function letInHere(
 export interface Stood {
 	readonly file: string;
 	readonly why: string;
+	/**
+	 * The name it would have been set aside under, where it is the file
+	 * meant and only the move failed.
+	 */
+	readonly to?: string;
+}
+
+/**
+ * What a person is asked to do by hand about a carry's file that
+ * `stood`. One that couldn't be moved is renamed to the name it was
+ * meant for, never removed: a later word home is weighed against it
+ * under that name alone. One that isn't the file its word names is
+ * another's, and only looked at.
+ */
+export function byHand({ to }: Stood): string {
+	return to === undefined
+		? "look at what stands there by hand"
+		: `rename it by hand to ${to}, and don't remove it, since a later word of that carry is weighed against it there`;
 }
 
 /**
@@ -611,12 +630,13 @@ function setAside(
 	for (const carry of carriesOf(asked, namesIn(asked.workspaces))) {
 		if (!which(carry)) continue;
 		const handover = dirname(carry.file);
+		const to = join(handover, `${session}${named}`);
 		try {
 			unlinked(handover);
 			finishStaged(handover);
 			const meant = setAsideNamed({
 				file: carry.file,
-				aside: join(handover, `${session}${named}`),
+				aside: to,
 				meant: (path) => {
 					const read = handed(path, session, now);
 					return read !== undefined && sameStamp(read.stamp, carry.stamp);
@@ -632,7 +652,7 @@ function setAside(
 			// One gone since it was read stands nowhere; any other stands, and
 			// its start goes on all the same, told why.
 			if (writtenAt(carry.file) === undefined) continue;
-			stood.push({ file: carry.file, why: messageOf(error) });
+			stood.push({ file: carry.file, why: messageOf(error), to });
 		}
 	}
 	return stood;

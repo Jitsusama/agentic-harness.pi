@@ -59,6 +59,7 @@ import { endConversation } from "../../lib/core/session/owner.ts";
 import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import {
 	type Away,
+	byHand,
 	carriedAway,
 	dropFailedCarries,
 	dropWrongCarries,
@@ -176,9 +177,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 					...stood.map((left) => stoodOf(session, left)),
 				];
 				for (const line of lines) {
-					// With no screen, standard error: a host's journal, or a script's.
+					// A screen draws over standard error; a host's is its journal,
+					// which keeps the line once the window that views it is gone.
 					if (ctx.hasUI) ctx.ui.notify(line, "warning");
-					else process.stderr.write(`${line}\n`);
+					if (!ctx.hasUI || hosted()) process.stderr.write(`${line}\n`);
 				}
 				return;
 			}
@@ -265,8 +267,9 @@ const LOOK = "`mycelium sessions` says where each session runs.";
  * carry pushes that file as it stands, which would start the session
  * a second time on the machine it was for.
  */
-function stoodOf(session: string, { file, why }: Stood): string {
-	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${why}`;
+function stoodOf(session: string, stood: Stood): string {
+	const { file, why } = stood;
+	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: ${byHand(stood)}. What moving it said: ${why}`;
 }
 
 /**
@@ -274,8 +277,9 @@ function stoodOf(session: string, { file, why }: Stood): string {
  * couldn't set aside, where that carry's word was wrong: the start
  * after is turned away again, whatever the session took here.
  */
-function unsettledOf(session: string, { file, why }: Stood): string {
-	return `carried-away: ${session}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${file}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand. What moving it said: ${why}`;
+function unsettledOf(session: string, stood: Stood): string {
+	const { file, why } = stood;
+	return `carried-away: ${session}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${file}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: ${byHand(stood)}. What moving it said: ${why}`;
 }
 
 /**

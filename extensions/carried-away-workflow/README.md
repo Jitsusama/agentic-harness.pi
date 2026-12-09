@@ -274,7 +274,10 @@ would have its next start read the session as living here.
   node started it again or the close failed and it stayed open.
 - A move, and a host's own restarts, ask a carry's hold as it
   stands: for a session that never left and that nothing has looked
-  at, they wait out the hold's quarter hour.
+  at, they wait out the hold's quarter hour. A hosted session's
+  follower looks at the mark twice as it hands a reload to its
+  host; only the first of those looks is tested, the second being
+  reached with a hold only where a carry began while git was asked.
 - A session still open once it carried, carried again while it
   stayed open, keeps its mark whatever its node says of the second
   carry. That carry's done file took the place of the first's, so a
@@ -287,7 +290,10 @@ would have its next start read the session as living here.
   whatever its log holds, until the person's variable opens it.
 - Setting a done file aside gives it a second name before its first
   is taken away, which a disk that takes no hard links refuses: the
-  start is let in all the same, saying the file stands and why. A
+  start is let in all the same, saying the file stands and why, and
+  asking that it be renamed by hand to the name it was meant for and
+  not removed: under that name alone a later word of the carry is
+  weighed against it. Nothing checks that it was. A
   word that was wrong is then counted against that carry only while
   the word lies beside its done file: once its node takes the word
   back, what the session took here on it reads as its having run
@@ -300,7 +306,22 @@ would have its next start read the session as living here.
   hides, between that look and the naming, has that file named in
   its quest's handover until the look after finds it another's and
   the name goes: an instant, not none, and a command that moves the
-  name away in that instant keeps it.
+  name away in that instant keeps it. The start's own name lies in
+  the handover too and is looked at again before each name made
+  from it, so a link put over it has the same instant at each and
+  no longer: the start then ends its move, saying the file stands.
+  Nothing here ran on a Mac.
+- Those names of a start's own, three at most, are made in the
+  handover and gone within the call, at any start that is let in and
+  any look at an open session's mark, not only inside a carry. A
+  push or a share that lists the folder in that moment finds a name
+  that is gone when it opens it; what the node's push and the share
+  make of that isn't read here.
+- A look reads no done file where no word lies beside one, but any
+  plain file under the word's name opens that: a command under a
+  quest's fence that writes one beside a large done file has each
+  look read it whole, as each start already did, on pi's one
+  thread. That costs time and shows it nothing.
 - A start that moves a newer carry's done file out of the name, to
   judge it, gives the name back. Where a file newer still took the
   name in that instant, that one keeps it and the one moved is

@@ -105,6 +105,7 @@ import {
 	holdForCarry,
 } from "../../lib/internal/carry/under-way.ts";
 import {
+	byHand,
 	letInHere,
 	neverLeft,
 	type Stood,
@@ -386,8 +387,9 @@ function stayed(to: string, step: string, next: string | undefined): string {
 }
 
 /** What is said of a failed carry's done file that couldn't be set aside, and why. */
-function standsYet({ file, why }: Stood): string {
-	return ` Its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${why}`;
+function standsYet(stood: Stood): string {
+	const { file, why } = stood;
+	return ` Its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: ${byHand(stood)}. What moving it said: ${why}`;
 }
 
 /** The carry itself, once its session takes nothing: its run wound down, its work gathered and written. */

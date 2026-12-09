@@ -24,7 +24,11 @@
  * link or a folder moved away with a name is moved back, never named
  * twice. A link put there between the look and the naming still has
  * its file named here, until the next line finds it another's and the
- * call's own name goes.
+ * call's own name goes. The call's own name lies in the same folder,
+ * where a fenced command can put a link over it as well, so it is
+ * looked at again before each naming made from it, and one that is
+ * no longer the file ends the call with nothing more named: the
+ * instant between that look and the naming is all a link has.
  */
 
 import { randomUUID } from "node:crypto";
@@ -62,11 +66,16 @@ export interface SettingAside {
  */
 export function setAsideNamed(setting: SettingAside): boolean {
 	const { file, aside, meant, said } = setting;
-	const name = setting.name ?? linkSync;
+	const naming = setting.name ?? linkSync;
 	const own = `${aside}.${randomUUID()}`;
 	const stood = plainAt(file);
 	if (stood === undefined) return false;
-	name(file, own);
+	// Whatever is named from the call's own name is the file looked at.
+	const name: Naming = (from, to) => {
+		if (from === own && plainAt(own) !== stood) throw new Error(NOT_OWN);
+		naming(from, to);
+	};
+	naming(file, own);
 	try {
 		if (plainAt(own) !== stood || !meant(own)) return false;
 		alsoNamed(own, aside, name);
@@ -83,6 +92,10 @@ export function setAsideNamed(setting: SettingAside): boolean {
 		rmSync(own, { force: true });
 	}
 }
+
+/** Why a call ends that found another file under its own name for the file. */
+const NOT_OWN =
+	"the name this call gave the file to move it by came to name something else, so nothing more was named from it";
 
 /**
  * Which plain file stands at `path`, by the disk's own number for it,
