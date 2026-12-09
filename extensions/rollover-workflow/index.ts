@@ -93,6 +93,7 @@ import {
 	STILL_RETURNED,
 } from "../../lib/internal/session/still.ts";
 import { cutWhole, oneLine } from "../../lib/mesh/one-line.ts";
+import { restoreToolsOfBrokenChain, TOOLS_GIVEN_BACK } from "./broken-chain.ts";
 
 /** The command that rolls the session over. */
 export const COMMAND = "rollover";
@@ -640,6 +641,7 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 	// Said for the person reading the log, never read back.
 	leaveInParentLog(MODEL_NOT_SET_BACK);
 	leaveInParentLog(ROLLED_IN_PROCESS);
+	leaveInParentLog(TOOLS_GIVEN_BACK);
 	// A compaction has made the log's history dead weight; the next still
 	// moment hands the rollover to the command, which can switch logs.
 	let due = false;
@@ -663,6 +665,7 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 		due = event.reason === "reload" && compacted(ctx) && wantsRoll(ctx);
 		dueFor = ctx.sessionManager.getSessionId();
 		restoreLostBuiltIns(pi, ctx);
+		restoreToolsOfBrokenChain(pi, ctx);
 		await restoreCarriedModel(pi, ctx, event.reason);
 	});
 
