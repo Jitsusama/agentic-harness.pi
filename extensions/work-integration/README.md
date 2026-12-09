@@ -500,7 +500,10 @@ build a node runs, so the config does. It is off unless written, the
 word then keeping trees as before and freeing none, and it is read
 only where all else is sound, so a machine with it off still says in
 `unfreed` what else stands in the way. The first runs on a machine
-are worth reading for those three before it is turned on.
+are worth reading for those three before it is turned on. The switch
+is read from `~/.config/pi/agentic-harness.pi/config.json` alone,
+which the fence keeps read-only to every command, and never from
+where `XDG_CONFIG_HOME` points.
 `tidy` and `reclaim` read a quest's claim as before.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,

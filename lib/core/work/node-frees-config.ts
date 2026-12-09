@@ -10,6 +10,12 @@
  * this on, and everywhere else it keeps trees and frees none. Off is
  * the default, so a machine nobody has judged takes what it took
  * before.
+ *
+ * It is read from the home folder's settings alone, never from where
+ * `XDG_CONFIG_HOME` points: the fence keeps the home folder's settings
+ * read-only to every command and no other folder a config home may
+ * name, so a switch read from one could be written by a command. A
+ * machine whose settings live elsewhere leaves it off.
  */
 
 import { loadPackageConfig } from "../../internal/config/loader.ts";
@@ -24,12 +30,13 @@ export const NODE_WORD_FREES_KEY = "nodeWordFrees";
 export const SWITCHED_OFF = `the package config's ${WORK_SLUG}.${NODE_WORD_FREES_KEY} isn't true on this machine`;
 
 /**
- * Whether the config at `configPath` lets the node's word free a tree:
- * only where the `work` section says exactly `true`. A config that
- * can't be read, or says anything else, leaves it off.
+ * Whether the config at `configPath`, the home folder's own unless
+ * named, lets the node's word free a tree: only where the `work`
+ * section says exactly `true`. A config that can't be read, or says
+ * anything else, leaves it off.
  */
 export async function nodeWordFreesOn(
-	configPath: string = packageConfigPath(),
+	configPath: string = packageConfigPath({}),
 ): Promise<boolean> {
 	const loaded = await loadPackageConfig(configPath);
 	if (!loaded.ok) return false;
