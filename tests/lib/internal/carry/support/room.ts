@@ -71,6 +71,18 @@ export async function roomOf(
 	return { trees, store, making, aside, home, origin };
 }
 
+/**
+ * `tree`, lying in `room`'s shared trees, as its home's link reaches
+ * it: how a carry from the room spells a tree its record names where
+ * it lies on the room's disk (lib/internal/carry/held-once.ts).
+ */
+export function fromHome(
+	room: Pick<TestRoom, "trees" | "home">,
+	tree: string,
+): string {
+	return join(room.home, "world", "trees", relative(room.trees, tree));
+}
+
 /** How a tree is left before it is carried. */
 interface Left {
 	/** Its branch pushed to origin, so its bundle holds nothing. */
