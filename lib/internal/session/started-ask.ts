@@ -153,6 +153,7 @@ function clearLapsed(dir: string, now: number): void {
 export function noteStartUnasked(
 	session: SessionRef,
 	why: Unasked = "node",
+	_words?: string,
 ): void {
 	started(session).unasked = why;
 }

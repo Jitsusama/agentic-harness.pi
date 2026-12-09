@@ -135,6 +135,84 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
+/** He types `text` while a run is going: to steer it, or to wait for its end. */
+const typesMeanwhile = (
+	stub: { lifecycle: Map<string, (...all: never[]) => unknown> },
+	text: string,
+	streamingBehavior: "steer" | "followUp",
+) =>
+	(
+		stub.lifecycle.get("input") as
+			| ((event: object, ctx: object) => unknown)
+			| undefined
+	)?.(
+		{ type: "input", text, source: "interactive", streamingBehavior },
+		WINDOW,
+	);
+
+// Joel, 9 December: he typed "post it" while the batch that rendered
+// two drafts was still running. His line was stamped before the
+// showing, the publish was refused for want of a line typed since,
+// and the reviews went only when he typed it a second time: "fucking
+// getting blocked again frmo doing work".
+describe("his line saying to post, typed in the run that shows the draft", () => {
+	it("goes where he typed it while the run that then showed the draft was still going", async () => {
+		const { stub, drafts, shows, publishes, posts } = session([911]);
+		await drafts(911);
+		typesMeanwhile(stub, "post it", "steer");
+		await shows(911);
+
+		expect(await publishes(911)).toContain(
+			'Posted a review on Shopify/world#911, as shown, because the person typed: "post it"',
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("goes where his line began the run the draft was then shown in", async () => {
+		const { hears, drafts, shows, publishes, posts } = session([912]);
+		hears("post the review");
+		await drafts(912);
+		await shows(912);
+
+		expect(await publishes(912)).toContain(POSTED);
+		expect(posts()).toBe(1);
+	});
+
+	it("goes where he typed it to wait for the run going, and the run it began showed the draft", async () => {
+		const { stub, drafts, shows, publishes, posts } = session([913]);
+		await drafts(913);
+		typesMeanwhile(stub, "post it", "followUp");
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		await shows(913);
+
+		expect(await publishes(913)).toContain(POSTED);
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no draft first shown once the run it began has ended", async () => {
+		const { stub, drafts, shows, publishes, posts } = session([914]);
+		await drafts(914);
+		typesMeanwhile(stub, "post it", "followUp");
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		await shows(914);
+
+		expect(await publishes(914)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("still goes once only for each draft", async () => {
+		const { hears, drafts, shows, publishes, posts } = session([915]);
+		hears("post it");
+		await drafts(915);
+		await shows(915);
+
+		expect(await publishes(915)).toContain(POSTED);
+		expect(await publishes(915)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+});
+
 describe("a draft shown to him, and then his line saying to post", () => {
 	it("goes as shown on a line that names no change, said back with his words, and once", async () => {
 		const { hears, drafts, shows, publishes, posts } = session([41]);
@@ -286,10 +364,11 @@ describe("what his line does not reach", () => {
 		expect(posts()).toBe(0);
 	});
 
-	it("is a draft shown only after his line, which takes a later line", async () => {
-		const { hears, drafts, shows, publishes, posts } = session([71]);
+	it("is a draft shown only in a run after the one his line began, which takes a later line", async () => {
+		const { stub, hears, drafts, shows, publishes, posts } = session([71]);
 		await drafts(71);
 		hears("post them");
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
 		await shows(71);
 
 		const early = await publishes(71);
