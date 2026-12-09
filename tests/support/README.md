@@ -13,3 +13,6 @@ review provider, a carry held as carried whose session's mark says it never left
 clock a case of a watch for word drives by hand, a stand-in for a
 node's worker socket with a link opened to it, and a two-session host for
 conversation isolation tests.
+
+Also here: a folder of session logs written as pi writes its own, for
+the tests of what is read back of them.
