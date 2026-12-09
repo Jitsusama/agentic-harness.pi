@@ -13,11 +13,24 @@
  * straight to a file, binary changes and all, since a string would mangle
  * a file that isn't UTF-8. The file is written in the folder's
  * `.writing` and renamed into place, so it is there whole or not at all.
+ *
+ * The add is told `--sparse`. In a tree standing in a sparse checkout,
+ * as World's do, git's add otherwise passes over an edit to a tracked
+ * file the checkout leaves out and ends well, and refuses a file never
+ * added there: the patch lacked the edit, the tree was said carried,
+ * and letting it go deleted the file (run on git 2.56.1, 9 December,
+ * in cones, cones in a sparse index and patterns that are no cones).
+ * One file git still passes over, told or not: a file that stands
+ * though its index entry says to skip it, where the tree's settings
+ * have git expect such files (`sparse.expectFilesOutsideOfPatterns`)
+ * or a person marked it so by hand. {@link passedOver} names one, for
+ * a tree holding it to be kept where it is.
  */
 
 import { randomBytes } from "node:crypto";
 import {
 	copyFileSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	renameSync,
@@ -59,7 +72,7 @@ export async function patchChanges(
 		await copyIndex(exec, treePath, index);
 		const git = (args: readonly string[]) =>
 			exec("env", [`GIT_INDEX_FILE=${index}`, "git", "-C", treePath, ...args]);
-		const added = await git(["add", "-A"]);
+		const added = await git(["add", "-A", "--sparse"]);
 		if (added.code !== 0) return refused("take its changes", added.stderr);
 		mkdirSync(join(into, WRITING), { recursive: true });
 		const diffed = await git([
@@ -79,6 +92,53 @@ export async function patchChanges(
 	} finally {
 		tidyTree(scratch);
 		rmSync(staged, { force: true });
+	}
+}
+
+/**
+ * Why the tree at `treePath` holds more than a patch of its changes
+ * says: a path that stands there though git is told to pass over it,
+ * its index entry saying to skip it, so nothing written to it shows in
+ * a status or goes with an add. Nothing where no such path stands. A
+ * folder a sparse index keeps closed is one entry, never opened here.
+ *
+ * What it gives: letting such a tree go deletes that file with
+ * whatever was written to it, which no carry took.
+ */
+export async function passedOver(
+	exec: Exec,
+	treePath: string,
+): Promise<string | undefined> {
+	const listed = await exec("git", [
+		"-C",
+		treePath,
+		"ls-files",
+		"-t",
+		"--sparse",
+		"-z",
+	]);
+	if (listed.code !== 0) {
+		return `git couldn't list what it passes over: ${listed.stderr.trim()}`;
+	}
+	const stands = listed.stdout
+		.split("\0")
+		.filter((entry) => entry.startsWith("S "))
+		.map((entry) => entry.slice(2).replace(/\/$/u, ""))
+		.find((path) => standsAt(join(treePath, path)));
+	return stands === undefined
+		? undefined
+		: `It holds ${stands}, which git is told to pass over, so nothing written there went with the carry. Take what it holds by hand or remove it, and the tree can go.`;
+}
+
+/** Whether anything stands at `path`, a link that leads nowhere included. */
+function standsAt(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch {
+		// Nothing there, or a folder above it that can't be read: git
+		// would find no file to pass over either.
+		return false;
 	}
 }
 

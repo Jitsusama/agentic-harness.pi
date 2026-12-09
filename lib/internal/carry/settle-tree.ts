@@ -66,10 +66,35 @@ export async function standOnBranch(
 		return `git couldn't check out ${tree.branch}: ${checkedOut.stderr.trim()}`;
 	}
 	if (tree.patch === undefined) return undefined;
-	const applied = await git.run("apply", "--binary", join(from, tree.patch));
-	return applied.code === 0
+	const patch = join(from, tree.patch);
+	const applied = await git.run("apply", "--binary", patch);
+	return applied.code === 0 ? undefined : standThroughIndex(git, patch);
+}
+
+/**
+ * Gives the tree the changes of `patch` that a plain apply refused;
+ * answers why not, or nothing once they stand. In a sparse checkout a
+ * patch that changes a tracked file the checkout leaves out is refused
+ * whole, since the file isn't there, and what it changes inside the
+ * checkout with it (run on git 2.56.1, 9 December). Applied to the
+ * index too, git writes such a file itself; the index is then put back
+ * as the head has it, so the changes stand unstaged, as they left. The
+ * tree was checked out at its head a moment before, so its index holds
+ * nothing else to lose. Anywhere else this apply asks more than the
+ * plain one did and says no for the same reason.
+ */
+async function standThroughIndex(
+	git: ViewGit,
+	patch: string,
+): Promise<string | undefined> {
+	const applied = await git.run("apply", "--binary", "--index", patch);
+	if (applied.code !== 0) {
+		return `Its changes didn't apply: ${applied.stderr.trim()}`;
+	}
+	const unstaged = await git.run("reset", "-q");
+	return unstaged.code === 0
 		? undefined
-		: `Its changes didn't apply: ${applied.stderr.trim()}`;
+		: `Its changes stand staged, since git couldn't take them out of its index: ${unstaged.stderr.trim()}`;
 }
 
 /**

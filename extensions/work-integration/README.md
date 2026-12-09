@@ -1008,7 +1008,13 @@ the tree needs first, each commit with the remote branch it was on
 (with no bundle, the head itself). `patch` holds every change never
 committed, untracked files included, made from a copy of the tree's
 index so the tree's own index and files are never touched, and is
-absent when it was clean. A tree on no branch, or one gone from
+absent when it was clean. In a sparse checkout it takes what stands
+outside the patterns too, an edit to a tracked file there and a
+file never added, which a plain `git add` passes over or refuses
+(`--sparse`). It can't take a file whose index entry says to skip
+it though it stands, where the tree's settings have git expect
+such files (`sparse.expectFilesOutsideOfPatterns`) or a person
+marked it by hand: git shows no change to one. A tree on no branch, or one gone from
 the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
 On a cloud room, where a fenced command writes a tree's own git
@@ -1167,8 +1173,11 @@ before goes on by what that one named for a minute, and after
 that as an arrival with no done file. Then each tree is
 cloned where nothing is, or fetched where it stands with that
 origin and nothing changed, given what it needs from the remotes
-named, the bundle's commits, its branch at its head and its patch;
-one line each, `{"kind": "tree", "path",
+named, the bundle's commits, its branch at its head and its patch.
+A patch that changes a file the sparse checkout leaves out is
+applied through the index, which is then put back as the head has
+it, since a plain apply refuses the whole patch for the file not
+being there. One line each, `{"kind": "tree", "path",
 "branch", "did": "cloned" | "fetched" | "refused", "why"?}`. A
 folder with another origin or changes of its own, or a branch
 holding commits the carried one lacks, is refused, never written
@@ -1339,7 +1348,11 @@ finds its trees whole. Each worktree the done file names goes, by
 `git worktree remove`, which keeps its branch, only when it is on the
 branch carried, at the commit carried, with uncommitted changes byte
 for byte the patch that went; files git ignores go with it, as the
-carry left them out. One holding anything since keeps every tree,
+carry left them out. A tree holding a file git is told to pass
+over, its index entry saying to skip it, is kept and the file
+named, since no patch says what was written there and removing
+the tree would delete it; so is one marked that way by hand and
+never edited. One holding anything since keeps every tree,
 named with why, as does one a live session holds by the broker's
 record or any process works inside, since a quest's sessions share
 its trees, and a pi running the session here again. A tree let go

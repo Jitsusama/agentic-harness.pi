@@ -5,7 +5,13 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
@@ -52,12 +58,15 @@ async function homeWithWorktree() {
  * Commits a file in `zone` and one in `elsewhere`, and stands `tree`
  * in a sparse checkout of `zone` alone.
  */
-async function sparseWithout(tree: string): Promise<void> {
+async function sparseWithout(
+	tree: string,
+	...kept: readonly string[]
+): Promise<void> {
 	mkdirSync(join(tree, "zone"));
 	mkdirSync(join(tree, "elsewhere"));
 	await commit(tree, "zone/kept.txt", "kept\n");
 	await commit(tree, "elsewhere/left.txt", "left\n");
-	await git(tree, "sparse-checkout", "set", "--cone", "zone");
+	await git(tree, "sparse-checkout", "set", "--cone", ...kept, "zone");
 }
 
 async function carried(
@@ -167,12 +176,81 @@ describe("letting the old place go", () => {
 		expect(lines[0]).toMatchObject({
 			kind: "tree",
 			did: "kept",
-			why: expect.stringMatching(/elsewhere\/left\.txt.*passes? over/su),
+			why: expect.stringMatching(/elsewhere\/left\.txt.*told to pass over/su),
 		});
 		expect(
 			existsSync(join(tree, "elsewhere", "left.txt")),
 			"nothing was lost",
 		).toBe(true);
+	});
+
+	// A sparse index keeps a folder outside the patterns as one entry,
+	// which is never opened to see what stands in it.
+	it("keeps a tree holding a folder its sparse index keeps closed, naming it", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await sparseWithout(tree, "--sparse-index");
+		await git(tree, "config", "sparse.expectFilesOutsideOfPatterns", "true");
+		mkdirSync(join(tree, "elsewhere"));
+		writeFileSync(join(tree, "elsewhere", "new.txt"), "never added\n");
+		await carried(home, from, [tree]);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/^It holds elsewhere, which git/u),
+		});
+		expect(
+			existsSync(join(tree, "elsewhere", "new.txt")),
+			"nothing was lost",
+		).toBe(true);
+	});
+
+	// The same mark laid by hand, in a tree that is not sparse at all.
+	it("keeps a tree holding a file marked by hand for git to pass over", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await git(tree, "update-index", "--skip-worktree", "work.txt");
+		writeFileSync(join(tree, "work.txt"), "edited by hand\n");
+		await carried(home, from, [tree]);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/^It holds work\.txt, which git/u),
+		});
+		expect(readFileSync(join(tree, "work.txt"), "utf8")).toBe(
+			"edited by hand\n",
+		);
+	});
+
+	it("keeps a tree whose index git can't list, saying so", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await carried(home, from, [tree]);
+		const index = await git(
+			tree,
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-path",
+			"index",
+		);
+		writeFileSync(index, "no index at all\n");
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(
+				/^git couldn't list what it passes over: .*index/su,
+			),
+		});
+		expect(existsSync(tree), "the tree stands").toBe(true);
 	});
 
 	it("lets go of a sparse tree where nothing stands that its checkout leaves out", async () => {
