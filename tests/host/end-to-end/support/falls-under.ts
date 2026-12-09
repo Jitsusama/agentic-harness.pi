@@ -61,13 +61,15 @@ export async function readAfterEach(
 	growth: number,
 	again: ReadAgain,
 ): Promise<number[][]> {
-	// A stub, so the cases that pin it fail: one reading a step, no more.
-	void growth;
-	void again;
 	const readings: number[][] = [];
-	for (const step of steps) {
+	for (const [at, step] of steps.entries()) {
 		await step();
-		readings.push([await read()]);
+		const first = readings[0]?.[0];
+		readings.push(
+			at === steps.length - 1 && first !== undefined
+				? await readUntilUnder(read, first + growth, again)
+				: [await read()],
+		);
 	}
 	return readings;
 }
@@ -78,6 +80,7 @@ export async function readAfterEach(
  * missing, which is under no bound.
  */
 export function grewBy(readings: readonly (readonly number[])[]): number {
-	// A stub, so the cases that pin it fail.
-	return readings.length;
+	const first = readings[0]?.[0];
+	const last = readings.at(-1)?.at(-1);
+	return first === undefined || last === undefined ? Number.NaN : last - first;
 }
