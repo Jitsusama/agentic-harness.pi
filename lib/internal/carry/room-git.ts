@@ -210,17 +210,42 @@ const indexGiven = (before: readonly string[]): string | undefined =>
 const KEPT_OUT = [...NOT_ENTERED, "-c", "diff.submodule=short"] as const;
 
 /**
- * Whether the git asked for in `words` asks only where its tree's
- * head or top stands: it reads none of the tree's files and starts no
- * program its settings name, so it runs where they name one that
- * can't be put aside. A tree on no branch is then passed by as on any
- * machine, where refusing it held its session's whole carry, and a
- * tree being let go reaches the git that takes its changes, whose
- * refusal names the setting.
+ * The words a carry gives the two gits that ask only where a tree's
+ * head or top stands, by command: what follows the command is held to
+ * these, since the command's name alone would let by a `rev-parse`
+ * that peels an object or names a path in the index, or a
+ * `symbolic-ref` that writes a name, each of which can start a
+ * program the tree's settings name.
+ */
+const STANDS: Readonly<Record<string, ReadonlySet<string>>> = {
+	"rev-parse": new Set([
+		"--show-toplevel",
+		"--path-format=absolute",
+		"--git-dir",
+		"--git-common-dir",
+		"--is-shallow-repository",
+		"--verify",
+		"-q",
+		"HEAD",
+	]),
+	"symbolic-ref": new Set(["--short", "-q", "HEAD"]),
+};
+
+/**
+ * Whether the git asked for in `words`, a tree named with `-C` first,
+ * asks only where that tree's head or top stands, in the words a
+ * carry asks it ({@link STANDS}): it reads none of the tree's files
+ * and starts no program its settings name, so it runs where they name
+ * one that can't be put aside. A tree on no branch is then passed by
+ * as on any machine, where refusing it held its session's whole
+ * carry, and a tree being let go reaches the git that takes its
+ * changes, whose refusal names the setting. What it gives, for any
+ * other words: no program those settings name is started.
  */
 function asksWhereItStands(words: readonly string[]): boolean {
-	const command = commandOf(words);
-	return command === "rev-parse" || command === "symbolic-ref";
+	const [command = "", ...asked] = words.slice(2);
+	const known = Object.hasOwn(STANDS, command) ? STANDS[command] : undefined;
+	return known !== undefined && asked.every((word) => known.has(word));
 }
 
 /** Why no git of a carry runs in a tree, after what is wrong with it. */
