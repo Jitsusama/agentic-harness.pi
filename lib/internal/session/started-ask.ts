@@ -217,3 +217,22 @@ export async function startAskedByPerson(
 	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return "lapsed";
 	return asked;
 }
+
+/** What names an ask a seat took: when it was asked, and its hash. */
+export interface SeatAskTaken {
+	readonly at: number;
+	readonly words: string;
+}
+
+/**
+ * Whether the node of this machine still says the person asked the
+ * start of the hold this process runs in with the ask `taken` names.
+ */
+export async function seatAskedByPerson(
+	_taken: SeatAskTaken,
+	_env: NodeJS.ProcessEnv,
+	_now: number = Date.now(),
+	_ask: (socket: string) => Promise<PersonAsked | undefined> = personAskedStart,
+): Promise<PersonAsked | Unasked> {
+	return "node";
+}

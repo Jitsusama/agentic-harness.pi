@@ -131,7 +131,7 @@ import {
 	reviewsTakenBack,
 	takesEveryReviewBack,
 } from "../../lib/core/review/posting/posting.ts";
-import { sessionSlot } from "../../lib/core/session/index.ts";
+import { type SessionRef, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import {
 	forgetStartedAsk,
@@ -316,8 +316,34 @@ export function keepAsks(session: ExtensionContext, restore: boolean): void {
 	keepNow(state);
 }
 
+/** What a seat holds of the ask it was started with, as its log keeps it. */
+export interface SeatHeld {
+	readonly text: string;
+	readonly at: number;
+	readonly from: string;
+	/** The hash its node said, which names the ask. */
+	readonly words: string;
+	/** Each change, by its key, read in answering a pointing ask. */
+	readonly read: readonly string[];
+	/** Each change, by its key, the person said not to review. */
+	readonly declined: readonly string[];
+	/** Whether a pointing ask still reaches a change read from here on. */
+	readonly reaches: boolean;
+	/** Whether the person took every review back. */
+	readonly stopped: boolean;
+}
+
+/** Have `write` told what `session`'s seat holds of its ask as that changes. */
+export function keepSeatBy(
+	_session: SessionRef,
+	_write: (held: SeatHeld) => void,
+): void {}
+
+/** Stand `held` again in `session`, as its seat starts on its own conversation. */
+export function restoreSeat(_session: SessionRef, _held: SeatHeld): void {}
+
 /** What `session` was asked and has read, kept for its life in this process. */
-function asked(session: ExtensionContext): Asked {
+function asked(session: SessionRef): Asked {
 	// Named anew with its shape, as typed.ts names its own: a session
 	// reloaded from a build that kept another record starts this empty.
 	return sessionSlot<Asked>("pi:review-asked:2", session, () => ({

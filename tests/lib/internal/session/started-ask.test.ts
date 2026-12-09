@@ -13,6 +13,7 @@ import {
 	keepStartedAsk,
 	noteStartUnasked,
 	type StartedAsk,
+	seatAskedByPerson,
 	startAskedByPerson,
 	startUnasked,
 	startWords,
@@ -114,6 +115,73 @@ describe("whose ask a start was, held to its seed", () => {
 				throw new Error("no socket");
 			}),
 		).toBe("node");
+	});
+});
+
+describe("whether a seat's node still says the person asked what it took", () => {
+	const DAY = 24 * HOUR;
+	const taken = { at: NOW - 9 * DAY, words: HASH };
+
+	it("is the person's where the node says the very ask the seat took, however long ago", async () => {
+		expect(await seatAskedByPerson(taken, ROOM, NOW, says(9 * DAY))).toEqual({
+			at: taken.at,
+			words: HASH,
+			from: "home",
+		});
+	});
+
+	it("asks the worker socket the machine names", async () => {
+		const asked: string[] = [];
+
+		await seatAskedByPerson(taken, ROOM, NOW, async (socket) => {
+			asked.push(socket);
+			return undefined;
+		});
+
+		expect(asked).toEqual(["/run/node/worker.sock"]);
+	});
+
+	it("is nobody's on a machine with no worker socket, which is asked nothing", async () => {
+		let asks = 0;
+
+		const answer = await seatAskedByPerson(taken, {}, NOW, async () => {
+			asks += 1;
+			return { at: taken.at, words: HASH, from: "home" };
+		});
+
+		expect(answer).toBe("node");
+		expect(asks, "times a node was asked").toBe(0);
+	});
+
+	it("is nobody's where the node says they asked with other words", async () => {
+		expect(
+			await seatAskedByPerson(taken, ROOM, NOW, says(9 * DAY, "d".repeat(64))),
+		).toBe("other");
+	});
+
+	it("is nobody's where the node says they asked at another time", async () => {
+		expect(await seatAskedByPerson(taken, ROOM, NOW, says(8 * DAY))).toBe(
+			"other",
+		);
+	});
+
+	it("is nobody's where the node says none, or can't be asked", async () => {
+		expect(
+			await seatAskedByPerson(taken, ROOM, NOW, async () => undefined),
+		).toBe("node");
+		expect(
+			await seatAskedByPerson(taken, ROOM, NOW, async () => {
+				throw new Error("no node");
+			}),
+		).toBe("node");
+	});
+
+	it("takes no ask stamped further ahead than two clocks drift", async () => {
+		const ahead = { at: NOW + HOUR, words: HASH };
+
+		expect(await seatAskedByPerson(ahead, ROOM, NOW, says(-HOUR))).toBe(
+			"lapsed",
+		);
 	});
 });
 

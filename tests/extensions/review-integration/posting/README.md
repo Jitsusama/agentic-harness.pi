@@ -16,6 +16,9 @@ The tests of who may post a review in the person's name, which
   review of what a link leads to.
 - `posts-on-a-started-ask.test.ts`: the words a session was started
   with, where its node says the person asked them.
+- `posts-on-a-seats-ask.test.ts`: the ask a review seat was started
+  with, for each later remark of the seat on the change it named and
+  across a start on the seat's own conversation.
 - `posts-on-a-kept-ask.test.ts`: a typed ask taken back by the same
   session after pi starts again, and what of it comes back.
 - `kept-asks-record.test.ts`: where such an ask is kept, what a
