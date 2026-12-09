@@ -19,7 +19,13 @@ import {
 import { hosted } from "../../lib/core/session/index.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
+	askBegins,
+	askedWithin,
+} from "../../lib/internal/reload/begins-asked.ts";
+import {
 	againCommand,
+	BEGINS_CARRIED_ENV,
+	type BeginsCarried,
 	KEEPS_SESSIONS_ENV,
 	startMisses,
 } from "../../lib/internal/reload/laid.ts";
@@ -229,6 +235,13 @@ function inBackgroundHost(
 
 /** How often a session asks itself whether it may park. */
 export const LOOK_EVERY_MS = 60_000;
+
+/**
+ * How long a look keeps what a room's launcher's program answered of
+ * where a carried seat's start begins: each ask starts that program.
+ * The seat asks afresh as it parks, whatever a look kept.
+ */
+const BEGINS_KEPT_MS = 5 * 60_000;
 
 /** What parking is given of pi: its bus. */
 export interface Bus {
@@ -443,6 +456,11 @@ export interface WatchOptions {
 	readonly folder?: string;
 	/** The folder a room's start made again reads its conversation from. */
 	readonly startReads?: string;
+	/**
+	 * Put a room's launcher's question of where a start made again
+	 * begins a carried session, to the program the launcher asks.
+	 */
+	readonly asksBegins?: (session: string) => string | undefined;
 	readonly now?: () => number;
 	/** pi's own arguments, which a holder naming no restart runs again. */
 	readonly args?: readonly string[];
@@ -580,6 +598,12 @@ export function watch(
 	const again = room ? "" : (env[AGAIN_ENV] ?? "");
 	const args = options.args ?? process.argv.slice(2);
 	const session = ctx.sessionManager.getSessionId();
+	// Only a launcher that says it begins a carried session's start
+	// where it arrived is asked where; a look keeps its answer a while.
+	const asksBegins = options.asksBegins ?? askBegins;
+	const begins = (asks: BeginsCarried["asks"]): BeginsCarried | undefined =>
+		env[BEGINS_CARRIED_ENV] === "1" ? { session, asks } : undefined;
+	const lookBegins = begins(askedWithin(asksBegins, BEGINS_KEPT_MS, now));
 	const folder = options.folder;
 	// Markers a reboot outlived name sessions no holder will wake. Swept
 	// first, so a marker of its own the sweep puts back from aside is read
@@ -923,7 +947,11 @@ export function watch(
 		// One a carry brought: its node would wake it as a bare id, which
 		// finds no conversation where its record lies (laid.ts).
 		const misses = room
-			? startMisses(ctx.sessionManager.getSessionFile(), options.startReads)
+			? startMisses(
+					ctx.sessionManager.getSessionFile(),
+					options.startReads,
+					lookBegins,
+				)
 			: undefined;
 		if (misses !== undefined) return misses;
 		// A drain or a roll waits on this park to restart its host, so a
@@ -987,6 +1015,13 @@ export function watch(
 				: restartNamed(again, args, session, sessionFile, env);
 		if (unnamed !== undefined) return unnamed;
 		if (room) {
+			// Asked afresh as it goes: what a look kept may be minutes old.
+			const missesNow = startMisses(
+				ctx.sessionManager.getSessionFile(),
+				options.startReads,
+				begins(asksBegins),
+			);
+			if (missesNow !== undefined) return missesNow;
 			parked = true;
 			// What its node answered is said by then; a context gone stale
 			// under a stopped watch throws, and is no longer this one's.

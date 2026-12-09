@@ -67,6 +67,7 @@ import { rosterFolders } from "../../lib/internal/session/host-holds.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { census } from "../../lib/mesh/liveness.ts";
 import { createPresences, type Presence } from "../../lib/mesh/presence.ts";
+import { nodeSigns } from "./node-stands.ts";
 import { listedOpenFiles } from "./open-files.ts";
 import { rememberStatuses } from "./status-memory.ts";
 import {
@@ -414,10 +415,10 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 				? {}
 				: { betweenTrees: asks.betweenTrees }),
 			...(asks.walked === undefined ? {} : { walked: asks.walked }),
-			// By chance: a walk its time cuts short begins at another tree
-			// next run, so every tree gets its turn. A start counted from
-			// the clock would repeat wherever the runs' spacing and the
-			// count of trees share a factor, and keep some trees unasked.
+			// By chance, and only among trees judged equally long ago, as
+			// all are where no turns are kept yet: the turns give every
+			// tree its run, and chance keeps one tree that ends each run
+			// before anything is remembered from being first for good.
 			walkFrom: Math.floor(Math.random() * 2 ** 31),
 			...(asks.betweenIdleTakes === undefined
 				? {}
@@ -591,6 +592,7 @@ export function useSigns(): UseSigns {
 		},
 		busyAmong,
 		...bootedAt(),
+		...nodeSigns(),
 	};
 }
 
@@ -921,6 +923,8 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleStood === undefined
 			? {}
 			: { idleStood: outcome.idleStood }),
+		// What the node's word of sessions kept, or why it wasn't read.
+		...(outcome.node === undefined ? {} : { node: outcome.node }),
 		...(outcome.endedStood === undefined
 			? {}
 			: { endedStood: outcome.endedStood }),
