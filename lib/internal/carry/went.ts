@@ -92,9 +92,12 @@ import { namesAFile } from "./beside-record.ts";
 import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
 import {
 	carryFailedFileOf,
+	carryFailedWeighed,
 	carryFailedWordOf,
+	type Doubt,
 	type FailedStep,
 	type FailedWord,
+	failedSaidIn,
 } from "./carry-failed.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
@@ -141,7 +144,28 @@ export interface Away {
 	 * was wrong, and nothing the session took here on its say counts.
 	 */
 	readonly wrong?: true;
+	/**
+	 * Why a word that it failed, lying beside its done file, isn't
+	 * believed, in this harness's words and none of the word's
+	 * (carry-failed.ts): a start turned away says it, so whoever finds
+	 * that file knows why it didn't count.
+	 */
+	readonly doubted?: Doubt;
+	/**
+	 * Where a file lies under the name a node keeps what a failed
+	 * pi-carry said by (carry-failed.ts), set only beside a word that
+	 * this carry failed, doubted or proved wrong: the file is whichever
+	 * carry of its quest failed last, so beside a carry nothing says
+	 * failed it would send a person to another's. For the same reason
+	 * it is left out beside a word doubted as answering another done
+	 * file, which is an earlier carry's word and so an earlier carry's
+	 * file. A path alone.
+	 */
+	readonly failedSaid?: string;
 }
+
+/** The doubt of a word that is an earlier carry's, by its own stamp. */
+const OF_ANOTHER_DONE: Doubt = "it answers another done file than this one";
 
 /** When the plain file at `path` was last written, or nothing where none is. */
 export function writtenAt(path: string): number | undefined {
@@ -324,6 +348,10 @@ export interface Carry {
 	 * so is whatever the session took here on its say.
 	 */
 	readonly wrong?: true;
+	/** Why a word beside its standing done file isn't believed, where one lies there. */
+	readonly doubted?: Doubt;
+	/** Where a file named as a failed pi-carry's lies, beside a word doubted or wrong. */
+	readonly failedSaid?: string;
 }
 
 /**
@@ -351,8 +379,19 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 			// The word says nothing started; a machine that said home since
 			// that a pi did start there says otherwise.
 			const started = startedSince(scratch, session, madeAt(at, stamp));
-			const word = carryFailedWordOf(handover, session, stamp);
+			// Read once: what is believed and what is doubted are one look.
+			const weighed = carryFailedWeighed(handover, session, stamp);
+			const word =
+				weighed !== undefined && "word" in weighed ? weighed.word : undefined;
+			const doubted =
+				weighed !== undefined && "doubted" in weighed
+					? weighed.doubted
+					: undefined;
 			const wrong = started && word !== undefined;
+			const failedSaid =
+				(doubted !== undefined && doubted !== OF_ANOTHER_DONE) || wrong
+					? failedSaidIn(handover)
+					: undefined;
 			carries.push({
 				quest,
 				file,
@@ -361,6 +400,8 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 				failed: started ? undefined : word?.step,
 				...saidOf(word),
 				...(wrong ? { wrong: true as const } : {}),
+				...(doubted === undefined ? {} : { doubted }),
+				...(failedSaid === undefined ? {} : { failedSaid }),
 			});
 		}
 		const dropped = join(handover, `${session}${DROPPED}`);
@@ -372,6 +413,8 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 		// answer a later carry of the quest instead, whose own done file
 		// is then the newer and the one weighed.
 		if (startedSince(scratch, session, madeAt(at, stamp))) {
+			// Proved wrong as one standing is, so its file is named the same.
+			const failedSaid = failedSaidIn(handover);
 			carries.push({
 				quest,
 				file: dropped,
@@ -380,6 +423,7 @@ function carriesOf(asked: AwayAsked, every: readonly string[]): Carry[] {
 				failed: undefined,
 				aside: true,
 				wrong: true,
+				...(failedSaid === undefined ? {} : { failedSaid }),
 			});
 			return carries;
 		}
@@ -506,12 +550,19 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 			.filter((carry) => carry.at === left)
 			.map((carry) => madeAt(carry.at, carry.stamp)),
 	);
+	const newest = carries.filter((carry) => carry.at === left);
+	const doubted = newest.find((carry) => carry.doubted !== undefined)?.doubted;
+	const failedSaid = newest.find(
+		(carry) => carry.failedSaid !== undefined,
+	)?.failedSaid;
 	// A quest may hold two carries of it, one standing and one set aside.
 	return {
 		at: left,
 		...(made < left ? { made } : {}),
 		quests: [...new Set(carries.map((carry) => carry.quest))],
 		...(wrong ? { wrong: true as const } : {}),
+		...(doubted === undefined ? {} : { doubted }),
+		...(failedSaid === undefined ? {} : { failedSaid }),
 	};
 }
 
