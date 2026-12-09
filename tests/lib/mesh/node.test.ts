@@ -479,26 +479,47 @@ describe("asking the node to start a session held", () => {
 		expect(answer).toEqual({ ok: false, reason: why, mayLand: true });
 	});
 
-	// A start whose session never showed is refused in words that open
-	// with where it started, and it is ended only where they say so.
+	// A start whose session never showed is refused in words that say
+	// where it started, and it is ended only where they say so. The last
+	// three: what follows "so ending it failed: " is a holder's own
+	// error, which may hold an ending's words; a node passing another's
+	// refusal on may open with its own; and a room's worker says a lane
+	// beside in words of its own (mycelium's worker/sprout/beside.rs).
 	it.each([
 		"it started on skiff as 01JHELD, but no session of it was present within 120 seconds, so it is left on skiff, where it started; `mycelium holds 01JHELD end` ends it; `mycelium attach 01JHELD --on skiff` joins it while it runs, or says how it ended",
 		"it started on reef as 01JHELD, but no session of it was present within 120 seconds, so ending it failed: no such hold",
 		"it started on reef as 01JHELD, but no session of it was present within 120 seconds, so ending it stopped: the task was cancelled",
+		"it started on reef as 01JHELD, but no session of it was present within 120 seconds, so ending it failed: the holder said, so it was ended before a session of it was present",
+		"reef refused: it started on reef as 01JHELD, but no session of it was present within 120 seconds, so it is left on reef, where it started",
+		"it started on room-1 as 01JHELD, but no session of it was present within 300 seconds: it may yet be, so asking again under its name waits again, and `mycelium holds 01JHELD end` ends it",
 	])(
 		"takes a start the node began and didn't end as one that may run: %s",
 		(why) => {
 			const answer = startedFrom(JSON.stringify({ Err: why }));
-			expect(answer).toMatchObject({ ok: false, mayLand: true });
+			expect(answer).toMatchObject({
+				ok: false,
+				mayLand: true,
+				began: true,
+			});
 			expect(answer).not.toHaveProperty("nothingStarted");
 		},
 	);
+
+	// One that went unanswered began nothing that is known.
+	it("says of a start sent on and unanswered that it may land, and not that it began", () => {
+		const answer = startedFrom(
+			JSON.stringify({ Err: "reef didn't answer within 900s" }),
+		);
+
+		expect(answer).not.toHaveProperty("began");
+	});
 
 	it.each([
 		"it started on reef as 01JHELD, but no session of it was present within 120 seconds, so it was ended",
 		"it started as 01JHELD, which wasn't present within 3 seconds, so it was ended",
 		"it started on reef as 01JHELD, which quit at 2026-12-04T10:00:00Z before a session of it was present; `mycelium attach 01JHELD` shows its last words",
 		"it started on reef as 01JHELD, whose program ended before a session of it was present, though how it ended can't be read",
+		"reef refused: it started on reef as 01JHELD, but no session of it was present within 120 seconds, so it was ended",
 	])(
 		"takes a start the node began and says ended as nothing left running: %s",
 		(why) => {
