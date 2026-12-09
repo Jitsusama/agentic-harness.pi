@@ -17,6 +17,7 @@ import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	gitlinksNow,
+	gitlinksOf,
 	listed,
 	listedThere,
 } from "../../../../lib/internal/sandbox/index-gitlinks.ts";
@@ -60,6 +61,14 @@ function gitThat(command: string, instead: string): void {
 		`#!/bin/sh\nfor word in "$@"; do\n\tif test "$word" = ${command}; then\n\t\t${instead}\n\tfi\ndone\nexec '${REAL}' "$@"\n`,
 		{ mode: 0o755 },
 	);
+	vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
+}
+
+/** Puts a shell first on the path that writes `listing` and ends well. */
+function shellSaying(listing: string): void {
+	writeFileSync(join(bin, "sh"), `#!/bin/sh\nprintf '${listing}'\n`, {
+		mode: 0o755,
+	});
 	vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
 }
 
@@ -109,10 +118,59 @@ describe("a listing whose shell ends before its last word", () => {
 		expect(await listings()).toEqual(UNREAD);
 	});
 
+	// The git that lists is started by a shell of its own, which says
+	// how that git ended: gone, it says nothing, which is no good end.
+	it("couldn't be read where the shell that waits on its git was killed as the git listed", async () => {
+		gitThat("ls-files", "kill -9 $PPID");
+
+		expect(await listings()).toEqual(UNREAD);
+	});
+
 	it("couldn't be read where the settings couldn't be asked", async () => {
 		gitThat("config", "exit 128");
 
 		expect(await listings()).toEqual(UNREAD);
+	});
+
+	// What a shell wrote before it ended can pass every filter, so the
+	// last line is what says the rest is whole.
+	it.each([
+		["never said it ended", "SPARSE\\n"],
+		[
+			"said more after it said it ended",
+			"DONE\\n160000 0123456789abcdef 0\\tinner\\n",
+		],
+	])("couldn't be read where the listing %s", async (_, listing) => {
+		shellSaying(listing);
+
+		expect(await listings()).toEqual(UNREAD);
+	});
+
+	it("is read where the listing ends with the line that says so", async () => {
+		shellSaying("160000 0123456789abcdef 0\\tinner\\nDONE\\n");
+
+		expect(await listings()).toEqual({
+			look: ["inner"],
+			given: ["inner"],
+			ahead: [Buffer.from("inner")],
+		});
+	});
+});
+
+describe("a listing kept of an index that stands unchanged", () => {
+	/** A clock past the tick the fixture's index was written in. */
+	const later = () => Date.now() + 1_000;
+
+	it("is made anew where git can't say what the settings allow", () => {
+		const kept = gitlinksOf(repo, gitDir(), naming(), listed, later());
+		gitThat("config", "exit 128");
+
+		const after = gitlinksOf(repo, gitDir(), naming(), listed, later());
+
+		expect(kept, "the look before").toEqual({ links: [], closed: false });
+		expect(after, "the look after, its listing made by that git").toBe(
+			undefined,
+		);
 	});
 });
 

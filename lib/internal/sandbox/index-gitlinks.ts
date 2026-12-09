@@ -8,8 +8,9 @@
  * a folder it keeps closed is one entry, and git is told to open none
  * (`KEPT_CLOSED`).
  *
- * A listing is kept while the index file stands unchanged and its
- * stamp is past its clock's tick. The stamp is read only once the file
+ * A listing is kept while the index file stands unchanged, its stamp
+ * is past its clock's tick and the repository's settings still say
+ * the same of a sparse index (`stillSaid`). The stamp is read only once the file
  * is written out, so that no write can pass under it, or names the
  * file's bytes where writing it out isn't known to help (`stampOf`).
  * Listing a large index takes seconds, and pi has one loop: a git pi
@@ -34,6 +35,7 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { errnoOf } from "../files/errno.ts";
+import { DONE, LISTING } from "./index-listing.ts";
 
 /**
  * The paths an index names as gitlinks, for the repository `naming`
@@ -80,63 +82,6 @@ export const CLOSES = "/";
 
 /** How long the reading of an index may take. */
 const LISTING_MS = 60_000;
-
-/**
- * One part of a name git would put in an index, as grep reads it: not
- * empty, and none of `.`, `..` and `.git` in any case.
- */
-const PART =
-	"([^/.][^/]*|\\.[^/.gG][^/]*|\\.\\.[^/]+|\\.[gG]([^/iI][^/]*)?|\\.[gG][iI]([^/tT][^/]*)?|\\.[gG][iI][tT][^/]+)";
-
-/** A name that stays inside the tree: such parts, with a slash between. */
-const INSIDE = `${PART}(/${PART})*`;
-
-/**
- * Git's listing of an index, cut before it reaches pi to what isn't a
- * file or a link as git writes one: an index of millions of entries
- * is hundreds of megabytes otherwise. What is left is its gitlinks,
- * its closed folders, and any entry whose mode git doesn't write.
- * Git tells a gitlink by its mode's type bits alone, so one a command
- * wrote as 160755 is entered like any other (lab 16 on git 2.56.1:
- * `status --ignore-submodules=none` ran a planted filter there), and a
- * listing cut to `160000` named none (council 000010 on #2679, F41).
- * Git ends each entry with a NUL and spells its name as it is, so the
- * two are swapped for grep to read an entry as a line, a newline in a
- * name arriving as a NUL, which grep is told to take as text. A git
- * that fails says so on a line no entry can be, since each starts with
- * its mode. Before the entries comes a line saying whether the
- * repository's settings allow a sparse index ({@link CLOSES}).
- *
- * A git that ends well has failed too where it said `error:` or
- * `fatal:`, which it is told to say in its own English whatever
- * language the machine speaks:
- * told to fetch nothing ({@link readingAt}), it says it couldn't read
- * a closed folder's tree the objects lack, lists the rest and ends 0,
- * and the git that runs next, told no such thing, fetches that tree
- * and enters a repository it names (run on git 2.56.1, 9 December;
- * council 000081 on #3109). Its warnings and hints fail nothing. The
- * line is written once that git has ended, after its last entry.
- * What it costs: a tree whose settings open a sparse index over
- * trees its objects lack, as a partial clone's can, is one pi's git
- * is refused in until a plain git has read that index whole. What it
- * gives: no repository is left out of a listing and then entered.
- *
- * A sparse index is listed as it stands, a folder it keeps closed as
- * one entry. Opening them has git read every tree under each, which in
- * a World tree on optimus, whose trees aren't all on disk, hadn't
- * ended after two minutes where this takes a twentieth of a second
- * (85PKB2's measure, 3 December).
- *
- * A file or a link is cut only where its name is one git itself would
- * put in an index ({@link INSIDE}). Git takes the names of an index it
- * reads as written, and a sandboxed command writes a tree's index: an
- * entry named `../out/s` had `add --all`, `add -u` and `commit -a`
- * copy a file outside the tree into the objects the command reads,
- * `diff` print it, and `checkout -- .` write over it (lab 29 on git
- * 2.56.1; council 000017 on #2690, F16). Such an entry reaches pi,
- * which reads an index holding one as an index it can't read.
- */
-const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; test "$( { LC_ALL=C git "$@" ls-files --sparse --stage --full-name -z -- :/ 2>&1 >&3 3>&- || echo 'fatal: git failed'; } | LC_ALL=C grep -a -c -E '^(error|fatal):')" = 0 || printf 'FAILED\\0'; } 3>&1 | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -E '^(100644|100755|120000) [0-9a-f]+ [0-3]\t${INSIDE}$'`;
 
 /**
  * Bytes as the text they spell, or nothing where they spell none.
@@ -206,16 +151,21 @@ const readingAt = (index: string | undefined): NodeJS.ProcessEnv => ({
 	...(index === undefined ? {} : { GIT_INDEX_FILE: index }),
 });
 
-/** The shell's words for the listing of the repository `naming` names. */
-const listing = (naming: readonly string[]) => [
-	"-c",
-	LISTING,
-	"pi-gitlinks",
+/** What each git of a listing is given first, for the repository `naming` names. */
+const asked = (naming: readonly string[]) => [
 	"--no-pager",
 	"-c",
 	"core.fsmonitor=false",
 	...KEPT_CLOSED,
 	...naming,
+];
+
+/** The shell's words for the listing of the repository `naming` names. */
+const listing = (naming: readonly string[]) => [
+	"-c",
+	LISTING,
+	"pi-gitlinks",
+	...asked(naming),
 ];
 
 /**
@@ -263,19 +213,32 @@ export function gitlinksNow(
 /** The listing's own line where the repository's settings allow a sparse index. */
 const SPARSE = Buffer.from("SPARSE");
 
-/** The gitlinks' names a listing that ended with `status` wrote as `stdout`. */
+/** {@link DONE}, as the bytes of a listing spell it. */
+const DONE_BYTES = Buffer.from(DONE);
+
+/**
+ * The gitlinks' names a listing that ended with `status` wrote as
+ * `stdout`, or nothing where it didn't say it ended ({@link DONE}).
+ */
 function namesOf(
 	status: number | null,
 	stdout: Buffer,
 ): readonly Buffer[] | undefined {
-	if (status === 1) return [];
 	if (status !== 0) return undefined;
 	const names: Buffer[] = [];
+	let ended = false;
 	for (let from = 0; from < stdout.length; ) {
 		const end = stdout.indexOf(0x0a, from);
 		const line = stdout.subarray(from, end < 0 ? stdout.length : end);
 		from += line.length + 1;
-		if (line.length === 0 || line.equals(SPARSE)) continue;
+		if (line.length === 0) continue;
+		// Nothing follows the line that says it ended.
+		if (ended) return undefined;
+		if (line.equals(DONE_BYTES)) {
+			ended = true;
+			continue;
+		}
+		if (line.equals(SPARSE)) continue;
 		const tab = line.indexOf(0x09);
 		const mode = line.subarray(0, 7).toString("latin1");
 		// A folder kept closed is no gitlink; a failed git's line, or a
@@ -289,7 +252,7 @@ function namesOf(
 		}
 		names.push(name);
 	}
-	return names;
+	return ended ? names : undefined;
 }
 
 /**
@@ -359,20 +322,30 @@ const leaves = (path: string) =>
 				part.toLowerCase() === ".git",
 		);
 
-/** The gitlinks a listing that ended with `status` wrote as `stdout`. */
+/**
+ * The gitlinks a listing that ended with `status` wrote as `stdout`,
+ * or nothing where it didn't say it ended ({@link DONE}).
+ */
 function linksOf(
 	status: number | null,
 	stdout: Uint8Array,
 ): readonly string[] | undefined {
-	// grep answers 1 when no line matched: git ran and named none.
-	if (status === 1) return [];
+	// The line that says it ended always passes the last grep, so one
+	// that answers 1, no line passed, read a listing cut short.
 	if (status !== 0) return undefined;
 	// A name that isn't text can't be looked for as git will look for it.
 	const text = textOf(stdout);
 	if (text === undefined) return undefined;
 	const paths: string[] = [];
+	let ended = false;
 	for (const line of text.split("\n")) {
 		if (line === "") continue;
+		// Nothing follows the line that says it ended.
+		if (ended) return undefined;
+		if (line === DONE) {
+			ended = true;
+			continue;
+		}
 		if (line === "SPARSE") {
 			paths.push(CLOSES);
 			continue;
@@ -388,7 +361,7 @@ function linksOf(
 		if (shut !== closed(path) || leaves(path)) return undefined;
 		paths.push(path);
 	}
-	return paths;
+	return ended ? paths : undefined;
 }
 
 /** How many indexes' gitlinks are kept, the oldest read going first. */
@@ -606,8 +579,51 @@ export function gitlinksOf(
 }
 
 /**
+ * Whether the settings of the repository `naming` names allow a sparse
+ * index now, asked of git as the listing asks it, or nothing where
+ * git couldn't say.
+ */
+function allowsSparse(naming: readonly string[]): boolean | undefined {
+	const ran = spawnSync(
+		"git",
+		[...asked(naming), "config", "--type=bool", "--get", "index.sparse"],
+		{
+			timeout: LISTING_MS,
+			stdio: ["ignore", "pipe", "ignore"],
+			env: readingAt(undefined),
+		},
+	);
+	const said = ran.stdout?.toString().trim();
+	if (ran.status === 0 && said === "true") return true;
+	if (ran.status === 0 && said === "false") return false;
+	// Git answers 1, and says nothing, for a setting nothing sets.
+	return ran.status === 1 && said === "" ? false : undefined;
+}
+
+/**
+ * Whether `links`, a listing kept of an index that stands unchanged,
+ * is what a listing made now would say.
+ *
+ * What a listing says hangs on one thing beside the index file:
+ * whether the repository's settings allow a sparse index. They decide
+ * its line that git may close a folder ({@link CLOSES}), and whether
+ * the git listing a sparse index opens each folder it keeps closed.
+ * A setting changes with the index file untouched, so a listing kept
+ * from before said git closes no folder where it now may, or named a
+ * folder closed that git now opens (council 000082 on #3109, read
+ * from the code; run in nested-gits-sparse.test.ts). So git is asked
+ * again at each look, and a kept listing that says otherwise is made
+ * anew. Its cost: one more git before each git pi runs outside the
+ * fence, a millisecond and a third on a cloud room.
+ */
+const stillSaid = (links: readonly string[], naming: readonly string[]) =>
+	allowsSparse(naming) === links.includes(CLOSES);
+
+/**
  * What the index in `gitDir` lists as it stands, read again only when
- * the index file has changed, or nothing when it can't be read.
+ * the index file has changed or its repository's settings say
+ * otherwise of a sparse index ({@link stillSaid}), or nothing when it
+ * can't be read.
  */
 function asStands(
 	gitDir: string,
@@ -622,7 +638,9 @@ function asStands(
 	if (stamp.says === "absent") return [];
 	if (split(gitDir)) return list(naming, gitDir);
 	const last = kept.get(index);
-	if (last?.stamp === stamp.says) return last.links;
+	if (last?.stamp === stamp.says && stillSaid(last.links, naming)) {
+		return last.links;
+	}
 	const links = list(naming, gitDir);
 	if (links === undefined) return undefined;
 	kept.delete(index);
@@ -702,7 +720,8 @@ async function readAhead(
 		stamp = stampOf(index, Date.now());
 	}
 	if (stamp === undefined || !stamp.settled || split(gitDir)) return false;
-	if (kept.get(index)?.stamp === stamp.says) return true;
+	const last = kept.get(index);
+	if (last?.stamp === stamp.says && stillSaid(last.links, naming)) return true;
 	const links = await listedAhead(naming, there ? index : undefined);
 	if (links === undefined) return false;
 	// Kept only where the index still stands as it was stamped: the look

@@ -101,8 +101,13 @@ sandbox its hour-long tokens.
   answered as refused (`stagedBack` in `tree-git.ts`).
 - **`index-gitlinks.ts`**: reads the gitlinks an index names for
   that guard, with git itself, and keeps them while the index file
-  stands unchanged; an index naming a path outside the tree is one it
-  can't read. For a git given an index file in place of its
+  stands unchanged and the repository's settings say the same of a
+  sparse index, which git is asked at each look; an index naming a
+  path outside the tree is one it can't read, as is one whose
+  listing didn't say it ended. The shell that lists is
+  `index-listing.ts`: git's listing cut to what isn't a file or a
+  link, with a line of its own for a sparse index, for a git that
+  failed, and a last one for its end. For a git given an index file in place of its
   repository's own, it reads that file (`listedThere`). Its git is
   told to fetch nothing, since it runs with the repository's own
   settings and a sparse index those settings open would fetch a

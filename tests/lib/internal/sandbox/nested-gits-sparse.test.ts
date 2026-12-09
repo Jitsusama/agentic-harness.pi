@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type Gitlinks,
 	KEPT_CLOSED,
+	listed,
 } from "../../../../lib/internal/sandbox/index-gitlinks.ts";
 import { nestedGits } from "../../../../lib/internal/sandbox/nested-gits.ts";
 import { gitRun } from "../../../../lib/internal/sandbox/tree-git.ts";
@@ -114,6 +115,33 @@ describe("the reading of a sparse index's gitlinks", () => {
 			closed: undefined,
 		});
 		expect(after, "the look after").toEqual(ALONE);
+	});
+
+	// The other way: git told no index is sparse opens each folder a
+	// sparse one keeps closed, so the listing kept names folders as
+	// closed that the git about to run reads through.
+	it("lists the index anew once the settings allow no sparse index, though the index stands as it was at the look before", async () => {
+		const lists: string[] = [];
+		const counted: Gitlinks = (naming, gitDir) => {
+			lists.push(gitDir);
+			return listed(naming, gitDir);
+		};
+		const before = nestedGits(outer(), counted, later);
+		nestedGits(outer(), counted, later);
+		await git(repo, "config", "--worktree", "index.sparse", "false");
+
+		const after = nestedGits(outer(), counted, later);
+		nestedGits(outer(), counted, later);
+
+		expect(before, "the look before").toEqual(ALONE);
+		expect(after, "the look after, each folder opened").toEqual({
+			...ALONE,
+			closed: undefined,
+		});
+		expect(
+			lists,
+			"a listing kept for two looks, then one more kept for two",
+		).toHaveLength(2);
 	});
 
 	it("refuses git while a folder the index keeps closed stands in the working tree", () => {
