@@ -27,16 +27,34 @@ import {
 	systemFacts,
 } from "../core/process/index.ts";
 import { hostedStanding } from "../core/session/registry.ts";
+import type { NestedListing } from "./process/nested.ts";
 import { isRecord } from "./record.ts";
 
 /** A process's start in ticks since boot; nothing when it cannot be read. */
 export type StartTicks = (pid: number) => Promise<number | undefined>;
 
+/**
+ * The processes counted in a namespace below the reader's, from a
+ * listing begun later than `since`, in milliseconds; nothing where it
+ * can't be read.
+ */
+export type Nested = (since: number) => Promise<NestedListing | undefined>;
+
 /** What the machine says about its processes, their ticks included where it can. */
-export type TickFacts = ProcessFacts & { readonly startTicks?: StartTicks };
+export type TickFacts = ProcessFacts & {
+	readonly startTicks?: StartTicks;
+	readonly nested?: Nested;
+};
 
 /** A process recorded to check on later: core's owner and its start in ticks. */
 export type TickedOwner = Owner & { readonly startTicks?: number };
+
+/**
+ * A recorded process and the pid namespace its pid was counted in,
+ * where the record keeps one: a fence and a cloud room's seat each
+ * count their own, so the pid alone names nobody to a reader outside.
+ */
+export type SpacedOwner = TickedOwner & { readonly pidSpace?: string };
 
 /**
  * Whether a value read from disk is an owner that can be believed.
@@ -196,7 +214,7 @@ export async function tickedOwnerNow(
  * never ends it; by core's account otherwise.
  */
 export async function tickedStanding(
-	owner: TickedOwner,
+	owner: SpacedOwner,
 	facts: TickFacts = tickFacts,
 ): Promise<Standing> {
 	const standing = await standingByTicks(owner, facts);
@@ -204,6 +222,27 @@ export async function tickedStanding(
 	return standing === "running" && owner.session !== undefined
 		? (facts.sessionStanding?.(owner) ?? hostedStanding(owner))
 		: standing;
+}
+
+/**
+ * An owner as a record keeps it, with the pid namespace `facts` counts
+ * its pid in, so a reader in another never takes that pid for one of
+ * its own.
+ */
+export function inItsSpace<T extends Owner>(
+	owner: T,
+	_facts: Pick<ProcessFacts, "pidSpace">,
+): T & { readonly pidSpace?: string } {
+	return owner;
+}
+
+/**
+ * One listing of the nested processes kept and handed out again while
+ * it can still speak for whoever is asked after, so a census of many
+ * records reads /proc once.
+ */
+export function listedOnce(list: () => NestedListing | undefined): Nested {
+	return async () => list();
 }
 
 /**

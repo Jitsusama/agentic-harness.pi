@@ -1,0 +1,102 @@
+/**
+ * A tree held by a process in another pid namespace: a fence and a
+ * cloud room's seat each count their own pids, so the pid its record
+ * names is somebody else's in a reader's table, and a reader that took
+ * the table's word would free a tree a live session works in.
+ */
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type { HeldTree } from "../../../lib/core/work/broker.ts";
+import { createTreeMemory } from "../../../lib/core/work/memory.ts";
+import { MACHINES_OWN } from "../../../lib/internal/process/pid-namespace.ts";
+import type { TickFacts } from "../../../lib/internal/process-ticks.ts";
+
+const SEAT_A = "pid:[4026533008]";
+const SEAT_B = "pid:[4026533999]";
+const B_STARTED = 1_760_000_000_000;
+const A_STARTED = B_STARTED + 3_600_000;
+const BOOT = B_STARTED - 86_400_000;
+
+/** A seat's pi, which wears the same pid in every seat, started `at`. */
+function seat(space: string, at: number): TickFacts {
+	return {
+		alive: () => true,
+		startedAt: async () => at,
+		pidSpace: () => space,
+	};
+}
+
+/** What the machine's own namespace sees: that pid is a stranger's. */
+function above(...below: { startedAt: number; pidSpace: string }[]): TickFacts {
+	return {
+		alive: () => true,
+		startedAt: async () => BOOT,
+		pidSpace: () => MACHINES_OWN,
+		nested: async () => ({
+			began: Date.now(),
+			processes: below.map((one) => ({
+				pid: process.pid,
+				startTicks: 1,
+				...one,
+			})),
+		}),
+	};
+}
+
+let root: string;
+let path: string;
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "held-across-"));
+	path = join(root, "tree");
+	mkdirSync(path);
+});
+afterEach(() => {
+	rmSync(root, { recursive: true, force: true });
+});
+
+/** Seat B takes the tree up, and the memory every reader shares. */
+async function heldBySeatB(): Promise<ReturnType<typeof createTreeMemory>> {
+	const memory = createTreeMemory(join(root, "records"));
+	const tree: HeldTree = {
+		path,
+		identity: { key: "shared", shareable: true },
+		providerId: "git",
+	};
+	await memory.rememberHeldByUs(tree, seat(SEAT_B, B_STARTED));
+	return memory;
+}
+
+const holder = { pid: process.pid, startedAt: B_STARTED, pidSpace: SEAT_B };
+
+it("a seat beside the holder's still counts it as holding the tree", async () => {
+	const memory = await heldBySeatB();
+
+	expect(
+		await memory.otherHolders(path, seat(SEAT_A, A_STARTED)),
+		"seat A's own pi wears the holder's pid with another start, which says nothing of seat B's",
+	).toEqual([holder]);
+});
+
+it("the machine's own namespace finds the holder among the processes below it", async () => {
+	const memory = await heldBySeatB();
+
+	expect(
+		await memory.otherHolders(
+			path,
+			above({ startedAt: B_STARTED, pidSpace: SEAT_B }),
+		),
+	).toEqual([holder]);
+});
+
+it("the machine's own namespace says the holder ended once no process below is it", async () => {
+	const memory = await heldBySeatB();
+
+	expect(
+		await memory.otherHolders(
+			path,
+			above({ startedAt: A_STARTED, pidSpace: SEAT_A }),
+		),
+	).toEqual([]);
+});
