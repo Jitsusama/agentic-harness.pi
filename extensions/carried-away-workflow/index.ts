@@ -57,10 +57,12 @@ import type {
 import { hosted } from "../../lib/core/session/host.ts";
 import { endConversation } from "../../lib/core/session/owner.ts";
 import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
+import { doubtSaid } from "../../lib/internal/carry/carry-failed.ts";
 import {
 	byHand,
 	dropFailedCarries,
 	dropWrongCarries,
+	leftUnsaid,
 	letInHere,
 	type Stood,
 } from "../../lib/internal/carry/set-aside.ts";
@@ -95,6 +97,7 @@ import {
 	nodeSessionsAt,
 	nodeSocket,
 } from "../../lib/mesh/node.ts";
+import { codesShown } from "../../lib/mesh/one-line.ts";
 
 /** Who asks, as a quit or a host's close names it. */
 const WHO = "carried-away";
@@ -166,18 +169,26 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 			const where = whereItWent(away, { ...asked, rows });
 			if (env[OPEN_HERE_ENV] === session) {
 				letIn(session);
-				unnoted(session, env);
+				// The session may still run where its note says. A host that
+				// opens it here runs the conversation its windows view, so the
+				// note goes; a plain pi is none of theirs, and the note is how
+				// they join the copy that does run.
+				if (hosted()) unnoted(session, env);
 				// He chose this machine, so a carry whose word was wrong, which
 				// nothing it takes here outweighs, turns no later start away.
-				const unsettled = dropWrongCarries(asked);
+				const { stood: unsettled, moved } = dropWrongCarries(asked);
 				// It runs here again, so another carry of it that failed is none
 				// of its either, as at a start that was let in.
 				const stood = dropFailedCarries(asked);
-				// Said of what stands now, not of what was read before the node
-				// was asked: a word taken back meanwhile leaves a carry no move
-				// here set aside, which turns the next start away as before.
+				// Said of what was moved and what stands now, not of what was
+				// read before the node was asked: a word taken back or said
+				// again meanwhile leaves a carry no move here set aside, whose
+				// done file the quest's next carry pushes, or which turns the
+				// next start away as before.
 				const settled =
-					unsettled.length === 0 && carriedAway(askedOf(ctx)) === undefined;
+					moved.length > 0 &&
+					unsettled.length === 0 &&
+					carriedAway(askedOf(ctx)) === undefined;
 				const lines = [
 					openedOf(session, away, where, settled),
 					...unsettled.map((left) => unsettledOf(session, left)),
@@ -276,6 +287,7 @@ const LOOK = "`mycelium sessions` says where each session runs.";
  */
 function stoodOf(session: string, stood: Stood): string {
 	const { file, why } = stood;
+	if (stood.unsaid) return `carried-away: ${session}: ${leftUnsaid(stood)}`;
 	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: ${byHand(stood)}. What moving it said: ${why}`;
 }
 
@@ -305,6 +317,26 @@ const WORD_WAS_WRONG =
 const TOOK_HERE =
 	"whatever the session took here on that word is in its log here alone";
 
+/**
+ * What a start turned away says of what lies beside its carry's done
+ * file: of a word that isn't believed, why, being one of the
+ * reader's own few reasons and no letter of the word
+ * (carry-failed.ts), since whoever finds that word can't otherwise
+ * tell why the start was refused all the same; and, beside such a
+ * word or one proved wrong, where a file lies under the name its node
+ * keeps what a failed pi-carry said by. That is said as what lies on
+ * the disk and never as its node's: a command under a fence can write
+ * the name, and a line that vouched for it would send a person to
+ * read that command's words as this machine's.
+ */
+function besideOf(away: Away): string {
+	const kept =
+		away.failedSaid === undefined
+			? ""
+			: ` A file lies at ${codesShown(away.failedSaid)}, under the name its node keeps what a failed pi-carry said by; a command under a fence can write that name too.`;
+	return `${doubtSaid(away.doubted)}${kept}`;
+}
+
 /** What his variable settles for such a carry, beyond the one start. */
 const EVERY_LATER = ", which also lets every later start of it open here";
 
@@ -331,7 +363,7 @@ function refusalOf(
 ): string {
 	const through = `${OPEN_HERE_ENV}=${session} pi --session ${session}`;
 	const left = `was carried from this machine at ${new Date(away.at).toISOString()}`;
-	const wrong = away.wrong ? ` ${WORD_WAS_WRONG}: ${TOOK_HERE}.` : "";
+	const wrong = `${away.wrong ? ` ${WORD_WAS_WRONG}: ${TOOK_HERE}.` : ""}${besideOf(away)}`;
 	const later = away.wrong ? EVERY_LATER : "";
 	switch (where.kind) {
 		case "there": {
@@ -393,13 +425,15 @@ function openedOf(
 }
 
 /**
- * Takes back, for a hosted conversation that is let in here, the note
- * its carry wrote as it asked its own close, good for minutes yet: a
- * window whose view of it ended meanwhile would read the note and
- * join a machine the session isn't on.
+ * Takes back, for a session that is let in here, the note its carry
+ * wrote as it asked its host's close, good for minutes yet: a window
+ * whose view of it ended meanwhile would read the note and join a
+ * machine the session isn't on. Whoever is let in here on its node's
+ * word takes it back, a plain pi too: the note is as stale under
+ * either. Opened by the person's variable, only a host does.
  */
 function unnoted(session: string, env: NodeJS.ProcessEnv): void {
-	if (hosted()) unnoteCarried(carriedNotePath(session, env));
+	unnoteCarried(carriedNotePath(session, env));
 }
 
 /**

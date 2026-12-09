@@ -77,9 +77,14 @@ import {
 	readmesAboveHere,
 } from "../../lib/internal/carry/above.ts";
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
+import {
+	type FailedStep,
+	stepSaid,
+} from "../../lib/internal/carry/carry-failed.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
 import { handoverOf, readHandover } from "../../lib/internal/carry/handover.ts";
+import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
 	type CarriedNote,
 	keepingHolds,
@@ -92,6 +97,7 @@ import {
 } from "../../lib/internal/carry/room-takes.ts";
 import {
 	byHand,
+	leftUnsaid,
 	letInHere,
 	type Stood,
 } from "../../lib/internal/carry/set-aside.ts";
@@ -270,6 +276,9 @@ async function carryOut(
 ): Promise<string> {
 	const sessions = ctx.sessionManager;
 	const id = sessions.getSessionId();
+	// Read before its run is touched: once the done file is written the
+	// carry went, and a context gone stale by then throws at any read.
+	const log = sessions.getSessionFile();
 	// Only a room is looked at, so nothing is resolved for any other.
 	const from = isRoom(to) ? leavingFrom(places) : undefined;
 	// Looked at before its run is touched, so a carry that can't go ends
@@ -282,7 +291,8 @@ async function carryOut(
 	const back = turnAway(id, leaving(to), { while: () => hold.holds() });
 	try {
 		const file = await carriedOut(ctx, to, places, from);
-		turnAway(id, left(to), { until: unleft(ctx, to, places, file) });
+		const carry = { session: id, log, to, done: file };
+		turnAway(id, left(to), { until: unleft(ctx, places, carry) });
 		return file;
 	} catch (error) {
 		back();
@@ -333,27 +343,83 @@ function left(to: string): string {
  * the line is said, since a window whose close still hangs wrote to
  * nothing until then. A look that throws before anything was moved
  * answers that it left: the doors that look here read any throw as a
- * context gone, and one of them then stops looking for good.
+ * context gone, and one of them then stops looking for good. Such a
+ * look says what it threw, on the session's screen and, with none or
+ * in a host, on standard error, so a session that stays shut beside
+ * its node's word has a line to be found by. The looks after say
+ * nothing more unless what they threw is something else, which is
+ * then the cause that holds it shut; no more than
+ * {@link MOST_THROWS_SAID} lines are said for one mark, since a line
+ * a look would fill a host's journal.
+ *
+ * Nothing of `ctx` is read as this is made, and only its screen at a
+ * look: the done file is written by now, so the carry went, and a
+ * context gone stale meanwhile must not report it as refused.
  */
 function unleft(
 	ctx: CarriedContext,
-	to: string,
 	places: CarryingPlaces,
-	done: string,
+	carry: Carried,
 ): () => boolean {
-	const sessions = ctx.sessionManager;
-	const session = sessions.getSessionId();
-	const log = sessions.getSessionFile();
+	const { session, log, to, done } = carry;
 	const own = { stamp: readHandover(done)?.at };
 	const looked = lookedAt(ctx, to, places, { session, log, own });
+	let last: string | undefined;
+	let lines = 0;
 	return () => {
 		try {
 			return looked();
-		} catch {
+		} catch (error) {
 			// Nothing here says it never left, so it stays as carried.
+			const threw = codesShown(oneLine(messageOf(error)));
+			if (threw !== last && lines < MOST_THROWS_SAID) {
+				lines += 1;
+				told(
+					ctx,
+					session,
+					`couldn't look whether its carry to ${oneLine(to)} ever left (${threw}), so it stays as carried here and each look asks again; this is said again only where what a look threw changes.`,
+				);
+			}
+			last = threw;
 			return false;
 		}
 	};
+}
+
+/** The most lines one mark says of looks that threw. */
+const MOST_THROWS_SAID = 4;
+
+/** A carry that went, as the look at its mark asks of it. */
+interface Carried {
+	readonly session: string;
+	readonly log: string | undefined;
+	readonly to: string;
+	/** The done file it wrote. */
+	readonly done: string;
+}
+
+/**
+ * Says `line` of `session` on its screen where it has one and, with
+ * none or in a host, on standard error: a screen draws over standard
+ * error, and a host's is its journal. Neither failing is thrown, since
+ * what is said changes nothing of what the look answered.
+ */
+function told(ctx: CarriedContext, session: string, line: string): void {
+	let seen = false;
+	try {
+		if (ctx.hasUI) {
+			ctx.ui.notify(line, "warning");
+			seen = true;
+		}
+	} catch {
+		// The screen is gone with its context: standard error has it.
+	}
+	if (seen && !hosted()) return;
+	try {
+		process.stderr.write(`${WHO}: ${session}: ${line}\n`);
+	} catch {
+		// Standard error is closed; the look's answer stands either way.
+	}
 }
 
 /** One look of {@link unleft}, for the `session` whose own carry is `own`. */
@@ -393,23 +459,11 @@ function lookedAt(
 		}
 		// A carry asked since holds it yet, and marks it as this is said.
 		const next = carryUnderWay(session);
-		const line = `${stayed(to, step, next)}${stood.map(standsYet).join("")}`;
-		let seen = false;
-		try {
-			if (ctx.hasUI) {
-				ctx.ui.notify(line, "warning");
-				seen = true;
-			}
-		} catch {
-			// The screen is gone with its context: standard error has it.
-		}
-		if (!seen || hosted()) {
-			try {
-				process.stderr.write(`${WHO}: ${session}: ${line}\n`);
-			} catch {
-				// Standard error is closed; the session takes prompts either way.
-			}
-		}
+		told(
+			ctx,
+			session,
+			`${stayed(to, step, next)}${stood.map((one) => standsYet(one, next)).join("")}`,
+		);
 		return true;
 	};
 }
@@ -419,17 +473,34 @@ function lookedAt(
  * prompts again; or, where a carry to `next` is under way by then,
  * that it takes none until that ends.
  */
-function stayed(to: string, step: string, next: string | undefined): string {
-	const never = `This session's carry to ${to} failed at its ${step}, as its node said, before anything started there, so it never left`;
+function stayed(
+	to: string,
+	step: FailedStep,
+	next: string | undefined,
+): string {
+	const never = `This session's carry to ${to} failed at its ${stepSaid(step)}, as its node said, before anything started there, so it never left`;
 	return next === undefined
 		? `${never}: it takes prompts here again.`
 		: `${never}; its carry to ${next} is under way, so it takes nothing here until that ends.`;
 }
 
-/** What is said of a failed carry's done file that couldn't be set aside, and why. */
-function standsYet(stood: Stood): string {
+/**
+ * What is said of a failed carry's done file that couldn't be set
+ * aside, and why. Where a carry to `next` is under way, nothing is
+ * asked of a hand while it goes: that carry writes its own done file
+ * under the same name, and a rename typed a moment later would move
+ * that one. It may be refused before it writes one, though, and this
+ * line is the last said of the file that stands, so it says what to
+ * do then.
+ */
+function standsYet(stood: Stood, next: string | undefined): string {
 	const { file, why } = stood;
-	return ` Its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: ${byHand(stood)}. What moving it said: ${why}`;
+	if (stood.unsaid) return ` Of its done file: ${leftUnsaid(stood)}`;
+	const then =
+		next === undefined
+			? `so a later carry of its quest would push it again: ${byHand(stood)}`
+			: `and the carry under way writes its own under that name, so leave it as it is while that carry goes; should that carry be refused before it writes one, a later carry of its quest would push this one again: ${byHand(stood)}`;
+	return ` Its done file, ${file}, couldn't be set aside, ${then}. What moving it said: ${why}`;
 }
 
 /** The carry itself, once its session takes nothing: its run wound down, its work gathered and written. */

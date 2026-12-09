@@ -93,6 +93,10 @@ describe("where a realm keeps its own", () => {
 		expect(stateDir("steer")).toBe(
 			harness("state", "realms", "personal", "steer"),
 		);
+		// The person's lines to a realm's sessions are that realm's.
+		expect(stateDir("own-lines")).toBe(
+			harness("state", "realms", "personal", "own-lines"),
+		);
 		expect(stateDir("priority-workflow")).toBe(
 			harness("state", "priority-workflow"),
 		);

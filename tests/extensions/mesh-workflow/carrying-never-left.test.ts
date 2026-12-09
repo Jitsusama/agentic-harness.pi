@@ -64,6 +64,9 @@ const IDS = [
 	"s-latch",
 	"s-other",
 	"s-threw",
+	"s-unsent",
+	"s-gone",
+	"s-both",
 ];
 
 /** What a session that carried to penelope is turned away with. */
@@ -148,11 +151,16 @@ function carriedEarlier(id: string): number {
 	return at;
 }
 
+/** What a look that threw `threw` says, once for each thing thrown. */
+const threwSaid = (threw: string) =>
+	`couldn't look whether its carry to penelope ever left (${threw}), so it stays as carried here and each look asks again; this is said again only where what a look threw changes.`;
+
 /**
  * The word a node leaves beside the done file `done` that the carry
- * which wrote it failed at its push, before anything started.
+ * which wrote it failed at `step`, its push unless a test says
+ * otherwise, before anything started.
  */
-function nodeSaysFailed(id: string, done: string): void {
+function nodeSaysFailed(id: string, done: string, step = "push"): void {
 	const { at } = JSON.parse(readFileSync(done, "utf8")) as { at: string };
 	writeFileSync(
 		carryFailedFileOf(dirname(done), id),
@@ -160,7 +168,7 @@ function nodeSaysFailed(id: string, done: string): void {
 			session: id,
 			carry: "c-1",
 			to: "penelope",
-			step: "push",
+			step,
 			done: at,
 			at: new Date().toISOString(),
 		}),
@@ -357,9 +365,157 @@ describe("a session that carried and stayed open here", () => {
 		broken = false;
 
 		expect(during, "at the look that threw").toBe(LEFT);
-		expect(written, "nothing is said").toEqual([]);
+		expect(written, "what it threw is said").toEqual([
+			`carry: s-threw: ${threwSaid("no clock")}\n`,
+		]);
 		expect(existsSync(done), "its done file stands").toBe(true);
 		expect(turnedAway("s-threw"), "at the look after").toBeUndefined();
+	});
+
+	// A look that throws every time left a session shut beside its
+	// node's word with no line anywhere to find it by; one line for
+	// each thing thrown is enough, and a line a look would fill a
+	// host's journal.
+	it("says what a look threw once, however many looks throw the same after", async () => {
+		const { ctx, home } = session("s-threw");
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			now: () => {
+				throw new Error("no clock\nat all");
+			},
+		});
+		nodeSaysFailed("s-threw", done);
+
+		const written = stderrOf(() => {
+			turnedAway("s-threw");
+			turnedAway("s-threw");
+			turnedAway("s-threw");
+		});
+
+		expect(written).toEqual([
+			`carry: s-threw: ${threwSaid("no clock at all")}\n`,
+		]);
+		expect(turnedAway("s-threw"), "it stays as carried").toBe(LEFT);
+	});
+
+	// What threw first may pass and something else hold it shut after:
+	// said once only, the line a person finds names a cause long gone.
+	// A look whose every throw differs is cut off all the same.
+	it("says what a look threw again where it changes, and no more than four times for one mark", async () => {
+		const { ctx, home } = session("s-threw");
+		let looks = 0;
+		const threw = ["no clock", "no clock", "no disk", "no clock"];
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			now: () => {
+				looks += 1;
+				throw new Error(threw[looks - 1] ?? `look ${looks}`);
+			},
+		});
+		nodeSaysFailed("s-threw", done);
+		looks = 0;
+
+		const written = stderrOf(() => {
+			for (let look = 0; look < 9; look++) turnedAway("s-threw");
+		});
+
+		expect(written).toEqual([
+			`carry: s-threw: ${threwSaid("no clock")}\n`,
+			`carry: s-threw: ${threwSaid("no disk")}\n`,
+			`carry: s-threw: ${threwSaid("no clock")}\n`,
+			`carry: s-threw: ${threwSaid("look 5")}\n`,
+		]);
+	});
+
+	// A window is where its person looks: a look that throws said on
+	// standard error alone is drawn over by the screen and never seen.
+	it("says what a look threw on its screen where it has one, and not on standard error", async () => {
+		const { ctx, home, said } = session("s-threw", true);
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			now: () => {
+				throw new Error("no clock");
+			},
+		});
+		nodeSaysFailed("s-threw", done);
+
+		const written = stderrOf(() => turnedAway("s-threw"));
+
+		expect(said).toEqual([threwSaid("no clock")]);
+		expect(written).toEqual([]);
+	});
+
+	// The doors that ask read a throw as a context gone, and one stops
+	// asking for good: a write that throws must not become the look's.
+	it("stays as carried, and throws nothing, where standard error is closed as a look throws", async () => {
+		const { ctx, home } = session("s-threw");
+		const done = await carryThisSession(ctx, "penelope", {
+			home,
+			now: () => {
+				throw new Error("no clock");
+			},
+		});
+		nodeSaysFailed("s-threw", done);
+		const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => {
+			throw new Error("write EPIPE");
+		});
+
+		let during: string | undefined = "unasked";
+		try {
+			during = turnedAway("s-threw");
+		} finally {
+			stderr.mockRestore();
+		}
+
+		expect(during).toBe(LEFT);
+	});
+
+	// A start its node proved never left this machine is said as that:
+	// read as "its start", the line would say something started.
+	it("says a start that was never sent as one, where that is the step its node names", async () => {
+		const { ctx, home } = session("s-unsent");
+		const done = await carryThisSession(ctx, "penelope", { home });
+		nodeSaysFailed("s-unsent", done, "start-unsent");
+
+		const written = stderrOf(() => turnedAway("s-unsent"));
+
+		expect(written).toEqual([
+			"carry: s-unsent: This session's carry to penelope failed at its start, which was never sent, as its node said, before anything started there, so it never left: it takes prompts here again.\n",
+		]);
+		expect(turnedAway("s-unsent")).toBeUndefined();
+	});
+
+	// Its done file is written by then, so the carry went: a context
+	// gone stale as it bundled, which throws at any read, reported it as
+	// refused, and a second carry wrote its work again.
+	it("answers its done file and stays as carried where its context went stale once that file was written", async () => {
+		const { ctx, home } = session("s-gone");
+		const file = join(
+			questWorkspacesRoot(),
+			QUEST,
+			"handover",
+			thisMachine(),
+			"s-gone.done.json",
+		);
+		const gone = Object.defineProperty({ ...ctx }, "sessionManager", {
+			get: () => {
+				if (existsSync(file)) throw new Error("This extension ctx is stale");
+				return ctx.sessionManager;
+			},
+		}) as CarriedContext;
+
+		const done = await carryThisSession(gone, "penelope", { home });
+		const before = turnedAway("s-gone");
+		nodeSaysFailed("s-gone", done);
+		let after: string | undefined = "unasked";
+		const written = stderrOf(() => {
+			after = turnedAway("s-gone");
+		});
+
+		expect(done, "the done file it wrote").toBe(file);
+		expect(before, "it is marked as carried").toBe(LEFT);
+		expect(after, "and its mark still asks of that carry").toBeUndefined();
+		expect(written).toEqual([`carry: s-gone: ${STAYED}\n`]);
 	});
 
 	// The session ran here again in another pi, which carried it under
@@ -471,6 +627,40 @@ describe("a session that carried and stayed open here", () => {
 		expect(existsSync(join(real, "s-linked.done.json")), "it stands").toBe(
 			true,
 		);
+	});
+
+	// The carry under way writes its own done file under that name, so
+	// a rename typed a minute after the line was said would move the
+	// live carry's: nothing is asked of a hand while it goes. That carry
+	// may be refused before it writes one, and this line is the last
+	// said of the file that stands, so it says what to do then.
+	it("asks nothing of a hand while its next carry goes, of a done file that couldn't be set aside, and says what to do should that carry be refused", async () => {
+		const { ctx, home } = session("s-both");
+		const done = await carryThisSession(ctx, "penelope", { home });
+		nodeSaysFailed("s-both", done);
+		closeLanded("s-both");
+		const handover = dirname(done);
+		const real = `${handover}.real`;
+		renameSync(handover, real);
+		symlinkSync(real, handover);
+		const written: string[] = [];
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation((text) => {
+				written.push(String(text));
+				return true;
+			});
+
+		try {
+			// It is refused in the end, for the handover that is a link.
+			await carryThisSession(ctx, "kestrel", { home }).catch(() => undefined);
+		} finally {
+			stderr.mockRestore();
+		}
+
+		expect(written.filter((line) => line.includes("never left"))).toEqual([
+			`carry: s-both: This session's carry to penelope failed at its push, as its node said, before anything started there, so it never left; its carry to kestrel is under way, so it takes nothing here until that ends. Its done file, ${done}, couldn't be set aside, and the carry under way writes its own under that name, so leave it as it is while that carry goes; should that carry be refused before it writes one, a later carry of its quest would push this one again: look at what stands there by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
+		]);
 	});
 
 	// Its node takes the word back where it finds the session started

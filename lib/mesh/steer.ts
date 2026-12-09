@@ -155,6 +155,10 @@ export const RESUMED_TEXT =
 /** What follows the asker in the words a session is given for a steer from outside its window. */
 export const ASKING_FROM_OUTSIDE = " is asking from outside this window";
 
+/** What follows the asker in the words a session is given for an answer to a look. */
+export const ANSWERED_A_LOOK =
+	" answered from outside this window what this session put on their look list";
+
 /**
  * The askers the person's own steers read as, unnamed or by name, in
  * lower case, since the asker keeps the case of the `from` that
