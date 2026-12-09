@@ -1,8 +1,47 @@
 /**
  * Slack Read Interceptor Extension
+ *
+ * A session that reads one Slack thread or channel twice within ten
+ * minutes is waiting on it by looking. Where the machine's node tells
+ * of the thread, the read's result is followed by a note that the node
+ * now watches it for the session, and the session is told once, as a
+ * background job's result, when a message or a reply arrives. So it
+ * reads the thread once more for what was said instead of every
+ * minute until then (`reads.ts` says which reads are told, `word.ts`
+ * what is watched and said, `settings.ts` the one setting;
+ * `lib/mesh/read-watching.ts` counts the reads).
+ *
+ * Nothing is refused or changed: the read runs as it was asked. On a
+ * machine whose config names no workspace, in a realm that is not the
+ * machine's home and where no node tells, nothing is said at all.
  */
 
+import { setTimeout as delay } from "node:timers/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { sessionSlot } from "../../lib/core/session/index.ts";
+import { sessionRealm } from "../../lib/internal/machine/realm.ts";
+import { findJobHost } from "../../lib/jobs/index.ts";
+import { takesUpCarried } from "../../lib/jobs/take-up.ts";
+import {
+	countUnitRead,
+	newReadWatching,
+	type ReadDeps,
+	type ReadWatching,
+	rearmWords,
+	takeUpUnitRead,
+} from "../../lib/mesh/read-watching.ts";
+import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
+import { slackReads } from "./reads.ts";
+import { settledWorkspace } from "./settings.ts";
+import { SLACK_WORD_WORK, takeUpSlackWord, watchSlackWord } from "./word.ts";
+
+/** The slot keeping a session's reads of Slack across its reloads. */
+const READS_SLOT = "agentic-harness.slack-read-interceptor.reads.v1";
+
+/** The reads of the session whose hook is running. */
+function readsHere(): ReadWatching {
+	return sessionSlot(READS_SLOT, undefined, newReadWatching);
+}
 
 /** What the extension runs by, where a test stands in for the machine. */
 export interface SlackReadFrom {
@@ -12,6 +51,67 @@ export interface SlackReadFrom {
 }
 
 export default function slackReadInterceptor(
-	_pi: ExtensionAPI,
-	_from: SlackReadFrom = {},
-) {}
+	pi: ExtensionAPI,
+	from: SlackReadFrom = {},
+) {
+	const deps: ReadDeps = {
+		watcher: () => findSenseWatcher(pi.events),
+		jobs: () => findJobHost(pi.events),
+		now: Date.now,
+		later: (ms, fn) => {
+			const timer = setTimeout(fn, ms);
+			timer.unref();
+			return () => clearTimeout(timer);
+		},
+		wait: (ms) => delay(ms, undefined, { ref: false }),
+	};
+	// Another realm's node takes a want for Slack and never reads it,
+	// so only the machine's home realm is given word.
+	const home = sessionRealm(from.env ?? process.env).kind === "home";
+	/** The workspace the config names, as this load's start read it. */
+	let workspace: string | undefined;
+
+	pi.on("session_start", async () => {
+		// A reload ended the watcher the standing watches went by: this
+		// load's takes them up.
+		rearmWords(readsHere(), deps.watcher);
+		if (!home) return;
+		try {
+			workspace = await (from.workspace ?? settledWorkspace)();
+		} catch {
+			// A config that can't be read names no workspace.
+			workspace = undefined;
+		}
+	});
+
+	takesUpCarried(pi.events, SLACK_WORD_WORK, (work) => {
+		const state = readsHere();
+		return takeUpUnitRead(state, deps, (held, ended) =>
+			takeUpSlackWord(work, deps, held, ended),
+		);
+	});
+
+	pi.on("tool_result", async (event) => {
+		// A tool that failed read nothing.
+		if (event.isError) return undefined;
+		const reads = slackReads(event.toolName, event.input, workspace);
+		if (reads.length === 0) return undefined;
+		const state = readsHere();
+		const notes = (
+			await Promise.all(
+				reads.map((read) =>
+					countUnitRead(state, read.unit, deps, (ended) =>
+						watchSlackWord(read, deps, ended),
+					),
+				),
+			)
+		).filter((note) => note !== undefined);
+		if (notes.length === 0) return undefined;
+		return {
+			content: [
+				...event.content,
+				{ type: "text", text: `\n${notes.join("\n")}` },
+			],
+		};
+	});
+}

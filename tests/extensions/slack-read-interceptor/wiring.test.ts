@@ -24,12 +24,18 @@ let pi: FakePi;
 let senses: ReturnType<typeof standInWatcher>;
 let jobs: ReturnType<typeof standInJobs>;
 
-/** Load the extension on a machine whose config names `workspace`. */
+/**
+ * Load the extension on a machine whose config names `workspace`, or
+ * none where it is null.
+ */
 async function loaded(
-	workspace: string | undefined = "acme",
+	workspace: string | null = "acme",
 	env: NodeJS.ProcessEnv = {},
 ): Promise<void> {
-	slackReadInterceptor(pi, { workspace: async () => workspace, env });
+	slackReadInterceptor(pi, {
+		workspace: async () => workspace ?? undefined,
+		env,
+	});
 	const [start] = pi.recorded.handlers.get("session_start") ?? [];
 	await withSession("a", () => Promise.resolve(start?.({}, {})));
 }
@@ -138,7 +144,7 @@ describe("the Slack read interceptor", () => {
 	// The node matches a unit byte for byte, and nothing on a machine
 	// tells the workspace's name but the setting.
 	it("does nothing on a machine whose config names no workspace", async () => {
-		await loaded(undefined);
+		await loaded(null);
 		await handed(THREAD);
 
 		expect(await handed(THREAD)).toBeUndefined();
