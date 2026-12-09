@@ -20,8 +20,11 @@ afterEach(() => removeAll(made));
 interface Said {
 	/** Whether the tree stands in a sparse checkout. */
 	readonly sparse?: boolean;
-	/** Whether git is told to expect files outside the patterns. */
-	readonly expects?: boolean;
+	/**
+	 * Whether git is told to expect files outside the patterns, or
+	 * `"unread"` for a git that failed as it was asked.
+	 */
+	readonly expects?: boolean | "unread";
 	/** Its version; a current one where none is given. */
 	readonly version?: string;
 	/** Its index's entries, each a tag, a space and a path. */
@@ -31,10 +34,12 @@ interface Said {
 /** A git answering `said` of any tree; `asked` keeps each command put to it. */
 function gitSaying(said: Said): { exec: Exec; asked: string[] } {
 	const asked: string[] = [];
-	const setting = (on: boolean | undefined) =>
-		on === true
+	const setting = (on: boolean | "unread" | undefined) => {
+		if (on === "unread") return { code: 128, stdout: "", stderr: "" };
+		return on === true
 			? { code: 0, stdout: "true\n", stderr: "" }
 			: { code: 1, stdout: "", stderr: "" };
+	};
 	const exec: Exec = async (_, args) => {
 		// Past `-C` and the tree.
 		const [command = "", ...rest] = args.slice(2);
@@ -72,22 +77,33 @@ describe("what a tree holds that git is told to pass over", () => {
 	// A sparse checkout's git looks at each file it is told to skip and
 	// takes one that stands, so there is nothing to list: and a listing
 	// of a large repository's index is longer than a command may say.
-	it("is not listed where git itself looks at what it is told to skip", async () => {
-		const { exec, asked } = gitSaying({
-			sparse: true,
-			entries: ["S out/held.txt"],
-		});
+	it.each(["2.56.1", "2.36.0", "3.0.0", "2.39.5 (Apple Git-154)"])(
+		"is not listed where git %s itself looks at what it is told to skip",
+		async (version) => {
+			const { exec, asked } = gitSaying({
+				sparse: true,
+				version,
+				entries: ["S out/held.txt"],
+			});
 
-		expect(await passedOver(exec, treeHolding())).toBeUndefined();
-		expect(asked, "no listing was asked for").not.toContain("ls-files");
-	});
+			expect(await passedOver(exec, treeHolding())).toBeUndefined();
+			expect(asked, "no listing was asked for").not.toContain("ls-files");
+		},
+	);
 
 	it.each([
 		["a git too old to look itself", { sparse: true, version: "2.35.9" }],
+		["a git older by its second number", { sparse: true, version: "2.4.0" }],
+		["a git older by its first number", { sparse: true, version: "1.99.0" }],
 		["a git that doesn't say which it is", { sparse: true, version: "" }],
 		[
 			"a git told to expect files outside the patterns",
 			{ sparse: true, expects: true },
+		],
+		// One that failed says nothing, as one whose setting nothing sets.
+		[
+			"a git that couldn't say whether it is told to expect them",
+			{ sparse: true, expects: "unread" },
 		],
 		["a tree in no sparse checkout", {}],
 	] as const)("is listed and looked for under %s", async (_, said) => {
