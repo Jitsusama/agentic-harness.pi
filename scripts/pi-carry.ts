@@ -42,7 +42,7 @@
  * long each step took, whole or failed, to mycelium's timings log
  * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
  * the mycelium node passes only for a carry an orchestrator ordered,
- * one the session asked of itself (its own address), or one the node
+ * one the session asked of itself (the address it goes by), or one the node
  * of the machine it left chose (`node@<that machine>`), it
  * then tells the session, by a steer from this machine's pi-carry, who
  * carried it and why (lib/internal/carry/ordered.ts), so it never takes
@@ -643,7 +643,7 @@ if (arriving) {
 		);
 	} else if (whole && carriedAs !== undefined) {
 		try {
-			tellCarried(steerRoot(), { session, from, ...carriedAs });
+			tellCarried(steerRoot(), { session, quest, from, ...carriedAs });
 		} catch (error) {
 			process.stderr.write(
 				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
