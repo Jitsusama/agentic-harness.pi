@@ -61,6 +61,7 @@ import { dropIdleDevShellRoots } from "./dev-shell-roots.ts";
 import { createGitHistory } from "./history.ts";
 import {
 	headStillSince,
+	inUseWithNode,
 	resolvedPath as resolved,
 	treeStillSince,
 	treesInUse,
@@ -731,7 +732,9 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const untilSpent = "held" in asked ? asked.untilSpent : [];
 		const idleMayTake = new Set("held" in asked ? asked.idleMayTake : []);
 		const facts = deps.facts ?? systemFacts;
-		const inUse = await treesInUse(deps, deps.memory.recall());
+		const using = await inUseWithNode(deps, deps.memory.recall());
+		if (using.node !== undefined) outcome.node = using.node;
+		const inUse = using.trees;
 		const held = [...(await deps.memory.heldNow(facts)), ...inUse];
 		const heldPaths = new Set(held.map((tree) => tree.path));
 		const ended = deps.memory

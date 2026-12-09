@@ -16,8 +16,24 @@
  * backlog.
  */
 
+import { isRecord } from "../../internal/record.ts";
+
 /** How the node says one session stands. */
 export type Standing = "runs" | "parked" | "carried" | "ended" | "unknown";
+
+/**
+ * The standings from the one that says most to the one that says least:
+ * of two answers about one session, as two realms' nodes may give, the
+ * earlier here is taken. An end is a node's own knowledge, so it comes
+ * before a node's saying nothing.
+ */
+const MOST_SAID_FIRST: readonly Standing[] = [
+	"runs",
+	"parked",
+	"carried",
+	"ended",
+	"unknown",
+];
 
 /** Why the node's word keeps a tree. */
 export type NodeKeep = "runs" | "parked" | "carried" | "marked";
@@ -59,25 +75,98 @@ export interface NodeTally {
 	unread?: string;
 }
 
-/** How each session stands, as the reader's answer says. Not read yet. */
-export function standingsIn(
-	_answer: string,
-): Map<string, Standing> | undefined {
-	return undefined;
+/** Whether `word` is one of the five a node says a session stands by. */
+function isStanding(word: unknown): word is Standing {
+	return MOST_SAID_FIRST.some((one) => one === word);
 }
 
-/** Several readers' answers as one. Not joined yet. */
+/** The standing one session's entry says, as a word or under `is`. */
+function standingOf(entry: unknown): Standing | undefined {
+	const word = isRecord(entry) ? entry.is : entry;
+	return isStanding(word) ? word : undefined;
+}
+
+/** Of two standings of one session, the one that says more. */
+function saysMore(one: Standing, other: Standing): Standing {
+	return MOST_SAID_FIRST.indexOf(one) <= MOST_SAID_FIRST.indexOf(other)
+		? one
+		: other;
+}
+
+/** A line of the reader's answer as JSON, or nothing where it is none. */
+function lineOf(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		// Not a line the reader writes: the answer isn't read at all.
+		return undefined;
+	}
+}
+
+/**
+ * How each session stands, as the reader's answer says: a line a
+ * record, each with the sessions it names, then a last line counting
+ * the records. Nothing where the answer isn't whole: a line that is no
+ * JSON, a session standing by no word known here, no count at its end
+ * or a count of other than the lines before it, as an answer cut short
+ * has.
+ */
+export function standingsIn(answer: string): Map<string, Standing> | undefined {
+	const lines = answer.split("\n").filter((line) => line.trim() !== "");
+	const counts = lineOf(lines.pop() ?? "");
+	if (!isRecord(counts) || counts.claims !== lines.length) return undefined;
+	const stands = new Map<string, Standing>();
+	for (const text of lines) {
+		const line = lineOf(text);
+		if (!isRecord(line) || !isRecord(line.sessions)) return undefined;
+		for (const [session, entry] of Object.entries(line.sessions)) {
+			const standing = standingOf(entry);
+			if (standing === undefined) return undefined;
+			const before = stands.get(session);
+			stands.set(
+				session,
+				before === undefined ? standing : saysMore(before, standing),
+			);
+		}
+	}
+	return stands;
+}
+
+/** Several readers' answers as one, each session by the most said of it. */
 export function standingsTogether(
-	_answers: readonly ReadonlyMap<string, Standing>[],
+	answers: readonly ReadonlyMap<string, Standing>[],
 ): Map<string, Standing> {
-	return new Map();
+	const together = new Map<string, Standing>();
+	for (const answer of answers) {
+		for (const [session, standing] of answer) {
+			const before = together.get(session);
+			together.set(
+				session,
+				before === undefined ? standing : saysMore(before, standing),
+			);
+		}
+	}
+	return together;
 }
 
-/** Why the node's word keeps a tree. It keeps none yet. */
+/**
+ * Why the node's word keeps a tree cut for `sessions`, or nothing where
+ * it doesn't: the first of runs, parked and carried that holds of any
+ * of them, else that one it says nothing of is among `marked`, the
+ * sessions a handover here marks as having left alive.
+ */
 export function nodeKeepOf(
-	_sessions: readonly string[],
-	_stands: ReadonlyMap<string, Standing>,
-	_marked: ReadonlySet<string>,
+	sessions: readonly string[],
+	stands: ReadonlyMap<string, Standing>,
+	marked: ReadonlySet<string>,
 ): NodeKeep | undefined {
-	return undefined;
+	const said = sessions.map((one) => stands.get(one));
+	for (const keeps of ["runs", "parked", "carried"] as const) {
+		if (said.includes(keeps)) return keeps;
+	}
+	return sessions.some(
+		(one) => stands.get(one) === "unknown" && marked.has(one),
+	)
+		? "marked"
+		: undefined;
 }

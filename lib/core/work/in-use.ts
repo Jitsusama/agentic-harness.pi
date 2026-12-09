@@ -15,7 +15,7 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { HeldTree, TreeBroker } from "./broker.ts";
-import type { NodeStands, NodeTally } from "./node-stands.ts";
+import { type NodeStands, type NodeTally, nodeKeepOf } from "./node-stands.ts";
 import { readPlain } from "./plain-file.ts";
 
 /** What tells a tree is in use beyond its record's owners. */
@@ -71,6 +71,13 @@ export interface UseSigns {
 	leftAlive?(): Promise<ReadonlySet<string>>;
 }
 
+/** The sessions a tree's record names, where it names them soundly. */
+function sessionsOf(tree: HeldTree): string[] {
+	return Array.isArray(tree.sessions)
+		? tree.sessions.filter((one): one is string => typeof one === "string")
+		: [];
+}
+
 /**
  * The trees something is working in: one a running session holds, one a
  * running process or a live session stands in, and one with no session
@@ -92,8 +99,44 @@ export async function inUseWithNode(
 	signs: UseSigns,
 	trees: readonly HeldTree[],
 ): Promise<{ trees: HeldTree[]; node?: NodeTally }> {
-	// The node isn't asked yet.
-	return { trees: await inUseHere(signs, trees) };
+	const here = new Set(await inUseHere(signs, trees));
+	if (signs.nodeStands === undefined) {
+		return { trees: trees.filter((tree) => here.has(tree)) };
+	}
+	const said = await signs.nodeStands();
+	const node: NodeTally = {
+		runs: 0,
+		parked: 0,
+		carried: 0,
+		marked: 0,
+		unknownAsBefore: 0,
+		...(said.unread === undefined ? {} : { unread: said.unread }),
+	};
+	// Read once, and only where a session reads as one the node says
+	// nothing of: a machine with no such session lists no handover.
+	let marked: ReadonlySet<string> | undefined;
+	const kept = new Set<HeldTree>();
+	for (const tree of trees) {
+		if (here.has(tree)) continue;
+		const sessions = sessionsOf(tree);
+		const unknown = sessions.filter(
+			(one) => said.stands.get(one) === "unknown",
+		);
+		if (unknown.length > 0) {
+			marked ??= (await signs.leftAlive?.()) ?? new Set<string>();
+		}
+		const why = nodeKeepOf(sessions, said.stands, marked ?? new Set());
+		if (why !== undefined) {
+			node[why] += 1;
+			kept.add(tree);
+		} else if (sessions.length > 0 && unknown.length === sessions.length) {
+			node.unknownAsBefore += 1;
+		}
+	}
+	return {
+		trees: trees.filter((tree) => here.has(tree) || kept.has(tree)),
+		node,
+	};
 }
 
 /** The trees this machine's own signs say something is working in. */

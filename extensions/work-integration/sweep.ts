@@ -67,6 +67,7 @@ import { rosterFolders } from "../../lib/internal/session/host-holds.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { census } from "../../lib/mesh/liveness.ts";
 import { createPresences, type Presence } from "../../lib/mesh/presence.ts";
+import { nodeSigns } from "./node-stands.ts";
 import { listedOpenFiles } from "./open-files.ts";
 import { rememberStatuses } from "./status-memory.ts";
 import {
@@ -591,6 +592,7 @@ export function useSigns(): UseSigns {
 		},
 		busyAmong,
 		...bootedAt(),
+		...nodeSigns(),
 	};
 }
 
@@ -921,6 +923,8 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleStood === undefined
 			? {}
 			: { idleStood: outcome.idleStood }),
+		// What the node's word of sessions kept, or why it wasn't read.
+		...(outcome.node === undefined ? {} : { node: outcome.node }),
 		...(outcome.endedStood === undefined
 			? {}
 			: { endedStood: outcome.endedStood }),
