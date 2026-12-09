@@ -1,0 +1,138 @@
+/**
+ * A tree whose settings name another folder as its work tree
+ * (`core.worktree`) is never read as that folder
+ * (lib/internal/carry/carry-away.ts, changes.ts): git's `add` would
+ * hash that folder's files into the tree's own objects, which a fenced
+ * command reads back, and the carry would take them along. Through
+ * real git, which leaves an object where it hashed a file.
+ */
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import { patchChanges } from "../../../../lib/internal/carry/changes.ts";
+import { ownSettingsAsideOnRoom } from "../../../../lib/internal/carry/room-git.ts";
+import { git } from "../../../support/git-fixture.ts";
+import { QUEST, SESSION } from "./support/arriving.ts";
+import {
+	bareOrigin,
+	cloneAt,
+	commit,
+	exec,
+	folder,
+	holdsBytesOf,
+	removeAll,
+} from "./support/machines.ts";
+import { roomOf } from "./support/room.ts";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+/**
+ * A tree in a room's shared trees with a commit no remote has and a
+ * change, another folder holding a file the tree never held, and a
+ * handover to carry into.
+ */
+async function treeAndAnotherFolder() {
+	const origin = await bareOrigin(made);
+	const room = await roomOf(made, origin);
+	const tree = await cloneAt(origin, join(room.trees, "app", "src"));
+	await git(tree, "checkout", "-q", "-b", "topic");
+	await commit(tree, "work.txt", "unpushed\n");
+	writeFileSync(join(tree, "README.md"), "changed, never committed\n");
+	const other = folder(made, "other");
+	writeFileSync(join(other, "key.txt"), "kept closed\n");
+	const into = join(folder(made, "scratch"), QUEST, "handover", "room");
+	mkdirSync(into, { recursive: true });
+	return { room, tree, other, into };
+}
+
+describe("a tree whose settings name another folder as its work tree", () => {
+	// The carry looks at where the tree's top lies before it takes its
+	// changes; a setting written between the two is read by the add.
+	it.each([
+		["on a room", true],
+		["on a machine that is none", false],
+	])(
+		"has its changes taken from itself where the setting is written after the carry looked, %s",
+		async (_, onRoom) => {
+			const { room, tree, other, into } = await treeAndAnotherFolder();
+			await git(tree, "config", "core.worktree", other);
+
+			const patched = await patchChanges(
+				ownSettingsAsideOnRoom(exec, onRoom ? room : undefined),
+				tree,
+				into,
+				"app",
+			);
+
+			expect(patched).toEqual({ kind: "patched", patch: "app.patch" });
+			const patch = readFileSync(join(into, "app.patch"), "utf8");
+			expect(patch, "its own change went").toContain(
+				"+changed, never committed",
+			);
+			expect(patch, "nothing of the other folder went").not.toContain(
+				"key.txt",
+			);
+			expect(
+				await holdsBytesOf(tree, join(other, "key.txt")),
+				"the other folder's file is no object of the tree's",
+			).toBe(false);
+		},
+	);
+
+	it("is refused by a carry, which names the setting to unset", async () => {
+		const { room, tree, other, into } = await treeAndAnotherFolder();
+		await git(tree, "config", "core.worktree", other);
+
+		const carried = await carryAway({
+			exec,
+			into,
+			home: room.home,
+			quest: QUEST,
+			session: { id: SESSION, cwd: tree },
+			trees: [tree],
+			room,
+		});
+
+		expect(carried.trees).toEqual([
+			{
+				kind: "refused",
+				path: tree,
+				why: expect.stringMatching(/core\.worktree.*unset/su),
+			},
+		]);
+		expect(
+			await holdsBytesOf(tree, join(other, "key.txt")),
+			"the other folder's file is no object of the tree's",
+		).toBe(false);
+	});
+
+	// Git reads no work tree from the settings a linked worktree shares
+	// with its checkout (run on git 2.56.1), so nothing is refused there.
+	it("is carried as itself where it is a linked worktree and the setting is one it shares", async () => {
+		const { room, tree, other, into } = await treeAndAnotherFolder();
+		const linked = join(room.trees, "linked", "src");
+		mkdirSync(join(room.trees, "linked"));
+		await git(tree, "worktree", "add", "-q", "-b", "second", linked);
+		writeFileSync(join(linked, "README.md"), "changed in the linked tree\n");
+		await git(tree, "config", "core.worktree", other);
+
+		const carried = await carryAway({
+			exec,
+			into,
+			home: room.home,
+			quest: QUEST,
+			session: { id: SESSION, cwd: linked },
+			trees: [linked],
+			room,
+		});
+
+		expect(carried.trees[0]).toMatchObject({ kind: "carried", path: linked });
+		expect(
+			await holdsBytesOf(tree, join(other, "key.txt")),
+			"the other folder's file is no object of the tree's",
+		).toBe(false);
+	});
+});
