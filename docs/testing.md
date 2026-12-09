@@ -196,7 +196,7 @@ script writes no record of its own. Inside the agent fence, which hides the
 builders' key, it prints that call instead, to be run alone, which the
 fence lets out. Given test files, it runs only those, which answers for a
 branch's own tests but clears no merge. On the lender its files run side
-by side, one for each two cores and at most eight (`PI_HOST_WORKERS`,
+by side, one for each two cores and at most sixteen (`PI_HOST_WORKERS`,
 which `scripts/host-run.sh` sets from the lender's own cores), since
 nothing else runs there and each file keeps its host's folders its own;
 on a laptop, which sets none,
@@ -258,7 +258,7 @@ no test file fails the check at once, whatever the base does: five runs
 on 5 December read one that wouldn't start, at the head and the base
 alike, as a failure the base shares. A judging's first run gives the
 process lane a file for each two cores to run at once
-(`PI_HOST_WORKERS`, at most eight, and only a whole number counts),
+(`PI_HOST_WORKERS`, at most sixteen, and only a whole number counts),
 in a group of its own that never runs beside the unit lane's, since
 vitest refuses two lanes of one group that differ in their workers,
 and it says on its first lines how many it chose. Until 9 December

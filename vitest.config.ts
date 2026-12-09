@@ -199,8 +199,13 @@ const PROCESS_TESTS = [
 	"tests/host/fenced/fence-stage.test.ts",
 ];
 
-/** The most process files a lent builder runs at once, whatever it names. */
-const MOST_PROCESS_WORKERS = 8;
+/**
+ * The most process files a lent builder runs at once, whatever it
+ * names. Sixteen, where it was eight: on 9 December a room of 88 cores
+ * ran the 56 files eight at once in about 660 s, 3,900 s of tests in
+ * all and the longest file 421 s, so the count set the wait.
+ */
+const MOST_PROCESS_WORKERS = 16;
 
 /**
  * How many process files run at once: one, unless `PI_HOST_WORKERS` names
