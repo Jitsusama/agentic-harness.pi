@@ -33,6 +33,21 @@ left Landed naming the change before.
   or a name that is no zone, the machine's clock is read. What a
   session is told of its lines' times stays on the machine's clock,
   as every other time in its context is.
+- The Landed row also counts by itself (`count.ts`): "3 of 5 on
+  main, last 14:02", of the changes the session's quest proposed,
+  before what the session last said landed. The row was only a
+  session's words, so it stood still between its turns and said
+  nothing of a change a queue or another session merged. The mesh
+  keeps how each change a quest proposed stands on its host
+  (`lib/mesh/looks/own-landed.ts`), and the strip reads that record
+  each half minute on a clock of its own, so the row moves in a
+  window whose session is doing nothing. A change closed unmerged is
+  in neither figure, and one merged beneath another change counts as
+  proposed until it reaches trunk. Where the count isn't fresh it
+  says how: "2 not yet read" of changes no host was asked of yet, or
+  "read 13:40" once the open ones were last read more than twenty
+  minutes ago. A session on no quest, or whose quest proposed
+  nothing, shows the row as before.
 - Each change is kept as a `standing` entry on the session, so a park,
   a rejoin or a reload, each of which starts the session again, shows
   the latest again. A session that never set it shows nothing.
@@ -169,6 +184,11 @@ shit out") can be seen as it ends, since a run's messages come with
 `agent_end`, and could be sent back once as an unattended run is. It is
 not built here: how often a reply ending on two questions is one only
 he can answer is to be counted from the session logs first.
+
+The count is on the session's own strip only: the presence the
+launcher draws carries the session's words without it. It counts
+changes proposed through the review tools on this machine, so one
+put up by hand, or by a session on another machine, is not in it.
 
 Whether a background host's screen draws it as a terminal does is to
 be tested; the dock mounts only where pi draws to a terminal.

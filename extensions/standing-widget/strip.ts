@@ -56,9 +56,7 @@ export function stripRows(
 	const clock = clockIn(zone);
 	const said = STANDING_PARTS.flatMap((part) => {
 		const line = standing[part];
-		// Stub: the count isn't drawn yet.
-		void count;
-		const beside = undefined as Counted | undefined;
+		const beside = part === "landed" ? count : undefined;
 		if (line === undefined && beside === undefined) return [];
 		const at = line?.at ?? beside?.at;
 		const words = [beside?.words, line?.text]

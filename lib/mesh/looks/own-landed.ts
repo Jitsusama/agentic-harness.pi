@@ -132,12 +132,24 @@ export interface Due {
  * many there are. A settled change is never among them.
  */
 export function dueToAsk(changes: readonly OwnChange[]): Due {
-	// Stub: nothing is due yet.
-	void settled;
-	void pullOf;
-	return changes.length < 0
-		? { pulls: [], elsewhere: [] }
-		: { pulls: [], elsewhere: [] };
+	const due = changes
+		.filter((change) => !settled(change.stands))
+		.sort(
+			(a, b) =>
+				(a.stands?.readAt ?? Number.NEGATIVE_INFINITY) -
+				(b.stands?.readAt ?? Number.NEGATIVE_INFINITY),
+		);
+	const pulls: (OwnChange & { pull: PullRef })[] = [];
+	const elsewhere: OwnChange[] = [];
+	for (const change of due) {
+		const pull = pullOf(change.url);
+		if (pull) pulls.push({ ...change, pull });
+		else if (/^https?:\/\//.test(change.url.trim())) elsewhere.push(change);
+	}
+	return {
+		pulls: pulls.slice(0, MOST_PULLS_ASKED),
+		elsewhere: elsewhere.slice(0, MOST_ASKED_ELSEWHERE),
+	};
 }
 
 /** One GraphQL query asking how each pull request stands, and its trunk. */
@@ -164,13 +176,29 @@ export function standsFrom(
 	answer: unknown,
 	now: number,
 ): (Stands | undefined)[] {
-	// Stub: nothing is read yet.
-	void fields;
-	void time;
-	void TRUNKS;
-	void answer;
-	void now;
-	return Array.from({ length: count }, () => undefined);
+	const data = fields(fields(answer)?.data);
+	return Array.from({ length: count }, (_, at) => {
+		const repository = fields(data?.[`p${at}`]);
+		const pull = fields(repository?.pullRequest);
+		if (!pull) return undefined;
+		if (pull.state === "CLOSED") return { state: "closed", readAt: now };
+		if (pull.state === "OPEN") return { state: "open", readAt: now };
+		if (pull.state !== "MERGED") return undefined;
+		const merged =
+			typeof pull.mergedAt === "string"
+				? Date.parse(pull.mergedAt)
+				: Number.NaN;
+		const trunk = fields(repository?.defaultBranchRef)?.name;
+		const base = pull.baseRefName;
+		return {
+			state: "merged",
+			readAt: now,
+			...(Number.isFinite(merged) ? { mergedAt: merged } : {}),
+			...(typeof trunk === "string" && typeof base === "string"
+				? { onTrunk: base === trunk }
+				: {}),
+		};
+	});
 }
 
 /**
@@ -184,9 +212,13 @@ export function standsOf(
 	read: { readonly state: Stands["state"]; readonly base?: string },
 	now: number,
 ): Stands {
-	// Stub: every change reads as open.
-	void read;
-	return { state: "open", readAt: now };
+	if (read.state !== "merged") return { state: read.state, readAt: now };
+	const base = read.base?.trim() ?? "";
+	return {
+		state: "merged",
+		readAt: now,
+		onTrunk: base === "" || TRUNKS.has(base),
+	};
 }
 
 /** The count of a quest's changes. */
@@ -208,7 +240,27 @@ export interface Tally {
  * nothing proposed, or every change closed unmerged.
  */
 export function tallyOf(changes: readonly OwnChange[]): Tally | undefined {
-	// Stub: nothing is counted yet.
-	void changes;
-	return undefined;
+	const counted = changes.filter((one) => one.stands?.state !== "closed");
+	if (counted.length === 0) return undefined;
+	const landed = counted.flatMap((one) =>
+		one.stands?.state === "merged" && one.stands.onTrunk !== false
+			? [one.stands]
+			: [],
+	);
+	const open = counted.flatMap((one) =>
+		one.stands?.state === "open" ? [one.stands.readAt] : [],
+	);
+	return {
+		proposed: counted.length,
+		onMain: landed.length,
+		...(landed.length > 0
+			? {
+					last: Math.max(
+						...landed.map((stands) => stands.mergedAt ?? stands.readAt),
+					),
+				}
+			: {}),
+		unread: counted.filter((one) => one.stands === undefined).length,
+		...(open.length > 0 ? { readAt: Math.min(...open) } : {}),
+	};
 }

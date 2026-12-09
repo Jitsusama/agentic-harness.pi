@@ -81,10 +81,18 @@ export function counted(
 	now: number,
 	timeOf: (at: number) => string,
 ): Counted {
-	// Stub: the words are yet to be written.
-	void tally;
-	void now;
-	void timeOf;
-	void COUNT_STALE_MS;
-	return { words: "" };
+	const said = [`${tally.onMain} of ${tally.proposed} on main`];
+	if (tally.last !== undefined) said.push(`last ${timeOf(tally.last)}`);
+	if (tally.unread > 0) {
+		said.push(`${tally.unread} not yet read`);
+	} else if (
+		tally.readAt !== undefined &&
+		now - tally.readAt > COUNT_STALE_MS
+	) {
+		said.push(`read ${timeOf(tally.readAt)}`);
+	}
+	return {
+		words: said.join(", "),
+		...(tally.last === undefined ? {} : { at: tally.last }),
+	};
 }

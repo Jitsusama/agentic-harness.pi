@@ -43,3 +43,6 @@ another in a circle.
 - `local.ts`: what the mesh tools see of the peer.
 - `looks.ts`: asking hosts about the person's looks, and resolving
   those whose change or quest ended.
+- `own-landed.ts`: asking hosts how the changes a quest's own
+  sessions proposed stand, a session a quest at a time and at once
+  when one of them lands, for the count on the quest's strip.
