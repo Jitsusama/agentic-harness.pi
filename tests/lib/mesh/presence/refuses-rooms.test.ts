@@ -194,6 +194,19 @@ describe("what a peer's presence says of rooms", () => {
 		peer.dispose();
 	});
 
+	// A room makes such a tree in the trees its sessions share, so a quest
+	// working in World's trees is one a mover may take.
+	it("is nothing of a World tree of its quest, which a room makes at that name", async () => {
+		const tree = treeAt("world", "trees", "app");
+		mkdirSync(join(tree, "src", ".git"), { recursive: true });
+		record("theirs", treeAt("world", "trees", "lib"), [other]);
+		onQuest([tree], [session, other]);
+		const { presences, peer } = await peerHavingRead();
+
+		expect(presences.of(session)?.refusesRooms).toBeUndefined();
+		peer.dispose();
+	});
+
 	it("names a tree another session of its quest holds where no room puts one", async () => {
 		record("theirs", treeAt("src", "theirs"), [other]);
 		onQuest([], [session, other]);
