@@ -43,9 +43,11 @@ export const IDLE_KEPT = "idle-kept.json";
 
 /**
  * The file beside it that keeps the ended worktrees kept for holding
- * more than their branch, each at the same stamp. Apart from the idle
- * verdicts, which other rules made: a tree kept while its session lived,
- * for a claim, says nothing of what it holds once that session ends.
+ * more than their branch, or for what only their own change lifts
+ * (`tidy.ts`), each at the same stamp and saying which. Apart from the
+ * idle verdicts, which other rules made: a tree kept while its session
+ * lived, for a claim, says nothing of what it holds once that session
+ * ends.
  */
 export const ENDED_KEPT = "ended-kept.json";
 
@@ -56,6 +58,9 @@ export const ENDED_KEPT = "ended-kept.json";
  * stamp read wrong forever would cost it for good.
  */
 export const VERDICT_LASTS_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What a stamp says in a branch's place of a tree on none. */
+const DETACHED = "no branch";
 
 /** What a sweep remembers of the idle worktrees it judged and kept. */
 export interface IdleVerdicts {
@@ -69,8 +74,13 @@ export interface IdleVerdicts {
 	 * {@link VERDICT_LASTS_MS}, so nothing it rests on moved.
 	 */
 	stands(path: string, stamp: string): boolean;
-	/** Remember `path` kept at `stamp`, read before it was judged. */
-	kept(path: string, stamp: string): void;
+	/**
+	 * Remember `path` kept at `stamp`, read before it was judged, and
+	 * `why` where the memory holds keeps of more than one kind.
+	 */
+	kept(path: string, stamp: string, why?: string): void;
+	/** Why `path` was kept, where its verdict says. */
+	whyKept(path: string): string | undefined;
 	/**
 	 * Write what is remembered, dropping trees no longer on the disk; a
 	 * write that fails costs only judging them again.
@@ -78,10 +88,11 @@ export interface IdleVerdicts {
 	save(): void;
 }
 
-/** A verdict: the stamp a tree was kept at, and when. */
+/** A verdict: the stamp a tree was kept at, when, and why where said. */
 interface Verdict {
 	stamp: string;
 	at: number;
+	why?: string;
 }
 
 /**
@@ -110,7 +121,8 @@ function isVerdicts(value: unknown): value is Record<string, Verdict> {
 				typeof one === "object" &&
 				one !== null &&
 				typeof (one as Verdict).stamp === "string" &&
-				typeof (one as Verdict).at === "number",
+				typeof (one as Verdict).at === "number" &&
+				["string", "undefined"].includes(typeof (one as Verdict).why),
 		)
 	);
 }
@@ -139,12 +151,15 @@ function changed(file: string): string {
 
 /**
  * The verdicts kept in `file`, whose stamps `exec` reads through git in
- * each tree, without optional locks, at the time `now` says.
+ * each tree, without optional locks, at the time `now` says. A tree on
+ * no branch has no stamp unless `detachedToo`: the idle rules judge
+ * only trees on one, and an ended tree may sit at a commit alone.
  */
 export function idleVerdictsAt(
 	file: string,
 	exec: Exec,
 	now: () => number = Date.now,
+	detachedToo = false,
 ): IdleVerdicts {
 	const verdicts = readVerdicts(file);
 	return {
@@ -161,8 +176,11 @@ export function idleVerdictsAt(
 				return read;
 			};
 			const head = await git("symbolic-ref", "--quiet", "HEAD");
-			if (head.code !== 0) return undefined;
-			const branch = head.stdout.trim();
+			// Quietly 1 where HEAD names no branch. Which commit it sits at
+			// is left out: its HEAD moving shows in `usedAt`.
+			const detached = detachedToo && head.code === 1;
+			if (head.code !== 0 && !detached) return undefined;
+			const branch = detached ? DETACHED : head.stdout.trim();
 			// Not `--git-dir`, which the fence's git guard reads as the
 			// caller naming its own git folder and lets by unchecked.
 			const dirs = await git(
@@ -181,9 +199,11 @@ export function idleVerdictsAt(
 				const read = await git("rev-parse", "--quiet", "--verify", name);
 				return read.code === 0 ? read.stdout.trim() : `exit ${read.code}`;
 			};
-			const pushed = await ref(
-				`refs/remotes/origin/${branch.replace(/^refs\/heads\//, "")}`,
-			);
+			const pushed = detached
+				? "none"
+				: await ref(
+						`refs/remotes/origin/${branch.replace(/^refs\/heads\//, "")}`,
+					);
 			// The stash's log, not its top: dropping an entry below the top
 			// leaves the ref where it was.
 			const stash = changed(join(common, "logs", "refs", "stash"));
@@ -210,9 +230,14 @@ export function idleVerdictsAt(
 			const verdict = verdicts.get(path);
 			return verdict?.stamp === stamp && now() - verdict.at < VERDICT_LASTS_MS;
 		},
-		kept(path, stamp) {
-			verdicts.set(path, { stamp, at: now() });
+		kept(path, stamp, why) {
+			verdicts.set(path, {
+				stamp,
+				at: now(),
+				...(why === undefined ? {} : { why }),
+			});
 		},
+		whyKept: (path) => verdicts.get(path)?.why,
 		save() {
 			const next = `${file}.${process.pid}`;
 			try {

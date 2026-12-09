@@ -29,6 +29,7 @@ import {
 	whyTooHeavy,
 } from "../../../../lib/core/work/sweep-light.ts";
 import { restingSince } from "../../../../lib/core/work/sweep-rest.ts";
+import { git } from "../../../support/git-fixture.ts";
 import {
 	disposeAll,
 	ENDED,
@@ -475,8 +476,9 @@ describe("a sweep of ended trees", () => {
 		const ended: string[] = [];
 		for (const key of ["one", "two", "three"]) {
 			const tree = await cut(key, ["-b", key, "@", "main"]);
-			// Changed, so each is kept and the next sweep meets all three.
-			writeFileSync(join(tree, "notes.txt"), "unsaved\n");
+			// Holding a commit no remote has, so each is kept and the next
+			// sweep asks all three again.
+			await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
 			ended.push(tree);
 		}
 		// One moment for every walk, so each tree is judged as long ago as
@@ -553,8 +555,22 @@ describe("a sweep of ended trees", () => {
 			});
 			ended.push(path);
 		}
-		// Changed, so each is kept and every walk meets all five.
-		for (const tree of ended) writeFileSync(join(tree, "notes.txt"), "x\n");
+		// Holding a commit no remote has, so each is kept and every walk
+		// asks all five.
+		for (const tree of ended) {
+			await exec("git", [
+				"-C",
+				tree,
+				...quiet,
+				"-c",
+				"commit.gpgsign=false",
+				"commit",
+				"-q",
+				"--allow-empty",
+				"-m",
+				"only here",
+			]);
+		}
 		const walk = async (walkFrom: number): Promise<string[]> => {
 			// A minute passes with each status, and a run asks for ninety seconds.
 			let awake = 10 * 60 * 60 * 1000;
@@ -601,11 +617,16 @@ describe("a sweep of ended trees", () => {
 		for (const key of ["one", "two"]) {
 			ended.push(await cut(key, ["-b", key, "@", "main"]));
 		}
-		// Finding each tree's repository takes two minutes of the run's clock.
+		// Finding each tree's repository takes two minutes of the run's
+		// clock; a tree's stamp, which names its own git folder too, none.
 		let awake = 10 * 60 * 60 * 1000;
 		const asked: string[] = [];
 		const slow: Exec = async (command, args) => {
-			if (command === "git" && args.includes("--git-common-dir")) {
+			if (
+				command === "git" &&
+				args.includes("--git-common-dir") &&
+				!args.includes("--absolute-git-dir")
+			) {
 				awake += 2 * 60_000;
 			}
 			if (command === "git" && args.includes("status")) {

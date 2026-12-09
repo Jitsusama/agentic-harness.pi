@@ -13,6 +13,25 @@
  * moment nothing is cleanable yet.
  */
 
+/** Why a tree holding a change git knows of, or a file it doesn't, is kept. */
+const KEPT_UNCOMMITTED = "it has uncommitted changes, which exist nowhere else";
+
+/** Why a clean, detached tree at a commit nothing else holds is kept. */
+const KEPT_UNHELD_COMMIT =
+	"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit";
+
+/**
+ * The keeps that last until the tree itself changes: a commit made, a
+ * file gone or its head moving. No passing of time lifts either, and
+ * nothing outside the tree but a ref coming to hold its commit, so a
+ * sweep that remembers one need not ask the tree its status again
+ * until it moves or trunk holds its head (`sweep-idle-kept.ts`).
+ */
+export const ONLY_ITS_CHANGE_LIFTS: readonly string[] = [
+	KEPT_UNCOMMITTED,
+	KEPT_UNHELD_COMMIT,
+];
+
 /** One worktree, as git describes it. */
 export interface WorktreeOnDisk {
 	path: string;
@@ -224,7 +243,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		if (tree.dirty) {
 			// A refusal, not a decision. An uncommitted change exists in
 			// exactly one place and removing the tree ends it.
-			keep("it has uncommitted changes, which exist nowhere else");
+			keep(KEPT_UNCOMMITTED);
 			continue;
 		}
 		if (tree.unread) {
@@ -297,10 +316,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 			) {
 				reclaimable.push({ path: tree.path, atPin: tree.commit });
 			} else {
-				keep(
-					"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit",
-					true,
-				);
+				keep(KEPT_UNHELD_COMMIT, true);
 			}
 			continue;
 		}

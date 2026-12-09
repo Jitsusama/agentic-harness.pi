@@ -49,9 +49,28 @@ interface Run {
 	asking?: (tree: string) => void;
 }
 
+/** A commit of `tree`'s own that no remote holds. */
+const commitOnlyThere = (tree: string) =>
+	exec("git", [
+		"-C",
+		tree,
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@example.com",
+		"-c",
+		"commit.gpgsign=false",
+		"commit",
+		"-q",
+		"--allow-empty",
+		"-m",
+		"only here",
+	]);
+
 /**
- * Five ended trees in two repositories, each changed so every run keeps
- * it, and a sweep of them whose every status takes a minute of the
+ * Five ended trees in two repositories, each holding a commit no remote
+ * has, so every run keeps it and asks it again, and a sweep of them
+ * whose every status takes a minute of the
  * ninety seconds it asks for: two trees a run, the runs an hour apart.
  */
 async function fiveKept() {
@@ -59,10 +78,10 @@ async function fiveKept() {
 	const { memory, lockPath, cut, state } = setup;
 	listedByKey(setup);
 	const ended: string[] = [];
-	/** A tree of the first repository, changed so it is kept. */
+	/** A tree of the first repository, kept for a commit of its own. */
 	const more = async (key: string): Promise<string> => {
 		const tree = await cut(key, ["-b", key, "@", "main"]);
-		writeFileSync(join(tree, "notes.txt"), "x\n");
+		await commitOnlyThere(tree);
 		ended.push(tree);
 		return tree;
 	};
@@ -104,7 +123,7 @@ async function fiveKept() {
 			providerId: "git-worktree",
 			owners: [ENDED],
 		});
-		writeFileSync(join(path, "notes.txt"), "x\n");
+		await commitOnlyThere(path);
 		ended.push(path);
 		others.push(path);
 	}
