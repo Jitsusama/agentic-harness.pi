@@ -18,7 +18,10 @@
  * `pi`), and a `fill` puts its `text` in the prompt without sending it.
  * An `answer` answers the open ask the session's want `want` names, with
  * one of its choices as `value` or the person's words as `other`, or the
- * look `look` names with one of its choices as `value`. Words from
+ * look `look` names with one of its choices as `value`; an answer to a
+ * want may name the raising it read as `raised`, the count the want's
+ * ask said, and is then taken only while the want still says it; one
+ * with none to name leaves it out or says null. Words from
  * `"joel"`, the launcher, reach a session at work in the run under way,
  * once its current round of tools ends, as typing in its window does
  * (Joel, 26 November, replacing his 12 November rule that they wait for
@@ -67,6 +70,8 @@ import {
 	type GivenAnswer,
 	givenFrom,
 	HOME_ASK_WANT,
+	isRaising,
+	NO_RAISING,
 } from "../internal/session/wants.ts";
 import { writeWhole } from "../internal/write-whole.ts";
 import {
@@ -255,6 +260,13 @@ export interface Steer {
 	/** What an `answer` gives the ask: a choice's value, or words. */
 	readonly given?: GivenAnswer;
 	/**
+	 * Which raising of its want an `answer` answers, as the ask it read
+	 * said (`raised`, lib/internal/session/wants.ts), when the writer
+	 * names one; `NO_RAISING` where what it named was no count, which
+	 * no want says.
+	 */
+	readonly raised?: number;
+	/**
 	 * Whether its words go into the run under way, rather than waiting for
 	 * it to end; only for words, never for an act, and honoured only for a
 	 * steer naming the person or nobody (extensions/mesh-workflow/steer.ts).
@@ -367,6 +379,18 @@ export function steerFrom(
 			? parsed.look
 			: undefined;
 	const given = asked === "answer" ? givenFrom(parsed) : undefined;
+	// A raising named is a count, and a writer with none to name leaves
+	// it out or says null. Anything else names no raising a want says:
+	// taken as naming none it would go to whichever ask is said, and
+	// dropped as no act its words would be read as a talk, so it stays
+	// an answer, which its want refuses in the words a lost answer gets.
+	const naming: unknown = "raised" in parsed ? parsed.raised : undefined;
+	const raised =
+		naming === undefined || naming === null
+			? undefined
+			: isRaising(naming)
+				? naming
+				: NO_RAISING;
 	// A carry or move goes nowhere without a to, nor a fill without words,
 	// nor an answer without what it answers and what it gives. A look
 	// takes one of its choices as a value, or his own words as other,
@@ -410,6 +434,8 @@ export function steerFrom(
 		...(act === "answer" && want ? { want } : {}),
 		...(act === "answer" && look ? { look } : {}),
 		...(act === "answer" && given ? { given } : {}),
+		// A look's id is its own, so only a want's answer names a raising.
+		...(act === "answer" && want && raised !== undefined ? { raised } : {}),
 		file,
 	};
 }

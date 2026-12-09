@@ -121,6 +121,7 @@ import {
 	standingRepository,
 	takeOrphan,
 } from "./sweep-orphan.ts";
+import type { GitRefusal } from "./sweep-refused.ts";
 import { markEnded, restingSince, STOOD_DOWN_REST_MS } from "./sweep-rest.ts";
 import {
 	type MovedAside,
@@ -562,6 +563,17 @@ export interface SweepOutcome {
 	othersUnjudged?: string;
 	/** How long the other providers' share before the idle phase took. */
 	othersFirstMs?: number;
+	/**
+	 * The turn that took longest in the other providers' share before
+	 * the idle phase: whose it was and how long, so a share past its
+	 * bound says which tree held it. Of two as long, the earlier.
+	 */
+	othersFirstSlowest?: { path: string; ms: number };
+	/**
+	 * The trees kept because pi's git wouldn't run there, each with the
+	 * refusal's words, so the log says which kinds of refusal kept them.
+	 */
+	gitWouldntRun?: GitRefusal[];
 	/**
 	 * Whether another sweep held this one's lock as that share ended, so
 	 * its idle phase took nothing, as `idleUnjudged` says.
@@ -1119,12 +1131,15 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			turnsSavedAt = awake();
 		};
 		const judged = new Set<string>();
+		// Told each turn's end, while the share before the idle phase runs.
+		let turnEnded: ((path: string) => void) | undefined;
 		const judgeOthers = (stop: () => boolean) =>
 			judgeOtherProviders(deps, facts, release, others, judged, stop, {
 				kept: remembered,
 				untilSpent: spendable,
 				outcome,
 				taken: (path) => {
+					turnEnded?.(path);
 					turns.judged(path, deps.now?.() ?? Date.now());
 					if (awake() - turnsSavedAt >= VERDICTS_SAVED_EVERY_MS) saveTurns();
 				},
@@ -1132,6 +1147,19 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const { othersFirstWithinMs } = deps;
 		if (othersFirstWithinMs !== undefined) {
 			const othersBegan = awake();
+			// Each turn runs from the end of the one before it, or from the
+			// share's start, so the turns add up to the share: what is saved
+			// between two turns counts toward the later. Only this share is
+			// timed, as the pass after the idle phase is not what overran.
+			let turnBegan = othersBegan;
+			turnEnded = (path) => {
+				const ended = awake();
+				const ms = Math.round(ended - turnBegan);
+				turnBegan = ended;
+				if (ms > (outcome.othersFirstSlowest?.ms ?? 0)) {
+					outcome.othersFirstSlowest = { path, ms };
+				}
+			};
 			try {
 				await judgeOthers(
 					() => past() || awake() - othersBegan >= othersFirstWithinMs,
@@ -1143,6 +1171,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				// fails the run as it did before this share.
 				outcome.othersUnjudged = messageOf(error);
 			}
+			turnEnded = undefined;
 			outcome.othersFirstMs = Math.round(awake() - othersBegan);
 			// Written now, as a fault in the phases between the shares ends the
 			// run before the last share's write.
@@ -1489,6 +1518,14 @@ async function byRepository(
 					path: tree.path,
 					why: unreadWhy(found.unread, gitDir),
 				});
+				// Only where the refusal is the reason said: a tree whose
+				// repository is gone is refused too, and is said as gone.
+				if (found.unread === "refused" && gitDir === undefined) {
+					outcome.gitWouldntRun = [
+						...(outcome.gitWouldntRun ?? []),
+						{ path: tree.path, said: found.said },
+					];
+				}
 			}
 			continue;
 		}

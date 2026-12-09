@@ -262,11 +262,11 @@ export function answerSteered(
 	session: string | undefined,
 	tell: (text: string) => void,
 ): boolean {
-	const { want, given } = steer;
+	const { want, given, raised } = steer;
 	const taken =
 		want !== undefined &&
 		given !== undefined &&
-		withSession(session, () => answerWant(want, given));
+		withSession(session, () => answerWant(want, given, undefined, raised));
 	if (!taken) tell(ANSWER_GONE);
 	return taken;
 }
