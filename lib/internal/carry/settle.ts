@@ -11,7 +11,8 @@
  * went. One holding anything since keeps every tree where it is, named
  * with why, since its work went nowhere. So does one holding a file
  * git is told to pass over, as a sparse checkout's settings or a mark
- * laid by hand can have it, since no patch says what was written there. Only a worktree is let go, and
+ * laid by hand can have it, since no patch says what was written
+ * there. Only a worktree is let go, and
  * by git, which leaves its branch naming its commits; a checkout of its
  * own stays, being the person's. Files git ignores go with the worktree,
  * as the carry left them out: build output, never work. A tree another

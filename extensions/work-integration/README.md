@@ -1012,10 +1012,11 @@ absent when it was clean. In a sparse checkout it takes what stands
 outside the patterns too, an edit to a tracked file there and a
 file never added, which a plain `git add` passes over or refuses
 (`--sparse`). It can't take a file whose index entry says to skip
-it though it stands, where the tree's settings have git expect
-such files (`sparse.expectFilesOutsideOfPatterns`) or a person
-marked it by hand: git shows no change to one. A tree on no branch, or one gone from
-the machine, is passed over, its files left where they are; one
+it or to assume it unchanged though it stands, where the tree's
+settings have git expect files outside the patterns
+(`sparse.expectFilesOutsideOfPatterns`) or a person marked it by
+hand: git shows no change to one. A tree on no branch, or one gone
+from the machine, is passed over, its files left where they are; one
 git can't read as a tree of its own is refused; the rest still go.
 On a cloud room, where a fenced command writes a tree's own git
 settings and the carry's git runs outside every fence, each git a
@@ -1349,10 +1350,10 @@ finds its trees whole. Each worktree the done file names goes, by
 branch carried, at the commit carried, with uncommitted changes byte
 for byte the patch that went; files git ignores go with it, as the
 carry left them out. A tree holding a file git is told to pass
-over, its index entry saying to skip it, is kept and the file
-named, since no patch says what was written there and removing
-the tree would delete it; so is one marked that way by hand and
-never edited. One holding anything since keeps every tree,
+over, its index entry saying to skip it or to assume it unchanged,
+is kept and the file named, since no patch says what was written
+there and removing the tree would delete it; so is one marked
+that way by hand and never edited. One holding anything since keeps every tree,
 named with why, as does one a live session holds by the broker's
 record or any process works inside, since a quest's sessions share
 its trees, and a pi running the session here again. A tree let go

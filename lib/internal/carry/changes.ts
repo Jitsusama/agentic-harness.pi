@@ -21,10 +21,11 @@
  * and letting it go deleted the file (run on git 2.56.1, 9 December,
  * in cones, cones in a sparse index and patterns that are no cones).
  * One file git still passes over, told or not: a file that stands
- * though its index entry says to skip it, where the tree's settings
- * have git expect such files (`sparse.expectFilesOutsideOfPatterns`)
- * or a person marked it so by hand. {@link passedOver} names one, for
- * a tree holding it to be kept where it is.
+ * though its index entry says to skip it or to assume it unchanged,
+ * where the tree's settings have git expect files outside the
+ * patterns (`sparse.expectFilesOutsideOfPatterns`) or a person marked
+ * it so by hand. {@link passedOver} names one, for a tree holding it
+ * to be kept where it is.
  */
 
 import { randomBytes } from "node:crypto";
@@ -98,12 +99,15 @@ export async function patchChanges(
 /**
  * Why the tree at `treePath` holds more than a patch of its changes
  * says: a path that stands there though git is told to pass over it,
- * its index entry saying to skip it, so nothing written to it shows in
- * a status or goes with an add. Nothing where no such path stands. A
+ * its index entry saying to skip it (`S` in the listing) or to assume
+ * it unchanged (a small letter), so nothing written to it shows in a
+ * status or goes with an add. Nothing where no such path stands. A
  * folder a sparse index keeps closed is one entry, never opened here.
  *
  * What it gives: letting such a tree go deletes that file with
- * whatever was written to it, which no carry took.
+ * whatever was written to it, which no carry took. Its cost: a file
+ * marked so and never edited keeps its tree too, since nothing here
+ * reads whether it changed.
  */
 export async function passedOver(
 	exec: Exec,
@@ -113,7 +117,7 @@ export async function passedOver(
 		"-C",
 		treePath,
 		"ls-files",
-		"-t",
+		"-v",
 		"--sparse",
 		"-z",
 	]);
@@ -122,7 +126,7 @@ export async function passedOver(
 	}
 	const stands = listed.stdout
 		.split("\0")
-		.filter((entry) => entry.startsWith("S "))
+		.filter((entry) => /^[Sa-z] /u.test(entry))
 		.map((entry) => entry.slice(2).replace(/\/$/u, ""))
 		.find((path) => standsAt(join(treePath, path)));
 	return stands === undefined
