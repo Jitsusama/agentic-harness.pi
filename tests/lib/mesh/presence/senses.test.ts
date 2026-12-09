@@ -99,4 +99,47 @@ describe("this session's senses", () => {
 		expect(again.senses).toEqual([sense(12)]);
 		expect(kept()?.wanting).toEqual([sense(12)]);
 	});
+
+	// Carried from another machine, its presence here is older than its
+	// time there, so what its log kept there is what stands.
+	it("says the senses it was carried with in place of its presence's", () => {
+		localPeer(surroundings()).sense(sense(12));
+
+		const arrived = localPeer({
+			...surroundings(),
+			carriedSenses: [sense(13)],
+		});
+		arrived.refresh();
+
+		expect(arrived.senses).toEqual([sense(13)]);
+		expect(kept()?.wanting).toEqual([sense(13)]);
+	});
+
+	it("tells what it senses each time one is said or lowered", () => {
+		const told: (readonly Sense[])[] = [];
+		const peer = localPeer({
+			...surroundings(),
+			onSenses: (senses) => told.push(senses),
+		});
+
+		peer.sense(sense(12));
+		peer.sense(sense(13));
+		peer.unsense(sense(12).id);
+		peer.unsense(sense(12).id);
+
+		expect(told).toEqual([[sense(12)], [sense(12), sense(13)], [sense(13)]]);
+	});
+
+	it("still says a sense where telling of it throws", () => {
+		const peer = localPeer({
+			...surroundings(),
+			onSenses: () => {
+				throw new Error("no log");
+			},
+		});
+
+		peer.sense(sense(12));
+
+		expect(kept()?.wanting).toEqual([sense(12)]);
+	});
 });
