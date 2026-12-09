@@ -88,6 +88,8 @@ const idle: {
 	left?: number;
 	/** How many trees git or a provider wouldn't remove. */
 	refuses?: number;
+	/** What else the run's outcome holds, as the library fills it. */
+	more?: Record<string, unknown>;
 } = {};
 
 // No call is on: the machine's own program is never asked.
@@ -153,6 +155,7 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 				},
 			],
 			kept: [...keeps],
+			...idle.more,
 			...(idle.partly === undefined ? {} : { idleUnjudged: idle.partly }),
 			...(idle.stood === undefined ? {} : { idleStood: idle.stood }),
 			...(idle.node === undefined ? {} : { node: idle.node }),
@@ -205,6 +208,7 @@ beforeEach(() => {
 	delete idle.node;
 	delete idle.left;
 	delete idle.refuses;
+	delete idle.more;
 	keeps.length = 0;
 	host = installTestHost();
 });
@@ -614,6 +618,36 @@ it("writes each take's reason into its line, as the sweep gave it", async () => 
 			why: "its sessions ended",
 		},
 	]);
+});
+
+it("says which kinds of refusal kept the trees pi's git wouldn't run in, and the slowest turn", async () => {
+	idle.more = {
+		gitWouldntRun: [
+			{
+				path: "/t/linked",
+				said: "/t/linked's .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.",
+			},
+		],
+		othersFirstSlowest: { path: "/world/trees/big", ms: 98_000 },
+	};
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		keptForGit: unknown;
+		othersFirstSlowest: unknown;
+	};
+	expect(line.keptForGit, "the kinds of refusal").toEqual({
+		"its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to":
+			{ count: 1, first: "/t/linked" },
+	});
+	expect(line.othersFirstSlowest, "the slowest turn").toEqual({
+		path: "/world/trees/big",
+		ms: 98_000,
+	});
 });
 
 it("names at most ten trees a lock kept, the first ten it met", async () => {
