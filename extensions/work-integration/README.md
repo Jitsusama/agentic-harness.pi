@@ -1011,7 +1011,11 @@ which no carry takes. The folders are listed from the index that
 git reads, the copy the changes are taken on included, found as
 git finds it from the tree's `.git`, by a git told to fetch
 nothing: with no setting put aside, one that opened a closed
-folder fetched its tree by the transport the settings name. A tree
+folder fetched its tree by the transport the settings name. An
+index that git couldn't list whole for that is one that can't be
+listed, since the git after it fetches the tree and would enter a
+repository the listing left out; a plain git that reads the index
+whole cures it. A tree
 is refused for one only
 where its index can't be listed for them or a folder its sparse
 index keeps closed stands in it. A tree any of whose gits wasn't

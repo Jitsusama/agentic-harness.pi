@@ -107,6 +107,20 @@ const INSIDE = `${PART}(/${PART})*`;
  * its mode. Before the entries comes a line saying whether the
  * repository's settings allow a sparse index ({@link CLOSES}).
  *
+ * A git that ends well has failed too where it said `error:` or
+ * `fatal:`, which it is told to say in its own English whatever
+ * language the machine speaks:
+ * told to fetch nothing ({@link readingAt}), it says it couldn't read
+ * a closed folder's tree the objects lack, lists the rest and ends 0,
+ * and the git that runs next, told no such thing, fetches that tree
+ * and enters a repository it names (run on git 2.56.1, 9 December;
+ * council 000081 on #3109). Its warnings and hints fail nothing. The
+ * line is written once that git has ended, after its last entry.
+ * What it costs: a tree whose settings open a sparse index over
+ * trees its objects lack, as a partial clone's can, is one pi's git
+ * is refused in until a plain git has read that index whole. What it
+ * gives: no repository is left out of a listing and then entered.
+ *
  * A sparse index is listed as it stands, a folder it keeps closed as
  * one entry. Opening them has git read every tree under each, which in
  * a World tree on optimus, whose trees aren't all on disk, hadn't
@@ -122,7 +136,7 @@ const INSIDE = `${PART}(/${PART})*`;
  * 2.56.1; council 000017 on #2690, F16). Such an entry reaches pi,
  * which reads an index holding one as an index it can't read.
  */
-const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; git "$@" ls-files --sparse --stage --full-name -z -- :/ || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -E '^(100644|100755|120000) [0-9a-f]+ [0-3]\t${INSIDE}$'`;
+const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; test "$( { LC_ALL=C git "$@" ls-files --sparse --stage --full-name -z -- :/ 2>&1 >&3 3>&- || echo 'fatal: git failed'; } | LC_ALL=C grep -a -c -E '^(error|fatal):')" = 0 || printf 'FAILED\\0'; } 3>&1 | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -E '^(100644|100755|120000) [0-9a-f]+ [0-3]\t${INSIDE}$'`;
 
 /**
  * Bytes as the text they spell, or nothing where they spell none.
@@ -183,8 +197,8 @@ export const listedThere: Gitlinks = (naming, gitDir) => {
  * settings name: a program a sandboxed command chose, started outside
  * its sandbox (run on git 2.56.1, 9 December; council 000080 on
  * #3109). Told so, git says it couldn't read that tree and lists the
- * rest. A git older than 2.45 doesn't know the word and fetches as
- * before.
+ * rest, which the listing counts as an index it couldn't read. A git
+ * older than 2.45 doesn't know the word and fetches as before.
  */
 const readingAt = (index: string | undefined): NodeJS.ProcessEnv => ({
 	...process.env,

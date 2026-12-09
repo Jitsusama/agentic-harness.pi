@@ -38,7 +38,10 @@
  * own as git writes one and the git asks more than where its tree's
  * top lies. The index listed is the one that git reads: the tree's
  * own, in the folder its `.git` leads git to, or the copy a git is
- * given to write a tree's changes on ({@link indexGiven}).
+ * given to write a tree's changes on ({@link indexGiven}). One the
+ * listing's git couldn't read whole, fetching nothing, is one that
+ * can't be listed: the git run next would fetch what it lacked and
+ * enter a repository the listing left out.
  *
  * The settings are read as each git is asked for, last of all, so one
  * written since the git before is seen; one written between that

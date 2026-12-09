@@ -3,8 +3,9 @@
  * (lib/internal/sandbox/index-gitlinks.ts): it reads as an index that
  * couldn't be listed, never as one that names less. The listing's git
  * is told to fetch nothing, and where it opens a closed folder whose
- * tree the objects lack it lists the rest and ends well, while the
- * git that runs next fetches that tree and reads every name in it.
+ * tree the objects lack it says so, lists the rest and ends well,
+ * while the git that runs next fetches that tree and reads every
+ * name in it.
  * Real git, since what is told is what git lists.
  */
 

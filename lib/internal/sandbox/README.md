@@ -107,7 +107,12 @@ sandbox its hour-long tokens.
   told to fetch nothing, since it runs with the repository's own
   settings and a sparse index those settings open would fetch a
   closed folder's tree by the transport they name; a git older than
-  2.45 doesn't know the word.
+  2.45 doesn't know the word. An index it couldn't list whole for
+  that, its git saying `error:` or `fatal:` though it ended well, is
+  one it can't read: the git that runs next fetches that tree and
+  would enter a repository the listing left out. So pi's git is
+  refused in a tree whose settings open a sparse index over trees
+  its objects lack, until a plain git has read that index whole.
 - **`halted-git.ts`**: judges what a halted rebase keeps in a git
   folder a sandboxed command writes, so pi's git carries on only from
   steps that run nothing.
