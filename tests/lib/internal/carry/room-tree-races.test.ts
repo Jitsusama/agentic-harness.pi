@@ -197,6 +197,9 @@ describe("a returning session's tree whose place was taken as the carried one wa
 			earlier: aside,
 		});
 		expect(refused).toMatchObject({ why: expect.stringContaining(aside) });
+		expect(refused, "no open file's path is said").toMatchObject({
+			why: expect.not.stringContaining("/proc/"),
+		});
 		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
 	});
 });

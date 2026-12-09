@@ -15,8 +15,10 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	type HeldFolder,
 	heldFolder,
 	OPEN_FILES,
+	saidOfHeld,
 } from "../../../../lib/internal/carry/held-folder.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -32,6 +34,57 @@ function places() {
 	mkdirSync(elsewhere);
 	return { root, dir, elsewhere };
 }
+
+/** A folder held under the open file's path `at`, lying at `lies`. */
+const heldAt = (at: string, lies?: string): HeldFolder => ({
+	at,
+	lies: () => lies,
+	close: () => undefined,
+});
+
+// A line an arrival says is read once the arrival has ended, when its
+// open files name nothing.
+describe("what a rename through a held folder said of why it failed", () => {
+	const failed = (at: string) =>
+		new Error(`ENOENT: no such file, rename '/made/x' -> '${at}/src'`);
+
+	it("names the folder by the place it was held at, never by its open file", () => {
+		const held = heldAt("/proc/self/fd/23");
+
+		expect(saidOfHeld(held, "/trees/app", failed(held.at))).toBe(
+			"ENOENT: no such file, rename '/made/x' -> '/trees/app/src'",
+		);
+	});
+
+	it("names it each time it is said", () => {
+		const held = heldAt("/proc/self/fd/23");
+
+		expect(
+			saidOfHeld(held, "/trees/app", `${held.at}/a and ${held.at}/b`),
+		).toBe("/trees/app/a and /trees/app/b");
+	});
+
+	// A folder's name is a done file's word, and may hold the marks a
+	// replacement reads as what it matched.
+	it.each(["/trees/$&", "/trees/$'", "/trees/$`", "/trees/$$"])(
+		"puts a place named %s in as it is spelled",
+		(place) => {
+			const held = heldAt("/proc/self/fd/23");
+
+			expect(saidOfHeld(held, place, failed(held.at))).toBe(
+				`ENOENT: no such file, rename '/made/x' -> '${place}/src'`,
+			);
+		},
+	);
+
+	it("says a folder held by its name as it was said", () => {
+		const held = heldAt("/trees/app");
+
+		expect(saidOfHeld(held, "/trees/app", failed(held.at))).toBe(
+			"ENOENT: no such file, rename '/made/x' -> '/trees/app/src'",
+		);
+	});
+});
 
 /** A system that names no open file as a path, as `heldFolder` is told of one. */
 const noOpenFiles = () => null;

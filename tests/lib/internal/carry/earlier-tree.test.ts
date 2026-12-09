@@ -68,6 +68,10 @@ const stays = (why: string) =>
 const NO_TREE =
 	"the work tool's records name no tree there, as of one an arrival made before arrivals wrote any, which stays until a person moves it out of the place";
 
+/** What is said where another session holds the tree as well. */
+const NOT_ALONE =
+	"the work tool's records don't say this session alone holds it, which stays until a person moves it out of the place";
+
 /** What {@link returning} answers. */
 type Returning = Awaited<ReturnType<typeof returning>>;
 
@@ -248,6 +252,10 @@ describe("a session carried back to a room where the tree it left stands", () =>
 						`^The tree this session left there before couldn't be put aside at ${room.aside}/app\\+src\\.earlier-\\d+: .*EACCES`,
 					),
 				);
+				expect(why, "its folder is said by its place").toContain(
+					`rename '${tree}'`,
+				);
+				expect(why, "no open file's path is said").not.toContain("/proc/");
 				expect(whole, "it arrived whole").toBe(false);
 				expect(printOf(tree), "everything in the tree it left").toBe(stood);
 				expect(readdirSync(room.making), "where it was made").toEqual([]);
@@ -317,9 +325,7 @@ describe("a tree that stands at a returning session's place and isn't its own to
 
 		const { whole, why } = await arriveOn(made, room, from, { records });
 
-		expect(why).toBe(
-			stays("the work tool's records don't say this session alone holds it"),
-		);
+		expect(why).toBe(stays(NOT_ALONE));
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 	});
@@ -345,9 +351,7 @@ describe("a tree that stands at a returning session's place and isn't its own to
 
 			const { whole, why } = await arriveOn(made, room, from, { records });
 
-			expect(why).toBe(
-				stays("the work tool's records don't say this session alone holds it"),
-			);
+			expect(why).toBe(stays(NOT_ALONE));
 			expect(whole, "it arrived whole").toBe(false);
 			expect(printOf(tree), "everything in the tree").toBe(stood);
 		},
@@ -494,6 +498,12 @@ describe("a returning session's tree as the carried one is put in its place", ()
 			did: "refused",
 			why: expect.stringMatching(/^It couldn't be put in place: .*ENOENT/),
 		});
+		expect(unput, "its folder is said by its place").toMatchObject({
+			why: expect.stringContaining(`-> '${tree}'`),
+		});
+		expect(unput, "no open file's path is said").toMatchObject({
+			why: expect.not.stringContaining("/proc/"),
+		});
 		expect(unput, "it is back, so nowhere is named").not.toHaveProperty(
 			"earlier",
 		);
@@ -501,9 +511,10 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		expect(readdirSync(room.aside), "what stays put aside").toEqual([]);
 	});
 
-	it("stays put aside, and is said to, where a link put at its folder after the last look sent the carried one elsewhere", async () => {
+	// The carried tree is in by then, and is removed where it lies.
+	it("stays put aside, and is said to, its place left empty, where the place is judged astray once the carried one is in", async () => {
 		const back = await returning();
-		const { room, stood } = back;
+		const { room, tree, stood } = back;
 		let looks = 0;
 
 		const sent = await put(back, () => {
@@ -519,6 +530,9 @@ describe("a returning session's tree as the carried one is put in its place", ()
 			earlier: aside,
 		});
 		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
+		expect(existsSync(tree), "the carried tree stands at the place").toBe(
+			false,
+		);
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
@@ -638,14 +652,19 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		expect(readdirSync(room.making), "where it was made").toEqual([]);
 	});
 
-	it("is said to be kept where it couldn't be put back, with why", () => {
+	it("is said to be kept where it couldn't be put back, with why, its folder said by its place", () => {
 		const kept = join(folder(made, "kept"), "gone.earlier-1");
+		const place = join(folder(made, "place"), "src");
 
-		expect(putBack(kept, join(folder(made, "place"), "src"))).toMatch(
+		const left = putBack(kept, place);
+
+		expect(left).toMatch(
 			new RegExp(
 				`^the tree this session left there before is kept whole at ${kept}, since it couldn't be put back: .*ENOENT`,
 			),
 		);
+		expect(left).toContain(`-> '${place}'`);
+		expect(left, "no open file's path is said").not.toContain("/proc/");
 	});
 
 	// Two arrivals of one carry, as a mover that asks twice starts.

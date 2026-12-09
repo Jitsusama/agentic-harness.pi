@@ -8,13 +8,15 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createGitRebaser } from "../../../../lib/core/work/index.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import {
 	carryRest,
 	type RestLine,
 } from "../../../../lib/internal/carry/rest.ts";
+import { staysHere } from "../../../../lib/internal/carry/stays-here.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { QUEST, SESSION } from "./support/arriving.ts";
 import {
@@ -99,6 +101,26 @@ describe("a carry away from a cloud room", () => {
 			expect(existsSync(mark), "the program ran").toBe(false);
 		},
 	);
+
+	// Before a carry, a room it would go to is asked of with the trees'
+	// own git, their settings as they stand: which branch a tree is on,
+	// and whether a rebase is halted in it. Neither reads the tree's
+	// files, so git starts none of the programs its settings name.
+	it("starts no program in the looks before it, which ask only where a tree's head stands", async () => {
+		const { tree, program, mark } = await treeOnRoom("exit 1");
+		await git(tree, "config", "core.fsmonitor", program);
+		await git(tree, "config", "core.pager", program);
+		await git(tree, "config", "core.editor", program);
+		await git(tree, "config", "core.hooksPath", dirname(program));
+
+		expect(await staysHere(exec, tree), "on a branch, it goes").toBe(false);
+		expect(
+			await createGitRebaser({ exec }).halted(tree),
+			"no rebase is halted in it",
+		).toBe(false);
+
+		expect(existsSync(mark), "the program ran").toBe(false);
+	});
 
 	// The checkout a snapshot was cut from being gone is read from git
 	// having given up there, which settings put aside mustn't hide.
