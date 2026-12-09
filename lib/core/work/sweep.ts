@@ -77,6 +77,12 @@ import {
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
 import { judgedByNode, NO_NODE_FREES } from "./node-frees.ts";
 import { blindSaid, type NodeTally } from "./node-stands.ts";
+import {
+	bringHome,
+	CAME_HOME,
+	clearGoing,
+	noteGoing,
+} from "./sweep-aside-going.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
 	checkoutOf,
@@ -838,6 +844,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 	// Whether it got past standing down: only then is there an end to
 	// rest after.
 	let pastStandingDown = false;
+	let home: ReturnType<typeof bringHome>;
 	try {
 		// Asked once its turn is won, before anything is asked, read or
 		// removed: a run that begins under an armed act does none of its
@@ -848,6 +855,16 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			return outcome;
 		}
 		pastStandingDown = true;
+		// Before anything is judged: a tree the last run left part way
+		// aside is at no path its record names, and has no record.
+		home = bringHome(dirname(deps.lockPath), (tree) =>
+			deps.memory.remember(tree),
+		);
+		if (home?.kept !== undefined) {
+			outcome.kept.push({ path: home.path, why: home.kept });
+		} else if (home !== undefined) {
+			outcome.refused.push({ path: home.path, why: home.refused ?? "" });
+		}
 		// Asked at once, before any wait, so a conversation that closes
 		// while the sweep runs has already said what its quests hold.
 		const ask = async () =>
@@ -1525,6 +1542,14 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		}
 		await dropIdleRoots(deps, outcome);
 	} finally {
+		// One brought home is said once, as that: it is judged in this
+		// run like any other, and what that says of it is the lesser word.
+		const back = home?.kept === undefined ? undefined : home.path;
+		if (back !== undefined) {
+			outcome.kept = outcome.kept.filter(
+				(kept) => kept.path !== back || kept.why.startsWith(CAME_HOME),
+			);
+		}
 		// A run that stood down before it began read nothing, so it
 		// rests nobody: stamped, each session's would put off the run
 		// after the act by the whole rest.
@@ -2985,7 +3010,8 @@ async function takeBack(
 		 * Set for a tree kept for `why`, work only it holds: that work is
 		 * put aside whole once the tree is moved, in git's status' place,
 		 * and the tree goes only where it was. `kept` hears why it wasn't,
-		 * and whether time alone lifts that.
+		 * and whether that is no verdict to remember: time alone lifts
+		 * it, or git gave no answer.
 		 */
 		aside?: {
 			why: string;
@@ -3021,7 +3047,13 @@ async function takeBack(
 		return;
 	}
 	if (forgotten === undefined || moved === undefined) {
-		if (moveRefused !== undefined && how.aside !== undefined) {
+		// A refused move that left the tree aside is a refusal still: it
+		// says where the tree is, which a kept tree's line would hide.
+		if (
+			moveRefused !== undefined &&
+			how.aside !== undefined &&
+			existsSync(tree.path)
+		) {
 			// It stands where it was, kept as it was before this was tried.
 			const why = `${how.aside.why}${NOT_ASIDE}${moveRefused}`;
 			await how.aside.kept(why, false);
@@ -3045,18 +3077,33 @@ async function takeBack(
 		}
 		return;
 	}
+	// Noted before its work is touched, so a run that ends from here
+	// until the note is cleared has the next one put all of it back.
+	const going = dirname(deps.lockPath);
+	const away = moved;
+	const record = forgotten;
+	const asked = how.aside;
 	const put =
-		how.aside === undefined
+		asked === undefined
 			? undefined
-			: await putAside(deps.exec, {
-					tree: moved.aside,
-					gitDir: moved.gitDir,
-					main,
-					path: tree.path,
-					why: how.aside.why,
-					stillSince: how.aside.stillSince,
-					now: how.aside.now,
-				}).catch((error: unknown) => ({ kept: messageOf(error) }));
+			: await Promise.resolve()
+					.then(() => {
+						noteGoing(going, { tree: record, moved: away });
+						return putAside(deps.exec, {
+							tree: away.aside,
+							gitDir: away.gitDir,
+							main,
+							path: tree.path,
+							why: asked.why,
+							stillSince: asked.stillSince,
+							now: asked.now,
+						});
+					})
+					// A throw is no verdict on the tree either.
+					.catch((error: unknown) => ({
+						kept: messageOf(error),
+						unanswered: true as const,
+					}));
 	const kept =
 		put === undefined
 			? await whyGitKeeps(deps.exec, moved.aside)
@@ -3067,6 +3114,8 @@ async function takeBack(
 		const back = putBack(moved, tree.path);
 		const why = back.why === undefined ? kept : `${kept}; ${back.why}`;
 		if (!back.home) {
+			// Said here, where it is left, so no later run tries again.
+			if (asked !== undefined) clearGoing(going);
 			outcome.refused.push({ path: tree.path, why });
 			return;
 		}
@@ -3074,15 +3123,17 @@ async function takeBack(
 		// so its sessions and the next sweep still know it.
 		try {
 			deps.memory.remember(forgotten);
+			if (asked !== undefined) clearGoing(going);
 			// One whose work wasn't put aside is kept as it was before, not
 			// refused: nothing of it was to go until its work was held.
 			if (put !== undefined && "kept" in put && back.why === undefined) {
 				outcome.kept.push({ path: tree.path, why });
-				await how.aside?.kept(why, "settles" in put);
+				await how.aside?.kept(why, "settles" in put || "unanswered" in put);
 			} else {
 				outcome.refused.push({ path: tree.path, why });
 			}
 		} catch (error) {
+			if (asked !== undefined) clearGoing(going);
 			outcome.refused.push({
 				path: tree.path,
 				why: `${kept}; it is back, but its record can't be written again: ${messageOf(error)}`,
@@ -3093,9 +3144,17 @@ async function takeBack(
 	// Read-only module caches refuse a plain removal, as they refuse git's,
 	// which forgets the tree all the same: what is left stays aside, as
 	// git's remove left it, and the refusal says where.
+	// Its work is held, so what is left of it is the remover's alone.
+	if (asked !== undefined) clearGoing(going);
 	const stays = await removeAside(moved);
 	if (stays !== undefined) {
-		outcome.refused.push({ path: tree.path, why: stays });
+		// What is left aside holds nothing the ref doesn't, which the
+		// refusal says, so nobody keeps the leftovers for their work.
+		const held =
+			put === undefined || "kept" in put
+				? ""
+				: `; its work is held by ${put.ref}`;
+		outcome.refused.push({ path: tree.path, why: `${stays}${held}` });
 		return;
 	}
 	const gone =

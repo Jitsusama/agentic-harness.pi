@@ -223,6 +223,8 @@ describe("putting a tree's work aside", () => {
 	it("brings back one whose branch has gone since, at the commit it stood at", async () => {
 		const { main, tree, ask } = await treeOf();
 		workIn(tree);
+		// What a build makes again is not held, so not brought back.
+		rmSync(join(tree, "node_modules"), { recursive: true });
 		const before = await statusOf(tree);
 
 		const aside = put(await putAside(exec, ask()));
@@ -441,7 +443,10 @@ describe("what keeps a tree's work from being put aside", () => {
 
 		expect(answer.kept).toMatch(/ended part way/);
 		expect(await asides(setup.main)).toEqual([]);
-		expect(readFileSync(join(setup.gitDir, "index")).equals(index)).toBe(true);
+		expect(
+			readFileSync(join(setup.gitDir, "index")).equals(index),
+			"the index is byte for byte what it was",
+		).toBe(true);
 		expect(
 			readFileSync(join(setup.gitDir, INDEX_BEFORE), "utf8"),
 			"the copy it kept is never written over",

@@ -14,7 +14,9 @@
 
 import {
 	existsSync,
+	lutimesSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -23,6 +25,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { EXIT_TIMED_OUT } from "../../../../lib/core/exec/spawn.ts";
+import { PUSHED_SETTLE_MS } from "../../../../lib/core/work/sweep.ts";
 import {
 	ENDED_KEPT,
 	VERDICT_LASTS_MS,
@@ -114,6 +117,12 @@ async function keptForItsOwnRepository(
 		"inside",
 	);
 	await settleWork(tree, "inner");
+	// Each file below it too: a folder git ignores whole is read by
+	// what it holds, not by its own time.
+	const then = new Date(Date.now() - 2 * PUSHED_SETTLE_MS);
+	for (const name of readdirSync(inner, { recursive: true })) {
+		lutimesSync(join(inner, String(name)), then, then);
+	}
 	return tree;
 }
 

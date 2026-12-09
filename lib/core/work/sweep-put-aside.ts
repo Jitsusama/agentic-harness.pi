@@ -11,8 +11,9 @@
  * tree's repository; a second commit beside it keeps what was staged
  * apart from what was not, and each commit only the tree's reflog
  * held is made a parent, so none is left for git to collect. The
- * commit's message says what it is and the three commands that bring
- * the tree back as it stood.
+ * commit's message says what it is and the commands that bring the
+ * tree back as it stood, each word as a shell reads it back whole,
+ * since a branch's name may hold what a shell would run.
  *
  * Git does the reading, by the tree's own index and through the
  * caller's `exec`, which holds pi's git to the folders it may run in:
@@ -29,7 +30,11 @@
  * over; a file on disk that the tree's sparse checkout leaves out,
  * which git stages differently by its settings; more untracked and
  * ignored bytes than {@link ASIDE_MOST_BYTES}; and anything changed
- * since `stillSince`, which time alone lifts.
+ * since `stillSince`, which time alone lifts. A git that failed is
+ * never read as one that found nothing: a reflog it could not read
+ * keeps the tree, as any other question does, and where it gave no
+ * answer at all, cut off by its clock, the keeping is no verdict for
+ * a caller to remember ({@link NotAside.unanswered}).
  */
 
 import { randomBytes } from "node:crypto";
@@ -37,11 +42,11 @@ import {
 	closeSync,
 	existsSync,
 	lstatSync,
+	lutimesSync,
 	openSync,
 	readdirSync,
 	renameSync,
 	rmSync,
-	utimesSync,
 	writeSync,
 } from "node:fs";
 import { basename, join } from "node:path";
@@ -49,6 +54,7 @@ import type { Exec, ExecResult } from "../exec/index.ts";
 import { readPlainAll } from "./plain-file.ts";
 import { plainWords } from "./stranded.ts";
 import { madeAgain } from "./sweep-idle.ts";
+import { unanswered } from "./sweep-idle-kept.ts";
 
 /**
  * The most bytes of untracked and ignored files one tree's work may
@@ -77,6 +83,9 @@ const PART_WAY = [
 
 /** The copy of a tree's index as it was, kept beside it while it is staged. */
 export const INDEX_BEFORE = "index.before-aside";
+
+/** What a branch's ref begins with. */
+const HEADS = "refs/heads/";
 
 /** Who the commits are by: nobody's name is taken for them. */
 const BY = ["-c", "user.name=pi", "-c", "user.email=pi@localhost"];
@@ -136,6 +145,25 @@ export async function putAside(
 	exec: Exec,
 	ask: AsideAsk,
 ): Promise<PutAside | NotAside> {
+	// A git that gave no answer is no verdict on the tree, whatever
+	// was then made of its silence.
+	let silent = false;
+	const heard: Exec = async (command, args) => {
+		const result = await exec(command, args);
+		if (unanswered(result)) silent = true;
+		return result;
+	};
+	const answer = await asideOf(heard, ask);
+	return silent && "kept" in answer
+		? { kept: answer.kept, unanswered: true }
+		: answer;
+}
+
+/** {@link putAside}, through an `exec` that hears each answer. */
+async function asideOf(
+	exec: Exec,
+	ask: AsideAsk,
+): Promise<PutAside | NotAside> {
 	const git = (...args: string[]) => exec("git", ["-C", ask.tree, ...args]);
 	const early = whyNotBeforeGit(ask);
 	if (early !== undefined) return early;
@@ -143,8 +171,17 @@ export async function putAside(
 	if (head.code !== 0)
 		return { kept: `git can't read its HEAD: ${said(head)}` };
 	const at = head.stdout.trim();
-	const on = await git("symbolic-ref", "-q", "--short", "HEAD");
-	const branch = on.code === 0 ? on.stdout.trim() : undefined;
+	// The ref's whole name: a short one reads "heads/topic" where a
+	// tag has the branch's name. A HEAD on no branch is exit 1, silent.
+	const on = await git("symbolic-ref", "-q", "HEAD");
+	if (on.code !== 0 && !(on.code === 1 && on.stderr.trim() === "")) {
+		return { kept: `git can't say which branch it stands on: ${said(on)}` };
+	}
+	const standsOn = on.code === 0 ? on.stdout.trim() : undefined;
+	if (standsOn !== undefined && !standsOn.startsWith(HEADS)) {
+		return { kept: "its HEAD names a ref that is no branch" };
+	}
+	const branch = standsOn?.slice(HEADS.length);
 	const unheld = await whyIndexUnheld(git, ask.tree);
 	if (unheld !== undefined) return { kept: unheld };
 	const judged = await judgedStatus(git, ask);
@@ -159,8 +196,9 @@ export async function putAside(
 	writeWhole(copy, before);
 	const undo = () => {
 		writeWhole(index, before);
-		// Its time too, so a tree left as it was reads as still as it was.
-		utimesSync(index, stamped.atime, stamped.mtime);
+		// Its time too, so a tree left as it was reads as still as it
+		// was; the file's own, never one a link there leads to.
+		lutimesSync(index, stamped.atime, stamped.mtime);
 		// A git of this module's that its clock ended leaves its lock.
 		rmSync(`${index}.lock`, { force: true });
 		rmSync(copy, { force: true });
@@ -296,6 +334,12 @@ function whyNotBeforeGit(ask: AsideAsk): NotAside | undefined {
 	if (present(join(ask.gitDir, "index.lock"))) {
 		return { kept: "a git holds its index, or ended while holding it" };
 	}
+	if (present(join(ask.gitDir, INDEX_BEFORE))) {
+		// Never written over: it may be all that says what was staged.
+		return {
+			kept: `a putting aside of it ended part way, and what was staged then is kept as ${INDEX_BEFORE} beside its index`,
+		};
+	}
 	if (present(join(ask.tree, ".gitmodules"))) {
 		return { kept: "it names submodules, whose own work git would not read" };
 	}
@@ -359,7 +403,7 @@ async function judgedStatus(
 	for (const { code, name } of entries) {
 		if (code === "!!" && madeAgain(ask.tree, `!! ${name}`)) continue;
 		const file = join(ask.tree, name);
-		if (changedSince(file, ask.stillSince)) {
+		if (changedUnder(file, ask.stillSince)) {
 			return { kept: "a file of it changed within the day", settles: true };
 		}
 		if (code === "!!") ignored.push(name);
@@ -460,8 +504,10 @@ async function stagedAgainst(
 async function onlyInReflog(
 	git: (...args: string[]) => Promise<ExecResult>,
 ): Promise<string[] | string> {
+	// A tree with no reflog answers 0 and says nothing; a git that
+	// failed has not said its reflog is empty.
 	const reflog = await git("reflog", "--format=%H", "HEAD");
-	if (reflog.code !== 0) return [];
+	if (reflog.code !== 0) return `git can't read its reflog: ${said(reflog)}`;
 	const been = [
 		...new Set(reflog.stdout.split("\n").filter((line) => line !== "")),
 	];
@@ -517,10 +563,12 @@ async function commitOf(
 }
 
 /**
- * Git's arguments that bring the tree back: cut it again where it
- * stood, write every file it held, then stage what was staged. In
- * that order, since the files are written from a commit that holds
- * the unstaged ones too.
+ * Git's arguments that bring the tree back: cut it again at the
+ * commit it stood at, write every file it held, stage what was
+ * staged, then stand it on its branch again where it stood on one.
+ * In that order: the files are written from a commit that holds the
+ * unstaged ones too, and the tree is cut at the commit, on no branch,
+ * so it comes back where its branch has moved or gone since.
  */
 function restoreWords(
 	ask: AsideAsk,
@@ -529,18 +577,18 @@ function restoreWords(
 ): string[][] {
 	const ref = "REF";
 	return [
-		[
-			"-C",
-			ask.main,
-			"worktree",
-			"add",
-			...(branch === undefined
-				? ["--detach", ask.path, head]
-				: [ask.path, branch]),
-		],
+		["-C", ask.main, "worktree", "add", "--detach", ask.path, head],
 		["-C", ask.path, "restore", `--source=${ref}^1`, "--worktree", "--", "."],
 		["-C", ask.path, "restore", `--source=${ref}^1^2`, "--staged", "--", "."],
+		...(branch === undefined ? [] : [["-C", ask.path, "switch", branch]]),
 	];
+}
+
+/** `word` as a POSIX shell reads it back whole, whatever it holds. */
+function quoted(word: string): string {
+	return /^[A-Za-z0-9_@%+=:,./-]+$/.test(word)
+		? word
+		: `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 /** The record a put-aside commit carries as its message. */
@@ -564,8 +612,14 @@ function recordOf(
 		"",
 		"To bring it back, with REF the ref that names this commit:",
 		"",
-		...restore.map((args) => `    git ${args.join(" ")}`),
+		...restore.map((args) => `    git ${args.map(quoted).join(" ")}`),
 		"",
+		...(branch === undefined
+			? []
+			: [
+					"Where its branch has gone since, the last of those is switch -c",
+					"in place of switch, which makes the branch again where it stood.",
+				]),
 		"Then delete the ref: git update-ref -d REF",
 	].join("\n");
 }
@@ -581,6 +635,26 @@ function stampOf(now: number): string {
 /** `name` with every character a ref's name may not hold made a dash. */
 function safe(name: string): string {
 	return name.replace(/[^A-Za-z0-9_]+/g, "-").replace(/^-+|-+$/g, "") || "tree";
+}
+
+/**
+ * Whether the file at `path`, or any below it where it is a folder,
+ * was changed after `since`: a folder git ignores whole is listed as
+ * one name, and its own time moves only as names come and go in it.
+ */
+function changedUnder(path: string, since: number): boolean {
+	const waiting = [path];
+	for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
+		try {
+			const stat = lstatSync(next);
+			if (stat.mtimeMs > since) return true;
+			if (!stat.isDirectory()) continue;
+			for (const name of readdirSync(next)) waiting.push(join(next, name));
+		} catch {
+			// Gone since it was listed: nothing of it changed.
+		}
+	}
+	return false;
 }
 
 /** Whether the file at `path` was changed after `since`; one not there was not. */

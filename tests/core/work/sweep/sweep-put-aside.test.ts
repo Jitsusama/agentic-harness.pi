@@ -284,9 +284,10 @@ describe("putting an ended tree's work aside before it goes", () => {
 	it("keeps one whose reflog git was cut off reading, and takes it the next run", async () => {
 		const { main, state, cut, sweep } = await setUp();
 		const tree = await leftWithWork(cut, "left-unread");
-		const before = await git(tree, "status", "--porcelain");
-		// Reading its status wrote its index, which is made old again.
-		await settleWork(tree, "README.md", "notes.txt");
+		// Read without writing its index, which a write would make new.
+		const status = () =>
+			git(tree, "--no-optional-locks", "status", "--porcelain");
+		const before = await status();
 
 		const first = await sweep([], undefined, {
 			...paced,
@@ -298,7 +299,7 @@ describe("putting an ended tree's work aside before it goes", () => {
 		expect(first.kept[0]?.why).toContain(
 			`${UNCOMMITTED_KEPT}; not put aside: `,
 		);
-		expect(await git(tree, "status", "--porcelain")).toBe(before);
+		expect(await status()).toBe(before);
 		expect(await asides(main)).toEqual([]);
 		expect(remembered(state), "no verdict, so none is remembered").toEqual({});
 
