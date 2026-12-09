@@ -67,7 +67,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readSettledOff } from "../../internal/files/settled-read.ts";
 import type { Stamped } from "../../internal/files/stamped-read.ts";
-import type { GivenAnswer } from "../../internal/session/wants.ts";
+import { type GivenAnswer, isRaising } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
 import { targetRefusal } from "./target.ts";
@@ -893,10 +893,11 @@ export function answerLook(
 	id: string,
 	given: GivenAnswer,
 	now: Date = new Date(),
-	_showing?: number,
+	showing?: number,
 ): Look | undefined {
 	const look = lookNow(dir, id);
 	if (!look || !answerable(look)) return undefined;
+	if (!showsStill(look, showing)) return undefined;
 	const answer = answerOf(look, given, now);
 	if (!answer) return undefined;
 	const how: LookResolution = `answered: ${answer.label}`;
@@ -917,16 +918,27 @@ export function answerLateLook(
 	id: string,
 	given: GivenAnswer,
 	now: Date = new Date(),
-	_showing?: number,
+	showing?: number,
 ): Look | undefined {
 	const look = lookNow(dir, id);
 	if (!look || answerable(look) || look.answeredAt !== undefined) {
 		return undefined;
 	}
+	if (!showsStill(look, showing)) return undefined;
 	if (look.how?.startsWith("answered:")) return undefined;
 	const answer = answerOf(look, given, now);
 	if (!answer) return undefined;
 	return rewriteLook(dir, look, (still) => ({ ...still, ...answer.kept }));
+}
+
+/**
+ * Whether `look`, as the read that takes an answer holds it, still says
+ * the `showing` the answer named; an answer naming none is held to none.
+ * Asked on that read and no earlier one, so a pointing that lands after
+ * the answer's look was listed is not answered by a pick made before it.
+ */
+function showsStill(look: Look, showing: number | undefined): boolean {
+	return showing === undefined || look.raised === showing;
 }
 
 /** What a look keeps of an answer it takes, and how it reads, or none. */
@@ -1069,7 +1081,8 @@ function rewriteLook(
 
 /**
  * Whether `still`, a look as its file holds it now, is the look `listed`
- * was read as: not opened, resolved or answered since. Two late picks
+ * was read as: not opened, resolved, answered or shown again since. Two
+ * late picks
  * racing from two sessions of a quest both pass answerLateLook's own
  * check, and this re-read refuses the second once the first is on
  * disk. The read and the write aren't one step, so two picks landing
@@ -1078,6 +1091,7 @@ function rewriteLook(
 export function stillAsListed(still: Look, listed: Look): boolean {
 	return (
 		still.state === listed.state &&
+		still.raised === listed.raised &&
 		still.openedAt === listed.openedAt &&
 		still.resolvedAt === listed.resolvedAt &&
 		still.answeredAt === listed.answeredAt
@@ -1221,15 +1235,29 @@ function lookFrom(raw: string, id: string): Look | undefined {
 	try {
 		const value: unknown = JSON.parse(raw);
 		if (!isLook(value) || value.id !== id || !namesAFile(id)) return undefined;
-		if (value.cell === undefined || typeof value.cell === "string") {
-			return value;
+		const counted = showingRead(value);
+		if (counted.cell === undefined || typeof counted.cell === "string") {
+			return counted;
 		}
-		const { cell: _unread, ...kept } = value;
+		const { cell: _unread, ...kept } = counted;
 		return kept;
 	} catch {
 		// Torn as it was replaced: it is read whole on the next look.
 		return undefined;
 	}
+}
+
+/**
+ * `look` as read, saying a showing only where its file names a count
+ * from one up. Any session can write a file here and an older writer
+ * may rewrite one, so what is no count reads as none: counted on as it
+ * stood, nought, a part of one or words became a showing no answer
+ * could name, or one two showings shared.
+ */
+function showingRead(look: Look): Look {
+	if (look.raised === undefined || isRaising(look.raised)) return look;
+	const { raised: _unread, ...kept } = look;
+	return kept;
 }
 
 /** The looks read, newest first. */

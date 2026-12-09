@@ -166,10 +166,19 @@ In place of words ([Steer](steer.md)), a steer may carry an
   (`raised`, a count from one, one more at every pointing), and
   an answer may name the one it read as `raised` beside `look`:
   it is then taken only while the record still says that showing,
-  and otherwise answers nothing, is kept as no late pick, and the
-  window says so. An answer naming none is taken by whichever
-  showing stands. A look kept before looks counted says none, so
-  an answer naming one is not taken by it. An answer without a `want` or
+  asked at the listing and again at the read that takes it, so a
+  pointing between the two is not answered by the earlier pick.
+  Otherwise it answers nothing, is kept as no late pick, the
+  window says so, and its talk fails saying the look was shown
+  again and still waits, where a look that is gone says nothing
+  waits for it. An answer naming none is taken by whichever
+  showing stands. A look kept before looks counted says none, as
+  does one whose file names anything but a whole number from
+  one, so an answer naming one is not taken by it and the next
+  pointing starts it at one. A look whose file was removed and
+  that is pointed at again starts at one too, so two showings
+  can then share a count: nothing in the ordinary path removes
+  one. An answer without a `want` or
   a `look`, with neither a `value` nor `other`, or with `other`
   for a look, is no act.
 
