@@ -186,7 +186,19 @@ would have its next start read the session as living here.
   last, so its runs are no longer stopped and a later order is taken. A
   carry steered in, its node's next order or a person's Carry, looks
   at the mark before it is weighed, and a run looks at it as it
-  starts, so none waits on a prompt to find the word.
+  starts, so none waits on a prompt to find the word. A word that
+  lies there and isn't believed lets nothing in, and the start's
+  refusal and the window's line as it gives up say why it didn't
+  count: it names another session, answers another done file, names
+  a step a start may follow, is a link or no plain file, or doesn't
+  read as a word. The reason is one of those, in this reader's own
+  words and never a letter of the word's, since a command under a
+  fence can write that name. Where the node kept all its failed
+  `pi-carry` said, as `pi-carry.failed.txt` in that handover folder,
+  the refusal names the file's path and nothing it holds; a link or
+  a folder under that name is passed over. A note the carry left a
+  host's windows is taken back by whichever pi is let in, a plain
+  one too.
 - A session whose log here holds a message later than its carry. It
   has run here since, as sessions carried before this extension did,
   so it lives here whatever a done file says. A run that was stopped
@@ -264,7 +276,9 @@ would have its next start read the session as living here.
   holds no time, or where that time is more than two seconds ahead
   of this machine's clock, the window says instead that
   `pi --session ID`
-  opens the session here where it runs nowhere. Its node starts
+  opens the session here where it runs nowhere, and says that a pi
+  typed so runs under the fence of the shell it is typed in, not the
+  one its node kept for the session. Its node starts
   nothing where a hold still named the session when the minute was
   over, and tries no failed carry again, so a window that found the
   word in time may still promise a start that doesn't come. While a
@@ -333,9 +347,16 @@ would have its next start read the session as living here.
   lies, which is under the name it was set aside as where its first
   name had gone by then. No look follows those later namings, so
   what a link followed in that instant led to keeps the name it was
-  given until a person renames it, and the handover is asked whether
-  it is a link once for each file set aside, not before each name
-  made in it. Nothing here ran on a Mac.
+  given until a person renames it. Nothing here ran on a Mac.
+- The handover is asked whether it is a link once for each file set
+  aside, not before each name made in it, and that holds on every
+  system. A command under the quest's fence that puts a link to
+  another quest's handover in that folder's place after the look has
+  the names made there instead: a done file of the same session that
+  lies there can be moved under the name of one set aside, or be left
+  under a start's own name with nothing giving its first name back,
+  and the start then says only that its own file couldn't be looked
+  at.
 - Those names of a start's own, three at most, are made in the
   handover and gone within the call, at any start that is let in and
   any look at an open session's mark, not only inside a carry. A

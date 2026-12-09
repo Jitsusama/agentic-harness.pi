@@ -65,7 +65,8 @@ import {
 	keysWhileWaiting,
 	nodeStartsStill,
 } from "../lib/internal/carry/carried-join.ts";
-import { failedCarryHere } from "../lib/internal/carry/went.ts";
+import { doubtSaid } from "../lib/internal/carry/carry-failed.ts";
+import { carriedAway, failedCarryHere } from "../lib/internal/carry/went.ts";
 import { thisMachine } from "../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import {
@@ -151,7 +152,15 @@ if ("failed" in arrival) {
 if ("gaveUp" in arrival) {
 	const parks =
 		held && nameRestart({ wake, again }, carriedJoinWords(session, to)).told;
-	say(gaveUpSays(arrival.gaveUp, parks));
+	// A word that the carry failed, which wasn't believed, lies where
+	// whoever looks will find it: the line says why it didn't count.
+	const doubted = carriedAway({
+		workspaces,
+		session,
+		here,
+		now: Date.now(),
+	})?.doubted;
+	say(gaveUpSays(`${arrival.gaveUp}${doubtSaid(doubted)}`, parks));
 	if (parks) {
 		keys.release();
 		sayParked(process.env, process.pid);

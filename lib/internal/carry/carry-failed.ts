@@ -41,8 +41,9 @@
  * here.
  */
 
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { readPlain } from "../../core/work/plain-file.ts";
+import { readPlainSaying } from "../../core/work/plain-file.ts";
 import { isRecord } from "../record.ts";
 
 /** What the word's file is named after its session's id. */
@@ -94,20 +95,94 @@ export function carryFailedWordOf(
 	session: string,
 	done: unknown,
 ): FailedWord | undefined {
-	if (typeof done !== "string" || done === "") return undefined;
-	let word: unknown;
+	const weighed = weighedWord(dir, session, done);
+	return typeof weighed === "string" ? undefined : weighed;
+}
+
+/**
+ * Why what lies under the word's name in `dir` isn't believed of
+ * `session`'s done file stamped `done`; nothing where nothing lies
+ * there, or the word there is believed. A session turned away though
+ * its node wrote a word is otherwise told nothing of that word, and
+ * whoever looks finds a file that reads as if it should have counted.
+ *
+ * The reason is one of this file's own few, never a letter of the
+ * word: a fenced command can write that name, and what it wrote
+ * would be said to a person as this machine's.
+ */
+export function carryFailedDoubtOf(
+	dir: string,
+	session: string,
+	done: unknown,
+): string | undefined {
+	const weighed = weighedWord(dir, session, done);
+	return typeof weighed === "string" ? weighed : undefined;
+}
+
+/**
+ * What a line says of a word that isn't believed for why `doubted`
+ * ({@link carryFailedDoubtOf}), led by a space; nothing for none.
+ */
+export function doubtSaid(doubted: string | undefined): string {
+	if (doubted === undefined) return "";
+	return ` A word that this carry failed lies beside its done file and isn't believed: ${doubted}.`;
+}
+
+/**
+ * What a node names the file it keeps all a failed pi-carry said in,
+ * in the handover folder that carry was for: its stdout and stderr,
+ * raw and whole, written over at each failure there.
+ */
+const FAILED_SAID = "pi-carry.failed.txt";
+
+/**
+ * Where a node kept what a failed pi-carry said in the handover
+ * folder `dir`, where a plain file lies there; nothing otherwise, as
+ * under a node that keeps none. Only its path is ever said: what it
+ * holds is another program's words, and the folder takes files from
+ * fenced commands.
+ */
+export function failedSaidIn(dir: string): string | undefined {
+	const path = join(dir, FAILED_SAID);
 	try {
-		word = JSON.parse(
-			readPlain(carryFailedFileOf(dir, session), WORD_LIMIT) ?? "",
-		);
+		return lstatSync(path).isFile() ? path : undefined;
 	} catch {
-		// No word that can be read.
+		// None lies there.
 		return undefined;
 	}
-	if (!isRecord(word)) return undefined;
-	if (word.session !== session || word.done !== done) return undefined;
+}
+
+/**
+ * The word in `dir` for `session` where it is believed of the done
+ * file stamped `done`, why it isn't where something lies under its
+ * name, or nothing where nothing does.
+ */
+function weighedWord(
+	dir: string,
+	session: string,
+	done: unknown,
+): FailedWord | string | undefined {
+	const reading = readPlainSaying(carryFailedFileOf(dir, session), WORD_LIMIT);
+	if (reading.kind === "none") return undefined;
+	if (reading.kind === "other") return "it is a link or no plain file";
+	if (reading.kind === "unread") return "it couldn't be read";
+	if (typeof done !== "string" || done === "") {
+		return "the done file holds no stamp for a word to answer";
+	}
+	let word: unknown;
+	try {
+		word = JSON.parse(reading.text);
+	} catch {
+		// Cut short, past the most that is read, or never JSON.
+		return "it doesn't read as a word";
+	}
+	if (!isRecord(word)) return "it doesn't read as a word";
+	if (word.session !== session) return "it names another session";
+	if (word.done !== done) return "it answers another done file than this one";
 	const step = STEPS.find((one) => one === word.step);
-	if (step === undefined) return undefined;
+	if (step === undefined) {
+		return "it names a step after which something may have started";
+	}
 	const said = typeof word.at === "string" ? Date.parse(word.at) : Number.NaN;
 	return Number.isNaN(said) ? { step } : { step, said };
 }

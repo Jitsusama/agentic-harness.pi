@@ -208,7 +208,7 @@ export function failedSays(
 				? "its word is stamped ahead of this machine's clock"
 				: `it said so ${long(age)} ago`;
 	const key = stays ? " Press any key to close this window." : "";
-	return `${still} Its node starts it here again only within ${within} of saying so, and ${when}: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${session}\` opens it here.${key}`;
+	return `${still} Its node starts it here again only within ${within} of saying so, and ${when}: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${session}\` opens it here, under the fence of the shell it is typed in and not the one its node kept for it.${key}`;
 }
 
 /**
