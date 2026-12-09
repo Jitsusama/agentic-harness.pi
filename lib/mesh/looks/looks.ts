@@ -23,8 +23,12 @@
  * second file copying a waiting look's id stood on his list and, being
  * newer, was the look an answer found: a pick only the copy offered was
  * kept in the real look's file. A file named for another look than it
- * holds is no look. What a session writes over a look's own file is
- * not held here.
+ * holds is no look, and nor is one whose name begins with a dot. That
+ * one rule is also what keeps every write of a look inside the folder:
+ * a look is written to the file its id names, and only an id that is a
+ * plain file's name is ever read. What a session writes over a look's
+ * own file is not held here, nor a file under a new id that names
+ * another session as its own.
  *
  * Joel, 12 November, of a list that had held 45: "how many of those are
  * actually useful to me as a human?" So a look says whether it asks for
@@ -1072,13 +1076,23 @@ export function stillAsListed(still: Look, listed: Look): boolean {
  * names none.
  */
 function lookNow(dir: string, id: string): Look | undefined {
-	if (id === "" || id.startsWith(".") || basename(id) !== id) return undefined;
+	if (!namesAFile(id)) return undefined;
 	try {
 		return lookFrom(readFileSync(join(dir, `${id}.json`), "utf8"), id);
 	} catch {
 		// Gone since it was listed: nothing is left to change.
 		return undefined;
 	}
+}
+
+/**
+ * Whether a file in the folder can be named for `id`: one that is
+ * empty, begins with a dot or holds a path names none. Asked before a
+ * read by id, so none is read outside the folder, and of every file
+ * read, so the list holds no look a read by its id would refuse.
+ */
+function namesAFile(id: string): boolean {
+	return id !== "" && !id.startsWith(".") && basename(id) === id;
 }
 
 /** The id of the look a file named `name`, or lying at that path, is for. */
@@ -1190,7 +1204,7 @@ function frozenThrough<T>(value: T): T {
 function lookFrom(raw: string, id: string): Look | undefined {
 	try {
 		const value: unknown = JSON.parse(raw);
-		if (!isLook(value) || value.id !== id) return undefined;
+		if (!isLook(value) || value.id !== id || !namesAFile(id)) return undefined;
 		if (value.cell === undefined || typeof value.cell === "string") {
 			return value;
 		}
