@@ -3,9 +3,16 @@
  * arrival, of the trees that arrival put in place and the work tool's
  * records don't name it on: a pi-carry older than the harness its pi
  * runs writes no such record and says nothing of that, and a carry
- * onward then leaves each such tree behind.
+ * onward then leaves each such tree behind. Its log keeps that each
+ * arrival was looked at, so the records are read for it once.
  */
-import { mkdirSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
@@ -15,6 +22,7 @@ import {
 	unrecordedSaid,
 } from "../../../lib/internal/carry/arrival-unrecorded.ts";
 import {
+	appended,
 	context,
 	folder,
 	loaded,
@@ -28,6 +36,9 @@ import {
 afterEach(putBack);
 
 const AT = "2026-12-09T10:00:00.000Z";
+
+/** What a log keeps of the arrivals its session was looked at for. */
+const LOOKED = "carry-unrecorded-looked";
 
 /** Quests' scratch where the session's arrival recorded a tree it cloned, which stands. */
 function arrivedWithTree(): { workspaces: string; tree: string } {
@@ -43,16 +54,25 @@ function arrivedWithTree(): { workspaces: string; tree: string } {
 	return { workspaces, tree };
 }
 
-/** The telling of the arrival at `AT`, as a log keeps it. */
-const toldAlready = {
-	type: "custom_message",
-	customType: UNRECORDED_TOLD,
-	content: "…",
-	details: { arrivals: [AT] },
+/** That the arrival at `AT` was looked at, as a log keeps it. */
+const lookedAlready = {
+	type: "custom",
+	customType: LOOKED,
+	data: { arrivals: [AT] },
 };
 
+/** Writes the work tool's record of a tree at `path`, naming the session on it. */
+async function recorded(records: string, path: string, key = "app") {
+	await createTreeMemory(records).remember({
+		identity: { key, shareable: false },
+		path,
+		providerId: "carried",
+		sessions: [SESSION],
+	});
+}
+
 describe("a start of a session where it arrived with a tree no record names it on", () => {
-	it("tells the session of the tree, steered so it starts no turn, and keeps which arrival it told of", async () => {
+	it("tells the session of the tree, starting no turn and steering into none, and keeps which arrival it looked at", async () => {
 		const { workspaces, tree } = arrivedWithTree();
 		const handlers = loaded({ workspaces });
 		const { ctx, said } = context("tui");
@@ -67,37 +87,75 @@ describe("a start of a session where it arrived with a tree no record names it o
 					display: true,
 					details: { arrivals: [AT] },
 				},
-				how: { deliverAs: "steer" },
+				how: { triggerTurn: false },
 			},
 		]);
+		expect(appended).toEqual([{ type: LOOKED, data: { arrivals: [AT] } }]);
 		expect(said, "its screen is told nothing more").toEqual([]);
 	});
 
-	it("tells it nothing again once its log holds that telling", async () => {
+	// A log's messages go from a host's view of it at a compaction; an
+	// entry kept as state stays, and is what says an arrival was looked at.
+	it("tells it nothing again once its log holds that the arrival was looked at", async () => {
 		const { workspaces } = arrivedWithTree();
 		const handlers = loaded({ workspaces });
-		const { ctx } = context("tui", undefined, [toldAlready]);
+		const { ctx } = context("tui", undefined, [lookedAlready]);
 
 		await start(handlers, ctx);
 
 		expect(sent).toEqual([]);
+		expect(appended, "nor is it kept again").toEqual([]);
 	});
 
-	it("tells it nothing where the records name the session on the tree", async () => {
+	it("tells it nothing where the records name the session on the tree, and keeps that it looked", async () => {
 		const { workspaces, tree } = arrivedWithTree();
 		const records = folder("records");
-		createTreeMemory(records).remember({
-			identity: { key: "app", shareable: false },
-			path: tree,
-			providerId: "carried",
-			sessions: [SESSION],
-		});
+		await recorded(records, tree);
 		const handlers = loaded({ workspaces, records });
 		const { ctx } = context("tui");
 
 		await start(handlers, ctx);
 
 		expect(sent).toEqual([]);
+		expect(
+			appended,
+			"so no later start reads the records for that arrival",
+		).toEqual([{ type: LOOKED, data: { arrivals: [AT] } }]);
+	});
+
+	// Records that can't be read name nobody, and say nothing either.
+	it("tells it nothing where the records can't be read, and keeps nothing, so the next start looks again", async () => {
+		const { workspaces } = arrivedWithTree();
+		const records = join(folder("records"), "no-folder");
+		writeFileSync(records, "");
+		const handlers = loaded({ workspaces, records });
+		const { ctx } = context("tui");
+
+		await expect(start(handlers, ctx)).resolves.toBeUndefined();
+
+		expect(sent).toEqual([]);
+		expect(appended).toEqual([]);
+	});
+
+	// It says only: the look leaves every record as it was, one whose
+	// tree's folder isn't there just now among them.
+	it("leaves the records as they were", async () => {
+		const { workspaces, tree } = arrivedWithTree();
+		const records = folder("records");
+		await recorded(records, tree);
+		const away = join(folder("disk"), "away");
+		mkdirSync(away);
+		await recorded(records, away, "away");
+		const before = readdirSync(records).sort();
+		expect(before.length, "the records there before").toBeGreaterThan(1);
+		rmSync(away, { recursive: true });
+		const handlers = loaded({ workspaces, records });
+		const { ctx } = context("tui");
+
+		await start(handlers, ctx);
+
+		expect(readdirSync(records).sort()).toEqual(before);
+		expect(existsSync(tree), "and the tree stands").toBe(true);
 	});
 
 	// A reload is of a session this pi already opened and told.
@@ -109,9 +167,10 @@ describe("a start of a session where it arrived with a tree no record names it o
 		await start(handlers, ctx, "reload");
 
 		expect(sent).toEqual([]);
+		expect(appended).toEqual([]);
 	});
 
-	it("starts all the same where the session can't be sent to", async () => {
+	it("starts all the same where the session can't be sent to, and keeps nothing, so it is told next time", async () => {
 		const { workspaces } = arrivedWithTree();
 		let tried = 0;
 		const handlers = loaded({
@@ -126,6 +185,7 @@ describe("a start of a session where it arrived with a tree no record names it o
 		await expect(start(handlers, ctx)).resolves.toBeUndefined();
 
 		expect(tried, "it was tried once").toBe(1);
+		expect(appended).toEqual([]);
 		expect(said).toEqual([]);
 	});
 });

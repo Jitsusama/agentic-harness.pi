@@ -49,6 +49,9 @@ export let asked = 0;
 /** Each message a test's pi was sent by the extension, and how. */
 export const sent: Array<{ message: unknown; how: unknown }> = [];
 
+/** Each entry a test's pi was asked to keep in its session's log. */
+export const appended: Array<{ type: unknown; data: unknown }> = [];
+
 export type Handler = (event: unknown, ctx?: unknown) => unknown;
 
 /** A file at `path` last written at `at`. */
@@ -166,6 +169,9 @@ export function loaded({
 	const pi = {
 		on: (name: string, handler: Handler) => handlers.set(name, handler),
 		sendMessage: send,
+		appendEntry: (type: unknown, data: unknown) => {
+			appended.push({ type, data });
+		},
 	};
 	carriedAwayWorkflow({
 		workspaces,
@@ -271,6 +277,7 @@ export function putBack(): void {
 	asked = 0;
 	steps.splice(0);
 	sent.splice(0);
+	appended.splice(0);
 	for (const listener of listening.splice(0)) process.off("exit", listener);
 	for (const dir of dirs.splice(0))
 		rmSync(dir, { recursive: true, force: true });

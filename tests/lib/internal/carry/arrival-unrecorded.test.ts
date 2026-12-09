@@ -137,6 +137,24 @@ describe("the trees an arrival left unrecorded", () => {
 		]);
 	});
 
+	// A record is the quest's own commands' to write, up to a megabyte:
+	// what a start looks at for it is bounded, as what it says is.
+	it("looks at no more than the first twenty places an arrival names", () => {
+		const disk = folder(made, "disk");
+		const trees = Array.from({ length: 25 }, (_, n) => {
+			const path = join(disk, `t${String(n).padStart(2, "0")}`);
+			mkdirSync(path);
+			return path;
+		});
+		const workspaces = arrived(
+			trees.flatMap((path) => [tree(path), tree(path)]),
+		);
+
+		expect(unrecordedOf(workspaces, SESSION, none)).toEqual([
+			{ at: AT, trees: trees.slice(0, 20) },
+		]);
+	});
+
 	it("names nothing from a line that is no tree's, though it names a place that stands", () => {
 		const app = standing("app");
 		const other = { kind: "note", path: app, did: "cloned" };
