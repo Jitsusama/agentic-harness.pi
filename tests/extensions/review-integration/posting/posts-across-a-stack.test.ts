@@ -13,9 +13,13 @@ import {
 	clearReviewProviders,
 	clearTargetBindings,
 	registerReviewProvider,
-} from "../../../lib/core/review/index.ts";
-import { SIGNED_IN, stubProvider } from "../../support/stub-provider.ts";
-import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
+} from "../../../../lib/core/review/index.ts";
+import { SIGNED_IN, stubProvider } from "../../../support/stub-provider.ts";
+import {
+	activate,
+	HEADLESS,
+	toolNamed,
+} from "../../support/review-extension.ts";
 
 const REPO = { key: "stacked:shop/world" };
 

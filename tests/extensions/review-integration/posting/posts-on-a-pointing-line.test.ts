@@ -17,7 +17,7 @@ import {
 	REFUSED,
 	session,
 	WINDOW,
-} from "../support/asked-review.ts";
+} from "../../support/asked-review.ts";
 
 /** What a refusal says while the last line points at a link. */
 const POINTED = "asks for a review of what a link leads to";

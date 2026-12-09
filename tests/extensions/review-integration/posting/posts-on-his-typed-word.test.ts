@@ -20,10 +20,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type GuardReport,
 	setGuardReportSink,
-} from "../../../lib/guardian/report.ts";
-import { automatedText } from "../../../lib/internal/automated.ts";
-import { runStarted } from "../../../lib/internal/session/first-prompt.ts";
-import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
+} from "../../../../lib/guardian/report.ts";
+import { automatedText } from "../../../../lib/internal/automated.ts";
+import { runStarted } from "../../../../lib/internal/session/first-prompt.ts";
+import {
+	activate,
+	HEADLESS,
+	toolNamed,
+} from "../../support/review-extension.ts";
 
 const link = (pull: number) => `https://github.com/Shopify/world/pull/${pull}`;
 
