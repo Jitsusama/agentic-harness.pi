@@ -17,5 +17,6 @@ other providers' trees, never judged first, then judged longest ago, are
 in `sweep-others-turns.test.ts`, and those it gives ended sessions'
 worktrees, the trees the run before left first across every
 repository, are in `sweep-ended-turns.test.ts`; the file both keep
-their turns in is tested in `sweep-turns.test.ts`. What they stand on
-is in `../support/`.
+their turns in is tested in `sweep-turns.test.ts`. A claimed tree the
+node says lesser, weighed by a sign of its session having left, is in
+`sweep-node-lesser.test.ts`. What they stand on is in `../support/`.

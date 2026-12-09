@@ -1,6 +1,10 @@
 /**
  * The unattended sweep holds every live quest's trees only until spent,
  * what else claims a tree for good, and tells holders what it took.
+ *
+ * Long because every case here drives the one stand-in sweep this file
+ * sets up, its claims, rests and execs together, and a split would copy
+ * that stand-in into each file it made.
  */
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -266,7 +270,13 @@ it("holds a live quest's tree only until spent", async () => {
 	await vi.waitFor(() => expect(given, "claims given").toHaveLength(1));
 
 	expect(given, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [tree], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [tree],
+			idleMayTake: [],
+			// The quest that lists it, for a tree its node says lesser.
+			claimedBy: new Map([[tree, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 });
 
@@ -296,7 +306,15 @@ it("passes on to the idle rules a live quest's older tree here", async () => {
 	await vi.waitFor(() => expect(given, "claims given").toHaveLength(1));
 
 	expect(given, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [older, newest], idleMayTake: [older] },
+		{
+			held: [],
+			untilSpent: [older, newest],
+			idleMayTake: [older],
+			claimedBy: new Map([
+				[older, [id]],
+				[newest, [id]],
+			]),
+		},
 	]);
 });
 
@@ -773,7 +791,12 @@ it("says what it took to whoever listed it", async () => {
 	await sweepOn(events);
 
 	expect(given, "the claims the sweep was given").toEqual([
-		{ held: ["/src/repo/.worktrees/kept"], untilSpent: [], idleMayTake: [] },
+		{
+			held: ["/src/repo/.worktrees/kept"],
+			untilSpent: [],
+			idleMayTake: [],
+			claimedBy: new Map(),
+		},
 	]);
 	expect(heard, "what holders heard was taken").toEqual([
 		"/src/repo/.worktrees/spent",

@@ -94,6 +94,14 @@ export interface TreeClaims {
 	 */
 	idleMayTake?: string[];
 	/**
+	 * For a tree in {@link untilSpent}, the ids of the holders' quests
+	 * that list it, keyed by the path as listed. Offered by an asker
+	 * that weighs a claimed tree by its quests' own records; a holder
+	 * that claims a tree and names no quest for it here leaves that
+	 * tree unweighed, so kept.
+	 */
+	claimedBy?: Map<string, string[]>;
+	/**
 	 * Offered by an asker that can wait: a holder whose quick answer may
 	 * be out of date pushes a promise here that ends once it has written
 	 * its up-to-date answer into {@link paths} or {@link untilSpent}, and
