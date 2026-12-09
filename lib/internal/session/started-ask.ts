@@ -9,8 +9,9 @@
  * are the ones that node hashed, those words are their ask, as a line
  * typed in a window is. The start keeps it here, with the first words
  * it then says to the session, and the hearing of typed words takes it
- * when exactly those words arrive, so the ask reaches the run they
- * start and no other.
+ * when exactly those words arrive, so the ask is of what the session
+ * reads from then, for as long as the hearing lets a pointing ask
+ * stand (extensions/review-integration/asked.ts).
  *
  * Once, whichever process asks: taking it leaves a file named by the
  * ask's second and hash, and an ask whose file stands is taken by
@@ -22,7 +23,10 @@
  * An ask taken lives in its process: a pi that starts again finds the
  * file and takes nothing, and its refusal says the ask was taken
  * before. Why a start's words are nobody's is kept for that refusal
- * ({@link Unasked}), so a review left waiting says what holds it.
+ * ({@link Unasked}), so a review left waiting says what holds it, and
+ * the words themselves for a line the person then types there to
+ * take up ({@link startWords}): those of a start nobody vouched for,
+ * and those of an ask of theirs that was taken before.
  */
 
 import {
@@ -72,6 +76,8 @@ export type Unasked = "node" | "other" | "lapsed" | "taken" | "unwritten";
 interface Started {
 	ask?: StartedAsk;
 	unasked?: Unasked;
+	/** What a start that is nobody's ask was asked with. */
+	words?: string;
 }
 
 function started(session: SessionRef): Started {
@@ -93,6 +99,7 @@ export function forgetStartedAsk(session: SessionRef): void {
 	const kept = started(session);
 	delete kept.ask;
 	delete kept.unasked;
+	delete kept.words;
 }
 
 /**
@@ -122,6 +129,8 @@ export function takeStartedAsk(
 			(error as NodeJS.ErrnoException).code === "EEXIST"
 				? "taken"
 				: "unwritten";
+		// Their words stay, for a line they type here to take up.
+		kept.words = ask.text;
 		return undefined;
 	}
 	return ask;
@@ -149,12 +158,30 @@ function clearLapsed(dir: string, now: number): void {
 	}
 }
 
-/** Note that `session` was started with words that are nobody's ask. */
+/**
+ * Note that `session` was started with `words`, which are nobody's
+ * ask: kept so a line the person types there can take them up
+ * ({@link startWords}).
+ */
 export function noteStartUnasked(
 	session: SessionRef,
 	why: Unasked = "node",
+	words?: string,
 ): void {
-	started(session).unasked = why;
+	const kept = started(session);
+	kept.unasked = why;
+	if (words === undefined) delete kept.words;
+	else kept.words = words;
+}
+
+/**
+ * What `session` was started with, where that is nobody's ask. Whoever
+ * started pi wrote it, so by itself it asks for nothing: it is what a
+ * line the person types in the session's window speaks of when that
+ * line names nothing.
+ */
+export function startWords(session: SessionRef): string | undefined {
+	return started(session).words;
 }
 
 /** Why `session`'s start is nobody's ask, where that was noted. */

@@ -4,12 +4,16 @@
  *
  * What the program holds a line that names no change to, since which
  * change a message means is the session's reading: the changes whose
- * diff the session reads in the run that line started, each once; no
- * change the person said not to review; and no word of it said as
- * theirs of a change the session has not yet read.
+ * diff the session reads while that line stands, each once; no change
+ * the person said not to review; and no word of it said as theirs of a
+ * change the session has not yet read. The line stands until a review
+ * has gone on it and the run that sent it has ended, for a day at
+ * most: on 9 December he asked for a review of a message about a
+ * colleague's change, the review took several runs and a peer's word
+ * arrived among them, and it then waited on "post it" from him, twice.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	ASKED,
 	answered,
@@ -165,12 +169,24 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		);
 	});
 
-	it("says nothing of that line on a read once the run it started is over", async () => {
+	it("still says how a review would post on a read after the run it started is over", async () => {
 		const { stub, hears, call } = session([275]);
 		hears(`take a look at ${message}`);
 		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
 
 		const seen = await call("review_see", 275, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).toContain(POINTED);
+	});
+
+	it("says nothing of that line on a read once a review went on it and that run ended", async () => {
+		const { stub, hears, reviews, call } = session([901, 902]);
+		hears(`take a look at ${message}`);
+		expect(await reviews(901)).toContain(ASKED);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+
+		const seen = await call("review_see", 902, { action: "change" });
 
 		expect(seen).toContain("⊘ morgan wrote this change");
 		expect(seen).not.toContain(POINTED);
@@ -191,12 +207,71 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		expect(posts()).toBe(0);
 	});
 
-	it("reaches no change read after their next line", async () => {
+	it("still reaches a change read after a line of theirs that asks for something more", async () => {
 		const { hears, reviews, posts } = session([266]);
 		hears(`take a look at ${message}`);
 		hears("and tell me what the build did");
 
-		expect(await reviews(266)).toMatch(REFUSED);
+		expect(await reviews(266)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
+	// His review of 9 December: a stack of two, written over several
+	// runs with his own lines and a peer's word between them.
+	it("reaches a stack-mate read in a later run, before any review has gone", async () => {
+		const { stub, hears, reads, drafts, publishes, reviews, posts } = session([
+			903, 904,
+		]);
+		hears(`holistically review ${message}`);
+		await reads(903);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+		hears("make sure it is a strong one");
+		hears("a peer says what it found", "extension");
+		await drafts(903);
+
+		expect(await reviews(904)).toContain(ASKED);
+		expect(await publishes(903)).toContain(ASKED);
+		expect(posts()).toBe(2);
+	});
+
+	it("reaches no change read once a review has gone on it and that run has ended", async () => {
+		const { stub, hears, reviews, posts } = session([905, 906]);
+		hears(`take a look at ${message}`);
+		expect(await reviews(905)).toContain(ASKED);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+
+		const after = await reviews(906);
+
+		expect(after).toMatch(REFUSED);
+		expect(after).not.toContain("publish again");
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no change read after that run where the review went on a later line that names the change", async () => {
+		const { stub, hears, reads, drafts, publishes, reviews, posts } = session([
+			932, 933,
+		]);
+		hears(`take a look at ${message}`);
+		await reads(932);
+		hears(`give ${link(932)} a strong review`);
+		await drafts(932);
+		expect(await publishes(932)).toContain(ASKED);
+		await stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
+
+		expect(await reviews(933)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no change read a day after it was typed", async () => {
+		vi.useFakeTimers();
+		const { hears, reviews, posts } = session([907]);
+		hears(`take a look at ${message}`);
+		vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1);
+
+		const late = await reviews(907);
+
+		expect(late).toMatch(REFUSED);
+		expect(late).not.toContain("publish again");
 		expect(posts()).toBe(0);
 	});
 
@@ -221,19 +296,16 @@ describe("a line that points the session at a change, whatever its verb", () => 
 			"input",
 			{ type: "input", text: "/reviewing", source: "interactive" },
 		],
-	])("reaches no change read after %s", async (_what, event, sent) => {
+	])("still reaches a change read after %s", async (_what, event, sent) => {
 		const { stub, hears, reviews, posts } = session([276]);
 		hears(`take a look at ${message}`);
 		await stub.lifecycle.get(event)?.(sent, WINDOW);
 
-		const after = await reviews(276);
-
-		expect(after).toMatch(REFUSED);
-		expect(after).not.toContain("publish again");
-		expect(posts()).toBe(0);
+		expect(await reviews(276)).toContain(ASKED);
+		expect(posts()).toBe(1);
 	});
 
-	it("reaches the run it starts where it was typed to wait for the run going to end", async () => {
+	it("reaches a change read after the run that was going when it was typed, and none after its review went", async () => {
 		const { stub, reviews, posts } = session([277, 278]);
 		const ends = () =>
 			stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW);
