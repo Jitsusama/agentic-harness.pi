@@ -99,6 +99,12 @@ interface WorktreeAsk {
 	 */
 	readonly from?: number;
 	/**
+	 * The trees asked, put in the order to ask them, after `from` has
+	 * turned them: a caller that remembers which it reached last time
+	 * puts the others first. As `from` leaves them when absent.
+	 */
+	readonly inTurn?: <T extends { path: string }>(trees: readonly T[]) => T[];
+	/**
 	 * Whether a quest claims the tree until spent, given the path as git
 	 * names it. Only such a tree is asked whether a stash was made on it
 	 * and, detached, whether a remote holds its commit: a second walk over
@@ -456,7 +462,8 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 					? 0
 					: ((Math.floor(options.from ?? 0) % toAsk.length) + toAsk.length) %
 						toAsk.length;
-			const asking = [...toAsk.slice(first), ...toAsk.slice(0, first)];
+			const round = [...toAsk.slice(first), ...toAsk.slice(0, first)];
+			const asking = options.inTurn?.(round) ?? round;
 			// Asked per tree, because a dirty tree is the one refusal here
 			// that cannot be recovered from and no listing reports it. Only
 			// whether it is clean, so an untracked folder is one line rather

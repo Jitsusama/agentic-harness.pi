@@ -22,8 +22,8 @@ import type {
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
 import {
 	OTHERS_JUDGED,
-	othersTurnsAt,
-} from "../../../../lib/core/work/sweep-others-turns.ts";
+	turnsAt,
+} from "../../../../lib/core/work/sweep-turns.ts";
 import {
 	disposeAll,
 	elsewhere,
@@ -190,19 +190,19 @@ describe("the turns file", () => {
 		const file = join(folder(), OTHERS_JUDGED);
 		writeFileSync(file, '{"/t/a": 5');
 
-		expect(othersTurnsAt(file).inTurn(trees)).toEqual(trees);
+		expect(turnsAt(file).inTurn(trees)).toEqual(trees);
 	});
 
 	it("orders trees as listed when the file holds something else", () => {
 		const file = join(folder(), OTHERS_JUDGED);
 		writeFileSync(file, JSON.stringify({ "/t/c": "yesterday" }));
 
-		expect(othersTurnsAt(file).inTurn(trees)).toEqual(trees);
+		expect(turnsAt(file).inTurn(trees)).toEqual(trees);
 	});
 
 	it("writes only the trees still standing, read back in turn", () => {
 		const file = join(folder(), OTHERS_JUDGED);
-		const turns = othersTurnsAt(file);
+		const turns = turnsAt(file);
 		turns.judged("/t/a", 2);
 		turns.judged("/t/b", 1);
 		turns.judged("/t/gone", 3);
@@ -214,7 +214,7 @@ describe("the turns file", () => {
 			"/t/b": 1,
 		});
 		expect(
-			othersTurnsAt(file)
+			turnsAt(file)
 				.inTurn(trees)
 				.map((one) => one.path),
 		).toEqual(["/t/c", "/t/b", "/t/a"]);
@@ -222,7 +222,7 @@ describe("the turns file", () => {
 
 	it("loses only the order when its folder is gone", () => {
 		const file = join(folder(), "gone", OTHERS_JUDGED);
-		const turns = othersTurnsAt(file);
+		const turns = turnsAt(file);
 		turns.judged("/t/a", 1);
 
 		expect(() => turns.save(["/t/a"])).not.toThrow();
