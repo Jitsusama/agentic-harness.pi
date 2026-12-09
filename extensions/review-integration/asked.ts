@@ -115,11 +115,11 @@ import {
 } from "../../lib/internal/session/started-ask.ts";
 import { count } from "../../lib/ui/count.ts";
 import {
+	heldElsewhere,
 	type Keeping,
 	type Kept,
 	keepingOf,
 	keptFolder,
-	lineHash,
 	removeKept,
 	takeKept,
 	writeKept,
@@ -161,8 +161,6 @@ interface Ask {
 	 * said the person asked.
 	 */
 	readonly started?: string;
-	/** The hash its line was kept under, for one taken back. */
-	readonly hash?: string;
 	/**
 	 * For an ask taken back as pi started again: only when it was typed
 	 * was kept, and `text` says that in place of its words.
@@ -206,7 +204,6 @@ function keptOf(state: Asked): Kept {
 			.map((ask) => ({
 				at: ask.at,
 				order: ask.order,
-				hash: ask.hash ?? lineHash(ask.text),
 				names: ask.names,
 				...(ask.pointer === true ? { pointer: true as const } : {}),
 				...(ask.read === undefined ? {} : { read: [...ask.read] }),
@@ -217,13 +214,14 @@ function keptOf(state: Asked): Kept {
 }
 
 /**
- * Write down what `state` holds now, where it is kept. Answers whether
- * what lies on disk says no more than `state` does: so of a session
- * that keeps nothing, and of a record that couldn't be written and
- * was removed.
+ * Write down what `state` holds now, where it is kept. A record that
+ * can't be written is removed, so what lies on disk says no more
+ * than `state` does; where it can be neither, it lies there stale,
+ * which the README says and nothing here mends. Nothing is held back
+ * for it: a review the person asked for still posts.
  */
-function keepNow(state: Asked): boolean {
-	return state.keeping === undefined || writeKept(state.keeping, keptOf(state));
+function keepNow(state: Asked): void {
+	if (state.keeping !== undefined) writeKept(state.keeping, keptOf(state));
 }
 
 /** When a line was typed, said of one whose words weren't kept. */
@@ -234,10 +232,13 @@ function typedAt(at: number): string {
 
 /**
  * Keep `session`'s typed asks from here on, where this machine keeps
- * them (asked-kept.ts) and a person types here; and where pi has
- * just started and `restore` says so, first take back what the same
+ * them (asked-kept.ts), a person types here and no other pi that
+ * still runs holds the session's record; and where pi has just
+ * started and `restore` says so, first take back what the same
  * session was asked before: each ask not lapsed, of the changes it
  * named or had read, with what was settled and declined since.
+ * Otherwise what this process holds is written down at once, so a
+ * record a run before left is never read by a start after.
  */
 export function keepAsks(session: ExtensionContext, restore: boolean): void {
 	const state = asked(session);
@@ -249,11 +250,14 @@ export function keepAsks(session: ExtensionContext, restore: boolean): void {
 	);
 	if (keeping === undefined) return;
 	if (!restore) {
+		// Another pi holds it: one alone keeps a session's asks.
+		if (heldElsewhere(keeping)) return;
 		state.keeping = keeping;
+		keepNow(state);
 		return;
 	}
 	const kept = takeKept(keeping);
-	// Another process holds it: one alone keeps a session's asks.
+	// Another pi holds it, or this one can't write here.
 	if (kept === "lost") return;
 	state.keeping = keeping;
 	if (kept === "none") return;
@@ -268,7 +272,6 @@ export function keepAsks(session: ExtensionContext, restore: boolean): void {
 			order: ask.order,
 			at: ask.at,
 			names: ask.names,
-			hash: ask.hash,
 			kept: true,
 			...(ask.pointer === true ? { pointer: true as const } : {}),
 			...(ask.read === undefined ? {} : { read: new Set(ask.read) }),

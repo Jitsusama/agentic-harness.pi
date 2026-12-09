@@ -19,4 +19,5 @@ The tests of who may post a review in the person's name, which
 - `posts-on-a-kept-ask.test.ts`: a typed ask taken back by the same
   session after pi starts again, and what of it comes back.
 - `kept-asks-record.test.ts`: where such an ask is kept, what a
-  record must be to be read back, and that reading one takes it.
+  record must be to be read back, that reading one takes it, and
+  that one process alone holds it.

@@ -127,20 +127,41 @@ as posted on before anything is sent, so a start in between loses
 a post and never makes one twice.
 
 What holds a record to their word, since whatever could write one
-could ask in their name: it is kept only where the fence holds its
-folder read-only for a session's commands, which is Linux with no
-worker machine and the folder truly beneath the home's
-`.local/state/pi`; a Mac and a room keep nothing, and a start
-there forgets every ask, as before. Reading one back takes it: the
+could ask in their name: it is kept only on a machine whose fence
+holds its folder read-only for a fenced session's commands, which
+is Linux with no worker machine and the folder truly beneath the
+home's `.local/state/pi`; a Mac and a room keep nothing, and a
+start there forgets every ask, as before. One process alone holds
+a record: it names the process that wrote it, and while that one
+runs a second pi opening the same session takes nothing and keeps
+nothing, so two never hold one ask. Reading one back takes it: the
 pi that reads must win the making of a mark beside it, which a pi
-started by a fenced command can't write, and a second pi finds
-made. A record is this machine's, so a carried session reads none,
-and one holding anything but what a record holds is dropped whole.
-Not held: unfenced, a command can write a record, as it can drive
-pi; a person who opens one session in two pis has its asks in
-whichever took them; a record that could be neither written nor
-removed, as on a disk gone read-only, lies stale until it can; and
-an ask a session was started with is not kept.
+started by a fenced command can't write, and of two that read the
+same record one finds made. Only a start takes one back: a session
+resumed, made new or reloaded writes down what its process holds,
+so a record a run before left is never read by a start after. A
+record is this machine's, so a carried session reads none; one
+holding anything but what a record holds, or an ask typed later
+than now, is dropped whole; and what is written is what is read
+back, an ask the reader would refuse being left out.
+
+Not held, each a choice: a session whose commands run unfenced can
+write a record, as it can drive pi and load what it likes into
+it, so keeping is not held to fenced sessions, which would take
+the mend from every window a person opens themselves; a pi a
+fenced command starts and types into is that command's own, with
+a record or without; under a host a session left for another keeps
+its record and takes it back if opened again within the day, as a
+pi quit and started again does; a record that could be neither
+written nor removed, as on a disk gone read-only, lies stale until
+it can, and no post is held back for it; a session open in two pis
+that both started with no record is kept by whichever wrote last;
+and an ask a session was started with is not kept.
+
+Rolling this back: remove pi's `review/asked` folder with it. Code
+from before never settles a record, so one left lying would bring
+back, on rolling forward within the day, an ask whose review went
+meanwhile.
 
 The words a session was started with
 are no ask: whoever started pi wrote them, and any session can

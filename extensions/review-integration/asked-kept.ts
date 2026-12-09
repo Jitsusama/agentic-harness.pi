@@ -10,17 +10,26 @@
  * What holds a record to its person's word, since anything that could
  * write one could ask in their name:
  *
- * - It is kept only where the fence holds its folder read-only for a
- *   session's commands: Linux, no worker machine, and the folder
- *   truly beneath the home's `.local/state/pi`, which the fence binds
- *   read-only (lib/internal/fence/fence-home.ts). Elsewhere nothing
- *   is written and nothing read. Unfenced, a command can write here,
- *   as it can drive pi: that is said, not mended.
+ * - It is kept only on a machine whose fence holds its folder
+ *   read-only for a fenced session's commands: Linux, no worker
+ *   machine, and the folder truly beneath the home's
+ *   `.local/state/pi`, which the fence binds read-only
+ *   (lib/internal/fence/fence-home.ts). Elsewhere nothing is written
+ *   and nothing read. A session whose commands run unfenced can write
+ *   here, as it can drive pi: that is said, not mended.
+ * - One process alone holds it. A record names the process that wrote
+ *   it, by pid, start and boot, and no other takes it or writes over
+ *   it at a start while that one runs: a second pi opening the same
+ *   session takes nothing and keeps nothing, so two never hold one
+ *   ask.
  * - Reading one back requires taking it: the pi that reads wins the
  *   making of a mark beside the record, named by the record's
- *   generation, and writes the record again one generation on. A pi a
- *   fenced command starts with the same session can read and can't
- *   write, so it takes nothing; a second pi finds the mark made.
+ *   generation, and writes the record again one generation on, as
+ *   its holder. A pi a fenced command starts with the same session
+ *   can read and can't write, so it takes nothing; of two that read
+ *   the same record one finds the mark made. A mark whose record was
+ *   never written on is a taker that ended half-way: the record is
+ *   forgotten, which is always safe, and kept from there.
  * - It only shrinks. It holds each ask's time, never renewed, the
  *   changes it named and the changes read in answering it; never the
  *   run a pointing line reaches, so a change first read after the
@@ -29,12 +38,16 @@
  *   down before the post: a start in between loses a post and never
  *   doubles one.
  * - It is this machine's: a record naming another is dropped.
- * - It holds no typed words: a line's hash, and each change as one
- *   printable line. A record with anything else in it is dropped
- *   whole.
+ * - It holds no typed words and nothing made from them: each change
+ *   as one printable line. A record with anything else in it is
+ *   dropped whole, and so is one with an ask typed later than now.
+ * - What is written is what is read back: an ask the reader would
+ *   refuse is left out, which only says less, and where a settle or
+ *   a turning down that still decides can't be written, no record
+ *   is.
  */
 
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
 	closeSync,
 	mkdirSync,
@@ -50,8 +63,10 @@ import {
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { NamedChange } from "../../lib/core/review/posting/posting.ts";
+import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
+import { startTicksFromProcSync } from "../../lib/internal/process-ticks.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 
 /** The most of a record read: a longer one is no record. */
@@ -72,15 +87,10 @@ const ONE_LINE = /^[\x21-\x7e][\x20-\x7e]{0,399}$/u;
 /** A session's id, as a file may be named by it. */
 const SESSION_ID = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/u;
 
-/** A line's hash. */
-const HASH = /^[0-9a-f]{64}$/u;
-
 /** One ask as a record holds it. */
 export interface KeptAsk {
 	readonly at: number;
 	readonly order: number;
-	/** The hash of the line typed, which names it without its words. */
-	readonly hash: string;
 	readonly names: readonly NamedChange[];
 	readonly pointer?: true;
 	/** Each change, by its key, read in answering a pointing line. */
@@ -96,18 +106,43 @@ export interface Kept {
 	readonly declined: readonly string[];
 }
 
-/** Where one session's record lies, and the generation it stands at. */
+/**
+ * The process that holds a record, named so that another can tell
+ * whether it still runs: its pid, its start in the kernel's ticks,
+ * and the boot both count from.
+ */
+interface Holder {
+	readonly pid: number;
+	readonly ticks: number;
+	readonly boot: string;
+}
+
+/** Where one session's record lies, the generation it stands at and who holds it. */
 export interface Keeping {
 	readonly folder: string;
 	readonly session: string;
+	/** This process. */
+	readonly holder: Holder;
 	gen: number;
 	/** What was last written, so an unchanged state writes nothing. */
 	last?: string;
 }
 
-/** The hash a typed line is named by. */
-export function lineHash(text: string): string {
-	return createHash("sha256").update(text).digest("hex");
+/** This process as a record names its holder, or nothing where the machine can't say. */
+function holderNow(): Holder | undefined {
+	const pid = process.pid;
+	const ticks = startTicksFromProcSync(pid);
+	const boot = currentBootToken();
+	return ticks === undefined || boot === undefined
+		? undefined
+		: { pid, ticks, boot };
+}
+
+/** Whether `holder` still runs and is another process than `mine`. */
+function runsElsewhere(holder: Holder, mine: Holder): boolean {
+	if (holder.boot !== mine.boot) return false;
+	if (holder.pid === mine.pid && holder.ticks === mine.ticks) return false;
+	return startTicksFromProcSync(holder.pid) === holder.ticks;
 }
 
 /** What the machine is, as far as where records may lie. */
@@ -146,13 +181,20 @@ export function keptFolder(
 	}
 }
 
-/** Where `session`'s record would lie in `folder`, or nothing for an id no file is named by. */
+/**
+ * Where `session`'s record would lie in `folder`, held by this
+ * process; or nothing for an id no file is named by, or where the
+ * machine can't say which process this is.
+ */
 export function keepingOf(
 	folder: string | undefined,
 	session: string,
 ): Keeping | undefined {
 	if (folder === undefined || !SESSION_ID.test(session)) return undefined;
-	return { folder, session, gen: Date.now() };
+	const holder = holderNow();
+	return holder === undefined
+		? undefined
+		: { folder, session, holder, gen: Date.now() };
 }
 
 const recordOf = (keeping: Keeping) =>
@@ -168,17 +210,24 @@ const holdsNothing = (kept: Kept) =>
 	kept.declined.length === 0;
 
 /**
- * Write `kept` as `keeping`'s record, whole or not at all, or remove
+ * Write what a record can hold of `kept` ({@link fitting}) as
+ * `keeping`'s, whole or not at all, in this process's hold; or remove
  * the record where nothing is left to keep. Answers whether what is on
- * disk now says what `kept` does.
+ * disk now says that.
  */
 export function writeKept(keeping: Keeping, kept: Kept): boolean {
-	if (holdsNothing(kept)) return removeKept(keeping);
+	const fits = fitting(kept);
+	if (fits === undefined) {
+		removeKept(keeping);
+		return false;
+	}
+	if (holdsNothing(fits)) return removeKept(keeping);
 	const body = JSON.stringify({
 		v: 1,
 		machine: thisMachine(),
 		gen: keeping.gen,
-		...kept,
+		holder: keeping.holder,
+		...fits,
 	});
 	if (body === keeping.last) return true;
 	const record = recordOf(keeping);
@@ -211,12 +260,7 @@ export function writeKept(keeping: Keeping, kept: Kept): boolean {
 /** Remove `keeping`'s record. Answers whether none lies there now. */
 export function removeKept(keeping: Keeping): boolean {
 	delete keeping.last;
-	try {
-		unlinkSync(recordOf(keeping));
-		return true;
-	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "ENOENT";
-	}
+	return removed(recordOf(keeping));
 }
 
 /** Whether `value` is a whole number from nought up. */
@@ -254,11 +298,9 @@ function isKeptAsk(value: unknown): value is KeptAsk {
 	if (typeof value !== "object" || value === null) return false;
 	const ask = value as Record<string, unknown>;
 	return (
-		holdsOnly(ask, ["at", "order", "hash", "names", "pointer", "read"]) &&
+		holdsOnly(ask, ["at", "order", "names", "pointer", "read"]) &&
 		isCount(ask.at) &&
 		isCount(ask.order) &&
-		typeof ask.hash === "string" &&
-		HASH.test(ask.hash) &&
 		isListOf(ask.names, isNamed) &&
 		(ask.pointer === undefined || ask.pointer === true) &&
 		(ask.read === undefined || isListOf(ask.read, isLine))
@@ -271,15 +313,53 @@ const isSettled = (value: unknown): value is [string, number] =>
 	isLine(value[0]) &&
 	isCount(value[1]);
 
+function isHolder(value: unknown): value is Holder {
+	if (typeof value !== "object" || value === null) return false;
+	const holder = value as Record<string, unknown>;
+	return (
+		holdsOnly(holder, ["pid", "ticks", "boot"]) &&
+		isCount(holder.pid) &&
+		holder.pid > 0 &&
+		isCount(holder.ticks) &&
+		isLine(holder.boot)
+	);
+}
+
+/**
+ * `kept` as a record can hold it, so that what is written is always
+ * read back. An ask the reader would refuse is left out, which only
+ * says less; so is a settle older than every ask written, which
+ * decides none of them, so that a long-lived session's settles don't
+ * outgrow a record. Nothing where a settle or a turning down that
+ * still decides can't be written: a record without it would say more
+ * than the session holds.
+ */
+function fitting(kept: Kept): Kept | undefined {
+	const asks = kept.asks.filter(isKeptAsk).slice(-LIST_MOST);
+	const oldest = Math.min(...asks.map((ask) => ask.order));
+	const settled = kept.settled.filter(([, at]) => at > oldest);
+	return isListOf(settled, isSettled) && isListOf(kept.declined, isLine)
+		? { order: kept.order, asks, settled, declined: kept.declined }
+		: undefined;
+}
+
+/** A record as read: what it holds, its generation and who holds it. */
+interface Read {
+	readonly kept: Kept;
+	readonly gen: number;
+	readonly holder: Holder;
+}
+
 /**
  * What `text` holds, where it is a record of this machine in the one
- * shape a record has, with the generation it stands at; nothing where
- * anything in it is otherwise.
+ * shape a record has, none of its asks typed later than `now`;
+ * nothing where anything in it is otherwise.
  */
 function recordIn(
 	text: string,
 	machine: string,
-): { kept: Kept; gen: number } | undefined {
+	now: number,
+): Read | undefined {
 	let read: unknown;
 	try {
 		read = JSON.parse(text);
@@ -294,6 +374,7 @@ function recordIn(
 			"v",
 			"machine",
 			"gen",
+			"holder",
 			"order",
 			"asks",
 			"settled",
@@ -302,6 +383,7 @@ function recordIn(
 		record.v === 1 &&
 		record.machine === machine &&
 		isCount(record.gen) &&
+		isHolder(record.holder) &&
 		isCount(record.order) &&
 		isListOf(record.asks, isKeptAsk) &&
 		isListOf(record.settled, isSettled) &&
@@ -313,27 +395,22 @@ function recordIn(
 	// Nothing in it may stand later than the record says it reached.
 	if (asks.some((ask) => ask.order > order)) return undefined;
 	if (settled.some(([, at]) => at > order)) return undefined;
+	// An ask typed later than now would outlast its day: no clock that
+	// was right wrote it.
+	if (asks.some((ask) => ask.at > now)) return undefined;
 	return {
 		kept: { order, asks, settled, declined: record.declined as string[] },
 		gen: record.gen as number,
+		holder: record.holder as Holder,
 	};
 }
 
 /**
- * Take back what `keeping`'s session was asked before pi started
- * again: its record, where it is whole, this machine's, and this
- * process wins the making of its generation's mark. The record is
- * then written one generation on, so whoever reads it next must win
- * a mark of its own. It is `none` where no record lies or the one
- * that does isn't whole, and `lost` where the mark can't be made or
- * the record written on: taken already, or a folder this process
- * can't write, as a fenced command's pi can't.
+ * `keeping`'s record as it lies now, or nothing where none lies or the
+ * one that does can't be read; one that is read and isn't whole is
+ * removed.
  */
-export function takeKept(
-	keeping: Keeping,
-	now = Date.now(),
-): Kept | "none" | "lost" {
-	sweep(keeping.folder, now);
+function lying(keeping: Keeping, now: number): Read | undefined {
 	const record = recordOf(keeping);
 	let text: string;
 	try {
@@ -341,27 +418,68 @@ export function takeKept(
 		text = readFileSync(record, "utf8");
 	} catch {
 		// None lies there, or none that can be read.
-		return "none";
+		return undefined;
 	}
-	const read = recordIn(text, thisMachine());
-	if (read === undefined) {
-		removeKept(keeping);
-		return "none";
-	}
+	const read = recordIn(text, thisMachine(), now);
+	if (read === undefined) removeKept(keeping);
+	return read;
+}
+
+/**
+ * Whether `keeping`'s record lies in the hold of another process that
+ * still runs: that one alone keeps the session's asks.
+ */
+export function heldElsewhere(keeping: Keeping, now = Date.now()): boolean {
+	const read = lying(keeping, now);
+	return read !== undefined && runsElsewhere(read.holder, keeping.holder);
+}
+
+/**
+ * Take back what `keeping`'s session was asked before pi started
+ * again: its record, where it is whole, this machine's, in the hold
+ * of no other process that still runs, and this process wins the
+ * making of its generation's mark. The record is then written one
+ * generation on in this process's hold, so whoever reads it next
+ * must find this process ended and win a mark of its own.
+ *
+ * It is `none` where no record lies or the one that does isn't whole,
+ * and where its mark was made and it was never written on: its taker
+ * ended half-way, or it was laid back, and it is forgotten. It is
+ * `lost` where another process holds it or took it meanwhile, or
+ * this one can't write here, as a fenced command's pi can't.
+ */
+export function takeKept(
+	keeping: Keeping,
+	now = Date.now(),
+): Kept | "none" | "lost" {
+	sweep(keeping.folder, now);
+	const read = lying(keeping, now);
+	if (read === undefined) return "none";
+	if (runsElsewhere(read.holder, keeping.holder)) return "lost";
+	const mark = markOf(keeping, read.gen);
 	try {
-		closeSync(openSync(markOf(keeping, read.gen), "wx", 0o600));
-	} catch {
-		// Taken before, or this process can't write here: it holds nothing.
-		return "lost";
+		closeSync(openSync(mark, "wx", 0o600));
+	} catch (error) {
+		// This process can't write here: it holds nothing.
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") return "lost";
+		// Taken meanwhile, where the record has been written on.
+		if (lying(keeping, now)?.gen !== read.gen) return "lost";
+		return removeKept(keeping) && removed(mark) ? "none" : "lost";
 	}
 	keeping.gen = read.gen + 1;
 	if (!writeKept(keeping, read.kept)) return "lost";
-	try {
-		unlinkSync(markOf(keeping, read.gen - 1));
-	} catch {
-		// No mark of the generation before lies there.
-	}
+	removed(markOf(keeping, read.gen - 1));
 	return read.kept;
+}
+
+/** Remove `file`. Answers whether none lies there now. */
+function removed(file: string): boolean {
+	try {
+		unlinkSync(file);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "ENOENT";
+	}
 }
 
 /** Remove from `folder` each file that has lain past {@link SWEPT_AFTER_MS}. */

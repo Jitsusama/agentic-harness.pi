@@ -41,7 +41,7 @@ const { keepingOf, takeKept, writeKept } = await import(module);
 const keeping = keepingOf(folder, session);
 const kept = {
 	order: 1,
-	asks: [{ at: 1, order: 1, hash: "a".repeat(64), names: [{ repo: "octo/widgets", number: "7" }] }],
+	asks: [{ at: 1, order: 1, names: [{ repo: "octo/widgets", number: "7" }] }],
 	settled: [],
 	declined: [],
 };

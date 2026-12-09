@@ -22,7 +22,6 @@ import {
 	type Kept,
 	keepingOf,
 	keptFolder,
-	lineHash,
 	removeKept,
 	takeKept,
 	writeKept,
@@ -38,7 +37,6 @@ const NOW = Date.parse("2026-03-04T05:06:07Z");
 const ASK = {
 	at: NOW,
 	order: 1,
-	hash: lineHash("review octo/widgets#7"),
 	names: [{ repo: "octo/widgets", number: "7" }],
 };
 
