@@ -381,6 +381,11 @@ export interface SweepDeps extends UseSigns {
 	 * judged, whatever this says.
 	 */
 	walkFrom?: number;
+	/**
+	 * How many ended trees the first slice of a run holds, each slice
+	 * after it twice the one before; sixteen when absent.
+	 */
+	endedSlice?: number;
 }
 
 /** How often a sweep waiting its turn looks at the lock again, by default. */

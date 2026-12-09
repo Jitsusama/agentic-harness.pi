@@ -62,7 +62,7 @@ function readTimes(file: string): Map<string, number> {
 }
 
 /** The turns kept in `file`. */
-export function turnsAt(file: string): Turns {
+export function turnsAt(file: string, _now: number = Date.now()): Turns {
 	const times = readTimes(file);
 	return {
 		inTurn(trees) {
