@@ -57,8 +57,18 @@ export async function patchChanges(
 	try {
 		const index = join(scratch, "index");
 		await copyIndex(exec, treePath, index);
+		// The work tree is said, so that no setting of the tree's names
+		// another folder for the add to read (own-top.ts): one written
+		// since the carry looked would have its files hashed.
 		const git = (args: readonly string[]) =>
-			exec("env", [`GIT_INDEX_FILE=${index}`, "git", "-C", treePath, ...args]);
+			exec("env", [
+				`GIT_INDEX_FILE=${index}`,
+				"git",
+				"-C",
+				treePath,
+				`--work-tree=${treePath}`,
+				...args,
+			]);
 		const added = await git(["add", "-A"]);
 		if (added.code !== 0) return refused("take its changes", added.stderr);
 		mkdirSync(join(into, WRITING), { recursive: true });

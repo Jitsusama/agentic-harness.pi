@@ -37,6 +37,7 @@ import {
 	readHandover,
 	underHome,
 } from "./handover.ts";
+import { whyTopElsewhere } from "./own-top.ts";
 import { ownSettingsAsideOnRoom, type RoomTrees } from "./room-git.ts";
 
 /** One line settling says, as `pi-carry settle` prints it. */
@@ -209,6 +210,14 @@ async function judge(settling: Settling, tree: HandedTree): Promise<Judged> {
 		return { kind: "kept", why: "git couldn't say what it is." };
 	}
 	if (gitDir === common) return { kind: "stays" };
+	// Before any git reads its files: its changes are taken anew below,
+	// by an add that reads whichever folder its settings name.
+	const top = await ask("rev-parse", "--show-toplevel");
+	if (top === undefined) {
+		return { kind: "kept", why: "git couldn't say where its top lies." };
+	}
+	const elsewhere = await whyTopElsewhere(exec, folder, top);
+	if (elsewhere !== undefined) return { kind: "kept", why: elsewhere };
 	const holder = await settling.holderOf(folder);
 	if (holder !== undefined) return { kind: "kept", why: holder };
 	const branch = await ask("symbolic-ref", "--short", "-q", "HEAD");

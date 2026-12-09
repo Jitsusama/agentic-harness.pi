@@ -228,6 +228,47 @@ describe("letting the old place go", () => {
 		expect(existsSync(tree), "the worktree stays").toBe(true);
 	});
 
+	it("keeps a tree whose settings name a folder that isn't there as its work tree", async () => {
+		const { home, checkout, tree, from } = await homeWithWorktree();
+		await carried(home, from, [tree]);
+		await git(checkout, "config", "extensions.worktreeConfig", "true");
+		await git(
+			tree,
+			"config",
+			"--worktree",
+			"core.worktree",
+			join(home, "gone"),
+		);
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/gone".*core\.worktree.*unset/su),
+		});
+		expect(existsSync(tree), "the worktree stays").toBe(true);
+	});
+
+	// Told it has no work tree at all, git answers no top.
+	it("keeps a tree git can't say the top of", async () => {
+		const { home, checkout, tree, from } = await homeWithWorktree();
+		await carried(home, from, [tree]);
+		await git(checkout, "config", "extensions.worktreeConfig", "true");
+		await git(tree, "config", "--worktree", "core.bare", "true");
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: "git couldn't say where its top lies.",
+		});
+		expect(existsSync(tree), "the worktree stays").toBe(true);
+	});
+
 	it("refuses when no done file names the session", async () => {
 		const { home, from } = await homeWithWorktree();
 

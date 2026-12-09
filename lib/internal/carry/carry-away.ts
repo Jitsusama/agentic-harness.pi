@@ -44,7 +44,6 @@ import {
 	copyFileSync,
 	createReadStream,
 	createWriteStream,
-	realpathSync,
 	rmSync,
 	statSync,
 } from "node:fs";
@@ -79,6 +78,7 @@ import {
 	refusedAsUnread,
 } from "./last-copy.ts";
 import type { CarriedNote } from "./notes.ts";
+import { whyTopElsewhere } from "./own-top.ts";
 import {
 	ownSettingsAsideOnRoom,
 	type RoomTrees,
@@ -672,11 +672,12 @@ async function carryTreeAway(
 		};
 	}
 	const top = asked.stdout.trim();
-	if (realpathSync(top) !== realpathSync(path)) {
+	const elsewhere = await whyTopElsewhere(exec, path, top);
+	if (elsewhere !== undefined) {
 		return no(
 			pins?.worked().includes(path) === true
 				? refusedAsUnread(pins, top)
-				: `It lies inside another tree, ${top}, not a tree of its own.`,
+				: elsewhere,
 		);
 	}
 	const on = await headOf(exec, path);
