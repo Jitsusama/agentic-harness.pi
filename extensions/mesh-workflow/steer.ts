@@ -282,8 +282,13 @@ export const LOOK_GONE =
 export const LOOK_TAKES_CHOICES =
 	"An answer from outside this window came in words for something on the person's look list that takes only its choices, so nothing was answered and it still waits for a pick.";
 
-/** A stub: what the window will say of an answer to an earlier showing. */
-export const LOOK_SHOWN_AGAIN = "";
+/**
+ * What the window says of an answer that named another showing of its
+ * look than the one its record says: the look was pointed at again
+ * after the person read it, or the answer names none a look says.
+ */
+export const LOOK_SHOWN_AGAIN =
+	"An answer from outside this window named another showing of something on the person's look list than the one it now says, so nothing was answered, and the look is as it was.";
 
 /** The session a look's answer reaches, and its quest. */
 export interface Answering {
@@ -298,7 +303,9 @@ export interface Answering {
  * answered by the one on its quest now. When the look no longer waits
  * or isn't this session's to answer, `tell` says so on screen; when it
  * was this session's and left his list unanswered, the agent hears the
- * pick too, since nothing else will act on it. Answers whether the
+ * pick too, since nothing else will act on it. An answer naming a
+ * showing (`raised`) is held to the one the look's record says, and
+ * answers nothing, late or not, where they differ. Answers whether the
  * agent heard it.
  */
 export function answerLookSteered(
@@ -308,12 +315,19 @@ export function answerLookSteered(
 	say: (text: string) => void,
 	tell: (text: string) => void,
 ): boolean {
-	const { look: id, given } = steer;
+	const { look: id, given, raised } = steer;
 	const look = looksIn(looks).find((one) => one.id === id);
 	const ours =
 		look !== undefined &&
 		(look.session === answering.session ||
 			(look.quest !== undefined && look.quest === answering.quest));
+	// Held to the showing it read, where it names one: a look pointed
+	// at again keeps its id, and may ask something else of the same
+	// choices. Neither taken nor kept as a late pick.
+	if (ours && raised !== undefined && look.raised !== raised) {
+		tell(LOOK_SHOWN_AGAIN);
+		return false;
+	}
 	const answered =
 		ours && given !== undefined ? answerLook(looks, look.id, given) : undefined;
 	if (!answered) {

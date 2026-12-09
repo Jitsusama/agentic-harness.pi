@@ -153,15 +153,23 @@ In place of words ([Steer](steer.md)), a steer may carry an
   session's wants are made, so wants made anew after a park or
   a restart repeat no raising said before. A session reloaded
   onto this from before it keeps the wants it holds, which say
-  no raising and read none named, until it starts again. A
-  `raised` beside `look` is not read. An answer with
+  no raising and read none named, until it starts again. An
+  answer with
   `look` naming a look by its id in place of `want`, and `value`
   one of its choices, answers that look instead: it resolves
   with what he picked, and the agent is told what he answered and
   to what. It goes to the look's session's inbox, or its quest's
   when that session has ended, and a session answers only a look
   of its own or of its quest's. A look no longer waiting answers
-  nothing, and the window says so. An answer without a `want` or
+  nothing, and the window says so. A look keeps its id when it is
+  pointed at again, so its record says which showing it is
+  (`raised`, a count from one, one more at every pointing), and
+  an answer may name the one it read as `raised` beside `look`:
+  it is then taken only while the record still says that showing,
+  and otherwise answers nothing, is kept as no late pick, and the
+  window says so. An answer naming none is taken by whichever
+  showing stands. A look kept before looks counted says none, so
+  an answer naming one is not taken by it. An answer without a `want` or
   a `look`, with neither a `value` nor `other`, or with `other`
   for a look, is no act.
 

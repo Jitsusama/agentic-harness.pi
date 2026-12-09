@@ -253,7 +253,13 @@ export interface Look {
 	readonly expiresAt?: string;
 	/** The thread its session set, folding its looks whatever they open. */
 	readonly thread?: string;
-	/** Which showing of the look this is. A stub: nothing writes it yet. */
+	/**
+	 * Which showing of the look this is: a count from one, one more each
+	 * time it is pointed at, since a look pointed at again keeps its id
+	 * and its place and nothing else tells the two apart. An answer may
+	 * name the showing it read, and is then taken only while this still
+	 * says it. A look kept before looks counted has none.
+	 */
 	readonly raised?: number;
 	/** Waiting until the launcher says the person opened or cleared it. */
 	readonly state: LookState;
@@ -627,9 +633,14 @@ export function pointAt(
 	for (const one of folded.slice(0, -1))
 		markResolvedLook(dir, one, "replaced", now);
 	const asks = asksBack(pointing);
+	const id = place?.id ?? lookId(pointer, thread ? `thread ${thread}` : fold);
+	// Counted on from whatever the file last held, standing or not: an
+	// id is its thing's for good, so a look answered and pointed at
+	// again would otherwise say the first showing twice.
+	const shown = lookNow(dir, id)?.raised ?? 0;
 	const look: Look = {
 		v: 1,
-		id: place?.id ?? lookId(pointer, thread ? `thread ${thread}` : fold),
+		id,
 		at: place?.at ?? now.toISOString(),
 		session: pointer.session,
 		...(pointer.address ? { address: pointer.address } : {}),
@@ -660,6 +671,7 @@ export function pointAt(
 					expiresAt: new Date(now.getTime() + SHOWING_LASTS_MS).toISOString(),
 				}),
 		...(thread ? { thread } : {}),
+		raised: shown + 1,
 		state: "waiting",
 	};
 	writeWhole(
