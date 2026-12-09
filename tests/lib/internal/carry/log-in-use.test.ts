@@ -653,30 +653,33 @@ describe("whether the logs a session left here may be renamed", () => {
 
 	// The one way a record an older harness wrote, which says no pid
 	// namespace, is let go on a machine that keeps them.
-	it("reads this machine's own boot where it isn't told, believing a process of another gone", () => {
-		const before = {
-			...ITS_PI,
-			hostId: hostname(),
-			bootToken: "a-boot-that-has-since-ended",
-			pidSpace: "pid:[1]",
-		};
-		const registry = registryWith(JSON.stringify(opened(before)));
-		const quiet = {
-			probe: () => "gone" as const,
-			parked: () => false,
-			rosters: () => rostersKeep(),
-		};
-		const elsewhere = `the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`;
+	it.skipIf(HIDES_ITS_PID_SPACE)(
+		"reads this machine's own boot where it isn't told, believing a process of another gone",
+		() => {
+			const before = {
+				...ITS_PI,
+				hostId: hostname(),
+				bootToken: "a-boot-that-has-since-ended",
+				pidSpace: "pid:[1]",
+			};
+			const registry = registryWith(JSON.stringify(opened(before)));
+			const quiet = {
+				probe: () => "gone" as const,
+				parked: () => false,
+				rosters: () => rostersKeep(),
+			};
+			const elsewhere = `the process its record names was counted in another pid namespace than the one asked from, ${UNTOLD}`;
 
-		// A machine that can't name its boot believes none of another.
-		expect(logInUse(SESSION, registry, quiet)).toBe(
-			currentBootToken() === undefined ? elsewhere : undefined,
-		);
-		expect(
-			logInUse(SESSION, registry, { ...quiet, boot: () => undefined }),
-			"where the boot can't be read",
-		).toBe(elsewhere);
-	});
+			// A machine that can't name its boot believes none of another.
+			expect(logInUse(SESSION, registry, quiet)).toBe(
+				currentBootToken() === undefined ? elsewhere : undefined,
+			);
+			expect(
+				logInUse(SESSION, registry, { ...quiet, boot: () => undefined }),
+				"where the boot can't be read",
+			).toBe(elsewhere);
+		},
+	);
 
 	// A marker that is there and can't be looked at may be a park, and
 	// its holder starts the session again by its log's path.

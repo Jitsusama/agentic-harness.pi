@@ -122,20 +122,17 @@ export async function carriedToWhereItRan(
 	const workspaces = join(cache, "pi", "agentic-harness.pi", "quest-workspace");
 	const state = (of: string) =>
 		join(to.home, ".local", "state", "pi", "agentic-harness.pi", of);
+	/** Where the session's last arrival is recorded. */
+	const recordAt = join(workspaces, quest, "arrivals", `${session}.json`);
 	/** The arrival's record, whole, as its last arrival wrote it. */
-	const record = () =>
-		JSON.parse(
-			readFileSync(
-				join(workspaces, quest, "arrivals", `${session}.json`),
-				"utf8",
-			),
-		);
+	const record = () => JSON.parse(readFileSync(recordAt, "utf8"));
 	return {
 		/** The done file the session's carry wrote, which the arrival reads. */
 		done: doneFileOf(handoverOf(workspaces, quest, thisMachine()), session),
 		/** What the arrival's record keeps of who carried the session. */
 		kept: () => record().carried,
 		record,
+		recordAt,
 		/** Marks the session held parked here, on the log at `sessionFile`. */
 		parked: (sessionFile: string) =>
 			writeParked(

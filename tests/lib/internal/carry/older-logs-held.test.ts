@@ -9,6 +9,7 @@
 import {
 	chmodSync,
 	existsSync,
+	linkSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
@@ -39,6 +40,13 @@ const NAME = `2026-11-07_${SESSION}.jsonl`;
 const NOW = Date.parse("2026-12-08T13:21:00.431Z");
 /** What a log put aside at `NOW` is named with, after its own name. */
 const ASIDE = ".aside-20261208T132100431Z";
+
+/** What a disk that names no file twice answers a hard link with. */
+const namesNoneTwice = () => {
+	throw Object.assign(new Error("EPERM: operation not permitted, link"), {
+		code: "EPERM",
+	});
+};
 
 /** The header of a log of the session that ran in `cwd`. */
 const header = (cwd: string) =>
@@ -432,15 +440,72 @@ describe("the log the one that came is about to be placed over", () => {
 	it("is renamed where the disk names no file twice", () => {
 		const { coming, stood } = tookMore();
 
+		const kept = keptBefore(stood, coming, NOW, { name: namesNoneTwice });
+
+		expect(kept).toBe(`${stood}${ASIDE}`);
+		expect(
+			existsSync(stood),
+			"a first name for it, before the copy is written",
+		).toBe(false);
+		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toContain("typed here");
+	});
+
+	// Renamed there, it would write over the other arrival's kept log,
+	// and leave the folder with no log under its name.
+	it("takes the next free name where another arrival took the one it looked at, writing over nothing of its", () => {
+		const { coming, stood } = tookMore();
+		let named = 0;
+
 		const kept = keptBefore(stood, coming, NOW, {
-			name: () => {
-				throw new Error("EPERM: operation not permitted, link");
+			name: (from, to) => {
+				named += 1;
+				// Taken between the look for a free name and the link.
+				if (named === 1) writeFileSync(to, "another arrival's kept log");
+				linkSync(from, to);
 			},
 		});
 
-		expect(kept).toBe(`${stood}${ASIDE}`);
-		expect(existsSync(stood), "it stands under its name").toBe(false);
-		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toContain("typed here");
+		expect(kept).toBe(`${stood}${ASIDE}-2`);
+		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toBe(
+			"another arrival's kept log",
+		);
+		expect(statSync(stood).ino, "it stands under its name too").toBe(
+			statSync(`${stood}${ASIDE}-2`).ino,
+		);
+	});
+
+	// A done file and the log beside it are a quest's commands' to
+	// write: on their word, only the asked session's log is replaced.
+	it("throws where the one coming names another session than the arrival was asked for, leaving what stands as it is", () => {
+		const { coming, stood } = tookMore();
+		const was = readFileSync(stood, "utf8");
+
+		expect(() =>
+			keptBefore(stood, coming, NOW, { asked: "01b29222-asked" }),
+		).toThrow(
+			`the log that came names another session than 01b29222-asked, the one asked to arrive, so the log that stands at ${stood} isn't written over on its word`,
+		);
+
+		expect(readFileSync(stood, "utf8")).toBe(was);
+		expect(existsSync(`${stood}${ASIDE}`), "a second name for it").toBe(false);
+	});
+
+	it("keeps it as ever where the one coming names the session the arrival was asked for", () => {
+		const { coming, stood } = tookMore();
+
+		expect(keptBefore(stood, coming, NOW, { asked: SESSION })).toBe(
+			`${stood}${ASIDE}`,
+		);
+	});
+
+	// With no log standing there nothing is written over, whoever asks.
+	it("is nothing where no log stands there, whatever session was asked for", () => {
+		const { coming, stood } = tookMore();
+		rmSync(stood);
+
+		expect(
+			keptBefore(stood, coming, NOW, { asked: "01b29222-asked" }),
+		).toBeUndefined();
 	});
 
 	// Nothing is then written over it.
@@ -549,9 +614,7 @@ describe("the log the one that came is about to be placed over", () => {
 // the only log of the session there, under a name pi lists nowhere.
 describe("the log kept first, where the one that came wasn't placed after all", () => {
 	/** How a disk that names no file twice answers. */
-	const name = () => {
-		throw new Error("EPERM: operation not permitted, link");
-	};
+	const name = namesNoneTwice;
 
 	it("stands under its own name alone again", () => {
 		const store = folder(made, "store");

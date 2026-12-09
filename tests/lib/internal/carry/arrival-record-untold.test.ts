@@ -3,12 +3,15 @@
  * nobody (lib/internal/carry/arrival-record.ts). The record lies in
  * the quest's scratch, which the quest's own commands can write, and
  * what it names is said to a session as the machine's words: only a
- * path that is named as such a log, lies in pi's store and is a plain
- * file there is taken from it.
+ * path that is named as such a log, lies in pi's store, is a plain
+ * file there and names no other session is taken from it, and the
+ * record itself is read only as a plain file.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	mkdirSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	unlinkSync,
@@ -115,18 +118,56 @@ describe("the logs an arrival's record carries on as told to nobody", () => {
 		expect(untoldOf(scratch, SESSION, store)).toEqual([]);
 	});
 
-	it("leave out a path that climbs out of pi's store and back", () => {
-		const { scratch, store, keptLog, naming } = arrivedIn();
+	// Each such path begins with the store and leads to a plain file
+	// named as a log kept first, so only how it is written tells it.
+	it("leave out a path that climbs within pi's store, or out of it", () => {
+		const { scratch, store, under, keptLog, naming } = arrivedIn();
 		const kept = keptLog();
+		const elsewhere = folder(made, "elsewhere");
+		const outside = keptLog(undefined, elsewhere);
 		naming([]);
 		writeFileSync(
 			arrivalRecordOf(scratch, SESSION),
 			JSON.stringify({
-				untold: [`${store}/x/../${kept.slice(store.length + 1)}`],
+				untold: [
+					`${under}/../${kept.slice(store.length + 1)}`,
+					`${under}/../../${outside.slice(dirname(store).length + 1)}`,
+				],
 			}),
 		);
 
+		expect(dirname(elsewhere), "the two lie side by side").toBe(dirname(store));
 		expect(untoldOf(scratch, SESSION, store)).toEqual([]);
+	});
+
+	// Every log put aside on the machine is named so, whoever's it is.
+	it("leave out a log kept first whose header names another session, and take one that names this", () => {
+		const { scratch, store, keptLog, naming } = arrivedIn();
+		const others = keptLog("20261107T090000000Z");
+		writeFileSync(
+			others,
+			`${JSON.stringify({ type: "session", id: "01a19111-other" })}\n`,
+		);
+		const own = keptLog("20261108T090000000Z");
+		writeFileSync(own, `${JSON.stringify({ type: "session", id: SESSION })}\n`);
+		naming([others, own]);
+
+		expect(untoldOf(scratch, SESSION, store)).toEqual([own]);
+	});
+
+	it("leave out one that can't be looked at, and carry on the rest", () => {
+		const { scratch, store, under, keptLog, naming } = arrivedIn();
+		const first = keptLog("20261107T090000000Z");
+		const second = keptLog("20261108T090000000Z");
+		// A name longer than a disk takes: looking at it fails, and not
+		// as a file that is gone.
+		const unseen = join(
+			under,
+			`${"x".repeat(300)}.jsonl.aside-20261107T090000000Z`,
+		);
+		naming([first, unseen, second]);
+
+		expect(untoldOf(scratch, SESSION, store)).toEqual([first, second]);
 	});
 
 	it.each([
@@ -183,6 +224,36 @@ describe("the logs an arrival's record carries on as told to nobody", () => {
 		naming(all);
 
 		expect(untoldOf(scratch, SESSION, store)).toEqual(all.slice(2));
+	});
+
+	// A pipe read by its name is waited on for ever, and a link read
+	// through leads wherever the quest's commands pointed it.
+	it("are none, said at once, where what stands as the record is a pipe", () => {
+		const { scratch, store, keptLog, naming } = arrivedIn();
+		naming([keptLog()]);
+		const record = arrivalRecordOf(scratch, SESSION);
+		unlinkSync(record);
+		execFileSync("mkfifo", [record]);
+
+		expect(untoldOf(scratch, SESSION, store)).toEqual([]);
+	});
+
+	it("are none where what stands as the record is a link to one", () => {
+		const { scratch, store, keptLog, naming } = arrivedIn();
+		const kept = keptLog();
+		naming([kept]);
+		const record = arrivalRecordOf(scratch, SESSION);
+		const real = join(dirname(record), "real.json");
+		renameSync(record, real);
+
+		expect(untoldOf(scratch, SESSION, store), "with no record").toEqual([]);
+		symlinkSync(real, record);
+		expect(untoldOf(scratch, SESSION, store), "through a link").toEqual([]);
+		unlinkSync(record);
+		renameSync(real, record);
+		expect(untoldOf(scratch, SESSION, store), "as a plain file").toEqual([
+			kept,
+		]);
 	});
 
 	it("are none where the store is gone", () => {

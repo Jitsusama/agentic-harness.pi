@@ -3,8 +3,10 @@
  * came was written over it, where that one wasn't written after all
  * (lib/internal/carry/arrive.ts): it is left as it was found, unless
  * another file has its first name by then, as where another arrival
- * of the same carry placed its copy meanwhile. The write is stood in
- * for here, so the file falls where no test could otherwise put it.
+ * of the same carry placed its copy meanwhile. The copy is staged for
+ * real and the log that stands kept, and the step that gives the copy
+ * its name is stood in for here, so the file falls where no test
+ * could otherwise put it.
  */
 
 import {
@@ -20,7 +22,7 @@ import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carrie
 import { arrivals, fakeClock, SESSION, scratchOf } from "./support/arriving.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
-/** What the write of a session's log does in place of writing, where a test says. */
+/** What is done in place of giving a session's staged log its name, where a test says. */
 const write: { instead?: (file: string) => void } = {};
 
 vi.mock("../../../../lib/internal/write-whole.ts", async (original) => {
@@ -29,11 +31,16 @@ vi.mock("../../../../lib/internal/write-whole.ts", async (original) => {
 	return {
 		...real,
 		writeWholeBy: (...args: Parameters<typeof real.writeWholeBy>) => {
-			if (write.instead === undefined || !args[0].endsWith(".jsonl")) {
+			const [file, fill, options, filled] = args;
+			const instead = write.instead;
+			if (instead === undefined || !file.endsWith(".jsonl")) {
 				real.writeWholeBy(...args);
 				return;
 			}
-			write.instead(args[0]);
+			real.writeWholeBy(file, fill, options, (staged) => {
+				filled?.(staged);
+				instead(file);
+			});
 		},
 	};
 });

@@ -2,13 +2,14 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	carriedSessions,
@@ -311,7 +312,7 @@ describe("a session taken over from another machine", () => {
 	});
 
 	// What stands where it will be written is the caller's to keep.
-	it("hands where it will be written and the file that comes, ahead of the write", () => {
+	it("hands where it will be written and the whole copy that will stand there, ahead of the write", () => {
 		const store = folder();
 		const carried = join(folder(), FILE);
 		writeFileSync(carried, sessionText("01a19111-sbx1", "/Users/joel/src/app"));
@@ -319,6 +320,7 @@ describe("a session taken over from another machine", () => {
 		mkdirSync(join(earlier, ".."), { recursive: true });
 		writeFileSync(earlier, "what it was before it left\n");
 		const handed: string[] = [];
+		let copy = "";
 
 		placeTakenOver(
 			"01a19111-sbx1",
@@ -326,14 +328,49 @@ describe("a session taken over from another machine", () => {
 			"/home/joel/src/app",
 			store,
 			(path, coming) => {
-				handed.push(path, coming, readFileSync(path, "utf8"));
+				handed.push(path, readFileSync(path, "utf8"));
+				copy = coming;
+				handed.push(readFileSync(coming, "utf8"));
 			},
 		);
 
-		expect(handed).toEqual([earlier, carried, "what it was before it left\n"]);
-		expect(readFileSync(earlier, "utf8"), "then written over").toContain(
-			'"content":"hi"',
+		const placed = readFileSync(earlier, "utf8");
+		expect(handed).toEqual([earlier, "what it was before it left\n", placed]);
+		expect(placed, "then written over").toContain('"content":"hi"');
+		expect(JSON.parse(placed.split("\n")[0] ?? "").cwd).toBe(
+			"/home/joel/src/app",
 		);
+		expect(copy, "the copy is staged in the store, not the file carried").toBe(
+			join(earlier, "..", ".writing", basename(copy)),
+		);
+		expect(existsSync(copy), "the staged copy took the name").toBe(false);
+	});
+
+	// The file carried lies where its quest's commands can write, so what
+	// is held against the log that stands is never read from it again.
+	it("places what it handed, whatever becomes of the file carried since", () => {
+		const store = folder();
+		const carried = join(folder(), FILE);
+		writeFileSync(carried, sessionText("01a19111-sbx1", "/Users/joel/src/app"));
+		const whole = readFileSync(carried, "utf8");
+		const earlier = join(sessionFolderOf(store, "/home/joel/src/app"), FILE);
+		mkdirSync(join(earlier, ".."), { recursive: true });
+		writeFileSync(earlier, "what it was before it left\n");
+
+		placeTakenOver(
+			"01a19111-sbx1",
+			carried,
+			"/home/joel/src/app",
+			store,
+			() => {
+				writeFileSync(carried, `${whole.split("\n")[0]}\n`);
+			},
+		);
+
+		expect(
+			readFileSync(earlier, "utf8").split("\n").slice(1),
+			"every line after the header",
+		).toEqual(whole.split("\n").slice(1));
 	});
 
 	it("writes nothing where what it hands them to throws", () => {
@@ -356,6 +393,10 @@ describe("a session taken over from another machine", () => {
 			),
 		).toThrow("it couldn't be kept");
 		expect(readFileSync(earlier, "utf8")).toBe("what it was before it left\n");
+		expect(
+			readdirSync(join(earlier, "..", ".writing")),
+			"the copy staged for it",
+		).toEqual([]);
 	});
 
 	it("is never placed from a file that names another session", () => {

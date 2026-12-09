@@ -10,8 +10,14 @@
  * that can tell the session does.
  */
 
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeAll } from "../lib/internal/carry/support/machines.ts";
 import {
@@ -73,6 +79,72 @@ describe("pi-carry, arriving where the session's log stands under the name the o
 		expect(record().untold, "it was told, so none is carried on").toBe(
 			undefined,
 		);
+		expect(record().told, "the record names what was told").toEqual([before]);
+	});
+
+	// No later arrival finds that log again, so a steer that can't be
+	// written mustn't be the last word of it.
+	it("carries the name on where the session couldn't be told, and tells it once the next arrival can", {
+		timeout: 120_000,
+	}, async () => {
+		const { arrive, told, record, state, keptAs, steered } =
+			await cameBackToItsLog();
+		// A plain file where the steer inboxes go: none can be written.
+		rmSync(state("steer"), { recursive: true, force: true });
+		mkdirSync(dirname(state("steer")), { recursive: true });
+		writeFileSync(state("steer"), "no folder");
+
+		const untold = await arrive();
+		const before = keptAs.exec(untold.stderr)?.[1] ?? "";
+		const carriedOn = record();
+		rmSync(state("steer"));
+		const arrived = await arrive();
+
+		expect(untold.code, "it arrived whole").toBe(0);
+		expect(untold.stderr).toContain(
+			"pi-carry: couldn't tell the session of the older logs left: ",
+		);
+		expect(existsSync(before), "the log was kept first").toBe(true);
+		expect(carriedOn.untold).toEqual([before]);
+		expect(carriedOn.told, "nothing was told").toBe(undefined);
+		expect(arrived.code, "the next arrived whole").toBe(0);
+		expect(told().map((steer) => steer.text)).toEqual([steered(before)]);
+		expect(record().untold, "told, so no more carried").toBe(undefined);
+		expect(record().told).toEqual([before]);
+	});
+
+	// A steer names the first five and says the record names the rest.
+	it("names every log kept first in the steer or in the record the steer names, where more were carried on than a steer says", {
+		timeout: 90_000,
+	}, async () => {
+		const { arrive, told, record, recordAt, log, keptAs } =
+			await cameBackToItsLog();
+		const earlier = Array.from({ length: 6 }, (_, day) => {
+			const kept = `${log}.aside-2026110${day + 1}T090000000Z`;
+			writeFileSync(
+				kept,
+				`${JSON.stringify({ type: "session", id: SESSION })}\n`,
+			);
+			return kept;
+		});
+		writeFileSync(recordAt, JSON.stringify({ ...record(), untold: earlier }));
+
+		const arrived = await arrive();
+
+		const before = keptAs.exec(arrived.stderr)?.[1] ?? "";
+		const all = [...earlier, before];
+		const [steer, ...more] = told().map((one) => one.text);
+		expect(arrived.code, "it arrived whole").toBe(0);
+		expect(more, "one steer").toEqual([]);
+		expect(steer).toContain(
+			`; and 2 more, which its arrival's record named as it was written, ${recordAt}, `,
+		);
+		expect(
+			all.filter((kept) => steer?.includes(`${kept};`)),
+			"those the steer names",
+		).toEqual(earlier.slice(0, 5));
+		expect(record().told, "the record names every one").toEqual(all);
+		expect(record().untold, "told, so none is carried on").toBe(undefined);
 	});
 
 	// Its holder starts it by its log's path, which is the one that

@@ -140,9 +140,9 @@ it("records a session resumed at its start in the folder its log names", async (
 	expect(readRecord(SESSION)?.closedAt, "it runs again").toBeUndefined();
 });
 
-// Restore starts a session in the folder its record names: one whose
-// log names a folder that was removed since, or another machine's, is
-// recorded where its pi runs, which is a folder that is there.
+// A session whose log names a folder that was removed since, or
+// another machine's, keeps the folder its record named, which Restore
+// starts it in, and gains the folder its pi runs in beside it.
 it.each([
 	["is gone", () => join(root, "removed")],
 	[
@@ -153,7 +153,7 @@ it.each([
 		},
 	],
 ])(
-	"records a session resumed where the folder its log names %s in the folder its pi runs in",
+	"leaves a session resumed where the folder its log names %s recorded in the folder it named, with the one its pi runs in beside it",
 	async (_, named) => {
 		const pi = fakePi();
 		const state = createQuestState({

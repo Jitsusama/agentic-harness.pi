@@ -18,7 +18,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	doneFileOf,
@@ -352,6 +352,41 @@ describe("the log a carry's copy is placed over", () => {
 		readdirSync(sessionFolderOf(store, scratch)).filter((name) =>
 			name.includes(".aside-"),
 		);
+
+	// A done file and the log beside it are both a fenced command's to
+	// write: on their word alone, another session's log isn't replaced.
+	it("stands as it was, and the arrival fails saying why, where the done file and the copy name another session than the one arriving", async () => {
+		const other = "01a19111-others";
+		const { from, home, store, scratch } = await leftBehind("another");
+		const done = doneFileOf(from, SESSION);
+		const handover = readHandover(done);
+		if (handover?.sessionFile === undefined) throw new Error("none carried");
+		writeFileSync(done, JSON.stringify({ ...handover, session: other }));
+		const carriedLog = join(from, handover.sessionFile);
+		writeFileSync(
+			carriedLog,
+			readFileSync(carriedLog, "utf8").replace(SESSION, other),
+		);
+		const theirs = `${JSON.stringify({ type: "session", id: other })}\n${typed("the other session's own turn")}`;
+		const stands = join(sessionFolderOf(store, scratch), handover.sessionFile);
+		mkdirSync(dirname(stands), { recursive: true });
+		writeFileSync(stands, theirs);
+
+		const { whole, said } = await arriveAt(home, from, fakeClock(), [], {
+			sessions: store,
+		});
+
+		expect(whole, "it arrived whole").toBe(false);
+		expect(said).toContainEqual({
+			kind: "failed",
+			why: `${handover.sessionFile} couldn't be placed: the log that came names another session than ${SESSION}, the one asked to arrive, so the log that stands at ${stands} isn't written over on its word`,
+		});
+		expect(said.at(-1)).toEqual({ kind: "sessions", sessions: [] });
+		expect(readFileSync(stands, "utf8"), "the other session's log").toBe(
+			theirs,
+		);
+		expect(renamedIn(store, scratch), "none was kept").toEqual([]);
+	});
 
 	it("is kept under another name first, which the last line says, where it took a message here the copy doesn't hold", async () => {
 		const { from, home, store, scratch } = await leftBehind("another");
