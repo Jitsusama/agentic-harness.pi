@@ -4,7 +4,10 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolveReference } from "../../../lib/core/review/index.ts";
+import {
+	type Change,
+	resolveReference,
+} from "../../../lib/core/review/index.ts";
 import { type Census, census } from "../../../lib/mesh/liveness.ts";
 import {
 	ASK_EVERY_MS,
@@ -182,13 +185,24 @@ async function endLooksOfEndedCells(
  * {@link LOOKS_ASK_TIMEOUT_MS} counts as unanswered.
  */
 async function hostedStateOf(change: string): Promise<HostedState | undefined> {
+	return (await hostedChangeOf(change))?.state;
+}
+
+/**
+ * A change as the host whose review provider claims its URL has it, or
+ * none when no provider claims it or the host is slower than
+ * {@link LOOKS_ASK_TIMEOUT_MS}.
+ */
+export async function hostedChangeOf(
+	change: string,
+): Promise<Change | undefined> {
 	const found = resolveReference(change);
 	if (!found.resolved || !found.provider.changes) return undefined;
 	const fetched = found.provider.changes.fetch(found.change);
 	const late = new Promise<undefined>((settle) => {
 		setTimeout(() => settle(undefined), LOOKS_ASK_TIMEOUT_MS).unref();
 	});
-	return (await Promise.race([fetched, late]))?.state;
+	return Promise.race([fetched, late]);
 }
 
 /** What the agent reads when looks of its own expired off the person's list. */

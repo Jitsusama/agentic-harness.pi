@@ -3,6 +3,7 @@
  * staging code it holds, and no carry is staged through a link.
  */
 
+import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -14,7 +15,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -184,5 +185,91 @@ describe("staging a carry", () => {
 
 		expect(ran, "its work never ran").toBe(false);
 		expect(readdirSync(elsewhere), "nothing was made where it led").toEqual([]);
+	});
+});
+
+// A start about to take a done file's name away asks this first: a
+// staging folder is judged by whether its owner's done file stands.
+describe("finishing the carries staged for a handover, with no carry of its own", () => {
+	/** A staging folder a carry of `owner` whose process is gone left, holding an earlier done file. */
+	const leftBy = (stage: StageModule, into: string, owner: string) => {
+		const left = join(stage.stagingOf(into), "carrying-left");
+		mkdirSync(join(left, ".before"), { recursive: true });
+		writeFileSync(join(left, ".before", `${owner}.done.json`), "earlier\n");
+		writeFileSync(
+			join(left, ".carry.json"),
+			JSON.stringify({
+				into,
+				owner,
+				machine: hostname(),
+				pid: spawnSync(process.execPath, ["-e", ""]).pid,
+				placed: [`${owner}.done.json`, "g.bundle"],
+			}),
+		);
+		return left;
+	};
+
+	it("makes nothing where no carry ever staged for it", async () => {
+		const into = handover();
+		const stage = await copyOfStage();
+
+		stage.finishStaged(into);
+
+		expect(readdirSync(dirname(dirname(dirname(into))))).toEqual(["QEST-1"]);
+	});
+
+	it("drops the folder of a carry whose done file stands, keeping what it placed", async () => {
+		const into = handover();
+		const stage = await copyOfStage();
+		writeFileSync(join(into, "s-g.done.json"), "later\n");
+		writeFileSync(join(into, "g.bundle"), "carried\n");
+		leftBy(stage, into, "s-g");
+
+		stage.finishStaged(into);
+
+		expect(readdirSync(stage.stagingOf(into)), "staged still").toEqual([]);
+		expect(readFileSync(join(into, "s-g.done.json"), "utf8")).toBe("later\n");
+		expect(readdirSync(into).sort()).toEqual(["g.bundle", "s-g.done.json"]);
+	});
+
+	it("puts back what a carry that never wrote its done file replaced", async () => {
+		const into = handover();
+		const stage = await copyOfStage();
+		writeFileSync(join(into, "g.bundle"), "carried\n");
+		leftBy(stage, into, "s-g");
+
+		stage.finishStaged(into);
+
+		expect(readdirSync(stage.stagingOf(into)), "staged still").toEqual([]);
+		expect(readdirSync(into)).toEqual(["s-g.done.json"]);
+		expect(readFileSync(join(into, "s-g.done.json"), "utf8")).toBe("earlier\n");
+	});
+
+	it("reads nothing through a staging folder that is a link", async () => {
+		const into = handover();
+		const stage = await copyOfStage();
+		const elsewhere = mkdtempSync(join(tmpdir(), "carry-elsewhere-"));
+		made.push(elsewhere);
+		writeFileSync(join(into, "g.bundle"), "carried\n");
+		mkdirSync(dirname(stage.stagingOf(into)), { recursive: true });
+		symlinkSync(elsewhere, stage.stagingOf(into));
+		leftBy(stage, into, "s-g");
+
+		stage.finishStaged(into);
+
+		expect(readdirSync(elsewhere), "what it led to").toEqual(["carrying-left"]);
+		expect(readdirSync(into), "nothing was taken out").toEqual(["g.bundle"]);
+	});
+
+	it("throws, finishing nothing, where the handover is a link", async () => {
+		const into = handover();
+		const stage = await copyOfStage();
+		leftBy(stage, into, "s-g");
+		renameSync(into, `${into}.moved`);
+		symlinkSync(`${into}.moved`, into);
+
+		expect(() => stage.finishStaged(into)).toThrow(/is a link or no folder/);
+
+		expect(readdirSync(stage.stagingOf(into))).toEqual(["carrying-left"]);
 	});
 });

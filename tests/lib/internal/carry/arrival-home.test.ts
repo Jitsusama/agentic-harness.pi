@@ -20,6 +20,7 @@ import {
 	arrivalSaidHome,
 	sayArrivalHome,
 	sayArriving,
+	startedSince,
 } from "../../../../lib/internal/carry/arrival-home.ts";
 import {
 	arrivalLeftOf,
@@ -259,6 +260,25 @@ describe("what a worker said home of an arrival", () => {
 		expect(ask(workspaces)).toBeUndefined();
 	});
 
+	// A carry whose done file a start set aside stands under no name, so
+	// the one asking names it: its own time is what a word is weighed
+	// against, not whatever done file the quest holds by then.
+	it("weighs a word against the carry it is asked of, where one is named", () => {
+		const workspaces = folder(made, "workspaces");
+		taken(carried(workspaces), WORD);
+		const named = (at: number) =>
+			ask(workspaces, { carry: { at, quests: [QUEST] } });
+
+		expect(named(CARRIED), "said since that carry").toHaveProperty(
+			"whole",
+			false,
+		);
+		expect(
+			named(Date.parse(WORD.at) + 61_000),
+			"said before that carry",
+		).toBeUndefined();
+	});
+
 	it("reads an arrival under way as no word, though an older one elsewhere said not whole", () => {
 		const workspaces = folder(made, "workspaces");
 		taken(carried(workspaces, "QEST-20261107-OLDER1"), {
@@ -441,5 +461,97 @@ describe("what a worker said home of an arrival", () => {
 		});
 
 		expect(ask(workspaces)).toHaveProperty("why", "The newer.");
+	});
+
+	// A word that a carry failed before anything started is weighed
+	// against this: a machine saying since that carry that the session's
+	// arrival is under way, or came whole, says a pi did start.
+	describe("whether any machine said home since a carry that a pi started there", () => {
+		const since = (scratch: string) => startedSince(scratch, SESSION, CARRIED);
+		/** A word that the session came whole. */
+		const CAME = { session: SESSION, at: AT, whole: true };
+
+		it.each([
+			["its arrival is under way", { arriving: true }],
+			["it came whole", { whole: true }],
+			["nothing of how it went", {}],
+			["something else than whether it came whole", { whole: "no" }],
+		])("is so where one said %s, whichever machine", (_, said) => {
+			const scratch = carried(folder(made, "workspaces"));
+			taken(scratch, { session: SESSION, at: AT, ...said }, "skiff");
+
+			expect(since(scratch), "said since").toBe(true);
+		});
+
+		// An arrival that didn't come whole started no pi, which is what
+		// the word it is weighed against says too.
+		it("isn't where all that was said is that it didn't come whole", () => {
+			const scratch = carried(folder(made, "workspaces"));
+			taken(scratch, WORD, "skiff");
+
+			expect(since(scratch), "said since").toBe(false);
+		});
+
+		it("is so where one machine said it didn't come whole and another that it did", () => {
+			const scratch = carried(folder(made, "workspaces"));
+			taken(scratch, WORD, "skiff");
+			taken(scratch, CAME, "kestrel");
+
+			expect(since(scratch), "said since").toBe(true);
+		});
+
+		it("isn't where none said anything, or only of another session or an earlier carry", () => {
+			const none = carried(folder(made, "workspaces"));
+			const other = carried(folder(made, "workspaces"));
+			taken(other, { ...CAME, session: "01a19111-another" });
+			const earlier = carried(folder(made, "workspaces"));
+			taken(earlier, {
+				...CAME,
+				at: new Date(CARRIED - 61_000).toISOString(),
+			});
+
+			expect(since(none), "none").toBe(false);
+			expect(since(other), "another session").toBe(false);
+			expect(since(earlier), "an earlier carry").toBe(false);
+		});
+
+		// Left out, a word from a machine whose clock runs ahead would let
+		// the word that the carry failed stand, and a start in beside it.
+		it("is so within a minute before the carry, and however far ahead of this clock it is stamped", () => {
+			const behind = carried(folder(made, "workspaces"));
+			taken(behind, {
+				...CAME,
+				at: new Date(CARRIED - 59_000).toISOString(),
+			});
+			const ahead = carried(folder(made, "workspaces"));
+			taken(ahead, { ...CAME, at: new Date(NOW + 61_000).toISOString() });
+			const far = carried(folder(made, "workspaces"));
+			taken(far, { ...CAME, at: new Date(NOW + 86_400_000).toISOString() });
+
+			expect(since(behind), "a clock behind").toBe(true);
+			expect(since(ahead), "stamped a minute ahead").toBe(true);
+			expect(since(far), "stamped a day ahead").toBe(true);
+		});
+
+		it("reads nothing through a folder that is a link, or for a session no file is named for", () => {
+			const elsewhere = folder(made, "elsewhere");
+			const real = taken(elsewhere, CAME, "real");
+			const scratch = carried(folder(made, "workspaces"));
+			symlinkSync(dirname(real), join(scratch, "outbox.from-kestrel"));
+
+			// What an id joined to a path unread would find, from a worker's
+			// own folder: a word beside it that names that id.
+			const climbing = carried(folder(made, "workspaces"));
+			mkdirSync(join(climbing, "outbox.from-kestrel"));
+			writeFileSync(
+				join(climbing, "x.arrival.json"),
+				JSON.stringify({ ...CAME, session: "../x" }),
+			);
+
+			expect(since(scratch), "the folder a link").toBe(false);
+			expect(startedSince(climbing, "../x", CARRIED), "no file named").toBe(
+				false,
+			);
+		});
 	});
 });
