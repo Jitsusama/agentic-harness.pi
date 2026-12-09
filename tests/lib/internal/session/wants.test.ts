@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	ASKED_CHARS,
 	answerWant,
+	askFrom,
 	createOwnWants,
 	createWants,
 	forgetWants,
@@ -614,6 +615,64 @@ describe("an ask answered from away", () => {
 			false,
 		);
 		plain();
+	});
+
+	// An answer is read off one ask and sent a moment later: an ask raised
+	// over it meanwhile, offering the same value, took it as its own.
+	it("says which raising an ask is, and takes an answer naming one only while the want says it", () => {
+		const { heard, wants } = bound();
+		const send: GivenAnswer[] = [];
+		const remove: GivenAnswer[] = [];
+		const raisedNow = () => {
+			const last = heard.at(-1);
+			return last !== undefined && "ask" in last ? last.ask?.raised : undefined;
+		};
+		wants.raise("approval", "Send the draft?", AT, {
+			choices: [{ value: "yes", label: "Yes" }],
+			take: (given) => send.push(given),
+		});
+		const first = raisedNow();
+		const lowerSecond = wants.raise("approval", "Remove the tree?", LATER, {
+			choices: [{ value: "yes", label: "Yes" }],
+			take: (given) => remove.push(given),
+		});
+		const second = raisedNow();
+		const id = wantId("approval", AT.toISOString());
+		const yes = { value: "yes" };
+
+		expect(
+			[typeof first, typeof second, first !== second],
+			"each ask names a raising of its own",
+		).toEqual(["number", "number", true]);
+		expect(
+			answerWant(id, yes, wants, first),
+			"an answer to the ask beneath",
+		).toBe(false);
+		expect(answerWant(id, yes, wants, second), "one to the ask said").toBe(
+			true,
+		);
+		lowerSecond();
+		expect(raisedNow(), "the first is said again as itself").toBe(first);
+		expect(answerWant(id, yes, wants, second), "one to the ask lowered").toBe(
+			false,
+		);
+		expect(answerWant(id, yes, wants, first), "one to the ask now said").toBe(
+			true,
+		);
+		expect(answerWant(id, yes, wants), "one naming none, as before").toBe(true);
+		expect({ send, remove }, "what each panel took").toEqual({
+			send: [yes, yes],
+			remove: [yes],
+		});
+	});
+
+	it("reads a raising from outside only where it is a count", () => {
+		const read = (raised: unknown) => askFrom({ choices: [], raised });
+
+		expect(read(3), "a count").toEqual({ choices: [], raised: 3 });
+		for (const none of ["3", 0, -1, 1.5, null]) {
+			expect(read(none), `no count: ${String(none)}`).toEqual({ choices: [] });
+		}
 	});
 
 	it("is answered by nothing on wants from before answers were kept", () => {

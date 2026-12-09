@@ -41,6 +41,11 @@
  * paragraphs kept, since a run ending on several questions said only the
  * last of them, cut to a line, and the person couldn't answer from the
  * launcher (KP0L6A, 24 November).
+ *
+ * Long because the order of a want's raisings, what it says and which
+ * ask takes an answer are one closure's state, read from outside in the
+ * shapes kept beside it, and a split would pass that state between
+ * files.
  */
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
@@ -110,6 +115,12 @@ export interface WantAsk {
 	readonly allowOther?: boolean;
 	/** The look this ask answers, when it was raised for one. */
 	readonly look?: WantLook;
+	/**
+	 * Which raising of its want this ask is, a count its session keeps:
+	 * an answer naming it is taken only while that raising is the one
+	 * the want says.
+	 */
+	readonly raised?: number;
 }
 
 /** The one answer a look asking nothing back offers: that it was seen. */
@@ -382,7 +393,7 @@ export interface Wants {
 	 * answering whether a panel took it. Nothing takes one for a want
 	 * that has ended, that is no ask, or whose ask offers no such answer.
 	 */
-	answer?(id: string, given: GivenAnswer): boolean;
+	answer?(id: string, given: GivenAnswer, raised?: number): boolean;
 	/** Say the wants on this bus from now on, and say those standing on it. */
 	bind(bus: EventBus): void;
 	/** Stop saying anything on this bus, if it is the one bound. */
@@ -795,6 +806,7 @@ export function answerWant(
 	id: string,
 	given: GivenAnswer,
 	wants: Wants = sessionWants(),
+	raised?: number,
 ): boolean {
-	return wants.answer?.(id, given) ?? false;
+	return wants.answer?.(id, given, raised) ?? false;
 }

@@ -251,6 +251,12 @@ export interface Steer {
 	/** What an `answer` gives the ask: a choice's value, or words. */
 	readonly given?: GivenAnswer;
 	/**
+	 * Which raising of its want an `answer` answers, as the ask it read
+	 * said (`raised`, lib/internal/session/wants.ts), when the writer
+	 * names one.
+	 */
+	readonly raised?: number;
+	/**
 	 * Whether its words go into the run under way, rather than waiting for
 	 * it to end; only for words, never for an act, and honoured only for a
 	 * steer naming the person or nobody (extensions/mesh-workflow/steer.ts).

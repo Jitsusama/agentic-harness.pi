@@ -392,6 +392,25 @@ describe("the steer inbox", () => {
 		).toBeUndefined();
 	});
 
+	it("reads which raising an answer names, and no answer from one naming what is none", () => {
+		const want = "question@2026-11-12T06:00:00.000Z";
+		const answer = (raised: unknown) =>
+			steerFrom(
+				JSON.stringify({ act: "answer", want, value: "keep", raised }),
+				"f",
+			);
+
+		expect(answer(4), "a raising named").toMatchObject({
+			act: "answer",
+			given: { value: "keep" },
+			raised: 4,
+		});
+		expect(answer(undefined)?.raised, "none named").toBeUndefined();
+		for (const none of ["4", 0, -2, 2.5, null]) {
+			expect(answer(none), `no raising: ${String(none)}`).toBeUndefined();
+		}
+	});
+
 	it("takes from the machine only how a secret ask sent home ended, in words", () => {
 		const want = "secret-ask@2026-12-02T19:00:00.000Z";
 		const line = '{"state":"refused","why":"refused by Joel"}';

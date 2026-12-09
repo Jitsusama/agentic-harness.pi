@@ -79,6 +79,41 @@ describe("an answer steered from the launcher", () => {
 		lower();
 	});
 
+	it("gives an answer naming a raising to no ask raised over it since", () => {
+		const { taken, lower } = open();
+		const over: GivenAnswer[] = [];
+		const lowerOver = withSession("s1", () =>
+			sessionWants().raise("question", "Drop the bar?", AT, {
+				choices: [{ value: "keep", label: "Keep it" }],
+				take: (given) => over.push(given),
+			}),
+		);
+		const told: string[] = [];
+
+		// The first ask's raising: wants fresh to this session count from one.
+		const took = answerSteered(
+			{
+				text: "",
+				act: "answer",
+				want: WANT,
+				given: { value: "keep" },
+				raised: 1,
+				file: "f",
+			},
+			"s1",
+			(text) => told.push(text),
+		);
+
+		expect(took, "the ask raised since took it").toBe(false);
+		expect({ taken, over }, "neither ask took it").toEqual({
+			taken: [],
+			over: [],
+		});
+		expect(told, "the window says why").toEqual([ANSWER_GONE]);
+		lowerOver();
+		lower();
+	});
+
 	it("says on screen that the question moved on, when its ask is gone", () => {
 		const { taken, lower } = open();
 		lower();
