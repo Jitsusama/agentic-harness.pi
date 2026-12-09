@@ -11,14 +11,22 @@
  * `../sweep-put-aside.test.ts`.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENDED_KEPT } from "../../../../lib/core/work/sweep-idle-kept.ts";
 import { ENDED_PUT_ASIDE } from "../../../../lib/core/work/sweep-why.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	disposeAll,
+	exec,
 	landed,
 	settleWork,
 	setUp,
@@ -47,6 +55,20 @@ async function leftWithWork(
 	await settleWork(tree, "README.md", "notes.txt");
 	return tree;
 }
+
+/** What a run remembers of the ended trees it kept, by path. */
+const remembered = (state: string): Record<string, unknown> =>
+	existsSync(join(state, ENDED_KEPT))
+		? JSON.parse(readFileSync(join(state, ENDED_KEPT), "utf8"))
+		: {};
+
+/** Git, cut off at its limit where it is asked `word` of a tree aside. */
+const cutOffAside =
+	(word: string): typeof exec =>
+	(command, args) =>
+		args.includes(word) && args.some((arg) => arg.includes(".going-"))
+			? Promise.resolve({ code: 124, stdout: "", stderr: "" })
+			: exec(command, args);
 
 /** The refs under refs/pi-aside in `main`. */
 const asides = async (main: string) =>
@@ -257,5 +279,66 @@ describe("putting an ended tree's work aside before it goes", () => {
 		expect(second.endedStood, "passed over as kept before").toBe(1);
 		expect(await git(tree, "status", "--porcelain")).toBe(before);
 		expect(await asides(main)).toEqual([]);
+	});
+
+	it("keeps one whose reflog git was cut off reading, and takes it the next run", async () => {
+		const { main, state, cut, sweep } = await setUp();
+		const tree = await leftWithWork(cut, "left-unread");
+		const before = await git(tree, "status", "--porcelain");
+		// Reading its status wrote its index, which is made old again.
+		await settleWork(tree, "README.md", "notes.txt");
+
+		const first = await sweep([], undefined, {
+			...paced,
+			exec: cutOffAside("reflog"),
+		});
+
+		expect(first.taken, "a reflog unread is not an empty one").toEqual([]);
+		expect(first.kept.map((kept) => kept.path)).toEqual([tree]);
+		expect(first.kept[0]?.why).toContain(
+			`${UNCOMMITTED_KEPT}; not put aside: `,
+		);
+		expect(await git(tree, "status", "--porcelain")).toBe(before);
+		expect(await asides(main)).toEqual([]);
+		expect(remembered(state), "no verdict, so none is remembered").toEqual({});
+
+		const second = await sweep([], undefined, paced);
+
+		expect(second.kept, "nothing keeps it now").toEqual([]);
+		expect(second.taken.map((taken) => taken.path)).toEqual([tree]);
+	});
+
+	it("takes one an unpaced run kept before, once a runner paces its takes", async () => {
+		const { main, cut, sweep } = await setUp();
+		const tree = await leftWithWork(cut, "left-for-the-paced");
+
+		const first = await sweep([]);
+		const second = await sweep([], undefined, paced);
+
+		expect(first.kept).toEqual([{ path: tree, why: UNCOMMITTED_KEPT }]);
+		expect(second.taken.map((taken) => taken.path)).toEqual([tree]);
+		expect(await asides(main)).toHaveLength(1);
+	});
+
+	it("says which ref holds its work where the tree then can't be removed", async () => {
+		const { main, cut, sweep } = await setUp();
+		const tree = await leftWithWork(cut, "left-read-only");
+		mkdirSync(join(tree, "locked"));
+		writeFileSync(join(tree, "locked", "held.txt"), "can't be removed\n");
+		await settleWork(tree, "README.md", "notes.txt", "locked/held.txt");
+		chmodSync(join(tree, "locked"), 0o555);
+
+		const outcome = await sweep([], undefined, paced);
+
+		const [left] = readdirSync(dirname(tree)).filter((name) =>
+			name.startsWith(`${basename(tree)}.going-`),
+		);
+		if (left !== undefined)
+			chmodSync(join(dirname(tree), left, "locked"), 0o755);
+		const [ref] = await asides(main);
+		expect(ref, "its work was put aside first").toBeDefined();
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.refused.map((refused) => refused.path)).toEqual([tree]);
+		expect(outcome.refused[0]?.why).toContain(`; its work is held by ${ref}`);
 	});
 });

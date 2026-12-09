@@ -6,16 +6,21 @@
  * and only git can be asked whether what it wrote holds that.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
+	mkdtempSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../lib/core/exec/index.ts";
 import {
 	INDEX_BEFORE,
 	type NotAside,
@@ -34,8 +39,25 @@ afterEach(() => {
 /** A day on, so nothing a test just wrote reads as changed since. */
 const LATER = () => Date.now() + 24 * 60 * 60 * 1000;
 
-/** A repository with one worktree on a branch of its own, and what names it. */
-async function treeOf(name = "topic") {
+/** Two days back, as a file left alone since. */
+const settled = (...paths: string[]) => {
+	const then = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+	for (const path of paths) utimesSync(path, then, then);
+};
+
+/** The real exec, but for a git command holding `word`, cut off by its clock. */
+const cutOffAt =
+	(word: string): Exec =>
+	(command, args) =>
+		args.includes(word)
+			? Promise.resolve({ code: 124, stdout: "", stderr: "" })
+			: exec(command, args);
+
+/**
+ * A repository with one worktree on a branch of its own, in a folder
+ * named for `folder`, and what names it.
+ */
+async function treeOf(name = "topic", folder = name) {
 	const main = await freshRepo("aside");
 	dirs.push(main);
 	writeFileSync(join(main, ".gitignore"), "node_modules/\n*.log\nsecret.env\n");
@@ -43,7 +65,7 @@ async function treeOf(name = "topic") {
 	writeFileSync(join(main, "gone.txt"), "to be deleted\n");
 	await git(main, "add", "-A");
 	await git(main, "commit", "-qm", "what the tree starts from");
-	const tree = `${main}-${name}`;
+	const tree = `${main}-${folder}`;
 	dirs.push(tree);
 	await git(main, "worktree", "add", "-q", "-b", name, tree);
 	const gitDir = await git(tree, "rev-parse", "--absolute-git-dir");
@@ -146,6 +168,7 @@ describe("putting a tree's work aside", () => {
 				),
 			);
 		}
+		expect(await git(tree, "symbolic-ref", "--short", "HEAD")).toBe("topic");
 
 		expect(await statusOf(tree)).toBe(before);
 		expect(readFileSync(join(tree, "kept.txt"), "utf8")).toBe(
@@ -158,10 +181,90 @@ describe("putting a tree's work aside", () => {
 			"kept.txt\nnew-staged.txt",
 		);
 		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
-		for (const words of aside.restore) {
-			expect(record).toContain(`git ${words.join(" ")}`);
-		}
 		expect(record).toContain("it holds uncommitted changes");
+	});
+
+	it("brings it back by the record's lines as a shell reads them, whatever its names hold", async () => {
+		// A branch may hold what a shell would run, and a folder a space.
+		const branch = ["it's-$(touch$", "{IFS}pwned);x"].join("");
+		const { main, tree, ask } = await treeOf(branch, "with a space");
+		workIn(tree);
+		await git(tree, "add", "kept.txt", "new-staged.txt");
+		rmSync(join(tree, "node_modules"), { recursive: true });
+		const before = await statusOf(tree);
+		const where = mkdtempSync(join(tmpdir(), "aside-shell-"));
+		dirs.push(where);
+
+		const aside = put(await putAside(exec, ask()));
+		await git(main, "worktree", "remove", "--force", tree);
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		const lines = record
+			.split("\n")
+			.filter((line) => line.startsWith("    git "))
+			.map((line) => line.trim().replace(/(?<==)REF(?=\^)/, aside.ref));
+		for (const line of lines) {
+			execFileSync("sh", ["-c", line], { cwd: where, stdio: "pipe" });
+		}
+
+		expect(
+			lines.length,
+			"the tree, its files, what was staged, its branch",
+		).toBe(4);
+		expect(await statusOf(tree)).toBe(before);
+		expect(await git(tree, "symbolic-ref", "--short", "HEAD")).toBe(branch);
+		expect(await git(tree, "diff", "--cached", "--name-only")).toBe(
+			"kept.txt\nnew-staged.txt",
+		);
+		expect(existsSync(join(where, "pwned")), "nothing in a name ran").toBe(
+			false,
+		);
+	});
+
+	it("brings back one whose branch has gone since, at the commit it stood at", async () => {
+		const { main, tree, ask } = await treeOf();
+		workIn(tree);
+		const before = await statusOf(tree);
+
+		const aside = put(await putAside(exec, ask()));
+		await git(main, "worktree", "remove", "--force", tree);
+		await git(main, "branch", "-q", "-D", "topic");
+		for (const words of aside.restore.slice(0, 3)) {
+			await git(
+				main,
+				...words.map((word) =>
+					word.replace(/^(--source=)?REF/, `$1${aside.ref}`),
+				),
+			);
+		}
+
+		expect(await statusOf(tree)).toBe(before);
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(aside.head);
+	});
+
+	it("names the branch it stood on where a tag has its name", async () => {
+		const { main, ask } = await treeOf();
+		await git(main, "tag", "topic");
+
+		const aside = put(await putAside(exec, ask()));
+
+		expect(aside.branch).toBe("topic");
+	});
+
+	it("holds a file its sparse checkout leaves out, which is on no disk", async () => {
+		const { main, tree, ask } = await treeOf();
+		await git(tree, "sparse-checkout", "set", "--no-cone", "/*", "!/gone.txt");
+		expect(existsSync(join(tree, "gone.txt")), "left out").toBe(false);
+		writeFileSync(join(tree, "kept.txt"), "changed beside it\n");
+
+		const aside = put(await putAside(exec, ask()));
+
+		expect(aside.files).toBe(1);
+		expect(await git(main, "show", `${aside.ref}:gone.txt`)).toBe(
+			"to be deleted",
+		);
+		expect(await git(main, "show", `${aside.ref}:kept.txt`)).toBe(
+			"changed beside it",
+		);
 	});
 
 	it("keeps each commit only the tree's reflog held", async () => {
@@ -243,7 +346,7 @@ describe("what keeps a tree's work from being put aside", () => {
 		await asItWas(setup, index);
 	});
 
-	it("a file changed since the time it must have been still", async () => {
+	it("an index changed since the time it must have been still", async () => {
 		const setup = await treeOf();
 		workIn(setup.tree);
 		const index = readFileSync(join(setup.gitDir, "index"));
@@ -253,8 +356,96 @@ describe("what keeps a tree's work from being put aside", () => {
 		);
 
 		expect(answer.settles, "time alone lifts it").toBe(true);
-		expect(answer.kept).toMatch(/within the day/);
+		expect(answer.kept).toBe("git's index of it changed within the day");
 		await asItWas(setup, index);
+	});
+
+	it("a file changed since the time it must have been still", async () => {
+		const setup = await treeOf();
+		workIn(setup.tree);
+		settled(join(setup.gitDir, "index"));
+		const index = readFileSync(join(setup.gitDir, "index"));
+
+		const answer = kept(
+			await putAside(exec, setup.ask({ stillSince: Date.now() - 60_000 })),
+		);
+
+		expect(answer.settles, "time alone lifts it").toBe(true);
+		expect(answer.kept).toBe("a file of it changed within the day");
+		await asItWas(setup, index);
+	});
+
+	it("a file changed since then below a folder git ignores whole", async () => {
+		const setup = await treeOf();
+		const scratch = join(setup.tree, "scratch");
+		writeFileSync(join(setup.tree, ".gitignore"), "scratch/\n");
+		mkdirSync(scratch);
+		writeFileSync(join(scratch, "notes.md"), "still being written\n");
+		// A folder's time moves only as names come and go in it.
+		settled(
+			join(setup.gitDir, "index"),
+			join(setup.tree, ".gitignore"),
+			scratch,
+		);
+		const index = readFileSync(join(setup.gitDir, "index"));
+
+		const answer = kept(
+			await putAside(exec, setup.ask({ stillSince: Date.now() - 60_000 })),
+		);
+
+		expect(answer.settles, "time alone lifts it").toBe(true);
+		expect(answer.kept).toBe("a file of it changed within the day");
+		await asItWas(setup, index);
+	});
+
+	it.each(["commit-tree", "diff-index", "reflog", "rev-list", "update-ref"])(
+		"a git cut off by its clock at %s, once all was staged",
+		async (word) => {
+			const setup = await treeOf();
+			workIn(setup.tree);
+			await git(setup.tree, "add", "kept.txt", "new-staged.txt");
+			writeFileSync(join(setup.tree, "kept.txt"), "staged, then changed\n");
+			const index = readFileSync(join(setup.gitDir, "index"));
+			const staged = await git(setup.tree, "diff", "--cached", "--name-only");
+
+			const answer = kept(await putAside(cutOffAt(word), setup.ask()));
+
+			expect(answer.unanswered, "no verdict to remember").toBe(true);
+			expect(answer.settles).toBeUndefined();
+			await asItWas(setup, index);
+			expect(await git(setup.tree, "diff", "--cached", "--name-only")).toBe(
+				staged,
+			);
+		},
+	);
+
+	it("a git cut off as it says which branch the tree stands on", async () => {
+		const setup = await treeOf();
+		workIn(setup.tree);
+		const index = readFileSync(join(setup.gitDir, "index"));
+
+		const answer = kept(await putAside(cutOffAt("symbolic-ref"), setup.ask()));
+
+		expect(answer.kept).toMatch(/which branch it stands on/);
+		expect(answer.unanswered, "no verdict to remember").toBe(true);
+		await asItWas(setup, index);
+	});
+
+	it("an index kept from a put-aside that ended part way", async () => {
+		const setup = await treeOf();
+		workIn(setup.tree);
+		const index = readFileSync(join(setup.gitDir, "index"));
+		writeFileSync(join(setup.gitDir, INDEX_BEFORE), "what was staged then");
+
+		const answer = kept(await putAside(exec, setup.ask()));
+
+		expect(answer.kept).toMatch(/ended part way/);
+		expect(await asides(setup.main)).toEqual([]);
+		expect(readFileSync(join(setup.gitDir, "index")).equals(index)).toBe(true);
+		expect(
+			readFileSync(join(setup.gitDir, INDEX_BEFORE), "utf8"),
+			"the copy it kept is never written over",
+		).toBe("what was staged then");
 	});
 
 	it("more untracked and ignored bytes than it may hold", async () => {

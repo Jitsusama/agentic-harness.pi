@@ -123,6 +123,8 @@ export interface NotAside {
 	kept: string;
 	/** Set where time alone lifts it, so no run remembers it. */
 	settles?: true;
+	/** Set where git gave no answer, which is no verdict to remember. */
+	unanswered?: true;
 }
 
 /**
