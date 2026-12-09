@@ -108,3 +108,55 @@ export function turnsAt(file: string, now: number = Date.now()): Turns {
 		},
 	};
 }
+
+/**
+ * The file beside the sweep's lock that keeps which of the two shares
+ * of ended trees went first in the run before.
+ */
+export const SHARE_LED = "share-led.json";
+
+/** One of the two shares of ended trees a bounded run judges. */
+export type Share = "ended" | "others";
+
+/**
+ * Which share goes first in the run that reads `file`: the one that
+ * didn't in the run before. Where nothing readable says which that
+ * was, the ended worktrees do, as in every run before shares took
+ * turns. It orders the judging and no more, as the turns above do.
+ */
+export function leadingShare(file: string): Share {
+	try {
+		const read: unknown = JSON.parse(readFileSync(file, "utf8"));
+		const led =
+			typeof read === "object" && read !== null && "led" in read
+				? read.led
+				: undefined;
+		return led === "ended" ? "others" : "ended";
+	} catch {
+		// None yet, or torn.
+		return "ended";
+	}
+}
+
+/**
+ * Write that `led` went first. A write that fails costs a turn and no
+ * more, and answers why, so its run can say that the turns stand
+ * still: the file as it stood names the same leader to the next run.
+ */
+export function rememberLed(file: string, led: Share): string | undefined {
+	// One name serves, as only the sweep holding the lock writes.
+	const next = `${file}.writing`;
+	try {
+		writeFileSync(next, JSON.stringify({ led }));
+		renameSync(next, file);
+		return undefined;
+	} catch (error) {
+		try {
+			rmSync(next, { force: true });
+		} catch {
+			// A folder standing at that name, say: nothing here removes it,
+			// and the run goes on, saying its turn went unwritten.
+		}
+		return error instanceof Error ? error.message : String(error);
+	}
+}

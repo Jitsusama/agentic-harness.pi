@@ -18,10 +18,10 @@
  * `pi`), and a `fill` puts its `text` in the prompt without sending it.
  * An `answer` answers the open ask the session's want `want` names, with
  * one of its choices as `value` or the person's words as `other`, or the
- * look `look` names with one of its choices as `value`; an answer to a
- * want may name the raising it read as `raised`, the count the want's
- * ask said, and is then taken only while the want still says it; one
- * with none to name leaves it out or says null. Words from
+ * look `look` names with one of its choices as `value`; an answer may
+ * name the raising it read as `raised`, the count the want's ask or the
+ * look's record said, and is then taken only while that still says it;
+ * one with none to name leaves it out or says null. Words from
  * `"joel"`, the launcher, reach a session at work in the run under way,
  * once its current round of tools ends, as typing in its window does
  * (Joel, 26 November, replacing his 12 November rule that they wait for
@@ -260,10 +260,11 @@ export interface Steer {
 	/** What an `answer` gives the ask: a choice's value, or words. */
 	readonly given?: GivenAnswer;
 	/**
-	 * Which raising of its want an `answer` answers, as the ask it read
-	 * said (`raised`, lib/internal/session/wants.ts), when the writer
-	 * names one; `NO_RAISING` where what it named was no count, which
-	 * no want says.
+	 * Which raising of its want, or showing of its look, an `answer`
+	 * answers, as the ask it read said (`raised`,
+	 * lib/internal/session/wants.ts) or the look's record did
+	 * (lib/mesh/looks/looks.ts), when the writer names one; `NO_RAISING`
+	 * where what it named was no count, which neither says.
 	 */
 	readonly raised?: number;
 	/**
@@ -434,8 +435,10 @@ export function steerFrom(
 		...(act === "answer" && want ? { want } : {}),
 		...(act === "answer" && look ? { look } : {}),
 		...(act === "answer" && given ? { given } : {}),
-		// A look's id is its own, so only a want's answer names a raising.
-		...(act === "answer" && want && raised !== undefined ? { raised } : {}),
+		// A want and a look each keep their id as they are raised again.
+		...(act === "answer" && (want || look) && raised !== undefined
+			? { raised }
+			: {}),
 		file,
 	};
 }

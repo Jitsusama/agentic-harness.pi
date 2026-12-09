@@ -150,10 +150,17 @@ export function createSteerer(m: MeshState) {
 	 * when either has moved on, the window says so.
 	 */
 	const answerFromAway = (one: Steer, inbox: string) => {
-		const taken = answerTaken(one);
+		// What his list says of an answer nothing took, where what it
+		// answers gave words of its own.
+		let why: string | undefined;
+		const taken = answerTaken(one, (onHisList) => {
+			why = onHisList;
+		});
 		// Under its talk, when the node gave it one, so the person's list
 		// tells an answer taken from one lost (WCJQSG's b49dc87a).
-		if (one.id) markAnswer(inbox, one.id, m.peer?.session ?? "", taken);
+		if (one.id) {
+			markAnswer(inbox, one.id, m.peer?.session ?? "", taken, new Date(), why);
+		}
 	};
 
 	/**
@@ -167,11 +174,12 @@ export function createSteerer(m: MeshState) {
 	};
 
 	/** Give the answer to what it answers, saying whether it was taken. */
-	const answerTaken = (one: Steer): boolean => {
+	const answerTaken = (one: Steer, lost: (why: string) => void): boolean => {
 		const at = m.ctx;
 		if (!at) return false;
-		const tell = (text: string) => {
+		const tell = (text: string, onHisList?: string) => {
 			if (at.hasUI) at.ui.notify(text, "info");
+			if (onHisList !== undefined) lost(onHisList);
 		};
 		// Taken by nothing, so the person's list says the answer was lost
 		// rather than taken, and the window says why.
