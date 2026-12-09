@@ -32,6 +32,28 @@ export const SWEEP_ASKS_WITHIN_MS = 2 * 60 * 1000;
  */
 export const SWEEP_JUDGES_WITHIN_MS = 5 * 60 * 1000;
 
+/**
+ * How long a run asks and judges for, from its turn: the few minutes
+ * above, or no bound of its own where a person started it by hand.
+ * The minutes keep a run nobody asked for out of its person's way,
+ * and a run he asked for is the work he is waiting on: on 9 December
+ * a machine's runs each left 70 ended worktrees and 232 other folders
+ * unjudged, ninety minutes apart, and a run by hand could take no
+ * more than they did. Lifted, a run still ends inside the moment its
+ * runner gives every run, stands down for a call or an armed act,
+ * and pauses between trees and takes as any run does.
+ */
+export function sweepMoment(byHand: boolean): {
+	asksWithinMs?: number;
+	judgesWithinMs?: number;
+} {
+	if (byHand) return {};
+	return {
+		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
+		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
+	};
+}
+
 /** How long `a-call-is-on` may take to say before it counts as unknown. */
 const CALL_ASK_MS = 5_000;
 

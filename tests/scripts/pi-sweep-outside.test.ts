@@ -1463,6 +1463,42 @@ it("says nothing of starting here where it is run by hand, and sweeps", async ()
 	);
 });
 
+it("judges past a run's few minutes where it is run by hand, standing down as any run does", async () => {
+	// On 9 December a machine's runs each judged for their five minutes
+	// and left 70 ended worktrees and 232 other folders, 90 minutes
+	// apart: a person who asks for the backlog gets it in one run.
+	const told = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(seen.judgesWithin, "how long it judges for, from its turn").toEqual([
+		undefined,
+	]);
+	expect(seen.asksWithin, "how long it asks trees their status for").toEqual([
+		undefined,
+	]);
+	// What keeps it out of its person's way stays: it ends inside the
+	// moment every run has, stands down for a call or an armed act,
+	// and waits out a stalled disk between trees and between takes.
+	expect(
+		seen.stopsJudgingAt[0],
+		"the moment past which it judges nothing more",
+	).toBeLessThanOrEqual(90 * 60 * 1000);
+	expect(seen.standsDownFor[0], "what it asks before every take").toEqual(
+		expect.any(Function),
+	);
+	expect(seen.betweenTrees[0], "what it waits on between trees").toEqual(
+		expect.any(Function),
+	);
+	expect(seen.betweenIdleTakes[0], "its pause between idle takes").toEqual(
+		expect.any(Function),
+	);
+	expect(told.mock.calls.join(""), "what it told the journal").toContain(
+		"judges past a run's five minutes",
+	);
+});
+
 it("fails before sweeping when it can't see every process", async () => {
 	seen.seesAll = false;
 	vi.spyOn(process.stderr, "write").mockReturnValue(true);
