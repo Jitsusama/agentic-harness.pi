@@ -86,10 +86,14 @@ export async function standOnBranch(
  * A file the patch removes is read from the index before it is put
  * back: see {@link shownRemoved}.
  *
- * Not held: the steps are three, and a tree left between them, by a
- * git that failed or a carry stopped, stands with its changes staged.
- * It is said so where git answered; arriving again finds the files as
- * carried and says the tree stands.
+ * Not held: the steps are four, and a tree left between them, by a
+ * git that failed or a carry stopped, stands with its changes staged,
+ * or, past the third, unstaged with a file they remove marked to be
+ * skipped again, its removal in no status. It is said so where git
+ * answered; arriving again finds the files as carried and says the
+ * tree stands, the removal still unshown (council 000086 on #3120;
+ * read, not run). A tree cloned for the arrival is taken out when it
+ * is refused, so this is one that stood there before.
  */
 async function standThroughIndex(
 	git: ViewGit,

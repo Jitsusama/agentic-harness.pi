@@ -25,7 +25,16 @@
  * assume unchanged (`update-index --really-refresh`, on the copy): an
  * edit to one shows in no status and goes with no add otherwise (run
  * on git 2.56.1). A submodule is not looked into for it, and neither a
- * conflict left in the index nor a file that changed stops it.
+ * conflict left in the index nor a file that changed stops it. It is
+ * told to read no file ahead in threads (`core.preloadIndex`): from
+ * about a thousand entries git does, and that reading marks each
+ * assumed file as read, so the look passed every one over and the
+ * edit went with no carry (run on git 2.56.1, 9 December: a tree of
+ * 900 files carried it, one of 1,100 did not; council 000086 on
+ * #3120). Its cost: the look reads each file's stat on one thread,
+ * which a repository of millions of files in no sparse checkout
+ * feels as seconds. Not held: a file so marked and then removed stays
+ * marked, so its removal goes with no carry, as before.
  *
  * One file git still passes over, told or not: a file that stands
  * though its index entry says to skip it, where no sparse checkout
@@ -83,6 +92,8 @@ export async function patchChanges(
 		const git = (args: readonly string[]) =>
 			exec("env", [`GIT_INDEX_FILE=${index}`, "git", "-C", treePath, ...args]);
 		const looked = await git([
+			"-c",
+			"core.preloadIndex=false",
 			"update-index",
 			"-q",
 			"--unmerged",
@@ -171,8 +182,10 @@ const LOOKS_FROM = [2, 36] as const;
  * checkout (`core.sparseCheckout`), unless told to expect files
  * outside the patterns, from git 2.36 (by its release notes; run on
  * 2.56.1 alone). Read through the same git as the add, so what a room
- * tells that git is read here too. A git that doesn't say is taken
- * not to look.
+ * tells that git is read here too. A git that doesn't say, its
+ * version or either setting, is taken not to look: one that failed
+ * says nothing, as one whose setting nothing sets, and only the
+ * second ends 1.
  *
  * What it gives: a sparse checkout of a large repository lists nearly
  * every file as skipped, and World's listing ran to 284,626,480
@@ -181,11 +194,15 @@ const LOOKS_FROM = [2, 36] as const;
  */
 async function looksItself(exec: Exec, treePath: string): Promise<boolean> {
 	const git = (...args: string[]) => exec("git", ["-C", treePath, ...args]);
-	const set = async (name: string) =>
-		(await git("config", "--type=bool", "--get", name)).stdout.trim() ===
-		"true";
-	if (!(await set("core.sparseCheckout"))) return false;
-	if (await set("sparse.expectFilesOutsideOfPatterns")) return false;
+	const set = async (name: string) => {
+		const said = await git("config", "--type=bool", "--get", name);
+		if (said.code === 0) return said.stdout.trim() === "true";
+		return said.code === 1 ? false : undefined;
+	};
+	if ((await set("core.sparseCheckout")) !== true) return false;
+	if ((await set("sparse.expectFilesOutsideOfPatterns")) !== false) {
+		return false;
+	}
 	const said = /^git version (\d+)\.(\d+)/u.exec((await git("version")).stdout);
 	if (said === null) return false;
 	const [major, minor] = [Number(said[1]), Number(said[2])];

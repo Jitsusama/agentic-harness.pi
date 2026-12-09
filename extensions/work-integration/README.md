@@ -1012,10 +1012,15 @@ absent when it was clean. In a sparse checkout it takes what stands
 outside the patterns too, an edit to a tracked file there and a
 file never added, which a plain `git add` passes over or refuses
 (`--sparse`); that needs git 2.36, the first to look for a file it
-is told to skip; under an older one the edit stays behind and its
-tree is kept.
+is told to skip; under 2.35 the edit stays behind and its tree is
+kept. By git's release notes, not run here: 2.34 knows no
+`ls-files --sparse`, so a settle there keeps every tree, and an
+older git knows no `add --sparse`, so no tree's changes are taken
+and each is refused.
 An edit to a file git is told to assume unchanged goes too, since
-git is had to look at each such file once more before the add. It
+git is had to look at each such file once more before the add; one
+so marked and then removed is not seen, and its removal stays
+behind. It
 can't take a file whose index entry says to skip it though it
 stands, where no sparse checkout has git look for it: one a person
 marked by hand in a tree that isn't sparse, or one in a tree whose
@@ -1360,10 +1365,14 @@ finds its trees whole. Each worktree the done file names goes, by
 branch carried, at the commit carried, with uncommitted changes byte
 for byte the patch that went; files git ignores go with it, as the
 carry left them out. A tree holding a file git is told to pass
-over, its index entry saying to skip it or to assume it unchanged,
-is kept and the file named, since no patch says what was written
-there and removing the tree would delete it; so is one marked
-that way by hand and never edited. One holding anything since keeps every tree,
+over, its index entry saying to skip it though it stands, is kept
+and the file named, since no patch says what was written there and
+removing the tree would delete it; so is one marked that way by
+hand and never edited. None is looked for in a sparse checkout
+whose git looks itself (git 2.36 or later, not told to expect
+files outside the patterns), and a file only assumed unchanged
+keeps no tree, its edit having gone with the carry. One holding
+anything since keeps every tree,
 named with why, as does one a live session holds by the broker's
 record or any process works inside, since a quest's sessions share
 its trees, and a pi running the session here again. A tree let go

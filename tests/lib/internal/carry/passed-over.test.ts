@@ -18,8 +18,11 @@ afterEach(() => removeAll(made));
 
 /** What a git says of one tree. */
 interface Said {
-	/** Whether the tree stands in a sparse checkout. */
-	readonly sparse?: boolean;
+	/**
+	 * Whether the tree stands in a sparse checkout, or `"unread"` for
+	 * a git that failed as it was asked.
+	 */
+	readonly sparse?: boolean | "unread";
 	/**
 	 * Whether git is told to expect files outside the patterns, or
 	 * `"unread"` for a git that failed as it was asked.
@@ -104,6 +107,10 @@ describe("what a tree holds that git is told to pass over", () => {
 		[
 			"a git that couldn't say whether it is told to expect them",
 			{ sparse: true, expects: "unread" },
+		],
+		[
+			"a git that couldn't say whether the checkout is sparse",
+			{ sparse: "unread" },
 		],
 		["a tree in no sparse checkout", {}],
 	] as const)("is listed and looked for under %s", async (_, said) => {
