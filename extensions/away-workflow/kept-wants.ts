@@ -222,6 +222,9 @@ export function carriedKept(
 	);
 }
 
+/** A want's line as it is kept: with no credential in it. */
+const keptLine = (said: string): string => scrubSecrets(said).text;
+
 /** Where a session's kept wants are read and written. */
 export interface KeptStore {
 	/** The session whose wants these are, once someone can read one. */
@@ -240,6 +243,11 @@ export interface KeptWants extends OwnWants {
 	sayAnswered(said: string, asked: string): void;
 	/** What stands of this kind, as far as its file and this copy know. */
 	standing(kind: KeptKind): KeptWant | undefined;
+	/**
+	 * Whether this kind stands, unanswered, saying `said` as it is
+	 * kept: the line compared is the one a say of it would write.
+	 */
+	says(kind: KeptKind, said: string): boolean;
 	/** All that stands, for a roll's record to carry. */
 	all(): readonly KeptWant[];
 	/**
@@ -297,7 +305,7 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 	) => {
 		if (!isKept(kind) || session() === undefined) return;
 		const before = held.get(kind);
-		const line = scrubSecrets(said).text;
+		const line = keptLine(said);
 		// Against the line as it is shown, cut: a long one-line ask is
 		// kept whole, as the session's own memory keeps it.
 		const whole =
@@ -339,6 +347,15 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 		standing(kind) {
 			session();
 			return held.get(kind);
+		},
+		says(kind, said) {
+			session();
+			const kept = held.get(kind);
+			return (
+				kept !== undefined &&
+				kept.answered !== true &&
+				kept.said === keptLine(said)
+			);
 		},
 		all() {
 			session();

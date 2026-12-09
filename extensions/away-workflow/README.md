@@ -231,6 +231,22 @@ What counts as asking you, away or not (`here.ts`):
   conversation a window views are left alone. Read in the launcher
   alone, it stays listed until you write to it or open it.
 
+With you not away, a run that ends again on the line it last said,
+a `Needs you:` or a `Blocked:` alike, with no word of yours since,
+says nothing anew: the row stands as it first stood, with the reply
+that first said it. On 9 December a seat ended eleven runs in
+seventeen minutes on one `Needs you:` line, each started by a peer's
+message, and you were told of the one ask eleven times. An ask whose
+line changed by a word is another ask and is said, so a reply that
+only rewords its ask still tells you again. Said as before: a reply
+that answers a line of yours, a `Blocked:` that names nothing, and
+a line nothing is saying though its file holds it.
+
+The line is the ask's name. A reply that asks something else and
+ends on the very line that stands is taken for the ask you have, and
+its row keeps the first reply until you write. While you are away a
+`Blocked:` is said at every rest as it was; its notice comes once.
+
 Your words from the launcher take these back as a typed line does,
 unless they were written before the want first stood.
 The question and the `Blocked:` are written to a file of the
