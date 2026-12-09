@@ -60,7 +60,7 @@ describe("typed words that do nothing but point", () => {
 		`check this out ${message}`,
 		`see ${message}\n`,
 	])("ask a review of what a link leads to: %j", (typed) => {
-		expect(asksOfALink(typed)).toBe(true);
+		expect(asksOfALink(typed), "asks of what the link leads to").toBe(true);
 	});
 });
 
@@ -77,7 +77,7 @@ describe("typed words that point and say more", () => {
 		"ask a review of nothing, on whichever line the rest stands: %j",
 		(typed) => {
 			expect(reviewsAskedFor(typed)).toEqual([]);
-			expect(asksOfALink(typed)).toBe(false);
+			expect(asksOfALink(typed), "asks of what a link leads to").toBe(false);
 		},
 	);
 
@@ -92,7 +92,7 @@ describe("typed words that point and say more", () => {
 		"ask nothing as a question: %j",
 		(typed) => {
 			expect(reviewsAskedFor(typed)).toEqual([]);
-			expect(asksOfALink(typed)).toBe(false);
+			expect(asksOfALink(typed), "asks of what a link leads to").toBe(false);
 		},
 	);
 
@@ -153,7 +153,7 @@ describe("typed words that say not to check a change", () => {
 		"no need to check",
 		"I don't see it",
 	])("take back nothing where they name no change: %j", (typed) => {
-		expect(takesEveryReviewBack(typed)).toBe(false);
+		expect(takesEveryReviewBack(typed), "takes every review back").toBe(false);
 		expect(reviewsTakenBack(typed)).toEqual([]);
 	});
 });
