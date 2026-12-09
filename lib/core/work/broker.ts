@@ -16,6 +16,7 @@ import {
 	type GoingMark,
 	waitWhileGoing,
 } from "./going.ts";
+import { inTurn } from "./in-turn.ts";
 import { TreeGoing, TreeHalfGone, type TreeMemory } from "./memory.ts";
 import { chooseTreeProvider, type TreeProviderInfo } from "./provider.ts";
 import { StuckAside } from "./stranded.ts";
@@ -79,6 +80,16 @@ export interface HeldTree {
 	 * one put back after a removal failed.
 	 */
 	going?: GoingMark;
+	/**
+	 * What whoever put the tree in place without cutting it says of how
+	 * it came, kept for that writer alone: nothing here reads it. Its
+	 * writer changes it under the record's lock
+	 * (`rememberHeldByUs`'s `how.arrived`), and every other write of the
+	 * record keeps what the disk says of it then, never a caller's copy
+	 * read before the lock, which would write an older word back over a
+	 * newer. Absent from every record nothing wrote one on.
+	 */
+	arrived?: unknown;
 }
 
 /**
@@ -735,66 +746,4 @@ export function createTreeBroker(
 				unqueued.ensure(request, options),
 			),
 	};
-}
-
-/**
- * Run `fn` once every earlier call under `key` has settled. A call
- * stopped while it waits leaves at once and never runs; one that has
- * started is the provider's to stop, through the same signal.
- */
-function inTurn<T>(
-	queues: Map<string, Promise<unknown>>,
-	key: string,
-	signal: AbortSignal | undefined,
-	fn: () => Promise<T>,
-): Promise<T> {
-	const before = queues.get(key) ?? Promise.resolve();
-	let waiting = true;
-	const turn = before.then(
-		() => run(),
-		() => run(),
-	);
-	function run(): Promise<T> {
-		waiting = false;
-		if (signal?.aborted) return Promise.reject(stopped());
-		return fn();
-	}
-	const settled = turn.then(
-		() => undefined,
-		() => undefined,
-	);
-	queues.set(key, settled);
-	void settled.then(() => {
-		if (queues.get(key) === settled) queues.delete(key);
-	});
-	if (!signal) return turn;
-	return new Promise<T>((resolve, reject) => {
-		const leave = (): void => {
-			if (!waiting) return;
-			// The queue still owns the turn, which will skip itself.
-			turn.catch(() => undefined);
-			reject(stopped());
-		};
-		if (signal.aborted) return leave();
-		signal.addEventListener("abort", leave, { once: true });
-		turn.then(
-			(value) => {
-				signal.removeEventListener("abort", leave);
-				resolve(value);
-			},
-			(error: unknown) => {
-				signal.removeEventListener("abort", leave);
-				reject(error);
-			},
-		);
-	});
-}
-
-/** What a cut stopped while it waited its turn rejects with. */
-function stopped(): Error {
-	const error = new Error(
-		"Stopped while waiting for another cut of this tree.",
-	);
-	error.name = "AbortError";
-	return error;
 }

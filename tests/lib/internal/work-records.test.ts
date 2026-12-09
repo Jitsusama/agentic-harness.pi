@@ -2137,4 +2137,36 @@ describe("the work broker's records", () => {
 		expect(cut, "every folder in the cut tree counts").toEqual([]);
 		expect(beside, "no folder outside it counts").toEqual([]);
 	});
+
+	// A carry's arrival writes a record of each tree it made, which may
+	// be the person's own checkout, holding what another machine sent.
+	it("don't count a tree a carry's arrival made as one an agent cut, unless a broker's record names it too", () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const carried = join(root, "src", "app");
+		const both = join(root, "trees", "both");
+		for (const path of [carried, both]) {
+			mkdirSync(path, { recursive: true });
+			createTreeMemory(dir).remember({
+				identity: {
+					key: `carried-${path.replaceAll("/", "-")}`,
+					shareable: false,
+				},
+				path,
+				providerId: "carried",
+				sessions: ["01a2-arrived"],
+			});
+		}
+		recorded(dir, both);
+
+		expect(isAgentCut(carried, dir), "a carry made it").toBe(false);
+		expect(isAgentCut(both, dir), "a broker cut it too").toBe(true);
+		expect(
+			recordedTrees(dir)
+				.filter((tree) => tree.carried)
+				.map((tree) => tree.path)
+				.sort(),
+			"which records say a carry made the tree",
+		).toEqual([carried, both].sort());
+	});
 });

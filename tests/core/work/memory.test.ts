@@ -689,6 +689,26 @@ describe("a tree remembers which session cut it", () => {
 			).toEqual(["held", "twin"]);
 		});
 
+		// A caller may hand a copy it read before the lock was taken.
+		it("keeps whoever joined the record since the copy it is handed was read, where no identity can be told", async () => {
+			const memory = createTreeMemory(join(root, "cut"), {
+				sessions: () => ["ours"],
+			});
+			const read = { ...tree("shared"), sessions: ["first"] };
+			memory.remember({ ...tree("shared", us), sessions: ["first", "joined"] });
+			const unknown = { alive: () => true, startedAt: async () => undefined };
+
+			await memory.rememberHeldByUs(read, unknown);
+
+			const [record] = memory.recall();
+			expect(record?.sessions, "its sessions").toEqual([
+				"first",
+				"joined",
+				"ours",
+			]);
+			expect(record?.owners, "its owners").toEqual([us]);
+		});
+
 		it("writes nothing to a standing record where no identity can be told", async () => {
 			const memory = memoryAt();
 			memory.remember({ ...tree("unknown"), usedAt: 1_000_000 });
