@@ -142,7 +142,7 @@ describe("the node's reader as this process finds it", () => {
 			PATH: [join(root, "empty"), linked, store].join(":"),
 		});
 
-		expect(found?.endsWith(join("store", "bin", "mycelium"))).toBe(true);
+		expect(found).toMatch(/[/]store[/]bin[/]mycelium$/);
 	});
 
 	it("is none where no folder searched holds one", () => {

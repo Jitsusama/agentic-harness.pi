@@ -463,6 +463,25 @@ The log line's `node` counts the trees kept, as `runs`, `parked`,
 `unknownAsBefore`, and in `unread` why a reader wasn't read, down to
 the line and word of an answer. `tidy` and `reclaim` keep by the
 same word and say nothing of an unread node.
+A tree a live quest claims until spent stayed for as long as the
+quest lived where its branch was on no remote, though every session
+it was cut for had ended. The node's reader says a record `free`
+once each session it names ended there a day ago, and such a tree
+now stops counting as claimed among the ended trees, and no more:
+the rules above still decide whether it goes, so one holding a file,
+a stash or a commit only it has stays, and its branch stays. It is
+counted spent only where every record of that tree, of one around it
+and of one within it reads `free`, each of its sessions an end the
+node watched leave (by `own`, `seen` and `leaving`, those three), and
+the sessions named are the ones its record here names, read again
+under the record's lock as it goes. The word must also have been
+asked for as one that frees must be: by a reader the machine's store
+holds, run by where it truly lies, at every worker socket the
+machine's folder lists, that folder its owner's alone to write, or
+at the node's own socket for a realm with none, every node answering
+whole. Otherwise nothing is spent that run, and the log line's
+`node.unfreed` says why; `node.spent` counts the trees so judged.
+`tidy` and `reclaim` read a quest's claim as before.
 A tree claimed
 over `work:tree-claims:v1` for good, one whose record names nobody,
 and one the broker never cut are left alone; one claimed only until

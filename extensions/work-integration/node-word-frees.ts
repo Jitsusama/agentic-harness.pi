@@ -12,7 +12,19 @@
  * Anything else frees nothing, and the sweep's line says which.
  */
 
-import type { SocketDisk } from "../../lib/internal/fence/fence-worker-socket.ts";
+import { readdirSync, realpathSync, statSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import {
+	SOCKET_DISK,
+	type SocketDisk,
+	WORKER_SOCKET_FOLDER,
+} from "../../lib/internal/fence/fence-worker-socket.ts";
+
+/** Where the machine's store keeps what it built, which nothing rewrites. */
+const STORE = "/nix/store/";
+
+/** A worker socket's name, as the machine's folder lists one. */
+const WORKER_SOCKET = /-worker\.sock$/;
 
 /** How a node's word was asked for. */
 export interface WordAsked {
@@ -28,14 +40,59 @@ export interface WordAsked {
 	listed?: (folder: string) => readonly string[];
 }
 
-/** A stub: no reader is found. */
+/** A folder's names, or none where it isn't there or can't be listed. */
+function namesIn(folder: string): string[] {
+	try {
+		return readdirSync(folder);
+	} catch {
+		// A machine that lays no such folder lays no worker socket.
+		return [];
+	}
+}
+
+/**
+ * The node's reader as this process would find it, its links followed,
+ * or nothing where no folder it searches holds one.
+ */
 export function nodesReader(
-	_env: NodeJS.ProcessEnv = process.env,
+	env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
+	for (const folder of (env.PATH ?? "").split(delimiter)) {
+		if (folder === "") continue;
+		try {
+			const real = realpathSync(join(folder, "mycelium"));
+			if (statSync(real).isFile()) return real;
+		} catch {
+			// Not in this folder: the next is searched, as a shell does.
+		}
+	}
 	return undefined;
 }
 
-/** A stub: every word asked for may free. */
-export function freesNothingFor(_asked: WordAsked): string | undefined {
+/** Why a word asked for so frees no tree, or nothing where it may. */
+export function freesNothingFor(asked: WordAsked): string | undefined {
+	const folder = asked.folder ?? WORKER_SOCKET_FOLDER;
+	const disk = asked.disk ?? SOCKET_DISK;
+	if (asked.reader === undefined || !asked.reader.startsWith(STORE)) {
+		return "the node's reader isn't a program the machine's store holds";
+	}
+	const unasked = (asked.listed ?? namesIn)(folder)
+		.filter((name) => WORKER_SOCKET.test(name))
+		.find((name) => !asked.sockets.includes(join(folder, name)));
+	if (unasked !== undefined) {
+		return `the node serving ${join(folder, unasked)} wasn't asked`;
+	}
+	for (const socket of asked.sockets) {
+		const laid = dirname(socket) === folder;
+		if (
+			laid &&
+			!(disk.real(folder) === folder && disk.keptByItsOwner(folder))
+		) {
+			return `${folder} isn't its owner's alone to write`;
+		}
+		if (!disk.isSocket(socket) || (laid && disk.real(socket) !== socket)) {
+			return `${socket} isn't a socket`;
+		}
+	}
 	return undefined;
 }

@@ -169,6 +169,10 @@ export async function inUseWithNode(
 		trees: trees.filter((tree) => here.has(tree) || kept.has(tree)),
 		byNode: rest.filter((tree) => kept.has(tree)),
 		node,
+		said: {
+			...(said.answers === undefined ? {} : { answers: said.answers }),
+			...(said.unfreed === undefined ? {} : { unfreed: said.unfreed }),
+		},
 	};
 }
 
