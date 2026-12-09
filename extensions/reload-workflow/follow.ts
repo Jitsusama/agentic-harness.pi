@@ -55,7 +55,7 @@ import {
 	sessionKeyOf,
 	withSession,
 } from "../../lib/core/session/index.ts";
-import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
+import { carryHoldsYet } from "../../lib/internal/carry/under-way.ts";
 import {
 	type LinkChange,
 	linkChanges,
@@ -420,7 +420,7 @@ export async function follow(
 				// the next look, not taken for a host that failed: the host
 				// refuses a reload under one.
 				const carried = () =>
-					sessionId !== undefined && carryUnderWay(sessionId) !== undefined;
+					sessionId !== undefined && carryHoldsYet(sessionId) !== undefined;
 				if (carried()) return false;
 				// A move taken during the run holds the host's reload off too, as
 				// the run ends, and is waited on as any is. What the host said is
@@ -703,7 +703,7 @@ export async function follow(
 		let moving: string | undefined;
 		try {
 			idle = settled || ctx.isIdle();
-			carrying = sessionId === undefined ? undefined : carryUnderWay(sessionId);
+			carrying = sessionId === undefined ? undefined : carryHoldsYet(sessionId);
 			moving = sessionId === undefined ? undefined : moveWaiting(sessionId);
 		} catch {
 			// A stale context belongs to a runtime that has gone.

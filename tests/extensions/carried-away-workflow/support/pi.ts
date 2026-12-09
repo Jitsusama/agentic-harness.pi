@@ -55,13 +55,41 @@ function writtenAt(path: string, at: number, text = "{}"): void {
 	utimesSync(path, at / 1000, at / 1000);
 }
 
+/** The session's done file in `workspaces`, as its carry from here wrote it. */
+export const doneFileIn = (workspaces: string) =>
+	join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`);
+
 /** Quests' scratch in which the session's carry from here wrote its done file. */
 export function carried(): string {
 	const workspaces = folder("workspaces");
 	writtenAt(
-		join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
+		doneFileIn(workspaces),
 		LEFT,
-		JSON.stringify({ session: SESSION, quest: QUEST, cwd: "~", trees: [] }),
+		JSON.stringify({
+			session: SESSION,
+			quest: QUEST,
+			cwd: "~",
+			trees: [],
+			at: new Date(LEFT).toISOString(),
+		}),
+	);
+	return workspaces;
+}
+
+/**
+ * The word its node left beside that done file, that the carry which
+ * wrote it failed at its push before anything started elsewhere.
+ */
+export function failedCarry(workspaces: string): string {
+	writtenAt(
+		wordIn(workspaces),
+		LEFT + 5_000,
+		JSON.stringify({
+			session: SESSION,
+			to: "kestrel",
+			step: "push",
+			done: new Date(LEFT).toISOString(),
+		}),
 	);
 	return workspaces;
 }
@@ -83,6 +111,10 @@ export function saidHome(
 	);
 	return workspaces;
 }
+
+/** The word its node left in `workspaces` that the session's carry failed. */
+export const wordIn = (workspaces: string) =>
+	join(workspaces, QUEST, "handover", HERE, `${SESSION}.carry-failed.json`);
 
 /** The session's log here, its last message written at `at`. */
 export function logWith(at: number): string {
@@ -113,9 +145,11 @@ export function loaded({
 	now = NOW,
 }: {
 	workspaces?: string;
-	rows?: readonly NodeSession[] | undefined;
+	/** The node's rows, or what answers them as it is asked. */
+	rows?: readonly NodeSession[] | (() => readonly NodeSession[]) | undefined;
 	process?: { env: NodeJS.ProcessEnv; pid: number; args: string[] };
-	now?: number;
+	/** The time it reads, or what reads it each time it looks. */
+	now?: number | (() => number);
 } = {}) {
 	const handlers = new Map<string, Handler>();
 	const pi = {
@@ -124,10 +158,10 @@ export function loaded({
 	carriedAwayWorkflow({
 		workspaces,
 		here: HERE,
-		now: () => now,
+		now: typeof now === "number" ? () => now : now,
 		rows: async () => {
 			asked += 1;
-			return rows;
+			return typeof rows === "function" ? rows() : rows;
 		},
 		...own,
 		quiet: () => {

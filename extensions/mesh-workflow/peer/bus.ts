@@ -4,7 +4,7 @@
  * wake it.
  */
 
-import { carryUnderWay } from "../../../lib/internal/carry/under-way.ts";
+import { carryHoldsYet } from "../../../lib/internal/carry/under-way.ts";
 import { onConcluded } from "../../../lib/internal/quest/fields/concluded.ts";
 import { onSessionQuest } from "../../../lib/internal/quest/sessions/session-quest.ts";
 import { onCode } from "../../../lib/internal/session/code.ts";
@@ -309,7 +309,7 @@ export function onBus(m: MeshState, f: Handing) {
 		if (!isParkAsk(data) || !m.peer || data.session !== m.peer.session) return;
 		// A park or a restart ends the process a carry runs in, and its done
 		// file is written last, so neither goes until the carry has ended.
-		const carrying = carryUnderWay(data.session);
+		const carrying = carryHoldsYet(data.session);
 		if (carrying !== undefined) {
 			data.refusals.push(`its work is being carried to ${carrying}`);
 		}
