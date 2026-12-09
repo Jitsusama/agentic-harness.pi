@@ -89,7 +89,6 @@ function mesh(state: "OPEN" | "MERGED") {
 		transport: { send: () => undefined },
 		seen: new Set<string>(),
 		presences: { listed: () => [] },
-		ownAsks: new Map<string, { again: boolean }>(),
 	} as unknown as MeshState;
 	return { m, asked };
 }
@@ -140,6 +139,6 @@ describe("a landing heard from the session's own tools", () => {
 		await new Promise((done) => setImmediate(done));
 
 		expect(asked).toEqual([]);
-		expect(m.ownAsks.size).toBe(0);
+		expect(m.ownAsks, "no ask was begun").toBeUndefined();
 	});
 });

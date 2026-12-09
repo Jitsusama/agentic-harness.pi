@@ -418,7 +418,7 @@ describe("asking about the quest a session is on", () => {
 			sessions,
 			...(over.looks === "" ? { looks } : {}),
 		} as Parameters<typeof askAboutThisQuests>[0]["paths"],
-		ownAsks: new Map<string, { again: boolean }>(),
+		ownAsks: undefined as Map<string, { again: boolean }> | undefined,
 	});
 
 	/** An ask that ends when the test says. */
@@ -482,7 +482,7 @@ describe("asking about the quest a session is on", () => {
 		await settle();
 
 		expect(asks.length, "and no more").toBe(2);
-		expect(m.ownAsks.size).toBe(0);
+		expect(m.ownAsks?.size).toBe(0);
 	});
 
 	it("asks no more for a clock's tick that came while one ran", async () => {

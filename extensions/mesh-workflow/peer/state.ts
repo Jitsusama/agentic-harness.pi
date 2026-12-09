@@ -728,7 +728,6 @@ export function createState(
 		steering: undefined,
 		steerRoot: undefined,
 		restartAsked: undefined,
-		ownAsks: new Map(),
 		prompts: 0,
 		atRunEnd: [],
 		keyedAt: Number.NEGATIVE_INFINITY,

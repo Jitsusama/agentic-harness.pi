@@ -197,20 +197,22 @@ export function askAboutThisQuests(
 	if (!m.paths.looks) return;
 	const quest = loadedQuest(session, m.paths.sessions);
 	if (!quest) return;
-	const under = m.ownAsks.get(quest);
+	m.ownAsks ??= new Map();
+	const asks = m.ownAsks;
+	const under = asks.get(quest);
 	if (under) {
 		under.again ||= whoeversTurn;
 		return;
 	}
 	const mine = { again: false };
-	m.ownAsks.set(quest, mine);
+	asks.set(quest, mine);
 	const dir = ownChangesBeside(m.paths.looks);
 	void asking({ pi: m.pi, dir, quest, session, whoeversTurn })
 		.catch(() => {
 			// An ask keeps its own failures; one thrown past it is the next's.
 		})
 		.then(() => {
-			m.ownAsks.delete(quest);
+			asks.delete(quest);
 			if (mine.again) askAboutThisQuests(m, session, true, asking);
 		});
 }
