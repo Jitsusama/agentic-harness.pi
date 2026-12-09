@@ -181,6 +181,22 @@ loads the install and the install is `main`.
     back: such a seat keeps the code it runs, and its entry says
     where its record lies and which folder a start reads. Where
     neither can be told it keeps its code too.
+  - It asks only where the folder it runs in still stands, since
+    its node starts it again there. A seat whose work is done may
+    sit on with that folder removed under it; on 9 December one
+    asked, was told yes and quit, and nothing came back. Such a seat
+    keeps the code it runs, as does one whose folder can't be told,
+    and its entry names the folder. It looks before it asks and
+    again last of all before it quits, taking back what it named.
+    A folder made again at the same path is not the one it began
+    in: where the kernel names the folder its pi sits in removed,
+    the seat stays whatever stands there, since a holder keeps the
+    folder it began in and whether a room's hold enters the path
+    afresh is not read from here. That seat stays until its hold is
+    ended and begun again, which only whoever keeps the room can do;
+    its one entry is all that says so. Not read: the hold's own
+    folder where a carry brought the seat and its launcher entered
+    another, which the seat can't see from inside.
   - A seat a carry brought asks all the same where its launcher set
     `PI_ROOM_BEGINS_CARRIED=1`, which says a start made again begins
     in the folder the seat arrived in: the launcher asks

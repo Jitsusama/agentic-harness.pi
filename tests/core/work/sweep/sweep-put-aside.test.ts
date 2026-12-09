@@ -44,6 +44,18 @@ const UNCOMMITTED_KEPT = "it has uncommitted changes, which exist nowhere else";
 const UNHELD_KEPT =
 	"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit";
 
+/** What a keep says after its reason where the sweep paces no removals. */
+const UNPACED =
+	"; not put aside: this sweep paces no removals, as one inside a session's host doesn't";
+
+/** What it says where a quest claims the tree. */
+const CLAIMED =
+	"; not put aside: a quest claimed it, so its work may be wanted still";
+
+/** What it says where the tree's HEAD has not stood still a day. */
+const UNSETTLED =
+	"; not put aside: its HEAD is not known to have stood still a day";
+
 /** A pushed, settled ended tree with a change and a file git doesn't know. */
 async function leftWithWork(
 	cut: Parameters<typeof landed>[0],
@@ -182,7 +194,9 @@ describe("putting an ended tree's work aside before it goes", () => {
 
 		const outcome = await sweep();
 
-		expect(outcome.kept).toEqual([{ path: tree, why: UNCOMMITTED_KEPT }]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${UNCOMMITTED_KEPT}${UNPACED}` },
+		]);
 		expect(await asides(main)).toEqual([]);
 	});
 
@@ -196,7 +210,25 @@ describe("putting an ended tree's work aside before it goes", () => {
 			paced,
 		);
 
-		expect(outcome.kept).toEqual([{ path: tree, why: UNCOMMITTED_KEPT }]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${UNCOMMITTED_KEPT}${CLAIMED}` },
+		]);
+		expect(await asides(main)).toEqual([]);
+	});
+
+	it("says every reason where more than one keeps its work from going aside", async () => {
+		const { main, cut, sweep } = await setUp();
+		const tree = await cut("left-twice-over", ["--detach", "@", "main"]);
+		writeFileSync(join(tree, "notes.txt"), "written today\n");
+
+		const outcome = await sweep({ held: [], untilSpent: [tree] });
+
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: `${UNCOMMITTED_KEPT}${UNPACED}; and a quest claimed it, so its work may be wanted still; and its HEAD is not known to have stood still a day`,
+			},
+		]);
 		expect(await asides(main)).toEqual([]);
 	});
 
@@ -214,7 +246,9 @@ describe("putting an ended tree's work aside before it goes", () => {
 
 		const outcome = await sweep([], undefined, paced);
 
-		expect(outcome.kept).toEqual([{ path: tree, why: UNHELD_KEPT }]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNSETTLED}` },
+		]);
 		expect(await asides(main)).toEqual([]);
 	});
 
@@ -316,7 +350,29 @@ describe("putting an ended tree's work aside before it goes", () => {
 		const first = await sweep([]);
 		const second = await sweep([], undefined, paced);
 
-		expect(first.kept).toEqual([{ path: tree, why: UNCOMMITTED_KEPT }]);
+		expect(first.kept).toEqual([
+			{ path: tree, why: `${UNCOMMITTED_KEPT}${UNPACED}` },
+		]);
+		expect(second.taken.map((taken) => taken.path)).toEqual([tree]);
+		expect(await asides(main)).toHaveLength(1);
+	});
+
+	it("takes one at a commit only it held that an unpaced run kept and remembered", async () => {
+		const { main, state, cut, sweep } = await setUp();
+		const tree = await cut("left-remembered", ["--detach", "@", "main"]);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settleWork(tree);
+
+		const first = await sweep([]);
+		const kept = JSON.stringify(remembered(state));
+		const second = await sweep([], undefined, paced);
+
+		expect(first.kept).toEqual([
+			{ path: tree, why: `${UNHELD_KEPT}${UNPACED}` },
+		]);
+		expect(kept, "what the unpaced run remembers is the keep alone").toContain(
+			`"${UNHELD_KEPT}"`,
+		);
 		expect(second.taken.map((taken) => taken.path)).toEqual([tree]);
 		expect(await asides(main)).toHaveLength(1);
 	});
