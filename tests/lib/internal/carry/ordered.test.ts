@@ -21,6 +21,8 @@ const made: string[] = [];
 afterEach(() => removeAll(made));
 
 const SESSION = "01a1e0b5-43d1-7577-8e53-a727363da9a8";
+/** The quest the session is on, whose address, SEAT01, it goes by. */
+const QUEST = "QEST-20261209-SEAT01";
 
 describe("refusing an ordered carry", () => {
 	it("writes the session, why and when beside where its done file would go, and nothing else", () => {
@@ -223,6 +225,65 @@ describe("telling an arriving session who carried it", () => {
 			expect(steer).toMatchObject({ from: "machine", by: "pi-carry" });
 			expect(steer?.text).toBe(
 				"This session was carried here from optimus at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
+			);
+		},
+	);
+
+	// A session on a quest goes by its quest's address, and the node
+	// stamps the carry it asked of itself with the address it goes by.
+	// Read as an order, it told the session that the orchestrator above
+	// its quest ordered a carry nobody ordered.
+	it.each([
+		["as the node stamps it", "SEAT01"],
+		["in small letters", "seat01"],
+	])(
+		"says a carry stamped with its quest's address as its own, never an order: %s",
+		(_how, by) => {
+			const root = folder(made, "steer");
+
+			tellCarried(root, {
+				session: SESSION,
+				quest: QUEST,
+				from: "optimus",
+				by,
+				why: "its build needs more cores",
+			});
+
+			const [steer, ...more] = takeSteers(
+				inboxOf(root, sessionAddress(SESSION)),
+				"1",
+			).steers;
+			expect(more).toEqual([]);
+			expect(steer?.text).toBe(
+				"This session was carried here from optimus at its own asking, for its build needs more cores. The person didn't carry it, and no orchestrator ordered it: this session asked to be carried itself, and the mycelium node checked that it was the one asking. Carry on where you left off.",
+			);
+		},
+	);
+
+	// An orchestrator's quest sits above the session's, so its address
+	// is never the one the session goes by.
+	it.each([
+		["a quest above its own", "WCJQSG", QUEST],
+		["its quest's address, where no quest is said", "SEAT01", undefined],
+	])(
+		"says an order as an order for a session on a quest: %s",
+		(_whose, by, quest) => {
+			const root = folder(made, "steer");
+
+			tellCarried(root, {
+				session: SESSION,
+				...(quest === undefined ? {} : { quest }),
+				from: "optimus",
+				by,
+				why: "its camera work needs the Mac",
+			});
+
+			const [steer] = takeSteers(
+				inboxOf(root, sessionAddress(SESSION)),
+				"1",
+			).steers;
+			expect(steer?.text).toBe(
+				`This session was carried here from optimus by ${by}, for its camera work needs the Mac. The person didn't carry it: ${by}, the orchestrator above its quest, ordered it, and the mycelium node checked that it may. Carry on where you left off.`,
 			);
 		},
 	);

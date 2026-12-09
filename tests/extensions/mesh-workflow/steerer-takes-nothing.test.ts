@@ -290,6 +290,40 @@ describe("a carry steered in to a session whose last carry never left", () => {
 	});
 });
 
+// The session here goes by an address that isn't its id's, as one on a
+// quest goes by its quest's: the node stamps its own carry with it.
+describe("a carry steered in through the inbox of the address it names", () => {
+	const taking = () => {
+		const taken: unknown[] = [];
+		const one = sessionTaking({
+			order: (ordered) => taken.push(ordered),
+			carry: () => undefined,
+		});
+		return { one, taken };
+	};
+
+	it("reaches the session as the carry it asked of itself", async () => {
+		const { one, taken } = taking();
+
+		await steeredWith(one, { ...ORDERED, by: ADDRESS, from: ADDRESS });
+
+		expect(taken).toEqual([
+			expect.objectContaining({ to: "penelope", by: ADDRESS, itself: true }),
+		]);
+	});
+
+	it("reaches it as an order where it names another address", async () => {
+		const { one, taken } = taking();
+
+		await steeredWith(one, ORDERED);
+
+		expect(taken).toEqual([
+			expect.objectContaining({ to: "penelope", by: "Z9Y8X7" }),
+		]);
+		expect(taken[0]).not.toHaveProperty("itself");
+	});
+});
+
 describe("an answer given from away to a session that takes nothing here", () => {
 	it("is taken by nothing, said so under its talk, and the window says why", () => {
 		const one = sessionTaking();

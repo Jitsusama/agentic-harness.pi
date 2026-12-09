@@ -104,6 +104,8 @@ function refusedAt(file: string): number {
 /** Who carried a session here, and why, as the node stamped it. */
 export interface CarriedBy {
 	readonly session: string;
+	/** The quest it was carried for, whose address it may go by. */
+	readonly quest?: string;
 	/** The machine it left. */
 	readonly from: string;
 	/**
