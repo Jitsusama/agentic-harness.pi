@@ -5,6 +5,7 @@
  * pinned, and refused to pi's own file tools.
  */
 
+import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -13,9 +14,10 @@ import {
 	realpathSync,
 	rmSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	fenceArgs,
@@ -26,6 +28,10 @@ import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
 import { mountsOf } from "../../../../lib/internal/fence/fence-pins.ts";
 import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { fileToolRefusal } from "../../../../lib/internal/sandbox/sandbox-files.ts";
+
+import { workingBwrap } from "./support/working-bwrap.ts";
+
+const bwrap = workingBwrap();
 
 const RUNTIME = "/run/user/1000";
 
@@ -213,6 +219,90 @@ describe("a config home handed to the fence", () => {
 		).toBe(false);
 	});
 });
+
+describe.skipIf(bwrap === undefined)(
+	"what a fenced command can do to a config home elsewhere",
+	() => {
+		let base: string;
+		let home: string;
+		let kept: string;
+		let own: string;
+		let inOwn: string;
+
+		/** Whether `script` succeeds as a fenced command, `configHome` kept. */
+		function fenced(script: string, configHome = kept): boolean {
+			const args = fenceArgs({
+				home,
+				runtimeDir: undefined,
+				scratch: { root: dirname(own), own },
+				configHome,
+			});
+			const ran = spawnSync(
+				bwrap ?? "bwrap",
+				["--unshare-user", ...args, "sh", "-c", script],
+				{ encoding: "utf8" },
+			);
+			return ran.status === 0;
+		}
+
+		beforeAll(() => {
+			base = realpathSync(mkdtempSync(join(tmpdir(), "chb-")));
+			home = join(base, "home");
+			kept = join(base, "elsewhere", "settings");
+			mkdirSync(join(kept, "pi"), { recursive: true });
+			writeFileSync(join(kept, "pi", "config.json"), "{}");
+			mkdirSync(join(base, "beside"));
+			own = join(home, ".cache", "scratches", "QEST-20261209-AAAAAA");
+			inOwn = join(own, "tmp", "settings");
+			mkdirSync(inOwn, { recursive: true });
+			writeFileSync(join(inOwn, "config.json"), "{}");
+		});
+		afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+		it("writes, renames and replaces nothing in it, and still reads it", () => {
+			const file = join(kept, "pi", "config.json");
+			expect(fenced(`echo x > ${file}`), "a setting written").toBe(false);
+			expect(fenced(`echo x > ${kept}/new`), "a file made").toBe(false);
+			expect(fenced(`mv ${file} ${file}.old`), "renamed").toBe(false);
+			expect(fenced(`mv ${kept}/pi ${kept}/pi-old`), "pi's folder moved").toBe(
+				false,
+			);
+			expect(fenced(`cat ${file}`), "no longer read").toBe(true);
+			expect(readFileSync(file, "utf8")).toBe("{}");
+		});
+
+		it("moves no folder above it, so none stands in its place", () => {
+			expect(fenced(`mv ${kept} ${kept}-moved`), "it moved").toBe(false);
+			const above = dirname(kept);
+			expect(fenced(`mv ${above} ${above}-moved`), "its folder moved").toBe(
+				false,
+			);
+			expect(fenced(`mv ${base} ${base}-moved`), "the base moved").toBe(false);
+			expect(existsSync(join(kept, "pi", "config.json"))).toBe(true);
+		});
+
+		it("still writes beside it as before", () => {
+			const beside = join(base, "beside", "made");
+			expect(fenced(`echo x > ${beside}`), "nothing written beside").toBe(true);
+			expect(readFileSync(beside, "utf8")).toBe("x\n");
+		});
+
+		it("writes nothing in one the session's own scratch holds, and still writes that scratch", () => {
+			const file = join(inOwn, "config.json");
+			expect(fenced(`echo x > ${file}`, inOwn), "a setting written").toBe(
+				false,
+			);
+			expect(fenced(`mv ${inOwn} ${inOwn}-moved`, inOwn), "it moved").toBe(
+				false,
+			);
+			expect(
+				fenced(`echo x > ${own}/made`, inOwn),
+				"the scratch itself was closed",
+			).toBe(true);
+			expect(readFileSync(file, "utf8")).toBe("{}");
+		});
+	},
+);
 
 describe("the config home in a session's fence", () => {
 	let base: string;
