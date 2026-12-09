@@ -149,6 +149,33 @@ export function untoldOf(
 }
 
 /**
+ * Writes down at once, as untold, the log an arrival kept first at
+ * `kept`, with those `carriedOn` from the record before it, each
+ * named once and the newest last. The session's older logs are read
+ * next, each whole, and an arrival killed while they are has said no
+ * line that names the log its copy was placed over: this record is
+ * then the only word of it, and of those carried on, which the
+ * record it replaces named. It says the arrival didn't come whole,
+ * as none has by then, with the lines `said` so far; the record the
+ * arrival writes as it ends replaces it.
+ */
+export function recordKeptFirst(
+	scratch: string,
+	session: string,
+	arrival: Pick<ArrivalRecord, "at" | "from" | "said">,
+	carriedOn: readonly string[],
+	kept: string,
+): void {
+	recordArrival(scratch, session, {
+		at: arrival.at,
+		from: arrival.from,
+		whole: false,
+		said: arrival.said,
+		untold: [...new Set([...carriedOn, kept])],
+	});
+}
+
+/**
  * Keeps the word of the logs an arrival `kept` first, in the one order
  * that loses none: `record` writes them down as untold before `tell`
  * steers the session, handed where that record lies, and writes them

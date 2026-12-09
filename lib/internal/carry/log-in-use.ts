@@ -489,6 +489,46 @@ export function keepingLooks(
 	};
 }
 
+/** What an arrival knows, as it ends, of a copy of its session here. */
+export interface CopyHere {
+	/** Whether a copy here answers the session's address, or may. */
+	readonly answered: boolean;
+	/** Whether a pi here runs it, or may. */
+	readonly runs: boolean;
+	/** Whether the arrival asked what holds the session's logs. */
+	readonly looked: boolean;
+	/** Whether the arrival came whole. */
+	readonly whole: boolean;
+	/** How many older logs of it were left where they were. */
+	readonly left: number;
+	/** How many places in pi's store couldn't be looked at for one. */
+	readonly unseen: number;
+}
+
+/**
+ * Whether a copy of the session here that answers its address may be
+ * on another log than the one that came, so that a steer would be
+ * taken there in its place and is withheld. A pi that runs it holds
+ * the turns of the log it opened, whatever stands under that name by
+ * now, so it is on another always. A copy only woken is started on
+ * its log's path, and is on the one that came where every older log
+ * was put aside: that is known only of an arrival that came whole,
+ * asked what holds the logs, left none where it was and found no
+ * place it couldn't look at. One that didn't come whole may have
+ * asked and then heard a stop before it listed a single log, so it
+ * knows of none left without having looked for one.
+ */
+export function onAnotherLog(copy: CopyHere): boolean {
+	return (
+		copy.answered &&
+		(copy.runs ||
+			!copy.looked ||
+			!copy.whole ||
+			copy.left > 0 ||
+			copy.unseen > 0)
+	);
+}
+
 /**
  * Whether `record` was closed by the session's own pi, which is so
  * only of the endings a pi writes of itself. A reader that finds a

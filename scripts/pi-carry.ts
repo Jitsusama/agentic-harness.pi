@@ -115,6 +115,7 @@ import {
 	type CarriedSteer,
 	leaveArrival,
 	recordArrival,
+	recordKeptFirst,
 	tellOfKept,
 	untoldOf,
 } from "../lib/internal/carry/arrival-record.ts";
@@ -141,6 +142,7 @@ import {
 import {
 	keepingLooks,
 	logInUseAmong,
+	onAnotherLog,
 } from "../lib/internal/carry/log-in-use.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
 import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
@@ -435,19 +437,16 @@ if (arriving) {
 		say: sayKept,
 		signal,
 		inUse: looks.inUse,
-		// Written down at once, as untold: the session's older logs are
-		// read next, each whole, and an arrival killed while they are
-		// has said no line that names the log its copy was placed over.
-		// The record it writes as it ends replaces this one.
+		// Written down at once, as untold (recordKeptFirst says why).
 		kept: (at) => {
 			try {
-				recordArrival(scratch, session, {
-					at: new Date().toISOString(),
-					from,
-					whole: false,
-					said,
-					untold: [...new Set([...carriedOn, at])],
-				});
+				recordKeptFirst(
+					scratch,
+					session,
+					{ at: new Date().toISOString(), from, said },
+					carriedOn,
+					at,
+				);
 			} catch (error) {
 				// The arrival goes on, and records it again as it ends.
 				process.stderr.write(
@@ -513,19 +512,22 @@ if (arriving) {
 	// none of its logs, as one that placed none does, looks now; one
 	// that didn't end whole steers nothing but of a log kept before a
 	// copy that came was written over it, by itself or an arrival
-	// before it, so short of that it asks nothing. Where no other log
-	// of it was found here, no copy woken is known to be on one, so
-	// only one that may be on another is kept from a steer; and a pi
-	// that runs it holds the turns of the log it opened, whatever
-	// stands under that name by now, so it is on another always.
+	// before it, so short of that it asks nothing. Only a copy that
+	// may be on another log than the one that came is kept from a
+	// steer (onAnotherLog says which).
 	const kept = [
 		...new Set([...carriedOn, ...(before === undefined ? [] : [before])]),
 	];
 	const looked = looks.looked();
 	const answered = (whole || kept.length > 0) && looks.answered(session);
-	const onAnother =
-		answered &&
-		(looks.runs() || !looked || leftWhere.length > 0 || unseen.length > 0);
+	const onAnother = onAnotherLog({
+		answered,
+		runs: looks.runs(),
+		looked,
+		whole,
+		left: leftWhere.length,
+		unseen: unseen.length,
+	});
 	const carriedAs =
 		carrier === undefined || why === undefined
 			? undefined
