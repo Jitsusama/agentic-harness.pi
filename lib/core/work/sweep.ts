@@ -468,6 +468,13 @@ export interface SweptTree {
 	 * a line of the log never names a path alone (sweep-why.ts).
 	 */
 	why: string;
+	/**
+	 * The ref in its repository that holds the work it had and no
+	 * commit, branch or remote did, where that was put aside before it
+	 * went (sweep-put-aside.ts); the ref's commit says how to bring the
+	 * tree back.
+	 */
+	aside?: string;
 }
 
 /** A tree the sweep left, and why. */
