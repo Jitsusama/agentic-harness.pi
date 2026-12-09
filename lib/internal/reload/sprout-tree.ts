@@ -24,16 +24,16 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, sep } from "node:path";
+import { FRESH_NAME } from "../../mesh/sprout.ts";
 
 /** Set to `1` by a room whose cut takes a sprout's tree on any branch. */
 export const CUT_TAKES_MOVED_ENV = "PI_ROOM_CUT_TAKES_MOVED";
 
 /**
- * A folder named for a sprout: the name a start is given
- * (mesh-workflow's `freshName`), alone or after what its room puts
- * before it.
+ * A folder named for a sprout: the name a start is given where it
+ * brings none, alone or after what its room puts before it.
  */
-const NAMED_FOR_A_SPROUT = /(?:^|-)(sprout-\d{1,16}-[0-9a-f]{8})$/u;
+const NAMED_FOR_A_SPROUT = new RegExp(`(?:^|-)(${FRESH_NAME})$`, "u");
 
 /** The branch a HEAD names, where it names one. */
 const ON_A_BRANCH = /^ref: refs\/heads\/(\S+)/u;

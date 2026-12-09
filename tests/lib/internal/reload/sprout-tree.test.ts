@@ -3,7 +3,13 @@
  * again would take, over real folders.
  */
 
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,8 +18,12 @@ import {
 	CUT_TAKES_MOVED_ENV,
 	treeMoved,
 } from "../../../../lib/internal/reload/sprout-tree.ts";
+import { freshName } from "../../../../lib/mesh/sprout.ts";
 
 const NAME = "sprout-1796760210339-73680d05";
+const WORD = { [CUT_TAKES_MOVED_ENV]: "1" };
+const UNREAD = `its tree was cut as ${NAME}, and what it stands on can't be read, so whether a start made again would take it can't be told`;
+const NO_BRANCH_OF_IT = `its tree was cut as ${NAME} and holds no branch of that name, which a start made again would not take, and would begin outside it`;
 const made: string[] = [];
 
 afterEach(async () => {
@@ -91,9 +101,70 @@ describe("the tree a sprout's seat runs in", () => {
 		const folder = treeAt(`w-${NAME}`);
 		mkdirSync(join(folder, "..", "..", ".git"));
 
-		expect(treeMoved(folder, {})).toBe(
-			`its tree was cut as ${NAME}, and what it stands on can't be read, so whether a start made again would take it can't be told`,
+		expect(treeMoved(folder, {})).toBe(UNREAD);
+	});
+
+	it("is not where what should say its tree can't be looked at", () => {
+		const folder = treeAt(`w-${NAME}`);
+		// A link to itself: there, and nothing can be read of it.
+		symlinkSync(".git", join(folder, "..", "..", ".git"));
+
+		expect(treeMoved(folder, {})).toBe(UNREAD);
+	});
+
+	it("is not where its branches are kept as a table, which names none", () => {
+		const folder = treeAt(`w-${NAME}`, "ref: refs/heads/.invalid\n");
+
+		expect(treeMoved(folder, {})).toBe(UNREAD);
+	});
+
+	it("is not where what it stands on is longer than any branch's name", () => {
+		const folder = treeAt(
+			`w-${NAME}`,
+			`ref: refs/heads/other\n${"#".repeat(5000)}`,
 		);
+
+		expect(treeMoved(folder, {})).toBe(UNREAD);
+	});
+
+	it("says a long branch's name only so far", () => {
+		const folder = treeAt(`w-${NAME}`, `ref: refs/heads/${"b".repeat(300)}\n`);
+
+		expect(treeMoved(folder, {})).toBe(
+			`its tree was cut as ${NAME} and stands on ${"b".repeat(80)}..., which a start made again would not take, and would begin outside it`,
+		);
+	});
+
+	it("is taken where the tree is the sprout's folder itself", () => {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "sprout-tree-")));
+		made.push(root);
+		const tree = join(root, NAME);
+		mkdirSync(join(tree, ".git"), { recursive: true });
+		writeFileSync(join(tree, ".git", "HEAD"), "ref: refs/heads/main\n");
+
+		expect(treeMoved(tree, {})).toContain("stands on main");
+	});
+
+	it("is judged from the tree's own top, too", () => {
+		const folder = treeAt(`w-${NAME}`, "ref: refs/heads/main\n");
+
+		expect(treeMoved(join(folder, "..", ".."), {})).toContain("stands on main");
+	});
+
+	it("is read through a tree kept elsewhere by a path from its top", () => {
+		const folder = treeAt(`w-${NAME}`);
+		const src = join(folder, "..", "..");
+		mkdirSync(join(src, "..", "kept"));
+		writeFileSync(join(src, "..", "kept", "HEAD"), "ref: refs/heads/other\n");
+		writeFileSync(join(src, ".git"), "gitdir: ../kept\n");
+
+		expect(treeMoved(folder, {})).toContain("stands on other");
+	});
+
+	it("is told for a name a start is given where it brings none", () => {
+		const folder = treeAt(`w-${freshName()}`, "ref: refs/heads/main\n");
+
+		expect(treeMoved(folder, {})).toContain("stands on main");
 	});
 
 	it("is nothing to look at where no tree stands beneath its sprout's folder", () => {
@@ -106,10 +177,78 @@ describe("the tree a sprout's seat runs in", () => {
 		expect(treeMoved(folder, {})).toBeUndefined();
 	});
 
-	it("is nothing to look at on a room whose cut takes a tree that moved", () => {
-		const folder = treeAt(`w-${NAME}`, "ref: refs/heads/a-work-branch\n");
+	describe("on a room whose cut takes a tree that moved", () => {
+		it("is taken on another branch while its sprout's branch stands", () => {
+			const folder = treeAt(`w-${NAME}`, "ref: refs/heads/a-work-branch\n");
+			const heads = join(folder, "..", "..", ".git", "refs", "heads");
+			mkdirSync(heads, { recursive: true });
+			writeFileSync(join(heads, NAME), `${"e4".repeat(20)}\n`);
 
-		expect(treeMoved(folder, { [CUT_TAKES_MOVED_ENV]: "1" })).toBeUndefined();
+			expect(treeMoved(folder, WORD)).toBeUndefined();
+		});
+
+		it("is taken where its sprout's branch is kept packed", () => {
+			const folder = treeAt(`w-${NAME}`, `${"e4".repeat(20)}\n`);
+			writeFileSync(
+				join(folder, "..", "..", ".git", "packed-refs"),
+				`# pack-refs with: peeled fully-peeled sorted\n${"e4".repeat(20)} refs/heads/${NAME}\n`,
+			);
+
+			expect(treeMoved(folder, WORD)).toBeUndefined();
+		});
+
+		it("is taken where its branches are kept beside another tree's", () => {
+			const folder = treeAt(`w-${NAME}`);
+			const src = join(folder, "..", "..");
+			const kept = join(src, "..", "main", ".git", "worktrees", "it");
+			mkdirSync(kept, { recursive: true });
+			writeFileSync(join(kept, "HEAD"), "ref: refs/heads/other\n");
+			writeFileSync(join(kept, "commondir"), "../..\n");
+			writeFileSync(join(src, ".git"), `gitdir: ${kept}\n`);
+			const heads = join(src, "..", "main", ".git", "refs", "heads");
+			mkdirSync(heads, { recursive: true });
+			writeFileSync(join(heads, NAME), `${"e4".repeat(20)}\n`);
+
+			expect(treeMoved(folder, WORD)).toBeUndefined();
+		});
+
+		it("is taken on its sprout's branch, whatever its branches say", () => {
+			const folder = treeAt(`w-${NAME}`, `ref: refs/heads/${NAME}\n`);
+
+			expect(treeMoved(folder, WORD)).toBeUndefined();
+		});
+
+		it("is not where it holds no branch of its sprout's name", () => {
+			const folder = treeAt(`w-${NAME}`, "ref: refs/heads/a-work-branch\n");
+
+			expect(treeMoved(folder, WORD)).toBe(NO_BRANCH_OF_IT);
+		});
+
+		it("is not where a branch of a longer name alone is kept packed", () => {
+			const folder = treeAt(`w-${NAME}`, `${"e4".repeat(20)}\n`);
+			writeFileSync(
+				join(folder, "..", "..", ".git", "packed-refs"),
+				`${"e4".repeat(20)} refs/heads/joel/${NAME}\n${"e4".repeat(20)} refs/heads/${NAME}-2\n`,
+			);
+
+			expect(treeMoved(folder, WORD)).toBe(NO_BRANCH_OF_IT);
+		});
+
+		it("is not where whether it holds that branch can't be looked at", () => {
+			const folder = treeAt(`w-${NAME}`, "ref: refs/heads/a-work-branch\n");
+			const refs = join(folder, "..", "..", ".git", "refs");
+			mkdirSync(refs);
+			symlinkSync("heads", join(refs, "heads"));
+
+			expect(treeMoved(folder, WORD)).toBe(UNREAD);
+		});
+
+		it("is not where what it stands on can't be read", () => {
+			const folder = treeAt(`w-${NAME}`);
+			mkdirSync(join(folder, "..", "..", ".git"));
+
+			expect(treeMoved(folder, WORD)).toBe(UNREAD);
+		});
 	});
 
 	it.each([undefined, "a/part/of/a/path"])(
