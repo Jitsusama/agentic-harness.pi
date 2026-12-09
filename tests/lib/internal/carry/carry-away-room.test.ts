@@ -13,6 +13,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	renameSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -124,6 +125,27 @@ async function repositoryNeverAdded(
 	await commit(inner, "inner.txt", "second\n");
 	await git(inner, "config", "diff.external", program);
 	await git(tree, "config", "diff.submodule", "diff");
+}
+
+/**
+ * Has `tree`'s index keep one folder closed whose tree its objects
+ * lack, its settings say no index is sparse, and a remote that
+ * promises what is missing be reached by `program`: git reading that
+ * index opens the folder, and fetches its tree to.
+ */
+async function closedFolderToFetch(
+	tree: string,
+	program: string,
+): Promise<void> {
+	mkdirSync(join(tree, "closed"));
+	await commit(tree, "closed/deep.txt", "kept closed\n");
+	await git(tree, "sparse-checkout", "set", "--cone", "--sparse-index", "open");
+	const closed = await git(tree, "rev-parse", "HEAD:closed");
+	rmSync(join(tree, ".git", "objects", closed.slice(0, 2), closed.slice(2)));
+	await git(tree, "config", "remote.theirs.promisor", "true");
+	await git(tree, "config", "remote.theirs.url", `ext::${program}`);
+	await git(tree, "config", "protocol.ext.allow", "always");
+	await git(tree, "config", "--worktree", "index.sparse", "false");
 }
 
 /**
@@ -290,6 +312,22 @@ describe("a carry away from a cloud room", () => {
 
 		expect(went).toMatchObject({ kind: "carried", path: tree });
 		expect(existsSync(mark), "the program ran").toBe(false);
+	});
+
+	// Git reading an index opens each folder a sparse one keeps closed
+	// where the settings say no index is sparse, and fetches a tree its
+	// objects lack from the remote that promises it, by the transport
+	// the settings name (run on git 2.56.1, 9 December). The look for
+	// repositories inside reads the index with no setting put aside, so
+	// it is told to fetch nothing.
+	it("starts no transport the tree's settings name as its index is listed, where a closed folder's tree would be fetched", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("exit 1");
+		await closedFolderToFetch(tree, program);
+
+		const went = await carried(true);
+
+		expect(existsSync(mark), "the program ran").toBe(false);
+		expect(went).toMatchObject({ kind: "refused", path: tree });
 	});
 
 	// A fenced command may write a setting while the carry reads the
@@ -492,6 +530,15 @@ describe("the same carry away from a machine that is no room", () => {
 	it("starts the diff program a repository never added to the tree names, where the tree's settings have a diff print what changed inside one", async () => {
 		const { tree, program, mark, carried } = await treeOnRoom("exit 0");
 		await repositoryNeverAdded(tree, program);
+
+		await carried(false);
+
+		expect(existsSync(mark), "the program ran").toBe(true);
+	});
+
+	it("starts the transport the tree's settings name, where a closed folder's tree is fetched", async () => {
+		const { tree, program, mark, carried } = await treeOnRoom("exit 1");
+		await closedFolderToFetch(tree, program);
 
 		await carried(false);
 

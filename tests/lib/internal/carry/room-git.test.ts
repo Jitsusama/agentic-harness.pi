@@ -456,12 +456,17 @@ describe("the git a carry away runs in a room tree whose index names a repositor
 
 	// The folders are listed from the file a git is given, by its
 	// folder: a listing of another file would leave out a repository
-	// that git then enters.
-	it("isn't run where the index it is given is no whole path to a file named index", async () => {
+	// that git then enters. Only a whole path to a file named index,
+	// spelled plainly, names that folder for sure.
+	it.each([
+		["/tmp/an-index"],
+		["elsewhere/index"],
+		["/tmp/a-copy/../another/index"],
+	])("isn't run where the index it is given is %s", async (given) => {
 		const { tree, ran, on } = await naming();
 
 		const said = await on("env", [
-			"GIT_INDEX_FILE=/tmp/an-index",
+			`GIT_INDEX_FILE=${given}`,
 			"git",
 			"-C",
 			tree,
