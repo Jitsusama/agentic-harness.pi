@@ -1,9 +1,10 @@
 /**
  * What a session holds that a room wouldn't take, judged where it
- * stands, before a carry there ends it: a room takes a tree only
- * directly within the work broker's trees, so any other keeps its
- * session here, named, and a carry to a machine that is no room is
- * never held by it.
+ * stands, before a carry there ends it: a room takes a tree directly
+ * within the work broker's trees, or at the place under home that on
+ * a room leads into the trees its sessions share, so any other keeps
+ * its session here, named, and a carry to a machine that is no room
+ * is never held by it.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
@@ -62,13 +63,55 @@ describe("a carry to a room", () => {
 		);
 	});
 
-	it("is refused for a tree under home's world, real folder though it is", () => {
-		const world = join(here.home, "world", "trees", "root");
-		mkdirSync(world, { recursive: true });
+	it("isn't refused for a tree at home's world/trees, by its name or as its src, which a room makes in its shared trees", () => {
+		const whole = standing(join(here.home, "world", "trees", "root"));
+		const src = standing(join(here.home, "world", "trees", "app", "src"));
 
-		expect(roomRefuses(ROOM, [world], here)).toBe(
-			`it holds ~/world/trees/root, which ${ROOM} doesn't take`,
+		expect(roomRefuses(ROOM, [whole], here), "by its name").toBeUndefined();
+		expect(roomRefuses(ROOM, [src], here), "as its src").toBeUndefined();
+		expect(
+			roomRefuses(ROOM, [cut, whole, src], here),
+			"beside a cut tree",
+		).toBeUndefined();
+	});
+
+	it("is refused for a place under home's world that a room's shared trees don't take", () => {
+		const trees = join(here.home, "world", "trees");
+		const refused = (path: string) => roomRefuses(ROOM, [standing(path)], here);
+
+		expect(refused(join(trees, ".app", "src")), "a hidden name").toBe(
+			`it holds ~/world/trees/.app/src, which ${ROOM} doesn't take`,
 		);
+		expect(refused(join(trees, ".app")), "a hidden tree").toBe(
+			`it holds ~/world/trees/.app, which ${ROOM} doesn't take`,
+		);
+		expect(refused(join(trees, "app", "lib")), "no src").toBe(
+			`it holds ~/world/trees/app/lib, which ${ROOM} doesn't take`,
+		);
+		expect(refused(join(trees, "app", "src", "lib")), "deeper").toBe(
+			`it holds ~/world/trees/app/src/lib, which ${ROOM} doesn't take`,
+		);
+		expect(refused(trees), "the trees folder itself").toBe(
+			`it holds ~/world/trees, which ${ROOM} doesn't take`,
+		);
+		expect(refused(join(here.home, "world", "app", "src")), "beside").toBe(
+			`it holds ~/world/app/src, which ${ROOM} doesn't take`,
+		);
+		expect(
+			refused(join(here.home, "src", "world", "trees", "app")),
+			"under another folder of home",
+		).toBe(`it holds ~/src/world/trees/app, which ${ROOM} doesn't take`);
+	});
+
+	// A done file names a tree as it is written under home, and a room
+	// puts it at that name under its own, whatever it led to here.
+	it("judges a place at home's world/trees by its name, though a link here leads it elsewhere", () => {
+		mkdirSync(join(here.home, "world", "trees"), { recursive: true });
+		symlinkSync(checkout, join(here.home, "world", "trees", "linked"));
+
+		expect(
+			roomRefuses(ROOM, [join(here.home, "world", "trees", "linked")], here),
+		).toBeUndefined();
 	});
 
 	it("names the first it wouldn't take and counts the rest", () => {
@@ -188,11 +231,13 @@ describe("a tree the broker cut outside home", () => {
 
 // The reason alone names no way on, and the person asked for the carry.
 describe("a refusal said to the person", () => {
-	it("says what a room takes and what to do, after the reason as it stands", () => {
+	// Nothing releases a tree a carry made here, so a way on that the
+	// work tool refuses is no way on: it names what a carry leaves here.
+	it("says what a room takes and what frees each kind of tree, after the reason as it stands", () => {
 		const why = roomRefuses(ROOM, [checkout], here) ?? "";
 
 		expect(toThePerson(why)).toBe(
-			`it holds ~/src/app, which ${ROOM} doesn't take. A room takes only trees the work tool cut, so release that tree or move the work into one it cut, then Carry again`,
+			`it holds ~/src/app, which ${ROOM} doesn't take. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src. Move its work into one of those and release that tree; one a carry made here nothing releases, and a carry leaves it here, keeping no session back, once it is on no branch (\`git switch --detach\` in it) or its folder is moved away. Then Carry again`,
 		);
 	});
 });
@@ -201,6 +246,13 @@ describe("what a session says of rooms", () => {
 	it("says nothing while every tree it holds is one a room takes", () => {
 		expect(refusesRooms([], here), "no tree").toBeUndefined();
 		expect(refusesRooms([cut], here), "a cut tree").toBeUndefined();
+		expect(
+			refusesRooms(
+				[standing(join(here.home, "world", "trees", "app", "src"))],
+				here,
+			),
+			"a tree at home's world/trees",
+		).toBeUndefined();
 	});
 
 	it("says the tree no room takes, as a carry there would be refused", () => {
@@ -214,6 +266,32 @@ describe("what a session says of rooms", () => {
 
 		expect(refusesRooms([checkout, other], here)).toBe(
 			"it holds ~/src/app and 1 more, which no room takes",
+		);
+	});
+
+	// A carry takes its quest's trees with it, and all or none, so one
+	// of those no room takes keeps the session here as its own would.
+	it("says the tree of its quest no room takes, where every tree of its own is taken", () => {
+		const other = standing(join(here.home, "src", "other"));
+
+		expect(refusesRooms([cut], here, [cut, checkout, other])).toBe(
+			"its quest holds ~/src/app and 1 more, which no room takes, and a carry takes its quest's trees too",
+		);
+		expect(
+			refusesRooms([], here, [cut]),
+			"a quest whose trees a room takes",
+		).toBeUndefined();
+		expect(
+			refusesRooms([], here, [join(here.home, "src", "gone")]),
+			"a tree of its quest gone from here",
+		).toBeUndefined();
+	});
+
+	it("says its own tree first, where its quest holds another", () => {
+		const other = standing(join(here.home, "src", "other"));
+
+		expect(refusesRooms([checkout], here, [other])).toBe(
+			"it holds ~/src/app, which no room takes",
 		);
 	});
 });

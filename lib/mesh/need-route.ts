@@ -156,6 +156,29 @@ export interface NeedRecord extends Omit<NeedAsked, "fromText" | "selves"> {
 	 * need was lost with no live cell found, or held by its asker.
 	 */
 	readonly by?: readonly string[];
+	/**
+	 * `worker` where it was routed at the door a worker machine's node
+	 * serves its sessions, which lists the realm's cells and hubs whole
+	 * and only the ties its own machine's messages make: a need lost
+	 * there may be lost for want of a far tie. Left out at a node's own
+	 * socket.
+	 */
+	readonly door?: "worker";
+	/**
+	 * Set where a worker machine's need was never looked for, neither
+	 * its door nor its node's own socket listing cells and ties: kept so
+	 * the measure sees it, and told apart from one looked for and lost.
+	 * Such a line keeps none of its asker's words, since a need keeps
+	 * only those some cell works on and no cell was listed.
+	 */
+	readonly unlisted?: true;
+	/**
+	 * Set on an `unlisted` line where the door answered and held no list
+	 * of cells or ties, as a node from before those lists does. Left out
+	 * where nothing answered, so a door that is down or slow is told
+	 * from a node yet to be upgraded.
+	 */
+	readonly refused?: true;
 }
 
 /** What a need is routed over. */
@@ -1335,7 +1358,18 @@ export const NEED_AGAIN_MS = 10 * 60 * 1000;
  * ties and hubs, and keeps it in `keep`, found or lost, once an ask
  * (`keepNeedOnce`). Nothing, and nothing kept, when
  * no node lists its cells and ties there, since a need routed over half
- * of them would read as lost when it was never looked for. Who stopped
+ * of them would read as lost when it was never looked for. On a worker
+ * machine, whose node's own socket is not a session's to open, the door
+ * its node serves its sessions (`how.worker`) is asked first, and the
+ * line kept says so: that door lists only the ties its own machine's
+ * messages make, so a need lost there may want a far tie. A need asked
+ * there that neither lists is still nothing to its asker, and keeps a
+ * line marked `unlisted`, since a machine whose needs all go nowhere
+ * must show in the measure; that line keeps no word of the ask, none
+ * being one a cell works on, so each such ask is kept, and says
+ * `refused` where the door answered that it holds no such list. The
+ * door goes first where both list, as the one its node means a session
+ * there to ask. Who stopped
  * the asker is always said here, since it alone keeps such a cell from
  * being taken: `live` names it too, as one a need may be found through.
  * A record the folder won't take is left unkept rather than refusing the send: the
@@ -1344,26 +1378,59 @@ export const NEED_AGAIN_MS = 10 * 60 * 1000;
 export async function needAt(
 	socket: string | undefined,
 	asked: NeedAsked,
-	how: Required<Pick<Reach, "live" | "stopped">> & { readonly keep: string },
+	how: Required<Pick<Reach, "live" | "stopped">> & {
+		readonly keep: string;
+		/** A worker machine's door for its sessions, asked first. */
+		readonly worker?: string | undefined;
+	},
 ): Promise<NeedRecord | undefined> {
-	const [cells, ties, hubs] = await Promise.all([
-		listAt(socket, "cell", CELL_FIELDS, LIST_PATIENCE_MS),
-		listAt(socket, "tie", ["strength", "heard", "today"], LIST_PATIENCE_MS),
-		listAt(socket, "hub", HUB_FIELDS, LIST_PATIENCE_MS),
-	]);
-	if (!lists(cells) || !lists(ties)) return undefined;
-	const record = routeNeed(asked, {
-		foragers: foragersFrom(cells),
-		ties: tieGraphFrom(ties, asked.at),
-		hubs: hubs === undefined ? [] : hubsFrom(hubs),
-		live: how.live,
-		stopped: how.stopped,
-	});
-	await keepNeedOnce(how.keep, record).catch(() => {
-		// A full or unwritable folder costs the measure this one line;
-		// the send it routes still goes, as the doc above says.
-	});
-	return record;
+	const keep = (record: NeedRecord) =>
+		keepNeedOnce(how.keep, record).catch(() => {
+			// A full or unwritable folder costs the measure this one line;
+			// the send it routes still goes, as the doc above says.
+		});
+	const doors: [string | undefined, boolean][] = [
+		[how.worker, true],
+		[socket, false],
+	];
+	let refused = false;
+	for (const [door, workers] of doors) {
+		if (door === undefined) continue;
+		const [cells, ties, hubs] = await Promise.all([
+			listAt(door, "cell", CELL_FIELDS, LIST_PATIENCE_MS),
+			listAt(door, "tie", ["strength", "heard", "today"], LIST_PATIENCE_MS),
+			listAt(door, "hub", HUB_FIELDS, LIST_PATIENCE_MS),
+		]);
+		if (!lists(cells) || !lists(ties)) {
+			if (workers) refused = cells !== undefined || ties !== undefined;
+			continue;
+		}
+		const routed = routeNeed(asked, {
+			foragers: foragersFrom(cells),
+			ties: tieGraphFrom(ties, asked.at),
+			hubs: hubs === undefined ? [] : hubsFrom(hubs),
+			live: how.live,
+			stopped: how.stopped,
+		});
+		const record: NeedRecord = workers ? { ...routed, door: "worker" } : routed;
+		await keep(record);
+		return record;
+	}
+	if (how.worker !== undefined) {
+		await keep({
+			need: asked.need,
+			asker: asked.asker,
+			words: [],
+			at: asked.at,
+			path: [],
+			fit: null,
+			cells: 0,
+			door: "worker",
+			unlisted: true,
+			...(refused ? { refused: true as const } : {}),
+		});
+	}
+	return undefined;
 }
 
 /**

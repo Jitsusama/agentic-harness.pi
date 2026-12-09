@@ -432,6 +432,38 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 		]);
 	});
 
+	// A reply to a peer's line, closing on the mark, never saw their
+	// line: the answer nobody read stays listed as it was.
+	it("keeps an answer nobody saw through a later reply that ends Needs you: nothing", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+		a.talk();
+		await a.runEnds("The build is green.");
+
+		await a.runEnds("Told the peer.\n\nNeeds you: nothing");
+
+		expect(said(a.wants)).toEqual([
+			["question", "Answered you: The build is green."],
+		]);
+		expect(readKept("a")?.map((kept) => kept.said)).toEqual([
+			"Answered you: The build is green.",
+		]);
+	});
+
+	it("lists an answer that closes on Needs you: nothing by the line above the mark", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+
+		a.talk();
+		await a.runEnds("Looked.\n\nThe build is green.\n\nNeeds you: nothing");
+
+		expect(said(a.wants)).toEqual([
+			["question", "Answered you: The build is green."],
+		]);
+	});
+
 	it("lists nothing for an answer a window showed, or one that says nothing is left", async () => {
 		installed.host.viewed = (id) => id === "a";
 		const a = activate("a");

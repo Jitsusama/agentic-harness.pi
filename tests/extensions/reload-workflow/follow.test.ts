@@ -44,6 +44,7 @@ import {
 	type RestartAsk,
 } from "../../../lib/internal/session/park.ts";
 import { announceJobHost, type JobHost } from "../../../lib/jobs/index.ts";
+import { carriedNeverLeft } from "../../support/carry-never-left.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import { quietFor, until } from "../../support/until.ts";
 
@@ -518,6 +519,31 @@ describe("following the install", () => {
 			expect(reloadSlot().request?.by, "once the carry lets go").toBe("self");
 		} finally {
 			hold.release();
+		}
+	});
+
+	// A carry that carried holds until a look at its session's mark
+	// finds it never left. A prompt makes that look, and a session
+	// nobody prompts gets none: its reload waited the hold's quarter
+	// hour for a carry that never went.
+	it("reloads where its carry never left, looking at its session's mark itself", async () => {
+		const carried = "01a1ecbb-0000-7000-8000-0000000f0111";
+		const carry = carriedNeverLeft(carried);
+		try {
+			const { install, prompted, entries } = await session({
+				sessionId: carried,
+			});
+
+			await land(install, "feat: something to try");
+
+			await until("the reload is asked for", () => prompted.length > 0);
+			expect(carry.looks(), "looks at its mark").toBeGreaterThan(0);
+			expect(
+				entries.filter((entry) => entry.type === WAITING_ENTRY),
+				"waits on nothing",
+			).toEqual([]);
+		} finally {
+			carry.letGo();
 		}
 	});
 

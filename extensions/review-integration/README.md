@@ -66,8 +66,30 @@ The rule is there to stop a session posting with no word from the
 person, so their own ask for a review is that word (`asked.ts`). A
 line they type in the session's window that names a change, by its
 link or as `owner/name#12`, and asks for a review of it ("review",
-"feedback") lets that session publish its review of that change
-when it is ready: any verdict, no showing first and no second word.
+"feedback", "take a look at") lets that session publish its review
+of that change when it is ready: any verdict, no showing first and
+no second word. So do words that do nothing but point at it: "see",
+"check" or "check out" and the change, with no other word but
+"this" and a courtesy, on every line typed. Among other words ("see"
+a change "for context"), beside another line of words, or as a
+question, the same verb names a reference and asks nothing; and of
+such an ask the tools say the line pointed, never that a review was
+asked for, since whether one is wanted is the session's reading.
+"Don't check" a change takes its review back. A line that asks the
+same and names no change but
+holds a link, as one to a message that asks them for a review, is
+their ask for each change whose diff the session reads in the
+run that line started. Which change a message means is the
+session's reading, so the program bounds when: the read begins
+after the line was typed and before that run ends or anything
+else arrives, be it their next line, a command to pi, an
+extension's message or words over rpc; a line typed to wait for
+the run going reaches the run it starts. Until its diff is read
+nothing says they asked for a review of a change, and one they
+said not to review is out of reach until they name it. A peer's
+message read inside that run is not told apart, so a change it
+speaks of may be read there. Words with no change and no link
+ask for nothing.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
@@ -78,7 +100,8 @@ once `review_see diff` has read the change's diff at the head it
 still has, and after a push the session reads again, which asks
 nothing of them. A change whose host says no head can be held to
 no read, so an ask posts nothing on it. A later line that says not
-to review a change ("don't review", "stop the review") settles
+to review a change ("don't review", "stop the review", "don't
+look at" it) settles
 every ask of it made before, with nothing posted, and one that
 names no change settles every ask there is. A line that says not
 to post ("don't post it yet", "review it, but don't post it")
@@ -87,7 +110,60 @@ showing. A line that says not to review asks for nothing it
 names, whatever else it says, and words of several lines ask
 for nothing that any line of them turns down. The ask is one
 the process heard itself, never one read from the session's log,
-and it lapses after a day. The words a session was started with
+and it lapses after a day.
+
+A typed ask outlives pi starting again (`asked-kept.ts`): the hosts
+that hold sessions start again several times a day, and each start
+cost the person a second word for a review already under way. What
+a session was asked is written beside pi's state, and the same
+session takes it back as pi starts. It comes back smaller than it
+was held: the changes a line named or had read in answering it,
+what was settled and turned down, and each ask's own time, never
+renewed. No pointing line's reach comes back, so a change first
+read after the start takes a new word; no head, so the session
+reads the change again before it posts; and no words, so the ask
+is said back as a line typed at its time. A change is written down
+as posted on before anything is sent, so a start in between loses
+a post and never makes one twice.
+
+What holds a record to their word, since whatever could write one
+could ask in their name: it is kept only on a machine whose fence
+holds its folder read-only for a fenced session's commands, which
+is Linux with no worker machine and the folder truly beneath the
+home's `.local/state/pi`; a Mac and a room keep nothing, and a
+start there forgets every ask, as before. One process alone holds
+a record: it names the process that wrote it, and while that one
+runs a second pi opening the same session takes nothing and keeps
+nothing, so two never hold one ask. Reading one back takes it: the
+pi that reads must win the making of a mark beside it, which a pi
+started by a fenced command can't write, and of two that read the
+same record one finds made. Only a start takes one back: a session
+resumed, made new or reloaded writes down what its process holds,
+so a record a run before left is never read by a start after. A
+record is this machine's, so a carried session reads none; one
+holding anything but what a record holds, or an ask typed later
+than now, is dropped whole; and what is written is what is read
+back, an ask the reader would refuse being left out.
+
+Not held, each a choice: a session whose commands run unfenced can
+write a record, as it can drive pi and load what it likes into
+it, so keeping is not held to fenced sessions, which would take
+the mend from every window a person opens themselves; a pi a
+fenced command starts and types into is that command's own, with
+a record or without; under a host a session left for another keeps
+its record and takes it back if opened again within the day, as a
+pi quit and started again does; a record that could be neither
+written nor removed, as on a disk gone read-only, lies stale until
+it can, and no post is held back for it; a session open in two pis
+that both started with no record is kept by whichever wrote last;
+and an ask a session was started with is not kept.
+
+Rolling this back: remove pi's `review/asked` folder with it. Code
+from before never settles a record, so one left lying would bring
+back, on rolling forward within the day, an ask whose review went
+meanwhile.
+
+The words a session was started with
 are no ask: whoever started pi wrote them, and any session can
 start one. A cell started for a review the person asked for
 elsewhere waits for its node's own record of who asked, and until
@@ -374,10 +450,27 @@ since the range would be empty. A base off the trunk that the head
 holds, such as a stack's parent, is read as named, or from its upstream's tip when the local
 branch is only behind it. A base neither holds is refused before
 anyone is asked, naming the merge base to ask with. A checkout with
-no origin reads every base as named. A round of any kind whose
-prompt passes 1,200,000 characters is refused before anyone is
-asked, since no reviewer answers one that large (`lib/core/review/upstream-base.ts`,
-`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`).
+no origin reads every base as named
+(`lib/core/review/upstream-base.ts`).
+
+No reviewer answers a prompt past 1,200,000 characters, and a
+change of 884 files could once be put to no round at all. A round
+on one change whose prompt would pass that leaves whole files'
+lines out until it fits (`lib/core/review/ask/fit.ts`): the files
+the change adds whole go first, the largest first, and a file it
+only alters goes ahead of them only as far as they fall short. A
+file lighter than its own note stays. A council a room would take
+is fitted to what a room's start carries, which is less, so it is
+not left too large for a room and refused by a machine that runs
+no rounds. Each file left out keeps its place in the diff with a
+note of its size, saying to read it in the tree, and the line
+ahead of the diff says how many were left out. The round's run
+records them (`given.unsent`), so its answer names them whenever
+it is read, a collect's and a later session's too. A prompt still
+too large with every file's lines left out is refused before
+anyone is asked, saying that (`tooLargeFitted`), as a stack's
+round is (`tooLargeToAsk` in `lib/core/review/ask/prompt.ts`),
+which reads several changes and says to ask about fewer.
 
 Every participant reads a change a stranger may have written, so
 each runs under `PI_SANDBOX=strict` and loads the sandbox file
@@ -657,6 +750,33 @@ and only when this machine's ledger has no council for the change;
 a unit outside the harness fills it. A refusal names the mirrors it
 asked and any it couldn't read. Whatever fills the folder is
 trusted as this machine's own ledger is.
+
+### A Change the Checkout Doesn't Hold
+
+The gate reads a change's commits from a checkout: the one `repo`
+names, the repository's own, or the folder the session stands in.
+Where that checkout can't read the range, as for a change
+proposed from another clone or asked about in a folder that is
+some other repository, the change's host is asked which commits
+it holds (`commits` on a provider's changes; GitHub lists a pull
+request's, at most 250). The change then goes through when a
+council held on the change alone read one of them. A council
+held on a bare range, or on another change, doesn't count there:
+with no checkout to say which commits the change below holds too,
+it would lend that one's council to this. Nor does a round on a
+stack, which is kept on its tip with the head of every change
+below: a tip that merges into the trunk lists those commits as
+its own. Such a round still counts for the head it read, which
+is judged before the checkout is. The host is asked only once a
+council held on the change is on the ledgers, since nothing it
+lists could let the change through otherwise, and the refusal
+says how many commits it listed, never that the change holds no
+commit a council read. Nothing is fetched or written. Where the
+host has no such reading, can't be asked or lists none, the
+refusal is the checkout's own, push the branch or pass `repo`,
+and says the host was asked and what came of it. On 8 December a
+move to ready the person had asked for was refused this way from
+a folder that held none of the change's commits.
 
 ### Slow Calls Written Down
 

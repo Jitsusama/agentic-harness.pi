@@ -19,8 +19,15 @@ import {
 import { hosted } from "../../lib/core/session/index.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
+	askBegins,
+	askedWithin,
+} from "../../lib/internal/reload/begins-asked.ts";
+import {
 	againCommand,
+	BEGINS_CARRIED_ENV,
+	type BeginsCarried,
 	KEEPS_SESSIONS_ENV,
+	startMisses,
 } from "../../lib/internal/reload/laid.ts";
 import { type Holding, whatHolds } from "../../lib/internal/session/free.ts";
 import { whyWriting } from "../../lib/internal/session/hand-over.ts";
@@ -84,6 +91,10 @@ import {
 } from "../../lib/internal/session/park-window.ts";
 import { exitWith } from "../../lib/internal/session/parked-exit.ts";
 import { askQuit } from "../../lib/internal/session/quit-asker.ts";
+import {
+	restartCarried,
+	startsAgainOn,
+} from "../../lib/internal/session/restart-carries.ts";
 import {
 	logWritten,
 	restartRefused,
@@ -228,6 +239,13 @@ function inBackgroundHost(
 
 /** How often a session asks itself whether it may park. */
 export const LOOK_EVERY_MS = 60_000;
+
+/**
+ * How long a look keeps what a room's launcher's program answered of
+ * where a carried seat's start begins: each ask starts that program.
+ * The seat asks afresh as it parks, whatever a look kept.
+ */
+const BEGINS_KEPT_MS = 5 * 60_000;
 
 /** What parking is given of pi: its bus. */
 export interface Bus {
@@ -440,6 +458,13 @@ export interface WatchOptions {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly switchPath?: string;
 	readonly folder?: string;
+	/** The folder a room's start made again reads its conversation from. */
+	readonly startReads?: string;
+	/**
+	 * Put a room's launcher's question of where a start made again
+	 * begins a carried session, to the program the launcher asks.
+	 */
+	readonly asksBegins?: (session: string) => string | undefined;
 	readonly now?: () => number;
 	/** pi's own arguments, which a holder naming no restart runs again. */
 	readonly args?: readonly string[];
@@ -577,6 +602,12 @@ export function watch(
 	const again = room ? "" : (env[AGAIN_ENV] ?? "");
 	const args = options.args ?? process.argv.slice(2);
 	const session = ctx.sessionManager.getSessionId();
+	// Only a launcher that says it begins a carried session's start
+	// where it arrived is asked where; a look keeps its answer a while.
+	const asksBegins = options.asksBegins ?? askBegins;
+	const begins = (asks: BeginsCarried["asks"]): BeginsCarried | undefined =>
+		env[BEGINS_CARRIED_ENV] === "1" ? { session, asks } : undefined;
+	const lookBegins = begins(askedWithin(asksBegins, BEGINS_KEPT_MS, now));
 	const folder = options.folder;
 	// Markers a reboot outlived name sessions no holder will wake. Swept
 	// first, so a marker of its own the sweep puts back from aside is read
@@ -660,17 +691,20 @@ export function watch(
 	// since the reload an install move brings starts it afresh under a
 	// person who may still be there.
 	const watchedFrom = now();
-	const holding = (): Holding => ({
+	// `carries`: a start again on its own log, which takes its bash
+	// calls with it (lib/internal/session/restart-carries.ts).
+	const holding = (carries = false): Holding => ({
 		agentIdle: ctx.isIdle(),
 		pendingMessages: ctx.hasPendingMessages(),
 		...jobsHolding(
 			findJobHost(bus),
-			inBackgroundHost(options.platform) &&
-				hosted()?.carries?.(session) === true &&
-				// A roll carries them under a window too, since the window
-				// follows the conversation onto its fresh child.
-				(hosted()?.viewed?.(session) !== true ||
-					hosted()?.rolling?.(session) === true),
+			carries ||
+				(inBackgroundHost(options.platform) &&
+					hosted()?.carries?.(session) === true &&
+					// A roll carries them under a window too, since the window
+					// follows the conversation onto its fresh child.
+					(hosted()?.viewed?.(session) !== true ||
+						hosted()?.rolling?.(session) === true)),
 			now(),
 		),
 		prompting: prompts > 0,
@@ -917,6 +951,16 @@ export function watch(
 			return roomWaits();
 		}
 		if (room && env[KEEPS_SESSIONS_ENV] !== "1") return ROOM_KEEPS_NONE;
+		// One a carry brought: its node would wake it as a bare id, which
+		// finds no conversation where its record lies (laid.ts).
+		const misses = room
+			? startMisses(
+					ctx.sessionManager.getSessionFile(),
+					options.startReads,
+					lookBegins,
+				)
+			: undefined;
+		if (misses !== undefined) return misses;
 		// A drain or a roll waits on this park to restart its host, so a
 		// failure holds only the clock's own tries.
 		const stuck = asked || moving() ? undefined : heldByFailure(failed, now());
@@ -978,6 +1022,13 @@ export function watch(
 				: restartNamed(again, args, session, sessionFile, env);
 		if (unnamed !== undefined) return unnamed;
 		if (room) {
+			// Asked afresh as it goes: what a look kept may be minutes old.
+			const missesNow = startMisses(
+				ctx.sessionManager.getSessionFile(),
+				options.startReads,
+				begins(asksBegins),
+			);
+			if (missesNow !== undefined) return missesNow;
 			parked = true;
 			// What its node answered is said by then; a context gone stale
 			// under a stopped watch throws, and is no longer this one's.
@@ -1122,6 +1173,15 @@ export function watch(
 	// through its host's drain, and so does a line `stay` in the switch,
 	// which a person can write while sessions run; neither holds one
 	// its person asks for by hand.
+	/** Whether `log` is the log this session runs on now. */
+	const runsOn = (log: string): boolean => {
+		try {
+			return ctx.sessionManager.getSessionFile() === log;
+		} catch {
+			// A context gone stale names no log: nothing is carried.
+			return false;
+		}
+	};
 	const restartInto = (fresh: string, asked = false): string | undefined => {
 		if (parked) return "parking already";
 		if (hosted()) return HOST_PARKS;
@@ -1129,7 +1189,14 @@ export function watch(
 		if (!asked && switchStays(options.switchPath)) return SWITCH_STAYS;
 		const ask: ParkAsk = { session, refusals: [], restart: true };
 		bus.emit(PARK_ASK, ask);
-		const why = whatHolds(holding()) ?? ask.refusals[0] ?? unheld();
+		// On the log it runs on, the start reads what this quit writes of
+		// its bash calls and takes them up, so one out within its watch
+		// holds it no longer. A rollover's fresh log is another log, whose
+		// start would read nothing of them: there every job holds.
+		// Only where the job workflow on this bus says it carries them:
+		// one loaded from before it would stop them at the quit, unsaid.
+		const carries = runsOn(fresh) && restartCarried(bus, session);
+		const why = whatHolds(holding(carries)) ?? ask.refusals[0] ?? unheld();
 		if (why !== undefined) return why;
 		if (!existsSync(fresh)) return "its fresh log isn't written";
 		// A holder that takes no command would run the one that opened the
@@ -1182,6 +1249,10 @@ export function watch(
 		// takes it back as it loads (takeBackRestartPark), since its holder
 		// saw no exit and never clears it.
 		sayParked(env, options.pid ?? process.pid);
+		// Marked as its exit is armed, past every refusal: from here each
+		// quit of this process starts `fresh` again, so one on that log
+		// carries its calls however long it takes to come.
+		startsAgainOn(fresh);
 		(options.restartWith ?? restartWith)(fresh, throughHolder);
 		askQuit("park-workflow, restarting onto fresh code");
 		void ctx.shutdown();

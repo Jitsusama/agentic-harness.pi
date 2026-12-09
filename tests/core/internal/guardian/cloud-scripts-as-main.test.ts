@@ -150,7 +150,7 @@ describe("what a text runs as main read it, found first", () => {
 		// other reading's seventeenth, which holds the delete, is past.
 		const found = asItStands("bash hip.sh; bash hips16.sh; bash torn17.sh");
 
-		expect(found).toBeNull();
+		expect(found?.projects).toEqual([]);
 		expect(asked).not.toContain("h16/tip.sh");
 	});
 

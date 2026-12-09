@@ -107,18 +107,24 @@ export function answerTreeClaims(pi: ExtensionAPI, questsRoot: string): void {
 		// below, for an asker that waits.
 		const walked = stores.filter(questsWalked);
 		const walks = walked.map((store) => discoverQuests(store));
-		const last = claimFrom(walks, into, claims.idleMayTake);
+		const last = claimFrom(
+			walks,
+			into,
+			claims.idleMayTake,
+			undefined,
+			claims.claimedBy,
+		);
 		if (!hosted() || claims.answering === undefined) {
-			if (anyLeftOut(walked, walks)) claims.idleMayTake?.splice(0);
+			if (anyLeftOut(walked, walks)) doubted(claims);
 			return;
 		}
 		claims.answering.push(
 			Promise.all(stores.map((store) => discoverQuestsAfresh(store))).then(
 				(walks) => {
-					claimFrom(walks, into, claims.idleMayTake, last);
+					claimFrom(walks, into, claims.idleMayTake, last, claims.claimedBy);
 					// The last walk holds the trees of a quest it read; one
 					// neither walk read may hold any.
-					if (anyLeftOut(stores, walks, last)) claims.idleMayTake?.splice(0);
+					if (anyLeftOut(stores, walks, last)) doubted(claims);
 				},
 			),
 		);
@@ -134,10 +140,14 @@ export function liveQuestTrees(questsRoot: string): string[] {
 	return liveQuestClaims(questsRoot).untilSpent;
 }
 
-/** What the live quests hold until spent, and which of it idle rules may take. */
+/**
+ * What the live quests hold until spent, which of it idle rules may
+ * take, and the ids of the quests that list each tree.
+ */
 export interface QuestTreeClaims {
 	untilSpent: string[];
 	idleMayTake: string[];
+	claimedBy: Map<string, string[]>;
 }
 
 /**
@@ -146,13 +156,36 @@ export interface QuestTreeClaims {
  * lists tell of the same moment.
  */
 export function liveQuestClaims(questsRoot: string): QuestTreeClaims {
-	const claims: QuestTreeClaims = { untilSpent: [], idleMayTake: [] };
+	const claims: QuestTreeClaims = {
+		untilSpent: [],
+		idleMayTake: [],
+		claimedBy: new Map(),
+	};
 	const stores = storesOf(questsRoot);
 	const walks = stores.map((store) => discoverQuests(store));
-	claimFrom(walks, claims.untilSpent, claims.idleMayTake);
+	claimFrom(
+		walks,
+		claims.untilSpent,
+		claims.idleMayTake,
+		undefined,
+		claims.claimedBy,
+	);
 	// A quest the walk left out may hold any tree as its newest.
-	if (anyLeftOut(stores, walks)) claims.idleMayTake.length = 0;
+	if (anyLeftOut(stores, walks)) doubted(claims);
 	return claims;
+}
+
+/**
+ * Leaves `claims` naming no tree for idle rules to take and no quest
+ * as listing any, where a quest was left out of the walk: it may hold
+ * any tree as its newest, and may list any tree beside those named.
+ */
+function doubted(claims: {
+	idleMayTake?: string[];
+	claimedBy?: Map<string, string[]>;
+}): void {
+	claims.idleMayTake?.splice(0);
+	claims.claimedBy?.clear();
 }
 
 /**
@@ -312,21 +345,28 @@ function whyLeftOut(dir: string, walk: DiscoveryResult): string {
  * hand-registered tree has, is kept, as the mark promises. A session
  * working in a tree the broker cut adopts it, so a tree in the broker's
  * folder goes by the idle rules, which keep whatever is found only
- * there, whatever its mark. Says what each quest walked holds.
+ * there, whatever its mark. Each tree's listing quests are named in
+ * `claimedBy`, when it is given, by id. Says what each quest walked
+ * holds.
  */
 function claimFrom(
 	walks: readonly DiscoveryResult[],
 	into: string[],
 	mayTake?: string[],
 	before?: ReadonlyMap<string, QuestHold>,
+	claimedBy?: Map<string, string[]>,
 ): Map<string, QuestHold> {
 	const kept = new Set<string>();
 	const holds = new Map<string, QuestHold>();
 	const older: string[] = [];
 	for (const entry of liveQuests(walks)) {
 		const trees = entry.doc.frontMatter.trees ?? [];
+		const quest = entry.doc.frontMatter.id;
 		for (const tree of trees) {
 			if (!into.includes(tree.path)) into.push(tree.path);
+			const listing = claimedBy?.get(tree.path) ?? [];
+			if (!listing.includes(quest)) listing.push(quest);
+			claimedBy?.set(tree.path, listing);
 		}
 		// Which trees stand is read from the disk, so only for an asker
 		// that may take; one that only asks what is held reads nothing.

@@ -105,25 +105,31 @@ it("rests where another sweep ended between its first look and its lock", async 
 
 it("asks every tree its status though its moment passes part-way through a walk", async () => {
 	const { cut, sweep } = await setUp();
-	await cut("one", ["-b", "one", "@", "main"]);
-	await cut("two", ["-b", "two", "@", "main"]);
-	let asked = 0;
+	const trees = [
+		await cut("one", ["-b", "one", "@", "main"]),
+		await cut("two", ["-b", "two", "@", "main"]),
+		await cut("three", ["-b", "three", "@", "main"]),
+	];
+	// The trees asked, each once however often its take asks again.
+	const asked = new Set<string>();
 	const counting: Exec = (command, args) => {
-		if (args.includes("status")) asked += 1;
+		const tree = args[args.indexOf("-C") + 1] ?? "";
+		if (args.includes("status") && trees.includes(tree)) asked.add(tree);
 		return exec(command, args);
 	};
 
 	await sweep([], undefined, {
 		exec: counting,
-		// Its moment passes as the first tree is asked its status.
-		awake: () => (asked > 0 ? 100 : 0),
+		// Its moment passes as the second tree is asked its status, the
+		// first of the two asked together.
+		awake: () => (asked.size > 1 ? 100 : 0),
 		stopsJudgingAt: 50,
 	});
 
 	expect(
-		asked,
+		asked.size,
 		"how many were asked: a run past its moment saves what it remembers of each, so an unasked tree would be read whole again next run",
-	).toBe(2);
+	).toBe(3);
 });
 
 it("asks no further tree its status once an act is armed part-way through a walk", async () => {

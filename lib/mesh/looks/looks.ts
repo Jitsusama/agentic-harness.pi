@@ -18,6 +18,18 @@
  * and looks a session sets on one thread fold whatever they open. Titles
  * never fold, since sessions reword them (2RCBOJ, 12 November).
  *
+ * A look is read only from the file named for its id. Any session can
+ * write a file into the folder, and found by the id a file holds, a
+ * second file copying a waiting look's id stood on his list and, being
+ * newer, was the look an answer found: a pick only the copy offered was
+ * kept in the real look's file. A file named for another look than it
+ * holds is no look, and nor is one whose name begins with a dot. That
+ * one rule is also what keeps every write of a look inside the folder:
+ * a look is written to the file its id names, and only an id that is a
+ * plain file's name is ever read. What a session writes over a look's
+ * own file is not held here, nor a file under a new id that names
+ * another session as its own.
+ *
  * Joel, 12 November, of a list that had held 45: "how many of those are
  * actually useful to me as a human?" So a look says whether it asks for
  * something back. One that only shows leaves once he has opened it, and
@@ -52,7 +64,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { readSettledOff } from "../../internal/files/settled-read.ts";
 import type { Stamped } from "../../internal/files/stamped-read.ts";
 import type { GivenAnswer } from "../../internal/session/wants.ts";
@@ -868,7 +880,7 @@ export function answerLook(
 	given: GivenAnswer,
 	now: Date = new Date(),
 ): Look | undefined {
-	const look = looksIn(dir).find((one) => one.id === id);
+	const look = lookNow(dir, id);
 	if (!look || !answerable(look)) return undefined;
 	const answer = answerOf(look, given, now);
 	if (!answer) return undefined;
@@ -891,7 +903,7 @@ export function answerLateLook(
 	given: GivenAnswer,
 	now: Date = new Date(),
 ): Look | undefined {
-	const look = looksIn(dir).find((one) => one.id === id);
+	const look = lookNow(dir, id);
 	if (!look || answerable(look) || look.answeredAt !== undefined) {
 		return undefined;
 	}
@@ -948,7 +960,7 @@ export function clearLook(
 	id: string,
 	now: Date = new Date(),
 ): Look | undefined {
-	const look = looksIn(dir).find((one) => one.id === id);
+	const look = lookNow(dir, id);
 	if (!look || !stands(look)) return undefined;
 	const cleared: Look = {
 		...look,
@@ -970,7 +982,7 @@ export function openLook(
 	id: string,
 	now: Date = new Date(),
 ): Look | undefined {
-	const look = looksIn(dir).find((one) => one.id === id);
+	const look = lookNow(dir, id);
 	if (!look || !stands(look)) return undefined;
 	if (look.state === "opened") return look;
 	const opened: Look = {
@@ -1056,14 +1068,36 @@ export function stillAsListed(still: Look, listed: Look): boolean {
 	);
 }
 
-/** Look `id` as its file in `dir` holds it now, or nothing. */
+/**
+ * Look `id` as its file in `dir` holds it now, or nothing: read from
+ * the file named for it and no other, since any session can write a
+ * file there, and one holding another look's id under its own name
+ * would otherwise stand for that look. An id that is no file's name
+ * names none.
+ */
 function lookNow(dir: string, id: string): Look | undefined {
+	if (!namesAFile(id)) return undefined;
 	try {
-		return lookFrom(readFileSync(join(dir, `${id}.json`), "utf8"));
+		return lookFrom(readFileSync(join(dir, `${id}.json`), "utf8"), id);
 	} catch {
 		// Gone since it was listed: nothing is left to change.
 		return undefined;
 	}
+}
+
+/**
+ * Whether a file in the folder can be named for `id`: one that is
+ * empty, begins with a dot or holds a path names none. Asked before a
+ * read by id, so none is read outside the folder, and of every file
+ * read, so the list holds no look a read by its id would refuse.
+ */
+function namesAFile(id: string): boolean {
+	return id !== "" && !id.startsWith(".") && basename(id) === id;
+}
+
+/** The id of the look a file named `name`, or lying at that path, is for. */
+function idOf(name: string): string {
+	return basename(name, ".json");
 }
 
 /** Write `look` whole to its file in `dir`. */
@@ -1086,7 +1120,7 @@ export function looksIn(dir: string): Look[] {
 	return newestFirst(
 		names.map((name) => {
 			try {
-				return lookFrom(readFileSync(join(dir, name), "utf8"));
+				return lookFrom(readFileSync(join(dir, name), "utf8"), idOf(name));
 			} catch {
 				// A file being replaced is read on the next look.
 				return undefined;
@@ -1149,7 +1183,7 @@ export async function looksListed(dir: string): Promise<Look[]> {
 
 /** The look the file at `path` holds, read off the thread; it throws when unread. */
 async function lookRead(path: string): Promise<Look | undefined> {
-	return frozenThrough(lookFrom(await readFile(path, "utf8")));
+	return frozenThrough(lookFrom(await readFile(path, "utf8"), idOf(path)));
 }
 
 /** `value` with every part of it frozen, as parsed JSON has no cycles. */
@@ -1160,16 +1194,17 @@ function frozenThrough<T>(value: T): T {
 }
 
 /**
- * The look a file's `raw` text holds, or none when it holds none. A cell
+ * The look a file's `raw` text holds, or none when it holds none or
+ * holds one that isn't `id`, the look its file is named for. A cell
  * that isn't a string is let go, so this package reads the look as one
  * kept before looks named their cell, and writes it back so; until then
  * the file keeps it, so the launcher, which reads the file, is to check
  * its own.
  */
-function lookFrom(raw: string): Look | undefined {
+function lookFrom(raw: string, id: string): Look | undefined {
 	try {
 		const value: unknown = JSON.parse(raw);
-		if (!isLook(value)) return undefined;
+		if (!isLook(value) || value.id !== id || !namesAFile(id)) return undefined;
 		if (value.cell === undefined || typeof value.cell === "string") {
 			return value;
 		}

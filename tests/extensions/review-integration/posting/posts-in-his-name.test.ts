@@ -10,13 +10,13 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { packageConfigPath } from "../../../lib/internal/paths.ts";
+import { packageConfigPath } from "../../../../lib/internal/paths.ts";
 import {
 	activate,
 	type ExecAnswers,
 	HEADLESS,
 	toolNamed,
-} from "../support/review-extension.ts";
+} from "../../support/review-extension.ts";
 
 const URL = "https://github.com/Shopify/world/pull/31";
 
@@ -348,7 +348,7 @@ describe("a range nothing hosts", () => {
 	it("has nowhere to post, so nothing is asked of who wrote it", async () => {
 		// Read as it is asked, so the cases above still load without it.
 		const { postingFor } = await import(
-			"../../../extensions/review-integration/posting.ts"
+			"../../../../extensions/review-integration/posting.ts"
 		);
 		const unhosted = {
 			target: {

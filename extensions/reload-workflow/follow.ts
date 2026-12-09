@@ -55,7 +55,7 @@ import {
 	sessionKeyOf,
 	withSession,
 } from "../../lib/core/session/index.ts";
-import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
+import { carryHoldsYet } from "../../lib/internal/carry/under-way.ts";
 import {
 	type LinkChange,
 	linkChanges,
@@ -85,6 +85,7 @@ import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
 	askAgainAt,
 	giveTurnBack,
+	giveTurnBackAfter,
 	OWED_RETRY_MS,
 	passTurnOn,
 	SETTLE_MS,
@@ -273,14 +274,7 @@ export async function follow(
 	// first moments, which cost the most, then gives it back; one that
 	// holds none gives nothing back. Only a turn taken before `since`
 	// goes: one this runtime takes later is its next reload's.
-	const settle = (since: number) => {
-		const settling = setTimeout(
-			() => giveTurnBack(holder, undefined, 1, since - 1),
-			settleMs,
-		);
-		settling.unref?.();
-	};
-	settle(Date.now());
+	giveTurnBackAfter(holder, Date.now(), settleMs);
 	// Set as the follower is stopped, after which it asks for no turn
 	// and arms no look of its own.
 	let stopped = false;
@@ -426,7 +420,7 @@ export async function follow(
 				// the next look, not taken for a host that failed: the host
 				// refuses a reload under one.
 				const carried = () =>
-					sessionId !== undefined && carryUnderWay(sessionId) !== undefined;
+					sessionId !== undefined && carryHoldsYet(sessionId) !== undefined;
 				if (carried()) return false;
 				// A move taken during the run holds the host's reload off too, as
 				// the run ends, and is waited on as any is. What the host said is
@@ -447,7 +441,7 @@ export async function follow(
 				);
 				// Reloaded, the runtime it started gives the turn back, and so
 				// does this one, in case that one follows nothing.
-				if (reloaded) settle(asked + 1);
+				if (reloaded) giveTurnBackAfter(holder, asked + 1, settleMs);
 				if (!(reloaded || carried() || moveNow() !== undefined)) {
 					retryAt = Date.now() + HELD_MS;
 					// The host's own words stay in its notice; these are the follower's.
@@ -524,7 +518,8 @@ export async function follow(
 	 * Have the holder start this session again on its own log, since a
 	 * reload would load the moved links' extensions half from their first
 	 * targets. The park watch answers only when nothing holds the session
-	 * and nobody may be looking at it, and it carries the fence and the
+	 * (a bash call within its watch doesn't: it goes with the start) and
+	 * nobody may be looking at it, and it carries the fence and the
 	 * spawner (#1345). Refused, the session keeps the code it runs, asks
 	 * again after {@link HELD_MS}, and says why once for each reason;
 	 * or, `orReload`, where every link was made again onto the same store
@@ -709,7 +704,7 @@ export async function follow(
 		let moving: string | undefined;
 		try {
 			idle = settled || ctx.isIdle();
-			carrying = sessionId === undefined ? undefined : carryUnderWay(sessionId);
+			carrying = sessionId === undefined ? undefined : carryHoldsYet(sessionId);
 			moving = sessionId === undefined ? undefined : moveWaiting(sessionId);
 		} catch {
 			// A stale context belongs to a runtime that has gone.

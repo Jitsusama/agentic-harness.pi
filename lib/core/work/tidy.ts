@@ -13,6 +13,22 @@
  * moment nothing is cleanable yet.
  */
 
+/** Why a tree holding a change git knows of, or a file it doesn't, is kept. */
+const KEPT_UNCOMMITTED = "it has uncommitted changes, which exist nowhere else";
+
+/**
+ * Why a clean, detached tree at a commit nothing else holds is kept. A
+ * keep that lasts until the tree itself moves: no passing of time
+ * lifts it, and nothing outside the tree but a ref coming to hold its
+ * commit, so a sweep that remembers one need not ask the tree its
+ * status again until it moves or trunk holds its head
+ * (`sweep-idle-kept.ts`). A tree kept for its changes lasts as long
+ * and is not remembered that way: a runner's memory of statuses
+ * already answers it without git, where a stamp is five reads.
+ */
+export const KEPT_UNHELD_COMMIT =
+	"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit";
+
 /** One worktree, as git describes it. */
 export interface WorktreeOnDisk {
 	path: string;
@@ -99,6 +115,15 @@ export interface OrphanAsk {
 	 * commit: a quest's tree may hold work its session never pushed.
 	 */
 	spendable?: readonly string[];
+	/**
+	 * Those of {@link spendable} the machine's node counts as spent
+	 * (node-frees.ts). Such a tree loses one keep and no other: being on
+	 * a branch no remote holds, since what its branch alone doesn't hold
+	 * is read again just before it goes. A stash made on it still keeps
+	 * it, and so does a detached one's commit or history no remote holds:
+	 * nothing reads those again, and its reflog goes with the tree.
+	 */
+	freed?: readonly string[];
 	/**
 	 * Whether a clean tree on a branch trunk doesn't hold has sat long
 	 * enough to take, given its path, whether or not its remote holds the
@@ -187,6 +212,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 	const held = new Set(ask.remembered);
 	const unattributed = new Set(ask.unattributed ?? []);
 	const spendable = new Set(ask.spendable ?? []);
+	const freed = new Set(ask.freed ?? []);
 	const reclaimable: Reclaimable[] = [];
 	const retained: Retained[] = [];
 
@@ -214,7 +240,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		if (tree.dirty) {
 			// A refusal, not a decision. An uncommitted change exists in
 			// exactly one place and removing the tree ends it.
-			keep("it has uncommitted changes, which exist nowhere else");
+			keep(KEPT_UNCOMMITTED);
 			continue;
 		}
 		if (tree.unread) {
@@ -287,10 +313,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 			) {
 				reclaimable.push({ path: tree.path, atPin: tree.commit });
 			} else {
-				keep(
-					"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit",
-					true,
-				);
+				keep(KEPT_UNHELD_COMMIT, true);
 			}
 			continue;
 		}
@@ -318,7 +341,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		}
 		// A quest's tree may hold work its session never pushed, and its
 		// session may come back to it there, as a detached one's may.
-		if (claimed && !tree.pushed) {
+		if (claimed && !tree.pushed && !freed.has(tree.path)) {
 			// Unnamed, so a sweep's keptFor counts these as one reason.
 			keep("its quest claims it, and no remote holds its branch");
 			continue;

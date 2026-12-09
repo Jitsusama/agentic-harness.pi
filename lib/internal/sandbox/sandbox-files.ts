@@ -24,6 +24,10 @@ import {
 	fenceRefusesRead,
 	fenceRefusesWrite,
 } from "../fence/fence.ts";
+import {
+	type ConfigHomeReader,
+	judgedConfigHome,
+} from "../fence/fence-config-home.ts";
 import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import {
 	MAC_PROGRAMS,
@@ -151,6 +155,8 @@ interface FilePlace {
 	served?: boolean;
 	/** Whether on a Mac, whose volumes fold case; this process's by default. */
 	mac?: boolean;
+	/** What finds the config home's folders to keep, unless `judgedConfigHome`. */
+	configHome?: ConfigHomeReader;
 }
 
 /**
@@ -235,10 +241,19 @@ function fenceRefusal(
 	const scratch = questScratch(place.env.TMPDIR);
 	const runtimeDir = fenceRuntimeDir(place.env);
 	const inboxes = steerInboxes(place.env);
+	const mac = place.mac ?? process.platform === "darwin";
+	// Only a write is judged by them, and nothing is made to judge one:
+	// a fence about to be laid makes them. A Mac's commands are not kept
+	// from them, so its tools are not either.
+	const configHome =
+		use !== "write" || mac
+			? []
+			: (place.configHome ?? judgedConfigHome)(place.home, runtimeDir);
 	const fence = {
 		home: place.home,
 		runtimeDir,
 		cwd: place.cwd,
+		...(configHome.length > 0 ? { configHome } : {}),
 		...(inboxes ? { steerInboxes: inboxes } : {}),
 		ownGitFolder: lanesOwn(trees, place.cwd)
 			? treeGit(place.cwd, place.home)?.gitDir
@@ -270,7 +285,6 @@ function fenceRefusal(
 		led === place.home
 			? [fence]
 			: [fence, { ...fence, home: led, cwd: pastLinks(place.cwd) }];
-	const mac = place.mac ?? process.platform === "darwin";
 	const spelling = mac ? listSpelling(place.home) : undefined;
 	const lists = mac ? macLists(place) : undefined;
 	for (const candidate of candidates) {

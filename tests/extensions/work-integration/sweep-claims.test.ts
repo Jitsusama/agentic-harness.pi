@@ -1,6 +1,10 @@
 /**
  * The unattended sweep holds every live quest's trees only until spent,
  * what else claims a tree for good, and tells holders what it took.
+ *
+ * Long because every case here drives the one stand-in sweep this file
+ * sets up, its claims, rests and execs together, and a split would copy
+ * that stand-in into each file it made.
  */
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -78,11 +82,18 @@ const idle: {
 	takesNone?: boolean;
 	/** How many kept idle trees the run passed over unjudged. */
 	stood?: number;
+	/** What the node's word of sessions kept, as the run counted it. */
+	node?: Record<string, number | string>;
 	/** How many idle trees of each of three kinds its time left unjudged. */
 	left?: number;
 	/** How many trees git or a provider wouldn't remove. */
 	refuses?: number;
 } = {};
+
+// No call is on: the machine's own program is never asked.
+vi.mock("../../../lib/internal/calls/probe.ts", () => ({
+	askCall: async () => false,
+}));
 
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
 	sweepEndedTrees: async (deps: {
@@ -144,6 +155,7 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 			kept: [...keeps],
 			...(idle.partly === undefined ? {} : { idleUnjudged: idle.partly }),
 			...(idle.stood === undefined ? {} : { idleStood: idle.stood }),
+			...(idle.node === undefined ? {} : { node: idle.node }),
 			...(idle.left === undefined
 				? {}
 				: {
@@ -190,6 +202,7 @@ beforeEach(() => {
 	delete idle.partly;
 	delete idle.takesNone;
 	delete idle.stood;
+	delete idle.node;
 	delete idle.left;
 	delete idle.refuses;
 	keeps.length = 0;
@@ -257,7 +270,13 @@ it("holds a live quest's tree only until spent", async () => {
 	await vi.waitFor(() => expect(given, "claims given").toHaveLength(1));
 
 	expect(given, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [tree], idleMayTake: [] },
+		{
+			held: [],
+			untilSpent: [tree],
+			idleMayTake: [],
+			// The quest that lists it, for a tree its node says lesser.
+			claimedBy: new Map([[tree, ["QEST-20260731-AAAAAA"]]]),
+		},
 	]);
 });
 
@@ -287,7 +306,15 @@ it("passes on to the idle rules a live quest's older tree here", async () => {
 	await vi.waitFor(() => expect(given, "claims given").toHaveLength(1));
 
 	expect(given, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [older, newest], idleMayTake: [older] },
+		{
+			held: [],
+			untilSpent: [older, newest],
+			idleMayTake: [older],
+			claimedBy: new Map([
+				[older, [id]],
+				[newest, [id]],
+			]),
+		},
 	]);
 });
 
@@ -542,6 +569,29 @@ it("says how many kept idle trees it passed over unjudged", async () => {
 	expect(line.idleStood, "the kept trees it passed over").toBe(828);
 });
 
+it("says what the node's word of sessions kept, and why it wasn't read", async () => {
+	idle.node = {
+		runs: 2,
+		parked: 0,
+		carried: 1,
+		marked: 1,
+		unknownAsBefore: 3,
+		unread: "no node's socket stands on this machine",
+	};
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		node?: Record<string, number | string>;
+	};
+	expect(line.node, "the node's keeps, as the run counted them").toEqual(
+		idle.node,
+	);
+});
+
 it("writes each take's reason into its line, as the sweep gave it", async () => {
 	await sweepAndLog({
 		claimed: () => ({ held: [], untilSpent: [] }),
@@ -741,7 +791,12 @@ it("says what it took to whoever listed it", async () => {
 	await sweepOn(events);
 
 	expect(given, "the claims the sweep was given").toEqual([
-		{ held: ["/src/repo/.worktrees/kept"], untilSpent: [], idleMayTake: [] },
+		{
+			held: ["/src/repo/.worktrees/kept"],
+			untilSpent: [],
+			idleMayTake: [],
+			claimedBy: new Map(),
+		},
 	]);
 	expect(heard, "what holders heard was taken").toEqual([
 		"/src/repo/.worktrees/spent",

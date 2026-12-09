@@ -4,7 +4,7 @@
  * wake it.
  */
 
-import { carryUnderWay } from "../../../lib/internal/carry/under-way.ts";
+import { carryHoldsYet } from "../../../lib/internal/carry/under-way.ts";
 import { onConcluded } from "../../../lib/internal/quest/fields/concluded.ts";
 import { onSessionQuest } from "../../../lib/internal/quest/sessions/session-quest.ts";
 import { onCode } from "../../../lib/internal/session/code.ts";
@@ -66,6 +66,7 @@ import { meshWakers, type Own } from "../wakers.ts";
 import type { Handing } from "./handing.ts";
 import { endLooksOfQuests, resolveLooksAt } from "./looks.ts";
 import { ledBy, type MeshState } from "./mesh.ts";
+import { askAboutThisQuests } from "./own-landed.ts";
 
 /** The message a session is told its own changes went unkept with. */
 const OWN_CHANGES_UNKEPT = "mesh-own-changes-unkept";
@@ -152,7 +153,11 @@ export function onBus(m: MeshState, f: Handing) {
 				if (told) m.seen.add(told.id);
 				m.peer.landed(landing);
 			} else m.unlanded.push(landing);
-			if (landing.url) resolveLooksAt(m.paths.looks, landing.url, "merged");
+			if (landing.url) {
+				resolveLooksAt(m.paths.looks, landing.url, "merged");
+				// The count on the quest's strip moves as its change merges.
+				if (m.peer) askAboutThisQuests(m, m.peer.session, true);
+			}
 		});
 		// What it proposes is kept per quest, so show_person keeps it off
 		// the person's look list past a rollover (lib/mesh/looks/own-changes.ts).
@@ -304,7 +309,7 @@ export function onBus(m: MeshState, f: Handing) {
 		if (!isParkAsk(data) || !m.peer || data.session !== m.peer.session) return;
 		// A park or a restart ends the process a carry runs in, and its done
 		// file is written last, so neither goes until the carry has ended.
-		const carrying = carryUnderWay(data.session);
+		const carrying = carryHoldsYet(data.session);
 		if (carrying !== undefined) {
 			data.refusals.push(`its work is being carried to ${carrying}`);
 		}

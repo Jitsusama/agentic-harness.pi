@@ -8,6 +8,8 @@
 
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
@@ -46,6 +48,9 @@ import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import { sessionHost } from "../../support/session-host.ts";
 import { quietFor, until } from "../../support/until.ts";
 
+setFlagsFromString("--expose-gc");
+const collect: () => void = runInNewContext("gc");
+
 const QUIET_MS = 40;
 const IDS = ["a", "b"] as const;
 
@@ -60,6 +65,8 @@ interface Conversation {
 	readonly said: string[];
 	busy: boolean;
 	follower?: Follower;
+	/** What only its follower holds of this runtime, to tell when it is let go. */
+	runtime?: WeakRef<object>;
 }
 
 let install: string;
@@ -84,7 +91,7 @@ function settingsFor(root: string): PackageSettings {
 /** Start conversation `id`'s follower, inside it, as its runtime's start does. */
 async function start(
 	id: string,
-	more: { turnRetryMs?: number; owedRetryMs?: number } = {},
+	more: { turnRetryMs?: number; owedRetryMs?: number; settleMs?: number } = {},
 ): Promise<Conversation> {
 	const notices: string[] = [];
 	const prompted: string[] = [];
@@ -108,15 +115,33 @@ async function start(
 			ui: { notify: (text: string) => notices.push(text) },
 		},
 	};
+	await followIn(conversation, id, events, more);
+	conversations.set(id, conversation);
+	return conversation;
+}
+
+/**
+ * Start `conversation`'s follower. What its runtime hands it is made
+ * here, in a scope nothing of the conversation closes over, so only
+ * the follower holds it and a case can tell when it is let go.
+ */
+async function followIn(
+	conversation: Conversation,
+	id: string,
+	events: ReturnType<typeof createEventBus>,
+	more: { turnRetryMs?: number; owedRetryMs?: number; settleMs?: number },
+): Promise<void> {
+	const { prompted, entries, ctx } = conversation;
 	const pi = {
 		events,
 		sendUserMessage: (text: string) => prompted.push(text),
 		appendEntry: (_type: string, data: unknown) => entries.push(data),
 	};
+	conversation.runtime = new WeakRef(pi);
 	conversation.follower = await withSession(id, () =>
 		follow(
 			pi as never,
-			conversation.ctx as never,
+			ctx as never,
 			settingsFor(install),
 			() => ({ root: install, install }),
 			// One conversation reloads at a time, so the second asks again
@@ -131,8 +156,6 @@ async function start(
 			},
 		),
 	);
-	conversations.set(id, conversation);
-	return conversation;
 }
 
 async function land(message: string): Promise<void> {
@@ -199,6 +222,30 @@ it("reloads each conversation through its host, saying the move was its own", as
 		[],
 		[],
 	]);
+});
+
+// The give-back armed in the runtime a hosted reload replaces is the
+// one that kept it: on 8 December each such reload held the runtime
+// before it for the ten seconds the turn settles in.
+it("lets go of the runtime its reload replaced, while the turn's give-back still waits", async () => {
+	const a = await start("a", { settleMs: 60_000 });
+	await land("feat: something to try");
+	await until("its reload lands", () => landings.has("a"));
+	await quietFor(QUIET_MS, 1);
+	expect(takeTurn("another"), "the reload's turn is still held").toBe(false);
+
+	// As the runtime the reload started does to the one before it.
+	withSession("a", () => stopFollowing(a.ctx as never));
+	a.follower = undefined;
+
+	await until(
+		"the replaced runtime is collected",
+		() => {
+			collect();
+			return a.runtime?.deref() === undefined;
+		},
+		3_000, // under vitest's own limit, so one still held is said by name.
+	);
 });
 
 it("reloads one conversation at a time, the next once the first has landed", async () => {

@@ -119,6 +119,8 @@ import {
 	lastLine,
 	QUIET_MS,
 	shouldWait,
+	TAKEN_BACK_ENTRY,
+	type TakenBack,
 	takeBackOnNothingLeft,
 } from "./carry-on.ts";
 import {
@@ -235,6 +237,10 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (standing.length > 0) data.carried[WANTS_CARRY] = standing;
 	});
 	const here = hereWants(wanting);
+	// What a `Needs you: nothing` line took back, said in the log.
+	const tookBack = (taken: TakenBack | undefined) => {
+		if (taken !== undefined) pi.appendEntry(TAKEN_BACK_ENTRY, taken);
+	};
 	let unlistenKeys: (() => void) | undefined;
 	let quiet: ReturnType<typeof setTimeout> | undefined;
 	let pendingCarry: Job | undefined;
@@ -409,7 +415,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// A Waiting: line says nothing left needs the person, so a Blocked:
 		// ask before it is taken back however the run goes on: sent back,
 		// resting or past the nudging. Its notice may then come again.
-		takeBackOnNothingLeft(finished.lastText, wanting, carrying);
+		tookBack(takeBackOnNothingLeft(finished.lastText, wanting, carrying));
 		// The absence's end no longer takes a `Blocked:` back, so a run
 		// that says nothing is left for them does, and its notice with
 		// it. One that ends unmarked is no ending: it is sent back.
@@ -762,7 +768,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			}
 			const finished = answerJobWait(ctx, ran);
 			if (!finished) return;
-			takeBackOnNothingLeft(finished.lastText, wanting, carrying);
+			tookBack(takeBackOnNothingLeft(finished.lastText, wanting, carrying));
 			if (ctx.hasUI || hosted()) here.settled(ctx, finished.lastText);
 			waitForAnswer(ctx, finished);
 			return;
