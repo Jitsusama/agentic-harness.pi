@@ -26,7 +26,7 @@ function bound() {
 	const bus = createEventBus();
 	const heard: WantEvent[] = [];
 	onWants(bus, (want) => heard.push(want));
-	const wants = createWants();
+	const wants = createWants(0);
 	wants.bind(bus);
 	return { bus, heard, wants };
 }

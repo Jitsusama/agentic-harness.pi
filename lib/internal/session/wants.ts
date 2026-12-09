@@ -231,6 +231,12 @@ export function askFrom(value: unknown): WantAsk | undefined {
 	};
 }
 
+/**
+ * The raising an answer names where what it named was no count: none a
+ * want ever says, so the answer reaches its want and is refused there.
+ */
+export const NO_RAISING = 0;
+
 /** Whether `value` names a raising: a count from one up. */
 export function isRaising(value: unknown): value is number {
 	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
@@ -516,7 +522,7 @@ function offers(ask: WantAsk, given: GivenAnswer): boolean {
  * A fresh set of wants, bound to nothing. Sessions use the one
  * {@link sessionWants} keeps; this is for tests.
  */
-export function createWants(): Wants {
+export function createWants(_from = 0): Wants {
 	const standing = new Map<WantKind, Standing>();
 	let bus: EventBus | undefined;
 	const say = (event: WantEvent) => bus?.emit(SESSION_WANTS, event);
