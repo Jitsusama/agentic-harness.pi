@@ -43,7 +43,7 @@ export const IDLE_KEPT = "idle-kept.json";
 
 /**
  * The file beside it that keeps the ended worktrees kept for holding
- * more than their branch, or for what only their own change lifts
+ * more than their branch, or for sitting at a commit only they hold
  * (`tidy.ts`), each at the same stamp and saying which. Apart from the
  * idle verdicts, which other rules made: a tree kept while its session
  * lived, for a claim, says nothing of what it holds once that session
@@ -66,12 +66,14 @@ const DETACHED = "no branch";
 export interface IdleVerdicts {
 	/**
 	 * What `path`'s keeping would rest on now, last used at `usedAt`, or
-	 * nothing when git can't say, so the tree is judged as before.
+	 * nothing when git can't say or its record can't say when it was
+	 * used, so the tree is judged as before.
 	 */
 	stamp(path: string, usedAt: number): Promise<string | undefined>;
 	/**
 	 * Whether `path` was kept at `stamp` within the last
-	 * {@link VERDICT_LASTS_MS}, so nothing it rests on moved.
+	 * {@link VERDICT_LASTS_MS}, so nothing it rests on moved. A verdict
+	 * dated ahead of the clock stands for nothing: it would never lapse.
 	 */
 	stands(path: string, stamp: string): boolean;
 	/**
@@ -159,11 +161,15 @@ export function idleVerdictsAt(
 	file: string,
 	exec: Exec,
 	now: () => number = Date.now,
-	detachedToo = false,
+	{ detachedToo = false }: { detachedToo?: boolean } = {},
 ): IdleVerdicts {
 	const verdicts = readVerdicts(file);
 	return {
 		async stamp(path, usedAt) {
+			// A record that can't be dated reads as used at no time a stamp
+			// can write, and the tree's own git or folder moving would show
+			// nowhere in it.
+			if (!Number.isFinite(usedAt)) return undefined;
 			let silent = false;
 			const git = async (...args: string[]) => {
 				const read = await exec("git", [
@@ -228,7 +234,9 @@ export function idleVerdictsAt(
 		},
 		stands(path, stamp) {
 			const verdict = verdicts.get(path);
-			return verdict?.stamp === stamp && now() - verdict.at < VERDICT_LASTS_MS;
+			if (verdict?.stamp !== stamp) return false;
+			const age = now() - verdict.at;
+			return age >= 0 && age < VERDICT_LASTS_MS;
 		},
 		kept(path, stamp, why) {
 			verdicts.set(path, {

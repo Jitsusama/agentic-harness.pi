@@ -137,7 +137,7 @@ import {
 	endedByProvider,
 	stoppedRemoval,
 } from "./sweep-why.ts";
-import { ONLY_ITS_CHANGE_LIFTS, orphanedTrees } from "./tidy.ts";
+import { KEPT_UNHELD_COMMIT, orphanedTrees } from "./tidy.ts";
 import { pinnedCommit } from "./tree.ts";
 
 /** The provider a git worktree's record names. */
@@ -522,10 +522,10 @@ export interface SweepOutcome {
 	 */
 	idleStood?: number;
 	/**
-	 * How many ended worktrees it passed over with their status unasked,
-	 * an earlier sweep having kept each, for holding more than a branch
-	 * no remote holds or for what only its own change lifts, at a stamp
-	 * that still reads the same.
+	 * How many ended worktrees it passed over, an earlier sweep having
+	 * kept each at a stamp that still reads the same: one holding more
+	 * than a branch no remote holds, once its status was read, and one
+	 * at a commit only it holds, its status unasked.
 	 */
 	endedStood?: number;
 	/**
@@ -1003,7 +1003,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				join(dirname(deps.lockPath), ENDED_KEPT),
 				deps.exec,
 				undefined,
-				true,
+				{ detachedToo: true },
 			),
 			() => release.ours(),
 			awake,
@@ -2026,12 +2026,15 @@ function covered(path: string, wanted: readonly string[]): boolean {
  * a commit made there and then left, by checking the pin out again, is
  * held by that reflog alone, which the removal deletes, so a tree whose
  * reflog names any other commit, or that has none to read, is left out.
+ * The snapshots whose reflog git didn't read are named apart, as
+ * `unread`: one left out for that may still sit at its pin.
  */
 async function neverLeftPins(
 	exec: Exec,
 	trees: readonly HeldTree[],
-): Promise<Map<string, string>> {
+): Promise<{ pins: Map<string, string>; unread: Set<string> }> {
 	const pins = new Map<string, string>();
+	const unread = new Set<string>();
 	for (const tree of trees) {
 		const commit = pinnedCommit(tree.identity);
 		if (commit === undefined) continue;
@@ -2042,13 +2045,17 @@ async function neverLeftPins(
 			"--format=%H",
 			"HEAD",
 		]);
+		if (reflog.code !== 0) {
+			unread.add(resolved(tree.path));
+			continue;
+		}
 		const been = reflog.stdout.split("\n").filter((line) => line !== "");
-		if (reflog.code !== 0 || been.length === 0) continue;
+		if (been.length === 0) continue;
 		if (been.every((line) => line === commit)) {
 			pins.set(resolved(tree.path), commit);
 		}
 	}
-	return pins;
+	return { pins, unread };
 }
 
 /** Reclaim's rules over one repository's ended trees, and acting on them. */
@@ -2076,8 +2083,8 @@ async function sweepRepository(
 		outcome: SweepOutcome;
 		/**
 		 * The trees earlier sweeps kept for holding more than a branch no
-		 * remote holds, or for what only their own change lifts, each at
-		 * a stamp of what that rested on.
+		 * remote holds, or for sitting at a commit only they hold, each
+		 * at a stamp of what that rested on.
 		 */
 		verdicts?: IdleVerdicts;
 		/** Hears each tree the run leaves unjudged, by where it truly lies. */
@@ -2110,7 +2117,7 @@ async function sweepRepository(
 		heavy.set(resolved(tree.path), why);
 		deps.walked?.({ path: tree.path, passed: why });
 	}
-	const pins = await neverLeftPins(deps.exec, trees);
+	const { pins, unread: pinsUnread } = await neverLeftPins(deps.exec, trees);
 	// The trees whose status went unasked, the run having stood down
 	// part-way through the listing.
 	const unasked = new Set<string>();
@@ -2126,29 +2133,34 @@ async function sweepRepository(
 	// and taken.
 	const stopsAsking = () =>
 		(held.past() && outcome.stoodDownFor !== undefined) || held.asksPast();
-	// Each tree's stamp, read just before its status so a tree that
-	// moves while it is judged reads differently the next time, and why
-	// each one an earlier sweep kept at that stamp was: its status
-	// couldn't change the answer, so it is asked none. On 9 December a
-	// run asked for five minutes, kept 21 trees for their changes and 14
-	// for a commit only they held, as the runs before had, took 2 and
-	// left 196 unjudged.
+	// A tree an earlier sweep kept at a commit only it holds, at a stamp
+	// that reads the same, is asked no status: nothing a status reads
+	// could change that answer. On 9 December a run asked for its two
+	// minutes, kept 14 trees that way, as the runs before had, took 2
+	// and left 196 unjudged. Only a verdict saying that reason has its
+	// stamp read here, so every other tree goes to its status as before,
+	// a tree kept for more than its branch among them: the rules ahead
+	// of that keep, a landed head or a remote coming to hold it, may
+	// still take it, and its stamp reads none of them.
 	const byPath = new Map(trees.map((tree) => [resolved(tree.path), tree]));
-	const stamps = new Map<string, string>();
+	const stampOf = (tree: HeldTree) =>
+		held.verdicts?.stamp(
+			resolved(tree.path),
+			lastUsed(tree, deps.memory.askedAt(tree.path, tree.identity.key)),
+		);
 	const stood = new Map<string, string>();
 	const standsAsKept = async (path: string): Promise<boolean> => {
 		const tree = byPath.get(path);
-		if (tree === undefined || held.verdicts === undefined) return false;
-		const stamp = await held.verdicts.stamp(
-			path,
-			lastUsed(tree, deps.memory.askedAt(tree.path, tree.identity.key)),
-		);
+		const why = held.verdicts?.whyKept(path);
+		if (tree === undefined || why !== KEPT_UNHELD_COMMIT) return false;
+		const stamp = await stampOf(tree);
 		if (stamp === undefined) return false;
-		stamps.set(path, stamp);
-		if (!held.verdicts.stands(path, stamp)) return false;
-		// A verdict that doesn't say why is one from before any other was
-		// remembered here.
-		stood.set(path, held.verdicts.whyKept(path) ?? UNPUSHED_KEPT);
+		if (held.verdicts?.stands(path, stamp) !== true) return false;
+		stood.set(path, why);
+		deps.walked?.({
+			path: tree.path,
+			passed: `an earlier sweep kept it, and nothing that rested on has moved: ${why}`,
+		});
 		return true;
 	};
 	const NOT_ASKED = { code: 1, stdout: "", stderr: "not asked" };
@@ -2157,8 +2169,8 @@ async function sweepRepository(
 		const tree = args[args.indexOf("-C") + 1];
 		const path = tree === undefined ? undefined : resolved(tree);
 		// Before the runner's look at the machine, which may wait on its
-		// load: a stamp is a few small reads, and a tree passed over
-		// costs no more.
+		// load: a stamp is a few small reads, read only for a tree with
+		// such a verdict, and a tree passed over costs no more.
 		if (path !== undefined && !stopsAsking() && (await standsAsKept(path))) {
 			return NOT_ASKED;
 		}
@@ -2258,15 +2270,15 @@ async function sweepRepository(
 		}
 		if (offer === undefined) {
 			const retained = plan.retained.find((one) => one.path === path);
-			const read = stamps.get(path);
 			// A keep a claim, a session or time may lift is judged again at
-			// every turn; one git didn't answer for is no keep of these.
-			if (
-				retained !== undefined &&
-				read !== undefined &&
-				ONLY_ITS_CHANGE_LIFTS.includes(retained.why)
-			) {
-				held.verdicts?.kept(path, read, retained.why);
+			// every turn, and one made while git didn't read the tree's
+			// reflog may be of a snapshot still at its pin. Its stamp is
+			// read now, once it is kept, so a tree no run remembers pays
+			// for none: one that moved since its status reads as it stands
+			// and is kept on that word until it moves again or a week on.
+			if (retained?.why === KEPT_UNHELD_COMMIT && !pinsUnread.has(path)) {
+				const read = await stampOf(tree);
+				if (read !== undefined) held.verdicts?.kept(path, read, retained.why);
 			}
 			outcome.kept.push({
 				path: tree.path,
@@ -2281,13 +2293,16 @@ async function sweepRepository(
 			continue;
 		}
 		// An unpushed tree an earlier sweep kept, at a stamp that reads the
-		// same, was passed over before its status, and so before its pause
-		// and its reflog walk: on 1 December a run spent its whole bound
-		// on 326 ended trees, 74 of them kept this way, and left the idle
-		// phase 25 ms. One kept now is remembered at the stamp read before
-		// its status, so a tree that moves while it is judged reads
-		// differently next time and is judged again.
-		const stamp = offer.unpushed ? stamps.get(path) : undefined;
+		// same, is passed over before its pause and its reflog walk: on 1
+		// December a run spent its whole bound on 326 ended trees, 74 of
+		// them kept this way, and left the idle phase 25 ms. Read before
+		// both, so a tree that moves while it is judged reads differently
+		// next time and is judged again.
+		const stamp = offer.unpushed ? await stampOf(tree) : undefined;
+		if (stamp !== undefined && held.verdicts?.stands(path, stamp) === true) {
+			outcome.kept.push({ path: tree.path, why: UNPUSHED_KEPT });
+			continue;
+		}
 		const remote = offer.pushed
 			? await remoteHolding(deps.exec, tree.path, offer.branch)
 			: undefined;

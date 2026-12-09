@@ -16,21 +16,18 @@
 /** Why a tree holding a change git knows of, or a file it doesn't, is kept. */
 const KEPT_UNCOMMITTED = "it has uncommitted changes, which exist nowhere else";
 
-/** Why a clean, detached tree at a commit nothing else holds is kept. */
-const KEPT_UNHELD_COMMIT =
-	"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit";
-
 /**
- * The keeps that last until the tree itself changes: a commit made, a
- * file gone or its head moving. No passing of time lifts either, and
- * nothing outside the tree but a ref coming to hold its commit, so a
- * sweep that remembers one need not ask the tree its status again
- * until it moves or trunk holds its head (`sweep-idle-kept.ts`).
+ * Why a clean, detached tree at a commit nothing else holds is kept. A
+ * keep that lasts until the tree itself moves: no passing of time
+ * lifts it, and nothing outside the tree but a ref coming to hold its
+ * commit, so a sweep that remembers one need not ask the tree its
+ * status again until it moves or trunk holds its head
+ * (`sweep-idle-kept.ts`). A tree kept for its changes lasts as long
+ * and is not remembered that way: a runner's memory of statuses
+ * already answers it without git, where a stamp is five reads.
  */
-export const ONLY_ITS_CHANGE_LIFTS: readonly string[] = [
-	KEPT_UNCOMMITTED,
-	KEPT_UNHELD_COMMIT,
-];
+export const KEPT_UNHELD_COMMIT =
+	"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit";
 
 /** One worktree, as git describes it. */
 export interface WorktreeOnDisk {
