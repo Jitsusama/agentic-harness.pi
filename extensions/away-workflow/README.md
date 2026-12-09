@@ -169,7 +169,34 @@ What counts as asking you, away or not (`here.ts`):
   paragraphs, so a closing remark under it hides nothing, with what
   it needs on that line, on the lines under it or in the paragraph
   after it. A mark that says "nothing" asks nothing, and a quoted one
-  is not the reply's own.
+  is not the reply's own. As a reply's last line, `Needs you: nothing`
+  is its word that nothing of it waits on you, and takes back a
+  question an earlier reply left standing, as `Done:` and `Waiting:`
+  do, away or not. On 9 December a seat's question was answered
+  through a peer and its row stood on your list, since a session you
+  are not away from is taught neither ending. It is read narrowly,
+  since a model may close on it by habit:
+  - Only a flat `nothing` or `none` counts, alone or with its reason
+    set off after it ("nothing, a peer answered it."). "Nothing
+    else", "nothing more" and "nothing yet" say the reply adds no
+    ask and leave an earlier one standing, and so does a reason that
+    holds something back ("nothing, but ...") or ends on a question.
+  - Only the reply's last line counts, unquoted: a mark with a
+    closing remark under it takes nothing back, and its row stands
+    with no word why.
+  - It ends no `Blocked:`, which costs most to lose, and no reply
+    listed as answering you unseen, which the session never asked
+    and cannot know stands.
+  - What it takes back is written to the session's log as an
+    `away-ask-taken-back` entry, with the line that took it.
+
+  The model is taught, in a line of its own, that an ask stands
+  through replies that end unmarked, to write the line only once
+  that ask no longer needs you, and never while it still does.
+  Nothing but that line keeps a model from writing it of an ask
+  that still waits, as it may after a compaction dropped the ask
+  from what it reads; a peer's mark relayed unquoted as a reply's
+  last line reads as the reply's own.
 - **A question the reply ends on:** its last line, or the line its
   closing list of choices stands under. A question with anything else
   after it is taken as answered or rhetorical, and so are a quoted
@@ -186,8 +213,9 @@ What counts as asking you, away or not (`here.ts`):
   23 hours that week. It stands until you write to the session or a
   later run ends `Done:` or `Waiting:`, past the end of the absence
   it was said in: back at the machine, you have still not given it
-  what it needs. A later run that ends unmarked, as a reply to a
-  peer's line does, leaves it standing.
+  what it needs. A later run that ends unmarked or on
+  `Needs you: nothing`, as a reply to a peer's line does, leaves it
+  standing.
 - **A reply to a line you wrote, in a conversation no window shows**
   (`answered.ts`). Nothing in it is read: you wrote, the next run to
   end answered, and you were not looking, so it is listed as
@@ -196,7 +224,10 @@ What counts as asking you, away or not (`here.ts`):
   session itself asked, and a run that ends with no words changes
   nothing. A key or a click in its window takes it
   back, since reading it is all it asked, and so does a reply a window
-  shows or one that says nothing is left. A plain pi and a
+  shows or one that ends `Done:` or `Waiting:`. A reply that closes
+  on `Needs you: nothing` is listed by the line above the mark where
+  it answers a line of yours, and otherwise leaves the answer listed
+  as it was. A plain pi and a
   conversation a window views are left alone. Read in the launcher
   alone, it stays listed until you write to it or open it.
 

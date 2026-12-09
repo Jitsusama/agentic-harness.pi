@@ -13,11 +13,15 @@
  * launcher: before this their words from the launcher answered a
  * question and left it listed. Words written before a want first
  * stood answer nothing it asks. A later reply ends a `Blocked:` only
- * by saying nothing is left for them (`Done:`, `Waiting:`): a reply
- * to a peer's line, ending unmarked, is no word that the block is
- * over. While an answer is listed as unseen, a later reply nobody
- * sees is listed in its place, and one a window shows, or one with
- * nothing left for them, ends it. A question of the session's own is
+ * by ending `Done:` or `Waiting:`: a reply to a peer's line, ending
+ * unmarked or on `Needs you: nothing`, is no word that the block is
+ * over. Those two, and that last line, take a question of the
+ * session's own back (carry-on.ts). While an answer is listed as
+ * unseen, a later reply nobody sees is listed in its place, and one a
+ * window shows, or one that ends `Done:` or `Waiting:`, ends it. A
+ * reply that closes on `Needs you: nothing` is listed by the line
+ * above it where it answers a line of theirs, and otherwise leaves
+ * the answer listed as it was. A question of the session's own is
  * never replaced so. A run that ends with no words says nothing and
  * ends nothing.
  */
@@ -38,7 +42,7 @@ import {
 	freshAnswering,
 	heard,
 } from "./answered.ts";
-import { askIn } from "./asking.ts";
+import { askIn, needsNothing } from "./asking.ts";
 import { type KeptKind, type KeptWants, sweepKept } from "./kept-wants.ts";
 
 /** What a `Blocked:` line that names nothing is listed as. */
@@ -105,7 +109,7 @@ export function hereWants(wanting: KeptWants): HereWants {
 			const standing = wanting.standing("question");
 			// An answer nobody has seen yet: a reply after it is one more.
 			const unread = standing?.answered === true;
-			// A block is over once a reply says nothing is left for them.
+			// A block is over once a run ends saying nothing is left for them.
 			if (ending === "done" || ending === "waiting") wanting.settle("blocked");
 			if (ending === "blocked") {
 				if (unread) wanting.settle("question");
@@ -126,7 +130,10 @@ export function hereWants(wanting: KeptWants): HereWants {
 			// What the session itself asked stands, whatever this reply answers.
 			if (standing !== undefined && !unread) return;
 			if (ending === undefined && (answers || unread) && unseen(ctx)) {
-				wanting.sayAnswered(answeredLine(text), text);
+				// A reply to no line of theirs that closes on the mark tells
+				// them nothing: the answer listed before it stays as it is.
+				if (answers || !needsNothing(text))
+					wanting.sayAnswered(answeredLine(text), text);
 				return;
 			}
 			// Shown in a window now, or with nothing left for them.
