@@ -132,8 +132,13 @@ describe.skipIf(bwrap === undefined)(
 				fencedShell(`echo forged > '${folder}/other.json'`),
 				"another is made inside",
 			).toBe(false);
+			const forged = join(base, "forged");
 			expect(
-				fencedShell(`echo forged > /tmp/f && mv /tmp/f '${record}'`),
+				fencedShell(`echo forged > '${forged}'`),
+				"a file beside is written inside",
+			).toBe(true);
+			expect(
+				fencedShell(`mv '${forged}' '${record}'`),
 				"it is replaced inside",
 			).toBe(false);
 			expect(fencedShell(`rm '${record}'`), "it is removed inside").toBe(false);

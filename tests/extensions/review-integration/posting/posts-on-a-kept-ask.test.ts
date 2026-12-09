@@ -13,6 +13,7 @@
  */
 
 import {
+	existsSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -23,7 +24,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentBootToken } from "../../../../lib/internal/boot-token.ts";
 import { stateDir } from "../../../../lib/internal/paths.ts";
+import { startTicksFromProcSync } from "../../../../lib/internal/process-ticks.ts";
+import { keepStartedAsk } from "../../../../lib/internal/session/started-ask.ts";
 import {
 	ASKED,
 	link,
@@ -56,11 +60,16 @@ type Stub = ReturnType<typeof session>["stub"];
 const begins = (stub: Stub, reason = "startup", ctx: object = WINDOW) =>
 	stub.lifecycle.get("session_start")?.({ type: "session_start", reason }, ctx);
 
-/** pi starts again: the process holds nothing, and the session begins. */
-const startsAgain = async (stub: Stub, ctx: object = WINDOW) => {
+/** The process ends: what it held of any session is gone. */
+const ends = () => {
 	for (const kept of ["pi:review-shown-and-typed", "pi:review-asked:2"]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
 	}
+};
+
+/** pi starts again: the process holds nothing, and the session begins. */
+const startsAgain = async (stub: Stub, ctx: object = WINDOW) => {
+	ends();
 	await begins(stub, "startup", ctx);
 };
 
@@ -74,6 +83,24 @@ const recordAt = () => {
 const record = () => {
 	const at = recordAt();
 	return at === undefined ? undefined : readFileSync(at, "utf8");
+};
+
+/**
+ * Lay the record down as another pi that still runs would hold it,
+ * here the process that started this one, and answer it as it lies.
+ */
+const heldByAnother = () => {
+	const at = recordAt() ?? "";
+	const held = {
+		...JSON.parse(readFileSync(at, "utf8")),
+		holder: {
+			pid: process.ppid,
+			ticks: startTicksFromProcSync(process.ppid),
+			boot: currentBootToken(),
+		},
+	};
+	writeFileSync(at, JSON.stringify(held));
+	return readFileSync(at, "utf8");
 };
 
 /** Asks are kept on Linux alone: a Mac's fence is another. */
@@ -189,6 +216,62 @@ describe.skipIf(!keeps)(
 			expect(posts()).toBe(0);
 		});
 
+		it("keeps a change they turned down out of a pointing line's reach after the start", async () => {
+			const { stub, hears, reviews, posts } = session([333]);
+			await begins(stub);
+			hears(`don't review ${link(333)}`);
+
+			await startsAgain(stub);
+			hears(`take a look at ${message}`);
+
+			expect(await reviews(333)).toMatch(REFUSED);
+			expect(posts()).toBe(0);
+		});
+
+		it("brings nothing back once a line took every review back", async () => {
+			const { stub, hears, reviews, posts } = session([331]);
+			await begins(stub);
+			hears(`review ${link(331)}`);
+			hears("stop the review");
+			const lying = record();
+
+			await startsAgain(stub);
+
+			expect(lying, "no record is left").toBeUndefined();
+			expect(await reviews(331)).toMatch(REFUSED);
+			expect(posts()).toBe(0);
+		});
+
+		it("holds through a reload what the process holds, and a start after takes it back", async () => {
+			const { stub, hears, reviews, posts } = session([329, 330]);
+			await begins(stub);
+			hears(`review ${link(329)} and ${link(330)}`);
+
+			await begins(stub, "reload");
+			const reloaded = await reviews(329);
+			await startsAgain(stub);
+
+			expect(reloaded).toContain(`${ASKED}: "review `);
+			expect(await reviews(330)).toContain("kept while pi started again");
+			expect(posts()).toBe(2);
+		});
+
+		it("is taken back by a start alone: a session resumed holds none, and leaves none lying", async () => {
+			const { stub, hears, reviews, posts } = session([328]);
+			await begins(stub);
+			hears(`review ${link(328)}`);
+
+			// Another pi, later, resumes the session.
+			ends();
+			await begins(stub, "resume");
+			const lying = record();
+			await startsAgain(stub);
+
+			expect(lying, "no record is left").toBeUndefined();
+			expect(await reviews(328)).toMatch(REFUSED);
+			expect(posts()).toBe(0);
+		});
+
 		it("still stands after a second start", async () => {
 			const { stub, hears, reviews, posts } = session([307]);
 			await begins(stub);
@@ -203,17 +286,19 @@ describe.skipIf(!keeps)(
 
 		it("lapses a day from when it was typed, however often pi started since", async () => {
 			vi.useFakeTimers({ now: Date.parse("2026-03-04T05:06:07Z") });
-			const { stub, hears, reviews, posts } = session([308]);
+			const { stub, hears, reviews, posts } = session([308, 309]);
 			await begins(stub);
-			hears(`review ${link(308)}`);
+			hears(`review ${link(308)} and ${link(309)}`);
 			vi.setSystemTime(Date.parse("2026-03-04T23:00:00Z"));
 			await startsAgain(stub);
+			const within = await reviews(308);
 			vi.setSystemTime(Date.parse("2026-03-05T05:06:08Z"));
 
 			await startsAgain(stub);
 
-			expect(await reviews(308)).toMatch(REFUSED);
-			expect(posts()).toBe(0);
+			expect(within, "it stood inside its day").toContain(ASKED);
+			expect(await reviews(309)).toMatch(REFUSED);
+			expect(posts()).toBe(1);
 		});
 	},
 );
@@ -261,6 +346,7 @@ describe.skipIf(!keeps)("what is kept of an ask", () => {
 		expect(kept).not.toContain("blistering");
 		expect(kept).not.toContain("abc1234");
 		expect(kept).not.toContain("https://");
+		expect(kept, "nor a hash of the line").not.toContain("hash");
 	});
 
 	it("is nothing for a line that asks for no review", async () => {
@@ -273,10 +359,11 @@ describe.skipIf(!keeps)("what is kept of an ask", () => {
 
 	it("is nothing in a session no person types in", async () => {
 		const { stub, hears } = session([322]);
-		await begins(stub, "startup", { ...WINDOW, hasUI: false });
-		hears(`review ${link(322)}`);
+		const unattended = { ...WINDOW, hasUI: false };
+		await begins(stub, "startup", unattended);
+		hears(`review ${link(322)}`, "interactive", unattended);
 
-		expect(readdirSync(home)).toEqual([]);
+		expect(existsSync(folder), "a folder for asks is made").toBe(false);
 	});
 
 	it("is nothing on a worker machine, which runs no fence", async () => {
@@ -292,6 +379,28 @@ describe.skipIf(!keeps)("what is kept of an ask", () => {
 		expect(posts()).toBe(0);
 	});
 
+	it("is nothing for an ask the session was started with: its words are its starter's", async () => {
+		const { stub, hears, reads, reviews, posts } = session([332]);
+		const first = "This session was started, and its quest is made for it.";
+		await begins(stub);
+		keepStartedAsk(WINDOW, {
+			text: `heavily review ${message}`,
+			at: Date.now() - 1000,
+			from: "home",
+			words: "5".repeat(64),
+			firstWords: first,
+		});
+		hears(first, "extension");
+		await reads(332);
+		const lying = record();
+
+		await startsAgain(stub);
+
+		expect(lying, "nothing of a start is written").toBeUndefined();
+		expect(await reviews(332)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
 	it("is removed as the session becomes another", async () => {
 		const { stub, hears } = session([323]);
 		await begins(stub);
@@ -304,7 +413,21 @@ describe.skipIf(!keeps)("what is kept of an ask", () => {
 		expect(record()).toBeUndefined();
 	});
 
-	it("is taken by one pi alone: a second started with the same session holds nothing", async () => {
+	it("is left with the pi that holds it while that runs: a second takes nothing and keeps nothing", async () => {
+		const { stub, hears, reviews, posts } = session([326, 327]);
+		await begins(stub);
+		hears(`review ${link(326)}`);
+		const theirs = heldByAnother();
+
+		await startsAgain(stub);
+		hears(`review ${link(327)}`);
+
+		expect(await reviews(326)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+		expect(record(), "the record as the other pi left it").toBe(theirs);
+	});
+
+	it("is taken by one pi alone: a second that read the same record holds nothing", async () => {
 		const { stub, hears, reviews, posts } = session([324]);
 		await begins(stub);
 		hears(`review ${link(324)}`);

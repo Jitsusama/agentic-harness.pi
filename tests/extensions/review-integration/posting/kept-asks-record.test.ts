@@ -27,25 +27,47 @@ import {
 	takeKept,
 	writeKept,
 } from "../../../../extensions/review-integration/asked-kept.ts";
+import { currentBootToken } from "../../../../lib/internal/boot-token.ts";
 import { thisMachine } from "../../../../lib/internal/machine/machine.ts";
+import { startTicksFromProcSync } from "../../../../lib/internal/process-ticks.ts";
 
 const SESSION = "01a1af3c-26bc-7b80-990f-37848859ff67";
 const NOW = Date.parse("2026-03-04T05:06:07Z");
 
-/** One ask of one change, as a session keeps it. */
+/** One ask of one change. */
+const ASK = {
+	at: NOW,
+	order: 1,
+	hash: lineHash("review octo/widgets#7"),
+	names: [{ repo: "octo/widgets", number: "7" }],
+};
+
+/** That ask, as a session keeps it. */
 const KEPT: Kept = {
 	order: 2,
-	asks: [
-		{
-			at: NOW,
-			order: 1,
-			hash: lineHash("review octo/widgets#7"),
-			names: [{ repo: "octo/widgets", number: "7" }],
-		},
-	],
+	asks: [ASK],
 	settled: [["octo/widgets#9", 2]],
 	declined: ["octo/widgets#11"],
 };
+
+/** A process as a record names the one that holds it. */
+const named = (pid: number) => ({
+	pid,
+	ticks: startTicksFromProcSync(pid),
+	boot: currentBootToken(),
+});
+
+/** This process. */
+const here = () => named(process.pid);
+
+/** A process that runs and is not this one: the one that started it. */
+const another = () => named(process.ppid);
+
+/** A process that ran once: that pid, begun at another tick. */
+const ended = () => ({ ...another(), ticks: (another().ticks ?? 0) + 1 });
+
+/** A folder outside any home, which one case says pi's state is in. */
+const outside = join(tmpdir(), `kept-record-outside-${process.pid}`);
 
 let base: string;
 let folder: string;
@@ -55,7 +77,10 @@ beforeEach(() => {
 	folder = join(base, "asked");
 });
 
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+afterEach(() => {
+	rmSync(base, { recursive: true, force: true });
+	rmSync(outside, { recursive: true, force: true });
+});
 
 /** This session's keeping in the folder, as a pi just started makes it. */
 const keeping = (session = SESSION) => {
@@ -82,6 +107,7 @@ const whole = (over: object = {}) => ({
 	v: 1,
 	machine: thisMachine(),
 	gen: 5,
+	holder: here(),
 	...KEPT,
 	...over,
 });
@@ -110,7 +136,7 @@ describe("where a session's asks are kept", () => {
 		],
 		[
 			"where pi's state is kept outside the home's own",
-			{ state: join(tmpdir(), "elsewhere", "review") },
+			{ state: join(outside, "review") },
 		],
 	])("is nowhere %s", (_what, over) => {
 		expect(keptFolder(machine(over))).toBeUndefined();
@@ -136,20 +162,54 @@ describe("where a session's asks are kept", () => {
 	});
 });
 
-describe("a record read back", () => {
+/** A process is named by what Linux says of it: no record is kept elsewhere. */
+const keeps = process.platform === "linux";
+
+describe.skipIf(!keeps)("a record read back", () => {
 	it("is what was written, taken by the one that reads it", () => {
 		writeKept(keeping(), KEPT);
 
 		expect(takeKept(keeping(), NOW)).toEqual(KEPT);
 	});
 
-	it("is taken once: whoever reads the same record after holds nothing", () => {
+	it("is taken once: whoever read the same record holds nothing, and it is forgotten", () => {
 		writeKept(keeping(), KEPT);
 		const before = readFileSync(join(folder, `${SESSION}.json`), "utf8");
 		takeKept(keeping(), NOW);
 		lay(before);
 
+		expect(takeKept(keeping(), NOW)).toBe("none");
+		expect(readdirSync(folder)).toEqual([]);
+	});
+
+	it("is forgotten where its mark is made and it was never written on: its taker ended half-way", () => {
+		lay(whole());
+		writeFileSync(join(folder, `${SESSION}.5.taken`), "");
+
+		expect(takeKept(keeping(), NOW)).toBe("none");
+		expect(readdirSync(folder)).toEqual([]);
+	});
+
+	it("is left with the process that holds it while that still runs", () => {
+		lay(whole({ holder: another() }));
+		const before = readFileSync(join(folder, `${SESSION}.json`), "utf8");
+
 		expect(takeKept(keeping(), NOW)).toBe("lost");
+		expect(readdirSync(folder), "no mark is made").toEqual([`${SESSION}.json`]);
+		expect(readFileSync(join(folder, `${SESSION}.json`), "utf8")).toBe(before);
+	});
+
+	it("is taken from a holder that no longer runs, and held by its taker", () => {
+		lay(whole({ holder: ended() }));
+
+		expect(takeKept(keeping(), NOW)).toEqual(KEPT);
+		expect(lying().holder).toEqual(here());
+	});
+
+	it("is taken from a holder of another boot, whatever runs under its pid now", () => {
+		lay(whole({ holder: { ...another(), boot: "another-boot" } }));
+
+		expect(takeKept(keeping(), NOW)).toEqual(KEPT);
 	});
 
 	it("is written one generation on, so the next start takes it again", () => {
@@ -178,7 +238,7 @@ describe("a record read back", () => {
 		["holding the words typed", whole({ words: "review it" })],
 		[
 			"holding an ask's words",
-			whole({ asks: [{ ...KEPT.asks[0], text: "review it" }] }),
+			whole({ asks: [{ ...ASK, text: "review it" }] }),
 		],
 		[
 			"naming a change over two lines",
@@ -191,23 +251,27 @@ describe("a record read back", () => {
 		[
 			"naming a change by a number that is none",
 			whole({
-				asks: [
-					{ ...KEPT.asks[0], names: [{ repo: "octo/widgets", number: "7;" }] },
-				],
+				asks: [{ ...ASK, names: [{ repo: "octo/widgets", number: "7;" }] }],
 			}),
 		],
 		[
-			"with a hash that is none",
-			whole({ asks: [{ ...KEPT.asks[0], hash: "review octo/widgets#7" }] }),
+			"holding a line's hash",
+			whole({ asks: [{ ...ASK, hash: "a".repeat(64) }] }),
+		],
+		[
+			"with an ask typed later than now",
+			whole({ asks: [{ ...ASK, at: NOW + 1 }] }),
+		],
+		["naming no holder", whole({ holder: undefined })],
+		[
+			"naming a holder that is no process",
+			whole({ holder: { ...here(), pid: 0 } }),
 		],
 		[
 			"with an ask later than it says it reached",
-			whole({ asks: [{ ...KEPT.asks[0], order: 3 }] }),
+			whole({ asks: [{ ...ASK, order: 3 }] }),
 		],
-		[
-			"with a time that is no number",
-			whole({ asks: [{ ...KEPT.asks[0], at: "now" }] }),
-		],
+		["with a time that is no number", whole({ asks: [{ ...ASK, at: "now" }] })],
 		["with a generation below nought", whole({ gen: -1 })],
 		[
 			"holding more asks than any session keeps",
@@ -232,7 +296,7 @@ describe("a record read back", () => {
 	});
 });
 
-describe("a record written", () => {
+describe.skipIf(!keeps)("a record written", () => {
 	it("says this machine, and nothing but what a record holds", () => {
 		writeKept(keeping(), KEPT);
 
@@ -240,12 +304,62 @@ describe("a record written", () => {
 			"asks",
 			"declined",
 			"gen",
+			"holder",
 			"machine",
 			"order",
 			"settled",
 			"v",
 		]);
 		expect(lying().machine).toBe(thisMachine());
+	});
+
+	it("names the process that wrote it as the one that holds it", () => {
+		writeKept(keeping(), KEPT);
+
+		expect(lying().holder).toEqual(here());
+	});
+
+	it("leaves out an ask it could not read back, and keeps the rest", () => {
+		writeKept(keeping(), {
+			...KEPT,
+			asks: [
+				{
+					...ASK,
+					names: [{ repo: "octo/widgets", number: "1234567890123" }],
+				},
+				{ ...ASK, names: [{ repo: "octo/widg\u00e9ts", number: "8" }] },
+				...KEPT.asks,
+			],
+		});
+
+		expect(takeKept(keeping(), NOW)).toEqual(KEPT);
+	});
+
+	it("leaves out a settle older than every ask it holds, which decides none of them", () => {
+		writeKept(keeping(), {
+			order: 9,
+			asks: [{ ...ASK, order: 5 }],
+			settled: [
+				["octo/widgets#1", 3],
+				["octo/widgets#2", 7],
+			],
+			declined: [],
+		});
+
+		expect(lying().settled).toEqual([["octo/widgets#2", 7]]);
+	});
+
+	it("is not written, and none is left lying, where a settle that decides can't be", () => {
+		const mine = keeping();
+		writeKept(mine, KEPT);
+
+		const written = writeKept(mine, {
+			...KEPT,
+			settled: [["octo/widg\u00e9ts#9", 2]],
+		});
+
+		expect(written, "a record that says more is said written").toBe(false);
+		expect(readdirSync(folder)).toEqual([]);
 	});
 
 	it("is removed once nothing is left to keep", () => {
@@ -270,6 +384,20 @@ describe("a record written", () => {
 		const written = writeKept(long, KEPT);
 
 		expect(written, "a record no file could hold is said written").toBe(false);
+		expect(readdirSync(folder)).toEqual([]);
+	});
+
+	it("removes the record lying there where the new one can't be written", () => {
+		// A name whose record a file can be called by, and whose making can't.
+		const long = { ...keeping(), session: "s".repeat(240) };
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(join(folder, `${long.session}.json`), "what was so before");
+
+		const written = writeKept(long, KEPT);
+
+		expect(written, "a record that couldn't be made is said written").toBe(
+			false,
+		);
 		expect(readdirSync(folder)).toEqual([]);
 	});
 
