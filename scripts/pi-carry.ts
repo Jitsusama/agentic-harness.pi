@@ -78,6 +78,7 @@ import {
 } from "../lib/core/quest/config.ts";
 import { createTreeMemory } from "../lib/core/work/memory.ts";
 import { onRoom } from "../lib/internal/away/room.ts";
+import { tellUnheld } from "../lib/internal/carry/arrival-holds.ts";
 import {
 	sayArrivalHome,
 	sayArriving,
@@ -422,6 +423,15 @@ if (arriving) {
 	} catch (error) {
 		process.stderr.write(
 			`pi-carry: couldn't tell the session where the trees it left here before are kept: ${messageOf(error)}\n`,
+		);
+	}
+	// Nor does anything else read which trees the records don't name it
+	// on, which a carry onward from here then leaves behind.
+	try {
+		tellUnheld(steerRoot(), session, said);
+	} catch (error) {
+		process.stderr.write(
+			`pi-carry: couldn't tell the session which trees the work tool's records don't name it on: ${messageOf(error)}\n`,
 		);
 	}
 	process.exit(whole ? 0 : 1);

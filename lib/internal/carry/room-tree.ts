@@ -53,7 +53,13 @@ import type { Exec } from "../../core/exec/index.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { within } from "../sandbox/tree-git.ts";
 import { andLeft, claimed, emptied, letGoOf } from "./clone-aside.ts";
-import { asideUnready, keptAt, putAside, putBack } from "./earlier-tree.ts";
+import {
+	asideUnready,
+	keptAt,
+	putAside,
+	putBack,
+	standsAs,
+} from "./earlier-tree.ts";
 import type { HandedTree } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
@@ -88,7 +94,12 @@ type Made =
 			readonly earlier?: string;
 	  }
 	| { readonly did: "fetched" }
-	| { readonly did: "refused"; readonly why: string };
+	| {
+			readonly did: "refused";
+			readonly why: string;
+			/** Where the tree the session left there is kept all the same. */
+			readonly earlier?: string;
+	  };
 
 /** Where a commit the bundle left out waits, claimed as no remote's. */
 const NEEDED = "refs/carry/needed/";
@@ -173,9 +184,14 @@ export async function roomTree(
 			: await standSparse(git.run, tree.sparse)) ??
 		(await settled(exec, git, tree, from, store));
 	if (typeof settling === "string") return no(settling);
+	// The folder judged the session's own to put aside, by the disk's
+	// number for it, looked at before it is read: only that one is moved.
+	let judged: string | undefined;
 	// Another arrival of the same carry may have put it there meanwhile.
 	const taken = async (): Promise<Made | undefined> => {
+		judged = undefined;
 		if (!existsSync(path)) return undefined;
+		const seen = standsAs(path);
 		const other = await standing();
 		if (other === undefined) {
 			// Its own clone goes; one the disk won't let go is taken out by a
@@ -187,7 +203,9 @@ export async function roomTree(
 		// The session's earlier tree is judged again, since something may
 		// have come to work in it while the carried one was made.
 		const why = stays(other);
-		return why === undefined ? undefined : no(why);
+		if (why !== undefined) return no(why);
+		judged = seen;
+		return undefined;
 	};
 	const there = await taken();
 	if (there !== undefined) return there;
@@ -200,8 +218,8 @@ export async function roomTree(
 	// What still stands there is the session's earlier tree, judged its
 	// own just now: it makes way whole, and nothing in it is touched.
 	let kept: string | undefined;
-	if (returns && existsSync(path)) {
-		const put = putAside(path, room.trees, room.aside, Date.now());
+	if (judged !== undefined && existsSync(path)) {
+		const put = putAside(path, room.trees, room.aside, Date.now(), judged);
 		if ("refused" in put) return no(put.refused);
 		kept = put.at;
 	}
@@ -218,7 +236,11 @@ export async function roomTree(
 	// it leads: the tree is taken out from there, and said.
 	const sent = astray();
 	if (sent !== undefined) {
-		return { did: "refused", why: andLeft(sent, letGoOf(path), aside) };
+		return {
+			did: "refused",
+			why: andLeft(sent, letGoOf(path), aside),
+			...(kept === undefined ? {} : { earlier: kept }),
+		};
 	}
 	return {
 		did: "cloned",

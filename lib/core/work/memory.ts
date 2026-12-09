@@ -1811,12 +1811,16 @@ export function createTreeMemory(
 					// otherwise read as fallen, and keeps its use.
 					if (!asked && records.some((tree) => isRecordOf(tree, held))) return;
 					const found = records.find((tree) => tree.path === held.path);
-					const { going: _, usedAt: __, ...rest } = held;
+					// Who holds it is taken from this reading, as below: a caller's
+					// copy read before the lock would write out whoever joined since.
+					const { going: _, usedAt: __, owners: ___, ...rest } = held;
+					const owners = found?.owners ?? held.owners;
 					const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
 					const filed = asked ? undefined : keptTimes(held, found, usedAt);
 					this.remember({
 						...rest,
-						...sessionsWith(held),
+						...(owners === undefined ? {} : { owners }),
+						...sessionsWith(found ?? held),
 						...(usedAt === undefined ? {} : { usedAt }),
 					});
 					const file = fileFor(held.identity.key);

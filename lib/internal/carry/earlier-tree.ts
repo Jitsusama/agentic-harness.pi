@@ -21,16 +21,28 @@
  * one the work broker's records say a carry made
  * ([`arrival-holds.ts`](arrival-holds.ts)) and that session alone
  * holds, with nothing on the machine working in it, by `/proc` and the
- * hosts' rosters. Any other stays, and the arrival is refused as
- * before, saying which of those it failed.
+ * hosts' rosters. One folder may be filed under two keys, and spelled
+ * by its links or as they lead, so every record of the folder is
+ * read: one must say a carry made it, and none may name another
+ * session. Any other stays, and the arrival is refused as before,
+ * saying which of those it failed.
+ *
+ * Only the folder that was judged is moved. A fenced command on the
+ * room can put another folder, or a link above it, at the place
+ * between the look and the rename, so the folder judged is known by
+ * the disk's own number for it, and what the rename moved is looked
+ * at again: anything else is put back, and nothing is put aside.
  *
  * What it doesn't do: remove a tree put aside, ever, so each return
  * with work since costs the room one more checkout's files until
- * someone takes them out; see a process that works in the tree from
- * another pid namespace, or one that enters it between the look and the
- * rename, which then works on in the tree put aside; or put aside a
- * tree the records don't name, as one the room's node seated a session
- * in is.
+ * someone takes them out, and one put aside carries no name of whose
+ * it was beyond its place and time; see a process that works in the
+ * tree from another pid namespace, or one that enters it between the
+ * look and the rename, which then works on in the tree put aside; put
+ * aside a tree the records don't name, as one the room's node seated a
+ * session in is; or tell an older carried tree from a newer one that
+ * stands there, so a session carried back with less than it left has
+ * the tree with more put aside, kept whole.
  */
 
 import { lstatSync, mkdirSync, renameSync } from "node:fs";
@@ -39,7 +51,9 @@ import { workingIn } from "../../core/internal/quest/workspace.ts";
 import { createTreeMemory } from "../../core/work/memory.ts";
 import { FROM_MACHINE, sessionAddress } from "../../mesh/address.ts";
 import { giveSteer } from "../../mesh/steer.ts";
-import { CARRIED } from "./arrival-holds.ts";
+import { CARRIED } from "../work-records.ts";
+import { followed, PI_CARRY } from "./arrival-holds.ts";
+import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 
 /** What works in a folder: processes by pid, hosted conversations by session. */
@@ -55,6 +69,9 @@ interface Asking {
  * Why the tree the records name `named`, standing at `at`, isn't the
  * arriving session's own to put aside; nothing where it is: a carry
  * made it, that session alone holds it, and nothing works in it.
+ * Every record of the folder is read, however it spells it: one
+ * session's work tool may file it as its links lead and another's as
+ * a done file names it.
  */
 export function notOwnEarlier(
 	{ records, session }: Asking,
@@ -68,15 +85,18 @@ export function notOwnEarlier(
 	} catch (error) {
 		return `the work tool's records couldn't be read: ${messageOf(error)}`;
 	}
-	const tree = held.find((one) => one.path === named);
-	if (tree === undefined) return "the work tool's records name no tree there";
-	if (tree.providerId !== CARRIED) {
+	const real = followed(at);
+	const trees = held.filter(
+		(one) =>
+			one.path === named || one.path === at || followed(one.path) === real,
+	);
+	if (trees.length === 0) return "the work tool's records name no tree there";
+	if (!trees.some((tree) => tree.providerId === CARRIED)) {
 		return "the work tool's records don't say a carry made it";
 	}
-	const sessions: unknown = tree.sessions;
-	const alone =
+	const alone = (sessions: unknown) =>
 		Array.isArray(sessions) && sessions.length === 1 && sessions[0] === session;
-	if (!alone) {
+	if (!trees.every((tree) => alone(tree.sessions))) {
 		return "the work tool's records don't say this session alone holds it";
 	}
 	const there = working(at).map((one) =>
@@ -118,25 +138,56 @@ export function asideUnready(aside: string): string | undefined {
 }
 
 /**
+ * Which folder stands at `path`, by the disk's own number for it, or
+ * nothing where none can be looked at: what a folder judged is known
+ * again by, whatever name it has since.
+ */
+export function standsAs(path: string): string | undefined {
+	try {
+		const found = lstatSync(path, { bigint: true });
+		return found.isDirectory() ? `${found.dev}:${found.ino}` : undefined;
+	} catch {
+		// Nothing there can be looked at, so nothing there was judged.
+		return undefined;
+	}
+}
+
+/** How a folder that wasn't the one judged is refused, once it is put back. */
+const NOT_JUDGED =
+	"What stood there when it came to be put aside isn't the tree judged this session's own, so it was put back and nothing is put aside: only a tree that was judged is ever moved.";
+
+/**
  * Renames the tree at `path` whole into `aside`, under its place
  * within `trees` and the time `at`; answers where it lies now, or why
  * it couldn't be moved, which leaves it where it stood. A name already
  * taken there by a folder that holds anything refuses the rename.
+ * What was moved is looked at again: where it isn't the folder
+ * `judged` ({@link standsAs}), as where another took the place since,
+ * it goes back and nothing is put aside.
  */
 export function putAside(
 	path: string,
 	trees: string,
 	aside: string,
 	at: number,
+	judged: string,
 ): { readonly at: string } | { readonly refused: string } {
 	const name = relative(trees, path).split(sep).join("+");
 	const kept = join(aside, `${name}.earlier-${at}`);
 	try {
 		renameSync(path, kept);
-		return { at: kept };
 	} catch (error) {
 		return {
 			refused: `The tree this session left there before couldn't be put aside at ${kept}: ${messageOf(error)}`,
+		};
+	}
+	if (standsAs(kept) === judged) return { at: kept };
+	try {
+		renameSync(kept, path);
+		return { refused: NOT_JUDGED };
+	} catch (error) {
+		return {
+			refused: `What stood there when it came to be put aside isn't the tree judged this session's own, and it couldn't be put back, so it lies at ${kept}: ${messageOf(error)}`,
 		};
 	}
 }
@@ -165,35 +216,43 @@ interface Said {
 	readonly kind: string;
 	/** A tree's place. */
 	readonly path?: string;
+	/** How making the carried tree there went. */
+	readonly did?: string;
 	/** Where the tree that stood there before is kept. */
 	readonly earlier?: string;
 }
-
-/** The program a machine steer names as its writer here. */
-const PI_CARRY = "pi-carry";
 
 /**
  * Tells the arriving session, through its own steer inbox under `root`,
  * where each tree it left here before is kept, by the lines its
  * arrival `said`, as the machine's pi-carry rather than the person:
  * what it left there beyond what it was carried with is nowhere else.
- * Answers the steer's file name, or nothing where no line says a tree
- * was put aside.
+ * One whose carried tree was refused once it was put aside is said
+ * too, with its place left empty. A place is a done file's word and
+ * a folder's name, so each is said in quotes, on one line and
+ * bounded. Answers the steer's file name, or nothing where no line
+ * says a tree was put aside.
  */
 export function tellEarlier(
 	root: string,
 	session: string,
 	said: readonly Said[],
 ): string | undefined {
-	const aside = said.flatMap(({ kind, path, earlier }) =>
+	const aside = said.flatMap(({ kind, path, did, earlier }) =>
 		kind === "tree" && path !== undefined && earlier !== undefined
-			? [`the one that stood at ${path} is kept at ${earlier}`]
+			? [
+					`the one that stood at ${checkoutSaid(path)} is kept at ${checkoutSaid(earlier)}, ${
+						did === "refused"
+							? "and its place is left empty, since the carried one couldn't be put there"
+							: "with the carried one made in its place"
+					}`,
+				]
 			: [],
 	);
 	if (aside.length === 0) return undefined;
-	const each = aside.join(", and ");
+	const each = aside.join("; ");
 	return giveSteer(root, sessionAddress(session), {
-		text: `This session was carried back to a machine it had left a tree on. Each tree that still stood at its place there was put aside whole, and the carried one made in its place: ${each}. The carried trees hold what this session was carried with; anything else it wants from one put aside is read there. Nothing removes a tree put aside.`,
+		text: `This session was carried back to a machine it had left a tree on. Each tree that still stood at its place there was put aside whole for the carried one: ${each}. The carried trees hold what this session was carried with; anything else it wants from one put aside is read there. Nothing removes a tree put aside.`,
 		from: FROM_MACHINE,
 		by: PI_CARRY,
 		at: new Date().toISOString(),

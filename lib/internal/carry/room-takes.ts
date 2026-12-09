@@ -135,10 +135,13 @@ export async function roomRefusesCarry(
  * `why`, a refusal as {@link roomRefuses} says it, said to the person
  * who asked for the carry: with what a room takes and what to do next,
  * since the reason alone names no way on. The reason itself stays as
- * it is, for whoever reads it from a record.
+ * it is, for whoever reads it from a record. A tree a carry's arrival
+ * made here is released by nothing (arrival-holds.ts), so the way on
+ * it names for one is what a carry leaves behind: a tree on no
+ * branch, or gone from where it lay (stays-here.ts).
  */
 export function toThePerson(why: string): string {
-	return `${why}. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src, so release that tree or move the work into one of those, then Carry again`;
+	return `${why}. A room takes only a tree the work tool cut, or one at ~/world/trees by its name or as its src. Move its work into one of those and release that tree; one a carry made here nothing releases, and a carry leaves it here, keeping no session back, once it is on no branch (\`git switch --detach\` in it) or its folder is moved away. Then Carry again`;
 }
 
 /**

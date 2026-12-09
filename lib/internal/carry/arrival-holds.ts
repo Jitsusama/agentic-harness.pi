@@ -24,7 +24,12 @@
  * session by it: its line says so ({@link STOOD_ALREADY}), unless the
  * records name the session on it already, as they do where it arrives
  * again. Nor is a record of another tree written over, where one is
- * filed under the name this tree would take.
+ * filed under the name this tree would take. A tree left unwritten is
+ * left behind by a carry onward, with what is committed in it since,
+ * and nothing reads an arrival's lines once its hold ends: so the
+ * session that arrived is told of each ({@link tellUnheld}), by a
+ * steer of its own from the machine's pi-carry. No later arrival
+ * writes the record: it finds the tree standing, not made.
  *
  * A tree the arrival made that has a record here, as one whose folder
  * went and came back, keeps it, with its key and who cut it.
@@ -34,9 +39,11 @@
  * worktree of a checkout, lying among the broker's trees, is git's
  * (`git-worktree`), released and swept as any the broker cut: its
  * branch stays in the checkout. Any other is the carry's
- * ({@link CARRIED}), which no broker loads, so no sweep and no release
- * takes it: a clone's or a room tree's branches lie nowhere else, and a
- * tree outside the broker's trees may be the person's own. Nothing
+ * (`CARRIED`, work-records.ts), which no broker loads, so no sweep and
+ * no release takes it: a clone's or a room tree's branches lie nowhere
+ * else, and a tree outside the broker's trees may be the person's own,
+ * so such a record never says an agent cut the folder, and pi's trust
+ * in it is answered as before the record. Nothing
  * lets such a tree go yet: `pi-carry settle` leaves a repository of
  * its own where it stands, so a session that returns to a room with
  * work since finds the tree it left there. That record, naming a
@@ -51,11 +58,17 @@ import type { Exec } from "../../core/exec/index.ts";
 import { type ProcessFacts, systemFacts } from "../../core/process/index.ts";
 import type { HeldTree } from "../../core/work/broker.ts";
 import { createTreeMemory } from "../../core/work/memory.ts";
+import { FROM_MACHINE, sessionAddress } from "../../mesh/address.ts";
+import { cutMiddle, oneLine } from "../../mesh/one-line.ts";
+import { giveSteer } from "../../mesh/steer.ts";
+import { count } from "../../ui/count.ts";
+import { CARRIED } from "../work-records.ts";
 import { withinHome } from "./handover.ts";
+import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 
-/** Who cut a tree the carry made, as its record says: no broker's provider. */
-export const CARRIED = "carried";
+/** The program a machine steer from an arrival names as its writer. */
+export const PI_CARRY = "pi-carry";
 
 /** What a tree's line says where it stood here before its arrival. */
 const STOOD_ALREADY =
@@ -127,7 +140,7 @@ async function cutBy(exec: Exec, path: string, trees: string): Promise<string> {
 }
 
 /** The folder `path` leads to, or `path` where it can't be followed. */
-function followed(path: string): string {
+export function followed(path: string): string {
 	try {
 		return realpathSync(path);
 	} catch {
@@ -177,4 +190,51 @@ export async function holdArrived(
 	} catch (error) {
 		return `The work tool's records couldn't be written to say this session holds it, so a carry onward from here leaves it behind: ${messageOf(error)}`;
 	}
+}
+
+/** A line an arrival said, as far as it says a tree was left unwritten. */
+interface Said {
+	readonly kind: string;
+	/** A tree's place. */
+	readonly path?: string;
+	/** Why the records weren't written to name the session on it. */
+	readonly unheld?: string;
+}
+
+/** The most trees a steer names; the rest it counts. */
+const MOST_TOLD = 5;
+
+/** The most said of why one tree was left unwritten. */
+const MOST_WHY_SAID = 600;
+
+/**
+ * Tells the arriving session, through its own steer inbox under `root`,
+ * of each tree its arrival `said` the work tool's records don't name it
+ * on, and why, as the machine's pi-carry rather than the person: a
+ * carry onward leaves such a tree behind, and the lines that said so
+ * went to streams nothing reads once the arrival's hold ends. A place
+ * and a why hold what a done file and the records wrote, so each is
+ * held to one line and a bound, and the place is in quotes. Answers
+ * the steer's file name, or nothing where every tree was written.
+ */
+export function tellUnheld(
+	root: string,
+	session: string,
+	said: readonly Said[],
+): string | undefined {
+	const left = said.flatMap(({ kind, path, unheld }) =>
+		kind === "tree" && path !== undefined && unheld !== undefined
+			? [`${checkoutSaid(path)}: ${cutMiddle(oneLine(unheld), MOST_WHY_SAID)}`]
+			: [],
+	);
+	if (left.length === 0) return undefined;
+	const more = left.length - MOST_TOLD;
+	const rest =
+		more > 0 ? ` And ${more} more, which its arrival's own lines named.` : "";
+	return giveSteer(root, sessionAddress(session), {
+		text: `This session arrived on this machine with ${count(left.length, "tree")} the work tool's records don't name it on. A carry of it onward from here leaves each such tree behind, with what is committed in it since. ${left.slice(0, MOST_TOLD).join(" ")}${rest} No later arrival writes those records, and nothing else reads what an arrival said once it ends.`,
+		from: FROM_MACHINE,
+		by: PI_CARRY,
+		at: new Date().toISOString(),
+	});
 }
