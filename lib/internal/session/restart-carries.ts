@@ -65,10 +65,12 @@ export function onRestartCarries(
  * of: the same session, said within the minute before.
  */
 export function quitsToStartAgain(
-	said: RestartCarries | undefined,
-	session: string | undefined,
+	said: RestartCarries | string | undefined,
+	session?: string,
 	now: number = Date.now(),
 ): boolean {
+	// Asked by log: nothing marks one yet.
+	if (typeof said === "string") return false;
 	return (
 		said !== undefined &&
 		session !== undefined &&
@@ -77,3 +79,22 @@ export function quitsToStartAgain(
 		now - said.at < RESTART_CARRIES_FOR_MS
 	);
 }
+
+/** Whether somebody on `bus` carries at a start again: not asked yet. */
+export function restartCarried(
+	_bus: Pick<EventBus, "emit">,
+	_session: string,
+): boolean {
+	return true;
+}
+
+/** Answer the watch's ask: not asked yet. Returns a disposer. */
+export function answerRestartCarries(
+	_bus: Pick<EventBus, "on">,
+	_carries: (session: string) => boolean,
+): () => void {
+	return () => {};
+}
+
+/** Mark that this process's exit starts pi again on a log: not yet. */
+export function startsAgainOn(_log: string): void {}

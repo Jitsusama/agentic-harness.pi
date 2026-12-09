@@ -1,7 +1,8 @@
 /**
  * A plain pi starting again on the log it runs on, with bash calls
- * out: the calls go with it rather than holding the start, and the
- * watch says so for the job workflow to carry them at the quit.
+ * out: where the job workflow on its bus answers that it carries them,
+ * the calls go with it rather than holding the start, and the watch
+ * marks the log its exit starts again on, for the quit to carry by.
  *
  * On 9 December three sessions ran code ten to seventeen hours old,
  * each refused a start every ten minutes for a command it laid again
@@ -23,8 +24,8 @@ import {
 	type RestartAsk,
 } from "../../../lib/internal/session/park.ts";
 import {
-	onRestartCarries,
-	type RestartCarries,
+	answerRestartCarries,
+	quitsToStartAgain,
 } from "../../../lib/internal/session/restart-carries.ts";
 import { CALLS_WATCHED_MS } from "../../../lib/internal/shell/carried.ts";
 import { announceJobHost } from "../../../lib/jobs/index.ts";
@@ -46,7 +47,10 @@ let folder: string;
 let events: EventBus;
 let restarts: string[];
 let shutdowns: number;
-let carries: RestartCarries[];
+/** Whether a job workflow on the bus answers that it carries. */
+let carrier: boolean;
+/** The window niri says is focused. */
+let focused: string;
 let out: Out[];
 let unsaid: number;
 let stopJobs: () => void;
@@ -79,14 +83,15 @@ beforeEach(() => {
 	events = createEventBus();
 	restarts = [];
 	shutdowns = 0;
-	carries = [];
+	carrier = true;
+	focused = "another-window";
 	out = [];
 	unsaid = 0;
 	writeFileSync(parkSwitch(folder), `${SESSION}\n`);
 	writeFileSync(join(folder, "held.json"), JSON.stringify({ pid: HELD_PID }));
 	writeFileSync(log(), "");
 	writeFileSync(rolled(), "");
-	onRestartCarries(events, (said) => carries.push(said));
+	answerRestartCarries(events, (asked) => carrier && asked === SESSION);
 	// As the job workflow answers: a job with no carry, or one the
 	// asker won't carry, holds.
 	stopJobs = announceJobHost(events, {
@@ -139,20 +144,27 @@ const watching = () =>
 			},
 			setExitCode: () => {},
 			say: () => {},
-			focusedWindow: () => "another-window",
+			focusedWindow: () => focused,
 			clock: false,
 		},
 	);
 
+/** Whether a quit on the session's own log would carry its calls. */
+const carries = () => quitsToStartAgain(log());
+
 /** Ask the watch to start the session again on `sessionFile`. */
-const asked = (sessionFile = log()): RestartAsk => {
-	const ask: RestartAsk = { session: SESSION, sessionFile };
+const asked = (sessionFile = log(), byHand = false): RestartAsk => {
+	const ask: RestartAsk = {
+		session: SESSION,
+		sessionFile,
+		...(byHand ? { asked: true } : {}),
+	};
 	events.emit(RESTART_ASK, ask);
 	return ask;
 };
 
 describe("starting again on the log it runs on, with bash calls out", () => {
-	it("goes, and says its calls go with it", () => {
+	it("goes, and marks its log for the quit to carry by", () => {
 		out.push(call("j1", "until grep -q rc= run.log"));
 		const watched = watching();
 
@@ -162,19 +174,81 @@ describe("starting again on the log it runs on, with bash calls out", () => {
 		expect(ask.why).toBeUndefined();
 		expect(restarts).toEqual([log()]);
 		expect(shutdowns).toBe(1);
-		expect(carries.map((one) => one.session)).toEqual([SESSION]);
+		expect(carries(), "marked").toBe(true);
 		watched.stop();
 	});
 
-	it("says nothing of a carry where it stays", () => {
+	// A job workflow loaded from before this stops its calls at the
+	// quit and says nothing: nobody answers, so the call holds.
+	it("stays where nobody on its bus carries a start again", () => {
+		carrier = false;
+		out.push(call("j1", "until grep -q rc= run.log"));
+		const watched = watching();
+
+		expect(asked().why).toBe(
+			"a command is out (j1: until grep -q rc= run.log)",
+		);
+		expect(carries(), "marked").toBe(false);
+		expect(shutdowns).toBe(0);
+		watched.stop();
+	});
+
+	// A start refused past the jobs is retried every ten minutes: a
+	// mark left by one would let a quit its person types go unstopped.
+	it("marks nothing where its person at the window holds it", () => {
+		writeFileSync(
+			join(folder, "held.json"),
+			JSON.stringify({ pid: HELD_PID, windows: [{ app_id: "its-window" }] }),
+		);
+		focused = "its-window";
+		out.push(call("j1", "until grep -q rc= run.log"));
+		const watched = watching();
+
+		expect(asked().why).toBe("its window may be the one focused");
+		expect(carries(), "marked").toBe(false);
+		expect(restarts).toEqual([]);
+		expect(shutdowns).toBe(0);
+		watched.stop();
+	});
+
+	// `/harness restart`: its person chose the moment, at the window.
+	it("goes with its calls where its person asks for it by hand", () => {
+		writeFileSync(
+			join(folder, "held.json"),
+			JSON.stringify({ pid: HELD_PID, windows: [{ app_id: "its-window" }] }),
+		);
+		focused = "its-window";
+		out.push(call("j1", "until grep -q rc= run.log"));
+		const watched = watching();
+
+		expect(asked(log(), true)).toMatchObject({ restarting: true });
+		expect(carries(), "marked").toBe(true);
+		watched.stop();
+	});
+
+	it("marks nothing where it stays", () => {
 		out.push({ id: "j2", kind: "subagent", label: "k7-read" });
 		const watched = watching();
 
 		expect(asked().why, "a fleet goes nowhere").toBe(
 			"a fleet is out (j2: k7-read)",
 		);
-		expect(carries).toEqual([]);
+		expect(carries(), "marked").toBe(false);
 		expect(shutdowns).toBe(0);
+		watched.stop();
+	});
+
+	// A fleet and a review round say a carry of their own, which a
+	// move to a host takes: only the shell's goes with a start again.
+	it.each([
+		["subagent", "subagent", "a fleet is out (j3: k7-read)"],
+		["review", "review-round", "a review watch is out (j3: k7-read)"],
+	])("stays for a %s carried as %s", (kind, carried, why) => {
+		out.push({ id: "j3", kind, label: "k7-read", carry: { kind: carried } });
+		const watched = watching();
+
+		expect(asked().why).toBe(why);
+		expect(carries(), "marked").toBe(false);
 		watched.stop();
 	});
 
@@ -209,15 +283,15 @@ describe("starting again on the log it runs on, with bash calls out", () => {
 		const watched = watching();
 
 		expect(asked().why).toBe("background jobs are out");
-		expect(carries).toEqual([]);
+		expect(carries(), "marked").toBe(false);
 		watched.stop();
 	});
 
-	it("goes with no call out, saying its calls go with it all the same", () => {
+	it("goes with no call out, marking its log all the same", () => {
 		const watched = watching();
 
 		expect(asked()).toMatchObject({ restarting: true });
-		expect(carries.length).toBe(1);
+		expect(carries(), "marked").toBe(true);
 		watched.stop();
 	});
 });
@@ -232,16 +306,17 @@ describe("starting again on another log, with a bash call out", () => {
 		expect(asked(rolled()).why).toBe(
 			"a command is out (j1: until grep -q rc= run.log)",
 		);
-		expect(carries).toEqual([]);
+		expect(carries(), "marked").toBe(false);
 		watched.stop();
 	});
 
-	it("goes with no call out, and says nothing of a carry", () => {
+	it("goes with no call out, and marks only the log it starts on", () => {
 		const watched = watching();
 
 		expect(asked(rolled())).toMatchObject({ restarting: true });
 		expect(restarts).toEqual([rolled()]);
-		expect(carries).toEqual([]);
+		expect(carries(), "its own log marked").toBe(false);
+		expect(quitsToStartAgain(rolled()), "the fresh log marked").toBe(true);
 		watched.stop();
 	});
 });
