@@ -539,8 +539,17 @@ describe("what a worker said home of an arrival", () => {
 			const scratch = carried(folder(made, "workspaces"));
 			symlinkSync(dirname(real), join(scratch, "outbox.from-kestrel"));
 
+			// What an id joined to a path unread would find, from a worker's
+			// own folder: a word beside it that names that id.
+			const climbing = carried(folder(made, "workspaces"));
+			mkdirSync(join(climbing, "outbox.from-kestrel"));
+			writeFileSync(
+				join(climbing, "x.arrival.json"),
+				JSON.stringify({ ...CAME, session: "../x" }),
+			);
+
 			expect(since(scratch), "the folder a link").toBe(false);
-			expect(startedSince(scratch, "../x", CARRIED), "no file named").toBe(
+			expect(startedSince(climbing, "../x", CARRIED), "no file named").toBe(
 				false,
 			);
 		});

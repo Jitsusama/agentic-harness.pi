@@ -59,6 +59,7 @@ const IDS = [
 	"s-unsaid",
 	"s-hosted",
 	"s-again",
+	"s-closed",
 ];
 
 /** What a session that carried to penelope is turned away with. */

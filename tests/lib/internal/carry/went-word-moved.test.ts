@@ -6,6 +6,7 @@
  * aside.
  */
 
+import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	linkSync,
@@ -14,13 +15,21 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	utimesSync,
+	writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { hostname } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+	finishStaged,
+	stagingOf,
+} from "../../../../lib/internal/carry/stage.ts";
 import {
 	carriedAway,
 	carryFailedHere,
 	dropFailedCarries,
+	dropWrongCarries,
 	letInHere,
 	neverLeft,
 	whereItWent,
@@ -81,78 +90,80 @@ describe("letting a session in here on the word that its carry failed", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		const word = failed(workspaces, LEFT);
-		const names: string[][] = [];
 
 		const settled = letInHere(asked(workspaces), (from, to) => {
 			linkSync(from, to);
-			names.push([from, to]);
-			rmSync(word);
+			if (to === asideIn(workspaces)) rmSync(word);
 		});
 
 		expect(settled).toEqual({ away: { at: LEFT, quests: [QUEST] } });
-		expect(names, "what was named beside the done file").toEqual([
-			[file, asideIn(workspaces)],
+		expect(readdirSync(dirname(file)), "all its handover holds").toEqual([
+			basename(file),
 		]);
-		expect(existsSync(file), "its done file stands").toBe(true);
-		expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
 	});
 
 	// Named a second time by another start, whose own look at the word
-	// came before it went: that name is the other's to take back.
-	it("leaves both names where another start had named it a second time and the word was taken back since", () => {
+	// came before it went. Each start restores by a name of its own, so
+	// the second name is any start's to take back once the first stands.
+	it("takes the second name back, though another start gave it, where the word was taken back since", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		const word = failed(workspaces, LEFT);
 		linkSync(file, asideIn(workspaces));
+		let named = 0;
 
 		const settled = letInHere(asked(workspaces), (from, to) => {
-			rmSync(word);
+			named += 1;
+			if (named === 1) rmSync(word);
 			linkSync(from, to);
 		});
 
 		expect(settled).toEqual({ away: { at: LEFT, quests: [QUEST] } });
-		expect(existsSync(file), "its done file stands").toBe(true);
-		expect(existsSync(asideIn(workspaces)), "the other's name").toBe(true);
-	});
-
-	// Its node takes a word back once the done file is gone, too, so the
-	// done file stands under both names until the word was read again.
-	it("leaves the done file standing until the word was read again", () => {
-		const workspaces = folder(made, "workspaces");
-		const file = done(workspaces, LEFT);
-		failed(workspaces, LEFT);
-		const stood: boolean[] = [];
-
-		dropFailedCarries(asked(workspaces), (from, to) => {
-			linkSync(from, to);
-			stood.push(existsSync(file));
-		});
-
-		expect(stood, "as it was named a second time").toEqual([true]);
-		expect(existsSync(file), "once the word was read again").toBe(false);
+		expect(readdirSync(dirname(file)), "all its handover holds").toEqual([
+			basename(file),
+		]);
 	});
 
 	// Another start read the word while it stood and took the first name
-	// away; then its node took the word back. The second name is this
-	// start's own: taken back as it was, the done file had no name left,
-	// and nothing a machine's later word home is weighed against.
+	// away; then its node took the word back. Taken back as it was, the
+	// done file had no name left, and nothing a machine's later word
+	// home is weighed against.
 	it("gives the done file its own name again where another start took that away and the word was taken back since", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		const word = failed(workspaces, LEFT);
-		let named = 0;
 
 		const settled = letInHere(asked(workspaces), (from, to) => {
 			linkSync(from, to);
-			named += 1;
-			if (named > 1) return;
-			rmSync(from);
+			if (to !== asideIn(workspaces)) return;
+			rmSync(file);
 			rmSync(word);
 		});
 
 		expect(settled).toEqual({ away: { at: LEFT, quests: [QUEST] } });
 		expect(existsSync(file), "its done file stands").toBe(true);
 		expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
+	});
+
+	// Two starts set one carry aside as its node takes the word back:
+	// the other, which read the word gone, gave the done file its name
+	// again and took the second away, between this one's read of the
+	// word and its taking the first name away.
+	it("leaves the done file a name where another start took the second name back as this one took the first away", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		const word = failed(workspaces, LEFT);
+
+		const settled = letInHere(asked(workspaces), linkSync, (path) => {
+			rmSync(asideIn(workspaces));
+			rmSync(word);
+			rmSync(path);
+		});
+
+		expect(settled).toEqual({ away: { at: LEFT, quests: [QUEST] } });
+		expect(readdirSync(dirname(file)), "all its handover holds").toEqual([
+			basename(file),
+		]);
 	});
 
 	// The word is read between the two names, and its node may take it
@@ -211,8 +222,11 @@ describe("letting a session in here on the word that its carry failed", () => {
 			const file = done(workspaces, LEFT);
 			failed(workspaces, LEFT);
 			const later = LEFT + 60_000;
+			let named = 0;
 
 			const settled = letInHere(asked(workspaces), (from, to) => {
+				named += 1;
+				if (named > 1) return linkSync(from, to);
 				if (over) renameSync(done(workspaces, later, OTHER), file);
 				else done(workspaces, later);
 				linkSync(from, to);
@@ -228,9 +242,11 @@ describe("letting a session in here on the word that its carry failed", () => {
 		const workspaces = folder(made, "workspaces");
 		const file = done(workspaces, LEFT);
 		failed(workspaces, LEFT);
+		let named = 0;
 
 		const stood = dropFailedCarries(asked(workspaces), (from, to) => {
-			done(workspaces, LEFT + 60_000);
+			named += 1;
+			if (named === 1) done(workspaces, LEFT + 60_000);
 			linkSync(from, to);
 		});
 
@@ -252,6 +268,68 @@ describe("letting a session in here on the word that its carry failed", () => {
 		expect(letInHere(asked(workspaces))).toEqual({
 			stood: [{ file, why: expect.stringMatching(/EISDIR|ENOTEMPTY|EEXIST/) }],
 		});
+		// A name a start made for itself would be pushed with the handover.
+		expect(
+			readdirSync(dirname(file)).filter((name) =>
+				name.includes(".carry-dropped.json."),
+			),
+			"names of its own left behind",
+		).toEqual([]);
+	});
+
+	// A done file whose stamp is no string reads anew at each look, and
+	// no two reads of it are one value: told apart, the file its
+	// variable opens could never be set aside.
+	it("sets aside, for the person's variable, a file whose stamp is no string", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		dropFailedCarries(asked(workspaces));
+		const aside = asideIn(workspaces);
+		writeFileSync(
+			aside,
+			JSON.stringify({ ...JSON.parse(readFileSync(aside, "utf8")), at: [] }),
+		);
+		utimesSync(aside, LEFT / 1000, LEFT / 1000);
+		saidHome(workspaces, LEFT + 90_000, { whole: true });
+
+		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([]);
+
+		expect(readdirSync(dirname(file)).sort()).toEqual([
+			`${SESSION}.carry-failed.json`,
+			`${SESSION}.carry-opened.json`,
+		]);
+		expect(carriedAway(asked(workspaces))).toBeUndefined();
+	});
+
+	// A carry killed after it placed its done file leaves its staging
+	// folder, which the next carry judges by whether that done file
+	// stands: found once the file was set aside, it would read as never
+	// finished, and the done file of the carry before it be put back.
+	it("finishes a carry staged for its handover whose process is gone, before its done file's name goes", () => {
+		const workspaces = folder(made, "workspaces");
+		const file = done(workspaces, LEFT);
+		failed(workspaces, LEFT);
+		const left = join(stagingOf(dirname(file)), "carrying-left");
+		mkdirSync(join(left, ".before"), { recursive: true });
+		writeFileSync(join(left, ".before", basename(file)), "the one before\n");
+		writeFileSync(
+			join(left, ".carry.json"),
+			JSON.stringify({
+				into: dirname(file),
+				owner: SESSION,
+				machine: hostname(),
+				pid: spawnSync(process.execPath, ["-e", ""]).pid,
+				placed: [basename(file)],
+			}),
+		);
+
+		expect(dropFailedCarries(asked(workspaces)), "left standing").toEqual([]);
+		finishStaged(dirname(file));
+
+		expect(readdirSync(stagingOf(dirname(file))), "staged still").toEqual([]);
+		expect(existsSync(file), "a done file was put back").toBe(false);
+		expect(existsSync(asideIn(workspaces)), "set aside").toBe(true);
 	});
 });
 
@@ -295,7 +373,11 @@ describe("a failed carry's done file set aside where one was set aside before", 
 			linkSync(from, to);
 		});
 
-		expect(there, "a file set aside, at each naming").toEqual([true, true]);
+		expect(there, "a file set aside, at each naming").toEqual([
+			true,
+			true,
+			true,
+		]);
 		expect(readdirSync(dirname(asideIn(workspaces))).sort()).toEqual([
 			`${SESSION}.carry-dropped.json`,
 			`${SESSION}.carry-failed.json`,

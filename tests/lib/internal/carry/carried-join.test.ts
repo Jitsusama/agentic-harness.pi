@@ -13,6 +13,7 @@ import {
 	gaveUpSays,
 	keysWhileWaiting,
 	NODE_STARTS_WITHIN_MS,
+	nodeStartsStill,
 	sameMachine,
 } from "../../../../lib/internal/carry/carried-join.ts";
 import {
@@ -424,10 +425,41 @@ describe("a carried session whose carry failed before it left", () => {
 		const late = (ago: number) =>
 			failedSays("kestrel", { step: "push", said: now - ago }, "01a1", now);
 
+		// Rounded, its first half minute past the wait read as inside it.
 		expect(late(NODE_STARTS_WITHIN_MS + 1)).toBe(
-			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and it said so 1 minute ago: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here.",
+			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and it said so over 1 minute ago: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here.",
 		);
+		expect(late(89_999)).toContain(", and it said so over 1 minute ago: ");
+		expect(late(90_000)).toContain(", and it said so 2 minutes ago: ");
 		expect(late(7.4 * 60_000)).toContain(", and it said so 7 minutes ago: ");
+	});
+
+	// Its node starts nothing any more, so no hold of the window's keeps
+	// a start back: under no holder it stays until a key, as a look that
+	// gave up does, since the line is all that says what opens the
+	// session, and it goes with a window that closes.
+	it("says a key closes the window where it stays, which it does only once no start is coming", () => {
+		const now = 10 * 60_000;
+		const word = (ago: number) => ({ step: "push" as const, said: now - ago });
+
+		expect(nodeStartsStill(word(0), now), "said now").toBe(true);
+		expect(
+			nodeStartsStill(word(NODE_STARTS_WITHIN_MS), now),
+			"at the end of its wait",
+		).toBe(true);
+		expect(
+			nodeStartsStill(word(NODE_STARTS_WITHIN_MS + 1), now),
+			"a moment past it",
+		).toBe(false);
+		expect(nodeStartsStill(word(-1), now), "stamped ahead").toBe(false);
+		expect(nodeStartsStill({ step: "push" }, now), "no time").toBe(false);
+		expect(failedSays("kestrel", word(5 * 60_000), "01a1", now, true)).toBe(
+			"Its carry to kestrel failed at the push, before anything started there, so the session is still this machine's. Its node starts it here again only within 1 minute of saying so, and it said so 5 minutes ago: `mycelium sessions` says whether it runs, and where it runs nowhere, `pi --session 01a1` opens it here. Press any key to close this window.",
+		);
+		expect(
+			failedSays("kestrel", word(0), "01a1", now, true),
+			"a start is coming, so the window ends",
+		).not.toContain("Press any key");
 	});
 
 	it("promises no start where the word doesn't say when it was said", () => {

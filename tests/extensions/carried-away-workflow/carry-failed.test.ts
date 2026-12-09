@@ -18,6 +18,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Host, installHost } from "../../../lib/core/session/host.ts";
 import { OPEN_HERE_ENV } from "../../../lib/internal/carry/went.ts";
 import {
+	carriedNotePath,
+	noteCarried,
+} from "../../../lib/internal/session/carried-note.ts";
+import {
 	turnAway,
 	turnedAway,
 } from "../../../lib/internal/session/turned-away.ts";
@@ -158,7 +162,7 @@ describe("a start on a session whose carry from here failed before it left", () 
 		});
 		const { ctx } = context("tui");
 
-		await start(handlers, ctx);
+		await exitListenersOf(async () => start(handlers, ctx));
 
 		expect(looks, "it looked again before it moved anything").toBe(2);
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
@@ -170,7 +174,9 @@ describe("a start on a session whose carry from here failed before it left", () 
 
 	it("leaves the done file of a carry nothing says failed, turned away or opened by the person's variable", async () => {
 		const away = carried();
-		await start(loaded({ workspaces: away }), context("tui").ctx);
+		await exitListenersOf(async () =>
+			start(loaded({ workspaces: away }), context("tui").ctx),
+		);
 		const named = carried();
 		await start(
 			loaded({
@@ -327,8 +333,13 @@ describe("a start turned away from a session whose carry's word was wrong", () =
 	// A host's conversation has no screen: left a note of where it runs,
 	// each window viewing it would join the copy there and never see the
 	// line, which went to the host's journal alone.
-	it("leaves a host's windows no note to join it by, and has the close say why", async () => {
+	// A hosted conversation's carry writes the note itself as it asks
+	// its close, good for minutes: left standing, the windows this close
+	// ends would read it and join the copy all the same.
+	it("leaves a host's windows no note to join it by, not the one its carry wrote, and has the close say why", async () => {
 		const runtime = folder("runtime");
+		const note = carriedNotePath(SESSION, { AGENTS_RUNTIME_DIR: runtime });
+		noteCarried(note, "kestrel");
 		const closed: Array<{ id: string; reason: string }> = [];
 		const uninstall = installHost({
 			kind: "pi-durable",
@@ -363,10 +374,7 @@ describe("a start turned away from a session whose carry's word was wrong", () =
 					"closed, asked by carried-away, since it was carried to kestrel; its log here alone holds what it took on a word that its carry failed, which was wrong, and the host's journal says what opens it here",
 			},
 		]);
-		expect(
-			existsSync(join(runtime, "pi-carried")),
-			"a note its windows would join by",
-		).toBe(false);
+		expect(existsSync(note), "a note its windows would join by").toBe(false);
 		expect(line).toContain(` ${WRONG} To open it here`);
 		expect(write).toHaveBeenCalledWith(`pi-host: ${line}\n`);
 	});
@@ -404,7 +412,7 @@ describe("a start the person's variable opens on a session whose carry's word wa
 		const handlers = loaded({ workspaces: wrong() });
 		const { ctx } = context("tui", logWith(LEFT + 120_000));
 
-		await start(handlers, ctx);
+		await exitListenersOf(async () => start(handlers, ctx));
 
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
 	});

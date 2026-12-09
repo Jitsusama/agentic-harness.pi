@@ -3,10 +3,11 @@
  * carry failed before anything started on the other machine: it stops
  * looking there, says so and ends at once, starting nothing and naming
  * nothing for its holder to start, since its node starts the session
- * here again once no hold names it.
+ * here again once no hold names it. Where that start is no longer
+ * coming, a window under no holder stays until a key.
  */
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
@@ -17,7 +18,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { noteCarried } from "../../lib/internal/session/carried-note.ts";
 import { PARKED_EXIT } from "../../lib/internal/session/park.ts";
@@ -234,19 +235,81 @@ describe("carried-join, where the session's carry failed before it left", () => 
 	// Its node waited a minute for no hold to name the session and then
 	// started nothing: a window that finds the word later, as a join
 	// typed by hand does, says what opens it rather than a start to come.
-	it("promises no start where its node said so long ago, and says what opens the session here", {
+	// No start is kept back by its staying, and the line goes with a
+	// window that closes, so under no holder it stays until a key.
+	it("promises no start where its node said so long ago, says what opens the session here, and stays for a key", {
 		timeout: 30_000,
 	}, async () => {
 		const { env, started } = homeWithFailedCarry(12 * 60_000);
-
-		const joined = await joinRun(["--to", "kestrel"], env);
-
-		expect(joined.stdout, joined.how).toContain(
-			`Its node starts it here again only within 1 minute of saying so, and it said so 12 minutes ago: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${SESSION}\` opens it here.`,
+		const joining = spawn(
+			process.execPath,
+			[
+				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+				SCRIPT,
+				"--session",
+				SESSION,
+				"--to",
+				"kestrel",
+			],
+			{ env, stdio: ["pipe", "pipe", "pipe"] },
 		);
-		expect(joined.stdout, joined.how).not.toContain("again within 1 minute;");
-		expect(joined.code, joined.how).toBe(0);
+		let said = "";
+		joining.stdout.on("data", (chunk) => {
+			said += String(chunk);
+		});
+		let ended: number | null | undefined;
+		// close, not exit: its stdout may still be in flight when it exits.
+		const closed = new Promise<number | null>((done) =>
+			joining.once("close", (code) => {
+				ended = code;
+				done(code);
+			}),
+		);
+
+		try {
+			await vi.waitFor(
+				() =>
+					expect(said, "it says the window stays for a key").toContain(
+						"Press any key to close this window.",
+					),
+				{ timeout: 20_000, interval: 50 },
+			);
+			expect(said).toContain(
+				`Its node starts it here again only within 1 minute of saying so, and it said so 12 minutes ago: \`mycelium sessions\` says whether it runs, and where it runs nowhere, \`pi --session ${SESSION}\` opens it here. Press any key to close this window.`,
+			);
+			expect(said).not.toContain("again within 1 minute;");
+			expect(ended, "it ended before a key was typed").toBeUndefined();
+			joining.stdin.write("q");
+
+			expect(await closed, "its exit").toBe(0);
+		} finally {
+			joining.kill("SIGKILL");
+		}
 		expect(existsSync(started), "it ran a pi").toBe(false);
+	});
+
+	// Under a holder the window ends all the same: its holder ends with
+	// it, and a hold nobody watches gets no key.
+	it("ends at once under its own holder though its node said so long ago", {
+		timeout: 30_000,
+	}, async () => {
+		const { home, env } = homeWithFailedCarry(12 * 60_000);
+		const held = join(home, "held");
+		mkdirSync(held);
+
+		const joined = await joinRun(
+			["--to", "kestrel"],
+			{
+				...env,
+				MYCELIUM_WAKE: join(held, "7df34a34.wake"),
+				MYCELIUM_AGAIN: join(held, "7df34a34.again"),
+			},
+			join(held, "7df34a34.json"),
+		);
+
+		expect(joined.stdout, joined.how).toContain("it said so 12 minutes ago");
+		expect(joined.stdout, joined.how).not.toContain("Press any key");
+		expect(joined.code, joined.how).toBe(0);
 	});
 
 	it("ends at once, saying so and starting nothing, in a window that viewed a hosted conversation", {

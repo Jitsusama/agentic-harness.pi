@@ -30,6 +30,7 @@ import {
 	failedCarryHere,
 	neverLeft,
 	startTurnedAway,
+	whereItWent,
 } from "../../../../lib/internal/carry/went.ts";
 import {
 	arrived,
@@ -193,13 +194,24 @@ describe("whether a session whose carry from this machine failed is away", () =>
 		done(workspaces, LEFT + 5 * 60_000, QUEST, stampOf(LEFT));
 		failed(workspaces, LEFT);
 		saidHome(workspaces, LEFT + 2 * 60_000, { arriving: true });
+		const away = carriedAway(asked(workspaces));
 
-		expect(carriedAway(asked(workspaces))).toEqual({
+		expect(away).toEqual({
 			at: LEFT + 5 * 60_000,
+			made: LEFT,
 			quests: [QUEST],
 			wrong: true,
 		});
 		expect(carryFailedHere(asked(workspaces))).toBeUndefined();
+		// The machine is looked for by the time the carry was weighed by:
+		// by the file's, the word that decided it read as an earlier
+		// carry's, and the start turned away was told of no machine.
+		expect(
+			whereItWent(away ?? { at: 0, quests: [] }, {
+				...asked(workspaces),
+				rows: undefined,
+			}),
+		).toEqual({ kind: "there", to: "kestrel", seen: "arriving" });
 	});
 
 	// A machine whose clock runs ahead says home a word stamped ahead of
@@ -611,7 +623,7 @@ describe("setting aside the done file of each carry of a session that failed", (
 		const stood = dropFailedCarries(asked(workspaces), (from, to) => {
 			named += 1;
 			// The moment between the look and the setting aside.
-			renameSync(from, to);
+			renameSync(from, asideIn(workspaces));
 			linkSync(from, to);
 		});
 

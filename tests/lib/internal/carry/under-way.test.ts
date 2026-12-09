@@ -297,6 +297,33 @@ describe("a carry under way", () => {
 		expect(carry.holds(), "as it says for itself").toBe(false);
 	});
 
+	// The holds are the process's, kept across a reload: one a module
+	// before this word made has no way to be told so. Asked all the
+	// same, the look that lifts a session's mark threw at every prompt.
+	it("lets the holds it can go, past one a module before this one made", () => {
+		const carry = hold("penelope", {}, closing(9));
+		carry.carried();
+		carry.release();
+		const holds = Object.getOwnPropertySymbols(globalThis)
+			.map((key) => (globalThis as Record<symbol, unknown>)[key])
+			.find(
+				(value): value is Map<string, Set<object>> =>
+					value instanceof Map && value.get(closing(9)) instanceof Set,
+			);
+		const entries = holds?.get(closing(9)) ?? new Set<object>();
+		const [made] = entries;
+		const before = { ...made, unleft: undefined };
+		entries.clear();
+		entries.add(before);
+		if (made !== undefined) entries.add(made);
+
+		carryNeverLeft(closing(9));
+
+		expect(made, "the hold this module made was found").toBeDefined();
+		expect(carry.holds(), "the one made since").toBe(false);
+		entries.delete(before);
+	});
+
 	it("keeps the hold of a carry still under way where an earlier one never left", () => {
 		const failed = hold("penelope", {}, closing(8));
 		failed.carried();
