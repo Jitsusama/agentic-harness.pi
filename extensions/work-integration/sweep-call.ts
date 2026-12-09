@@ -12,7 +12,7 @@
  * trees: the next run goes on from what is left.
  */
 
-import { armedAct } from "../../lib/core/work/sweep-armed.ts";
+import { armedAct, looksForArmed } from "../../lib/core/work/sweep-armed.ts";
 import { askCall, type CallTrouble } from "../../lib/internal/calls/probe.ts";
 import { type CallWatch, watchCall } from "../../lib/internal/calls/watch.ts";
 
@@ -33,34 +33,42 @@ export const SWEEP_ASKS_WITHIN_MS = 2 * 60 * 1000;
 export const SWEEP_JUDGES_WITHIN_MS = 5 * 60 * 1000;
 
 /**
- * How long a run asks and judges for, from its turn: the few minutes
- * above, or no bound of its own where a person started it by hand.
- * The minutes keep a run nobody asked for out of its person's way,
- * and a run he asked for is the work he is waiting on: on 9 December
- * a machine's runs each left 70 ended worktrees and 232 other folders
- * unjudged, ninety minutes apart, and a run by hand could take no
- * more than they did. Lifted, a run still ends inside the moment its
- * runner gives every run, stands down for a call or an armed act,
- * and pauses between trees and takes as any run does.
+ * How long a run judges the other providers' ended trees, World's dev
+ * trees chief among them, before its idle phase, judging the rest after
+ * it. Judged only after it, they got none of a run's 80 minutes once
+ * the ended worktrees and the idle phase had spent them: the runs ending
+ * 02:15, 05:15 and 08:15 on 1 December left 666, 489 and 688 unjudged,
+ * while 1,962 cut records had every owner gone. A minute of a run's
+ * five, where it was twenty of its eighty.
  */
-export function sweepMoment(byHand: boolean): {
-	asksWithinMs?: number;
-	judgesWithinMs?: number;
-} {
-	if (byHand) return {};
-	return {
-		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
-		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
-	};
-}
+const SWEEP_OTHERS_FIRST_MS = 60 * 1000;
 
-/** Whether this run was started by hand: a stub, as the runner reads it. */
+/**
+ * That share in a run by hand that judges past its minutes: twenty of
+ * its eighty again. A minute of them would be the share that left
+ * those hundreds unjudged on 1 December, in the one run a person
+ * starts to take them.
+ */
+const BY_HAND_OTHERS_FIRST_MS = 20 * 60 * 1000;
+
+/** The setting whoever starts the sweep's runner by hand gives it. */
+const BY_HAND = "PI_SWEEP_BY_HAND";
+
+/**
+ * Whether this run was started by hand: the setting holds anything but
+ * nothing or `0`. Such a run says nothing of starting here, since that
+ * word stands sessions down for a week, on a machine with no timer
+ * too; it rests after no sweep, and may judge past a run's minutes
+ * ({@link sweepMinutes}).
+ */
 export function runByHand(env: NodeJS.ProcessEnv): boolean {
-	return (env.PI_SWEEP_BY_HAND ?? "") !== "";
+	const set = env[BY_HAND] ?? "";
+	return set !== "" && set !== "0";
 }
 
 /** What a run is held to, and what its runner says of that. */
 export interface SweepMinutes {
+	/** What a run by hand tells its journal of its minutes. */
 	says?: string;
 	bounds: {
 		asksWithinMs?: number;
@@ -69,13 +77,49 @@ export interface SweepMinutes {
 	};
 }
 
-/** A run's minutes: a stub that lifts them for every run by hand. */
+/**
+ * How long a run asks and judges for, from its turn: the few minutes
+ * above, or no bound of its own where a person started it by hand.
+ * The minutes keep a run nobody asked for out of its person's way,
+ * and a run he asked for is the work he is waiting on: on 9 December
+ * a machine's runs each left 70 ended worktrees and 232 other folders
+ * unjudged, ninety minutes apart, and a run by hand could take no
+ * more than they did. Lifted, a run still ends its judging at the
+ * moment its runner gives every run, stands down for a call or an
+ * armed act, pauses between trees and takes as any run does, and
+ * keeps its runner's bounds on the idle phase.
+ *
+ * A run by hand keeps the minutes where it can't stand down: where
+ * `callUnasked` says its first look for a call got no answer, or where
+ * it has no place to look for an armed act. Both fail open, and the
+ * minutes were then all that ended a run: without them it would read
+ * through a call for most of an hour, as the run of 8 December did.
+ */
 export function sweepMinutes(
 	env: NodeJS.ProcessEnv,
-	_callUnasked: boolean,
+	callUnasked: boolean,
 ): SweepMinutes {
+	const held = {
+		asksWithinMs: SWEEP_ASKS_WITHIN_MS,
+		judgesWithinMs: SWEEP_JUDGES_WITHIN_MS,
+		othersFirstWithinMs: SWEEP_OTHERS_FIRST_MS,
+	};
+	if (!runByHand(env)) return { bounds: held };
+	const minutes = SWEEP_JUDGES_WITHIN_MS / 60_000;
+	let blind: string | undefined;
+	if (callUnasked) blind = "it can't ask whether the person is on a call";
+	else if (!looksForArmed(env)) {
+		blind = "it has no place to look for an armed act";
+	}
+	if (blind !== undefined) {
+		return {
+			says: `it keeps a run's ${minutes} minutes, though run by hand: ${blind}`,
+			bounds: held,
+		};
+	}
 	return {
-		bounds: { ...sweepMoment(runByHand(env)), othersFirstWithinMs: 60 * 1000 },
+		says: `it judges past a run's ${minutes} minutes, as a person asked for it`,
+		bounds: { othersFirstWithinMs: BY_HAND_OTHERS_FIRST_MS },
 	};
 }
 

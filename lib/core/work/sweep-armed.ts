@@ -50,9 +50,12 @@ function armedPath(env: NodeJS.ProcessEnv): string | undefined {
 	return runtime ? join(runtime, "integration", "armed") : undefined;
 }
 
-/** Whether this run has a place to look for an armed act: a stub. */
-export function looksForArmed(_env: NodeJS.ProcessEnv): boolean {
-	return true;
+/**
+ * Whether this run has a place to look for an armed act. One with
+ * none reads nothing as armed, so it can't stand down for one.
+ */
+export function looksForArmed(env: NodeJS.ProcessEnv): boolean {
+	return armedPath(env) !== undefined;
 }
 
 /**
