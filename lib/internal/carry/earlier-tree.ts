@@ -96,6 +96,7 @@ import {
 	heldFolder,
 	NOT_HELD,
 	OPEN_FILES,
+	saidOfHeld,
 } from "./held-folder.ts";
 import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
@@ -104,6 +105,13 @@ import { entryAt, standsAs } from "./stands-as.ts";
 
 /** What works in a folder: processes by pid, hosted conversations by session. */
 export type Working = (folder: string) => readonly (number | string)[];
+
+/**
+ * Said after a reason no later arrival clears, so that whoever reads
+ * the line, a mover that would ask again among them, knows asking
+ * again fares no better and what does.
+ */
+const STAYS = "which stays until a person moves it out of the place";
 
 /** Whose arrival asks, and where the work broker's records of trees lie. */
 interface Asking {
@@ -151,7 +159,7 @@ export function notOwnEarlier(
 			one.path === named || one.path === at || followed(one.path) === real,
 	);
 	if (trees.length === 0) {
-		return "the work tool's records name no tree there, as of one an arrival made before arrivals wrote any, which stays until a person moves it out of the place";
+		return `the work tool's records name no tree there, as of one an arrival made before arrivals wrote any, ${STAYS}`;
 	}
 	const made = trees
 		.filter((tree) => tree.providerId === CARRIED)
@@ -162,11 +170,11 @@ export function notOwnEarlier(
 	const alone = (sessions: unknown) =>
 		Array.isArray(sessions) && sessions.length === 1 && sessions[0] === session;
 	if (!trees.every((tree) => alone(tree.sessions))) {
-		return "the work tool's records don't say this session alone holds it";
+		return `the work tool's records don't say this session alone holds it, ${STAYS}`;
 	}
 	const stands = seen ?? standsAs(at);
 	if (stands === undefined || !made.some((one) => one.stood === stands)) {
-		return "the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since";
+		return `the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since, ${STAYS}`;
 	}
 	if (carry === undefined) {
 		return "its done file doesn't say when it was written, so this carry can't be told from one that arrived here before";
@@ -279,7 +287,7 @@ function movedAside(
 		renameSync(place, kept);
 	} catch (error) {
 		return {
-			refused: `The tree this session left there before couldn't be put aside at ${kept}: ${messageOf(error)}`,
+			refused: `The tree this session left there before couldn't be put aside at ${kept}: ${saidOfHeld(folder, dirname(path), error)}`,
 		};
 	}
 	if (standsAs(kept) === judged) return { at: kept };
@@ -290,7 +298,7 @@ function movedAside(
 		renameSync(kept, place);
 	} catch (error) {
 		return {
-			refused: `What stood there when it came to be put aside isn't the tree judged this session's own, and it couldn't be put back, so it lies at ${kept}: ${messageOf(error)}`,
+			refused: `What stood there when it came to be put aside isn't the tree judged this session's own, and it couldn't be put back, so it lies at ${kept}: ${saidOfHeld(folder, dirname(path), error)}`,
 			lies: kept,
 		};
 	}
@@ -339,7 +347,7 @@ export function putBack(
 		renameSync(kept, join(folder.at, basename(path)));
 		return undefined;
 	} catch (error) {
-		return `${keptAt(kept)}, since it couldn't be put back: ${messageOf(error)}`;
+		return `${keptAt(kept)}, since it couldn't be put back: ${saidOfHeld(folder, dirname(path), error)}`;
 	} finally {
 		folder.close();
 	}

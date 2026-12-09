@@ -30,6 +30,7 @@ import {
 	realpathSync,
 } from "node:fs";
 import { join } from "node:path";
+import { messageOf } from "./message.ts";
 
 /**
  * Where this system names each of a process's open files as a path,
@@ -52,6 +53,21 @@ export interface HeldFolder {
 	lies(): string | undefined;
 	/** Lets the folder go; asked once, when the renames are done. */
 	close(): void;
+}
+
+/**
+ * What `error` says, with the open file `folder` is held by said as
+ * `dir`, the place it was held at: a rename through it fails naming
+ * that open file, which is a number of a process gone by the time
+ * anyone reads the line. The place goes in as it is spelled, whatever
+ * marks its name holds.
+ */
+export function saidOfHeld(
+	folder: HeldFolder,
+	dir: string,
+	error: unknown,
+): string {
+	return messageOf(error).replaceAll(folder.at, () => dir);
 }
 
 /**
