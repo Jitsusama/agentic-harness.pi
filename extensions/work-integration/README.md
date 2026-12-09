@@ -1153,7 +1153,13 @@ carry's record; anything else is refused, saying a folder stands at
 the place. The
 carry onward reads such a tree, as it does any room tree its
 session holds, with the tree's own settings put aside (above),
-since on a room a fenced command may have written them. It is filed as cut by
+since on a room a fenced command may have written them. Where two
+records spell one folder two ways, as the carry's under home and
+the tool's own as home's link leads, a carry takes the folder once,
+under home, as a done file names a tree and where a room takes one
+(`lib/internal/carry/held-once.ts`): each spelling taken for a tree
+refused a carry to another room before it began, and named the
+folder twice to a desk. It is filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another

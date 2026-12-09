@@ -67,6 +67,7 @@ import {
 	withinHome,
 	writeHandover,
 } from "./handover.ts";
+import { folderAt, heldOnce } from "./held-once.ts";
 import {
 	checkoutSaid,
 	GIT_GAVE_UP,
@@ -104,7 +105,10 @@ export interface Carrying {
 		/** Its file; none for trees no session held. */
 		readonly file?: string;
 	};
-	/** The trees it holds, by their folders here. */
+	/**
+	 * The trees it holds, by their folders here. A folder named twice,
+	 * as two records may spell one, goes once (held-once.ts).
+	 */
 	readonly trees: readonly string[];
 	/**
 	 * The cloud room this machine is, where a fenced command writes a
@@ -220,7 +224,8 @@ async function carryAll(
 	// each snapshot this carry doesn't take: a carry held so is tried
 	// again and again until a person acts. One it takes is tried, so git
 	// says whether it reads a tree there.
-	const held = await lastCopiesOf(exec, pins, [], carrying.trees);
+	const paths = heldOnce(carrying.trees, home);
+	const held = await lastCopiesOf(exec, pins, [], paths);
 	if (held.length > 0) throw new CarryNotWhole(held);
 	const sessionFile =
 		file === undefined
@@ -230,7 +235,7 @@ async function carryAll(
 				);
 	const trees = await stageTrees(
 		exec,
-		carrying.trees,
+		paths,
 		stage.folder,
 		home,
 		session.id,
@@ -317,11 +322,11 @@ function ranIn(
 ): string {
 	const named = withinHome(cwd, home);
 	if (named.startsWith("~")) return named;
-	const real = realOf(cwd);
+	const real = folderAt(cwd);
 	const holding = trees
 		.map((tree) => {
 			const path = underHome(tree.path, home);
-			return { path, inside: relative(realOf(path), real) };
+			return { path, inside: relative(folderAt(path), real) };
 		})
 		// A folder may be named with two dots first, as `..cache` is, and
 		// lie inside all the same: only `..` itself, or below it, climbs.
@@ -334,16 +339,6 @@ function ranIn(
 	return holding === undefined
 		? named
 		: withinHome(join(holding.path, holding.inside), home);
-}
-
-/** `path` with every link in it followed, or as it stands where it can't be read. */
-function realOf(path: string): string {
-	try {
-		return realpathSync(path);
-	} catch {
-		// Gone or out of reach: it is compared as it was named.
-		return path;
-	}
 }
 
 /**
@@ -432,7 +427,8 @@ function writtenAt(notBefore?: Date): string {
 }
 
 /**
- * Carries each tree at `paths` into `into` under `quest`'s own done
+ * Carries each tree `held`, a folder named twice once (held-once.ts),
+ * into `into` under `quest`'s own done
  * file, says what became of each, and writes that done file last, as a
  * session's carry does: the quest's earlier done file and what it names
  * go aside first, and come back where writing fails. Where no tree goes,
@@ -458,7 +454,7 @@ function writtenAt(notBefore?: Date): string {
  */
 export async function carryQuestTrees(
 	exec: Exec,
-	paths: readonly string[],
+	held: readonly string[],
 	into: string,
 	home: string,
 	quest: string,
@@ -467,6 +463,7 @@ export async function carryQuestTrees(
 	pinned: readonly string[] = [],
 ): Promise<QuestTreesCarried> {
 	handoverMade(into);
+	const paths = heldOnce(held, home);
 	const pins = pinsOf(pinned, into, home, quest);
 	return staged(into, quest, async (stage) => {
 		// One no tree here names, as where a session's carry left it before

@@ -61,7 +61,7 @@ import {
 } from "./clone-aside.ts";
 import { asideUnready, keptAt, putAside, putBack } from "./earlier-tree.ts";
 import type { HandedTree } from "./handover.ts";
-import { heldFolder, NOT_HELD } from "./held-folder.ts";
+import { heldFolder, NOT_HELD, saidOfHeld } from "./held-folder.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
 import { standOnBranch, standsAsCarried, takeBundle } from "./settle-tree.ts";
@@ -297,7 +297,7 @@ export async function roomTree(
 		} catch (error) {
 			// The folder is said by its place: its open file's path names a
 			// process that is gone by the time anyone reads this.
-			return await unput(messageOf(error).replaceAll(into.at, folder));
+			return await unput(saidOfHeld(into, folder, error));
 		}
 		const aside = kept === undefined ? undefined : keptAt(kept);
 		// Its place is judged once more, and the folder it went into must

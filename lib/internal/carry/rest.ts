@@ -34,8 +34,8 @@ import {
 	doneNames,
 	readHandover,
 	SHARE_LARGEST_FILE,
-	withinHome,
 } from "./handover.ts";
+import { folderNamed } from "./held-once.ts";
 import { messageOf } from "./message.ts";
 import type { QuestHere } from "./quest-here.ts";
 import { ownSettingsAsideOnRoom, type RoomTrees } from "./room-git.ts";
@@ -102,11 +102,13 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 	const already = doneNames(listing(into)).filter(
 		(name) => !tooLargeToShare(into, name, largest),
 	);
+	// By the folder each leads to, since two records may spell one
+	// folder two ways and a done file names it a third (held-once.ts).
 	const handled = new Set(
 		already
 			.filter((name) => name !== here.quest)
 			.flatMap((name) => readHandover(doneFileOf(into, name))?.trees ?? [])
-			.map((tree) => tree.path),
+			.map((tree) => folderNamed(tree.path, home)),
 	);
 	const files: string[] = [];
 	const refused: string[] = [];
@@ -116,7 +118,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 	const tell = (under: string, trees: readonly TreeCarried[]) => {
 		for (const tree of trees) {
 			if (tree.kind === "refused") refused.push(`${tree.path}: ${tree.why}`);
-			handled.add(withinHome(tree.path, home));
+			handled.add(folderNamed(tree.path, home));
 			say({
 				kind: "tree",
 				under,
@@ -126,7 +128,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 			});
 		}
 	};
-	const unhandled = (path: string) => !handled.has(withinHome(path, home));
+	const unhandled = (path: string) => !handled.has(folderNamed(path, home));
 	const pinned = snapshotsAmong(here.held);
 	for (const session of here.resting) {
 		if (already.includes(session.id)) continue;
@@ -154,7 +156,7 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 		} catch (error) {
 			// Its trees wait for it here, unhandled, so they aren't carried
 			// under the quest without it.
-			for (const tree of trees) handled.add(withinHome(tree, home));
+			for (const tree of trees) handled.add(folderNamed(tree, home));
 			refused.push(`session ${session.id}: ${messageOf(error)}`);
 			continue;
 		}

@@ -24,7 +24,12 @@
  * since the last is seen; one written between that reading and the
  * git it is for is not, for a setting that goes by a name the tree
  * chooses. A git that names no tree with `-C` first runs as asked: a
- * carry away runs none.
+ * carry away runs none. So do the looks before a carry, at which
+ * branch a tree is on and whether a rebase is halted in it
+ * (stays-here.ts, the work tool's rebase): they ask git only where a
+ * tree's head stands, which reads none of its files and starts no
+ * program its settings name, and a tree refused there for a filter
+ * would read as one whose head can't be told.
  */
 
 import { spawnSync } from "node:child_process";

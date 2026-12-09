@@ -9,7 +9,7 @@
 import { mkdirSync, rmdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removeNamedIn, removeTree } from "../files/remove-tree.ts";
-import type { HeldFolder } from "./held-folder.ts";
+import { type HeldFolder, saidOfHeld } from "./held-folder.ts";
 import { checkoutSaid } from "./last-copy.ts";
 import { messageOf } from "./message.ts";
 
@@ -76,7 +76,8 @@ export function takenOutOf(into: HeldFolder, name: string): string | undefined {
 			lies === undefined
 				? `as ${checkoutSaid(name)} in the folder it was put in, which lies nowhere that can be named by now`
 				: `at ${checkoutSaid(join(lies, name))}`;
-		return `its clone is left ${where}, since it couldn't be taken out: ${messageOf(error)}; ${BESIDE}`;
+		const why = saidOfHeld(into, lies ?? "the folder it was put in", error);
+		return `its clone is left ${where}, since it couldn't be taken out: ${why}; ${BESIDE}`;
 	}
 }
 
