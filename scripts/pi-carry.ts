@@ -89,6 +89,7 @@ import {
 } from "../lib/internal/carry/arrival-home.ts";
 import {
 	arrivalRecordOf,
+	type CarriedSteer,
 	leaveArrival,
 	recordArrival,
 } from "../lib/internal/carry/arrival-record.ts";
@@ -135,6 +136,7 @@ import {
 	keepTiming,
 	type Timed,
 } from "../lib/internal/carry/timings.ts";
+import { carriedAway, ranSince } from "../lib/internal/carry/went.ts";
 import {
 	getSection,
 	loadPackageConfig,
@@ -373,6 +375,17 @@ if (arriving) {
 		say: sayKept,
 		signal,
 		inUse: looks.inUse,
+		// A log here that took a message since the session last left this
+		// machine may hold what the copy that came never had.
+		ranSince: (log) => {
+			const away = carriedAway({
+				workspaces,
+				session,
+				here: thisMachine(),
+				now: Date.now(),
+			});
+			return away !== undefined && ranSince(log, away.at);
+		},
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },
@@ -420,11 +433,12 @@ if (arriving) {
 	// Whether a copy of the session here answers its address, or may: it
 	// would take a steer in place of the one that came, and a kept one's
 	// holder would start it for that steer. An arrival that looked at
-	// none of its logs, as one that placed none does, looks now. Where
-	// every older log was put aside, the copy woken is on the log that
-	// came, so only one that may be on another is kept from a steer.
+	// none of its logs, as one that placed none does, looks now; one
+	// that didn't end whole steers nothing, so it asks nothing. Where
+	// no other log of it was found here, no copy woken is known to be
+	// on one, so only one that may be on another is kept from a steer.
 	const looked = looks.looked();
-	const answered = looks.answered(session);
+	const answered = whole && looks.answered(session);
 	const onAnother =
 		answered && (!looked || leftWhere.length > 0 || unseen.length > 0);
 	const carriedAs =
@@ -434,24 +448,27 @@ if (arriving) {
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();
-	let record: string | undefined;
-	try {
-		recordArrival(scratch, session, {
-			at,
-			from,
-			whole,
-			said,
-			...(unlaid === undefined ? {} : { unlaid }),
-			...(carriedAs === undefined
-				? {}
-				: { carried: { ...carriedAs, withheld: whole && onAnother } }),
-		});
-		record = arrivalRecordOf(scratch, session);
-	} catch (error) {
-		process.stderr.write(
-			`pi-carry: couldn't record this arrival: ${messageOf(error)}\n`,
-		);
-	}
+	const recorded = (steer: CarriedSteer): string | undefined => {
+		try {
+			recordArrival(scratch, session, {
+				at,
+				from,
+				whole,
+				said,
+				...(unlaid === undefined ? {} : { unlaid }),
+				...(carriedAs === undefined
+					? {}
+					: { carried: { ...carriedAs, steer } }),
+			});
+			return arrivalRecordOf(scratch, session);
+		} catch (error) {
+			process.stderr.write(
+				`pi-carry: couldn't record this arrival: ${messageOf(error)}\n`,
+			);
+			return undefined;
+		}
+	};
+	const record = recorded(!whole ? "none" : onAnother ? "withheld" : "given");
 	// Nothing reads these streams once the hold that ran this ends, so
 	// the session that arrived is told too: it alone can put one right.
 	// A copy of it here that answers its address would take that word in
@@ -517,6 +534,8 @@ if (arriving) {
 			process.stderr.write(
 				`pi-carry: couldn't tell the session who carried it: ${messageOf(error)}\n`,
 			);
+			// Its record said the word was given, as it was about to be.
+			recorded("failed");
 		}
 	}
 	process.exit(whole ? 0 : 1);

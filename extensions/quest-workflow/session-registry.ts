@@ -212,10 +212,13 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 		saveRecord(input.questId ? switchQuest(owned, input.questId, now) : owned);
 		return;
 	}
+	// One no record here names yet is recorded in the folder its log
+	// names too, as one that arrived on a machine that never ran it and
+	// was opened by its log's file from another folder.
 	const fresh = openRecord({
 		sessionId: input.sessionId,
 		instanceId: input.instanceId,
-		cwd: input.cwd,
+		cwd: folderNamedBy(input.sessionFile, input.sessionId) ?? input.cwd,
 		...(input.questId ? { questId: input.questId } : {}),
 		...(input.process ? { process: input.process } : {}),
 		...(input.terminal ? { terminal: input.terminal } : {}),
@@ -224,7 +227,7 @@ export function recordSession(input: OnQuestInput, now = new Date()): void {
 	});
 	// The sweep holds the folders sessions work in by their records.
 	const runsIn = input.runsIn ?? input.cwd;
-	saveRecord(runsIn === input.cwd ? fresh : { ...fresh, ranIn: runsIn });
+	saveRecord(runsIn === fresh.cwd ? fresh : { ...fresh, ranIn: runsIn });
 }
 
 /**
@@ -328,7 +331,8 @@ export function handOverSession(
 		from.sessionFile !== undefined && header.parentSession === from.sessionFile;
 	const successor: OnQuestInput = {
 		sessionId: header.id,
-		cwd: header.cwd ?? from.cwd,
+		// Its record's folder is read from its log, held to a whole path.
+		cwd: from.cwd,
 		runsIn: from.cwd,
 		instanceId: from.instanceId,
 		sessionFile: targetSessionFile,

@@ -29,6 +29,16 @@
  * neither put aside nor kept: nothing is there to open. One that
  * can't be looked at again is kept, since it may still stand.
  *
+ * A log that took a message since the session was last carried from
+ * this machine may hold what the copy that came never had, as where
+ * the person opened it here meanwhile: put aside, those turns were in
+ * no listing and nothing said where. So where the arrival can ask that
+ * (`ranSince`), such a log is left and said, for the session to tell
+ * the person, unless the log that came begins with all it holds, as a
+ * copy an earlier arrival of the same carry placed for another folder
+ * does. It costs a second log of the session until one is renamed,
+ * which the word says.
+ *
  * Nothing reads what an arrival writes once its hold ends, so the
  * session that arrived is told of each log left (`tellLeft`), by a
  * steer of its own from the machine's pi-carry: it is the one reader
@@ -58,9 +68,11 @@
 
 import {
 	closeSync,
+	fstatSync,
 	lstatSync,
 	openSync,
 	readdirSync,
+	readSync,
 	renameSync,
 	statSync,
 } from "node:fs";
@@ -99,7 +111,18 @@ export interface PuttingAside {
 	 * it is and said with this why.
 	 */
 	readonly held?: string;
+	/**
+	 * Whether the log at a path took a message since the session was
+	 * last carried from this machine: it is then left and said, unless
+	 * the log that came begins with all it holds. Left out, none is
+	 * asked of, and one that did is put aside.
+	 */
+	readonly ranSince?: (log: string) => boolean;
 }
+
+/** Why a log is left that took a message since the session left. */
+export const RAN_SINCE =
+	"it took a message after this session was last carried from this machine and holds lines the log that came doesn't begin with, so it is left where the person can read them";
 
 /**
  * Puts aside every log of the session `id` in pi's store `sessions` but
@@ -115,7 +138,7 @@ export function olderLogsAside(
 	placed: string,
 	sessions: string,
 	now: number,
-	{ move = renameSync, held }: PuttingAside = {},
+	{ move = renameSync, held, ranSince }: PuttingAside = {},
 ): OlderLogs {
 	const aside: string[] = [];
 	const kept: string[] = [];
@@ -131,8 +154,9 @@ export function olderLogsAside(
 		// By its name first: two looks at one path can differ where the
 		// placed log is written again between them.
 		if (older === placed || fileAt(older) === came) continue;
-		if (held !== undefined) {
-			kept.push(`${older}: ${held}`);
+		const why = held ?? ranSays(older, placed, ranSince);
+		if (why !== undefined) {
+			kept.push(`${older}: ${why}`);
 			continue;
 		}
 		try {
@@ -146,6 +170,87 @@ export function olderLogsAside(
 		}
 	}
 	return { aside, kept, unseen: unseen.map(({ at, why }) => `${at}: ${why}`) };
+}
+
+/**
+ * Why the log at `older` is left for what it took since the session
+ * left, as `ranSince` says, or nothing where it took nothing, the log
+ * at `placed` begins with all it holds, or none is asked. Short of
+ * knowing, it is left: what it may hold is in no other copy.
+ */
+function ranSays(
+	older: string,
+	placed: string,
+	ranSince: PuttingAside["ranSince"],
+): string | undefined {
+	try {
+		if (!ranSince?.(older)) return undefined;
+	} catch (error) {
+		// Nothing said it took none.
+		return `whether it took a message here since the session left couldn't be read (${messageOf(error)}), so it is left where it can be read`;
+	}
+	return beginsWith(placed, older) ? undefined : RAN_SINCE;
+}
+
+/** How much of two logs is held to compare them, at a time. */
+const COMPARED_AT_ONCE = 2 ** 20;
+
+/**
+ * Whether the log at `came` begins, past its header, with all the log
+ * at `older` holds past its own: a log is only added to, and placing
+ * one rewrites its header alone, so `older` then holds nothing `came`
+ * lacks. Not where either can't be read, or has no whole header.
+ */
+function beginsWith(came: string, older: string): boolean {
+	const open: number[] = [];
+	try {
+		const [its, their] = [older, came].map((path) => {
+			const fd = openSync(path, "r");
+			open.push(fd);
+			return { fd, at: pastHeader(fd), size: fstatSync(fd).size };
+		});
+		if (its?.at === undefined || their?.at === undefined) return false;
+		let left = its.size - its.at;
+		if (left > their.size - their.at) return false;
+		const one = Buffer.alloc(COMPARED_AT_ONCE);
+		const other = Buffer.alloc(COMPARED_AT_ONCE);
+		for (let done = 0; left > 0; ) {
+			const most = Math.min(left, COMPARED_AT_ONCE);
+			const read = readSync(its.fd, one, 0, most, its.at + done);
+			if (read === 0) return false;
+			if (!filled(their.fd, other, read, their.at + done)) return false;
+			if (!one.subarray(0, read).equals(other.subarray(0, read))) return false;
+			done += read;
+			left -= read;
+		}
+		return true;
+	} catch {
+		// One that can't be read isn't known to hold nothing more.
+		return false;
+	} finally {
+		for (const fd of open) closeSync(fd);
+	}
+}
+
+/** The most of a log read for its header: far past any pi writes. */
+const HEADER_LIMIT = 64 * 1024;
+
+/** Where the log open as `fd` goes on past its header's line, or nothing where that line isn't whole. */
+function pastHeader(fd: number): number | undefined {
+	const start = Buffer.alloc(HEADER_LIMIT);
+	const read = readSync(fd, start, 0, HEADER_LIMIT, 0);
+	const end = start.subarray(0, read).indexOf(0x0a);
+	return end === -1 ? undefined : end + 1;
+}
+
+/** Whether `count` bytes of the file open as `fd`, from `at`, were read into `into`. */
+function filled(fd: number, into: Buffer, count: number, at: number): boolean {
+	for (let had = 0; had < count; ) {
+		const read = readSync(fd, into, had, count - had, at + had);
+		if (read === 0) return false;
+		had += read;
+	}
+	return true;
 }
 
 /** What a log left where it was costs, and what puts it right. */
@@ -190,8 +295,10 @@ export interface TellingLeft {
  * {@link MOST_TOLD} only counted: a log's path holds a folder's name
  * as its maker wrote it, at any length, which the session reads here
  * as the machine's words. The rest are in the arrival's record where
- * one was written, which is then named; its own lines went to streams
- * nothing reads once its hold ends.
+ * one was written, which is then named, with who else can write it:
+ * it lies in the quest's scratch, so the machine vouches for it only
+ * as it was written. Its own lines went to streams nothing reads once
+ * its hold ends.
  */
 export function tellLeft(
 	root: string,
@@ -205,7 +312,7 @@ export function tellLeft(
 	const where =
 		record === undefined
 			? "which its arrival's own lines named"
-			: `which its arrival's record names, ${said(record)}`;
+			: `which its arrival's record named as it was written, ${said(record)}, a file its quest's own commands can write since`;
 	const each = (all: readonly string[]) => {
 		const named = all.slice(0, MOST_TOLD).map(said);
 		const more = all.length - named.length;

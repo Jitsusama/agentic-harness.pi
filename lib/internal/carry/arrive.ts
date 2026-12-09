@@ -185,6 +185,13 @@ export interface Arriving extends Placing {
 	 * aside, since nothing then says a rename is safe.
 	 */
 	readonly inUse?: (session: string) => string | undefined;
+	/**
+	 * Whether the log at a path took a message here since the session
+	 * arriving was last carried from this machine (went.ts): it holds
+	 * what the copy that came never had, so it is left and said. Left
+	 * out, none is asked of.
+	 */
+	readonly ranSince?: (log: string) => boolean;
 }
 
 /**
@@ -358,9 +365,11 @@ const NONE_OLDER: OlderLogs = { aside: [], kept: [], unseen: [] };
  * that session's logs. Where a pi here may still write them, or a
  * holder start them by their path, each is left and said with why.
  *
- * Nothing compares what an older log holds with what came: one a
- * person opened here and worked in since the session left is put aside
- * with the rest, kept whole under the name the line says.
+ * Nothing compares what an older log holds with what came. One that
+ * took a message here since the session was last carried from this
+ * machine, as where a person opened it here meanwhile, is left and
+ * said, where the arrival can ask that; any other is put aside, kept
+ * whole under the name the line says.
  */
 function olderAside(
 	arriving: Arriving,
@@ -389,7 +398,12 @@ function olderAside(
 		placed,
 		arriving.sessions,
 		arriving.clock.now(),
-		held === undefined ? {} : { held },
+		{
+			...(held === undefined ? {} : { held }),
+			...(arriving.ranSince === undefined
+				? {}
+				: { ranSince: arriving.ranSince }),
+		},
 	);
 }
 

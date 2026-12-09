@@ -17,7 +17,7 @@
  * ended and the files it lacked. One that comes whole takes it away.
  */
 
-import { rmSync } from "node:fs";
+import { lstatSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { cutWhole } from "../../mesh/one-line.ts";
 import { writeWhole } from "../write-whole.ts";
@@ -40,17 +40,26 @@ export interface ArrivalRecord {
 	 */
 	readonly unlaid?: string;
 	/**
-	 * Who carried it and why, where its carry said, and whether the
-	 * session's steer of that was withheld: a copy of it here that
-	 * answers its address would have taken it as its own carry. A steer
-	 * dies with the copy that took it, so this is where it is kept.
+	 * Who carried it and why, where its carry said, and what became of
+	 * the session's steer of that. A steer dies with the copy that took
+	 * it, so this is where it is kept.
 	 */
 	readonly carried?: {
 		readonly by: string;
 		readonly why: string;
-		readonly withheld: boolean;
+		readonly steer: CarriedSteer;
 	};
 }
+
+/**
+ * What became of the steer that tells an arrived session who carried
+ * it: `given` to its inbox, as it was about to be when the record was
+ * written, which is written again as `failed` where it then couldn't
+ * be; `withheld`, since a copy of it here that answers its address
+ * would have taken it as its own carry; or `none`, by an arrival that
+ * didn't come whole, which starts no pi here and steers nothing.
+ */
+export type CarriedSteer = "given" | "withheld" | "failed" | "none";
 
 /** The file `session`'s last arrival is recorded in. */
 export function arrivalRecordOf(scratch: string, session: string): string {
@@ -133,12 +142,25 @@ export function leaveArrival(
 	writeWhole(file, `${JSON.stringify(left)}\n`);
 }
 
-/** Records `session`'s arrival in `scratch`, over any before it. */
+/**
+ * Records `session`'s arrival in `scratch`, over any before it. Throws,
+ * writing nothing, where the folder the records go in is a link or no
+ * folder: a fenced command of the quest can make it one, and an
+ * arrival runs outside that fence, so it would write wherever the link
+ * led.
+ */
 export function recordArrival(
 	scratch: string,
 	session: string,
 	record: ArrivalRecord,
 ): void {
+	const folder = join(scratch, ARRIVALS);
+	const found = lstatSync(folder, { throwIfNoEntry: false });
+	if (found !== undefined && !found.isDirectory()) {
+		throw new Error(
+			`${folder} is a link or no folder, so this arrival isn't recorded through it.`,
+		);
+	}
 	writeWhole(
 		arrivalRecordOf(scratch, session),
 		`${JSON.stringify(record, null, 2)}\n`,

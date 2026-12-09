@@ -145,10 +145,19 @@ would have its next start read the session as living here.
   `pi --session <id>` typed there then finds the one placed in another
   project and asks whether to fork it: the session itself is started
   in the folder the arrival named. A start that names the older log by
-  its path finds no file and opens an empty session. Nothing compares
-  what the older log holds with what came, so one worked in here since
-  the session left is renamed with the rest, kept whole under its new
-  name. An arrival that isn't whole leaves the older log where it was
+  its path finds no file and opens an empty session. An older log
+  that took a message since the session was last carried from this
+  machine, as one the person opened here meanwhile, is left and said,
+  for the session to tell him: it may hold what the copy that came
+  never had. It is renamed all the same where the log that came
+  begins, past its header, with all it holds; short of knowing
+  either, it is left. That is judged only while a carry of the
+  session from this machine stands that it hasn't come back from, by
+  the log's last message. With none, as for a second arrival of one
+  carry whose first came whole, such a log is renamed with the rest,
+  kept whole under its new name; and a log left for it is renamed by
+  a later arrival once the session was carried from here again and
+  the log took no message since. An arrival that isn't whole leaves the older log where it was
   and names none. So does a whole one that can't tell that no pi here
   writes that log and no holder starts it by its path: the session is
   parked or on a host's roster, or a roster here or the park markers
@@ -191,7 +200,14 @@ would have its next start read the session as living here.
   machine's time zone changed since it started, and its log is
   renamed under it; where two pis hold one session, the one that
   quits closes the record they share, which reads as ended until the
-  other's next heartbeat, a minute at most; a note that a session is
+  other's next heartbeat, a minute at most, and for as long as the
+  other runs where it was closed by a switch to another session
+  (`/new`, `/resume`, a fork), which no heartbeat puts right and
+  whose process is never asked after; a pid alive there under
+  another start than the record names reads as gone, though only a
+  misread start may tell them apart; a parked copy whose marker
+  names a log that is gone or was passed by is woken on that path; a
+  note that a session is
   moving to a host names its log by path and isn't asked after, so
   between the note and the host taking it up its log may be renamed;
   and the realms are listed once for their records and once for
@@ -205,13 +221,19 @@ would have its next start read the session as living here.
   that lists its names and lets none be looked at, and a file named
   for the session that can't be read may be one. Each is named, and
   why, under `unseen`, apart from the logs left: none is counted as
-  a log, and the steer says of those what puts a place right.
+  a log, and the steer says of those what puts a place right. They
+  are the store's and not the session's, so every arrival there says
+  them, each one, with no bound on how many. The tests that make a
+  place unseen skip as root, where no file's mode holds a look back,
+  and two of the look at a pi's process need a pid namespace that
+  can be read.
 - Only a whole arrival's last line names the logs it renamed, under
   `aside`, and those it left, each with why, under `notAside`; the
   ones left are said on stderr too, and to the session that arrived,
   in one steer from the machine's pi-carry, since nothing else reads
   an arrival's words once its hold ends. The steer names five, each
-  cut in its middle past 1000 characters, and says where the rest are:
+  cut in its middle past 1000 characters and held to one line, though
+  not marked as another's words, and says where the rest are:
   the arrival's record, where one was written. It says what puts a
   log right and leaves that to the session: nothing checks that what
   the session then renames is unused. No steer is given where a copy
@@ -228,7 +250,10 @@ would have its next start read the session as living here.
   log does; with every older log put aside, the copy woken is on the
   log that came, and is steered. Held back, who carried it and why
   are said on standard error and kept in the arrival's record, under
-  `carried`, with `withheld`. A pi that is only ending, its process
+  `carried`, whose `steer` says what became of that word: `given`,
+  `withheld`, `failed` where it couldn't be given, or `none` by an
+  arrival that didn't come whole, which asks after no copy and
+  steers nothing. A pi that is only ending, its process
   not yet gone, reads as such a copy for those moments. A roster that
   couldn't be read leaves the log and holds no steer back: it is
   every session's on the machine, so read as a copy that may answer
@@ -244,12 +269,16 @@ would have its next start read the session as living here.
   writes over it, after which a log's `.aside-<time>` name is all
   that says it was renamed. That scratch is one a fenced command can
   write, so the record a steer names is the machine's word only as
-  it was written. Each is a whole copy that nothing removes or lists:
+  it was written, which the steer says; where the folder the records
+  go in is a link, nothing is written through it and the arrival
+  says so. Each is a whole copy that nothing removes or lists:
   `find ~/.pi/agent/sessions -name '*.jsonl.aside-*'` names them, and
   one is safe to remove once nothing in it is wanted that the
   session's log doesn't hold.
 - A session that came back is recorded in the folder its log names
-  once a pi here has started it. Until then its record names the
+  once a pi here has started it, a whole path read from a log whose
+  header names the session, whether a record here named it before or
+  not. Until then its record names the
   folder it left, so Restore run before that start begins it there,
   where pi asks whether to fork the one that came. One resumed by its
   log's file and gone on with in another folder is recorded in its

@@ -223,7 +223,7 @@ function messageAt(line: string): number | undefined {
  * last message in its end: a log is only added to, so that is its
  * newest.
  */
-function ranSince(path: string, left: number): boolean {
+export function ranSince(path: string, left: number): boolean {
 	for (const most of LOG_END_BYTES) {
 		const end = endOf(path, most);
 		if (end === undefined) return false;
