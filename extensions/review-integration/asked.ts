@@ -61,11 +61,28 @@
  *   a subagent's. It is never read from the session's log, which the
  *   session's own shell can write.
  *
- * The words a session was started with are no ask: whoever started pi
- * wrote them, and any session can start one, from inside a sandbox
- * too. A cell started for a review he asked for elsewhere waits for
- * its node's own record of who asked; until that can be read here, its
- * review goes by a showing and his word (typed.ts).
+ * The words a session was started with are no ask by themselves:
+ * whoever started pi wrote them, and any session can start one, from
+ * inside a sandbox too. On 8 December he asked three times at his own
+ * shell for work to be started on another machine with "heavily
+ * review" and a link; each session wrote its review and held it for a
+ * word typed in a window he never opens. So where the session's node
+ * says the person asked its start, with the hash of the very seed it
+ * was started with (lib/internal/session/started-ask.ts), those words
+ * are his ask, as a typed line is and held as one is: of the change
+ * they name, or of each change read in the run the start's first
+ * words begin, once, and never past a day from when he asked. What
+ * it holds that a typed line can't: it is taken by one process, once,
+ * so a second pi started with the same seed posts nothing on it, and
+ * it lives in that process, so a pi that starts again holds none and
+ * says the ask was taken before. No window of his shows it, so the
+ * session is told to say what went, or that its send failed. That he
+ * asked is the word of the machine whose node counted the start, its
+ * reading of the process that asked, and never proof: an agent there
+ * that drops its marks is read as him. So every post on such an ask
+ * says whose reading it went on.
+ * Any other start's words stay nobody's, and its review goes by a
+ * showing and his word (typed.ts).
  *
  * An ask lapses after {@link ASKED_FOR_MS} and is forgotten when the
  * session becomes another or pi starts again.
@@ -84,6 +101,10 @@ import {
 } from "../../lib/core/review/posting/posting.ts";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
+import {
+	forgetStartedAsk,
+	takeStartedAsk,
+} from "../../lib/internal/session/started-ask.ts";
 import { count } from "../../lib/ui/count.ts";
 
 /** How long an ask stands: a review asked for today, not last week's. */
@@ -111,6 +132,11 @@ interface Ask {
 	 * line typed.
 	 */
 	readonly read?: Set<string>;
+	/**
+	 * For an ask the session was started with: the machine whose node
+	 * said the person asked.
+	 */
+	readonly started?: string;
 }
 
 /** What a session was asked to review, and what it has read. */
@@ -187,20 +213,66 @@ export function noteAsk(
 	}
 	const names = reviewsAskedFor(text);
 	for (const named of names) state.declined?.delete(keyOfNamed(named));
+	keep(state, { text, at: Date.now(), names, waits });
+}
+
+/**
+ * Keep `heard` in `state` as an ask where it names a change or asks
+ * for a review of what a link leads to, and nothing of it otherwise.
+ */
+function keep(
+	state: Asked,
+	heard: {
+		readonly text: string;
+		readonly at: number;
+		readonly names: readonly NamedChange[];
+		readonly waits: boolean;
+		readonly started?: string;
+	},
+): void {
 	// Never so of a line that names a change.
-	const points = asksOfALink(text);
-	if (names.length === 0 && !points) return;
+	const points = asksOfALink(heard.text);
+	if (heard.names.length === 0 && !points) return;
 	state.order += 1;
 	const ask: Ask = {
-		text: text.trim(),
+		text: heard.text.trim(),
 		order: state.order,
-		at: Date.now(),
-		names,
+		at: heard.at,
+		names: heard.names,
 		...(points ? { read: new Set<string>() } : {}),
+		...(heard.started === undefined ? {} : { started: heard.started }),
 	};
 	state.asks.push(ask);
-	if (points) state.pointing = { ask, runs: waits ? 1 : 0 };
+	if (points) state.pointing = { ask, runs: heard.waits ? 1 : 0 };
 	if (state.asks.length > ASKS_MOST) state.asks.shift();
+}
+
+/**
+ * Hear `text`, which reached `session` as no typed line: where it is
+ * the first words of a start the person asked, as the session's node
+ * says (lib/internal/session/started-ask.ts), the words that start
+ * was asked with are kept as their ask, as {@link noteAsk} keeps a
+ * typed line. Answers whether it was those first words.
+ */
+export function noteStartedAsk(
+	session: ExtensionContext,
+	text: string,
+	waits = false,
+): boolean {
+	const started = takeStartedAsk(session, text);
+	if (started === undefined) return false;
+	const state = asked(session);
+	delete state.pointing;
+	// One that has lapsed reaches nothing, so no read is said to be on it.
+	if (started.at <= Date.now() - ASKED_FOR_MS) return true;
+	keep(state, {
+		text: started.text,
+		at: started.at,
+		names: reviewsAskedFor(started.text),
+		waits,
+		started: started.from,
+	});
+	return true;
 }
 
 /**
@@ -238,6 +310,7 @@ export function forgetAsks(session: ExtensionContext): void {
 	state.read.clear();
 	state.declined?.clear();
 	delete state.pointing;
+	forgetStartedAsk(session);
 }
 
 /**
@@ -335,19 +408,26 @@ export function isAsked(
 }
 
 /**
- * Whether no ask of `change` stands in `session` and a pointing line
- * may yet reach it, once its diff is read. Nothing says the person
+ * Where no ask of `change` stands in `session` and a pointing ask may
+ * yet reach it, once its diff is read: what that ask was, their last
+ * line or what they started the session with. Nothing says the person
  * asked for a review of such a change: the session picked it.
  */
-export function isPointedAt(
+export function pointedAtBy(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url?: string,
-): boolean {
-	return (
-		standing(session, change, url) === undefined &&
-		pointingAt(asked(session), keyOf(change, url)) !== undefined
-	);
+): string | undefined {
+	if (standing(session, change, url) !== undefined) return undefined;
+	const pointing = pointingAt(asked(session), keyOf(change, url));
+	return pointing === undefined ? undefined : whosePointing(pointing);
+}
+
+/** What a pointing ask was, as a refusal opens with it. */
+function whosePointing(pointing: Ask): string {
+	return pointing.started === undefined
+		? "The person's last line"
+		: "What the person started this session with";
 }
 
 /** What an ask held to a head says of a change whose host says none. */
@@ -397,7 +477,7 @@ export function askedGrant(
 	if (ask === undefined || key === undefined) {
 		const pointing = pointingAt(state, key);
 		if (pointing === undefined) return undefined;
-		const line = `The person's last line ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
+		const line = `${whosePointing(pointing)} ("${pointing.text.slice(0, LINE_MOST)}") asks for a review of what a link leads to, and that`;
 		return {
 			unread:
 				review.head === undefined
@@ -426,6 +506,11 @@ export function askedGrant(
 	const remarks =
 		review.remarks === 0 ? "no remarks" : count(review.remarks, "remark");
 	const went = `Posted ${what}, with ${remarks} on its lines${where}`;
+	// Where they asked, for an ask the session was started with.
+	const there =
+		ask.started === undefined
+			? ""
+			: `, by ${ask.started}'s node's reading of who asked this session's start`;
 	const tells = (words: string) => {
 		if (hasPersonsWindow(ctx)) ctx.ui.notify(words, "info");
 	};
@@ -447,16 +532,26 @@ export function askedGrant(
 				tells(
 					`Nothing of the review on ${change.label} is known to have posted: its send failed.`,
 				);
-				return `The person's ask for a review of ${change.label} is used, though nothing is known to have landed: a send that failed may have. So ${again}.`;
+				// No window here is one they read, where they asked elsewhere.
+				const say =
+					ask.started === undefined
+						? ""
+						: ` Say so to the person now, with ${review.url ?? change.label}: they asked on another machine, and no window here is one they read.`;
+				return `The person's ask for a review of ${change.label} is used, though nothing is known to have landed: a send that failed may have. So ${again}.${say}`;
 			}
 			reportGuard({
 				guard,
 				kind: "waved",
-				title: `Posted ${what} on the person's own ask for a review`,
+				title: `Posted ${what} on the person's own ask for a review${there}`,
 				body: ask.text,
 			});
 			tells(went);
-			return `Posted ${what} because the person asked for a review of it: ${line}. They were told in their window what went. That ask has had its review: ${again}.`;
+			// No window here is one they read, where they asked elsewhere.
+			const told =
+				ask.started === undefined
+					? "They were told in their window what went."
+					: `Say to the person now what went, with ${review.url ?? change.label}: they asked on another machine, and no window here is one they read.`;
+			return `Posted ${what} because the person asked for a review of it${there}: ${line}. ${told} That ask has had its review: ${again}.`;
 		},
 	};
 }

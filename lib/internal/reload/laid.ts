@@ -19,7 +19,9 @@
  * the naming back (`UnnameOwn`). This file holds the halves that touch
  * the machine: where the link leads, the asks of a seat's own hold
  * (the ask to end it among them, `EndOwn`), the command, and whether
- * that command would find the seat's conversation (`startMisses`).
+ * that command would find the seat's conversation (`startMisses`). The
+ * ask of who started the hold (`StartedOwn`) goes the same way, and is
+ * read by lib/mesh/started-own.ts.
  */
 
 import { existsSync, realpathSync } from "node:fs";
@@ -292,6 +294,30 @@ export async function endOwn(
 	return answer.ok ? { ok: true } : answer;
 }
 
+/** What the node answered an ask of who started the hold a process runs in. */
+export type StartedAnswer =
+	| { readonly ok: true; readonly said: unknown }
+	| { readonly ok: false; readonly why: string };
+
+/**
+ * Ask the node at `socket` who started the hold this process runs in
+ * (`StartedOwn`), which it answers from its own book of starts and
+ * writes nothing for. Answers the line it said, read as JSON and no
+ * further, or why none came.
+ */
+export function askStarted(
+	socket: string,
+	withinMs: number = ANSWERS_WITHIN_MS,
+): Promise<StartedAnswer> {
+	return said<StartedAnswer>(socket, { StartedOwn: {} }, withinMs, (line) => {
+		try {
+			return { ok: true, said: JSON.parse(line) };
+		} catch {
+			return { ok: false, why: "its node answered what doesn't read" };
+		}
+	});
+}
+
 /**
  * One ask on a connection of its own, its only line, answered in one:
  * the hold's id under `{"Ok": {<ok>: {"held": id}}}`, an ending as
@@ -303,10 +329,23 @@ function asked(
 	ok: "Named" | "Unnamed" | "Ending",
 	withinMs: number,
 ): Promise<AgainAnswer> {
+	return said<AgainAnswer>(socket, ask, withinMs, (line) => answered(line, ok));
+}
+
+/**
+ * One ask on a connection of its own, its only line: the node's one
+ * line back as `read` takes it, or why none came.
+ */
+function said<T>(
+	socket: string,
+	ask: Record<string, unknown>,
+	withinMs: number,
+	read: (line: string) => T | { ok: false; why: string },
+): Promise<T | { ok: false; why: string }> {
 	return new Promise((resolve) => {
 		const connection = createConnection(socket);
 		let heard = "";
-		const settle = (answer: AgainAnswer) => {
+		const settle = (answer: T | { ok: false; why: string }) => {
 			clearTimeout(late);
 			connection.destroy();
 			resolve(answer);
@@ -326,7 +365,7 @@ function asked(
 		connection.on("data", (chunk: string) => {
 			heard += chunk;
 			const end = heard.indexOf("\n");
-			if (end >= 0) settle(answered(heard.slice(0, end), ok));
+			if (end >= 0) settle(read(heard.slice(0, end)));
 			else if (heard.length > MOST_ANSWER) {
 				settle({ ok: false, why: "its node answered what doesn't read" });
 			}
