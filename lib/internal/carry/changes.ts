@@ -33,8 +33,15 @@
  * 900 files carried it, one of 1,100 did not; council 000086 on
  * #3120). Its cost: the look reads each file's stat on one thread,
  * which a repository of millions of files in no sparse checkout
- * feels as seconds. Not held: a file so marked and then removed stays
- * marked, so its removal goes with no carry, as before.
+ * feels as seconds. It is told to ask no monitor either
+ * (`core.fsmonitor`): in such a tree the person's own git marks an
+ * assumed file as one its monitor vouches for, its edit and all, and
+ * the look, its threads off, then passed it over (run on git 2.56.1,
+ * 9 December: with the same monitor a tree of 20 files carried the
+ * edit, one of 1,200 did not; council 000088 on #3120). Its cost is
+ * the same stat of each entry, which a monitor would have spared.
+ * Not held: a file so marked and then removed stays marked, so its
+ * removal goes with no carry, as before.
  *
  * One file git still passes over, told or not: a file that stands
  * though its index entry says to skip it, where no sparse checkout
@@ -94,6 +101,8 @@ export async function patchChanges(
 		const looked = await git([
 			"-c",
 			"core.preloadIndex=false",
+			"-c",
+			"core.fsmonitor=false",
 			"update-index",
 			"-q",
 			"--unmerged",
@@ -183,9 +192,12 @@ const LOOKS_FROM = [2, 36] as const;
  * outside the patterns, from git 2.36 (by its release notes; run on
  * 2.56.1 alone). Read through the same git as the add, so what a room
  * tells that git is read here too. A git that doesn't say, its
- * version or either setting, is taken not to look: one that failed
- * says nothing, as one whose setting nothing sets, and only the
- * second ends 1.
+ * version or either setting, is taken not to look. Each setting is
+ * asked with what to say where nothing sets it (`--default false`),
+ * so only a git that ended well has answered: one that couldn't be
+ * started ends 1 here (lib/core/exec/spawn.ts), as a git asked for a
+ * setting nothing sets does without that word, and was read as "not
+ * set", skipping the listing.
  *
  * What it gives: a sparse checkout of a large repository lists nearly
  * every file as skipped, and World's listing ran to 284,626,480
@@ -195,9 +207,15 @@ const LOOKS_FROM = [2, 36] as const;
 async function looksItself(exec: Exec, treePath: string): Promise<boolean> {
 	const git = (...args: string[]) => exec("git", ["-C", treePath, ...args]);
 	const set = async (name: string) => {
-		const said = await git("config", "--type=bool", "--get", name);
-		if (said.code === 0) return said.stdout.trim() === "true";
-		return said.code === 1 ? false : undefined;
+		const said = await git(
+			"config",
+			"--type=bool",
+			"--default",
+			"false",
+			"--get",
+			name,
+		);
+		return said.code === 0 ? said.stdout.trim() === "true" : undefined;
 	};
 	if ((await set("core.sparseCheckout")) !== true) return false;
 	if ((await set("sparse.expectFilesOutsideOfPatterns")) !== false) {

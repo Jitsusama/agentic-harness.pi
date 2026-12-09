@@ -1018,9 +1018,11 @@ kept. By git's release notes, not run here: 2.34 knows no
 older git knows no `add --sparse`, so no tree's changes are taken
 and each is refused.
 An edit to a file git is told to assume unchanged goes too, since
-git is had to look at each such file once more before the add; one
-so marked and then removed is not seen, and its removal stays
-behind. It
+git is had to look at each such file once more before the add, on
+one thread and asking no file monitor, either of which would vouch
+for the file unread in a tree of a thousand files or more; one so
+marked and then removed is not seen, and its removal stays behind.
+It
 can't take a file whose index entry says to skip it though it
 stands, where no sparse checkout has git look for it: one a person
 marked by hand in a tree that isn't sparse, or one in a tree whose
