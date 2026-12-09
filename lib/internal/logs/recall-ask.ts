@@ -4,11 +4,14 @@
  *
  * A node hands its machine's reader the ask it read, already bounded.
  * The reader holds it to the same bounds itself, since it is a program
- * anything of the account may run: an ask with no word would read a
- * session's whole talk out, and one of a thousand sessions would read
- * every log on the machine. An ask past a bound is refused whole, in
- * words that name no session and no word it asked for, so a refusal
- * written to a journal holds nothing of a search.
+ * anything of the account may run, and each bound is what keeps one
+ * ask's work and answer small: the lines a session answers with, the
+ * sessions read, the time. An ask with no word, or with a blank one,
+ * is no search and is refused as the node refuses the first; a word
+ * of one letter is a search, and what it reads out is held by the
+ * lines asked for, not by the word. An ask past a bound is refused
+ * whole, in words that name no session and no word it asked for, so
+ * a refusal written to a journal holds nothing of a search.
  */
 
 import { isRecord } from "../record.ts";
@@ -69,6 +72,10 @@ function words(said: unknown, nth: number): string[] | Refused {
 	for (const word of said) {
 		if (typeof word !== "string" || word === "" || NOT_ONE_LINE.test(word))
 			return { refused: `a word of session ${nth} is no printable line` };
+		// The node takes a blank word; every line holds a space, so it
+		// is no search, and the portal sends none.
+		if (word.trim() === "")
+			return { refused: `a word of session ${nth} is blank` };
 		if (Array.from(word).length > WORD_LONGEST)
 			return {
 				refused: `a word of session ${nth} is longer than ${WORD_LONGEST} characters`,

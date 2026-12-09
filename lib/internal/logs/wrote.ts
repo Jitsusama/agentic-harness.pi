@@ -5,20 +5,32 @@
  * A recall answers a word with the lines a session's person typed and
  * its model wrote that hold it. Only their words are read: what a tool
  * printed, what one was called with, what the model thought and a
- * picture are where a key or a token gets printed, and are no line;
- * nor is what the harness said in the person's place, which opens by
- * saying nobody typed it. Each line is held to one printable line of
- * bounded length, so it can be shown as text and act on nothing.
+ * picture are where a key or a token gets printed, and are no line.
+ * Nor is what reached a session as a user's and no person wrote: what
+ * the harness said in their place, and a steer of the machine's or of
+ * a peer agent's, told as the harness itself tells them
+ * (session/driven.ts), since a line answered as the person's is read
+ * as what they asked for. Where they asked for a skill by name, the
+ * line they typed stands for the skill's text pi put in its place.
+ * Each line is held to one printable line of bounded length, so it
+ * can be shown as text and act on nothing.
  *
- * The person's portal reads the logs of its own machine by the same
- * rules, and these are held to the same cases as its reader, so a
- * session on another machine reads as one beside it does. Two things
- * differ, neither in which lines there are: a line is counted here by
- * its characters, there by the squares it draws in, and a first word
- * too long for a line is cut here at its end, there in its middle.
+ * The person's portal reads the logs of its own machine by rules
+ * these were written from, and they are held to its reader's cases,
+ * so a session on another machine reads as one beside it does. They
+ * differ where the harness knows its own logs better: the portal's
+ * reader leaves out a user's text only where it opens with the first
+ * words of the harness's header, so it keeps an older turn of the
+ * harness's, a steer and a skill's page as the person's, and drops a
+ * line a person began with those words. And two things differ in no
+ * line: one is counted here by its characters, there by the squares
+ * it draws in, and a first word too long for a line is cut here at
+ * its end, there in its middle.
  */
 
 import { isRecord } from "../record.ts";
+import { isPersonsOwnText } from "../session/driven.ts";
+import { skillTyped } from "../session/skill-words.ts";
 import { drawsAsNothing } from "../unseen.ts";
 
 /** The most characters of one line of theirs, its ellipsis counted. */
@@ -31,9 +43,6 @@ export const LINE_LONGEST = 400;
  * megabyte.
  */
 const ROLES: readonly string[] = ['"role":"user"', '"role":"assistant"'];
-
-/** How the harness opens what it says to a session in his place. */
-const AUTOMATED = "[Automated message";
 
 /** What ends a line that was cut. */
 const CUT = "\u2026";
@@ -123,10 +132,11 @@ export function written(line: string): Written | undefined {
 	if (who === undefined) return undefined;
 	const text = textOf(message.content);
 	if (text === undefined) return undefined;
-	if (who === "person" && text.startsWith(AUTOMATED)) return undefined;
+	if (who === "person" && !isPersonsOwnText(text)) return undefined;
 	const id = entry.id;
 	if (typeof id !== "string" || !PLAIN_ID.test(id)) return undefined;
-	return { entry: id, who, text };
+	const theirs = who === "person" ? (skillTyped(text) ?? text) : text;
+	return { entry: id, who, text: theirs };
 }
 
 /**
