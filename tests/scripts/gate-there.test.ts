@@ -593,10 +593,10 @@ describe("gate-there-run.sh", () => {
 		expect(
 			readFileSync(join(on.bin, "door-words"), "utf8").split("\n"),
 		).toEqual([
-			"--cores 8 --check",
+			"--cores 16 --check",
 			expect.stringMatching(
 				new RegExp(
-					`^--cores 8 --name gate-there-${sha.slice(0, 12)} -- bash -c .* gate-there-started (/tmp/gate-there\\.[^/]+)/started bash \\1/gate/scripts/merge-gate\\.sh ${sha}$`,
+					`^--cores 16 --name gate-there-${sha.slice(0, 12)} -- bash -c .* gate-there-started (/tmp/gate-there\\.[^/]+)/started bash \\1/gate/scripts/merge-gate\\.sh ${sha}$`,
 				),
 			),
 			"",
@@ -615,7 +615,7 @@ describe("gate-there-run.sh", () => {
 		for (const one of [atOnce, later]) {
 			expect(one.code).toBe(75);
 			expect(one.err).toContain(
-				`has no 8 cores free for a gate now, as its door said, so nothing judged ${sha}.`,
+				`has no 16 cores free for a gate now, as its door said, so nothing judged ${sha}.`,
 			);
 			expect(one.out + one.err).not.toContain("main's gate");
 		}
