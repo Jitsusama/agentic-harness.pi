@@ -432,7 +432,7 @@ export interface FencePlace extends Worktrees {
 	 * read-only already, at its real path (`fence-config-home.ts`), kept
 	 * read-only as the home folder's `.config` is.
 	 */
-	readonly configHome?: string;
+	readonly configHome?: readonly string[];
 }
 
 /**

@@ -48,7 +48,7 @@ const LIVE: ConfigHomeDisk = {
 export type ConfigHomeReader = (
 	home: string,
 	runtimeDir: string | undefined,
-) => string | undefined;
+) => readonly string[];
 
 /**
  * The folder the fence keeps read-only for the config home of the pi
@@ -63,8 +63,8 @@ export function keptConfigHome(
 	runtimeDir?: string,
 	env: { readonly XDG_CONFIG_HOME?: string } = process.env,
 	disk: ConfigHomeDisk = LIVE,
-): string | undefined {
+): string[] {
 	void [home, runtimeDir, env, disk, join, relative, resolve, sep];
 	void readOnlyPaths;
-	return undefined;
+	return [];
 }
