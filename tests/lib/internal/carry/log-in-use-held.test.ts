@@ -209,7 +209,31 @@ describe("whether a copy of a session here answers its address", () => {
 		expect(held).toEqual({
 			why: "a pi here runs this session and writes its log by name, so it would make another under the name this one left",
 			answers: true,
+			runs: true,
 		});
+	});
+
+	// A park's why says nothing of a pi, and a pi that runs the session
+	// holds the turns of the log it opened: what is told afterwards
+	// asks for that apart.
+	it("says a pi here runs it too where it is held parked, by the same why", () => {
+		const held = logInUseAmong(SESSION, [registryWith(opened())], undefined, {
+			...QUIET,
+			probe: () => "matching",
+			parked: () => true,
+		});
+
+		expect(held).toEqual({ why: PARKED_HERE, answers: true, runs: true });
+	});
+
+	it("says no pi here runs it where it is held parked and its record names a pi that is gone", () => {
+		const held = logInUseAmong(SESSION, [registryWith(opened())], undefined, {
+			...QUIET,
+			probe: () => "gone",
+			parked: () => true,
+		});
+
+		expect(held).toEqual({ why: PARKED_HERE, answers: true });
 	});
 
 	it("says the first thing that couldn't be told, where no copy here answers", () => {
@@ -278,6 +302,25 @@ describe("the looks an arrival keeps for what it tells afterwards", () => {
 		expect(looks.inUse("kept")).toBe("it is parked");
 		expect(looks.inUse("gone")).toBeUndefined();
 		expect(looks.answered("gone"), "once one said a copy answers").toBe(true);
+		expect(looks.runs(), "no look said a pi runs it").toBe(false);
+	});
+
+	it("say whether any look said a pi here runs the session, making none themselves", () => {
+		const asked: string[] = [];
+		const looks = keepingLooks((session) => {
+			asked.push(session);
+			return session === "run"
+				? { why: "a pi runs it", answers: true, runs: true }
+				: undefined;
+		});
+
+		expect(looks.runs(), "before any look").toBe(false);
+		expect(asked, "it looked at nothing").toEqual([]);
+		looks.inUse("gone");
+		expect(looks.runs(), "after one that said none does").toBe(false);
+		looks.inUse("run");
+		looks.inUse("gone");
+		expect(looks.runs(), "once one said a pi runs it").toBe(true);
 	});
 
 	// An arrival that placed no log of the session, or whose done file
@@ -310,6 +353,7 @@ describe("the looks an arrival keeps for what it tells afterwards", () => {
 		expect(looks.answered(SESSION), "whether a copy here may answer").toBe(
 			true,
 		);
+		expect(looks.runs(), "whether a pi here may run it").toBe(true);
 	});
 
 	// A look that failed saw nothing: no park, no roster and no record,
@@ -325,6 +369,7 @@ describe("the looks an arrival keeps for what it tells afterwards", () => {
 		expect(looks.answered(SESSION), "whether a copy here may answer").toBe(
 			true,
 		);
+		expect(looks.runs(), "whether a pi here may run it").toBe(true);
 	});
 });
 

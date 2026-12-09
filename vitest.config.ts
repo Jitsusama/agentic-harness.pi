@@ -117,6 +117,7 @@ const PROCESS_TESTS = [
 	"tests/scripts/pi-carry-begins.test.ts",
 	"tests/scripts/pi-carry-gave-up.test.ts",
 	"tests/scripts/pi-carry-older.test.ts",
+	"tests/scripts/pi-carry-placed-over.test.ts",
 	"tests/scripts/pi-carry-ran-here.test.ts",
 	"tests/scripts/pi-carry-untold.test.ts",
 	"tests/scripts/pi-carry-above.test.ts",

@@ -1,16 +1,17 @@
 /**
- * The log an arrival renamed to make way for the one that came, where
- * that one wasn't written after all and another file has the name by
- * then (lib/internal/carry/arrive.ts): a pi that runs the session
- * writes its log by name, so one appended to since stands there. The
- * write is stood in for here, so the file falls where no test could
- * otherwise put it.
+ * The log an arrival kept under a second name before the one that
+ * came was written over it, where that one wasn't written after all
+ * (lib/internal/carry/arrive.ts): it is left as it was found, unless
+ * another file has its first name by then, as where another arrival
+ * of the same carry placed its copy meanwhile. The write is stood in
+ * for here, so the file falls where no test could otherwise put it.
  */
 
 import {
 	appendFileSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -45,8 +46,9 @@ afterEach(() => {
 
 const { carried, arriveAt } = arrivals(made);
 
-describe("the log renamed before a carry's copy that then wasn't written", () => {
-	it("keeps the name it was given, which both last lines say, where another file has its own by then", async () => {
+describe("the log kept before a carry's copy that then wasn't written", () => {
+	/** A session arrived once in a store, its log there then taking a turn. */
+	const cameBack = async () => {
 		const sent = await carried("checkout/src");
 		const home = folder(made, "arriving");
 		const store = folder(made, "store");
@@ -65,14 +67,49 @@ describe("the log renamed before a carry's copy that then wasn't written", () =>
 				message: { role: "user", content: "typed here" },
 			})}\n`,
 		);
-		write.instead = (file) => {
-			writeFileSync(file, "what a pi here wrote by name meanwhile\n");
+		const again = () =>
+			arriveAt(home, sent.from, clock, [], { sessions: store });
+		return { placed, scratch, store, again };
+	};
+
+	it("stands under its own name alone again, and no line names another", async () => {
+		const { placed, scratch, store, again } = await cameBack();
+		const stood = readFileSync(placed, "utf8");
+		write.instead = () => {
 			throw new Error("ENOSPC: no space left on device, write");
 		};
 
-		const { whole, said } = await arriveAt(home, sent.from, clock, [], {
-			sessions: store,
-		});
+		const { whole, said } = await again();
+
+		expect(whole, "it placed nothing").toBe(false);
+		expect(said.slice(-2)).toEqual([
+			{
+				kind: "failed",
+				why: expect.stringMatching(
+					/ couldn't be placed: ENOSPC: no space left on device, write$/u,
+				),
+			},
+			{ kind: "sessions", sessions: [] },
+		]);
+		expect(
+			readdirSync(sessionFolderOf(store, scratch)).filter(
+				(name) => name.endsWith(".writing") === false,
+			),
+			"its second name is gone",
+		).toEqual([`2026-11-07_${SESSION}.jsonl`]);
+		expect(readFileSync(placed, "utf8"), "it is as it stood").toBe(stood);
+	});
+
+	it("keeps the name it was given, which both last lines say, where another file has its own by then", async () => {
+		const { placed, scratch, store, again } = await cameBack();
+		write.instead = (file) => {
+			// As a copy another arrival placed is: renamed over the name.
+			rmSync(file);
+			writeFileSync(file, "what another arrival placed meanwhile\n");
+			throw new Error("ENOSPC: no space left on device, write");
+		};
+
+		const { whole, said } = await again();
 
 		const lies = `${placed}.aside-19700102T000000000Z`;
 		expect(whole, "it placed nothing").toBe(false);
@@ -80,7 +117,7 @@ describe("the log renamed before a carry's copy that then wasn't written", () =>
 			{
 				kind: "failed",
 				why: expect.stringMatching(
-					/ couldn't be placed: ENOSPC: no space left on device, write The log that stood there was renamed first and couldn't be given its name back \(another file has its name by now\), so it lies at .*\.aside-19700102T000000000Z\.$/u,
+					/ couldn't be placed: ENOSPC: no space left on device, write The log that stood there was kept under another name first and couldn't be left as it was \(another file has its name by now\), so it lies at .*\.aside-19700102T000000000Z\.$/u,
 				),
 			},
 			{ kind: "sessions", sessions: [], before: lies },
@@ -98,7 +135,7 @@ describe("the log renamed before a carry's copy that then wasn't written", () =>
 			"typed here",
 		);
 		expect(readFileSync(placed, "utf8"), "the other file stands").toBe(
-			"what a pi here wrote by name meanwhile\n",
+			"what another arrival placed meanwhile\n",
 		);
 	});
 });

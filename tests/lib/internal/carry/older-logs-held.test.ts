@@ -11,10 +11,13 @@ import {
 	existsSync,
 	mkdirSync,
 	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	HOLDS_MORE,
@@ -175,6 +178,37 @@ describe("an older log held against the one that came, four bytes at a time", ()
 		},
 	);
 
+	// No time is asked of a message here, as one is by a start: a log
+	// another tool wrote, or a hand, holds a turn all the same.
+	it.each([
+		["no time on it", {}],
+		["a time that reads as none", { timestamp: "soon" }],
+	])("is left where the message it holds beyond has %s", (_, stamped) => {
+		const store = folder(made, "store");
+		const placed = logOf(
+			store,
+			"--scratch--",
+			logText("/scratch", message("one")),
+		);
+		const ran = logOf(
+			store,
+			"--home-src-app--",
+			logText(
+				"/home/src/app",
+				message("one"),
+				JSON.stringify({
+					type: "message",
+					...stamped,
+					message: { role: "user", content: "typed here" },
+				}),
+			),
+		);
+
+		expect(olderLogsAside(SESSION, placed, store, NOW, asked).kept).toEqual([
+			`${ran}: ${HOLDS_MORE}`,
+		]);
+	});
+
 	it("is left where a message follows the entries it holds beyond", () => {
 		const store = folder(made, "store");
 		const placed = logOf(
@@ -227,6 +261,107 @@ describe("an older log that couldn't be held against the one that came", () => {
 		});
 	});
 
+	// A line is held whole to be read, and a log's lines are a fenced
+	// command's to write where it lies in a folder one can reach.
+	describe("where a line it holds beyond is read four bytes at a time, and sixteen at most", () => {
+		const asked = { compared: 4, longest: 16 };
+		/** An entry that is no message, `length` bytes long. */
+		const entryOf = (length: number) => `{"type":"${"a".repeat(length - 11)}"}`;
+
+		it("is put aside where that line is sixteen bytes and no message", () => {
+			const store = folder(made, "store");
+			const placed = logOf(store, "--scratch--", logText("/scratch"));
+			const closed = logOf(
+				store,
+				"--home-src-app--",
+				logText("/home/src/app", entryOf(16)),
+			);
+
+			expect(entryOf(16), "the line's length").toHaveLength(16);
+			expect(olderLogsAside(SESSION, placed, store, NOW, asked)).toEqual({
+				aside: [`${closed}${ASIDE}`],
+				kept: [],
+				unseen: [],
+			});
+		});
+
+		it("is left, saying so, where that line runs a chunk past it, read or not", () => {
+			const store = folder(made, "store");
+			const placed = logOf(store, "--scratch--", logText("/scratch"));
+			const left = logOf(
+				store,
+				"--home-src-app--",
+				logText("/home/src/app", entryOf(20)),
+			);
+
+			expect(olderLogsAside(SESSION, placed, store, NOW, asked)).toEqual({
+				aside: [],
+				kept: [`${left}: ${NOT_COMPARED}`],
+				unseen: [],
+			});
+		});
+
+		it("is counted from each line's start, so short lines past it are read", () => {
+			const store = folder(made, "store");
+			const placed = logOf(store, "--scratch--", logText("/scratch"));
+			const closed = logOf(
+				store,
+				"--home-src-app--",
+				logText("/home/src/app", entryOf(12), entryOf(12), entryOf(12)),
+			);
+
+			expect(olderLogsAside(SESSION, placed, store, NOW, asked)).toEqual({
+				aside: [`${closed}${ASIDE}`],
+				kept: [],
+				unseen: [],
+			});
+		});
+
+		// Short of knowing, it is kept: what it holds is in no other copy.
+		it("keeps the log the one that came is placed over under another name first", () => {
+			const store = folder(made, "store");
+			const coming = logOf(store, "handover", logText("/there"));
+			const stood = logOf(
+				store,
+				"--home-src-app--",
+				logText("/home/src/app", entryOf(20)),
+			);
+
+			expect(keptBefore(stood, coming, NOW, asked)).toBe(`${stood}${ASIDE}`);
+			expect(
+				keptBefore(stood, coming, NOW, { compared: 4 }),
+				"read whole, it holds no message",
+			).toBeUndefined();
+		});
+	});
+
+	// Another arrival of the same carry renamed it since it was listed:
+	// nothing is left there to open, so nothing is said of it.
+	it("says nothing of one that is gone by the time it would be held against the one that came", () => {
+		const store = folder(made, "store");
+		const placed = logOf(
+			store,
+			"--scratch--",
+			logText("/scratch", message("one")),
+		);
+		const both = [
+			logOf(store, "--a--", logText("/a", message("one"))),
+			logOf(store, "--b--", logText("/b", message("one"))),
+		];
+
+		const older = olderLogsAside(SESSION, placed, store, NOW, {
+			move: (from, to) => {
+				renameSync(from, to);
+				// The other, before it is looked at.
+				for (const log of both) rmSync(log, { force: true });
+			},
+		});
+
+		expect(older.aside).toHaveLength(1);
+		expect(older.kept, "nothing is said of the one gone").toEqual([]);
+		expect(older.unseen).toEqual([]);
+	});
+
 	// Root reads any file, whatever its mode.
 	it.skipIf(process.getuid?.() === 0)(
 		"is left, saying so, where the one that came can't be read",
@@ -245,6 +380,13 @@ describe("an older log that couldn't be held against the one that came", () => {
 
 				expect(older.aside).toEqual([]);
 				expect(older.kept).toEqual([`${left}: ${NOT_COMPARED}`]);
+				// Named as a log of the session and not read as one: an
+				// arrival wrote it a moment before, so it reads it there.
+				expect(older.unseen).toEqual([
+					expect.stringMatching(
+						new RegExp(`^${placed}: .*couldn't be read`, "u"),
+					),
+				]);
 			} finally {
 				chmodSync(placed, 0o600);
 			}
@@ -256,7 +398,8 @@ describe("an older log that couldn't be held against the one that came", () => {
 // the name its log there has. What that log took here meanwhile would
 // be gone with the write, where every other log is only renamed.
 describe("the log the one that came is about to be placed over", () => {
-	it("is renamed first where it holds a message the one coming doesn't", () => {
+	/** A log coming with two messages, and one standing that took a third here. */
+	const tookMore = () => {
 		const store = folder(made, "store");
 		const coming = logOf(
 			store,
@@ -268,12 +411,72 @@ describe("the log the one that came is about to be placed over", () => {
 			"--home-src-app--",
 			logText("/home/src/app", message("one"), message("typed here")),
 		);
+		return { coming, stood };
+	};
+
+	// A start in its folder meanwhile opens it, never an empty session,
+	// and an arrival killed here leaves it as it was.
+	it("is given a second name where it holds a message the one coming doesn't, keeping its first until it is written over", () => {
+		const { coming, stood } = tookMore();
 
 		const kept = keptBefore(stood, coming, NOW);
 
 		expect(kept).toBe(`${stood}${ASIDE}`);
+		expect(readFileSync(stood, "utf8")).toContain("typed here");
+		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toContain("typed here");
+		expect(statSync(stood).ino, "the two names are one file's").toBe(
+			statSync(`${stood}${ASIDE}`).ino,
+		);
+	});
+
+	it("is renamed where the disk names no file twice", () => {
+		const { coming, stood } = tookMore();
+
+		const kept = keptBefore(stood, coming, NOW, {
+			name: () => {
+				throw new Error("EPERM: operation not permitted, link");
+			},
+		});
+
+		expect(kept).toBe(`${stood}${ASIDE}`);
 		expect(existsSync(stood), "it stands under its name").toBe(false);
 		expect(readFileSync(`${stood}${ASIDE}`, "utf8")).toContain("typed here");
+	});
+
+	// Nothing is then written over it.
+	it.skipIf(process.getuid?.() === 0)(
+		"throws where it can be given no second name and not renamed either",
+		() => {
+			const { coming, stood } = tookMore();
+			chmodSync(dirname(stood), 0o500);
+
+			try {
+				expect(() => keptBefore(stood, coming, NOW)).toThrow(/EACCES/);
+				expect(readFileSync(stood, "utf8")).toContain("typed here");
+			} finally {
+				// So the folder can be taken out whatever failed above.
+				chmodSync(dirname(stood), 0o700);
+			}
+		},
+	);
+
+	// A done file is a fenced command's to write, and names the log.
+	it("throws where the log that stands there is another session's, leaving it as it is", () => {
+		const store = folder(made, "store");
+		const coming = logOf(store, "handover", logText("/there", message("one")));
+		const theirs = [
+			JSON.stringify({ type: "session", id: "01b29222-other", cwd: "/x" }),
+			message("another session's turn"),
+			"",
+		].join("\n");
+		const stood = logOf(store, "--home-src-app--", theirs);
+
+		expect(() => keptBefore(stood, coming, NOW)).toThrow(
+			`the log that stands at ${stood} is another session's, so the one that came isn't written over it`,
+		);
+
+		expect(readFileSync(stood, "utf8")).toBe(theirs);
+		expect(existsSync(`${stood}${ASIDE}`), "a second name for it").toBe(false);
 	});
 
 	it.each([
@@ -297,12 +500,13 @@ describe("the log the one that came is about to be placed over", () => {
 			logText("/home/src/app", message("one"), ...beyond),
 		);
 
-		expect(keptBefore(stood, coming, NOW, 4)).toBeUndefined();
+		expect(keptBefore(stood, coming, NOW, { compared: 4 })).toBeUndefined();
 		expect(existsSync(stood), "it stands under its name").toBe(true);
+		expect(existsSync(`${stood}${ASIDE}`), "a second name for it").toBe(false);
 	});
 
 	// What it may hold is in no other copy.
-	it("is renamed too where it can't be held against the one coming", () => {
+	it("is kept too where it can't be held against the one coming", () => {
 		const store = folder(made, "store");
 		const coming = logOf(store, "handover", logText("/there", message("one")));
 		const stood = logOf(store, "--home-src-app--", "no header's line");
@@ -343,8 +547,13 @@ describe("the log the one that came is about to be placed over", () => {
 // The log that came may not be placed after all, as where the disk
 // fills as it is copied: the one renamed to make way for it is then
 // the only log of the session there, under a name pi lists nowhere.
-describe("the log renamed first, where the one that came wasn't placed after all", () => {
-	it("has its name again", () => {
+describe("the log kept first, where the one that came wasn't placed after all", () => {
+	/** How a disk that names no file twice answers. */
+	const name = () => {
+		throw new Error("EPERM: operation not permitted, link");
+	};
+
+	it("stands under its own name alone again", () => {
 		const store = folder(made, "store");
 		const stood = logOf(store, "--home-src-app--", "its lines");
 		const coming = logOf(store, "handover", logText("/there"));
@@ -353,7 +562,36 @@ describe("the log renamed first, where the one that came wasn't placed after all
 		expect(putBackBefore(aside, stood)).toBeUndefined();
 
 		expect(readFileSync(stood, "utf8")).toBe("its lines");
+		expect(existsSync(aside), "the second name it was given").toBe(false);
+	});
+
+	it("has its name again where it was renamed", () => {
+		const store = folder(made, "store");
+		const stood = logOf(store, "--home-src-app--", "its lines");
+		const coming = logOf(store, "handover", logText("/there"));
+		const aside = keptBefore(stood, coming, NOW, { name }) ?? "";
+
+		expect(putBackBefore(aside, stood)).toBeUndefined();
+
+		expect(readFileSync(stood, "utf8")).toBe("its lines");
 		expect(existsSync(aside), "the name it was given first").toBe(false);
+	});
+
+	// A link followed would read as the log itself, and its one real
+	// name would then be taken away.
+	it("keeps the name it was given where a link to it has its own by now", () => {
+		const store = folder(made, "store");
+		const stood = logOf(store, "--home-src-app--", "its lines");
+		const coming = logOf(store, "handover", logText("/there"));
+		const aside = keptBefore(stood, coming, NOW, { name }) ?? "";
+		symlinkSync(aside, stood);
+
+		expect(putBackBefore(aside, stood)).toEqual({
+			at: aside,
+			why: "another file has its name by now",
+		});
+
+		expect(readFileSync(aside, "utf8")).toBe("its lines");
 	});
 
 	it("keeps the name it was given, saying so, where another file has its own by now", () => {
@@ -361,6 +599,7 @@ describe("the log renamed first, where the one that came wasn't placed after all
 		const stood = logOf(store, "--home-src-app--", "its lines");
 		const coming = logOf(store, "handover", logText("/there"));
 		const aside = keptBefore(stood, coming, NOW) ?? "";
+		rmSync(stood);
 		writeFileSync(stood, "another's");
 
 		expect(putBackBefore(aside, stood)).toEqual({
@@ -389,18 +628,32 @@ describe("the session told of the log the one that came was placed over", () => 
 		takeSteers(inboxOf(root, sessionAddress(SESSION)), "1").steers.map(
 			(steer) => steer.text,
 		);
-	const OVER =
-		"the log of it that stood where this one was placed held a message this one doesn't, so it was renamed before this one was written: /a/one.jsonl.aside-1. What it took here while this session was away is there to read and in no other copy; pi lists it under no session.";
+	const READ =
+		"What such a log took here while this session was away is there to read and in no other copy; pi lists it under no session.";
+	const OVER = `a log of it that stood where the one that came is placed held a message that one doesn't, or couldn't be held against it, so it was kept under another name first: /a/one.jsonl.aside-1. ${READ}`;
 	const ON =
 		"Carry on where you left off, and say so to the person where it matters to what they do next.";
 
 	it("is told where it lies now, and that its lines are in no other copy", () => {
 		const root = folder(made, "steer");
 
-		tellLeft(root, SESSION, [], { before: "/a/one.jsonl.aside-1" });
+		tellLeft(root, SESSION, [], { before: ["/a/one.jsonl.aside-1"] });
 
 		expect(told(root)).toEqual([
 			`This session arrived here, and ${OVER} ${ON}`,
+		]);
+	});
+
+	// An arrival before this one kept one too and could tell nobody.
+	it("is told of each kept so that no session was told of yet, counted", () => {
+		const root = folder(made, "steer");
+
+		tellLeft(root, SESSION, [], {
+			before: ["/a/one.jsonl.aside-1", "/a/one.jsonl.aside-2"],
+		});
+
+		expect(told(root)).toEqual([
+			`This session arrived here, and 2 logs of it that stood where one that came is placed held a message that one doesn't, or couldn't be held against it, so each was kept under another name first, by this arrival or one before it: /a/one.jsonl.aside-1; /a/one.jsonl.aside-2. ${READ} ${ON}`,
 		]);
 	});
 
@@ -408,13 +661,13 @@ describe("the session told of the log the one that came was placed over", () => 
 		const root = folder(made, "steer");
 
 		tellLeft(root, SESSION, ["/b/two.jsonl: a pi here runs it"], {
-			before: "/a/one.jsonl.aside-1",
+			before: ["/a/one.jsonl.aside-1"],
 		});
 
 		const [text, ...more] = told(root);
 		expect(more).toEqual([]);
 		expect(text).toMatch(
-			/^This session arrived here, and 1 older log of it on this machine was left where it was: \/b\/two\.jsonl: a pi here runs it\. .* Beside that, the log of it that stood where this one was placed held a message /u,
+			/^This session arrived here, and 1 older log of it on this machine was left where it was: \/b\/two\.jsonl: a pi here runs it\. .* Beside that, a log of it that stood where the one that came is placed held a message /u,
 		);
 		expect(text?.slice(-`${OVER} ${ON}`.length)).toBe(`${OVER} ${ON}`);
 	});
@@ -426,7 +679,7 @@ describe("the session told of the log the one that came was placed over", () => 
 		const root = folder(made, "steer");
 
 		tellLeft(root, SESSION, ["/b/two.jsonl: a pi here runs it"], {
-			before: "/a/one.jsonl.aside-1",
+			before: ["/a/one.jsonl.aside-1"],
 			unseen: ["/c: EACCES"],
 			whole: false,
 		});
@@ -441,7 +694,7 @@ describe("the session told of the log the one that came was placed over", () => 
 
 		expect(
 			tellLeft(root, SESSION, [], {
-				before: "/a/one.jsonl.aside-1",
+				before: ["/a/one.jsonl.aside-1"],
 				answered: true,
 			}),
 		).toBeUndefined();

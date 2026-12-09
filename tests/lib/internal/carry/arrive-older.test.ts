@@ -347,13 +347,13 @@ describe("the log a carry's copy is placed over", () => {
 			timestamp: "2026-11-07T09:00:00.000Z",
 			message: { role: "user", content: text },
 		})}\n`;
-	/** The names in the placed log's folder that a log renamed has. */
+	/** The names in the placed log's folder that a log kept first has. */
 	const renamedIn = (store: string, scratch: string) =>
 		readdirSync(sessionFolderOf(store, scratch)).filter((name) =>
 			name.includes(".aside-"),
 		);
 
-	it("is renamed first, which the last line says, where it took a message here the copy doesn't hold", async () => {
+	it("is kept under another name first, which the last line says, where it took a message here the copy doesn't hold", async () => {
 		const { from, home, store, scratch } = await leftBehind("another");
 		const clock = { now: () => 86_400_000, sleep: async () => {} };
 		await arriveAt(home, from, clock, [], { sessions: store });
@@ -365,6 +365,42 @@ describe("the log a carry's copy is placed over", () => {
 		});
 
 		const before = `${placed}.aside-19700102T000000000Z`;
+		expect(whole, "it arrived whole").toBe(true);
+		expect(said.at(-1)).toEqual({
+			kind: "sessions",
+			sessions: [{ id: SESSION, cwd: scratch }],
+			before,
+		});
+		expect(readFileSync(before, "utf8")).toContain(
+			"typed here while it was away",
+		);
+		expect(readFileSync(placed, "utf8"), "the copy that came").not.toContain(
+			"typed here",
+		);
+	});
+
+	// A log past the most a carry sends as it is goes gzipped, and is
+	// unzipped to a copy of its own before it is placed: the same is
+	// asked of that copy.
+	it("is kept under another name first too where the copy came gzipped", async () => {
+		const { from } = await carried("checkout/src", { largestFile: 1000 });
+		const home = folder(made, "arriving");
+		const store = folder(made, "store");
+		const scratch = scratchOf(from);
+		const clock = { now: () => 86_400_000, sleep: async () => {} };
+		await arriveAt(home, from, clock, [], { sessions: store });
+		const placed = placedIn(store, scratch);
+		appendFileSync(placed, typed("typed here while it was away"));
+
+		const { whole, said } = await arriveAt(home, from, clock, [], {
+			sessions: store,
+		});
+
+		const before = `${placed}.aside-19700102T000000000Z`;
+		expect(
+			readHandover(doneFileOf(from, SESSION))?.sessionFile,
+			"it came gzipped",
+		).toMatch(/\.jsonl\.gz$/u);
 		expect(whole, "it arrived whole").toBe(true);
 		expect(said.at(-1)).toEqual({
 			kind: "sessions",
@@ -391,7 +427,7 @@ describe("the log a carry's copy is placed over", () => {
 			kind: "sessions",
 			sessions: [{ id: SESSION, cwd: scratch }],
 		});
-		expect(renamedIn(store, scratch), "none was renamed").toEqual([]);
+		expect(renamedIn(store, scratch), "none was kept").toEqual([]);
 	});
 
 	// A pi that closes writes entries once its copy is cut. Counted,
@@ -415,16 +451,16 @@ describe("the log a carry's copy is placed over", () => {
 			kind: "sessions",
 			sessions: [{ id: SESSION, cwd: scratch }],
 		});
-		expect(renamedIn(store, scratch), "none was renamed").toEqual([]);
+		expect(renamedIn(store, scratch), "none was kept").toEqual([]);
 		expect(readFileSync(placed, "utf8"), "the copy that came").not.toContain(
 			"presence-kept",
 		);
 	});
 
-	// The log renamed to make way is the one log of the session there:
-	// left under a name pi lists nowhere, a start there began an empty
-	// session, and the next arrival found nothing to hold against.
-	it("has its name again where the copy couldn't be written after it was renamed", async () => {
+	// The log kept to make way is the one log of the session there:
+	// left under a name pi lists nowhere alone, a start there began an
+	// empty session, and the next arrival found nothing to hold against.
+	it("stands under its own name alone where the copy couldn't be written after it was kept", async () => {
 		const { from, home, store, scratch } = await leftBehind("another");
 		await arriveAt(home, from, fakeClock(), [], { sessions: store });
 		const placed = placedIn(store, scratch);
@@ -442,12 +478,12 @@ describe("the log a carry's copy is placed over", () => {
 		expect(said.slice(-2)).toEqual([
 			{
 				kind: "failed",
-				// The write's own why, and no word of a log left renamed.
+				// The write's own why, and no word of a log kept elsewhere.
 				why: `2026-11-07_${SESSION}.jsonl couldn't be placed: ${staging} is a link or no folder, so nothing is staged there.`,
 			},
 			{ kind: "sessions", sessions: [] },
 		]);
-		expect(renamedIn(store, scratch), "none is left renamed").toEqual([]);
+		expect(renamedIn(store, scratch), "no second name is left").toEqual([]);
 		expect(readFileSync(placed, "utf8"), "it stands as it was").toContain(
 			"typed here while it was away",
 		);
