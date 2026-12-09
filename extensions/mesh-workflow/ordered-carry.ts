@@ -18,9 +18,9 @@
  * when nothing of its own would be lost: no background job out (a work
  * push moved to the background is one), no lease held by it or its
  * hands, no rebase halted part-way in a tree it holds, no tree the room
- * it would go to doesn't take (lib/internal/carry/room-takes.ts), no
- * message waiting, no prompt open for the person, no words typed and
- * unsent.
+ * it would go to doesn't take, by its name or by the room's own word in
+ * the order (lib/internal/carry/room-takes.ts), no message waiting, no
+ * prompt open for the person, no words typed and unsent.
  * Any of those refuses at once, the run under way untouched. A run under
  * way alone is let finish the turn it is on, as Pause does, and any other
  * run that starts meanwhile is ended; once it has ended, what holds is
@@ -74,7 +74,7 @@ import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import { writeRefused } from "../../lib/internal/carry/ordered.ts";
-import { roomRefusesCarry } from "../../lib/internal/carry/room-takes.ts";
+import { roomRefusesOrdered } from "../../lib/internal/carry/room-takes.ts";
 import type { CarryHold } from "../../lib/internal/carry/under-way.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachineOff } from "../../lib/internal/machine/machine.ts";
@@ -193,13 +193,13 @@ export interface OrderedCarryHost {
 	/** End the run in progress. */
 	readonly abort: () => void;
 	/**
-	 * What keeps it from the machine `to` besides a run under way, or
-	 * nothing; `runEnded` once the run has ended, when a run's own leases
-	 * count too.
+	 * What keeps it from the machine `going` names, judged with that
+	 * machine's word where its order holds one, besides a run under way;
+	 * `runEnded` once the run has ended, when its own leases count too.
 	 */
 	readonly holds: (
 		runEnded: boolean,
-		to: string,
+		going: Pick<OrderedCarry, "to" | "takes">,
 	) => Promise<string | undefined>;
 	/**
 	 * Hold the doors that would end the session's process unasked for a
@@ -478,7 +478,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		ordered: OrderedCarry,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
-		const before = await host.holds(false, ordered.to);
+		const before = await host.holds(false, ordered);
 		if (before !== undefined) return refuse(taken, ordered, before);
 		if (!host.idle()) {
 			say(
@@ -492,7 +492,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 				`its run didn't end within ${waitMs / 1000} s`,
 			);
 		}
-		const after = await host.holds(true, ordered.to);
+		const after = await host.holds(true, ordered);
 		if (after !== undefined) return refuse(taken, ordered, after);
 		// A fleet or a round is carried with it, not stopped, and one known
 		// only by a label cut short can't be told a wait, so neither is named.
@@ -679,13 +679,13 @@ export function leasesHolding(
 
 /**
  * What the trees `session` holds keep it here for: a rebase halted
- * part-way in one, and one the room `to` wouldn't take, where it goes
- * to a room and the carry wouldn't leave that tree here; or, when the trees it holds can't be read for now, that: a
+ * part-way in one, and one the room it is `going` to wouldn't take, by
+ * its name or by the room's own word, where the carry wouldn't leave that tree here; or, when the trees it holds can't be read for now, that: a
  * carry that can't see a tree mustn't leave it behind unasked.
  */
 async function treesHolding(
 	session: string,
-	to: string | undefined,
+	going: HoldsAt["going"],
 ): Promise<readonly (string | undefined)[]> {
 	let trees: string[];
 	try {
@@ -695,9 +695,7 @@ async function treesHolding(
 	}
 	return [
 		await rebaseHalted(trees),
-		to === undefined
-			? undefined
-			: await roomRefusesCarry(to, trees, spawnExec()),
+		going && (await roomRefusesOrdered(going, trees, spawnExec())),
 	];
 }
 
@@ -765,8 +763,11 @@ export interface HoldsAt {
 	readonly session: string;
 	/** The asking carry's own hold, which holds nothing against it. */
 	readonly ownCarry?: CarryHold;
-	/** The machine the carry would go to, whose taking of its trees is asked. */
-	readonly to?: string;
+	/**
+	 * The machine the carry would go to, whose taking of its trees is
+	 * asked, and that machine's own word on it where the order held one.
+	 */
+	readonly going?: Pick<OrderedCarry, "to" | "takes">;
 	/** The harness this session runs, this package's own by default. */
 	readonly root?: string;
 }
@@ -775,7 +776,7 @@ export interface HoldsAt {
  * What keeps a session from an ordered carry besides a run under way:
  * what would keep it from moving (moving.ts's holdsOf, its run aside),
  * the leases it holds, a rebase halted in a tree it holds, a tree the
- * room it would go to doesn't take, and a
+ * room it would go to doesn't take or doesn't say it makes, and a
  * harness its install left long ago (lib/internal/carry/current-code.ts),
  * read only before the run is waited on or ended (`runEnded` false), so
  * a bar passed during the wait never refuses a carry whose run is gone.
@@ -791,7 +792,7 @@ export async function orderedHolds(
 			ownCarry: at.ownCarry,
 		}),
 		leasesHolding(at.board, at.session, runEnded),
-		...(await treesHolding(at.session, at.to)),
+		...(await treesHolding(at.session, at.going)),
 		runEnded ? undefined : behindItsInstall(at.root ?? packageRoot()),
 	]);
 }
