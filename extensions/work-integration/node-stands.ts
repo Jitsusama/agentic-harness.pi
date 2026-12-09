@@ -43,6 +43,7 @@ import {
 	standingsTogether,
 } from "../../lib/core/work/node-stands.ts";
 import { doneNames, handoverOf } from "../../lib/internal/carry/handover.ts";
+import { leftUnseen } from "../../lib/internal/carry/left-unseen.ts";
 import { carriedAway } from "../../lib/internal/carry/went.ts";
 import { WORKER_SOCKET_FOLDER } from "../../lib/internal/fence/fence-worker-socket.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
@@ -343,7 +344,14 @@ export function nodeSigns(
 				now(),
 			),
 		),
-		// Not weighed yet: every session may have left.
-		leftUnseen: () => "not weighed yet",
+		// Read afresh at each ask, never from an answer that stands: a
+		// carry begun since the last look is what it is asked for.
+		leftUnseen: (session, quests) =>
+			leftUnseen({
+				workspaces: reading.workspaces ?? questWorkspacesRoot(),
+				here: reading.here ?? thisMachine(),
+				session,
+				quests,
+			}),
 	};
 }

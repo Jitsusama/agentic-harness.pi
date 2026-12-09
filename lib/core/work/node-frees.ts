@@ -16,6 +16,25 @@
  * says it of an end its node only inferred, and it compares paths as
  * they are written, so each end's vouching words are held to here and
  * each path is compared with its links followed.
+ *
+ * A tree the reader says `lesser` is neither kept nor free: every
+ * session ended, one at least by fewer of the node's rules than it
+ * takes, as an end noted before a rule stood is. No word vouches for
+ * such an end: a node tells an end only while no other machine says
+ * anything of its session, so what one may hide is a session a carry
+ * started elsewhere, of which the node heard nothing since. So it
+ * counts only where the asker weighs each session itself
+ * ({@link SpentAsk.leftUnseen}), against what this machine holds of a
+ * carry, and every one passes.
+ *
+ * The sessions weighed are the line's own and those of each record it
+ * names in `from`, whatever the reader says of that record, since a
+ * tree may be lesser by a neighbour's end alone. A name is its
+ * writer's word, so one that isn't a single line of the same answer
+ * keeps the tree. A line that names nothing is an older reader's, and
+ * one that says there are more than it names leaves records unweighed:
+ * both keep. Nothing is followed further: a named record's own names
+ * are never read.
  */
 
 import { isRecord } from "../../internal/record.ts";
@@ -54,7 +73,11 @@ export interface SpentAsk {
 	trees: readonly string[];
 	/** A path with its links followed. */
 	real: (path: string) => string;
-	/** Not weighed yet: a tree said `lesser` is kept. */
+	/**
+	 * Why a session of a record `tree` is lesser by may have left alive
+	 * unseen, or nothing where this machine holds no sign of it. Where
+	 * nobody weighs, a tree said `lesser` is kept.
+	 */
 	leftUnseen?: (session: string, tree: string) => string | undefined;
 }
 
@@ -64,6 +87,9 @@ export interface SpentAsk {
  * by others frees no tree here, whatever its reader says of it.
  */
 const WATCHED_LEAVING: readonly string[] = ["own", "seen", "leaving"];
+
+/** How many records a reader names a tree lesser by before it says `more`. */
+const NAMED_AT_MOST = 16;
 
 /** A line of the reader's answer as JSON, or nothing where it is none. */
 function lineOf(text: string): unknown {
@@ -99,12 +125,30 @@ function claimSaid(line: unknown): ClaimSaid | undefined {
 		if (stands === undefined) return undefined;
 		sessions.set(session, stands);
 	}
+	const from = namedIn(line.from);
+	if (from === null) return undefined;
+	if (line.more !== undefined && line.more !== true) return undefined;
 	return {
 		claim: line.claim,
 		...(typeof line.tree === "string" ? { tree: line.tree } : {}),
 		is: line.is,
 		sessions,
+		...(from === undefined ? {} : { from }),
+		...(line.more === true ? { more: true as const } : {}),
 	};
+}
+
+/**
+ * The names a line's `from` holds, nothing where it has none, and null
+ * where it is no list a reader writes: other than names, or more of
+ * them than a reader lists.
+ */
+function namedIn(from: unknown): string[] | undefined | null {
+	if (from === undefined) return undefined;
+	if (!Array.isArray(from) || from.length > NAMED_AT_MOST) return null;
+	return from.every((name) => typeof name === "string")
+		? from.map(String)
+		: null;
 }
 
 /**
@@ -133,6 +177,63 @@ function watchedLeaving(stands: SessionSaid): boolean {
 		stands.by?.length === WATCHED_LEAVING.length &&
 		stands.by.every((word, at) => word === WATCHED_LEAVING[at])
 	);
+}
+
+/**
+ * Whether a session ended by the node's rules as far as they went when
+ * it was noted: the first of them, the first two or all three, in
+ * their order and no other.
+ */
+function endedByItsRules(stands: SessionSaid): boolean {
+	const by = stands.by;
+	return (
+		stands.is === "ended" &&
+		by !== undefined &&
+		by.length > 0 &&
+		by.length <= WATCHED_LEAVING.length &&
+		by.every((word, at) => word === WATCHED_LEAVING[at])
+	);
+}
+
+/**
+ * Why a line said `lesser` doesn't count its tree spent, or nothing
+ * where every session it rests on is weighed and passes. `answer` is
+ * the answer the line came in, and `leftUnseen` says why a session may
+ * have left alive unseen.
+ */
+function unweighed(
+	line: ClaimSaid,
+	answer: readonly ClaimSaid[],
+	leftUnseen: (session: string) => string | undefined,
+): string | undefined {
+	if (line.from === undefined || line.from.length === 0) {
+		return "an older node says lesser of it and names no record it is so by";
+	}
+	if (line.more === true) {
+		return "the node names more records it is lesser by than it lists";
+	}
+	const weighed = [line];
+	for (const name of line.from) {
+		const named = answer.filter((one) => one.claim === name);
+		const [only] = named;
+		if (only === undefined || named.length !== 1) {
+			return `the record ${name} it is lesser by isn't one line of the node's answer`;
+		}
+		if (only !== line) weighed.push(only);
+	}
+	for (const one of weighed) {
+		if (one.sessions.size === 0) {
+			return `the record ${one.claim} it is lesser by names no session`;
+		}
+		for (const [session, stands] of one.sessions) {
+			if (!endedByItsRules(stands)) {
+				return "a session of a record it is lesser by didn't end by the node's rules";
+			}
+			const why = leftUnseen(session);
+			if (why !== undefined) return why;
+		}
+	}
+	return undefined;
 }
 
 /** Whether a record's line frees its tree: its word and each end both. */
@@ -205,10 +306,13 @@ export interface NodeJudged {
  *   record gained since the reader read it keeps its tree.
  */
 export function judgedByNode(ask: SpentAsk): NodeJudged[] {
-	const lines = ask.answers.flat().map((line) => ({
-		line,
-		at: line.tree === undefined ? undefined : ask.real(line.tree),
-	}));
+	const lines = ask.answers.flatMap((answer) =>
+		answer.map((line) => ({
+			line,
+			answer,
+			at: line.tree === undefined ? undefined : ask.real(line.tree),
+		})),
+	);
 	const records = ask.records.map((record) => ({
 		at: ask.real(record.path),
 		sessions: record.sessions,
@@ -228,16 +332,31 @@ export function judgedByNode(ask: SpentAsk): NodeJudged[] {
 		if (!near.some((one) => one.at === at)) {
 			return { tree, why: "the node says nothing of a record of it" };
 		}
-		const byRecord = new Map<string, ClaimSaid[]>();
-		for (const { line } of near) {
-			byRecord.set(line.claim, [...(byRecord.get(line.claim) ?? []), line]);
+		// A line said lesser is weighed where the asker weighs, and is
+		// one more word that keeps where it doesn't.
+		const leftUnseen = ask.leftUnseen;
+		const weighs = (line: ClaimSaid) =>
+			leftUnseen !== undefined && line.is === "lesser";
+		const byRecord = new Map<string, typeof near>();
+		for (const one of near) {
+			const claim = one.line.claim;
+			byRecord.set(claim, [...(byRecord.get(claim) ?? []), one]);
 		}
 		for (const said of byRecord.values()) {
-			const more = said.find((line) => !frees(line) && !saysNothing(line));
+			const more = said.find(
+				({ line }) => !frees(line) && !saysNothing(line) && !weighs(line),
+			);
 			if (more !== undefined) {
-				return { tree, why: unfreeing(more) ?? "a node says more of it" };
+				return { tree, why: unfreeing(more.line) ?? "a node says more of it" };
 			}
-			if (!said.some(frees)) {
+			for (const { line, answer } of said) {
+				if (leftUnseen === undefined || !weighs(line)) continue;
+				const why = unweighed(line, answer, (session) =>
+					leftUnseen(session, tree),
+				);
+				if (why !== undefined) return { tree, why };
+			}
+			if (!said.some(({ line }) => frees(line) || weighs(line))) {
 				return { tree, why: "no node says a record of it free" };
 			}
 		}

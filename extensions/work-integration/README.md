@@ -491,7 +491,23 @@ to serve a socket in a node's place. Every node must answer whole.
 Otherwise nothing is spent that run, and the log line's
 `node.unfreed` says why. `node.spent` counts the trees so judged,
 and `node.unspent` counts the rest by what stood in the way, as "the
-node says kept of a record of it". Last, the machine's owner must
+node says kept of a record of it". A record the node says `lesser`
+rests on an end it didn't watch leave, which may hide a session a
+carry started elsewhere, so such a tree is weighed here rather than
+counted spent by the word. Its line must name the records it is
+lesser by, sixteen at most and all of them, each a line of the same
+answer whose sessions ended by the node's rules; a named record's
+own names are never followed. Then no session of any of them may
+show a sign of having left this machine alive, read in the
+handovers this machine holds (`lib/internal/carry/left-unseen.ts`):
+every quest that lists the tree must hold a handover here that
+reads, and no quest's handover here may hold a file named for the
+session. That is read afresh as the tree goes, since a carry may
+begin after the sweep's first look. It is needed and is no proof: a
+quest that never carried holds no handover here, which can't be
+told from one cleared away, so its lesser trees stay, as does one
+whose node names more records than it lists or, from an older
+reader, none. Last, the machine's owner must
 have switched the word on to free, as `"nodeWordFrees": true` in the
 package config's `work` section. A node says it watched a session
 leave, and a build of it older than its fix for a look that read
