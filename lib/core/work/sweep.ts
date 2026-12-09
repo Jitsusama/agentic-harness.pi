@@ -118,7 +118,6 @@ import {
 	standingRepository,
 	takeOrphan,
 } from "./sweep-orphan.ts";
-import { OTHERS_JUDGED, othersTurnsAt } from "./sweep-others-turns.ts";
 import { markEnded, restingSince, STOOD_DOWN_REST_MS } from "./sweep-rest.ts";
 import {
 	type MovedAside,
@@ -127,6 +126,7 @@ import {
 	removeAside,
 	whyGitKeeps,
 } from "./sweep-take.ts";
+import { ENDED_JUDGED, OTHERS_JUDGED, turnsAt } from "./sweep-turns.ts";
 import {
 	ENDED_AT_HELD_COMMIT,
 	ENDED_AT_PIN,
@@ -346,9 +346,10 @@ export interface SweepDeps extends UseSigns {
 	/**
 	 * How long, in milliseconds of awake time from the first tree it
 	 * asks, a sweep goes on asking the ended trees their status; no limit by
-	 * default. A tree unasked is left for the next run, and the trees
-	 * asked are still judged and taken, so a run cut short takes what
-	 * it read.
+	 * default. Only the asking is counted: the trees are asked a slice at
+	 * a time, and the judging of one slice spends none of the next's. A
+	 * tree unasked is left for the next run, and the trees asked are
+	 * still judged and taken, so a run cut short takes what it read.
 	 */
 	asksWithinMs?: number;
 	/**
@@ -374,12 +375,33 @@ export interface SweepDeps extends UseSigns {
 	 */
 	indexBytes?: (tree: string) => number | undefined;
 	/**
-	 * Which of a repository's ended trees is asked first, the rest
-	 * following in git's order and round to it; the first by default.
-	 * A runner gives the minute of its clock, so a walk its time cuts
-	 * short begins elsewhere next run and every tree gets its turn.
+	 * Which of the ended trees goes first, the rest following in the
+	 * broker's order and round to it; the first by default. It orders
+	 * only the trees judged equally long ago, as all are where no turns
+	 * are kept yet: those a run left go before any it judged, whatever
+	 * this says.
 	 */
 	walkFrom?: number;
+}
+
+/**
+ * `trees` cut into slices: the first tree alone, then two, then four,
+ * each slice twice the last. The ended trees are judged in one order
+ * across every repository, and git is asked a repository at a time, so
+ * the order is cut into slices and each slice's trees are asked
+ * repository by repository: within a slice a repository's trees go
+ * together, and no tree of a later slice is asked before one of an
+ * earlier. Small at the front, so a run that asks few trees asks them
+ * strictly in turn; doubling, so a run with the time for two thousand
+ * trees walks a repository eleven times and not two thousand.
+ */
+function slicesOf<T>(trees: readonly T[]): T[][] {
+	const slices: T[][] = [];
+	let size = 1;
+	for (let at = 0; at < trees.length; at += size, size *= 2) {
+		slices.push(trees.slice(at, at + size));
+	}
+	return slices;
 }
 
 /** How often a sweep waiting its turn looks at the lock again, by default. */
@@ -638,15 +660,26 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 	// When it came to the first tree it asks, from which its asking is:
 	// finding each tree's repository and its trunk comes before, and a
 	// slow disk would spend the asking there, leaving every tree
-	// unasked. Its judging, counted from its turn, bounds those.
+	// unasked. Its judging, counted from its turn, bounds those. Only
+	// the asking counts, a listing at a time: the trees are asked in
+	// slices and each slice judged before the next is asked, and a
+	// slice's judging would otherwise spend the asking of those after.
 	let asksFrom: number | undefined;
+	let asksBegan = false;
+	let asksSpent = 0;
 	const asksBegin = () => {
+		asksBegan = true;
 		asksFrom ??= awake();
+	};
+	const asksEnd = () => {
+		if (asksFrom !== undefined) asksSpent += awake() - asksFrom;
+		asksFrom = undefined;
 	};
 	const asksPast = () =>
 		deps.asksWithinMs !== undefined &&
-		asksFrom !== undefined &&
-		awake() - asksFrom >= deps.asksWithinMs;
+		asksBegan &&
+		asksSpent + (asksFrom === undefined ? 0 : awake() - asksFrom) >=
+			deps.asksWithinMs;
 	// Each phase that takes trees by the hundred asks this before each
 	// take, so a run given a moment ends inside its unit wherever the
 	// backlog lies.
@@ -728,11 +761,51 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const inUse = await treesInUse(deps, deps.memory.recall());
 		const held = [...(await deps.memory.heldNow(facts)), ...inUse];
 		const heldPaths = new Set(held.map((tree) => tree.path));
-		const ended = deps.memory
+		// Kept beside the lock, as one sweep at a time holds it.
+		const endedTurns = turnsAt(
+			join(dirname(deps.lockPath), ENDED_JUDGED),
+			deps.now?.() ?? Date.now(),
+		);
+		const recalled = deps.memory
 			.recall()
 			.filter(
 				(tree) => tree.providerId === GIT_WORKTREE && !heldPaths.has(tree.path),
 			);
+		// Begun where the walk's start names and round, then in turn, so
+		// the trees the run before left are judged first whatever the
+		// start, which chooses only among those judged as long ago.
+		const start =
+			recalled.length === 0
+				? 0
+				: Math.abs(Math.floor(deps.walkFrom ?? 0)) % recalled.length;
+		const ended = endedTurns
+			.inTurn(
+				[...recalled.slice(start), ...recalled.slice(0, start)].map((tree) => ({
+					path: resolved(tree.path),
+					tree,
+				})),
+			)
+			.map((one) => one.tree);
+		/** The ended trees this run leaves unjudged. */
+		const left = new Set<string>();
+		/** Those whose judging began since the turns were last written. */
+		const begun = new Set<string>();
+		/**
+		 * Remember each tree judged since the last write, at the time it is
+		 * now, and write the turns. Only a tree whose judging began and
+		 * that the run didn't leave was judged: one behind a take that
+		 * threw keeps the turn it had, ahead of the one that threw.
+		 */
+		const rememberJudged = () => {
+			// Another sweep's lock is another sweep's file to write.
+			if (!release.ours()) return;
+			const at = deps.now?.() ?? Date.now();
+			for (const path of begun) {
+				if (!left.has(path)) endedTurns.judged(path, at);
+			}
+			begun.clear();
+			endedTurns.save(deps.memory.recall().map((tree) => resolved(tree.path)));
+		};
 		const unattributed = new Set(
 			deps.memory.unattributed().map((tree) => tree.path),
 		);
@@ -745,7 +818,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const spendable = untilSpent.map(resolved);
 		const repositories = await byRepository(deps, ended, outcome);
 		for (const tree of repositories.orphans) {
-			if (past()) leftForTheNextRun(tree, outcome);
+			if (past()) leftForTheNextRun(tree, outcome, left);
 			else await takeOrphan(deps, facts, tree, outcome);
 		}
 		if (deps.treesDir !== undefined) {
@@ -774,27 +847,70 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				outcome.endedStood = (outcome.endedStood ?? 0) + 1;
 			},
 		);
-		// Each repository takes its turn at the front, as each tree does
-		// within one, so a repository that fills the asking time never
-		// keeps those after it unasked run after run.
-		const mains = [...repositories.byMain];
-		const first =
-			mains.length === 0 ? 0 : Math.abs(deps.walkFrom ?? 0) % mains.length;
+		// One order for every repository's trees, as `ended` is: ordered
+		// by its one oldest tree and walked whole, a repository with a tree
+		// never judged went first each run and spent the asking on trees
+		// judged a run before, while another's waited.
+		const mainOf = new Map<string, string>();
+		for (const [main, trees] of repositories.byMain) {
+			for (const tree of trees) mainOf.set(resolved(tree.path), main);
+		}
+		const judging = ended.filter((tree) => mainOf.has(resolved(tree.path)));
+		const place = new Map(
+			judging.map((tree, at) => [resolved(tree.path), at] as const),
+		);
+		// One listing a repository, however many slices it is walked in.
+		const mergedHeads = deps.mergedHeads;
+		const listings = new Map<
+			string,
+			ReturnType<NonNullable<SweepDeps["mergedHeads"]>>
+		>();
+		const sliced: SweepDeps =
+			mergedHeads === undefined
+				? deps
+				: {
+						...deps,
+						mergedHeads: (main, base) => {
+							const key = `${main}\n${base}`;
+							const listing = listings.get(key) ?? mergedHeads(main, base);
+							listings.set(key, listing);
+							return listing;
+						},
+					};
+		/** The unpushed and landed trees taken, between which the runner pauses. */
+		const paced = { takes: 0 };
 		try {
-			for (const [main, trees] of [
-				...mains.slice(first),
-				...mains.slice(0, first),
-			]) {
-				await sweepRepository(deps, facts, main, trees, {
-					past,
-					asksPast,
-					asksBegin,
-					remembered,
-					spendable,
-					unattributed: [...unattributed].map(resolved),
-					outcome,
-					verdicts: endedKept,
-				});
+			for (const slice of slicesOf(judging)) {
+				// The slice's repositories, the one holding its first tree first.
+				const inSlice = new Map<string, HeldTree[]>();
+				for (const tree of slice) {
+					const main = mainOf.get(resolved(tree.path)) ?? "";
+					inSlice.set(main, [...(inSlice.get(main) ?? []), tree]);
+				}
+				for (const [main, trees] of inSlice) {
+					try {
+						await sweepRepository(sliced, facts, main, trees, {
+							past,
+							asksPast,
+							asksBegin,
+							asksEnd,
+							remembered,
+							spendable,
+							unattributed: [...unattributed].map(resolved),
+							outcome,
+							verdicts: endedKept,
+							left,
+							begins: (path) => begun.add(path),
+							rank: (path) =>
+								place.get(resolved(path)) ?? Number.MAX_SAFE_INTEGER,
+							paced,
+						});
+					} finally {
+						// As each repository's share of a slice ends, so a run killed
+						// later remembers it, and where a take threw.
+						rememberJudged();
+					}
+				}
 			}
 		} finally {
 			// A take throwing ends the run, and what it judged before stays.
@@ -816,7 +932,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		// again (stillLetGo), so its minutes never stand between that answer
 		// and the idle takes it judges.
 		// Kept beside the lock, as one sweep at a time holds it.
-		const turns = othersTurnsAt(join(dirname(deps.lockPath), OTHERS_JUDGED));
+		const turns = turnsAt(join(dirname(deps.lockPath), OTHERS_JUDGED));
 		const others = turns.inTurn(
 			deps.memory
 				.recall()
@@ -1780,6 +1896,8 @@ async function sweepRepository(
 		asksPast: () => boolean;
 		/** Says a tree is about to be asked, from the first of which that time runs. */
 		asksBegin: () => void;
+		/** Says the listing's asking is over, so what follows spends none of it. */
+		asksEnd: () => void;
 		remembered: readonly string[];
 		spendable: readonly string[];
 		unattributed: readonly string[];
@@ -1789,13 +1907,24 @@ async function sweepRepository(
 		 * holding more than it, each at a stamp of what that rested on.
 		 */
 		verdicts?: IdleVerdicts;
+		/** Hears each tree the run leaves unjudged, by where it truly lies. */
+		left: Set<string>;
+		/** Hears each tree as its judging begins, by where it truly lies. */
+		begins: (path: string) => void;
+		/** Where a tree stands in the run's order, the lowest asked first. */
+		rank: (path: string) => number;
+		/**
+		 * How many trees the run has taken that it pauses between, across
+		 * every repository and slice, so only the first goes unpaused.
+		 */
+		paced: { takes: number };
 	},
 ): Promise<void> {
 	const { outcome } = held;
 	// Asked before the listing too, which reads every tree's status and can
 	// take minutes in a repository of hundreds.
 	if (held.past() || held.asksPast()) {
-		for (const tree of trees) leftForTheNextRun(tree, outcome);
+		for (const tree of trees) leftForTheNextRun(tree, outcome, held.left);
 		return;
 	}
 	// The trees whose index is too large to read for one tree: asked
@@ -1844,7 +1973,9 @@ async function sweepRepository(
 			trunk.replace(/^origin\//, ""),
 		);
 		const merged = typeof listing === "string" ? undefined : listing;
-		if (typeof listing === "string") {
+		// Said once a repository, however many slices it is walked in.
+		const said = outcome.unlisted?.some((one) => one.checkout === main);
+		if (typeof listing === "string" && said !== true) {
 			outcome.unlisted = [
 				...(outcome.unlisted ?? []),
 				{ checkout: main, why: listing },
@@ -1863,7 +1994,7 @@ async function sweepRepository(
 				claimed: (path) => spendable.has(resolved(path)),
 				kept: (path) => !ours.has(resolved(path)) || heavy.has(resolved(path)),
 				atOnce: SWEEP_STATUS_AT_ONCE,
-				...(deps.walkFrom === undefined ? {} : { from: deps.walkFrom }),
+				rank: held.rank,
 				statusExec,
 			},
 		);
@@ -1888,16 +2019,19 @@ async function sweepRepository(
 		});
 	} catch (error) {
 		for (const tree of trees) {
+			held.begins(resolved(tree.path));
 			outcome.kept.push({ path: tree.path, why: messageOf(error) });
 		}
 		return;
+	} finally {
+		held.asksEnd();
 	}
 	const offered = (tree: HeldTree) =>
 		plan.reclaimable.find((one) => one.path === resolved(tree.path));
 	const claimedPaths = new Set(held.spendable);
-	let pacedTakes = 0;
 	for (const tree of trees) {
 		const path = resolved(tree.path);
+		held.begins(path);
 		const heavyWhy = heavy.get(path);
 		if (heavyWhy !== undefined) {
 			outcome.kept.push({ path: tree.path, why: heavyWhy });
@@ -1905,7 +2039,7 @@ async function sweepRepository(
 		}
 		const offer = offered(tree);
 		if (offer === undefined && unasked.has(path)) {
-			leftForTheNextRun(tree, outcome);
+			leftForTheNextRun(tree, outcome, held.left);
 			continue;
 		}
 		if (offer === undefined) {
@@ -1919,7 +2053,7 @@ async function sweepRepository(
 		// Asked before the pause too, so what is left past the moment waits
 		// for nothing.
 		if (held.past()) {
-			leftForTheNextRun(tree, outcome);
+			leftForTheNextRun(tree, outcome, held.left);
 			continue;
 		}
 		// An unpushed tree an earlier sweep kept, at a stamp that reads the
@@ -1952,12 +2086,12 @@ async function sweepRepository(
 		// of settled unpushed trees: each but the first waits the runner's
 		// pause between removals, which hold the directory locks Joel's
 		// windows stalled on.
-		if ((landed || offer.unpushed) && pacedTakes++ > 0) {
+		if ((landed || offer.unpushed) && held.paced.takes++ > 0) {
 			await deps.betweenIdleTakes?.();
 		}
 		// After the pause, which may itself pass the moment.
 		if (held.past()) {
-			leftForTheNextRun(tree, outcome);
+			leftForTheNextRun(tree, outcome, held.left);
 			continue;
 		}
 		// A tree on a branch no remote holds goes only while its branch holds
@@ -2048,7 +2182,12 @@ async function sweepRepository(
 }
 
 /** Keeps an ended tree its rules offered, for a run with time to take it. */
-function leftForTheNextRun(tree: HeldTree, outcome: SweepOutcome): void {
+function leftForTheNextRun(
+	tree: HeldTree,
+	outcome: SweepOutcome,
+	left: Set<string>,
+): void {
+	left.add(resolved(tree.path));
 	outcome.kept.push({
 		path: tree.path,
 		why:

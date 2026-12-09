@@ -10,6 +10,7 @@
  *   node scripts/pi-carry.ts where <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts fence <quest> --from <machine> --session <id>
  *   node scripts/pi-carry.ts settle <quest> --session <id>
+ *   node scripts/pi-carry.ts begins --session <id>
  *
  * The first, run on the machine the quest leaves once its steered
  * sessions have carried their own, carries the rest into the quest's
@@ -70,6 +71,19 @@
  * something live here stands in one, or a pi runs the session here
  * again (KP0L6A [e034b3f1], [893e1f9f]).
  *
+ * The sixth, asked by a room's launcher as it starts a session again
+ * by its id, prints the folder that session's record says it runs in
+ * and nothing else, where the record lies as a carry laid it: beneath
+ * pi's sessions folder, in the folder pi keeps for where it arrived
+ * (lib/internal/carry/begins.ts). The launcher begins there and names
+ * that folder, as it did at the arrival. It prints nothing, and exits
+ * 0, where a plain start reads what there is. Where a record of the
+ * session lies beneath that folder and no one folder can be told, it
+ * prints `{"kind": "failed", "why"}` and exits 65: a plain start
+ * misses that record, and the line says why. A launcher takes an
+ * answer only at exit 0, as one line that is a whole path, and starts
+ * as it always did on anything else.
+ *
  * Each exits 64 when it was asked wrongly. `--help` says how to ask it,
  * on stdout, before any of the person's state is read.
  */
@@ -103,6 +117,7 @@ import {
 	arrivedIn,
 	lackingOf,
 } from "../lib/internal/carry/arrive.ts";
+import { beginsOf } from "../lib/internal/carry/begins.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
 import {
@@ -114,6 +129,7 @@ import {
 	ASKED_WRONGLY,
 	asksForHelp,
 	CARRY_HELP,
+	NO_BEGINNING,
 } from "../lib/internal/carry/help.ts";
 import {
 	keepingLooks,
@@ -222,6 +238,34 @@ const { values, positionals } = (() => {
 		return refuse(messageOf(error));
 	}
 })();
+
+if (positionals[0] === "begins") {
+	const { session, to, from, by, why } = values;
+	const more = [to, from, by, why].some((word) => word !== undefined);
+	if (
+		positionals.length > 1 ||
+		more ||
+		session === undefined ||
+		!SESSION_ID.test(session)
+	) {
+		refuse(
+			"Say which session's start made again it is, alone: pi-carry begins --session <id>.",
+		);
+	}
+	const begins = beginsOf(sessionsDir(homedir()), session);
+	if (begins === undefined) process.exit(0);
+	if ("why" in begins) {
+		console.log(
+			JSON.stringify({
+				kind: "failed",
+				why: `No start made again is led to ${session}: ${begins.why}.`,
+			}),
+		);
+		process.exit(NO_BEGINNING);
+	}
+	process.stdout.write(`${begins.folder}\n`);
+	process.exit(0);
+}
 
 const settling = positionals[0] === "settle";
 const arriving =

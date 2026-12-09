@@ -414,10 +414,10 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 				? {}
 				: { betweenTrees: asks.betweenTrees }),
 			...(asks.walked === undefined ? {} : { walked: asks.walked }),
-			// By chance: a walk its time cuts short begins at another tree
-			// next run, so every tree gets its turn. A start counted from
-			// the clock would repeat wherever the runs' spacing and the
-			// count of trees share a factor, and keep some trees unasked.
+			// By chance, and only among trees judged equally long ago, as
+			// all are where no turns are kept yet: the turns give every
+			// tree its run, and chance keeps one tree that ends each run
+			// before anything is remembered from being first for good.
 			walkFrom: Math.floor(Math.random() * 2 ** 31),
 			...(asks.betweenIdleTakes === undefined
 				? {}
