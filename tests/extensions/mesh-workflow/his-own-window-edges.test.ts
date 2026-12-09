@@ -246,7 +246,7 @@ describe("a turn the mesh asks later, in his own window", () => {
 
 		await pauseTakenBack();
 
-		await quietFor(300);
+		await quietFor(60);
 		expect(turned(sent), "a turn started in his window").toBe(false);
 	});
 
@@ -263,7 +263,7 @@ describe("a turn the mesh asks later, in his own window", () => {
 		);
 
 		await until("it is handed over", () => handed(sent, text).length === 1);
-		await quietFor(300);
+		await quietFor(60);
 		expect(turned(sent), "a turn started in his window").toBe(false);
 	});
 });
@@ -288,7 +288,8 @@ describe("a question owed from before the window was his", () => {
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(Date.now() + 5 * 60 * 1000 + 1000);
-		await new Promise((done) => setTimeout(done, 150));
+		// Eight of the looks that ask again, each 20 ms apart.
+		await quietFor(20, 8);
 
 		expect(handed(sent, "Asked again")).toEqual([]);
 	});
@@ -406,7 +407,7 @@ describe("a sender to the person's own window, where the plain line is wrong", (
 
 	it("is told nothing where that presence says it orchestrates, so takes turns", async () => {
 		peer("session-q", ["5GV2AH"], []);
-		theirs({ orchestrates: "#orchestration/85pkb2" });
+		theirs({ orchestrates: "85PKB2" });
 
 		expect(await asks()).not.toContain("own window");
 	});

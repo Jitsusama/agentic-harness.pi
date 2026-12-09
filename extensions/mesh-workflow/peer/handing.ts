@@ -435,8 +435,9 @@ export function createHanding(m: MeshState) {
 			return;
 		}
 		// What his own window kept is read with his next line, not a
-		// turn of the mesh's making.
-		if (ownWindowNow(m)) return;
+		// turn of the mesh's making. What it waits on is no such thing:
+		// where a pause held that turn, it is asked once the pause is gone.
+		if (ownWindowNow(m) && !m.turnHeld) return;
 		let waiting = 0;
 		try {
 			if (!(m.ctx.isIdle?.() ?? false)) return;

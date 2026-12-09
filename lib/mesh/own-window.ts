@@ -22,7 +22,8 @@
  * conversation in a pi host; on no worker machine; a person has
  * written in it; its log opens with no start's words, so no program
  * started it with a message; and it neither orchestrates nor stewards,
- * since those exist to be asked.
+ * since those exist to be asked. A pi a program drives over its
+ * protocol has dialogs and no terminal, so is no window.
  *
  * Known gaps, by ruling and not by oversight. A hosted conversation
  * the person talks to from the launcher stays as it was: those seats
@@ -32,10 +33,25 @@
  * turns as before. Mid-run in his window a question is read at the
  * model's next step, as a note is. A parked window is still woken by
  * what is put to it, and keeps it with no turn.
+ *
+ * Not held. Words on pi's command line carry no header, so a pi a
+ * program starts in a tab with plain words reads as typed in, and is
+ * taken for his window: nothing here tells those words from his own
+ * `pi "fix the lock"`. Any agent that sets `re` to a question the
+ * window asked starts a turn there, as the mesh trusts `re`
+ * everywhere. A steer an agent signed, and the end of a hold the
+ * session waited on, start a turn as they did. A sender is told only
+ * where it reads the window's presence and sent by address: one past
+ * a link that passes a stub, one on a harness loaded before this, and
+ * one that sent to a group are told nothing. And the presence is
+ * judged at a start, a typed line and an ask, so for one message
+ * after a role changes it may say the opposite of what happens.
  */
 
 import { startWordsOf } from "../internal/automated.ts";
+import { isRecord } from "../internal/record.ts";
 import { isPersonText, userTextOf } from "../internal/session/driven.ts";
+import { rolledFrom } from "../internal/session/rollover.ts";
 import type { Heed } from "./attention.ts";
 
 /** The name the mesh carries its own under when a log rolls over. */
@@ -68,11 +84,25 @@ export function isOwnWindow(seat: Seat): boolean {
  * handed pi. A turn the harness wrote that is no start's is looked
  * past, since a job's report may come before anyone speaks. False
  * where no user has said anything yet.
+ *
+ * A log that rolled over holds none of its first words: they stayed
+ * in the log it rolled from. So the mesh says across each roll, under
+ * `carry` in the roll's record, whether a start opened the log
+ * (extensions/mesh-workflow/peer/runs.ts), and a rolled log is read
+ * by that word alone. One whose roll says neither, as every roll from before the
+ * mesh said it, is taken as a start's: its seat takes turns as it did
+ * before there was such a window, rather than an agent's seat the
+ * person typed in going quiet to its orchestrator.
  */
 export function opensWithStartWords(
 	branch: readonly unknown[],
-	_carry: string = MESH_CARRY,
+	carry: string = MESH_CARRY,
 ): boolean {
+	const rolled = rolledFrom(branch);
+	if (rolled !== undefined) {
+		const said = rolled.carried[carry];
+		return !(isRecord(said) && said.started === false);
+	}
 	for (const entry of branch) {
 		const text = userTextOf(entry);
 		if (text === undefined) continue;

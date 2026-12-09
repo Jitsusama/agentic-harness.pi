@@ -179,9 +179,13 @@ export function reach(
  * own window, where a question, hold or pivot starts no turn
  * (lib/mesh/own-window.ts): that it is kept for the person to read,
  * and where to send it for an answer now, by the addresses that
- * peer's presence names. Nothing for news, which starts no turn
- * anywhere, nor for an answer to what that window itself sent, which
- * it waits on.
+ * peer's presence names, less the sender's own: an orchestrator or a
+ * steward is never sent to itself. Nothing for news, which starts no
+ * turn anywhere; nor for an answer to a question that window asked,
+ * which it waits on and takes its turn for, though one answering its
+ * news or its hold is kept as any other; nor where its presence says
+ * it orchestrates, since it then takes its turn whatever the flag,
+ * last judged before its role changed, still says.
  */
 function ownWindows(
 	message: Message,
@@ -198,17 +202,25 @@ function ownWindows(
 			address === undefined ||
 			one.ownWindow !== true ||
 			one.session === peer.session ||
-			(answered !== undefined && one.addresses.includes(answered.from)) ||
+			one.orchestrates !== undefined ||
+			(answered?.intent === "question" &&
+				one.addresses.includes(answered.from)) ||
 			!one.addresses.some((each) => addressed.includes(homeOf(each)))
 		) {
 			return [];
 		}
+		const kept = `${address} is the person's own window: this starts no turn there and is read with their next line`;
+		const own = (other: string | undefined) =>
+			other !== undefined && peer.addresses.includes(other);
+		// The person's path leads to their steward: never to the sender.
+		if (own(one.stewardedBy)) return [`${kept}.`];
 		const steward = one.stewardedBy ? ` (${one.stewardedBy})` : "";
-		const orchestrator = one.orchestratedBy
-			? ` to ${one.orchestratedBy} (its quest's orchestrator) or`
-			: "";
+		const orchestrator =
+			one.orchestratedBy && !own(one.orchestratedBy)
+				? ` to ${one.orchestratedBy} (its quest's orchestrator) or`
+				: "";
 		return [
-			`${address} is the person's own window: this starts no turn there and is read with their next line; for an answer now send it${orchestrator} to: person${steward}.`,
+			`${kept}; for an answer now send it${orchestrator} to: person${steward}.`,
 		];
 	});
 }

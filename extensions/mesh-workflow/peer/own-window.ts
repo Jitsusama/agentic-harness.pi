@@ -16,26 +16,35 @@ import type { MeshState } from "./mesh.ts";
 /**
  * Whether this session is its person's own window, its presence told
  * where that changed. The log is read only where everything else says
- * so, and only as far as the first words a start or a person said. A
- * context gone stale leaves what was last said standing.
+ * so, and only as far as the first words a start or a person said, or
+ * the word its last roll carried. A context gone stale, which throws
+ * at whatever is read of it, leaves what was last said standing.
  */
 export function ownWindowNow(m: MeshState): boolean {
 	const peer = m.peer;
 	const ctx = m.ctx;
 	if (!peer || !ctx) return false;
-	const seat = {
-		window: ctx.hasUI === true && hosted() === undefined,
-		room: onRoom(m.env),
-		driven: peer.driven,
-		asked: peer.orchestrates !== undefined || peer.stewards !== undefined,
-	};
-	let own = isOwnWindow({ ...seat, started: false });
-	if (own) {
-		try {
-			own = !opensWithStartWords(ctx.sessionManager.getBranch?.() ?? []);
-		} catch {
-			return peer.ownWindow;
-		}
+	let own: boolean;
+	try {
+		const seat = {
+			// Dialogs alone are no window: a program's client has them too.
+			window:
+				ctx.hasUI === true &&
+				(ctx.mode ?? "tui") === "tui" &&
+				hosted() === undefined,
+			room: onRoom(m.env),
+			driven: peer.driven,
+			asked: peer.orchestrates !== undefined || peer.stewards !== undefined,
+		};
+		// The log is read only where all else says the window is his.
+		own =
+			isOwnWindow({ ...seat, started: false }) &&
+			isOwnWindow({
+				...seat,
+				started: opensWithStartWords(ctx.sessionManager.getBranch?.() ?? []),
+			});
+	} catch {
+		return peer.ownWindow;
 	}
 	peer.setOwnWindow(own);
 	return own;
