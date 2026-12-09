@@ -120,6 +120,10 @@ async function askGitHub(
 			[
 				"api",
 				"graphql",
+				// The query names pull requests of github.com alone, whatever
+				// host gh would otherwise ask.
+				"--hostname",
+				"github.com",
 				"-f",
 				`query=${ownQueryFor(pulls.map((one) => one.pull))}`,
 			],
@@ -193,9 +197,20 @@ export function askAboutThisQuests(
 	if (!m.paths.looks) return;
 	const quest = loadedQuest(session, m.paths.sessions);
 	if (!quest) return;
-	// Stub: the mends follow in the next commit.
+	const under = m.ownAsks.get(quest);
+	if (under) {
+		under.again ||= whoeversTurn;
+		return;
+	}
+	const mine = { again: false };
+	m.ownAsks.set(quest, mine);
 	const dir = ownChangesBeside(m.paths.looks);
-	void asking({ pi: m.pi, dir, quest, session, whoeversTurn }).catch(() => {
-		// An ask keeps its own failures.
-	});
+	void asking({ pi: m.pi, dir, quest, session, whoeversTurn })
+		.catch(() => {
+			// An ask keeps its own failures; one thrown past it is the next's.
+		})
+		.then(() => {
+			m.ownAsks.delete(quest);
+			if (mine.again) askAboutThisQuests(m, session, true, asking);
+		});
 }

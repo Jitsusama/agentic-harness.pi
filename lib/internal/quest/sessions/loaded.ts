@@ -127,15 +127,10 @@ export async function questRecordedIn(
 	try {
 		text = await readFile(join(dir, `${sessionId}.json`), "utf8");
 	} catch (error) {
-		// Stub: the mends follow in the next commit.
-		void isMissing(error);
-		return undefined;
+		if (isMissing(error)) return undefined;
+		throw error;
 	}
-	try {
-		return parseSessionRecord(JSON.parse(text))?.quest;
-	} catch {
-		return undefined;
-	}
+	return parseSessionRecord(JSON.parse(text))?.quest;
 }
 
 /** The quest a session has loaded now, or undefined when it has none. */

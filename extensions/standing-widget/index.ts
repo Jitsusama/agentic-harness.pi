@@ -593,10 +593,11 @@ function answerFor(
 	count?: Counted,
 ): string {
 	if (!saysAnything(standing)) {
-		// Stub: the mends follow in the next commit.
-		return "The standing says nothing now, so no strip shows.";
+		return count && shown
+			? `The standing says nothing now, so the strip shows only its quest's count:\nLanded: ${count.words}`
+			: "The standing says nothing now, so no strip shows.";
 	}
-	const landed = [count && undefined, standing.landed?.text]
+	const landed = [count?.words, standing.landed?.text]
 		.filter((one) => one !== undefined)
 		.join(BESIDE);
 	const said = [

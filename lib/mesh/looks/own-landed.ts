@@ -169,8 +169,7 @@ function readKept(file: string): Kept {
 
 /** Whether a change's host need never be asked of it again. */
 function settled(stands: Stands | undefined): boolean {
-	// Stub: the mends follow in the next commit.
-	return stands?.state === "merged" || stands?.state === "closed";
+	return stands?.state === "merged" && stands.onTrunk === true;
 }
 
 /**
@@ -223,8 +222,14 @@ export function keepStands(
 	change: Pick<OwnChange, "file">,
 	stands: Stands,
 ): void {
-	// Stub: the mends follow in the next commit.
-	keep(change.file, { stands });
+	const kept = readKept(change.file);
+	if (settled(kept.stands)) return;
+	if (kept.stands && kept.stands.readAt > stands.readAt) return;
+	const later =
+		kept.unanswered && kept.unanswered.at > stands.readAt
+			? { unanswered: kept.unanswered }
+			: {};
+	keep(change.file, { stands, ...later });
 }
 
 /**
@@ -237,8 +242,19 @@ export function keepUnanswered(
 	at: number,
 	why: string,
 ): void {
-	// Stub: the mends follow in the next commit.
-	void [change, at, why, MOST_WHY];
+	const kept = readKept(change.file);
+	if (settled(kept.stands)) return;
+	if (kept.stands && kept.stands.readAt > at) return;
+	if (kept.unanswered && kept.unanswered.at > at) return;
+	const [line = ""] = why.trim().split("\n");
+	keep(change.file, {
+		...(kept.stands ? { stands: kept.stands } : {}),
+		unanswered: {
+			at,
+			tries: (kept.unanswered?.tries ?? 0) + 1,
+			why: line.slice(0, MOST_WHY),
+		},
+	});
 }
 
 /** Whether the newest ask of a change went unanswered. */
@@ -261,9 +277,13 @@ function lastAsked(change: Kept): number {
 
 /** How long a change waits, from its last ask, to be asked of again. */
 function waits(change: Kept): number {
-	// Stub: the mends follow in the next commit.
-	void [change, MOST_TURNS_WAITED];
-	return 0;
+	if (unansweredNow(change)) {
+		return (
+			Math.min(change.unanswered.tries, MOST_TURNS_WAITED) * UNANSWERED_WAIT_MS
+		);
+	}
+	if (change.stands === undefined || change.stands.state === "open") return 0;
+	return SLOW_ASK_MS;
 }
 
 /** The changes to ask their hosts of on one turn. */
@@ -481,9 +501,16 @@ function landingOf(
 			seen: stands.mergedAt === undefined,
 		};
 	}
-	// Stub: the mends follow in the next commit.
-	void [byBranch, within];
-	return undefined;
+	if (stands.base === undefined || stands.mergedAt === undefined) {
+		return undefined;
+	}
+	const into = byBranch.get(branchKey(change.url, stands.base));
+	if (!into || into === change || within.has(into)) return undefined;
+	const mergedInto = into.stands?.mergedAt;
+	if (mergedInto === undefined || stands.mergedAt > mergedInto) {
+		return undefined;
+	}
+	return landingOf(into, byBranch, new Set([...within, change]));
 }
 
 /**
@@ -509,10 +536,13 @@ export function tallyOf(changes: readonly OwnChange[]): Tally | undefined {
 		onMain: landed.length,
 		...(last ? { last: last.at } : {}),
 		...(last?.seen ? { lastSeen: true } : {}),
-		// Stub: the mends follow in the next commit.
-		beneath: 0,
-		unread: counted.filter((one) => one.stands === undefined).length,
-		unanswered: 0 * counted.filter(unansweredNow).length,
+		beneath: counted.filter(
+			(one, at) => one.stands?.state === "merged" && landings[at] === undefined,
+		).length,
+		unread: counted.filter(
+			(one) => one.stands === undefined && one.unanswered === undefined,
+		).length,
+		unanswered: counted.filter(unansweredNow).length,
 		...(open.length > 0 ? { readAt: Math.min(...open) } : {}),
 	};
 }
