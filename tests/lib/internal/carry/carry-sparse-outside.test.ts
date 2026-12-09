@@ -2,11 +2,23 @@
  * What a carried tree holds outside its sparse checkout's patterns
  * goes with it (lib/internal/carry/changes.ts) and stands where it
  * arrives (settle-tree.ts): an edit to a tracked file there, which
- * git's `add` passes over unless told `--sparse`, and a file never
- * added, which it refuses. Through real git on both machines.
+ * git's `add` passes over unless told `--sparse`, a file never added,
+ * which it refuses, and a tracked file removed there. Through real git
+ * on both machines.
+ *
+ * The tree that leaves has a commit made after its outside file was
+ * written, so by the carry a git has opened what a sparse index kept
+ * closed; the tree that arrives keeps its folder closed. A carry
+ * reading an index still closed is settle.test.ts's.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "../../../support/git-fixture.ts";
@@ -21,10 +33,13 @@ const { carried, arriveAt } = arrivals(made);
 /**
  * Stands the leaving tree in a sparse checkout of `zone` alone, as
  * `stood` has git do it, and then writes each of `written` in
- * `elsewhere`, which that checkout leaves out.
+ * `elsewhere`, which that checkout leaves out; a name given no text
+ * is a tracked file written out there and then removed by hand.
+ * `elsewhere` holds a second tracked file, `other.txt`, that nothing
+ * here touches.
  */
 function sparseHolding(
-	written: Readonly<Record<string, string>>,
+	written: Readonly<Record<string, string | undefined>>,
 	stood: readonly string[] = ["set", "--cone", "zone"],
 ) {
 	return async (tree: string) => {
@@ -32,10 +47,20 @@ function sparseHolding(
 		mkdirSync(join(tree, "elsewhere"));
 		await commit(tree, "zone/kept.txt", "kept\n");
 		await commit(tree, "elsewhere/left.txt", "left\n");
+		await commit(tree, "elsewhere/other.txt", "other\n");
 		await git(tree, "sparse-checkout", ...stood);
 		for (const [name, text] of Object.entries(written)) {
+			const path = join("elsewhere", name);
 			mkdirSync(join(tree, "elsewhere"), { recursive: true });
-			writeFileSync(join(tree, "elsewhere", name), text);
+			if (text !== undefined) {
+				writeFileSync(join(tree, path), text);
+				continue;
+			}
+			// Git marks a file its checkout leaves out to be skipped, and
+			// shows no removal of one so marked: the mark goes as it does
+			// when git finds the file written out.
+			await git(tree, "update-index", "--no-skip-worktree", path);
+			rmSync(join(tree, path), { force: true });
 		}
 	};
 }
@@ -78,6 +103,64 @@ describe("a tree carried from a sparse checkout", () => {
 				await git(tree, "status", "--porcelain"),
 				"its changes came as they were left, none staged",
 			).toBe("M README.md\n M elsewhere/left.txt\n?? draft.txt");
+			expect(
+				existsSync(join(tree, "elsewhere", "other.txt")),
+				"the file beside it, which nobody wrote, is still left out",
+			).toBe(false);
+		},
+	);
+
+	// Applied through the index, the removal is staged; putting the
+	// index back as the head has it marks the entry to be skipped once
+	// more, and git then shows no removal at all (run on git 2.56.1).
+	it.each(KEPT_AS)(
+		"takes the removal of a tracked file its checkout leaves out, kept as %s",
+		async (_, stood) => {
+			const { from } = await carried(
+				undefined,
+				{},
+				sparseHolding({ "left.txt": undefined }, stood),
+			);
+
+			const { whole, tree } = await arrived(from);
+
+			expect(whole, "it arrived whole").toBe(true);
+			expect(
+				await git(tree, "status", "--porcelain"),
+				"the removal came as it was left, not staged",
+			).toBe("M README.md\n D elsewhere/left.txt\n?? draft.txt");
+			expect(
+				existsSync(join(tree, "elsewhere")),
+				"nothing its checkout leaves out was written",
+			).toBe(false);
+		},
+	);
+
+	it.each(KEPT_AS)(
+		"takes a file never added beside an edit its checkout leaves out, kept as %s",
+		async (_, stood) => {
+			const { from } = await carried(
+				undefined,
+				{},
+				sparseHolding(
+					{ "left.txt": "edited by hand\n", "new.txt": "never added\n" },
+					stood,
+				),
+			);
+
+			const { whole, tree } = await arrived(from);
+
+			expect(whole, "it arrived whole").toBe(true);
+			expect(
+				readFileSync(join(tree, "elsewhere", "new.txt"), "utf8"),
+				"the file stands where it arrived",
+			).toBe("never added\n");
+			expect(
+				await git(tree, "status", "--porcelain", "--untracked-files=all"),
+				"it came never added, as it was left",
+			).toBe(
+				"M README.md\n M elsewhere/left.txt\n?? draft.txt\n?? elsewhere/new.txt",
+			);
 		},
 	);
 
@@ -97,7 +180,7 @@ describe("a tree carried from a sparse checkout", () => {
 		).toBe("never added\n");
 	});
 
-	it("leaves out of the tree it arrives as what its checkout leaves out and nothing changed", async () => {
+	it("records nothing for the files its checkout leaves out and nobody wrote", async () => {
 		const { from } = await carried(undefined, {}, sparseHolding({}));
 
 		const { whole, tree } = await arrived(from);
@@ -106,7 +189,11 @@ describe("a tree carried from a sparse checkout", () => {
 		expect(await git(tree, "sparse-checkout", "list")).toBe("zone");
 		expect(
 			await git(tree, "status", "--porcelain"),
-			"its changes came as they were left",
+			"its changes came as they were left, no file recorded removed",
 		).toBe("M README.md\n?? draft.txt");
+		expect(
+			existsSync(join(tree, "elsewhere")),
+			"what its checkout leaves out is left out where it arrived",
+		).toBe(false);
 	});
 });

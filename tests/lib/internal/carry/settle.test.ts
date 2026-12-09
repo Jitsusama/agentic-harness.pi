@@ -8,12 +8,14 @@ import { spawn } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { type Exec, spawnExec } from "../../../../lib/core/exec/index.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import {
 	holderIn,
@@ -66,7 +68,16 @@ async function sparseWithout(
 	mkdirSync(join(tree, "elsewhere"));
 	await commit(tree, "zone/kept.txt", "kept\n");
 	await commit(tree, "elsewhere/left.txt", "left\n");
+	await commit(tree, "elsewhere/other.txt", "other\n");
 	await git(tree, "sparse-checkout", "set", "--cone", ...kept, "zone");
+}
+
+/** What the patches carried into `from` say, one after another. */
+function patchesIn(from: string): string {
+	return readdirSync(from)
+		.filter((name) => name.endsWith(".patch"))
+		.map((name) => readFileSync(join(from, name), "utf8"))
+		.join("");
 }
 
 async function carried(
@@ -87,12 +98,16 @@ async function carried(
 async function settled(
 	home: string,
 	from: string,
-	{ runsHere = false, holder }: { runsHere?: boolean; holder?: string } = {},
+	{
+		runsHere = false,
+		holder,
+		through = exec,
+	}: { runsHere?: boolean; holder?: string; through?: Exec } = {},
 ): Promise<{ whole: boolean; lines: SettleLine[]; forgot: string[] }> {
 	const lines: SettleLine[] = [];
 	const forgot: string[] = [];
 	const whole = await settle({
-		exec,
+		exec: through,
 		from,
 		session: "s-1",
 		home,
@@ -229,8 +244,9 @@ describe("letting the old place go", () => {
 	});
 
 	// Git told to assume a file unchanged shows no edit to it either
-	// (run on git 2.56.1: its status is empty and its add ends well).
-	it("keeps a tree holding a file git is told to assume unchanged", async () => {
+	// (run on git 2.56.1: its status is empty and its add ends well), so
+	// the carry has git look at each such file once more before its add.
+	it("carries an edit to a file git is told to assume unchanged, and lets the tree go", async () => {
 		const { home, tree, from } = await homeWithWorktree();
 		await git(tree, "update-index", "--assume-unchanged", "work.txt");
 		writeFileSync(join(tree, "work.txt"), "edited by hand\n");
@@ -238,14 +254,29 @@ describe("letting the old place go", () => {
 
 		const { whole, lines } = await settled(home, from);
 
+		expect(patchesIn(from), "the edit went with the carry").toContain(
+			"+edited by hand",
+		);
+		expect(lines[0]).toMatchObject({ kind: "tree", did: "let go" });
+		expect(whole, "it settled").toBe(true);
+	});
+
+	it("keeps a tree whose file git is told to assume unchanged was edited since the carry", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await git(tree, "update-index", "--assume-unchanged", "work.txt");
+		await carried(home, from, [tree]);
+		writeFileSync(join(tree, "work.txt"), "edited after the carry\n");
+
+		const { whole, lines } = await settled(home, from);
+
 		expect(whole, "it didn't settle").toBe(false);
 		expect(lines[0]).toMatchObject({
 			kind: "tree",
 			did: "kept",
-			why: expect.stringMatching(/^It holds work\.txt, which git/u),
+			why: expect.stringMatching(/uncommitted changes differ/u),
 		});
 		expect(readFileSync(join(tree, "work.txt"), "utf8")).toBe(
-			"edited by hand\n",
+			"edited after the carry\n",
 		);
 	});
 
@@ -267,9 +298,8 @@ describe("letting the old place go", () => {
 		expect(lines[0]).toMatchObject({
 			kind: "tree",
 			did: "kept",
-			why: expect.stringMatching(
-				/^git couldn't list what it passes over: .*index/su,
-			),
+			// Git's own reason follows, in whatever language it speaks here.
+			why: expect.stringMatching(/^git couldn't list what it passes over: \S/u),
 		});
 		expect(existsSync(tree), "the tree stands").toBe(true);
 	});
@@ -280,6 +310,74 @@ describe("letting the old place go", () => {
 		await carried(home, from, [tree]);
 
 		const { whole, lines } = await settled(home, from);
+
+		expect(lines[0]).toMatchObject({ kind: "tree", did: "let go" });
+		expect(whole, "it settled").toBe(true);
+	});
+
+	// The edit is written with no git run between it and the carry, so
+	// the carry reads the index as the sparse checkout left it.
+	it.each([
+		["cones", []],
+		["cones in a sparse index", ["--sparse-index"]],
+	] as const)(
+		"lets go of a sparse tree whose edit outside its patterns went with the carry, kept as %s",
+		async (_, kept) => {
+			const { home, tree, from } = await homeWithWorktree();
+			await sparseWithout(tree, ...kept);
+			mkdirSync(join(tree, "elsewhere"));
+			writeFileSync(join(tree, "elsewhere", "left.txt"), "edited by hand\n");
+			await carried(home, from, [tree]);
+
+			const { whole, lines } = await settled(home, from);
+
+			expect(patchesIn(from), "the edit went with the carry").toContain(
+				"+edited by hand",
+			);
+			expect(lines[0]).toMatchObject({ kind: "tree", did: "let go" });
+			expect(whole, "it settled").toBe(true);
+		},
+	);
+
+	it("keeps a sparse tree edited outside its patterns since the carry", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		await sparseWithout(tree);
+		await carried(home, from, [tree]);
+		mkdirSync(join(tree, "elsewhere"));
+		writeFileSync(join(tree, "elsewhere", "left.txt"), "edited after\n");
+
+		const { whole, lines } = await settled(home, from);
+
+		expect(whole, "it didn't settle").toBe(false);
+		expect(lines[0]).toMatchObject({
+			kind: "tree",
+			did: "kept",
+			why: expect.stringMatching(/uncommitted changes differ/u),
+		});
+		expect(
+			readFileSync(join(tree, "elsewhere", "left.txt"), "utf8"),
+			"nothing was lost",
+		).toBe("edited after\n");
+	});
+
+	// A sparse checkout of a large repository lists nearly all of it as
+	// skipped: World's index, listed whole, ran to 284,626,480 characters
+	// on a cloud room, past what one command may say. The ceiling here
+	// is small and the tree's index wide, to the same effect.
+	it("lets go of a sparse tree whose index lists past what a command may say", async () => {
+		const { home, tree, from } = await homeWithWorktree();
+		mkdirSync(join(tree, "wide"));
+		for (let i = 0; i < 80; i++) {
+			writeFileSync(join(tree, "wide", `${"file-".repeat(12)}${i}.txt`), "");
+		}
+		await git(tree, "add", "wide");
+		await git(tree, "commit", "-q", "-m", "add a wide folder");
+		await sparseWithout(tree);
+		await carried(home, from, [tree]);
+
+		const { whole, lines } = await settled(home, from, {
+			through: spawnExec({ maxOutputChars: 4000 }),
+		});
 
 		expect(lines[0]).toMatchObject({ kind: "tree", did: "let go" });
 		expect(whole, "it settled").toBe(true);
