@@ -731,7 +731,7 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 		failed(workspaces, LEFT);
 		saidHome(workspaces, LEFT + 90_000, { arriving: true });
 
-		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([]);
+		expect(dropWrongCarries(asked(workspaces)).stood).toEqual([]);
 
 		expect(existsSync(file), "its done file stands").toBe(false);
 		expect(existsSync(openedIn(workspaces)), "set aside as opened").toBe(true);
@@ -745,7 +745,7 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 		dropFailedCarries(asked(workspaces));
 		saidHome(workspaces, LEFT + 90_000, { whole: true });
 
-		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([]);
+		expect(dropWrongCarries(asked(workspaces)).stood).toEqual([]);
 
 		expect(existsSync(asideIn(workspaces)), "what was set aside").toBe(false);
 		expect(existsSync(openedIn(workspaces)), "set aside as opened").toBe(true);
@@ -760,8 +760,8 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 		const here = done(stayed, LEFT);
 		failed(stayed, LEFT);
 
-		expect(dropWrongCarries(asked(went))).toEqual([]);
-		expect(dropWrongCarries(asked(stayed))).toEqual([]);
+		expect(dropWrongCarries(asked(went)).stood).toEqual([]);
+		expect(dropWrongCarries(asked(stayed)).stood).toEqual([]);
 
 		expect(existsSync(gone), "the carry that went").toBe(true);
 		expect(existsSync(here), "the carry that failed").toBe(true);
@@ -779,7 +779,7 @@ describe("setting aside each carry of a session whose word was wrong, opened her
 		);
 		saidHome(workspaces, LEFT + 90_000, { arriving: true });
 
-		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([
+		expect(dropWrongCarries(asked(workspaces)).stood).toEqual([
 			{
 				file: join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`),
 				why: `${join(workspaces, QUEST, "handover", HERE)} is a link or no folder, so the carry isn't placed through it.`,

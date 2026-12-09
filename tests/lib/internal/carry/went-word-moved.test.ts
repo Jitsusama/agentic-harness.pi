@@ -234,7 +234,14 @@ describe("letting a session in here on the word that its carry failed", () => {
 				linkSync(from, to);
 			});
 
-			expect(settled).toEqual({ away: { at: later, quests: [QUEST] } });
+			// The word that still lies there answers the carry before.
+			expect(settled).toEqual({
+				away: {
+					at: later,
+					quests: [QUEST],
+					doubted: "it answers another done file than this one",
+				},
+			});
 			expect(JSON.parse(readFileSync(file, "utf8")).at).toBe(stampOf(later));
 			expect(existsSync(asideIn(workspaces)), "set aside").toBe(false);
 		},
@@ -331,7 +338,7 @@ describe("letting a session in here on the word that its carry failed", () => {
 		utimesSync(aside, LEFT / 1000, LEFT / 1000);
 		saidHome(workspaces, LEFT + 90_000, { whole: true });
 
-		expect(dropWrongCarries(asked(workspaces)), "left standing").toEqual([]);
+		expect(dropWrongCarries(asked(workspaces)).stood).toEqual([]);
 
 		expect(readdirSync(dirname(file)).sort()).toEqual([
 			`${SESSION}.carry-failed.json`,
