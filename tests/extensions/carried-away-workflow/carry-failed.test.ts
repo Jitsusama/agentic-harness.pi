@@ -56,6 +56,10 @@ afterEach(putBack);
 
 const LINE = "This session was carried to kestrel and is closing here.";
 
+/** What a person is asked to do with a carry's file that couldn't be moved to its name `as`. */
+const byHandTo = (handover: string, as: "dropped" | "opened") =>
+	`rename it by hand to ${join(handover, `${SESSION}.carry-${as}.json`)}, and don't remove it, since a later word of that carry is weighed against it there`;
+
 describe("a start on a session whose carry from here failed before it left", () => {
 	it("is let in, asking no node where it went", async () => {
 		const workspaces = failedCarry(carried());
@@ -177,7 +181,7 @@ describe("a start on a session whose carry from here failed before it left", () 
 			expect(existsSync(join(real, `${SESSION}.done.json`)), "it stands").toBe(
 				true,
 			);
-			const line = `carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`;
+			const line = `carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: ${byHandTo(handover, "dropped")}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`;
 			expect(said).toEqual(mode === "tui" ? [{ line, kind: "warning" }] : []);
 			expect(written).toEqual(mode === "tui" && !under ? [] : [`${line}\n`]);
 		},
@@ -203,6 +207,9 @@ describe("a start on a session whose carry from here failed before it left", () 
 
 		await exitListenersOf(async () => start(handlers, ctx));
 
+		// One look more before the first would take the word ahead of it,
+		// and the start be turned away without ever being let in.
+		expect(looks, "looks at its carries").toBe(2);
 		expect(existsSync(wordIn(workspaces)), "the word stands").toBe(false);
 		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(false);
 		expect(turnedAway(SESSION)).toContain("was carried from this machine");
@@ -275,7 +282,7 @@ describe("a start the person's variable opens on a session away by one carry, an
 		await start(loaded({ workspaces, process: naming }), ctx);
 
 		expect(said.map(({ line }) => line).slice(1)).toEqual([
-			`carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
+			`carried-away: ${SESSION}: its carry from here failed before it left, but its done file, ${doneFileIn(workspaces)}, couldn't be set aside, so a later carry of its quest would push it again: ${byHandTo(handover, "dropped")}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
 		]);
 	});
 });
@@ -493,27 +500,52 @@ describe("a start the person's variable opens on a session whose carry's word wa
 		expect(said[0]?.line).not.toContain("Its node said");
 	});
 
-	it("opens it all the same where that done file can't be set aside, and says a start without the variable is turned away again", async () => {
-		const workspaces = wrong();
-		const handover = dirname(doneFileIn(workspaces));
-		const real = join(dirname(handover), "real");
-		renameSync(handover, real);
-		symlinkSync(real, handover);
-		const handlers = loaded({ workspaces, process: naming });
-		const { ctx, said } = context("tui");
+	// A host's conversation has a screen only while a window views it:
+	// its journal keeps the line once that window is gone.
+	it.each([
+		["on its screen alone", false],
+		["on its screen and, under a host, on standard error", true],
+	])(
+		"opens it all the same where that done file can't be set aside, and says %s that a start without the variable is turned away again",
+		async (_where, under) => {
+			const uninstall = under
+				? installHost({ kind: "pi-durable" } as unknown as Host)
+				: () => undefined;
+			const workspaces = wrong();
+			const handover = dirname(doneFileIn(workspaces));
+			const real = join(dirname(handover), "real");
+			renameSync(handover, real);
+			symlinkSync(real, handover);
+			const handlers = loaded({ workspaces, process: naming });
+			const { ctx, said } = context("tui");
+			const written: string[] = [];
+			const stderr = vi
+				.spyOn(process.stderr, "write")
+				.mockImplementation((text) => {
+					written.push(String(text));
+					return true;
+				});
+			try {
+				await start(handlers, ctx);
+			} finally {
+				stderr.mockRestore();
+				uninstall();
+			}
 
-		await start(handlers, ctx);
-
-		expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
-		const [opened, ...rest] = said.map(({ line }) => line);
-		expect(opened).toContain(
-			" Its node said that carry failed before it left, but a machine said home since that its arrival there began. ",
-		);
-		expect(opened).not.toContain("set aside for good");
-		expect(rest).toEqual([
-			`carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
-		]);
-	});
+			expect(takesInput(handlers, ctx), "it takes a prompt").toBe(true);
+			const [opened, ...rest] = said.map(({ line }) => line);
+			expect(opened).toContain(
+				" Its node said that carry failed before it left, but a machine said home since that its arrival there began. ",
+			);
+			expect(opened).not.toContain("set aside for good");
+			expect(rest).toEqual([
+				`carried-away: ${SESSION}: ${OPEN_HERE_ENV} opened it here, but the done file of its carry that a machine said it took, ${doneFileIn(workspaces)}, couldn't be set aside, so a start without ${OPEN_HERE_ENV} is turned away again: ${byHandTo(handover, "opened")}. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.`,
+			]);
+			expect(written).toEqual(
+				under ? [opened, ...rest].map((line) => `${line}\n`) : [],
+			);
+		},
+	);
 });
 
 // Its own carry marks a session turned away once its done file is

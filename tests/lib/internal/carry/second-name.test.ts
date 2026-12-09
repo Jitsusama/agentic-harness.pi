@@ -261,6 +261,29 @@ describe("a link under the first name", () => {
 		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
 		expect(names(), "names of the file it leads to").toBe(1);
 	});
+
+	// The call's own name lies in the folder too. A link put over it
+	// while the file is read, however long that takes, once had the
+	// file it leads to named there for good, with nothing said.
+	it("has the file it leads to never named, where it took the call's own name once the file there was judged", () => {
+		const { path, names } = hidden();
+		const { dir, file, setting } = standing({ name: following });
+
+		expect(() =>
+			setAsideNamed({
+				...setting,
+				meant: (own) => {
+					rmSync(own);
+					symlinkSync(path, own);
+					return true;
+				},
+			}),
+		).toThrow(/came to name something else/);
+
+		expect(held(file), "under its first name").toBe("the carry's\n");
+		expect(readdirSync(dir)).toEqual([FILE]);
+		expect(names(), "names of the file it leads to").toBe(1);
+	});
 });
 
 // Two starts of one session, or a start and the session still open,
@@ -487,6 +510,33 @@ describe("a name another file has by the time it is taken away", () => {
 		});
 
 		expect(held(file)).toBe("the newest carry's\n");
+		expect(held(aside)).toBe("the carry's\n");
+		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
+	});
+
+	// Removed for that, the newer carry's done file would stand nowhere:
+	// what a disk won't name there again is moved back.
+	it("stays that file's, where the disk won't name the newer file there again", () => {
+		const reads = [true, true];
+		const { dir, file, aside, setting } = standing();
+		const newer = join(dir, "newer");
+
+		setAsideNamed({
+			...setting,
+			said: () => {
+				if (reads.length === 2) {
+					writeFileSync(newer, "a newer carry's\n");
+					renameSync(newer, file);
+				}
+				return reads.shift() ?? false;
+			},
+			name: (from, to) => {
+				if (to === file && from.endsWith(".taken")) throw refused("EPERM");
+				linkSync(from, to);
+			},
+		});
+
+		expect(held(file)).toBe("a newer carry's\n");
 		expect(held(aside)).toBe("the carry's\n");
 		expect(readdirSync(dir).sort()).toEqual([ASIDE, FILE].sort());
 	});

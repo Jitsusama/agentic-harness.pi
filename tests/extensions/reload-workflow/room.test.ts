@@ -41,6 +41,7 @@ import {
 	type RestartAsk,
 } from "../../../lib/internal/session/park.ts";
 import { announceJobHost, type JobHost } from "../../../lib/jobs/index.ts";
+import { carriedNeverLeft } from "../../support/carry-never-left.ts";
 import { installTestHost } from "../../support/session-host.ts";
 import { quietFor, until } from "../../support/until.ts";
 
@@ -868,6 +869,20 @@ describe("a room's seat choosing its moment", () => {
 			await until("the seat to quit", () => room.quits.length > 0);
 		},
 	);
+
+	// A carry that carried holds until a look at its session's mark
+	// finds it never left; a seat nobody prompts gets no such look but
+	// its own.
+	it("goes where its carry never left, looking at its session's mark itself", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		const carry = carriedNeverLeft(SESSION, "optimus");
+		stops.push(carry.letGo);
+
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(carry.looks(), "looks at its mark").toBeGreaterThan(0);
+	});
 
 	it("stays when a run began while its node was asked, and asks again as that run ends", async () => {
 		const room = seat({ spreadMs: MINUTE });

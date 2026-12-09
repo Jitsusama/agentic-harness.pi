@@ -361,7 +361,7 @@ describe("a session that carried and stayed open here", () => {
 		const written = stderrOf(() => turnedAway("s-linked"));
 
 		expect(written).toEqual([
-			`carry: s-linked: ${STAYED} Its done file, ${done}, couldn't be set aside, so a later carry of its quest would push it again: move it away by hand. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
+			`carry: s-linked: ${STAYED} Its done file, ${done}, couldn't be set aside, so a later carry of its quest would push it again: rename it by hand to ${join(handover, "s-linked.carry-dropped.json")}, and don't remove it, since a later word of that carry is weighed against it there. What moving it said: ${handover} is a link or no folder, so the carry isn't placed through it.\n`,
 		]);
 		expect(turnedAway("s-linked")).toBeUndefined();
 		expect(existsSync(join(real, "s-linked.done.json")), "it stands").toBe(
@@ -393,6 +393,9 @@ describe("a session that carried and stayed open here", () => {
 
 		const written = stderrOf(() => turnedAway("s-unsaid"));
 
+		// One look more before the first would take the word ahead of it,
+		// and the mark never be looked at afresh.
+		expect(looks, "looks at its carries").toBe(2);
 		expect(existsSync(word), "the word stands").toBe(false);
 		expect(turnedAway("s-unsaid")).toBe(LEFT);
 		expect(told, "whoever latched it is told").toBe(0);
