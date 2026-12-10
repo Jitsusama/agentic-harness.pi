@@ -50,6 +50,7 @@ import {
 } from "../../../lib/internal/fence/fence-declaration.ts";
 import { declaredSandbox } from "../../../lib/internal/fence/fence-lifted.ts";
 import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
+import type { CwdSource } from "../../../lib/internal/quest/reopening/reopen.ts";
 import {
 	FIRST_TEXT_VARIABLE,
 	FIRST_WORDS_VARIABLE,
@@ -127,6 +128,8 @@ export interface HeldSpawn {
 	 * quest's tree, which another machine holds only by chance.
 	 */
 	readonly cwdNamed?: boolean;
+	/** What chose that folder, as spawn says it. */
+	readonly cwdSource?: CwdSource | "given";
 	/** The person's home here. */
 	readonly home: string;
 	/** The quest the new session loads. */

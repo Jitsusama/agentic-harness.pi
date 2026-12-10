@@ -10,8 +10,6 @@
  * itself chose is named as it is: the one it named, or the one the
  * session it reopens ran in.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type MakeRoomFolder,
@@ -20,6 +18,7 @@ import {
 	spawnHeld,
 	startNames,
 } from "../../../../extensions/quest-workflow/verbs/spawn-held.ts";
+import type { CwdSource } from "../../../../lib/internal/quest/reopening/reopen.ts";
 import type { NodeStart } from "../../../../lib/mesh/node.ts";
 import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 
@@ -44,7 +43,7 @@ function asking(
 	more: {
 		command?: string;
 		machine?: string;
-		cwdNamed?: boolean;
+		cwdSource?: CwdSource | "given";
 		dryRun?: boolean;
 	} = {},
 ) {
@@ -55,7 +54,7 @@ function asking(
 		sandbox: "fence",
 		command: more.command ?? "pi",
 		cwd,
-		...(more.cwdNamed !== undefined ? { cwdNamed: more.cwdNamed } : {}),
+		...(more.cwdSource !== undefined ? { cwdSource: more.cwdSource } : {}),
 		home: "/home/worker",
 		questId: QUEST,
 		layout: "tab",
@@ -150,7 +149,9 @@ describe("a start asked of another room from the asker's own lane", () => {
 		expect(outcome.ok && outcome.message).toContain(
 			"to start a held session in a folder of its own made under /world/trees",
 		);
-		expect(outcome.ok && outcome.message).not.toContain(ASKERS_LANE);
+		expect(outcome.ok && outcome.message).not.toContain(
+			`session in ${ASKERS_LANE}`,
+		);
 	});
 });
 
@@ -159,7 +160,7 @@ describe("a lane's folder the call itself chose", () => {
 		const { asked, start } = node();
 		const { made, make } = making();
 		await spawnHeld(
-			asking(WITHIN_IT, { cwdNamed: true }),
+			asking(WITHIN_IT, { cwdSource: "given" }),
 			start,
 			share,
 			named(),
@@ -169,17 +170,86 @@ describe("a lane's folder the call itself chose", () => {
 		expect(asked[0]?.folder).toBe(WITHIN_IT);
 	});
 
-	it("is the one the call named or the reopened session's, as spawn passes it", () => {
-		const source = readFileSync(
-			join(
-				import.meta.dirname,
-				"../../../../extensions/quest-workflow/verbs/session.ts",
-			),
-			"utf8",
+	it("is the one the call named or the one its reopened session ran in, by what chose it", async () => {
+		// Each way spawn has of choosing a folder, and whether the call
+		// itself chose it. A reopen's is named as it is, since pi finds a
+		// session only among the logs of the folder it starts in: a lane of
+		// its own would open a pi with no session, where a node that hasn't
+		// the folder says so.
+		const chose: Record<CwdSource | "given", boolean> = {
+			given: true,
+			reopened: true,
+			tree: false,
+			session: false,
+			repoRoot: false,
+			ancestorRepoRoot: false,
+			spawner: false,
+			home: false,
+			strict: false,
+		};
+		for (const [source, named_] of Object.entries(chose)) {
+			const { asked, start } = node();
+			await spawnHeld(
+				asking(WITHIN_IT, { cwdSource: source as CwdSource | "given" }),
+				start,
+				share,
+				named(),
+				making().make,
+			);
+			expect(asked[0]?.folder === WITHIN_IT, source).toBe(named_);
+		}
+	});
+
+	it("says nothing of a folder left out, none being", async () => {
+		const { start } = node();
+		const outcome = await spawnHeld(
+			asking(WITHIN_IT, { cwdSource: "given" }),
+			start,
+			share,
+			named(),
+			making().make,
 		);
-		expect(source).toContain(
-			'cwdNamed: cwdSource === "given" || cwdSource === "reopened",',
+		expect(outcome.ok && outcome.message).not.toContain("alone");
+	});
+});
+
+describe("what a start that left the asker's lane out says", () => {
+	const LEFT = `${WITHIN_IT} is a folder of this machine's alone, so the start named none of it; a folder that stands on ${OTHER_ROOM}, given as cwd, is named as it is.`;
+
+	it("names the folder left out and how to choose one, for a pi", async () => {
+		const { start } = node();
+		const outcome = await spawnHeld(
+			asking(WITHIN_IT),
+			start,
+			share,
+			named(),
+			making().make,
 		);
+		expect(outcome.ok && outcome.message).toContain(` ${LEFT}`);
+	});
+
+	it("says it for a command that is no pi, which begins in the trees", async () => {
+		const { start } = node();
+		const outcome = await spawnHeld(
+			asking(WITHIN_IT, { command: "nix flake check" }),
+			start,
+			share,
+			named(),
+			making().make,
+		);
+		expect(outcome.ok && outcome.message).toContain(` ${LEFT}`);
+	});
+
+	it("says it in a plan", async () => {
+		const { start } = node();
+		const outcome = await spawnHeld(
+			asking(WITHIN_IT, { dryRun: true }),
+			start,
+			share,
+			named(),
+			making().make,
+		);
+		expect(outcome.ok && outcome.message).toContain(` ${LEFT}`);
 	});
 });
 
@@ -228,7 +298,7 @@ describe("a start asked of a machine that is no room from the asker's lane", () 
 	it("names the lane where the call chose it", async () => {
 		const { asked, start } = node();
 		await spawnHeld(
-			asking(WITHIN_IT, { machine: "equilibrius", cwdNamed: true }),
+			asking(WITHIN_IT, { machine: "equilibrius", cwdSource: "given" }),
 			start,
 			share,
 			named(),
