@@ -83,6 +83,16 @@ describe("releasing a tree a carry brought", () => {
 		]);
 	});
 
+	// The refusal is the carry's provider's alone.
+	it("still gives back a tree the tool cut itself", async () => {
+		const { key, path } = await cut();
+
+		const released = await work({ action: "release", tree: key });
+
+		expect(released.text).toBe(`${GLYPH.named} Released ${key}.`);
+		expect(existsSync(path), "the tree still stands").toBe(false);
+	});
+
 	// What the refusal says to do: the record of a tree moved out by
 	// hand goes when the trees are next listed.
 	it("forgets one moved out by hand, as its refusal says", async () => {
