@@ -1,15 +1,22 @@
 /**
- * The `work` section's switch for the node's word freeing a tree.
+ * The `work` section's switch for the node's word freeing a tree
+ * outright.
  *
  * A node says a session ended and that it watched it leave, and a tree
  * a quest claims until spent is taken by that word. What a node reads
  * of a leaving has been wrong before: a build older than the fix for
  * a look that read nothing says a leaving it never saw. Nothing in a
  * reader's answer says which build its node runs, so the machine's
- * owner says it: the word frees only where the package config turns
- * this on, and everywhere else it keeps trees and frees none. Off is
- * the default, so a machine nobody has judged takes what it took
- * before.
+ * owner says it: the word takes a tree outright only where the
+ * package config turns this on. Off is the default, so a machine
+ * nobody has judged takes outright what it took before.
+ *
+ * It guards the outright take and no more. A sweep that paces its
+ * removals puts the work of a claimed tree aside by the node's whole
+ * word with this off as with it on (sweep.ts): the tree leaves its
+ * folder, and all it held stands under a ref it comes back whole
+ * from, so a wrong word there costs a restore and no work. No setting
+ * stops that road.
  *
  * It is read from the home folder's settings alone, never from where
  * `XDG_CONFIG_HOME` points: the fence keeps the home folder's settings
@@ -25,7 +32,8 @@
  *
  * The home folder is this process's own, as the fence that guards it
  * reads it. The package config's other settings are still read by the
- * config home; this is the one that lets a tree be removed.
+ * config home; this is the one that lets a tree be removed with
+ * nothing of it put aside.
  */
 
 import { realpath } from "node:fs/promises";

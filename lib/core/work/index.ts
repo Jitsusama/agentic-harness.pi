@@ -43,7 +43,12 @@ export type {
 	CarryOutcome,
 } from "./carry.ts";
 export { carrySession, carryTree } from "./carry.ts";
-export type { SweptTrees, TreeClaims, WorkApi } from "./events.ts";
+export type {
+	SweptAside,
+	SweptTrees,
+	TreeClaims,
+	WorkApi,
+} from "./events.ts";
 export {
 	WORK_READY,
 	WORK_REGISTER_TREE_PROVIDER,

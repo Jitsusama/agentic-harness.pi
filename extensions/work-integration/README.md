@@ -471,9 +471,10 @@ now loses one keep among the ended trees and no other: the one that
 held a claimed tree on a branch no remote holds. That road reads the
 tree again just before it goes, for a stash made on its branch, a
 commit only its own history holds and a file git's status hides, and
-its branch stays in the checkout. Every other keep stands as it did:
-a claimed tree a stash was made on stays, and so does a detached one
-at a commit no remote holds or with one only its history holds. It
+its branch stays in the checkout. No other keep is lifted for a tree
+taken outright: a claimed tree a stash was made on stays, and so
+does a detached one at a commit no remote holds or with one only its
+history holds, until its work is put aside as said further on. It
 is counted spent only where every record of that tree, of one around
 it and of one within it reads `free`, each of its sessions an end the
 node watched leave (by `own`, `seen` and `leaving`, those three), and
@@ -540,10 +541,13 @@ package config's `work` section. A node says it watched a session
 leave, and a build of it older than its fix for a look that read
 nothing says so of a leaving it never saw; no answer says which
 build a node runs, so the config does. It is off unless written, the
-word then keeping trees as before and freeing none, and it is read
+word then taking no tree outright, and it is read
 only where all else is sound, so a machine with it off still says in
 `unfreed` what else stands in the way. The first runs on a machine
-are worth reading for those three before it is turned on. The switch
+are worth reading for those three before it is turned on. The
+switch guards the outright take alone: with it off, a claimed tree's
+work still goes aside under a ref by the nodes' whole word, as said
+further on, and no setting stops that. The switch
 is read from `~/.config/pi/agentic-harness.pi/config.json` alone,
 which the fence keeps read-only to every command, and never from
 where `XDG_CONFIG_HOME` points; `unfreed` names that file. The fence
@@ -824,7 +828,13 @@ files that no build makes again included, and writes it as a commit
 under `refs/pi-aside/` in the tree's repository. A commit beside it
 keeps what was staged apart from what was not, and each commit only
 the tree's reflog held is made a parent. The tree's entry in `taken`
-names the ref as `aside`, and the ref's commit says the git commands
+names the ref as `aside` and the checkout whose repository holds it
+as `asideIn`. The sweep tells whoever listed the tree both, and a
+quest that listed it journals them, a finished quest too, since its
+listing goes with the tree and no quest reads the sweep's log. A tree
+whose leftovers then wouldn't go is refused, and its entry names both
+the same way, so its quest is told as well. The ref's commit says the
+git commands
 that bring the tree back as it stood, each word quoted for a shell:
 cut it at the commit it stood at, write its files, stage what was
 staged, then stand it on its branch, which stays. Where the tree
@@ -832,14 +842,36 @@ can't then be removed, its refusal names the ref that holds its work.
 What is held is every file, so a secret git ignored is now an object
 in the repository's store, shared by every worktree of it, and a
 push that mirrors every ref carries `refs/pi-aside/` with it.
-Never a tree a quest claims or one nothing recorded the cutting of,
-and only once its HEAD has stood still a day. A tree kept for such
+Never a tree nothing recorded the cutting of, and only once its HEAD
+has stood still a day. A tree a quest claims goes this way only once
+its claim is spent: claimed until spent, with every record of it
+read `free` by the nodes' whole word, by the rules above for a claim
+counted spent, and with nothing weighed, so a tree a node says
+`lesser` of stays. The switch for a word that frees is not read for
+this. It guards a tree taken outright, and this one comes back whole
+from its ref where the word was wrong. Such a tree goes where the
+claim alone kept it too, for a branch or a commit no remote holds,
+its branch staying. One a stash was made on stays whatever else it
+holds, since a stash lives in no tree and the ref would hold none
+of it. The tree's records are read again under their lock against
+what the nodes said, and one whose records name another session by
+then is kept, saying its claim no longer reads as spent. The ref's
+commit names the quests that claimed it and the word their claim
+was counted spent by, its entry in `taken` names them as
+`claimedBy` where the claims name any, and the log line's
+`node.asideClaimSpent` counts such trees apart from `node.spent`.
+Its `node.asideUnspent` counts, by reason, the claimed trees the
+whole word counted unspent, as `node.unspent` does for the word
+that frees; a run that paces no removals judges none and says
+neither. A tree kept for such
 work that a run does not put aside says every reason after its
-keep: the run paces no removals, as one inside a session's host
-doesn't; a quest claimed it, spent or not; nothing recorded its
-cutting; git didn't read a snapshot's reflog; or its HEAD is not
-known to have stood still a day. A run remembers the keep alone,
-so a later run that may put the work aside does. A tree whose work
+keep, a keep a spent claim alone made among them: the run paces no
+removals, as one inside a session's host doesn't; a quest claimed it
+and its claim is not spent; a stash was made on it; nothing
+recorded its cutting; git didn't read a snapshot's reflog; or its
+HEAD is not known to have stood still a day. A run remembers the
+keep alone, so a later run that may put the work aside does. A tree
+whose work
 can't be held whole is put back as it was, its index byte for byte,
 and kept saying both reasons: a rebase, merge, pick, revert or
 bisect part way; a submodule or a repository inside it; a file git
@@ -1080,6 +1112,14 @@ once every file it names is in place:
   "at": "2026-12-07T12:00:00.124Z"
 }
 ```
+
+A session's file goes as it is up to 64 MiB and gzipped past that,
+named with `.gz`, which arriving unzips. Every file but the done
+file is held to the 512 MiB mycelium's share takes, a log's gzip
+included, and a log longer than the 2 GiB an arrival unzips one to
+is refused where it leaves. A carry refused so writes no done file,
+and its session stays. Until a log is whole on the other machine
+its session runs on neither, so a long log is a long wait.
 
 Paths are within home, since the other machine's home is
 elsewhere. `bundle` holds the commits no remote has and is absent

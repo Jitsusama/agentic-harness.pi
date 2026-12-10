@@ -38,6 +38,7 @@ import {
 	markSweeperHere,
 	sweeperHereSince,
 } from "../../lib/core/work/sweep-rest.ts";
+import { readJourneyFile } from "../../lib/internal/quest/documents/journey.ts";
 import { cutTreeDir } from "../../lib/internal/work-records.ts";
 import {
 	exitCodeOf,
@@ -62,6 +63,8 @@ const seen = vi.hoisted(() => ({
 	releasing: false,
 	trees: 1,
 	partly: undefined as string | undefined,
+	/** The ref and repository the taken tree's work went aside under. */
+	aside: undefined as { aside: string; asideIn: string } | undefined,
 	othersFailed: undefined as string | undefined,
 	lockLost: false,
 	left: undefined as number | undefined,
@@ -187,7 +190,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			}
 		}
 		return {
-			taken: [{ path: SPENT, branch: "spent" }],
+			taken: [{ path: SPENT, branch: "spent", ...seen.aside }],
 			refused: [],
 			kept: [],
 			dropped: [],
@@ -241,6 +244,7 @@ beforeEach(() => {
 	seen.releasing = false;
 	seen.trees = 1;
 	seen.partly = undefined;
+	seen.aside = undefined;
 	seen.othersFailed = undefined;
 	seen.lockLost = false;
 	seen.left = undefined;
@@ -1686,6 +1690,23 @@ it("fails before sweeping when another realm's quests can't be listed", async ()
 	} finally {
 		chmodSync(realm, 0o700);
 	}
+});
+
+it("has the quest that listed a tree journal where its work went aside", async () => {
+	// The whole chain in the process that sweeps unattended: what the
+	// sweep took, what its end says of it, and the quest's own Journey.
+	questListing(SPENT);
+	seen.aside = { aside: "refs/pi-aside/spent", asideIn: "/src/repo" };
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how the run ended").toBe("ran");
+	const journey = readJourneyFile(
+		join(seen.quests, "QEST-20260731-AAAAAA"),
+	).join("\n");
+	expect(journey).toContain(
+		`took the ended tree at \`${SPENT}\` and put the work only it held aside under \`refs/pi-aside/spent\` in the repository at \`/src/repo\``,
+	);
 });
 
 it("fails before sweeping when a quest can't be read for its claims", async () => {

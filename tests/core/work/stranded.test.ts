@@ -34,6 +34,7 @@ import {
 	CANT_SAY,
 	CUT_GRACE_MS,
 	HAND_LOCKED,
+	oneLine,
 	plainWords,
 	type StrandedRecords,
 	StuckAside,
@@ -161,6 +162,13 @@ describe("strandedTrees", () => {
 		const said = plainWords("a\u009b2Jb\u202ec\u2028d\u2066e");
 
 		expect(said).toBe("a 2Jb c d e");
+	});
+
+	it("says a name back on one line and whole, where plain words would cut it", () => {
+		const long = `/trees/${"deep/".repeat(60)}src`;
+
+		expect(oneLine(`${long}\n\u202eforged`)).toBe(`${long} forged`);
+		expect(plainWords(long)).toBe(`${long.slice(0, 200)}...`);
 	});
 
 	it("leaves out what is no worktree, and what the sweep is removing", () => {

@@ -343,6 +343,48 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 		);
 	});
 
+	it("still passes the whole word on for putting work aside where the switch is off", async () => {
+		const { said } = asking([whole()], { switchedOn: async () => false });
+
+		const answer = await said;
+
+		expect(answer.answers, "nothing goes outright by it").toBeUndefined();
+		expect(answer.whole?.map((one) => one.map((line) => line.is))).toEqual([
+			["free"],
+		]);
+	});
+
+	it("passes the whole word on beside the answers where the switch is on", async () => {
+		const { said } = asking([whole()]);
+
+		const answer = await said;
+
+		expect(answer.answers?.map((one) => one.map((line) => line.is))).toEqual([
+			["free"],
+		]);
+		expect(answer.whole).toEqual(answer.answers);
+	});
+
+	it("passes no whole word on where the word wasn't asked as one that may free", async () => {
+		const { said } = asking([whole()], {
+			freesNothing: () => "the reader isn't one the store holds",
+			switchedOn: async () => false,
+		});
+
+		const answer = await said;
+
+		expect(answer.whole).toBeUndefined();
+		expect(answer.unfreed).toBe("the reader isn't one the store holds");
+	});
+
+	it("passes no whole word on where a node's answer isn't read record by record", async () => {
+		const { said } = asking([whole(), PARTLY]);
+
+		const answer = await said;
+
+		expect(answer.whole).toBeUndefined();
+	});
+
 	describe("asked with no switch of the asker's own", () => {
 		let place: string;
 
@@ -458,6 +500,10 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 		expect(answer.stands).toEqual(new Map([["finished", "ended"]]));
 		expect(answer.unread).toBeUndefined();
 		expect(answer.answers).toBeUndefined();
+		expect(
+			answer.whole,
+			"what the search path's reader read puts no work aside either",
+		).toBeUndefined();
 		expect(answer.unfreed).toBe(
 			`the system's own reader wasn't read: the node's reader at ${LAID}/realm-1-worker.sock failed (exit 64): unrecognised subcommand`,
 		);

@@ -23,19 +23,10 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { snapshotsAmong } from "../work-records.ts";
-import {
-	carryAway,
-	carryQuestTrees,
-	type TreeCarried,
-	ZIPPED,
-} from "./carry-away.ts";
-import {
-	doneFileOf,
-	doneNames,
-	readHandover,
-	SHARE_LARGEST_FILE,
-} from "./handover.ts";
+import { carryAway, carryQuestTrees, type TreeCarried } from "./carry-away.ts";
+import { doneFileOf, doneNames, readHandover } from "./handover.ts";
 import { folderNamed } from "./held-once.ts";
+import { SHARE_TAKES, ZIPPED } from "./log-copy.ts";
 import { messageOf } from "./message.ts";
 import type { QuestHere } from "./quest-here.ts";
 import type { RoomTrees } from "./room-git.ts";
@@ -85,9 +76,9 @@ export interface CarryingRest {
 	 */
 	readonly timed: (subject: string, timed: Timed) => undefined;
 	/**
-	 * The largest session file that goes as it is, and the largest bundle
-	 * or patch any tree may send; `SHARE_LARGEST_FILE` unless a test names
-	 * one.
+	 * The largest file the share takes, a session's gzipped log or a
+	 * tree's bundle or patch; `SHARE_TAKES` unless a test names one, which
+	 * then is also the size past which a log goes gzipped.
 	 */
 	readonly largestFile?: number;
 }
@@ -98,7 +89,7 @@ export interface CarryingRest {
  */
 export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 	const { exec, into, home, here, say } = carrying;
-	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
+	const largest = carrying.largestFile ?? SHARE_TAKES;
 	const already = doneNames(listing(into)).filter(
 		(name) => !tooLargeToShare(into, name, largest),
 	);

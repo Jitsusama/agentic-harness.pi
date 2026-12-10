@@ -24,11 +24,11 @@
  * session. Whole or not, no carry places anything where placing would
  * take out the last copy of a snapshot's work (last-copy.ts).
  *
- * A session file larger than the largest a mycelium share carries goes
- * gzipped, named with `.gz`, which arriving unzips; any other goes as
- * it is, so a machine whose harness can't unzip still takes it. One
- * still larger once gzipped is refused, saying so, and no done file is
- * written for it.
+ * A session file past 64 MiB goes gzipped, named with `.gz`, which
+ * arriving unzips; any other goes as it is, so a machine whose harness
+ * can't unzip still takes it. One whose gzip is larger than a mycelium
+ * share takes, or longer than an arrival unzips one to, is refused,
+ * saying so, and no done file is written for it (log-copy.ts).
  *
  * Everything a carry writes is staged in the quest scratch's tmp/, which
  * the share never reads, and renamed into the handover only once the
@@ -41,16 +41,8 @@
  */
 
 import { createHash } from "node:crypto";
-import {
-	copyFileSync,
-	createReadStream,
-	createWriteStream,
-	rmSync,
-	statSync,
-} from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
-import { pipeline } from "node:stream/promises";
-import { constants, createGzip } from "node:zlib";
 import type { Exec } from "../../core/exec/index.ts";
 import { bundleTree, neededFrom } from "../../core/work/carry.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
@@ -61,7 +53,6 @@ import {
 	type HandedTree,
 	type Handover,
 	readHandover,
-	SHARE_LARGEST_FILE,
 	sizesIn,
 	underHome,
 	withinHome,
@@ -78,6 +69,7 @@ import {
 	refusedAsUnfinished,
 	refusedAsUnread,
 } from "./last-copy.ts";
+import { copyBeside, SHARE_TAKES, sized, ZIPPED } from "./log-copy.ts";
 import type { CarriedNote } from "./notes.ts";
 import { whyTopElsewhere } from "./own-top.ts";
 import {
@@ -133,7 +125,7 @@ export interface Carrying {
 	readonly notes?: readonly CarriedNote[];
 	/** The README of each quest above its own, the nearest first (above.ts). */
 	readonly above?: readonly CarriedAbove[];
-	/** The largest session file that goes as it is; `SHARE_LARGEST_FILE` unless a test names one. */
+	/** The largest file the share takes; `SHARE_TAKES` unless a test names one, which a log then goes gzipped past. */
 	readonly largestFile?: number;
 	/**
 	 * A time its done file says none before (handover.ts's `at`), as
@@ -175,9 +167,6 @@ export class CarryNotWhole extends Error {
 	}
 }
 
-/** What a gzipped session file's name ends in. */
-export const ZIPPED = ".gz";
-
 /** What became of one tree. */
 export type TreeCarried =
 	| {
@@ -218,7 +207,7 @@ async function carryAll(
 	const exec = ownSettingsAsideOnRoom(carrying.exec, carrying.room);
 	const watch = carrying.watch ?? stopwatch(Date);
 	// The file first, so one refused takes no tree's time.
-	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
+	const largest = carrying.largestFile ?? SHARE_TAKES;
 	const { file } = session;
 	const pins = pinsOf(carrying.pinned ?? [], into, home, session.id);
 	// Said before anything is staged, which could change none of it, for
@@ -461,7 +450,7 @@ export async function carryQuestTrees(
 	into: string,
 	home: string,
 	quest: string,
-	largest = SHARE_LARGEST_FILE,
+	largest = SHARE_TAKES,
 	watch: Stopwatch = stopwatch(Date),
 	pinned: readonly string[] = [],
 	room?: RoomTrees,
@@ -750,49 +739,4 @@ export function nameFor(path: string, owner: string): string {
 		.digest("hex")
 		.slice(0, 16);
 	return `${readable || "tree"}-${hash}`;
-}
-
-/**
- * Copies a session's file into the staging folder `stage`, answering its
- * name there: gzipped when it is larger than `largest`, so the share
- * takes it, and gzipped too when it grew past `largest` while copied. A
- * gzip still over `largest` is refused, since the share would refuse it
- * too.
- */
-async function copyBeside(
-	file: string,
-	stage: string,
-	largest: number,
-): Promise<string> {
-	const name = basename(file);
-	const size = statSync(file).size;
-	if (size <= largest) {
-		copyFileSync(file, join(stage, name));
-		if (statSync(join(stage, name)).size <= largest) return name;
-		// It grew while copied: no copy over what the share takes stays.
-		rmSync(join(stage, name), { force: true });
-	}
-	const zipped = `${name}${ZIPPED}`;
-	await pipeline(
-		createReadStream(file),
-		createGzip({ level: constants.Z_BEST_COMPRESSION }),
-		createWriteStream(join(stage, zipped)),
-	);
-	const gzipped = statSync(join(stage, zipped)).size;
-	if (gzipped > largest) {
-		throw new Error(
-			`its file ${name} is ${mib(size)} MiB, and ${mib(gzipped)} MiB gzipped, still over the ${mib(largest)} MiB the share carries, so it stays here until the share takes larger files`,
-		);
-	}
-	return zipped;
-}
-
-/** `bytes` in MiB, to one place. */
-function mib(bytes: number): string {
-	return (bytes / (1024 * 1024)).toFixed(1);
-}
-
-/** `bytes` in MiB, or in bytes when under one. */
-function sized(bytes: number): string {
-	return bytes < 1024 * 1024 ? `${bytes} bytes` : `${mib(bytes)} MiB`;
 }

@@ -16,16 +16,7 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { tidyTree } from "../files/remove-tree.ts";
 import { placeTakenOver } from "../quest/reopening/carried.ts";
-import { ZIPPED } from "./carry-away.ts";
-
-/**
- * The most a gzipped session file is unzipped to: 2 GiB. Logs gzip
- * about four to one, so the largest the share carries, 64 MiB gzipped,
- * unzips to about 256 MiB, an eighth of it. A gzip of 64 MiB can unzip
- * to a thousand times its size, which would fill the scratch's disk, so
- * unzipping stops there.
- */
-export const LARGEST_UNZIPPED = 2 * 1024 * 1024 * 1024;
+import { LARGEST_UNZIPPED, ZIPPED } from "./log-copy.ts";
 
 /** Where a session is placed, and how far its file may unzip. */
 export interface Placing {
@@ -40,7 +31,7 @@ export interface Placing {
 /**
  * Places the session `id` carried at `file` for `cwd`, as
  * `placeTakenOver` does, answering where. A file carried gzipped, as
- * one larger than the share takes is, is unzipped first into the
+ * a long one is (log-copy.ts), is unzipped first into the
  * scratch's tmp/, which is never shared, under its own name, and that
  * copy is removed once placed. One that unzips past
  * `placing.largestUnzipped` is refused, saying so, once it passes it.

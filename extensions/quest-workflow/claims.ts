@@ -27,11 +27,13 @@ import { basename, join, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/host.ts";
 import {
+	type SweptAside,
 	type SweptTrees,
 	type TreeClaims,
 	WORK_TREE_CLAIMS,
 	WORK_TREES_SWEPT,
 } from "../../lib/core/work/events.ts";
+import { oneLine } from "../../lib/core/work/stranded.ts";
 import { checkoutNamedBy } from "../../lib/core/work/sweep-branches.ts";
 import { everyRealmsDir, whyRealmsUnlisted } from "../../lib/internal/paths.ts";
 import { isId, prefixOf } from "../../lib/internal/quest/creation/id.ts";
@@ -46,9 +48,14 @@ import {
 	FRONT_MATTER_INVALID,
 	README_MISSING,
 } from "../../lib/internal/quest/discovery/discovery-walk.ts";
+import { appendJourneyByPath } from "../../lib/internal/quest/documents/append-journey.ts";
+import { readJourneyFile } from "../../lib/internal/quest/documents/journey.ts";
 import { isSealedStatus } from "../../lib/internal/quest/status.ts";
 import { canonicalPath } from "../../lib/internal/quest/workspace/git-signals.ts";
-import { treesHere } from "../../lib/internal/quest/workspace/tree-place.ts";
+import {
+	treePlace,
+	treesHere,
+} from "../../lib/internal/quest/workspace/tree-place.ts";
 import {
 	forgetBranchesFromQuest,
 	removeTreeFromQuest,
@@ -475,6 +482,8 @@ function inCutFolder(path: string): boolean {
  * Drop a tree a sweep took from every live quest that listed it, since
  * its folder is gone and a recut at its branch makes a new one. Logged
  * by the sweep itself, with the branch and the sessions that used it.
+ * Where the sweep put the tree's work aside, each of those quests
+ * journals the ref that holds it, as {@link forgetTaken} says.
  * What it writes rests on which quests list a tree now, so it waits on
  * each store signed afresh, off a host's thread. Nothing awaits it, so
  * whatever goes wrong is said on stderr, never thrown: an unheard
@@ -483,29 +492,72 @@ function inCutFolder(path: string): boolean {
 export function forgetSweptTrees(pi: ExtensionAPI, questsRoot: string): void {
 	pi.events.on(WORK_TREES_SWEPT, (data: unknown) => {
 		const swept = data as SweptTrees;
-		forgetTrees(questsRoot, swept.paths, swept.branchesGone).catch(
-			(error: unknown) => {
-				sayForgetFailed("any quest", error);
-			},
-		);
+		forgetTrees(
+			questsRoot,
+			swept.paths,
+			swept.branchesGone,
+			swept.asides ?? [],
+		).catch((error: unknown) => {
+			sayForgetFailed("any quest", error);
+		});
 	});
 }
 
 /**
  * Drop each tree in `paths` from every live quest that lists it, as
  * {@link forgetSweptTrees} does for a host's sweep, for a sweep in a
- * process of its own that waits on it before it ends.
+ * process of its own that waits on it before it ends. Every part is
+ * asked for, so a caller that drops what went aside doesn't compile.
+ * Where it fails, each ref no quest was told of is said on stderr
+ * first, since a sweep says it once.
  */
-export function forgetTrees(
+export async function forgetTrees(
 	questsRoot: string,
 	paths: readonly string[],
-	branchesGone?: readonly string[],
+	branchesGone: readonly string[] | undefined,
+	asides: readonly SweptAside[],
 ): Promise<void> {
-	return forgetTaken(
-		questsRoot,
-		new Set(paths),
-		branchesGone === undefined ? undefined : new Set(branchesGone),
+	// Said whole or left out: a part that is no name says nothing.
+	const said = asides.filter(
+		(one) =>
+			typeof one.path === "string" &&
+			typeof one.ref === "string" &&
+			typeof one.checkout === "string",
 	);
+	try {
+		await forgetTaken(
+			questsRoot,
+			new Set(paths),
+			branchesGone === undefined ? undefined : new Set(branchesGone),
+			said,
+		);
+	} catch (error) {
+		sayUntold("any quest", said);
+		throw error;
+	}
+}
+
+/** The ref and the repository that hold a swept tree's work, as words. */
+function asideWhere(aside: SweptAside): string {
+	return `\`${plain(aside.ref)}\` in the repository at \`${plain(aside.checkout)}\``;
+}
+
+/** What a sweep named, on one line and whole, so it forges no entry. */
+function plain(said: string): string {
+	return oneLine(said).replaceAll("`", "");
+}
+
+/**
+ * Say on stderr, a host's journal, where the work of each tree in
+ * `asides` went, as `whom` is not told of it and no later sweep says
+ * it again.
+ */
+function sayUntold(whom: string, asides: readonly SweptAside[]): void {
+	for (const aside of asides) {
+		process.stderr.write(
+			`[quest-workflow] ${whom} isn't told where the work of the swept tree at ${plain(aside.path)} went: it is under ${asideWhere(aside)}\n`,
+		);
+	}
 }
 
 /**
@@ -523,16 +575,32 @@ export function forgetTrees(
  * quest that lists no tree on it. Aliases name a branch alone, so a
  * branch of that name in another repository loses its alias with it,
  * unless the quest lists a tree on it.
+ *
+ * A tree in `asides` held work no commit, branch or remote did, which
+ * the sweep put under a ref before it took the tree. Each quest that
+ * lists such a tree here journals the ref and the repository that
+ * holds it, since its listing goes and the sweep's log is nowhere a
+ * quest reads: the ref's commit says how the tree comes back whole.
+ * One cut again at its path is told too, as its work went all the
+ * same, and so is a finished quest, whose listing stays: no claim of
+ * its keeps a tree, so its trees are the likeliest to go this way and
+ * nobody else lists them. A store that couldn't be walked has the
+ * refs said on stderr, as none of its quests is told.
  */
 async function forgetTaken(
 	questsRoot: string,
 	taken: ReadonlySet<string>,
 	branchesGone: ReadonlySet<string> | undefined,
+	asides: readonly SweptAside[],
 ): Promise<void> {
 	const walks: DiscoveryResult[] = [];
 	for (const store of storesOf(questsRoot)) {
 		const walk = await signed(store);
 		if (walk) walks.push(walk);
+		else sayUntold(`a quest in ${store}`, asides);
+	}
+	for (const { index } of walks) {
+		for (const entry of index.quests.values()) journalAsides(entry, asides);
 	}
 	for (const entry of liveQuests(walks)) {
 		forgetTakenFrom(entry, taken, branchesGone);
@@ -557,6 +625,42 @@ function aliasesAny(entry: QuestEntry, branches: ReadonlySet<string>): boolean {
 	return entry.doc.frontMatter.aliases.some(
 		(alias) => alias.type === "git-branch" && branches.has(alias.value),
 	);
+}
+
+/**
+ * Journal, in the quest at `entry`, where the work went of each tree
+ * it lists on this machine that `asides` names, by the path the quest
+ * listed. What the sweep named is said on one line and whole, so a
+ * path a command wrote can't forge an entry and a long one still
+ * names its folder. A Journey that already names the ref takes no
+ * second entry, as where two listeners hear one sweep. One that takes
+ * no entry leaves the ref said on stderr, a host's journal.
+ */
+function journalAsides(entry: QuestEntry, asides: readonly SweptAside[]): void {
+	for (const tree of entry.doc.frontMatter.trees ?? []) {
+		if (treePlace(tree) === "elsewhere") continue;
+		const aside = asides.find(
+			(one) =>
+				tree.path === one.path || tree.path.startsWith(`${one.path}${sep}`),
+		);
+		if (aside === undefined) continue;
+		const where = asideWhere(aside);
+		try {
+			if (readJourneyFile(entry.dir).some((line) => line.includes(where))) {
+				continue;
+			}
+			const journalled = appendJourneyByPath(
+				entry.dir,
+				`The sweep took the ended tree at \`${plain(tree.path)}\` and put the work only it held aside under ${where}. That ref's commit message gives the commands that bring the tree back whole.`,
+			);
+			if (!journalled) throw new Error("the quest has no README");
+		} catch (error) {
+			const why = error instanceof Error ? error.message : String(error);
+			process.stderr.write(
+				`[quest-workflow] couldn't journal in ${entry.doc.frontMatter.id} where a swept tree's work went: ${why}; it is under ${where}\n`,
+			);
+		}
+	}
 }
 
 /**

@@ -5,6 +5,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
 	lstatSync,
 	mkdirSync,
@@ -19,7 +20,7 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
-import { SHARE_LARGEST_FILE } from "../../../../lib/internal/carry/handover.ts";
+import { SHARE_TAKES } from "../../../../lib/internal/carry/log-copy.ts";
 import { staged, stagingOf } from "../../../../lib/internal/carry/stage.ts";
 import { CARRY_STAGING } from "../../../../lib/internal/sandbox/quest-folders.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -89,6 +90,9 @@ afterEach(() => {
 });
 
 const QUEST = "QEST-20261125-VOLUME";
+
+/** What the share took, and a carry held each file to, before 512 MiB. */
+const OLD_BOUND = 64 * 1024 * 1024;
 
 /** A home with a clone on a branch with work, and a session's log. */
 async function homeWithWork() {
@@ -176,6 +180,57 @@ describe("a carry staged on another volume than its handover", () => {
 		expect(readdirSync(stagingOf(into))).toEqual([]);
 	});
 
+	it("carries a session whose log is past 64 MiB once gzipped, as the share takes one", {
+		timeout: 120_000,
+	}, async () => {
+		const { home, tree, file, into } = await homeWithWork();
+		// Random, so its gzip is as long as it is: the smallest log the
+		// bound of 64 MiB refused. Some seconds to gzip, and twice its
+		// size on disk while it is copied into the handover.
+		writeFileSync(file, randomBytes(OLD_BOUND + 4096));
+
+		await expect(
+			carryAway({
+				exec,
+				into,
+				home,
+				quest: QUEST,
+				session: { id: "s-v", cwd: tree, file },
+				trees: [tree],
+				whole: true,
+			}),
+		).resolves.toMatchObject({
+			handover: { sessionFile: "2026-11-25_s-v.jsonl.gz" },
+		});
+
+		expect(
+			statSync(join(into, "2026-11-25_s-v.jsonl.gz")).size,
+			"whole in the handover, past the old bound",
+		).toBeGreaterThan(OLD_BOUND);
+		expect(readdirSync(stagingOf(into)), "its staging folder is gone").toEqual(
+			[],
+		);
+	});
+
+	it("puts back an earlier bundle past 64 MiB when the carry placed over it fails", async () => {
+		const into = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
+		mkdirSync(into, { recursive: true });
+		// Sparse as it stands; moved aside and back, it is copied whole twice.
+		writeFileSync(join(into, "a.bundle"), "");
+		truncateSync(join(into, "a.bundle"), OLD_BOUND + 1);
+
+		await expect(
+			staged(into, "s-v", async (stage) => {
+				writeFileSync(join(stage.folder, "a.bundle"), "new a\n");
+				stage.place(["a.bundle"]);
+				throw new Error("the disk is full");
+			}),
+		).rejects.toThrow("the disk is full");
+
+		expect(readdirSync(into), "the earlier one is back").toEqual(["a.bundle"]);
+		expect(statSync(join(into, "a.bundle")).size, "whole").toBe(OLD_BOUND + 1);
+	});
+
 	it("removes a pipe planted at a name it places, and places over a file larger than the share takes, copying neither aside", async () => {
 		const into = join(folder(made, "scratch"), QUEST, "handover", "kestrel");
 		mkdirSync(into, { recursive: true });
@@ -183,7 +238,7 @@ describe("a carry staged on another volume than its handover", () => {
 		expect(spawnSync("mkfifo", [pipe]).status, "a pipe is made").toBe(0);
 		// Sparse, so it takes no room here, but a copy would write it whole.
 		writeFileSync(join(into, "b.bundle"), "");
-		truncateSync(join(into, "b.bundle"), SHARE_LARGEST_FILE + 1);
+		truncateSync(join(into, "b.bundle"), SHARE_TAKES + 1);
 
 		await staged(into, "s-v", async (stage) => {
 			writeFileSync(join(stage.folder, "a.bundle"), "new a\n");
@@ -207,7 +262,7 @@ describe("a carry staged on another volume than its handover", () => {
 		const old = join(into, "2026-11-25_s-v.jsonl");
 		// As a harness that never gzipped left it: sparse here, whole if copied.
 		writeFileSync(old, "");
-		truncateSync(old, SHARE_LARGEST_FILE + 1);
+		truncateSync(old, SHARE_TAKES + 1);
 		const carry = (fails: boolean) =>
 			staged(into, "s-v", async (stage) => {
 				writeFileSync(join(stage.folder, "a.bundle"), "new a\n");
@@ -218,7 +273,7 @@ describe("a carry staged on another volume than its handover", () => {
 		await expect(carry(true)).rejects.toThrow("the disk is full");
 
 		expect(statSync(old).size, "a failed carry leaves it").toBe(
-			SHARE_LARGEST_FILE + 1,
+			SHARE_TAKES + 1,
 		);
 
 		await carry(false);
