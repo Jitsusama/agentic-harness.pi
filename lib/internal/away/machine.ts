@@ -25,6 +25,12 @@
  * than the file, because a rename replaces the file a watch would hold.
  * A missing or unreadable file says nothing, which leaves each session
  * as it was rather than ending or starting an absence on a guess.
+ *
+ * Beside the word lies a mark of one word, `here` or `away`, for what
+ * reads no JSON: a machine's node carries it to the machines the person
+ * works on from afar, whose sessions follow it as this machine's follow
+ * the word. It is written only as the word changes sides, so the time
+ * it was written is when the person left or came back.
  */
 
 import {
@@ -144,9 +150,10 @@ export function machineWordUnreadable(
 /**
  * Say to every session that the person is away, with the absence's
  * start and goal, or that they are here when `away` is undefined,
- * with `by` saying what brought them back and where. Best-effort: a session that cannot write still keeps its own
- * absence, which is how it behaved before the word was shared.
- * Returns whether the word was written.
+ * with `by` saying what brought them back and where. Best-effort: a
+ * session that cannot write still keeps its own absence, which is how
+ * it behaved before the word was shared. Returns whether the word was
+ * written; the mark beside it is kept to the same side once it is.
  */
 export function publishMachineWord(
 	away: { since: string; goal?: string } | undefined,
@@ -159,13 +166,24 @@ export function publishMachineWord(
 		at: now.toISOString(),
 		...(!away && by !== undefined ? { by } : {}),
 	};
+	if (!writtenWhole(path, `${JSON.stringify(word)}\n`)) return false;
+	keepHereMark(away ? "away" : "here", hereMarkPath(path));
+	return true;
+}
+
+/**
+ * Write `text` at `path` in a new file renamed over the old, so a
+ * reader sees the old whole or the new whole and never a part. False
+ * where it couldn't be written, with nothing left beside it.
+ */
+function writtenWhole(path: string, text: string): boolean {
 	const tmp = join(
 		dirname(path),
 		`.${basename(path)}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`,
 	);
 	try {
 		mkdirSync(dirname(path), { recursive: true });
-		writeFileSync(tmp, `${JSON.stringify(word)}\n`);
+		writeFileSync(tmp, text);
 		renameSync(tmp, path);
 		return true;
 	} catch {
@@ -181,21 +199,45 @@ export function publishMachineWord(
 /** The one word the mark holds: whether the person is at the machine. */
 export type HereMark = "here" | "away";
 
+/** The mark's file name, beside the machine's word. */
+const HERE_MARK = "here-mark";
+
 /** Where the mark lies: beside the machine's word at `word`. */
 export function hereMarkPath(word: string = machineAwayPath()): string {
-	return join(dirname(word), "here-mark");
+	return join(dirname(word), HERE_MARK);
 }
 
-/** Keep the mark at `path` saying `mark`. Not written yet. */
+/**
+ * Keep the mark at `path` saying `mark`: the bare word and nothing
+ * after it, in a new file renamed over the old, so a reader sees one
+ * word whole. A mark that says so already is left untouched, which
+ * keeps its time the moment the person last left or came back however
+ * often the same is said. Best-effort, as the word is: false where it
+ * couldn't be written.
+ */
 export function keepHereMark(
-	_mark: HereMark,
-	_path: string = hereMarkPath(),
+	mark: HereMark,
+	path: string = hereMarkPath(),
 ): boolean {
-	return false;
+	try {
+		if (readFileSync(path, "utf8") === mark) return true;
+	} catch {
+		// None yet, or one that can't be read: written afresh.
+	}
+	return writtenWhole(path, mark);
 }
 
-/** Keep the mark agreeing with the word at `word`. Not written yet. */
-export function markAsWordStands(_word: string = machineAwayPath()): void {}
+/**
+ * Keep the mark agreeing with the word as it stands at `word`, so a
+ * machine whose word was last said before the mark was kept has one
+ * before the person next leaves. No word says nobody left; one that is
+ * there and can't be read says nothing, and the mark is left alone.
+ */
+export function markAsWordStands(word: string = machineAwayPath()): void {
+	const stands = readMachineWord(word);
+	if (stands === undefined && existsSync(word)) return;
+	keepHereMark(stands?.away ? "away" : "here", hereMarkPath(word));
+}
 
 /**
  * Be told each time the machine's word changes. Returns a disposer.

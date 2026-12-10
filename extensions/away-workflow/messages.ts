@@ -38,11 +38,16 @@ export const TAKE_BACK_ALONE =
 	"⊘ withdraw takes back one held call and does nothing else: call away with withdraw alone, then again for the rest. Nothing was changed.";
 
 /** What the model is told when an absence starts. */
-export function awayNow(goal: string | undefined, already: boolean): string {
+export function awayNow(
+	goal: string | undefined,
+	already: boolean,
+	alone = false,
+): string {
+	const on = alone
+		? "Away mode is on, in this session alone: the others here follow the user's own machine."
+		: "Away mode is on, for every session on this machine.";
 	return [
-		already
-			? "Away mode was already on."
-			: "Away mode is on, for every session on this machine.",
+		already ? "Away mode was already on." : on,
 		goal ? `Goal: ${goal}` : "",
 		"Until the user is back, nothing waits on them: a blocking approval is held for their return instead of opening a panel (nothing is sent), and ask takes your recommendation.",
 		"Keep working towards the goal. End a run only with a last line starting `Done:` when it is met, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time everything left waits on when nothing needs the user, once nothing within your reach is left; any other ending is sent back to you.",
@@ -54,9 +59,10 @@ export function awayNow(goal: string | undefined, already: boolean): string {
 
 /**
  * How the person came back: in this session alone, by saying so to the
- * whole machine, or in another window.
+ * whole machine, or in another window; or `unsaid`, where they never
+ * left and the session went away by itself.
  */
-export type ReturnHow = "alone" | "everywhere" | "elsewhere";
+export type ReturnHow = "alone" | "everywhere" | "elsewhere" | "unsaid";
 
 const OPENINGS: Record<ReturnHow, (since: string) => string> = {
 	alone: (since) =>
@@ -65,6 +71,8 @@ const OPENINGS: Record<ReturnHow, (since: string) => string> = {
 		`The user is back; away mode has ended (it began ${since}). Deal with what they said first.`,
 	elsewhere: (since) =>
 		`The user is back at the machine (they said so in another window); away mode has ended here too (it began ${since}).`,
+	unsaid: (since) =>
+		`Away mode has ended here (it began ${since}): this session went away by itself as it started, because of the machine it runs on, and the user never said they left. What needs them is asked of them again.`,
 };
 
 /** What the model is told when it passes on that the person is back. */
@@ -74,6 +82,10 @@ export const BACK_EVERYWHERE =
 /** Said when this session's word reached no other: no window, or no write. */
 export const BACK_HERE_ONLY =
 	"Away mode has ended in this session, but the others on this machine couldn't be told. Deal with what the user said first.";
+
+/** Said on a room, whose seats tell one another nothing. */
+export const BACK_THIS_SEAT =
+	"Away mode has ended in this session. No other was told: each session on this machine follows the user's own machine. Deal with what the user said first.";
 
 /**
  * Said when the model passes on a return the person never typed here:

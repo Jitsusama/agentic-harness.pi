@@ -26,21 +26,28 @@ its own held calls, decisions and follow-up turns, since only that
 session can make them again.
 
 A room, a worker machine of the mycelium, has nobody at its screen,
-so its sessions start away with no one saying so. A goal said in one
-of them stays its own: seats of unrelated work share a room and its
-absence never ends, so the room's word names no seat's goal, and a
-session there is away with the goal said in it or with the room's
-own. A call held there tells the model to pass it to its orchestrator
-in one line, which reaches you through optimus's steward.
+and you reach its sessions from windows joined to them. So a session
+there stands as one at your own machine does: here, unless your own
+machine says you left. Your machine keeps a one-word mark beside its
+word, `here` or `away`, written only when the side changes, and each
+room's node hears it over its link. A room's session asks its node
+for the mark as it starts and every fifteen seconds after: it goes
+away from when the mark says you left, with no goal of its own, and
+comes back when the mark says you are here. A node that can't be
+asked, holds no mark or says what doesn't read changes nothing, so
+no session goes away or comes back on a guess.
 
-Each session there goes away by itself and writes nothing on the
-room's word, which every seat follows: a seat starting once sent the
-others away, the ones you were typing in among them. A line you type
-in a room's seat, from a window joined to it, brings that seat back
-alone; the brief its start hands pi and a line a peer wrote do not.
-Saying you are back ends it for the room until the next session
-starts or reloads, which goes away again, itself alone: nobody sits
-at a room to answer the dialog that would wait for them.
+A room keeps no word of its own, since seats of unrelated work share
+it: saying you are leaving or back in a room's session moves that
+session alone and tells no other. An absence you said in one stays
+until your machine says, later, that you are here, or you type in
+it. A line you type in a room's seat brings that seat back alone,
+and it stays back while the same leave stands at home; the brief its
+start hands pi and a line a peer wrote do not. A session started
+under the earlier rule, which sent every room's session away as it
+started, comes back at the first answer that doesn't say you left,
+and says what it held. A call held on a room tells the model to pass
+it to its orchestrator in one line.
 
 ## While You Are Away
 

@@ -380,12 +380,25 @@ export function askStarted(
 	});
 }
 
-/** Ask the node at `socket` for home's mark. Not asked yet. */
+/**
+ * Ask the node at `socket` the mark the person's own machine keeps of
+ * whether they are there (`HereMark`), which it answers from what its
+ * link last brought it and writes nothing for. The ask is the bare
+ * word, as the node takes an ask with nothing to say beside it.
+ * Answers the line it said, read as JSON and no further, or why none
+ * came.
+ */
 export function askHereMark(
-	_socket: string,
-	_withinMs: number = ANSWERS_WITHIN_MS,
+	socket: string,
+	withinMs: number = ANSWERS_WITHIN_MS,
 ): Promise<StartedAnswer> {
-	return Promise.resolve({ ok: false, why: "not asked yet" });
+	return said<StartedAnswer>(socket, "HereMark", withinMs, (line) => {
+		try {
+			return { ok: true, said: JSON.parse(line) };
+		} catch {
+			return { ok: false, why: "its node answered what doesn't read" };
+		}
+	});
 }
 
 /**
@@ -408,7 +421,7 @@ function asked(
  */
 function said<T>(
 	socket: string,
-	ask: Record<string, unknown>,
+	ask: Record<string, unknown> | string,
 	withinMs: number,
 	read: (line: string) => T | { ok: false; why: string },
 ): Promise<T | { ok: false; why: string }> {
