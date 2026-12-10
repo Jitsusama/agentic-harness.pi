@@ -471,9 +471,10 @@ now loses one keep among the ended trees and no other: the one that
 held a claimed tree on a branch no remote holds. That road reads the
 tree again just before it goes, for a stash made on its branch, a
 commit only its own history holds and a file git's status hides, and
-its branch stays in the checkout. Every other keep stands as it did:
-a claimed tree a stash was made on stays, and so does a detached one
-at a commit no remote holds or with one only its history holds. It
+its branch stays in the checkout. No other keep is lifted for a tree
+taken outright: a claimed tree a stash was made on stays, and so
+does a detached one at a commit no remote holds or with one only its
+history holds, until its work is put aside as said further on. It
 is counted spent only where every record of that tree, of one around
 it and of one within it reads `free`, each of its sessions an end the
 node watched leave (by `own`, `seen` and `leaving`, those three), and
@@ -540,10 +541,13 @@ package config's `work` section. A node says it watched a session
 leave, and a build of it older than its fix for a look that read
 nothing says so of a leaving it never saw; no answer says which
 build a node runs, so the config does. It is off unless written, the
-word then keeping trees as before and freeing none, and it is read
+word then taking no tree outright, and it is read
 only where all else is sound, so a machine with it off still says in
 `unfreed` what else stands in the way. The first runs on a machine
-are worth reading for those three before it is turned on. The switch
+are worth reading for those three before it is turned on. The
+switch guards the outright take alone: with it off, a claimed tree's
+work still goes aside under a ref by the nodes' whole word, as said
+further on, and no setting stops that. The switch
 is read from `~/.config/pi/agentic-harness.pi/config.json` alone,
 which the fence keeps read-only to every command, and never from
 where `XDG_CONFIG_HOME` points; `unfreed` names that file. The fence
@@ -841,15 +845,23 @@ counted spent, and with nothing weighed, so a tree a node says
 this. It guards a tree taken outright, and this one comes back whole
 from its ref where the word was wrong. Such a tree goes where the
 claim alone kept it too, for a branch or a commit no remote holds,
-its branch staying; one a stash was made on stays. Its claim is read
-again under its record's lock, and one claimed afresh by then is
-kept, saying so. The ref's commit names the quests that claimed it
-and the word their claim was counted spent by, its entry in `taken`
-names them as `claimedBy`, and the log line's `node.asideClaimSpent`
-counts such trees apart from `node.spent`. A tree kept for such
+its branch staying. One a stash was made on stays whatever else it
+holds, since a stash lives in no tree and the ref would hold none
+of it. The tree's records are read again under their lock against
+what the nodes said, and one whose records name another session by
+then is kept, saying its claim no longer reads as spent. The ref's
+commit names the quests that claimed it and the word their claim
+was counted spent by, its entry in `taken` names them as
+`claimedBy` where the claims name any, and the log line's
+`node.asideClaimSpent` counts such trees apart from `node.spent`.
+Its `node.asideUnspent` counts, by reason, the claimed trees the
+whole word counted unspent, as `node.unspent` does for the word
+that frees; a run that paces no removals judges none and says
+neither. A tree kept for such
 work that a run does not put aside says every reason after its
-keep: the run paces no removals, as one inside a session's host
-doesn't; a quest claimed it and its claim is not spent; nothing
+keep, a keep a spent claim alone made among them: the run paces no
+removals, as one inside a session's host doesn't; a quest claimed it
+and its claim is not spent; a stash was made on it; nothing
 recorded its cutting; git didn't read a snapshot's reflog; or its
 HEAD is not known to have stood still a day. A run remembers the
 keep alone, so a later run that may put the work aside does. A tree

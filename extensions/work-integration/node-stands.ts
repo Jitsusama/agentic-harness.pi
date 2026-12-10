@@ -9,16 +9,18 @@
  * desk on NixOS have, and where it serves none, as on a Mac, at the
  * node's own socket. Which realms those are is read as the mesh reads
  * them, the session's own among them, and the folder is fixed. What
- * comes back only ever keeps a tree, so a reader that is missing, too
- * old to know the ask, refuses, runs long or answers what isn't read
- * here changes nothing: the trees are judged as without it, and the
- * sweep's line says why for that run.
+ * comes back as how sessions stand only ever keeps a tree, so a
+ * reader that is missing, too old to know the ask, refuses, runs long
+ * or answers what isn't read here changes nothing: the trees are
+ * judged as without it, and the sweep's line says why for that run.
  *
  * The same answers, record by record, are what a tree its quest claims
  * until spent is counted spent by (lib/core/work/node-frees.ts). They
  * are passed on for that only where every node answered whole and the
  * word was asked for as one that may free a tree must be
- * (node-word-frees.ts).
+ * (node-word-frees.ts). Sound so, they are passed on a second time
+ * whatever the owner's switch says, as the word a claimed tree's work
+ * is put aside by: the switch guards only the tree taken outright.
  */
 
 import { existsSync } from "node:fs";

@@ -157,6 +157,7 @@ import {
 	stoppedRemoval,
 } from "./sweep-why.ts";
 import {
+	CLAIMED_STASHED,
 	CLAIMED_UNHELD_BRANCH,
 	CLAIMED_UNHELD_COMMIT,
 	CLAIMED_UNHELD_HISTORY,
@@ -1123,9 +1124,16 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			paths: readonly string[],
 			follow: (path: string) => string,
 		) => judgedBy(whole, paths, follow, true, false);
+		// Judged only by a run that may put work aside, which is one that
+		// paces its removals: any other reads no record for it.
+		const asideByWord = new Map(
+			deps.betweenIdleTakes === undefined
+				? []
+				: asideJudged(spendable, real).map((one) => [one.tree, one.why]),
+		);
 		const asideSpent = new Set(
-			asideJudged(spendable, real).flatMap((one) =>
-				one.why === undefined ? [one.tree] : [],
+			[...asideByWord].flatMap(([tree, why]) =>
+				why === undefined ? [tree] : [],
 			),
 		);
 		/** As {@link unspentNow}, of a tree whose work is about to go aside. */
@@ -1185,6 +1193,18 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				if (why !== undefined) unspent[why] = (unspent[why] ?? 0) + 1;
 			}
 			if (Object.keys(unspent).length > 0) outcome.node.unspent = unspent;
+			// And why the whole word put no work of each of them aside,
+			// which the switch for a word that frees says nothing of.
+			const asideUnspent: Record<string, number> = {};
+			for (const path of new Set(waiting.map((tree) => resolved(tree.path)))) {
+				const why = asideByWord.get(path);
+				if (why !== undefined) {
+					asideUnspent[why] = (asideUnspent[why] ?? 0) + 1;
+				}
+			}
+			if (Object.keys(asideUnspent).length > 0) {
+				outcome.node.asideUnspent = asideUnspent;
+			}
 		}
 		/**
 		 * Why a tree the word spent no longer counts so, as it is about to
@@ -2523,9 +2543,15 @@ async function sweepRepository(
 	// nodes' word, and its record says which quest claimed it.
 	const claimStands = (path: string): boolean =>
 		claimed.has(path) && !held.asideSpent.has(path);
+	// The claimed trees a stash was made on, known once the repository's
+	// worktrees are read. A stash lives in no tree, so the ref a tree's
+	// work goes under would hold none of it: such a tree stays, spent
+	// claim or not, whatever else it holds.
+	const stashedAt = new Set<string>();
 	const mayAside = (path: string): boolean =>
 		deps.betweenIdleTakes !== undefined &&
 		!claimStands(path) &&
+		!stashedAt.has(path) &&
 		!unrecorded.has(path) &&
 		headStill(path);
 	// A keep that putting the work aside would lift, saying every
@@ -2538,6 +2564,8 @@ async function sweepRepository(
 		const not = [
 			deps.betweenIdleTakes === undefined ? ASIDE_UNPACED : undefined,
 			claimStands(path) ? ASIDE_CLAIMED : undefined,
+			// Said only of a spent claim: one that stands is why already.
+			!claimStands(path) && stashedAt.has(path) ? CLAIMED_STASHED : undefined,
 			unrecorded.has(path) ? ASIDE_UNRECORDED : undefined,
 			why === KEPT_UNHELD_COMMIT && pinsUnread.has(path)
 				? ASIDE_UNREAD
@@ -2619,6 +2647,9 @@ async function sweepRepository(
 				statusExec,
 			},
 		);
+		for (const tree of worktrees) {
+			if (tree.stashed === true) stashedAt.add(resolved(tree.path));
+		}
 		// The others were asked nothing, so they would read as clean: the
 		// plan sees only this sweep's own, and can offer nothing else.
 		plan = orphanedTrees({
@@ -2694,7 +2725,10 @@ async function sweepRepository(
 				...(known.unpushed ? { unpushed: true } : {}),
 				...(tree.sessions?.length ? { sessions: [...tree.sessions] } : {}),
 				why: claim === undefined ? ENDED_PUT_ASIDE : ENDED_CLAIM_PUT_ASIDE,
-				...(claim === undefined ? {} : { claimedBy: claim.quests }),
+				// The quests are named where the claims name any.
+				...(claim === undefined || claim.quests.length === 0
+					? {}
+					: { claimedBy: claim.quests }),
 			},
 			outcome,
 			// Its status was read outside the lock, so whoever stands in it
@@ -2719,7 +2753,7 @@ async function sweepRepository(
 				why: () =>
 					regained === undefined
 						? undefined
-						: `its quest claims it again: ${regained}`,
+						: `its claim no longer reads as spent: ${regained}`,
 				aside: {
 					why,
 					...(claim === undefined ? {} : { claim }),
@@ -2783,9 +2817,12 @@ async function sweepRepository(
 			// read now, once it is kept, so a tree no run remembers pays
 			// for none: one that moved since its status reads as it stands
 			// and is kept on that word until it moves again or a week on.
+			// A keep a spent claim alone makes is one too, so whichever of
+			// a put-aside's own guards kept the tree is said beside it.
 			const asideLifts =
 				retained?.why === KEPT_UNCOMMITTED ||
-				retained?.why === KEPT_UNHELD_COMMIT;
+				retained?.why === KEPT_UNHELD_COMMIT ||
+				byClaimAlone;
 			if (retained?.why === KEPT_UNHELD_COMMIT && !pinsUnread.has(path)) {
 				const read = await stampOf(tree);
 				if (read !== undefined) held.verdicts?.kept(path, read, retained.why);
