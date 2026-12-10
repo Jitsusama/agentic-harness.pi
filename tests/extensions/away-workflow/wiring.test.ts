@@ -1197,6 +1197,10 @@ describe("saying what it wants of the person", () => {
 			"Holds 2 calls for you:\n- Open PR #1\n- Open PR #2",
 			undefined,
 		]);
+		expect(
+			pi.wants.map((w) => "held" in w && w.held),
+			"each said as a held call, which no screen waits on",
+		).toEqual([true, true, false]);
 		const since = pi.wants.map((w) => ("since" in w ? w.since : null));
 		expect(since[0]).toBe(since[1]);
 	});
