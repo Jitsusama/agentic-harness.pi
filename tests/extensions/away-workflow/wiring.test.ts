@@ -2828,19 +2828,23 @@ describe("lines typed at the desk while the machine says away", () => {
 		).toBeDefined();
 	});
 
-	it("take no line on a room as one, where a start types its brief", async () => {
+	it("end no absence past the seat they are typed in on a room, which has no desk", async () => {
+		publishMachineWord({ since: new Date().toISOString() });
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = activate();
 		await room.fire("session_start");
 		later(PARTING_MS);
 		atTheDesk();
-		await type(room, "take up the brief");
+		await type(room, "take up the work");
 
 		later(AT_DESK_FOR_MS);
 		atTheDesk();
 		await type(room, "and this");
 
-		expect(isAway(), "a room stays away").toBe(true);
-		expect(readMachineWord()?.away, "and so does its word").toBeDefined();
+		expect(isAway(), "the seat they typed in is back").toBe(false);
+		expect(
+			readMachineWord()?.away,
+			"the room's word stands for its other seats",
+		).toBeDefined();
 	});
 });

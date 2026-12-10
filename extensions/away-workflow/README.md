@@ -31,11 +31,16 @@ of them stays its own: seats of unrelated work share a room and its
 absence never ends, so the room's word names no seat's goal, and a
 session there is away with the goal said in it or with the room's
 own. A call held there tells the model to pass it to its orchestrator
-in one line, which reaches you through optimus's steward. A line
-typed on a room ends nothing, since a room's start types its brief
-as one. Saying you are back ends it there only until the next session
-starts or reloads, which goes away again: nobody sits at a room to
-answer the dialog that would wait for them.
+in one line, which reaches you through optimus's steward.
+
+Each session there goes away by itself and writes nothing on the
+room's word, which every seat follows: a seat starting once sent the
+others away, the ones you were typing in among them. A line you type
+in a room's seat, from a window joined to it, brings that seat back
+alone; the brief its start hands pi and a line a peer wrote do not.
+Saying you are back ends it for the room until the next session
+starts or reloads, which goes away again, itself alone: nobody sits
+at a room to answer the dialog that would wait for them.
 
 ## While You Are Away
 
