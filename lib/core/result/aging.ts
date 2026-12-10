@@ -74,6 +74,11 @@ export interface AgedResults {
 /** Where the last pass is written down, in the root. */
 const STAMP = ".aged.json";
 
+/** The stamp of the pass over the results stored under `root`. */
+export function agedResultsStamp(root: string): string {
+	return path.join(root, STAMP);
+}
+
 const PAYLOAD = new RegExp(`^${MINTED_HANDLE_SHAPE}\\.json$`);
 
 /**
@@ -104,7 +109,7 @@ export function ageStoredResults(
 
 async function aged(opts: ResultAging): Promise<AgedResults | undefined> {
 	const now = opts.now ?? Date.now;
-	const stamp = path.join(opts.root, STAMP);
+	const stamp = agedResultsStamp(opts.root);
 	const began = now();
 	if (passHeldOff(await lastPass(stamp), began, opts.everyMs)) return undefined;
 	// Stamped before the walk, so a session starting after this one

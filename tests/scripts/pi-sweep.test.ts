@@ -300,9 +300,45 @@ it(
 			"pi-sweep: host engine folders, counted and none removed: 1 (2 MiB); " +
 				"held by a roster 0 (0 MiB); rosters unread 0 (0 MiB); " +
 				"unheld and written within a day 0 (0 MiB); " +
-				"unheld, a day quiet, log gone 1 (2 MiB)",
+				"unheld, a day quiet, log gone 1 (2 MiB); " +
+				"unheld, a day quiet, log stands 0 (0 MiB); " +
+				"of the unheld and a day quiet, 1 (2 MiB) are over seven days " +
+				"quiet and 1 (2 MiB) of those over thirty; unread 0",
 		);
 		expect(existsSync(folder), `${folder} still stands`).toBe(true);
+	},
+	CASE_MS,
+);
+
+it(
+	"says what each bounded pass last took, from its stamp",
+	async () => {
+		const { home } = freshHome();
+		const state = join(home, "state", "pi", "agentic-harness.pi");
+		const rounds = join(state, "review", "transcripts");
+		mkdirSync(rounds, { recursive: true });
+		const began = Date.UTC(2026, 11, 10, 13, 48, 40);
+		const said = JSON.stringify({
+			began,
+			ended: began + 13_400,
+			removed: 17,
+			bytes: 3 * 1024 * 1024,
+			full: true,
+		});
+		writeFileSync(join(rounds, ".runs-swept.json"), said);
+
+		expect(await sweepIn(home), "the code it exited with").toBe(0);
+
+		expect(journal).toContain(
+			"pi-sweep: last bounded passes, as their stamps say: " +
+				"review rounds: began 2026-12-10T13:48:40Z, ended 13 s on, " +
+				"rounds removed 17, 3.0 MiB, stopped full; fleet runs: no stamp; " +
+				"tool results: no stamp; compiled code: no stamp",
+		);
+		expect(
+			readFileSync(join(rounds, ".runs-swept.json"), "utf8"),
+			"the stamp stands as it was",
+		).toBe(said);
 	},
 	CASE_MS,
 );
@@ -322,6 +358,7 @@ it(
 		expect(code, "the code it exited with").toBe(0);
 		expect(journal).toContain("stood down for an armed switch");
 		expect(journal).not.toContain("host engine folders");
+		expect(journal).not.toContain("last bounded passes");
 	},
 	CASE_MS,
 );
