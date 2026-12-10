@@ -133,6 +133,7 @@ import { markEnded, restingSince, STOOD_DOWN_REST_MS } from "./sweep-rest.ts";
 import {
 	keptBeforeOrAsked,
 	OTHERS_KEPT,
+	SLOW_KEEP_LASTS_MS,
 	type SlowKeeps,
 } from "./sweep-slow-keeps.ts";
 import {
@@ -1432,6 +1433,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				join(dirname(deps.lockPath), OTHERS_KEPT),
 				deps.exec,
 				deps.now,
+				{ lastsMs: SLOW_KEEP_LASTS_MS },
 			),
 			() => release.ours(),
 			awake,
@@ -1442,10 +1444,11 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const slow: SlowKeeps = {
 			verdicts: othersKept,
 			awake,
-			passed: (path, why) =>
+			passed: ({ path, providerId }, why) =>
 				deps.walked?.({
 					path,
 					passed: `an earlier sweep kept it after a slow judging, and nothing that rested on has moved: ${why}`,
+					stoodFor: providerId,
 				}),
 		};
 		// Told each turn's end, while the share before the idle phase runs.
@@ -2159,13 +2162,21 @@ async function releaseThroughProvider(
 	// asked nothing: its provider's read is what cost the time.
 	const asks = provider.whyKept.bind(provider);
 	const asked = tree;
+	// By its record and its last ask alone: its last use as the idle
+	// rules read it takes in the index, which the judging's own status
+	// may rewrite, and a keep resting on that would never stand.
+	const lastAsk = lastAsked(deps.memory, listing, tree.path);
 	let why: string | undefined;
 	try {
 		why = await keptBeforeOrAsked(
 			slow,
 			{
 				path: tree.path,
-				usedAt: lastUsed(tree, lastAsked(deps.memory, listing, tree.path)),
+				usedAt:
+					lastAsk === undefined
+						? Number.POSITIVE_INFINITY
+						: Math.max(tree.usedAt ?? 0, lastAsk),
+				providerId: tree.providerId,
 			},
 			() => asks(asked),
 		);

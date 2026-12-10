@@ -442,7 +442,10 @@ export async function sweepOutside({
 		standsDownFor: () => standsDownNow(call, env),
 		...minutes.bounds,
 		betweenTrees: () => waitOutStall(ioPressure),
-		walked: (tree) => tell(walkedLine(tree)),
+		walked: (tree) => {
+			if (tree.stoodFor) note(calls.answered, tree.stoodFor, "judge");
+			tell(walkedLine(tree));
+		},
 		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),
 		lockWaitMs: OUTSIDE_LOCK_WAIT_MS,
 		listsMerged: true,
