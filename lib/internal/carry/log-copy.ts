@@ -17,6 +17,12 @@ import { constants, createGzip } from "node:zlib";
 /** What a gzipped session file's name ends in. */
 export const ZIPPED = ".gz";
 
+/** The largest file the share takes. A stub: what it took before. */
+export const SHARE_TAKES = 64 * 1024 * 1024;
+
+/** The size past which a log goes gzipped. */
+export const GZIPPED_PAST = 64 * 1024 * 1024;
+
 /**
  * Copies a session's file into the staging folder `stage`, answering its
  * name there: gzipped when it is larger than `largest`, so the share
@@ -27,7 +33,9 @@ export const ZIPPED = ".gz";
 export async function copyBeside(
 	file: string,
 	stage: string,
-	largest: number,
+	largest = SHARE_TAKES,
+	_plain = Math.min(largest, GZIPPED_PAST),
+	_unzipsTo = Number.POSITIVE_INFINITY,
 ): Promise<string> {
 	const name = basename(file);
 	const size = statSync(file).size;
