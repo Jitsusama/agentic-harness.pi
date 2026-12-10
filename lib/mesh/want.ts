@@ -71,24 +71,18 @@ export interface Want {
 }
 
 /**
- * Whether a want is said in presence for the person to see. A session
- * another orchestrates sends what it needs from him to its orchestrator,
- * which batches it (P9R1KI, 2026-10-26: "nothing reaches Joel except
- * through me"), so the question it ends a run on is its orchestrator's
- * and stays out of the launcher. An approval still shows, since only the
- * person can answer a gate held open in its window. A session with the
- * person's steward above it sends him its questions there the same way,
- * so `carriedBy` is its steward, else its orchestrator. A secret ask
- * sent home is never the person's to see as a want, whoever carries the
- * session: his own machine answers it, and what he sees is the ask it
- * files there, so showing the want too would ask him twice.
+ * Whether a want is said in presence for the person to see: every
+ * want but a secret ask, whoever orchestrates the session or stewards
+ * its quest. Until 10 December a session with either above it kept
+ * the question its run ends on for that cell, which passed on what it
+ * chose to, so the person heard a session only through another; they
+ * asked that each speak for itself. A secret ask sent home is never
+ * theirs to see as a want: their own machine answers it, and what
+ * they see is the ask it files there, so showing the want too would
+ * ask them twice.
  */
-export function wantsThePerson(
-	kind: WantKind,
-	carriedBy: string | undefined,
-): boolean {
-	if (kind === "secret-ask") return false;
-	return kind !== "question" || carriedBy === undefined;
+export function wantsThePerson(kind: WantKind): boolean {
+	return kind !== "secret-ask";
 }
 
 /** A want read from outside, or nothing when it is not one. */

@@ -344,8 +344,8 @@ export interface Presence {
 	readonly repo?: string;
 	/**
 	 * Every want standing, oldest first, each saying whether it is the
-	 * person's to answer: an orchestrated session's question is its
-	 * orchestrator's. `wants` stays the person's longest standing, as
+	 * person's to answer: all but a secret ask sent home, which their
+	 * own machine answers. `wants` stays the person's longest standing, as
 	 * every peer reads it. After them, what the cell wants word of from
 	 * outside (sense.ts), which the node's receptors read here and which
 	 * waits on nobody. Missing while none of either stands.
