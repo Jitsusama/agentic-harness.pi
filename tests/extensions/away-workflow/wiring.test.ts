@@ -12,6 +12,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -850,6 +851,31 @@ describe("a session on a room", () => {
 
 		expect(here, "nobody left").toBe("here");
 		expect(readFileSync(hereMarkPath(), "utf8")).toBe("away");
+	});
+
+	// A session still on a harness from before the mark writes the
+	// word alone: one that keeps the mark carries the word to it.
+	it("carries to the mark a word written without one, on a machine a person sits at", async () => {
+		const desk = activate();
+		await desk.fire("session_start");
+		const left = new Date(Date.now() - 60_000);
+
+		writeFileSync(
+			machineAwayPath(),
+			`${JSON.stringify({
+				away: { since: left.toISOString() },
+				at: left.toISOString(),
+			})}\n`,
+		);
+
+		await until(
+			"the mark to say away",
+			() => readFileSync(hereMarkPath(), "utf8") === "away",
+		);
+		expect(
+			statSync(hereMarkPath()).mtimeMs,
+			"dated by its word, not by when it was carried",
+		).toBe(left.getTime());
 	});
 
 	it("takes the goal the machine's word says, on a machine a person sits at", async () => {

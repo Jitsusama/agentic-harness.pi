@@ -31,7 +31,9 @@ there stands as one at your own machine does: here, unless your own
 machine says you left. Your machine keeps a one-word mark beside its
 word, `here` or `away`, written when the side changes or you leave
 anew and dated by when you said so, and each room's node hears it
-over its link. A room's session asks its node
+over its link. A session there still on a harness from before the
+mark writes the word alone, and any session that keeps the mark
+carries that word to it. A room's session asks its node
 for the mark as it starts and every fifteen seconds after: it goes
 away from when the mark says you left, with no goal of its own, and
 comes back when the mark says you are here. A node that can't be

@@ -73,6 +73,7 @@ import {
 	isTheVoid,
 	machineAwayPath,
 	machineWordUnreadable,
+	markAsWordStands,
 	readMachineWord,
 	watchMachineWord,
 } from "../../lib/internal/away/machine.ts";
@@ -668,7 +669,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			// A room's seat follows the person's own machine, by its node.
 			stopWatching = onRoom()
 				? watchHomeMark((mark) => agreeing((at) => homeSays(at, mark)))
-				: watchMachineWord((word) => agreeing((at) => follow(at, word)));
+				: watchMachineWord((word) => {
+						// A session on a harness from before the mark writes the
+						// word alone: this one carries it to the mark rooms follow.
+						markAsWordStands();
+						agreeing((at) => follow(at, word));
+					});
 		}
 		showStatus(ctx);
 	});

@@ -37,7 +37,8 @@
  * goal to all: on 7 December a seat was sent back to work, run after
  * run, against an order another had said days before. Until this rule
  * each seat went away alone as it started. Such an absence ends the
- * first time the node says of home anything but that they left.
+ * first time the node says home's mark reads here; a node that holds
+ * no mark may not have heard home yet, and ends nothing.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";

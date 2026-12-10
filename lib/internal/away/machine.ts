@@ -29,8 +29,10 @@
  * Beside the word lies a mark of one word, `here` or `away`, for what
  * reads no JSON: a machine's node carries it to the machines the person
  * works on from afar, whose sessions follow it as this machine's follow
- * the word. It is written only as the word changes sides, so the time
- * it was written is when the person left or came back.
+ * the word. It is written as the word changes sides, and anew for a
+ * leave said again from a later start, and its time is set to when
+ * its word was said: a reader takes the file's time as when the person
+ * left or came back, whenever the mark itself was made.
  */
 
 import {
