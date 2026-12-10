@@ -177,11 +177,13 @@ standing. A folder is asked of its own key's roster: a key with none
 reads rosters unread, whatever another key's says. A folder that
 won't list is counted unread, under no tally, and so is the engine's
 or a key's own, and each one not reached by the moment a caller
-gives. Where the session logs can't be listed, or no folder of them
-stands, none is called gone. The hourly sweeper says the line in its
-journal, within half a minute, at every run but one that stood down
-for a quiet disk, so a rule for removing them can be chosen from
-numbers.
+gives. A log is looked for in the folder pi is told to keep them in
+and in the account's own, each read itself and two folders down.
+Where neither stands, one won't list, or one holds a link not named
+as a log (which is never followed), none is called gone. The hourly
+sweeper says the line in its journal, within half a minute, at every
+run but one that stood down for a quiet disk, so a rule for removing
+them can be chosen from numbers.
 
 ## Migration Gate
 
