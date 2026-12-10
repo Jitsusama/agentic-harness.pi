@@ -49,9 +49,22 @@ pid/session layouts. Originals remain for other pre-upgrade conversations
 and dead-pid reaping. Adoption markers prevent an upgrade from resurrecting
 legacy payloads already evicted under quota.
 
-A handle can expire after plain-pi quit, proven abandonment or quota
-eviction. The query reports expiration rather than an empty answer that
-reads like "no data".
+A payload also goes a week after it was last stored or queried,
+whoever owns its folder. Ownership can't bound a process that never
+quits: a host keeps the folder of every conversation it holds, and a
+plain pi left open keeps the folder of every session it ran through,
+each to its own quota. One machine held 113 folders and 13 GiB that
+way on 10 December, every owner alive. A session's start runs the
+pass, awaited by nothing and at most once a day for the machine, by a
+stamp in the root; where the stamp can't be written, as on a disk
+with no room, the pass walks all the same. It takes minted payloads
+only, never a folder or its ownership record. The cost is a handle
+cited over a week ago, in a session still open, answering that it
+is no longer available.
+
+A handle can expire after plain-pi quit, proven abandonment, quota
+eviction or a week unused. The query reports expiration rather than
+an empty answer that reads like "no data".
 
 ## Why `-workflow`
 
