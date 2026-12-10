@@ -612,11 +612,20 @@ describe("the words a session is started with, on pi's command line", () => {
 		timestamp: START.getTime() - 2 * 24 * 60 * MINUTE,
 	};
 
+	/** What this pi keeps of its command line's words, read anew. */
+	const unread = () => {
+		delete (globalThis as Record<symbol, unknown>)[
+			Symbol.for("agentic-harness.pi/standing-start-words")
+		];
+	};
+
 	beforeEach(() => {
 		process.argv = ["node", "pi", "--session", "the-session", given];
+		unread();
 	});
 	afterEach(() => {
 		process.argv = argv;
+		unread();
 	});
 
 	it("have nothing behind them on a cloud room, and leave their last line where it was", async () => {
@@ -647,14 +656,38 @@ describe("the words a session is started with, on pi's command line", () => {
 		});
 	});
 
-	it("leave a line typed on a room after them a line of theirs", async () => {
+	// pi submits its command line's words once; read again, they
+	// were typed at a window joined to the seat.
+	it("are a line of theirs on a room when read a second time", async () => {
 		const session = loaded([kept(twoDaysAgo)], ROOM);
 		await session.start();
 		await session.reads(given);
+		expect(session.placed()).toEqual([]);
 
-		await session.asks("and the tests?");
+		await session.reads(given);
 
-		expect(session.placed()).toHaveLength(1);
+		expect(session.placed()[0]?.data).toEqual({
+			at: Date.now(),
+			says: expect.stringContaining("first here in 2 days"),
+		});
+	});
+
+	// A reload starts the session again on a log that now holds them,
+	// in a pi whose command line still says them.
+	it("are no line of theirs to a session started again in the same pi", async () => {
+		const session = loaded([kept(twoDaysAgo)], ROOM);
+		await session.start();
+		const words = await session.reads(given);
+		later(10);
+		const again = loaded([kept(twoDaysAgo), kept(words)], ROOM);
+		await again.start();
+
+		await again.reads(given);
+
+		expect(again.placed()[0]?.data).toEqual({
+			at: Date.now(),
+			says: expect.stringContaining("first here in 2 days"),
+		});
 	});
 });
 
