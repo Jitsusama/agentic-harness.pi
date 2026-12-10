@@ -51,6 +51,8 @@ export interface EngineFoldersOptions {
 	/** The folder pi keeps its session logs under. */
 	readonly sessions?: string;
 	readonly now?: number;
+	/** The moment, by the clock, past which no further folder is read. */
+	readonly until?: number;
 }
 
 /**

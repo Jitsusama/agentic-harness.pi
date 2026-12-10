@@ -284,6 +284,9 @@ it(
 		const long = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 		utimesSync(join(folder, "durable.sqlite"), long, long);
 		utimesSync(folder, long, long);
+		// The folder pi's logs lie under, with no log for it: its log is
+		// gone, where no such folder would say only that none was read.
+		mkdirSync(join(home, ".pi", "agent", "sessions"), { recursive: true });
 		// A roster that holds nothing: the conversation reads unheld.
 		mkdirSync(join(state, "host-rosters"), { recursive: true });
 		writeFileSync(
