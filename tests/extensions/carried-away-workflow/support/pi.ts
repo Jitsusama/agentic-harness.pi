@@ -46,6 +46,12 @@ export const steps: string[] = [];
 /** How often a test's pi asked the node what it holds. */
 export let asked = 0;
 
+/** Each message a test's pi was sent by the extension, and how. */
+export const sent: Array<{ message: unknown; how: unknown }> = [];
+
+/** Each entry a test's pi was asked to keep in its session's log. */
+export const appended: Array<{ type: unknown; data: unknown }> = [];
+
 export type Handler = (event: unknown, ctx?: unknown) => unknown;
 
 /** A file at `path` last written at `at`. */
@@ -143,8 +149,19 @@ export function loaded({
 	rows = [],
 	process: own = { env: {}, pid: 1, args: [] },
 	now = NOW,
+	records = folder("records"),
+	lookMs,
+	send = (message: unknown, how: unknown) => {
+		sent.push({ message, how });
+	},
 }: {
 	workspaces?: string;
+	/** Where the work tool's records lie; a folder holding none unless said. */
+	records?: string;
+	/** How long a start waits on its look at those records; its own unless said. */
+	lookMs?: number;
+	/** What the pi does with a message sent to its session. */
+	send?: (message: unknown, how: unknown) => void;
 	/** The node's rows, or what answers them as it is asked. */
 	rows?: readonly NodeSession[] | (() => readonly NodeSession[]) | undefined;
 	process?: { env: NodeJS.ProcessEnv; pid: number; args: string[] };
@@ -154,9 +171,15 @@ export function loaded({
 	const handlers = new Map<string, Handler>();
 	const pi = {
 		on: (name: string, handler: Handler) => handlers.set(name, handler),
+		sendMessage: send,
+		appendEntry: (type: unknown, data: unknown) => {
+			appended.push({ type, data });
+		},
 	};
 	carriedAwayWorkflow({
 		workspaces,
+		records,
+		...(lookMs === undefined ? {} : { lookMs }),
 		here: HERE,
 		now: typeof now === "number" ? () => now : now,
 		rows: async () => {
@@ -190,6 +213,7 @@ export function holderFor(pid: number) {
 export function context(
 	mode: "tui" | "print",
 	log: string | undefined = logWith(LEFT - 1000),
+	entries: readonly unknown[] = [],
 ) {
 	const said: Array<{ line: string; kind: string }> = [];
 	const ctx = {
@@ -205,6 +229,7 @@ export function context(
 		sessionManager: {
 			getSessionId: () => SESSION,
 			getSessionFile: () => log,
+			getEntries: () => entries,
 		},
 	};
 	return { ctx, said };
@@ -255,6 +280,8 @@ export function putBack(): void {
 	quieted = 0;
 	asked = 0;
 	steps.splice(0);
+	sent.splice(0);
+	appended.splice(0);
 	for (const listener of listening.splice(0)) process.off("exit", listener);
 	for (const dir of dirs.splice(0))
 		rmSync(dir, { recursive: true, force: true });
