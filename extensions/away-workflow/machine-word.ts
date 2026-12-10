@@ -138,9 +138,10 @@ export interface MachineVoice {
 	/**
 	 * A room's node said what the person's own machine marks: the mark,
 	 * or null where it has heard none. The seat agrees with it as a seat
-	 * at home agrees with the machine's word; null leaves it as it was,
-	 * but for an absence an earlier rule began by itself, which ends at
-	 * anything but a mark that they left. Nothing off a room.
+	 * at home agrees with the machine's word, and null leaves it as it
+	 * was. An absence an earlier rule began by itself ends once home
+	 * says they are here, however long ago it said so. Nothing off a
+	 * room.
 	 */
 	readonly homeSays: (ctx: ExtensionContext, mark: HomeMark | null) => void;
 }
@@ -367,7 +368,9 @@ export function machineVoice(
 		if (!onRoom() || isTheVoid(ctx.cwd)) return;
 		const word = mark === null ? undefined : wordOfHome(mark);
 		if (word !== undefined) homeAway = word.away?.since;
-		if (word?.away === undefined && wentByItself()) {
+		// Only home saying they are here ends an absence nobody said: a
+		// node that holds no mark may not have heard home yet.
+		if (word !== undefined && word.away === undefined && wentByItself()) {
 			endAway(ctx, "unsaid");
 			ctx.ui.notify(
 				"Away mode ended: this session went away by itself as it started, and you never said you left.",

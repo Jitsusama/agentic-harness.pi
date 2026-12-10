@@ -16,9 +16,12 @@
  *
  * A node that can't be asked, one that refuses the ask and an answer
  * that doesn't read say nothing, and the session stays as it was: an
- * absence is never begun or ended on a guess. Nothing is aged either:
- * the time a mark was written is home's clock, when it was heard the
- * room's, and neither is held against this one.
+ * absence is never begun or ended on a guess. No mark grows stale by
+ * its age. The time home wrote it is held against this session's own
+ * times, though: a `here` ends an absence said here only when written
+ * after it began, and an `away` leaves a session the person came back
+ * to alone back until a later one. Both clocks are assumed to agree
+ * to within the seconds a mark takes to arrive.
  */
 
 import { workerSocket } from "../../mesh/worker-socket.ts";

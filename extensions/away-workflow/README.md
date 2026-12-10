@@ -29,8 +29,9 @@ A room, a worker machine of the mycelium, has nobody at its screen,
 and you reach its sessions from windows joined to them. So a session
 there stands as one at your own machine does: here, unless your own
 machine says you left. Your machine keeps a one-word mark beside its
-word, `here` or `away`, written only when the side changes, and each
-room's node hears it over its link. A room's session asks its node
+word, `here` or `away`, written when the side changes or you leave
+anew and dated by when you said so, and each room's node hears it
+over its link. A room's session asks its node
 for the mark as it starts and every fifteen seconds after: it goes
 away from when the mark says you left, with no goal of its own, and
 comes back when the mark says you are here. A node that can't be
@@ -45,9 +46,10 @@ it. A line you type in a room's seat brings that seat back alone,
 and it stays back while the same leave stands at home; the brief its
 start hands pi and a line a peer wrote do not. A session started
 under the earlier rule, which sent every room's session away as it
-started, comes back at the first answer that doesn't say you left,
-and says what it held. A call held on a room tells the model to pass
-it to its orchestrator in one line.
+started, comes back once your machine's mark says you are here,
+however long ago it was written, and says what it held. A call held
+on a room tells the model to pass it to its orchestrator in one
+line.
 
 ## While You Are Away
 

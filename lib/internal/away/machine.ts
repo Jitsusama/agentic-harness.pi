@@ -41,6 +41,7 @@ import {
 	realpathSync,
 	renameSync,
 	unlinkSync,
+	utimesSync,
 	watch,
 	writeFileSync,
 } from "node:fs";
@@ -166,17 +167,24 @@ export function publishMachineWord(
 		at: now.toISOString(),
 		...(!away && by !== undefined ? { by } : {}),
 	};
+	// Read before the write: a leave said again from a later start is
+	// a new leave, which a session back alone from the last must hear.
+	const stood = readMachineWord(path)?.away?.since;
 	if (!writtenWhole(path, `${JSON.stringify(word)}\n`)) return false;
-	keepHereMark(away ? "away" : "here", hereMarkPath(path));
+	keepHereMark(away ? "away" : "here", hereMarkPath(path), {
+		when: now,
+		anew: away !== undefined && stood !== undefined && stood !== away.since,
+	});
 	return true;
 }
 
 /**
  * Write `text` at `path` in a new file renamed over the old, so a
- * reader sees the old whole or the new whole and never a part. False
- * where it couldn't be written, with nothing left beside it.
+ * reader sees the old whole or the new whole and never a part, dated
+ * `when` where one is given. False where it couldn't be written, with
+ * nothing left beside it.
  */
-function writtenWhole(path: string, text: string): boolean {
+function writtenWhole(path: string, text: string, when?: Date): boolean {
 	const tmp = join(
 		dirname(path),
 		`.${basename(path)}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`,
@@ -184,6 +192,7 @@ function writtenWhole(path: string, text: string): boolean {
 	try {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(tmp, text);
+		if (when !== undefined) utimesSync(tmp, when, when);
 		renameSync(tmp, path);
 		return true;
 	} catch {
@@ -212,31 +221,45 @@ export function hereMarkPath(word: string = machineAwayPath()): string {
  * after it, in a new file renamed over the old, so a reader sees one
  * word whole. A mark that says so already is left untouched, which
  * keeps its time the moment the person last left or came back however
- * often the same is said. Best-effort, as the word is: false where it
- * couldn't be written.
+ * often the same is said, unless it is to be written `anew`, as for a
+ * leave said again from a later start. Its time is `when` where one
+ * is given: a room reads it as when the person left or came back, so
+ * a mark made late is dated by its word, never by its making.
+ * Best-effort, as the word is: false where it couldn't be written.
  */
 export function keepHereMark(
 	mark: HereMark,
 	path: string = hereMarkPath(),
+	{ when, anew = false }: { when?: Date; anew?: boolean } = {},
 ): boolean {
 	try {
-		if (readFileSync(path, "utf8") === mark) return true;
+		if (!anew && readFileSync(path, "utf8") === mark) return true;
 	} catch {
 		// None yet, or one that can't be read: written afresh.
 	}
-	return writtenWhole(path, mark);
+	return writtenWhole(path, mark, when);
 }
+
+/** The time of a mark on a machine nobody ever left: before any absence. */
+const NEVER_LEFT = new Date(0);
 
 /**
  * Keep the mark agreeing with the word as it stands at `word`, so a
  * machine whose word was last said before the mark was kept has one
  * before the person next leaves. No word says nobody left; one that is
- * there and can't be read says nothing, and the mark is left alone.
+ * there and can't be read says nothing, and the mark is left alone. A
+ * mark made or put right here is dated by when its word was said, and
+ * before any absence where there is no word: dated by this start, a
+ * `here` would read on a room as the person coming back now, and end
+ * an absence they said in a seat there.
  */
 export function markAsWordStands(word: string = machineAwayPath()): void {
 	const stands = readMachineWord(word);
 	if (stands === undefined && existsSync(word)) return;
-	keepHereMark(stands?.away ? "away" : "here", hereMarkPath(word));
+	const said = stands === undefined ? NEVER_LEFT : new Date(stands.at);
+	keepHereMark(stands?.away ? "away" : "here", hereMarkPath(word), {
+		when: Number.isNaN(said.getTime()) ? NEVER_LEFT : said,
+	});
 }
 
 /**
