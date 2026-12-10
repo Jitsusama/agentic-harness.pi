@@ -919,6 +919,36 @@ it("tells holders the ref and the repository of each tree whose work it put asid
 	expect(told.map((all) => all[2])).toEqual([asides]);
 });
 
+it("tells holders of work put aside from a tree whose leftovers then wouldn't go", async () => {
+	idle.more = {
+		refused: [
+			{
+				path: "/src/repo/.worktrees/left-over",
+				why: "its folder couldn't be removed; its work is held by refs/pi-aside/left-over",
+				aside: "refs/pi-aside/left-over",
+				asideIn: "/src/repo",
+			},
+		],
+	};
+	const events = createEventBus();
+	const heard: SweptTrees[] = [];
+	events.on(WORK_TREES_SWEPT, (data) => {
+		heard.push(data as SweptTrees);
+	});
+
+	await sweepOn(events);
+
+	expect(heard.map((one) => one.asides)).toEqual([
+		[
+			{
+				path: "/src/repo/.worktrees/left-over",
+				ref: "refs/pi-aside/left-over",
+				checkout: "/src/repo",
+			},
+		],
+	]);
+});
+
 it("tells holders of no work put aside where a run put none", async () => {
 	const events = createEventBus();
 	const heard: SweptTrees[] = [];

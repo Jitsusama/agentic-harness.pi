@@ -168,7 +168,9 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 		expect(journal(quest)).toEqual([]);
 	});
 
-	it("journals nothing in a quest that is finished, which holds no tree", async () => {
+	it("journals in a finished quest that still lists it, whose listing stays", async () => {
+		// No claim of a finished quest keeps a tree, so its trees are the
+		// likeliest to go this way, and nobody else lists them.
 		const quest = questOf(FIRST, { paths: [SPENT], status: "concluded" });
 
 		await forgetTrees(
@@ -178,6 +180,45 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 			[{ path: SPENT, ref: REF, checkout: CHECKOUT }],
 		);
 
+		expect(lists(quest, SPENT), "a finished quest's tree is listed").toBe(true);
+		expect(journal(quest)).toEqual([said(SPENT)]);
+	});
+
+	it("journals once where the same work is said to have gone twice", async () => {
+		// Cut again at its path, so it is still listed the second time,
+		// as it is to a second listener hearing one sweep.
+		const again = mkdtempSync(join(tmpdir(), "swept-aside-tree-"));
+		made.push(again);
+		const quest = questListing(FIRST, again);
+		const asides = [{ path: again, ref: REF, checkout: CHECKOUT }];
+
+		await forgetTrees(root, [again], [], asides);
+		await forgetTrees(root, [again], [], asides);
+
+		expect(journal(quest)).toEqual([said(again)]);
+	});
+
+	it("journals a long path whole, since a cut one names no folder", async () => {
+		const long = `${SPENT}/${"deep-folder/".repeat(24)}src`;
+		const quest = questListing(FIRST, long);
+
+		await forgetTrees(
+			root,
+			[SPENT],
+			[],
+			[{ path: SPENT, ref: REF, checkout: CHECKOUT }],
+		);
+
+		expect(long.length, "the path is past 200 characters").toBeGreaterThan(200);
+		expect(journal(quest)).toEqual([said(long)]);
+	});
+
+	it("forgets the tree all the same where what went aside isn't said whole", async () => {
+		const quest = questListing(FIRST, SPENT);
+
+		await forgetTrees(root, [SPENT], [], [{ path: SPENT } as never]);
+
+		expect(lists(quest, SPENT), "the taken tree is listed").toBe(false);
 		expect(journal(quest)).toEqual([]);
 	});
 
@@ -233,8 +274,8 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 		const listeners: ((data: unknown) => void)[] = [];
 		const pi = {
 			events: {
-				on: (_name: string, heard: (data: unknown) => void) => {
-					listeners.push(heard);
+				on: (name: string, heard: (data: unknown) => void) => {
+					if (name === WORK_TREES_SWEPT) listeners.push(heard);
 				},
 			},
 		};
@@ -244,7 +285,6 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 			paths: [SPENT],
 			asides: [{ path: SPENT, ref: REF, checkout: CHECKOUT }],
 		};
-		expect(WORK_TREES_SWEPT).toBe("work:trees-swept:v1");
 		for (const heard of listeners) heard(swept);
 
 		// It reads the quests afresh before it writes, so it ends a moment on.

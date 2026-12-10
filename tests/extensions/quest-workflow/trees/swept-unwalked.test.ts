@@ -32,6 +32,8 @@ vi.mock(
 
 const ID = "QEST-20260731-AAAAAA";
 const SPENT = "/src/repo/.worktrees/spent";
+const REF = "refs/pi-aside/20260731T120000Z-spent-0cf97c58";
+const CHECKOUT = "/src/repo";
 
 let root: string;
 let host: ReturnType<typeof installTestHost>;
@@ -69,6 +71,23 @@ describe("forgetting swept trees on a host whose disk gives no answer", () => {
 	it("skips a store it never walked rather than sign it on the thread", async () => {
 		await forgetTrees(root, [SPENT]);
 		expect(answeredFromLastWalk()).not.toContain(root);
+	});
+
+	it("says on stderr where work went aside, as no quest of that store is told", async () => {
+		await forgetTrees(
+			root,
+			[SPENT],
+			[],
+			[{ path: SPENT, ref: REF, checkout: CHECKOUT }],
+		);
+
+		const told = vi
+			.mocked(process.stderr.write)
+			.mock.calls.map(([line]) => String(line));
+		expect(
+			told.some((line) => line.includes(REF) && line.includes(CHECKOUT)),
+			`stderr names the ref and the repository: ${told.join("")}`,
+		).toBe(true);
 	});
 
 	it("answers a store it walked from that walk", async () => {

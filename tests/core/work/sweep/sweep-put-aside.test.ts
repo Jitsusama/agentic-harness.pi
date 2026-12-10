@@ -405,5 +405,7 @@ describe("putting an ended tree's work aside before it goes", () => {
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.refused.map((refused) => refused.path)).toEqual([tree]);
 		expect(outcome.refused[0]?.why).toContain(`; its work is held by ${ref}`);
+		// Said apart from the words, so whoever listed the tree is told.
+		expect(outcome.refused[0]).toMatchObject({ aside: ref, asideIn: main });
 	});
 });
