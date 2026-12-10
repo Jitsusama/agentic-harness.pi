@@ -81,15 +81,11 @@ import { thisMachineOff } from "../../lib/internal/machine/machine.ts";
 import { wholeWait } from "../../lib/internal/priority/only-waits.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
+import type { StartAgainAnswer } from "../../lib/internal/reload/start-again.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
 import { treesHeldByNow } from "../../lib/internal/work-records.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
-import {
-	type Board,
-	isCurrent,
-	type Lease,
-	RUN_KINDS,
-} from "../../lib/mesh/lease.ts";
+import type { Board } from "../../lib/mesh/lease.ts";
 import {
 	machineRecordUnread,
 	nodeMachine,
@@ -103,6 +99,7 @@ import {
 	unhandedWindow,
 } from "./carried-close.ts";
 import type { HandOver } from "./in-place.ts";
+import { leasesHolding } from "./leases/holding.ts";
 import { holdsOf } from "./moving.ts";
 
 export type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
@@ -248,6 +245,14 @@ export interface OrderedCarryHost {
 	 * holder of its own keeps it (carried-window.ts); else nothing.
 	 */
 	readonly carriedHandOver?: (to: string) => HandOver | undefined;
+	/**
+	 * Ask the seat to start again now on the harness its node laid, where
+	 * something follows that (lib/internal/reload/start-again.ts); `back`
+	 * is run just before it quits. Nothing where nothing follows it.
+	 */
+	readonly again?: (
+		back: () => void,
+	) => Promise<StartAgainAnswer | undefined> | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
 	/**
@@ -272,9 +277,11 @@ export interface OrderedCarryHost {
 export interface OrderedCarrying {
 	/**
 	 * A carry an orchestrator ordered or this machine's node chose:
-	 * settles once carried or refused.
+	 * settles once carried or refused, or once the seat is leaving to
+	 * start again first, where `back` puts the order where that start
+	 * takes it up.
 	 */
-	order(ordered: OrderedCarry): Promise<void>;
+	order(ordered: OrderedCarry, back?: () => void): Promise<void>;
 	/** A run started: one is ended while a carry is under way. */
 	started(): void;
 	/** A turn ended, its tools done: the run waited on is ended. */
@@ -641,38 +648,6 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			closing = undefined;
 		},
 	};
-}
-
-/** What holding a lease is said as: its kind and what it claims. */
-function leaseSaid(lease: Lease): string {
-	return `${lease.kind} on ${lease.subject}`;
-}
-
-/**
- * The current leases `session` holds, and those its hands hold for it,
- * as a reason it can't go; nothing when it holds none. A run's own
- * leases (a change, an answer) count only once `runEnded`, since the run
- * ending gives them up.
- */
-export function leasesHolding(
-	board: Board,
-	session: string,
-	runEnded: boolean,
-	at: number = Date.now(),
-): string | undefined {
-	const hands = board
-		.all()
-		.filter((holding) => holding.handOf === session)
-		.sort((one, other) => one.session.localeCompare(other.session));
-	const held = [board.of(session), ...hands]
-		.flatMap((holding) => holding?.leases ?? [])
-		.filter(
-			(lease) =>
-				isCurrent(lease, at) && (runEnded || !RUN_KINDS.has(lease.kind)),
-		);
-	if (held.length === 0) return undefined;
-	const count = held.length === 1 ? "a lease" : `${held.length} leases`;
-	return `it holds ${count} (${held.map(leaseSaid).join("; ")})`;
 }
 
 /**
