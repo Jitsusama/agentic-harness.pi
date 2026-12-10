@@ -36,10 +36,13 @@ a peer can read it, and `mesh_groups` lists it, so none is
 waited on as though it were free.
 
 Beside it, `wanting` lists every want standing, oldest first,
-each with `forPerson`. An orchestrated session's question is
-its orchestrator's to answer, so it is listed with `forPerson`
-false and never makes `wants` or the `waiting` state; every
-other want is the person's.
+each with `forPerson`. Every want is the person's but a secret
+ask sent home, which their own machine answers. Until 10
+December an orchestrated session's question was listed with
+`forPerson` false, as its orchestrator's to answer, and never
+made `wants` or the `waiting` state; the person asked that each
+session speak for itself, so it is theirs to see whoever is
+above the session.
 
 The session says each want as it starts and ends, over the bus
 (`session:wants:v1`, see `lib/internal/session/wants.ts`): a

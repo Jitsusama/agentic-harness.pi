@@ -860,13 +860,7 @@ export function localPeer(at: Surroundings): Peer {
 	};
 	// Every want standing, the person's or not; presence says which.
 	const wanting = new Map<WantKind, Want>();
-	const forPerson = (want: Want) =>
-		wantsThePerson(
-			want.kind,
-			stewards === undefined
-				? (roles.stewardedBy ?? roles.orchestratedBy)
-				: undefined,
-		);
+	const forPerson = (want: Want) => wantsThePerson(want.kind);
 	const personal = () => [...wanting.values()].filter(forPerson);
 	// What it wants word of from outside, as its last presence said it,
 	// or as its log kept it on the machine it was carried from.
