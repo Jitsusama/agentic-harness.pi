@@ -11,6 +11,10 @@
  * watched end wants a day.
  */
 
+import type { Dirent } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
+import { join } from "node:path";
+
 /** How long a log must have lain unwritten for its session to count ended. */
 export const QUIET_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -23,6 +27,10 @@ export const NOT_ENDED_PARKED = "a session of it is parked";
 
 /** Why not, of a session no log here is named for. */
 export const NOT_ENDED_NO_LOG = "a session of it has no log on this machine";
+
+/** Why not, where a folder of logs that stands couldn't be read. */
+export const NOT_ENDED_UNREAD =
+	"this machine's logs couldn't be read whole, so a session of it may have one";
 
 /** Why not, of a session whose log was written within the week. */
 export const NOT_ENDED_YOUNG =
@@ -48,8 +56,99 @@ export interface EndedHereBy {
  * a plain file is one, and no link is followed to a log or a folder.
  */
 export async function notEndedHere(
-	_sessions: readonly string[],
-	_by: EndedHereBy,
+	sessions: readonly string[],
+	by: EndedHereBy,
 ): Promise<Map<string, string>> {
-	return new Map();
+	const why = new Map<string, string>();
+	const unsaid = new Set<string>();
+	for (const session of sessions) {
+		if (by.live.has(session)) why.set(session, NOT_ENDED_LIVE);
+		else if (by.parked.has(session)) why.set(session, NOT_ENDED_PARKED);
+		else unsaid.add(session);
+	}
+	if (unsaid.size === 0) return why;
+	const written = new Map<string, number>();
+	let whole = true;
+	for (const folder of by.folders) {
+		if (!(await writtenIn(folder, true, unsaid, written))) whole = false;
+	}
+	for (const session of sessions) {
+		if (!unsaid.has(session)) continue;
+		const at = written.get(session);
+		// A log not seen is not a log gone: one in a folder that wasn't
+		// read may be younger than any that was.
+		if (!whole) why.set(session, NOT_ENDED_UNREAD);
+		else if (at === undefined) why.set(session, NOT_ENDED_NO_LOG);
+		else if (by.now - at <= QUIET_FOR_MS) why.set(session, NOT_ENDED_YOUNG);
+	}
+	// In the order asked, whichever sign said each.
+	return new Map(
+		sessions.flatMap((session) => {
+			const one = why.get(session);
+			return one === undefined ? [] : [[session, one] as const];
+		}),
+	);
+}
+
+/**
+ * The session a log's name says it is of: what follows the first `_`,
+ * since pi names a log `<time>_<id>.jsonl` and its time holds none.
+ */
+function sessionOf(name: string): string | undefined {
+	if (!name.endsWith(".jsonl")) return undefined;
+	const stem = name.slice(0, -".jsonl".length);
+	const at = stem.indexOf("_");
+	return at === -1 ? undefined : stem.slice(at + 1);
+}
+
+/**
+ * When each of `sessions` last wrote a log in `folder` and, where
+ * `deeper`, in the folders it holds, into `written`: the youngest write
+ * of every log named for it, since a session resumed in another folder
+ * leaves two. A folder that isn't there holds none; whether every
+ * folder that is there was listed, and every such log's time read.
+ */
+async function writtenIn(
+	folder: string,
+	deeper: boolean,
+	sessions: ReadonlySet<string>,
+	written: Map<string, number>,
+): Promise<boolean> {
+	let held: Dirent[];
+	try {
+		held = await readdir(folder, { withFileTypes: true });
+	} catch (error) {
+		return gone(error);
+	}
+	let whole = true;
+	for (const entry of held) {
+		// A link reads as neither a folder nor a file here, so none is
+		// followed.
+		if (entry.isDirectory() && deeper) {
+			const within = join(folder, entry.name);
+			if (!(await writtenIn(within, false, sessions, written))) whole = false;
+		}
+		const session = sessionOf(entry.name);
+		if (!entry.isFile() || session === undefined) continue;
+		if (!sessions.has(session)) continue;
+		let at: number;
+		try {
+			at = (await lstat(join(folder, entry.name))).mtimeMs;
+		} catch (error) {
+			// Removed since it was listed, or not to be read.
+			if (!gone(error)) whole = false;
+			continue;
+		}
+		written.set(session, Math.max(written.get(session) ?? at, at));
+	}
+	return whole;
+}
+
+/** Whether a read failed because what it named isn't there. */
+function gone(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		"code" in error &&
+		(error.code === "ENOENT" || error.code === "ENOTDIR")
+	);
 }

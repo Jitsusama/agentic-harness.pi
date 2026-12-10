@@ -5,6 +5,7 @@
  */
 
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -20,6 +21,7 @@ import {
 	NOT_ENDED_LIVE,
 	NOT_ENDED_NO_LOG,
 	NOT_ENDED_PARKED,
+	NOT_ENDED_UNREAD,
 	NOT_ENDED_YOUNG,
 	notEndedHere,
 	QUIET_FOR_MS,
@@ -195,6 +197,29 @@ describe("whether a session ended, by what this machine holds of it", () => {
 			["gone", NOT_ENDED_NO_LOG],
 		]);
 	});
+
+	// Whoever may read every folder lists this one all the same, so the
+	// case is skipped for them rather than passed unasked.
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps every one where a folder of logs that stands can't be listed",
+		async () => {
+			log("old", QUIET_FOR_MS + DAY);
+			const shut = join(sessions, "--shut--");
+			log("old", DAY, shut, "2026-02-01T00-00-00-000Z");
+			chmodSync(shut, 0o000);
+
+			const said = await notEndedHere(
+				["old", "live"],
+				by({ live: new Set(["live"]) }),
+			);
+			chmodSync(shut, 0o700);
+
+			expect([...said]).toEqual([
+				["old", NOT_ENDED_UNREAD],
+				["live", NOT_ENDED_LIVE],
+			]);
+		},
+	);
 
 	it("reads no folder where no session is asked of", async () => {
 		expect([

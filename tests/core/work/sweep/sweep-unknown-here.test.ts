@@ -19,6 +19,7 @@ import {
 	HERE_CARRIED,
 	HERE_GUARDED,
 	HERE_NEWEST,
+	HERE_UNREAD,
 	HERE_WOULD_ASIDE,
 } from "../../../../lib/core/work/unknown-here.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -203,6 +204,19 @@ describe("a claimed tree whose every session no node says anything of", () => {
 		const outcome = await sweep();
 
 		expect(outcome.node?.unknownHere).toEqual({ [HERE_GUARDED]: 1 });
+	});
+
+	it("is counted as unread where a sign throws, and the run ends as ever", async () => {
+		const { tree, sweep } = await claimedAndUnknown();
+
+		const outcome = await sweep({
+			notEndedHere: async () => {
+				throw new Error("the logs' disk gave no answer");
+			},
+		});
+
+		expect(outcome.node?.unknownHere).toEqual({ [HERE_UNREAD]: 1 });
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED_BRANCH }]);
 	});
 
 	it("is not counted by a run that paces no removals", async () => {

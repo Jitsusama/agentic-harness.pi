@@ -172,6 +172,12 @@ import {
 	orphanedTrees,
 } from "./tidy.ts";
 import { pinnedCommit } from "./tree.ts";
+import {
+	asideWereItSpent,
+	countedHere,
+	HERE_UNJUDGED,
+	talliedHere,
+} from "./unknown-here.ts";
 
 /** The provider a git worktree's record names. */
 const GIT_WORKTREE = "git-worktree";
@@ -1228,6 +1234,76 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				outcome.node.asideUnspent = asideUnspent;
 			}
 		}
+		// What this machine's own signs say of the waiting trees every
+		// node says nothing of, counted and no more (unknown-here.ts): a
+		// node says free only of a session it watched end, so such a
+		// claim is one no word will ever spend. No tree goes by it.
+		const here = await countedHere({
+			trees: [...new Set(waiting.map((tree) => resolved(tree.path)))].filter(
+				(path) => asideByWord.get(path) === NO_NODE_FREES,
+			),
+			records: deps.memory.recall(),
+			real,
+			letGo: "held" in asked ? asked.idleMayTake : undefined,
+			...(deps.notEndedHere === undefined
+				? {}
+				: { notEnded: deps.notEndedHere.bind(deps) }),
+			carried: (session, tree) =>
+				firstLook(session, listedBy.get(tree) ?? []) !== undefined,
+			...(deps.busyAmong === undefined
+				? {}
+				: { busyAmong: deps.busyAmong.bind(deps) }),
+		});
+		/** What a run going by those signs would do with each it judged. */
+		const wouldHere = new Map<string, string>();
+		/** The claimed trees a stash was made on, as each listing finds them. */
+		const stashedHere = new Set<string>();
+		const unrecordedAt = new Set([...unattributed].map(resolved));
+		const sayHere = () => {
+			if (outcome.node === undefined || here === undefined) return;
+			const tally = talliedHere(
+				here.stays,
+				new Map(
+					[...here.ended].map((path) => [
+						path,
+						wouldHere.get(path) ?? HERE_UNJUDGED,
+					]),
+				),
+			);
+			if (tally !== undefined) outcome.node.unknownHere = tally;
+		};
+		/** Count each of `trees` the signs say ended by the keep made of it. */
+		const countHere = (
+			trees: readonly HeldTree[],
+			kept: readonly { path: string; why: string }[],
+		) => {
+			if (here === undefined || here.ended.size === 0) return;
+			const whys = new Map(kept.map((one) => [resolved(one.path), one.why]));
+			const still = (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS;
+			for (const tree of trees) {
+				const path = resolved(tree.path);
+				if (!here.ended.has(path)) continue;
+				const why = whys.get(path);
+				wouldHere.set(
+					path,
+					asideWereItSpent({
+						...(why === undefined ? {} : { kept: why }),
+						left: left.has(path),
+						byClaimAlone:
+							why !== undefined &&
+							(CLAIM_KEEPS.has(why) || why === CLAIMED_STASHED),
+						notAside: NOT_ASIDE,
+						claimed: ASIDE_CLAIMED,
+						unguarded:
+							!stashedHere.has(path) &&
+							!unrecordedAt.has(path) &&
+							headStillSince(path, still),
+					}),
+				);
+			}
+			sayHere();
+		};
+		sayHere();
 		/**
 		 * Why a tree the word spent no longer counts so, as it is about to
 		 * go: its record read afresh and every link followed anew, and a
@@ -1345,6 +1421,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 					inSlice.set(main, [...(inSlice.get(main) ?? []), tree]);
 				}
 				for (const [main, trees] of inSlice) {
+					const keptFrom = outcome.kept.length;
 					try {
 						await sweepRepository(sliced, facts, main, trees, {
 							past,
@@ -1367,11 +1444,13 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 							rank: (path) =>
 								place.get(resolved(path)) ?? Number.MAX_SAFE_INTEGER,
 							paced,
+							stashed: stashedHere,
 						});
 					} finally {
 						// As each repository's share of a slice ends, so a run killed
 						// later remembers it, and where a take threw.
 						rememberJudged();
+						countHere(trees, outcome.kept.slice(keptFrom));
 					}
 				}
 			}
@@ -2549,6 +2628,8 @@ async function sweepRepository(
 		 * every repository and slice, so only the first goes unpaused.
 		 */
 		paced: { takes: number };
+		/** Hears each claimed tree a stash was made on, where it truly lies. */
+		stashed: Set<string>;
 	},
 ): Promise<void> {
 	const { outcome } = held;
@@ -2721,7 +2802,10 @@ async function sweepRepository(
 			},
 		);
 		for (const tree of worktrees) {
-			if (tree.stashed === true) stashedAt.add(resolved(tree.path));
+			if (tree.stashed === true) {
+				stashedAt.add(resolved(tree.path));
+				held.stashed.add(resolved(tree.path));
+			}
 		}
 		// The others were asked nothing, so they would read as clean: the
 		// plan sees only this sweep's own, and can offer nothing else.

@@ -45,6 +45,9 @@ export const HERE_GUARDED =
 export const HERE_NOT_BY_CLAIM =
 	"its sessions ended by this machine's signs, and its claim is not what keeps it";
 
+/** Why none is counted, where reading this machine's signs threw. */
+export const HERE_UNREAD = "this machine's signs of it couldn't be read";
+
 /** Ended so, and the run ended before it was judged. */
 export const HERE_UNJUDGED =
 	"its sessions ended by this machine's signs, and this run left it unjudged";
@@ -83,8 +86,95 @@ export interface HereJudged {
  * first reason it isn't, read in the order the cheapest sign comes
  * first.
  */
-export async function judgedHere(_ask: HereAsk): Promise<HereJudged> {
-	return { ended: new Set(), stays: new Map() };
+export async function judgedHere(ask: HereAsk): Promise<HereJudged> {
+	const stays = new Map<string, string>();
+	const ended = new Set<string>();
+	const asked: string[] = [];
+	for (const tree of ask.trees) {
+		if (ask.newest(tree)) stays.set(tree, HERE_NEWEST);
+		else if (ask.sessionsOf(tree).length === 0) {
+			stays.set(tree, HERE_NO_SESSION);
+		} else asked.push(tree);
+	}
+	if (asked.length === 0) return { ended, stays };
+	const notEnded = await ask.notEnded([
+		...new Set(asked.flatMap((tree) => ask.sessionsOf(tree))),
+	]);
+	const quiet: string[] = [];
+	for (const tree of asked) {
+		const sessions = ask.sessionsOf(tree);
+		const why = sessions
+			.map((session) => notEnded.get(session))
+			.find((one) => one !== undefined);
+		if (why !== undefined) stays.set(tree, why);
+		else if (sessions.some((session) => ask.carried?.(session, tree))) {
+			stays.set(tree, HERE_CARRIED);
+		} else quiet.push(tree);
+	}
+	if (quiet.length === 0) return { ended, stays };
+	// Read last and of the fewest, as a walk of every process's files.
+	const busy = await ask.busyAmong?.(quiet);
+	for (const tree of quiet) {
+		if (busy === undefined) stays.set(tree, HERE_CANT_SAY);
+		else if (busy.has(tree)) stays.set(tree, HERE_BUSY);
+		else ended.add(tree);
+	}
+	return { ended, stays };
+}
+
+/** What {@link countedHere} is asked by a sweep. */
+export interface CountAsk
+	extends Pick<HereAsk, "trees" | "carried" | "busyAmong"> {
+	/** This machine's own records of the trees it cut. */
+	readonly records: readonly {
+		path: string;
+		sessions?: readonly string[];
+	}[];
+	/** A path with its links followed. */
+	real(path: string): string;
+	/**
+	 * The claimed trees their quests let idle rules take, which is every
+	 * one but each repository's newest; nothing where the claims name
+	 * none, and then every tree may be a newest.
+	 */
+	readonly letGo: readonly string[] | undefined;
+	/** As {@link HereAsk.notEnded}, or nothing where no sign is read. */
+	readonly notEnded?: HereAsk["notEnded"];
+}
+
+/**
+ * How this machine's signs judge the trees a sweep asks of, or nothing
+ * where it reads none of them or asks of no tree. A sign that throws
+ * counts every tree unread and ends no run: the count is for reading
+ * afterwards, and a sweep that can't take it has still done its work.
+ */
+export async function countedHere(
+	ask: CountAsk,
+): Promise<HereJudged | undefined> {
+	const notEnded = ask.notEnded;
+	if (notEnded === undefined || ask.trees.length === 0) return undefined;
+	// A tree two records reach has the sessions of both.
+	const sessions = new Map<string, string[]>();
+	for (const record of ask.records) {
+		const at = ask.real(record.path);
+		sessions.set(at, [...(sessions.get(at) ?? []), ...(record.sessions ?? [])]);
+	}
+	const letGo = new Set((ask.letGo ?? []).map((path) => ask.real(path)));
+	try {
+		return await judgedHere({
+			trees: ask.trees,
+			sessionsOf: (tree) => sessions.get(tree) ?? [],
+			newest: (tree) => !letGo.has(tree),
+			notEnded,
+			...(ask.carried === undefined ? {} : { carried: ask.carried }),
+			...(ask.busyAmong === undefined ? {} : { busyAmong: ask.busyAmong }),
+		});
+	} catch {
+		return {
+			ended: new Set(),
+			stays: new Map(ask.trees.map((tree) => [tree, HERE_UNREAD])),
+		};
+	}
 }
 
 /** What {@link asideWereItSpent} reads of one tree the run judged. */
@@ -108,14 +198,28 @@ export interface HereKept {
  * would do with it, said as one of the reasons above: read off the keep
  * the run made of it, which says each guard that kept its work.
  */
-export function asideWereItSpent(_tree: HereKept): string {
-	return HERE_UNJUDGED;
+export function asideWereItSpent(tree: HereKept): string {
+	if (tree.left) return HERE_UNJUDGED;
+	if (tree.kept === undefined) return HERE_NOT_BY_CLAIM;
+	const aside = tree.unguarded ? HERE_WOULD_ASIDE : HERE_GUARDED;
+	if (tree.byClaimAlone) return aside;
+	const at = tree.kept.indexOf(tree.notAside);
+	if (at === -1) return HERE_NOT_BY_CLAIM;
+	// A keep names every guard that held its work, so the claim alone
+	// after it is the claim alone in the way.
+	return tree.kept.slice(at + tree.notAside.length) === tree.claimed
+		? aside
+		: HERE_GUARDED;
 }
 
 /** How many trees stay or would go for each reason. */
 export function talliedHere(
-	_stays: ReadonlyMap<string, string>,
-	_ended: ReadonlyMap<string, string>,
+	stays: ReadonlyMap<string, string>,
+	ended: ReadonlyMap<string, string>,
 ): Record<string, number> | undefined {
-	return undefined;
+	const tally: Record<string, number> = {};
+	for (const why of [...stays.values(), ...ended.values()]) {
+		tally[why] = (tally[why] ?? 0) + 1;
+	}
+	return Object.keys(tally).length === 0 ? undefined : tally;
 }

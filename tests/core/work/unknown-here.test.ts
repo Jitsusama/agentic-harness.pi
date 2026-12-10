@@ -7,6 +7,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	asideWereItSpent,
+	type CountAsk,
+	countedHere,
 	HERE_BUSY,
 	HERE_CANT_SAY,
 	HERE_CARRIED,
@@ -15,6 +17,7 @@ import {
 	HERE_NO_SESSION,
 	HERE_NOT_BY_CLAIM,
 	HERE_UNJUDGED,
+	HERE_UNREAD,
 	HERE_WOULD_ASIDE,
 	type HereAsk,
 	type HereKept,
@@ -190,6 +193,128 @@ describe("how this machine's signs judge a tree no node says anything of", () =>
 	});
 });
 
+describe("what a sweep's count asks of this machine's signs", () => {
+	/** A count of `trees`, each recorded with one session, all ended. */
+	const counting = (
+		trees: readonly string[],
+		more: Partial<CountAsk> = {},
+	): CountAsk => ({
+		trees,
+		records: trees.map((path) => ({ path, sessions: [`of-${path}`] })),
+		real: (path) => path,
+		letGo: trees,
+		notEnded: async () => new Map(),
+		busyAmong: async () => new Set(),
+		...more,
+	});
+
+	it("judges a tree its quest lets go whose session ended", async () => {
+		const judged = await countedHere(counting(["/t/one"]));
+
+		expect([...(judged?.ended ?? [])]).toEqual(["/t/one"]);
+	});
+
+	it("says nothing where no sign of this machine is read", async () => {
+		const { notEnded: _none, ...unread } = counting(["/t/one"]);
+
+		expect(await countedHere(unread)).toBeUndefined();
+	});
+
+	it("says nothing, and asks nothing, where no tree is asked of", async () => {
+		let asked = 0;
+
+		const judged = await countedHere(
+			counting([], {
+				notEnded: async () => {
+					asked += 1;
+					return new Map();
+				},
+			}),
+		);
+
+		expect(judged).toBeUndefined();
+		expect(asked).toBe(0);
+	});
+
+	it("takes every tree for a newest where the claims let none go", async () => {
+		const judged = await countedHere(
+			counting(["/t/one"], { letGo: undefined }),
+		);
+
+		expect([...(judged?.stays ?? [])]).toEqual([["/t/one", HERE_NEWEST]]);
+	});
+
+	it("knows a tree let go by another spelling of its path", async () => {
+		const judged = await countedHere(
+			counting(["/real/one"], {
+				letGo: ["/link/one"],
+				records: [{ path: "/link/one", sessions: ["finished"] }],
+				real: (path) => path.replace("/link/", "/real/"),
+			}),
+		);
+
+		expect([...(judged?.ended ?? [])]).toEqual(["/real/one"]);
+	});
+
+	it("asks of the sessions of every record that reaches a tree", async () => {
+		const asked: string[][] = [];
+
+		await countedHere(
+			counting(["/real/one"], {
+				letGo: ["/real/one"],
+				records: [
+					{ path: "/real/one", sessions: ["first"] },
+					{ path: "/link/one", sessions: ["second"] },
+					{ path: "/real/other", sessions: ["another"] },
+				],
+				real: (path) => path.replace("/link/", "/real/"),
+				notEnded: async (sessions) => {
+					asked.push([...sessions]);
+					return new Map();
+				},
+			}),
+		);
+
+		expect(asked).toEqual([["first", "second"]]);
+	});
+
+	it("keeps one whose record names no session at all", async () => {
+		const judged = await countedHere(
+			counting(["/t/one"], { records: [{ path: "/t/one" }] }),
+		);
+
+		expect([...(judged?.stays ?? [])]).toEqual([["/t/one", HERE_NO_SESSION]]);
+	});
+
+	it("counts every tree unread where a sign throws, and throws nothing", async () => {
+		const judged = await countedHere(
+			counting(["/t/one", "/t/two"], {
+				notEnded: async () => {
+					throw new Error("the logs' disk gave no answer");
+				},
+			}),
+		);
+
+		expect([...(judged?.stays ?? [])]).toEqual([
+			["/t/one", HERE_UNREAD],
+			["/t/two", HERE_UNREAD],
+		]);
+		expect(judged?.ended.size).toBe(0);
+	});
+
+	it("counts every tree unread where reading the processes throws", async () => {
+		const judged = await countedHere(
+			counting(["/t/one"], {
+				busyAmong: async () => {
+					throw new Error("no /proc");
+				},
+			}),
+		);
+
+		expect([...(judged?.stays ?? [])]).toEqual([["/t/one", HERE_UNREAD]]);
+	});
+});
+
 /** What follows a keep's reason where its work wasn't put aside. */
 const NOT_ASIDE = "; not put aside: ";
 
@@ -229,6 +354,12 @@ describe("what a run that counted such a claim spent would do with the tree", ()
 		expect(judged(`it has changes${NOT_ASIDE}${CLAIMED}`)).toBe(
 			HERE_WOULD_ASIDE,
 		);
+	});
+
+	it("would keep one whose words name the claim alone that a guard holds", () => {
+		expect(
+			judged(`it has changes${NOT_ASIDE}${CLAIMED}`, { unguarded: false }),
+		).toBe(HERE_GUARDED);
 	});
 
 	it("would keep one whose work stayed for the claim and another guard", () => {
