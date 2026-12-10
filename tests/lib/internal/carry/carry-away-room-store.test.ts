@@ -13,7 +13,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import {
+	carryAway,
+	carryQuestTrees,
+} from "../../../../lib/internal/carry/carry-away.ts";
 import { readHandover } from "../../../../lib/internal/carry/handover.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { QUEST, SESSION } from "./support/arriving.ts";
@@ -153,6 +156,30 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 		expect(await git(join(far.trees, "app", "src"), "rev-parse", "HEAD")).toBe(
 			head,
 		);
+	});
+
+	it("goes so too as a tree of its quest that no session holds", async () => {
+		const { origin, room, base } = await twoRooms();
+		const led = await seated(room, origin);
+		await pushed(led);
+		const into = join(folder(made, "scratch"), QUEST, "handover", "room");
+
+		const { trees } = await carryQuestTrees(
+			exec,
+			[led],
+			into,
+			room.home,
+			QUEST,
+			undefined,
+			undefined,
+			[],
+			room,
+		);
+
+		const [one] = trees;
+		expect(one?.kind === "carried" ? one.tree.needs : one).toEqual([
+			{ commit: base, on: "origin/main" },
+		]);
 	});
 
 	it("leaves out what the store holds of main where the tree's own view of main is past it", async () => {

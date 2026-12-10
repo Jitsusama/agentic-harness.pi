@@ -20,6 +20,13 @@
  * Files not committed are left behind and named, never a reason to carry
  * nothing: on a machine with minutes left, one stray log refusing the
  * whole carry would lose every commit with it.
+ *
+ * A machine whose trees are made from a store of its own, with origin
+ * asked nothing, sends them to machines that do the same, and such a
+ * store holds only the branches it was made with. So a bundle made
+ * there, told the store, also brings what a remote holds and the store
+ * lacks ({@link leftOutOf}): a branch pushed since lost its session
+ * where it arrived, on 10 December, for a commit only origin held.
  */
 
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -41,7 +48,7 @@ export interface CarriedTree {
 	branch: string;
 	/** The commit the branch stood at. */
 	head: string;
-	/** How many of its commits no remote has. */
+	/** How many of its commits the bundle holds. */
 	commits: number;
 	/**
 	 * What the bundle leaves out because a remote held it, which home must
@@ -65,7 +72,7 @@ export type CarryOutcome =
 /** What bundling a tree did, before any note is written of it. */
 export type BundleOutcome =
 	| { kind: "bundled"; carried: CarriedTree }
-	| { kind: "nothing"; branch: string; left: string[] }
+	| { kind: "nothing"; branch: string; head: string; left: string[] }
 	| { kind: "refused"; reason: string };
 
 /**
@@ -85,22 +92,134 @@ function leftOut(status: string): string[] {
 	return paths;
 }
 
-/** What `--not --remotes` leaves a bundle needing, with where each was. */
-async function needed(exec: Exec, treePath: string): Promise<Needed[]> {
+/** What every remote holds, as the words a bundle leaves it out by. */
+const REMOTES: readonly string[] = ["--remotes"];
+
+/** What git said, one a line, each once. */
+const linesOf = (said: string | undefined): string[] => [
+	...new Set((said ?? "").split("\n").filter((line) => line !== "")),
+];
+
+/** The commits a walk stopped at, among what `rev-list --boundary` said. */
+const edgeOf = (lines: readonly string[]): string[] =>
+	lines.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
+
+/** What leaving `out` out leaves a bundle needing, with where each was. */
+async function needed(
+	exec: Exec,
+	treePath: string,
+	out: readonly string[],
+): Promise<Needed[]> {
 	const boundary = await ask(exec, treePath, [
 		"rev-list",
 		"--boundary",
 		"HEAD",
 		"--not",
-		"--remotes",
+		...out,
 	]);
-	const commits = (boundary ?? "")
-		.split("\n")
-		.filter((line) => line.startsWith("-"))
-		.map((line) => line.slice(1));
 	return Promise.all(
-		commits.map((commit) => neededFrom(exec, treePath, commit)),
+		edgeOf(linesOf(boundary)).map((commit) =>
+			neededFrom(exec, treePath, commit),
+		),
 	);
+}
+
+/**
+ * Those of `commits` the repository git reaches by `at` holds; nothing
+ * where git couldn't say.
+ */
+async function heldIn(
+	exec: Exec,
+	at: readonly string[],
+	commits: readonly string[],
+): Promise<Set<string> | undefined> {
+	if (commits.length === 0) return new Set();
+	const said = await exec("git", [
+		...at,
+		"rev-list",
+		"--no-walk",
+		"--ignore-missing",
+		...commits,
+	]);
+	return said.code === 0 ? new Set(linesOf(said.stdout)) : undefined;
+}
+
+/**
+ * What a bundle of the tree at `treePath`, standing at `head`, leaves
+ * out, as the words after `--not`: what any remote holds, since home
+ * fetches that. Told a `store`, it asks the store whether it holds
+ * each commit that would leave the bundle needing, as the machine the
+ * tree arrives on asks its own. Where it lacks one, the bundle leaves
+ * out only commits the store holds and the tree can read: where each
+ * of the tree's remote branches stands, and where the store's own
+ * branch of that name and its view of any remote's stand. That costs a
+ * larger bundle, and the tree arrives not knowing a remote holds what
+ * came in it.
+ *
+ * It is as with no store wherever that can't be done: the store can't
+ * be read, or it holds none of those commits, as for a tree of another
+ * repository or one cut from a commit the store has yet to fetch, or
+ * git can't be told so many. And it takes this machine's store for the
+ * other's: one behind this one still lacks what the bundle needs.
+ */
+async function leftOutOf(
+	exec: Exec,
+	treePath: string,
+	head: string,
+	store: string | undefined,
+): Promise<readonly string[]> {
+	if (store === undefined) return REMOTES;
+	const walked = await exec("git", [
+		"-C",
+		treePath,
+		"rev-list",
+		"--boundary",
+		"HEAD",
+		"--not",
+		...REMOTES,
+	]);
+	if (walked.code !== 0) return REMOTES;
+	const lines = linesOf(walked.stdout);
+	// With no commit of its own, the head itself is what a remote holds.
+	const needs = lines.length === 0 ? [head] : edgeOf(lines);
+	const inStore = [`--git-dir=${store}`];
+	const kept = await heldIn(exec, inStore, needs);
+	if (kept === undefined || needs.every((need) => kept.has(need))) {
+		return REMOTES;
+	}
+	const views = linesOf(
+		await ask(exec, treePath, [
+			"for-each-ref",
+			"--format=%(objectname) %(refname)",
+			"refs/remotes",
+		]),
+	).map((line) => line.split(" "));
+	// A remote's HEAD names no branch, and stands where one of them does.
+	const branches = views.flatMap(([, ref = ""]) => {
+		const branch = /^refs\/remotes\/[^/]+\/(.+)$/.exec(ref)?.[1];
+		return branch === undefined || branch === "HEAD" ? [] : [branch];
+	});
+	const stands =
+		branches.length === 0
+			? { code: 0, stdout: "" }
+			: await exec("git", [
+					...inStore,
+					"for-each-ref",
+					"--format=%(objectname)",
+					...new Set(
+						branches.flatMap((branch) => [
+							`refs/heads/${branch}`,
+							`refs/remotes/*/${branch}`,
+						]),
+					),
+				]);
+	if (stands.code !== 0) return REMOTES;
+	const tips = [
+		...new Set([...views.map(([tip = ""]) => tip), ...linesOf(stands.stdout)]),
+	];
+	const there = await heldIn(exec, inStore, tips);
+	const both = await heldIn(exec, ["-C", treePath], [...(there ?? [])]);
+	return both === undefined || both.size === 0 ? REMOTES : [...both];
 }
 
 /**
@@ -142,7 +261,10 @@ export async function carryTree(
 	name: string,
 ): Promise<CarryOutcome> {
 	const bundled = await bundleTree(exec, treePath, into, name);
-	if (bundled.kind !== "bundled") return bundled;
+	if (bundled.kind === "refused") return bundled;
+	if (bundled.kind === "nothing") {
+		return { kind: "nothing", branch: bundled.branch, left: bundled.left };
+	}
 	const note = join(into, `${name}.json`);
 	writeFileSync(note, `${JSON.stringify(bundled.carried, null, 2)}\n`);
 	return { kind: "carried", carried: bundled.carried, note };
@@ -151,13 +273,16 @@ export async function carryTree(
 /**
  * Bundles the commits in the tree at `treePath` that no remote has into
  * `into` as `<name>.bundle`, saying what it bundled and needs, and writes
- * nothing else: whoever carries it says so in a note of its own.
+ * nothing else: whoever carries it says so in a note of its own. Told
+ * the `store` this machine's trees are made from, it also bundles what
+ * a remote has and the store lacks ({@link leftOutOf}).
  */
 export async function bundleTree(
 	exec: Exec,
 	treePath: string,
 	into: string,
 	name: string,
+	store?: string,
 ): Promise<BundleOutcome> {
 	const branch = await ask(exec, treePath, [
 		"rev-parse",
@@ -186,19 +311,20 @@ export async function bundleTree(
 		};
 	}
 	const left = leftOut(status.stdout);
+	const head = await ask(exec, treePath, ["rev-parse", "HEAD"]);
+	if (head === undefined) {
+		return { kind: "refused", reason: "git couldn't say what HEAD is." };
+	}
+	const out = await leftOutOf(exec, treePath, head, store);
 	const counted = await ask(exec, treePath, [
 		"rev-list",
 		"--count",
 		"HEAD",
 		"--not",
-		"--remotes",
+		...out,
 	]);
 	const commits = Number(counted ?? "0");
-	if (commits === 0) return { kind: "nothing", branch, left };
-	const head = await ask(exec, treePath, ["rev-parse", "HEAD"]);
-	if (head === undefined) {
-		return { kind: "refused", reason: "git couldn't say what HEAD is." };
-	}
+	if (commits === 0) return { kind: "nothing", branch, head, left };
 	mkdirSync(into, { recursive: true });
 	const bundle = `${name}.bundle`;
 	const bundled = await exec("git", [
@@ -209,7 +335,7 @@ export async function bundleTree(
 		join(into, bundle),
 		`refs/heads/${branch}`,
 		"--not",
-		"--remotes",
+		...out,
 	]);
 	if (bundled.code !== 0) {
 		return {
@@ -226,7 +352,7 @@ export async function bundleTree(
 		branch,
 		head,
 		commits,
-		needs: await needed(exec, treePath),
+		needs: await needed(exec, treePath, out),
 		...(origin === undefined ? {} : { origin }),
 		bundle,
 		left,

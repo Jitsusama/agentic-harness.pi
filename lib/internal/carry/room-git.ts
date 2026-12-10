@@ -95,9 +95,14 @@ import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { GIT_REFUSED, roomWrites } from "../sandbox/tree-git.ts";
 import { GIT_GAVE_UP } from "./last-copy.ts";
 
-/** A room, as far as a carry's git is held on it: the trees its sessions share. */
+/**
+ * A room, as far as a carry's git is held on it: the trees its sessions
+ * share, and the store those trees are made from, where a carry away
+ * is to bring what it lacks (lib/core/work/carry.ts).
+ */
 export interface RoomTrees {
 	readonly trees: string;
+	readonly store?: string;
 }
 
 /** How long a reading of a tree's settings may take. */
