@@ -27,6 +27,7 @@ import {
 	keepDoingSaid,
 } from "../../../lib/internal/quest/sessions/doing.ts";
 import { formatRelativeAge } from "../../../lib/internal/quest/sessions/session-liveness.ts";
+import { saySessionQuest } from "../../../lib/internal/quest/sessions/session-quest.ts";
 import {
 	isParking,
 	isParkUndone,
@@ -224,6 +225,12 @@ export function followSessionLife(
 					},
 					() => releaseSessionOnShutdown(state, sid),
 				);
+				// The mesh made this session's peer before the record just
+				// written named its quest, and reads its work again when told:
+				// the first turn's note then says who orchestrates it.
+				if (state.questId && pi.events) {
+					saySessionQuest(pi.events, state.questId);
+				}
 				settleMoveNote(sid, {
 					hosted: hosted() !== undefined,
 					reason: event.reason,
