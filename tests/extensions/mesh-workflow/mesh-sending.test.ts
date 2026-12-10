@@ -1363,7 +1363,7 @@ describe("sending", () => {
 	// The advisory reaches the steward only through the peer's roles, so
 	// it is read off the prompt once a message is delivered, rather than
 	// off the advisory alone.
-	it("names the person's steward in the advisory beside a delivered message", async () => {
+	it("names the person's steward in the advisory as who passes on their yes", async () => {
 		onQuest();
 		writeFileSync(
 			join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
@@ -1382,7 +1382,7 @@ describe("sending", () => {
 		const sections: Record<string, string> = {};
 		await fire("before_agent_start", { systemPromptOptions: { sections } });
 		expect(sections["mesh-advisory"]).toContain(
-			"otherwise to the person's steward, 5GV2AH, as a question (mesh_send to: person)",
+			"the person, said to you or passed on by 5GV2AH",
 		);
 	});
 

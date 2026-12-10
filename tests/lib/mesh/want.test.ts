@@ -181,4 +181,16 @@ describe("a want", () => {
 		);
 		expect(wantsThePerson("approval", "ABC123"), "an approval").toBe(true);
 	});
+
+	// Joel, 10 December: "a single cell funnel" is against the plan. A
+	// session another orchestrates kept its question for that cell, and
+	// the person saw it only when that cell passed it on.
+	it("says a question is the person's to see, whoever carries the session", () => {
+		expect(
+			[undefined, "ABC123"].map((carriedBy) =>
+				wantsThePerson("question", carriedBy),
+			),
+			"with nobody above it, and with a steward or an orchestrator",
+		).toEqual([true, true]);
+	});
 });

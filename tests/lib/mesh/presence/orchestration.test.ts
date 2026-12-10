@@ -312,7 +312,9 @@ describe("this session's peer", () => {
 			expect(at.presences.of(session)?.quest).toBeUndefined();
 		});
 
-		it("keeps a question its run ends on for its orchestrator, and still shows an approval", () => {
+		// Joel, 10 December: "we should have those cells speaking to us
+		// instead of you".
+		it("shows the person a question its run ends on, under an orchestrator, as it shows an approval", () => {
 			write(
 				[
 					[MISSION, readme(MISSION, "null", true)],
@@ -329,8 +331,9 @@ describe("this session's peer", () => {
 				since,
 				said: "Shall I merge it?",
 			});
-			expect(peer.wants).toBeUndefined();
+			expect(peer.wants).toMatchObject({ kind: "question" });
 
+			peer.settle("question");
 			peer.want({
 				id: wantId("approval", since),
 				kind: "approval",
@@ -340,7 +343,7 @@ describe("this session's peer", () => {
 			expect(peer.wants).toMatchObject({ kind: "approval" });
 		});
 
-		it("names the person's steward, kept through a rewrite, and keeps its questions for it", () => {
+		it("names the person's steward, kept through a rewrite, and still shows the person its question", () => {
 			const said = readme(MISSION, "null").replace(
 				"---\n#",
 				"steward: true\n---\n#",
@@ -377,12 +380,12 @@ describe("this session's peer", () => {
 			expect(
 				createPresences(join(root, "presence")).of(session)?.stewardedBy,
 			).toBe("WCJQSG");
-			expect(peer.wants).toBeUndefined();
+			expect(peer.wants).toMatchObject({ kind: "question" });
 		});
 
 		// Read from the quests alone, a steward whose window closed would
 		// keep every quest below it off the launcher, and reach nobody.
-		it("names no steward while no live session signs with its address, keeping its questions in the launcher", () => {
+		it("names no steward while no live session signs with its address, its question shown either way", () => {
 			write(
 				[
 					[MISSION, stewarded(readme(MISSION, "null"))],
@@ -400,9 +403,9 @@ describe("this session's peer", () => {
 			peer.refresh();
 
 			expect(
-				[absent, kept, peer.stewardedBy, peer.wants],
-				"none and shown, then the steward and kept for it",
-			).toEqual([undefined, "question", "WCJQSG", undefined]);
+				[absent, kept, peer.stewardedBy, peer.wants?.kind],
+				"none and shown, then the steward and shown still",
+			).toEqual([undefined, "question", "WCJQSG", "question"]);
 		});
 
 		// A closed window leaves its presence on disk until it expires, so
@@ -479,7 +482,7 @@ describe("this session's peer", () => {
 			).toEqual(["SWARM1", undefined, "WCJQSG", "question"]);
 		});
 
-		it("lists every want standing, saying the question is its orchestrator's", () => {
+		it("lists every want standing, the question as the person's under an orchestrator", () => {
 			write(
 				[
 					[MISSION, readme(MISSION, "null", true)],
@@ -499,10 +502,10 @@ describe("this session's peer", () => {
 				said: "Shall I merge it?",
 			});
 			expect(at.presences.of(session)).toMatchObject({
-				state: "listening",
-				wanting: [{ kind: "question", forPerson: false }],
+				state: "waiting",
+				wants: { kind: "question" },
+				wanting: [{ kind: "question", forPerson: true }],
 			});
-			expect(at.presences.of(session)?.wants).toBeUndefined();
 
 			peer.want({
 				id: wantId("approval", held),
@@ -512,12 +515,12 @@ describe("this session's peer", () => {
 			});
 			expect(at.presences.of(session)).toMatchObject({
 				state: "waiting",
-				wants: { kind: "approval" },
+				wants: { kind: "question" },
 				wanting: [
 					{
 						id: wantId("question", asked),
 						kind: "question",
-						forPerson: false,
+						forPerson: true,
 					},
 					{ id: wantId("approval", held), kind: "approval", forPerson: true },
 				],
