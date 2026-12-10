@@ -1136,11 +1136,21 @@ says which branch a needed commit was on, with or without such a
 bundle: the branch the store itself is on where that holds it,
 since a tree is cut from it and arrives needing its view of it;
 else a store branch standing at the commit; else the first of the
-store's that holds it, by name. Where no store branch of a name
-the tree views holds it, a remote branch of the tree's standing at
-the commit, then the first by name. It takes the leaving room's
-store for the other's, so a room whose store is behind still
-refuses the tree until its store has caught up. `patch` holds
+store's that holds it, by name, which may never have stood there.
+The store's own branch holds every commit merged into it, so where
+it has moved past the commit and another branch stands there, it is
+named only if the commit is on its own line of first parents:
+else the tree was cut from the branch standing there, and that one
+is named. Only a branch of a name the tree views, or the store's
+own, is named. Where no such store branch holds it, a branch of
+`origin` in the tree that does: one standing at the commit, else
+the first by name, however that tree's git is set to list them.
+Another remote's is named only where origin holds none of it,
+since a tree arriving with `origin` alone could not fetch it. Where
+git can't count a branch's line, the store's own is named. It
+takes the leaving room's store for the other's, so a room whose
+store is behind still refuses the tree until its store has caught
+up. `patch` holds
 every change never committed, untracked files included, made
 from a copy of the tree's
 index so the tree's own index and files are never touched, and is
