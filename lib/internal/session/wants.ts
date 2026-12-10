@@ -91,6 +91,12 @@ export type WantEvent =
 			readonly asked?: string;
 			/** The choices it can be answered with, when it is an ask. */
 			readonly ask?: WantAsk;
+			/**
+			 * Set where it is a call held while the person is away: it
+			 * waits for them to be back and asks nothing of them now, where
+			 * an approval open at a screen does.
+			 */
+			readonly held?: true;
 	  }
 	| { readonly kind: WantKind; readonly said: null };
 
@@ -433,6 +439,7 @@ export interface Wants {
 		now?: Date,
 		ask?: AskedWant,
 		asked?: string,
+		held?: boolean,
 	): () => void;
 	/**
 	 * Change what the raising `lower` lowers says, where it stands, keeping
@@ -765,7 +772,13 @@ export interface OwnWants {
 	 * Say this kind is wanted, keeping when it was first wanted, with the
 	 * whole of what it asks when that says more than its line.
 	 */
-	say(kind: WantKind, said: string, now?: Date, asked?: string): void;
+	say(
+		kind: WantKind,
+		said: string,
+		now?: Date,
+		asked?: string,
+		held?: boolean,
+	): void;
 	/** This caller no longer wants this kind. */
 	settle(kind: WantKind): void;
 }

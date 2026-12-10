@@ -38,6 +38,17 @@ describe("a want", () => {
 		expect(long?.said).toMatch(/\u2026$/);
 	});
 
+	it("reads that it is a held call only where that is said plainly", () => {
+		const since = "2026-10-22T08:00:00Z";
+		const read = (held: unknown) =>
+			wantFrom({ kind: "approval", since, said: "Holds a call", held });
+
+		expect(read(true)).toMatchObject({ held: true });
+		for (const other of [false, "true", 1, null, undefined, {}]) {
+			expect(read(other), String(other)).not.toHaveProperty("held");
+		}
+	});
+
 	it("reads its whole ask from outside, held as the session holds it", () => {
 		const since = "2026-10-22T08:00:00Z";
 		const read = (asked: unknown) =>

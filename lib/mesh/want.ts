@@ -68,6 +68,12 @@ export interface Want {
 	 * by writing the answer to the session's steer folder (see steer.ts).
 	 */
 	readonly ask?: WantAsk;
+	/**
+	 * Set where it is a call held while the person is away, which waits
+	 * for them to be back, rather than an approval open at a screen.
+	 * Absent from older harnesses, whose held calls read as any approval.
+	 */
+	readonly held?: true;
 }
 
 /**

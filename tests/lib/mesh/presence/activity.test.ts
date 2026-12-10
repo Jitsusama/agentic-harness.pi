@@ -666,6 +666,23 @@ describe("this session's peer", () => {
 		expect(at.presences.of(session)?.state).toBe("busy");
 	});
 
+	it("says that a want is a call held while its person is away", () => {
+		const peer = localPeer(surroundings());
+		const since = "2026-10-22T07:50:00.000Z";
+
+		peer.want({
+			id: wantId("approval", since),
+			kind: "approval",
+			since,
+			said: "Holds a call for you: Open PR #1",
+			held: true,
+		});
+
+		const kept = surroundings().presences.of(session);
+		expect(kept?.wants).toMatchObject({ held: true });
+		expect(kept?.wanting).toMatchObject([{ held: true, forPerson: true }]);
+	});
+
 	it("says what it waits on its person for, longest first, until each is settled", () => {
 		const peer = localPeer(surroundings());
 		const asked = {
