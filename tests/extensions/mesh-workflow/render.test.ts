@@ -130,7 +130,7 @@ describe("the mesh on screen", () => {
 			],
 		] as const) {
 			const content = advisory(above);
-			// "That path" means the person's, so it must follow that sentence.
+			// It follows what the person is told, with no sentence between.
 			expect(content).toContain(
 				`the one thing to do. A question about work goes to its owner by address, or to need (mesh_send to: need, about: what it is about); only when neither finds an owner, ask ${asked} who owns it.`,
 			);
@@ -166,6 +166,46 @@ describe("the mesh on screen", () => {
 			);
 			expect(content).not.toContain("as a question (mesh_send to:");
 		}
+	});
+
+	// On a room a session is listed only as a run of its ends with the
+	// person here: away judges the ending in the line's place, and
+	// mesh_wait keeps its item in a folder no launcher reads. So where
+	// its run carries on or the person is away, it still asks above,
+	// which crosses.
+	it("keeps a room's session asking above where nothing there would list it", () => {
+		const mark = { address: "5GV2AH", by: "mark" } as const;
+		const steward =
+			"to the person's steward, WCJQSG, as a question (mesh_send to: person)";
+		for (const [above, person, up] of [
+			[mark, { steward: "WCJQSG" }, steward],
+			[undefined, { steward: "WCJQSG" }, steward],
+			[
+				mark,
+				undefined,
+				"to your orchestrator, 5GV2AH, as a question (mesh_send to: orchestrator)",
+			],
+			[
+				{ address: "5GV2AH", by: "use" } as const,
+				undefined,
+				"to your hub from use as a question (mesh_send to: orchestrator, which finds it as it sends)",
+			],
+		] as const) {
+			const content = advisory(above, person, true);
+			expect(content).toContain(
+				`otherwise in your next reply, on a last line starting \`Needs you:\`, which lists this session as needing them, or, where your run carries on or they are away, ${up}, since nothing on this machine lists it then, saying who it came from, what happened`,
+			);
+			expect(content).not.toContain("mesh_wait");
+		}
+	});
+
+	it("tells a room's session with nobody above, and the steward's own, what it tells any", () => {
+		expect(advisory(undefined, undefined, true)).toBe(advisory());
+		const own = [
+			{ address: "5GV2AH", by: "mark" },
+			{ stewards: "WCJQSG" },
+		] as const;
+		expect(advisory(...own, true)).toBe(advisory(...own));
 	});
 
 	// A steward is set in a quest's own field, as a mark is, so it passes
@@ -262,7 +302,7 @@ describe("the mesh on screen", () => {
 		})}`;
 
 		expect(content).toContain(
-			"Anything waiting on the person is said in your reply, on a last line starting `Needs you:`, or with mesh_wait while your run carries on. Anything stuck goes to the owner of what it waits on, by address, or to need (mesh_send to: need, about: what it is about).",
+			"Anything waiting on the person you tell them yourself, as your standing note on mesh messages says. Anything stuck goes to the owner of what it waits on, by address, or to need (mesh_send to: need, about: what it is about).",
 		);
 		expect(content).toContain(
 			"Send no answer: on its machine your orchestrator sees that you have it, and on another it reads you as unknown, which asks nothing of you.",

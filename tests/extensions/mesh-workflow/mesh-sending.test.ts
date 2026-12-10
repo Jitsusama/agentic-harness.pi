@@ -1386,6 +1386,29 @@ describe("sending", () => {
 		);
 	});
 
+	// Whether the machine is a room is read where the note is made, from
+	// the worker socket it names, so the wiring is pinned here.
+	it("keeps the question to the steward in a room's advisory", async () => {
+		onQuest();
+		writeFileSync(
+			join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
+			"---\nid: QEST-20261021-5GV2AH\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-10-21\nupdated: 2026-10-21\nsteward: true\n---\n# QEST-20261021-5GV2AH\n",
+		);
+		peer("session-s", ["5GV2AH"], []);
+		const { fire } = await startSession({
+			MYCELIUM_WORKER_SOCKET: join(fixture.paths.quests, "no-worker.sock"),
+		});
+
+		const sections: Record<string, string> = {};
+		await vi.waitFor(async () => {
+			await fire("before_agent_start", { systemPromptOptions: { sections } });
+			expect(sections["mesh-advisory"]).toContain("passed on by 5GV2AH");
+		});
+		expect(sections["mesh-advisory"]).toContain(
+			"to the person's steward, 5GV2AH, as a question (mesh_send to: person), since nothing on this machine lists it then",
+		);
+	});
+
 	// A steward whose window closed carries nothing, so `person` falls
 	// back as if none were set, rather than reaching nobody; nor does one
 	// that only lists the steward's address among older ones, not signing.

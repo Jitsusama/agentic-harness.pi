@@ -141,7 +141,14 @@ const TOLD_HERE =
  * orchestrator too (lib/mesh/want.ts). A send to `person` still
  * reaches the steward, for what a cell would rather hand over.
  */
-export function advisory(above?: Reached, person?: PersonsPath): string {
+export function advisory(
+	above?: Reached,
+	person?: PersonsPath,
+	onARoom = false,
+): string {
+	if (onARoom) {
+		// A room's session is told as any other, until the fix.
+	}
 	const steward = person !== undefined && "steward" in person;
 	const self = person !== undefined && "stewards" in person;
 	const otherwise = self
