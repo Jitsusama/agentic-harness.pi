@@ -247,6 +247,29 @@ describe("the ask a seat that started again takes up from its seed", () => {
 		},
 	);
 
+	// Whoever writes a session's log would choose the words a bare typed
+	// line of the person's then takes up.
+	it.each(["node", "other", "lapsed"] as const)(
+		"is none where its node says %s of a seed read from the log, kept with why and no words",
+		async (why) => {
+			const session = seat();
+
+			await askSeatsNode(session, RAW, async () => why, "log");
+
+			expect(seatsAsk(session)).toBeUndefined();
+			expect(startUnasked(session)).toBe(why);
+			expect(startWords(session)).toBeUndefined();
+		},
+	);
+
+	it("is the person's where its node vouches for a seed read from the log", async () => {
+		const session = seat();
+
+		await askSeatsNode(session, RAW, async () => PERSON, "log");
+
+		expect(seatsAsk(session)?.text).toBe(TEXT);
+	});
+
 	it("is none where asking throws, as where the node can't be asked", async () => {
 		const session = seat();
 

@@ -42,6 +42,12 @@ describe("the seed a session's log keeps", () => {
 		expect(keptSeedIn([kept(SEED, "its-parent")], "a-session")).toBeUndefined();
 	});
 
+	it("is none where another session wrote the newest, though its own is older", () => {
+		expect(
+			keptSeedIn([kept(SEED), kept(SEED, "its-parent")], "a-session"),
+		).toBeUndefined();
+	});
+
 	it.each([
 		["no words", 7],
 		["nothing", ""],
@@ -91,6 +97,29 @@ describe("keeping a seed in a session's log", () => {
 
 	it("writes nothing where the log's newest is the same", () => {
 		expect(written(SEED, [kept(SEED)])).toEqual([]);
+	});
+
+	it("says whether it stands in the log, and throws nothing where the write does", () => {
+		const log = { session: "a-session", entries: [] };
+		const refused = keepSeed(
+			{
+				...log,
+				write: () => {
+					throw new Error("the log can't be written");
+				},
+			},
+			SEED,
+		);
+
+		expect(refused, "a write that threw kept nothing").toBe(false);
+		expect(
+			keepSeed({ ...log, write: () => undefined }, SEED),
+			"a write that went through kept it",
+		).toBe(true);
+		expect(
+			keepSeed({ ...log, entries: [kept(SEED)], write: () => undefined }, SEED),
+			"one already kept stands",
+		).toBe(true);
 	});
 
 	it.each([

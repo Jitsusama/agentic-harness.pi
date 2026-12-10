@@ -103,6 +103,8 @@ interface Started {
 interface SeatAgain {
 	/** The words and link its seed holds. */
 	readonly text: string;
+	/** Where the start read its seed. */
+	readonly from: SeedFrom;
 	/** Ask its node whether the person asked with that seed. */
 	readonly again: () => Promise<PersonAsked | Unasked>;
 	/** The asking under way. */
@@ -281,6 +283,12 @@ export async function seatAskedByPerson(
 	return asked;
 }
 
+/**
+ * Where a start made again read its seed: `handed` it as it started,
+ * or from its own `log`, which whoever writes that log chose.
+ */
+export type SeedFrom = "handed" | "log";
+
 /** The ask a seat that started again was started with. */
 export interface SeatsAsk {
 	/** The words and link its seed holds. */
@@ -312,11 +320,12 @@ export function askSeatsNode(
 	raw: string | undefined,
 	asked: (raw: string) => Promise<PersonAsked | Unasked> = (seed) =>
 		seatAskedByPerson(seed, process.env),
+	from: SeedFrom = "handed",
 ): Promise<void> {
 	const text = seedAskText(raw);
 	if (raw === undefined || text === undefined) return Promise.resolve();
 	const kept = started(session);
-	const seat: SeatAgain = { text, again: () => asked(raw) };
+	const seat: SeatAgain = { text, from, again: () => asked(raw) };
 	kept.seat = seat;
 	return askAgain(kept, seat);
 }

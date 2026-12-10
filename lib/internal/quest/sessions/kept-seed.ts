@@ -79,8 +79,9 @@ export interface SeedLog {
  * one is another or none. A seed past {@link SEED_MOST} is not kept:
  * it would not be read back.
  */
-export function keepSeed(log: SeedLog, seed: string): void {
-	if (seed === "" || seed.length > SEED_MOST) return;
-	if (keptSeedIn(log.entries, log.session) === seed) return;
+export function keepSeed(log: SeedLog, seed: string): boolean {
+	if (seed === "" || seed.length > SEED_MOST) return false;
+	if (keptSeedIn(log.entries, log.session) === seed) return true;
 	log.write(KEPT_SEED, { session: log.session, seed });
+	return true;
 }

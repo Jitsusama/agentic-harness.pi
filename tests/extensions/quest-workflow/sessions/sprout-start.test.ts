@@ -2418,22 +2418,22 @@ describe("a sprouted session's start", () => {
 		}
 	});
 
-	it("hushes a seed replayed onto a start that restored its quest, and only that", () => {
+	it("hushes a seed replayed onto a session not yet begun only once its quest is restored", () => {
 		process.env[SEED] = JSON.stringify({ v: 1, words: "tea", id: "S10" });
 		process.env[PROSE] = "the node's prose";
 		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
 		const ctx = ctxOf();
 		resolveStartup(state, fakePi(), ctx);
-		hushReplayedSprout(state, ctx);
+		hushReplayedSprout(state, ctx, () => undefined);
 		expect(pendingWords(ctx).hints?.firstWords, "no quest restored").not.toBe(
 			"",
 		);
 		state.questId = "QEST-20261121-RESTOR";
-		hushReplayedSprout(state, ctx);
+		hushReplayedSprout(state, ctx, () => undefined);
 		expect(pendingWords(ctx).hints?.firstWords).toBe("");
 	});
 
-	it("asks a replayed seat's node of its seed, only where the start restored its quest", () => {
+	it("asks a replayed seat's node of its seed, on a session not yet begun only once its quest is restored", () => {
 		const raw = JSON.stringify({ v: 1, words: "tea", id: "S11" });
 		process.env[SEED] = raw;
 		process.env[PROSE] = "the node's prose";
@@ -2445,10 +2445,10 @@ describe("a sprouted session's start", () => {
 			asked.push(seed);
 		};
 
-		hushReplayedSprout(state, ctx, again);
+		hushReplayedSprout(state, ctx, () => undefined, "startup", again);
 		expect(asked, "no quest restored").toEqual([]);
 		state.questId = "QEST-20261121-RESTOR";
-		hushReplayedSprout(state, ctx, again);
+		hushReplayedSprout(state, ctx, () => undefined, "startup", again);
 
 		expect(asked).toEqual([raw]);
 	});
@@ -2468,9 +2468,15 @@ describe("a sprouted session's start", () => {
 				return true;
 			});
 
-		hushReplayedSprout(state, ctx, async () => {
-			throw new Error("no socket");
-		});
+		hushReplayedSprout(
+			state,
+			ctx,
+			() => undefined,
+			"startup",
+			async () => {
+				throw new Error("no socket");
+			},
+		);
 		await new Promise((resolve) => setImmediate(resolve));
 		stderr.mockRestore();
 

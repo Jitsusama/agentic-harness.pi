@@ -78,6 +78,7 @@ import {
 	askSeatsNode,
 	keepStartedAsk,
 	noteStartUnasked,
+	type SeedFrom,
 	startAskedByPerson,
 	type Unasked,
 } from "../../../lib/internal/session/started-ask.ts";
@@ -548,12 +549,18 @@ function replayedQuest(
 export function hushReplayedSprout(
 	state: QuestState,
 	ctx: ExtensionContext,
-	again: (ctx: ExtensionContext, raw: string) => Promise<void> = askSeatsNode,
-	write?: (customType: string, data: unknown) => void,
+	write: (customType: string, data: unknown) => void,
+	_reason = "startup",
+	again: (
+		ctx: ExtensionContext,
+		raw: string,
+		from: SeedFrom,
+	) => Promise<void> = (seat, raw, from) =>
+		askSeatsNode(seat, raw, undefined, from),
 ): void {
 	const hints = pendingWords(ctx).hints;
 	if (!hints) return;
-	const log = seedLog(ctx, write ?? (() => undefined));
+	const log = seedLog(ctx, write);
 	const handed = sproutSeedFrom(hints.sprout) ? hints.sprout : undefined;
 	const raw = handed ?? keptSeedIn(log.entries, log.session);
 	const seed = sproutSeedFrom(raw);
@@ -568,7 +575,7 @@ export function hushReplayedSprout(
 		if (handed) hints.firstWords = endedSaid(ended.id);
 		return;
 	}
-	again(ctx, raw).catch((error: unknown) => {
+	again(ctx, raw, "handed").catch((error: unknown) => {
 		const why = error instanceof Error ? error.message : String(error);
 		process.stderr.write(
 			`[quest-workflow] a replayed sprout's node couldn't be asked who asked its start: ${why}\n`,
