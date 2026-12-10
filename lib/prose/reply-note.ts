@@ -69,7 +69,7 @@ const LEFT_OUT = "-";
  * is held too short to carry a sentence.
  */
 const NAME =
-	/^\p{L}[\p{L}\p{M}'’-]{0,19}(?: \p{L}[\p{L}\p{M}'’-]{0,19}){0,2}$/u;
+	/^\p{L}[\p{L}\p{M}'\u2019-]{0,19}(?: \p{L}[\p{L}\p{M}'\u2019-]{0,19}){0,2}$/u;
 
 /** What a switch says of one session. */
 export interface NoteSwitch {
