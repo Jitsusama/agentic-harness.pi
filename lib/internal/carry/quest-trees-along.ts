@@ -1,7 +1,6 @@
 /**
  * The trees of a quest that go with the last of its sessions to leave
- * this machine: those its README lists here that no session still on
- * the machine holds.
+ * this machine, and those that stay, each with why.
  *
  * A session's carry takes the trees the work broker's records say it
  * holds (work-records.ts). A tree its quest lists that no session
@@ -12,39 +11,62 @@
  * went.
  *
  * So the last session takes them, under its own done file, and its
- * arrival writes it down as holding each (arrive.ts). Only the last:
- * while another session of the quest runs here, is parked here, or
- * can't be told to have gone, the trees are as much that one's, and
- * stay. And only a tree no such session holds, of any quest: one a
- * session still here holds is that session's to carry. A session that
- * is gone holds nothing back, since nothing here would carry it for
- * that session but the quest's rest, which takes only trees no done
- * file names and so takes none twice.
+ * arrival writes it down as holding each (arrive.ts). A tree goes
+ * only where every doubt is settled by this machine's own files:
  *
- * What it costs: where the quest lists such a tree, one reading of
- * the broker's records beside the session's own, bounded as that one
- * is; and a tree that can't go now keeps its quest's last session
- * from going, saying why, as a tree the session holds does.
+ * - A tree record of this machine's names it. The quest's README is
+ *   a file a share brings and any session of the quest writes, so by
+ *   its word alone no folder leaves.
+ * - No other done file in the quest's handover here names it: that
+ *   one went with its own session, or with the quest's rest, and a
+ *   second copy would meet the first where it arrives. While one of
+ *   them can't be read, what went can't be told, and none goes.
+ * - Every other session of the quest, and every session the records
+ *   say holds the tree, closed on purpose by its own record: it quit
+ *   or was swapped out. No process is asked. A record still open, one
+ *   parked, one with no record here, and one a crash, a signal or a
+ *   reader's guess closed inside the last day (which Restore still
+ *   offers back) all count as still here, and so does any session
+ *   while a record can't be read.
+ *
+ * A tree that doesn't go is left as it was before and said, with why
+ * (`saidOfLeft`): it keeps no session from leaving. What it costs:
+ * where the quest lists a tree the session doesn't hold, one reading
+ * of the session records and, where no other session of the quest is
+ * still here, one of the tree records, given up after a minute; and a
+ * tree whose holder was lost stays up to a day longer than it need.
+ *
+ * What it can't see: two sessions of a quest leaving together each
+ * read the other as still here, so the tree stays with both, said to
+ * each; `pi-carry <quest>` carries it after.
  */
 
+import { readdirSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { type RecordsRead, recordsOff } from "../../core/work/memory.ts";
+import { automatedText } from "../automated.ts";
 import { questsDir } from "../paths.ts";
+import { sessionRegistryDir } from "../quest/sessions/loaded.ts";
 import {
-	sessionRecords,
-	sessionRegistryDir,
-} from "../quest/sessions/loaded.ts";
-import {
+	parseSessionRecord,
 	type SessionRecord,
-	wasLost,
 } from "../quest/sessions/session-registry.ts";
-import { rosterHolds } from "../session/host-holds.ts";
-import { isParked } from "../session/park.ts";
 import { treeRecordDir, treesHeldByNow } from "../work-records.ts";
+import { doneFileOf, doneNames, readHandover } from "./handover.ts";
 import { folderNamed } from "./held-once.ts";
-import { type Runs, runsNow, treesListedHere } from "./quest-here.ts";
+import { messageOf } from "./message.ts";
+import { treesListedHere } from "./quest-here.ts";
 
-/** How long the reading of the broker's records may take by default. */
+/** How long the reading of the tree records may take by default. */
 const READ_WITHIN_MS = 60_000;
+
+/**
+ * How long a session that was lost, not closed on purpose, counts as
+ * still here: a day, as long as the sweep keeps such a session's trees
+ * for Restore to offer back.
+ */
+const LOST_HERE_FOR_MS = 24 * 60 * 60_000;
 
 /** A tree of the quest's that stays here, and why. */
 export interface TreeLeft {
@@ -66,10 +88,6 @@ export interface Taken {
 
 /** Where the trees that go along are read from. */
 export interface AlongPlaces {
-	/** The quest's handover folder here, whose done files name what went. */
-	readonly handover?: string;
-	/** The time now, in milliseconds; the clock's by default. */
-	readonly now?: () => number;
 	/** The quest store, a folder per quest. */
 	readonly quests: string;
 	/** The quest workflow's session records (loaded.ts's sessionRegistryDir). */
@@ -77,21 +95,25 @@ export interface AlongPlaces {
 	/** The work broker's records (work-records.ts). */
 	readonly records: string;
 	readonly home: string;
-	/** What this machine says of whether a record's pi runs; `runsNow` by default. */
-	readonly runs?: (record: SessionRecord) => Runs;
-	/** Whether a session is parked here; this boot's markers by default. */
-	readonly parked?: (session: string) => boolean;
-	/** How long the broker's records may take to read. */
+	/** The quest's handover folder here, whose done files name what went. */
+	readonly handover?: string;
+	/** The time now, in milliseconds; the clock's by default. */
+	readonly now?: () => number;
+	/** How long the tree records may take to read. */
 	readonly within?: number;
-	/** Reads the broker's records; off the thread by default (`recordsOff`). */
+	/** Reads the tree records; off the thread by default (`recordsOff`). */
 	readonly read?: (dir: string) => Promise<RecordsRead>;
 }
 
+/** No tree of the quest's to go or to say. */
+const NONE: Along = { go: [], left: [] };
+
 /**
- * The trees `session`'s carry takes from this machine, whose home is
- * `home`: those the broker's records say it holds, read afresh, and
- * with them those of `quest`, the one it has loaded, that go along.
- * Rejects where the records can't be read.
+ * What `session`'s carry takes from this machine, whose home is
+ * `home`: the trees the broker's records say it holds, read afresh,
+ * and of `quest`, the one it has loaded, those that go along and
+ * those left, by the done files in `handover`. Rejects where its own
+ * trees can't be read; its quest's are then never asked of.
  */
 export async function treesTakenBy(
 	session: string,
@@ -100,7 +122,7 @@ export async function treesTakenBy(
 	handover?: string,
 ): Promise<Taken> {
 	const own = await treesHeldByNow(session);
-	if (quest === undefined) return { own, along: { go: [], left: [] } };
+	if (quest === undefined) return { own, along: NONE };
 	const along = await questTreesAlong(quest, session, own, {
 		quests: questsDir(),
 		registry: sessionRegistryDir(),
@@ -113,26 +135,63 @@ export async function treesTakenBy(
 
 /**
  * `along` less each tree `refuses` gives a reason for, which is left
- * for that reason.
+ * for that reason; and less one it couldn't be asked of, left for
+ * that.
  */
 export async function alongTaken(
 	along: Along,
-	_refuses: (tree: string) => Promise<string | undefined>,
+	refuses: (tree: string) => Promise<string | undefined>,
 ): Promise<Along> {
-	return along;
+	const go: string[] = [];
+	const left = [...along.left];
+	for (const path of along.go) {
+		let why: string | undefined;
+		try {
+			why = await refuses(path);
+		} catch (error) {
+			// A quest's tree keeps no session here: unasked, it stays.
+			why = `where it goes couldn't be asked whether it takes it: ${messageOf(error)}`;
+		}
+		if (why === undefined) go.push(path);
+		else left.push({ path, why });
+	}
+	return { go, left };
 }
 
 /** What a session is told of the trees of its quest its carry left. */
-export function saidOfLeft(_left: readonly TreeLeft[]): string | undefined {
-	return undefined;
+export function saidOfLeft(left: readonly TreeLeft[]): string | undefined {
+	if (left.length === 0) return undefined;
+	return [
+		"These trees of this session's quest stay on the machine it left, and its carry took none of them:",
+		...left.map((one) => `- ${one.path}: ${one.why}`),
+		"`pi-carry <quest>` there carries a quest's rest once no session of it is left.",
+	].join("\n");
 }
 
 /**
- * The trees `quest`'s README lists on this machine that go with
- * `session`'s carry beside `own`, the trees it holds: none unless it
- * is the last of the quest's sessions here, and then each no session
- * still here holds. Rejects where the broker's records can't be read
- * within their time, as the session's own trees do.
+ * Tells the session through `note` which trees of its quest its carry
+ * left, before its log is carried, so it reads them where it arrives;
+ * nothing where none was left or it has no way to say it. A carry
+ * never stops for what it says.
+ */
+export async function tellOfLeft(
+	left: readonly TreeLeft[],
+	note: ((text: string) => void | Promise<void>) | undefined,
+): Promise<void> {
+	const said = saidOfLeft(left);
+	if (said === undefined || note === undefined) return;
+	try {
+		await note(automatedText("a carry left its quest's trees", said));
+	} catch {
+		// Said or not, the carry goes on: what stays is no reason to stay.
+	}
+}
+
+/**
+ * The trees `quest`'s README lists on this machine beside `own`, the
+ * trees `session` holds: which go with its carry, and which are left
+ * and why. It never rejects: what can't be read leaves the trees it
+ * would have told of.
  */
 export async function questTreesAlong(
 	quest: string,
@@ -140,93 +199,196 @@ export async function questTreesAlong(
 	own: readonly string[],
 	places: AlongPlaces,
 ): Promise<Along> {
-	return { go: await goingAlong(quest, session, own, places), left: [] };
-}
-
-/** The trees that go, as they were told before any was said left. */
-async function goingAlong(
-	quest: string,
-	session: string,
-	own: readonly string[],
-	places: AlongPlaces,
-): Promise<string[]> {
 	const at = (path: string) => folderNamed(path, places.home);
 	const mine = new Set(own.map(at));
-	const listed = treesListedHere(places.quests, quest).filter(
-		(tree) => !mine.has(at(tree)),
-	);
-	if (listed.length === 0) return [];
-	const records = new Map(
-		(await sessionRecords(places.registry)).map((record) => [
-			record.sessionId,
-			record,
-		]),
-	);
-	const stillHere = stillHereBy(records, places);
-	const others = [...records.values()].filter(
-		(record) => record.quest === quest && record.sessionId !== session,
-	);
-	if (others.some((record) => stillHere(record.sessionId))) return [];
-	const held = await recordsWithin(places);
-	return listed.filter((tree) =>
-		held
-			.filter((record) => at(record.path) === at(tree))
-			.flatMap((record) => record.sessions ?? [])
-			.every((holder) => holder === session || !stillHere(holder)),
-	);
+	const went = wentBefore(places, session);
+	const before = typeof went === "string" ? new Set<string>() : went;
+	// By the folder each leads to, as it is listed first.
+	const listed = new Map<string, string>();
+	for (const tree of treesListedHere(places.quests, quest)) {
+		const folder = at(tree);
+		if (mine.has(folder) || before.has(folder) || listed.has(folder)) continue;
+		listed.set(folder, tree);
+	}
+	if (listed.size === 0) return NONE;
+	const leftAll = (why: string): Along => ({
+		go: [],
+		left: [...listed.values()].map((path) => ({ path, why })),
+	});
+	if (typeof went === "string") return leftAll(went);
+	const sessions = await sessionsRead(places.registry);
+	if (typeof sessions === "string") return leftAll(sessions);
+	if (!sessions.has(session)) {
+		return leftAll(
+			"this session's own record wasn't among those read, so who else is on this machine can't be told",
+		);
+	}
+	const gone = goneBy(sessions, (places.now ?? Date.now)());
+	for (const record of sessions.values()) {
+		if (record.quest !== quest || record.sessionId === session) continue;
+		if (gone(record.sessionId)) continue;
+		return leftAll(
+			`session ${record.sessionId} of its quest isn't known to have left this machine`,
+		);
+	}
+	const held = await heldWithin(places);
+	if (typeof held === "string") return leftAll(held);
+	// Only a record whose last name is a listed folder's is followed to
+	// its folder: a machine keeps thousands, and each look walks the disk.
+	const names = new Set([...listed.keys()].map((folder) => basename(folder)));
+	const holders = new Map<string, string[]>();
+	for (const record of held) {
+		if (!names.has(basename(record.path))) continue;
+		const folder = at(record.path);
+		if (!listed.has(folder)) continue;
+		holders.set(folder, [
+			...(holders.get(folder) ?? []),
+			...(record.sessions ?? []),
+		]);
+	}
+	const go: string[] = [];
+	const left: TreeLeft[] = [];
+	for (const [folder, path] of listed) {
+		const by = holders.get(folder);
+		const holder = by?.find((id) => id !== session && !gone(id));
+		if (by === undefined) {
+			left.push({
+				path,
+				why: "no tree record of this machine names it, so only its quest's README says it is the quest's",
+			});
+		} else if (holder !== undefined) {
+			left.push({
+				path,
+				why: `session ${holder} holds it and isn't known to have left this machine`,
+			});
+		} else {
+			go.push(path);
+		}
+	}
+	return { go, left };
 }
 
 /**
- * Whether a session is still on this machine, by `records`: parked,
- * or its pi runs or can't be told to have gone. One with no record
- * here can't be told either, since nothing says what became of it.
- * One closed on purpose is gone whatever process its record names: a
- * host that held it runs on with its other conversations.
+ * The folders the done files in the quest's handover here name, but
+ * `session`'s own, which a carry made again replaces: each went with
+ * another session, or with the quest's rest. Where the handover or
+ * one of them can't be read, why: what went with it can't be told.
  */
-function stillHereBy(
-	records: ReadonlyMap<string, SessionRecord>,
+function wentBefore(
 	places: AlongPlaces,
-): (session: string) => boolean {
-	// Read once: every record is asked of the same rosters.
-	let kept: ReadonlyMap<string, string> | undefined;
-	const runs =
-		places.runs ??
-		((record: SessionRecord) =>
-			runsNow(record, () => {
-				kept ??= rosterHolds();
-				return kept;
-			}));
-	const parked = places.parked ?? ((session: string) => isParked(session));
-	return (session) => {
-		if (parked(session)) return true;
-		const record = records.get(session);
-		if (record === undefined) return true;
-		if (record.closedAt && !wasLost(record)) {
-			return record.endReason === "parked";
+	session: string,
+): Set<string> | string {
+	const { handover, home } = places;
+	const went = new Set<string>();
+	if (handover === undefined) return went;
+	let names: string[];
+	try {
+		names = readdirSync(handover);
+	} catch (error) {
+		// No handover yet: nothing has been carried from here.
+		if (noSuch(error)) return went;
+		return `its quest's handover here couldn't be read, so what went before can't be told: ${messageOf(error)}`;
+	}
+	for (const name of doneNames(names)) {
+		if (name === session) continue;
+		const done = readHandover(doneFileOf(handover, name));
+		if (done === undefined) {
+			return `the done file of ${name} in its quest's handover here couldn't be read, so what went with it can't be told`;
 		}
-		return runs(record) !== "gone";
+		for (const tree of done.trees) went.add(folderNamed(tree.path, home));
+	}
+	return went;
+}
+
+/**
+ * Every session record in `dir`, by its session; none where there is
+ * no such folder, as on a machine where no session has loaded a quest.
+ * Where the folder can't be listed, or one record can't be read or
+ * parsed, why: such a record may be a session of any quest, holding
+ * any tree.
+ */
+async function sessionsRead(
+	dir: string,
+): Promise<Map<string, SessionRecord> | string> {
+	const records = new Map<string, SessionRecord>();
+	let names: string[];
+	try {
+		names = await readdir(dir);
+	} catch (error) {
+		if (noSuch(error)) return records;
+		return `the session records in ${dir} couldn't be read: ${messageOf(error)}`;
+	}
+	// One at a time: a machine keeps hundreds, and opening them all at
+	// once is what runs it out of descriptors.
+	for (const name of names.filter((one) => one.endsWith(".json"))) {
+		let record: SessionRecord | undefined;
+		try {
+			record = parseSessionRecord(
+				JSON.parse(await readFile(join(dir, name), "utf8")),
+			);
+		} catch {
+			// Gone since the listing, half written or out of reach: unread.
+			record = undefined;
+		}
+		if (record === undefined) {
+			return `the session record ${name.slice(0, -".json".length)} couldn't be read, so who is still on this machine can't be told`;
+		}
+		records.set(record.sessionId, record);
+	}
+	return records;
+}
+
+/** Whether a failure says nothing stands at the path asked for. */
+function noSuch(error: unknown): boolean {
+	return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/**
+ * Whether a session has left this machine for good, by `records`
+ * alone: it closed on purpose, or was lost over a day before `now`.
+ * One parked, one whose record is open, and one with no record here
+ * haven't, as far as anything says.
+ */
+function goneBy(
+	records: ReadonlyMap<string, SessionRecord>,
+	now: number,
+): (session: string) => boolean {
+	return (session) => {
+		const record = records.get(session);
+		if (record?.closedAt === undefined) return false;
+		const { endReason } = record;
+		if (endReason === "quit" || endReason === "swapped") return true;
+		if (endReason === undefined || endReason === "parked") return false;
+		return now - Date.parse(record.closedAt) > LOST_HERE_FOR_MS;
 	};
 }
 
-/** Every tree the broker's records name, read within their time. */
-async function recordsWithin(places: AlongPlaces) {
-	const dir = places.records;
+/**
+ * Every tree the broker's records name, or why they couldn't be told
+ * in their time. A reading given up runs on to its end: one more
+ * reading is the most a carry leaves behind, since it asks once.
+ */
+async function heldWithin(
+	places: AlongPlaces,
+): Promise<RecordsRead["trees"] | string> {
 	const within = places.within ?? READ_WITHIN_MS;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const late = new Promise<never>((_, refuse) => {
+	const late = new Promise<string>((tell) => {
 		timer = setTimeout(
 			() =>
-				refuse(
-					new Error(
-						`the tree records in ${dir} weren't read in ${within} ms, so which of its quest's trees no session holds can't be told`,
-					),
+				tell(
+					`this machine's tree records weren't read in ${within} ms, so who holds it can't be told`,
 				),
 			within,
 		);
 	});
 	try {
-		const read = (places.read ?? recordsOff)(dir);
-		return (await Promise.race([read, late])).trees;
+		const read = (places.read ?? recordsOff)(places.records).then(
+			(records) => records.trees,
+		);
+		return await Promise.race([read, late]);
+	} catch (error) {
+		return `this machine's tree records couldn't be read, so who holds it can't be told: ${messageOf(error)}`;
 	} finally {
 		clearTimeout(timer);
 	}

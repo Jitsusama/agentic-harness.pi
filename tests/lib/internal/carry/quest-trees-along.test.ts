@@ -133,7 +133,13 @@ function wentUnder(
 			session: name,
 			quest: QUEST,
 			cwd: "~",
-			trees: trees.map((path) => ({ path, branch: "main" })),
+			trees: trees.map((path) => ({
+				path,
+				origin: "git@example.com:made/up.git",
+				branch: "main",
+				head: "a".repeat(40),
+				needs: [],
+			})),
 		}),
 	);
 }
@@ -423,6 +429,24 @@ describe("the trees of a quest that go with a session's own carry", () => {
 		});
 	});
 
+	it("are all left where another session's done file here can't be read, since what went with it can't be told", async () => {
+		const at = machine();
+		const listed = cutByOneThatQuit(at, "listed");
+		lists(at, QUEST, [listed]);
+		recorded(at, "s-last", QUEST);
+		writeFileSync(join(at.handover, "s-half.done.json"), "{");
+
+		expect(await questTreesAlong(QUEST, "s-last", [], at)).toEqual({
+			go: [],
+			left: [
+				{
+					path: listed,
+					why: "the done file of s-half in its quest's handover here couldn't be read, so what went with it can't be told",
+				},
+			],
+		});
+	});
+
 	it("take again one only this session's own earlier done file names, which a carry made again replaces", async () => {
 		const at = machine();
 		const listed = cutByOneThatQuit(at, "listed");
@@ -492,6 +516,24 @@ describe("the trees that go along, asked of where they go", () => {
 			left: [
 				{ path: "/t/held", why: "x" },
 				{ path: "/t/refused", why: "the room doesn't take it" },
+			],
+		});
+	});
+});
+
+describe("a tree that goes along, where what takes it couldn't be asked", () => {
+	it("is left and says so, the carry not refused", async () => {
+		const along = await alongTaken({ go: ["/t/unasked"], left: [] }, () =>
+			Promise.reject(new Error("git isn't there")),
+		);
+
+		expect(along).toEqual({
+			go: [],
+			left: [
+				{
+					path: "/t/unasked",
+					why: "where it goes couldn't be asked whether it takes it: git isn't there",
+				},
 			],
 		});
 	});

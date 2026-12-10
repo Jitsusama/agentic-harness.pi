@@ -242,7 +242,15 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 				session: "s-first",
 				quest: QUEST,
 				cwd: "~",
-				trees: [{ path: "~/src/went-first", branch: "main" }],
+				trees: [
+					{
+						path: "~/src/went-first",
+						origin: "git@example.com:made/up.git",
+						branch: "main",
+						head: "a".repeat(40),
+						needs: [],
+					},
+				],
 			}),
 		);
 

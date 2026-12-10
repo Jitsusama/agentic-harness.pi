@@ -63,7 +63,6 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import type {
 	EventBus,
 	ExtensionContext,
@@ -75,7 +74,6 @@ import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import { writeRefused } from "../../lib/internal/carry/ordered.ts";
-import { treesTakenBy } from "../../lib/internal/carry/quest-trees-along.ts";
 import { roomRefusesOrdered } from "../../lib/internal/carry/room-takes.ts";
 import type { CarryHold } from "../../lib/internal/carry/under-way.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
@@ -84,6 +82,7 @@ import { wholeWait } from "../../lib/internal/priority/only-waits.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
+import { treesHeldByNow } from "../../lib/internal/work-records.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
 import {
 	type Board,
@@ -677,8 +676,7 @@ export function leasesHolding(
 }
 
 /**
- * What the trees `session`'s carry takes (quest-trees-along.ts) keep
- * it here for, asked before its run is ended: a rebase halted
+ * What the trees `session` holds keep it here for: a rebase halted
  * part-way in one, and one the room it is `going` to wouldn't take, by
  * its name or by the room's own word, where the carry wouldn't leave that tree here; or, when the trees it holds can't be read for now, that: a
  * carry that can't see a tree mustn't leave it behind unasked.
@@ -689,9 +687,7 @@ async function treesHolding(
 ): Promise<readonly (string | undefined)[]> {
 	let trees: string[];
 	try {
-		const quest = await questLoadedIn(session);
-		const { own, along } = await treesTakenBy(session, quest, homedir());
-		trees = [...own, ...along.go];
+		trees = await treesHeldByNow(session);
 	} catch (error) {
 		return [`the trees it holds can't be told: ${messageOf(error)}`];
 	}

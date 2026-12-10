@@ -94,7 +94,12 @@ import {
 	notesOf,
 	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
-import { treesTakenBy } from "../../lib/internal/carry/quest-trees-along.ts";
+import {
+	alongTaken,
+	type TreeLeft,
+	tellOfLeft,
+	treesTakenBy,
+} from "../../lib/internal/carry/quest-trees-along.ts";
 import { roomLeftFor } from "../../lib/internal/carry/room-git.ts";
 import {
 	type Going,
@@ -136,7 +141,11 @@ import {
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
-import { cutTreeDir, keptSnapshots } from "../../lib/internal/work-records.ts";
+import {
+	cutTreeDir,
+	keptSnapshots,
+	treesHeldByNow,
+} from "../../lib/internal/work-records.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 import { codesShown, oneLine } from "../../lib/mesh/one-line.ts";
 
@@ -219,9 +228,8 @@ export const carryNoteBy =
 		);
 
 /**
- * What the session `id`'s carry takes (quest-trees-along.ts) that the
- * machine `going` names wouldn't, said as why it can't go there, or
- * nothing: by the room's name,
+ * What the session `id` holds that the machine `going` names wouldn't
+ * take, said as why it can't go there, or nothing: by the room's name,
  * and by its own word on what its arrival takes where `going` holds
  * one, as an ordered carry's does (room-takes.ts). Only a room is
  * asked of, so a carry anywhere else answers nothing at once, with no
@@ -236,11 +244,9 @@ export function untakenBy(
 ): Promise<string | undefined> | undefined {
 	const at = goingTo(going);
 	if (!isRoom(at.to)) return undefined;
-	return questLoadedIn(id)
-		.then((quest) => treesTakenBy(id, quest, from?.home ?? homedir()))
-		.then(({ own, along }) =>
-			roomRefusesOrdered(at, [...own, ...along.go], spawnExec(), from),
-		);
+	return treesHeldByNow(id).then((trees) =>
+		roomRefusesOrdered(at, trees, spawnExec(), from),
+	);
 }
 
 /**
@@ -586,11 +592,13 @@ async function carriedOut(
 		from: thisMachine(),
 		to,
 	};
-	const gathered = await gatheredFor(id, quest, places, handover);
-	// Judged again over the trees it takes, by the room's word too where
+	const gathered = await gatheredFor(id, quest, places, handover, (tree) =>
+		roomRefusesOrdered(going, [tree], spawnExec(), from),
+	);
+	// Judged again over the trees it holds, by the room's word too where
 	// its order held one: its run may have taken one up as it wound down,
 	// and a done file naming it would end the session for a room that
-	// can't place it.
+	// can't place it. Its quest's that the room refuses are left instead.
 	const late = await roomRefusesOrdered(
 		going,
 		gathered.trees,
@@ -602,7 +610,7 @@ async function carriedOut(
 	await tellWhatStays(
 		{
 			exec: spawnExec(),
-			trees: gathered.trees,
+			trees: [...gathered.trees, ...gathered.along],
 			room: roomShared(),
 			to,
 			here: thisMachine(),
@@ -611,16 +619,21 @@ async function carriedOut(
 		},
 		places.note,
 	);
+	await tellOfLeft(gathered.left, places.note);
 	const carried = await timedAct(
 		Date,
 		(timed) => keepTiming(WHO, handover, timed),
 		(watch) => carryWatched(ctx, gathered, places, watch, to),
 	);
-	// Only skipped trees can stay now: on no branch, gone from here, or a
-	// snapshot whose checkout is gone. A carry could take nothing of any.
-	const stayed = carried.trees.flatMap((one) =>
-		one.kind === "skipped" ? [{ path: one.path, why: one.why }] : [],
-	);
+	// What stays now: its quest's trees left here, one of those refused
+	// as it was carried, and a skipped tree: on no branch, gone from
+	// here, or a snapshot whose checkout is gone.
+	const stayed = [
+		...gathered.left,
+		...carried.trees.flatMap((one) =>
+			one.kind === "carried" ? [] : [{ path: one.path, why: one.why }],
+		),
+	];
 	if (stayed.length > 0) {
 		const seen = saidOnScreen(ctx, to, stayed);
 		// A host's screen may have nobody at it, and it goes with the
@@ -633,25 +646,37 @@ async function carriedOut(
 /**
  * What `id`'s carry takes, gathered before its act's time starts, so that
  * time is only the carry's own. Where gathering throws, the carry fails
- * before its act, so a line of its own says it failed gathering.
+ * before its act, so a line of its own says it failed gathering. Of its
+ * quest's trees that would go along (quest-trees-along.ts), one
+ * `refuses` gives a reason for is left here.
  */
 async function gatheredFor(
 	id: string,
 	quest: string,
 	places: CarryingPlaces,
 	handover: Act,
+	refuses: (tree: string) => Promise<string | undefined>,
 ): Promise<Gathered> {
 	const watch = stopwatch(Date);
 	try {
-		return await watch.step(GATHER, async () => ({
-			id,
-			quest,
-			trees: await treesTakenBy(id, quest, places.home ?? homedir()).then(
-				({ own, along }) => [...own, ...along.go],
-			),
-			notes: await (places.notes ?? questNotes)(quest),
-			above: (places.above ?? questsAbove)(quest),
-		}));
+		return await watch.step(GATHER, async () => {
+			const taken = await treesTakenBy(
+				id,
+				quest,
+				places.home ?? homedir(),
+				handoverOf(questWorkspacesRoot(), quest, thisMachine()),
+			);
+			const along = await alongTaken(taken.along, refuses);
+			return {
+				id,
+				quest,
+				trees: taken.own,
+				along: along.go,
+				left: along.left,
+				notes: await (places.notes ?? questNotes)(quest),
+				above: (places.above ?? questsAbove)(quest),
+			};
+		});
 	} catch (error) {
 		// It never throws, so the gathering's own error is the one that goes on.
 		keepTiming(WHO, handover, watch.stop());
@@ -669,7 +694,12 @@ const GATHER = "gather";
 interface Gathered {
 	readonly id: string;
 	readonly quest: string;
+	/** The trees the session holds: a refused one keeps it here. */
 	readonly trees: readonly string[];
+	/** Its quest's that go along: a refused one stays, and is said. */
+	readonly along: readonly string[];
+	/** Its quest's left here, each with why. */
+	readonly left: readonly TreeLeft[];
 	readonly notes: readonly CarriedNote[];
 	readonly above: readonly CarriedAbove[];
 }
@@ -680,7 +710,7 @@ interface Gathered {
  */
 async function carryWatched(
 	ctx: CarriedContext,
-	{ id, quest, trees, notes, above }: Gathered,
+	{ id, quest, trees, along, notes, above }: Gathered,
 	places: CarryingPlaces,
 	watch: Stopwatch,
 	to: string,
@@ -699,7 +729,8 @@ async function carryWatched(
 			...(title ? { title } : {}),
 			...(file !== undefined && existsSync(file) ? { file } : {}),
 		},
-		trees,
+		trees: [...trees, ...along],
+		optional: along,
 		// On a room a fenced command writes a tree's own settings, which
 		// this git, run outside every fence, puts aside.
 		room: roomLeftFor(to, roomShared()),
@@ -709,7 +740,8 @@ async function carryWatched(
 		notes,
 		above,
 		// The node closes this session once its done file is written, so a
-		// refused tree throws first and the carry is refused, saying why.
+		// refused tree it holds throws first and the carry is refused,
+		// saying why.
 		whole: true,
 		watch,
 		...(places.notBefore === undefined ? {} : { notBefore: places.notBefore }),
