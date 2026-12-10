@@ -324,13 +324,14 @@ async function arriveTimed(
 	const noted = await watch.step("notes", () => notesTaken(arriving, handover));
 	if (!noted) watch.fail("notes");
 	if (stoppedWhile(arriving, watch, "notes")) return false;
-	aboveLaid(arriving, handover);
 	const whole = brought.length === handover.trees.length && noted;
 	const { sessionFile } = handover;
 	if (sessionFile === undefined) {
 		say({ kind: "sessions", sessions: [] });
 		return whole;
 	}
+	// Only for a session that comes: no other is led by them.
+	aboveLaid(arriving, handover);
 	const placed = await watch.step("place", () =>
 		placeArrived(arriving, handover, sessionFile, brought, whole),
 	);
@@ -555,9 +556,13 @@ async function notesTaken(
  * carry laid, and is told as that: a pi runs the harness it was
  * started with, so one started before carries took these along still
  * writes such a file, and the session it carried arrives outside its
- * lead's orchestration. Trees no session held, carried under their
- * quest's own id, name none from any harness and lead no session, so
- * nothing is said of theirs. Each that isn't laid is told to whoever
+ * lead's orchestration. Arriving calls this only for a done file
+ * that names a session's file: one that names none starts no session
+ * here, as trees no session held, carried under their quest's own
+ * id, so none is laid, taken away or said for it, whatever it names,
+ * and a session's rules are set by its own carry alone. Whether one
+ * comes is read from the field that places it, not from the names a
+ * done file gives. Each that isn't laid is told to whoever
  * asked and fails nothing: a session without its lead's rules still
  * starts. What is told reaches the session as the machine's words, so
  * another quest a done file names is said only where it is a quest's
@@ -568,7 +573,6 @@ function aboveLaid(arriving: Arriving, handover: Handover): void {
 	if (aboveInto === undefined) return;
 	const arrivedFor = basename(arriving.scratch);
 	if (handover.above === undefined) {
-		if (handover.session === handover.quest) return;
 		// Every session's carry says which it took, none among them, since
 		// they were taken along: only a done file from before says nothing.
 		arriving.aboveLeft?.(
