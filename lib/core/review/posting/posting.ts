@@ -47,8 +47,18 @@
  * (extensions/review-integration/asked.ts).
  */
 
+/**
+ * A review said to be landed, which posts it: "land a new review".
+ * The word alone says nothing to post, since a change is landed too.
+ */
+const LANDS_A_REVIEW =
+	"land(?:s|ing)?\\s+(?:[\\w'\u2019-]+\\s+){0,3}(?:reviews?|feedback)";
+
 /** A word that says to post, as a person says it to another. */
-const SAYS_TO_POST = /\b(?:post|send|publish|submit|ship)\b|\bgo\s+ahead\b/i;
+const SAYS_TO_POST = new RegExp(
+	`\\b(?:post|send|publish|submit|ship)\\b|\\bgo\\s+ahead\\b|\\b${LANDS_A_REVIEW}\\b`,
+	"i",
+);
 
 /** An apostrophe as it is typed, well or badly. */
 export const APOSTROPHE = "['\u2019\u2018`;]";
@@ -68,7 +78,7 @@ export const NO = `(?:don${APOSTROPHE}?t|(?:does|did|should|would|could|ca|wo|mu
  * "post them. Actually don't." does.
  */
 const SAYS_NOT_TO_POST = new RegExp(
-	`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|ask|be)\\b)\\s+(?:[\\w'\u2019-]+\\s+){0,4}?(?:\\w+-)?(?:post|send|publish|submit|ship|go\\s+ahead)\\b` +
+	`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|ask|be)\\b)\\s+(?:[\\w'\u2019-]+\\s+){0,4}?(?:\\w+-)?(?:post|send|publish|submit|ship|go\\s+ahead|${LANDS_A_REVIEW})\\b` +
 		`|\\b(?:don${APOSTROPHE}?t|do\\s+not)\\s*(?:[.!,;]|$)`,
 	"i",
 );
@@ -98,12 +108,20 @@ export function asksToPost(typed: string): boolean {
 }
 
 /**
- * Whether what the person typed says to post a review: a line of it
- * holds a word to post and speaks of a review as something to do,
- * and no line says not to.
+ * Whether what the person typed says to post a review: one line of
+ * it, outside a quote, holds a word to post and speaks of a review
+ * as something to do ("land a new review", "write up your feedback
+ * and send it"), and no line says not to post. A line that asks
+ * about a review, or thanks for one, says to post none. This is the
+ * word for a review not yet written, so it is read by the one line:
+ * "review the second. go ahead" over two lines says to post nothing
+ * written since.
  */
 export function asksToPostAReview(typed: string): boolean {
-	return typed.length < 0;
+	if (!asksToPost(typed)) return false;
+	return typed
+		.split("\n")
+		.some((line) => SAYS_TO_POST.test(line) && asksOne(line));
 }
 
 /**

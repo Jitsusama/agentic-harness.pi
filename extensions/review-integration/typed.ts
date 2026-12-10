@@ -29,7 +29,12 @@
  *   showing, and the reviews waited for it a second time. A showing
  *   in a later run takes a later line, as does a draft he had read
  *   in another form, and one begun after he typed: "go ahead", said
- *   of something else, opens no review written since. A run is
+ *   of something else, opens no review written since. A line that
+ *   itself says to post a review is the exception: on 10 December
+ *   his "land a new review" began the run that wrote the review and
+ *   showed it, and the publish waited for a second line, since the
+ *   word he gave came before there was a draft. Such a line reaches
+ *   whatever the run it was typed in or began shows after it. A run is
  *   counted by its end, so one pi tried again reads as two, and a
  *   word typed before the retry is asked for again. A later line of
  *   his without one closes it; whether a line with one is a question
@@ -559,13 +564,16 @@ function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
 	// what he reads as it ends is what it shows. A showing in a run his
 	// line neither was typed in nor began is one he has said nothing
 	// of, as is a draft he had read in another form, or one begun after.
+	// But a line that says to post a review is his word for the review
+	// its run writes: whatever that run shows after it, begun since or
+	// changed as he asked.
 	const since =
 		line !== undefined &&
 		(line.order >= shown.order ||
 			(line.reaches !== undefined &&
 				shown.run !== undefined &&
 				shown.run <= line.reaches &&
-				line.unseen?.has(draft.id) === true));
+				(line.unseen?.has(draft.id) === true || line.ofAReview === true)));
 	if (
 		line === undefined ||
 		!line.asks ||
