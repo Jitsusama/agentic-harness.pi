@@ -121,6 +121,21 @@ function staleRound(id: string): string {
 }
 
 /**
+ * A round one of whose reviewers never wrote a result, as a round
+ * cut short leaves it, last written `days` ago.
+ */
+function unfinishedRound(id: string, days: number): string {
+	const paths = new ReviewerArtifactsStore(stateDir("transcripts")).paths(
+		id,
+		"one",
+	);
+	mkdirSync(paths.reviewerDir, { recursive: true });
+	const then = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+	utimesSync(paths.runDir, then, then);
+	return paths.runDir;
+}
+
+/**
  * Start the session the way pi starts one.
  *
  * The housekeeping is deliberately not awaited by the handler, so a
@@ -255,6 +270,42 @@ describe("housekeeping at session start", () => {
 		await vi.waitFor(() =>
 			expect(existsSync(round), `${round} is swept`).toBe(false),
 		);
+	});
+
+	it("sweeps an unfinished round no ledger holds open once it is over a week old", async () => {
+		// On 10 December one machine held 289 rounds' transcripts, 249 of
+		// them unfinished and on no ledger, none a month old: five
+		// gigabytes nothing could collect, kept four weeks each.
+		mkdirSync(stateDir("runs"), { recursive: true });
+		const round = unfinishedRound("council-cut-short", 8);
+
+		await startSession();
+
+		await vi.waitFor(() =>
+			expect(existsSync(round), `${round} is swept`).toBe(false),
+		);
+	});
+
+	it("keeps an unfinished round of this week, and an older one a ledger holds open", async () => {
+		const swept = staleRound("council-old");
+		const recent = unfinishedRound("council-this-week", 6);
+		const open = unfinishedRound("council-open", 40);
+		await createRunStore(stateDir("runs")).keep(CHANGE, {
+			id: "council-open",
+			round: "council",
+			startedAt: new Date().toISOString(),
+			participants: [{ id: "one", role: "reviewer" }],
+			outcomes: [],
+			open: true,
+		});
+
+		await startSession();
+		await vi.waitFor(() =>
+			expect(existsSync(swept), "the sweep ran").toBe(false),
+		);
+
+		expect(existsSync(recent), "this week's is kept").toBe(true);
+		expect(existsSync(open), "one open on a ledger is kept").toBe(true);
 	});
 
 	it("leaves a finished round alone when the ledger will not read", async () => {
