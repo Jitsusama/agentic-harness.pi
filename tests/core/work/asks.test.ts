@@ -473,6 +473,23 @@ describe.each([
 	});
 });
 
+describe("a count the session's asks are no longer made to", () => {
+	it("lets no tree leave, since it can't see who took one up since", () => {
+		let stands = true;
+		const count = createAskCount(emptyAskTally(), () => stands);
+		count.answered("/a", true);
+		const { life } = count.of("/a");
+
+		stands = false;
+		const letGo = count.leave("/a", { life, asks: 1 });
+		stands = true;
+		const standing = count.leave("/a", { life, asks: 1 });
+
+		expect(letGo, "once let go, it stays").toBe(false);
+		expect(standing, "while it stands, it may leave").toBe(true);
+	});
+});
+
 describe("a tree a use by path is under way for", () => {
 	it("stays, though the use is counted only once its record is written", async () => {
 		const writing = gated();

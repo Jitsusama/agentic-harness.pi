@@ -9,7 +9,11 @@ import {
 	treeBroker,
 	treesHeldBySession,
 } from "../../../extensions/work-integration/broker.ts";
-import { installHost, withSession } from "../../../lib/core/session/index.ts";
+import {
+	installHost,
+	releaseSession,
+	withSession,
+} from "../../../lib/core/session/index.ts";
 import {
 	registerTreeProvider,
 	type TreeProvider,
@@ -110,4 +114,62 @@ it("counts A's asks through A's broker made anew, and apart from B's", async () 
 		withSession("b", () => treeBroker()).asks(held.path).answered,
 		"B counts none of A's asks",
 	).toBe(0);
+});
+
+it("gives a tree back through the broker of a conversation that stands", async () => {
+	await withSession("a", () => treesHeldBySession("a", undefined));
+	const broker = withSession("a", () => treeBroker());
+	const held = await withSession("a", () =>
+		broker.ensure({
+			intent: "worktree",
+			repo: { key: REPO },
+			purpose: "stands",
+			branch: "stands",
+		}),
+	);
+	const made = broker.asks(held.path);
+
+	const outcome = await withSession("a", () =>
+		broker.releaseIfOnly(held.path, { life: made.life, asks: made.answered }),
+	);
+
+	expect(outcome, "the give-back's outcome").not.toBe(undefined);
+	expect(
+		recordedTrees().some((tree) => tree.path === held.path),
+		"the tree is still on the record",
+	).toBe(false);
+});
+
+it("gives nothing back through the broker of a conversation the host let go", async () => {
+	// A host frees a conversation's state at a stop or a park, while a
+	// round handed to a job runs on with the broker it was given. The
+	// conversation started again counts its asks apart, so the older
+	// count can't see that the newer life took the tree up.
+	await withSession("a", () => treesHeldBySession("a", undefined));
+	const asked = {
+		intent: "worktree" as const,
+		repo: { key: REPO },
+		purpose: "let-go",
+		branch: "let-go",
+	};
+	const older = withSession("a", () => treeBroker());
+	const held = await withSession("a", () => older.ensure(asked));
+	const made = older.asks(held.path);
+
+	releaseSession("a");
+	await withSession("a", () => treesHeldBySession("a", undefined));
+	const newer = withSession("a", () => treeBroker());
+	const again = await withSession("a", () => newer.ensure(asked));
+	const outcome = await older.releaseIfOnly(held.path, {
+		life: made.life,
+		asks: made.answered,
+	});
+
+	expect(newer, "the conversation's broker was made anew").not.toBe(older);
+	expect(again.path, "the newer life took up the same tree").toBe(held.path);
+	expect(outcome, "the older life's give-back").toBe(undefined);
+	expect(
+		recordedTrees().some((tree) => tree.path === held.path),
+		"the tree the newer life reads is still on the record",
+	).toBe(true);
 });

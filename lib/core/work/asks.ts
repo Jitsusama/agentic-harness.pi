@@ -107,7 +107,10 @@ export interface AskCount {
 }
 
 /** A count into `tally`, or into one that has seen no ask. */
-export function createAskCount(tally: AskTally = emptyAskTally()): AskCount {
+export function createAskCount(
+	tally: AskTally = emptyAskTally(),
+	_stands: () => boolean = () => true,
+): AskCount {
 	return {
 		turns: tally.turns,
 		begun() {
