@@ -1,0 +1,195 @@
+/**
+ * A sweep's tally of where its reads went: calls, time and megabytes
+ * by step, counted from what the run's own cgroup says and changing
+ * nothing the sweep does.
+ */
+
+import { expect, it } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/index.ts";
+import {
+	cgroupReads,
+	createTally,
+	stepOf,
+	talliedExec,
+} from "../../../../lib/core/work/sweep-tally.ts";
+
+const MB = 1024 * 1024;
+
+/** A machine whose clock, bytes read and memory held a case moves by hand. */
+function machine() {
+	const at = { now: 0, read: 0, held: 0 };
+	return {
+		at,
+		reads: {
+			clock: () => at.now,
+			readBytes: () => at.read,
+			heldBytes: () => at.held,
+		},
+	};
+}
+
+it("says each step's calls, seconds and megabytes, the heaviest reader first, and what no step read", async () => {
+	const { at, reads } = machine();
+	const tally = createTally(reads);
+
+	await tally.around("git for-each-ref", async () => {
+		at.now += 500;
+		at.held = 30 * MB;
+	});
+	await tally.around("git status", async () => {
+		at.now += 2000;
+		at.read += 5 * MB;
+		at.held = 40 * MB;
+	});
+	// Read between steps: the quests' files, say.
+	at.read += 7 * MB;
+	await tally.around("git status", async () => {
+		at.now += 1000;
+		at.read += 1 * MB;
+		at.held = 35 * MB;
+	});
+
+	expect(tally.said()).toBe(
+		"its reads by step: git status 2 calls 3.0 s 6 MB read 40 MB held; git for-each-ref 1 call 0.5 s 0 MB read 30 MB held; everything else 7 MB read",
+	);
+});
+
+it("says nothing of a run that ran no step", () => {
+	expect(createTally(machine().reads).said()).toBeUndefined();
+});
+
+it("says calls and seconds alone where the machine won't say what was read", async () => {
+	let now = 0;
+	const tally = createTally({
+		clock: () => now,
+		readBytes: () => undefined,
+		heldBytes: () => undefined,
+	});
+
+	await tally.around("git status", async () => {
+		now += 2000;
+	});
+
+	expect(tally.said()).toBe("its reads by step: git status 1 call 2.0 s");
+});
+
+it("counts a step that threw, and throws what it threw", async () => {
+	const { at, reads } = machine();
+	const tally = createTally(reads);
+
+	const thrown = await tally
+		.around("git status", async () => {
+			at.now += 1000;
+			at.read += 2 * MB;
+			throw new Error("git died");
+		})
+		.catch((error: unknown) => error);
+
+	expect(thrown).toEqual(new Error("git died"));
+	expect(tally.said()).toBe(
+		"its reads by step: git status 1 call 1.0 s 2 MB read 0 MB held; everything else 0 MB read",
+	);
+});
+
+it("says so where steps ran beside each other, since what they read can't be told apart", async () => {
+	const { at, reads } = machine();
+	const tally = createTally(reads);
+	let first = () => {};
+	const one = tally.around(
+		"git status",
+		() =>
+			new Promise<void>((resolve) => {
+				first = resolve;
+			}),
+	);
+	await tally.around("git stash", async () => {
+		at.now += 1000;
+		at.read += 3 * MB;
+	});
+	first();
+	await one;
+
+	expect(tally.said()).toBe(
+		"its reads by step: git status 1 call 1.0 s 3 MB read 0 MB held; git stash 1 call 1.0 s 3 MB read 0 MB held; everything else 0 MB read; 2 calls ran beside another, so what they read is counted in each",
+	);
+});
+
+it("names the eight heaviest steps and sums the rest", async () => {
+	const { at, reads } = machine();
+	const tally = createTally(reads);
+	for (let step = 1; step <= 10; step++) {
+		await tally.around(`git step-${step}`, async () => {
+			at.now += 100;
+			at.read += step * MB;
+		});
+	}
+
+	const said = tally.said() ?? "";
+
+	expect(said.split("; ").slice(0, 2)).toEqual([
+		"its reads by step: git step-10 1 call 0.1 s 10 MB read 0 MB held",
+		"git step-9 1 call 0.1 s 9 MB read 0 MB held",
+	]);
+	expect(said.split("; ").slice(8)).toEqual([
+		"2 more steps 2 calls 0.2 s 3 MB read",
+		"everything else 0 MB read",
+	]);
+});
+
+it("names a git call by its subcommand, past where it runs and what it sets", () => {
+	expect(
+		stepOf("git", ["-c", "core.hooksPath=/dev/null", "-C", "/t/a", "status"]),
+	).toBe("git status");
+	expect(stepOf("git", ["--version"])).toBe("git");
+	expect(stepOf("gh", ["api", "/user"])).toBe("gh");
+	// A subcommand is a word of git's; anything else is not said back.
+	expect(stepOf("git", ["-C", "/t/a", "sta\ntus; rm"])).toBe("git");
+});
+
+it("runs each command as it was asked and counts it under its step", async () => {
+	const { at, reads } = machine();
+	const tally = createTally(reads);
+	const asked: string[][] = [];
+	const exec: Exec = async (command, args) => {
+		asked.push([command, ...args]);
+		at.now += 300;
+		at.read += 4 * MB;
+		return { code: 3, stdout: "out", stderr: "err" };
+	};
+
+	const answer = await talliedExec(exec, tally)("git", ["-C", "/t", "status"]);
+
+	expect(answer).toEqual({ code: 3, stdout: "out", stderr: "err" });
+	expect(asked).toEqual([["git", "-C", "/t", "status"]]);
+	expect(tally.said()).toBe(
+		"its reads by step: git status 1 call 0.3 s 4 MB read 0 MB held; everything else 0 MB read",
+	);
+});
+
+it("reads what this process's cgroup has read off every disk, and what it holds", () => {
+	const files: Record<string, string> = {
+		"/proc/self/cgroup": "0::/user.slice/sweep.service\n",
+		"/sys/fs/cgroup/user.slice/sweep.service/io.stat":
+			"259:0 rbytes=1048576 wbytes=9 rios=3 wios=1 dbytes=0 dios=0\n" +
+			"259:3 rbytes=2097152 wbytes=0 rios=5 wios=0 dbytes=0 dios=0\n",
+		"/sys/fs/cgroup/user.slice/sweep.service/memory.current": "4194304\n",
+	};
+	const reads = cgroupReads((path) => files[path]);
+
+	expect(reads.readBytes()).toBe(3 * MB);
+	expect(reads.heldBytes()).toBe(4 * MB);
+});
+
+it("says nothing was read where the cgroup can't be found or its counts can't be read", () => {
+	expect(cgroupReads(() => undefined).readBytes()).toBeUndefined();
+	const named = cgroupReads((path) =>
+		path === "/proc/self/cgroup" ? "0::/a\n" : undefined,
+	);
+	expect(named.readBytes()).toBeUndefined();
+	expect(named.heldBytes()).toBeUndefined();
+	// A cgroup the kernel names by a path that climbs is never joined.
+	const climbing = cgroupReads((path) =>
+		path === "/proc/self/cgroup" ? "0::/../../etc\n" : "1",
+	);
+	expect(climbing.readBytes()).toBeUndefined();
+});
