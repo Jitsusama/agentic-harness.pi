@@ -346,37 +346,54 @@ has its push carried by its road (`lib/core/work/push-road.ts`):
 ```
 
 `run` is shell text; bash runs it in the tree with the tree's path
-and the branch as its last two words. `seconds` is as a push
-check's: 300 when left out, at most 900. A replace hands the road
-the commit this tree last saw the remote hold, in `PI_PUSH_OLD`,
-and any other push runs it with that unset, so a road replaces
-nothing it was given no lease for.
+and the branch as the last two words of its last command. `seconds`
+is as a push check's: 300 when left out, at most 900. A replace
+hands the road the commit this tree last saw the remote hold, in
+`PI_PUSH_OLD`, and any other push runs it with that unset, so a
+road replaces nothing it was given no lease for. `PI_PUSH_COMMIT`
+holds the commit the push is of and `PI_PUSH_REMOTE` the remote it
+is for: a road that finds the branch at another commit, or carries
+to one remote only and is asked for another, ends as failed rather
+than carry what wasn't asked.
 
 The road answers by how it exits:
 
 - 0: the remote holds the branch at the tree's commit.
 - 10: the remote refused the push. What the road said on stdout is
   said as the refusal, and git is not tried, since it would be
-  refused the same.
+  refused the same. A road that can't replace under a lease ends as
+  failed for a replace, not with 10, so git's own lease is tried.
 - anything else, or past its seconds: the road itself failed.
 
 The remote is asked what it holds before the road runs and after.
 Before, so a push with nothing new says so and runs no road. After,
 since how the road ended and what the remote holds are two facts: a
 road cut off once the remote had answered has pushed, and one that
-says it pushed while the remote reads another commit has not. Where
+says it pushed while the remote reads another commit has not, and
+a 10 is believed only once the remote doesn't hold the commit. Where
 the remote can't be read back, a road that exited 0 is taken at its
-word.
+word. The read is `ls-remote` of the one ref by protocol 2, which
+reads nothing of the store; it asks the remote's fetch side, so a
+checkout that pushes where it doesn't fetch from is read wrongly.
 
 A road carries a push and never stands in its way. Where it fails
 and the remote doesn't hold the commit, git's own push is tried,
 and the answer says that git pushed and why the road didn't; where
-git is refused too, the refusal says both. The push check, where
-the checkout names one, runs first as before, and a check that
-fails asks no road. The upstream and the tracking ref are written
-as after a push of git's. A fenced session's push goes by the road
-as any other's: the road is the config's command, not the tree's.
-There is no switch to skip it: take the entry out to stop it.
+git is refused too, the refusal says both. The same is said where
+the config, or an entry of its roads, can't be read and no road is
+known for the checkout: an entry written wrong was once dropped
+with no word. The push check, where the checkout names one, runs
+first as before, and a check that fails asks no road. The upstream
+and the tracking ref are written as after a push of git's. There is
+no switch to skip it: take the entry out to stop it.
+
+A fenced session's push takes no road, and git pushes as before,
+said in the answer. The road is the config's command, but it runs
+git of its own in the tree, and the tree's git settings are the
+fenced session's commands' to write; pi's own git there is held to
+rules a road's is not. After a road that failed, a replace names
+the lease read before the road ran, since a bare lease is read when
+git runs and would take in what arrived meanwhile.
 
 ## Trees It Did Not Cut
 

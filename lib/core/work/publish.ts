@@ -71,6 +71,8 @@ export type PushOutcome =
 			remote: string;
 			/** Why its upstream couldn't be set, when a checked push tried. */
 			untracked?: string;
+			/** Why its push road failed before git found the remote holding it. */
+			roadFailed?: string;
 	  }
 	| {
 			kind: "refused";
@@ -624,33 +626,6 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 
 			await fetchesBranch(exec, treePath, remote, branch);
 
-			const args = ["-C", treePath, "push"];
-			// Lease, never bare force. The lease is what turns "overwrite it"
-			// into "overwrite it if it is still what I last saw".
-			// What a check passed is pushed by its commit, so a head moved
-			// since, while the push waits its turn, never goes up as checked
-			// (#2557's light round, A). What a check was skipped for, as
-			// already held, is pushed by its commit to the branch named too, so
-			// neither a moved head nor a push refspec in the config sends up what
-			// the remote was never asked about (#2567's light round 2, C). Git
-			// sets no upstream from a commit, so it is set after.
-			const checked =
-				running !== undefined || (due === "held" && unrunnable === undefined)
-					? pushing
-					: undefined;
-			if (options.replace) {
-				args.push(
-					checked === undefined
-						? "--force-with-lease"
-						: `--force-with-lease=refs/heads/${branch}:${leased ?? ""}`,
-				);
-			}
-			if (!tracked && checked === undefined) args.push("--set-upstream");
-			args.push(
-				remote,
-				checked === undefined ? branch : `${checked}:refs/heads/${branch}`,
-			);
-
 			// The checkout's road, where it names one, in place of git's own
 			// push (`push-road.ts`). A road that itself failed leaves the push
 			// to git, said either way it ends, since a carrier's fault
@@ -674,8 +649,41 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				reason:
 					roadFailed === undefined
 						? reason
-						: `${branch} was not pushed. First ${roadFailed} Then git's own push was tried:\n\n${reason}`,
+						: `${branch} was not pushed. First ${roadFailed}\n\nThen git's own push was tried:\n\n${reason}`,
 			});
+
+			const args = ["-C", treePath, "push"];
+			// Lease, never bare force. The lease is what turns "overwrite it"
+			// into "overwrite it if it is still what I last saw".
+			// What a check passed is pushed by its commit, so a head moved
+			// since, while the push waits its turn, never goes up as checked
+			// (#2557's light round, A). What a check was skipped for, as
+			// already held, is pushed by its commit to the branch named too, so
+			// neither a moved head nor a push refspec in the config sends up what
+			// the remote was never asked about (#2567's light round 2, C). Git
+			// sets no upstream from a commit, so it is set after.
+			const checked =
+				running !== undefined || (due === "held" && unrunnable === undefined)
+					? pushing
+					: undefined;
+			// A bare lease is read when git runs. After a road that failed,
+			// which may have run for minutes and fetched, that would lease
+			// what arrived meanwhile, so the lease read before it is named.
+			const bare =
+				checked === undefined &&
+				(roadFailed === undefined || leased === undefined);
+			if (options.replace) {
+				args.push(
+					bare
+						? "--force-with-lease"
+						: `--force-with-lease=refs/heads/${branch}:${leased ?? ""}`,
+				);
+			}
+			if (!tracked && checked === undefined) args.push("--set-upstream");
+			args.push(
+				remote,
+				checked === undefined ? branch : `${checked}:refs/heads/${branch}`,
+			);
 
 			const result = byRoad ? CARRIED : await exec("git", args);
 			if (result.code !== 0) {
@@ -739,6 +747,7 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 					branch,
 					remote,
 					...(untracked !== undefined ? { untracked } : {}),
+					...(roadFailed !== undefined ? { roadFailed } : {}),
 				};
 			}
 
