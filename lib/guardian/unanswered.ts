@@ -345,7 +345,11 @@ export function titleSaid(title: string): string {
 		: `${line.slice(0, TITLE_CHARS - 1).trimEnd()}\u2026`;
 }
 
-/** What the model is told when its call's panel was taken back. */
+/**
+ * What the model is told when its call's panel was taken back, on a
+ * room as at a desk. Where a gate names no guard, or nobody could be
+ * seen, nothing is kept and no want stands, at either.
+ */
 function takenBackReason(asking: Asking, cause: Cause): string {
 	const asker =
 		asking.guard === undefined ? "its gate" : `the ${asking.guard} guard`;

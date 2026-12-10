@@ -15,9 +15,10 @@ person itself, on a last line starting `Needs you:` or with
 `mesh_wait`, and a question it ends its run on is listed in
 the launcher as any session's is (10 December; before, the
 steward carried it). On a room, where no launcher reads what
-`mesh_wait` keeps, the note still sends it to the steward as
-a question wherever the run carries on or the person is
-away. The note never asks the steward who owns a work
+`mesh_wait` keeps, the note has it point a look of its own,
+`show_person` with its choices, wherever the run carries on
+or the person is away (10 December; before, it asked the
+steward). The note never asks the steward who owns a work
 question: with nobody else above, the owner is found in
 mesh_groups. It passes on the person's yes, as that mark's
 orchestrator does, since it too is set in a quest's own

@@ -62,7 +62,10 @@ started, comes back once your machine's mark says you are here,
 however long ago it was written, and says what it held. A call held
 on a room is said as one held at your own machine is: it shows
 where you see what needs you, in that session's own name, and the
-model is told to pass it to nobody.
+model is no longer told to pass it on. A gate that names no guard,
+refused while you are away, and a panel taken back where nobody
+could be seen keep nothing for you, on a room as at your own
+machine.
 
 ## While You Are Away
 

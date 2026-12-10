@@ -92,11 +92,14 @@ const TOLD_HERE =
  * session's own presence (look-want.ts), with its choices, and the
  * pick comes back as a message. So where its run carries on or they
  * are away it points a look, and where it has nothing to open the
- * look opens the session's own window. Until 10 December it asked
- * whoever was above it, and one cell carried every room's asks.
+ * look opens the session's own window. Looks fold on what they open
+ * (lib/mesh/looks/looks.ts), so two that open that window are one,
+ * the later in the earlier's place: the note says so, since an ask
+ * replaced unsaid is an ask lost. Until 10 December it asked whoever
+ * was above it, and one cell carried every room's asks.
  */
 const TOLD_FROM_A_ROOM =
-	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with show_person and its choices, which reaches their launcher as a row of your own that they answer in place, their pick coming back to you as a message (where it opens nothing else, kind terminal with this session's id, $PI_SESSION_ID, as its target)";
+	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with show_person and its choices, which reaches their launcher as a row of your own that they answer in place, their pick coming back to you as a message (where it opens nothing else, kind terminal with this session's id, $PI_SESSION_ID, as its target; one look stands at a target, a later one taking its place, so ask in one look all that is open)";
 
 /**
  * What the model is told of every delivery in full, said once as
