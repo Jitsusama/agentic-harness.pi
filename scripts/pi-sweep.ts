@@ -122,10 +122,7 @@ import {
 	sweepCallWatch,
 	sweepMinutes,
 } from "../extensions/work-integration/sweep-call.ts";
-import {
-	countEngineFolders,
-	engineFoldersLine,
-} from "../lib/core/session/engine-folders.ts";
+import { storeLines } from "../extensions/work-integration/sweep-stores.ts";
 import type { TreeCallOptions, TreeProvider } from "../lib/core/work/broker.ts";
 import {
 	isTreeProvider,
@@ -791,10 +788,10 @@ if (import.meta.main) {
 	// Exits outright, so a handle a provider module left open can't keep
 	// the run going until its unit's clock stops it.
 	const swept = await sweepOutside();
-	// At every run but one stood down for a quiet disk: it reads dates,
-	// removes none, and stops at its half minute.
+	// At every run but one stood down for a quiet disk: it reads dates
+	// and stamps, removes none, and stops at its half minute.
 	const until = Date.now() + 30_000;
 	if (swept.end !== "skipped")
-		tell(engineFoldersLine(await countEngineFolders({ until })));
+		for (const line of await storeLines(until)) tell(line);
 	process.exit(exitCodeOf(swept));
 }

@@ -84,6 +84,15 @@ describe("a bounded sweep of run folders", () => {
 		expect(existsSync(oldest) || existsSync(middle), "the older two went").toBe(
 			false,
 		);
+		// Each run held a transcript of 600 bytes and a small result.
+		const took = swept.bytes ?? 0;
+		expect(took >= 1_200 && took < 2_000, `it says ${took} bytes went`).toBe(
+			true,
+		);
+		const stamp = JSON.parse(
+			await readFile(join(store.stateDir, ".runs-swept.json"), "utf-8"),
+		);
+		expect(stamp.bytes, "and its stamp says the same").toBe(took);
 	});
 
 	it("takes all there is under the most, and says nothing of full", async () => {
@@ -95,7 +104,13 @@ describe("a bounded sweep of run folders", () => {
 			bounded: { most: { entries: 1_000, bytes: 1_000_000 }, everyMs: HOUR },
 		});
 
-		expect(swept).toEqual({ removed: 1, kept: 0, held: 0, warnings: [] });
+		expect(swept).toEqual({
+			removed: 1,
+			kept: 0,
+			held: 0,
+			warnings: [],
+			bytes: expect.any(Number),
+		});
 	});
 
 	it("is held off for its interval by the sweep before, then runs", async () => {
