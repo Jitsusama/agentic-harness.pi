@@ -940,6 +940,16 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 			? {}
 			: { endedLeft: outcome.endedLeft }),
 		...(outcome.idlePast ? { idlePast: true } : {}),
+		// The trees held with no holder seen running and nothing else
+		// keeping them: those whose record names no pid namespace, which
+		// only the machine's first can end, and those whose holder the
+		// machine's processes couldn't be read well enough to end.
+		...(outcome.heldUntold === undefined
+			? {}
+			: { heldUntold: outcome.heldUntold }),
+		...(outcome.heldUnseen === undefined
+			? {}
+			: { heldUnseen: outcome.heldUnseen }),
 		...(outcome.stoodDownFor === undefined
 			? {}
 			: { stoodDownFor: outcome.stoodDownFor }),

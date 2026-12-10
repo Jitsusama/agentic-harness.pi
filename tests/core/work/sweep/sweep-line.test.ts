@@ -68,6 +68,24 @@ describe("sweepLine", () => {
 		);
 	});
 
+	// A run from inside a seat keeps every tree an older harness filed,
+	// so its line says how many, apart from those it couldn't read for.
+	it("says how many it left held on no word of their holders", () => {
+		expect(
+			sweepLine(outcome(1, 0, { heldUntold: 408 }), { end: "ran", ms: 0 }),
+		).toBe(
+			"ran in 0 s: took 1 tree, kept 0, left 408 held whose holder only a sweep in the machine's first pid namespace can end",
+		);
+		expect(
+			sweepLine(outcome(1, 0, { heldUntold: 2, heldUnseen: 3 }), {
+				end: "ran",
+				ms: 0,
+			}),
+		).toBe(
+			"ran in 0 s: took 1 tree, kept 0, left 2 held whose holder only a sweep in the machine's first pid namespace can end, left 3 held whose holder it couldn't tell ended",
+		);
+	});
+
 	// The runs of 5 December were stopped at 80 minutes: a line that left
 	// this out would read as a run that finished.
 	it("says that its moment stopped it, and what that left for the next run", () => {

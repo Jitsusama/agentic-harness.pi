@@ -23,5 +23,7 @@ node says lesser, weighed by a sign of its session having left, is in
 pi's git wouldn't run in, as the log's line says them, is in
 `sweep-refused.test.ts`. The trees kept for work only they held, which
 a paced runner puts aside whole and takes, and the ones it keeps all
-the same, are in `sweep-put-aside.test.ts`. What they stand on is in
+the same, are in `sweep-put-aside.test.ts`. A tree whose holder's
+record names no pid namespace, kept and counted by a sweep outside the
+machine's first, is in `sweep-untold-holder.test.ts`. What they stand on is in
 `../support/`.
