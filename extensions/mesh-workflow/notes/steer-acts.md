@@ -61,7 +61,8 @@ In place of words ([Steer](steer.md)), a steer may carry an
   ([`carried-window.ts`](../carried-window.ts)): before it closes
   it names the carried join (`scripts/carried-join.ts`) as its
   holder's next command and goes quiet, and the join waits up
-  to 20 minutes for the session to arrive on that machine, then
+  to 20 minutes, and a minute more for each MiB the carry's done
+  file sizes, for the session to arrive on that machine, then
   runs the words the node gives to join it there, so the window
   shows the session where it runs now. One that doesn't arrive
   in time is said; the window then parks under its holder and
