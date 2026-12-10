@@ -10,9 +10,14 @@
  * address asked is the store's, never one a done file gave, and what
  * one tree needed is there for the next, where a fetch into each
  * tree's own clone would bring the same commits once a tree. Nothing
- * else in the store is written: no branch of its own, no tag, no
- * setting, no name through a pointer to another, and it packs and
- * prunes nothing for the fetch.
+ * else in the store is written: no branch of its own, whatever its
+ * settings map origin's branches onto, no tag, no setting, no name
+ * through a pointer to another, and it packs and prunes nothing for
+ * the fetch. What a fetch brings is kept as one pack or not at all,
+ * so one stopped part-way leaves no commit there without what it is
+ * made of; and a commit counts as held only with all it stands on
+ * ({@link holdsWhole}), so one left so by anything else is asked for
+ * like a missing one.
  *
  * What it costs: an arrival, which runs outside any fence, writes one
  * name in the store every tree on the room borrows, on the word of a
@@ -120,6 +125,30 @@ function addressOf(url: string): string {
 	return `${machine.toLowerCase()}/${path.replace(/\/+$/, "").replace(/\.git$/, "")}`;
 }
 
+/**
+ * Whether the store holds `commit` with every commit, tree and file it
+ * stands on: git's own walk after a fetch, which ends at once where a
+ * name in the store already holds the commit. One that is there
+ * without them checks out, or doesn't, by which of them are missing,
+ * and no later arrival would ask origin for it.
+ */
+export async function holdsWhole(
+	exec: Exec,
+	store: Store,
+	commit: string,
+): Promise<boolean> {
+	const walked = await exec("git", [
+		`--git-dir=${store.at}`,
+		"rev-list",
+		"--objects",
+		"--quiet",
+		`${commit}^{commit}`,
+		"--not",
+		"--all",
+	]);
+	return walked.code === 0;
+}
+
 /** Why origin isn't asked: the time the tree had to reach it is spent. */
 const OUT_OF_TIME =
 	"the time its tree had to reach origin ran out before it was asked";
@@ -169,11 +198,18 @@ export async function askedOfOrigin(
 			"gc.auto=0",
 			"-c",
 			"maintenance.auto=false",
+			// Kept as a pack however few it brings, which is there whole or
+			// not at all: unpacked one by one, a commit lands before its trees.
+			"-c",
+			"fetch.unpackLimit=1",
 			...BOUNDED,
 			"fetch",
 			"-q",
 			"--no-tags",
 			"--no-write-fetch-head",
+			// Else git also moves whatever the store's own settings map the
+			// branch onto, as a mirror's own branch of that name.
+			"--refmap=",
 			// Past `--`, so a remote's name is never read as a flag.
 			"--",
 			remote,
@@ -182,7 +218,7 @@ export async function askedOfOrigin(
 	);
 	return fetched.code === 0
 		? { as, seconds: Math.ceil((Date.now() - began) / 1000) }
-		: { failed: saidOf(fetched) };
+		: { failed: saidOf(fetched).replace(/\.$/, "") };
 }
 
 /**

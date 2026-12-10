@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { callSignal, type Exec } from "../../../../lib/core/exec/index.ts";
 import {
 	doneFileOf,
 	readHandover,
@@ -203,6 +204,21 @@ describe("a commit a room's store lacks, asked of origin", () => {
 		expect(await viewOf(room)).toBe(`refs/remotes/upstream/topic ${head}`);
 	});
 
+	it("says the store holds a commit without all it stands on, where origin can't be asked for it", async () => {
+		const { room, origin, from, head } = await pushedSince();
+		copiedLoose(origin, room.store, [head]);
+
+		const { whole, why } = await arriveOn(made, room, from);
+
+		expect(why).toMatch(
+			new RegExp(
+				`^It needs ${head} from origin/topic, which the room's store holds without all it stands on, and its store couldn't fetch topic from origin: .+[^.], ${AGAIN}$`,
+				"s",
+			),
+		);
+		expect(whole, "it arrived whole").toBe(false);
+	});
+
 	// Its head checks out, so the tree would stand and read as whole,
 	// on a history the store holds only part of.
 	it("is fetched where the store holds its head whole and not what an earlier commit is made of", async () => {
@@ -353,6 +369,37 @@ describe("a commit a room's store lacks, asked of origin", () => {
 			why: `It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: the time its tree had to reach origin ran out before it was asked, ${AGAIN}`,
 		});
 		expect(printOf(room.store), "everything in the store").toBe(before);
+	});
+
+	// A second by the clock: the fetch here ends only when it is stopped.
+	it("stops a fetch under way once the time its tree had to reach origin passes", async () => {
+		const { room, from, head, tree } = await pushedSince();
+		const [handed] = readHandover(doneFileOf(from, SESSION))?.trees ?? [];
+		if (handed === undefined) throw new Error("no tree was carried");
+		const stalled: Exec = (command, args) => {
+			if (!args.includes("fetch")) return exec(command, args);
+			const stopped = callSignal();
+			return new Promise((resolve) => {
+				stopped?.addEventListener("abort", () =>
+					resolve({ code: 1, stdout: "", stderr: "" }),
+				);
+			});
+		};
+
+		const refused = await roomTree(
+			stalled,
+			handed,
+			from,
+			tree,
+			room,
+			() => 1,
+			() => undefined,
+		);
+
+		expect(refused).toEqual({
+			did: "refused",
+			why: `It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: git was stopped after 1 seconds, ${AGAIN}`,
+		});
 	});
 
 	it("asks for a branch once, and is refused where origin's branch doesn't hold the commit either", async () => {
