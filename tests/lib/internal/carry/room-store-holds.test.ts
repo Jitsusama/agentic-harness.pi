@@ -161,6 +161,41 @@ describe("a commit a room's store holds under no name its done file's branch has
 		expect(everyName(ran), "walks against every name").toHaveLength(1);
 	});
 
+	// The store lists its refs by pattern, and a name matches what lies
+	// under it too: only the name itself is the branch asked of.
+	it("is held by the walk against every name where only a branch under that name holds it", async () => {
+		const origin = await bareOrigin(made);
+		const head = await pushed(origin, "topic");
+		const { store, ran, through } = await storeOf(origin);
+		await git(store.at, "symbolic-ref", "HEAD", "refs/heads/elsewhere");
+		await git(store.at, "update-ref", "-d", "refs/heads/topic");
+		await git(store.at, "update-ref", "refs/heads/topic/kept", head);
+
+		const held = await holdsWhole(through, store, head, "topic");
+
+		expect(held, "the commit is held").toBe(true);
+		expect(everyName(ran), "walks against every name").toHaveLength(1);
+	});
+
+	it.each(["topi*", "topi?", "topi[c]", "topic/", ""])(
+		"asks the store for no ref by a branch's name that reads as a pattern, %s",
+		async (branch) => {
+			const origin = await bareOrigin(made);
+			const head = await pushed(origin, "topic");
+			const { store, ran, through } = await storeOf(origin);
+			await git(store.at, "symbolic-ref", "HEAD", "refs/heads/elsewhere");
+
+			const held = await holdsWhole(through, store, head, branch);
+
+			expect(held, "the commit is held").toBe(true);
+			expect(
+				ran.filter((one) => one.includes("for-each-ref")),
+				"listings of the store's refs",
+			).toEqual([]);
+			expect(everyName(ran), "walks against every name").toHaveLength(1);
+		},
+	);
+
 	it("isn't held where the store lacks it", async () => {
 		const origin = await bareOrigin(made);
 		const { store, through } = await storeOf(origin);

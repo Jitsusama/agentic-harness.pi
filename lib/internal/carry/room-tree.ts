@@ -75,6 +75,7 @@ import {
 	branchNamed,
 	holdsWhole,
 	type Store,
+	standsAt,
 	storeOf,
 } from "./room-store.ts";
 import { standOnBranch, standsAsCarried, takeBundle } from "./settle-tree.ts";
@@ -650,8 +651,9 @@ function branchOf(on: string): string | undefined {
  * Whether the store holds `commit` under a branch named `branch`: its
  * own, as the image it came with left it, or its view of a remote at
  * the tree's origin, which is what a room's fetches move. The store is
- * read for where each stands, and the tree, which borrows its objects,
- * for whether that holds the commit.
+ * read for where each stands, as a ref and nothing else (room-store.ts's
+ * standsAt), and the tree, which borrows its objects, for whether that
+ * holds the commit.
  */
 async function storeHolds(
 	exec: Exec,
@@ -660,21 +662,8 @@ async function storeHolds(
 	branch: string,
 	commit: string,
 ): Promise<boolean> {
-	const names = [
-		`refs/heads/${branch}`,
-		...store.remotes.map((remote) => `refs/remotes/${remote}/${branch}`),
-	];
-	for (const name of names) {
-		const tip = await exec("git", [
-			`--git-dir=${store.at}`,
-			"rev-parse",
-			"--verify",
-			"-q",
-			`${name}^{commit}`,
-		]);
-		if (tip.code === 0 && (await ancestor(git, commit, tip.stdout.trim()))) {
-			return true;
-		}
+	for (const tip of await standsAt(exec, store, branch)) {
+		if (await ancestor(git, commit, tip)) return true;
 	}
 	return false;
 }
