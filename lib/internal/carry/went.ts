@@ -97,7 +97,7 @@ import {
 } from "./arrival-home.ts";
 import { arrivalRecordOf, RECORD_LIMIT } from "./arrival-record.ts";
 import { namesAFile } from "./beside-record.ts";
-import { ARRIVAL_WAIT_MS, sameMachine } from "./carried-join.ts";
+import { sameMachine } from "./carried-join.ts";
 import {
 	carryFailedFileOf,
 	carryFailedWeighed,
@@ -107,6 +107,7 @@ import {
 	type FailedWord,
 	failedSaidIn,
 } from "./carry-failed.ts";
+import { followedFor } from "./crossing.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
 import { bornAt } from "./made-at.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
@@ -766,7 +767,10 @@ export function whereItWent(away: Away, asked: WhereAsked): Where {
 			continue;
 		}
 		const since = arrivalUnderWay(word);
-		if (since !== undefined && now - since <= ARRIVAL_WAIT_MS) {
+		if (
+			since !== undefined &&
+			now - since <= followedFor(workspaces, here, session, away.quests)
+		) {
 			arriving ??= { kind: "there", to, seen: "arriving" };
 		}
 	}

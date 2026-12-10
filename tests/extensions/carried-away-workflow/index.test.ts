@@ -327,6 +327,30 @@ describe("a start on a session carried away that no machine says it holds", () =
 		);
 	});
 
+	// By the one rate on record a log of 150 MiB is half an hour
+	// crossing, so at twenty minutes it was said to run nowhere known
+	// and how to open it here, with its copy still on its way.
+	it("says so past twenty minutes, for a minute more each MiB its carry's done file sizes", async () => {
+		const log = `${SESSION}.jsonl.gz`;
+		const sent = { sessionFile: log, sizes: { [log]: 150 * 1024 * 1024 } };
+		const lines: string[] = [];
+		for (const now of [LEFT + 170 * 60_000, LEFT + 170 * 60_000 + 1]) {
+			const handlers = loaded({ workspaces: carried(sent), now });
+			const { ctx, said } = context("tui");
+
+			await exitListenersOf(async () => start(handlers, ctx));
+
+			lines.push(said[0]?.line ?? "");
+		}
+
+		expect(lines[0]).toContain(
+			"was carried from this machine 170 minutes ago and its arrival may still be under way",
+		);
+		expect(lines[1], "past it, as of one nothing says a word of").toContain(
+			"nothing here says it came back or where it runs",
+		);
+	});
+
 	it("opens no log by a variable that names another session", async () => {
 		const other = loaded({
 			process: { env: { [OPEN_HERE_ENV]: "another" }, pid: 1, args: [] },
