@@ -14,6 +14,8 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
+import { sessionAddress } from "../../lib/mesh/address.ts";
+import { inboxOf, takeSteers } from "../../lib/mesh/steer.ts";
 import { folder, removeAll } from "../lib/internal/carry/support/machines.ts";
 import { leavingWith, machineIn, piCarry } from "./support/carry-machines.ts";
 
@@ -115,5 +117,53 @@ describe("pi-carry, with a quest that has quests above it", () => {
 		expect(record.unlaid).toMatch(
 			/^The READMEs of the quests above QEST-20261107-CARRY7 weren't laid: .*is a link or no folder/,
 		);
+	}, 60_000);
+
+	// A pi runs the harness it was started with: one started before
+	// carries took these READMEs along writes a done file naming none.
+	it("says a done file that names none, as an older pi writes, in its record, to the session and home", async () => {
+		const cache = folder(made, "cache");
+		const scratches = await carriedUnderHub(cache);
+		const handover = join(scratches, QUEST, "handover");
+		const file = join(handover, thisMachine(), `${SESSION}.done.json`);
+		const { above, ...older } = JSON.parse(readFileSync(file, "utf8"));
+		expect(above, "the carry named the hub's").toHaveLength(1);
+		writeFileSync(file, JSON.stringify(older));
+		const room = machineIn(made, "room", cache);
+
+		const onRoom = await arriving({ ...room.env, ...ROOM });
+
+		expect(onRoom.code, "it still starts").toBe(0);
+		const why =
+			/^Its done file names no README of the quests above QEST-20261107-CARRY7, as a harness from before carries took them along writes one: /;
+		const record = JSON.parse(
+			readFileSync(
+				join(scratches, QUEST, "arrivals", `${SESSION}.json`),
+				"utf8",
+			),
+		);
+		expect(record.unlaid).toMatch(why);
+		const steers = takeSteers(
+			inboxOf(
+				join(room.home, ".local", "state", "pi", "agentic-harness.pi", "steer"),
+				sessionAddress(SESSION),
+			),
+			"1",
+		).steers;
+		expect(
+			steers.map((steer) => steer.text),
+			"the session is told so once",
+		).toEqual([
+			expect.stringContaining(
+				`the READMEs of the quests above its own weren't laid. ${record.unlaid} Unless this machine's quests hold those READMEs themselves, it is in no orchestration here`,
+			),
+		]);
+		const home = JSON.parse(
+			readFileSync(
+				join(handover, "outbox", `${SESSION}.arrival.json`),
+				"utf8",
+			),
+		);
+		expect(home).toMatchObject({ whole: true, unlaid: record.unlaid });
 	}, 60_000);
 });

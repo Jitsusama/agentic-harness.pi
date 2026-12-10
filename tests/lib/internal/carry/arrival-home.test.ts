@@ -101,6 +101,45 @@ describe("how an arrival on a worker ended, put in its node's outbox", () => {
 		).toMatchObject({ whole: false, again });
 	});
 
+	// One that came whole without the READMEs above its quest starts
+	// outside its lead's orchestration, which home reads here.
+	it("puts why the READMEs above its quest weren't laid in a whole one's word, on one line and cut", () => {
+		const scratch = folder(made, "scratch");
+		const whole = { at: AT, whole: true, said: [] };
+
+		sayArrivalHome(
+			scratch,
+			SESSION,
+			{ ...whole, unlaid: "Its done file\nnames none." },
+			[],
+		);
+		const short = JSON.parse(
+			readFileSync(arrivalHomeOf(scratch, SESSION), "utf8"),
+		);
+		sayArrivalHome(scratch, SESSION, { ...whole, unlaid: "x".repeat(700) }, []);
+		const long = JSON.parse(
+			readFileSync(arrivalHomeOf(scratch, SESSION), "utf8"),
+		);
+
+		expect(short).toEqual({
+			session: SESSION,
+			at: AT,
+			whole: true,
+			unlaid: "Its done file names none.",
+		});
+		expect(long.unlaid).toBe(`${"x".repeat(600)}...`);
+	});
+
+	it("puts none in the word of one that didn't come whole, which starts no session", () => {
+		const scratch = folder(made, "scratch");
+
+		sayArrivalHome(scratch, SESSION, { ...NOT_WHOLE, unlaid: "none" }, LACKING);
+
+		expect(
+			JSON.parse(readFileSync(arrivalHomeOf(scratch, SESSION), "utf8")),
+		).not.toHaveProperty("unlaid");
+	});
+
 	it("puts a later arrival over the one before, whole over not whole, so home's copy is never the older", () => {
 		const scratch = folder(made, "scratch");
 

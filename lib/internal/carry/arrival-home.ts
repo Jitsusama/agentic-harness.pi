@@ -102,7 +102,7 @@ function put(scratch: string, session: string, said: ArrivalHome): void {
 export function sayArrivalHome(
 	scratch: string,
 	session: string,
-	arrival: Pick<ArrivalRecord, "at" | "whole" | "said" | "again">,
+	arrival: Pick<ArrivalRecord, "at" | "whole" | "said" | "again" | "unlaid">,
 	lacking: readonly string[],
 ): void {
 	put(

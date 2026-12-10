@@ -166,6 +166,30 @@ describe("the standing rules for the loaded quest", () => {
 		expect(rulesFor(CHILD)).toBeNull();
 	});
 
+	// A room is brought a quest's folder by its node's share, and the
+	// folders above it may come after the session first asked.
+	it("take up an orchestrator's README that comes to the quests after the session first asked", () => {
+		rmSync(join(root, MISSION), { recursive: true });
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(CHILD)).toBeNull();
+
+		mkdirSync(join(root, MISSION));
+		writeFileSync(join(root, MISSION, "README.md"), store[MISSION] ?? "");
+
+		expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+	});
+
+	it("take up the README of a quest between it and its orchestrator that comes after", () => {
+		rmSync(join(root, CHILD), { recursive: true });
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(GRANDCHILD)).toBeNull();
+
+		mkdirSync(join(root, CHILD));
+		writeFileSync(join(root, CHILD, "README.md"), store[CHILD] ?? "");
+
+		expect(rulesFor(GRANDCHILD)).toContain("Canadian spelling.");
+	});
+
 	describe("on a machine its session was carried to", () => {
 		let scratches: string;
 		beforeEach(() => {
