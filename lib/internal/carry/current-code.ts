@@ -77,7 +77,10 @@ export interface RanBehind {
  * The harness at `root` and the one its machine has in its place, each
  * as a carry names it, where they differ: the version its install's
  * `current` names, or on a room the harness its node laid under `link`.
- * Nothing where it runs that one, or code neither names, such as a tree.
+ * Nothing where it runs that one, or code neither names, such as a tree;
+ * and nothing where a room's two store folders hold one name, as one
+ * source built apart does: that is one harness, as an install's commit
+ * built again is.
  */
 export function ranBehind(
 	root: string,
@@ -91,9 +94,8 @@ export function ranBehind(
 			: { ran: short(moved.running), laid: short(moved.current) };
 	}
 	const laid = laidElsewhere(root, link);
-	return laid === undefined
-		? undefined
-		: { ran: stored(root), laid: stored(laid) };
+	if (laid === undefined || stored(root) === stored(laid)) return undefined;
+	return { ran: stored(root), laid: stored(laid) };
 }
 
 /**
