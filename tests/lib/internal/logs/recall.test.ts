@@ -12,6 +12,10 @@ import {
 	recall,
 	search,
 } from "../../../../lib/internal/logs/recall.ts";
+import {
+	REPLY_NOTE_TYPE,
+	replyNote,
+} from "../../../../lib/prose/reply-note.ts";
 
 const base = { parentId: null, timestamp: "2026-09-30T12:00:00.000Z" };
 
@@ -99,6 +103,36 @@ describe("reading a session's log as text", () => {
 			result("r1", "t1", "[u1] the flake"),
 		]);
 		expect(texts.map((t) => t.id)).toEqual(["u1"]);
+	});
+
+	it("leaves out the reply note, which says the same at every run", () => {
+		const note = (id: string) =>
+			({
+				...base,
+				type: "custom_message",
+				id,
+				customType: REPLY_NOTE_TYPE,
+				content: replyNote("Ada"),
+				display: false,
+			}) as unknown as SessionEntry;
+		const entries = [
+			note("n1"),
+			said("a1", "the two proposals in the review"),
+			note("n2"),
+			{
+				...base,
+				type: "custom_message",
+				id: "m1",
+				customType: "mesh",
+				content: "a peer asks about the review",
+				display: true,
+			} as unknown as SessionEntry,
+		];
+
+		expect(entryTexts(entries).map((t) => t.id)).toEqual(["a1", "m1"]);
+		expect(
+			search(entryTexts(entries), "review proposals").map((hit) => hit.id),
+		).toEqual(["a1", "m1"]);
 	});
 });
 
