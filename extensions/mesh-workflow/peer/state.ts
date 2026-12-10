@@ -97,7 +97,7 @@ import {
 } from "../../../lib/mesh/worker-tidies.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
-import { CARRY_NOTE, carryThisSession, lookUnderHold } from "../carrying.ts";
+import { carryNoteBy, carryThisSession, lookUnderHold } from "../carrying.ts";
 import { HELD_ELSEWHERE, WORKER_REFUSED } from "../delivery.ts";
 import { createGlances } from "../glances.ts";
 import { handOverOf } from "../in-place.ts";
@@ -460,6 +460,7 @@ export function createState(
 				timing: { lapsed },
 				judged: true,
 				neverLeft,
+				note: carryNoteBy(pi),
 			});
 		},
 		carryUnderWay: () => {
@@ -543,6 +544,7 @@ export function createState(
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
 				neverLeft,
+				note: carryNoteBy(pi),
 				...(notBefore === undefined ? {} : { notBefore }),
 			});
 		},
@@ -577,12 +579,7 @@ export function createState(
 				waits: job.kind === "shell" ? waits.has(job.id) || undefined : false,
 			}));
 		},
-		// Idle, pi writes it into the log at once, so the log carries it.
-		note: (text) =>
-			pi.sendMessage(
-				{ customType: CARRY_NOTE, content: text, display: true },
-				{ triggerTurn: false },
-			),
+		note: carryNoteBy(pi),
 	});
 	// The hold this window's moves keep on a session's reload, which knows
 	// the session it holds, so a stop lets go of that one after its peer

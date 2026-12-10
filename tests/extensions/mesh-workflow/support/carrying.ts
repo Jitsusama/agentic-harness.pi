@@ -57,6 +57,34 @@ export const snapshotLeft = (home: string) =>
 	`The work tool pinned it as a snapshot and the checkout it was cut from, "${join(home, "gone")}", is gone, so git reads no tree in it and there is nothing of it to carry: its folder stays here as it is, and one is cut again there when it is wanted.`;
 
 /**
+ * The session `id`, loaded on `quest`, holding a clone under `home`
+ * as its record says: at `at`, else in `~/src`. `made` keeps its
+ * folders for removal.
+ */
+export async function holdingTree(
+	made: string[],
+	quest: string,
+	id: string,
+	home: string,
+	at?: string,
+) {
+	const tree = await cloneAt(
+		await bareOrigin(made),
+		at ?? join(home, "src", "app"),
+	);
+	createTreeMemory(treeRecordDir()).remember({
+		identity: { key: `app-${id}`, shareable: false },
+		path: tree,
+		providerId: "git",
+		sessions: [id],
+	});
+	loaded(id, quest);
+	const file = join(folder(made, "sessions"), `2026-12-08_${id}.jsonl`);
+	writeFileSync(file, `{"type":"session","id":"${id}"}\n`);
+	return { tree, file };
+}
+
+/**
  * The session `id`, loaded on `quest`, holding a clone under `home` and
  * a snapshot whose checkout is gone, which git reads no tree in, as its
  * records say: each where `at` puts it, else the clone in `~/src` and
@@ -69,24 +97,14 @@ export async function holdingSnapshot(
 	home: string,
 	at: { tree?: string; pinned?: string } = {},
 ) {
-	const tree = await cloneAt(
-		await bareOrigin(made),
-		at.tree ?? join(home, "src", "app"),
-	);
+	const { tree, file } = await holdingTree(made, quest, id, home, at.tree);
 	const pinned = at.pinned ?? folder(made, "pinned");
 	mkdirSync(pinned, { recursive: true });
 	writeFileSync(
 		join(pinned, ".git"),
 		`gitdir: ${join(home, "gone", ".git", "worktrees", "pinned")}\n`,
 	);
-	const records = createTreeMemory(treeRecordDir());
-	records.remember({
-		identity: { key: `app-${id}`, shareable: false },
-		path: tree,
-		providerId: "git",
-		sessions: [id],
-	});
-	records.remember({
+	createTreeMemory(treeRecordDir()).remember({
 		identity: {
 			key: `snapshot-${id}-0123456789abcdef0123456789abcdef01234567`,
 			shareable: true,
@@ -95,8 +113,5 @@ export async function holdingSnapshot(
 		providerId: "git",
 		sessions: [id],
 	});
-	loaded(id, quest);
-	const file = join(folder(made, "sessions"), `2026-12-08_${id}.jsonl`);
-	writeFileSync(file, `{"type":"session","id":"${id}"}\n`);
 	return { tree, pinned, file };
 }
