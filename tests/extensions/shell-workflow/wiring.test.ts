@@ -4,7 +4,15 @@
  * commands still get no editor to wait on.
  */
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EventBus, ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -15,9 +23,11 @@ import { outlivingIt } from "../../../extensions/shell-workflow/outliving.ts";
 import { type Host, installHost } from "../../../lib/core/session/host.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
 import { OFF } from "../../../lib/internal/fence/fence-stage.ts";
+import { stateDir } from "../../../lib/internal/paths.ts";
 import { FENCE_UNSAID } from "../../../lib/internal/sandbox/fence-told.ts";
 import { SANDBOX_VARIABLE } from "../../../lib/internal/sandbox/sandbox.ts";
 import { announceJobHost, type JobSpec } from "../../../lib/jobs/host.ts";
+import { until } from "../../support/until.ts";
 
 interface Tool {
 	name: string;
@@ -88,6 +98,46 @@ const ctx = (mode = "tui") => ({
 		getSessionId: () => "session-1",
 		getSessionFile: () => undefined,
 	},
+});
+
+/** Whether the pass's stamp says it ended. */
+function endedBy(stamp: string): boolean {
+	try {
+		return "ended" in JSON.parse(readFileSync(stamp, "utf-8"));
+	} catch {
+		// Not yet written, or between its two writes.
+		return false;
+	}
+}
+
+describe("node's compiled code in pi's state", () => {
+	// Where a pi has no runtime folder to compile into, node's cache
+	// lies on disk in pi's state, and nothing else ever takes an entry.
+	it("loses what nothing used for a week as a session starts", async () => {
+		const within = join(stateDir("node-compile-cache"), "v24-x64-aa");
+		mkdirSync(within, { recursive: true });
+		const idle = join(within, "0a1b");
+		const used = join(within, "2c3d");
+		writeFileSync(idle, "compiled");
+		writeFileSync(used, "compiled");
+		const then = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+		utimesSync(idle, then, then);
+		try {
+			await sessionStart?.({ type: "session_start" }, ctx());
+
+			await until("the idle entry goes", () => !existsSync(idle));
+			// Judged once the pass says it ended, so the kept one was met.
+			await until("the pass ends", () =>
+				endedBy(join(stateDir("node-compile-cache"), ".aged.json")),
+			);
+			expect(existsSync(used), `${used} is kept`).toBe(true);
+		} finally {
+			rmSync(stateDir("node-compile-cache"), {
+				recursive: true,
+				force: true,
+			});
+		}
+	});
 });
 
 describe("pi's own process", () => {
