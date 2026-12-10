@@ -29,6 +29,7 @@
 
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { refHashPrefix, unitsOf } from "../../compaction/selection/units.ts";
+import { REPLY_NOTE_TYPE } from "../../prose/reply-note.ts";
 import { isRecord } from "../record.ts";
 
 /** The tool's name, which the summary's note and the tool share. */
@@ -181,6 +182,9 @@ function callsAcross(entries: readonly SessionEntry[]): {
 /**
  * One entry as text: its calls read with their `results`, recall's own
  * calls left out, and an empty text for an entry that says nothing.
+ * The reply note says nothing of the work: it is the same words at
+ * every run, holding everyday ones a search asks for, so a page of
+ * its copies would stand ahead of the entry wanted.
  */
 export function entryText(
 	entry: SessionEntry,
@@ -194,7 +198,9 @@ export function entryText(
 		case "branch_summary":
 			return typeof entry.summary === "string" ? entry.summary : "";
 		case "custom_message":
-			return textOfParts(entry.content);
+			return entry.customType === REPLY_NOTE_TYPE
+				? ""
+				: textOfParts(entry.content);
 		default:
 			return "";
 	}
