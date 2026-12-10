@@ -608,6 +608,41 @@ describe("the tree a session came back to on the room that cut its first", () =>
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 	});
 
+	// Two records can name one place, and a carry is on record where
+	// either lists it, whichever is read first.
+	it.each([
+		["the work tool's own", (provider: unknown) => provider !== CARRIED],
+		["a carry's own", (provider: unknown) => provider === CARRIED],
+	])(
+		"stays as it stands where two records name the place and only %s lists the carry that arrives again",
+		async (_which, lists) => {
+			const { room, records, tree, from } = await backToTheRoomThatCutIt();
+			await arriveOn(made, room, from, { records });
+			await createTreeMemory(records).remember({
+				identity: { key: "filed-by-a-carry", shareable: false },
+				path: tree,
+				providerId: CARRIED,
+				sessions: [SESSION],
+			});
+			const { stood: folder } = cutRecord(records).arrived;
+			rewritten(records, (record) => ({
+				...record,
+				arrived: {
+					stood: folder,
+					carries: lists(record.providerId) ? [carryAt(from)] : [],
+				},
+			}));
+			await git(tree, "reset", "-q", "--soft", "HEAD~1");
+			const stood = printOf(tree);
+
+			const { whole, why } = await arriveOn(made, room, from, { records });
+
+			expect(why).toBe(stays(CAME_BEFORE));
+			expect(whole, "it arrived whole").toBe(false);
+			expect(printOf(tree), "everything in the tree").toBe(stood);
+		},
+	);
+
 	// A record keeps the carries that came to its tree, never the ones
 	// that left it: one this room wrote long ago, arriving again, is a
 	// carry the record has not heard of.
