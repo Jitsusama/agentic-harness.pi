@@ -27,6 +27,7 @@ import {
 } from "../../../lib/core/exec/index.ts";
 import {
 	configuredPushRoad,
+	configuredPushRoads,
 	createPushRoad,
 	type PushRoad,
 	parseWorkPushRoads,
@@ -214,6 +215,36 @@ describe("the push road a checkout is read with", () => {
 		expect(named).toMatchObject({
 			unread: expect.stringContaining("Could not parse package config"),
 		});
+	});
+
+	it("reads every road by its folder, less an entry written wrong", async () => {
+		writeFileSync(
+			config,
+			JSON.stringify({
+				sections: {
+					work: {
+						pushRoads: {
+							[place]: { run: "/opt/carry" },
+							"/repos/other/.git": { run: "/opt/other", seconds: 60 },
+							"/repos/wrong/.git": { seconds: 60 },
+						},
+					},
+				},
+			}),
+		);
+
+		expect(await configuredPushRoads(config)).toEqual({
+			[place]: { run: "/opt/carry", seconds: 300 },
+			"/repos/other/.git": { run: "/opt/other", seconds: 60 },
+		});
+	});
+
+	it("reads no road at all from a config that isn't there or can't be read", async () => {
+		expect(await configuredPushRoads(config)).toEqual({});
+
+		writeFileSync(config, "{");
+
+		expect(await configuredPushRoads(config)).toEqual({});
 	});
 
 	it("reads the folder's road though another entry is written wrong", async () => {

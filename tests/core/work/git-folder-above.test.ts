@@ -4,7 +4,14 @@
  * `.git` file, and a bare repository's.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,7 +19,7 @@ import { gitFolderAbove } from "../../../lib/core/work/git-folder-above.ts";
 
 let root: string;
 beforeEach(() => {
-	root = mkdtempSync(join(tmpdir(), "git-folder-above-"));
+	root = realpathSync(mkdtempSync(join(tmpdir(), "git-folder-above-")));
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -57,12 +64,55 @@ describe("the git folder above a path", () => {
 		expect(gitFolderAbove(join(root, "repo", "not", "made"))).toBe(git);
 	});
 
-	it("is nothing where no folder above holds one, or a .git file says nothing", () => {
+	// What stands above the run's temp folder is the machine's: where
+	// that is a checkout, a plain folder answers as the root does.
+	it("is no more than the folders above hold, or nothing where a .git file says nothing", () => {
 		mkdirSync(join(root, "plain", "deep"), { recursive: true });
 		mkdirSync(join(root, "odd"));
 		writeFileSync(join(root, "odd", ".git"), "not a pointer\n");
 
-		expect(gitFolderAbove(join(root, "plain", "deep"))).toBe(undefined);
+		expect(gitFolderAbove(join(root, "plain", "deep"))).toBe(
+			gitFolderAbove(root),
+		);
 		expect(gitFolderAbove(join(root, "odd"))).toBe(undefined);
+	});
+
+	it("is read from a .git file that names its folder from the tree", () => {
+		const git = bare(join(root, "repo", ".git"));
+		const own = join(git, "worktrees", "a");
+		mkdirSync(own, { recursive: true });
+		writeFileSync(join(own, "commondir"), "../..\n");
+		mkdirSync(join(root, "trees", "a"), { recursive: true });
+		writeFileSync(
+			join(root, "trees", "a", ".git"),
+			"gitdir: ../../repo/.git/worktrees/a\n",
+		);
+
+		expect(gitFolderAbove(join(root, "trees", "a"))).toBe(git);
+	});
+
+	it("is the folder a .git file names, where that folder names no other", () => {
+		const own = bare(join(root, "repo", ".git", "modules", "part"));
+		mkdirSync(join(root, "repo", "part"), { recursive: true });
+		writeFileSync(
+			join(root, "repo", "part", ".git"),
+			"gitdir: ../.git/modules/part\n",
+		);
+
+		expect(gitFolderAbove(join(root, "repo", "part"))).toBe(own);
+	});
+
+	// Git runs in the folder a link leads to, not the one its name
+	// sits under.
+	it("is read by the folders really above a path that goes through a link", () => {
+		const road = bare(join(root, "road", ".git"));
+		const other = bare(join(root, "other", ".git"));
+		mkdirSync(join(root, "other", "pkg"));
+		mkdirSync(join(root, "road", "vendor"));
+		symlinkSync(join(root, "other", "pkg"), join(root, "road", "vendor", "x"));
+		symlinkSync(join(root, "road"), join(root, "linked"));
+
+		expect(gitFolderAbove(join(root, "road", "vendor", "x"))).toBe(other);
+		expect(gitFolderAbove(join(root, "linked", "not", "made"))).toBe(road);
 	});
 });

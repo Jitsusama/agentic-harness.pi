@@ -21,6 +21,7 @@ describe("a push in a checkout the caller names", () => {
 			["git -C /srv/repo push", "/tmp"],
 			["cd /srv/repo && git push origin HEAD:refs/heads/x", "/tmp"],
 			["git fetch origin && git push --dry-run origin x", "/srv/repo"],
+			["git --git-dir=/srv/repo/.git push origin x", "/tmp"],
 		] as const) {
 			expect(pushesWithin(command, { cwd, home }, named), command).toBe(true);
 		}
@@ -32,12 +33,21 @@ describe("a push in a checkout the caller names", () => {
 			["cd /tmp && git push", "/srv/repo"],
 			["git status && git log -1", "/srv/repo"],
 			["echo git push", "/srv/repo"],
+			// A path named by position is the remote pushed to.
+			["git push /srv/repo main", "/srv/other"],
+			["git push /srv/repo/.git HEAD:refs/heads/x", "/tmp"],
 		] as const) {
 			expect(pushesWithin(command, { cwd, home }, named), command).toBe(false);
 		}
 	});
 
 	it("leaves World's own reading as it was where no checkout is named", () => {
+		// For World a path named by position still counts: only a caller
+		// that names its own checkout reads it as the remote.
+		expect(
+			pushesWorld("git push ~/world/git main", { cwd: "/srv/other", home }),
+			"a World path named by position",
+		).toBe(true);
 		expect(
 			pushesWorld("git push", { cwd: "/srv/repo", home }),
 			"a named checkout is no World",

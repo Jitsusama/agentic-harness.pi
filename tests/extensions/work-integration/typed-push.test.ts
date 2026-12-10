@@ -1,16 +1,24 @@
 /**
  * A push typed as a command in a checkout whose machine names a push
- * road: refused before git starts, naming the work tool and the road's
- * own command; let through for a fenced session, a checkout with no
- * road, and a command that pushes nothing there.
+ * road: refused once before git starts, naming the work tool and the
+ * checkout it was read in, and run when the same call is made again;
+ * let through for a fenced session, a checkout with no road, and a
+ * command that pushes nothing there.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refuseTypedRoadPushes } from "../../../extensions/work-integration/typed-push.ts";
+import { forgetRedirects } from "../../../lib/guardian/apply.ts";
 import {
 	restoreSessionModes,
 	setSessionMode,
@@ -30,8 +38,10 @@ let asked: number;
 function guard(folders: readonly string[] = [join(checkout, ".git")]): Handler {
 	let handler: Handler | undefined;
 	const pi = {
-		on: (_name: string, fn: Handler) => {
-			handler = fn;
+		// Only the event a bash call is read at, so a guard wired to
+		// another event registers nothing here.
+		on: (name: string, fn: Handler) => {
+			if (name === "tool_call") handler = fn;
 		},
 	} as unknown as Pick<ExtensionAPI, "on">;
 	refuseTypedRoadPushes(pi, {
@@ -64,7 +74,8 @@ function repository(at: string): string {
 
 beforeEach(() => {
 	restoreSessionModes({});
-	root = mkdtempSync(join(tmpdir(), "typed-push-"));
+	forgetRedirects();
+	root = realpathSync(mkdtempSync(join(tmpdir(), "typed-push-")));
 	checkout = repository(join(root, "repo"));
 	asked = 0;
 });
@@ -74,7 +85,7 @@ afterEach(() => {
 });
 
 describe("a push typed in a checkout whose machine names a push road", () => {
-	it("is refused before git starts, naming the work tool and the road's own command", async () => {
+	it("is refused before git starts, naming the work tool and the checkout read", async () => {
 		const verdict = await guard()(
 			bash("git push origin HEAD:refs/heads/mine 2>&1"),
 			{ cwd: join(checkout, "src") },
@@ -82,7 +93,51 @@ describe("a push typed in a checkout whose machine names a push road", () => {
 
 		expect(verdict).toMatchObject({ block: true });
 		expect(verdict?.reason).toContain("work push");
-		expect(verdict?.reason).toContain(`${RUN} <checkout> <branch>`);
+		expect(verdict?.reason).toContain(join(checkout, ".git"));
+	});
+
+	// Run by hand the road gets neither the push check before it nor
+	// the remote, commit and lease it is run with (the council).
+	it("names no way to run the road's command by hand", async () => {
+		const reason =
+			(await guard()(bash("git push"), { cwd: checkout }))?.reason ?? "";
+
+		expect(reason).not.toContain(RUN);
+	});
+
+	// `work push` carries a held tree's branch under its own name: a
+	// delete, a tag, another name or remote had no way through.
+	it("runs when the same call is made again, and is said again after", async () => {
+		const by = guard();
+		const call = bash("git push origin --delete old");
+		const there = { cwd: checkout };
+
+		const first = await by(call, there);
+		expect(first?.reason).toContain("make the same call again");
+		expect(await by(call, there)).toBe(undefined);
+		expect(await by(call, there)).toMatchObject({ block: true });
+	});
+
+	it("does not let another push through for one that was refused", async () => {
+		const by = guard();
+		const there = { cwd: checkout };
+
+		await by(bash("git push --dry-run origin x"), there);
+
+		expect(await by(bash("git push --force origin main"), there)).toMatchObject(
+			{ block: true },
+		);
+	});
+
+	it("names the checkout the push was read in, of two with a road", async () => {
+		const other = repository(join(root, "other"));
+		const by = guard([join(checkout, ".git"), join(other, ".git")]);
+
+		const reason =
+			(await by(bash("git push"), { cwd: join(other, "src") }))?.reason ?? "";
+
+		expect(reason).toContain(join(other, ".git"));
+		expect(reason).not.toContain(join(checkout, ".git"));
 	});
 
 	it("says what the road spares, so the refusal carries its worth", async () => {
