@@ -112,10 +112,26 @@ export interface WantLook {
 	readonly target: string;
 	readonly title: string;
 	readonly thread?: string;
+	/**
+	 * What a file's look opens, as text, since the path names a file of
+	 * the session's machine alone: the person's launcher opens these
+	 * words where it can't open the path.
+	 */
+	readonly text?: string;
+	/** Whether `text` is only the head of what the file held. */
+	readonly cut?: boolean;
 }
 
 /** The longest any part of a want's look may be and still be read. */
 export const LOOK_PART_CHARS = 2000;
+
+/**
+ * The longest text a file's look carries. A want rides its session's
+ * presence, rewritten at each change and read by every peer, so the
+ * text is paid at every write while the look stands: this holds a
+ * report of a few thousand words whole, and a longer one is cut.
+ */
+export const LOOK_TEXT_CHARS = 32_000;
 
 /** The choices an ask offers, as the ask tool has them. */
 export interface WantAsk {
