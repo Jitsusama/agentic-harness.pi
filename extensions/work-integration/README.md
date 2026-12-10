@@ -1299,11 +1299,17 @@ where the carried tree builds on it: it stands on the carried
 branch at a commit the carried head has behind it, which git says
 in the carried clone and never in the tree that stands there. One
 committed in since it left, on another branch or none, or come
-back to with nothing committed since, stays, so a return with
-only unsaved edits is still refused on the room that cut its tree.
-No record says which carries came to such a tree: one moved back
-behind the carried head by hand, with that carry then started
-again, is put aside whole for the carried one.
+back to with nothing committed since, stays, so a first return
+with only unsaved edits is still refused on the room that cut its
+tree. Once it has come back, the folder that stands there is one
+an arrival made, and the work tool's own record is told so as a
+carry's is: which folder, and each carry that came to it. From
+then on it is judged as any tree an arrival made, by the record
+and never by what git says of it: a carry that came before moves
+nothing, however the branch was wound back since, and a later
+return with only unsaved edits has it put aside. The record stays
+the work tool's, under the key it cut the tree by, though what
+stands there by then is a repository of its own.
 An arrival told nothing of whether a pi runs
 the session, or whose session record can't be read, names no
 process or names one this machine can't ask of, counts one as

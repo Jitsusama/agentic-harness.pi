@@ -348,10 +348,11 @@ describe("the tree a session came back to on the room that cut its first", () =>
 	it("is put aside whole where the session comes back again with only an edit made since", async () => {
 		const { room, records, tree, from } = await backToTheRoomThatCutIt();
 		await arriveOn(made, room, from, { records });
-		const stood = printOf(tree);
 		const again = await awayAndBack(room, tree, async (there) =>
 			writeFileSync(join(there, "README.md"), "changed again\n"),
 		);
+		// As the carry away left it: git writes its index afresh as it looks.
+		const stood = printOf(tree);
 
 		const {
 			whole,
