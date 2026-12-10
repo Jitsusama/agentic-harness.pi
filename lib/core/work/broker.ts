@@ -10,6 +10,7 @@
  */
 
 import type { Owner } from "../process/index.ts";
+import { createAskCount, type TreeAsks } from "./asks.ts";
 import {
 	endTwinsRemoval,
 	GOING_WAIT_MS,
@@ -257,6 +258,12 @@ export interface TreeBroker {
 	 * without dating a use.
 	 */
 	used(held: HeldTree, how?: { asked?: boolean }): Promise<boolean>;
+	/**
+	 * What this process's own asks made of the tree at `path` since it
+	 * was last given back (asks.ts): what gives a tree back by itself
+	 * reads it, to leave one another road of the session took up.
+	 */
+	asks(path: string): TreeAsks;
 }
 
 /** What a broker needs beyond its providers. */
@@ -316,6 +323,7 @@ export function createTreeBroker(
 			: (said as BrokerDeps);
 	const { providers, memory } = deps;
 	const trees: HeldTree[] = [];
+	const count = createAskCount();
 	const roster = (): readonly TreeProvider[] =>
 		typeof providers === "function" ? providers() : providers;
 
@@ -700,6 +708,8 @@ export function createTreeBroker(
 		filed: () => memory?.recall() ?? [],
 
 		cutHere: (path) => trees.some((tree) => tree.path === path),
+
+		asks: (path) => count.of(path),
 
 		async heldHere(asked) {
 			const named = (await memory?.heldByUs(asked)) ?? new Set<string>();

@@ -9,7 +9,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,9 +20,11 @@ import {
 	treeForRound,
 	watchForWorkLayer,
 } from "../../../../extensions/review-integration/work.ts";
-import type { ReleaseOutcome } from "../../../../lib/core/work/broker.ts";
+import { callSignal, withCallSignal } from "../../../../lib/core/exec/index.ts";
 import {
-	type HeldTree,
+	createTreeBroker,
+	type TreeBroker,
+	type TreeProvider,
 	type TreeRequest,
 	treeIdentity,
 } from "../../../../lib/core/work/index.ts";
@@ -62,61 +64,48 @@ async function checkoutAt(): Promise<{ path: string; head: string }> {
 	return { path, head: git("rev-parse", "HEAD") };
 }
 
-/** A working layer's broker as these tests see it. */
+/** A working layer as these tests see it: the broker itself, over a provider of theirs. */
 interface Layer {
-	/** Each tree given back, by path, in order. */
+	/** The broker a session's every road asks, the rounds' included. */
+	readonly broker: TreeBroker;
+	/** Each tree the provider was asked to remove, by path, in order. */
 	readonly released: string[];
-	/** Ask for a tree as the session itself would, outside any round. */
-	ask(request: TreeRequest): Promise<HeldTree>;
-	/** How the next give-backs end; a released one by default. */
-	releasing?: () => Promise<ReleaseOutcome>;
-	/** Set to have the broker fail to say what the session holds. */
-	unread?: true;
+	/** The providers loaded; emptied, nothing can remove a tree. */
+	providers: TreeProvider[];
+	/** What a cut waits on, where a case holds one under way. */
+	cutting?: Promise<void>;
+	/** What a removal does first, where a case has it fail or look about. */
+	releasing?: () => Promise<void>;
 }
 
 /**
- * A working layer whose broker holds each snapshot asked of it for the
- * session, dates every ask, and notes each tree given back.
+ * A working layer whose broker is the product's own, so what a case
+ * shows of a tree asked for by another road is what a session sees,
+ * over a provider that cuts nothing and notes each tree it removes.
  */
 function announceLayer(): Layer {
-	const records = new Map<string, HeldTree>();
-	let asks = 0;
-	const layer: Layer = {
-		released: [],
-		async ask(request) {
-			const identity = treeIdentity(request);
-			asks += 1;
-			const held = {
-				identity,
-				path: `/trees/${identity.key}`,
-				providerId: "world",
-				usedAt: asks,
-			};
-			records.set(held.path, held);
-			return held;
+	const provider: TreeProvider = {
+		id: "world",
+		specificity: 0,
+		appliesTo: () => true,
+		async ensure(request) {
+			await layer.cutting;
+			return { path: `/trees/${treeIdentity(request).key}` };
 		},
+		async release(held) {
+			await layer.releasing?.();
+			layer.released.push(held.path);
+		},
+	};
+	const layer: Layer = {
+		broker: createTreeBroker({ providers: () => layer.providers }),
+		released: [],
+		providers: [provider],
 	};
 	const work = {
 		registerTreeProvider() {},
 		listTreeProviders: () => [],
-		broker: () => ({
-			held: (): HeldTree[] => [...records.values()],
-			async heldHere(trees: readonly HeldTree[]) {
-				if (layer.unread) throw new Error("the records couldn't be read");
-				return new Set(trees.map((tree) => tree.path));
-			},
-			ensure: layer.ask,
-			async release(held: HeldTree): Promise<ReleaseOutcome> {
-				layer.released.push(held.path);
-				const outcome: ReleaseOutcome =
-					layer.releasing === undefined
-						? { kind: "released" }
-						: await layer.releasing();
-				if (outcome.kind === "released") records.delete(held.path);
-				return outcome;
-			},
-			cutHere: () => true,
-		}),
+		broker: () => layer.broker,
 	};
 	const listeners: ((data: unknown) => void)[] = [];
 	watchForWorkLayer({
@@ -158,11 +147,14 @@ function snapshotAt(checkout: { path: string; head: string }): TreeRequest {
 	};
 }
 
-/** The text of an answer, each part on its own line. */
+/**
+ * The text of an answer, which is one part: a card shows only the
+ * first, and a job's summary joins the parts with nothing between.
+ */
 function textOf(answer: Awaited<ReturnType<typeof answerGivingBack>>): string {
-	return answer.content
-		.map((part) => (part.type === "text" ? part.text : ""))
-		.join("\n");
+	expect(answer.content).toHaveLength(1);
+	const [part] = answer.content;
+	return part?.type === "text" ? part.text : "";
 }
 
 describe("a round's snapshot", () => {
@@ -212,7 +204,7 @@ describe("a round's snapshot", () => {
 	it("stays held where the session held it before the round", async () => {
 		const checkout = await checkoutAt();
 		const layer = announceLayer();
-		await layer.ask(snapshotAt(checkout));
+		await layer.broker.ensure(snapshotAt(checkout));
 
 		await answerGivingBack(false, async () => {
 			await roundTree(checkout);
@@ -269,24 +261,121 @@ describe("a round's snapshot", () => {
 
 		await answerGivingBack(false, async () => {
 			await roundTree(checkout);
-			await layer.ask(snapshotAt(checkout));
+			await layer.broker.ensure(snapshotAt(checkout));
 			return say("read");
 		});
 
 		expect(layer.released).toEqual([]);
 	});
 
-	it("stays held where what the session holds couldn't be read", async () => {
+	it("stays held where the session was sent to it by path as the round read", async () => {
 		const checkout = await checkoutAt();
 		const layer = announceLayer();
-		layer.unread = true;
+
+		await answerGivingBack(false, async () => {
+			const path = await roundTree(checkout);
+			const held = layer.broker.held().find((tree) => tree.path === path);
+			if (held === undefined) throw new Error("the round's tree isn't held");
+			await layer.broker.used(held);
+			return say("read");
+		});
+
+		expect(layer.released).toEqual([]);
+	});
+
+	it("stays held where another road asked for it between two rounds' asks", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer();
+		let ends: () => void = () => {};
+		const ended = new Promise<void>((resolve) => {
+			ends = resolve;
+		});
+		let reading: () => void = () => {};
+		const read = new Promise<void>((resolve) => {
+			reading = resolve;
+		});
+		const first = answerGivingBack(false, async () => {
+			await roundTree(checkout);
+			reading();
+			await ended;
+			return say("first");
+		});
+		await read;
+		await layer.broker.ensure(snapshotAt(checkout));
+
+		await answerGivingBack(false, async () => {
+			await roundTree(checkout);
+			return say("second");
+		});
+		ends();
+		await first;
+
+		expect(layer.released).toEqual([]);
+	});
+
+	it("stays held where the tree stood before the round, taken up from its record", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer();
+		const held = await layer.broker.ensure(snapshotAt(checkout));
+		// As a session resumed in a new process finds it: standing, and
+		// on no list of this process's own.
+		vi.spyOn(layer.broker, "asks").mockImplementation(() => ({
+			answered: 1,
+			cut: false,
+			underWay: 0,
+		}));
 
 		await answerGivingBack(false, async () => {
 			await roundTree(checkout);
 			return say("read");
 		});
 
+		expect(held.path).not.toBe("");
 		expect(layer.released).toEqual([]);
+	});
+
+	it("stays held where an ask of the session is under way as the round ends", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer();
+		let cut: () => void = () => {};
+		let other: Promise<unknown> = Promise.resolve();
+
+		await answerGivingBack(false, async () => {
+			await roundTree(checkout);
+			layer.cutting = new Promise<void>((resolve) => {
+				cut = resolve;
+			});
+			other = layer.broker.ensure(
+				snapshotAt({ path: checkout.path, head: "f".repeat(40) }),
+			);
+			return say("read");
+		});
+		cut();
+		await other;
+
+		expect(layer.released).toEqual([]);
+	});
+
+	it("is given back by a round that was stopped, outside its fired signal", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer();
+		const stop = new AbortController();
+		let under: AbortSignal | undefined = stop.signal;
+		layer.releasing = async () => {
+			under = callSignal();
+		};
+		let path = "";
+
+		await withCallSignal(stop.signal, () =>
+			answerGivingBack(false, async () => {
+				path = await roundTree(checkout);
+				stop.abort();
+				return say("stopped");
+			}),
+		);
+
+		expect(layer.released).toEqual([path]);
+		expect(under?.aborted ?? false, "the release ran unstopped").toBe(false);
 	});
 
 	it("says how to give it back where the give-back threw", async () => {
@@ -303,7 +392,7 @@ describe("a round's snapshot", () => {
 		});
 
 		expect(textOf(answer)).toBe(
-			`read\nThe snapshot this round read, ${path}, couldn't be given back (the provider is busy), so this session still holds it; the work tool's release with tree set to that path gives it back.`,
+			`read\n\nThe snapshot this round read, ${path}, couldn't be given back (the provider is busy), so this session still holds it; the work tool's release with tree set to that path gives it back.`,
 		);
 	});
 
@@ -311,30 +400,41 @@ describe("a round's snapshot", () => {
 		const checkout = await checkoutAt();
 		const layer = announceLayer();
 		let path = "";
-		layer.releasing = async () => ({
-			kind: "no-provider",
-			wanted: "world",
-			registered: [],
-			path,
-		});
 
 		const answer = await answerGivingBack(false, async () => {
 			path = await roundTree(checkout);
+			layer.providers = [];
 			return say("read");
 		});
 
 		expect(textOf(answer)).toBe(
-			`read\nThe snapshot this round read, ${path}, couldn't be given back (no provider named world is loaded to remove it), so this session still holds it; the work tool's release with tree set to that path gives it back.`,
+			`read\n\nThe snapshot this round read, ${path}, couldn't be given back (no provider named world is loaded to remove it), so this session still holds it; the work tool's release with tree set to that path gives it back.`,
 		);
 	});
 });
 
-describe("the review tools' source", () => {
-	it("asks every round's tree through the one door that notes it", () => {
-		const work = readFileSync(join(SOURCE, "work.ts"), "utf8");
+/** Every source file of the review tools, by its path from their folder. */
+function sourceFiles(dir = SOURCE, under = ""): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const within = under === "" ? entry.name : `${under}/${entry.name}`;
+		if (entry.isDirectory()) return sourceFiles(join(dir, entry.name), within);
+		return entry.name.endsWith(".ts") ? [within] : [];
+	});
+}
 
-		expect(work).not.toContain("broker.ensure(");
-		expect(work.split("ensuredForRound(broker, ").length - 1).toBe(2);
+describe("the review tools' source", () => {
+	it("asks for a round's tree nowhere but through the one door that notes it", () => {
+		const asks = (file: string): number =>
+			readFileSync(join(SOURCE, file), "utf8").split(/\.ensure\(/).length - 1;
+		const asking = sourceFiles().filter((file) => asks(file) > 0);
+
+		// The one ask outside the door is a worktree to fix in, handed to
+		// the session to keep, which no round reads.
+		expect(asking.sort()).toEqual(["round-reads.ts", "work.ts"]);
+		expect(asks("work.ts")).toBe(1);
+		expect(readFileSync(join(SOURCE, "work.ts"), "utf8")).toMatch(
+			/purpose: "fix",[\s\S]{0,200}\.ensure\(asked\.request\)/,
+		);
 	});
 
 	it("runs every action's answer where its trees are given back", () => {
