@@ -44,6 +44,9 @@ import type { MeshState } from "./mesh.ts";
 /** What a session is told when it takes up the senses it said elsewhere. */
 export const SENSES_CARRIED = "mesh-senses-carried";
 
+/** What a session is told when it takes up the groups and stops it was carried with. */
+export const HEARD_CARRIED = "mesh-heard-carried";
+
 /** What a session is told when its work sets joined groups aside. */
 export const SET_ASIDE = "mesh-set-aside";
 
