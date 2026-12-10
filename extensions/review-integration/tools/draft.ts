@@ -36,7 +36,7 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
-import { notPosted, type ReadSays } from "../posting.ts";
+import { type ReadSays, saidOnRead } from "../posting.ts";
 import { anchorLabel, GLYPH, readSaysLine } from "../render.ts";
 import { asItStands, noteDrafted, noteShown } from "../typed.ts";
 import { decideFinding } from "./draft-decide.ts";
@@ -111,13 +111,10 @@ function isEmpty(draft: ReviewDraft): boolean {
 }
 
 /** `answer`, with what a read says of posting on its change after it. */
-function withLine(answer: Answer, unposted: ReadSays): Answer {
+function withLine(answer: Answer, posting: ReadSays): Answer {
 	return {
 		...answer,
-		content: [
-			...answer.content,
-			{ type: "text", text: readSaysLine(unposted) },
-		],
+		content: [...answer.content, { type: "text", text: readSaysLine(posting) }],
 	};
 }
 
@@ -174,8 +171,8 @@ export async function runDraft(
 			// From here a word of theirs to post may be about it.
 			if (!isEmpty(reopened)) noteDrafted(ctx, reopened.state.id);
 			if (!begun || isEmpty(reopened)) return answer;
-			const unposted = await notPosted(bound, ctx);
-			return unposted ? withLine(answer, unposted) : answer;
+			const posting = await saidOnRead(bound, ctx);
+			return posting ? withLine(answer, posting) : answer;
 		});
 	} catch (error) {
 		return refuseFailure(error, bound);
@@ -187,9 +184,9 @@ export async function runDraft(
 				// Said as the draft opens, so it is written from its first
 				// line for the person alone, or toward a publish where an
 				// ask of theirs may reach its change.
-				const unposted = await notPosted(bound, ctx);
+				const posting = await saidOnRead(bound, ctx);
 				const lines = draftLines(draft);
-				return say(unposted ? `${lines}\n${readSaysLine(unposted)}` : lines, {
+				return say(posting ? `${lines}\n${readSaysLine(posting)}` : lines, {
 					ok: true,
 					id: draft.id,
 					items: draft.state.items.length,

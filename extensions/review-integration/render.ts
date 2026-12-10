@@ -96,6 +96,11 @@ export const GLYPH = {
 	queued: "\u25b7",
 	degrades: "\u2193",
 	refused: "\u2298",
+	// An ask of the person's that may reach a change, on a read of it:
+	// hollow, since nothing is granted yet, and small, since it heads a
+	// line that says what the session does next. Not `queued`, which
+	// says to wait for what was accepted.
+	reaches: "\u25b9",
 	checks: "\u25ce",
 
 	// A run that broke, as against one that said no. The round progress panel
@@ -122,15 +127,15 @@ export const GLYPH = {
 } as const;
 
 /**
- * A read's line on posting, under its mark: a refusal's, or the mark
- * of what is accepted and not yet landed, where the line opens with
- * how a review of the change posts.
+ * A read's line on posting, under its mark: a refusal's, or that of
+ * an ask that may reach the change, where the line opens with how a
+ * review of it posts.
  */
 export function readSaysLine(says: {
 	readonly line: string;
 	readonly refused: boolean;
 }): string {
-	return `${says.refused ? GLYPH.refused : GLYPH.queued} ${says.line}`;
+	return `${says.refused ? GLYPH.refused : GLYPH.reaches} ${says.line}`;
 }
 
 /** One remark quoted into a gate, so a person sees what is being answered. */

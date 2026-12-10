@@ -92,10 +92,13 @@ stack-mate read in a later run is covered, and one first read
 after the run its review went in is not. Until its diff is read
 nothing says they asked for a review of a change, and one they
 said not to review is out of reach until they name it. A read of
-a change the line may yet reach opens with how its review posts,
-under no refusal's mark, and says what the list holds after: a
-session that read the refusal first took it for the whole answer
-and never published. A peer's
+a change the line may yet reach opens with their line and how its
+review posts, under a mark of its own, and says after what
+anything else there is held to: a session that read the refusal
+first took it for the whole answer and never published. It opens
+so only where a read of the diff would be taken in: not on a
+change at no head, nor in a run another's words began unless what
+the line points at names the change. A peer's
 message read into a run their line began is not told apart, so a
 change it speaks of may be read there. Words with no change and
 no link ask for nothing, but for one case: in a session started with
