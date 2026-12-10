@@ -165,20 +165,23 @@ describe("a start's look at the records for an arrival's trees", () => {
 	it.each([
 		["has left", { until: () => false }],
 		["was turned away for good", undefined],
-	])("says and keeps nothing where the session %s by the time the reading lands", async (_, stays) => {
-		const workspaces = arrivedWithTree();
-		const { land } = slowReading();
-		const { ctx } = context("tui");
-		await ended(start(loaded({ workspaces, lookMs: 5 }), ctx));
+	])(
+		"says and keeps nothing where the session %s by the time the reading lands",
+		async (_, stays) => {
+			const workspaces = arrivedWithTree();
+			const { land } = slowReading();
+			const { ctx } = context("tui");
+			await ended(start(loaded({ workspaces, lookMs: 5 }), ctx));
 
-		const back = turnAway(SESSION, "it left for another machine", stays);
-		land([]);
-		await turn();
-		back();
+			const back = turnAway(SESSION, "it left for another machine", stays);
+			land([]);
+			await turn();
+			back();
 
-		expect(sent).toEqual([]);
-		expect(appended).toEqual([]);
-	});
+			expect(sent).toEqual([]);
+			expect(appended).toEqual([]);
+		},
+	);
 
 	// A reload starts the session again in the same pi while the first
 	// start's reading still runs: both share it, and one tells.
