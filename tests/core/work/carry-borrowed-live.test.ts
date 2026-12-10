@@ -349,12 +349,13 @@ describe("bundling a tree that views no remote, of a store git didn't finish rea
 			storeEndingAt("symbolic-ref", STOPPED),
 		);
 
-		expect(outcome, "a store that didn't answer is not one on no branch").toEqual(
-			{
-				kind: "refused",
-				reason: `git couldn't say which branch the store at ${store} is on, so what a bundle of topic may leave out isn't known: git exited 143`,
-			},
-		);
+		expect(
+			outcome,
+			"a store that didn't answer is not one on no branch",
+		).toEqual({
+			kind: "refused",
+			reason: `git couldn't say which branch the store at ${store} is on, so what a bundle of topic may leave out isn't known: git exited 143`,
+		});
 		expect(written, "and no bundle is written").toBe(false);
 	});
 
@@ -366,6 +367,33 @@ describe("bundling a tree that views no remote, of a store git didn't finish rea
 		expect(outcome, "nor is it one that holds nothing").toEqual({
 			kind: "refused",
 			reason: `git couldn't say where the branch of the store at ${store} stands, so what a bundle of topic may leave out isn't known: git exited 143`,
+		});
+		expect(written, "and no bundle is written").toBe(false);
+	});
+
+	it("refuses one whose store couldn't say which commits it holds", async () => {
+		const { store, outcome, written } = await refusedFor(
+			storeEndingAt("--no-walk", { ...STOPPED, stderr: "Terminated" }),
+		);
+
+		expect(outcome, "nor is it one that holds none of them").toEqual({
+			kind: "refused",
+			reason: `git couldn't say which commits the store at ${store} and its tree both hold, so what a bundle of topic may leave out isn't known: Terminated`,
+		});
+		expect(written, "and no bundle is written").toBe(false);
+	});
+
+	it("refuses one whose tree couldn't say which of the store's commits it holds", async () => {
+		const inTree = (command: string, args: readonly string[]) =>
+			args[0] === "-C" && args.includes("--no-walk")
+				? Promise.resolve(STOPPED)
+				: exec(command, args);
+
+		const { store, outcome, written } = await refusedFor(inTree);
+
+		expect(outcome, "nor is it one that holds none of them").toEqual({
+			kind: "refused",
+			reason: `git couldn't say which commits the store at ${store} and its tree both hold, so what a bundle of topic may leave out isn't known: git exited 143`,
 		});
 		expect(written, "and no bundle is written").toBe(false);
 	});
