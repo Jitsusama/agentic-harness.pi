@@ -120,6 +120,53 @@ describe("ageStoredResults", () => {
 		}
 	});
 
+	it("replaces its stamp, never writing through a link laid in its place", async () => {
+		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "aging-out-"));
+		try {
+			const theirs = path.join(outside, "kept.txt");
+			fs.writeFileSync(theirs, "not the pass's to write");
+			const stamp = path.join(root, ".aged.json");
+			fs.symlinkSync(theirs, stamp);
+			file("one", "result-00000000000000aa.json", 8);
+
+			const took = await pass();
+
+			expect(took?.payloads, "the pass still walks").toBe(1);
+			expect(fs.readFileSync(theirs, "utf-8")).toBe("not the pass's to write");
+			expect(
+				fs.lstatSync(stamp).isSymbolicLink(),
+				"the stamp is still the link",
+			).toBe(false);
+			expect(
+				fs.readdirSync(root).filter((name) => name.endsWith(".part")),
+				"what the stamp was staged in",
+			).toEqual([]);
+		} finally {
+			fs.rmSync(outside, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps a link named as a payload, and what it points at", async () => {
+		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "aging-out-"));
+		try {
+			const theirs = path.join(outside, "result-00000000000000aa.json");
+			fs.writeFileSync(theirs, "{}");
+			const when = new Date(Date.now() - 40 * DAY);
+			fs.utimesSync(theirs, when, when);
+			fs.mkdirSync(path.join(root, "one"));
+			const link = path.join(root, "one", "result-00000000000000bb.json");
+			fs.symlinkSync(theirs, link);
+
+			const took = await pass();
+
+			expect(took?.payloads, "payloads taken").toBe(0);
+			expect(fs.existsSync(theirs), `${theirs} is kept`).toBe(true);
+			expect(fs.lstatSync(link).isSymbolicLink(), "the link stays").toBe(true);
+		} finally {
+			fs.rmSync(outside, { recursive: true, force: true });
+		}
+	});
+
 	it("walks once in a while for the whole root, by a stamp it leaves", async () => {
 		file("one", "result-00000000000000aa.json", 8);
 		const first = await pass();
