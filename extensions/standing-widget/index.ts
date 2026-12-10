@@ -53,6 +53,7 @@ import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
+import { isStartPrompt } from "../../lib/internal/session/first-prompt.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
 import {
 	keepOwnLine,
@@ -433,12 +434,17 @@ export default function standingWidget(
 	// or a line read into a run. Words under the harness's header (a
 	// reopen's, a spawn's brief), in a peer's frame or written for a
 	// bare Resume are no line of theirs, though they come the same way,
-	// and a line pi never reads is no line here.
+	// and a line pi never reads is no line here. Nor, on a room, are
+	// the words pi's command line gave it: a seat's starter types that
+	// line there, never the person, so they are kept as a start's and
+	// leave when the person last spoke where it was.
 	pi.on("message_start", async (event, ctx) => {
 		if (event.message.role === "assistant") worked = true;
 		const words = lineWords(event.message);
 		if (words === undefined || !isSaidLine(words)) return;
-		personSpoke(event.message.timestamp);
+		if (attended || !isStartPrompt(words)) {
+			personSpoke(event.message.timestamp);
+		}
 		keepLine(ctx, words, event.message.timestamp);
 	});
 	// What each request sends: the person's line, then the note behind it.

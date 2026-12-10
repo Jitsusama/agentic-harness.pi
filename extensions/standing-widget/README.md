@@ -94,7 +94,9 @@ left Landed naming the change before.
   sent to reads them. Words under the harness's header, as a reopen's
   or a spawn's brief, or in a peer's frame are not; neither is the
   sentence written for a bare Resume from the launcher, which is
-  their act and no word of theirs, nor a line pi never reads. When
+  their act and no word of theirs, nor a line pi never reads. On a
+  cloud room the words pi's command line gave it are not either: a
+  seat's starter types that line there, never the person. When
   they last spoke is read from the session's log as it starts, a
   rollover carries it into a fresh log that may keep no line of
   theirs, and a move in its tree leaves it alone.
