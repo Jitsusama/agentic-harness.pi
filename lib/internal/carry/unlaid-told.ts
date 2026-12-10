@@ -26,9 +26,10 @@ import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
 
 /**
- * The most characters of a why that a steer says: it names a quest as
- * a done file wrote it and a folder as the disk named it, which the
- * session reads here as the machine's words.
+ * The most characters of a why that a steer says: it names a folder
+ * as the disk named it and an error in its own words, which the
+ * session reads here as the machine's words. A quest is named in one
+ * only where it is a quest's id.
  */
 const MOST_OF_WHY = 1000;
 
