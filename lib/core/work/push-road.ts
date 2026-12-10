@@ -53,8 +53,12 @@ import { type PushCheck, parseWorkRuns } from "./push-checks.ts";
 import { boundedTail, lastLines } from "./said-tail.ts";
 import { ask } from "./tree-git.ts";
 
-/** How a checkout's pushes are carried: shell text, and how long it may run. */
-export type PushRoad = PushCheck;
+/**
+ * How a checkout's pushes are carried: shell text, how long it may
+ * run, and a sentence of the road's own where its entry holds one,
+ * said where a push is turned toward the road.
+ */
+export type PushRoad = PushCheck & { readonly says?: string };
 
 /** What a road exits with when the remote itself refused the push. */
 const ROAD_REMOTE_REFUSED = 10;
