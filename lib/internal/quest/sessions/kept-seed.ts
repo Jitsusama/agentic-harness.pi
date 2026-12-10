@@ -42,14 +42,45 @@ export function keptSeedIn(
 	entries: readonly unknown[],
 	session: string,
 ): string | undefined {
-	void entries;
-	void session;
-	void isRecord;
-	return undefined;
+	let newest: unknown;
+	for (const entry of entries) {
+		if (
+			isRecord(entry) &&
+			entry.type === "custom" &&
+			entry.customType === KEPT_SEED
+		) {
+			newest = entry.data;
+		}
+	}
+	if (!isRecord(newest) || newest.session !== session) return undefined;
+	const seed = newest.seed;
+	return typeof seed === "string" && seed !== "" && seed.length <= SEED_MOST
+		? seed
+		: undefined;
 }
 
 /** Whether the conversation `entries` are of has begun: it holds a message. */
 export function begunIn(entries: readonly unknown[]): boolean {
-	void entries;
-	return false;
+	return entries.some((entry) => isRecord(entry) && entry.type === "message");
+}
+
+/** What a session's log is read and written through, to keep its seed. */
+export interface SeedLog {
+	/** The session whose log it is. */
+	readonly session: string;
+	/** Every entry the log holds, oldest first. */
+	readonly entries: readonly unknown[];
+	/** Add an entry to the log. */
+	readonly write: (customType: string, data: unknown) => void;
+}
+
+/**
+ * Keep `seed` in `log` as the session's own, where its newest kept
+ * one is another or none. A seed past {@link SEED_MOST} is not kept:
+ * it would not be read back.
+ */
+export function keepSeed(log: SeedLog, seed: string): void {
+	if (seed === "" || seed.length > SEED_MOST) return;
+	if (keptSeedIn(log.entries, log.session) === seed) return;
+	log.write(KEPT_SEED, { session: log.session, seed });
 }

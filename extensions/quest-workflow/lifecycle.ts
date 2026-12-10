@@ -41,6 +41,7 @@ import { appendJourneyByPath } from "../../lib/internal/quest/documents/append-j
 import { appendHarnessLog } from "../../lib/internal/quest/documents/harness-log.ts";
 import { mutateQuestFrontMatter } from "../../lib/internal/quest/fields/mutate.ts";
 import { takeFirstWords } from "../../lib/internal/quest/sessions/first-words.ts";
+import { begunIn } from "../../lib/internal/quest/sessions/kept-seed.ts";
 import {
 	indexSessionFiles,
 	prunePhantomSessions,
@@ -529,7 +530,9 @@ export interface StartupResolution {
  *    Either way the session's attach then writes this pi over the
  *    entry, so its clean end lets the entry go.
  * 3. The cwd last. A fresh session with no history resolves from the
- *    quest directory or working tree it launched inside.
+ *    quest directory or working tree it launched inside. A session
+ *    handed a sprout's seed takes none of these while it has not
+ *    begun: it makes its own quest (sessions/sprout-start.ts).
  *
  * Consumes and clears the env var so the hint never carries across an
  * in-process session restart; a caller that took them already, to
@@ -581,8 +584,11 @@ export function resolveStartup(
 		return { source: "record", questId: state.questId };
 	}
 	// A sprout makes its own quest (sessions/sprout-start.ts), so it never takes
-	// on the quest of whatever tree it was started in.
-	if (sproutSeedFrom(hints.sprout)) {
+	// on the quest of whatever tree it was started in. Only a session that
+	// has not begun is one: a start made again on a conversation is handed
+	// the same seed, and would take up a quest the session left or make a
+	// second where its seed names no sprout.
+	if (sproutSeedFrom(hints.sprout) && !begunIn(logOf(ctx))) {
 		return { source: "sprout", questId: null };
 	}
 	// The cwd walk is the only path that attaches a fresh session
@@ -599,6 +605,11 @@ export function resolveStartup(
 		source: state.questId ? "cwd" : "none",
 		questId: state.questId,
 	};
+}
+
+/** Every entry of the session's log, or none where it has no log to read. */
+export function logOf(ctx: ExtensionContext): readonly unknown[] {
+	return ctx.sessionManager?.getEntries?.() ?? [];
 }
 
 /**

@@ -24,9 +24,15 @@
  * same seed finds the file and takes nothing, and its refusal says
  * the ask was taken before. The session that took it holds it for
  * its life, and a pi that starts on that session again, which its
- * start tells by the quest it restored, is handed the seed again and
- * asks the node of it ({@link askSeatsNode}): the file is not read
- * there, since the ask is taken up by the seat that took it. Why a
+ * start tells by the quest it restored or by a conversation that has
+ * begun, asks the node of its seed ({@link askSeatsNode}): the one it
+ * is handed, else the one the session's log kept
+ * (../quest/sessions/kept-seed.ts), since a seat that names the
+ * command it is started again with is handed none. The file is not
+ * read there, since the ask is taken up by the seat that took it. A
+ * seed is only what the node is asked of: the node answers with the
+ * hash of the seed the hold was first started with, so one written
+ * into a log in its place is nobody's ask. Why a
  * start's words are nobody's is kept for a refusal
  * ({@link Unasked}), so a review left waiting says what holds it, and
  * the words themselves for a line the person then types there to
@@ -34,9 +40,10 @@
  * and those of an ask of theirs that was taken before.
  *
  * Not held: which session of a hold is the seat. A second pi started
- * in the seat's hold with its seed, on a session that restores a
- * quest, is answered as the seat is and takes the same ask up. It
- * gains the ask that hold was started with and nothing wider.
+ * in the seat's hold with its seed, handed or in its log, on a session
+ * that restores a quest or has begun, is answered as the seat is and
+ * takes the same ask up. It gains the ask that hold was started with
+ * and nothing wider.
  */
 
 import {

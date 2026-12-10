@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	begunIn,
 	KEPT_SEED,
+	keepSeed,
 	keptSeedIn,
 	SEED_MOST,
 } from "../../../../../lib/internal/quest/sessions/kept-seed.ts";
@@ -65,6 +66,45 @@ describe("the seed a session's log keeps", () => {
 		const most = "s".repeat(SEED_MOST);
 
 		expect(keptSeedIn([kept(most)], "a-session")).toBe(most);
+	});
+});
+
+describe("keeping a seed in a session's log", () => {
+	/** What keeping `seed` writes to a log holding `entries`. */
+	function written(seed: string, entries: readonly unknown[] = []) {
+		const wrote: unknown[][] = [];
+		keepSeed(
+			{
+				session: "a-session",
+				entries,
+				write: (customType, data) => wrote.push([customType, data]),
+			},
+			seed,
+		);
+		return wrote;
+	}
+	const keeps = [KEPT_SEED, { session: "a-session", seed: SEED }];
+
+	it("writes it, as the session's own", () => {
+		expect(written(SEED)).toEqual([keeps]);
+	});
+
+	it("writes nothing where the log's newest is the same", () => {
+		expect(written(SEED, [kept(SEED)])).toEqual([]);
+	});
+
+	it.each([
+		["another seed", kept("an older seed")],
+		["another session's", kept(SEED, "its-parent")],
+	])("writes it over %s", (_, newest) => {
+		expect(written(SEED, [newest])).toEqual([keeps]);
+	});
+
+	it.each([
+		["nothing", ""],
+		["more than is read back", "s".repeat(SEED_MOST + 1)],
+	])("writes nothing for a seed that holds %s", (_, seed) => {
+		expect(written(seed)).toEqual([]);
 	});
 });
 
