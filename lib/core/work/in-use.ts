@@ -70,6 +70,17 @@ export interface UseSigns {
 	 */
 	nodeStands?(): Promise<NodeStands>;
 	/**
+	 * Why each of `sessions` can't be counted ended by what this machine
+	 * itself holds of it, by session: its log and when it was last
+	 * written, the mesh, the sessions nobody closed and the park markers.
+	 * Asked only of the sessions of a claimed tree no node says anything
+	 * of, by a run that may put work aside, and only to count what going
+	 * by it would do (unknown-here.ts): no tree goes by it.
+	 */
+	notEndedHere?(
+		sessions: readonly string[],
+	): Promise<ReadonlyMap<string, string>>;
+	/**
 	 * The sessions a handover on this machine marks as having left alive,
 	 * by session id. Asked only where the node says nothing of a session.
 	 */

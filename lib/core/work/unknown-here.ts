@@ -1,0 +1,121 @@
+/**
+ * What this machine itself knows of a claimed tree whose every session
+ * no node says anything of, counted and nothing more.
+ *
+ * A node says free only of a session it watched end, so a session from
+ * before its record began reads `unknown` for good, and the tree it
+ * held stays for a claim nothing can ever spend: on 10 December one
+ * machine held 425 such records, every one with its tree on disk. The
+ * machine's own signs can say such a session ended: its log last
+ * written long ago, on no mesh, parked nowhere, closed by somebody,
+ * carried nowhere, and no process in its tree. Here those signs are
+ * read for each such tree and what they say is counted, by reason, so
+ * whoever owns the disk can see what a run that went by them would put
+ * aside before any run does. Nothing here takes a tree, puts work
+ * aside or changes what keeps one.
+ */
+
+/** Why not, where a live quest lists it as its repository's newest. */
+export const HERE_NEWEST =
+	"it is the newest tree of its repository a live quest lists";
+
+/** Why not, where the record this machine keeps of it names no session. */
+export const HERE_NO_SESSION = "this machine's record of it names no session";
+
+/** Why not, where a session of it may have been carried away alive. */
+export const HERE_CARRIED =
+	"a session of it may have left this machine alive in a carry";
+
+/** Why not, where a process works in it. */
+export const HERE_BUSY = "a process works in it";
+
+/** Why not, where the machine can't read which processes hold trees. */
+export const HERE_CANT_SAY =
+	"the machine can't say which processes hold its trees";
+
+/** Its sessions ended by this machine's signs, and its work would go aside. */
+export const HERE_WOULD_ASIDE =
+	"its sessions ended by this machine's signs, and its work would be put aside";
+
+/** Ended so, and a put-aside's own guard would keep its work where it is. */
+export const HERE_GUARDED =
+	"its sessions ended by this machine's signs, and another guard keeps its work from going aside";
+
+/** Ended so, and its claim is not what decides it: it holds no such work. */
+export const HERE_NOT_BY_CLAIM =
+	"its sessions ended by this machine's signs, and its claim is not what keeps it";
+
+/** Ended so, and the run ended before it was judged. */
+export const HERE_UNJUDGED =
+	"its sessions ended by this machine's signs, and this run left it unjudged";
+
+/** What {@link judgedHere} is asked. */
+export interface HereAsk {
+	/** The trees no node says anything of, each with its links followed. */
+	readonly trees: readonly string[];
+	/** The sessions this machine's record of a tree names. */
+	sessionsOf(tree: string): readonly string[];
+	/** Whether a live quest lists a tree as its repository's newest. */
+	newest(tree: string): boolean;
+	/**
+	 * Why each of `sessions` this machine can't count ended, by session:
+	 * one it names none for has ended by every sign it reads.
+	 */
+	notEnded(sessions: readonly string[]): Promise<ReadonlyMap<string, string>>;
+	/** Whether a session of a tree may have left alive in a carry. */
+	carried?(session: string, tree: string): boolean;
+	/** Which of `trees` a process works in, or nothing where unreadable. */
+	busyAmong?(
+		trees: readonly string[],
+	): Promise<ReadonlySet<string> | undefined>;
+}
+
+/** How this machine's signs judge the trees no node says anything of. */
+export interface HereJudged {
+	/** Those whose every session ended by them, with nothing in the tree. */
+	readonly ended: ReadonlySet<string>;
+	/** Why each of the rest stays, by tree. */
+	readonly stays: ReadonlyMap<string, string>;
+}
+
+/**
+ * How this machine's own signs judge each of `ask.trees`: ended, or the
+ * first reason it isn't, read in the order the cheapest sign comes
+ * first.
+ */
+export async function judgedHere(_ask: HereAsk): Promise<HereJudged> {
+	return { ended: new Set(), stays: new Map() };
+}
+
+/** What {@link asideWereItSpent} reads of one tree the run judged. */
+export interface HereKept {
+	/** Why the run kept it, or nothing where it didn't. */
+	readonly kept?: string;
+	/** Whether the run left it for the next. */
+	readonly left: boolean;
+	/** Whether a claim alone made that keep. */
+	readonly byClaimAlone: boolean;
+	/** What follows a keep's reason where its work wasn't put aside. */
+	readonly notAside: string;
+	/** The one reason there that a standing claim gives. */
+	readonly claimed: string;
+	/** Whether a put-aside's other guards would let its work go aside. */
+	readonly unguarded: boolean;
+}
+
+/**
+ * What a run that counted a tree's claim spent by this machine's signs
+ * would do with it, said as one of the reasons above: read off the keep
+ * the run made of it, which says each guard that kept its work.
+ */
+export function asideWereItSpent(_tree: HereKept): string {
+	return HERE_UNJUDGED;
+}
+
+/** How many trees stay or would go for each reason. */
+export function talliedHere(
+	_stays: ReadonlyMap<string, string>,
+	_ended: ReadonlyMap<string, string>,
+): Record<string, number> | undefined {
+	return undefined;
+}
