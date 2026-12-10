@@ -157,7 +157,8 @@ describe("the session told of the copies it reads", () => {
 const UNLAID = "Its done file names no README of the quests above it.";
 
 describe("an arrival's steers of the READMEs above its session's quest", () => {
-	it("steers why they weren't laid, then the copies it reads, and answers that each was given", () => {
+	// Two steers written within a millisecond are read in either order.
+	it("steers why they weren't laid and the copies it reads, and answers that each was given", () => {
 		const root = folder(made, "steer");
 
 		const became = tellOfAbove(root, SESSION, {
@@ -171,10 +172,14 @@ describe("an arrival's steers of the READMEs above its session's quest", () => {
 			copiedSteer: "given",
 			failed: [],
 		});
-		expect(told(root).map((steer) => steer.text)).toEqual([
-			expect.stringContaining(`weren't laid. ${UNLAID} `),
-			expect.stringContaining(copiedSaid([LEAD], "room-one")),
-		]);
+		const texts = told(root).map((steer) => steer.text);
+		expect(texts).toHaveLength(2);
+		expect(texts).toEqual(
+			expect.arrayContaining([
+				expect.stringContaining(`weren't laid. ${UNLAID} `),
+				expect.stringContaining(copiedSaid([LEAD], "room-one")),
+			]),
+		);
 	});
 
 	it("steers nothing, and answers no steer, where they were laid and the machine's quests hold each", () => {

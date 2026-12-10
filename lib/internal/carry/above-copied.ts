@@ -25,7 +25,7 @@ import { sessionAddress } from "../../mesh/address.ts";
 import { oneLine } from "../../mesh/one-line.ts";
 import { giveSteer } from "../../mesh/steer.ts";
 import { FROM_MACHINE } from "../../mesh/steer-who.ts";
-import { isQuest, readmeFor } from "../quest/workspace/above.ts";
+import { readmeFor } from "../quest/workspace/above.ts";
 import { readmesAboveHere } from "./above.ts";
 import { messageOf } from "./message.ts";
 import { PI_CARRY } from "./ordered.ts";
@@ -36,14 +36,14 @@ import { tellUnlaid, type UnlaidTold } from "./unlaid-told.ts";
  * a carry laid beside the scratches at `workspaces`, since the quests
  * root at `quests` holds none: the farthest above first, as they are
  * shared. They are the ones its walk to its orchestrator reads, so
- * none where the quest's own README isn't here to start it.
+ * none where the quest's own README isn't here to start it, and none
+ * for a name that is no quest's id, which no copy is read for.
  */
 export function readFromCopies(
 	quests: string,
 	workspaces: string,
 	quest: string,
 ): string[] {
-	if (!isQuest(quest)) return [];
 	return readmesAboveHere(quests, workspaces, quest)
 		.map((one) => one.quest)
 		.filter((id) => readmeFor(quests, id, { workspaces, quest }).copy)
