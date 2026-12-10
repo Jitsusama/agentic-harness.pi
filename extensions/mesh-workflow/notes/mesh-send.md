@@ -31,7 +31,13 @@ it. A peer
 reads what it writes to: sending to a named group it does
 not hear joins it, so the answers reach it. `re` names the
 message it answers and `supersedes` one of this peer's own
-it replaces, each by its id or short id. With `re` left out,
+it replaces, each by its id or short id. One this machine's
+folder lacks, as after the session was carried here from the
+machine that holds it, is looked for in the session's own
+log (what it was handed in full, glanced or sent), and goes
+with its whole id for that machine to match; the send says
+so. A log rolled over since leaves older ones out, and such
+an id names nothing, as one nobody has. With `re` left out,
 an fyi or a finding answers the one question this peer's run
 took up that was asked by the peer it goes to, or in the
 group it goes to, and says so; with two such questions it

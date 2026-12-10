@@ -508,16 +508,25 @@ const WORDS_MAX = 200;
  * its line breaks and control characters go and a long one is cut.
  */
 export function plainWords(said: string): string {
+	const flat = oneLine(said);
+	return flat.length > WORDS_MAX ? `${flat.slice(0, WORDS_MAX)}...` : flat;
+}
+
+/**
+ * `said` as one plain line and whole: its line breaks and control
+ * characters go and nothing is cut, for a name that must still name
+ * what it did once said back, as a path or a ref does.
+ */
+export function oneLine(said: string): string {
 	// Control characters of both sets, the marks that turn text's
 	// direction, and the separators some readers break lines at.
-	const flat = said
+	return said
 		.replace(
 			// biome-ignore lint/suspicious/noControlCharactersInRegex: what it removes.
 			/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g,
 			" ",
 		)
 		.trim();
-	return flat.length > WORDS_MAX ? `${flat.slice(0, WORDS_MAX)}...` : flat;
 }
 
 /**

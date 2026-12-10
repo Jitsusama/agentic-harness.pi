@@ -118,9 +118,26 @@ export interface TreeClaims {
  */
 export const WORK_TREES_SWEPT = "work:trees-swept:v1";
 
+/** Where the work of a tree a sweep took was put aside. */
+export interface SweptAside {
+	/** The tree's path, as {@link SweptTrees.paths} names it. */
+	path: string;
+	/** The ref that holds its work, whose commit says how it comes back. */
+	ref: string;
+	/** The checkout whose repository holds that ref. */
+	checkout: string;
+}
+
 /** What a sweep says it took. */
 export interface SweptTrees {
 	paths: readonly string[];
+	/**
+	 * Where the work went of each tree in `paths` that held work no
+	 * commit, branch or remote did: a holder that forgets the tree says
+	 * so where whoever comes back for the work will read it. Left out
+	 * by a sweep that never says.
+	 */
+	asides?: readonly SweptAside[];
 	/**
 	 * The branches the sweep deleted as it ran, with a tree or after one,
 	 * trunk holding all of them: a holder that keeps a taken tree's branch

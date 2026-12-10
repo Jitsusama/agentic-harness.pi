@@ -69,7 +69,13 @@ async function treeOf(name = "topic", folder = name) {
 	dirs.push(tree);
 	await git(main, "worktree", "add", "-q", "-b", name, tree);
 	const gitDir = await git(tree, "rev-parse", "--absolute-git-dir");
-	const ask = (more: { stillSince?: number; mostBytes?: number } = {}) => ({
+	const ask = (
+		more: {
+			stillSince?: number;
+			mostBytes?: number;
+			claim?: { quests: readonly string[]; by: string };
+		} = {},
+	) => ({
 		tree,
 		gitDir,
 		main,
@@ -297,6 +303,66 @@ describe("putting a tree's work aside", () => {
 			tree,
 			aside.head,
 		]);
+	});
+
+	it("says which quests claimed it and the word it went by, where it was claimed", async () => {
+		const { main, ask } = await treeOf();
+
+		const aside = put(
+			await putAside(
+				exec,
+				ask({
+					claim: {
+						quests: ["QEST-1", "QEST-2\nforged: a line of its own"],
+						by: "a node said so",
+					},
+				}),
+			),
+		);
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record.split("\n")).toContain(
+			"A quest claimed it (QEST-1, QEST-2 forged: a line of its own), and its work went aside because a node said so.",
+		);
+	});
+
+	it("names eight of the quests that claimed it and counts the rest", async () => {
+		const { main, ask } = await treeOf();
+		const quests = Array.from({ length: 10 }, (_, at) => `QEST-${at + 1}`);
+
+		const aside = put(
+			await putAside(exec, ask({ claim: { quests, by: "a node said so" } })),
+		);
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record.split("\n")).toContain(
+			`A quest claimed it (${quests.slice(0, 8).join(", ")}, 2 more), and its work went aside because a node said so.`,
+		);
+	});
+
+	it("says a quest claimed it where the claims name none", async () => {
+		const { main, ask } = await treeOf();
+
+		const aside = put(
+			await putAside(
+				exec,
+				ask({ claim: { quests: [], by: "a node said so" } }),
+			),
+		);
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record.split("\n")).toContain(
+			"A quest claimed it, and its work went aside because a node said so.",
+		);
+	});
+
+	it("says nothing of a claim where no quest claimed it", async () => {
+		const { main, ask } = await treeOf();
+
+		const aside = put(await putAside(exec, ask()));
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record).not.toContain("claimed");
 	});
 
 	it("says a tree with nothing but its commits holds no files", async () => {

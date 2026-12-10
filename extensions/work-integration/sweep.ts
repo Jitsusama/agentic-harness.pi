@@ -31,6 +31,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { sessionSlot, withSession } from "../../lib/core/session/index.ts";
 import {
+	type SweptAside,
 	type SweptTrees,
 	type TreeClaims,
 	WORK_TREE_CLAIMS,
@@ -226,10 +227,11 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 		},
 		// Whoever listed a tree it took stops listing a folder that is gone.
 		// pi's bus reports a listener's error itself, never to the emitter.
-		swept: (paths, branchesGone) => {
+		swept: (paths, branchesGone, asides) => {
 			const swept: SweptTrees = {
 				paths: [...paths],
 				branchesGone: [...branchesGone],
+				asides: [...asides],
 			};
 			pi.events.emit(WORK_TREES_SWEPT, swept);
 		},
@@ -283,13 +285,15 @@ export interface SweepAsks {
 	/** The trees held for good, and those held only until spent. */
 	claimed(): SweepHolds | Promise<SweepHolds>;
 	/**
-	 * Told the trees a sweep took, when it took any, and the branches it
-	 * deleted, and waited on, so a process of its own doesn't end before
-	 * its holders have forgotten them.
+	 * Told the trees a sweep took, when it took any, the branches it
+	 * deleted and where it put the work of each tree that held any, and
+	 * waited on, so a process of its own doesn't end before its holders
+	 * have forgotten the trees and said where their work went.
 	 */
 	swept(
 		paths: readonly string[],
 		branchesGone: readonly string[],
+		asides: readonly SweptAside[],
 	): void | Promise<void>;
 	/** How long the machine rests after any sweep ends, if at all. */
 	restMs?: number;
@@ -374,6 +378,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	let line: Record<string, unknown>;
 	let taken: string[] = [];
 	let branchesGone: string[] = [];
+	let asides: SweptAside[] = [];
 	let end: SweepEnd = "failed";
 	let swept: SweepOutcome | undefined;
 	try {
@@ -464,6 +469,13 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		line = said(outcome);
 		swept = outcome;
 		taken = outcome.taken.map((tree) => tree.path);
+		// A tree whose leftovers wouldn't go is refused, yet its folder
+		// has left its path and its work is under a ref all the same.
+		asides = [...outcome.taken, ...outcome.refused].flatMap((tree) =>
+			tree.aside === undefined || tree.asideIn === undefined
+				? []
+				: [{ path: tree.path, ref: tree.aside, checkout: tree.asideIn }],
+		);
 		branchesGone = [
 			...outcome.taken.flatMap((tree) =>
 				tree.branchGone && tree.branch !== undefined ? [tree.branch] : [],
@@ -514,9 +526,9 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	}
 	// A branch deleted with no tree taken is said too: a holder still
 	// keeping its alias from an earlier take lets it go.
-	if (taken.length > 0 || branchesGone.length > 0) {
+	if (taken.length > 0 || branchesGone.length > 0 || asides.length > 0) {
 		try {
-			await asks.swept(taken, branchesGone);
+			await asks.swept(taken, branchesGone, asides);
 		} catch (error) {
 			// The trees are gone either way, and a holder that still lists
 			// one lists a path to nothing, which holds nothing; the line says

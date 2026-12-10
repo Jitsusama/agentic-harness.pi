@@ -107,6 +107,11 @@ export interface AsideAsk {
 	now: number;
 	/** The most untracked and ignored bytes held; {@link ASIDE_MOST_BYTES} unless given. */
 	mostBytes?: number;
+	/**
+	 * Set for a tree a quest claimed: the quests, and the word their
+	 * claim was counted spent by, both of which the record says.
+	 */
+	claim?: { quests: readonly string[]; by: string };
 }
 
 /** A tree's work, put aside. */
@@ -591,6 +596,23 @@ function quoted(word: string): string {
 		: `'${word.replaceAll("'", "'\\''")}'`;
 }
 
+/** The most quests a record names as having claimed its tree. */
+const QUESTS_MOST = 8;
+
+/**
+ * The record's line of a tree a quest claimed: which quests, each a
+ * name another wrote and so said on this line alone, and the word
+ * their claim was counted spent by.
+ */
+function claimSaid(claim: NonNullable<AsideAsk["claim"]>): string {
+	const named = claim.quests
+		.slice(0, QUESTS_MOST)
+		.map((quest) => plainWords(quest));
+	const more = claim.quests.length - named.length;
+	const quests = [...named, ...(more > 0 ? [`${more} more`] : [])].join(", ");
+	return `A quest claimed it${quests === "" ? "" : ` (${quests})`}, and its work went aside because ${claim.by}.`;
+}
+
 /** The record a put-aside commit carries as its message. */
 function recordOf(
 	ask: AsideAsk,
@@ -603,6 +625,7 @@ function recordOf(
 		"",
 		`pi's sweep removed this ended worktree on ${new Date(ask.now).toISOString()}.`,
 		`It was kept until then because ${ask.why}.`,
+		...(ask.claim === undefined ? [] : [claimSaid(ask.claim)]),
 		`It stood ${branch === undefined ? "on no branch" : `on ${branch}`}, at ${head}.`,
 		"",
 		"This commit's tree is every file it held, ignored ones included",

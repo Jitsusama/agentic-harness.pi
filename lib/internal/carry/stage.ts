@@ -53,7 +53,8 @@ import { moveFile } from "../files/move-file.ts";
 import { removeTree, tidyTree } from "../files/remove-tree.ts";
 import { processGlobal } from "../process/process-global.ts";
 import { CARRY_STAGING } from "../sandbox/quest-folders.ts";
-import { doneFileOf, SHARE_LARGEST_FILE } from "./handover.ts";
+import { doneFileOf } from "./handover.ts";
+import { SHARE_TAKES } from "./log-copy.ts";
 import { messageOf } from "./message.ts";
 
 /** The folder beside the quest scratches that carries stage in. */
@@ -287,7 +288,7 @@ function putBack(
  */
 function movedThrough(into: string, from: string, to: string): void {
 	unlinked(into);
-	moveFile(from, to, SHARE_LARGEST_FILE);
+	moveFile(from, to, SHARE_TAKES);
 }
 
 /**
@@ -517,7 +518,7 @@ function foundAt(path: string): "gone" | "carried" | "larger" | "planted" {
 	}
 	if (found.isSymbolicLink()) return "carried";
 	if (!found.isFile()) return "planted";
-	return found.size <= SHARE_LARGEST_FILE ? "carried" : "larger";
+	return found.size <= SHARE_TAKES ? "carried" : "larger";
 }
 
 /** Whether `path` is a file, not following a link. */

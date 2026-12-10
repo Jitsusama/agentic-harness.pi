@@ -17,10 +17,14 @@
  * The block is injected only inside a git work tree, where PR,
  * commit, issue and Slack authoring actually happens, so an
  * unrelated cwd does not pay the token cost.
+ *
+ * It also opens each run of the sessions a switch names with the
+ * standing note on writing to their person (`reply-note.ts`).
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerPromptContributor } from "../../lib/prompt/index.ts";
+import { registerReplyNote } from "./reply-note.ts";
 import { buildBindingRules } from "./rules.ts";
 import { isInsideWorkTree } from "./scope.ts";
 
@@ -43,4 +47,6 @@ export default function conventionContext(pi: ExtensionAPI) {
 			return buildBindingRules();
 		},
 	});
+
+	registerReplyNote(pi);
 }
