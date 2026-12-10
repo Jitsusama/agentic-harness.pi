@@ -61,6 +61,7 @@ import {
 	checksLines,
 	GLYPH,
 	proposalLine,
+	readSaysLine,
 	stackLines,
 	threadLines,
 } from "../render.ts";
@@ -214,7 +215,7 @@ async function seeChange(
 		[
 			proposalLine(proposal),
 			...(note ? [note] : []),
-			...(unposted ? [`${GLYPH.refused} ${unposted}`] : []),
+			...(unposted ? [readSaysLine(unposted)] : []),
 			"",
 			proposal.body,
 		].join("\n"),

@@ -121,6 +121,18 @@ export const GLYPH = {
 	reply: "\u21b3",
 } as const;
 
+/**
+ * A read's line on posting, under its mark: a refusal's, or the mark
+ * of what is accepted and not yet landed, where the line opens with
+ * how a review of the change posts.
+ */
+export function readSaysLine(says: {
+	readonly line: string;
+	readonly refused: boolean;
+}): string {
+	return `${says.refused ? GLYPH.refused : GLYPH.queued} ${says.line}`;
+}
+
 /** One remark quoted into a gate, so a person sees what is being answered. */
 export interface GateQuote {
 	/** Who said it, with their address where it has one: "C4 binks". */
