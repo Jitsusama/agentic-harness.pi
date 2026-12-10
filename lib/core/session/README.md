@@ -176,11 +176,15 @@ day; unheld, a day quiet, its session log gone; the same with its log
 standing. The unheld and a day quiet are counted again where they
 have been quiet past seven days, and of those past thirty, so a rule
 that keeps what was written lately can be chosen by what lies beyond
-its line. A folder is asked of its own key's roster: a key with none
+its line. Quiet is the time since a folder was last written in, not
+since a host let its conversation go, so a rule that removes by these
+ages must also keep what was let go lately. A folder is asked of its
+own key's roster, in whatever case either spells the id: a key with none
 reads rosters unread, whatever another key's says. A folder that
 won't list is counted unread, under no tally, and so is the engine's
 or a key's own, and each one not reached by the moment a caller
-gives. A log is looked for in the folder pi is told to keep them in
+gives, so the tallies of a count cut short are floors. A log is
+looked for in the folder pi is told to keep them in
 and in the account's own, each read itself and two folders down.
 Where neither stands, one won't list, or one holds a link not named
 as a log (which is never followed), none is called gone. The hourly

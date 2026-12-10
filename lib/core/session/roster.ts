@@ -108,6 +108,9 @@ export async function heldSessionStatus(
 		// removed: neither proves a hosted conversation was closed.
 		return "unknown";
 	}
+	// An id is taken in either case, and a host keys a conversation in
+	// lower case, so another spelling names the same conversation.
+	const asked = sessionId.toLowerCase();
 	let doubt = names.length === 0;
 	if (
 		options.hostKey !== undefined &&
@@ -129,7 +132,9 @@ export async function heldSessionStatus(
 			doubt = true;
 			continue;
 		}
-		if (roster.sessions.some((entry) => entry.sessionId === sessionId))
+		if (
+			roster.sessions.some((entry) => entry.sessionId.toLowerCase() === asked)
+		)
 			return "held";
 	}
 	return doubt ? "unknown" : "unheld";

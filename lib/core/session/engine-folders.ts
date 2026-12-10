@@ -10,6 +10,14 @@
  * so, past seven days and past thirty, since a rule that keeps what
  * was written lately needs to know what lies beyond its line. It
  * opens no store and changes nothing.
+ *
+ * Quiet is the time since anything in the folder was last written,
+ * which is not the time since a host let the conversation go: one
+ * held idle for forty days and closed today reads as thirty days
+ * quiet at once. A rule that removes by these ages must also keep
+ * what was let go lately. And a count cut off by its caller's clock
+ * leaves the folders it didn't reach in no tally, so each tally is
+ * then a floor; the line says how many went unread.
  */
 import type { Dirent } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
@@ -19,12 +27,14 @@ import { sessionsDir, stateDir } from "../../internal/paths.ts";
 import { isRecord } from "../../internal/record.ts";
 import { heldSessionStatus, isSessionId, rosterDir } from "./roster.ts";
 
-/** How long a folder nothing wrote in counts as quiet. */
-const QUIET_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The longer quiets the unheld are also counted by, in days. */
-const WEEK_DAYS = 7;
-const MONTH_DAYS = 30;
+/** How long a folder nothing wrote in counts as quiet. */
+const QUIET_MS = DAY_MS;
+
+/** The longer quiets the unheld are also counted by. */
+const WEEK_MS = 7 * DAY_MS;
+const MONTH_MS = 30 * DAY_MS;
 
 /** Folders, and the bytes the files in them hold. */
 export interface FolderTally {
@@ -44,9 +54,12 @@ export interface EngineFolders {
 	readonly logGone: FolderTally;
 	/** No roster names it, a day quiet, and its session log stands. */
 	readonly logStands: FolderTally;
-	/** Of the unheld and a day quiet, those quiet over seven days. */
+	/**
+	 * Of the unheld and a day quiet, with or without a log, those last
+	 * written over seven days ago; one written exactly then is not.
+	 */
 	readonly quietWeek: FolderTally;
-	/** Of those, the ones quiet over thirty days. */
+	/** Of those, the ones last written over thirty days ago. */
 	readonly quietMonth: FolderTally;
 	/** Folders not listed, or not reached in time; counted nowhere above. */
 	readonly unread: number;
@@ -118,24 +131,27 @@ export async function countEngineFolders(
 				dir: rosters,
 				hostKey: key,
 			});
+			// Only a folder no roster holds and nothing wrote in for a day
+			// is quiet: the longer ages below count no other.
+			const quiet = held === "unheld" && weight.newest < before;
 			const tally =
 				held === "held"
 					? count.held
 					: held === "unknown"
 						? count.unknown
-						: weight.newest >= before
+						: !quiet
 							? count.recent
 							: logs?.has(id.toLowerCase()) === false
 								? count.logGone
 								: count.logStands;
 			tally.folders += 1;
 			tally.bytes += weight.bytes;
-			if (tally !== count.logGone && tally !== count.logStands) continue;
-			for (const [days, longer] of [
-				[WEEK_DAYS, count.quietWeek],
-				[MONTH_DAYS, count.quietMonth],
+			if (!quiet) continue;
+			for (const [age, longer] of [
+				[WEEK_MS, count.quietWeek],
+				[MONTH_MS, count.quietMonth],
 			] as const) {
-				if (weight.newest >= now - days * QUIET_MS) continue;
+				if (weight.newest >= now - age) continue;
 				longer.folders += 1;
 				longer.bytes += weight.bytes;
 			}
@@ -256,7 +272,12 @@ async function readLogIds(
 	return "read";
 }
 
-/** One line for a journal: every tally, and that nothing was removed. */
+/**
+ * One line for a journal: every tally, and that nothing was removed.
+ * The parts before the ages add up to the whole; the ages are said in
+ * one part, as counts within the unheld and a day quiet, the thirty
+ * days' within the seven days'.
+ */
 export function engineFoldersLine(count: EngineFolders): string {
 	const said = ({ folders, bytes }: FolderTally) =>
 		`${folders} (${Math.round(bytes / (1024 * 1024))} MiB)`;
@@ -278,8 +299,7 @@ export function engineFoldersLine(count: EngineFolders): string {
 		`unheld and written within a day ${said(count.recent)}`,
 		`unheld, a day quiet, log gone ${said(count.logGone)}`,
 		`unheld, a day quiet, log ${count.logsRead ? "stands" : "stands or unread"} ${said(count.logStands)}`,
-		`of the unheld and quiet, seven days quiet ${said(count.quietWeek)}`,
-		`thirty days quiet ${said(count.quietMonth)}`,
+		`of the unheld and a day quiet, ${said(count.quietWeek)} are over seven days quiet and ${said(count.quietMonth)} of those over thirty`,
 		`unread ${count.unread}`,
 	].join("; ");
 }
