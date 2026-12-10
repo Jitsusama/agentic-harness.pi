@@ -33,6 +33,7 @@ import {
 import { join } from "node:path";
 import { automatedText, spawnReason } from "../../automated.ts";
 import { sessionsDir, stateDir } from "../../paths.ts";
+import { userTextOf } from "../../session/driven.ts";
 import { indexSessionFiles } from "./session-liveness.ts";
 
 /** The variable naming a spawned pi's first words, when it has a token. */
@@ -90,9 +91,15 @@ export function spawnedWords(
  * reopens one tells it, are no start of it and are said each time.
  */
 export function beganWith(
-	_entries: readonly unknown[],
-	_words: string,
+	entries: readonly unknown[],
+	words: string | undefined,
 ): boolean {
+	const told = words?.trim() ?? "";
+	if (told === "") return false;
+	for (const entry of entries) {
+		const said = userTextOf(entry);
+		if (said !== undefined) return said.trim() === told;
+	}
 	return false;
 }
 
