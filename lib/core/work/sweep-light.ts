@@ -78,6 +78,11 @@ export interface Walked {
 	path: string;
 	/** Why it was passed over unasked, where it was. */
 	passed?: string;
+	/**
+	 * The provider whose earlier answer stands for it, where it was
+	 * passed over on one: an answer of that provider's, asked or not.
+	 */
+	stoodFor?: string;
 	/** What its status said, where it was asked. */
 	said?: "clean" | "changed" | "unread";
 	/** How long its status took, in milliseconds. */

@@ -4,7 +4,7 @@
  * and asked nothing again while the tree reads the same.
  */
 
-import { utimesSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
@@ -42,6 +42,22 @@ function settledTree(setup: Setup, key: string): string {
 }
 
 /**
+ * Give the checkout of `tree` a git folder with a HEAD, its log and an
+ * index, each two days back, and settle the folders again.
+ */
+function withGit(tree: string): string {
+	const git = join(tree, "src", ".git");
+	mkdirSync(join(git, "logs"), { recursive: true });
+	const then = new Date(Date.now() - 2 * PUSHED_SETTLE_MS);
+	for (const one of ["HEAD", "index", join("logs", "HEAD")]) {
+		writeFileSync(join(git, one), "");
+		utimesSync(join(git, one), then, then);
+	}
+	settleFolder(tree);
+	return git;
+}
+
+/**
  * Sweeps of `setup` whose every judgement through `judge` spends
  * `spends` of a clock the case may move, with the trees asked and what
  * the walk was told.
@@ -53,7 +69,7 @@ function runsOf(
 ) {
 	const clock = { at: 0 };
 	const asked: string[] = [];
-	const walked: { path: string; passed?: string }[] = [];
+	const walked: { path: string; passed?: string; stoodFor?: string }[] = [];
 	const judging: TreeProvider = {
 		...elsewhere(undefined),
 		whyKept: async (held) => {
@@ -76,7 +92,7 @@ function runsOf(
 			now: () => started + clock.at,
 			walked: (tree) => walked.push(tree),
 		});
-	return { run, asked, walked, clock };
+	return { run, asked, walked, clock, provider: judging.id };
 }
 
 describe("another provider's tree kept after a slow judging", () => {
@@ -86,7 +102,7 @@ describe("another provider's tree kept after a slow judging", () => {
 		// the next run to reach it would read the minute again.
 		const setup = await setUp();
 		const tree = settledTree(setup, "slow");
-		const { run, asked, walked } = runsOf(setup, async () => KEPT);
+		const { run, asked, walked, provider } = runsOf(setup, async () => KEPT);
 
 		const first = await run();
 		const second = await run();
@@ -101,6 +117,12 @@ describe("another provider's tree kept after a slow judging", () => {
 			walked.map((one) => [one.path, one.passed?.endsWith(`: ${KEPT}`)]),
 			"the walk heard it was passed over, and why",
 		).toEqual([[tree, true]]);
+		// A runner counts which providers answered a judging: a keep that
+		// stands is its provider's answer, though it was asked nothing.
+		expect(
+			walked.map((one) => one.stoodFor),
+			"the walk heard whose answer stood",
+		).toEqual([provider]);
 	});
 
 	it("is remembered from a judging of twenty seconds, written as the run ends", async () => {
@@ -115,6 +137,17 @@ describe("another provider's tree kept after a slow judging", () => {
 
 		expect(asked, "its provider was asked once").toEqual([tree]);
 		expect(second.othersStood, "the second run passed it over").toBe(1);
+	});
+
+	it("is asked again by each run where the judging took a millisecond less", async () => {
+		const setup = await setUp();
+		const tree = settledTree(setup, "under");
+		const { run, asked } = runsOf(setup, async () => KEPT, 19_999);
+
+		await run();
+		await run();
+
+		expect(asked, "its provider was asked by each run").toEqual([tree, tree]);
 	});
 
 	it("is asked again by each run where the judging was quick", async () => {
@@ -145,20 +178,58 @@ describe("another provider's tree kept after a slow judging", () => {
 		expect(asked, "its provider was asked again").toEqual([tree, tree]);
 	});
 
-	it("is asked again a week on, and not before", async () => {
+	it("is asked nothing though a status has rewritten its index since", async () => {
+		// A provider's own status may refresh the index of the tree it
+		// judges, and so may anybody's: no work is done by it.
+		const setup = await setUp();
+		const tree = settledTree(setup, "indexed");
+		const git = withGit(tree);
+		const { run, asked } = runsOf(setup, async () => KEPT);
+
+		await run();
+		// Rewritten now, as the judging's own status leaves it: later than
+		// anything the tree's record says of its use.
+		const rewritten = new Date();
+		utimesSync(join(git, "index"), rewritten, rewritten);
+		const second = await run();
+
+		expect(asked, "its provider was asked once").toEqual([tree]);
+		expect(second.othersStood, "the second run passed it over").toBe(1);
+	});
+
+	it("is asked again where it moved while it was judged", async () => {
+		// What the keep rests on is read before the asking: a tree worked
+		// in during a slow read is remembered as it was, so not passed over.
+		const setup = await setUp();
+		const tree = settledTree(setup, "moved-meanwhile");
+		const { run, asked } = runsOf(setup, async (held) => {
+			const moved = new Date(Date.now() - 1.5 * PUSHED_SETTLE_MS);
+			utimesSync(join(held.path, "src"), moved, moved);
+			return KEPT;
+		});
+
+		await run();
+		await run();
+
+		expect(asked, "its provider was asked again").toEqual([tree, tree]);
+	});
+
+	it("is asked again a day on, and not before", async () => {
+		// A slow keep is often a read that ran out, which says nothing of
+		// the tree: a week of it would hold a spent tree a week.
 		const setup = await setUp();
 		const tree = settledTree(setup, "aged");
 		const { run, asked, clock } = runsOf(setup, async () => KEPT);
 
 		await run();
-		clock.at += 6 * DAY;
+		clock.at += 20 * 60 * MINUTE;
 		await run();
 		const within = asked.length;
-		clock.at += 2 * DAY;
+		clock.at += 6 * 60 * MINUTE;
 		await run();
 
-		expect(within, "six days on it was asked nothing").toBe(1);
-		expect(asked, "eight days on it was asked again").toEqual([tree, tree]);
+		expect(within, "twenty hours on it was asked nothing").toBe(1);
+		expect(asked, "over a day on it was asked again").toEqual([tree, tree]);
 	});
 
 	it("is asked again where the slow judging threw", async () => {
@@ -190,7 +261,7 @@ describe("another provider's tree kept after a slow judging", () => {
 		await run();
 		spent = true;
 		const stood = await run();
-		clock.at += 8 * DAY;
+		clock.at += 2 * DAY;
 		const later = await run();
 
 		expect(stood.taken, "it stood while remembered").toEqual([]);
