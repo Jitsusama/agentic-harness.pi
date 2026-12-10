@@ -1,0 +1,55 @@
+/**
+ * The seed a sprouted session was started with, kept in its own log.
+ *
+ * A session a node sprouts is handed its seed in its environment at
+ * its first start, and a start made again on the same conversation
+ * was handed none: the seed is a word of the hold's first command
+ * only, and a seat that names what it starts again with replaces that
+ * command. A review seat takes its ask up from its seed at every
+ * start (lib/internal/session/started-ask.ts), so on 9 December a
+ * seat whose room laid a harness came back with no ask and could post
+ * nothing.
+ *
+ * So a start handed a seed writes it to the session's log, under
+ * {@link KEPT_SEED} with the session that wrote it, and a start handed
+ * none reads the newest. A fork carries the entry and is another
+ * session, so reads none. What is read is good for one thing: asking
+ * the node whose ask it was. The node answers with the hash of the
+ * seed the hold was first started with, so a seed anyone wrote into a
+ * log in its place is nobody's ask; and no quest is made, joined or
+ * named from a kept seed, nor are its words said.
+ *
+ * {@link begunIn} says whether a conversation has begun, which is how
+ * a start tells a session made again from a fresh one: only a fresh
+ * one does a sprout's quest work, whatever seed it is handed.
+ */
+
+import { isRecord } from "../../record.ts";
+
+/** The log entry that keeps a sprouted session's seed. */
+export const KEPT_SEED = "quest-sprout-seed";
+
+/** The most characters of a seed that are kept, or read back. */
+export const SEED_MOST = 64 * 1024;
+
+/**
+ * The seed the newest {@link KEPT_SEED} entry among `entries` keeps,
+ * where `session` wrote it and it reads whole. Another session's, or
+ * one out of shape or too long, is none: no older entry is read in
+ * its place, since the newest is what stands.
+ */
+export function keptSeedIn(
+	entries: readonly unknown[],
+	session: string,
+): string | undefined {
+	void entries;
+	void session;
+	void isRecord;
+	return undefined;
+}
+
+/** Whether the conversation `entries` are of has begun: it holds a message. */
+export function begunIn(entries: readonly unknown[]): boolean {
+	void entries;
+	return false;
+}

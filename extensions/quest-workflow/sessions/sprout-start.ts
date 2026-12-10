@@ -497,7 +497,9 @@ export function hushReplayedSprout(
 	state: QuestState,
 	ctx: ExtensionContext,
 	again: (ctx: ExtensionContext, raw: string) => Promise<void> = askSeatsNode,
+	write?: (customType: string, data: unknown) => void,
 ): void {
+	void write;
 	const hints = pendingWords(ctx).hints;
 	const raw = hints?.sprout;
 	if (!hints || !raw || !state.questId || !sproutSeedFrom(raw)) return;
