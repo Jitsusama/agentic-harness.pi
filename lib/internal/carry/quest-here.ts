@@ -135,11 +135,25 @@ export function questHere(
 		resting,
 		sessions,
 		held: recordedTrees(stores.treeRecords),
-		trees: treesHere(readme?.trees ?? []).map((tree) =>
-			checkoutFolder(tree.path),
-		),
+		trees: listedHere(readme),
 		above: readmesAboveHere(stores.quests, stores.workspaces, quest),
 	};
+}
+
+/**
+ * The trees `quest`'s README under `quests` lists on this machine,
+ * each by the folder its checkout stands in; none where it has no
+ * README here.
+ */
+export function treesListedHere(quests: string, quest: string): string[] {
+	return listedHere(readReadme(quests, quest));
+}
+
+/** The trees `readme` lists on this machine, by each one's checkout folder. */
+function listedHere(readme: QuestFrontMatter | undefined): string[] {
+	return treesHere(readme?.trees ?? []).map((tree) =>
+		checkoutFolder(tree.path),
+	);
 }
 
 /** Whether a record's pi runs now, asked of this machine's processes. */
