@@ -256,7 +256,12 @@ export function followSessionLife(
 		const sprouting = withDiscoveryHeld(() => {
 			const source = begin();
 			if (source !== "sprout") {
-				hushReplayedSprout(state, ctx, undefined, pi.appendEntry);
+				hushReplayedSprout(
+					state,
+					ctx,
+					(type, data) => pi.appendEntry(type, data),
+					event.reason,
+				);
 				finish();
 			}
 			return source === "sprout";

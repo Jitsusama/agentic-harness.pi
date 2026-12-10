@@ -41,7 +41,10 @@ import { appendJourneyByPath } from "../../lib/internal/quest/documents/append-j
 import { appendHarnessLog } from "../../lib/internal/quest/documents/harness-log.ts";
 import { mutateQuestFrontMatter } from "../../lib/internal/quest/fields/mutate.ts";
 import { takeFirstWords } from "../../lib/internal/quest/sessions/first-words.ts";
-import { begunIn } from "../../lib/internal/quest/sessions/kept-seed.ts";
+import {
+	begunIn,
+	wasSprouted,
+} from "../../lib/internal/quest/sessions/kept-seed.ts";
 import {
 	indexSessionFiles,
 	prunePhantomSessions,
@@ -590,6 +593,14 @@ export function resolveStartup(
 	// second where its seed names no sprout.
 	if (sproutSeedFrom(hints.sprout) && !begunIn(logOf(ctx))) {
 		return { source: "sprout", questId: null };
+	}
+	// Nor does a sprouted session started again, handed its seed or
+	// keeping it in its log: its folder may be a tree another quest
+	// owns, as a reviewer's is its change's author's, and joining that
+	// one would hide that its own has ended.
+	const session = ctx.sessionManager?.getSessionId?.() ?? "";
+	if (wasSprouted(hints.sprout, logOf(ctx), session)) {
+		return { source: "none", questId: null };
 	}
 	// The cwd walk is the only path that attaches a fresh session
 	// it never chose. When the user disables it, a fresh session

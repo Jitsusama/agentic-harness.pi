@@ -32,18 +32,19 @@
  * read there, since the ask is taken up by the seat that took it. A
  * seed is only what the node is asked of: the node answers with the
  * hash of the seed the hold was first started with, so one written
- * into a log in its place is nobody's ask. Why a
- * start's words are nobody's is kept for a refusal
+ * into a log in its place is nobody's ask, and gives no words either.
+ * Why a start's words are nobody's is kept for a refusal
  * ({@link Unasked}), so a review left waiting says what holds it, and
  * the words themselves for a line the person then types there to
- * take up ({@link startWords}): those of a start nobody vouched for,
- * and those of an ask of theirs that was taken before.
+ * take up ({@link startWords}): those a start was handed that nobody
+ * vouched for, and those of an ask of theirs that was taken before.
  *
  * Not held: which session of a hold is the seat. A second pi started
- * in the seat's hold with its seed, handed or in its log, on a session
- * that restores a quest or has begun, is answered as the seat is and
- * takes the same ask up. It gains the ask that hold was started with
- * and nothing wider.
+ * in the seat's hold is answered as the seat is and takes the same
+ * ask up where it is handed the seed on a session that restores a
+ * quest or has begun, or where its session's log keeps the seed under
+ * the session's own id, begun or not. It gains the ask that hold was
+ * started with and nothing wider. A reload or a resume reads no seed.
  */
 
 import {
@@ -103,6 +104,8 @@ interface Started {
 interface SeatAgain {
 	/** The words and link its seed holds. */
 	readonly text: string;
+	/** Where the start read its seed. */
+	readonly from: SeedFrom;
 	/** Ask its node whether the person asked with that seed. */
 	readonly again: () => Promise<PersonAsked | Unasked>;
 	/** The asking under way. */
@@ -281,6 +284,12 @@ export async function seatAskedByPerson(
 	return asked;
 }
 
+/**
+ * Where a start made again read its seed: `handed` it as it started,
+ * or from its own `log`, which whoever writes that log chose.
+ */
+export type SeedFrom = "handed" | "log";
+
 /** The ask a seat that started again was started with. */
 export interface SeatsAsk {
 	/** The words and link its seed holds. */
@@ -298,25 +307,28 @@ export interface SeatsAsk {
  * started again on with the seed `raw`, and keep what `asked` says:
  * the seed's words as their ask where its node says they asked with
  * this very seed ({@link seatsAsk}), and otherwise why they are
- * nobody's, with the words for a line typed there to take up, as a
- * first start keeps them. The ask a seat took is in no process once
- * pi stops, and its own log can't say it: whoever writes that log
- * would choose the words. The seed is handed to each start of the
- * hold again, and the node's hash binds its words, so a seat takes
- * its ask up from those two, one that took it before this was kept
- * anywhere included. A seed that asks for nothing asks no node.
- * Resolves once the node has said, and never rejects.
+ * nobody's. A seed the start was `handed` then leaves its words for a
+ * line typed there to take up, as a first start keeps them; one read
+ * from the session's `log` leaves none, since whoever writes that log
+ * would choose them. The ask a seat took is in no process once pi
+ * stops, and its own log can't say it for the same reason. A start
+ * of the hold is handed the seed again or reads the one its log
+ * kept, and the node's hash binds its words, so a seat takes its ask
+ * up from those two, one that took it before this was kept anywhere
+ * included. A seed that asks for nothing asks no node. Resolves once
+ * the node has said, and never rejects.
  */
 export function askSeatsNode(
 	session: SessionRef,
 	raw: string | undefined,
 	asked: (raw: string) => Promise<PersonAsked | Unasked> = (seed) =>
 		seatAskedByPerson(seed, process.env),
+	from: SeedFrom = "handed",
 ): Promise<void> {
 	const text = seedAskText(raw);
 	if (raw === undefined || text === undefined) return Promise.resolve();
 	const kept = started(session);
-	const seat: SeatAgain = { text, again: () => asked(raw) };
+	const seat: SeatAgain = { text, from, again: () => asked(raw) };
 	kept.seat = seat;
 	return askAgain(kept, seat);
 }
@@ -338,7 +350,10 @@ function askAgain(kept: Started, seat: SeatAgain): Promise<void> {
 			delete seat.ask;
 			seat.unasked = said;
 			kept.unasked = said;
-			kept.words = seat.text;
+			// Words its own log gave are whoever wrote that log's to
+			// choose, so a line typed there takes up none of them.
+			if (seat.from === "handed") kept.words = seat.text;
+			else delete kept.words;
 			return;
 		}
 		delete seat.unasked;
@@ -354,7 +369,7 @@ function askAgain(kept: Started, seat: SeatAgain): Promise<void> {
  * The ask `session`'s seat was started with, where pi started again
  * on it and its node has said the person asked with its seed. Nothing
  * while the node is asked, where it said otherwise, or where no start
- * handed this session a seed again.
+ * asked its node of a seed for this session again.
  */
 export function seatsAsk(session: SessionRef): SeatsAsk | undefined {
 	return started(session).seat?.ask;

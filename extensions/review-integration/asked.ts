@@ -101,10 +101,9 @@
  * draft's publish or a remark sent by itself, until that change is
  * merged or closed, he says not to review it, or he says to stop.
  * A pi that starts on the seat again takes it up from the seed that
- * start is handed and its node's word for that seed, and from the
- * seat's own log only what no node knows of it (seat.ts). No window
- * of his shows it, so the
- * session is told to say what went, or that its send failed. That he
+ * start is handed, or the one its log kept, and its node's word for
+ * that seed, and from the seat's own log only what no node knows of
+ * it (seat.ts). No window of his shows it, so the session is told to say what went, or that its send failed. That he
  * asked is the word of the machine whose node counted the start, its
  * reading of the process that asked, and never proof: an agent there
  * that drops its marks is read as him. So every post on such an ask
@@ -460,8 +459,8 @@ export function keepSeatBy(
 /**
  * pi started on `session`'s own conversation: its seat's ask is taken
  * up again once its node says the person asked with the seed this
- * start was handed, with what its log `kept` of it before, where it
- * kept any. Nothing where the log says they said to stop.
+ * start was handed or read from its log, with what its log `kept` of
+ * the ask before, where it kept any. Nothing where the log says they said to stop.
  */
 export function seatStartsAgain(
 	session: SessionRef,
