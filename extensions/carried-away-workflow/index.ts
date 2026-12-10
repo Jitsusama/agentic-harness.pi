@@ -64,8 +64,8 @@ import {
 	unrecordedOf,
 	unrecordedSaid,
 } from "../../lib/internal/carry/arrival-unrecorded.ts";
-import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import { doubtSaid } from "../../lib/internal/carry/carry-failed.ts";
+import { followedFor } from "../../lib/internal/carry/crossing.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
 	byHand,
@@ -220,7 +220,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 				}
 				return;
 			}
-			const line = refusalOf(session, away, where, now);
+			const { workspaces, here } = asked;
+			const follows = followedFor(workspaces, here, session, away.quests);
+			const followed = now - away.at <= follows;
+			const line = refusalOf(session, away, where, now, followed);
 			turnAway(session, line);
 			if (hosted()) {
 				closeInHost(ctx, session, where, line, env, away.wrong === true);
@@ -493,6 +496,7 @@ function refusalOf(
 	away: Away,
 	where: Where,
 	now: number,
+	followed: boolean,
 ): string {
 	const through = `${OPEN_HERE_ENV}=${session} pi --session ${session}`;
 	const left = `was carried from this machine at ${new Date(away.at).toISOString()}`;
@@ -516,7 +520,7 @@ function refusalOf(
 			return `Session ${session} was carried to ${where.to}, which said its arrival didn't come whole (${JSON.stringify(where.why)}). Its log here still wasn't opened: an arrival tried again there would run beside it.${wrong} ${LOOK} To open it here, once it runs nowhere${later}: ${through}`;
 		case "unknown": {
 			// An arrival says nothing home until it began, and takes a while.
-			if (now - away.at <= ARRIVAL_WAIT_MS) {
+			if (followed) {
 				return `Session ${session} was carried from this machine ${agoOf(now - away.at)} and its arrival may still be under way, so its log here wasn't opened: ${KEEPS}.${wrong} ${LOOK} To open it here all the same, only once it runs nowhere${later}: ${through}`;
 			}
 			// One whose word was wrong started somewhere, so it is opened
