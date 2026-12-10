@@ -420,10 +420,19 @@ describe("the broker answers for the trees it is actually using", () => {
 		const cut = await first.ensure(asked("fix-410"));
 
 		// Rewrite the record as a session that has since died. Above the
-		// system maximum, so nothing can be wearing it.
+		// system maximum, so nothing can be wearing it, and of a boot
+		// before this one, so a reader in a pid namespace of its own ends
+		// it too and the tree is held only where the second session
+		// recorded itself.
 		memoryAt().remember({
 			...cut,
-			owners: [{ pid: 0x7f_ff_ff_ff, startedAt: 1 }],
+			owners: [
+				{
+					pid: 0x7f_ff_ff_ff,
+					startedAt: 1,
+					bootId: "a boot before this one",
+				},
+			],
 		});
 
 		const second = createTreeBroker({
@@ -2362,8 +2371,16 @@ describe("a tree a sweep is removing", () => {
 
 describe("a session asking for a tree a sweep is removing", () => {
 	const memoryAt = () => createTreeMemory(join(root, "cut"));
-	/** A session no process on any machine can be. */
-	const GONE: Owner = { pid: 2_147_483_646, startedAt: 1000 };
+	/**
+	 * A session no process on any machine can be: of a boot before this
+	 * one, so a reader in a pid namespace of its own ends it too, which
+	 * a record naming no namespace and this boot would leave it unable to.
+	 */
+	const GONE: Owner = {
+		pid: 2_147_483_646,
+		startedAt: 1000,
+		bootId: "a boot before this one",
+	};
 
 	/**
 	 * A broker whose provider says, of each ask, whether a sweep was

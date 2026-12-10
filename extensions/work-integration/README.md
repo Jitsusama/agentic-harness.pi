@@ -870,6 +870,32 @@ which paces nothing, keeps such trees as before.
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
 
+A holder whose record names no pid namespace is ended only by a
+sweep in the machine's first pid namespace. An older version of
+this code wrote such records, and a sweep in a nested namespace
+(a seat with a process table of its own) sees no process of any
+other seat, so it read every one of them as ended: from inside one
+seat, 408 of 500 worktree records and 13 of 16 of another
+provider's trees read so, their holders running beside it. Such a
+sweep now keeps those trees whole, judged by neither the ended
+rules nor the idle ones, which take what the ended rules keep; and
+tidy and reclaim there keep them too. So does a reader that lists
+namespaces and can't read its own, which may be such a seat. Its
+log line counts them in `heldUntold`, and in `heldUnseen` the
+trees it kept with no holder seen running for another reason:
+from a seat, mostly a holder whose record names another seat's
+namespace, and else that the machine's processes couldn't be read
+well enough to end one. A tree a record with a holder seen
+running keeps, or something in use, is in neither. The outside
+runner's journal line says both. Left as it was: what a session
+asks of a tree by name (taking one up, releasing it, marking or
+re-owning it) still ends such a holder, since refusing would bar
+a seat from every worktree an older version filed; so a release
+inside one seat can still remove a shared snapshot that such a
+holder in another seat reads, and a session re-owning its trees
+still drops such a holder from a record it shares. A half-removed
+tree such a holder joined is kept and counted in neither.
+
 A snapshot a session still open holds goes too, once nothing has
 used it for four hours: clean, with no untracked file, at its pin,
 not locked and holding no submodules. Its use is the latest of its
