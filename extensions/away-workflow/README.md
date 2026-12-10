@@ -146,7 +146,11 @@ outlives the absence it was said in, as below. The want for held
 calls is an `approval` like a panel's, and says `held: true` beside
 it, on the bus and in the presence, so a launcher that rings for an
 approval open at a screen can leave one that nobody can answer
-until you are back. A run that ends
+until you are back. It stands beneath an approval somebody can
+answer now, so that one is what the want says while both stand. A
+session that reloaded onto this code, not restarted, keeps the wants
+it made before and says no `held` until its process starts again. A
+run that ends
 `Done:` or `Waiting:` asks
 you nothing, even when its line ends in a question mark, and takes
 back a question an earlier run asked, since a session you have no

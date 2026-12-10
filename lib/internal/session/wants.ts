@@ -433,7 +433,8 @@ export interface Wants {
 	 * One whose ask only shows something ({@link onlyShows}) is raised
 	 * beneath every raising that does not, and over those that do.
 	 * `held` says it is a call held while the person is away, which the
-	 * want says for as long as that raising is the one it says.
+	 * want says for as long as that raising is the one it says: it is
+	 * raised beneath every raising somebody can answer now.
 	 */
 	raise(
 		kind: WantKind,
@@ -660,9 +661,13 @@ export function createWants(from = Date.now()): Wants {
 			raised: ++raisings,
 		};
 		// Over those that only show, which stand first, and under the rest.
+		// A held call goes there too: nobody can answer it until back, so
+		// over an approval somebody can answer now it would make the whole
+		// want read as held (its council, three reviewers).
 		const beneathIt = want.raisings.filter((one) => one.shows).length;
-		if (beneath || raising.shows) want.raisings.splice(beneathIt, 0, raising);
-		else want.raisings.push(raising);
+		if (beneath || raising.shows || held) {
+			want.raisings.splice(beneathIt, 0, raising);
+		} else want.raisings.push(raising);
 		standing.set(kind, want);
 		if (current === undefined || !sameSaid(before, saidBy(want))) {
 			sayStanding(kind, want);
