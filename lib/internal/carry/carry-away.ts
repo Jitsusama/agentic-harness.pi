@@ -7,10 +7,11 @@
  * runs and the trees no session holds (rest.ts).
  *
  * A tree goes as its origin, its branch and the commit it stood at, with
- * a bundle of the commits no remote has and a patch of what was never
- * committed. One on no branch is skipped and named, its files left where
- * they are on this machine: a snapshot is cut again there when it is
- * wanted. Refusing them closed live sessions and failed whole carries on
+ * a bundle of the commits no remote has (on a cloud room, those its
+ * store lacks: carry.ts) and a patch of what was never committed. One
+ * on no branch is skipped and named, its files left where they are on
+ * this machine: a snapshot is cut again there when it is wanted. Refusing
+ * them closed live sessions and failed whole carries on
  * 23 November, for 2, 11 and 87 such trees, and judging each one clean
  * took seconds a tree in World. One gone from this machine, whose record
  * outlived it, is skipped too, as is a snapshot the work tool pinned
@@ -231,6 +232,7 @@ async function carryAll(
 		largest,
 		watch,
 		pins,
+		carrying.room?.store,
 	);
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
@@ -477,6 +479,7 @@ export async function carryQuestTrees(
 			largest,
 			watch,
 			pins,
+			room?.store,
 			true,
 		);
 		const refused = trees.find((one) => one.kind === "refused");
@@ -528,6 +531,7 @@ async function stageTrees(
 	largest: number,
 	watch: Stopwatch,
 	pins: Pins,
+	store: string | undefined,
 	untilRefused = false,
 ): Promise<TreeCarried[]> {
 	const trees: TreeCarried[] = [];
@@ -544,6 +548,7 @@ async function stageTrees(
 							home,
 							owner,
 							pins.pinned(path) ? pins : undefined,
+							store,
 						),
 					(why) => ({ kind: "refused", path, why }),
 				),
@@ -610,6 +615,7 @@ async function carryTreeAway(
 	home: string,
 	owner: string,
 	pins: Pins | undefined,
+	store: string | undefined,
 ): Promise<TreeCarried> {
 	const ask = async (...args: string[]) => {
 		const said = await exec("git", ["-C", path, ...args]);
@@ -690,13 +696,9 @@ async function carryTreeAway(
 	const sparse = await sparseOf(ask);
 	if (sparse !== undefined && "why" in sparse) return no(sparse.why);
 	const name = nameFor(path, owner);
-	const bundled = await bundleTree(exec, path, into, name);
+	const bundled = await bundleTree(exec, path, into, name, store);
 	if (bundled.kind === "refused") return no(bundled.reason);
-	const head =
-		bundled.kind === "bundled"
-			? bundled.carried.head
-			: await ask("rev-parse", "HEAD");
-	if (head === undefined) return no("git couldn't say what HEAD is.");
+	const head = bundled.kind === "bundled" ? bundled.carried.head : bundled.head;
 	const patched = await patchChanges(exec, path, into, name);
 	if (patched.kind === "refused") return no(patched.reason);
 	const tree: HandedTree = {

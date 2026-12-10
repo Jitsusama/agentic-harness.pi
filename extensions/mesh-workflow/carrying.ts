@@ -94,6 +94,7 @@ import {
 	notesOf,
 	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
+import { roomLeftFor } from "../../lib/internal/carry/room-git.ts";
 import {
 	type Going,
 	type LeavingFrom,
@@ -609,7 +610,7 @@ async function carriedOut(
 	const carried = await timedAct(
 		Date,
 		(timed) => keepTiming(WHO, handover, timed),
-		(watch) => carryWatched(ctx, gathered, places, watch),
+		(watch) => carryWatched(ctx, gathered, places, watch, to),
 	);
 	// Only skipped trees can stay now: on no branch, gone from here, or a
 	// snapshot whose checkout is gone. A carry could take nothing of any.
@@ -728,6 +729,7 @@ async function carryWatched(
 	{ id, quest, trees, notes, above }: Gathered,
 	places: CarryingPlaces,
 	watch: Stopwatch,
+	to: string,
 ) {
 	const sessions = ctx.sessionManager;
 	const file = sessions.getSessionFile();
@@ -746,7 +748,7 @@ async function carryWatched(
 		trees,
 		// On a room a fenced command writes a tree's own settings, which
 		// this git, run outside every fence, puts aside.
-		room: roomShared(),
+		room: roomLeftFor(to, roomShared()),
 		// A snapshot git reads no tree in stays here and keeps nothing back.
 		pinned: keptSnapshots(),
 		fence: fenceKindOf(places.env ?? process.env),

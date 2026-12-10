@@ -20,6 +20,7 @@ import type { Exec } from "../../../../lib/core/exec/index.ts";
 import { GIT_GAVE_UP } from "../../../../lib/internal/carry/last-copy.ts";
 import {
 	ownSettingsAsideOnRoom,
+	roomLeftFor,
 	wholeOrNotRun,
 	whyNotRun,
 } from "../../../../lib/internal/carry/room-git.ts";
@@ -704,6 +705,25 @@ describe("why a carry's git on a room wasn't run", () => {
 		).toBeUndefined();
 		expect(whyNotRun({ code: 1, stdout: "", stderr: "why" })).toBeUndefined();
 		expect(whyNotRun({ code: 0, stdout: "", stderr: "" })).toBeUndefined();
+	});
+});
+
+describe("the room a carry leaves, by the machine it goes to", () => {
+	const room = { trees: "/room/trees", store: "/room/store.git" };
+
+	it("keeps its store for a carry to another room, which makes a tree from its store alone", () => {
+		expect(roomLeftFor("v2s-gcp-provider-lane-2", room)).toEqual(room);
+	});
+
+	// Such a machine fetches what a bundle left out, so a bundle sized by
+	// how far the store is behind would be sent it for nothing.
+	it("names no store for a carry to a machine that is no room, its trees still held", () => {
+		expect(roomLeftFor("desk", room)).toEqual({ trees: "/room/trees" });
+	});
+
+	it("is none off a room, wherever the carry goes", () => {
+		expect(roomLeftFor("v2s-gcp-provider-lane-2", undefined)).toBeUndefined();
+		expect(roomLeftFor("desk", undefined)).toBeUndefined();
 	});
 });
 
