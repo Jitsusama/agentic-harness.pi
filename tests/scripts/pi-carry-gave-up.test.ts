@@ -89,6 +89,9 @@ const LEFT = {
 	whole: false,
 	why: expect.stringContaining("Stopped while waiting for"),
 	lacking: [`${SESSION}.done.json`],
+	again: expect.stringContaining(
+		`type: pi-carry arrive ${QUEST} --from elsewhere-machine --session ${SESSION}. `,
+	),
 };
 
 describe("pi-carry, arriving", () => {
