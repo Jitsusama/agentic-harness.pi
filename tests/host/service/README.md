@@ -8,6 +8,10 @@ Protocol validation, byte framing and session-scoped engine dispatch.
 socket.test.ts checks real private sockets, strict replies and bounded
 transport with H1 ownership and V Terminals, including reconnect. These
 tests use an injected engine with two sessions in one process.
+framing.test.ts cuts what a screen drew into the frames it is sent
+in: each within the most, none ending inside a character.
+long-screen.test.ts sends a viewer that joins a screen of about two
+megabytes over a real socket, read by the host's own reader of frames.
 backend.test.ts drives the backend over the real SessionHost, roster
 and socket with a fake engine: hold before registration, undo of an
 unregistered start, holds kept through stop and failed closes, resume
