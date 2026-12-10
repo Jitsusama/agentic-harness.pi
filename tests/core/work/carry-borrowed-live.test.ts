@@ -137,8 +137,8 @@ describe("bundling a tree that borrows its history and views no remote", () => {
 		});
 	});
 
-	it("names no branch for what only another branch of the lender's holds", async () => {
-		const { lender, tree } = await borrowing();
+	it("bundles what only another branch of the lender's holds, so each need has a name", async () => {
+		const { lender, tree, main } = await borrowing();
 		await git(lender, "checkout", "-q", "-b", "side");
 		const side = await commit(lender, "side");
 		await git(lender, "checkout", "-q", "main");
@@ -150,10 +150,27 @@ describe("bundling a tree that borrows its history and views no remote", () => {
 
 		expect(
 			outcome,
-			"it is left out all the same, and said by its commit alone",
+			"the side branch's commit goes with its own, past the lender's branch",
 		).toMatchObject({
 			kind: "bundled",
-			carried: { commits: 1, needs: [{ commit: side }] },
+			carried: { commits: 2, needs: [{ commit: main, on: "origin/main" }] },
+		});
+	});
+
+	it("bundles all of it, as before, where the lender is on no branch", async () => {
+		const { lender, tree } = await borrowing();
+		await git(lender, "checkout", "-q", "--detach");
+		await commit(tree, "work");
+		const into = folder("handover");
+
+		const outcome = await bundleTree(exec, tree, into, "topic-tree");
+
+		expect(
+			outcome,
+			"with no branch to name what it would need, it needs nothing",
+		).toMatchObject({
+			kind: "bundled",
+			carried: { commits: 4, needs: [] },
 		});
 	});
 
