@@ -5,7 +5,6 @@
  * cloud room nobody is.
  */
 
-import { onRoom } from "../../lib/internal/away/room.ts";
 import { heldCalls, takeBackHeld } from "../../lib/internal/away/state.ts";
 import { TAKE_BACK_ALONE, takenBackSaid } from "./messages.ts";
 
@@ -35,7 +34,7 @@ export function takeBackAsked(params: {
 	const id = numbered(params.withdraw);
 	if (id === undefined) return undefined;
 	if (params.goal !== undefined || params.back === true) return TAKE_BACK_ALONE;
-	return takenBackSaid(id, takeBackHeld(id), heldCalls(), onRoom());
+	return takenBackSaid(id, takeBackHeld(id), heldCalls());
 }
 
 /** What a take-back's call row says, or nothing for any other call. */

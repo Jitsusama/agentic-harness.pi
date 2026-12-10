@@ -1349,14 +1349,16 @@ describe("saying what it wants of the person", () => {
 		expect(snapshot().held, "nothing was taken back").toHaveLength(1);
 	});
 
-	it("tells a room's session that takes a call back to say so to its orchestrator", async () => {
+	it("tells a room's session that takes a call back nothing of its orchestrator", async () => {
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", NO_NODE);
 		const room = activate();
 		await room.fire("session_start");
 		await room.goAway();
 		hold({ guard: "cloud", title: "Production Cloud Change" });
 
-		expect(await room.withdraw(1)).toMatch(/orchestrator/);
+		expect(await room.withdraw(1), "what a room's session is told").toBe(
+			"Took back #1 (Production Cloud Change): it waits on the user no longer, and the call was not made. They are still told of it when they are back.",
+		);
 	});
 
 	it("says the calls held, latest last, until the person is back", async () => {

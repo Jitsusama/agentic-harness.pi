@@ -16,8 +16,8 @@ anything they must act on (in the reply when talking with them,
 and otherwise in its next reply, on a last line starting
 `Needs you:`, or with `mesh_wait` while its run goes on or
 they are away, whoever is above it; on a room, where nothing
-lists it then, as a question to its steward or whoever is
-above; saying who it came from, what happened, why it
+lists it then, with a look of its own, `show_person` and its
+choices; saying who it came from, what happened, why it
 matters and the one thing to do),
 take a question about work to its owner or to `need`, asking
 the orchestrator only who owns one neither finds an owner for,
