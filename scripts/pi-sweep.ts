@@ -80,6 +80,9 @@
  * failed, stamp it couldn't write or reason it didn't sweep goes both
  * there and to the journal, and it exits 1 after any of those or a
  * sweep that failed or left trees unjudged, so its unit shows it.
+ * At every run it also says, in the journal alone, what the host
+ * engine's folders hold (lib/core/session/engine-folders.ts), and
+ * removes none of them.
  *
  * Node runs it as it stands, stripping the types:
  *
@@ -119,6 +122,10 @@ import {
 	sweepCallWatch,
 	sweepMinutes,
 } from "../extensions/work-integration/sweep-call.ts";
+import {
+	countEngineFolders,
+	engineFoldersLine,
+} from "../lib/core/session/engine-folders.ts";
 import type { TreeCallOptions, TreeProvider } from "../lib/core/work/broker.ts";
 import {
 	isTreeProvider,
@@ -780,5 +787,11 @@ if (import.meta.main) {
 	registerHooks({ resolve: harnessFromHere(dirname(import.meta.dirname)) });
 	// Exits outright, so a handle a provider module left open can't keep
 	// the run going until its unit's clock stops it.
-	process.exit(exitCodeOf(await sweepOutside()));
+	const swept = await sweepOutside();
+	// At every run but one stood down for a quiet disk: it reads dates,
+	// removes none, and stops at its half minute.
+	const until = Date.now() + 30_000;
+	if (swept.end !== "skipped")
+		tell(engineFoldersLine(await countEngineFolders({ until })));
+	process.exit(exitCodeOf(swept));
 }

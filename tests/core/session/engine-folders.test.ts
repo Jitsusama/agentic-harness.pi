@@ -1,0 +1,368 @@
+/** The host engine's folders are counted by what the disk says of each. */
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	rm,
+	symlink,
+	utimes,
+	writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	countEngineFolders,
+	engineFoldersLine,
+} from "../../../lib/core/session/engine-folders.ts";
+import { rosterPath } from "../../../lib/core/session/roster.ts";
+
+const A = "a0000000-0000-4000-8000-000000000001";
+const B = "b0000000-0000-4000-8000-000000000002";
+const KEY = "work-attended";
+const DAY = 24 * 60 * 60 * 1000;
+const NONE = { folders: 0, bytes: 0 };
+
+let root: string;
+let from: { engine: string; rosters: string; sessions: string };
+beforeEach(async () => {
+	root = await mkdtemp(join(tmpdir(), "engine-folders-"));
+	from = {
+		engine: join(root, "host-engine"),
+		rosters: join(root, "host-rosters"),
+		sessions: join(root, "sessions"),
+	};
+	// A machine that runs pi has the folder its logs lie under.
+	await mkdir(from.sessions);
+});
+afterEach(async () => {
+	await rm(root, { recursive: true, force: true });
+});
+
+/** A roster for the key holding `held`, so every other id reads unheld. */
+async function roster(held: readonly string[] = []): Promise<void> {
+	await mkdir(from.rosters, { recursive: true });
+	const sessions = held.map((sessionId) => ({
+		sessionId,
+		file: `/sessions/${sessionId}.jsonl`,
+		cwd: "/work",
+		attended: true,
+		since: "2026-11-09T15:00:00.000Z",
+	}));
+	await writeFile(
+		rosterPath(KEY, from.rosters),
+		JSON.stringify({ v: 1, key: KEY, sessions }),
+	);
+}
+
+/** A conversation's folder holding a store of `bytes`, last written `days` ago. */
+async function folder(
+	id: string,
+	bytes: number,
+	days: number,
+	key = KEY,
+): Promise<string> {
+	const at = join(from.engine, key, id);
+	await mkdir(at, { recursive: true });
+	await writeFile(join(at, "durable.sqlite"), "x".repeat(bytes));
+	const then = new Date(Date.now() - days * DAY);
+	await utimes(join(at, "durable.sqlite"), then, then);
+	await utimes(at, then, then);
+	return at;
+}
+
+/** The session log pi keeps for `id`, a folder deep. */
+async function log(id: string): Promise<void> {
+	const dir = join(from.sessions, "--work--");
+	await mkdir(dir, { recursive: true });
+	await writeFile(join(dir, `2026-12-01T00-00-00-000Z_${id}.jsonl`), "{}\n");
+}
+
+describe("counting the host engine's folders", () => {
+	it("counts none where no host ever kept one", async () => {
+		expect(await countEngineFolders(from)).toEqual({
+			held: NONE,
+			unknown: NONE,
+			recent: NONE,
+			logGone: NONE,
+			logStands: NONE,
+			unread: 0,
+			logsRead: true,
+		});
+	});
+
+	it("counts a conversation a roster names as held, however old", async () => {
+		await roster([A]);
+		await folder(A, 300, 90);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.held).toEqual({ folders: 1, bytes: 300 });
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("counts as unknown where the rosters can't say", async () => {
+		// No roster folder: nothing proves the conversation was closed.
+		await folder(A, 300, 90);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.unknown).toEqual({ folders: 1, bytes: 300 });
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("tells an unheld folder written within a day from a quiet one", async () => {
+		await roster();
+		await folder(A, 100, 0.5);
+		await folder(B, 200, 2);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent).toEqual({ folders: 1, bytes: 100 });
+		expect(count.logGone).toEqual({ folders: 1, bytes: 200 });
+	});
+
+	it("reads a folder's last write from what is in it too", async () => {
+		await roster();
+		const at = await folder(A, 100, 30);
+		await writeFile(join(at, "wake"), "now");
+		const long = new Date(Date.now() - 30 * DAY);
+		await utimes(at, long, long);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent).toEqual({ folders: 1, bytes: 103 });
+	});
+
+	it("reads a folder's own date too, which a removal in it moves", async () => {
+		await roster();
+		const at = await folder(A, 100, 30);
+		const now = new Date();
+		await utimes(at, now, now);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent).toEqual({ folders: 1, bytes: 100 });
+	});
+
+	it("tells a quiet unheld folder whose log stands from one whose log is gone", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		await folder(B, 200, 2);
+		await log(A);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
+		expect(count.logGone).toEqual({ folders: 1, bytes: 200 });
+	});
+
+	it("calls no log gone where the logs can't be listed", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		// A file where the sessions folder would be: it won't list.
+		await rm(from.sessions, { recursive: true });
+		await writeFile(from.sessions, "");
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(false);
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("calls no log gone where no sessions folder stands at all", async () => {
+		// A sweeper looking in the wrong place would call every log gone.
+		await roster();
+		await folder(A, 100, 2);
+		await rm(from.sessions, { recursive: true });
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(false);
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("finds the log of a folder named in upper case", async () => {
+		await roster();
+		await folder(A.toUpperCase(), 100, 2);
+		await log(A);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("keeps a held or unknown folder written within a day out of the recent", async () => {
+		await roster([A]);
+		await folder(A, 100, 0);
+		// A key with no roster of its own: held or not isn't known.
+		await folder(B, 200, 0, "work-background");
+
+		const count = await countEngineFolders(from);
+
+		expect(count.held).toEqual({ folders: 1, bytes: 100 });
+		expect(count.unknown).toEqual({ folders: 1, bytes: 200 });
+		expect(count.recent).toEqual(NONE);
+	});
+
+	it("counts as unknown under a key whose own roster is missing", async () => {
+		// Another key's roster reads, and can't speak for this one.
+		await roster();
+		await folder(A, 100, 2);
+		await folder(B, 200, 2, "work-background");
+
+		const count = await countEngineFolders(from);
+
+		expect(count.unknown).toEqual({ folders: 1, bytes: 200 });
+		expect(count.logGone).toEqual({ folders: 1, bytes: 100 });
+	});
+
+	it("leaves out a linked key's folder and a linked conversation's", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		const elsewhere = join(root, "elsewhere");
+		await mkdir(join(elsewhere, B), { recursive: true });
+		await writeFile(join(elsewhere, B, "durable.sqlite"), "x".repeat(900));
+		await symlink(elsewhere, join(from.engine, "work-background"));
+		await symlink(join(elsewhere, B), join(from.engine, KEY, B));
+		const then = new Date(Date.now() - 2 * DAY);
+		await utimes(join(from.engine, KEY), then, then);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logGone).toEqual({ folders: 1, bytes: 100 });
+		expect(count.recent).toEqual(NONE);
+		expect(count.unknown).toEqual(NONE);
+		expect(count.unread).toBe(0);
+	});
+
+	it("counts what it did not reach by its time as unread, under no tally", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		await folder(B, 200, 2);
+
+		const count = await countEngineFolders({ ...from, until: 0 });
+
+		expect(count.unread).toBe(2);
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("counts only a conversation's own folder, and follows no link in one", async () => {
+		await roster();
+		const at = await folder(A, 100, 2);
+		await mkdir(join(from.engine, KEY, "notes"), { recursive: true });
+		await writeFile(join(from.engine, KEY, "left-running.json"), "{}");
+		const heavy = join(root, "heavy");
+		await writeFile(heavy, "x".repeat(5_000));
+		await symlink(heavy, join(at, "linked"));
+		const then = new Date(Date.now() - 2 * DAY);
+		await utimes(at, then, then);
+
+		const count = await countEngineFolders(from);
+
+		// The link's own date is now, so the folder reads as written in.
+		expect(count.recent).toEqual({ folders: 1, bytes: 100 });
+		expect(count.unread).toBe(0);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"counts a folder it can't list as unread, under no tally",
+		async () => {
+			await roster();
+			const at = await folder(A, 100, 2);
+			await chmod(at, 0o000);
+
+			let count: Awaited<ReturnType<typeof countEngineFolders>>;
+			try {
+				count = await countEngineFolders(from);
+			} finally {
+				await chmod(at, 0o700);
+			}
+
+			expect(count.unread).toBe(1);
+			expect(count.logGone).toEqual(NONE);
+		},
+	);
+
+	it.skipIf(process.getuid?.() === 0)(
+		"counts a key's folder it can't list as unread, and the engine's",
+		async () => {
+			await roster();
+			await folder(A, 100, 2);
+			const key = join(from.engine, KEY);
+			const counts: number[] = [];
+			await chmod(key, 0o000);
+			try {
+				counts.push((await countEngineFolders(from)).unread);
+				await chmod(from.engine, 0o000);
+				counts.push((await countEngineFolders(from)).unread);
+			} finally {
+				await chmod(from.engine, 0o700);
+				await chmod(key, 0o700);
+			}
+
+			expect(counts).toEqual([1, 1]);
+		},
+	);
+
+	it.skipIf(process.getuid?.() === 0)(
+		"calls no log gone where one folder of logs won't list",
+		async () => {
+			await roster();
+			await folder(A, 100, 2);
+			await log(B);
+			const closed = join(from.sessions, "--closed--");
+			await mkdir(closed);
+			await chmod(closed, 0o000);
+
+			let count: Awaited<ReturnType<typeof countEngineFolders>>;
+			try {
+				count = await countEngineFolders(from);
+			} finally {
+				await chmod(closed, 0o700);
+			}
+
+			expect(count.logsRead, "the logs were read").toBe(false);
+			expect(count.logGone).toEqual(NONE);
+		},
+	);
+
+	it("says each tally in its own place, and where the logs went unread", () => {
+		const line = engineFoldersLine({
+			held: { folders: 1, bytes: 1024 * 1024 },
+			unknown: { folders: 2, bytes: 2 * 1024 * 1024 },
+			recent: { folders: 3, bytes: 3 * 1024 * 1024 },
+			logGone: { folders: 4, bytes: 4 * 1024 * 1024 },
+			logStands: { folders: 5, bytes: 5 * 1024 * 1024 },
+			unread: 6,
+			logsRead: false,
+		});
+
+		expect(line).toBe(
+			"host engine folders, counted and none removed: 15 (15 MiB); " +
+				"held by a roster 1 (1 MiB); rosters unread 2 (2 MiB); " +
+				"unheld and written within a day 3 (3 MiB); " +
+				"unheld, a day quiet, log gone 4 (4 MiB); " +
+				"unheld, a day quiet, log stands or unread 5 (5 MiB); unread 6",
+		);
+	});
+
+	it("says every tally in one line, and that nothing was removed", async () => {
+		await roster([A]);
+		await folder(A, 3 * 1024 * 1024, 2);
+		await folder(B, 2 * 1024 * 1024, 2);
+
+		const line = engineFoldersLine(await countEngineFolders(from));
+
+		expect(line).toBe(
+			"host engine folders, counted and none removed: 2 (5 MiB); " +
+				"held by a roster 1 (3 MiB); rosters unread 0 (0 MiB); " +
+				"unheld and written within a day 0 (0 MiB); " +
+				"unheld, a day quiet, log gone 1 (2 MiB); " +
+				"unheld, a day quiet, log stands 0 (0 MiB); unread 0",
+		);
+	});
+});
