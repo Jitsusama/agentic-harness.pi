@@ -28,6 +28,9 @@
  *   reader's guess closed inside the last day (which Restore still
  *   offers back) all count as still here, and so does any session
  *   while a record can't be read.
+ * - No holder the records name was on another quest: a README is
+ *   its quest's own sessions' to write, so a line in it alone claims
+ *   no tree another quest's session cut.
  *
  * A tree that doesn't go is left as it was before and said, with why
  * (`saidOfLeft`): it keeps no session from leaving. What it costs:
@@ -251,6 +254,9 @@ export async function questTreesAlong(
 	for (const [folder, path] of listed) {
 		const by = holders.get(folder);
 		const holder = by?.find((id) => id !== session && !gone(id));
+		const theirs = by
+			?.map((id) => sessions.get(id))
+			.find((one) => one?.quest !== undefined && one.quest !== quest);
 		if (by === undefined) {
 			left.push({
 				path,
@@ -260,6 +266,11 @@ export async function questTreesAlong(
 			left.push({
 				path,
 				why: `session ${holder} holds it and isn't known to have left this machine`,
+			});
+		} else if (theirs !== undefined) {
+			left.push({
+				path,
+				why: `session ${theirs.sessionId}, which held it, was on another quest, ${theirs.quest}`,
 			});
 		} else {
 			go.push(path);
