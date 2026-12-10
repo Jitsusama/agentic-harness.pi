@@ -148,7 +148,7 @@ const DONE = ".done.json";
 const PLAIN_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 
 /** A commit's name as git prints it whole. */
-const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+export const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** Where the machine `machine` puts its handovers of `quest`. */
 export function handoverOf(

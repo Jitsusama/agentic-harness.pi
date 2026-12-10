@@ -60,7 +60,7 @@ import {
 	takenOutOf,
 } from "./clone-aside.ts";
 import { asideUnready, keptAt, putAside, putBack } from "./earlier-tree.ts";
-import type { HandedTree } from "./handover.ts";
+import { COMMIT, type HandedTree } from "./handover.ts";
 import { heldFolder, NOT_HELD, saidOfHeld } from "./held-folder.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
@@ -165,7 +165,9 @@ const LEFT_AFTER_MS = 24 * 60 * 60 * 1000;
  * the arriving session's own to put aside, or nothing where it is; left
  * out, as for trees no session held, none is put aside. It is handed
  * the folder that was looked at there before the tree was read, which
- * is the one the move is held to, where one was.
+ * is the one the move is held to, where one was, and whether the
+ * carried tree builds on the one that stands there: on its branch,
+ * at a commit the carried head has behind it.
  */
 export async function roomTree(
 	exec: Exec,
@@ -174,20 +176,28 @@ export async function roomTree(
 	path: string,
 	room: Room,
 	astray: () => string | undefined,
-	notOwn?: (seen?: string) => string | undefined,
+	notOwn?: (seen: string | undefined, builtOn: boolean) => string | undefined,
 ): Promise<Made> {
 	const standing = () => notAsCarried(exec, tree, from, path, room);
 	// Why what stands there stays; nothing where it is put aside.
-	const stays = (other: Other, seen?: string): string | undefined => {
+	const stays = (
+		other: Other,
+		builtOn: boolean,
+		seen?: string,
+	): string | undefined => {
 		if (other.behind !== true || notOwn === undefined) return other.why;
-		const why = notOwn(seen);
+		const why = notOwn(seen, builtOn);
 		return why === undefined ? undefined : `${other.why} ${NOT_ASIDE}: ${why}.`;
 	};
 	const returns = existsSync(path);
 	if (returns) {
 		const other = await standing();
 		if (other === undefined) return { did: "fetched" };
-		const why = stays(other) ?? asideUnready(room.aside);
+		// Whether the carried tree builds on it is only known once that
+		// tree's commits are here, so this first look takes its word for
+		// it and the look after the clone is made asks git.
+		const why =
+			stays(other, other.at !== undefined) ?? asideUnready(room.aside);
 		if (why !== undefined) return { did: "refused", why };
 	}
 	const store = await storeOf(exec, room.store, tree.origin);
@@ -232,7 +242,9 @@ export async function roomTree(
 		// have come to work in it while the carried one was made.
 		// The records are asked about the folder seen before it was read,
 		// the one the move is held to, not whichever stands there by now.
-		const why = stays(other, seen);
+		const builtOn =
+			other.at !== undefined && (await ancestor(git, other.at, tree.head));
+		const why = stays(other, builtOn, seen);
 		if (why !== undefined) return no(why);
 		judged = seen;
 		return undefined;
@@ -410,12 +422,18 @@ async function notAsCarried(
 		return {
 			why: `The tree that stands there has another origin, ${NEVER_WRITTEN}`,
 		};
-	return (await standsAsCarried(git, tree, from))
-		? undefined
-		: {
-				why: `The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN}`,
-				behind: true,
-			};
+	if (await standsAsCarried(git, tree, from)) return undefined;
+	const on = await git.said("symbolic-ref", "-q", "--short", "HEAD");
+	const head = on === tree.branch ? await git.said("rev-parse", "HEAD") : "";
+	const at =
+		head !== undefined && head !== tree.head && COMMIT.test(head)
+			? { at: head }
+			: {};
+	return {
+		why: `The tree that stands there isn't as it was carried: it is on another branch or commit, or holds work of its own, ${NEVER_WRITTEN}`,
+		behind: true,
+		...at,
+	};
 }
 
 /** Why what stands at a tree's place isn't the tree as carried. */
@@ -426,6 +444,14 @@ interface Other {
 	 * elsewhere than carried, as one its session left there does.
 	 */
 	readonly behind?: true;
+	/**
+	 * The commit it stands at, where it is on the carried tree's branch
+	 * at another commit than the carried one: what the carried tree may
+	 * build on. A fenced command can write the tree, so it is a word to
+	 * be checked against the carried commits, never one git is run on
+	 * in the tree itself.
+	 */
+	readonly at?: string;
 }
 
 /** Whether `path` is a folder, not a link to one. */
