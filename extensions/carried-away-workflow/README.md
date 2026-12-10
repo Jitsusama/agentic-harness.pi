@@ -23,8 +23,9 @@ hasn't come back is looked for in the machine's node, and then:
 
 - **It is on another machine.** A row of the node says it runs there,
   or that machine said its arrival came whole, or said one is under
-  way, no longer ago than an arrival may take, since the join waits
-  for one. A pi its holder runs itself names the carried join for that
+  way, no longer ago than an arrival may take (twenty minutes, and
+  a minute more for each MiB its carry's done file sizes, since a
+  long log is that long crossing), since the join waits for one. A pi its holder runs itself names the carried join for that
   machine (`scripts/carried-join.ts`) as what its holder starts next,
   goes quiet and ends as a park, so the window shows the session where
   it lives. Any other pi says what is known of it there, no more than
@@ -44,8 +45,10 @@ hasn't come back is looked for in the machine's node, and then:
 - **No machine says it holds it.** The pi opens nothing and ends the
   same way. Its line says what that keeps, that `mycelium sessions`
   says where each session runs, and the way through. For as long
-  after its carry as an arrival may take, it says the arrival may
-  still be under way.
+  after its carry as an arrival may take, counted the same way, it
+  says the arrival may still be under way. So a carry that died
+  saying nothing is said to be under way that much longer, where it
+  sent a long log.
 
 The way through is `PI_CARRIED_OPEN_HERE=ID pi --session ID`, for a
 session that runs nowhere. It opens the log here, with a line saying

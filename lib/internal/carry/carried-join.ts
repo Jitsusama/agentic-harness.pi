@@ -8,9 +8,9 @@
  * on the other machine after, which may wait on its quest's share, so
  * the row is looked for again and again, each wait longer than the
  * last, for as long as its window is told to: {@link ARRIVAL_WAIT_MS},
- * and longer by what the carry sent (crossing.ts). A row on another machine than
- * the one it went to is a stale copy of this end's and never joined;
- * nor is a row with no words, as one not yet held there.
+ * and longer by what the carry sent (crossing.ts). A row on another
+ * machine than the one it went to is a stale copy of this end's and
+ * never joined; nor is a row with no words, as one not yet held there.
  *
  * The carry may also fail after it closed the session and before
  * anything started there, which its node says in a word beside the

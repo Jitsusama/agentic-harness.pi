@@ -46,9 +46,19 @@ const SLOWEST_MS_A_BYTE = 60_000 / MIB;
  */
 const LONGEST_WAIT_MS = 4 * 60 * 60_000;
 
-/** How long `bytes` are given to cross, at the slowest. */
+/**
+ * The most bytes one shared folder holds, which is the most a carry's
+ * files can be: a done file lies where a fenced command writes, and
+ * its sizes are its own word.
+ */
+const MOST_SHARED_BYTES = 4096 * MIB;
+
+/**
+ * How long `bytes` are given to cross, at the slowest: no longer than
+ * the most a shared folder holds would be, whatever is claimed.
+ */
 export function crossingTakes(bytes: number): number {
-	return bytes * SLOWEST_MS_A_BYTE;
+	return Math.min(bytes, MOST_SHARED_BYTES) * SLOWEST_MS_A_BYTE;
 }
 
 /** Each file `handover` names beside it: its session's and its trees'. */
@@ -96,19 +106,23 @@ export interface Waited {
 /**
  * When an arrival gives up on the files its done file names, and
  * whether that is the longest it waits rather than the time the bytes
- * still to come were given.
+ * still to come were given. The longest is {@link LONGEST_WAIT_MS}, or
+ * the time all it lacked at first was given where that is longer: a
+ * file as large as a share takes is given its whole crossing, and
+ * files that keep coming are waited on no longer than that.
  */
 export function waitsUntil(waited: Waited): {
 	readonly until: number;
 	readonly longest: boolean;
 } {
-	const { start, came, least, owed } = waited;
+	const { start, came, least, owed, most } = waited;
 	const lacking = Math.max(
 		start + least,
 		came + STILL_WAIT_MS + crossingTakes(owed),
 	);
-	const cap = start + LONGEST_WAIT_MS;
-	return { until: Math.min(cap, lacking), longest: cap <= lacking };
+	const cap =
+		start + Math.max(LONGEST_WAIT_MS, STILL_WAIT_MS + crossingTakes(most));
+	return { until: Math.min(cap, lacking), longest: cap < lacking };
 }
 
 /**
@@ -150,5 +164,5 @@ export function followedFor(
 	quests: readonly string[],
 ): number {
 	const sent = sentFrom(workspaces, here, session, quests);
-	return sent === undefined ? ARRIVAL_WAIT_MS : ARRIVAL_WAIT_MS;
+	return ARRIVAL_WAIT_MS + crossingTakes(sent ?? 0);
 }

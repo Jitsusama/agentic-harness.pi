@@ -361,6 +361,25 @@ describe("how long an arrival waits for what its done file names", () => {
 		});
 	});
 
+	it("waits for large files that keep coming no longer than all it lacked at first was given", async () => {
+		const { from, session, come } = await owing(({ bundle, session }) => ({
+			[session]: 300 * MIB,
+			[bundle]: 300 * MIB,
+		}));
+		const clock = fakeClock((now) => {
+			if (now === 304 * MINUTE) come(session);
+		});
+
+		const { said } = await arriveAt(folder(made, "arriving"), from, clock);
+
+		expect(said.at(-1)).toMatchObject({
+			kind: "failed",
+			why: expect.stringContaining(
+				"Waited 605 minutes, the most an arrival waits, with 300.0 MiB still to come",
+			),
+		});
+	});
+
 	it("waits four hours at the most for files that could all have crossed in less, where one keeps coming just inside its time", async () => {
 		const { from, session, come } = await owing(({ bundle, session }) => ({
 			[session]: 100 * MIB,
