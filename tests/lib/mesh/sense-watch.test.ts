@@ -613,6 +613,29 @@ describe("a watch no node will tell", () => {
 		expect(pauses).toEqual([]);
 	});
 
+	it("is lost at once where the node keeps records from the session, at a read or a wait", async () => {
+		const heldBack = { count: 2, why: "it proves the reader by name" };
+		const first = watching();
+		const atRead = listener();
+		first.tray.reads({ records: [], heldBack });
+		taken(first.watcher, atRead.heard);
+		await until("the first watch is lost", () => atRead.lost.length === 1);
+
+		const second = watching();
+		const atWait = listener();
+		taken(second.watcher, atWait.heard);
+		await until("the tray is waited on", () => second.tray.held.length === 1);
+		second.tray.answers({ records: [], heldBack });
+		await until("the second watch is lost", () => atWait.lost.length === 1);
+
+		const why =
+			/keeps this session from the records of 2 of its wants.*data only: it proves the reader by name/;
+		expect(atRead.lost[0]).toMatch(why);
+		expect(atWait.lost[0]).toMatch(why);
+		expect([first.cell.senses, second.cell.senses]).toEqual([[], []]);
+		expect([first.pauses, second.pauses]).toEqual([[], []]);
+	});
+
 	it("reads again a quarter minute on where a wait ends at once with nothing, and is lost once that goes on", async () => {
 		const { watcher, tray, pauses } = watching({ waitedMs: 0 });
 		const { heard, lost } = listener();

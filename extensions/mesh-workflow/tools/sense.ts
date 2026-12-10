@@ -63,7 +63,11 @@ import {
 	senseOf,
 } from "../../../lib/mesh/sense.ts";
 import {
+	type HeldBackSaid,
+	hearingHeldBack,
+	heldBackWords,
 	markOf,
+	passedOver,
 	READ_CHARS,
 	type Sensed,
 	saysSomething,
@@ -72,6 +76,8 @@ import {
 	type TrayAnswer,
 	WAIT_CHARS,
 	WAIT_MOST_SECONDS,
+	waitHeldBack,
+	wantHeldBack,
 	wantOf,
 } from "../../../lib/mesh/sensed.ts";
 import { count } from "../../../lib/ui/count.ts";
@@ -98,7 +104,7 @@ export interface SenseParams {
 type Seen = Record<string, string>;
 
 /** What one session's tool keeps between its calls. */
-export interface SenseState {
+export interface SenseState extends HeldBackSaid {
 	/** The wait under way, when one is. */
 	waiting?: Job;
 	/** End the wait under way now, said in the run that ends it. */
@@ -255,13 +261,6 @@ function see(
 	state.seen = seen;
 }
 
-/** What is said of lines of the tray this harness couldn't read. */
-function passedOver(passed: number): string {
-	return passed > 0
-		? ` ${count(passed, "line")} of the tray ${passed === 1 ? "wasn't" : "weren't"} readable by this harness and ${passed === 1 ? "was" : "were"} passed over; a newer node may say more than this version reads.`
-		: "";
-}
-
 /** Whether a wait of this session's is still under way. */
 function underWay(state: SenseState): Job | undefined {
 	return state.waiting !== undefined && !state.waiting.signal.aborted
@@ -316,6 +315,8 @@ async function want(
 			{ sense: made, tray: false },
 		);
 	}
+	const kept = wantHeldBack(tray, sensing.state);
+	if (kept !== undefined) return answer(`${said}${kept}`, { sense: made });
 	if (watched !== undefined) {
 		// The node took it when its watch said it, and a wait under way
 		// has asked past its record: said now, so no word of it is lost.
@@ -424,7 +425,7 @@ async function read(
 	see(sensing.state, records, true);
 	const passed = passedOver(tray.passed ?? 0);
 	return answer(
-		`${sensedText(senses, records, READ_CHARS)}${passed ? `\n\n${passed.trim()}` : ""}${beside}`,
+		`${sensedText(senses, records, READ_CHARS)}${passed ? `\n\n${passed.trim()}` : ""}${heldBackWords(tray, sensing.state)}${beside}`,
 		{ senses, records },
 	);
 }
@@ -556,6 +557,8 @@ async function wordBy(
 	const standing = await tray.read(undefined, signal);
 	if (signal.aborted) return undefined;
 	if ("unanswered" in standing) return unread(standing);
+	const first = waitHeldBack(standing, state);
+	if (first !== undefined) return { summary: first };
 	let passed = standing.passed ?? 0;
 	const stood = ofOwn(state, standing.records);
 	const fresh = unseen(state, stood).filter(saysSomething);
@@ -653,7 +656,8 @@ function arm(waiting: Waiting, job: Job, until: number): Armed {
 		armed.stop();
 		job.finish({ summary: "The wait ended: its cell lowered what it wanted." });
 	};
-	wordBy(waiting, until, signal)
+	const heard = hearingHeldBack(waiting.tray, waiting.state);
+	wordBy({ ...waiting, tray: heard.tray }, until, signal)
 		.catch(
 			(error: unknown): Outcome => ({
 				summary: `The wait for word of what this cell wants ended unread: ${error instanceof Error ? error.message : String(error)}.`,
@@ -663,7 +667,7 @@ function arm(waiting: Waiting, job: Job, until: number): Armed {
 		.then((outcome) => {
 			const quiet = signal.aborted;
 			over();
-			if (!quiet && outcome) job.finish(outcome);
+			if (!quiet && outcome) job.finish(heard.told(outcome));
 		});
 	return armed;
 }
