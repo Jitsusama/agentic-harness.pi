@@ -192,6 +192,8 @@ export interface CleanupSummary {
 	 */
 	readonly held: number;
 	readonly warnings: readonly string[];
+	/** Said by a bounded sweep: the bytes the runs it removed held. */
+	readonly bytes?: number;
 	/** Said where a bounded sweep stopped at the most it takes. */
 	readonly full?: true;
 	/** Said where a bounded sweep did not run: one began too lately. */
@@ -202,6 +204,11 @@ const SCHEMA_VERSION = 1;
 
 /** Where a bounded sweep's last pass is written down, beside the runs. */
 const SWEPT_STAMP = ".runs-swept.json";
+
+/** The stamp of the bounded sweep of the runs kept under `stateDir`. */
+export function runsSweptStamp(stateDir: string): string {
+	return join(stateDir, SWEPT_STAMP);
+}
 
 /** File-backed artifact store for supervised reviewer runs. */
 export class ReviewerArtifactsStore {
@@ -363,7 +370,7 @@ export class ReviewerArtifactsStore {
 		const { bounded } = policy;
 		if (bounded === undefined) return this.sweep(policy);
 		return onePass(this.runsDir, async () => {
-			const stamp = join(this.stateDir, SWEPT_STAMP);
+			const stamp = runsSweptStamp(this.stateDir);
 			const began = policy.now?.getTime() ?? Date.now();
 			if (passHeldOff(await lastPass(stamp), began, bounded.everyMs))
 				return { removed: 0, kept: 0, held: 0, warnings: [], heldOff: true };
@@ -372,11 +379,12 @@ export class ReviewerArtifactsStore {
 			// off and the sweep runs all the same.
 			await stampPass(stamp, { began }).catch(() => undefined);
 			const swept = await this.sweep(policy);
-			const { removed, full } = swept;
+			const { removed, bytes, full } = swept;
 			await stampPass(stamp, {
 				began,
 				ended: Date.now(),
 				removed,
+				...(bytes === undefined ? {} : { bytes }),
 				...(full ? { full } : {}),
 			}).catch(() => undefined);
 			return swept;
@@ -505,7 +513,14 @@ export class ReviewerArtifactsStore {
 		// left that it would have taken: the next sweep is an hour on
 		// either way, and finds out.
 		const full = most !== undefined && passFull(took, most);
-		return { removed, kept, held, warnings, ...(full ? { full } : {}) };
+		return {
+			removed,
+			kept,
+			held,
+			warnings,
+			...(most === undefined ? {} : { bytes: took.bytes }),
+			...(full ? { full } : {}),
+		};
 	}
 }
 
