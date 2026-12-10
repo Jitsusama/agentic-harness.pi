@@ -43,7 +43,7 @@ const TOLD_HERE =
 
 /** How a room's session with somebody above it tells the person. */
 const TOLD_FROM_A_ROOM =
-	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with show_person and its choices, which reaches their launcher as a row of your own that they answer in place, their pick coming back to you as a message (where it opens nothing else, kind terminal with this session's id, $PI_SESSION_ID, as its target)";
+	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with show_person and its choices, which reaches their launcher as a row of your own that they answer in place, their pick coming back to you as a message (where it opens nothing else, kind terminal with this session's id, $PI_SESSION_ID, as its target; one look stands at a target, a later one taking its place, so ask in one look all that is open)";
 
 describe("glances in a digest", () => {
 	const OTHERS =

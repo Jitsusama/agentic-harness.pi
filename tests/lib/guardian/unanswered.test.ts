@@ -47,7 +47,7 @@ beforeEach(() => {
 	cases += 1;
 	vi.setSystemTime(Date.UTC(2031, 0, cases));
 	panels = [];
-	// A room's refusals say more; these are a desk's but where a case says.
+	// A desk's, but where a case says it is a room's.
 	vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
 	restoreSessionModes({});
 	setConfiguredModes({});
@@ -280,8 +280,9 @@ describe("an approval panel nobody answers", () => {
 		const asked = asker()(shown.show);
 		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
 
-		expect(await asked).toMatchObject({
-			takenBack: expect.not.stringContaining("orchestrator"),
+		expect(await asked, "what it is told, whole as a desk's is").toEqual({
+			takenBack:
+				"Not done (Send): the t-send guard asked the person, and nobody answered its panel in ten minutes, so it was taken back. Nothing was sent. Carry on with work that does not depend on it, and do not try another way round the gate. Do not make the call again until the person shows they are here, as a line they type does; if it is still wanted then, make it again and they will be asked.",
 		});
 	});
 });

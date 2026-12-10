@@ -1356,9 +1356,9 @@ describe("saying what it wants of the person", () => {
 		await room.goAway();
 		hold({ guard: "cloud", title: "Production Cloud Change" });
 
-		const said = await room.withdraw(1);
-		expect(said).toMatch(/^Took back #1/);
-		expect(said).not.toMatch(/orchestrator/);
+		expect(await room.withdraw(1), "what a room's session is told").toBe(
+			"Took back #1 (Production Cloud Change): it waits on the user no longer, and the call was not made. They are still told of it when they are back.",
+		);
 	});
 
 	it("says the calls held, latest last, until the person is back", async () => {
