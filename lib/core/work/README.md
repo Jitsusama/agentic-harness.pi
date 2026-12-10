@@ -45,9 +45,12 @@ common git folder, taken by its real path with no trailing slash
   how it ended, how to rerun it and its last 40 lines.
 
 Beside those it holds one switch, `nodeWordFrees`, which only as
-`true` lets the node's word count a claimed tree spent
+`true` lets the node's word take a claimed tree outright
 (`node-frees-config.ts`); the sweep's notes in
 `extensions/work-integration/README.md` say why it is off by default.
+It guards that take alone: off or on, a sweep that paces its removals
+puts a claimed tree's work aside under a ref by the node's whole word
+(`sweep.ts`).
 With it on, a tree the node says `lesser` counts as spent only once
 its caller's `leftUnseen` finds no sign of a session of it having
 left alive (`node-frees.ts`): one look (`unseenLook`) for a sweep's

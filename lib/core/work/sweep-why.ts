@@ -51,6 +51,22 @@ export const ENDED_AT_PIN = `${ENDED}; ${CLEAN}; it stood at the commit it was c
 export const ENDED_PUT_ASIDE = `${ENDED}; the work only it held was put aside whole under the ref this names, and git read the tree as holding nothing more before it went`;
 
 /**
+ * The word a claimed tree's work went aside by: what the node's
+ * reader said of every record of it, held to as node-frees.ts holds
+ * a word that frees, with nothing weighed where it said less.
+ */
+export const CLAIM_SPENT_BY_NODE =
+	"the machine's node said every session it was cut for had ended, and that it watched each one leave";
+
+/**
+ * A git worktree a quest claimed, whose claim the node's word counted
+ * spent: its work was put aside whole as {@link ENDED_PUT_ASIDE}
+ * says, whatever it held, a branch or a commit no remote holds among
+ * it. The entry names the ref and the quests that claimed it.
+ */
+export const ENDED_CLAIM_PUT_ASIDE = `${ENDED}; a quest claimed it, and ${CLAIM_SPENT_BY_NODE}; its work was put aside whole under the ref this names, and git read the tree as holding nothing more before it went`;
+
+/**
  * Another provider's tree, which the sweep read only as still for a
  * day: what it holds is judged by the provider that cut it, named so
  * a wrong take says whose judgement it was.

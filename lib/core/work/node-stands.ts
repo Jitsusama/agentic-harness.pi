@@ -80,6 +80,15 @@ export interface NodeStands {
 	answers?: readonly (readonly ClaimSaid[])[];
 	/** Why {@link answers} is left out, where it is. */
 	unfreed?: string;
+	/**
+	 * Each node's answer record by record wherever every node asked
+	 * answered whole and was asked as {@link answers} must be, whatever
+	 * this machine's switch for the word to free says: what the work of
+	 * a claimed tree is put aside by (sweep.ts), which costs a tree that
+	 * comes back whole from its ref where the word was wrong. Never what
+	 * a tree is taken outright by.
+	 */
+	whole?: readonly (readonly ClaimSaid[])[];
 	/** The nodes the system's own reader couldn't read, where it read others. */
 	blind?: NodeBlind;
 }
@@ -124,6 +133,18 @@ export interface NodeTally {
 	 * (node-frees.ts).
 	 */
 	unspent?: Record<string, number>;
+	/**
+	 * The ended trees a quest claimed whose work was put aside and that
+	 * went, their claim counted spent by {@link NodeStands.whole}: apart
+	 * from {@link spent}, which the switch alone allows.
+	 */
+	asideClaimSpent?: number;
+	/**
+	 * Why each claimed tree the whole word did not count spent stays,
+	 * by reason, as {@link unspent} says of the word that frees: said
+	 * by a run that may put work aside, whatever the switch says.
+	 */
+	asideUnspent?: Record<string, number>;
 	/**
 	 * Which realm's node the system's own reader couldn't read, why in
 	 * the reader's words, and how many trees the nodes it did read say
