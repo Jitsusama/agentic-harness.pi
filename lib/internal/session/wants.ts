@@ -91,6 +91,12 @@ export type WantEvent =
 			readonly asked?: string;
 			/** The choices it can be answered with, when it is an ask. */
 			readonly ask?: WantAsk;
+			/**
+			 * Set where it is a call held while the person is away: it
+			 * waits for them to be back and asks nothing of them now, where
+			 * an approval open at a screen does.
+			 */
+			readonly held?: true;
 	  }
 	| { readonly kind: WantKind; readonly said: null };
 
@@ -426,6 +432,9 @@ export interface Wants {
 	 * the whole of what it asks, said beside its line (see `wholeAsk`).
 	 * One whose ask only shows something ({@link onlyShows}) is raised
 	 * beneath every raising that does not, and over those that do.
+	 * `held` says it is a call held while the person is away, which the
+	 * want says for as long as that raising is the one it says: it is
+	 * raised beneath every raising somebody can answer now.
 	 */
 	raise(
 		kind: WantKind,
@@ -433,6 +442,7 @@ export interface Wants {
 		now?: Date,
 		ask?: AskedWant,
 		asked?: string,
+		held?: boolean,
 	): () => void;
 	/**
 	 * Change what the raising `lower` lowers says, where it stands, keeping
@@ -479,6 +489,8 @@ interface Raising {
 	said: string;
 	asked?: string;
 	readonly ask?: AskedWant;
+	/** Whether it is a call held while the person is away. */
+	readonly held: boolean;
 	/** Whether its ask only shows the person something. */
 	readonly shows: boolean;
 	/** Which raising it is, among all its session's wants raised. */
@@ -507,6 +519,7 @@ interface Said {
 	readonly said: string;
 	readonly asked?: string;
 	readonly ask?: AskedWant;
+	readonly held?: boolean;
 	readonly raised?: number;
 }
 
@@ -520,6 +533,7 @@ function sameSaid(one: Said | undefined, other: Said | undefined): boolean {
 	return (
 		one?.said === other?.said &&
 		one?.asked === other?.asked &&
+		(one?.held ?? false) === (other?.held ?? false) &&
 		one?.ask === other?.ask &&
 		// An ask is said with its raising, so two raisings of one ask differ.
 		(one?.ask === undefined || one?.raised === other?.raised)
@@ -596,6 +610,7 @@ export function createWants(from = Date.now()): Wants {
 			said: now.said,
 			...(now.asked === undefined ? {} : { asked: now.asked }),
 			...(now.ask ? { ask: choicesOf(now.ask, now.raised) } : {}),
+			...(now.held ? { held: true as const } : {}),
 		});
 	};
 	const end = (kind: WantKind) => {
@@ -626,6 +641,7 @@ export function createWants(from = Date.now()): Wants {
 		ask: AskedWant | undefined,
 		asked: string | undefined,
 		beneath: boolean,
+		held: boolean,
 	): (() => void) => {
 		const line = lineOf(said);
 		const whole = wholeOf(asked, line);
@@ -640,13 +656,18 @@ export function createWants(from = Date.now()): Wants {
 			said: line,
 			...(whole === undefined ? {} : { asked: whole }),
 			...(ask === undefined ? {} : { ask }),
+			held,
 			shows: onlyShows(kind, ask),
 			raised: ++raisings,
 		};
 		// Over those that only show, which stand first, and under the rest.
+		// A held call goes there too: nobody can answer it until back, so
+		// over an approval somebody can answer now it would make the whole
+		// want read as held (its council, three reviewers).
 		const beneathIt = want.raisings.filter((one) => one.shows).length;
-		if (beneath || raising.shows) want.raisings.splice(beneathIt, 0, raising);
-		else want.raisings.push(raising);
+		if (beneath || raising.shows || held) {
+			want.raisings.splice(beneathIt, 0, raising);
+		} else want.raisings.push(raising);
 		standing.set(kind, want);
 		if (current === undefined || !sameSaid(before, saidBy(want))) {
 			sayStanding(kind, want);
@@ -689,10 +710,16 @@ export function createWants(from = Date.now()): Wants {
 			}
 			return true;
 		},
-		raise: (kind, said, now = new Date(), ask = undefined, asked = undefined) =>
-			raise(kind, said, now, ask, asked, false),
+		raise: (
+			kind,
+			said,
+			now = new Date(),
+			ask = undefined,
+			asked = undefined,
+			held = false,
+		) => raise(kind, said, now, ask, asked, false, held),
 		raiseBeneath: (kind, said) =>
-			raise(kind, said, new Date(), undefined, undefined, true),
+			raise(kind, said, new Date(), undefined, undefined, true, false),
 		saidNow(lower) {
 			const place = places.get(lower);
 			return (
@@ -763,9 +790,16 @@ export function sessionWants(): Wants {
 export interface OwnWants {
 	/**
 	 * Say this kind is wanted, keeping when it was first wanted, with the
-	 * whole of what it asks when that says more than its line.
+	 * whole of what it asks when that says more than its line, and
+	 * whether it is a call held while the person is away.
 	 */
-	say(kind: WantKind, said: string, now?: Date, asked?: string): void;
+	say(
+		kind: WantKind,
+		said: string,
+		now?: Date,
+		asked?: string,
+		held?: boolean,
+	): void;
 	/** This caller no longer wants this kind. */
 	settle(kind: WantKind): void;
 }
@@ -840,21 +874,25 @@ export function forgetWants(): void {
 
 /** One raising per kind on these wants, replaced as what it says changes. */
 export function createOwnWants(wants: Wants): OwnWants {
-	const lowers = new Map<WantKind, () => void>();
+	const raised = new Map<WantKind, { lower: () => void; held: boolean }>();
 	return {
-		say(kind, said, now, asked) {
+		say(kind, said, now, asked, held = false) {
 			// Said in place where it still stands, so it keeps its place under
 			// any newer raising; else raised anew before the old is lowered,
-			// so the want never ends between the two and keeps its start.
-			const before = lowers.get(kind);
-			if (before && wants.resay?.(before, said, asked)) return;
-			const lower = wants.raise(kind, said, now, undefined, asked);
-			before?.();
-			lowers.set(kind, lower);
+			// so the want never ends between the two and keeps its start. A
+			// raising is held or not for as long as it stands, so one whose
+			// answer to that changes is raised anew too.
+			const before = raised.get(kind);
+			if (before?.held === held && wants.resay?.(before.lower, said, asked)) {
+				return;
+			}
+			const lower = wants.raise(kind, said, now, undefined, asked, held);
+			before?.lower();
+			raised.set(kind, { lower, held });
 		},
 		settle(kind) {
-			lowers.get(kind)?.();
-			lowers.delete(kind);
+			raised.get(kind)?.lower();
+			raised.delete(kind);
 		},
 	};
 }

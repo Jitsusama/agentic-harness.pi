@@ -16,9 +16,19 @@
  * twice; with no screen, or while he's away, it refuses all three.
  *
  * A gateway Slack tool counts as a write unless its name says it reads
- * (`slack_read_`, `slack_search_`, `slack_find_`, `slack_who_am_i`) or
- * it only saves a draft Joel sends himself, so a tool the gateway adds
- * later is asked about until it's known.
+ * (`slack_read_`, `slack_search_`, `slack_find_`, `slack_get_`,
+ * `slack_who_am_i`) or it only saves a draft Joel sends himself, so a
+ * tool the gateway adds later is asked about until it's known.
+ * `slack_get_` names no tool of the gateway's today: it is what a
+ * model reaches for when it guesses a look-up, and the gateway answers
+ * such a guess that there is no such tool, which costs nothing, where
+ * holding it for an absent person stopped the work and rang for them
+ * (10 December). `slack_list_` is not among them, since Slack has lists
+ * that are written to, and a tool named for one would pass as a read.
+ * A `slack_get_` name with a word that acts in it (`create`, `upload`,
+ * `post` and the like) is asked about all the same. A later tool named
+ * `slack_get_` and nothing that acts, which writes, would pass: the
+ * whole cure is to read what the gateway lists, a row of its own.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -85,7 +95,18 @@ const LONGEST_NAME = 40;
 const PAST_SHOWING = `wasn't run, and nobody was asked: it would send more than ${MOST_FIELDS} fields, or a field whose name is longer than ${LONGEST_NAME} characters, which is more than the person can be shown at once. Send only the fields the tool takes.`;
 
 /** Gateway Slack tools that read, by how their names begin. */
-const READS = /^slack_(read_|search_|find_|who_am_i$)/;
+const READS = /^slack_(read_|search_|find_|get_|who_am_i$)/;
+
+/** A name that says it gets, the one opening no tool of the gateway's has. */
+const GETS = /^slack_get_/;
+
+/**
+ * A word of a name that says its tool acts. A name that gets and says
+ * this too is asked about: Slack's own names open so for a get-or-make
+ * of a conversation and for the address an upload starts at.
+ */
+const ACTS =
+	/_(?:create|make|open|upload|add|post|send|set|update|edit|delete|remove|archive|join|leave|invite|kick|write|put|mark|pin|react|schedule|start)(?:_|$)/;
 
 /** Gateway Slack tools that only save a draft for Joel to send. */
 const DRAFTS = new Set(["slack_send_message_draft"]);
@@ -201,7 +222,8 @@ function isPastShowing(fields: Record<string, unknown> = {}): boolean {
 
 /** Whether a gateway tool, by its folded name, writes to Slack. */
 function writesToSlack(tool: string): boolean {
-	return tool.startsWith("slack_") && !READS.test(tool) && !DRAFTS.has(tool);
+	if (!tool.startsWith("slack_") || DRAFTS.has(tool)) return false;
+	return !READS.test(tool) || (GETS.test(tool) && ACTS.test(tool));
 }
 
 /**

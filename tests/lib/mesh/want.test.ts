@@ -38,6 +38,17 @@ describe("a want", () => {
 		expect(long?.said).toMatch(/\u2026$/);
 	});
 
+	it("reads that it is a held call only where that is said plainly", () => {
+		const since = "2026-10-22T08:00:00Z";
+		const read = (held: unknown) =>
+			wantFrom({ kind: "approval", since, said: "Holds a call", held });
+
+		expect(read(true)).toMatchObject({ held: true });
+		for (const other of [false, "true", 1, null, undefined, {}]) {
+			expect(read(other), String(other)).not.toHaveProperty("held");
+		}
+	});
+
 	it("reads its whole ask from outside, held as the session holds it", () => {
 		const since = "2026-10-22T08:00:00Z";
 		const read = (asked: unknown) =>
@@ -157,6 +168,36 @@ describe("a want", () => {
 		expect(shownFirst([look, older]), "none asks").toBe(older);
 		expect(shownFirst([question, blocked])).toBe(question);
 		expect(shownFirst([])).toBeUndefined();
+	});
+
+	// A launcher leaves a held call be, so said first it would hide a
+	// want raised after it that somebody can answer now.
+	it("says first one somebody can answer, though a held call stood longer", () => {
+		const held = {
+			id: wantId("approval", "2026-10-22T06:00:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-10-22T06:00:00.000Z",
+			said: "Holds a call for you: Open PR #1",
+			held: true as const,
+		};
+		const look = {
+			id: wantId("approval", "2026-10-22T05:00:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-10-22T05:00:00.000Z",
+			said: "Look: the page",
+			ask: { choices: [{ value: "seen", label: "Just See" }] },
+		};
+		const blocked = {
+			id: wantId("blocked", "2026-10-22T09:00:00.000Z"),
+			kind: "blocked" as const,
+			since: "2026-10-22T09:00:00.000Z",
+			said: "No disk left",
+		};
+
+		expect(shownFirst([held, blocked])).toBe(blocked);
+		expect(shownFirst([look, held, blocked])).toBe(blocked);
+		expect(shownFirst([look, held]), "a held call over a look").toBe(held);
+		expect(shownFirst([held]), "only it stands").toBe(held);
 	});
 
 	it("is a secret ask sent home when read from outside, and never the person's to see as a want", () => {

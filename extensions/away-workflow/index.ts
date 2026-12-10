@@ -301,7 +301,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		}
 		const said = heldWant(now.held);
 		if (said) {
-			wanting.say("approval", said, undefined, heldAsk(now.held));
+			// Said as held: it waits for them to be back and nobody can
+			// answer it now, which a reader ringing for approvals must know.
+			wanting.say("approval", said, undefined, heldAsk(now.held), true);
 			return;
 		}
 		// None held, or the last taken back: nothing waits on them for it.
