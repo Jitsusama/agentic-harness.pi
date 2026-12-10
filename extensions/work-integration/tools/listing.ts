@@ -135,7 +135,7 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
  * name nobody, and processes said as anything but none keep the mark.
  */
 function namedOn(tree: HeldTree, session: string | undefined): boolean {
-	if (session === undefined || tree.arrived === undefined) return false;
+	if (tree.arrived === undefined) return false;
 	const { owners, sessions }: { owners?: unknown; sessions?: unknown } = tree;
 	const unheld =
 		owners === undefined || (Array.isArray(owners) && owners.length === 0);
