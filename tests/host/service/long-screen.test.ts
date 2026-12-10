@@ -41,6 +41,41 @@ async function* framesOf(socket: Socket) {
 }
 
 describe("a long screen sent to a viewer that joins", () => {
+	it("is said in the journal where the host hangs up on a window too far behind for what its screen drew", async () => {
+		const said: string[] = [];
+		const path = join(dir, "host.sock");
+		listener = await listenControl({
+			path,
+			backend: {
+				identity: { key: "work-attended", owner: { pid: 1, startedAt: 1 } },
+				execute: async () => null,
+			},
+			viewer: {
+				attach: (_request, sink) => {
+					sink.write("x".repeat(4 * 1024 * 1024 + 1));
+					return { input: () => {}, resize: () => {}, detach: () => {} };
+				},
+			},
+			report: () => {},
+			say: (line) => said.push(line),
+		});
+		const socket = createConnection(path);
+		const frames = framesOf(socket);
+		socket.write(
+			`${JSON.stringify({ v: 1, id: "view", op: "attach", sessionId: session, rows: 20, columns: 80 })}\n`,
+		);
+
+		expect((await frames.next()).value).toMatchObject({ ok: true });
+		expect((await frames.next()).done, "the host hung up").toBe(true);
+		expect(said).toEqual([
+			expect.stringMatching(
+				new RegExp(
+					`^${session}: hung up on it [0-9]+ bytes behind, with 4194305 more to send$`,
+				),
+			),
+		]);
+	});
+
 	it("goes in frames small enough for a reader of the host's frames, none cut inside a character", async () => {
 		// Escapes, which JSON writes as six bytes each, then characters of
 		// two units, the first at an odd place so a cut at an even one

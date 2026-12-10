@@ -420,6 +420,7 @@ input pipeline or screen. No unit or running host is installed yet.
   answer, which names one, as an invalid result, though the snapshot
   was written; its raw file waits for the sweep.
 - framing.ts: bounded UTF-8 JSON lines; only LF separates records.
+  Also cuts what a screen drew into the frames it is sent in.
 - dispatch.ts: validates before engine calls and binds targeted calls
   through core/session's withSession; forwards failures to the host journal.
 - server.ts: private Unix listener, bounded writes, scoped viewer input
@@ -712,7 +713,11 @@ says who asked. Attached viewer events are input, resize, edited and
 leave, which a viewer sends as its window is closed by hand. Frames
 to a viewer are output, edit, suspend, detached and restarting. The listener
 owns a mode-0600 socket inside a user-owned mode-0700 directory. Viewer
-output is bounded at 4 MiB pending writes; EOF detaches only the viewer.
+output is bounded at 4 MiB pending writes, and the journal says when a
+viewer is hung up on for it; EOF detaches only the viewer. What a
+screen drew in a tick goes in frames under a megabyte each as written,
+none ending inside a character, so a joining viewer's long screen
+passes a reader that holds a frame to that.
 Attach replies precede initial screen output on the same connection.
 Close, release, abort and drain over a socket require expectedHost discovery
 identity. Direct internal dispatch still permits an unguarded request.
