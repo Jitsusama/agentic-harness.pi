@@ -58,7 +58,7 @@ import {
 	withinHome,
 	writeHandover,
 } from "./handover.ts";
-import { folderAt, heldOnce } from "./held-once.ts";
+import { folderAt, folderNamed, heldOnce } from "./held-once.ts";
 import {
 	checkoutSaid,
 	GIT_GAVE_UP,
@@ -140,6 +140,11 @@ export interface Carrying {
 	 * carries what it can.
 	 */
 	readonly whole?: boolean;
+	/**
+	 * Trees among `trees` a whole carry goes without where they are
+	 * refused: its quest's, which only go along (quest-trees-along.ts).
+	 */
+	readonly optional?: readonly string[];
 	/**
 	 * Times the carry's steps: its session file, each tree and its done
 	 * file, a refused tree said to have failed. A carry no one times keeps
@@ -234,9 +239,12 @@ async function carryAll(
 		pins,
 		carrying.room?.store,
 	);
-	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
-		throw new CarryNotWhole(trees);
-	}
+	const optional = new Set(
+		(carrying.optional ?? []).map((path) => folderNamed(path, home)),
+	);
+	const keeps = (one: TreeCarried) =>
+		one.kind === "refused" && !optional.has(folderNamed(one.path, home));
+	if (carrying.whole && trees.some(keeps)) throw new CarryNotWhole(trees);
 	// Whole or not: placing would take the earlier done file out, where
 	// a tree this carry tried was refused for it.
 	const last = await lastCopiesOf(carrying.exec, pins, trees);
