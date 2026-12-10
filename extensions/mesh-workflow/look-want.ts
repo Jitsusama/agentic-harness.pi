@@ -27,6 +27,7 @@ import { sessionCell } from "../../lib/core/session/index.ts";
 import {
 	type GivenAnswer,
 	LOOK_PART_CHARS,
+	LOOK_TEXT_CHARS,
 	lookFrom,
 	SEEN,
 	sessionWants,
@@ -35,6 +36,7 @@ import {
 } from "../../lib/internal/session/wants.ts";
 import type { Look } from "../../lib/mesh/looks/looks.ts";
 import { outsideTargetRefusal } from "../../lib/mesh/looks/target.ts";
+import { lookTextOf } from "../../lib/mesh/looks/text.ts";
 
 /** What a look raised as a want names, as the launcher reads it back. */
 interface Crossing {
@@ -189,6 +191,10 @@ export function raiseLook(
 		(one.kind === look.kind && one.target === look.target) ||
 		(thread !== undefined && one.thread === thread);
 	const before = raisedOn(wants).filter(replaced);
+	// A file's path names a file of this machine alone, so its text goes
+	// with it: a launcher on another machine opens the words.
+	const carried =
+		look.kind === "file" ? lookTextOf(look.target, LOOK_TEXT_CHARS) : undefined;
 	// Taken only once the person answers, long after the raise returned.
 	const lower: () => void = wants.raise(
 		"approval",
@@ -203,6 +209,8 @@ export function raiseLook(
 				target: look.target,
 				title: look.title,
 				...(thread === undefined ? {} : { thread }),
+				...(carried === undefined ? {} : { text: carried.text }),
+				...(carried?.cut === true ? { cut: true } : {}),
 			},
 			take(given) {
 				// Told before it is lowered, so a pick that can't be told leaves

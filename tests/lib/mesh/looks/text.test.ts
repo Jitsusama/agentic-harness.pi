@@ -62,6 +62,24 @@ describe("lookTextOf", () => {
 		});
 	});
 
+	it("cuts neither a pair of characters nor a read's last one in two", () => {
+		const faces = "\u{1f600}".repeat(50);
+
+		expect(lookTextOf(file("faces.md", faces), 3)).toEqual({
+			text: "\u{1f600}",
+			cut: true,
+		});
+	});
+
+	it("says a file cut whose unread rest is all it lost", () => {
+		const padded = `ab${"\r".repeat(400)}`;
+
+		expect(lookTextOf(file("padded.md", padded), 100)).toEqual({
+			text: "ab",
+			cut: true,
+		});
+	});
+
 	it("drops control and format characters, keeping line breaks and tabs", () => {
 		const marked = "one\u0007\ttwo\u202e\r\nthree\u001b[31m\n";
 
@@ -74,7 +92,12 @@ describe("lookTextOf", () => {
 	it("answers nothing for what is not text, or can't be read", () => {
 		const binary = file("image.png", new Uint8Array([137, 80, 0, 255, 254]));
 		const notUtf8 = file("latin.txt", new Uint8Array([99, 97, 102, 233, 10]));
+		const zeroed = file("zeroed.txt", "words\u0000more words\n");
 		mkdirSync(join(folder, "a-folder"));
+
+		expect(lookTextOf(zeroed, 100), "text with a zero byte in it").toBe(
+			undefined,
+		);
 
 		expect(lookTextOf(binary, 100), "bytes with a zero among them").toBe(
 			undefined,

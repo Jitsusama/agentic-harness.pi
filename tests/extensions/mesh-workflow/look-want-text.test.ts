@@ -94,6 +94,38 @@ describe("the text a file's look carries as a want", () => {
 		expect(carried?.cut, "said as cut").toBe(true);
 	});
 
+	// A node refuses a presence past a mebibyte whole, and a presence
+	// says an approval twice, as what it wants and among all it wants.
+	it("fits a presence twice over at its widest characters", () => {
+		const look = lookAtFile("\u20ac".repeat(LOOK_TEXT_CHARS + 5));
+
+		const said = wantFrom(raised(look));
+		const written = JSON.stringify({ wants: said, wanting: [said] });
+
+		expect(said?.ask?.look?.text?.length).toBe(LOOK_TEXT_CHARS);
+		expect(
+			Buffer.byteLength(written) < 256 * 1024,
+			`${Buffer.byteLength(written)} bytes of presence`,
+		).toBe(true);
+	});
+
+	it("holds its bound once a scrub's mark has lengthened it", () => {
+		// A key shorter than the mark that stands for it.
+		const token = `AKIA${"A1B2".repeat(4)}`;
+		const filler = "x".repeat(LOOK_TEXT_CHARS - token.length - 1);
+		const look = lookAtFile(`${filler} ${token}`);
+
+		const carried = wantFrom(raised(look))?.ask?.look;
+
+		expect(carried?.text?.includes(token), "the secret was said").toBe(false);
+		expect(
+			(carried?.text?.length ?? 0) <= LOOK_TEXT_CHARS,
+			`${carried?.text?.length} characters carried`,
+		).toBe(true);
+		expect(carried?.text?.startsWith("xxxx"), "its head is kept").toBe(true);
+		expect(carried?.cut, "said as cut").toBe(true);
+	});
+
 	it("is said with any secret in it scrubbed, the look still drawn", () => {
 		const token = `ghp_${"Ab3".repeat(12)}`;
 		const look = lookAtFile(`The key is ${token}, kept by the room.\n`);
