@@ -145,6 +145,9 @@ const AS_FETCHED: LeftOut = { out: REMOTES };
 const branchOf = (ref: string): string | undefined =>
 	/^refs\/(?:heads|remotes\/[^/]+)\/(.+)$/.exec(ref)?.[1];
 
+/** The one remote a tree arriving is given, so the one a need is fetched from. */
+const ORIGIN = "origin";
+
 /** The remote a tree's ref `ref` is a view of, or none where it is no view. */
 const remoteOf = (ref = ""): string | undefined =>
 	/^refs\/remotes\/([^/]+)\//.exec(ref)?.[1];
@@ -318,10 +321,11 @@ async function namedByStore(
 		...refs,
 	]);
 	if (said.code !== 0) return undefined;
+	const names = new Set(refs);
 	const holding = linesOf(said.stdout).flatMap((line) => {
 		const [tip = "", ref = ""] = line.split(" ");
 		const branch = branchOf(ref);
-		return branch === undefined || !refs.includes(`refs/heads/${branch}`)
+		return branch === undefined || !names.has(`refs/heads/${branch}`)
 			? []
 			: [{ tip, branch }];
 	});
@@ -340,8 +344,8 @@ async function namedByStore(
  * parents, and not only merged into it. The line is counted down to
  * the commit's parents and down to the commit: it is one longer to
  * the parents only where the commit is on it. So two counts answer,
- * however far the branch has moved. Where git can't count, it stood:
- * the branch is named as before.
+ * however far the branch has moved. Where git can't count, or answers
+ * no number, it stood: the branch is named as before.
  */
 async function stoodAt(
 	exec: Exec,
@@ -363,8 +367,10 @@ async function stoodAt(
 		lineDownTo(commit),
 		lineDownTo(`${commit}^@`),
 	]);
-	if (toCommit.code !== 0 || toParents.code !== 0) return true;
-	return Number(toParents.stdout) > Number(toCommit.stdout);
+	const [down, past] = [toCommit, toParents].map(({ code, stdout }) =>
+		code === 0 && /^\d+$/.test(stdout.trim()) ? Number(stdout) : undefined,
+	);
+	return down === undefined || past === undefined || past > down;
 }
 
 /**
@@ -373,10 +379,12 @@ async function stoodAt(
  * store's comes first, as origin's ({@link namedByStore}): the pushed
  * branch holds the commit it was cut from as surely as the branch it
  * was cut from does, and a room arriving looks for the commit under
- * the branch named, in its own store. Else a remote branch in the tree
- * at `treePath`: the first by name, or one of that remote's standing
- * at the commit. Another remote's is never taken for standing there:
- * a tree arriving is given `origin` alone, and could not fetch it.
+ * the branch named, in its own store. Else a branch of origin's in the
+ * tree at `treePath`: one standing at the commit, or the first by
+ * name, asked for by name since a person's git may list them another
+ * way. Another remote's is named, by the same rule within the first
+ * such remote, only where origin holds none of it: a tree arriving is
+ * given `origin` alone, and could not fetch it.
  */
 async function neededFrom(
 	exec: Exec,
@@ -386,12 +394,13 @@ async function neededFrom(
 ): Promise<Needed> {
 	const named =
 		asked === undefined ? undefined : await namedByStore(exec, asked, commit);
-	if (named !== undefined) return { commit, on: `origin/${named}` };
+	if (named !== undefined) return { commit, on: `${ORIGIN}/${named}` };
 	// A remote's HEAD names no branch to fetch, so it is passed over.
 	const holding = linesOf(
 		await ask(exec, treePath, [
 			"branch",
 			"--remotes",
+			"--sort=refname",
 			"--contains",
 			commit,
 			"--format=%(objectname) %(refname)",
@@ -399,7 +408,10 @@ async function neededFrom(
 	)
 		.map((line) => line.split(" "))
 		.filter(([, ref = ""]) => !ref.endsWith("/HEAD"));
-	const [first] = holding;
+	const [first] = [
+		...holding.filter(([, ref]) => remoteOf(ref) === ORIGIN),
+		...holding,
+	];
 	const remote = remoteOf(first?.[1]);
 	const standing = holding.find(
 		([tip, ref]) => tip === commit && remoteOf(ref) === remote,
