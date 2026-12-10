@@ -70,8 +70,9 @@ export function treeLine(
 		providerId: string;
 	},
 	/**
-	 * Whether it is this session's own: one it cut or took up, or one
-	 * whose record names it.
+	 * Whether it is this session's own: one it cut or took up, one whose
+	 * record names this process, or one whose record names this session
+	 * and no process.
 	 *
 	 * Said because the two cases want different care. A tree from an earlier
 	 * session may have somebody's uncommitted work in it that this session knows

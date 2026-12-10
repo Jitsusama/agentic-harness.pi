@@ -118,20 +118,27 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
 }
 
 /**
- * Whether a tree's record names `session` among the sessions holding
- * it. An arrival files the tree it makes under the session it
- * arrives and names no process, as the pi that runs the session has
- * not started then, so the session holds such a tree by this alone.
+ * Whether a tree's record gives it to `session` with no process on
+ * it: it names the session among those holding it and names no
+ * process. An arrival files the tree it makes so, as the pi that runs
+ * the session has not started then, and the session holds such a tree
+ * by this alone. A record with a process on it is held by that
+ * process or by none here: the tree a helper works in names the
+ * session that runs it too, and may hold work that session knows
+ * nothing of.
  */
 function namedOn(tree: HeldTree, session: string | undefined): boolean {
-	return session !== undefined && (tree.sessions ?? []).includes(session);
+	if (session === undefined || (tree.owners ?? []).length > 0) return false;
+	return (tree.sessions ?? []).includes(session);
 }
 
 /**
  * List the trees the broker holds, one line each, dating none. A
- * tree is marked as an earlier session's unless this process holds
- * it or its record names this session: it gives a carried session
- * its own tree unmarked, and costs nothing read.
+ * tree is marked as an earlier session's unless this session holds it
+ * (it cut or took it up, or its record names this process, as a
+ * session resumed after a restart is named again), or its record
+ * names this session and no process: it gives a carried session its
+ * own tree unmarked, and costs one more look at who this process is.
  */
 export async function listHeld(
 	broker: TreeBroker,
@@ -139,6 +146,9 @@ export async function listHeld(
 ): Promise<Answer> {
 	const held = await datedHeld(broker, broker.held(), false);
 	const session = ctx.sessionManager?.getSessionId?.();
+	const ours = await broker.heldHere(held).catch(() => new Set<string>());
+	const own = (one: HeldTree) =>
+		broker.cutHere(one.path) || ours.has(one.path) || namedOn(one, session);
 	const went =
 		session === undefined
 			? ""
@@ -160,9 +170,7 @@ export async function listHeld(
 			// the machines holding the most trees, where it matters most.
 			view: [
 				...(went === "" ? [] : [went]),
-				...held.map((one) =>
-					treeLine(one, broker.cutHere(one.path) || namedOn(one, session)),
-				),
+				...held.map((one) => treeLine(one, own(one))),
 			].join("\n"),
 			records: [...held],
 			unit: "trees",
