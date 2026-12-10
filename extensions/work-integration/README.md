@@ -379,9 +379,11 @@ Before, so a push with nothing new says so and runs no road. After,
 since how the road ended and what the remote holds are two facts: a
 road cut off once the remote had answered has pushed, and one that
 says it pushed while the remote reads another commit has not, and
-a 10 is believed only once the remote doesn't hold the commit. Where
-the remote can't be read back, a road that exited 0 is taken at its
-word. The read is `ls-remote` of the one ref by protocol 2, which
+a 10 is believed only once the remote was read back and doesn't
+hold the commit. Where the remote can't be read back, a road that
+exited 0 is taken at its word, and one that exited 10 has failed, so
+git tries: a carrier's tool can end 10 for a fault of its own, and
+a refusal ends the push. The read is `ls-remote` of the one ref by protocol 2, which
 reads nothing of the store; it asks the remote's fetch side, so a
 checkout that pushes where it doesn't fetch from is read wrongly.
 
@@ -402,7 +404,9 @@ git of its own in the tree, and the tree's git settings are the
 fenced session's commands' to write; pi's own git there is held to
 rules a road's is not. After a road that failed, a replace names
 the lease read before the road ran, since a bare lease is read when
-git runs and would take in what arrived meanwhile.
+git runs and would take in what arrived meanwhile. Where the tree
+held no record to read one from, git tries no replace after a road
+that failed, and the answer says to fetch and push again.
 
 ## Trees It Did Not Cut
 

@@ -301,9 +301,12 @@ function roadFailed(
  * a road cut off after the remote answered has pushed, and one that
  * says it pushed while the remote reads another commit has not. The
  * remote is read back before a road's refusal is believed too, since
- * a carrier's own tools exit 10 for faults of theirs. Only where the
- * remote can't be read back is a road that ended well taken at its
- * word, as it reads the remote itself before it ends so.
+ * a carrier's own tools exit 10 for faults of theirs: a refusal ends
+ * the push, so it is believed only of a remote that was read back and
+ * lacks the commit, and a road that says it of one that can't be read
+ * has failed, which leaves the push to git. Only where the remote
+ * can't be read back is a road that ended well taken at its word, as
+ * it reads the remote itself before it ends so.
  */
 export function createPushRoad(
 	deps: RoadDeps,
@@ -341,7 +344,7 @@ export function createPushRoad(
 			pushing === undefined ? { read: false } : await remoteAt(exec, push);
 		const holds = after.read && after.at === pushing;
 		if (holds) return { kind: "sent", road: road.run };
-		if (ran.code === ROAD_REMOTE_REFUSED) {
+		if (ran.code === ROAD_REMOTE_REFUSED && after.read) {
 			return { kind: "refused", reason: remoteRefused(push, ran) };
 		}
 		if (ran.code === 0 && !after.read) return { kind: "sent", road: road.run };
