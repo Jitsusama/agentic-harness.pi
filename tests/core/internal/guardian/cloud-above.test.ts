@@ -195,7 +195,7 @@ describe("a gcloud change over every project", () => {
 	});
 
 	// Each only reads; the gate's verbs alone would take them for
-	// changes. The room's door keeps a list of its own.
+	// changes.
 
 	it.each([
 		"gcloud scc findings group organizations/1 --filter=x",

@@ -23,16 +23,9 @@
  * ITEM`, so the day's card counts the release by its item's name; a
  * program that fails to say so is said on stderr and changes nothing of
  * the answer.
- *
- * An ask refused for running a program on no list of those a room may
- * ask for is counted by that program's name in this machine's state
- * (lib/internal/secrets/room-ask-unlisted.ts) and said on stderr, so
- * the list grows from what rooms asked.
  */
 
 import { spawnSync } from "node:child_process";
-import { readCloudAmbient } from "../lib/core/internal/guardian/cloud-ambient.ts";
-import { packageConfigPath } from "../lib/internal/paths.ts";
 import {
 	fileRoomAsk,
 	itemAsked,
@@ -40,11 +33,6 @@ import {
 	type RoomAnswer,
 	roomAskAsked,
 } from "../lib/internal/secrets/room-ask.ts";
-import { productionProjects } from "../lib/internal/secrets/room-ask-production.ts";
-import {
-	countUnlisted,
-	unlistedPath,
-} from "../lib/internal/secrets/room-ask-unlisted.ts";
 
 /** The status a wrong asking exits with. */
 const ASKED_WRONGLY = 2;
@@ -105,23 +93,11 @@ try {
 		...(asked.session === undefined ? {} : { session: asked.session }),
 		...(asked.quest === undefined ? {} : { quest: asked.quest }),
 		runtimeDir: process.env.XDG_RUNTIME_DIR,
-		projects: productionProjects(packageConfigPath()),
-		ambient: readCloudAmbient(),
 		signal: stop.signal,
 		released: () => {
 			release.made = true;
 		},
 		says: (line) => process.stderr.write(`pi-room-ask: ${line}\n`),
-		unlisted: async (program) => {
-			const counted = await countUnlisted({
-				path: unlistedPath(),
-				program,
-				machine: asked.machine,
-			});
-			process.stderr.write(
-				`pi-room-ask: ${asked.machine} asked for ${program}, which is on no list of programs a room may ask for${counted ? "" : "; that couldn't be counted at home"}\n`,
-			);
-		},
 	});
 } catch (error) {
 	// Whatever went wrong, the caller still reads one line saying so.

@@ -223,8 +223,8 @@ export function cutShort(budget: ReadBudget | undefined): number {
 
 /**
  * The most reading one command's own words are given where a guard
- * judges them as they stand: a session's, before it runs them, and a
- * room's ask, before a person is shown it. Words that nest cost far
+ * judges them as they stand: a session's, before it runs them. Words
+ * that nest cost far
  * more than their length (a row of `eval` doubles with each), and
  * past this a guard says it has not read them whole rather than
  * reading on: about a second of reading.
