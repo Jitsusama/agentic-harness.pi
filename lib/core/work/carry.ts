@@ -145,6 +145,10 @@ const AS_FETCHED: LeftOut = { out: REMOTES };
 const branchOf = (ref: string): string | undefined =>
 	/^refs\/(?:heads|remotes\/[^/]+)\/(.+)$/.exec(ref)?.[1];
 
+/** The remote a tree's ref `ref` is a view of, or none where it is no view. */
+const remoteOf = (ref = ""): string | undefined =>
+	/^refs\/remotes\/([^/]+)\//.exec(ref)?.[1];
+
 /** What leaving `left` out leaves a bundle needing, with where each was. */
 async function needed(
 	exec: Exec,
@@ -292,8 +296,13 @@ async function leftOutOf(
  * can't say. Every branch cut past a commit holds it and git lists
  * them by name, so the branch the store is on comes first: a tree is
  * cut from it, and it is the view a tree arrives needing. Then one
- * standing at the commit, then the first by name. The store is read
- * once, and the tree not at all.
+ * standing at the commit, then the first by name. Where another
+ * stands at the commit and the store's own has moved past it, the
+ * store's own is named only if it once stood there ({@link stoodAt}):
+ * it holds every commit merged into it, and a tree cut from the
+ * branch merged would arrive viewing the store's own at a commit it
+ * was never at. git answers a name asked for with every name under
+ * it too, so one not asked for is passed over. The tree is not read.
  */
 async function namedByStore(
 	exec: Exec,
@@ -312,13 +321,50 @@ async function namedByStore(
 	const holding = linesOf(said.stdout).flatMap((line) => {
 		const [tip = "", ref = ""] = line.split(" ");
 		const branch = branchOf(ref);
-		return branch === undefined ? [] : [{ tip, branch }];
+		return branch === undefined || !refs.includes(`refs/heads/${branch}`)
+			? []
+			: [{ tip, branch }];
 	});
-	const named =
-		holding.find(({ branch }) => branch === trunk) ??
-		holding.find(({ tip }) => tip === commit) ??
-		holding[0];
-	return named?.branch;
+	const own = holding.find(({ branch }) => branch === trunk);
+	const standing = holding.find(({ tip }) => tip === commit);
+	if (own === undefined || standing === undefined || own.tip === commit) {
+		return (own ?? standing ?? holding[0])?.branch;
+	}
+	const stood = await stoodAt(exec, store, own.tip, commit);
+	return (stood ? own : standing).branch;
+}
+
+/**
+ * Whether the branch of `store` at `tip` once stood at `commit`, which
+ * it holds: whether the commit is on the branch's own line, its first
+ * parents, and not only merged into it. The line is counted down to
+ * the commit's parents and down to the commit: it is one longer to
+ * the parents only where the commit is on it. So two counts answer,
+ * however far the branch has moved. Where git can't count, it stood:
+ * the branch is named as before.
+ */
+async function stoodAt(
+	exec: Exec,
+	store: string,
+	tip: string,
+	commit: string,
+): Promise<boolean> {
+	const lineDownTo = (stop: string) =>
+		exec("git", [
+			`--git-dir=${store}`,
+			"rev-list",
+			"--first-parent",
+			"--count",
+			tip,
+			"--not",
+			stop,
+		]);
+	const [toCommit, toParents] = await Promise.all([
+		lineDownTo(commit),
+		lineDownTo(`${commit}^@`),
+	]);
+	if (toCommit.code !== 0 || toParents.code !== 0) return true;
+	return Number(toParents.stdout) > Number(toCommit.stdout);
 }
 
 /**
@@ -328,7 +374,9 @@ async function namedByStore(
  * branch holds the commit it was cut from as surely as the branch it
  * was cut from does, and a room arriving looks for the commit under
  * the branch named, in its own store. Else a remote branch in the tree
- * at `treePath`: one standing at the commit, then the first by name.
+ * at `treePath`: the first by name, or one of that remote's standing
+ * at the commit. Another remote's is never taken for standing there:
+ * a tree arriving is given `origin` alone, and could not fetch it.
  */
 async function neededFrom(
 	exec: Exec,
@@ -351,7 +399,12 @@ async function neededFrom(
 	)
 		.map((line) => line.split(" "))
 		.filter(([, ref = ""]) => !ref.endsWith("/HEAD"));
-	const [, ref] = holding.find(([tip]) => tip === commit) ?? holding[0] ?? [];
+	const [first] = holding;
+	const remote = remoteOf(first?.[1]);
+	const standing = holding.find(
+		([tip, ref]) => tip === commit && remoteOf(ref) === remote,
+	);
+	const [, ref] = standing ?? first ?? [];
 	const on = ref?.replace(/^refs\/remotes\//, "");
 	return on === undefined ? { commit } : { commit, on };
 }

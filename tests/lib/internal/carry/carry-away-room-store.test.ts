@@ -10,16 +10,12 @@
  * seats one, and a second room to arrive on.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	carryAway,
-	carryQuestTrees,
-} from "../../../../lib/internal/carry/carry-away.ts";
-import { readHandover } from "../../../../lib/internal/carry/handover.ts";
+import { carryQuestTrees } from "../../../../lib/internal/carry/carry-away.ts";
 import { git } from "../../../support/git-fixture.ts";
-import { QUEST, SESSION } from "./support/arriving.ts";
+import { QUEST } from "./support/arriving.ts";
 import {
 	bareOrigin,
 	cloneAt,
@@ -28,125 +24,22 @@ import {
 	folder,
 	removeAll,
 } from "./support/machines.ts";
-import { arriveOn, heldByName, roomOf, type TestRoom } from "./support/room.ts";
+import { arriveOn, heldByName, roomOf } from "./support/room.ts";
+import { roomCarries } from "./support/room-carry.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
-/**
- * A tree seated on `room` as a room seats one: a repository of its own
- * that borrows the room's store, `origin` its remote, on `branch` cut
- * from its view of origin's main.
- */
-async function seated(
-	room: TestRoom,
-	origin: string,
-	branch = "topic",
-): Promise<string> {
-	const led = join(room.trees, "app", "src");
-	mkdirSync(led, { recursive: true });
-	await git(led, "init", "-q");
-	writeFileSync(
-		join(led, ".git", "objects", "info", "alternates"),
-		`${join(room.store, "objects")}\n`,
-	);
-	await git(led, "remote", "add", "origin", origin);
-	await git(led, "config", "user.email", "test@example.com");
-	await git(led, "config", "user.name", "Test");
-	await git(led, "config", "commit.gpgsign", "false");
-	await git(led, "fetch", "-q", "origin", "main");
-	await git(led, "checkout", "-q", "-b", branch, "origin/main");
-	return led;
-}
-
-/** Moves origin's main on by a commit made elsewhere; answers it. */
-async function mainMoved(origin: string): Promise<string> {
-	const elsewhere = await cloneAt(
-		origin,
-		join(folder(made, "elsewhere"), "src"),
-	);
-	const later = await commit(elsewhere, "later.txt", "made since\n");
-	await git(elsewhere, "push", "-q", "origin", "main");
-	return later;
-}
-
-/** Makes `branch` on origin, a commit past its main; answers the commit. */
-async function branchMade(origin: string, branch: string): Promise<string> {
-	const elsewhere = await cloneAt(
-		origin,
-		join(folder(made, "elsewhere"), "src"),
-	);
-	await git(elsewhere, "checkout", "-q", "-b", branch);
-	const file = `${branch.replaceAll("/", "-")}.txt`;
-	const tip = await commit(elsewhere, file, "made elsewhere\n");
-	await git(elsewhere, "push", "-q", "origin", branch);
-	return tip;
-}
-
-/** Moves origin's `branch` on by a commit made elsewhere; answers it. */
-async function branchMoved(origin: string, branch: string): Promise<string> {
-	const elsewhere = await cloneAt(
-		origin,
-		join(folder(made, "elsewhere"), "src"),
-	);
-	await git(elsewhere, "checkout", "-q", branch);
-	const file = `${branch.replaceAll("/", "-")}-later.txt`;
-	const tip = await commit(elsewhere, file, "made since\n");
-	await git(elsewhere, "push", "-q", "origin", branch);
-	return tip;
-}
-
-/**
- * Merges origin's `branch` into its main elsewhere, by a commit of the
- * merge's own: main holds the branch's commits and never stood at one.
- */
-async function mergedIntoMain(origin: string, branch: string): Promise<string> {
-	const elsewhere = await cloneAt(
-		origin,
-		join(folder(made, "elsewhere"), "src"),
-	);
-	const theirs = `origin/${branch}`;
-	await git(elsewhere, "merge", "-q", "--no-ff", "-m", "merged", theirs);
-	await git(elsewhere, "push", "-q", "origin", "main");
-	return git(elsewhere, "rev-parse", "HEAD");
-}
-
-/** Commits on the tree's branch and pushes it; answers the commit. */
-async function pushed(led: string, branch = "topic"): Promise<string> {
-	const head = await commit(led, "work.txt", "pushed\n");
-	await git(led, "push", "-q", "-u", "origin", branch);
-	return head;
-}
-
-/**
- * Carries the tree at `led` away from `room`, or from the same folders
- * as a machine that is no room; answers the handover it went into and
- * how its done file names the tree.
- */
-async function carried(room: TestRoom, led: string, onRoom = true) {
-	const into = join(folder(made, "scratch"), QUEST, "handover", "room");
-	const away = await carryAway({
-		exec,
-		into,
-		home: room.home,
-		quest: QUEST,
-		session: { id: SESSION, cwd: led },
-		trees: [led],
-		...(onRoom ? { room } : {}),
-		whole: true,
-	});
-	const [tree] = readHandover(away.file)?.trees ?? [];
-	return { into, tree };
-}
-
-/** An origin, a room whose store is a store of it, and a second such room. */
-async function twoRooms() {
-	const origin = await bareOrigin(made);
-	const room = await roomOf(made, origin);
-	const far = await roomOf(made, origin);
-	const base = await git(room.store, "rev-parse", "main");
-	return { origin, room, far, base };
-}
+const {
+	seated,
+	pushed,
+	mainMoved,
+	branchMade,
+	branchMoved,
+	mergedIntoMain,
+	carried,
+	twoRooms,
+} = roomCarries(made);
 
 describe("a carry away from a room, of a tree whose pushed branch the room's store lacks", () => {
 	it("bundles the pushed commits, needing only what the store holds", async () => {
@@ -710,21 +603,35 @@ describe("a need is named by a branch that stood at its commit", () => {
 		expect(went?.needs).toEqual([{ commit: head, on: "origin/topic" }]);
 	});
 
-	// The store on develop, and main standing at the commit: the branch
-	// the store is on is read from the store, whatever its name.
-	it("names the branch the store is on where that is not main", async () => {
+	// The store on team/develop, and main standing at the commit: the
+	// branch the store is on is read from the store, whatever its name,
+	// and named whole.
+	it("names the branch the store is on where that is not main, slash and all", async () => {
 		const origin = await bareOrigin(made);
-		await branchMade(origin, "develop");
+		await branchMade(origin, "team/develop");
 		const room = await roomOf(made, origin);
 		const base = await git(room.store, "rev-parse", "main");
-		await git(room.store, "symbolic-ref", "HEAD", "refs/heads/develop");
+		await git(room.store, "symbolic-ref", "HEAD", "refs/heads/team/develop");
 		const led = await seated(room, origin);
-		await git(led, "fetch", "-q", "origin", "develop");
+		await git(led, "fetch", "-q", "origin", "team/develop");
 		await pushed(led);
 
 		const { tree: went } = await carried(room, led);
 
-		expect(went?.needs).toEqual([{ commit: base, on: "origin/develop" }]);
+		expect(went?.needs).toEqual([{ commit: base, on: "origin/team/develop" }]);
+	});
+
+	it("names the store's own where another, earlier by name, stands at the commit too", async () => {
+		const { origin, room, base } = await twoRooms();
+		await git(origin, "branch", "aside", "main");
+		await git(room.store, "fetch", "-q", "upstream", "aside:aside");
+		const led = await seated(room, origin);
+		await git(led, "fetch", "-q", "origin", "aside");
+		await pushed(led);
+
+		const { tree: went } = await carried(room, led);
+
+		expect(went?.needs).toEqual([{ commit: base, on: "origin/main" }]);
 	});
 
 	it("names the first by name of two the store holds past the commit, neither its own", async () => {
