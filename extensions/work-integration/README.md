@@ -1129,8 +1129,10 @@ the tree needs first, each commit with the remote branch it was on
 another also bundles what a remote has and the room's store lacks,
 since the room it arrives on makes the tree from its own store and
 asks origin nothing (a carry to any other machine is as before,
-since that machine fetches what the bundle left out): a branch pushed since the store's image goes in the
-bundle, which then needs only commits the store holds. It takes the
+since that machine fetches what the bundle left out): a branch
+pushed since the store's image goes in the bundle, which then needs
+only commits the store holds, each named with the store's branch
+that holds it rather than the pushed one. It takes the
 leaving room's store for the other's, so a room whose store is
 behind still refuses the tree until its store has caught up.
 `patch` holds every change never
