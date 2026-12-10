@@ -713,8 +713,10 @@ says who asked. Attached viewer events are input, resize, edited and
 leave, which a viewer sends as its window is closed by hand. Frames
 to a viewer are output, edit, suspend, detached and restarting. The listener
 owns a mode-0600 socket inside a user-owned mode-0700 directory. Viewer
-output is bounded at 4 MiB pending writes, and the journal says when a
-viewer is hung up on for it; EOF detaches only the viewer. What a
+output is bounded at 32 MiB pending writes, well past one drawing, so
+it holds a viewer that stopped reading and not a long screen; the
+journal says when a viewer is hung up on for it, by the conversation's
+address and id; EOF detaches only the viewer. What a
 screen drew in a tick goes in frames under a megabyte each as written,
 none ending inside a character, so a joining viewer's long screen
 passes a reader that holds a frame to that.
