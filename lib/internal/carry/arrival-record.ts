@@ -133,10 +133,7 @@ export function untoldOf(
 		// As it is written: a folder made a link is written through by no
 		// arrival, so a record read through one would never be replaced,
 		// and what it names would be told again at every arrival.
-		folderStill(join(scratch, ARRIVALS), "so no record is read through it");
-		const record: unknown = JSON.parse(
-			readPlain(arrivalRecordOf(scratch, session), RECORD_LIMIT) ?? "",
-		);
+		const record = recordRead(scratch, session);
 		untold = (record as { untold?: unknown } | null)?.untold;
 	} catch {
 		// No record, or none that reads, or a folder for them that is a
@@ -155,6 +152,19 @@ export function untoldOf(
 				keptFor(path, session),
 		)
 		.slice(-MOST_UNTOLD);
+}
+
+/**
+ * `session`'s last arrival as its record under `scratch` parses, read
+ * with the care {@link untoldOf} says: only a plain file in a folder
+ * that is itself a folder, and no further than {@link RECORD_LIMIT}.
+ * Throws where there is no record, or none that reads so.
+ */
+export function recordRead(scratch: string, session: string): unknown {
+	folderStill(join(scratch, ARRIVALS), "so no record is read through it");
+	return JSON.parse(
+		readPlain(arrivalRecordOf(scratch, session), RECORD_LIMIT) ?? "",
+	);
 }
 
 /**
