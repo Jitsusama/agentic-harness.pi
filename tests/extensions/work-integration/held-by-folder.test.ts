@@ -84,6 +84,18 @@ describe("a held tree named by its folder", () => {
 		);
 	});
 
+	// A record spelled so is its tree with nothing standing there, as it
+	// is by the whole path: a tree whose folder went is still released.
+	it("is found by home written short where its folder went", () => {
+		mkdirSync(join(root, "home"));
+		vi.stubEnv("HOME", join(root, "home"));
+		const gone = join(root, "home", "gone", "src");
+
+		expect(
+			heldByName([record("cut-gone", gone)], "~/gone/src")?.identity.key,
+		).toBe("cut-gone");
+	});
+
 	it("is not found by home written short where another home is meant", () => {
 		const { byLink } = linked();
 		mkdirSync(join(root, "elsewhere"));
