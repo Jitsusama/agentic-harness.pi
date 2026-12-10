@@ -88,6 +88,30 @@ export const BACK_THIS_SEAT =
 	"Away mode has ended in this session. No other was told: each session on this machine follows the user's own machine. Deal with what the user said first.";
 
 /**
+ * Said on a room where the model passes on a return the person never
+ * typed there, and their own machine marks them here: that mark is
+ * their word at the machine they sit at, which the seat agrees with.
+ */
+export const BACK_AS_HOME =
+	"Away mode has ended in this session: the user typed nothing here since it began, but their own machine says they are here, and this session agrees with it. No other was told: each session on this machine follows the user's own machine.";
+
+/**
+ * Said on a room where the model passes on a return the person never
+ * typed there and their own machine doesn't mark them here, with what
+ * the seat's node said of the mark: `away`, null where it holds none,
+ * undefined where it couldn't be asked. The absence is kept since a
+ * call held for them would else wait on someone who is not there.
+ */
+export function backUntypedOnRoom(home: "away" | null | undefined): string {
+	let why = "this machine's node couldn't be asked what their own machine says";
+	if (home === "away") why = "their own machine says they left";
+	if (home === null) {
+		why = "this machine's node holds no word from the user's own machine";
+	}
+	return `Away mode stays on: the user has typed nothing in this session since they left, and ${why}, so their return can't be taken from here. It ends with a line they type here or /away off, or by itself once their own machine says they are here again; where their own machine already says so, call away with back again.`;
+}
+
+/**
  * Said when the model passes on a return the person never typed here:
  * a line it read elsewhere is no one's word that they are back.
  */

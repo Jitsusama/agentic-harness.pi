@@ -46,7 +46,13 @@ session alone and tells no other. An absence you said in one stays
 until your machine says, later, that you are here, or you type in
 it. A line you type in a room's seat brings that seat back alone,
 and it stays back while the same leave stands at home; the brief its
-start hands pi and a line a peer wrote do not. A session started
+start hands pi and a line a peer wrote do not. The agent passing on
+that you are back is taken in a seat you typed nothing in only
+where its node, asked then, says your own machine marks you here:
+a seat that went away on a call of its own, after that mark was
+written, had no other door back. Where the mark says you left, the
+node holds none or can't be asked, the absence stays and the answer
+says which. A session started
 under the earlier rule, which sent every room's session away as it
 started, comes back once your machine's mark says you are here,
 however long ago it was written, and says what it held. A call held

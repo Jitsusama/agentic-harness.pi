@@ -614,6 +614,20 @@ describe("a session on a room", () => {
 		expect(isAway(), "the seat agrees with home").toBe(false);
 	});
 
+	it("stays back through home's older here, once back by it", async () => {
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.goAway("carry on my own order");
+		await room.sayBack();
+
+		await room.fire("session_start", { reason: "reload" });
+		await taken(3);
+
+		expect(isAway(), "home's older here sends it away again").toBe(false);
+	});
+
 	it("keeps the absence where home says they left, and says that is why", async () => {
 		await onRoomWhere({ mark: "away", written: LEFT });
 		const room = activate();
@@ -624,7 +638,7 @@ describe("a session on a room", () => {
 
 		expect(told).toContain("Away mode stays on");
 		expect(told).toContain("own machine says they left");
-		expect(isAway()).toBe(true);
+		expect(isAway(), "the absence home began is ended").toBe(true);
 	});
 
 	it("keeps the absence where its node holds no mark, or can't be asked", async () => {

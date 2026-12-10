@@ -84,6 +84,23 @@ export interface HomeMarkWatch {
 }
 
 /**
+ * Ask this room's node once for home's mark, for a caller that must
+ * know what it says now and not what a watch last heard: the mark;
+ * null where the node holds none; undefined where the machine names
+ * no node, the node can't be asked or its answer says nothing.
+ */
+export async function askHomeMark({
+	socket = workerSocket(),
+	withinMs = MARK_WITHIN_MS,
+}: Pick<HomeMarkWatch, "socket" | "withinMs"> = {}): Promise<
+	HomeMark | null | undefined
+> {
+	if (socket === undefined) return undefined;
+	const answer = await askHereMark(socket, withinMs);
+	return answer.ok ? homeMarkSaid(answer.said) : undefined;
+}
+
+/**
  * Ask this room's node for home's mark now and every few seconds, and
  * tell `heard` each answer that reads: the mark, or null where the
  * node holds none. An ask still unanswered as the next falls due is

@@ -68,7 +68,10 @@ import {
 	sessionKeyOf,
 	withSession,
 } from "../../lib/core/session/index.ts";
-import { watchHomeMark } from "../../lib/internal/away/home-mark.ts";
+import {
+	askHomeMark,
+	watchHomeMark,
+} from "../../lib/internal/away/home-mark.ts";
 import {
 	isTheVoid,
 	machineAwayPath,
@@ -152,11 +155,13 @@ import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
 import { GOAL_LET_GO_ENTRY, machineVoice } from "./machine-word.ts";
 import {
 	awayNow,
+	BACK_AS_HOME,
 	BACK_EVERYWHERE,
 	BACK_HERE_ONLY,
 	BACK_THIS_SEAT,
 	BACK_UNTYPED,
 	backUnread,
+	backUntypedOnRoom,
 	DEPARTURE_HINT,
 	type ReturnHow,
 	readsLikeDeparture,
@@ -376,13 +381,20 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	 * What the model hears for passing on that the person is back: only
 	 * a session they typed in since they left may say so for them.
 	 */
-	const sayBack = (ctx: ExtensionContext): string => {
+	const sayBack = async (ctx: ExtensionContext): Promise<string> => {
 		// A room keeps no word to read or write over: its seat is back alone.
 		if (onRoom()) {
 			const absence = snapshot().since ?? hereAloneFrom();
-			if (absence !== undefined && !typedSince(absence)) return BACK_UNTYPED;
+			const typed = absence === undefined || typedSince(absence);
+			// Untyped, the person's own machine speaks for them, asked now:
+			// its `here` is older than an absence said here, so it ended
+			// nothing, and a seat nobody types in had no door back.
+			const home = typed ? undefined : await askHomeMark();
+			if (!typed && home?.mark !== "here") {
+				return backUntypedOnRoom(home ? "away" : home);
+			}
 			backEverywhere(ctx, "said they are back");
-			return BACK_THIS_SEAT;
+			return typed ? BACK_THIS_SEAT : BACK_AS_HOME;
 		}
 		// An unreadable word may hold an absence begun after any line typed
 		// here, and saying they are back would write over it.
@@ -868,7 +880,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			});
 			const tookBack = takeBackAsked(params);
 			if (tookBack !== undefined) return said(tookBack);
-			if (params.back === true) return said(sayBack(ctx));
+			if (params.back === true) return said(await sayBack(ctx));
 			if (isTheVoid(ctx.cwd)) {
 				return said(publishAway(ctx, params.goal) ? VOID_AWAY : VOID_UNTOLD);
 			}
