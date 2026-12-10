@@ -133,12 +133,15 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
  *
  * A record filed under the carry's own provider that says no such
  * word is an arrival's only where it names this session alone: an
- * arrival filed so before it began writing the word, on records
- * that never gain it, and files a tree for the one session it
- * carries. It gives a session carried before the word its own tree
- * unmarked, and costs such a record naming two sessions that: it
- * lists as an earlier session's to both, and is worked in and given
- * back by name all the same. For some hours an arrival also filed
+ * arrival filed so before it began writing the word, and such a
+ * record gains the word only when a session arrives at its place
+ * again. A second arrival there joins the record that stands, and
+ * the folder is then whichever of the two made it last. It gives a
+ * session carried before the word its own tree unmarked, and costs
+ * such a record naming two sessions that: it lists as an earlier
+ * session's to both, and is worked in by name all the same. No
+ * carried tree is given back from here, marked or not: a release
+ * of one is refused. For some hours an arrival also filed
  * under that provider a tree it only found standing, so the path on
  * such a record is believed as said, not known as the arrival's own.
  *

@@ -100,6 +100,19 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).not.toContain(EARLIER);
 	});
 
+	// A record that says how its tree arrived is read as it always was:
+	// a second arrival at the place joins it, and both hold the tree.
+	it("says nothing of one an arrival filed that names another session beside this one", async () => {
+		const { key } = await cut();
+		heldBy({ sessions: ["another-session", session()], arrived: ARRIVED });
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(key);
+		expect(listed.text).not.toContain(EARLIER);
+	});
+
 	it("says nothing of one an arrival filed whose record says its processes as none", async () => {
 		const { key } = await cut();
 		heldBy({ owners: [], sessions: [session()], arrived: ARRIVED });
@@ -137,10 +150,18 @@ describe("whose a listed tree is said to be", () => {
 			() => ({ sessions: ["another-session", session()] }),
 		],
 		[
+			"names this session first and another after it",
+			() => ({ sessions: [session(), "another-session"] }),
+		],
+		[
 			"a process holds by now",
 			() => ({ owners: [ANOTHER], sessions: [session()] }),
 		],
-		["says its sessions as no list", () => ({ sessions: 7 })],
+		// Shaped as a list of one that holds this session, and no list.
+		[
+			"says its sessions as no list",
+			() => ({ sessions: { 0: session(), length: 1 } }),
+		],
 	])(
 		"still marks one filed as a carry's own that %s",
 		async (_what, holders) => {
