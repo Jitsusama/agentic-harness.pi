@@ -22,10 +22,7 @@ import { join } from "node:path";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
 import { extractSection } from "../../../lib/internal/quest/documents/quest-doc.ts";
 import { orchestrationOf } from "../../../lib/internal/quest/fields/orchestration.ts";
-import {
-	aboveOf,
-	readmeFor,
-} from "../../../lib/internal/quest/workspace/above.ts";
+import { readmeFor } from "../../../lib/internal/quest/workspace/above.ts";
 import type { StandingContextWording } from "../../../lib/prompt/index.ts";
 import type { QuestFrontMatter } from "../../../lib/quest/types.ts";
 
@@ -84,12 +81,17 @@ function rulesOf(
 
 /**
  * The standing rules for whichever quest is loaded, read again only
- * when the loaded quest, its own README (a reparent, a moved mark, its
- * own Context), its orchestrator's README or the copies a carry laid
- * for it changes, since the prompt asks on every turn. `workspaces`
- * names the quests' scratches: on a
- * machine the session was carried to, the orchestrator's README is
- * read from the copy its carry laid beside them, where no quest of
+ * when the loaded quest changes, or any README the walk up to its
+ * orchestrator read or looked for: its own (a reparent, a moved mark,
+ * its own Context), each quest's between, the orchestrator's, and the
+ * one the walk stopped at for want of it. The prompt asks on every
+ * turn, so each is only looked at, by where it is read from and when
+ * it was written. One that wasn't there is looked for again each
+ * time: a room is brought the quests above a session's own after the
+ * session first asked, and rules kept as absent until its own README
+ * changed were never read. `workspaces` names the quests' scratches:
+ * on a machine the session was carried to, the orchestrator's README
+ * is read from the copy its carry laid beside them, where no quest of
  * that id lives here (quest/workspace/above.ts), and the rules say so.
  */
 export function standingRules(
@@ -99,10 +101,8 @@ export function standingRules(
 	let last:
 		| {
 				quest: string;
-				own?: number;
-				laid?: number;
-				by?: string;
-				mtime?: number;
+				/** Each README asked for, by quest, as it then stood. */
+				read: ReadonlyMap<string, string>;
 				rules: string | null;
 		  }
 		| undefined;
@@ -116,21 +116,24 @@ export function standingRules(
 					? undefined
 					: { workspaces: workspaces(), quest },
 			);
-		const read: ReadmeReader = (id) => textAt(found(id).path);
-		const own = modified(join(questsRoot(), quest, "README.md"));
-		// A carry lays its copies in a folder that takes the last one's place.
-		const laid =
-			workspaces === undefined
-				? undefined
-				: modified(aboveOf(workspaces(), quest));
+		// Where a README is read from and when it was written: one a carry
+		// laid a copy of, or the quests were brought since, stands otherwise.
+		const standsAs = (id: string) => {
+			const { path } = found(id);
+			return `${path} ${modified(path)}`;
+		};
 		const same =
-			last?.quest === quest && last.own === own && last.laid === laid;
-		const by = same ? last?.by : orchestratorOf(quest, read);
-		const from = by === undefined ? undefined : found(by);
-		const mtime = from === undefined ? undefined : modified(from.path);
-		if (!same || last === undefined || last.mtime !== mtime) {
-			const rules = rulesOf(quest, by, read, from?.copy);
-			last = { quest, own, laid, by, mtime, rules };
+			last?.quest === quest &&
+			[...last.read].every(([id, stood]) => standsAs(id) === stood);
+		if (!same || last === undefined) {
+			const asked = new Map<string, string>();
+			const read: ReadmeReader = (id) => {
+				asked.set(id, standsAs(id));
+				return textAt(found(id).path);
+			};
+			const by = orchestratorOf(quest, read);
+			const copy = by === undefined ? undefined : found(by).copy;
+			last = { quest, read: asked, rules: rulesOf(quest, by, read, copy) };
 		}
 		return last.rules;
 	};

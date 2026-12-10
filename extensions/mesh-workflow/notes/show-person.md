@@ -77,3 +77,20 @@ a mark that a panel went unanswered and beneath calls held while he
 is away, which he answers at the session itself; the tool's answer
 then says the look is kept behind what the session already asks,
 never that it is on his list.
+
+A look of kind `file` names a path only its own machine holds, so
+the want carries the file's text beside it, as `text` in its look
+([`text.ts`](../../../lib/mesh/looks/text.ts)), and a launcher on
+another machine opens those words. It carries at most 32,000
+characters, the head of a longer file with `cut` said; control and
+format characters are dropped but for line breaks and tabs, and a
+secret in it is scrubbed as the want's words are, before the cut,
+so none is cut in two. The file is read in pi's own process, so it
+is read only where the session's own read tool would read it: a
+file its fence hides sends no text. Neither does one that is
+empty, holds a zero byte or is not UTF-8, and each such look
+crosses as it did, with nothing to open. A presence says an
+approval at most twice, so it grows by at most twice the text
+while the look stands, under 200 KB at the worst, well inside
+what a node takes of one presence. A room's session log keeps its
+presence at each reload, park and end, the text with it.
