@@ -98,6 +98,17 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).not.toContain(EARLIER);
 	});
 
+	it("says nothing of one an arrival filed whose record says its processes as none", async () => {
+		const { key } = await cut();
+		heldBy({ owners: [], sessions: [session()], arrived: ARRIVED });
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(key);
+		expect(listed.text).not.toContain(EARLIER);
+	});
+
 	it("still marks one an arrival filed for another session", async () => {
 		const { key } = await cut();
 		heldBy({ sessions: ["another-session"], arrived: ARRIVED });

@@ -94,6 +94,13 @@ describe("a held tree named by its folder", () => {
 		).toBeUndefined();
 	});
 
+	it("is not found by another's home written short", () => {
+		const { real } = linked();
+		vi.stubEnv("HOME", join(root, "trees"));
+
+		expect(heldByName([record("cut-one", real)], "~one/src")).toBeUndefined();
+	});
+
 	it("is still found by its key, whatever stands at its path", () => {
 		const held = [record("gone-one", join(root, "nothing", "here"))];
 
