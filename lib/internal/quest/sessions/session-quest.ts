@@ -25,7 +25,11 @@ export function saySessionQuest(bus: EventBus, quest: string | null): void {
 	bus.emit(SESSION_QUEST_CHANGED, { quest });
 }
 
-/** Hear each change of the session's quest. Returns a disposer. */
+/**
+ * Hear the session's quest each time it is said: at a change, and at
+ * a start or a late load that recorded the session on one, which may
+ * say again the quest the listener already read. Returns a disposer.
+ */
 export function onSessionQuest(
 	bus: EventBus,
 	listener: () => void,
