@@ -1,7 +1,7 @@
 /**
  * What the production cloud gate says of a call it couldn't read for
- * sure, to whoever is told the call is held: the room that asked for
- * it, or the session whose command it is. A call so unread is held
+ * sure, to the session whose command it is, which is told the call
+ * is held. A call so unread is held
  * to the gravest it may be, which says nothing of what it is, so the
  * word it stopped at is said beside the judgement.
  */
