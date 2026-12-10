@@ -82,7 +82,10 @@ What it adds:
   unchanged that long. A week, since on disk a read may not move an
   entry's date: where it moves none, an entry in use goes a week
   after it was written, and the next pi to load it compiles it
-  again. A pass its pi ended part-way is taken up an hour on.
+  again. A pass takes a bounded amount: at 20,000 entries or
+  256 MiB removed it stops, and the first start an hour on or later
+  takes up the rest, as it does a pass its pi ended part-way. So a
+  large folder goes over several starts, not at one.
 
 ## The Agent Fence
 
