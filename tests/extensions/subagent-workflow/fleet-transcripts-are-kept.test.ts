@@ -13,7 +13,14 @@
  * cases.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	truncateSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createFleetLedger } from "../../../lib/subagent/fleet.ts";
@@ -30,6 +37,7 @@ import {
 	holdFleetState,
 	holdTheClock,
 	NEW,
+	orphaned,
 	recordOf,
 	said,
 	staleFleet,
@@ -39,6 +47,24 @@ import {
 
 // A state directory of its own, and a screen whose notices are kept.
 holdFleetState();
+
+/** What the sweep's stamp beside the runs says, or nothing yet. */
+function stamp() {
+	const at = stateDir(".runs-swept.json");
+	return existsSync(at) ? JSON.parse(readFileSync(at, "utf8")) : {};
+}
+
+/**
+ * Start a session and wait until its housekeeping has surely ended:
+ * an orphan of its own is said after the sweep and all it does.
+ */
+async function startAndSettle(session: string, orphan: string) {
+	await orphaned(new ReviewerArtifactsStore(stateDir()), orphan);
+	await startSession(session, NEW);
+	await vi.waitFor(() => expect(said.join(" ")).toContain(`${orphan}/one`), {
+		timeout: 30_000,
+	});
+}
 
 describe("the fleet retention sweep", () => {
 	it("reclaims a fleet somebody has been handed", async () => {
@@ -334,6 +360,138 @@ describe("the fleet retention sweep", () => {
 		await vi.waitFor(() =>
 			expect(existsSync(later), `${later} is removed`).toBe(false),
 		);
+	});
+
+	it("takes one sweep's worth at a start, the oldest first, and the rest an hour on", async () => {
+		// The day a window shortens, weeks of fleets are past it at once.
+		// At the product's own bound, 256 MiB, in files that hold no disk
+		// where the temporary folder's file system keeps holes.
+		const opens = holdTheClock();
+		const heavy = (id: string, days: number) => {
+			const run = staleFleet(id);
+			const weight = join(run, "weight");
+			writeFileSync(weight, "");
+			truncateSync(weight, 256 * 1024 * 1024);
+			const then = new Date(Date.now() - days * DAY_MS);
+			utimesSync(run, then, then);
+			return run;
+		};
+		const older = heavy("fleet-older", 90);
+		const newer = heavy("fleet-newer", 60);
+		await alsoOrphaned(new ReviewerArtifactsStore(stateDir()));
+
+		await startSession("conversation-new", NEW);
+		// The stamp's end is the sweep's: one run gone is no sign of it.
+		await vi.waitFor(() =>
+			expect(stamp(), "what the sweep's stamp says").toMatchObject({
+				removed: 1,
+				full: true,
+			}),
+		);
+		// And the start's own look for orphans ends before the clock
+		// moves, or it would claim the window the next start looks in.
+		await finished();
+		expect(existsSync(older), `${older} went`).toBe(false);
+		expect(existsSync(newer), `${newer} waits`).toBe(true);
+
+		// A wait moves the held clock on by its polls, so the first sweep
+		// began a little after the day opened: a minute past the hour is
+		// past its hold, and half an hour is inside it.
+		vi.setSystemTime(opens + 30 * 60 * 1000);
+		await startAndSettle("conversation-soon", "zy-orphan");
+		expect(existsSync(newer), `${newer} waits out the hour`).toBe(true);
+		vi.setSystemTime(opens + 61 * 60 * 1000);
+		await startSession("conversation-next", NEW);
+		await vi.waitFor(() =>
+			expect(existsSync(newer), `${newer} went an hour on`).toBe(false),
+		);
+		expect(
+			stamp().began,
+			"the sweep that took it began past the hour",
+		).toBeGreaterThanOrEqual(opens + 61 * 60 * 1000);
+	});
+
+	it("keeps a settled record while a sweep has left its transcripts standing", async () => {
+		// A record goes after the transcripts it points at, never before:
+		// a sweep stopped at its bound has not reached them yet.
+		const opens = holdTheClock();
+		const ledger = createFleetLedger(stateDir("fleets"));
+		await ledger.open({
+			id: "fleet-ancient",
+			startedAt: "2019-01-01T00:00:00.000Z",
+			jobs: ["one"],
+		});
+		await ledger.settle("fleet-ancient");
+		const record = join(stateDir("fleets"), "fleet-ancient.json");
+		const old = JSON.parse(readFileSync(record, "utf8"));
+		writeFileSync(
+			record,
+			JSON.stringify({ ...old, settledAt: "2019-01-01T00:00:00.000Z" }),
+			"utf8",
+		);
+		// One sweep's worth and older, so the sweep stops before the
+		// record's own transcripts, which are light: the next ends short
+		// of its bound, and only such a sweep has left nothing standing.
+		const older = staleFleet("fleet-older");
+		writeFileSync(join(older, "weight"), "");
+		truncateSync(join(older, "weight"), 256 * 1024 * 1024);
+		await age(older);
+		const ancient = staleFleet("fleet-ancient");
+		const later = new Date(Date.now() - 60 * DAY_MS);
+		utimesSync(ancient, later, later);
+		await alsoOrphaned(new ReviewerArtifactsStore(stateDir()));
+
+		await startSession("conversation-new", NEW);
+		await finished();
+		expect(existsSync(older), `${older} went`).toBe(false);
+		expect(existsSync(ancient), `${ancient} waits`).toBe(true);
+		expect(existsSync(record), `${record} is kept`).toBe(true);
+
+		// Nor at a start whose sweep is held off: it reached nothing.
+		vi.setSystemTime(opens + 30 * 60 * 1000);
+		await startAndSettle("conversation-soon", "zy-orphan");
+		expect(existsSync(record), `${record} is kept still`).toBe(true);
+
+		// A minute past the hour, since a wait's polls move the held
+		// clock and the first sweep began a little after the day opened.
+		vi.setSystemTime(opens + 61 * 60 * 1000);
+		await startSession("conversation-next", NEW);
+		await vi.waitFor(() =>
+			expect(existsSync(record), `${record} goes an hour on`).toBe(false),
+		);
+		expect(existsSync(ancient), `${ancient} went first`).toBe(false);
+	});
+
+	it("tells a conversation come back of its cut-off fleet while the sweep is held off", async () => {
+		// The hour after any sweep, a start's sweep is held off: what it
+		// tells the conversation that came back can't wait on it.
+		const opens = holdTheClock();
+		await alsoOrphaned(new ReviewerArtifactsStore(stateDir()));
+		await startSession("conversation-new", NEW);
+		await finished();
+		const began = stamp().began;
+		expect(began, "the first sweep began").toBeGreaterThanOrEqual(opens);
+		await createFleetLedger(stateDir("fleets")).open({
+			id: "fleet-0",
+			startedAt: new Date().toISOString(),
+			jobs: ["one"],
+			session: "conversation-a",
+			owner: { pid: noSuchProcess(), startedAt: 1_000 },
+		});
+
+		vi.setSystemTime(opens + 30 * 60 * 1000);
+		await orphaned(new ReviewerArtifactsStore(stateDir()), "zy-orphan");
+		const told = await startSession("conversation-a", CAME_BACK);
+		await vi.waitFor(() => expect(said.join(" ")).toContain("zy-orphan/one"), {
+			timeout: 30_000,
+		});
+
+		expect(stamp().began, "no second sweep began").toBe(began);
+		expect(told).toHaveLength(1);
+		expect(told[0]).toMatchObject({ customType: "subagent-fleet-cut-off" });
+		expect(await recordOf("fleet-0")).toMatchObject({
+			cutOff: { told: true },
+		});
 	});
 
 	it("agrees with itself when sessions start together", async () => {
