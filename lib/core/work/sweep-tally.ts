@@ -23,15 +23,12 @@
  *
  * Only reads are said. What the cgroup holds as a call ends is the
  * whole run's, files the kernel keeps included, and names no step.
- * Where a disk sits on another, as an encrypted one does, the kernel
- * may list a read under both, and the sum counts it twice, as the
- * unit's own figure would: the split between steps holds all the same.
  *
  * It changes nothing a sweep does: it reads one small file of the
  * kernel's twice a step, keeps a few numbers, and says one line.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Exec } from "../exec/index.ts";
 
@@ -204,19 +201,47 @@ function kernelText(path: string): string | undefined {
 	}
 }
 
+/** Whether a device sits on another, as its folder of the kernel's says. */
+function sitsOnAnother(device: string): boolean {
+	try {
+		return readdirSync(`/sys/dev/block/${device}/slaves`).length > 0;
+	} catch {
+		// No such folder: a drive of its own, or a kernel that keeps none.
+		return false;
+	}
+}
+
+/** A device as io.stat names one: its two numbers. */
+const DEVICE = /^\d{1,10}:\d{1,10}$/u;
+
 /**
  * What this process's cgroup has read off every disk, as the kernel
  * says: the cgroup is the one `/proc/self/cgroup` names, which every
  * command the process starts stays in, so a git it runs is counted.
- * Every disk's bytes are added, as the unit's own count adds them.
  * Nothing is answered where the cgroup can't be told, keeps no such
  * count, or is the root, whose count is every cgroup's below it.
+ *
+ * The kernel lists a read under each device it passed through, so one
+ * off an encrypted disk is under the drive and again under the device
+ * that sits on it: a unit's count on one machine listed 22881828864
+ * bytes under each, and a sum said twice what was read. So the drives'
+ * bytes are added and a device that sits on another is left out;
+ * where no drive is listed, the devices that are get added. What sits
+ * on what is asked once a device.
  */
-export function cgroupReads(
-	text: (path: string) => string | undefined = kernelText,
+export function cgroupReads({
+	text = kernelText,
+	stacked = sitsOnAnother,
 	proc = "/proc/self/cgroup",
 	cgroups = "/sys/fs/cgroup",
-): { readBytes: () => number | undefined } {
+}: {
+	/** A kernel file's text, or nothing where it can't be read. */
+	text?: (path: string) => string | undefined;
+	/** Whether the device of these two numbers sits on another. */
+	stacked?: (device: string) => boolean;
+	proc?: string;
+	cgroups?: string;
+} = {}): { readBytes: () => number | undefined } {
 	const line = (text(proc) ?? "")
 		.split("\n")
 		.find((entry) => entry.startsWith("0::/"));
@@ -227,20 +252,34 @@ export function cgroupReads(
 		own === undefined || own === "/" || own.split("/").includes("..")
 			? undefined
 			: join(cgroups, own);
+	const sits = new Map<string, boolean>();
+	const onAnother = (device: string): boolean => {
+		const known = sits.get(device) ?? stacked(device);
+		sits.set(device, known);
+		return known;
+	};
 	return {
 		readBytes() {
 			if (folder === undefined) return undefined;
 			const stat = text(join(folder, "io.stat"));
 			if (stat === undefined) return undefined;
-			let bytes = 0;
-			for (const device of stat.split("\n")) {
-				const said = device
-					.split(" ")
-					.find((field) => field.startsWith("rbytes="));
+			let drives = 0;
+			let onDrives = 0;
+			let anyDrive = false;
+			for (const row of stat.split("\n")) {
+				const [device = "", ...fields] = row.split(" ");
+				const said = fields.find((field) => field.startsWith("rbytes="));
 				const count = Number(said?.slice("rbytes=".length));
-				if (said !== undefined && Number.isFinite(count)) bytes += count;
+				if (!DEVICE.test(device) || said === undefined) continue;
+				if (!Number.isFinite(count)) continue;
+				if (onAnother(device)) {
+					onDrives += count;
+				} else {
+					anyDrive = true;
+					drives += count;
+				}
 			}
-			return bytes;
+			return anyDrive ? drives : onDrives;
 		},
 	};
 }
