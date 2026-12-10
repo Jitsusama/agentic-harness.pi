@@ -77,7 +77,7 @@ describe("ageStoredResults", () => {
 	});
 
 	it("takes nothing that is not a minted payload, and no folder", async () => {
-		const owner = file("one", ".owner.json", 40);
+		const owner = file("one", "owner.json", 40);
 		const notes = file("one", "someone-elses-notes.json", 40);
 		const part = file("one", ".00aa.1.part", 40);
 		const loose = path.join(root, "result-00000000000000dd.json");
@@ -211,6 +211,18 @@ describe("ageStoredResults", () => {
 
 		expect((await pass())?.payloads, "past a stamp cut short").toBe(1);
 		expect(fs.existsSync(again), `${again} is gone`).toBe(false);
+	});
+
+	it("walks where its stamp can't be put, as on a disk with no room", async () => {
+		// A full disk is when the pass is most owed, and a stamp that
+		// can't be written is how one looks: stood in for here by a
+		// folder with something in it at the stamp's name.
+		const stale = file("one", "result-00000000000000aa.json", 8);
+		fs.mkdirSync(path.join(root, ".aged.json"));
+		fs.writeFileSync(path.join(root, ".aged.json", "in-the-way"), "");
+
+		expect((await pass())?.payloads, "with no stamp put").toBe(1);
+		expect(fs.existsSync(stale), `${stale} is gone`).toBe(false);
 	});
 
 	it("answers nothing and makes nothing where no root stands", async () => {

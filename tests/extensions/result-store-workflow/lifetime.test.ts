@@ -11,11 +11,12 @@
 import {
 	existsSync,
 	mkdirSync,
+	readFileSync,
 	rmSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import resultStore from "../../../extensions/result-store-workflow/index.ts";
 import { sessionResultDir } from "../../../lib/core/result/index.ts";
@@ -71,6 +72,16 @@ describe("a session's stored payloads", () => {
 	});
 });
 
+/** Whether the pass's stamp says it ended. */
+function endedBy(stamp: string): boolean {
+	try {
+		return "ended" in JSON.parse(readFileSync(stamp, "utf-8"));
+	} catch {
+		// Not yet written, or between its two writes.
+		return false;
+	}
+}
+
 describe("a payload nothing has used in over a week", () => {
 	/** A minted payload in some session's folder, last written days ago. */
 	function stored(session: string, days: number): string {
@@ -84,15 +95,23 @@ describe("a payload nothing has used in over a week", () => {
 	}
 
 	it("goes at a session's start, from a folder a live process still owns", async () => {
-		// The folder of a session this process ran through earlier: its
-		// owner is alive, so no reaping of dead owners ever takes it.
-		const stale = stored("an-earlier-session", 8);
+		// The session's own folder, which its start claims for this
+		// process: its owner is alive, so no reaping of dead owners ever
+		// takes it, however long ago a payload in it was last used.
+		const stale = stored(basename(sessionResultDir(ctx)), 8);
 		const fresh = stored("a-session-of-this-week", 6);
+		const stamp = join(dirname(dirname(stale)), ".aged.json");
 		try {
 			await activate().get("session_start")?.({ type: "session_start" }, ctx);
 
 			await until("the stale payload goes", () => !existsSync(stale));
+			// Judged once the pass says it ended, so the kept one was met.
+			await until("the pass ends", () => endedBy(stamp));
 			expect(existsSync(fresh), `${fresh} is kept`).toBe(true);
+			expect(
+				existsSync(join(dirname(stale), "owner.json")),
+				"its owner's record is kept",
+			).toBe(true);
 		} finally {
 			rmSync(dirname(stale), { recursive: true, force: true });
 			rmSync(dirname(fresh), { recursive: true, force: true });
