@@ -31,7 +31,7 @@ import {
 	sameHost,
 	staleHost,
 } from "./dispatch.ts";
-import { jsonLines } from "./framing.ts";
+import { drawnFrames, jsonLines } from "./framing.ts";
 import {
 	type ControlRequest,
 	DIRECT_ATTACH,
@@ -40,7 +40,9 @@ import {
 } from "./protocol.ts";
 import { leftToJoinAgain, restartingTail } from "./restarting-tail.ts";
 
-const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
+// How far behind a connection may fall: well past any one drawing, so it
+// holds what a window that stopped reading costs, not a drawing's length.
+const MAX_QUEUED_BYTES = 32 * 1024 * 1024;
 const SOCKET_MODE = 0o600;
 /**
  * How long a restarting host waits for its viewers to take the frame
@@ -315,25 +317,34 @@ export async function listenControl(options: {
 			held = undefined;
 			for (const line of lines) frame(line);
 		}
-		// What the screen drew this tick, sent as one frame once the tick
-		// ends: a redraw is dozens of small writes, and framing each alone
-		// holds the loop every conversation in the host shares.
+		// What the screen drew this tick, sent once the tick ends, in frames
+		// a reader takes: a redraw is dozens of small writes, and framing
+		// each alone holds the loop every conversation in the host shares.
 		let drawn = "";
+		/** Hang up, and say so, where `more` would leave it too far behind. */
+		function behind(more: number): boolean {
+			const queued = socket.writableLength;
+			if (queued + more <= MAX_QUEUED_BYTES) return false;
+			drawn = "";
+			socket.destroy();
+			options.say?.(
+				`${sessionId ? `${sessionAddress(sessionId)} (${sessionId})` : "a connection"}: hung up on it ${queued} bytes behind, with at least ${more} more to send`,
+			);
+			return true;
+		}
 		function output(data: string) {
 			if (socket.destroyed || data === "") return;
 			if (drawn === "") setImmediate(flush);
 			drawn += data;
 			// A UTF-16 unit is at least a byte, so this never under-counts.
-			if (socket.writableLength + drawn.length > MAX_QUEUED_BYTES) {
-				drawn = "";
-				socket.destroy();
-			}
+			behind(drawn.length);
 		}
 		function flush() {
 			if (drawn === "") return;
 			const data = drawn;
 			drawn = "";
-			frame({ type: "output", data });
+			for (const part of drawnFrames(data))
+				frame({ type: "output", data: part });
 			if (!socket.destroyed) firstFrame?.(Buffer.byteLength(data));
 		}
 		/** Send a frame after whatever the screen drew before it. */
@@ -344,11 +355,7 @@ export async function listenControl(options: {
 		function frame(value: unknown) {
 			if (socket.destroyed) return;
 			const line = `${JSON.stringify(value)}\n`;
-			if (socket.writableLength + Buffer.byteLength(line) > MAX_QUEUED_BYTES) {
-				socket.destroy();
-				return;
-			}
-			socket.write(line);
+			if (!behind(Buffer.byteLength(line))) socket.write(line);
 		}
 		/**
 		 * Hand a window's connection to the child: the child's answer to the

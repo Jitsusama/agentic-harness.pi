@@ -66,31 +66,68 @@ export function startPrompts(args: readonly string[] = process.argv.slice(2)): {
 	}
 }
 
+/** The words a command line handed pi that no reader has taken yet. */
+export interface StartWords {
+	/** The first message, until it is taken. */
+	first?: string;
+	/** Whether files were named with it, whose text stands before it. */
+	readonly files: boolean;
+	/** The messages after it still to be taken. */
+	readonly later: string[];
+}
+
+/** The words these command-line words hand pi, none taken yet. */
+export function startWords(
+	args: readonly string[] = process.argv.slice(2),
+): StartWords {
+	try {
+		const { messages, fileArgs } = parseArgs([...args]);
+		const [first, ...later] = messages;
+		return {
+			...(first === undefined ? {} : { first }),
+			files: fileArgs.length > 0,
+			later,
+		};
+	} catch {
+		// Words pi's parser can't read: pi refuses them itself, with no prompt.
+		return { files: false, later: [] };
+	}
+}
+
+/**
+ * Whether `words`, a line pi read, is one of `left`, which holds it no
+ * longer: the first message, alone or behind the text of the files
+ * named with it, or a message after it. pi submits each once, so a
+ * reader that keeps `left` takes the same words read again for
+ * somebody's typing. Words handed in on standard input are not known
+ * here.
+ */
+export function takeStartWords(left: StartWords, words: string): boolean {
+	const { first } = left;
+	if (
+		first !== undefined &&
+		first !== "" &&
+		(words === first || (left.files && words.endsWith(first)))
+	) {
+		delete left.first;
+		return true;
+	}
+	const at = words === "" ? -1 : left.later.indexOf(words);
+	if (at < 0) return false;
+	left.later.splice(at, 1);
+	return true;
+}
+
 /**
  * Whether `words`, a line pi read, is one these command-line words
- * handed it: the first message, alone or behind the text of the files
- * named with it, or a message after it. Words handed in on standard
- * input are not known here.
+ * handed it, asked with no memory of what was read before: a line
+ * typed later in the same words answers yes too.
  */
 export function isStartPrompt(
 	words: string,
 	args: readonly string[] = process.argv.slice(2),
 ): boolean {
-	try {
-		const { messages, fileArgs } = parseArgs([...args]);
-		const [first, ...later] = messages;
-		if (
-			first !== undefined &&
-			first !== "" &&
-			(words === first || (fileArgs.length > 0 && words.endsWith(first)))
-		) {
-			return true;
-		}
-		return later.some((one) => one !== "" && one === words);
-	} catch {
-		// Words pi's parser can't read: pi refuses them itself, with no prompt.
-		return false;
-	}
+	return takeStartWords(startWords(args), words);
 }
 
 /** Whether the conversation's first prompt is still to become a run. */

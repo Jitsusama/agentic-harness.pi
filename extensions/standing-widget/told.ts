@@ -145,11 +145,19 @@ function madeAt(entry: unknown): number | undefined {
 	return Number.isNaN(at) ? undefined : at;
 }
 
-/** The person's last line among a branch's `entries`, or none. */
-function lastLineIn(entries: readonly unknown[]): unknown {
+/**
+ * The person's last line among a branch's `entries`, or none: a line
+ * made at one of the times in `notTheirs` came as theirs and was not.
+ */
+function lastLineIn(
+	entries: readonly unknown[],
+	notTheirs: readonly number[],
+): unknown {
 	for (let at = entries.length - 1; at >= 0; at--) {
 		const text = userTextOf(entries[at]);
-		if (text !== undefined && isSaidLine(text)) return entries[at];
+		if (text === undefined || !isSaidLine(text)) continue;
+		const made = madeAt(entries[at]);
+		if (made === undefined || !notTheirs.includes(made)) return entries[at];
 	}
 	return undefined;
 }
@@ -228,13 +236,19 @@ function before(entries: readonly unknown[], now: number): Before | undefined {
  * in the future. A session that holds no message yet, only what pi and
  * extensions note as a window opens, has not begun (council 000011,
  * F46). Whether work ran unattended is kept only over a rollover, and
- * counts only while the log holds no line of theirs said since.
+ * counts only while the log holds no line of theirs said since. A
+ * line made at one of the times in `notTheirs` is none of theirs,
+ * though the log keeps it as one: a room's start words are such.
  */
-export function stretchOf(entries: readonly unknown[], now: number): Stretch {
+export function stretchOf(
+	entries: readonly unknown[],
+	now: number,
+	notTheirs: readonly number[] = [],
+): Stretch {
 	const ranSince = madeAt(
 		entries.find((entry) => isRecord(entry) && entry.type === "message"),
 	);
-	const inLog = madeAt(lastLineIn(entries));
+	const inLog = madeAt(lastLineIn(entries, notTheirs));
 	const carried = before(entries, now);
 	const lines = [inLog, carried?.lastLineAt].filter((at) => at !== undefined);
 	const lastLineAt = lines.length === 0 ? undefined : Math.max(...lines);

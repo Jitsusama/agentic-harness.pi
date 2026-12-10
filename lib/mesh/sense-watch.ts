@@ -36,7 +36,13 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { type Sense, senseOf } from "./sense.ts";
-import { markOf, type Sensed, type Tray, WAIT_MOST_SECONDS } from "./sensed.ts";
+import {
+	heldBackLost,
+	markOf,
+	type Sensed,
+	type Tray,
+	WAIT_MOST_SECONDS,
+} from "./sensed.ts";
 
 /** The part of a cell's peer its senses are said through. */
 export interface SensingCell {
@@ -194,6 +200,12 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 		if ("unanswered" in standing) {
 			return { why: standing.unanswered, ms: AWAY_MS };
 		}
+		// A node that keeps records from this session may never show a
+		// watch's: lost, the watch looks for itself, as it did when such
+		// an answer didn't read at all.
+		if (standing.heldBack !== undefined) {
+			return { why: heldBackLost(standing.heldBack), ms: AWAY_MS, none: true };
+		}
 		answered();
 		tell(standing.records);
 		let after = standing.last ?? 0;
@@ -215,6 +227,9 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 						? { none: true as const }
 						: {}),
 				};
+			}
+			if (changed.heldBack !== undefined) {
+				return { why: heldBackLost(changed.heldBack), ms: AWAY_MS, none: true };
 			}
 			tell(changed.records);
 			if (changed.last !== undefined && changed.last > after) {

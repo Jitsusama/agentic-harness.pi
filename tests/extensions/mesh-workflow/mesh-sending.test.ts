@@ -1308,7 +1308,7 @@ describe("sending", () => {
 		expect(transport.ids()).toHaveLength(1);
 		expect(transport.read(transport.ids()[0] ?? "")?.to).toEqual(["@5GV2AH"]);
 		expect(sent).toContain(
-			"`person` was read as 5GV2AH, the person's steward, which carries only what needs the person",
+			"`person` was read as 5GV2AH, the person's steward, which carries only what no session can put to the person itself. This one is with 5GV2AH now",
 		);
 	});
 

@@ -55,6 +55,11 @@ import {
 	sweptOutsideSince,
 	unsweptToSay,
 } from "../../lib/core/work/sweep-rest.ts";
+import {
+	cgroupReads,
+	createTally,
+	talliedExec,
+} from "../../lib/core/work/sweep-tally.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
 import { MACHINES_OWN } from "../../lib/internal/process/pid-namespace.ts";
@@ -371,6 +376,15 @@ export interface SweepAsks {
 	 * and what they did had to be asked of whoever could read the log.
 	 */
 	told?(why: string): void;
+	/**
+	 * Whether it counts where its reads went, by step, and tells that
+	 * line after what it did or why it failed
+	 * (lib/core/work/sweep-tally.ts): for the runner outside every host
+	 * as its unit starts it, whose cgroup is its own. A host's holds
+	 * every conversation's reads beside the sweep's, and a run by hand
+	 * sits in its starter's.
+	 */
+	readsTallied?: boolean;
 }
 
 /** One sweep, logged, which never throws, saying how it ended. */
@@ -382,6 +396,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	let asides: SweptAside[] = [];
 	let end: SweepEnd = "failed";
 	let swept: SweepOutcome | undefined;
+	const tally = asks.readsTallied ? createTally(cgroupReads()) : undefined;
 	try {
 		// A quest holds trees the broker knows nothing of, and says so
 		// when asked, as it does for reclaim. A live quest's trees are held
@@ -392,7 +407,10 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		// counted as in use, one sweep so took 154 trees, among them the
 		// folder a hosted conversation worked in; on 19 November 280 claimed
 		// trees whose sessions had ended held 5.6 GiB.
-		const exec = unattendedExec(undefined, { fenced: asks.fencedGit === true });
+		const plain = unattendedExec(undefined, {
+			fenced: asks.fencedGit === true,
+		});
+		const exec = tally === undefined ? plain : talliedExec(plain, tally);
 		const statuses = rememberStatuses(
 			exec,
 			join(stateDir("work"), "sweep-status.json"),
@@ -524,6 +542,13 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			// A journal that takes no line: the log holds it, and the holders
 			// are still told what was taken.
 		}
+	}
+	try {
+		// Said of a sweep that failed too, which may have read the most.
+		const reads = tally?.said();
+		if (reads !== undefined) asks.told?.(reads);
+	} catch {
+		// A journal that takes no line: the count is lost and nothing else.
 	}
 	// A branch deleted with no tree taken is said too: a holder still
 	// keeping its alias from an earlier take lets it go.

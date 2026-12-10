@@ -77,6 +77,7 @@ const seen = vi.hoisted(() => ({
 		| ((deps: {
 				standsDownFor?: () => string | undefined;
 				walked?: (tree: Walked) => void;
+				exec: Exec;
 		  }) => Promise<void>),
 	onCall: false as boolean | undefined,
 	callTrouble: undefined as
@@ -1128,6 +1129,45 @@ it("says a line in its journal for each tree its sweep walks", async () => {
 		"pi-sweep: asked /trees/one: clean, in 84 ms\n",
 		"pi-sweep: passed over /trees/two: its index is 546 MB, more than a sweep reads to judge one tree, so it is kept unjudged\n",
 	]);
+});
+
+it("says in its journal where its sweep's reads went, by step", async () => {
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.runs = async (deps) => {
+		await deps.exec("git", ["--version"]);
+	};
+
+	await sweepOutside({ env: {} });
+
+	expect(
+		said.mock.calls
+			.map(([line]) => String(line))
+			.filter((line) => line.includes("its reads by step")),
+		"what it said of its reads",
+	).toEqual([
+		expect.stringMatching(
+			/^pi-sweep: sweep its reads by step: git 1 call \d+\.\d s/,
+		),
+	]);
+});
+
+it("says nothing of the reads of a run by hand, whose cgroup is its starter's", async () => {
+	// A shell's cgroup holds whatever else the login runs, so its count
+	// would lay other programs' reads on the sweep's steps.
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.runs = async (deps) => {
+		await deps.exec("git", ["--version"]);
+	};
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_BY_HAND: "1" } });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(
+		said.mock.calls
+			.map(([line]) => String(line))
+			.filter((line) => line.includes("its reads by step")),
+		"what it said of its reads",
+	).toEqual([]);
 });
 
 it("says that a run rested after another sweep's end, and stamps nothing", async () => {
