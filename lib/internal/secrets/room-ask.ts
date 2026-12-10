@@ -11,23 +11,17 @@
  * wherever the output holds it as it is; a command that prints it
  * changed is Joel's to refuse on the line, as a local ask's is.
  *
- * The session that wrote the ask reads strangers' text, so what it sends
- * is held to more than a local ask is. A body holding anything but the
- * fields above is no ask, nor is one whose words hold a character that
- * isn't shown as it is (a control, a format mark such as one that turns
- * the reading order, a line or paragraph separator). Its command may not
- * reach a production project the person's settings list with more than
- * a read: such an ask is refused here, unseen, rather than put to Joel,
- * since his yes to a line a stranger may have shaped is a weak defence
- * there.
- *
- * What a command does to production is judged in
- * room-ask-production.ts, by the production-cloud guard and by what
- * the words alone show past it. And it runs only a program listed in
- * room-ask-programs.ts, asked only what the list lets by, since what
- * any other does with its words is that program's to say. Where the settings list can't be read,
- * nothing is asked at all. And who asked is said only as an address,
- * its quest's title as one short line.
+ * Such an ask is held to what an ask made on this machine is held to
+ * and nothing more (Joel, 10 December: a session on a cloud room is
+ * given what one on his own machine is), so its command may run any
+ * program, as a local ask's may, and Joel's line is where it is
+ * judged. Two things are asked of its body that a local ask has no
+ * need of, since both keep the line he reads true to what was sent: it
+ * holds the five fields and no other, and no word of it holds a
+ * character that isn't shown as it is (a control, a format mark such
+ * as one that turns the reading order, a line or paragraph separator).
+ * And who asked is said only as an address, its quest's title as one
+ * short line.
  *
  * A machine has one ask waiting at a time, and none for an item and
  * command Joel said no to from it within the hour: the bounds a session
@@ -37,10 +31,6 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type {
-	CloudAmbient,
-	ProductionProject,
-} from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import {
 	type Bounded,
@@ -48,12 +38,10 @@ import {
 	keepNo,
 	whatAsked,
 } from "./room-ask-bounds.ts";
-import { refusedUnseen } from "./room-ask-command.ts";
 import {
 	answerOf,
 	asksAnswered,
 	LONGEST_MINUTES,
-	mayBeGiven,
 	namesAMachine,
 	putAsk,
 	type SecretAnswer,
@@ -63,9 +51,6 @@ import { waitForAnswer } from "./secret-wait.ts";
 
 /** The kind a want carrying an ask says it is. */
 export const ROOM_ASK_KIND = "secret-ask";
-
-/** The most an ask's command may run to, in bytes, all its words together. */
-export const LONGEST_ARGV_BYTES = 8 * 1024;
 
 /** The longest an item's reference may be, in characters. */
 const LONGEST_ITEM = 200;
@@ -78,16 +63,6 @@ const WAITS_MS = 10 * 60 * 1000;
 
 /** Past the ask's wait and its run, how long before nobody is taken to be answering. */
 const GRACE_MS = 60 * 1000;
-
-/**
- * What the variable a secret is given in is named as, from another
- * machine: `SECRET`, or a name ending as a credential's does. The
- * name is the asking machine's to choose, and a program reads its
- * settings from names too (`KUBECONFIG`, `CLOUDSDK_CORE_PROJECT`,
- * `CURL_HOME`), so one that doesn't end so is taken for a setting (the
- * round on #2743, G).
- */
-const NAMES_A_CREDENTIAL = /(?:TOKEN|KEY|SECRET|PASSWORD|PASSPHRASE)$/;
 
 /** The fields an ask's body holds, and the only ones it may. */
 const ASK_FIELDS: ReadonlySet<string> = new Set([
@@ -148,8 +123,7 @@ function refused(why: string): RoomAnswer {
 /**
  * The ask a want's body says, or why it isn't one: JSON of the kind
  * `secret-ask` holding the five fields and no other, each of its own
- * type, the item no longer than `LONGEST_ITEM` and the command no
- * longer than `LONGEST_ARGV_BYTES`, and no word of
+ * type, the item no longer than `LONGEST_ITEM`, and no word of
  * it holding a character that isn't shown as it is, so the line Joel
  * reads is the ask that was sent. What the daemon holds an
  * ask to (the reference's form, the variable's name, the minutes) is
@@ -182,15 +156,6 @@ export function roomAskOf(
 		!argv.every((word): word is string => typeof word === "string")
 	) {
 		return { refused: "the ask's command isn't a list of words" };
-	}
-	const bytes = argv.reduce(
-		(sum, word) => sum + Buffer.byteLength(word, "utf8"),
-		0,
-	);
-	if (bytes > LONGEST_ARGV_BYTES) {
-		return {
-			refused: `the ask's command runs past ${LONGEST_ARGV_BYTES} bytes`,
-		};
 	}
 	if (typeof why !== "string") return { refused: "the ask says no why" };
 	if (typeof given !== "string") {
@@ -242,14 +207,6 @@ export interface Filing {
 	readonly quest?: { readonly id: string; readonly title: string };
 	/** This account's runtime folder, where the asks are. */
 	readonly runtimeDir: string | undefined;
-	/** The production projects, or nothing when they can't be read. */
-	readonly projects: readonly ProductionProject[] | undefined;
-	/**
-	 * Where gcloud and kubectl point on this machine. The command runs
-	 * with the home's own configuration out of reach, so this judges a
-	 * bare call by the worst it could reach were that to fail.
-	 */
-	readonly ambient?: CloudAmbient;
 	/** Stops the wait and takes the ask back. */
 	readonly signal: AbortSignal;
 	/**
@@ -267,20 +224,13 @@ export interface Filing {
 	 * record: nothing of it goes to the other machine.
 	 */
 	readonly says?: (line: string) => void;
-	/**
-	 * Told the program an ask was refused for, where it is on no list
-	 * of those a room may ask for, so this machine counts what rooms
-	 * asked (room-ask-unlisted.ts).
-	 */
-	readonly unlisted?: (program: string) => void | Promise<void>;
 }
 
 /**
  * Files the ask a want's body says, for the machine it came from, waits
  * on its answer and says how it ended. Nothing is filed, and Joel sees
  * nothing, where the body is no ask, the machine isn't named as a host
- * is, its command may reach a cloud's production or isn't one a room
- * may ask for (room-ask-programs.ts), nothing answers asks here, the machine already has an ask waiting, or Joel said no to
+ * is, nothing answers asks here, the machine already has an ask waiting, or Joel said no to
  * the same item and command from it within the hour
  * (room-ask-bounds.ts); each says why. The ask is taken back when the wait ends,
  * however it ends. A wait stopped once Joel had said yes says so, and
@@ -296,38 +246,6 @@ export async function fileRoomAsk(
 	}
 	const ask = roomAskOf(body);
 	if ("refused" in ask) return refused(ask.refused);
-	if (at.projects === undefined) {
-		return refused(
-			"this machine's list of production projects can't be read, so nothing from another machine is asked",
-		);
-	}
-	if (!(mayBeGiven(ask.given) && NAMES_A_CREDENTIAL.test(ask.given))) {
-		return refused(
-			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
-		);
-	}
-	// The list first, then what a call the list lets by would do to
-	// production (room-ask-command.ts). A program on no list is
-	// counted whichever words its refusal says, sh, bash and dash
-	// aside.
-	const unseen = refusedUnseen(
-		ask.argv,
-		{
-			projects: at.projects,
-			...(at.ambient === undefined ? {} : { ambient: at.ambient }),
-		},
-		ask.given,
-	);
-	if (unseen) {
-		if (unseen.unlisted !== undefined) {
-			try {
-				await at.unlisted?.(unseen.unlisted);
-			} catch {
-				// The count is this machine's own: the refusal stands without it.
-			}
-		}
-		return refused(unseen.why);
-	}
 	const runtime = at.runtimeDir;
 	if (!(runtime && asksAnswered(runtime))) {
 		return refused("nothing answers asks on the machine it was sent to");

@@ -38,26 +38,12 @@ let runtime: string;
 /** The folder asks are filed in. */
 const asks = (): string => join(runtime, "secret-asks");
 
-/** The folder the person's settings are read from. */
-const settingsFolder = (): string =>
-	join(home, ".config", "pi", "agentic-harness.pi");
-
 beforeEach(() => {
 	home = mkdtempSync(join(tmpdir(), "pi-room-ask-home-"));
 	runtime = mkdtempSync(join(tmpdir(), "pi-room-ask-runtime-"));
 	// A daemon that answers asks is known by its socket being there.
 	mkdirSync(join(runtime, "daemons"));
 	writeFileSync(join(runtime, "daemons", "secret-asks.sock"), "");
-	// The person's settings list the production projects to judge by.
-	mkdirSync(settingsFolder(), { recursive: true });
-	writeFileSync(
-		join(settingsFolder(), "config.json"),
-		JSON.stringify({
-			sections: {
-				"production-cloud": { projects: [{ id: "prod-project" }] },
-			},
-		}),
-	);
 });
 
 afterEach(() => {
@@ -222,49 +208,20 @@ describe("pi-room-ask", () => {
 		},
 	);
 
+	// Joel, 10 December, through WCJQSG 7024f426: a room is refused what
+	// a session on his own machine is refused and nothing more.
 	it(
-		"refuses a command that changes a production project unseen, exiting 1 with why on stdout",
+		"files a program of any name and a command naming a production project, as an ask made here would be",
 		RUN_WITHIN,
 		async () => {
-			const ended = await piRoomAsk(
-				body({ argv: ["gcloud", "projects", "delete", "prod-project"] }),
-				"file",
-				"--from",
-				"room-8",
-			).ended;
+			const argv = ["npm", "run", "deploy", "--project", "prod-project"];
+			const run = piRoomAsk(body({ argv }), "file", "--from", "room-8");
+			const ask = await answerWhenFiled({ state: "ran", exit: 0, why: "" });
+			const ended = await run.ended;
 
-			expect(ended.code, ended.stderr).toBe(1);
-			expect(JSON.parse(ended.stdout)).toEqual({
-				state: "refused",
-				why: "refused before it reached Joel: its command would change a production project, and nothing that may reach production is asked for from another machine",
-			});
-			expect(filed(), "an ask was filed").toEqual([]);
-		},
-	);
-
-	it(
-		"refuses a bare change where this machine's gcloud points at a production project",
-		RUN_WITHIN,
-		async () => {
-			const gcloud = join(home, ".config", "gcloud");
-			mkdirSync(join(gcloud, "configurations"), { recursive: true });
-			writeFileSync(
-				join(gcloud, "configurations", "config_default"),
-				"[core]\nproject = prod-project\n",
-			);
-
-			const ended = await piRoomAsk(
-				body({ argv: ["gcloud", "compute", "instances", "delete", "x"] }),
-				"file",
-				"--from",
-				"room-8",
-			).ended;
-
-			expect(ended.code, ended.stderr).toBe(1);
-			expect(JSON.parse(ended.stdout).why).toBe(
-				"refused before it reached Joel: its command would change a production project, and nothing that may reach production is asked for from another machine",
-			);
-			expect(filed(), "an ask was filed").toEqual([]);
+			expect(ended.code, ended.stderr).toBe(0);
+			expect(JSON.parse(ended.stdout).state).toBe("ran");
+			expect(ask).toMatchObject({ from: "room-8", argv });
 		},
 	);
 
@@ -299,83 +256,6 @@ describe("pi-room-ask", () => {
 	});
 
 	it(
-		"refuses every ask where the person's list of production projects can't be read",
-		RUN_WITHIN,
-		async () => {
-			writeFileSync(join(settingsFolder(), "config.json"), '{"sections": {');
-
-			const ended = await piRoomAsk(body(), "file", "--from", "room-8").ended;
-
-			expect(ended.code, ended.stderr).toBe(1);
-			expect(JSON.parse(ended.stdout).why).toBe(
-				"refused before it reached Joel: this machine's list of production projects can't be read, so nothing from another machine is asked",
-			);
-			expect(filed(), "an ask was filed").toEqual([]);
-		},
-	);
-
-	it(
-		"counts at home the program a room asked for that is on no list, and says so beside the answer",
-		RUN_WITHIN,
-		async () => {
-			const ended = await piRoomAsk(
-				body({ argv: ["npm", "publish"] }),
-				"file",
-				"--from",
-				"room-8",
-			).ended;
-
-			expect(ended.code, ended.stderr).toBe(1);
-			expect(JSON.parse(ended.stdout).why).toContain(
-				"its command runs npm, which isn't among the programs a room may ask to run with a secret",
-			);
-			expect(ended.stderr).toContain(
-				"pi-room-ask: room-8 asked for npm, which is on no list of programs a room may ask for",
-			);
-			const counted = join(
-				home,
-				".local",
-				"state",
-				"pi",
-				"agentic-harness.pi",
-				"secret-run",
-				"room-asks-unlisted.json",
-			);
-			expect(JSON.parse(readFileSync(counted, "utf8")).npm).toMatchObject({
-				asked: 1,
-				from: "room-8",
-			});
-			expect(ended.stderr).not.toContain("couldn't be counted");
-			expect(filed(), "an ask was filed").toEqual([]);
-		},
-	);
-
-	// The round on #2758, E: the line read the same whether the count
-	// was kept or not.
-	it(
-		"says so where the program asked for couldn't be counted at home",
-		RUN_WITHIN,
-		async () => {
-			const state = join(home, ".local", "state", "pi", "agentic-harness.pi");
-			mkdirSync(state, { recursive: true });
-			writeFileSync(join(state, "secret-run"), "a file where its folder goes");
-
-			const ended = await piRoomAsk(
-				body({ argv: ["npm", "publish"] }),
-				"file",
-				"--from",
-				"room-8",
-			).ended;
-
-			expect(ended.code, ended.stderr).toBe(1);
-			expect(JSON.parse(ended.stdout).why).toContain("its command runs npm");
-			expect(ended.stderr).toContain(
-				"pi-room-ask: room-8 asked for npm, which is on no list of programs a room may ask for; that couldn't be counted at home",
-			);
-		},
-	);
-
-	it(
 		"takes the ask back on a signal, so no line waits on Joel for a caller that has gone",
 		RUN_WITHIN,
 		async () => {
@@ -390,20 +270,6 @@ describe("pi-room-ask", () => {
 				why: "taken back before Joel answered",
 			});
 			expect(filed(), "the ask was left behind").toEqual([]);
-		},
-	);
-
-	it(
-		"refuses every ask where the person's settings are missing, rather than judging by no list",
-		RUN_WITHIN,
-		async () => {
-			rmSync(join(settingsFolder(), "config.json"));
-
-			const ended = await piRoomAsk(body(), "file", "--from", "room-8").ended;
-
-			expect(ended.code, ended.stderr).toBe(1);
-			expect(JSON.parse(ended.stdout).state).toBe("refused");
-			expect(filed(), "an ask was filed").toEqual([]);
 		},
 	);
 

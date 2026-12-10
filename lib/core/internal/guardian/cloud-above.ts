@@ -64,9 +64,7 @@ const GCLOUD_GROUPS_OWN: readonly (readonly string[])[] = [
 /**
  * gcloud's reads of what stands over a project that the gate's verbs
  * don't take for reads: a group, and the words of it that only read.
- * A read here changes nothing either. The room's door keeps a list
- * of its own (`room-ask-gcloud.ts`), the stricter of the two, which
- * holds some of these and not others.
+ * A read here changes nothing either.
  */
 const GCLOUD_READS_ABOVE: readonly (readonly [
 	readonly string[],
