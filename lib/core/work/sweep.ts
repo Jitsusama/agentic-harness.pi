@@ -534,6 +534,8 @@ export interface SweptTree {
 	 * tree back.
 	 */
 	aside?: string;
+	/** The checkout whose repository holds that ref. */
+	asideIn?: string;
 	/**
 	 * The quests that claimed it, where its work was put aside on the
 	 * node's word that their claim was spent.

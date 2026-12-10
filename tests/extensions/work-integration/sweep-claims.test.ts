@@ -883,6 +883,54 @@ it("says what it took to whoever listed it", async () => {
 	]);
 });
 
+it("tells holders the ref and the repository of each tree whose work it put aside", async () => {
+	idle.more = {
+		taken: [
+			{ path: "/src/repo/.worktrees/spent", why: "its sessions ended" },
+			{
+				path: "/src/repo/.worktrees/left-work",
+				why: "its sessions ended",
+				aside: "refs/pi-aside/left-work",
+				asideIn: "/src/repo",
+			},
+		],
+	};
+	const events = createEventBus();
+	const heard: SweptTrees[] = [];
+	events.on(WORK_TREES_SWEPT, (data) => {
+		heard.push(data as SweptTrees);
+	});
+	const told: unknown[][] = [];
+
+	await sweepOn(events);
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept: (...all) => void told.push(all),
+	});
+
+	const asides = [
+		{
+			path: "/src/repo/.worktrees/left-work",
+			ref: "refs/pi-aside/left-work",
+			checkout: "/src/repo",
+		},
+	];
+	expect(heard.map((one) => one.asides)).toEqual([asides]);
+	expect(told.map((all) => all[2])).toEqual([asides]);
+});
+
+it("tells holders of no work put aside where a run put none", async () => {
+	const events = createEventBus();
+	const heard: SweptTrees[] = [];
+	events.on(WORK_TREES_SWEPT, (data) => {
+		heard.push(data as SweptTrees);
+	});
+
+	await sweepOn(events);
+
+	expect(heard.map((one) => one.asides)).toEqual([[]]);
+});
+
 it("tells holders of a branch it deleted in a run that took no tree, so an alias left by an earlier take goes", async () => {
 	idle.takesNone = true;
 	const events = createEventBus();

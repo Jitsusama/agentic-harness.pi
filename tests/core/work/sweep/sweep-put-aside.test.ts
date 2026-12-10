@@ -98,7 +98,14 @@ describe("putting an ended tree's work aside before it goes", () => {
 		const [ref] = await asides(main);
 		expect(outcome.kept).toEqual([]);
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "left-changed", why: ENDED_PUT_ASIDE, aside: ref },
+			{
+				path: tree,
+				branch: "left-changed",
+				why: ENDED_PUT_ASIDE,
+				aside: ref,
+				// The checkout whose repository holds the ref.
+				asideIn: main,
+			},
 		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(await git(main, "show", `${ref}:notes.txt`)).toBe("only here");
@@ -129,7 +136,7 @@ describe("putting an ended tree's work aside before it goes", () => {
 
 		const [ref] = await asides(main);
 		expect(outcome.taken).toEqual([
-			{ path: tree, commit, why: ENDED_PUT_ASIDE, aside: ref },
+			{ path: tree, commit, why: ENDED_PUT_ASIDE, aside: ref, asideIn: main },
 		]);
 		await git(main, "worktree", "prune");
 		await git(main, "reflog", "expire", "--expire=now", "--all");
@@ -163,6 +170,7 @@ describe("putting an ended tree's work aside before it goes", () => {
 				unpushed: true,
 				why: ENDED_PUT_ASIDE,
 				aside: ref,
+				asideIn: main,
 			},
 		]);
 		expect(await git(main, "show", `${ref}:.env`)).toBe("only here");

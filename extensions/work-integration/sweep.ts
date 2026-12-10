@@ -31,6 +31,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { sessionSlot, withSession } from "../../lib/core/session/index.ts";
 import {
+	type SweptAside,
 	type SweptTrees,
 	type TreeClaims,
 	WORK_TREE_CLAIMS,
@@ -290,6 +291,7 @@ export interface SweepAsks {
 	swept(
 		paths: readonly string[],
 		branchesGone: readonly string[],
+		asides: readonly SweptAside[],
 	): void | Promise<void>;
 	/** How long the machine rests after any sweep ends, if at all. */
 	restMs?: number;
@@ -516,7 +518,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	// keeping its alias from an earlier take lets it go.
 	if (taken.length > 0 || branchesGone.length > 0) {
 		try {
-			await asks.swept(taken, branchesGone);
+			await asks.swept(taken, branchesGone, []);
 		} catch (error) {
 			// The trees are gone either way, and a holder that still lists
 			// one lists a path to nothing, which holds nothing; the line says

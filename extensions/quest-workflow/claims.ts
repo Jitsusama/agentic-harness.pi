@@ -27,6 +27,7 @@ import { basename, join, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/host.ts";
 import {
+	type SweptAside,
 	type SweptTrees,
 	type TreeClaims,
 	WORK_TREE_CLAIMS,
@@ -483,11 +484,14 @@ function inCutFolder(path: string): boolean {
 export function forgetSweptTrees(pi: ExtensionAPI, questsRoot: string): void {
 	pi.events.on(WORK_TREES_SWEPT, (data: unknown) => {
 		const swept = data as SweptTrees;
-		forgetTrees(questsRoot, swept.paths, swept.branchesGone).catch(
-			(error: unknown) => {
-				sayForgetFailed("any quest", error);
-			},
-		);
+		forgetTrees(
+			questsRoot,
+			swept.paths,
+			swept.branchesGone,
+			swept.asides,
+		).catch((error: unknown) => {
+			sayForgetFailed("any quest", error);
+		});
 	});
 }
 
@@ -500,7 +504,10 @@ export function forgetTrees(
 	questsRoot: string,
 	paths: readonly string[],
 	branchesGone?: readonly string[],
+	asides: readonly SweptAside[] = [],
 ): Promise<void> {
+	// Where the work went is not said yet.
+	if (asides.length > paths.length) return Promise.resolve();
 	return forgetTaken(
 		questsRoot,
 		new Set(paths),
