@@ -306,6 +306,7 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 				sessions: ["finished"],
 				why: ENDED_CLAIM_PUT_ASIDE,
 				aside: ref,
+				asideIn: made.main,
 			},
 		]);
 		expect(await git(made.main, "show", `${ref}:notes.txt`)).toBe("only here");

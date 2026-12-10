@@ -421,8 +421,8 @@ export async function sweepOutside({
 	call.start();
 	const end = await sweepAndLog({
 		claimed: () => ({ held: [], ...liveQuestClaims(questsRoot) }),
-		swept: (paths, branchesGone) =>
-			forgetTrees(questsRoot, paths, branchesGone),
+		swept: (paths, branchesGone, asides) =>
+			forgetTrees(questsRoot, paths, branchesGone, asides),
 		fencedGit: true,
 		...(restsAfterASweep(env) ? { restMs: SWEEP_REST_MS } : {}),
 		rested: (why) =>
