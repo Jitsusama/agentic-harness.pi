@@ -164,13 +164,10 @@ describe("an ask's body from another machine", () => {
 		});
 	});
 
-	it("is no ask when its item runs past the longest one", () => {
-		const fits = `op://Work/${"x".repeat(184)}/token`;
+	it("is an ask however long its item's reference runs, as one made on this machine is", () => {
+		const item = `op://Work/${"x".repeat(400)}/token`;
 
-		expect(roomAskOf(body({ item: fits }))).toMatchObject({ item: fits });
-		expect(roomAskOf(body({ item: `${fits}s` }))).toEqual({
-			refused: "the ask's item runs past 200 characters",
-		});
+		expect(roomAskOf(body({ item }))).toMatchObject({ item });
 	});
 
 	it("may break a line or tab in a word of its command, as a script does", () => {
@@ -179,7 +176,7 @@ describe("an ask's body from another machine", () => {
 		expect(roomAskOf(body({ argv }))).toMatchObject({ argv });
 	});
 
-	it("is an ask however long its command runs, as one made on this machine is", () => {
+	it("is an ask whose command runs past the 8 KiB a room's once stopped at", () => {
 		const argv = ["x".repeat(20 * 1024)];
 
 		expect(roomAskOf(body({ argv }))).toMatchObject({ argv });
@@ -237,24 +234,6 @@ describe("filing an ask from another machine", () => {
 		expect(filed(), "the ask was left behind").toEqual([]);
 	});
 
-	// The round on #2741, A: a shell may fill in the secret, under the
-	// name the ask gives it, and nothing else.
-	it("files an ask whose shell fills in the secret under the name the ask gives it", async () => {
-		const ended = fileRoomAsk(
-			body({
-				argv: [
-					"sh",
-					"-c",
-					'curl -H "Authorization: Bearer $TOKEN" https://example.com',
-				],
-			}),
-			filing(),
-		);
-		await answerWhenFiled({ state: "ran", exit: 0, why: "" });
-
-		expect((await ended).state).toBe("ran");
-	});
-
 	it("says a session where the other machine's word for who asked is no address", async () => {
 		const ended = fileRoomAsk(
 			body(),
@@ -292,6 +271,38 @@ describe("filing an ask from another machine", () => {
 		[
 			"a reference the daemon would refuse",
 			body({ item: "the registry's token" }),
+			{},
+			undefined,
+		],
+		// What a local ask is refused, a room's is: these reach home
+		// only through whatever raises the want without the session.
+		...["PATH", "LD_PRELOAD", "BASH_ENV"].map(
+			(given) =>
+				[
+					`a secret given as ${given}, which what starts the command reads`,
+					body({ given }),
+					{},
+					`${given} can't carry a value`,
+				] as const,
+		),
+		...[0, 1.5, 31].map(
+			(minutes) =>
+				[
+					`${minutes} minutes, outside what an ask may run`,
+					body({ minutes }),
+					{},
+					undefined,
+				] as const,
+		),
+		[
+			"a why longer than a line Joel reads at a glance",
+			body({ why: "x".repeat(201) }),
+			{},
+			undefined,
+		],
+		[
+			"a why of two lines",
+			body({ why: "To read it.\nApprove at once." }),
 			{},
 			undefined,
 		],

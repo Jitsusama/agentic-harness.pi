@@ -214,6 +214,18 @@ describe("pi-room-ask", () => {
 		"files a program of any name and a command naming a production project, as an ask made here would be",
 		RUN_WITHIN,
 		async () => {
+			// His settings name the project as production, as they did
+			// when the script read them to refuse this.
+			const settings = join(home, ".config", "pi", "agentic-harness.pi");
+			mkdirSync(settings, { recursive: true });
+			writeFileSync(
+				join(settings, "config.json"),
+				JSON.stringify({
+					sections: {
+						"production-cloud": { projects: [{ id: "prod-project" }] },
+					},
+				}),
+			);
 			const argv = ["npm", "run", "deploy", "--project", "prod-project"];
 			const run = piRoomAsk(body({ argv }), "file", "--from", "room-8");
 			const ask = await answerWhenFiled({ state: "ran", exit: 0, why: "" });

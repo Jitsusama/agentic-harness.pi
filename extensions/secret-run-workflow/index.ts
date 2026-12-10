@@ -153,7 +153,7 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 		promptGuidelines: [
 			"Use secret_run only when a command can't work without a secret, and say why in one plain line Joel can judge at a glance.",
 			"After a no from Joel, don't ask again for the same thing: say in words what you need it for.",
-			"On a cloud machine secret_run's command runs on Joel's own machine, in an empty folder with none of this machine's files: give a command that needs only the network, and leave tree out. It may run any program his machine has.",
+			"On a cloud machine secret_run's command runs on Joel's own machine, in an empty folder with none of this machine's files: give a command that needs only the network, and leave tree out. It may run any program installed for the whole of that machine.",
 		],
 		parameters: Type.Object({
 			item: Type.String({

@@ -9,7 +9,7 @@
  */
 
 import { curlReading, type Doubt, type Filled } from "./cloud-curl.ts";
-import { namedAsWritten, namedProjects } from "./cloud-named.ts";
+import { namedProjects } from "./cloud-named.ts";
 import { positionals } from "./cloud-shell.ts";
 
 /**
@@ -355,29 +355,17 @@ interface Called {
  * line it carries on over taken out, for a name quoted in pieces
  * where no call is read: inside the words handed to a shell
  * (`sh -c 'gcloud ... acme-"prod"'`), a heredoc or an `eval`.
- * A caller that makes a server's readings itself and refuses on
- * what is found, as a room's ask does, says `asWritten`: each
- * reading it hands over is read as it stands, with curl's addresses
- * beside it and nothing more, since a reading of a reading names a
- * project no server would and turns away work that names none.
  */
 export function namedBy(
 	command: string,
 	calls: readonly Called[],
 	judgement: {
 		readonly projects: Parameters<typeof namedProjects>[1];
-		readonly asWritten?: boolean;
 	},
 ): string[] {
-	if (!judgement.asWritten) {
-		const bare = command.replace(/\\\n/g, "").replace(/["'\\]/g, "");
-		const said = [command, bare, ...calls.flatMap(saidBeside)];
-		return namedProjects(said.join("\n"), judgement.projects);
-	}
-	const spread = calls.flatMap((call) =>
-		call.program === "curl" ? curlAddresses(call.words) : [],
-	);
-	return namedAsWritten([command, ...spread].join("\n"), judgement.projects);
+	const bare = command.replace(/\\\n/g, "").replace(/["'\\]/g, "");
+	const said = [command, bare, ...calls.flatMap(saidBeside)];
+	return namedProjects(said.join("\n"), judgement.projects);
 }
 
 /** Whether a word made by curl is an address, or an option holding one. */

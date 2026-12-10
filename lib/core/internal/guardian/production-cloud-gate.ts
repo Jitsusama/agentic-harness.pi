@@ -39,7 +39,7 @@ import {
 	kubeHidden,
 	kubeResource,
 } from "./cloud-kubectl.ts";
-import { namedAsWritten, namedProjects } from "./cloud-named.ts";
+import { namedProjects } from "./cloud-named.ts";
 import {
 	aside,
 	readAsBash,
@@ -92,8 +92,6 @@ export interface CloudJudgement {
 	 * with no variable followed: for a file whose fuller reading ran out.
 	 */
 	readonly asMain?: boolean;
-	/** Read as written: the caller makes a server's readings itself. */
-	readonly asWritten?: boolean;
 }
 
 /**
@@ -225,7 +223,7 @@ const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
 	podman: new Set(["-q", "--quiet", "-a", "--all"]),
 };
 
-export { namedAsWritten, namedProjects };
+export { namedProjects };
 
 /** What the gate found in a command that reaches production. */
 export interface ProductionFindings {
@@ -269,7 +267,7 @@ export function judgeProductionCloud(
 	const pointedText = calls.flatMap((call) =>
 		pointedAt(call, judgement.ambient),
 	);
-	const pointed = (judgement.asWritten ? namedAsWritten : namedProjects)(
+	const pointed = namedProjects(
 		pointedText.join("\n"),
 		judgement.projects,
 	).filter((id) => !named.includes(id));

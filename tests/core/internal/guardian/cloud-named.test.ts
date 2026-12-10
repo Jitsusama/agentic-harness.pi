@@ -122,38 +122,3 @@ describe("a call that names a project its command as written doesn't", () => {
 		).toBeUndefined();
 	});
 });
-
-// A room's ask makes a server's readings itself and refuses on what
-// it finds, so there a reading of a reading turns work away.
-describe("a command judged as written", () => {
-	const written = (command: string, gcloudProject?: string) =>
-		judgeProductionCloud(command, {
-			projects: PROJECTS,
-			ambient: { gcloudProject },
-			asWritten: true,
-		})?.projects;
-
-	it("names no project by a coded address, which the session's guard does", () => {
-		const command = `curl -X DELETE ${COMPUTE}/acme%2Dprod/zones/z/instances/i`;
-
-		expect([written(command), judged(command)]).toEqual([
-			undefined,
-			["acme-prod"],
-		]);
-	});
-
-	it("is pointed at no project by a coded name where it says none", () => {
-		expect(
-			written("gcloud compute instances delete i", "acme%2Dprod"),
-		).toBeUndefined();
-	});
-
-	it("still names the project it writes out", () => {
-		const command = `curl -X DELETE ${COMPUTE}/acme-prod/zones/z/instances/i`;
-
-		expect([
-			written(command),
-			written("gcloud compute instances delete i", "acme-prod"),
-		]).toEqual([["acme-prod"], ["acme-prod"]]);
-	});
-});

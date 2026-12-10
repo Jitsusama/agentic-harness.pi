@@ -55,23 +55,48 @@ home's sign to take the ask back. It's never shown among what waits on
 Joel, since the ask itself is.
 
 Such an ask is held to what an ask made on Joel's own machine is held
-to and nothing more (Joel, 10 December: a session on a cloud room is
-given what one on his own machine is). Its command may run any
-program his machine has, with any options, and his line is where it is
-judged, as a local ask's is. Until that day home refused, unseen, an
-ask from another machine that ran a program on no list, wrote an
-option no list held, fetched from anything but an https address,
-named a path outside its folder, handed a shell more than one plain
-command, named a production project or gave the secret in a variable
-not named as a credential is; all of that is gone.
+to (Joel, 10 December: a session on a cloud room is given what one on
+his own machine is). Its command may run any program the daemon runs
+for a local ask, one the machine's own profiles hold, with any
+options, and his line is where it is judged, as a local ask's is.
+Until that day home refused, unseen, an ask from another machine that
+ran a program on no list, wrote an option no list held, fetched from
+anything but an https address, named a path outside its folder, handed
+a shell more than one plain command, named a production project, gave
+the secret in a variable not named as a credential is, named an item
+past 200 characters or ran past 8 KiB; all of that is gone. What home
+counted of the programs rooms asked for went with it: a
+`secret-run/room-asks-unlisted.json` left in this machine's state is
+read by nothing and may be deleted.
 
-Home asks two things of the body a local ask has no need of, since
-both keep the line Joel reads true to what was sent
-(`lib/internal/secrets/room-ask.ts`): it holds the five fields and no
-other, its item runs to at most 200 characters, and no word of it
-holds a character that isn't shown as it is.
-The command still runs at home, in an empty folder, so one that needs
-the asking machine's files can't be asked for yet.
+Home reads the body as a stranger's all the same, and asks two things
+of it (`lib/internal/secrets/room-ask.ts`): it holds its kind and the
+five fields and no other, and no word of it holds a character that
+isn't shown as it is. The second is the one refusal a room's ask
+still meets that a local ask doesn't: a word with a mark that joins
+or turns letters (an emoji joined by U+200D, a soft hyphen) or a line
+ending in a carriage return is refused, since a mark that turns the
+reading order would show Joel another command than the one that runs.
+A local ask has that gap still. A line's end and a tab in a word are
+let by, as a script needs them, and how the launcher draws a long word
+or one of many lines is core's to say, for a local ask too.
+
+Two bounds on the road stand, neither a judgement of the command: the
+asking machine's want holds an ask of at most 4,000 characters
+(`lib/internal/secrets/ask-home.ts`), and `scripts/pi-room-ask.ts`
+reads at most 64 KiB.
+
+What one yes hands such a command is less than a local ask's, by
+core's passwords daemon (`modules/passwords/src/asks.rs` in core.nix,
+read on 10 December at `c862442b`): it runs in bubblewrap with the
+value as its one variable, in a folder made for it that is its home
+too, the account's own home, its runtime folder, `/tmp` and `/dev/shm`
+emptied and the rest of the disk read-only. So it reads no key,
+settings, cache or tree of Joel's, and what it reaches is the network,
+abstract sockets and what the machine keeps outside his home. Its
+output goes back to the asking machine with the value masked. So the
+command still can't use the asking machine's files: one that needs
+them waits on a runner there that the session can't read.
 
 Home also holds a machine to the two bounds a session holds itself to
 below, one ask waiting at a time and none for the same item and command
@@ -98,8 +123,8 @@ as any ask is, and ends saying no answer came back.
 - Any ask filed on this machine while the session's commands run outside
   the agent fence, since the fence is what keeps an agent's command from
   the asks folder and the daemon's socket. An ask sent home is held to no
-  fence here: this machine has no asks to keep, and home holds what
-  arrives as a stranger's.
+  fence here: this machine has no asks to keep, and its command runs at
+  home in a home of its own, with nothing of Joel's account in reach.
 - A call from inside a script, which can't hand the wait off.
 - A second ask while one waits, so a looping agent can't stack lines on
   Joel's screen.
