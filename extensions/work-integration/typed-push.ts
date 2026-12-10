@@ -52,15 +52,19 @@ export interface TypedPushDeps {
  * What a typed push is told, naming the git folder its road is for,
  * with the sentence the road's own entry holds, where it holds one:
  * the harness knows nothing of the machine, such as where what the
- * work tool can't carry is to go from.
+ * work tool can't carry is to go from. What was wrong with that
+ * sentence as written is said after it, since this checkout is the
+ * one place it is heard.
  */
-function refusal(gitFolder: string, says: string | undefined): string {
+function refusal(gitFolder: string, road: PushRoad): string {
+	const { says, saysWrong } = road;
 	return [
 		`Not run: this push was read in the checkout of ${gitFolder}, whose pushes go by a push road (\`work.pushRoads\` in pi's config), because git's own push there is refused by the remote or costs what the road spares. At one such checkout a plain push read 38 to 49 GB of its object store cold before it sent anything.`,
 		"Push a held tree's branch with the work tool (`work push`), which runs the checkout's push check and takes the road. It carries that branch under its own name; it does not carry a delete, a tag, another name or remote, or a checkout no tree holds.",
 		...(says === undefined
 			? []
 			: [`Of this checkout its road's entry says: ${says}`]),
+		...(saysWrong === undefined ? [] : [saysWrong]),
 		"To read what the remote holds without a push, dry or not: `git ls-remote <remote> <ref>`.",
 	].join("\n");
 }
@@ -97,7 +101,7 @@ export function refuseTypedRoadPushes(
 		// made again and no other.
 		return refusalUnder(
 			GUARDS.roadPush.name,
-			{ block: true, reason: refusal(named[0], named[1].says) },
+			{ block: true, reason: refusal(named[0], named[1]) },
 			"A typed push where a push road is named",
 			command,
 		);

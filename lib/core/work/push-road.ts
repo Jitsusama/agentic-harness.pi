@@ -53,12 +53,16 @@ import { byGitFolder, WORK_SLUG } from "./fetch-rule-config.ts";
 import { withoutTrailingSlash } from "./fetch-rules.ts";
 import { type PushCheck, parseWorkRuns } from "./push-checks.ts";
 import { boundedTail, lastLines } from "./said-tail.ts";
+import { oneLine } from "./stranded.ts";
 import { ask } from "./tree-git.ts";
 
 /**
  * How a checkout's pushes are carried: shell text, how long it may
  * run, and a sentence of the road's own where its entry holds one,
- * said where a push is turned toward the road.
+ * said where a push is turned toward the road. What was wrong with
+ * the sentence as written is kept with the road and said where the
+ * sentence would be, since it is that checkout's to hear and no
+ * other's.
  */
 export type PushRoad = PushCheck & {
 	readonly says?: string;
@@ -149,40 +153,74 @@ export interface ParsedPushRoads {
 /** The longest sentence a road's entry may have said for it. */
 const MOST_SAID = 300;
 
+/** The first and last code units that are half of a pair. */
+const HALF_FIRST = 0xd800;
+const HALF_LAST = 0xdfff;
+
+/** Whether `one`, a character as a string is walked, is half a pair alone. */
+function loneHalf(one: string): boolean {
+	const code = one.charCodeAt(0);
+	return one.length === 1 && code >= HALF_FIRST && code <= HALF_LAST;
+}
+
+/**
+ * A road's sentence as its entry wrote it under `folder`: one plain
+ * line of whole characters, at most {@link MOST_SAID} long, and what
+ * was wrong with it. Control characters, every kind of line break and
+ * the marks that turn text's direction go, as does half a character
+ * written alone, and the cut never splits one: the sentence is said
+ * in a tool's answer, where a lone half can make a provider refuse
+ * every later request (`said-tail.ts`).
+ */
+function saidOf(
+	folder: string,
+	says: unknown,
+): Pick<PushRoad, "says" | "saysWrong"> {
+	if (says === undefined) return {};
+	const where = `work.pushRoads.${oneLine(folder)}`;
+	if (typeof says !== "string") {
+		return { saysWrong: `${where}: says is not text, so the road says none.` };
+	}
+	const whole = [...oneLine(says)].filter((one) => !loneHalf(one)).join("");
+	const line = whole.split(/\s+/).filter(Boolean).join(" ");
+	let said = "";
+	for (const one of line) {
+		if (said.length + one.length > MOST_SAID) {
+			return {
+				says: said,
+				saysWrong: `${where}: says is past ${MOST_SAID} characters, so its first ${MOST_SAID} are said.`,
+			};
+		}
+		said += one;
+	}
+	return said === "" ? {} : { says: said };
+}
+
 /**
  * The push roads a `work` section gives, written and bounded as its
  * push checks are; an entry that isn't one is reported and left out.
- * A road's own sentence (`says`) is kept on one line and to a length,
- * and one written wrong is reported and left out with the road kept,
- * since a sentence is no reason for a push to lose its road.
+ * A road's own sentence (`says`) is read from the entry the road
+ * itself came from, never from another spelling of its folder. One
+ * written wrong is no problem of the section's: those are said to a
+ * checkout with no road as a road that could not be read, and a
+ * sentence is no reason for a push to lose its road or for another
+ * checkout's to be faulted.
  */
 export function parseWorkPushRoads(section: unknown): ParsedPushRoads {
 	const { runs, problems } = parseWorkRuns(section, "pushRoads");
 	const listed = isRecord(section) ? section.pushRoads : undefined;
 	if (!isRecord(listed)) return { roads: runs, problems };
-	const roads: Record<string, PushRoad> = { ...runs };
-	const wrong: string[] = [];
+	const roads: Record<string, PushRoad> = {};
 	for (const [folder, entry] of Object.entries(listed)) {
+		// Each entry is read alone, so the road a folder keeps is the last
+		// entry that is one, with that entry's sentence or none.
+		const own = parseWorkRuns({ pushRoads: { [folder]: entry } }, "pushRoads");
 		const at = withoutTrailingSlash(folder);
-		const road = Object.hasOwn(runs, at) ? runs[at] : undefined;
-		const says = isRecord(entry) ? entry.says : undefined;
-		if (road === undefined || says === undefined) continue;
-		if (typeof says !== "string") {
-			wrong.push(
-				`work.pushRoads.${folder}: says is not text, so the road says none.`,
-			);
-			continue;
-		}
-		const line = says.split(/\s+/).filter(Boolean).join(" ");
-		if (line === "") continue;
-		if (line.length > MOST_SAID) {
-			wrong.push(
-				`work.pushRoads.${folder}: says is past ${MOST_SAID} characters, so its first ${MOST_SAID} are said.`,
-			);
-		}
-		roads[at] = { ...road, says: line.slice(0, MOST_SAID) };
+		const road = Object.hasOwn(own.runs, at) ? own.runs[at] : undefined;
+		if (road === undefined || !isRecord(entry)) continue;
+		roads[at] = { ...road, ...saidOf(folder, entry.says) };
 	}
-	return { roads, problems: [...problems, ...wrong] };
+	return { roads, problems };
 }
 
 /**
