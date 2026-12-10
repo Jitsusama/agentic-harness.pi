@@ -41,7 +41,6 @@
  */
 
 import { sessionEnv, sessionSlot } from "../core/session/index.ts";
-import { onRoom, ROOM_HELD } from "../internal/away/room.ts";
 import {
 	isAway,
 	linesHeard,
@@ -356,6 +355,5 @@ function takenBackReason(asking: Asking, cause: Cause): string {
 		cause === "gone"
 			? "When the person is back, make the call again if it is still wanted and they will be asked."
 			: "Do not make the call again until the person shows they are here, as a line they type does; if it is still wanted then, make it again and they will be asked.",
-		...(onRoom() ? [ROOM_HELD] : []),
 	].join(" ");
 }

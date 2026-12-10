@@ -88,11 +88,15 @@ const TOLD_HERE =
  * The same on a room, where only the line lists a session, and only as
  * a run ends with the person here: mesh_wait keeps its item in a folder
  * on that machine, which no launcher reads, and away judges an ending
- * in the line's place. So where its run carries on or they are away
- * it asks `up`, whoever is above it, as it did before: that crosses.
+ * in the line's place. A look crosses from a room as a want in the
+ * session's own presence (look-want.ts), with its choices, and the
+ * pick comes back as a message. So where its run carries on or they
+ * are away it points a look, and where it has nothing to open the
+ * look opens the session's own window. Until 10 December it asked
+ * whoever was above it, and one cell carried every room's asks.
  */
-const toldFromARoom = (up: string): string =>
-	`otherwise in your next reply, on a last line starting \`Needs you:\`, which lists this session as needing them, or, where your run carries on or they are away, ${up}, since nothing on this machine lists it then`;
+const TOLD_FROM_A_ROOM =
+	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with show_person and its choices, which reaches their launcher as a row of your own that they answer in place, their pick coming back to you as a message (where it opens nothing else, kind terminal with this session's id, $PI_SESSION_ID, as its target)";
 
 /**
  * What the model is told of every delivery in full, said once as
@@ -153,8 +157,8 @@ const toldFromARoom = (up: string): string =>
  *
  * `onARoom` is whether the machine is one no launcher reads, where
  * mesh_wait lists nothing and a session away is listed by no line:
- * there the question above stays for those two cases
- * ({@link toldFromARoom}).
+ * there a look of the session's own takes mesh_wait's place for
+ * those two cases ({@link TOLD_FROM_A_ROOM}).
  */
 export function advisory(
 	above?: Reached,
@@ -163,20 +167,12 @@ export function advisory(
 ): string {
 	const steward = person !== undefined && "steward" in person;
 	const self = person !== undefined && "stewards" in person;
-	// Whom a room's session asks: the steward, else whoever is above.
-	const up = steward
-		? `to the person's steward, ${person.steward}, as a question (mesh_send to: person)`
-		: above === undefined
-			? undefined
-			: above.by === "use"
-				? "to your hub from use as a question (mesh_send to: orchestrator, which finds it as it sends)"
-				: `to your orchestrator, ${above.address}, as a question (mesh_send to: orchestrator)`;
 	const otherwise = self
 		? "otherwise in your next reply, since your quest is the person's steward"
-		: up === undefined
+		: !steward && above === undefined
 			? "otherwise in your next reply, since no orchestrator is above your quest"
 			: onARoom
-				? toldFromARoom(up)
+				? TOLD_FROM_A_ROOM
 				: TOLD_HERE;
 	const asked =
 		above === undefined
