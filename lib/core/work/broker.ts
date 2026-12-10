@@ -209,6 +209,13 @@ export interface TreeBroker {
 	 */
 	held(): readonly HeldTree[];
 	/**
+	 * Every record filed, one for each key, so a folder filed under two
+	 * keys answers twice where `held` answers it once, by this session's
+	 * own record: for a caller asking whose a folder is before it takes
+	 * it away. None where nothing is written down.
+	 */
+	filed(): readonly HeldTree[];
+	/**
 	 * Those a running session would miss, which is a narrower set.
 	 *
 	 * `held` answers what is reachable, and that has to include a dead
@@ -689,6 +696,8 @@ export function createTreeBroker(
 		setAside: (held, move) => moveAside(held, move),
 
 		held: () => everything(),
+
+		filed: () => everything(),
 
 		cutHere: (path) => trees.some((tree) => tree.path === path),
 
