@@ -49,6 +49,7 @@ import {
 	PLACE,
 	printOf,
 	returningTo,
+	rewritten,
 	roomOf,
 	visibleIn,
 } from "./support/room.ts";
@@ -77,19 +78,6 @@ type Returning = Awaited<ReturnType<typeof returning>>;
 
 /** A session carried back to a room where the tree it left stands. */
 const returning = (place?: readonly string[]) => returningTo(made, place);
-
-/** Rewrites each record in `records` as `changed` makes it. */
-function rewritten(
-	records: string,
-	changed: (record: Record<string, unknown>) => Record<string, unknown>,
-): void {
-	for (const name of readdirSync(records)) {
-		if (!name.endsWith(".json")) continue;
-		const file = join(records, name);
-		const record = JSON.parse(readFileSync(file, "utf8"));
-		writeFileSync(file, JSON.stringify(changed(record)));
-	}
-}
 
 /** The runs among `ran` that name a folder within `making`, where trees are made. */
 const madeIn = (making: string, ran: readonly string[][]) =>
