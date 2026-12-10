@@ -6,8 +6,8 @@
  * it has come back, the tree that stands there is one an arrival
  * made, and the record says so. A record whose word names another
  * folder than the one standing says nothing of that one, which is
- * then judged as before any arrival: by what the carried tree
- * builds on.
+ * then judged as before any arrival, by what the carried tree
+ * builds on, save that the carries the record lists still count.
  */
 
 import {
@@ -189,7 +189,28 @@ async function backToTheRoomThatCutIt(since: Since = {}) {
 	};
 }
 
+/** Has the done file of the handover at `from` say no time it was written. */
+function sayNoTime(from: string): void {
+	const file = doneFileOf(from, SESSION);
+	const { at: _was, ...timeless } = JSON.parse(readFileSync(file, "utf8"));
+	writeFileSync(file, JSON.stringify(timeless));
+}
+
 describe("a session carried back to the room whose work tool cut its tree", () => {
+	// A harness from before carries were told apart by their time
+	// writes a done file with none. No record here lists which carries
+	// came, so on a first return that isn't asked.
+	it("has that tree put aside where the done file that comes back says no time it was written", async () => {
+		const { room, records, from } = await backToTheRoomThatCutIt();
+		sayNoTime(from);
+
+		const { whole, why } = await arriveOn(made, room, from, { records });
+
+		expect(why, "why it was refused").toBeUndefined();
+		expect(whole, "it arrived whole").toBe(true);
+		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(1);
+	});
+
 	it("has that tree put aside whole, and the carried one made in its place, where it comes back with a commit made since", async () => {
 		const { room, records, tree, from, head, stood } =
 			await backToTheRoomThatCutIt({
@@ -414,18 +435,19 @@ describe("the tree a session came back to on the room that cut its first", () =>
 
 	// A return killed between its rename and its record's write, or one
 	// whose write failed, leaves the record naming the folder put aside.
-	it.each<[string, unknown]>([
+	it.each<[string, unknown, string[]]>([
 		[
 			"names a folder that stands there no longer",
 			{ stood: "1:2:3", carries: ["2030-01-01T00:00:00.000Z"] },
+			["2030-01-01T00:00:00.000Z"],
 		],
-		["names no folder", { carries: [] }],
-		["says its folder as no text", { stood: 7 }],
-		["says nothing of how it came", {}],
-		["says how it came as none", null],
+		["names no folder", { carries: [] }, []],
+		["says its folder as no text", { stood: 7 }, []],
+		["says nothing of how it came", {}, []],
+		["says how it came as none", null, []],
 	])(
-		"is put aside for a carry that builds on it where its record %s, and the record is put right",
-		async (_what, arrived) => {
+		"is put aside for a carry that builds on it where its record %s, and the record is put right, keeping the carries it listed",
+		async (_what, arrived, listed) => {
 			const { room, records, tree, from } = await backToTheRoomThatCutIt();
 			await arriveOn(made, room, from, { records });
 			rewritten(records, (record) => ({ ...record, arrived }));
@@ -440,12 +462,10 @@ describe("the tree a session came back to on the room that cut its first", () =>
 			expect(why, "why it was refused").toBeUndefined();
 			expect(whole, "it arrived whole").toBe(true);
 			expect(readdirSync(room.aside), "the trees put aside").toHaveLength(2);
-			expect(cutRecord(records)?.arrived, "what its record says").toMatchObject(
-				{
-					stood: standsAs(tree),
-					carries: expect.arrayContaining([carryAt(again.from)]),
-				},
-			);
+			expect(cutRecord(records)?.arrived, "what its record says").toEqual({
+				stood: standsAs(tree),
+				carries: [...listed, carryAt(again.from)],
+			});
 		},
 	);
 
@@ -486,9 +506,7 @@ describe("the tree a session came back to on the room that cut its first", () =>
 		const again = await awayAndBack(room, tree, (there) =>
 			committedIn(there, "again.txt"),
 		);
-		const file = doneFileOf(again.from, SESSION);
-		const { at: _was, ...timeless } = JSON.parse(readFileSync(file, "utf8"));
-		writeFileSync(file, JSON.stringify(timeless));
+		sayNoTime(again.from);
 		const stood = printOf(tree);
 
 		const { whole, why } = await arriveOn(made, room, again.from, { records });
@@ -497,6 +515,32 @@ describe("the tree a session came back to on the room that cut its first", () =>
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(1);
+	});
+
+	// The cost that stays. A return whose record's write was lost is on
+	// no list, so started again it is known only by git, which says the
+	// tree wound back is one the carried tree builds on.
+	it("is put aside whole where its record names another folder and doesn't list the carry that arrives again after its branch was wound back", async () => {
+		const { room, records, tree, from } = await backToTheRoomThatCutIt();
+		await arriveOn(made, room, from, { records });
+		rewritten(records, (record) => ({
+			...record,
+			arrived: { stood: "1:2:3", carries: [] },
+		}));
+		await git(tree, "reset", "-q", "--soft", "HEAD~1");
+		const stood = printOf(tree);
+
+		const {
+			whole,
+			why,
+			tree: line,
+		} = await arriveOn(made, room, from, { records });
+
+		expect(why, "why it was refused").toBeUndefined();
+		expect(whole, "it arrived whole").toBe(true);
+		const aside = String(line?.kind === "tree" ? line.earlier : undefined);
+		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
+		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(2);
 	});
 
 	// Nothing tells a stale word from an honest one whose folder was

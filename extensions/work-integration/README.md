@@ -1317,7 +1317,7 @@ it back. The folder that stands there must be that one, since a path
 outlives what stood at it, and the arriving carry must not be among
 those, since a carry started again after the session worked in its
 tree would move that work aside; a done file that says no `at`
-puts nothing aside.
+puts aside no tree an arrival made.
 A tree the room's own work tool cut has no carry's record, since
 its session left the room with it and comes back to it. It is put
 aside too, by the same rule of who holds it and what works in it,
@@ -1350,7 +1350,10 @@ cut, and no carry's record names the place, the word says
 nothing of the folder that stands and the tree is judged as
 before any arrival, by what the carried tree builds on: the
 session has its way back, and a carry the record lists still
-moves nothing. It costs that a return with only unsaved edits is
+moves nothing. A carry it doesn't list is known only by git, the
+killed arrival's own among them: started again once the session
+has wound its branch back, it puts the tree aside, kept whole.
+It costs that a return with only unsaved edits is
 refused there, and that a folder made again at the place since
 reads as that stale word does: on the carried branch at a commit
 the carried tree builds on, it is put aside as the session's

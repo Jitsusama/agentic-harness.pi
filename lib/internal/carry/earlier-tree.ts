@@ -55,7 +55,12 @@
  * gives the session its way back, and the record is told of the
  * folder this arrival makes. Only its word of the folder is read
  * past: the carries it lists came to this place whichever folder
- * stood there, so one of them started again still moves nothing.
+ * stood there, so one of them started again still moves nothing,
+ * and a carry whose done file says no time is refused as an
+ * honest record refuses it. A carry it doesn't list is still
+ * known only by git, and the carry whose own write was lost is
+ * one of those: started again once the session has wound its
+ * branch back, it puts the tree aside, kept whole.
  * It costs what a first return costs, a return there with only
  * unsaved edits being refused, and one thing more: a folder made
  * again at the place since, by anyone, reads as a stale word
@@ -66,7 +71,8 @@
  * past. Where a folder's time of making can't be read and its
  * time of change stands in for it ([`stands-as.ts`](stands-as.ts)),
  * a rename changes what a folder reads as, so there every such
- * record reads as stale.
+ * record reads as stale, and each return there is put back and
+ * refused.
  *
  * The records name a path, and a path outlives what stood at it. So
  * the record must also say which folder its arrival made
