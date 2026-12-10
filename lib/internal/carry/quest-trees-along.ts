@@ -46,8 +46,30 @@ import { type Runs, runsNow, treesListedHere } from "./quest-here.ts";
 /** How long the reading of the broker's records may take by default. */
 const READ_WITHIN_MS = 60_000;
 
+/** A tree of the quest's that stays here, and why. */
+export interface TreeLeft {
+	readonly path: string;
+	readonly why: string;
+}
+
+/** A quest's trees at its session's carry: those that go, those left. */
+export interface Along {
+	readonly go: readonly string[];
+	readonly left: readonly TreeLeft[];
+}
+
+/** What a session's carry takes: its own trees, and its quest's. */
+export interface Taken {
+	readonly own: readonly string[];
+	readonly along: Along;
+}
+
 /** Where the trees that go along are read from. */
 export interface AlongPlaces {
+	/** The quest's handover folder here, whose done files name what went. */
+	readonly handover?: string;
+	/** The time now, in milliseconds; the clock's by default. */
+	readonly now?: () => number;
 	/** The quest store, a folder per quest. */
 	readonly quests: string;
 	/** The quest workflow's session records (loaded.ts's sessionRegistryDir). */
@@ -75,16 +97,34 @@ export async function treesTakenBy(
 	session: string,
 	quest: string | undefined,
 	home: string,
-): Promise<string[]> {
+	handover?: string,
+): Promise<Taken> {
 	const own = await treesHeldByNow(session);
-	if (quest === undefined) return own;
+	if (quest === undefined) return { own, along: { go: [], left: [] } };
 	const along = await questTreesAlong(quest, session, own, {
 		quests: questsDir(),
 		registry: sessionRegistryDir(),
 		records: treeRecordDir(),
 		home,
+		...(handover === undefined ? {} : { handover }),
 	});
-	return [...own, ...along];
+	return { own, along };
+}
+
+/**
+ * `along` less each tree `refuses` gives a reason for, which is left
+ * for that reason.
+ */
+export async function alongTaken(
+	along: Along,
+	_refuses: (tree: string) => Promise<string | undefined>,
+): Promise<Along> {
+	return along;
+}
+
+/** What a session is told of the trees of its quest its carry left. */
+export function saidOfLeft(_left: readonly TreeLeft[]): string | undefined {
+	return undefined;
 }
 
 /**
@@ -95,6 +135,16 @@ export async function treesTakenBy(
  * within their time, as the session's own trees do.
  */
 export async function questTreesAlong(
+	quest: string,
+	session: string,
+	own: readonly string[],
+	places: AlongPlaces,
+): Promise<Along> {
+	return { go: await goingAlong(quest, session, own, places), left: [] };
+}
+
+/** The trees that go, as they were told before any was said left. */
+async function goingAlong(
 	quest: string,
 	session: string,
 	own: readonly string[],

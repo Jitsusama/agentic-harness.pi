@@ -141,6 +141,11 @@ export interface Carrying {
 	 */
 	readonly whole?: boolean;
 	/**
+	 * Trees among `trees` a whole carry goes without where they are
+	 * refused: its quest's, which only go along (quest-trees-along.ts).
+	 */
+	readonly optional?: readonly string[];
+	/**
 	 * Times the carry's steps: its session file, each tree and its done
 	 * file, a refused tree said to have failed. A carry no one times keeps
 	 * a stopwatch of its own that nothing reads.

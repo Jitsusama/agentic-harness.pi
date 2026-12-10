@@ -690,7 +690,8 @@ async function treesHolding(
 	let trees: string[];
 	try {
 		const quest = await questLoadedIn(session);
-		trees = await treesTakenBy(session, quest, homedir());
+		const { own, along } = await treesTakenBy(session, quest, homedir());
+		trees = [...own, ...along.go];
 	} catch (error) {
 		return [`the trees it holds can't be told: ${messageOf(error)}`];
 	}

@@ -1,18 +1,12 @@
 /**
  * A steered session's carry and the trees its quest lists on this
- * machine that no session holds: they go with the last of the quest's
- * sessions here, under that session's own done file, and stay while
- * another of its sessions, or a session holding one, is still here.
+ * machine that no session still here holds: they go with the last of
+ * the quest's sessions here, under that session's own done file; one
+ * that can't go is left and said, and keeps no session from leaving.
  */
 
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -47,11 +41,25 @@ const made: string[] = [];
 afterEach(() => {
 	// A carried hold stays until its session's close lands, so each
 	// test's lets go here.
-	for (const id of ["s-last", "s-after", "s-twice", "s-beside", "s-shares"])
+	for (const id of [
+		"s-last",
+		"s-after",
+		"s-twice",
+		"s-beside",
+		"s-shares",
+		"s-second",
+		"s-plain",
+	])
 		closeLanded(id);
 	vi.unstubAllEnvs();
-	// Each case's records say who is still here, so none outlives it.
-	for (const kept of [sessionRegistryDir(), treeRecordDir(), questsDir()])
+	// Each case's records and done files say who is still here and what
+	// went, so none outlives it.
+	for (const kept of [
+		sessionRegistryDir(),
+		treeRecordDir(),
+		questsDir(),
+		questWorkspacesRoot(),
+	])
 		rmSync(kept, { recursive: true, force: true });
 	removeAll(made);
 });
@@ -131,7 +139,7 @@ function carried(id: string): string[] | undefined {
 }
 
 describe("a steered session's carry and the trees its quest lists here", () => {
-	it("takes one no session holds with the last of its quest's sessions here, under that session's done file", async () => {
+	it("takes one a session that then quit had cut with the last of its quest's sessions here, under that session's done file", async () => {
 		const home = folder(made, "home");
 		const tree = await cloneAt(
 			await bareOrigin(made),
@@ -139,6 +147,8 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		);
 		lists(QUEST, [tree]);
 		loaded("s-last", QUEST);
+		ended("s-cut", QUEST);
+		holds("s-cut", tree);
 
 		await carryThisSession(
 			session("s-last", home, fileOf("s-last")),
@@ -188,7 +198,7 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		expect(carried("s-twice")).toEqual(["~/src/app"]);
 	});
 
-	it("leaves it while another session of its quest is still here, whose own carry takes it once it is the last", async () => {
+	it("leaves it while another session of its quest is still here, and tells the session which it left and why", async () => {
 		const home = folder(made, "home");
 		const tree = await cloneAt(
 			await bareOrigin(made),
@@ -196,16 +206,72 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		);
 		lists(QUEST, [tree]);
 		loaded("s-beside", QUEST);
-		// Its record is open and names no process, so nothing says it went.
+		ended("s-cut", QUEST);
+		holds("s-cut", tree);
+		// Its record is open, so nothing says it went.
 		loaded("s-stays", QUEST);
+		const told: string[] = [];
 
 		await carryThisSession(
 			session("s-beside", home, fileOf("s-beside")),
 			"penelope",
-			{ home },
+			{ home, note: (text) => void told.push(text) },
 		);
 
 		expect(carried("s-beside")).toEqual([]);
+		expect(told.join("\n")).toContain(
+			`- ${tree}: session s-stays of its quest isn't known to have left this machine`,
+		);
+	});
+
+	it("takes none an earlier session's done file here already names, which went with that session", async () => {
+		const home = folder(made, "home");
+		const origin = await bareOrigin(made);
+		const own = await cloneAt(origin, join(home, "src", "own"));
+		const went = await cloneAt(origin, join(home, "src", "went-first"));
+		lists(QUEST, [own, went]);
+		loaded("s-second", QUEST);
+		holds("s-second", own);
+		ended("s-first", QUEST);
+		holds("s-first", went);
+		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
+		mkdirSync(into, { recursive: true });
+		writeFileSync(
+			join(into, "s-first.done.json"),
+			JSON.stringify({
+				session: "s-first",
+				quest: QUEST,
+				cwd: "~",
+				trees: [{ path: "~/src/went-first", branch: "main" }],
+			}),
+		);
+
+		await carryThisSession(
+			session("s-second", own, fileOf("s-second")),
+			"penelope",
+			{ home },
+		);
+
+		expect(carried("s-second")).toEqual(["~/src/own"]);
+	});
+
+	it("goes without one of its quest's that can't be carried, which stays and keeps no session here", async () => {
+		const home = folder(made, "home");
+		// A folder git reads no tree in, as one a hand left half made.
+		const plain = join(home, "src", "no-tree");
+		mkdirSync(plain, { recursive: true });
+		lists(QUEST, [plain]);
+		loaded("s-plain", QUEST);
+		ended("s-cut", QUEST);
+		holds("s-cut", plain);
+
+		await carryThisSession(
+			session("s-plain", home, fileOf("s-plain")),
+			"penelope",
+			{ home },
+		);
+
+		expect(carried("s-plain")).toEqual([]);
 	});
 
 	it("leaves one a session still here holds, though that session is on another quest", async () => {
@@ -228,7 +294,9 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		expect(carried("s-shares")).toEqual([]);
 	});
 
-	it("is refused before its run is touched where a room wouldn't take such a tree, saying which and why", async () => {
+	// Only a tree the session holds itself keeps it from a room: one of
+	// its quest's that the room wouldn't take is left, and said.
+	it("is not kept from a room by a tree of its quest's the room wouldn't take", async () => {
 		const home = folder(made, "home");
 		const tree = await cloneAt(
 			await bareOrigin(made),
@@ -236,6 +304,8 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		);
 		lists(QUEST, [tree]);
 		loaded("s-asked", QUEST);
+		ended("s-cut", QUEST);
+		holds("s-cut", tree);
 
 		const why = await untakenBy(
 			"s-asked",
@@ -243,20 +313,10 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 			{ home, trees: join(home, "state", "trees") },
 		);
 
-		expect(why).toContain(
-			`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so`,
-		);
-		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
-		expect(
-			existsSync(join(into, "s-asked.done.json")),
-			"a done file says it left",
-		).toBe(false);
+		expect(why).toBeUndefined();
 	});
 
-	// An ordered carry asks what holds its session before it ends the
-	// run: a tree found only after would leave a session ended that
-	// then can't go.
-	it("is held from an ordered carry where a room wouldn't take such a tree, as it is for one the session holds", async () => {
+	it("is not held from an ordered carry by a tree of its quest's the room wouldn't take", async () => {
 		const home = folder(made, "home");
 		vi.stubEnv("HOME", home);
 		const tree = await cloneAt(
@@ -265,6 +325,8 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		);
 		lists(QUEST, [tree]);
 		loaded("s-ordered", QUEST);
+		ended("s-cut", QUEST);
+		holds("s-cut", tree);
 		const idle = {
 			hasUI: false,
 			isIdle: () => true,
@@ -277,15 +339,13 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 				ctx: idle,
 				events: undefined,
 				prompts: 0,
-				board: createBoard(mkdtempSync(join(tmpdir(), "along-board-"))),
+				board: createBoard(folder(made, "board")),
 				session: "s-ordered",
 				going: { to: ROOM, takes: UNSAID },
 			},
-			true,
+			false,
 		);
 
-		expect(why).toContain(
-			`it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so`,
-		);
+		expect(why ?? "").not.toContain("world/trees/app/src");
 	});
 });

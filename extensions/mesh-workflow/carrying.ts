@@ -234,7 +234,9 @@ export function untakenBy(
 	if (!isRoom(at.to)) return undefined;
 	return questLoadedIn(id)
 		.then((quest) => treesTakenBy(id, quest, from?.home ?? homedir()))
-		.then((trees) => roomRefusesOrdered(at, trees, spawnExec(), from));
+		.then(({ own, along }) =>
+			roomRefusesOrdered(at, [...own, ...along.go], spawnExec(), from),
+		);
 }
 
 /**
@@ -692,7 +694,9 @@ async function gatheredFor(
 		return await watch.step(GATHER, async () => ({
 			id,
 			quest,
-			trees: await treesTakenBy(id, quest, places.home ?? homedir()),
+			trees: await treesTakenBy(id, quest, places.home ?? homedir()).then(
+				({ own, along }) => [...own, ...along.go],
+			),
 			notes: await (places.notes ?? questNotes)(quest),
 			above: (places.above ?? questsAbove)(quest),
 		}));
