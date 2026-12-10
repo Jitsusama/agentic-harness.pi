@@ -10,6 +10,7 @@
 
 import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { PASS_MOST, TAKEN_UP_AFTER_MS } from "../../lib/internal/files/pass.ts";
 import { tickFacts } from "../../lib/internal/process-ticks.ts";
 import { ReviewerArtifactsStore } from "../../lib/subagent/artifacts.ts";
 import { firstInWindow } from "../../lib/subagent/first-in-window.ts";
@@ -302,6 +303,9 @@ export async function sweepFleetRuns(
 			maxAgeMs: FLEET_RUNS_MAX_AGE_MS,
 			abandonedAfterMs: FLEET_RUNS_ABANDONED_AFTER_MS,
 			protect,
+			// A bounded amount a sweep, and an hour between two: the day
+			// a window shortens, weeks of fleets are past it at once.
+			bounded: { most: PASS_MOST, everyMs: TAKEN_UP_AFTER_MS },
 		});
 		// Nobody else is told anything about held or cut-off fleets. A
 		// fleet another session is running is that session's business, and
@@ -321,9 +325,12 @@ export async function sweepFleetRuns(
 				`[subagent-workflow] and ${swept.warnings.length - MOST_WARNINGS} more like it, which together say ${transcripts} is not writable rather than that one fleet is stuck.`,
 			);
 		}
-		// Last, and only once the sweep has run, so a record is dropped
-		// after the transcripts it points at have gone rather than
-		// before. The window is the transcripts' own longest one.
+		// Last, and only once a sweep has run to its end, so a record is
+		// dropped after the transcripts it points at have gone rather
+		// than before: a sweep held off, or stopped at the most it
+		// takes, has left some standing. The window is the transcripts'
+		// own longest one.
+		if (swept.heldOff === true || swept.full === true) return;
 		await ledger.forgetSettledBefore(
 			new Date(Date.now() - FLEET_RUNS_ABANDONED_AFTER_MS),
 		);

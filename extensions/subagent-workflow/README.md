@@ -408,6 +408,13 @@ reclaims abandoned staging files on the same pass, and
 only ones an hour old, since the gap between a write and
 its rename is microseconds and a fresh one is somebody's.
 
+A sweep takes a bounded amount, 20,000 entries or 256 MiB
+of what it removes, the oldest first, and the next is an
+hour on by a stamp beside the runs: the day a window
+shortens, weeks of fleets are past it at once. A settled
+record is forgotten only by a sweep that ran to its end,
+so none goes before the transcripts it points at.
+
 The sweep is the first session start's on the machine in
 each five minutes, like the orphan look below: it read
 every ledger record and every run's streams, 2,048 and
