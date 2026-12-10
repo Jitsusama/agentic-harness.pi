@@ -208,6 +208,17 @@ eight hours old as if they were current. So a pi also keeps it:
   failed. A pass stopped by its session's end writes none. A reader
   should treat an `at` over an hour old, or `ok: false`, as figures it
   can't trust, and say so.
+- The stamp says all the pass did, since `inserted` counts new turns
+  alone: `files`, `skipped`, `lines`, `unparseable`, `duplicates`,
+  `insertedCalls`, `duplicateCalls` and `insertedDropped`, the
+  `bytesRead` of logs, and in `readWhole` the ten largest logs it read
+  whole, each with its bytes. `bytes` holds the ledger's size and its
+  write-ahead log's, each as the pass began and as it ended, for a
+  failed pass too. The stamp holds the last pass alone, so each is
+  also kept as a line of `ledger-passes.jsonl` beside it, newest
+  last, held to 256 KiB by dropping the oldest lines: three days of
+  passes at least, by which a day of them and what each did to the
+  ledger's file can be read afterwards.
 - A grown log is read from where the last pass stopped. Beside the
   ledger, `ledger-resume/` keeps, for each log a pass read, the byte
   it stopped after and what its scan knew there. A pass trusts that

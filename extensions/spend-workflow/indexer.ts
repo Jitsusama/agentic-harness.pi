@@ -16,7 +16,7 @@ import {
 	keepCarried,
 	pruneCarried,
 } from "./carried.ts";
-import type { IndexOutcome } from "./report.ts";
+import { type IndexOutcome, READ_WHOLE_SAID } from "./report.ts";
 
 /** Where pi keeps session logs, honouring its own directory override. */
 export function sessionsDir(): string {
@@ -165,6 +165,8 @@ export async function indexSessionLogs(
 	const marks = loadWatermarks(watermarkPath);
 	const folder = carriedFolder(watermarkPath);
 	const refused: string[] = [];
+	const readWhole: { log: string; bytes: number }[] = [];
+	let bytesRead = 0;
 	let resumed = 0;
 	let files = 0;
 	let scanned = 0;
@@ -191,6 +193,8 @@ export async function indexSessionLogs(
 			insertedDropped: 0,
 			resumed: 0,
 			refused: [],
+			bytesRead: 0,
+			readWhole: [],
 			seconds: 0,
 		};
 	}
@@ -228,6 +232,8 @@ export async function indexSessionLogs(
 			if (carried && "refused" in carried) refused.push(carried.refused);
 			const from = carried && "state" in carried ? carried : undefined;
 			if (from) resumed += 1;
+			else readWhole.push({ log: `${dir}/${name}`, bytes: size });
+			bytesRead += Math.max(0, size - (from?.offset ?? 0));
 			const reading = startScan(name, from?.state);
 			const offset = await readLines(
 				path,
@@ -274,6 +280,10 @@ export async function indexSessionLogs(
 		insertedDropped,
 		resumed,
 		refused,
+		bytesRead,
+		readWhole: readWhole
+			.sort((one, other) => other.bytes - one.bytes)
+			.slice(0, READ_WHOLE_SAID),
 		seconds: (Date.now() - started) / 1000,
 	};
 }

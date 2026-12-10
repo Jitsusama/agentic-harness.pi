@@ -32,6 +32,24 @@ import type { IndexOutcome } from "./report.ts";
 /** The stamp every pass writes, beside the ledger. */
 const STAMP_NAME = "ledger-indexed.json";
 
+/** The ledger, and the write-ahead log SQLite keeps beside it. */
+const LEDGER_NAME = "ledger.db";
+const WAL_NAME = `${LEDGER_NAME}-wal`;
+
+/**
+ * A line for each pass that ended, newest last, beside the stamp. The
+ * stamp holds the last pass alone, so what a day of passes read, and
+ * what each did to the ledger's file, could not be read afterwards
+ * (10 December: a ledger of 9.1 GB with no record of how it grew).
+ */
+const PASSES_NAME = "ledger-passes.jsonl";
+
+/**
+ * The most the kept lines hold: three days of passes half an hour
+ * apart at their longest line, and over a week of ordinary ones.
+ */
+const PASSES_BYTES = 256 * 1024;
+
 /** The lease a keeper holds while its pass runs. */
 export const LEASE_NAME = "ledger-pass.lease";
 
@@ -79,9 +97,34 @@ interface PassStamp {
 	readonly by: "tool" | "keeper" | "measure";
 	/** How long it took, in seconds. */
 	readonly seconds: number;
+	/**
+	 * The ledger's bytes and its write-ahead log's, each as the pass
+	 * began and as it ended; 0 for a file that isn't there.
+	 */
+	readonly bytes?: {
+		readonly ledger: readonly [number, number];
+		readonly wal: readonly [number, number];
+	};
 	/** Logs read and turns new to the ledger, when it finished. */
 	readonly scanned?: number;
 	readonly inserted?: number;
+	/**
+	 * The pass's other counts, when it finished: logs found and passed
+	 * over, lines read and unreadable, turns already held, calls new and
+	 * already held, dropped calls new, bytes of logs read, and the
+	 * largest logs read whole. `inserted` counts turns alone, so a pass
+	 * that took in calls and no turn read as having taken nothing.
+	 */
+	readonly files?: number;
+	readonly skipped?: number;
+	readonly lines?: number;
+	readonly unparseable?: number;
+	readonly duplicates?: number;
+	readonly insertedCalls?: number;
+	readonly duplicateCalls?: number;
+	readonly insertedDropped?: number;
+	readonly bytesRead?: number;
+	readonly readWhole?: IndexOutcome["readWhole"];
 	/** Of those, how many were read from where the last pass stopped. */
 	readonly resumed?: number;
 	/** Why each log that carried something was read whole instead. */
@@ -125,6 +168,42 @@ export function readStamp(dir: string): PassStamp | undefined {
 	}
 }
 
+/** A file's bytes, or 0 where it isn't there or can't be read. */
+function bytesOf(file: string): number {
+	return statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+}
+
+/** The ledger's bytes and its write-ahead log's, in `dir`, as they stand. */
+function ledgerBytes(dir: string): { ledger: number; wal: number } {
+	return {
+		ledger: bytesOf(join(dir, LEDGER_NAME)),
+		wal: bytesOf(join(dir, WAL_NAME)),
+	};
+}
+
+/**
+ * Keep `line` as the newest of the passes' lines in `dir`, dropping
+ * the oldest whole lines once they pass {@link PASSES_BYTES}.
+ */
+function keepLine(dir: string, line: string): void {
+	const file = join(dir, PASSES_NAME);
+	try {
+		let kept: Buffer = Buffer.alloc(0);
+		try {
+			kept = readFileSync(file);
+		} catch {
+			// None kept yet.
+		}
+		const all = Buffer.concat([kept, Buffer.from(line)]);
+		const over = all.length - PASSES_BYTES;
+		const from = over > 0 ? all.indexOf(0x0a, over - 1) + 1 : 0;
+		writeWhole(file, all.subarray(from));
+	} catch {
+		// A line that can't be kept costs the record of one pass, never
+		// the pass: the stamp beside it is already written.
+	}
+}
+
 /**
  * Run one pass and stamp what it did, whether it finished or failed.
  * A failure is stamped and then thrown again, so the caller still
@@ -137,21 +216,29 @@ export async function stampedPass(
 	pass: () => Promise<IndexOutcome>,
 ): Promise<IndexOutcome> {
 	const started = Date.now();
+	const began = ledgerBytes(dir);
 	// Read as the pass ends, so one that ran meanwhile is not unsaid.
 	const saidBefore = (): Pick<PassStamp, "unheard"> => {
 		const before = readStamp(dir)?.unheard;
 		return typeof before === "string" ? { unheard: before } : {};
 	};
 	const stamp = (fields: Partial<PassStamp>): void => {
+		const ended = ledgerBytes(dir);
 		const whole: PassStamp = {
 			at: new Date().toISOString(),
 			ok: false,
 			pid: process.pid,
 			by,
 			seconds: (Date.now() - started) / 1000,
+			bytes: {
+				ledger: [began.ledger, ended.ledger],
+				wal: [began.wal, ended.wal],
+			},
 			...fields,
 		};
-		writeWhole(join(dir, STAMP_NAME), `${JSON.stringify(whole)}\n`);
+		const line = `${JSON.stringify(whole)}\n`;
+		writeWhole(join(dir, STAMP_NAME), line);
+		keepLine(dir, line);
 	};
 	let outcome: IndexOutcome;
 	try {
@@ -168,6 +255,20 @@ export async function stampedPass(
 		scanned: outcome.scanned,
 		inserted: outcome.inserted,
 		resumed: outcome.resumed,
+		files: outcome.files,
+		skipped: outcome.skipped,
+		lines: outcome.lines,
+		unparseable: outcome.unparseable,
+		duplicates: outcome.duplicates,
+		insertedCalls: outcome.insertedCalls,
+		duplicateCalls: outcome.duplicateCalls,
+		insertedDropped: outcome.insertedDropped,
+		...(outcome.bytesRead === undefined
+			? {}
+			: { bytesRead: outcome.bytesRead }),
+		...(outcome.readWhole === undefined
+			? {}
+			: { readWhole: outcome.readWhole }),
 		...(outcome.refused.length > 0 ? { refused: outcome.refused } : {}),
 		...(outcome.heard === undefined
 			? saidBefore()
