@@ -34,7 +34,11 @@ const said = (count: number): RegExp =>
 
 describe("saying what the node holds back", () => {
 	it("says how many wants and the node's reason when the tray is read", async () => {
-		const { call } = cell({ read: keeping(holding(taken(7)), 1) });
+		const { call } = cell({
+			reads: [holding(taken(7))],
+			read: keeping(holding(taken(7)), 1),
+		});
+		// The want's own answer reads the tray once, before any is held back.
 		await call({ action: "want", said: UNIT });
 
 		const read = await call({ action: "read" });

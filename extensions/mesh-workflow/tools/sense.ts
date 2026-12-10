@@ -67,6 +67,7 @@ import {
 	hearingHeldBack,
 	heldBackWords,
 	markOf,
+	passedOver,
 	READ_CHARS,
 	type Sensed,
 	saysSomething,
@@ -75,6 +76,8 @@ import {
 	type TrayAnswer,
 	WAIT_CHARS,
 	WAIT_MOST_SECONDS,
+	waitHeldBack,
+	wantHeldBack,
 	wantOf,
 } from "../../../lib/mesh/sensed.ts";
 import { count } from "../../../lib/ui/count.ts";
@@ -258,13 +261,6 @@ function see(
 	state.seen = seen;
 }
 
-/** What is said of lines of the tray this harness couldn't read. */
-function passedOver(passed: number): string {
-	return passed > 0
-		? ` ${count(passed, "line")} of the tray ${passed === 1 ? "wasn't" : "weren't"} readable by this harness and ${passed === 1 ? "was" : "were"} passed over; a newer node may say more than this version reads.`
-		: "";
-}
-
 /** Whether a wait of this session's is still under way. */
 function underWay(state: SenseState): Job | undefined {
 	return state.waiting !== undefined && !state.waiting.signal.aborted
@@ -319,6 +315,8 @@ async function want(
 			{ sense: made, tray: false },
 		);
 	}
+	const kept = wantHeldBack(tray, sensing.state);
+	if (kept !== undefined) return answer(`${said}${kept}`, { sense: made });
 	if (watched !== undefined) {
 		// The node took it when its watch said it, and a wait under way
 		// has asked past its record: said now, so no word of it is lost.
@@ -559,6 +557,8 @@ async function wordBy(
 	const standing = await tray.read(undefined, signal);
 	if (signal.aborted) return undefined;
 	if ("unanswered" in standing) return unread(standing);
+	const first = waitHeldBack(standing, state);
+	if (first !== undefined) return { summary: first };
 	let passed = standing.passed ?? 0;
 	const stood = ofOwn(state, standing.records);
 	const fresh = unseen(state, stood).filter(saysSomething);

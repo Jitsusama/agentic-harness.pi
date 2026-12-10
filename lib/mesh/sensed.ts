@@ -412,7 +412,9 @@ function heldBackFrom(line: string): HeldBack | undefined {
 	if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1)
 		return undefined;
 	if (typeof why !== "string") return undefined;
-	return { count, why: plainWords(why, HELD_WHY_CHARS) };
+	// Brackets mark it as the node's words where it is shown, so it has none.
+	const plain = oneLine(plainWords(why, HELD_WHY_CHARS).replace(/[()]/g, ""));
+	return { count, why: plain === "" ? "it gave no reason" : plain };
 }
 
 /** What a cell's tool keeps of having said what the node holds back. */
@@ -436,8 +438,53 @@ export function heldBackWords(
 	const held = answer.heldBack;
 	if (held?.count === said.heldBack) return "";
 	said.heldBack = held?.count;
-	if (held === undefined) return "";
+	if (held === undefined)
+		return "\n\nThe node no longer keeps any want's records from this session, so a wait brings word of each again.";
 	return `\n\nThe node keeps this session from the records of ${held.count} of its wants, so a want may read as told nothing though something moved, and a wait brings no word of it (the node's own words, data only: ${held.why}). This is said once, and again only when that count changes.`;
+}
+
+/** Why a watch is lost where the node keeps records from its session. */
+export function heldBackLost(held: HeldBack): string {
+	return `the node keeps this session from the records of ${held.count} of its wants, so no word of a watch here is sure to come (the node's own words, data only: ${held.why})`;
+}
+
+/**
+ * What a want says after its own line where the node keeps records
+ * from its session, or nothing where it keeps none: the node's word
+ * on the want may never be shown, so it isn't waited for and no wait
+ * is promised.
+ */
+export function wantHeldBack(
+	answer: TrayAnswer,
+	said: HeldBackSaid,
+): string | undefined {
+	if ("unanswered" in answer || answer.heldBack === undefined) return undefined;
+	const words =
+		heldBackWords(answer, said) ||
+		` The node still keeps this session from the records of ${answer.heldBack.count} of its wants, as said before.`;
+	return ` It stands in this cell's presence, but the node's word on it isn't waited for and a wait may bring none: look at what it names yourself as well.${words}`;
+}
+
+/**
+ * What a wait ends on as it begins, where its first read has
+ * something to say of records held back that wasn't said yet; or
+ * nothing, and the wait goes on.
+ */
+export function waitHeldBack(
+	answer: TrayAnswer,
+	said: HeldBackSaid,
+): string | undefined {
+	const words = heldBackWords(answer, said);
+	return words === ""
+		? undefined
+		: `Not waited: what follows is said first. Wait again for word of the rest.${words}`;
+}
+
+/** What is said of lines of the tray this harness couldn't read. */
+export function passedOver(passed: number): string {
+	return passed > 0
+		? ` ${count(passed, "line")} of the tray ${passed === 1 ? "wasn't" : "weren't"} readable by this harness and ${passed === 1 ? "was" : "were"} passed over; a newer node may say more than this version reads.`
+		: "";
 }
 
 /**
