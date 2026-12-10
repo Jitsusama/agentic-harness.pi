@@ -71,9 +71,9 @@ async function folder(
 	return at;
 }
 
-/** The session log pi keeps for `id`, a folder deep. */
-async function log(id: string): Promise<void> {
-	const dir = join(from.sessions, "--work--");
+/** The session log pi keeps for `id`, a folder deep or where `under` says. */
+async function log(id: string, ...under: string[]): Promise<void> {
+	const dir = join(from.sessions, ...(under.length ? under : ["--work--"]));
 	await mkdir(dir, { recursive: true });
 	await writeFile(join(dir, `2026-12-01T00-00-00-000Z_${id}.jsonl`), "{}\n");
 }
@@ -169,6 +169,53 @@ describe("counting the host engine's folders", () => {
 		expect(count.logsRead, "the logs were read").toBe(false);
 		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
 		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("finds a log lying in the sessions folder itself, and one two deep", async () => {
+		// A machine started by its launcher keeps logs in the folder
+		// itself; a carried conversation's lies in a folder beneath one.
+		await roster();
+		await folder(A, 100, 2);
+		await folder(B, 200, 2);
+		await log(A, ".");
+		await log(B, "--arrived--", "--work--");
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logStands).toEqual({ folders: 2, bytes: 300 });
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("calls no log gone where a folder of logs is a link it won't follow", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		const elsewhere = join(root, "logs-elsewhere");
+		await mkdir(elsewhere);
+		await symlink(elsewhere, join(from.sessions, "--linked--"));
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(false);
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("looks for logs where pi is told to keep them", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		const named = join(root, "named");
+		await mkdir(join(named, "--work--"), { recursive: true });
+		await writeFile(
+			join(named, "--work--", `2026-12-01T00-00-00-000Z_${A}.jsonl`),
+			"{}\n",
+		);
+		const { sessions: _, ...rest } = from;
+
+		const count = await countEngineFolders({
+			...rest,
+			env: { PI_CODING_AGENT_SESSION_DIR: named },
+		});
+
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
 	});
 
 	it("calls no log gone where no sessions folder stands at all", async () => {

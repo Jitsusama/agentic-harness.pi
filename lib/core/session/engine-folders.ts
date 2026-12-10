@@ -50,6 +50,8 @@ export interface EngineFoldersOptions {
 	readonly rosters?: string;
 	/** The folder pi keeps its session logs under. */
 	readonly sessions?: string;
+	/** The environment that names that folder, where `sessions` doesn't. */
+	readonly env?: Record<string, string | undefined>;
 	readonly now?: number;
 	/** The moment, by the clock, past which no further folder is read. */
 	readonly until?: number;
