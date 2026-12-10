@@ -37,6 +37,7 @@ export interface StampedPass {
 	/** What the pass ages, in a word or two for the line. */
 	readonly what: string;
 	readonly stamp: string;
+	readonly counts?: readonly (readonly [key: string, said: string])[];
 }
 
 /** One line for a journal: what each pass's stamp says it last took. */

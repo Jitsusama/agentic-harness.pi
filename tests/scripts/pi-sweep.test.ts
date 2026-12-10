@@ -332,7 +332,7 @@ it(
 		expect(journal).toContain(
 			"pi-sweep: last bounded passes, as their stamps say: " +
 				"review rounds: began 2026-12-10T13:48:40Z, ended 13 s on, " +
-				"removed 17, 3.0 MiB, stopped full; fleet runs: no stamp; " +
+				"rounds removed 17, 3.0 MiB, stopped full; fleet runs: no stamp; " +
 				"tool results: no stamp; compiled code: no stamp",
 		);
 		expect(
@@ -358,6 +358,7 @@ it(
 		expect(code, "the code it exited with").toBe(0);
 		expect(journal).toContain("stood down for an armed switch");
 		expect(journal).not.toContain("host engine folders");
+		expect(journal).not.toContain("last bounded passes");
 	},
 	CASE_MS,
 );
