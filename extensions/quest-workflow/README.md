@@ -480,7 +480,9 @@ shipped and tested.
   from, which no other machine holds, so it is named to none:
   another room's pi gets a lane of its own, a command of the
   caller's begins in `/world/trees`, and a machine that is no
-  room begins it in its home. One that can't be made
+  room begins it in its home. The answer, a plan's too, names
+  the folder left out and says a folder given as `cwd` is
+  named as it is. One that can't be made
   leaves the start in `/world/trees`, said in the answer, and
   the lane is told to make its own. Its quest is shared to the
   room with `mycelium share --seat`, so what the lane writes
