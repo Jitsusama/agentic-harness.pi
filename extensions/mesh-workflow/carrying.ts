@@ -68,7 +68,10 @@
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
 import { hosted } from "../../lib/core/session/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
@@ -102,6 +105,7 @@ import {
 	letInHere,
 	type Stood,
 } from "../../lib/internal/carry/set-aside.ts";
+import { tellWhatStays } from "../../lib/internal/carry/stays-unsaid.ts";
 import {
 	type Act,
 	keepTiming,
@@ -159,6 +163,16 @@ export interface CarryingPlaces {
 	/** The README of each quest above it; read from this machine's quests by default. */
 	readonly above?: (quest: string) => readonly CarriedAbove[];
 	/**
+	 * Writes a note into the session's conversation, which its carry then
+	 * takes with it; with none, nothing is said there.
+	 */
+	readonly note?: (text: string) => void | Promise<void>;
+	/**
+	 * How many facts are remembered in a folder under no quest; this
+	 * machine's memory store's by default.
+	 */
+	readonly loose?: (folder: string) => Promise<number>;
+	/**
 	 * The hold already taken for this carry, as an ordered one takes it
 	 * at its order and lets it go itself; else the carry takes its own,
 	 * timed by `timing`.
@@ -192,6 +206,15 @@ export const CARRY_NOTE = "mesh-carry-note";
 /** `going` as a machine and its word, where only its name was given. */
 const goingTo = (going: string | Going): Going =>
 	typeof going === "string" ? { to: going } : going;
+
+/** Writes a carry's note where `pi` talks: idle, pi logs it at once. */
+export const carryNoteBy =
+	(pi: Pick<ExtensionAPI, "sendMessage">) =>
+	(text: string): void =>
+		pi.sendMessage(
+			{ customType: CARRY_NOTE, content: text, display: true },
+			{ triggerTurn: false },
+		);
 
 /**
  * What the session `id` holds that the machine `going` names wouldn't
@@ -570,6 +593,19 @@ async function carriedOut(
 		from,
 	);
 	if (late !== undefined) throw new Error(`${late}.`);
+	// Before its log is carried, so the session reads it where it arrives.
+	await tellWhatStays(
+		{
+			exec: spawnExec(),
+			trees: gathered.trees,
+			room: roomShared(),
+			to,
+			here: thisMachine(),
+			folder: ctx.sessionManager.getCwd(),
+			loose: places.loose,
+		},
+		places.note,
+	);
 	const carried = await timedAct(
 		Date,
 		(timed) => keepTiming(WHO, handover, timed),
