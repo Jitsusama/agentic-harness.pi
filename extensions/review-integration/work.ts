@@ -44,6 +44,7 @@ import { isTreeStillGoing } from "../../lib/core/work/memory.ts";
 import { satisfies } from "../../lib/core/work/tree.ts";
 import { REVIEW_COMMANDS } from "./commands.ts";
 import { loadReviewConfig } from "./config.ts";
+import { ensuredForRound } from "./round-reads.ts";
 
 /**
  * How long to wait for git to name a directory's remotes.
@@ -743,7 +744,7 @@ export async function treeForRound(
 
 	const broker = work.broker();
 	try {
-		const held = await broker.ensure(asked.request);
+		const held = await ensuredForRound(broker, asked.request);
 		return { path: held.path };
 	} catch (error) {
 		const why = error instanceof Error ? error.message : String(error);
@@ -762,7 +763,7 @@ export async function treeForRound(
 		// than one refused, or one sent to a checkout at another commit.
 		const { paths: _files, ...whole } = asked.request;
 		try {
-			const held = await broker.ensure(whole);
+			const held = await ensuredForRound(broker, whole);
 			return {
 				path: held.path,
 				lacking: `The tree couldn't be cut holding the change's files (${why}), so it was cut at the commit alone, and reviewers may not find them; the round doesn't count as a read of the head.`,

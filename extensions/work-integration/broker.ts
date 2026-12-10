@@ -22,7 +22,12 @@ import {
 	type SpawnExecOptions,
 	spawnExec,
 } from "../../lib/core/exec/index.ts";
-import { sessionSlot } from "../../lib/core/session/index.ts";
+import { sessionCell, sessionSlot } from "../../lib/core/session/index.ts";
+import {
+	type AskTally,
+	createAskCount,
+	emptyAskTally,
+} from "../../lib/core/work/asks.ts";
 import {
 	createTreeBroker,
 	type TreeBroker,
@@ -223,6 +228,12 @@ export function treeExecOver(
 interface BrokerState {
 	sessions: readonly string[];
 	broker?: TreeBroker;
+	/**
+	 * What the session's asks made of its trees, kept through each
+	 * broker made anew, so a call of an older one that runs on gives
+	 * back no tree the newer was asked for.
+	 */
+	asks?: AskTally;
 }
 
 const BROKER_STATE = "agentic-harness.work.broker.v1";
@@ -264,8 +275,15 @@ export async function treesHeldBySession(
 export function treeBroker(): TreeBroker {
 	const ours = state();
 	if (!ours.broker) {
+		ours.asks ??= emptyAskTally();
+		// A host frees this state when its conversation stops or parks,
+		// while a call the conversation handed to a job may run on with
+		// this broker. Started again, the conversation counts apart, so
+		// this broker gives nothing back once the state is not ours.
+		const kept = sessionCell<BrokerState>(BROKER_STATE);
 		ours.broker = createTreeBroker({
 			providers: () => listTreeProviders(),
+			count: createAskCount(ours.asks, () => kept.get() === ours),
 			// Given a memory here and nowhere else, because this is the one
 			// broker that outlives nothing and needs to: a session ends with its
 			// trees still on disk, and without this the next one cannot see
