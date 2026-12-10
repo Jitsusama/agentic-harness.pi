@@ -9,8 +9,9 @@
  * It opens no store and changes nothing.
  */
 import type { Dirent } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { sessionsFolder } from "../../internal/logs/recall-lines.ts";
 import { sessionsDir, stateDir } from "../../internal/paths.ts";
 import { isRecord } from "../../internal/record.ts";
 import { heldSessionStatus, isSessionId, rosterDir } from "./roster.ts";
@@ -70,7 +71,11 @@ export async function countEngineFolders(
 	const rosters = options.rosters ?? rosterDir();
 	const before = (options.now ?? Date.now()) - QUIET_MS;
 	const until = options.until ?? Number.POSITIVE_INFINITY;
-	const logs = await sessionLogIds(options.sessions ?? sessionsDir());
+	const logs = await sessionLogIds(
+		options.sessions ??
+			sessionsFolder(options.env ?? process.env) ??
+			sessionsDir(),
+	);
 	const count = {
 		held: { folders: 0, bytes: 0 },
 		unknown: { folders: 0, bytes: 0 },
@@ -158,38 +163,51 @@ async function weightOf(
 /** A session log's name ends in its conversation's id. */
 const LOG = /_([0-9a-f-]{36})\.jsonl$/i;
 
+/** How far beneath the sessions folder a log lies at most. */
+const LOGS_DEEP = 2;
+
 /**
- * The id of every conversation with a session log under `root`, which
- * pi keeps a folder deep, in lower case; undefined where any of it
- * won't list or no root stands, since a log not seen is not a log
- * gone. A folder in it gone since the listing held none.
+ * The id of every conversation with a session log in `root` or up to
+ * two folders beneath, in lower case: pi keeps one a folder deep, a
+ * machine started by its launcher in the folder itself, and a carried
+ * conversation's lies one further down. Undefined where any of it
+ * won't list, no root stands or a folder in it is a link, which isn't
+ * followed: a log not seen is not a log gone. A folder gone since
+ * its listing held none.
  */
-async function sessionLogIds(root: string): Promise<Set<string> | undefined> {
-	const ids = new Set<string>();
+async function sessionLogIds(
+	root: string,
+	deeper = LOGS_DEEP,
+	ids = new Set<string>(),
+): Promise<Set<string> | undefined> {
 	let entries: Dirent[];
 	try {
 		entries = await readdir(root, { withFileTypes: true });
-	} catch {
-		return undefined;
+	} catch (error) {
+		const gone = isRecord(error) && error.code === "ENOENT";
+		return gone && deeper < LOGS_DEEP ? ids : undefined;
 	}
 	for (const entry of entries) {
+		const id = LOG.exec(entry.name)?.[1];
+		if (id !== undefined) ids.add(id.toLowerCase());
+		if (deeper === 0) continue;
+		const within = join(root, entry.name);
+		// A link to a file or to nothing hides no folder of logs.
+		if (entry.isSymbolicLink() && (await leadsToFolder(within)))
+			return undefined;
 		if (!entry.isDirectory()) continue;
-		const names = await namesIn(join(root, entry.name));
-		if (names === undefined) return undefined;
-		for (const name of names) {
-			const id = LOG.exec(name)?.[1];
-			if (id !== undefined) ids.add(id.toLowerCase());
-		}
+		if ((await sessionLogIds(within, deeper - 1, ids)) === undefined)
+			return undefined;
 	}
 	return ids;
 }
 
-/** Every name in `dir`: none where it has gone, undefined where it won't list. */
-async function namesIn(dir: string): Promise<string[] | undefined> {
+/** Whether the link at `path` leads to a folder; not where it leads nowhere. */
+async function leadsToFolder(path: string): Promise<boolean> {
 	try {
-		return await readdir(dir);
-	} catch (error) {
-		return isRecord(error) && error.code === "ENOENT" ? [] : undefined;
+		return (await stat(path)).isDirectory();
+	} catch {
+		return false;
 	}
 }
 
