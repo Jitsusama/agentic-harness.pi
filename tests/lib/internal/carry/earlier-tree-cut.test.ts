@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import { notOwnEarlier } from "../../../../lib/internal/carry/earlier-tree.ts";
 import { doneFileOf } from "../../../../lib/internal/carry/handover.ts";
 import { standsAs } from "../../../../lib/internal/carry/stands-as.ts";
 import { CARRIED } from "../../../../lib/internal/work-records.ts";
@@ -454,6 +455,40 @@ describe("the tree a session came back to on the room that cut its first", () =>
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(1);
 	});
+
+	// Nothing says a word is stale where the place can't be looked at,
+	// so there it is asked as it stands, whatever the carried tree
+	// builds on.
+	it.each<[string, object]>([
+		["names a folder", { stood: "1:2:3", carries: [] }],
+		["names no folder", { carries: [] }],
+	])(
+		"isn't the session's own where no folder can be looked at there and its record %s",
+		async (_what, arrived) => {
+			const records = join(folder(made, "records"), "unseen");
+			const gone = join(folder(made, "gone"), "src");
+			writeFileSync(gone, "a file, where the tree stood\n");
+			await createTreeMemory(records).remember({
+				identity: { key: CUT, shareable: false },
+				path: gone,
+				providerId: "git-worktree",
+				sessions: [SESSION],
+			});
+			rewritten(records, (record) => ({ ...record, arrived }));
+
+			expect(
+				notOwnEarlier(
+					{ records, session: SESSION, carry: "2030-01-01T00:00:00.000Z" },
+					gone,
+					gone,
+					() => false,
+					() => [],
+					undefined,
+					true,
+				),
+			).toBe(NOT_THE_FOLDER);
+		},
+	);
 
 	// A carry's own record is the only word there is of a tree no work
 	// tool cut, so one that names another folder is never read past.
