@@ -379,11 +379,12 @@ export class ReviewerArtifactsStore {
 			// off and the sweep runs all the same.
 			await stampPass(stamp, { began }).catch(() => undefined);
 			const swept = await this.sweep(policy);
-			const { removed, full } = swept;
+			const { removed, bytes, full } = swept;
 			await stampPass(stamp, {
 				began,
 				ended: Date.now(),
 				removed,
+				...(bytes === undefined ? {} : { bytes }),
 				...(full ? { full } : {}),
 			}).catch(() => undefined);
 			return swept;
@@ -512,7 +513,14 @@ export class ReviewerArtifactsStore {
 		// left that it would have taken: the next sweep is an hour on
 		// either way, and finds out.
 		const full = most !== undefined && passFull(took, most);
-		return { removed, kept, held, warnings, ...(full ? { full } : {}) };
+		return {
+			removed,
+			kept,
+			held,
+			warnings,
+			...(most === undefined ? {} : { bytes: took.bytes }),
+			...(full ? { full } : {}),
+		};
 	}
 }
 

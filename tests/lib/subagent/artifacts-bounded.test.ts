@@ -168,6 +168,7 @@ describe("a bounded sweep of run folders", () => {
 			kept: 0,
 			held: 0,
 			warnings: [],
+			bytes: expect.any(Number),
 		});
 		expect(hourOn.heldOff, "an hour on it is still held off").toBe(true);
 		expect(threeOn.removed, "at its interval the next runs").toBe(1);

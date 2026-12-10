@@ -32,6 +32,11 @@ without being led out of it.
   the next may begin: an hour after one that stopped full or never
   said it ended; with the stamp that says so across processes and
   the one pass under way that says so inside one.
+- **`pass-said.ts`**: one line for a journal saying what each
+  store's last bounded pass took, read from its stamp alone: when it
+  began, how long it ran, its counts and whether it stopped full. Only
+  numbers under short plain names are said from a stamp, which any
+  process of the account can write.
 - **`recursive-delete.grit`**: the Biome rule that sends every
   recursive delete outside the tests through `remove-tree.ts`, since
   Node's own walk follows a link swapped in mid-walk.
