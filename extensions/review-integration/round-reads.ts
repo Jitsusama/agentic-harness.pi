@@ -15,8 +15,8 @@
  * tree stays held as before.
  *
  * Only a tree the rounds alone asked for is given back, and only once
- * nothing else of the session wants it. The broker counts what this
- * process's asks made of each tree (`asks`), and the rounds count
+ * nothing else of the session wants it. The session counts what its
+ * asks made of each cutting of a tree (`asks`), and the rounds count
  * their own, so a tree stays wherever the two differ:
  *
  * - One that stood before the round asked stays. Where an earlier
@@ -27,13 +27,19 @@
  *   them ends.
  * - One asked for again while a round read it, or the session was sent
  *   to by path, by anything but a round, stays: it answered more asks
- *   than the rounds made.
+ *   than the rounds made. That holds through a session starting again
+ *   in its process, which makes its broker anew: the count is the
+ *   session's, whichever broker was asked.
+ * - One that went under the round and was cut again by another road
+ *   stays: it is another cutting than the one the rounds counted.
  * - One left while any ask of the session is under way stays, since
  *   that ask may be handed it as the round lets go.
  *
  * Counted rather than dated: the broker's own list carries no date,
  * and two asks may share a millisecond. Keeping a tree too long is
- * what happened before; letting one go under a reader breaks it.
+ * what happened before; letting one go under a reader breaks it. So
+ * the broker judges and marks the tree in one step (`releaseIfOnly`),
+ * and an ask made a moment later waits for it to go and cuts afresh.
  *
  * Giving back is the broker's release, so a snapshot another session
  * shares stays on disk for it, and it runs outside the call's own
@@ -42,11 +48,11 @@
  * a judge over a council included: the cost is one cut, against a tree
  * held for the rest of the session.
  *
- * What is noted lives in the conversation's own slot, by broker, so
- * two rounds loaded by two copies of this module count the same
- * readers. Which call an ask belongs to travels with the call, since
- * the tree is asked for many frames below the one place every call
- * ends.
+ * What is noted lives in the conversation's own slot, by the tree's
+ * path, so two rounds loaded by two copies of this module, or asking
+ * two brokers of the one session, count the same readers. Which call
+ * an ask belongs to travels with the call, since the tree is asked for
+ * many frames below the one place every call ends.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -63,11 +69,13 @@ import type {
 interface Reading {
 	/** The rounds of this session reading it now. */
 	readers: number;
-	/** How many asks of the rounds' it answered, to hold against the broker's count. */
+	/** Which cutting of the tree the rounds' asks are counted of. */
+	life: number;
+	/** How many asks of the rounds' that cutting answered, to hold against the session's count. */
 	asks: number;
 }
 
-/** A broker's trees as the session's rounds read them, by path. */
+/** The trees the session's rounds read, by path. */
 type Readings = Map<string, Reading>;
 
 /** One tree a call's round read, and the broker that holds it. */
@@ -79,22 +87,13 @@ interface Read {
 /** One call: the trees its rounds read, and the conversation's readings. */
 interface Call {
 	readonly reads: Read[];
-	readonly readings: WeakMap<TreeBroker, Readings>;
+	readonly readings: Readings;
 }
 
-const READINGS = "agentic-harness.review.round-reads.v2";
+const READINGS = "agentic-harness.review.round-reads.v3";
 
 /** The call an ask is made inside, where one gives its trees back. */
 const calls = new AsyncLocalStorage<Call>();
-
-/** What `call`'s conversation notes of `broker`'s trees. */
-function readingsOf(call: Call, broker: TreeBroker): Readings {
-	const noted = call.readings.get(broker);
-	if (noted !== undefined) return noted;
-	const fresh: Readings = new Map();
-	call.readings.set(broker, fresh);
-	return fresh;
-}
 
 /**
  * A tree for a round to read, asked of `broker`, and noted for the
@@ -107,11 +106,14 @@ export async function ensuredForRound(
 	const call = calls.getStore();
 	if (call === undefined) return broker.ensure(request);
 	const held = await broker.ensure(request);
-	const readings = readingsOf(call, broker);
-	const reading = readings.get(held.path);
-	readings.set(held.path, {
+	// A tree that went under a reader and was cut again is counted anew.
+	const { life } = broker.asks(held.path);
+	const reading = call.readings.get(held.path);
+	const before = reading?.life === life ? reading.asks : 0;
+	call.readings.set(held.path, {
 		readers: (reading?.readers ?? 0) + 1,
-		asks: (reading?.asks ?? 0) + 1,
+		life,
+		asks: before + 1,
 	});
 	call.reads.push({ path: held.path, broker });
 	return held;
@@ -124,28 +126,20 @@ function unreturned(path: string, why: string): string {
 
 /**
  * Give back `read`'s tree if this was its last round, an ask cut it
- * and the rounds made every ask it answered since; answers a line to
- * say where it couldn't be.
+ * and the rounds made every ask that cutting answered; answers a line
+ * to say where it couldn't be.
  */
 async function giveBack(call: Call, read: Read): Promise<string | undefined> {
-	const readings = readingsOf(call, read.broker);
-	const reading = readings.get(read.path);
+	const reading = call.readings.get(read.path);
 	if (reading === undefined) return undefined;
 	reading.readers -= 1;
 	if (reading.readers > 0) return undefined;
-	readings.delete(read.path);
+	call.readings.delete(read.path);
 	try {
-		const held = read.broker.held().find((tree) => tree.path === read.path);
-		if (held === undefined) return undefined;
-		// Judged and let go with nothing awaited between, so no ask of
-		// the session's slips in after the count is read.
-		const said = read.broker.asks(read.path);
-		const theirs = said.cut && said.answered === reading.asks;
-		if (!theirs || said.underWay > 0) return undefined;
 		const outcome = await withCallSignal(undefined, () =>
-			read.broker.release(held),
+			read.broker.releaseIfOnly(read.path, reading),
 		);
-		return outcome.kind === "no-provider"
+		return outcome?.kind === "no-provider"
 			? unreturned(
 					read.path,
 					`no provider named ${outcome.wanted} is loaded to remove it`,
@@ -181,7 +175,7 @@ export async function answerGivingBack(
 	if (keeps) return run();
 	const call: Call = {
 		reads: [],
-		readings: sessionSlot(READINGS, undefined, () => new WeakMap()),
+		readings: sessionSlot<Readings>(READINGS, undefined, () => new Map()),
 	};
 	let answer: AgentToolResult<unknown>;
 	try {

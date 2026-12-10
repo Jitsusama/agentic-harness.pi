@@ -332,7 +332,7 @@ export function createTreeBroker(
 			: (said as BrokerDeps);
 	const { providers, memory } = deps;
 	const trees: HeldTree[] = [];
-	const count = createAskCount();
+	const count = deps.count ?? createAskCount();
 	const roster = (): readonly TreeProvider[] =>
 		typeof providers === "function" ? providers() : providers;
 
@@ -513,6 +513,12 @@ export function createTreeBroker(
 					satisfies(tree.identity, request),
 				);
 				if (reusable === undefined) break;
+				// Given back by itself just now: found again once it has gone.
+				const leaving = count.leaving(reusable.path);
+				if (leaving !== undefined) {
+					await leaving;
+					continue;
+				}
 				if (memory === undefined) break;
 				if ((await memory.goingState(reusable)) === "going") {
 					waitedFor = reusable;
@@ -661,6 +667,8 @@ export function createTreeBroker(
 
 			for (;;) {
 				const { path } = await choice.provider.ensure(request, options);
+				// One handed back where a tree is held under another key stood.
+				const stood = everything().some((tree) => tree.path === path);
 				const held: HeldTree = {
 					identity: treeIdentity(request),
 					path,
@@ -677,7 +685,7 @@ export function createTreeBroker(
 				// cost worth that.
 				try {
 					await memory?.rememberHeldByUs(held);
-					count.answered(held.path, true);
+					count.answered(held.path, !stood);
 					return held;
 				} catch (error) {
 					if (

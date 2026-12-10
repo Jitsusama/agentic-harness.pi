@@ -107,9 +107,7 @@ export interface AskCount {
 }
 
 /** A count into `tally`, or into one that has seen no ask. */
-export function createAskCount(_given?: AskTally): AskCount {
-	// Not yet the tally it is given: each count keeps its own.
-	const tally = emptyAskTally();
+export function createAskCount(tally: AskTally = emptyAskTally()): AskCount {
 	return {
 		turns: tally.turns,
 		begun() {
@@ -137,9 +135,17 @@ export function createAskCount(_given?: AskTally): AskCount {
 		}),
 		leave(path, by) {
 			const said = tally.trees.get(path);
-			// Not yet marked, nor held to the cutting the asker counted.
-			if (said === undefined || !said.cut) return false;
-			return said.answered === by.asks && tally.underWay === 0;
+			if (said === undefined || !said.cut || tally.leaving.has(path)) {
+				return false;
+			}
+			if (said.life !== by.life || said.answered !== by.asks) return false;
+			if (tally.underWay > 0) return false;
+			let done: () => void = () => {};
+			const gone = new Promise<void>((resolve) => {
+				done = resolve;
+			});
+			tally.leaving.set(path, { gone, done });
+			return true;
 		},
 		left(path) {
 			const mark = tally.leaving.get(path);
@@ -196,6 +202,29 @@ export function countedAsks(
 			}
 		},
 
+		// A dated use is an ask, under way from here: its count is written
+		// only after its record is, and a tree judged in between would go
+		// from under it. One made as the tree leaves waits for it to go.
+		used: async (held, how) => {
+			let waited = false;
+			for (
+				let going = count.leaving(held.path);
+				going !== undefined;
+				going = count.leaving(held.path)
+			) {
+				waited = true;
+				await going;
+			}
+			count.begun();
+			try {
+				const went =
+					waited && !plain.held().some((tree) => tree.path === held.path);
+				return went ? false : await plain.used(held, how);
+			} finally {
+				count.ended();
+			}
+		},
+
 		// Judged and marked with nothing awaited between, then given back
 		// in the tree's turn among its cuts, so an ask made from here on
 		// waits for the tree to go rather than being handed it.
@@ -203,7 +232,12 @@ export function countedAsks(
 			const held = plain.held().find((tree) => tree.path === path);
 			if (held === undefined || !count.leave(path, by)) return undefined;
 			try {
-				return await plain.release(held, options);
+				return await inTurn<ReleaseOutcome>(
+					count.turns,
+					held.identity.key,
+					undefined,
+					() => plain.release(held, options),
+				);
 			} finally {
 				count.left(path);
 			}

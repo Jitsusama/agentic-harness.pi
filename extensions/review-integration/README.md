@@ -885,17 +885,25 @@ ended. What stays held:
 - a tree that stood before the round asked, held by this session
   or left by an earlier life of it;
 - a tree the session asked for again by another road, or was sent
-  to by path, as much as listing its trees, while a round read it;
+  to by path, as attaching a change that names it does, while a
+  round read it; listing the session's trees is no ask, and keeps
+  none;
 - a tree another round of the session still reads, until the last
   of them ends;
+- a tree that went under the round, as a sweep takes one, and was
+  cut again by another road;
 - a tree left while any ask of the session for a tree is under
   way, since that ask may be handed it.
 
 Which is which is counted, not dated: the working layer counts
-what the session's asks made of each tree, the rounds count their
-own, and a tree goes back only where the two agree. Keeping one
-too long is what happened before; letting one go under a reader
-breaks it.
+what the session's asks made of each cutting of a tree, the rounds
+count their own, and a tree goes back only where the two agree.
+The count is the session's, so it holds through the session
+starting again in its process while a round reads on. Keeping a
+tree too long is what happened before; letting one go under a
+reader breaks it, so the tree is judged and marked as leaving in
+one step, and an ask made a moment later waits for it to go and
+cuts it afresh.
 
 Giving back is the working layer's release, so a snapshot another
 session shares stays on disk for it, and a round that was stopped

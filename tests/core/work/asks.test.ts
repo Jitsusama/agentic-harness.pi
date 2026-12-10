@@ -144,7 +144,7 @@ describe("a count of asks", () => {
 		count.answered("/a", false);
 		const { life } = count.of("/a");
 
-		expect(count.leave("/a", { life, asks: 2 })).toBe(true);
+		expect(count.leave("/a", { life, asks: 2 }), "it may leave").toBe(true);
 	});
 
 	it("keeps a tree that answered an ask its asker didn't make", () => {
@@ -153,7 +153,7 @@ describe("a count of asks", () => {
 		count.answered("/a", false);
 		const { life } = count.of("/a");
 
-		expect(count.leave("/a", { life, asks: 1 })).toBe(false);
+		expect(count.leave("/a", { life, asks: 1 }), "it stays").toBe(false);
 	});
 
 	it("keeps a tree no ask cut, and one nothing was asked of", () => {
@@ -161,8 +161,8 @@ describe("a count of asks", () => {
 		count.answered("/a", false);
 		const { life } = count.of("/a");
 
-		expect(count.leave("/a", { life, asks: 1 })).toBe(false);
-		expect(count.leave("/b", { life: 0, asks: 0 })).toBe(false);
+		expect(count.leave("/a", { life, asks: 1 }), "one taken up").toBe(false);
+		expect(count.leave("/b", { life: 0, asks: 0 }), "one unasked").toBe(false);
 	});
 
 	it("keeps a tree cut again since its asker counted it", () => {
@@ -172,7 +172,7 @@ describe("a count of asks", () => {
 		count.forget("/a");
 		count.answered("/a", true);
 
-		expect(count.leave("/a", { life, asks: 1 })).toBe(false);
+		expect(count.leave("/a", { life, asks: 1 }), "it stays").toBe(false);
 	});
 
 	it("keeps a tree while any ask is under way", () => {
@@ -183,8 +183,8 @@ describe("a count of asks", () => {
 		const during = count.leave("/a", { life, asks: 1 });
 		count.ended();
 
-		expect(during).toBe(false);
-		expect(count.leave("/a", { life, asks: 1 })).toBe(true);
+		expect(during, "kept under the ask").toBe(false);
+		expect(count.leave("/a", { life, asks: 1 }), "let go after it").toBe(true);
 	});
 
 	it("says a tree is leaving from the judgement until it has left", async () => {
@@ -199,7 +199,7 @@ describe("a count of asks", () => {
 		await going;
 
 		expect(before).toBeUndefined();
-		expect(let1).toBe(true);
+		expect(let1, "it was let go").toBe(true);
 		expect(going).toBeInstanceOf(Promise);
 		expect(twice, "one leaving already is let go once").toBe(false);
 		expect(count.leaving("/a")).toBeUndefined();
@@ -492,7 +492,7 @@ describe("a tree a use by path is under way for", () => {
 		writing.open();
 
 		expect(outcome, "kept under the use").toBeUndefined();
-		expect(await using).toBe(true);
+		expect(await using, "the use found it standing").toBe(true);
 		expect(by.said).toEqual(["cut"]);
 		expect(broker.asks(held.path)).toMatchObject({ answered: 2 });
 	});

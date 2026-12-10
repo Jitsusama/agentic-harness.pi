@@ -84,3 +84,30 @@ it("keeps B's broker when A starts again", async () => {
 	).toBe(b);
 	expect(withSession("a", () => treeBroker())).not.toBe(a);
 });
+
+it("counts A's asks through A's broker made anew, and apart from B's", async () => {
+	await withSession("a", () => treesHeldBySession("a", undefined));
+	await withSession("b", () => treesHeldBySession("b", undefined));
+	const asked = {
+		intent: "worktree" as const,
+		repo: { key: REPO },
+		purpose: "counted",
+		branch: "counted",
+	};
+	const older = withSession("a", () => treeBroker());
+	const held = await withSession("a", () => older.ensure(asked));
+
+	forgetTreeBroker("a");
+	const newer = withSession("a", () => treeBroker());
+	await withSession("a", () => newer.ensure(asked));
+
+	expect(newer, "A's broker was made anew").not.toBe(older);
+	expect(
+		older.asks(held.path),
+		"the older broker sees what the newer was asked",
+	).toMatchObject({ answered: 2, cut: true });
+	expect(
+		withSession("b", () => treeBroker()).asks(held.path).answered,
+		"B counts none of A's asks",
+	).toBe(0);
+});
