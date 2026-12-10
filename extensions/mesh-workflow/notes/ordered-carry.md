@@ -37,9 +37,15 @@ its own pi-carry (`pi-carry takes`,
 which its node copies, or `unsaid` for a room that declared
 none. Where it holds one, a tree bound for the room's shared
 trees refuses unless the word says the room's arrival makes
-such a tree, saying whether the room declared none or the
-word that came can't be read; a steer with no `takes` is
-judged by the room's name alone. A run under way is let end its turn first, up to ten
+such a tree, saying which of three it is: the room declared
+none, its pi-carry says it makes none, or the word that came
+can't be read (anything that is no such line, `null` and a
+line of a later shape included), which lies with the node's
+copy or with the room's pi-carry. The carry the order then
+starts judges its own two looks by the same word, so a tree
+taken up after the order looked is refused too. A steer with
+no `takes` is judged by the room's name alone. A run under
+way is let end its turn first, up to ten
 minutes, and its own leases then count too. A background
 command that only waits and reads, such as a loop polling a
 log, refuses nothing: the close stops it, and a note written

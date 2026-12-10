@@ -54,6 +54,17 @@ describe("a room's word as a leaving side reads it", () => {
 		expect(roomTreesSaid(" \n"), "a blank one").toBe("unsaid");
 	});
 
+	// A word copied out of a file comes with the file's line end, and
+	// the line itself is read past one, so the word is too.
+	it("reads the word for a room that declared nothing past the space around it", () => {
+		expect(roomTreesSaid(`${UNSAID}\n`), "with a line's end").toBe("unsaid");
+		expect(roomTreesSaid(` ${UNSAID} `), "with spaces").toBe("unsaid");
+		expect(
+			roomTreesSaid('{"takes":1,"roomTrees":true}\n'),
+			"a line with its end",
+		).toBe("made");
+	});
+
 	// The node asked and the room answered: an answer that can't be
 	// vouched for is no word that its arrival makes such a tree, and is
 	// told apart from a room that declared none, since what mends it
@@ -62,6 +73,8 @@ describe("a room's word as a leaving side reads it", () => {
 		["no JSON", "roomTrees"],
 		["a list", '[{"takes":1,"roomTrees":true}]'],
 		["null", "null"],
+		["a bare yes", "true"],
+		["the word for none, written out twice", '"unsaid"'],
 		["a word of another shape", '{"takes":2,"roomTrees":true}'],
 		["no word of what it takes", '{"roomTrees":true}'],
 		["a yes that is no boolean", '{"takes":1,"roomTrees":"true"}'],
