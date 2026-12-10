@@ -21,7 +21,9 @@
  * times, though: a `here` ends an absence said here only when written
  * after it began, and an `away` leaves a session the person came back
  * to alone back until a later one. Both clocks are assumed to agree
- * to within the seconds a mark takes to arrive.
+ * to within the seconds a mark takes to arrive. The one `here` taken
+ * whatever its age is the answer to `askHomeMark`, which a seat asks
+ * as the model says the person is back from an absence nobody said.
  */
 
 import { workerSocket } from "../../mesh/worker-socket.ts";
@@ -81,6 +83,23 @@ export interface HomeMarkWatch {
 	readonly socket?: string;
 	readonly everyMs?: number;
 	readonly withinMs?: number;
+}
+
+/**
+ * Ask this room's node once for home's mark, for a caller that must
+ * know what it says now and not what a watch last heard: the mark;
+ * null where the node holds none; undefined where the machine names
+ * no node, the node can't be asked or its answer says nothing.
+ */
+export async function askHomeMark({
+	socket = workerSocket(),
+	withinMs = MARK_WITHIN_MS,
+}: Pick<HomeMarkWatch, "socket" | "withinMs"> = {}): Promise<
+	HomeMark | null | undefined
+> {
+	if (socket === undefined) return undefined;
+	const answer = await askHereMark(socket, withinMs);
+	return answer.ok ? homeMarkSaid(answer.said) : undefined;
 }
 
 /**
