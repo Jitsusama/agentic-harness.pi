@@ -663,6 +663,36 @@ it("leaves out of its stamp a provider that couldn't judge a tree", async () => 
 	);
 });
 
+it("stamps a provider whose one judging threw beside a keep of its that stood", async () => {
+	// A tree kept after a slow judging is asked nothing by later runs, so
+	// no call of its provider's answers for it: the keep that stands is
+	// that answer, or one throwing tree would leave the provider out.
+	const world = module(
+		"world",
+		`() => [${providerSource(
+			"world-dev-tree",
+			'async () => { throw new Error("no dev here"); }',
+		)}]`,
+	);
+	vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	seen.runs = async (deps) => {
+		deps.walked?.({
+			path: "/trees/slow",
+			passed: "an earlier sweep kept it after a slow judging",
+			stoodFor: "world-dev-tree",
+		});
+	};
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
+
+	expect(stamp(), "the stamp it left").toEqual({
+		judged: ["git-worktree", "world-dev-tree"],
+	});
+	expect(ran.troubles, "what went wrong beside").toEqual([
+		"world-dev-tree couldn't judge or take every tree",
+	]);
+});
+
 it("asks a provider that hung nothing more that run", async () => {
 	seen.trees = 3;
 	const asked = join(root, "asked");

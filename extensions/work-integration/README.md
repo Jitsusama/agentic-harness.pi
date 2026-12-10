@@ -647,7 +647,17 @@ run, and each such line says why in `ledUnwritten`. Where another
 sweep takes the lock in a leading share of the other providers'
 trees, the ended worktrees are not walked and are counted in
 `endedLeft`. It orders the judging and no more: it takes no tree a
-run would have kept. A branch trunk holds, settled, can go one run
+run would have kept. One of the other providers' trees kept after
+a judging of twenty seconds or more is remembered in
+`others-kept.json`, beside the lock, at its last use and its last
+move (`sweep-slow-keeps.ts`): a later run asks it nothing while
+those read the same, for a day at most, keeps it for the same
+reason, and `othersStood` on the line says how many. On 10 December
+a run's whole share went on one tree's status running out its
+minute, which the next run to reach it would have read again. Only
+a keep is remembered, so a tree since spent waits out the day or
+its next move; a quick judging, and one that threw, is asked every
+run. A branch trunk holds, settled, can go one run
 sooner where the other providers' tree that had it out went first.
 A provider's call that hangs in a leading share costs the ended
 worktrees that run, where it cost them nothing before; `ledBy`,

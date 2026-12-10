@@ -78,6 +78,11 @@ export interface Walked {
 	path: string;
 	/** Why it was passed over unasked, where it was. */
 	passed?: string;
+	/**
+	 * The provider whose earlier answer stands for it, where it was
+	 * passed over on one: an answer of that provider's, asked or not.
+	 */
+	stoodFor?: string;
 	/** What its status said, where it was asked. */
 	said?: "clean" | "changed" | "unread";
 	/** How long its status took, in milliseconds. */
@@ -239,13 +244,14 @@ export function lightReads(
 
 /**
  * What a sweep says of one tree it walked, as one line for a journal:
- * a tree's name is whatever was written to disk, so anything in it
+ * a tree's name is whatever was written to disk, and why one was
+ * passed over may be a provider's own words, so anything in either
  * that could end the line or move the cursor is said as `?`.
  */
 export function walkedLine(tree: Walked): string {
 	const path = tree.path.replace(UNPRINTABLE, "?");
 	return tree.passed !== undefined
-		? `passed over ${path}: ${tree.passed}`
+		? `passed over ${path}: ${tree.passed.replace(UNPRINTABLE, "?")}`
 		: `asked ${path}: ${tree.said ?? "unread"}, in ${tree.ms ?? 0} ms`;
 }
 
