@@ -36,7 +36,7 @@ export interface EngineFolders {
 	readonly logGone: FolderTally;
 	/** No roster names it, a day quiet, and its session log stands. */
 	readonly logStands: FolderTally;
-	/** Folders that couldn't be listed, counted nowhere above. */
+	/** Folders not listed, or not reached in time; counted nowhere above. */
 	readonly unread: number;
 	/** Whether the session logs could be listed; where not, none is called gone. */
 	readonly logsRead: boolean;
@@ -58,7 +58,8 @@ export interface EngineFoldersOptions {
 /**
  * Count each conversation's folder under every key's engine folder.
  * No engine folder is a count of none, and it never rejects: a folder
- * that won't list is counted as unread.
+ * that won't list is counted as unread, the engine's and a key's own
+ * as one each, and so is each conversation's not reached by `until`.
  */
 export async function countEngineFolders(
 	options: EngineFoldersOptions = {},
@@ -66,6 +67,7 @@ export async function countEngineFolders(
 	const engine = options.engine ?? stateDir("host-engine");
 	const rosters = options.rosters ?? rosterDir();
 	const before = (options.now ?? Date.now()) - QUIET_MS;
+	const until = options.until ?? Number.POSITIVE_INFINITY;
 	const logs = await sessionLogIds(options.sessions ?? sessionsDir());
 	const count = {
 		held: { folders: 0, bytes: 0 },
@@ -76,17 +78,26 @@ export async function countEngineFolders(
 		unread: 0,
 		logsRead: logs !== undefined,
 	};
-	for (const key of await foldersIn(engine)) {
-		for (const id of await foldersIn(join(engine, key))) {
+	const keys = await foldersIn(engine);
+	if (keys === undefined) count.unread += 1;
+	for (const key of keys ?? []) {
+		const ids = await foldersIn(join(engine, key));
+		if (ids === undefined) count.unread += 1;
+		for (const id of ids ?? []) {
 			// A key's folder holds its own notes too; only a conversation's
 			// id names a conversation's folder.
 			if (!isSessionId(id)) continue;
-			const weight = await weightOf(join(engine, key, id));
+			const weight =
+				Date.now() > until ? undefined : await weightOf(join(engine, key, id));
 			if (weight === undefined) {
 				count.unread += 1;
 				continue;
 			}
-			const held = await heldSessionStatus(id, { dir: rosters });
+			// By its own key's roster: another key's can't say it is unheld.
+			const held = await heldSessionStatus(id, {
+				dir: rosters,
+				hostKey: key,
+			});
 			const tally =
 				held === "held"
 					? count.held
@@ -94,7 +105,7 @@ export async function countEngineFolders(
 						? count.unknown
 						: weight.newest >= before
 							? count.recent
-							: logs?.has(id) === false
+							: logs?.has(id.toLowerCase()) === false
 								? count.logGone
 								: count.logStands;
 			tally.folders += 1;
@@ -104,14 +115,16 @@ export async function countEngineFolders(
 	return count;
 }
 
-/** The names of the folders in `dir`, links left out; none where it won't list. */
-async function foldersIn(dir: string): Promise<string[]> {
+/**
+ * The names of the folders in `dir`, links left out: none where there
+ * is no such folder, undefined where it stands and won't list.
+ */
+async function foldersIn(dir: string): Promise<string[] | undefined> {
 	let entries: Dirent[];
 	try {
 		entries = await readdir(dir, { withFileTypes: true });
-	} catch {
-		// Not there, or not readable: nothing under it is counted.
-		return [];
+	} catch (error) {
+		return isRecord(error) && error.code === "ENOENT" ? [] : undefined;
 	}
 	return entries.filter((entry) => entry.isDirectory()).map((e) => e.name);
 }
@@ -145,24 +158,37 @@ const LOG = /_([0-9a-f-]{36})\.jsonl$/i;
 
 /**
  * The id of every conversation with a session log under `root`, which
- * pi keeps a folder deep; undefined where any of it won't list, since
- * a log not seen is not a log gone. No root at all is no logs.
+ * pi keeps a folder deep, in lower case; undefined where any of it
+ * won't list or no root stands, since a log not seen is not a log
+ * gone. A folder in it gone since the listing held none.
  */
 async function sessionLogIds(root: string): Promise<Set<string> | undefined> {
 	const ids = new Set<string>();
+	let entries: Dirent[];
 	try {
-		for (const entry of await readdir(root, { withFileTypes: true })) {
-			if (!entry.isDirectory()) continue;
-			for (const name of await readdir(join(root, entry.name))) {
-				const id = LOG.exec(name)?.[1];
-				if (id !== undefined) ids.add(id.toLowerCase());
-			}
-		}
-	} catch (error) {
-		if (isRecord(error) && error.code === "ENOENT") return ids;
+		entries = await readdir(root, { withFileTypes: true });
+	} catch {
 		return undefined;
 	}
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		const names = await namesIn(join(root, entry.name));
+		if (names === undefined) return undefined;
+		for (const name of names) {
+			const id = LOG.exec(name)?.[1];
+			if (id !== undefined) ids.add(id.toLowerCase());
+		}
+	}
 	return ids;
+}
+
+/** Every name in `dir`: none where it has gone, undefined where it won't list. */
+async function namesIn(dir: string): Promise<string[] | undefined> {
+	try {
+		return await readdir(dir);
+	} catch (error) {
+		return isRecord(error) && error.code === "ENOENT" ? [] : undefined;
+	}
 }
 
 /** One line for a journal: every tally, and that nothing was removed. */

@@ -308,6 +308,28 @@ describe("counting the host engine's folders", () => {
 		},
 	);
 
+	it.skipIf(process.getuid?.() === 0)(
+		"calls no log gone where one folder of logs won't list",
+		async () => {
+			await roster();
+			await folder(A, 100, 2);
+			await log(B);
+			const closed = join(from.sessions, "--closed--");
+			await mkdir(closed);
+			await chmod(closed, 0o000);
+
+			let count: Awaited<ReturnType<typeof countEngineFolders>>;
+			try {
+				count = await countEngineFolders(from);
+			} finally {
+				await chmod(closed, 0o700);
+			}
+
+			expect(count.logsRead, "the logs were read").toBe(false);
+			expect(count.logGone).toEqual(NONE);
+		},
+	);
+
 	it("says each tally in its own place, and where the logs went unread", () => {
 		const line = engineFoldersLine({
 			held: { folders: 1, bytes: 1024 * 1024 },

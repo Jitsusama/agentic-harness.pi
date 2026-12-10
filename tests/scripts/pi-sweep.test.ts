@@ -306,3 +306,22 @@ it(
 	},
 	CASE_MS,
 );
+
+it(
+	"counts no folder on a run that stood down for a quiet disk",
+	async () => {
+		const { home } = freshHome();
+		const run = join(home, "run");
+		mkdirSync(join(run, "integration"), { recursive: true });
+		writeFileSync(join(run, "integration", "armed"), "switch 1 a case\n");
+
+		const code = await sweepIn(home, 20_000, undefined, {
+			XDG_RUNTIME_DIR: run,
+		});
+
+		expect(code, "the code it exited with").toBe(0);
+		expect(journal).toContain("stood down for an armed switch");
+		expect(journal).not.toContain("host engine folders");
+	},
+	CASE_MS,
+);

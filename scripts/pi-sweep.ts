@@ -788,7 +788,10 @@ if (import.meta.main) {
 	// Exits outright, so a handle a provider module left open can't keep
 	// the run going until its unit's clock stops it.
 	const swept = await sweepOutside();
-	// At every run, whatever its sweep did: it reads dates, removes none.
-	tell(engineFoldersLine(await countEngineFolders()));
+	// At every run but one stood down for a quiet disk: it reads dates,
+	// removes none, and stops at its half minute.
+	const until = Date.now() + 30_000;
+	if (swept.end !== "skipped")
+		tell(engineFoldersLine(await countEngineFolders({ until })));
 	process.exit(exitCodeOf(swept));
 }
