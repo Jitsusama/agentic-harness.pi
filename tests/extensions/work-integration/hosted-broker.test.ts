@@ -160,10 +160,13 @@ it("gives nothing back through the broker of a conversation the host let go", as
 	await withSession("a", () => treesHeldBySession("a", undefined));
 	const newer = withSession("a", () => treeBroker());
 	const again = await withSession("a", () => newer.ensure(asked));
-	const outcome = await older.releaseIfOnly(held.path, {
-		life: made.life,
-		asks: made.answered,
-	});
+	// The job's call carries on in the conversation it was made in.
+	const outcome = await withSession("a", () =>
+		older.releaseIfOnly(held.path, {
+			life: made.life,
+			asks: made.answered,
+		}),
+	);
 
 	expect(newer, "the conversation's broker was made anew").not.toBe(older);
 	expect(again.path, "the newer life took up the same tree").toBe(held.path);

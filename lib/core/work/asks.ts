@@ -106,10 +106,18 @@ export interface AskCount {
 	readonly turns: Map<string, Promise<unknown>>;
 }
 
-/** A count into `tally`, or into one that has seen no ask. */
+/**
+ * A count into `tally`, or into one that has seen no ask.
+ *
+ * `stands` says whether the session's asks are still made to this
+ * tally. Where its keeper lets the tally go and a later life of the
+ * session counts apart, this count can't see who took a tree up
+ * since, so it lets none leave: a tree kept too long is today's
+ * cost, and one taken from under a reader is a loss.
+ */
 export function createAskCount(
 	tally: AskTally = emptyAskTally(),
-	_stands: () => boolean = () => true,
+	stands: () => boolean = () => true,
 ): AskCount {
 	return {
 		turns: tally.turns,
@@ -137,6 +145,7 @@ export function createAskCount(
 			underWay: tally.underWay,
 		}),
 		leave(path, by) {
+			if (!stands()) return false;
 			const said = tally.trees.get(path);
 			if (said === undefined || !said.cut || tally.leaving.has(path)) {
 				return false;
