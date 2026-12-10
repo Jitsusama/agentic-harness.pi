@@ -18,6 +18,7 @@ import {
 	noteStartUnasked,
 } from "../../../../lib/internal/session/started-ask.ts";
 import {
+	answered,
 	link,
 	REFUSED,
 	session,
@@ -259,13 +260,40 @@ describe("a review asked for where the session was started", () => {
 		const seen = await call("review_see", 399, { action: "change" });
 
 		expect(seen).toContain(
-			"▷ What the person started this session with asks for a review of what a link leads to. Where this change is what it leads to, read its diff",
+			`\u25b9 What the person started this session with ("heavily review ${message}") asks for a review of what a link leads to. Where this change is what that link leads to, read its diff`,
 		);
-		expect(seen).toContain("publish that: it posts on their ask");
+		expect(seen).toContain("publish that: the review posts on their ask");
 		expect(seen.indexOf("publish that")).toBeLessThan(
 			seen.indexOf("morgan wrote this change"),
 		);
 		expect(seen).not.toContain("⊘");
+	});
+
+	it("opens no read with how a review posts on a merged change", async () => {
+		const open = JSON.parse(
+			answered(396)["Shopify/world/pulls/396"]?.stdout ?? "{}",
+		);
+		const { begins, call } = startedWith(
+			[],
+			`heavily review ${message}`,
+			HOUR,
+			{
+				...answered(396),
+				"Shopify/world/pulls/396": {
+					stdout: JSON.stringify({
+						...open,
+						state: "closed",
+						merged_at: "2026-08-03T00:00:00Z",
+					}),
+				},
+			},
+		);
+		begins();
+
+		const seen = await call("review_see", 396, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).not.toContain("\u25b9");
 	});
 
 	it("says no read is waited on once a pointing ask has lapsed", async () => {
@@ -346,6 +374,17 @@ describe("a session started with words its node calls nobody's", () => {
 			"nobody typed for this review, so it isn't posted in their name",
 		);
 		expect(posts()).toBe(0);
+	});
+
+	it("opens no read there with how a review posts", async () => {
+		const { hears, call } = session([397]);
+		noteStartUnasked(WINDOW, "node", `heavily review ${message}`);
+		hears(FIRST, "extension");
+
+		const seen = await call("review_see", 397, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).not.toContain("\u25b9");
 	});
 
 	it("says nothing of it beside a line the person has since typed for the change", async () => {
