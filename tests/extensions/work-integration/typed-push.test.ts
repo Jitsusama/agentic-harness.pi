@@ -41,6 +41,7 @@ let asked: number;
 function guard(
 	folders: readonly string[] = [join(checkout, ".git")],
 	says?: string,
+	saysWrong?: string,
 ): Handler {
 	let handler: Handler | undefined;
 	const pi = {
@@ -56,7 +57,12 @@ function guard(
 			return Object.fromEntries(
 				folders.map((folder) => [
 					folder,
-					{ run: RUN, seconds: 300, ...(says === undefined ? {} : { says }) },
+					{
+						run: RUN,
+						seconds: 300,
+						...(says === undefined ? {} : { says }),
+						...(saysWrong === undefined ? {} : { saysWrong }),
+					},
 				]),
 			);
 		},
@@ -165,6 +171,40 @@ describe("a push typed in a checkout whose machine names a push road", () => {
 		expect(reason).toContain(`Of this checkout its road's entry says: ${says}`);
 	});
 
+	it("says it after what the work tool does not carry, before the remote's reading", async () => {
+		const reason =
+			(
+				await guard(undefined, "Go by another machine.")(bash("git push"), {
+					cwd: checkout,
+				})
+			)?.reason ?? "";
+		const [carries, says, reads] = [
+			reason.indexOf("does not carry"),
+			reason.indexOf("its road's entry says"),
+			reason.indexOf("git ls-remote"),
+		];
+
+		expect(carries).toBeGreaterThan(-1);
+		expect(says).toBeGreaterThan(carries);
+		expect(reads).toBeGreaterThan(says);
+	});
+
+	it("says what was wrong with the entry's sentence, at its own checkout", async () => {
+		const wrong =
+			"work.pushRoads./w/.git: says is not text, so the road says none.";
+		const reason =
+			(
+				await guard(
+					undefined,
+					undefined,
+					wrong,
+				)(bash("git push"), { cwd: checkout })
+			)?.reason ?? "";
+
+		expect(reason).toContain(wrong);
+		expect(reason).not.toContain("its road's entry says");
+	});
+
 	it("says it under block as well, with no word of a second try", async () => {
 		setSessionMode(GUARDS.roadPush.name, "block");
 		const reason =
@@ -182,6 +222,7 @@ describe("a push typed in a checkout whose machine names a push road", () => {
 		const reason =
 			(await guard()(bash("git push"), { cwd: checkout }))?.reason ?? "";
 
+		expect(reason).toContain("Not run");
 		expect(reason).not.toContain("its road's entry says");
 	});
 

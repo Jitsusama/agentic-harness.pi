@@ -60,7 +60,10 @@ import { ask } from "./tree-git.ts";
  * run, and a sentence of the road's own where its entry holds one,
  * said where a push is turned toward the road.
  */
-export type PushRoad = PushCheck & { readonly says?: string };
+export type PushRoad = PushCheck & {
+	readonly says?: string;
+	readonly saysWrong?: string;
+};
 
 /** What a road exits with when the remote itself refused the push. */
 const ROAD_REMOTE_REFUSED = 10;
