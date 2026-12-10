@@ -7,6 +7,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	truncateSync,
 	writeFileSync,
 } from "node:fs";
@@ -394,6 +395,26 @@ describe("a pass that cannot trust what it carried", () => {
 			expect.stringMatching(/one\.jsonl: .*older/),
 		]);
 		expect(outcome.same, "the same rows as a whole read").toBe(true);
+	});
+
+	it("says how many bytes it read and names the logs it read whole", async () => {
+		const lines = richLog();
+		const where = place("counted");
+		writeFileSync(where.log, body(lines.slice(0, 12)));
+		const first = statSync(where.log).size;
+
+		const whole = await pass(where);
+		appendFileSync(where.log, body(lines.slice(12)));
+		const grown = await pass(where);
+
+		expect(whole.bytesRead, "a new log is read whole").toBe(first);
+		expect(whole.readWhole).toEqual([
+			{ log: "proj/2026-11-14T08-00-00-000Z_one.jsonl", bytes: first },
+		]);
+		expect(grown.bytesRead, "a grown one from where it stopped").toBe(
+			statSync(where.log).size - first,
+		);
+		expect(grown.readWhole).toEqual([]);
 	});
 
 	it("says nothing of a log it had never carried", async () => {

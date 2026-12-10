@@ -12,6 +12,9 @@ import type { Bill } from "../../lib/internal/spend/spend-watch.ts";
 import type { FanOutSummary, FanOutView } from "./fanout.ts";
 
 /** What indexing a corpus of session logs did. */
+/** How many of the logs a pass read whole it names. */
+export const READ_WHOLE_SAID = 10;
+
 export interface IndexOutcome {
 	readonly files: number;
 	readonly scanned: number;
@@ -27,6 +30,13 @@ export interface IndexOutcome {
 	readonly resumed: number;
 	/** Why each grown log that had carried something was read whole. */
 	readonly refused: readonly string[];
+	/** Bytes of logs read, whole or from where the last pass stopped. */
+	readonly bytesRead?: number;
+	/**
+	 * The logs read whole, by their folder and name under the sessions'
+	 * folder, largest first and at most {@link READ_WHOLE_SAID}.
+	 */
+	readonly readWhole?: readonly { log: string; bytes: number }[];
 	readonly seconds: number;
 	/**
 	 * Whether other machines were heard as it ended. Missing from a pass
