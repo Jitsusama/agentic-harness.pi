@@ -8,7 +8,9 @@
  * The harness only writes the ask and reads the answer's fields; the value
  * goes from 1Password to the command the line names and never comes back
  * here. An ask the daemon would refuse is refused before it's written, so
- * an agent learns why at once rather than after Joel has seen a line.
+ * an agent learns why at once rather than after Joel has seen a line, and
+ * so is one a part of which isn't shown as it is, which is this
+ * package's rule and not the daemon's.
  *
  * Only pi asks, from outside the fence: the secret-asks daemon takes a
  * yes from anything that reaches its socket (core's secret-asks
@@ -33,6 +35,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { quoted } from "../sandbox/sandbox-shell.ts";
+import { drawsAsNothing } from "../unseen.ts";
 import { writeWhole } from "../write-whole.ts";
 
 /** What a fenced command naming the daemon's program is told. */
@@ -122,8 +125,77 @@ export function mayBeGiven(name: string): boolean {
 	);
 }
 
-/** Why the daemon would refuse the ask, or nothing when it would read it. */
+/**
+ * Characters no line shows as they are: controls, the line and
+ * paragraph separators and half of a surrogate pair. With what draws
+ * as nothing (`unseen.ts`: format marks, the ones that turn the reading
+ * order among them, fillers and variation selectors) they are what an
+ * ask may not hold.
+ */
+const BREAKS_A_LINE = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}]/u;
+
+/** The longest a quest's title is said on the line. */
+const LONGEST_TITLE = 80;
+
+/** Whether one character, as `for...of` splits a string, isn't shown as it is. */
+function unshown(each: string): boolean {
+	return BREAKS_A_LINE.test(each) || drawsAsNothing(each);
+}
+
+/**
+ * A quest's title as one short line, or nothing where none is left:
+ * what isn't shown as it is taken out, so none starts a line of its own
+ * on Joel's screen or turns its reading order. A title is its README's
+ * first line, which an agent writes.
+ */
+export function titleSaid(title: string): string | undefined {
+	const shown = Array.from(title, (each) => (unshown(each) ? " " : each))
+		.join("")
+		.replace(/ {2,}/g, " ")
+		.trim();
+	// Cut by character, so no pair is left as half of one.
+	const line = Array.from(shown).slice(0, LONGEST_TITLE).join("").trimEnd();
+	return line === "" ? undefined : line;
+}
+
+/**
+ * The first part of the ask Joel reads that holds a character which
+ * isn't shown as it is, named with the character, or nothing: its item,
+ * why, variable and folder, and each word of its command, where a
+ * line's end and a tab are let by, as a script needs them. The why's
+ * own line ends are left to the refusal that says it must be one line.
+ */
+function holdsUnshown(ask: SecretAsk): string | undefined {
+	const parts: (readonly [string, string, string])[] = [
+		["item", ask.item, ""],
+		["why", ask.why, "\r\n"],
+		["variable", ask.given, ""],
+		["folder", ask.from === undefined ? (ask.tree ?? "") : "", ""],
+		...ask.argv.map(
+			(word, at) => [`command's word ${at + 1}`, word, "\n\t"] as const,
+		),
+	];
+	for (const [part, text, letBy] of parts) {
+		for (const each of text) {
+			if (letBy.includes(each) || !unshown(each)) continue;
+			const point = (each.codePointAt(0) ?? 0).toString(16).toUpperCase();
+			return `the ask's ${part} holds U+${point.padStart(4, "0")}, a character that isn't shown as it is`;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * Why the ask is refused before it's written, or nothing when it is
+ * filed: a part of it that isn't shown as it is, so what Joel reads on
+ * the line is what was asked, for an ask made here and one sent from
+ * another machine alike (Joel, 10 December: the two are judged the
+ * same); then what the daemon would refuse of it. The first comes
+ * first, so no refusal says such a character back.
+ */
 function refusal(ask: SecretAsk): string | undefined {
+	const unshownPart = holdsUnshown(ask);
+	if (unshownPart) return unshownPart;
 	if (!/^op:\/\/[^/]+\/[^/]+\/[^/]+$/.test(ask.item)) {
 		return `${ask.item} isn't an op://<vault>/<item>/<field> reference`;
 	}
@@ -150,10 +222,10 @@ function refusal(ask: SecretAsk): string | undefined {
 }
 
 /**
- * Why the daemon on Joel's own machine would refuse an ask sent there
- * from another, or nothing when it would read it: what any ask is held
- * to but the folder, which such an ask never names. Said where the ask
- * is made, so a refusal needs no crossing.
+ * Why an ask sent to Joel's own machine from another would be refused
+ * as it is filed there, or nothing when it would be filed: what any
+ * ask is held to but the folder, which such an ask never names. Said
+ * where the ask is made, so a refusal needs no crossing.
  */
 export function refusalAtHome(
 	ask: Pick<SecretAsk, "item" | "argv" | "why" | "given" | "minutes">,
@@ -303,7 +375,7 @@ export function withSecretNote(command: string): string {
  * Put an ask in the asks folder, made Joel's alone, written whole so the
  * daemon never reads half of it, and say its id and file.
  *
- * @throws When the daemon would refuse it, saying why, with nothing written.
+ * @throws When it is refused (`refusal`), saying why, with nothing written.
  */
 export function putAsk(
 	folder: string,
@@ -323,7 +395,12 @@ export function putAsk(
 		id,
 		asked_ms: now(),
 		session: ask.session,
-		quest: ask.quest ? { id: ask.quest.id, title: ask.quest.title } : null,
+		quest: ask.quest
+			? {
+					id: ask.quest.id,
+					title: titleSaid(ask.quest.title) ?? ask.quest.id,
+				}
+			: null,
 		item: ask.item,
 		why: ask.why,
 		argv: [...ask.argv],
