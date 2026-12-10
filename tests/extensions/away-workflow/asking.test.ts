@@ -157,6 +157,40 @@ describe("a reply marked as needing its person", () => {
 		}
 	});
 
+	// 10 December: a reply ending "Needs you: nothing yet. Your go
+	// comes once the gate ends." rang for its person as a question.
+	for (const nothing of [
+		"nothing yet. Your go comes once the gate ends.",
+		"nothing for now, the gate is still running",
+		"none yet (the council is out)",
+		"Nothing more; it merged.",
+		"nothing else - the rest is mine",
+	]) {
+		it(`is none where its mark says "${nothing}"`, () => {
+			const reply = `The gate runs.\n\nNeeds you: ${nothing}`;
+
+			expect(needsYouLine(reply), "what it needs").toBeUndefined();
+			expect(askIn(reply), "what it asks").toBeUndefined();
+		});
+	}
+
+	it("still takes no earlier ask back where its nothing is only for now", () => {
+		const reply = "Needs you: nothing yet. Your go comes once the gate ends.";
+
+		expect(needsNothing(reply), "said nothing is needed").toBe(false);
+	});
+
+	for (const asks of [
+		"nothing yet, but say go when you want it started",
+		"nothing yet unless the gate fails",
+		"nothing more. Or shall I take the first?",
+		"no decision can be made until you log in",
+	]) {
+		it(`is the line where its mark says "${asks}"`, () => {
+			expect(needsYouLine(`Needs you: ${asks}`)).toBe(asks);
+		});
+	}
+
 	it("is the line where its nothing holds an ask back", () => {
 		expect(
 			needsYouLine("Needs you: nothing, but say if the first is wrong"),

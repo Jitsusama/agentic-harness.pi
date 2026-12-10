@@ -7,15 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { gatewaySlackWrite } from "../../../extensions/slack-integration/gateway-writes.ts";
-
-/** Each way a gateway tool is called, as pi's tool_call sees it. */
-const calls = (tool: string) =>
-	[
-		["the gateway's helper", "tool_gateway_run_tool", { tool_name: tool }],
-		["its helper for reads", "tool_gateway_run_read_tool", { tool_name: tool }],
-		["a direct tool", tool, {}],
-		["pi's own MCP tool", `mcp__tool_gateway__${tool}`, {}],
-	] as const;
+import { calls } from "./calls.ts";
 
 describe("which gateway Slack tools read", () => {
 	it.each(["slack_get_users_info", "slack_get_channel_info"])(
@@ -38,6 +30,21 @@ describe("which gateway Slack tools read", () => {
 		"slack_set_users_info",
 		"slack_delete_list_item",
 	])("still counts %s as a write", (tool) => {
+		for (const [how, name, input] of calls(tool))
+			expect(gatewaySlackWrite(name, input), how).toBe(tool);
+	});
+
+	// Its council, three reviewers and the security desk: Slack's own
+	// names open so for a get-or-make of a conversation and for the
+	// address an upload starts at, so a name that gets and also says it
+	// acts is asked about.
+	it.each([
+		"slack_get_or_create_dm",
+		"slack_get_upload_url_external",
+		"slack_get_and_post",
+		"slack_get_channel_and_join",
+		"slack_get_then_delete_message",
+	])("still counts %s as a write, since its name says it acts too", (tool) => {
 		for (const [how, name, input] of calls(tool))
 			expect(gatewaySlackWrite(name, input), how).toBe(tool);
 	});

@@ -341,23 +341,33 @@ describe("a want for a call held while the person is away", () => {
 		expect(heard.at(-1)).toMatchObject({ said: HELD, held: true });
 	});
 
-	it("gives the want back to a screen's raising, said as not held", () => {
+	// Its council, three reviewers: raised over an approval somebody
+	// could answer, a held call made the whole want read as held.
+	it("stands beneath an approval somebody can answer, and is said once that is gone", () => {
 		const { heard, wants } = bound();
-		wants.raise("approval", "Push to main?", AT);
-		const lower = wants.raise(
-			"approval",
-			HELD,
-			LATER,
-			undefined,
-			undefined,
-			true,
-		);
-		expect(heard.at(-1)).toMatchObject({ said: HELD, held: true });
+		const answered = wants.raise("approval", "Push to main?", AT);
+		wants.raise("approval", HELD, LATER, undefined, undefined, true);
 
-		lower();
+		expect(heard, "the held call says nothing over it").toHaveLength(1);
+		expect(heard.at(-1)).toMatchObject({ said: "Push to main?" });
+		expect(heard.at(-1)).not.toHaveProperty("held");
+
+		answered();
+
+		expect(heard.at(-1)).toMatchObject({ said: HELD, held: true });
+	});
+
+	it("gives the want to a screen's raising made after it, said as not held", () => {
+		const { heard, wants } = bound();
+		wants.raise("approval", HELD, AT, undefined, undefined, true);
+		const answered = wants.raise("approval", "Push to main?", LATER);
 
 		expect(heard.at(-1)).toMatchObject({ said: "Push to main?" });
 		expect(heard.at(-1)).not.toHaveProperty("held");
+
+		answered();
+
+		expect(heard.at(-1)).toMatchObject({ said: HELD, held: true });
 	});
 
 	it("is said anew when only whether it is held changes", () => {
@@ -379,6 +389,13 @@ describe("a want for a call held while the person is away", () => {
 			heard.map((want) => "since" in want && want.since),
 			"one want throughout, begun once",
 		).toEqual([AT.toISOString(), AT.toISOString(), AT.toISOString()]);
+
+		own.settle("approval");
+
+		expect(heard.at(-1), "the raising before it was lowered").toEqual({
+			kind: "approval",
+			said: null,
+		});
 	});
 });
 

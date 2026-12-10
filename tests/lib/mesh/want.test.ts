@@ -170,6 +170,36 @@ describe("a want", () => {
 		expect(shownFirst([])).toBeUndefined();
 	});
 
+	// A launcher leaves a held call be, so said first it would hide a
+	// want raised after it that somebody can answer now.
+	it("says first one somebody can answer, though a held call stood longer", () => {
+		const held = {
+			id: wantId("approval", "2026-10-22T06:00:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-10-22T06:00:00.000Z",
+			said: "Holds a call for you: Open PR #1",
+			held: true as const,
+		};
+		const look = {
+			id: wantId("approval", "2026-10-22T05:00:00.000Z"),
+			kind: "approval" as const,
+			since: "2026-10-22T05:00:00.000Z",
+			said: "Look: the page",
+			ask: { choices: [{ value: "seen", label: "Just See" }] },
+		};
+		const blocked = {
+			id: wantId("blocked", "2026-10-22T09:00:00.000Z"),
+			kind: "blocked" as const,
+			since: "2026-10-22T09:00:00.000Z",
+			said: "No disk left",
+		};
+
+		expect(shownFirst([held, blocked])).toBe(blocked);
+		expect(shownFirst([look, held, blocked])).toBe(blocked);
+		expect(shownFirst([look, held]), "a held call over a look").toBe(held);
+		expect(shownFirst([held]), "only it stands").toBe(held);
+	});
+
 	it("is a secret ask sent home when read from outside, and never the person's to see as a want", () => {
 		const read = wantFrom({
 			kind: "secret-ask",
