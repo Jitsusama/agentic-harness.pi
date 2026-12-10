@@ -1,6 +1,35 @@
 /** Bounded LF framing preserves split UTF-8 and refuses truncated records. */
 const MAX_FRAME_BYTES = 1024 * 1024;
 
+/**
+ * The most of a screen's drawing one frame carries, in UTF-16 units.
+ * JSON writes a unit as six bytes at the most (an escape such as
+ * `\u001b`), so a frame of this many is under 800 KiB as written,
+ * inside the megabyte a reader holds a frame to.
+ */
+const DRAWN_MOST_UNITS = 128 * 1024;
+
+/**
+ * What a screen drew, cut into the pieces it is sent in, in order:
+ * each of `most` units at the most, and none ending between the two
+ * units of one character, which a reader stricter than JavaScript's
+ * refuses as no text. A piece may end inside an escape sequence, since
+ * a terminal reads the pieces as one stream.
+ */
+export function drawnFrames(drawn: string, most = DRAWN_MOST_UNITS): string[] {
+	const frames: string[] = [];
+	let at = 0;
+	while (at < drawn.length) {
+		let end = Math.min(drawn.length, at + most);
+		const last = drawn.charCodeAt(end - 1);
+		const inside = last >= 0xd800 && last <= 0xdbff && end < drawn.length;
+		if (inside && end - at > 1) end -= 1;
+		frames.push(drawn.slice(at, end));
+		at = end;
+	}
+	return frames;
+}
+
 /** Decode complete JSON lines without treating Unicode separators as LF. */
 export function jsonLines(limit = MAX_FRAME_BYTES) {
 	let pending: Buffer | undefined;
