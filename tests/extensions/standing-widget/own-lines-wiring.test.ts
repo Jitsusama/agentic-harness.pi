@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { automatedText } from "../../../lib/internal/automated.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import { ASKING_FROM_OUTSIDE, RESUMED_TEXT } from "../../../lib/mesh/steer.ts";
-import { later, loaded, START } from "./told-session.ts";
+import { later, loaded, ROOM, START } from "./told-session.ts";
 
 /** The session `loaded` makes, and a quest for it to be on. */
 const SESSION = "the-session";
@@ -139,6 +139,24 @@ describe("a line the person says", () => {
 				words: `[The person${ASKING_FROM_OUTSIDE}: answer first.]\n\nhi`,
 			}),
 		]);
+	});
+
+	it("is kept as a start's on a cloud room, where pi's command line handed it over", async () => {
+		const argv = process.argv;
+		const given = "carry on with the build";
+		process.argv = ["node", "pi", "--session", SESSION, given];
+		try {
+			const session = loaded([], { ...env, ...ROOM });
+			await session.start();
+
+			await session.reads(given);
+
+			expect(kept()).toEqual([
+				expect.objectContaining({ how: "start", words: given }),
+			]);
+		} finally {
+			process.argv = argv;
+		}
 	});
 
 	it("is kept in a session nobody reads, as one a client drives", async () => {
