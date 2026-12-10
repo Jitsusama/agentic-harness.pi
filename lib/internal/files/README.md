@@ -27,6 +27,11 @@ without being led out of it.
   copy renamed in beside its new place where a rename can't cross, as
   from outside a btrfs subvolume into it, so a carry's staging reaches a
   quest's scratch.
+- **`pass.ts`**: how much one pass that takes old things off the
+  disk may take before it stops, 20,000 entries or 256 MiB, and when
+  the next may begin: an hour after one that stopped full or never
+  said it ended; with the stamp that says so across processes and
+  the one pass under way that says so inside one.
 - **`recursive-delete.grit`**: the Biome rule that sends every
   recursive delete outside the tests through `remove-tree.ts`, since
   Node's own walk follows a link swapped in mid-walk.

@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ageStoredResults } from "../../../lib/core/result/aging.ts";
 import { createResultStore } from "../../../lib/core/result/store.ts";
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
 
 describe("ageStoredResults", () => {
@@ -211,6 +212,130 @@ describe("ageStoredResults", () => {
 
 		expect((await pass())?.payloads, "past a stamp cut short").toBe(1);
 		expect(fs.existsSync(again), `${again} is gone`).toBe(false);
+	});
+
+	it("stops once it has taken the most entries a pass may, and says so", async () => {
+		// A machine never aged holds years of payloads on the first
+		// day: taken a pass's worth at a time, not all under one start.
+		const names = ["aa", "bb", "cc", "dd", "ee"];
+		const old = names.map((n, i) =>
+			file(i < 3 ? "one" : "two", `result-00000000000000${n}.json`, 8),
+		);
+
+		const took = await ageStoredResults({
+			root,
+			olderThanMs: WEEK,
+			everyMs: DAY,
+			most: { entries: 2, bytes: 1_000_000 },
+		});
+
+		expect(took, "two taken, then it stopped").toMatchObject({
+			payloads: 2,
+			bytes: 200,
+			full: true,
+		});
+		expect(
+			old.filter((at) => fs.existsSync(at)).length,
+			"three wait for the next pass",
+		).toBe(3);
+		const stamp = JSON.parse(
+			fs.readFileSync(path.join(root, ".aged.json"), "utf-8"),
+		);
+		expect(stamp, "the stamp says it stopped full").toMatchObject({
+			payloads: 2,
+			full: true,
+		});
+	});
+
+	it("stops once it has taken the most bytes a pass may", async () => {
+		const old = ["aa", "bb", "cc", "dd"].map((n) =>
+			file("one", `result-00000000000000${n}.json`, 8),
+		);
+
+		const took = await ageStoredResults({
+			root,
+			olderThanMs: WEEK,
+			everyMs: DAY,
+			most: { entries: 1_000, bytes: 250 },
+		});
+
+		// Each holds 100 bytes: the third reaches 250 and is taken whole.
+		expect(took).toMatchObject({ payloads: 3, bytes: 300, full: true });
+		expect(old.filter((at) => fs.existsSync(at)).length, "one waits").toBe(1);
+	});
+
+	it("takes all there is under the most, and says nothing of full", async () => {
+		file("one", "result-00000000000000aa.json", 8);
+
+		const took = await ageStoredResults({
+			root,
+			olderThanMs: WEEK,
+			everyMs: DAY,
+			most: { entries: 2, bytes: 1_000 },
+		});
+
+		expect(took).toEqual({ folders: 1, payloads: 1, bytes: 100 });
+	});
+
+	it("is taken up an hour after a pass that stopped full, not a day", async () => {
+		const most = { entries: 1, bytes: 1_000_000 };
+		const bounded = (now: () => number) =>
+			ageStoredResults({ root, olderThanMs: WEEK, everyMs: DAY, most, now });
+		const began = Date.now();
+		file("one", "result-00000000000000aa.json", 8);
+		file("one", "result-00000000000000bb.json", 8);
+		file("one", "result-00000000000000cc.json", 8);
+
+		const first = await bounded(() => began);
+		const soon = await bounded(() => began + HOUR - 1);
+		const hourOn = await bounded(() => began + HOUR);
+		const hourAfter = await bounded(() => began + 2 * HOUR);
+		const drained = await bounded(() => began + 3 * HOUR);
+		const next = await bounded(() => began + 4 * HOUR);
+
+		expect(first, "the first takes one and is full").toMatchObject({
+			payloads: 1,
+			full: true,
+		});
+		expect(soon, "within the hour nothing walks").toBe(undefined);
+		expect(hourOn?.payloads, "an hour on the next takes one").toBe(1);
+		expect(hourAfter?.payloads, "and the next the last").toBe(1);
+		// The pass that took the last one stopped at the most too, so one
+		// more runs an hour on, finds nothing, and then a day holds.
+		expect(drained, "the pass that finds nothing left").toEqual({
+			folders: 1,
+			payloads: 0,
+			bytes: 0,
+		});
+		expect(next, "after which the store's day holds").toBe(undefined);
+	});
+
+	it("is taken up an hour after a pass its session's end cut short", async () => {
+		const began = Date.now();
+		file("one", "result-00000000000000aa.json", 8);
+		fs.writeFileSync(path.join(root, ".aged.json"), JSON.stringify({ began }));
+
+		const soon = await pass(() => began + HOUR - 1);
+		const hourOn = await pass(() => began + HOUR);
+
+		expect(soon, "within the hour of its start").toBe(undefined);
+		expect(hourOn?.payloads, "an hour on").toBe(1);
+	});
+
+	it("walks once for starts that come together in one process", async () => {
+		// A host starts every conversation it holds at once, each before
+		// any has stamped the root: each would take a pass's worth.
+		file("one", "result-00000000000000aa.json", 8);
+		file("one", "result-00000000000000bb.json", 8);
+		const most = { entries: 1, bytes: 1_000_000 };
+		const start = () =>
+			ageStoredResults({ root, olderThanMs: WEEK, everyMs: DAY, most });
+
+		const first = start();
+		const second = start();
+
+		expect(second, "the pass under way is the one answered").toBe(first);
+		expect((await second)?.payloads, "one pass's worth went").toBe(1);
 	});
 
 	it("walks where its stamp can't be put, as on a disk with no room", async () => {

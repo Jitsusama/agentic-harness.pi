@@ -9,6 +9,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { PassBudget } from "../internal/files/pass.ts";
 import { removeTreeOff } from "../internal/files/remove-tree.ts";
 import { isNotFound, safeSegment } from "./errno.ts";
 import type { ReviewerRunArtifacts } from "./subagent.ts";
@@ -144,6 +145,8 @@ export interface RetentionPolicy {
 	 * here is not an error, it is a paid-for round quietly deleted.
 	 */
 	readonly protect?: ReadonlySet<string>;
+	/** The most one sweep removes, and how long it holds the next off. */
+	readonly bounded?: { readonly most: PassBudget; readonly everyMs: number };
 	readonly now?: Date;
 }
 
@@ -170,6 +173,10 @@ export interface CleanupSummary {
 	 */
 	readonly held: number;
 	readonly warnings: readonly string[];
+	/** Said where a bounded sweep stopped at the most it takes. */
+	readonly full?: true;
+	/** Said where a bounded sweep did not run: one began too lately. */
+	readonly heldOff?: true;
 }
 
 const SCHEMA_VERSION = 1;

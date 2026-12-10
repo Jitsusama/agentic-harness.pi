@@ -29,6 +29,7 @@ import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import type { PassBudget } from "../../internal/files/pass.ts";
 import { MINTED_HANDLE_SHAPE } from "./store.ts";
 
 /** What a pass over the stored payloads needs. */
@@ -39,6 +40,8 @@ export interface ResultAging {
 	olderThanMs: number;
 	/** The least time between two passes, whoever starts them. */
 	everyMs: number;
+	/** The most one pass takes before it stops; the product's unless said. */
+	most?: PassBudget;
 	/** The clock, for a test to move. */
 	now?: () => number;
 }
@@ -51,6 +54,8 @@ export interface AgedResults {
 	payloads: number;
 	/** The bytes those held. */
 	bytes: number;
+	/** Said where it stopped at the most a pass takes, with more to go. */
+	full?: true;
 }
 
 /** Where the last pass is written down, in the root. */

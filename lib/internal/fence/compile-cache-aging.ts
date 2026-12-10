@@ -24,6 +24,7 @@ import { randomUUID } from "node:crypto";
 import type { Dir } from "node:fs";
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
+import type { PassBudget } from "../files/pass.ts";
 
 /** How long an entry may lie unread and unwritten in pi's state. */
 export const IDLE_IN_STATE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -44,6 +45,8 @@ export interface AgedCompiled {
 	readonly removed: number;
 	/** Folders removed, each empty and unchanged past the bound. */
 	readonly folders: number;
+	/** Said where it stopped at the most a pass takes, with more to go. */
+	readonly full?: true;
 }
 
 /** When a pass runs and what it takes; the defaults are the product's. */
@@ -51,6 +54,8 @@ export interface CompiledAging {
 	readonly now?: number;
 	readonly idleMs?: number;
 	readonly everyMs?: number;
+	/** The most one pass takes before it stops. */
+	readonly most?: PassBudget;
 }
 
 /** The pass under way on each folder in this process. */
