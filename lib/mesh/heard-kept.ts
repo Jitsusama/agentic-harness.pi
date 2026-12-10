@@ -78,6 +78,11 @@ export interface KeptHeard {
 	readonly at: string;
 	/** The machine they were said on. */
 	readonly machine: string;
+	/**
+	 * The session that kept them. None in an entry from before entries
+	 * named one.
+	 */
+	readonly session?: string;
 }
 
 /** What a start reads from its log, and how it stands to this machine. */
@@ -102,6 +107,10 @@ export interface CarriedHeard {
 
 /** What a start knows of its session on the machine it starts on. */
 export interface StartedOn {
+	/** The session that starts. */
+	readonly session?: string;
+	/** The session its log rolled over from, where it did. */
+	readonly previous?: string;
 	/** Whether a presence of the session stood here as it started. */
 	readonly stood: boolean;
 	/** The machine this one records the session last arrived from. */
@@ -122,11 +131,15 @@ export interface TakenUp {
 	readonly standing: readonly string[];
 }
 
-/** What the log keeps of `joined` and `stops` said on `machine`. */
+/**
+ * What the log keeps of `joined` and `stops` said on `machine` by
+ * `session`.
+ */
 export function heardToKeep(
 	joined: readonly string[],
 	stops: readonly Stop[],
 	machine: string,
+	session?: string,
 	now: number = Date.now(),
 ): KeptHeard {
 	return {
@@ -134,6 +147,7 @@ export function heardToKeep(
 		stops: [...stops],
 		at: new Date(now).toISOString(),
 		machine,
+		...(session === undefined ? {} : { session }),
 	};
 }
 
@@ -183,6 +197,7 @@ function machineOf(entry: unknown): unknown {
 export function heardKeeper(
 	entries: readonly unknown[],
 	machine: string,
+	_session: string,
 	write: (kept: KeptHeard) => void,
 ): (joined: readonly string[], stops: readonly Stop[]) => void {
 	const newest = newestKept(entries);

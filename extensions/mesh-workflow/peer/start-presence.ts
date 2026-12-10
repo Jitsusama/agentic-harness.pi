@@ -139,6 +139,8 @@ export function presenceAtStart(
 	// and whether this machine says it came from where they were kept
 	// (heard-kept.ts).
 	const carriedHeard = heardCarriedIn(branch, here, {
+		session,
+		...(previous !== undefined && previous !== session ? { previous } : {}),
 		stood:
 			(held.of(session) ??
 				(previous !== undefined && previous !== session
@@ -147,7 +149,7 @@ export function presenceAtStart(
 		arrivedFrom: () =>
 			arrivedFrom(session, m.env.PI_QUEST_WORKSPACES || questWorkspacesRoot()),
 	});
-	const keepHeard = heardKeeper(branch, here, (heard) =>
+	const keepHeard = heardKeeper(branch, here, session, (heard) =>
 		m.pi.appendEntry(HEARD_KEPT, heard),
 	);
 	// Kept only once what its log kept is taken up, so the log never

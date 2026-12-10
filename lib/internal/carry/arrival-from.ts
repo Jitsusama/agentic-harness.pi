@@ -31,6 +31,7 @@ const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export function arrivedFrom(
 	session: string,
 	workspaces: string,
+	_now: number = Date.now(),
 ): string | undefined {
 	if (!PLAIN.test(session)) return undefined;
 	let newest: { readonly at: number; readonly from: string } | undefined;

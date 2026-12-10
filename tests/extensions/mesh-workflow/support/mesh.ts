@@ -52,6 +52,9 @@ export const fixture: {
 	// that fakes one; with none, running a command fails as it would
 	// with no such program.
 	exec?: (command: string, args: readonly string[]) => Promise<ExecResult>;
+	// Which messages pi refuses to send, throwing, as a runtime gone
+	// stale does; with none, every message is sent.
+	unsent?: (message: Sent["message"]) => boolean;
 } = {
 	root: "",
 	paths: { mesh: "", sessions: "", quests: "" },
@@ -68,6 +71,7 @@ beforeEach(() => {
 		quests: join(fixture.root, "quests"),
 	};
 	fixture.exec = undefined;
+	fixture.unsent = undefined;
 	mkdirSync(fixture.paths.sessions, { recursive: true });
 	writeFileSync(
 		join(fixture.paths.sessions, `${session}.json`),
@@ -198,8 +202,10 @@ export async function startSession(
 			),
 		registerTool: (tool: { name: string }) =>
 			tools.set(tool.name, tool as never),
-		sendMessage: (message: Sent["message"], options?: unknown) =>
-			sent.push({ message, options }),
+		sendMessage: (message: Sent["message"], options?: unknown) => {
+			if (fixture.unsent?.(message)) throw new Error("this runtime is stale");
+			sent.push({ message, options });
+		},
 		sendUserMessage: (text: string) => said.push(text),
 		appendEntry: (type: string, data: unknown) =>
 			type.endsWith(LEDGER)
