@@ -1,0 +1,52 @@
+import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { makeFoldersFirst } from "../../../../lib/internal/sandbox/sandbox.ts";
+
+let scratch: string | null = null;
+
+afterEach(() => {
+	if (scratch) rmSync(scratch, { recursive: true, force: true });
+	scratch = null;
+});
+
+function home(): string {
+	scratch = mkdtempSync(join(tmpdir(), "folders-made-first-"));
+	return scratch;
+}
+
+/** Where the scripts a machine runs by a road's name lie, in a home folder. */
+const ROADS = ".local/state/rooms";
+
+describe("the folders made before a fence is laid", () => {
+	it("makes the road scripts' folder where the home's .local stands, so no command inside makes it", () => {
+		const at = home();
+		mkdirSync(join(at, ".local"));
+
+		makeFoldersFirst(at);
+
+		const made = statSync(join(at, ROADS), { throwIfNoEntry: false });
+		expect(made?.isDirectory(), "a folder").toBe(true);
+		expect((made?.mode ?? 0) & 0o777, "the person's alone").toBe(0o700);
+	});
+
+	it("leaves one a keeper laid as it stands", () => {
+		const at = home();
+		mkdirSync(join(at, ROADS), { recursive: true, mode: 0o755 });
+
+		makeFoldersFirst(at);
+
+		expect(statSync(join(at, ROADS)).mode & 0o777).toBe(0o755);
+	});
+
+	it("makes none in a home with no .local, where nothing could be laid", () => {
+		const at = home();
+
+		makeFoldersFirst(at);
+
+		expect(statSync(join(at, ".local"), { throwIfNoEntry: false })).toBe(
+			undefined,
+		);
+	});
+});
