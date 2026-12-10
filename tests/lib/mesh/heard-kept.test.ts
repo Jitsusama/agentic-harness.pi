@@ -174,11 +174,19 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 	});
 
 	// The machine that kept it can't tell a fork's log from its own
-	// session's by an entry that names none.
-	it("is nothing on the machine that kept it where the entry names no session, and is read on another as before", () => {
+	// session's by an entry that names none, so it is no ground for
+	// joining; unread, a session would lose its groups and nobody know.
+	it("is read as unnamed on the machine that kept it where the entry names no session, a presence standing or not, and on another as before", () => {
 		const entries = [kept(["#harness"], [], "home", UNNAMED)];
 
-		expect(heardCarriedIn(entries, "home", GONE_AT_HOME)).toBeUndefined();
+		expect(heardCarriedIn(entries, "home", GONE_AT_HOME)).toMatchObject({
+			joined: ["#harness"],
+			from: "unnamed",
+		});
+		expect(
+			heardCarriedIn(entries, "home", { ...GONE_AT_HOME, stood: true }),
+			"a presence may stand that an untold start left",
+		).toMatchObject({ joined: ["#harness"], from: "unnamed" });
 		expect(carriedTo(entries)).toMatchObject({
 			joined: ["#harness"],
 			from: "carried",
@@ -402,6 +410,7 @@ describe("what a session is told of what its log kept", () => {
 		expect(heardSaid(none, nothing)).toBeUndefined();
 		expect(heardSaid({ ...none, from: "gone" }, nothing)).toBeUndefined();
 		expect(heardSaid({ ...none, from: "untold" }, nothing)).toBeUndefined();
+		expect(heardSaid({ ...none, from: "unnamed" }, nothing)).toBeUndefined();
 	});
 
 	it("says of a presence that was gone what it took up from its log and which stops aren't set", () => {
@@ -435,6 +444,22 @@ describe("what a session is told of what its log kept", () => {
 			"This session's log last kept its groups and stops on home, and nothing on this machine says it was carried here from there, so none was taken up. It had joined #quest/abc123 there: mesh_join joins one. mesh_groups says what it is in.",
 		);
 		expect(heardSaid(untold, { ...taken, unset: [] })).toBeUndefined();
+	});
+
+	it("names the groups and stops an entry naming no session holds, as taken up by none, and says nothing where all stand", () => {
+		const unnamed: CarriedHeard = { ...carried, from: "unnamed", dropped: 1 };
+
+		expect(
+			heardSaid(unnamed, {
+				...taken,
+				refused: ["#harness", "#quest/abc123"],
+			}),
+		).toBe(
+			"This session's log last kept its groups and stops on this machine without naming the session that kept them, so none was taken up: a session forked from another starts with that one's log, and they may be that one's. Its log holds as joined #harness, #quest/abc123, which it is not in: mesh_join joins one. Its log holds as stopped P9R1KI, which no stop stands on: mesh_stop sets one again, and tells that peer. 1 name its log kept was left out, as no group or stop goes by it, or more were kept than a peer may hold. mesh_groups says what it is in.",
+		);
+		expect(
+			heardSaid({ ...unnamed, dropped: 0 }, { ...taken, unset: [] }),
+		).toBeUndefined();
 	});
 });
 
@@ -521,9 +546,8 @@ describe("keeping what a session joined and stopped", () => {
 	])(
 		"keeps as its own what the newest entry keeps naming %s, also where it holds none",
 		(_what, other) => {
-			const entries = [kept(["#harness"], [], "home", other)];
-			const same = keeper(entries);
-			const none = keeper(entries);
+			const same = keeper([kept(["#harness"], [], "home", other)]);
+			const none = keeper([kept([], [], "home", other)]);
 
 			same.keep(["#harness"], []);
 			none.keep([], []);
@@ -531,6 +555,7 @@ describe("keeping what a session joined and stopped", () => {
 			expect(same.said()).toEqual([[["#harness"], [], "home"]]);
 			expect(same.by()).toEqual([OWN]);
 			expect(none.said()).toEqual([[[], [], "home"]]);
+			expect(none.by()).toEqual([OWN]);
 		},
 	);
 });
