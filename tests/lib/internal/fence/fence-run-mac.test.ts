@@ -430,6 +430,27 @@ describe("the fence on a Mac", () => {
 		).toMatch(/^\(deny /);
 	});
 
+	it("writes and moves none of the scripts a road runs, and still reads them", () => {
+		const state = join(home, ".local/state");
+		const script = join(state, "rooms/push-from-room");
+		mkdirSync(join(state, "rooms"), { recursive: true });
+
+		const text = onMac("fence");
+
+		expect(deciding(text, script, "file-write*"), "written").toMatch(
+			/^\(deny /,
+		);
+		expect(deciding(text, script, "file-read*"), "read").toMatch(/^\(allow /);
+		expect(
+			deciding(text, join(state, "rooms"), "file-write-unlink"),
+			"the folder moved",
+		).toMatch(/^\(deny /);
+		expect(
+			deciding(text, state, "file-write-unlink"),
+			"its holder moved",
+		).toMatch(/^\(deny /);
+	});
+
 	it("writes nothing in the home but its folder when strict, so nothing it plants runs later", () => {
 		const text = onMac("strict");
 		for (const planted of [

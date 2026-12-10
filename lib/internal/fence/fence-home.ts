@@ -123,6 +123,17 @@ export const READ_ONLY = [
 	// the daemon also writes beside it is replaced whole at each write,
 	// so no bind closes it, and nothing settles by it.
 	".local/state/mission/verdicts",
+	// Scripts a machine's keeper lays for its person's hands and for a
+	// push to go by (`pushRoads`, lib/core/work/push-road.ts): each runs
+	// unfenced, with git of its own, at the next push of an unfenced
+	// session or the next run by hand, so a fenced command that could
+	// replace one had its text run outside the fence then (the security
+	// desk's read of the road, 10 December). A fenced session takes no
+	// road itself; the script it would have changed is another's. Laid
+	// from outside the fence, as everything here is, and as a folder: a
+	// link here has its holder, the home's whole state, bound read-only
+	// in its place, and what it leads to left as it was.
+	".local/state/rooms",
 	".pi/agent",
 	".node_modules",
 	".node_libraries",
