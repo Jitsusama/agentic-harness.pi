@@ -201,6 +201,58 @@ describe("the mark beside the machine's word", () => {
 		expect(readFileSync(hereMarkPath(path), "utf8")).toBe("away");
 	});
 
+	// A room ends an absence said in its seat on a `here` home wrote
+	// after it began, so a mark made late must not read as the person
+	// coming back now.
+	it("carries the time its word was said", () => {
+		publishMachineWord(LEFT, new Date("2026-12-10T03:00:05.000Z"), path);
+
+		expect(statSync(hereMarkPath(path)).mtimeMs).toBe(
+			Date.parse("2026-12-10T03:00:05.000Z"),
+		);
+	});
+
+	it("is dated by when the word was last said, where a session's start first makes it", () => {
+		publishMachineWord(LEFT, new Date("2026-12-10T03:00:05.000Z"), path);
+		publishMachineWord(undefined, new Date("2026-12-10T09:00:00.000Z"), path);
+		rmSync(hereMarkPath(path));
+
+		markAsWordStands(path);
+
+		expect(statSync(hereMarkPath(path)).mtimeMs).toBe(
+			Date.parse("2026-12-10T09:00:00.000Z"),
+		);
+	});
+
+	it("is dated by the word where a session's start finds it on the other side", () => {
+		publishMachineWord(LEFT, new Date("2026-12-10T03:00:05.000Z"), path);
+		writeFileSync(hereMarkPath(path), "here");
+
+		markAsWordStands(path);
+
+		expect(readFileSync(hereMarkPath(path), "utf8")).toBe("away");
+		expect(statSync(hereMarkPath(path)).mtimeMs).toBe(
+			Date.parse("2026-12-10T03:00:05.000Z"),
+		);
+	});
+
+	it("is dated before any absence on a machine no word was ever written on", () => {
+		markAsWordStands(path);
+
+		expect(statSync(hereMarkPath(path)).mtimeMs).toBe(0);
+	});
+
+	// A session the person came back to alone stays back from the leave
+	// the mark was written at: a new leave must carry a new time.
+	it("is written anew where a leave is said again from a later start", () => {
+		publishMachineWord(LEFT, new Date(), path);
+		const written = anHourOld();
+
+		publishMachineWord({ since: "2026-12-10T05:00:00.000Z" }, new Date(), path);
+
+		expect(statSync(hereMarkPath(path)).mtimeMs).toBeGreaterThan(written);
+	});
+
 	it("is left unwritten beside a word that can't be read", () => {
 		mkdirSync(join(dir, "away"), { recursive: true });
 		writeFileSync(path, "{ not a word");
