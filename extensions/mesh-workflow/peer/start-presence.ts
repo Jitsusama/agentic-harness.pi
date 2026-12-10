@@ -13,6 +13,13 @@ import {
 import { CARRY_FAILED_STEPS } from "../../../lib/internal/carry/carry-failed.ts";
 import { fenceKindOf } from "../../../lib/internal/carry/fence.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
+import {
+	type CarriedHeard,
+	HEARD_KEPT,
+	heardCarriedIn,
+	heardKeeper,
+	heardSaid,
+} from "../../../lib/mesh/heard-kept.ts";
 import { landingKeeper } from "../../../lib/mesh/landing-history.ts";
 import { ledAreasAt } from "../../../lib/mesh/led-areas.ts";
 import {
@@ -20,7 +27,11 @@ import {
 	proposingQuest,
 } from "../../../lib/mesh/looks/own-changes.ts";
 import { localPeer, type Peer } from "../../../lib/mesh/peer.ts";
-import { MOST_GROUPS, windowTitle } from "../../../lib/mesh/presence.ts";
+import {
+	MOST_GROUPS,
+	type Presences,
+	windowTitle,
+} from "../../../lib/mesh/presence.ts";
 import {
 	type CarriedSenses,
 	carriedSaid,
@@ -28,6 +39,7 @@ import {
 	sensesCarriedIn,
 	sensesKeeper,
 } from "../../../lib/mesh/senses-kept.ts";
+import type { Stop } from "../../../lib/mesh/stop.ts";
 import { ownerLinesAt, ownersFile } from "../../../lib/mesh/subjects.ts";
 import {
 	heldBefore,
@@ -118,12 +130,27 @@ export function presenceAtStart(
 	const keepSenses = sensesKeeper(branch, here, (senses) =>
 		m.pi.appendEntry(SENSES_KEPT, senses),
 	);
+	// The groups it joined and the stops it set there, which stood in a
+	// presence that stayed behind (heard-kept.ts).
+	const carriedHeard = heardCarriedIn(branch, here);
+	const keepHeard = heardKeeper(branch, here, (heard) =>
+		m.pi.appendEntry(HEARD_KEPT, heard),
+	);
+	// Kept only once what it was carried with is taken up, so the log
+	// never says of this machine what an older presence here held.
+	let keepingHeard = false;
 	const peer = localPeer({
 		live: () => m.live,
 		session,
 		cwd: sessionCwd(started),
 		records: m.paths,
-		presences: heldBefore(m.presences, session, kept),
+		presences: sayingHeard(
+			heldBefore(m.presences, session, kept),
+			session,
+			(joined, stops) => {
+				if (keepingHeard) keepHeard(joined, stops);
+			},
+		),
 		// Read at each publish, so the desktop matches this peer's
 		// window by its exact title after a quest renames the session.
 		title: () =>
@@ -194,7 +221,88 @@ export function presenceAtStart(
 		// With no log to write to, a carry finds none, as before.
 	}
 	if (carried && carried.senses.length > 0) tellCarried(m, carried);
+	const refused = carriedHeard ? heardTakenUp(peer, carriedHeard) : [];
+	keepingHeard = true;
+	try {
+		keepHeard(peer.joined, peer.stops);
+	} catch {
+		// With no log to write to, a carry finds none, as before.
+	}
+	if (
+		carriedHeard &&
+		carriedHeard.joined.length +
+			carriedHeard.stops.length +
+			carriedHeard.dropped >
+			0
+	) {
+		tellHeard(m, carriedHeard, refused);
+	}
 	return peer;
+}
+
+/**
+ * `presences`, with `heard` handed the groups joined and the stops set
+ * in each presence published for `session`, once it is published. A
+ * log that can't be written to never stops a publish.
+ */
+function sayingHeard(
+	presences: Presences,
+	session: string,
+	heard: (joined: readonly string[], stops: readonly Stop[]) => void,
+): Presences {
+	return {
+		...presences,
+		publish(presence) {
+			presences.publish(presence);
+			if (presence.session !== session) return;
+			try {
+				heard(presence.joined ?? [], presence.stops ?? []);
+			} catch {
+				// With no log to write to, a carry finds none, as before.
+			}
+		},
+	};
+}
+
+/**
+ * Has `peer` hold the groups and stops it was `carried` with, in place
+ * of whatever an older presence here gave it: a group it left where it
+ * was is left here, and a stop it lifted there is lifted. Answers the
+ * carried groups it isn't in after, as a peer in as many as it may be
+ * joins no more.
+ */
+function heardTakenUp(peer: Peer, carried: CarriedHeard): string[] {
+	for (const group of peer.joined) {
+		if (!carried.joined.includes(group)) peer.leave(group);
+	}
+	for (const group of carried.joined) peer.join(group);
+	for (const stop of peer.stops) peer.lift(stop.address);
+	for (const stop of carried.stops) peer.stop(stop);
+	return carried.joined.filter((group) => !peer.groups.includes(group));
+}
+
+/**
+ * Tell the session once which groups it is in again and which stops
+ * stand again after its carry, and which it couldn't join. Steered, as
+ * it asks nothing of it now. It never stops the start.
+ */
+function tellHeard(
+	m: MeshState,
+	carried: CarriedHeard,
+	refused: readonly string[],
+) {
+	try {
+		m.pi.sendMessage(
+			{
+				customType: HEARD_CARRIED,
+				content: heardSaid(carried, refused),
+				display: true,
+			},
+			{ deliverAs: "steer" },
+		);
+	} catch {
+		// A runtime that can't be sent to isn't told; what it holds stands.
+	}
 }
 
 /**

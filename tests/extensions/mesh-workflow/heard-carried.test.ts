@@ -13,6 +13,7 @@ import { MOST_GROUPS } from "../../../lib/mesh/presence.ts";
 import type { Stop } from "../../../lib/mesh/stop.ts";
 import {
 	noNode,
+	onQuest,
 	ownPresence,
 	type Sent,
 	startSession,
@@ -158,8 +159,10 @@ describe("a session's joined groups and stops, carried in its log", () => {
 		]);
 	});
 
+	// Its quest's groups here are its own by its work, and count.
 	it("says which groups it couldn't join here, where it is in as many as a peer may be", async () => {
 		const env = noNode();
+		onQuest();
 		const many = Array.from(
 			{ length: MOST_GROUPS },
 			(_, at) => `#g${String(at).padStart(2, "0")}`,

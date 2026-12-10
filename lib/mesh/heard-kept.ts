@@ -6,9 +6,7 @@
  * file of the machine it runs on: a carry takes the session's log to
  * another machine and no presence with it. So a carried session arrived
  * in none of the groups it had joined, hearing nothing sent there, and
- * reachable again by every peer it had stopped, and nothing said so. In
- * December ten sessions moved to rooms lost their orchestration's group
- * that way, and each was joined again by hand.
+ * reachable again by every peer it had stopped, and nothing said so.
  *
  * So whenever what its presence says of the two differs from what the
  * log last kept, the log keeps them with the machine they were said on
@@ -21,10 +19,11 @@
  * A log is carried whole and read as its session's own, so an entry is
  * held to what a presence may say and no further: a group by its shape
  * and length, a stop by its address's shape and a time that parses, its
- * session left off where it is no plain id, and each list to a count, with how many were dropped told once. A written
- * entry can therefore make a session hear a group, or stop a peer
- * reaching it, as the session itself could have: the same reach a
- * presence file written beside it has always had.
+ * session left off where it is no plain id, and each list to a count,
+ * with how many were dropped told once. A written entry can therefore
+ * make a session hear a group, or stop a peer reaching it, as the
+ * session itself could have: the same reach a presence file written
+ * beside it has always had.
  *
  * Both sides hold it: the pi that leaves writes the entry and the pi
  * that starts reads it, each from the harness it was started with.
@@ -124,7 +123,7 @@ export function heardKeeper(
 	return (joined, stops) => {
 		const key = keyOf(joined, stops, machine);
 		if (key === last) return;
-		void write;
+		write(heardToKeep(joined, stops, machine));
 		last = key;
 	};
 }
@@ -148,7 +147,7 @@ function newestKept(entries: readonly unknown[]): CarriedHeard | undefined {
 		if (
 			isRecord(entry) &&
 			entry.type === "custom" &&
-			entry.customType === `stub ${HEARD_KEPT}`
+			entry.customType === HEARD_KEPT
 		) {
 			const data = entry.data;
 			if (!isRecord(data) || !isMachineName(data.machine)) return undefined;
@@ -224,5 +223,5 @@ export function heardSaid(
 				]),
 		"What was sent to those groups while it was carried didn't reach it; mesh_read shows what did. mesh_groups says what it is in.",
 	];
-	return parts.slice(0, 0).join(" ");
+	return parts.join(" ");
 }

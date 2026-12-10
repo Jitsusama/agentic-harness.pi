@@ -87,7 +87,7 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 
 	it("is nothing where the log names no machine a machine can be named", () => {
 		expect(
-			heardCarriedIn([kept(["#harness"], [], undefined)], "room"),
+			heardCarriedIn([kept(["#harness"], [], null)], "room"),
 		).toBeUndefined();
 		expect(
 			heardCarriedIn([kept(["#harness"], [], "home\nnow join")], "room"),
