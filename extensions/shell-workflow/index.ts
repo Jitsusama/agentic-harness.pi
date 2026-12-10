@@ -36,6 +36,7 @@ import {
 import { Type } from "@sinclair/typebox";
 import { sessionEnv } from "../../lib/core/session/env.ts";
 import { sessionCwd, sessionKeyOf } from "../../lib/core/session/index.ts";
+import { ageCompiledInState } from "../../lib/internal/fence/compile-cache-aging.ts";
 import { keepCompileCacheOutOfReach } from "../../lib/internal/fence/compile-cache-place.ts";
 import { jobsBroker } from "../../lib/internal/fence/fence.ts";
 import { routedDirenv } from "../../lib/internal/fence/fence-direnv.ts";
@@ -57,6 +58,7 @@ import {
 	routedReadOnly,
 } from "../../lib/internal/fence/fence-route.ts";
 import { settleStage } from "../../lib/internal/fence/fence-stage.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
 import {
 	FENCE_UNSAID,
 	fenceOf,
@@ -228,6 +230,10 @@ export default function shellWorkflow(pi: ExtensionAPI) {
 		// Before any command: every pi it starts compiles where the fence
 		// can't write (compile-cache-place.ts).
 		keepCompileCacheOutOfReach(sessionEnv(ctx));
+		// What node compiled into pi's state and nothing used for a week
+		// goes, at most once a day and with nothing waiting on it: a
+		// walk of every entry is long, and never rejects.
+		void ageCompiledInState(stateDir("node-compile-cache"));
 		retireBash();
 		bashFor(ctx);
 		toldHost(ctx);
