@@ -151,6 +151,7 @@ export {
 export { stepsOf } from "./steps.ts";
 export {
 	pushesRoomWorld,
+	pushesWithin,
 	pushesWorld,
 	skipsWorldPushHooks,
 	type Where,

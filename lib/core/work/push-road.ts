@@ -170,6 +170,20 @@ export async function configuredPushRoad(
 }
 
 /**
+ * Every push road the config at `configPath` names, by the common git
+ * folder each is for, read afresh; none where the config can't be
+ * read. For a reader that asks whether a road is named at all, before
+ * any checkout is known.
+ */
+export async function configuredPushRoads(
+	configPath: string = packageConfigPath(),
+): Promise<Readonly<Record<string, PushRoad>>> {
+	const loaded = await loadPackageConfig(configPath);
+	if (!loaded.ok) return {};
+	return parseWorkPushRoads(loaded.config.sections[WORK_SLUG]).roads;
+}
+
+/**
  * A road's shell text, run by bash in the tree with the tree and the
  * branch as its last two words, stopped past its seconds. The words
  * follow the text's last command, with any space or line's end after

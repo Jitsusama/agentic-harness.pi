@@ -89,6 +89,22 @@ export const GUARDS = {
 		defaultMode: "block",
 		groups: ["git"],
 	}),
+	roadPush: declare({
+		name: "road-push",
+		class: "form",
+		description:
+			"Refuses once a git push typed as a command in a checkout the machine names a push road for, naming the work tool; the same call made again runs",
+		// What it is worth: where a road is named, git's own push is
+		// refused by the remote or costs what the road was named to
+		// spare, and a held tree's branch goes by `work push`, named in
+		// the refusal. It is said once: `work push` carries no delete,
+		// tag, other name or remote, nor a checkout no tree holds, and
+		// the reading errs toward this checkout, so the same call made
+		// again runs. A fenced session, which takes no road, is never
+		// refused.
+		defaultMode: "redirect",
+		groups: ["git"],
+	}),
 	homeSearch: declare({
 		name: "home-search",
 		class: "form",

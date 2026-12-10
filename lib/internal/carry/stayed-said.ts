@@ -4,6 +4,8 @@
  * error where no screen took them or the pi is a host, whose journal
  * outlasts the session. A tree left behind is said somewhere that
  * stays, or its work is found only by reading the machine by hand.
+ * A path is written with its breaks as codes and a why on one line,
+ * since either may hold a file's name: each tree is one line.
  */
 
 import { codesShown, oneLine } from "../../mesh/one-line.ts";
@@ -37,7 +39,7 @@ export function saidOnScreen(
 	try {
 		if (!screen.hasUI) return false;
 		screen.ui.notify(
-			`Carried to ${to}, but these trees stay here:\n${stayed.map((one) => `${one.path}: ${one.why}`).join("\n")}`,
+			`Carried to ${to}, but these trees stay here:\n${stayed.map((one) => `${codesShown(one.path)}: ${oneLine(one.why)}`).join("\n")}`,
 			"warning",
 		);
 		return true;
@@ -51,7 +53,7 @@ export function saidOnScreen(
  * Says on standard error, as `who`, which trees `id`'s carry to `to`
  * left here. A line a tree, each naming the carry and the session,
  * since a journal is searched by the line; a path is written with its
- * breaks as codes, so one named with a line break forges no line of
+ * breaks as codes and a why on one line, so neither forges a line of
  * another session's.
  */
 export function saidUnseen(
@@ -63,7 +65,7 @@ export function saidUnseen(
 	for (const one of stayed) {
 		try {
 			process.stderr.write(
-				`${who}: ${id}: Carried to ${oneLine(to)}, but this tree stays here: ${codesShown(one.path)}: ${one.why}\n`,
+				`${who}: ${id}: Carried to ${oneLine(to)}, but this tree stays here: ${codesShown(one.path)}: ${oneLine(one.why)}\n`,
 			);
 		} catch {
 			// Standard error is closed; the carry went either way.

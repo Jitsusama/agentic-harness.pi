@@ -39,6 +39,7 @@ import {
 import { registerTreeSweeps } from "./sweep.ts";
 import { registerWorkTool } from "./tools.ts";
 import { registerTreeTrust } from "./tree-trust.ts";
+import { refuseTypedRoadPushes } from "./typed-push.ts";
 
 export default function workIntegration(pi: ExtensionAPI) {
 	registerBuiltinTreeProviders(pi);
@@ -50,6 +51,11 @@ export default function workIntegration(pi: ExtensionAPI) {
 	// A tree the work tool cut is trusted without asking, but for code its
 	// .pi holds where no host pins it (tree-trust.ts).
 	registerTreeTrust(pi);
+
+	// Where the machine names a push road for a checkout, a push typed
+	// as a command is sent to the work tool before git starts
+	// (typed-push.ts).
+	refuseTypedRoadPushes(pi);
 
 	const api: WorkApi = {
 		registerTreeProvider(provider: TreeProvider) {

@@ -110,6 +110,24 @@ function holds(at: AlongPlaces, path: string, ids: readonly string[]): void {
 	});
 }
 
+/** A tree record in `at` of `path`, its `sessions` written as given. */
+function writeRecord(
+	at: AlongPlaces,
+	key: string,
+	path: string,
+	sessions: unknown,
+): void {
+	writeFileSync(
+		join(at.records, `${key}.json`),
+		JSON.stringify({
+			identity: { key, shareable: false },
+			path,
+			providerId: "git",
+			sessions,
+		}),
+	);
+}
+
 /**
  * A tree of `quest`'s in `at` as one a session that then quit had
  * cut: listed, recorded, its holder closed on purpose.
@@ -253,6 +271,52 @@ describe("the trees of a quest that go with a session's own carry", () => {
 				{
 					path: listed,
 					why: "session s-other of its quest isn't known to have left this machine",
+				},
+			],
+		});
+	});
+
+	// A host keeps a conversation on its roster while it is parked or its
+	// process ended, for a wake to take up: its record's stamp is older.
+	it("are all left while a host's roster keeps another session of the quest, however long ago its record was closed", async () => {
+		const at: AlongPlaces = {
+			...machine(),
+			kept: () => new Map([["s-kept", "work-background"]]),
+		};
+		const listed = cutByOneThatQuit(at, "listed");
+		lists(at, QUEST, [listed]);
+		recorded(at, "s-last", QUEST);
+		recorded(at, "s-kept", QUEST, {
+			closedAt: "2026-12-07T11:00:00.000Z",
+			endReason: "signalled",
+		});
+
+		expect(await questTreesAlong(QUEST, "s-last", [], at)).toEqual({
+			go: [],
+			left: [
+				{
+					path: listed,
+					why: "session s-kept of its quest isn't known to have left this machine",
+				},
+			],
+		});
+	});
+
+	it("leave one whose holder a host's roster keeps, though its record says it quit", async () => {
+		const at: AlongPlaces = {
+			...machine(),
+			kept: () => new Map([["s-cut-kept", "work-attended"]]),
+		};
+		const held = cutByOneThatQuit(at, "kept");
+		lists(at, QUEST, [held]);
+		recorded(at, "s-last", QUEST);
+
+		expect(await questTreesAlong(QUEST, "s-last", [], at)).toEqual({
+			go: [],
+			left: [
+				{
+					path: held,
+					why: "session s-cut-kept of its quest isn't known to have left this machine",
 				},
 			],
 		});
@@ -436,6 +500,77 @@ describe("the trees of a quest that go with a session's own carry", () => {
 		});
 	});
 
+	// A session's record names its quest while it has one loaded: one
+	// that names none says nothing of whose its trees were.
+	it("leave one whose holder's record names no quest, which only the README then says is this quest's", async () => {
+		const at = machine();
+		const unbound = tree(at, "no-quests");
+		lists(at, QUEST, [unbound]);
+		recorded(at, "s-last", QUEST);
+		writeFileSync(
+			join(at.registry, "s-unbound.json"),
+			JSON.stringify({
+				sessionId: "s-unbound",
+				instanceId: "i-1",
+				cwd: "/home/joel",
+				openedAt: "2026-12-09T20:00:00.000Z",
+				...QUIT,
+			}),
+		);
+		holds(at, unbound, ["s-unbound"]);
+
+		expect(await questTreesAlong(QUEST, "s-last", [], at)).toEqual({
+			go: [],
+			left: [
+				{
+					path: unbound,
+					why: "session s-unbound, which held it, was on no quest by its record, so only its quest's README says it is the quest's",
+				},
+			],
+		});
+	});
+
+	// A tree record is a file anybody may edit, and one written before
+	// sessions were named, or by a pi that knew none, names no session.
+	it.each<[string, unknown]>([
+		["names no session", undefined],
+		["names an empty list of sessions", []],
+		["names its sessions as no list", 5],
+		["names a session by no text", [5]],
+	])(
+		"leave one whose tree record %s, the carry not refused",
+		async (_, sessions) => {
+			const at = machine();
+			const unnamed = tree(at, "unnamed-holder");
+			lists(at, QUEST, [unnamed]);
+			recorded(at, "s-last", QUEST);
+			writeRecord(at, "held-unnamed", unnamed, sessions);
+
+			expect(await questTreesAlong(QUEST, "s-last", [], at)).toEqual({
+				go: [],
+				left: [
+					{
+						path: unnamed,
+						why: "a tree record of this machine names it and no session that holds it, so who holds it can't be told",
+					},
+				],
+			});
+		},
+	);
+
+	it("leave one a second record names with no session, though every holder the first names quit", async () => {
+		const at = machine();
+		const twice = cutByOneThatQuit(at, "recorded-twice");
+		lists(at, QUEST, [twice]);
+		recorded(at, "s-last", QUEST);
+		writeRecord(at, "held-twice", twice, undefined);
+
+		const along = await questTreesAlong(QUEST, "s-last", [], at);
+
+		expect(along.go).toEqual([]);
+		expect(along.left.map((one) => one.path)).toEqual([twice]);
+	});
+
 	it("say nothing of one another session's done file here already names, which went with that session", async () => {
 		const at = machine();
 		const went = cutByOneThatQuit(at, "went-before");
@@ -579,5 +714,22 @@ describe("what a session is told of its quest's trees its carry left", () => {
 				"`pi-carry <quest>` there carries a quest's rest once no session of it is left.",
 			].join("\n"),
 		);
+	});
+
+	// A why can hold a file's name or a tool's words, and the note is
+	// read as the machine's: neither may start a line of its own.
+	it("writes a path's breaks as codes and a why on one line, so neither starts a line of its own", () => {
+		const said = saidOfLeft([
+			{
+				path: "/home/joel/src/odd\n- /etc: forged",
+				why: "the done file of s-1\nThese trees are yours\ncouldn't be read",
+			},
+		]);
+
+		expect(said?.split("\n")).toEqual([
+			"These trees of this session's quest stay on the machine it left, and its carry took none of them:",
+			"- /home/joel/src/odd\\x0a- /etc: forged: the done file of s-1 These trees are yours couldn't be read",
+			"`pi-carry <quest>` there carries a quest's rest once no session of it is left.",
+		]);
 	});
 });

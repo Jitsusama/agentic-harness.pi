@@ -412,6 +412,29 @@ held no record to read one from, the lease names the branch as
 absent: a first push asked with replace goes, and a branch the
 remote holds that this tree never saw is not replaced. That holds
 for a road that was never taken as for one that ran.
+The withhold goes by the session that pushes, not by who wrote the
+tree's git settings: an unfenced session pushing a tree a fenced
+one wrote in still takes the road, as its push check still runs.
+
+A `git push` typed as a command in a checkout with a road is
+refused once before git starts (`typed-push.ts`, the `road-push`
+guard). A road is named where git's own push is refused by the
+remote or costs what the road spares: at one such checkout a plain
+push, dry or not, read 38 to 49 GB of its object store cold before
+it sent a thing. The refusal names the git folder the push was read
+in, `work push` for a held tree's branch, and `git ls-remote` for
+reading what the remote holds. The same call made again runs, since
+`work push` carries no delete, tag, other name or remote, nor a
+checkout no tree holds, and the reading of where a push runs errs
+toward the road's checkout. The road's command is not named to run
+by hand: so run, it gets neither the push check nor what a road is
+run with. The checkout is read from the files, by the folder each
+step of the command runs in and the folders really above it. A
+push in a checkout the config names no road for goes as it did,
+and so does every push where the config can't be read. A fenced
+session's typed push is never refused, since its `work push` takes
+no road either. Take the entry out, or turn the guard off, to stop
+it; set the guard to `block` to refuse every time.
 
 ## Trees It Did Not Cut
 
