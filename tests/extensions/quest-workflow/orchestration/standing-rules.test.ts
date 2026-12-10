@@ -154,6 +154,14 @@ describe("the standing rules for the loaded quest", () => {
 		expect(rulesFor(ROUTER)).toContain("Route each line to whoever owns it.");
 	});
 
+	it("are another quest's once that one is loaded, though no README changed", () => {
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(CHILD)).not.toContain("Route each line to its owner.");
+
+		expect(rulesFor(ROUTER)).toContain("Route each line to its owner.");
+		expect(rulesFor(LONER), "a quest under no orchestrator").toBeNull();
+	});
+
 	it("follow the quest moving out from under its orchestrator", () => {
 		const rulesFor = standingRules(() => root);
 		expect(rulesFor(CHILD)).toContain("Canadian spelling.");
@@ -164,6 +172,51 @@ describe("the standing rules for the loaded quest", () => {
 		utimesSync(path, later, later);
 
 		expect(rulesFor(CHILD)).toBeNull();
+	});
+
+	// A room is brought a quest's folder by its node's share, and the
+	// folders above it may come after the session first asked.
+	it("take up an orchestrator's README that comes to the quests after the session first asked", () => {
+		rmSync(join(root, MISSION), { recursive: true });
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(CHILD)).toBeNull();
+
+		mkdirSync(join(root, MISSION));
+		writeFileSync(join(root, MISSION, "README.md"), store[MISSION] ?? "");
+
+		expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+	});
+
+	it("take up the README of a quest between it and its orchestrator that comes after", () => {
+		rmSync(join(root, CHILD), { recursive: true });
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(GRANDCHILD)).toBeNull();
+
+		mkdirSync(join(root, CHILD));
+		writeFileSync(join(root, CHILD, "README.md"), store[CHILD] ?? "");
+
+		expect(rulesFor(GRANDCHILD)).toContain("Canadian spelling.");
+	});
+
+	it("follow an edit to a README between it and its orchestrator that was there all along", () => {
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(GRANDCHILD)).toContain("Canadian spelling.");
+
+		const path = join(root, CHILD, "README.md");
+		writeFileSync(path, readme(CHILD, {}));
+		const later = new Date(Date.now() + 5_000);
+		utimesSync(path, later, later);
+
+		expect(rulesFor(GRANDCHILD), "its parent left the mission").toBeNull();
+	});
+
+	it("are none once the orchestrator's README goes from the quests", () => {
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+
+		rmSync(join(root, MISSION), { recursive: true });
+
+		expect(rulesFor(CHILD), "nothing says who leads it").toBeNull();
 	});
 
 	describe("on a machine its session was carried to", () => {
@@ -231,6 +284,27 @@ describe("the standing rules for the loaded quest", () => {
 			utimesSync(path, later, later);
 
 			expect(rulesFor(CHILD)).toContain("British spelling.");
+		});
+
+		// A share brings a README as old as it was written elsewhere, which
+		// may be the copy's own time to the millisecond.
+		it("follow the quests root's README that comes after, though it is as old as the copy", () => {
+			const rulesFor = standingRules(
+				() => root,
+				() => scratches,
+			);
+			expect(rulesFor(CHILD)).toContain("as old as that carry");
+			const copy = join(scratches, ".above", CHILD, MISSION, "README.md");
+			const written = new Date("2026-01-01T00:00:00.000Z");
+			utimesSync(copy, written, written);
+			expect(rulesFor(CHILD)).toContain("as old as that carry");
+
+			mkdirSync(join(root, MISSION));
+			const own = join(root, MISSION, "README.md");
+			writeFileSync(own, store[MISSION] ?? "");
+			utimesSync(own, written, written);
+
+			expect(rulesFor(CHILD)).not.toContain("as old as that carry");
 		});
 
 		it("say how old the copy is of the orchestrator's rules alone, before the quest's own", () => {
