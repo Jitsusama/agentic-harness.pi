@@ -85,15 +85,16 @@ describe("an approval gate while the person is away", () => {
 		expect(reports.map((r) => r.kind)).toEqual(["held"]);
 	});
 
-	it("has a room's session pass what it held to its orchestrator", () => {
+	// A held call is said as a want in the session's own presence, which
+	// crosses from a room, so its orchestrator is no longer told too.
+	it("tells a room's session of a held call what it tells a desk's", () => {
 		const desk = approvalUnder(GUARD, "Send", () => "hi");
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = approvalUnder(GUARD, "Change cloud", () => "hi");
 
 		expect(desk.kind === "held" && desk.reason).not.toContain("orchestrator");
-		expect(room.kind === "held" && room.reason).toContain(
-			"tell your orchestrator in one line what is held",
-		);
+		expect(room.kind === "held" && room.reason).toContain("Held as #2");
+		expect(room.kind === "held" && room.reason).not.toContain("orchestrator");
 	});
 
 	it("holds a repeated call once", () => {

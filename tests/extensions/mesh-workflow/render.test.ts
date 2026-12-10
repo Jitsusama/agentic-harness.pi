@@ -41,6 +41,10 @@ const message = (over: Partial<Message> = {}): Message => ({
 const TOLD_HERE =
 	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with mesh_wait, which lists it while you work";
 
+/** How a room's session with somebody above it tells the person. */
+const TOLD_FROM_A_ROOM =
+	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with show_person and its choices, which reaches their launcher as a row of your own that they answer in place, their pick coming back to you as a message (where it opens nothing else, kind terminal with this session's id, $PI_SESSION_ID, as its target)";
+
 describe("glances in a digest", () => {
 	const OTHERS =
 		"At a glance, other peers' own work (nothing asked of you; mesh_read has it in full):";
@@ -168,33 +172,26 @@ describe("the mesh on screen", () => {
 		}
 	});
 
-	// On a room a session is listed only as a run of its ends with the
-	// person here: away judges the ending in the line's place, and
-	// mesh_wait keeps its item in a folder no launcher reads. So where
-	// its run carries on or the person is away, it still asks above,
-	// which crosses.
-	it("keeps a room's session asking above where nothing there would list it", () => {
+	// A room's session asked whoever was above it where its run carried
+	// on or the person was away, so the steward carried every room's
+	// asks (the person, 10 December: "we need sessions reaching out to
+	// me instead of having a middle man"). A look with choices crosses
+	// from a room as a want in the session's own presence, so it says
+	// that; mesh_wait keeps its item in a folder no launcher reads, so
+	// it still isn't named there.
+	it("has a room's session ask the person itself by a look, never through whoever is above", () => {
 		const mark = { address: "5GV2AH", by: "mark" } as const;
-		const steward =
-			"to the person's steward, WCJQSG, as a question (mesh_send to: person)";
-		for (const [above, person, up] of [
-			[mark, { steward: "WCJQSG" }, steward],
-			[undefined, { steward: "WCJQSG" }, steward],
-			[
-				mark,
-				undefined,
-				"to your orchestrator, 5GV2AH, as a question (mesh_send to: orchestrator)",
-			],
-			[
-				{ address: "5GV2AH", by: "use" } as const,
-				undefined,
-				"to your hub from use as a question (mesh_send to: orchestrator, which finds it as it sends)",
-			],
+		for (const [above, person] of [
+			[mark, { steward: "WCJQSG" }],
+			[undefined, { steward: "WCJQSG" }],
+			[mark, undefined],
+			[{ address: "5GV2AH", by: "use" } as const, undefined],
 		] as const) {
 			const content = advisory(above, person, true);
 			expect(content).toContain(
-				`otherwise in your next reply, on a last line starting \`Needs you:\`, which lists this session as needing them, or, where your run carries on or they are away, ${up}, since nothing on this machine lists it then, saying who it came from, what happened`,
+				`${TOLD_FROM_A_ROOM}, saying who it came from, what happened`,
 			);
+			expect(content).not.toContain("as a question (mesh_send to:");
 			expect(content).not.toContain("mesh_wait");
 		}
 	});

@@ -274,14 +274,14 @@ describe("an approval panel nobody answers", () => {
 		expect(heldCalls(), "held for a going that came after").toEqual([]);
 	});
 
-	it("tells a session on a room to tell its orchestrator", async () => {
+	it("tells a session on a room what it tells a desk's, with no word for its orchestrator", async () => {
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const shown = panel();
 		const asked = asker()(shown.show);
 		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
 
 		expect(await asked).toMatchObject({
-			takenBack: expect.stringContaining("tell your orchestrator in one line"),
+			takenBack: expect.not.stringContaining("orchestrator"),
 		});
 	});
 });
