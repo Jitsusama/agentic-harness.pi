@@ -54,7 +54,7 @@ describe("a session's record as data", () => {
 		];
 		const log = writeLog(folder, "t_one.jsonl", entries);
 
-		expect(more(following(log))).toEqual([
+		expect(more(following(() => log))).toEqual([
 			{ type: "header", header: HEADER },
 			...entries.map(entry),
 			{ type: "caught-up", last: "c3" },
@@ -69,13 +69,13 @@ describe("a session's record as data", () => {
 		];
 		const log = writeLog(folder, "t_one.jsonl", entries);
 
-		expect(more(following(log, "a1"))).toEqual([
+		expect(more(following(() => log, "a1"))).toEqual([
 			{ type: "header", header: HEADER },
 			entry(entries[1]),
 			entry(entries[2]),
 			{ type: "caught-up", last: "c3" },
 		]);
-		expect(more(following(log, "c3"))).toEqual([
+		expect(more(following(() => log, "c3"))).toEqual([
 			{ type: "header", header: HEADER },
 			{ type: "caught-up", last: "c3" },
 		]);
@@ -85,7 +85,7 @@ describe("a session's record as data", () => {
 		const entries = [typed("a1", "Hello"), replied("b2", "Hi")];
 		const log = writeLog(folder, "t_one.jsonl", entries);
 
-		expect(more(following(log, "zz"))).toEqual([
+		expect(more(following(() => log, "zz"))).toEqual([
 			{ type: "header", header: HEADER },
 			...entries.map(entry),
 			{ type: "caught-up", last: "b2", unheld: "zz" },
@@ -94,7 +94,7 @@ describe("a session's record as data", () => {
 
 	it("says each new entry as it lands, and that it is caught up only once", () => {
 		const log = writeLog(folder, "t_one.jsonl", [typed("a1", "Hello")]);
-		const record = following(log);
+		const record = following(() => log);
 		more(record);
 
 		expect(more(record)).toEqual([]);
@@ -103,9 +103,40 @@ describe("a session's record as data", () => {
 		expect(more(record)).toEqual(landed.map(entry));
 	});
 
+	it("says a long log a part at a call, and is caught up only at its end", () => {
+		const entries = Array.from({ length: 12 }, (_, at) =>
+			typed(`e${at}`, "x".repeat(80)),
+		);
+		const log = writeLog(folder, "t_one.jsonl", entries);
+		const record = following(() => log, undefined, { atOnceBytes: 256 });
+		const lines: RecordLine[] = [];
+		let calls = 1;
+
+		while (record.more((line) => lines.push(line))) calls += 1;
+
+		expect(calls).toBeGreaterThan(3);
+		expect(lines).toEqual([
+			{ type: "header", header: HEADER },
+			...entries.map(entry),
+			{ type: "caught-up", last: "e11" },
+		]);
+	});
+
+	it("reads a log found only later from its first, having said the entry asked after is not held", () => {
+		let log: string | undefined;
+		const record = following(() => log, "a1");
+
+		expect(more(record)).toEqual([{ type: "caught-up", unheld: "a1" }]);
+		log = writeLog(folder, "t_later.jsonl", [typed("a1", "Hello")]);
+		expect(more(record)).toEqual([
+			{ type: "header", header: HEADER },
+			entry(typed("a1", "Hello")),
+		]);
+	});
+
 	it("holds a line still being written until it is whole", () => {
 		const log = writeLog(folder, "t_one.jsonl", [typed("a1", "Hello")]);
-		const record = following(log);
+		const record = following(() => log);
 		more(record);
 		const line = JSON.stringify(replied("b2", "Hi, with more to say"));
 
@@ -121,7 +152,7 @@ describe("a session's record as data", () => {
 		const long = typed("a1", `${"é".repeat(300)} done`);
 		const log = writeLog(folder, "t_one.jsonl", [long, replied("b2", "Hi")]);
 
-		expect(more(following(log, undefined, { chunkBytes: 64 }))).toEqual([
+		expect(more(following(() => log, undefined, { chunkBytes: 64 }))).toEqual([
 			{ type: "header", header: HEADER },
 			entry(long),
 			entry(replied("b2", "Hi")),
@@ -134,7 +165,9 @@ describe("a session's record as data", () => {
 		appendFileSync(log, 'not json\n[1,2]\n{"type":"message"}\n');
 		addToLog(log, [typed("b2", "x".repeat(400)), replied("c3", "Hi")]);
 
-		expect(more(following(log, undefined, { longestLineBytes: 200 }))).toEqual([
+		expect(
+			more(following(() => log, undefined, { longestLineBytes: 200 })),
+		).toEqual([
 			{ type: "header", header: HEADER },
 			entry(typed("a1", "Hello")),
 			entry(replied("c3", "Hi")),
@@ -144,7 +177,7 @@ describe("a session's record as data", () => {
 
 	it("is caught up with nothing where no log is written yet, and says it once it is", () => {
 		const log = join(folder, "t_later.jsonl");
-		const record = following(log);
+		const record = following(() => log);
 
 		expect(more(record)).toEqual([{ type: "caught-up" }]);
 		writeLog(folder, "t_later.jsonl", [typed("a1", "Hello")]);

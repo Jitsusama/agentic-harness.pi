@@ -38,6 +38,8 @@ a rule covers.
   runs to file a secret ask a session on another machine sent,
   `pi-recall`, which it runs to answer what sessions on its
   machine wrote,
+  `pi-record`, which says a session's record as data, a line
+  an entry, for a page of its history,
   `pi-cloud-judge`, which a wrapper that keeps a cloud sign-in
   from its callers runs on each call before the program,
   `pi-host`, the shared pi host a user unit starts, and
