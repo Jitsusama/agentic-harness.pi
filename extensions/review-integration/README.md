@@ -892,16 +892,22 @@ sweeps them, awaited by nothing:
 - a round open on a ledger stays until it is collected or stopped,
   since until then these files are the only copy of what its
   reviewers said;
-- any other round goes a week after it was last written, finished
-  or not, and a finished one sooner once a hundred newer finished
-  rounds stand.
+- any other round goes a week on, finished or not, and a finished
+  one sooner once a hundred newer finished rounds stand.
+
+The week is read from the round's own folder, whose time moves
+when a reviewer's folder is made or removed in it: the round's
+start, in practice, and never a reviewer's later writing.
 
 An unfinished round on no ledger was kept four weeks, as one
 somebody might still recover. A round is recovered through its
-ledger entry, and one open there is kept anyway, so the longer
-wait kept only what nothing could collect: 249 of one machine's
-289 rounds on 10 December. Nothing is swept while a ledger can't
-be read, since the rounds it holds open can't then be told apart.
+ledger entry, and one open there is kept anyway: 249 of one
+machine's 289 rounds on 10 December were unfinished and on no
+ledger. What the shorter wait costs is a reviewer's transcript
+that never finished, kept for whoever asks why, three weeks
+less; a round collected after its week loses it at that start.
+Nothing is swept while a ledger can't be read, since the rounds
+it holds open can't then be told apart.
 
 ### When a Queued Change Lands
 

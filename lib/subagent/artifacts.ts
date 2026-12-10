@@ -115,10 +115,11 @@ export interface RetentionPolicy {
 	 * A run whose reviewer never wrote a result is not terminal, and a
 	 * terminal-only sweep can never reclaim it, so a run killed hard
 	 * lives forever and the directory grows without bound. This window
-	 * is deliberately separate from {@link maxAgeMs} and much longer:
-	 * an unfinished run is kept for recovery, and the question is not
-	 * whether it finished but whether anybody could still plausibly
-	 * resume it. Omit to keep unfinished runs indefinitely, which is
+	 * is deliberately separate from {@link maxAgeMs}, and a caller may
+	 * make it much longer: an unfinished run is kept for recovery, and
+	 * the question is not whether it finished but whether anybody could
+	 * still plausibly resume it. A caller whose runs are recovered some
+	 * other way gives it the ordinary age. Omit to keep unfinished runs indefinitely, which is
 	 * what the policy did before this existed.
 	 *
 	 * It does not reach a {@link protect}ed run. Nothing does.
@@ -388,8 +389,9 @@ export class ReviewerArtifactsStore {
 					// One directory nobody can walk must not cost the sweep
 					// every other directory. Unfinished is the careful reading
 					// of a run that cannot be asked whether it finished: it
-					// buys the long window rather than the short one, and this
-					// says so rather than deciding quietly.
+					// buys the unfinished window, never shorter than the
+					// finished one, and this says so rather than deciding
+					// quietly.
 					warnings.push(
 						`Could not tell whether ${run.runDir} finished, so it is held as unfinished: ${errorMessage(error)}`,
 					);
@@ -442,8 +444,8 @@ export class ReviewerArtifactsStore {
  * spent: the caller has said its content is the only copy of
  * something somebody paid for, and no clock makes that untrue. An
  * unfinished one is kept while recovery is plausible and reclaimed
- * once it is not, which is the long window. Everything else is
- * finished and unclaimed, and gets the ordinary two.
+ * once it is not, which is the caller's window for it. Everything
+ * else is finished and unclaimed, and gets the ordinary two.
  *
  * The long window was briefly extended over protected runs as well,
  * on the reasoning that nothing otherwise bounds them. That was
