@@ -639,7 +639,11 @@ while it waits its turn leaves without running.
   link to the loaded quest's scratch folder's `tmp/`, out of a
   `/tmp` anything may empty, and laid alone in the fence's runtime
   folder, so nothing fenced plants another. `GOCACHE` and
-  `GOMODCACHE` lie in the scratch folder's `cache/`. Conclude and retire remove the whole scratch
+  `GOMODCACHE` lie in the scratch folder's `cache/`. A fenced
+  session's commands keep the scratch of the first quest it held
+  in its process, whichever it loads after, since the fence opens
+  to a command the scratch its `TMPDIR` names; the load goes
+  through and says so, naming `quest spawn`. Conclude and retire remove the whole scratch
   folder, unless a process still works in it, which leaves it to the
   disk guard; a path named in system temp is refused with that remedy. Bash targets resolve as the shell
   would, so `~` is the home directory and a `cd` counts.

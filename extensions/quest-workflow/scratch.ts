@@ -31,6 +31,7 @@ import {
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { questWorkspace } from "../../lib/core/internal/quest/workspace.ts";
+import { type SessionRef, sessionSlot } from "../../lib/core/session/index.ts";
 import { removeTreeOff } from "../../lib/internal/files/remove-tree.ts";
 import {
 	btrfsFolders,
@@ -180,22 +181,28 @@ const QUEST_ENV = "PI_QUEST";
  * folder is in the project, so a tree's goes with the tree. The id
  * stays when the temp folder can't be made, since a command that keeps
  * its files elsewhere still does the quest's work.
+ *
+ * `scratchOf` is the quest whose scratch they write, where that is not
+ * the loaded one: a fenced session's first (`ownScratchQuest` below). The id
+ * named is still the loaded quest's, whose work the command does.
  */
 export function questCommandEnvironment(
 	workspaceRoot: string,
 	questId: string | null,
 	linkRoot: string = shortLinkRoot(),
+	scratchOf: string | null = questId,
 ): Record<string, string> | undefined {
 	if (!questId) return undefined;
+	const scratch = scratchOf ?? questId;
 	let tmp: string | undefined;
 	try {
-		tmp = questTempDir(workspaceRoot, questId, linkRoot);
+		tmp = questTempDir(workspaceRoot, scratch, linkRoot);
 	} catch {
 		tmp = undefined;
 	}
 	// Go's caches only beside a TMPDIR: a workspace that could not be
 	// made for one could not hold them either.
-	const dir = tmp ? workspaceDirOf(workspaceRoot, questId) : undefined;
+	const dir = tmp ? workspaceDirOf(workspaceRoot, scratch) : undefined;
 	return {
 		[QUEST_ENV]: questId,
 		...(tmp ? { TMPDIR: tmp } : {}),
@@ -282,4 +289,68 @@ function sayUnlinked(link: string, tmp: string, why: unknown): void {
 	process.stderr.write(
 		`[quest-workflow] TMPDIR is ${tmp} itself, since its link ${link} couldn't be made: ${String(why)}\n`,
 	);
+}
+
+/**
+ * The quest whose scratch a session's commands write.
+ *
+ * For most sessions that is the loaded quest's: its commands are given
+ * that quest's `TMPDIR`, and loading another moves the next command's
+ * scratch with it.
+ *
+ * A fenced session keeps the scratch of the first quest it held. The
+ * fence takes as a command's own the scratch its `TMPDIR` names
+ * (lib/internal/sandbox/quest-folders.ts) and closes every other
+ * quest's, since a quest's own sessions run what they find in theirs.
+ * Followed through a load, that let one tool call open any quest's
+ * scratch to a fenced command, which is the session that reads
+ * strangers' text. The load itself stands: every seat on a machine
+ * worked from afar is fenced, and one that puts a quest down and takes
+ * up another does so there as it would anywhere. Its commands go on
+ * writing the first quest's scratch until the session is started on
+ * the other, which the load's answer says.
+ *
+ * The first quest is held for the process, across a reload, which a
+ * tool call can ask for too.
+ */
+
+/** The first quest a fenced session held, once it has held one. */
+export interface OwnScratch {
+	quest?: string;
+}
+
+/**
+ * What this session's process holds, kept across a reload. With no
+ * `ref` it is the ambient session's, as when an extension starts: the
+ * offer of a command's variables asks then and keeps what it is given,
+ * since an offer that throws leaves its variables out.
+ */
+export const ownScratchHeld = (ref?: SessionRef): OwnScratch =>
+	sessionSlot("agentic-harness.quest-workflow.own-scratch", ref, () => ({}));
+
+/**
+ * The quest whose scratch the next command writes, with `loaded` the
+ * quest the session holds now: `loaded`, unless the session is fenced
+ * and held another first. None while no quest is loaded.
+ */
+export function ownScratchQuest(
+	loaded: string | null,
+	fenced: boolean,
+	held: OwnScratch,
+): string | null {
+	if (!fenced || loaded === null) return loaded;
+	held.quest ??= loaded;
+	return held.quest;
+}
+
+/**
+ * What a load says where the session's commands keep writing `own`'s
+ * scratch and not `loaded`'s: nothing where they are the same.
+ */
+export function ownScratchSaid(
+	loaded: string | null,
+	own: string | null,
+): string {
+	if (loaded === null || own === null || loaded === own) return "";
+	return `This session is fenced, so its commands keep ${own}'s scratch and temp folder, and ${loaded}'s stays closed to them: a fenced command writes one quest's scratch, the first its session held. \`quest spawn id: ${loaded}\` starts a session whose commands write ${loaded}'s.`;
 }

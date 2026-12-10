@@ -32,6 +32,7 @@ import { recordStructuralOp } from "../../../lib/internal/quest/fields/structura
 import { atomicWriteFile } from "../../../lib/internal/quest/io.ts";
 import { formatRelativeAge } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
+import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import {
 	fetchUrlHints,
 	mintId,
@@ -70,6 +71,7 @@ import {
 	showQuestById,
 } from "../lookup.ts";
 import { livePeers, peersSaid } from "../peers.ts";
+import { ownScratchHeld, ownScratchQuest, ownScratchSaid } from "../scratch.ts";
 import { startedWith, trackSession } from "../session-registry.ts";
 import { budgetAtBirth } from "./budget.ts";
 
@@ -529,6 +531,16 @@ export async function load(
 	}
 	if (focused) message += ` ${focused}`;
 	if (peers) message += ` ${peers}`;
+	// The quest left is held first, so a fenced session that has run no
+	// command since it started keeps that one's scratch, not this one's.
+	const fenced = gitRules().fenced;
+	const held = ownScratchHeld(ctx);
+	ownScratchQuest(priorQuestId, fenced, held);
+	const scratch = ownScratchSaid(
+		state.questId,
+		ownScratchQuest(state.questId, fenced, held),
+	);
+	if (scratch) message += ` ${scratch}`;
 
 	return ok(message, {
 		id: state.questId,

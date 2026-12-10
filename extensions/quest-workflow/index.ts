@@ -23,6 +23,7 @@ import { BUDGET_ENTRY } from "../../lib/budget/record.ts";
 import { registerBuiltinTreeProviders } from "../../lib/core/tree/register.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { registerBuiltinUrlFetchers } from "../../lib/internal/quest/creation/url-fetchers.ts";
+import { gitRules } from "../../lib/internal/sandbox/sandbox.ts";
 import { offerShellEnvironment } from "../../lib/internal/shell/environment.ts";
 import { registerBuiltinHandleTypes } from "../../lib/people/register.ts";
 import { registerBuiltinPersonResolvers } from "../../lib/people/resolve.ts";
@@ -40,7 +41,11 @@ import {
 	STANDING_RULES,
 	standingRules,
 } from "./orchestration/standing-rules.ts";
-import { questCommandEnvironment } from "./scratch.ts";
+import {
+	ownScratchHeld,
+	ownScratchQuest,
+	questCommandEnvironment,
+} from "./scratch.ts";
 import { createQuestState } from "./state.ts";
 import { watchToolCalls } from "./wiring/calls.ts";
 import { registerQuestCommands } from "./wiring/commands.ts";
@@ -103,9 +108,16 @@ export default async function questWorkflow(pi: ExtensionAPI) {
 	// The agent's commands name the loaded quest, so the machine can
 	// share itself by quest, and their temporary files go where that
 	// quest reaps them. Asked as each command starts, so loading another
-	// quest moves both.
+	// quest moves both, but for a fenced session's scratch, which stays
+	// the first quest's it held (`ownScratchQuest`).
+	const ownScratch = ownScratchHeld();
 	offerShellEnvironment("quest-workflow", () =>
-		questCommandEnvironment(defaultWorkspaceRoot(), state.questId),
+		questCommandEnvironment(
+			defaultWorkspaceRoot(),
+			state.questId,
+			undefined,
+			ownScratchQuest(state.questId, gitRules().fenced, ownScratch),
+		),
 	);
 
 	registerQuestTool(pi, state);
