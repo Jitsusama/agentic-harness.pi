@@ -9,14 +9,17 @@
  * wrote its words for a line typed in a window the person, who asked
  * on another machine, never opens (Joel, 9 December).
  *
- * The ask itself is in no log. A start on the seat is handed the
- * seed it was first started with, and the node of the hold says
- * whether the person asked with that very seed
+ * Whose the ask is, is in no log. A start on the seat reads the seed
+ * it was first started with, handed to it or kept in the session's
+ * log (lib/internal/quest/sessions/kept-seed.ts), and the node of the
+ * hold says whether the person asked with that very seed
  * (lib/internal/session/started-ask.ts), so the words come from the
  * seed and whose they are from the node, at every start. A first
- * mend kept the words in the log beside the node's hash, which let
- * whoever writes the log choose the change; and a seat that took its
- * ask before any log kept it had nothing to take up.
+ * mend kept the words in the log beside a hash the log also kept,
+ * which let whoever writes the log choose the change; a seed in the
+ * log chooses nothing, since the node says the hash live and another
+ * seed's is not it. And a seat that took its ask before any log kept
+ * it had nothing to take up.
  *
  * The log keeps, under {@link SEAT_ASK} with the session that wrote
  * it, only what no node knows: each change a pointing ask had read,
@@ -37,7 +40,7 @@
  * person typed: no node knows either, so neither is checked. Two
  * pis started on one seat's conversation at once both take the ask
  * up. And a rollover ends the seat's ask, since the session it
- * becomes is handed no seed.
+ * becomes is handed no seed and reads none another session kept.
  */
 
 import { reportGuard } from "../../lib/guardian/report.ts";
