@@ -427,6 +427,30 @@ describe("a push on its checkout's road", () => {
 		);
 	});
 
+	// A carrier's own tools exit 10 for faults of theirs, and a refusal
+	// ends the push: unread, it is a failure, and git tries.
+	it("has failed where the road says refused and the remote can't be read back", async () => {
+		const { exec } = remoteReading(OLD, undefined);
+		const { runRoad } = roadEnding({ code: 10, stderr: "carrier: no route\n" });
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		const fared = await road(pushOf());
+
+		expect(fared?.kind).toBe("failed");
+		const why = fared?.kind === "failed" ? fared.why : "";
+		expect(why).toContain("exited 10");
+		expect(why).toContain("origin could not be read");
+		expect(why).toContain("carrier: no route");
+	});
+
+	it("has failed where the road says refused and git could say no commit", async () => {
+		const { exec } = remoteReading(OLD);
+		const { runRoad } = roadEnding({ code: 10, stdout: "rejected\n" });
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		expect((await road(pushOf({ pushing: undefined })))?.kind).toBe("failed");
+	});
+
 	it("is sent where the road says refused yet the remote holds the commit", async () => {
 		// A carrier's own tools exit 10 for faults of theirs, so the
 		// remote's word is read before a road's refusal is believed.
