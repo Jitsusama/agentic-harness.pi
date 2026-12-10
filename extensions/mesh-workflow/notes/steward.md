@@ -18,11 +18,15 @@ steward carried it). On a room, where no launcher reads what
 `mesh_wait` keeps, the note has it point a look of its own,
 `show_person` with its choices, wherever the run carries on
 or the person is away (10 December; before, it asked the
-steward). A send to `person` still goes to the steward, since
-a session with no screen has no other way, and the line it
-answers with says an ask of one's own goes to the person in
-one's own name, as a look with choices. The note never asks
-the steward who owns a work
+steward). A send to `person` still goes to the steward, for
+what a cell would rather hand over. A question of the
+session's own sent so is answered with where it is and where
+the next goes (`personRead`, `tools/said.ts`): it is with the
+steward and is not to be put again, and from here on such an
+ask is the session's to put, by the line or `mesh_wait`, or
+on a room by a look with choices. An fyi, a finding, a hold
+or an answer is told only whom the word reached. The note
+never asks the steward who owns a work
 question: with nobody else above, the owner is found in
 mesh_groups. It passes on the person's yes, as that mark's
 orchestrator does, since it too is set in a quest's own
