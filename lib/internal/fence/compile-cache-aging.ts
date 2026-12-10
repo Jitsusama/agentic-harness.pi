@@ -9,10 +9,11 @@
  * versions' folders, one of 410,593 entries.
  *
  * So an entry there neither read nor written for a week goes, and so
- * does a version's folder nothing was put in for a week once it is
- * empty. A week rather than the runtime folder's day, since on disk
- * a read may not move an entry's time, and one swept while still in
- * use costs a compile and a write. It walks at most once a day, as a
+ * does a version's folder left empty and unchanged for a week. A
+ * week rather than the runtime folder's day, since on disk a read
+ * may not move an entry's time: where it moves none, an entry in use
+ * goes a week after it was written, which costs the next pi to load
+ * it a compile and a write, once a week. It walks at most once a day, as a
  * stamp in the folder says, and in steps that each wait on the disk:
  * a session's start runs it and waits for none of it, where a walk
  * of this many entries on a host's thread would hold every
@@ -52,52 +53,79 @@ export interface CompiledAging {
 	readonly everyMs?: number;
 }
 
+/** The pass under way on each folder in this process. */
+const underWay = new Map<string, Promise<AgedCompiled>>();
+
 /**
  * Remove the entries under `folder` neither read nor written within
- * `idleMs` of `now`, and the folders under it left empty that
- * nothing was put in for as long, unless a pass began within
- * `everyMs`. Links go by their own times and are never followed.
- * Never rejects: what can't be read or removed is left for the next
- * pass.
+ * `idleMs` of `now`, and the folders under it left empty and
+ * unchanged for as long, unless a pass began within `everyMs`, or
+ * within {@link RETRY_CUT_SHORT_MS} and never said it ended. Links
+ * go by their own times and are never followed. Never rejects: what
+ * can't be read or removed is left for the next pass.
+ *
+ * Starts that come together in one process are answered by the one
+ * pass: a host starts every conversation it holds at once, each
+ * before any has stamped the folder.
  */
-export async function ageCompiledInState(
+export function ageCompiledInState(
 	folder: string,
 	how: CompiledAging = {},
 ): Promise<AgedCompiled> {
+	const running = underWay.get(folder);
+	if (running) return running;
+	const pass = aged(folder, how).finally(() => underWay.delete(folder));
+	underWay.set(folder, pass);
+	return pass;
+}
+
+async function aged(folder: string, how: CompiledAging): Promise<AgedCompiled> {
 	const now = how.now ?? Date.now();
 	const stamp = join(folder, STAMP);
 	const took = { removed: 0, folders: 0 };
-	try {
-		const last = await lastBegan(stamp);
-		if (
-			last !== undefined &&
-			last <= now &&
-			now - last < (how.everyMs ?? AGE_EVERY_MS)
-		)
-			return { walked: false, ...took };
-		// Stamped before the walk, so a session starting beside this one
-		// finds a pass begun. No folder means no cache lies in pi's
-		// state, and the write says so by failing: this makes none.
-		await stamped(stamp, { began: now });
-	} catch {
+	const last = await lastPass(stamp);
+	const every = how.everyMs ?? AGE_EVERY_MS;
+	// A pass that never said it ended was cut short by its pi ending,
+	// and short-lived ones begin as many as any: it holds off an hour.
+	const holds =
+		last?.ended === undefined ? Math.min(every, RETRY_CUT_SHORT_MS) : every;
+	// A stamp from the future is a clock that was set back.
+	if (last !== undefined && last.began <= now && now - last.began < holds)
 		return { walked: false, ...took };
-	}
-	await ageUnder(folder, now - (how.idleMs ?? IDLE_IN_STATE_MS), took);
-	try {
-		await stamped(stamp, { began: now, ended: Date.now(), ...took });
-	} catch {
-		// The stamp of its start stands, which holds the next pass off.
-	}
+	// No folder means no cache lies in pi's state: this makes none.
+	const listing = await opened(folder);
+	if (listing === undefined) return { walked: false, ...took };
+	// Stamped before the walk, so a pi starting after this one finds a
+	// pass begun. A stamp that can't be put holds nothing off and the
+	// pass walks all the same: a disk with no room is when it is most
+	// owed.
+	await stamped(stamp, { began: now }).catch(() => undefined);
+	await ageIn(listing, folder, now - (how.idleMs ?? IDLE_IN_STATE_MS), took);
+	// Without it the stamp of its start stands, as a pass cut short.
+	await stamped(stamp, { began: now, ended: Date.now(), ...took }).catch(
+		() => undefined,
+	);
 	return { walked: true, ...took };
 }
 
-/** When the last pass began, if the stamp says. */
-async function lastBegan(stamp: string): Promise<number | undefined> {
+/** When the last pass began and ended, as far as the stamp says. */
+async function lastPass(
+	stamp: string,
+): Promise<{ began: number; ended?: number } | undefined> {
 	try {
+		// A stamp is a file of the pass's own: a link laid at its name
+		// would have whatever it points at read, and hold passes off by
+		// what it says.
+		if (!(await fs.lstat(stamp)).isFile()) return undefined;
 		const read: unknown = JSON.parse(await fs.readFile(stamp, "utf-8"));
 		if (typeof read !== "object" || read === null || !("began" in read))
 			return undefined;
-		return typeof read.began === "number" ? read.began : undefined;
+		if (typeof read.began !== "number") return undefined;
+		const ended = "ended" in read ? read.ended : undefined;
+		return {
+			began: read.began,
+			...(typeof ended === "number" ? { ended } : {}),
+		};
 	} catch {
 		// No stamp, or one cut short: no pass is known, so one runs.
 		return undefined;
@@ -118,44 +146,64 @@ async function stamped(stamp: string, said: object): Promise<void> {
 		});
 		await fs.rename(fresh, stamp);
 	} catch (err) {
-		await fs.rm(fresh, { force: true });
+		await fs.rm(fresh, { force: true }).catch(() => undefined);
 		throw err;
 	}
 }
 
-/** Remove what under `folder` was last used before `before`. */
-async function ageUnder(
+/** `folder` opened to be read as it goes, or none where it can't be. */
+async function opened(folder: string): Promise<Dir | undefined> {
+	try {
+		// Never as one list: a version's folder has held four hundred
+		// thousand names.
+		return await fs.opendir(folder);
+	} catch {
+		// Gone or unreadable: nothing here to take.
+		return undefined;
+	}
+}
+
+/** Remove what `listing` of `folder` gives that was last used before `before`. */
+async function ageIn(
+	listing: Dir,
 	folder: string,
 	before: number,
 	took: { removed: number; folders: number },
 ): Promise<void> {
-	let listing: Dir;
 	try {
-		// Read as it goes, never as one list: a version's folder has
-		// held four hundred thousand names.
-		listing = await fs.opendir(folder);
-	} catch {
-		// Gone or unreadable: nothing here to take.
-		return;
-	}
-	for await (const { name } of listing) {
-		const path = join(folder, name);
-		try {
-			const seen = await fs.lstat(path);
-			if (seen.isDirectory()) {
-				await ageUnder(path, before, took);
-				// Nothing put in or taken out for that long before this
-				// pass, and nothing left in it now: a version no pi runs.
-				if (seen.mtimeMs < before && (await removedEmpty(path)))
-					took.folders += 1;
-			} else if (Math.max(seen.mtimeMs, seen.atimeMs) < before) {
-				await fs.rm(path, { force: true });
-				took.removed += 1;
-			}
-		} catch {
-			// Removed by another pass meanwhile, or unreadable: left for
-			// the next.
+		for await (const { name } of listing) {
+			await agedOne(join(folder, name), before, took);
 		}
+	} catch {
+		// The listing failed part-way: what it had not given waits for
+		// the next pass, and what was taken stays counted.
+	}
+}
+
+/** Remove `path` if it was last used before `before`, entering a folder. */
+async function agedOne(
+	path: string,
+	before: number,
+	took: { removed: number; folders: number },
+): Promise<void> {
+	try {
+		const seen = await fs.lstat(path);
+		if (!seen.isDirectory()) {
+			if (Math.max(seen.mtimeMs, seen.atimeMs) >= before) return;
+			await fs.rm(path, { force: true });
+			took.removed += 1;
+			return;
+		}
+		const within = await opened(path);
+		if (within !== undefined) await ageIn(within, path, before, took);
+		// Read again once walked: a folder this pass took an entry from
+		// changed just now, and a pi may still run from that version and
+		// write there as it ends, so it waits a week from here.
+		if ((await fs.lstat(path)).mtimeMs >= before) return;
+		if (await removedEmpty(path)) took.folders += 1;
+	} catch {
+		// Removed by another pass meanwhile, or unreadable: left for
+		// the next.
 	}
 }
 

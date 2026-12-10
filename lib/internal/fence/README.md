@@ -46,9 +46,11 @@ would miss what another binds over it.
   folder is memory.
 - **`compile-cache-aging.ts`**: removes what node's cache in pi's
   state holds that nothing read or wrote for a week, and a version's
-  folder left empty that long, at most once a day. A session's start
-  runs it and waits for none of it, since that folder is disk and
-  has held four hundred thousand entries.
+  folder left empty and unchanged that long, at most once a day, or
+  an hour after a pass that was cut short. A session's start runs it
+  and waits for none of it, since that folder is disk and has held
+  four hundred thousand entries; starts that come together in one
+  process share one pass, and it never rejects.
 - **`fence-dev.ts`**: the session's own writable copies of dev's
   settings and git's global settings, one set for each pi process,
   made outside and bound over the person's, so a fenced `dev up` can
