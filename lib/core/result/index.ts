@@ -14,6 +14,11 @@
  * document needs the digest too.
  */
 
+export {
+	type AgedResults,
+	ageStoredResults,
+	type ResultAging,
+} from "./aging.ts";
 export { type Citable, type Cited, cite } from "./cite.ts";
 export { count } from "./counts.ts";
 export {

@@ -7,9 +7,11 @@
  * A plain quit removes only its caller's payloads; a hosted quit retains
  * them until the durable catalogue confirms that conversation is unheld.
  *
- * The alternative, reaping by age, cannot tell a dead session's
- * payloads from a live session's, so it either deletes payloads
- * somebody is still querying or keeps payloads nobody can.
+ * Reaping whole folders by age can't tell a dead session's payloads
+ * from a live session's, so ownership decides which folder goes.
+ * Inside a folder that stays, a payload still goes a week after it
+ * was last stored or asked about (aging.ts), since a process that
+ * never quits owns its folders for good.
  */
 
 import * as fs from "node:fs";

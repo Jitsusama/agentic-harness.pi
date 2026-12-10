@@ -188,7 +188,9 @@ export function createResultStore(deps: {
 			const file = pathFor(handle);
 			if (!file) throw new HandleExpiredError(handle);
 			try {
-				return fs.readFileSync(file, "utf-8");
+				const text = fs.readFileSync(file, "utf-8");
+				used(file);
+				return text;
 			} catch (err) {
 				// Only a missing file is an expiry. Reporting a permission
 				// error or a full disk as "this handle is no longer
@@ -208,6 +210,23 @@ export function createResultStore(deps: {
 			return file !== undefined && fs.existsSync(file);
 		},
 	};
+}
+
+/**
+ * Date a payload by a read of it, as a store of it already does.
+ *
+ * Its date is how long since anything used it: what the quota takes
+ * first is the payload longest unused, and what goes by age is one
+ * nothing has stored or asked about in a week. Dated only by its
+ * write, a payload queried every day would go while still in use.
+ */
+function used(file: string): void {
+	try {
+		const now = new Date();
+		fs.utimesSync(file, now, now);
+	} catch {
+		// The date orders what goes first. The read has its answer.
+	}
 }
 
 /** Every payload currently in a store's directory, with its age and size. */
