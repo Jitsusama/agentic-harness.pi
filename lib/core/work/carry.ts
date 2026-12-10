@@ -141,6 +141,18 @@ interface Asked {
 interface LeftOut {
 	readonly out: readonly string[];
 	readonly asked?: Asked;
+	/** Only the store said what to leave out: each need is on a branch it names. */
+	readonly named?: true;
+}
+
+/**
+ * A reading git didn't finish: what it was of, and what git said.
+ * It is no reading of nothing: taken for one, a tree that views no
+ * remote's branch goes as the whole of what its store holds.
+ */
+interface Unread {
+	readonly unread: string;
+	readonly why: string;
 }
 
 /** As for any machine that fetches: no store asked, or none of use. */
@@ -160,9 +172,15 @@ const remoteOf = (ref = ""): string | undefined =>
 /** What a git that didn't answer said, or how it ended where it said nothing. */
 const whyNot = (
 	said: { readonly code: number; readonly stderr: string },
-	unsaid: string,
+	unsaid = "",
 ): string =>
 	said.stderr.trim() || (said.code === 0 ? unsaid : `git exited ${said.code}`);
+
+/** A reading of `unread` that the git which said `said` didn't finish. */
+const unreadOf = (
+	unread: string,
+	said: { readonly code: number; readonly stderr: string },
+): Unread => ({ unread, why: whyNot(said) });
 
 /**
  * What leaving `left` out leaves a bundle needing, with where each
@@ -185,7 +203,7 @@ async function needed(
 		"--not",
 		...left.out,
 	]);
-	if (boundary.code !== 0) return { why: whyNot(boundary, "") };
+	if (boundary.code !== 0) return { why: whyNot(boundary) };
 	return Promise.all(
 		edgeOf(linesOf(boundary.stdout)).map((commit) =>
 			neededFrom(exec, treePath, commit, left.asked),
@@ -194,14 +212,14 @@ async function needed(
 }
 
 /**
- * Those of `commits` the repository git reaches by `at` holds; nothing
- * where git couldn't say.
+ * Those of `commits` the repository git reaches by `at` holds; or why
+ * git couldn't say.
  */
 async function heldIn(
 	exec: Exec,
 	at: readonly string[],
 	commits: readonly string[],
-): Promise<Set<string> | undefined> {
+): Promise<Set<string> | { readonly why: string }> {
 	if (commits.length === 0) return new Set();
 	const said = await exec("git", [
 		...at,
@@ -210,7 +228,9 @@ async function heldIn(
 		"--ignore-missing",
 		...commits,
 	]);
-	return said.code === 0 ? new Set(linesOf(said.stdout)) : undefined;
+	return said.code === 0
+		? new Set(linesOf(said.stdout))
+		: { why: whyNot(said) };
 }
 
 /**
@@ -250,7 +270,7 @@ async function leftOutOf(
 	treePath: string,
 	head: string,
 	store: string | undefined,
-): Promise<LeftOut> {
+): Promise<LeftOut | Unread> {
 	if (store === undefined) return AS_FETCHED;
 	const anyView = await exec("git", [
 		"-C",
@@ -260,10 +280,15 @@ async function leftOutOf(
 		"--format=%(refname)",
 		"refs/remotes",
 	]);
-	if (anyView.code === 0 && anyView.stdout.trim() === "") {
+	if (anyView.code !== 0) {
+		return unreadOf("whether its tree views a remote's branch", anyView);
+	}
+	if (anyView.stdout.trim() === "") {
 		const asked = await storeTrunk(exec, store, treePath);
+		if ("unread" in asked) return asked;
 		const both = await heldByBoth(exec, asked, [], treePath);
-		return both.length === 0 ? AS_FETCHED : { out: both, asked };
+		if (!Array.isArray(both)) return both;
+		return both.length === 0 ? AS_FETCHED : { out: both, asked, named: true };
 	}
 	const walked = await exec("git", [
 		"-C",
@@ -280,7 +305,7 @@ async function leftOutOf(
 	const needs = lines.length === 0 ? [head] : edgeOf(lines);
 	const inStore = [`--git-dir=${store}`];
 	const held = await heldIn(exec, inStore, needs);
-	if (held === undefined) return AS_FETCHED;
+	if ("why" in held) return AS_FETCHED;
 	const views = linesOf(
 		await ask(exec, treePath, [
 			"for-each-ref",
@@ -303,37 +328,44 @@ async function leftOutOf(
 		views.map(([tip = ""]) => tip),
 		treePath,
 	);
-	return both.length === 0 ? AS_FETCHED : { out: both, asked };
+	// A tree that views a remote goes by its views where git couldn't say.
+	return !Array.isArray(both) || both.length === 0
+		? AS_FETCHED
+		: { out: both, asked };
 }
 
 /**
  * The commits a bundle may leave out for a store: where each branch
  * `asked` of it stands, and each of `viewed`, the commits the tree's
  * own views stand at, that the store holds and the tree at `treePath`
- * can read. None where git couldn't say.
+ * can read; or the reading git didn't finish.
  */
 async function heldByBoth(
 	exec: Exec,
 	{ store, refs }: Asked,
 	viewed: readonly string[],
 	treePath: string,
-): Promise<string[]> {
+): Promise<string[] | Unread> {
 	const inStore = [`--git-dir=${store}`];
 	const stands =
 		refs.length === 0
-			? { code: 0, stdout: "" }
+			? { code: 0, stdout: "", stderr: "" }
 			: await exec("git", [
 					...inStore,
 					"for-each-ref",
 					"--format=%(objectname) %(refname)",
 					...refs,
 				]);
-	if (stands.code !== 0) return [];
+	const unread = `where the branch of the store at ${store} stands`;
+	if (stands.code !== 0) return unreadOf(unread, stands);
 	const stood = linesOf(stands.stdout).map((line) => line.split(" ")[0] ?? "");
 	const tips = [...new Set([...viewed, ...stood])];
 	const there = await heldIn(exec, inStore, tips);
-	const both = await heldIn(exec, ["-C", treePath], [...(there ?? [])]);
-	return [...(both ?? [])];
+	const both =
+		"why" in there ? there : await heldIn(exec, ["-C", treePath], [...there]);
+	if (!("why" in both)) return [...both];
+	const which = `which commits the store at ${store} and its tree both hold`;
+	return { unread: which, why: both.why };
 }
 
 /**
@@ -388,16 +420,29 @@ async function askedOf(
  *
  * That takes the store's own branch for origin's, as it is taken for
  * any tree. An address written another way than the tree writes it is
- * passed over, which costs a larger bundle and never a need the
- * arriving side won't count; and a store on no branch, or on none
- * the tree can read, leaves the tree bundled whole as before.
+ * passed over, as is a remote whose name holds a slash, whose view
+ * reads as another branch's: each costs a larger bundle and never a
+ * need the arriving side won't count. A store that says it is on no
+ * branch, or on none the tree can read, leaves the tree bundled whole
+ * as before; one git didn't finish reading is answered as unread.
  */
 async function storeTrunk(
 	exec: Exec,
 	store: string,
 	treePath: string,
-): Promise<Asked> {
-	const { trunk } = await askedOf(exec, store, []);
+): Promise<Asked | Unread> {
+	const on = await exec("git", [
+		`--git-dir=${store}`,
+		"symbolic-ref",
+		"-q",
+		"HEAD",
+	]);
+	// On no branch, git ends 1 and says nothing; any other end is no answer.
+	const said = `${on.stdout}${on.stderr}`.trim();
+	if (on.code !== 0 && (on.code !== 1 || said !== "")) {
+		return unreadOf(`which branch the store at ${store} is on`, on);
+	}
+	const trunk = /^refs\/heads\/(.+)$/.exec(on.stdout.trim())?.[1];
 	if (trunk === undefined) return { store, refs: [] };
 	const origin = await ask(exec, treePath, [
 		"config",
@@ -405,8 +450,10 @@ async function storeTrunk(
 		`remote.${ORIGIN}.url`,
 	]);
 	// The file alone is read, as the arriving side reads it, so nothing
-	// it includes is.
+	// it includes is; and the store is named, so git looks for no
+	// repository where this process sits.
 	const listed = await exec("git", [
+		`--git-dir=${store}`,
 		"config",
 		"--file",
 		join(store, "config"),
@@ -419,7 +466,8 @@ async function storeTrunk(
 			: listed.stdout.split("\0").flatMap((said) => {
 					const cut = said.indexOf("\n");
 					const name = /^remote\.(.+)\.url$/.exec(said.slice(0, cut))?.[1];
-					return name !== undefined && said.slice(cut + 1) === origin
+					const at = said.slice(cut + 1);
+					return name !== undefined && !name.includes("/") && at === origin
 						? [name]
 						: [];
 				});
@@ -627,6 +675,22 @@ export async function bundleTree(
 		return { kind: "refused", reason: "git couldn't say what HEAD is." };
 	}
 	const outside = await leftOutOf(exec, treePath, head, store);
+	if ("unread" in outside) {
+		return {
+			kind: "refused",
+			reason: `git couldn't say ${outside.unread}, so what a bundle of ${branch} may leave out isn't known: ${outside.why}`,
+		};
+	}
+	// Told before anything is written, where the store named none.
+	const unnamed = (needs: readonly Needed[]): BundleOutcome | undefined => {
+		const lost = outside.named && needs.find((need) => need.on === undefined);
+		return lost === undefined
+			? undefined
+			: {
+					kind: "refused",
+					reason: `the store at ${store} named no branch holding ${lost.commit}, which a bundle of ${branch} leaves out, so where it arrives couldn't be told what to fetch first`,
+				};
+	};
 	const { out } = outside;
 	const counted = await exec("git", [
 		"-C",
@@ -649,7 +713,7 @@ export async function bundleTree(
 	if (commits === 0) {
 		// With nothing to bundle, the head itself is what a remote holds.
 		const needs = [await neededFrom(exec, treePath, head, outside.asked)];
-		return { kind: "nothing", branch, head, left, needs };
+		return unnamed(needs) ?? { kind: "nothing", branch, head, left, needs };
 	}
 	// Read before anything is written, so a tree refused leaves no bundle.
 	const needs = await needed(exec, treePath, outside);
@@ -659,6 +723,8 @@ export async function bundleTree(
 			reason: `git couldn't say what a bundle of ${branch} stands on, so where it arrives couldn't be told what to fetch first: ${needs.why}`,
 		};
 	}
+	const nameless = unnamed(needs);
+	if (nameless !== undefined) return nameless;
 	mkdirSync(into, { recursive: true });
 	const bundle = `${name}.bundle`;
 	const bundled = await exec("git", [
