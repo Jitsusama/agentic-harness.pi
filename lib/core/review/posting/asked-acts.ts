@@ -57,7 +57,8 @@
  * is told are the caller's (extensions/review-integration/typed.ts).
  */
 
-import { APOSTROPHE, CHANGE_NAME, isNamed, NO, namedOn } from "./posting.ts";
+import { CHANGE_NAME, isNamed, NO, namedOn } from "./posting.ts";
+import { APOSTROPHE } from "./says-to-post-a-review.ts";
 
 /** An act on a change, as far as a typed line asks for one. */
 export type Act =

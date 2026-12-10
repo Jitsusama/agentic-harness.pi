@@ -10,6 +10,8 @@ The tests of who may post a review in the person's name, which
   change.
 - `posts-on-his-typed-word.test.ts`: a draft the tool showed and the
   word they typed after it.
+- `posts-a-review-he-said-to-post.test.ts`: a line that says to
+  post a review, typed before the run it began wrote and showed one.
 - `posts-on-his-own-ask.test.ts`: a typed line that names a change
   and asks for its review.
 - `posts-on-a-pointing-line.test.ts`: a typed line that asks for a
