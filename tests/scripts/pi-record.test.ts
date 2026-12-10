@@ -5,10 +5,11 @@
  */
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as later } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addToLog, replied, typed, writeLog } from "../support/written-logs.ts";
 
@@ -35,19 +36,39 @@ afterEach(() => {
 	rmSync(home, { recursive: true, force: true });
 });
 
-/** pi-record started, with what it says read a line at a time. */
-function piRecord() {
+/** pi-record started, with nothing reading what it says. */
+function started(): ChildProcessWithoutNullStreams {
 	const child = spawn(
 		"node",
 		["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", SCRIPT],
 		{ env: { PATH: process.env.PATH, HOME: home } },
 	);
 	running.push(child);
+	child.stdin.on("error", () => {});
+	return child;
+}
+
+/**
+ * Writes the log of session `s1` as entries of a kilobyte each, just
+ * past the eight megabytes one part of a record holds, so its last
+ * part is a line or two; gives the last entry's id.
+ */
+function writeLongLog(): string {
+	const count = Math.ceil((8 * 1024 * 1024) / 1024) + 1;
+	const entries = Array.from({ length: count }, (_, at) =>
+		typed(`e${at}`, "x".repeat(1024)),
+	);
+	writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", entries);
+	return `e${count - 1}`;
+}
+
+/** pi-record started, with what it says read a line at a time. */
+function piRecord() {
+	const child = started();
 	let stderr = "";
 	child.stderr.on("data", (part) => {
 		stderr += String(part);
 	});
-	child.stdin.on("error", () => {});
 	const lines = createInterface(child.stdout)[Symbol.asyncIterator]();
 	const ended = new Promise<number | null>((resolve) => {
 		child.on("close", (code) => resolve(code));
@@ -137,9 +158,101 @@ describe("pi-record", () => {
 	);
 
 	it(
+		"says the end of a long log, and that it is caught up, to an asker slow to read, who keeps stdin open",
+		RUN_WITHIN,
+		async () => {
+			const last = writeLongLog();
+			const child = started();
+			child.stdin.write(`${JSON.stringify({ session: "s1" })}\n`);
+			const ended = new Promise<number | null>((resolve) => {
+				child.on("close", (code) => resolve(code));
+			});
+			// Lets it fill the pipe and wait on its reader before any is read.
+			await later(300);
+
+			const parts: Buffer[] = [];
+			for await (const part of child.stdout) {
+				parts.push(part);
+				// A slow reader: the pipe stays full as the program ends.
+				await later(1);
+			}
+			const said = Buffer.concat(parts).toString("utf8");
+
+			expect(said.slice(said.lastIndexOf("\n", said.length - 2) + 1)).toBe(
+				`${JSON.stringify({ type: "caught-up", last })}\n`,
+			);
+			expect(await ended).toBe(0);
+		},
+	);
+
+	it(
+		"ends once its asker closes stdin, though the asker stopped reading with more to say",
+		RUN_WITHIN,
+		async () => {
+			writeLongLog();
+			const child = started();
+			const ended = new Promise<number | null | "still running">((resolve) => {
+				child.on("close", (code) => resolve(code));
+			});
+			child.stdin.write(`${JSON.stringify({ session: "s1", follow: true })}\n`);
+			// Lets it fill the pipe nobody reads and wait there.
+			await later(500);
+
+			child.stdin.end();
+
+			// Well past the quarter second it reads a followed log every.
+			expect(
+				await Promise.race([ended, later(5_000, "still running" as const)]),
+			).toBe(0);
+		},
+	);
+
+	it(
+		"keeps a separator of lines inside an entry off its output, so a line is an entry whatever ends lines for its reader",
+		RUN_WITHIN,
+		async () => {
+			const entry = typed("e1", "one\u2028two\u2029three\u0085four");
+			writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [entry]);
+			const child = started();
+			child.stdin.end(`${JSON.stringify({ session: "s1" })}\n`);
+			const parts: Buffer[] = [];
+			for await (const part of child.stdout) parts.push(part);
+			const said = Buffer.concat(parts).toString("utf8");
+
+			expect(/[\u2028\u2029\u0085]/.test(said), "a separator").toBe(false);
+			expect(
+				said
+					.split("\n")
+					.slice(0, 3)
+					.map((one) => JSON.parse(one)),
+			).toEqual([
+				{ type: "header", header: HEADER },
+				{ type: "entry", entry },
+				{ type: "caught-up", last: "e1" },
+			]);
+		},
+	);
+
+	it(
+		"ends badly, saying why and nothing on its output, where its sessions folder can't be listed",
+		RUN_WITHIN,
+		async () => {
+			const run = piRecord();
+			run.child.stdin.end(JSON.stringify({ session: "none" }));
+
+			const ran = await run.whole();
+
+			expect(ran.said).toEqual([]);
+			expect(ran.code).toBe(1);
+			expect(ran.stderr).toContain("can't be listed");
+		},
+	);
+
+	it(
 		"is caught up with nothing for a session with no log here",
 		RUN_WITHIN,
 		async () => {
+			mkdirSync(sessions(), { recursive: true });
 			const run = piRecord();
 			run.child.stdin.end(JSON.stringify({ session: "none" }));
 

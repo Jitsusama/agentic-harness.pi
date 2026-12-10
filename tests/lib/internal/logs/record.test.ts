@@ -5,7 +5,7 @@
  * pi writes its own.
  */
 
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -149,7 +149,8 @@ describe("a session's record as data", () => {
 	});
 
 	it("reads a line longer than what it reads at once, and text of several bytes a character", () => {
-		const long = typed("a1", `${"é".repeat(300)} done`);
+		// The x puts each é across an even byte, so a read of 64 ends inside one.
+		const long = typed("a1", `x${"é".repeat(300)} done`);
 		const log = writeLog(folder, "t_one.jsonl", [long, replied("b2", "Hi")]);
 
 		expect(more(following(() => log, undefined, { chunkBytes: 64 }))).toEqual([
@@ -175,12 +176,75 @@ describe("a session's record as data", () => {
 		]);
 	});
 
+	it("finds an entry asked after past the first read, and says what follows it from where it ended", () => {
+		const entries = Array.from({ length: 9 }, (_, at) =>
+			typed(`e${at}`, `${at}`.repeat(90)),
+		);
+		const log = writeLog(folder, "t_one.jsonl", entries);
+
+		expect(more(following(() => log, "e5", { chunkBytes: 64 }))).toEqual([
+			{ type: "header", header: HEADER },
+			...entries.slice(6).map(entry),
+			{ type: "caught-up", last: "e8" },
+		]);
+	});
+
+	it("passes over a line past the longest that it reads in several reads", () => {
+		const log = writeLog(folder, "t_one.jsonl", [
+			typed("a1", "Hello"),
+			typed("b2", "x".repeat(400)),
+			replied("c3", "Hi"),
+		]);
+		const bounds = { chunkBytes: 64, longestLineBytes: 200 };
+
+		expect(more(following(() => log, undefined, bounds))).toEqual([
+			{ type: "header", header: HEADER },
+			entry(typed("a1", "Hello")),
+			entry(replied("c3", "Hi")),
+			{ type: "caught-up", last: "c3" },
+		]);
+	});
+
+	it("never takes the log's first line, which names its session, for the entry asked after", () => {
+		const header = { type: "session", version: 3, id: "s1", cwd: "/src" };
+		const log = join(folder, "t_s1.jsonl");
+		writeFileSync(log, `${JSON.stringify(header)}\n`);
+		addToLog(log, [typed("a1", "Hello")]);
+
+		expect(more(following(() => log, "s1"))).toEqual([
+			{ type: "header", header },
+			entry(typed("a1", "Hello")),
+			{ type: "caught-up", last: "a1", unheld: "s1" },
+		]);
+	});
+
+	it("fails, and says nothing more, where a log it found can't be opened", () => {
+		const entries = Array.from({ length: 12 }, (_, at) =>
+			typed(`e${at}`, "x".repeat(80)),
+		);
+		const log = writeLog(folder, "t_one.jsonl", entries);
+		const record = following(() => log, "e0", { atOnceBytes: 256 });
+		const lines: RecordLine[] = [];
+		expect(
+			record.more((line) => lines.push(line)),
+			"more of the log is left to read",
+		).toBe(true);
+		const said = lines.length;
+
+		rmSync(log);
+
+		expect(() => record.more((line) => lines.push(line))).toThrow(
+			"can't be opened",
+		);
+		expect(lines).toHaveLength(said);
+	});
+
 	it("is caught up with nothing where no log is written yet, and says it once it is", () => {
-		const log = join(folder, "t_later.jsonl");
+		let log: string | undefined;
 		const record = following(() => log);
 
 		expect(more(record)).toEqual([{ type: "caught-up" }]);
-		writeLog(folder, "t_later.jsonl", [typed("a1", "Hello")]);
+		log = writeLog(folder, "t_later.jsonl", [typed("a1", "Hello")]);
 		expect(more(record)).toEqual([
 			{ type: "header", header: HEADER },
 			entry(typed("a1", "Hello")),
@@ -206,6 +270,7 @@ describe("an ask for a session's record", () => {
 			recordAsk({ session: "../other/log" }),
 			recordAsk({ session: "a".repeat(200) }),
 			recordAsk({ session: "one", after: 7 }),
+			recordAsk({ session: "one", after: "../other" }),
 			recordAsk({ session: "one", follow: "yes" }),
 			recordAsk({ session: "one", lean: true }),
 		];
