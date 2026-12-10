@@ -495,6 +495,20 @@ describe("what a room's tree holds by name of what its bundle left out", () => {
 		);
 	});
 
+	// Git reads a name no ref has in other ways too: one spelled as
+	// `git describe` prints a commit names that commit itself.
+	it("is held aside, and said so, where its done file names a branch spelled as git describes the commit", async () => {
+		const { room, from, based, tree } = await carriedWithHistory();
+		const on = `origin/x-1-g${based}`;
+		needing(from, [{ commit: based, on }]);
+
+		const { whole, tree: line } = await arriveOn(made, room, from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(line).toMatchObject({ unsure: aside(based, on) });
+		expect(await heldByName(tree)).toBe(`refs/carry/needed/${based} ${based}`);
+	});
+
 	it.each([
 		["names no remote before its branch", "main"],
 		["ends at its remote's name", "origin/"],
