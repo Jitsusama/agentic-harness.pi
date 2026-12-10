@@ -53,16 +53,26 @@
  * where no carry's own record names the place the tree is judged
  * as before any arrival, by what the carried tree builds on: it
  * gives the session its way back, and the record is told of the
- * folder this arrival makes. It costs what a first return costs: a
- * return there with only unsaved edits is refused, and a carry
- * that came before is known only by git. A carry's own record is
- * the only word there is of a tree no work tool cut, so one beside
- * it is never read past.
+ * folder this arrival makes. Only its word of the folder is read
+ * past: the carries it lists came to this place whichever folder
+ * stood there, so one of them started again still moves nothing.
+ * It costs what a first return costs, a return there with only
+ * unsaved edits being refused, and one thing more: a folder made
+ * again at the place since, by anyone, reads as a stale word
+ * does, so where it stands on the carried branch at a commit the
+ * carried head has behind it, it is put aside as the session's
+ * own, kept whole. A carry's own record is the only word there is
+ * of a tree no work tool cut, so one beside it is never read
+ * past. Where a folder's time of making can't be read and its
+ * time of change stands in for it ([`stands-as.ts`](stands-as.ts)),
+ * a rename changes what a folder reads as, so there every such
+ * record reads as stale.
  *
  * The records name a path, and a path outlives what stood at it. So
  * the record must also say which folder its arrival made
  * ([`stands-as.ts`](stands-as.ts)), and the one standing there must
- * be that one: a tree put at the place since, by anyone, stays. And
+ * be that one: a tree put at the place since, by anyone, stays,
+ * save where the work tool's own record is read past as above. And
  * the carry arriving must be one that hasn't arrived in that folder
  * before, by its done file's own time, which the record keeps for
  * each that did. One that arrived an hour ago and parked works in
@@ -183,7 +193,8 @@ interface Asking {
  * ({@link madeByArrival}), and they are asked as of a carry's, while
  * the record names the folder that stands: one that names another,
  * or none, says nothing of this one, and where no carry's own
- * record names the place it is `builtOn` that is asked again.
+ * record names the place it is `builtOn` that is asked again,
+ * with the carries the record lists.
  * Where nothing there can be looked at as a folder, nothing says
  * the word is stale, so it is asked as it stands and refuses.
  */
@@ -227,8 +238,10 @@ export function notOwnEarlier(
 	if (!trees.every((tree) => alone(tree.sessions))) {
 		return `the work tool's records don't say this session alone holds it, ${STAYS}`;
 	}
-	const unmade = byRecord ? notMadeBy(made, carry, stands) : undefined;
+	const unmade = byRecord ? notMadeBy(made, stands) : undefined;
 	if (unmade !== undefined) return unmade;
+	const came = made.length > 0 ? cameBefore(made, carry) : undefined;
+	if (came !== undefined) return came;
 	if (runs()) {
 		return "a pi on this machine runs this session by now, or its record here can't say that none does, so the tree may be the one it works in";
 	}
@@ -241,17 +254,27 @@ export function notOwnEarlier(
 
 /**
  * Why the folder that `stands` isn't one the arrivals on record
- * `made`, or is one the `carry` arriving came to before; nothing
- * where it is one of theirs and this carry is new to it.
+ * `made`; nothing where it is one of theirs.
  */
 function notMadeBy(
 	made: readonly ReturnType<typeof arrivedOf>[],
-	carry: string | undefined,
 	stands: string | undefined,
 ): string | undefined {
 	if (stands === undefined || !made.some((one) => one.stood === stands)) {
 		return `the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since, ${STAYS}`;
 	}
+	return undefined;
+}
+
+/**
+ * Why the `carry` arriving can't be told from one the arrivals on
+ * record `made` list as having come to the place before; nothing
+ * where it is new to them.
+ */
+function cameBefore(
+	made: readonly ReturnType<typeof arrivedOf>[],
+	carry: string | undefined,
+): string | undefined {
 	if (carry === undefined) {
 		return "its done file doesn't say when it was written, so this carry can't be told from one that arrived here before";
 	}

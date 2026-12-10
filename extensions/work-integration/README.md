@@ -1349,9 +1349,12 @@ moves the tree out. Where it is the work tool's, of a tree it
 cut, and no carry's record names the place, the word says
 nothing of the folder that stands and the tree is judged as
 before any arrival, by what the carried tree builds on: the
-session has its way back, at the cost that a return with only
-unsaved edits is refused there and a carry that came before is
-known only by git. A tree an arrival made before arrivals wrote such records
+session has its way back, and a carry the record lists still
+moves nothing. It costs that a return with only unsaved edits is
+refused there, and that a folder made again at the place since
+reads as that stale word does: on the carried branch at a commit
+the carried tree builds on, it is put aside as the session's
+own, kept whole. A tree an arrival made before arrivals wrote such records
 stays where it stands until a person moves it out of the place.
 The records read are this account's own, so a room whose
 sessions keep separate state folders judges by less than that; a
