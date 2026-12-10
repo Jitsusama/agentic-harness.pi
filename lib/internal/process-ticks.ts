@@ -451,8 +451,9 @@ function processOf(owner: SpacedOwner): SpacedOwner {
  *
  * For whoever frees what the record holds (`keeps`), a record from
  * before namespaces were kept is not ended by a reader outside the
- * machine's first namespace at all: it may be another seat's process,
- * which that reader's table and /proc never show.
+ * machine's first namespace at all, nor by one that lists namespaces
+ * and can't read its own: it may be another seat's process, which
+ * that reader's table and /proc never show.
  */
 async function standingElsewhere(
 	owner: SpacedOwner,
@@ -472,14 +473,16 @@ async function standingElsewhere(
 	const asking = facts.pidSpace?.();
 	const elsewhere = owner.pidSpace !== undefined;
 	if (elsewhere && owner.pidSpace === asking) return "gone";
-	if (asking === undefined && !(elsewhere && facts.nested !== undefined)) {
-		return "gone";
-	}
+	// A reader that lists namespaces and can't read its own may be a
+	// seat beside the record's: only one with none to list has none.
+	const unread = asking === undefined && facts.nested !== undefined;
 	const spaceless =
 		keeps !== undefined &&
 		!elsewhere &&
-		asking !== undefined &&
-		asking !== MACHINES_OWN;
+		(unread || (asking !== undefined && asking !== MACHINES_OWN));
+	if (asking === undefined && !(unread && (elsewhere || spaceless))) {
+		return "gone";
+	}
 	const untold = (): Standing => {
 		if (spaceless) keeps?.untold?.();
 		return elsewhere || spaceless ? "unknown" : "gone";

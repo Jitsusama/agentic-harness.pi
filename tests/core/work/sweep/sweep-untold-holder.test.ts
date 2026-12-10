@@ -15,7 +15,7 @@ import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
 import { MACHINES_OWN } from "../../../../lib/internal/process/pid-namespace.ts";
 import type { TickFacts } from "../../../../lib/internal/process-ticks.ts";
 import { git } from "../../../support/git-fixture.ts";
-import { IDLE, leaveAlone, OPEN_SESSION } from "../support/idle-worktree.ts";
+import { IDLE, leaveAlone } from "../support/idle-worktree.ts";
 import {
 	disposeAll,
 	exec,
@@ -60,7 +60,9 @@ it("keeps it whole from inside a seat: a day idle, it joins no idle census", asy
 	const tree = await setup.cut("ahead", ["-b", "ahead", "@", "main"]);
 	await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
 	await git(setup.main, "remote", "rename", "origin", "elsewhere");
-	await leaveAlone(setup, tree, IDLE);
+	// No session the mesh knows holds it: one that did would keep it
+	// idle as before, whatever its record's holder.
+	await leaveAlone(setup, tree, IDLE, ["01ended-session"]);
 
 	const outcome = await sweepEndedTrees({
 		exec,
@@ -68,7 +70,7 @@ it("keeps it whole from inside a seat: a day idle, it joins no idle census", asy
 		claims: [],
 		lockPath: setup.lockPath,
 		facts: { ...machine, pidSpace: () => "pid:[4026533008]" },
-		liveSessions: async () => new Set([OPEN_SESSION]),
+		liveSessions: async () => new Set<string>(),
 		busyAmong: async () => new Set(),
 	});
 

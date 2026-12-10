@@ -600,14 +600,18 @@ export interface SweepOutcome {
 	/**
 	 * How many trees it left held because a holder's record names no pid
 	 * namespace and the sweep ran outside the machine's first, where it
-	 * can't tell such a holder ended from one counted elsewhere.
+	 * can't tell such a holder ended from one counted elsewhere. Kept
+	 * whole: judged by neither the ended rules nor the idle ones. A tree
+	 * a record with a holder seen running keeps too, or something in
+	 * use, is not among them; one a quest claims may be.
 	 */
 	heldUntold?: number;
 	/**
 	 * How many more it left held with no holder seen running, since one
-	 * couldn't be told ended for another reason: a listing of the
-	 * machine's processes that missed some, or was no later than the
-	 * record.
+	 * couldn't be told ended for another reason: from a seat, mostly a
+	 * holder whose record names another seat's namespace, which may run
+	 * there; else a listing of the machine's processes that missed some,
+	 * or was no later than the record. Counted as `heldUntold` is.
 	 */
 	heldUnseen?: number;
 	/**
@@ -913,29 +917,51 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const facts = deps.facts ?? systemFacts;
 		const using = await inUseWithNode(deps, deps.memory.recall());
 		if (using.node !== undefined) outcome.node = using.node;
-		// Held with no holder seen running, since one couldn't be told
-		// ended: said on the line, those nothing else keeps.
-		const unseen = new Map<string, boolean>();
+		// Records held with no holder seen running, since one couldn't be
+		// told ended: true where only for a record naming no namespace.
+		const unseen = new Map<HeldTree, boolean>();
 		const heldNow = await deps.memory.heldNow(facts, (tree, spaceless) => {
-			unseen.set(tree.path, spaceless && (unseen.get(tree.path) ?? true));
+			unseen.set(tree, spaceless);
 		});
 		const held = [...heldNow, ...using.trees];
 		const heldPaths = new Set(held.map((tree) => tree.path));
-		for (const tree of using.trees) unseen.delete(tree.path);
-		const spaceless = [...unseen.values()].filter((one) => one).length;
-		if (spaceless > 0) outcome.heldUntold = spaceless;
-		if (unseen.size > spaceless) outcome.heldUnseen = unseen.size - spaceless;
+		// Said on the line by tree, as twin records name one: those no
+		// record with a holder seen running, and nothing in use, keeps.
+		const keptUnseen = new Map<string, boolean>();
+		for (const [tree, spaceless] of unseen) {
+			keptUnseen.set(
+				tree.path,
+				spaceless && (keptUnseen.get(tree.path) ?? true),
+			);
+		}
+		for (const tree of held) {
+			if (!unseen.has(tree)) keptUnseen.delete(tree.path);
+		}
+		const onNoWord = new Set(
+			[...keptUnseen].filter(([, spaceless]) => spaceless).map(([at]) => at),
+		);
+		if (onNoWord.size > 0) outcome.heldUntold = onNoWord.size;
+		if (keptUnseen.size > onNoWord.size) {
+			outcome.heldUnseen = keptUnseen.size - onNoWord.size;
+		}
 		// A tree only the node's word keeps is kept whole: it leaves the
 		// ended trees and joins no idle census either, since the idle rules
 		// take a tree on a branch no remote holds in a checkout with no
 		// origin, which the ended rules keep, and the node's word may only
-		// ever keep. One that something here holds too is idle as before.
+		// ever keep. So may a holder that couldn't be ended on a guess,
+		// whose tree the ended rules judged before it was kept. One that
+		// something else here holds too is idle as before.
 		const byNode = new Set(using.byNode);
-		const onlyByNode = new Set(using.byNode.map((tree) => tree.path));
+		const onlyKept = new Set([
+			...using.byNode.map((tree) => tree.path),
+			...onNoWord,
+		]);
 		for (const tree of held) {
-			if (!byNode.has(tree)) onlyByNode.delete(tree.path);
+			if (!byNode.has(tree) && unseen.get(tree) !== true) {
+				onlyKept.delete(tree.path);
+			}
 		}
-		const heldHere = held.filter((tree) => !onlyByNode.has(tree.path));
+		const heldHere = held.filter((tree) => !onlyKept.has(tree.path));
 		// Kept beside the lock, as one sweep at a time holds it.
 		const endedTurns = turnsAt(
 			join(dirname(deps.lockPath), ENDED_JUDGED),

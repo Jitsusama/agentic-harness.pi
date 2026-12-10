@@ -68,8 +68,6 @@ describe("sweepLine", () => {
 		);
 	});
 
-	// The runs of 5 December were stopped at 80 minutes: a line that left
-	// this out would read as a run that finished.
 	// A run from inside a seat keeps every tree an older harness filed,
 	// so its line says how many, apart from those it couldn't read for.
 	it("says how many it left held on no word of their holders", () => {
@@ -88,6 +86,8 @@ describe("sweepLine", () => {
 		);
 	});
 
+	// The runs of 5 December were stopped at 80 minutes: a line that left
+	// this out would read as a run that finished.
 	it("says that its moment stopped it, and what that left for the next run", () => {
 		expect(
 			sweepLine(
