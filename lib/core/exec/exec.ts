@@ -61,9 +61,37 @@ export async function run(
  */
 const DETAIL_LIMIT = 2000;
 
-/** As much of both streams as says something, in the order they matter. */
+/**
+ * What `gh` says on stderr, and all it says, of an answer it could
+ * not read as JSON: one with no body, or one cut short.
+ */
+const UNREAD_ANSWER = "unexpected end of JSON input";
+
+/**
+ * What those words mean, said after them on their own line, since
+ * some callers keep a failure's first line alone. They name neither
+ * the host nor what became of the call, so three merges on 10 December
+ * read as this side failing while the host was failing, and none said
+ * that a write may have gone through all the same. Most of gh's calls
+ * are reads, so the sentence says that only of a call that was to
+ * change something.
+ */
+const UNREAD_ANSWER_MEANS =
+	"gh could not read the host's answer, which held nothing or was cut short: that is the host or the way to it failing, not what was asked of it. If this was to change something there, it may have changed it all the same, so read it back before asking again.";
+
+/**
+ * As much of both streams as says something, in the order they matter.
+ * Only gh's own words on stderr are read for an answer it could not
+ * read: on a failure stdout is the host's body, or a diff, and what
+ * somebody wrote there is not gh saying so.
+ */
 function failureDetail(result: ExecResult, command: string): string {
-	const said = [result.stderr.trim(), result.stdout.trim()]
+	const heard = result.stderr.trim();
+	const unread = command === "gh" && heard.includes(UNREAD_ANSWER);
+	const said = [
+		unread ? `${heard}. ${UNREAD_ANSWER_MEANS}` : heard,
+		result.stdout.trim(),
+	]
 		.filter((stream) => stream !== "")
 		// The same words on both streams read like two problems.
 		.filter((stream, at, all) => all.indexOf(stream) === at)

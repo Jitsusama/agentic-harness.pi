@@ -368,10 +368,11 @@ than carry what wasn't asked.
 The road answers by how it exits:
 
 - 0: the remote holds the branch at the tree's commit.
-- 10: the remote refused the push. What the road said on stdout is
-  said as the refusal, and git is not tried, since it would be
-  refused the same. A road that can't replace under a lease ends as
-  failed for a replace, not with 10, so git's own lease is tried.
+- 10: the remote refused the push. Where the remote is then read
+  to lack the commit, what the road said on stdout is said as the
+  refusal, and git is not tried, since it would be refused the same.
+  A road that can't replace under a lease ends as failed for a
+  replace, not with 10, so git's own lease is tried.
 - anything else, or past its seconds: the road itself failed.
 
 The remote is asked what it holds before the road runs and after.
@@ -379,11 +380,15 @@ Before, so a push with nothing new says so and runs no road. After,
 since how the road ended and what the remote holds are two facts: a
 road cut off once the remote had answered has pushed, and one that
 says it pushed while the remote reads another commit has not, and
-a 10 is believed only once the remote doesn't hold the commit. Where
-the remote can't be read back, a road that exited 0 is taken at its
-word. The read is `ls-remote` of the one ref by protocol 2, which
-reads nothing of the store; it asks the remote's fetch side, so a
-checkout that pushes where it doesn't fetch from is read wrongly.
+a 10 is believed only once the remote was read back and doesn't
+hold the commit. Where the remote can't be read back, a road that
+exited 0 is taken at its word, and one that exited 10 has failed, so
+git tries: a carrier's tool can end 10 for a fault of its own, and
+a refusal ends the push. What it said on stdout is still said
+first, as the remote's words would be. The read is `ls-remote` of
+the one ref by protocol 2, which reads nothing of the store; it
+asks the remote's fetch side, so a checkout that pushes where it
+doesn't fetch from is read wrongly.
 
 A road carries a push and never stands in its way. Where it fails
 and the remote doesn't hold the commit, git's own push is tried,
@@ -402,7 +407,11 @@ git of its own in the tree, and the tree's git settings are the
 fenced session's commands' to write; pi's own git there is held to
 rules a road's is not. After a road that failed, a replace names
 the lease read before the road ran, since a bare lease is read when
-git runs and would take in what arrived meanwhile.
+git runs and would take in what arrived meanwhile. Where the tree
+held no record to read one from, the lease names the branch as
+absent: a first push asked with replace goes, and a branch the
+remote holds that this tree never saw is not replaced. That holds
+for a road that was never taken as for one that ran.
 The withhold goes by the session that pushes, not by who wrote the
 tree's git settings: an unfenced session pushing a tree a fenced
 one wrote in still takes the road, as its push check still runs.
@@ -426,6 +435,17 @@ and so does every push where the config can't be read. A fenced
 session's typed push is never refused, since its `work push` takes
 no road either. Take the entry out, or turn the guard off, to stop
 it; set the guard to `block` to refuse every time.
+
+A road's entry may hold `says`, a sentence of the road's own that
+the refusal passes on in either mode, after what `work push` does
+not carry: the harness knows nothing of the machine, such as where
+those pushes are to go from. It is said on one plain line of
+whole characters, its first 300 at most, with no control
+character or turn of direction. One that is no text, or is cut,
+is said so in that checkout's refusal alone: the road still
+carries, and no other checkout's push hears of it. A sentence
+belongs to the entry it was written in, so a folder spelled twice
+says only what the entry that is its road holds.
 
 ## Trees It Did Not Cut
 
