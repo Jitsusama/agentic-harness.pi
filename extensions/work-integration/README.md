@@ -1169,8 +1169,10 @@ when a remote has them all; `needs` names what a remote holds that
 the tree needs first, each commit with the remote branch it was on
 (with no bundle, the head itself). A carry from one cloud room to
 another also bundles what a remote has and the room's store lacks,
-since the room it arrives on makes the tree from its own store and
-asks origin nothing (a carry to any other machine is as before,
+since the room it arrives on makes the tree from its own store, and
+asks origin only for a branch that store lacks a needed commit of,
+which the store then fetches once (a carry to any other machine is
+as before,
 since that machine fetches what the bundle left out): a branch
 pushed since the store's image goes in the bundle, which then needs
 only commits the store holds. On a room the store, not the tree,

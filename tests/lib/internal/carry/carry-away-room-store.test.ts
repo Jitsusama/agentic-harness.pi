@@ -443,7 +443,7 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 		expect(await git(there, "rev-parse", "HEAD~1")).toBe(later);
 	});
 
-	it("is still refused on a room whose store is behind the one it left, for the commit it was cut from", async () => {
+	it("is still refused on a room whose store is behind the one it left and can't fetch the commit it was cut from", async () => {
 		const { origin, room, far } = await twoRooms();
 		const later = await mainMoved(origin);
 		await git(room.store, "fetch", "-q", "upstream", "main:main");
@@ -454,8 +454,10 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 		const arrived = await arriveOn(made, far, into);
 
 		expect(tree?.needs).toEqual([{ commit: later, on: "origin/main" }]);
-		expect(arrived.why).toBe(
-			`It needs ${later} from origin/main, which the room's store doesn't hold yet, so arrive again once the store has caught up with origin.`,
+		expect(arrived.why).toMatch(
+			new RegExp(
+				`^It needs ${later} from origin/main, which the room's store doesn't hold yet, and its store couldn't fetch main from origin: `,
+			),
 		);
 	});
 });
