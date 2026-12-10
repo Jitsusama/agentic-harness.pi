@@ -638,7 +638,7 @@ const MADE_AGAIN = new Set([
  * Anything else, a change, an untracked file, an ignored plain file or
  * an ignored folder of any other name, is work found only there.
  */
-function madeAgain(tree: string, line: string): boolean {
+export function madeAgain(tree: string, line: string): boolean {
 	const ignored = /^!! (.+)$/.exec(line)?.[1];
 	if (ignored === undefined) return false;
 	if (ignored.endsWith("/")) {

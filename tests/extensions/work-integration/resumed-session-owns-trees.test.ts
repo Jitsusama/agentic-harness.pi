@@ -17,6 +17,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import workIntegration from "../../../extensions/work-integration/index.ts";
 import { installHost, withSession } from "../../../lib/core/session/index.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
+import { pidNamespaceHere } from "../../../lib/internal/process/pid-namespace.ts";
 import { treeRecordDir } from "../../../lib/internal/work-records.ts";
 import { sessionHost } from "../../support/session-host.ts";
 import { activateWith } from "../support/review-extension.ts";
@@ -79,6 +80,7 @@ it("names the new host's process on a resumed session's trees, leaving others' a
 		),
 	);
 
+	const space = pidNamespaceHere();
 	await vi.waitFor(
 		() =>
 			expect(
@@ -90,6 +92,9 @@ it("names the new host's process on a resumed session's trees, leaving others' a
 					startedAt: RESTARTED,
 					session: "a",
 					host: "test-host",
+					// The namespace the host's pid is counted in, where the
+					// machine names one, as a plain pi's record says its own.
+					...(space === undefined ? {} : { pidSpace: space }),
 				},
 			]),
 		// Under vitest's own 5 s limit, so a red says why rather than that

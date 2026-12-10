@@ -23,6 +23,7 @@ import {
 import { writerHold } from "../../../lib/internal/session/writer-hold.ts";
 import { carryLeases } from "../../../lib/mesh/lease.ts";
 import { nodeSocket } from "../../../lib/mesh/node.ts";
+import { MESH_CARRY } from "../../../lib/mesh/own-window.ts";
 import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
 import { createReadFront } from "../../../lib/mesh/reading.ts";
 import { markCarriedStill } from "../carrying.ts";
@@ -44,7 +45,7 @@ import type { Steerer } from "./steerer.ts";
 import type { Waits } from "./waits.ts";
 
 /** The name the mesh carries its peer's session under across a rollover. */
-export const CARRY_NAME = "mesh";
+export const CARRY_NAME = MESH_CARRY;
 
 /**
  * Where the node serves, read from `env` alone. Made out here because

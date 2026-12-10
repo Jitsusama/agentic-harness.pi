@@ -44,8 +44,10 @@ import {
 	sinceLastVisit,
 	tallyReceptions,
 } from "../../../lib/core/review/index.ts";
+import { changeKey } from "../../../lib/core/review/posting/posting.ts";
 import { count } from "../../../lib/ui/count.ts";
-import { noteRead, reachNow } from "../asked.ts";
+import { noteRead, type Reach, reachNow } from "../asked.ts";
+import { begunByOthers } from "../begun.ts";
 import {
 	CHECKS_POLL_MS,
 	type ChecksReading,
@@ -220,6 +222,50 @@ async function seeChange(
 	);
 }
 
+/** A branch by its short name, however its host spells the ref. */
+const shortOf = (ref: string) => ref.replace(/^refs\/heads\//, "");
+
+/**
+ * The changes `bound`'s host puts in its stack, each by the key a
+ * change is kept by, where the run follows another's words and a
+ * pointing line stands: what that line may take the change in by
+ * (begun.ts). None where the host reads no stack, or where a head
+ * in it is named as its trunk is: a host that derives a stack from
+ * branch names puts every change based on the trunk beneath such a
+ * head, as a fork's own trunk is, so that stack joins nothing. Not
+ * told where the host can't say now.
+ */
+async function matesWhereLed(
+	bound: BoundTarget,
+	ctx: ExtensionContext,
+	reach: Reach,
+): Promise<string[] | undefined> {
+	if (reach === undefined || !begunByOthers(ctx)) return undefined;
+	let stack: Awaited<ReturnType<BoundTarget["stack"]>>;
+	try {
+		stack = await bound.stack();
+	} catch {
+		return undefined;
+	}
+	if (stack === null) return [];
+	const { trunk } = stack;
+	if (
+		trunk !== undefined &&
+		stack.nodes.some((node) => shortOf(node.ref) === shortOf(trunk))
+	) {
+		return [];
+	}
+	return stack.nodes.flatMap((node) => {
+		if (node.change === undefined) return [];
+		const { ref, url } = node.change;
+		const key = changeKey({
+			label: ref.label,
+			...(url === undefined ? {} : { url }),
+		});
+		return key === undefined ? [] : [key];
+	});
+}
+
 /** The whole diff, stored so a big one stays reachable. */
 async function seeDiff(
 	bound: BoundTarget,
@@ -237,7 +283,14 @@ async function seeDiff(
 	const diff = await bound.diff();
 	const model = await bound.diffModel();
 	if (bound.target.kind === "change") {
-		noteRead(ctx, bound.target.change, before?.url, before?.headCommit, reach);
+		noteRead(
+			ctx,
+			bound.target.change,
+			before?.url,
+			before?.headCommit,
+			reach,
+			await matesWhereLed(bound, ctx, reach),
+		);
 	}
 	return say(
 		citeListing(openSessionStore(ctx), {

@@ -31,11 +31,16 @@ of them stays its own: seats of unrelated work share a room and its
 absence never ends, so the room's word names no seat's goal, and a
 session there is away with the goal said in it or with the room's
 own. A call held there tells the model to pass it to its orchestrator
-in one line, which reaches you through optimus's steward. A line
-typed on a room ends nothing, since a room's start types its brief
-as one. Saying you are back ends it there only until the next session
-starts or reloads, which goes away again: nobody sits at a room to
-answer the dialog that would wait for them.
+in one line, which reaches you through optimus's steward.
+
+Each session there goes away by itself and writes nothing on the
+room's word, which every seat follows: a seat starting once sent the
+others away, the ones you were typing in among them. A line you type
+in a room's seat, from a window joined to it, brings that seat back
+alone; the brief its start hands pi and a line a peer wrote do not.
+Saying you are back ends it for the room until the next session
+starts or reloads, which goes away again, itself alone: nobody sits
+at a room to answer the dialog that would wait for them.
 
 ## While You Are Away
 
@@ -230,6 +235,24 @@ What counts as asking you, away or not (`here.ts`):
   as it was. A plain pi and a
   conversation a window views are left alone. Read in the launcher
   alone, it stays listed until you write to it or open it.
+
+With you not away, a run that ends again on the line it last said,
+a `Needs you:` or a `Blocked:` alike, with no word of yours since,
+says nothing anew: the row stands as it first stood, with the reply
+that first said it. On 9 December a seat ended eleven runs in
+seventeen minutes on one `Needs you:` line, each started by a peer's
+message, and you were told of the one ask eleven times. An ask whose
+line changed by a word is another ask and is said, so a reply that
+only rewords its ask still tells you again. Said as before: a reply
+that answers a line of yours, a `Blocked:` that names nothing, and
+a line nothing is saying though its file holds it.
+
+The line is the ask's name. A reply that asks something else and
+ends on the very line that stands is taken for the ask you have, and
+its row keeps the first reply until you write. While you are away it
+is the same for a `Blocked:` a run rests on: the line it last said is
+not said anew, and its notice comes once. A reply to words you sent
+from the launcher is said all the same, since those end no absence.
 
 Your words from the launcher take these back as a typed line does,
 unless they were written before the want first stood.

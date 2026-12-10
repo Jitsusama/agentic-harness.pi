@@ -91,11 +91,7 @@ import {
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
-import {
-	blockedLine,
-	endingOf,
-	restingLine,
-} from "../../lib/internal/session/ending.ts";
+import { endingOf, restingLine } from "../../lib/internal/session/ending.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import {
@@ -131,7 +127,7 @@ import {
 	movedOn,
 	moveWaits,
 } from "./held-back.ts";
-import { BLOCKED_UNSAID, hereWants } from "./here.ts";
+import { hereWants } from "./here.ts";
 import { afterJobWait, freshJobWait } from "./job-wait.ts";
 import {
 	afterRun,
@@ -379,7 +375,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	};
 
 	/** A run settled while away: send it back to work, or let it rest. */
-	const keepGoing = (finished: RunSummary) => {
+	const keepGoing = (finished: RunSummary, answers: boolean) => {
 		const since = snapshot().since;
 		if (since === undefined) return;
 		const progress = planProgress();
@@ -425,12 +421,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			reached.blockedSaid.clear();
 		}
 		if (verdict.kind === "rest" && verdict.why === "blocked") {
-			wanting.say(
-				"blocked",
-				blockedLine(finished.lastText) || BLOCKED_UNSAID,
-				undefined,
-				finished.lastText,
-			);
+			here.restedBlocked(finished.lastText, answers);
 			reachUnlessWanted(
 				"blocked",
 				blockedNotice(where(), since, finished.lastText, reached),
@@ -773,8 +764,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			waitForAnswer(ctx, finished);
 			return;
 		}
-		// Their absence judges this run, which answers any line of theirs.
-		here.passed();
+		// Their absence judges this run, which answers any line of theirs:
+		// words from the launcher, since a line typed here ended it.
+		const answers = here.passed();
 		if (settledAborted(event) || ran.aborted) {
 			// A steer stopped it, not the person: they are still away, and
 			// the run stays stopped, as the steer asked.
@@ -784,7 +776,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			return;
 		}
 		const finished = answerJobWait(ctx, ran);
-		if (finished) keepGoing(finished);
+		if (finished) keepGoing(finished, answers);
 	});
 
 	pi.registerCommand("away", {

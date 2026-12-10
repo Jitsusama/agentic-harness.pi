@@ -27,6 +27,7 @@ import {
 	type Knowing,
 	markOwner,
 	type Owner,
+	SETTLED_OPENS,
 	settleWaiting,
 	verdictsFile,
 	verdictsIn,
@@ -153,7 +154,7 @@ export function watchSettling(waiting: Waiting): SettleWatch {
 /** What a session is told when what it raised for the person settles. */
 export function settledText(items: readonly WaitingItem[]): string {
 	const named = items.map((one) => `${one.id} (${one.title})`).join(", ");
-	return `No longer waiting on the person: ${named}. The desktop found ${items.length === 1 ? "it" : "them"} done, or the person cleared ${items.length === 1 ? "it" : "them"}. Carry on with what waited on ${items.length === 1 ? "it" : "them"}.`;
+	return `${SETTLED_OPENS}${named}. The desktop found ${items.length === 1 ? "it" : "them"} done, or the person cleared ${items.length === 1 ? "it" : "them"}. Carry on with what waited on ${items.length === 1 ? "it" : "them"}.`;
 }
 
 /**

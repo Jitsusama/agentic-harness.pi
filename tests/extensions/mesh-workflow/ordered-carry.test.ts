@@ -126,7 +126,7 @@ function session(
 					},
 				};
 			},
-			carry: async (to, stamp) => {
+			carry: async ({ to }, stamp) => {
 				did.push(`carry to ${to}`);
 				carriedAt.push(stamp);
 				await (over.carry ?? (async () => {}))();

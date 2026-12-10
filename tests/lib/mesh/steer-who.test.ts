@@ -23,6 +23,7 @@ import {
 	takeSteers,
 	waitingSteers,
 } from "../../../lib/mesh/steer.ts";
+import { takenFrom } from "../../../lib/mesh/steer-who.ts";
 
 let root: string;
 beforeEach(() => {
@@ -76,6 +77,45 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 		expect(read, "never an act the person's path takes").not.toHaveProperty(
 			"act",
 		);
+	});
+
+	// The node copies what the room it goes to declared of its pi-carry
+	// (lib/internal/carry/arrival-takes.ts): its word is kept as it came
+	// for the session to judge, and one that is no line is kept as a
+	// word that couldn't be read, never as a node that didn't ask.
+	it("keeps the word of the room it goes to, where its node wrote one", () => {
+		const ordered = {
+			act: "ordered-carry",
+			to: "penelope",
+			why: "its camera work needs the Mac",
+			by: "WCJQSG",
+			from: "WCJQSG",
+		};
+		const taking = (takes: unknown) =>
+			steerFrom(JSON.stringify({ ...ordered, takes }), "f")?.ordered;
+
+		expect(taking('{"takes":1,"roomTrees":true}')).toEqual({
+			to: "penelope",
+			why: "its camera work needs the Mac",
+			by: "WCJQSG",
+			takes: '{"takes":1,"roomTrees":true}',
+		});
+		expect(taking("unsaid")?.takes, "a room that declared nothing").toBe(
+			"unsaid",
+		);
+		expect(
+			steerFrom(JSON.stringify(ordered), "f")?.ordered,
+			"none from a node that wrote none",
+		).not.toHaveProperty("takes");
+		for (const [what, takes] of [
+			["an object", { takes: 1, roomTrees: true }],
+			["a yes", true],
+			["null", null],
+			["a line far past any a pi-carry prints", "x".repeat(401)],
+		] as const) {
+			expect(taking(takes)?.takes, what).toBe("unread");
+		}
+		expect(taking("")?.takes, "an empty word is still a word").toBe("");
 	});
 
 	it("takes no ordered carry that claims the person or misses its words", () => {
@@ -517,5 +557,51 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 				said,
 			).toBeUndefined();
 		}
+	});
+});
+
+// The node puts a carry a session asked of itself in the inbox of the
+// address the session goes by, its quest's where it is on one, stamped
+// with that address; an orchestrator's order lies in the same inbox
+// stamped with the orchestrator's, a quest above.
+describe("an ordered carry taken from an inbox", () => {
+	const carried = (by: string, here?: string) => {
+		const read = steerFrom(
+			JSON.stringify({
+				act: "ordered-carry",
+				to: "penelope",
+				why: "its build needs more cores",
+				by,
+				from: by,
+			}),
+			"f",
+			here,
+		)?.ordered;
+		if (read === undefined) throw new Error(`no ordered carry by ${by}`);
+		return read;
+	};
+
+	it.each([
+		["as the node stamps it", "SEAT01"],
+		["in small letters", "seat01"],
+	])(
+		"is the session's own asking where it names the address of that inbox: %s",
+		(_how, by) => {
+			expect(takenFrom(carried(by), inboxOf(root, "seat01"))).toEqual({
+				to: "penelope",
+				why: "its build needs more cores",
+				by: "SEAT01",
+				itself: true,
+			});
+		},
+	);
+
+	it.each([
+		["an orchestrator's address", "WCJQSG", undefined],
+		["this machine's node", "node@skiff", "skiff"],
+	])("is left as it was read where it names %s", (_whose, by, here) => {
+		const read = carried(by, here);
+
+		expect(takenFrom(read, inboxOf(root, "SEAT01"))).toBe(read);
 	});
 });

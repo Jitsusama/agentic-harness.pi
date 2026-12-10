@@ -66,3 +66,22 @@ export async function commit(
 	await git(path, "commit", "-q", "-m", `add ${file}`);
 	return git(path, "rev-parse", "HEAD");
 }
+
+/**
+ * Whether the repository of `tree` holds `file`'s bytes as an object,
+ * as it does once a git of its own has hashed that file.
+ */
+export async function holdsBytesOf(
+	tree: string,
+	file: string,
+): Promise<boolean> {
+	const id = await run("git", ["hash-object", "--no-filters", file]);
+	const has = await exec("git", [
+		"-C",
+		tree,
+		"cat-file",
+		"-e",
+		id.stdout.trim(),
+	]);
+	return has.code === 0;
+}

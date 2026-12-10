@@ -21,6 +21,7 @@ import { keepOwnChanges } from "./bus.ts";
 import type { Handing } from "./handing.ts";
 import type { HeavyWork } from "./heavy.ts";
 import type { MeshState } from "./mesh.ts";
+import { ownWindowNow } from "./own-window.ts";
 import type { Waits } from "./waits.ts";
 
 /** Give the new `peer` what the session noted and kept before it. */
@@ -39,6 +40,8 @@ export function pickUpKept(
 	if (peer.moving) m.moving.look();
 	// Read from the log pi holds, so the cutover need read no log.
 	if (branch.some(isPersonWords)) peer.setDriven();
+	// Said in its presence from the start, for a sender to read.
+	ownWindowNow(m);
 	// Today's usage, carried in its last presence or counted from its log.
 	if (!peer.usage) {
 		peer.setUsage(usageFromLog(branch, new Date()));

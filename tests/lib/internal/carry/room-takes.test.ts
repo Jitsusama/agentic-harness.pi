@@ -12,10 +12,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	takesSaid,
+	UNREAD,
+	UNSAID,
+} from "../../../../lib/internal/carry/arrival-takes.ts";
+import {
 	type LeavingFrom,
 	refusesRooms,
 	roomRefuses,
 	roomRefusesCarry,
+	roomRefusesOrdered,
 	toThePerson,
 } from "../../../../lib/internal/carry/room-takes.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -126,10 +132,48 @@ describe("a carry to a room", () => {
 
 		expect(roomRefuses(ROOM, [named, led], here)).toBeUndefined();
 		expect(roomRefuses(ROOM, [led, named], here)).toBeUndefined();
-		expect(
-			roomRefuses(ROOM, [led], here),
-			"spelled only as the link leads, it is still no place a room takes",
-		).toBe(`it holds ${led}, which ${ROOM} doesn't take`);
+	});
+
+	// A room's work tool cuts a tree in the shared trees and records it
+	// by where it lies on the room's disk alone: each session working in
+	// such a repository holds one, which a room makes all the same.
+	it("isn't refused for a tree its records spell only as home's link leads, by its name or as its src", () => {
+		const disk = join(root, "disk", "trees");
+		const led = standing(join(disk, "app", "src"));
+		const whole = standing(join(disk, "whole"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [led], here), "as its src").toBeUndefined();
+		expect(roomRefuses(ROOM, [whole], here), "by its name").toBeUndefined();
+		expect(refusesRooms([led, whole], here), "from afar").toBeUndefined();
+	});
+
+	it("is refused for one lying deeper there, named as home's link reaches it, and for one under a hidden name, named as it stands", () => {
+		const disk = join(root, "disk", "trees");
+		const deeper = standing(join(disk, "app", "src", "lib"));
+		const hidden = standing(join(disk, ".app", "src"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [deeper], here), "deeper").toBe(
+			`it holds ~/world/trees/app/src/lib, which ${ROOM} doesn't take`,
+		);
+		expect(roomRefuses(ROOM, [hidden], here), "hidden").toBe(
+			`it holds ${hidden}, which ${ROOM} doesn't take`,
+		);
+	});
+
+	it("is refused for a tree outside home that no link of home's trees leads to", () => {
+		const disk = join(root, "disk", "trees");
+		const beside = standing(join(root, "disk", "other", "app", "src"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		mkdirSync(disk, { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [beside], here)).toBe(
+			`it holds ${beside}, which ${ROOM} doesn't take`,
+		);
 	});
 
 	it("names the first it wouldn't take and counts the rest", () => {
@@ -232,6 +276,202 @@ describe("a tree a carry leaves here", () => {
 	});
 });
 
+// A leaving machine can't see a room, and a room whose pi-carry is
+// older than its harness refuses a tree bound for its shared trees
+// once the session has ended here. So the room says what its
+// pi-carry takes, its node's order carries that word, and the session
+// is kept here, running, where the word doesn't say such a tree is
+// made.
+describe("a carry whose order holds the room's word on what its arrival takes", () => {
+	const made: string[] = [];
+	afterEach(() => removeAll(made));
+
+	/** What every refusal by the word says of such a tree. */
+	const ONLY_SAID = `which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so`;
+
+	/** A disk whose marks are a room's, or not. */
+	const said = (room: boolean) => takesSaid({ isFolder: () => room });
+
+	/** A tree on a branch at home's world/trees, as a room's own lies. */
+	const shared = async (name = "app") =>
+		cloneAt(
+			await bareOrigin(made),
+			join(here.home, "world", "trees", name, "src"),
+		);
+
+	it("is refused for a tree bound for the room's shared trees where the room said nothing", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[cut, tree],
+				exec,
+				here,
+			),
+		).toBe(
+			`it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room declared nothing of its pi-carry: \`pi-carry takes\`, run there, prints what to declare`,
+		);
+	});
+
+	// An empty word is one the node wrote, so it is no order from a
+	// node that writes none, which would go as before.
+	it("is refused the same for an empty word", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered({ to: ROOM, takes: "" }, [tree], exec, here),
+		).toMatch(/and the room declared nothing of its pi-carry: /);
+	});
+
+	// What mends it lies with whatever wrote the word, a node or a
+	// later pi-carry, so it isn't said as a room that declared none.
+	it.each([
+		["one its order couldn't keep", UNREAD],
+		["one of a later shape", '{"takes":2,"roomTrees":true}'],
+	])(
+		"is refused for it where the word that came is %s, saying it can't be read",
+		async (_, takes) => {
+			const tree = await shared();
+
+			expect(
+				await roomRefusesOrdered({ to: ROOM, takes }, [tree], exec, here),
+			).toBe(
+				`it holds ~/world/trees/app/src, ${ONLY_SAID}, and what came as the room's word is no line this harness reads: \`pi-carry takes\`, run there, prints one`,
+			);
+		},
+	);
+
+	// A room's own work tool records such a tree by where it lies on
+	// the room's disk alone, which home's link leads to: the tree a
+	// session leaving one room for another holds.
+	it("is refused for a tree its records spell as home's link leads, once, however often it is recorded", async () => {
+		const disk = join(root, "disk", "trees");
+		const led = await cloneAt(await bareOrigin(made), join(disk, "app", "src"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+		const named = join(here.home, "world", "trees", "app", "src");
+		const going = { to: ROOM, takes: UNSAID };
+		const refused = `it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room declared nothing of its pi-carry: \`pi-carry takes\`, run there, prints what to declare`;
+
+		expect(await roomRefusesOrdered(going, [led], exec, here)).toBe(refused);
+		expect(
+			await roomRefusesOrdered(going, [led, named], exec, here),
+			"by both spellings",
+		).toBe(refused);
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: said(true) },
+				[led],
+				exec,
+				here,
+			),
+			"where the room says it makes one",
+		).toBeUndefined();
+	});
+
+	it("is refused for it where the room's pi-carry says it makes no such tree", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: said(false) },
+				[tree],
+				exec,
+				here,
+			),
+		).toBe(
+			`it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room's pi-carry says it makes none`,
+		);
+	});
+
+	it("goes where the room's pi-carry says it makes such a tree", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: said(true) },
+				[cut, tree],
+				exec,
+				here,
+			),
+		).toBeUndefined();
+	});
+
+	// A node from before the word wrote none: judged as it always was.
+	it("goes as before where its order holds no word", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered({ to: ROOM }, [cut, tree], exec, here),
+		).toBeUndefined();
+	});
+
+	// Every pi-carry puts a tree in the work broker's trees.
+	it("is never refused by the word for a tree the broker cut", async () => {
+		expect(
+			await roomRefusesOrdered({ to: ROOM, takes: UNSAID }, [cut], exec, here),
+		).toBeUndefined();
+	});
+
+	it("isn't refused for a tree the carry leaves here, on no branch or gone", async () => {
+		const tree = await shared();
+		await git(tree, "checkout", "-q", "--detach");
+		const gone = join(here.home, "world", "trees", "gone", "src");
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[tree, gone],
+				exec,
+				here,
+			),
+		).toBeUndefined();
+	});
+
+	it("says the first such tree and counts the rest", async () => {
+		const one = await shared();
+		const other = await shared("lib");
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[one, other],
+				exec,
+				here,
+			),
+		).toMatch(/^it holds ~\/world\/trees\/app\/src and 1 more, which /);
+	});
+
+	// What no room takes is said first, as it always was: the word
+	// changes nothing a room's name alone already refuses.
+	it("says a tree no room takes before the room's word", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: ROOM, takes: UNSAID },
+				[tree, checkout],
+				exec,
+				here,
+			),
+		).toBe(`it holds ~/src/app, which ${ROOM} doesn't take`);
+	});
+
+	it("asks nothing of a machine that is no room, whatever word came", async () => {
+		const tree = await shared();
+
+		expect(
+			await roomRefusesOrdered(
+				{ to: "laptop", takes: UNSAID },
+				[tree],
+				exec,
+				here,
+			),
+		).toBeUndefined();
+	});
+});
+
 // A done file names a tree by where it lies under home, and a room
 // puts it there under its own, so one lying outside home has no place
 // a room could be told.
@@ -243,6 +483,28 @@ describe("a tree the broker cut outside home", () => {
 
 		expect(roomRefuses(ROOM, [tree], outside)).toBe(
 			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
+	});
+
+	// A room whose home lies off its disk keeps the broker's trees in a
+	// hidden folder of the shared trees, which home's link reaches too.
+	// Another room keeps its own elsewhere and takes no hidden name, so
+	// such a tree arrives nowhere: refused here, while the session runs.
+	it("is refused for a room where it lies in a hidden folder of the shared trees", () => {
+		const disk = join(root, "disk", "trees");
+		const lane = {
+			home: here.home,
+			trees: join(disk, ".work", "lane", "trees"),
+		};
+		const tree = standing(join(lane.trees, "cut"));
+		mkdirSync(join(here.home, "world"), { recursive: true });
+		symlinkSync(disk, join(here.home, "world", "trees"));
+
+		expect(roomRefuses(ROOM, [tree], lane)).toBe(
+			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
+		expect(refusesRooms([tree], lane), "from afar").toBe(
+			`it holds ${tree}, which no room takes`,
 		);
 	});
 });

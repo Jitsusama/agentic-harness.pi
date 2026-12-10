@@ -192,7 +192,7 @@ function orderedHere() {
 		abort: () => did.push("abort"),
 		holds: async () => undefined,
 		hold: () => ({ release: () => undefined, carried: () => undefined }),
-		carry: async (to) => {
+		carry: async ({ to }) => {
 			did.push(`carry to ${to}`);
 		},
 		refuse: async () => undefined,
@@ -287,6 +287,40 @@ describe("a carry steered in to a session whose last carry never left", () => {
 		await steeredWith(one, { act: "carry", to: "penelope", from: "joel" });
 
 		expect(order).toEqual(["looked", "carry to penelope"]);
+	});
+});
+
+// The session here goes by an address that isn't its id's, as one on a
+// quest goes by its quest's: the node stamps its own carry with it.
+describe("a carry steered in through the inbox of the address it names", () => {
+	const taking = () => {
+		const taken: unknown[] = [];
+		const one = sessionTaking({
+			order: (ordered) => taken.push(ordered),
+			carry: () => undefined,
+		});
+		return { one, taken };
+	};
+
+	it("reaches the session as the carry it asked of itself", async () => {
+		const { one, taken } = taking();
+
+		await steeredWith(one, { ...ORDERED, by: ADDRESS, from: ADDRESS });
+
+		expect(taken).toEqual([
+			expect.objectContaining({ to: "penelope", by: ADDRESS, itself: true }),
+		]);
+	});
+
+	it("reaches it as an order where it names another address", async () => {
+		const { one, taken } = taking();
+
+		await steeredWith(one, ORDERED);
+
+		expect(taken).toEqual([
+			expect.objectContaining({ to: "penelope", by: "Z9Y8X7" }),
+		]);
+		expect(taken[0]).not.toHaveProperty("itself");
 	});
 });
 

@@ -214,7 +214,26 @@ describe("the record of a tree an arrival made", () => {
 	});
 
 	// A tree the work tool cut is its provider's, whoever arrives in it.
-	it("says nothing of an arrival on a record something other than a carry made, which names the session", async () => {
+	it("says nothing of an arrival on a record something other than a carry made, where the tree stood already", async () => {
+		const { records, tree, holding } = arrivedAt();
+		const cut = {
+			identity: { key: "worktree-app", shareable: false },
+			path: tree,
+			providerId: "git-worktree",
+			sessions: [SESSION],
+		};
+		createTreeMemory(records).remember(cut);
+
+		const unheld = await holdArrived({ ...holding, carry: "t1" }, tree, false);
+
+		expect(unheld).toBeUndefined();
+		expect(recordIn(records)).toEqual(cut);
+	});
+
+	// Its session came back to the machine that cut it, and the folder
+	// that stands there by now is the arrival's: the record stays its
+	// provider's and is told which folder that is, and by which carry.
+	it("says the folder on the work tool's own record, which names the session, for a tree it made there", async () => {
 		const { records, tree, holding } = arrivedAt();
 		const cut = {
 			identity: { key: "worktree-app", shareable: false },
@@ -225,9 +244,13 @@ describe("the record of a tree an arrival made", () => {
 		createTreeMemory(records).remember(cut);
 
 		const unheld = await holdArrived({ ...holding, carry: "t1" }, tree, true);
+		await holdArrived({ ...holding, carry: "t2" }, tree, false);
 
 		expect(unheld).toBeUndefined();
-		expect(recordIn(records)).toEqual(cut);
+		expect(recordIn(records)).toMatchObject({
+			...cut,
+			arrived: { stood: standsAs(tree), carries: ["t1", "t2"] },
+		});
 	});
 
 	it("says the folder on a record of another's it keeps for a tree it made, which a return isn't put aside by", async () => {

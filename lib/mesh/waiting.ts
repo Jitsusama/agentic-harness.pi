@@ -105,6 +105,13 @@ export function isSignal(signal: string): boolean {
 const BY_PERSON: Knowing = { by: "person" };
 
 /** One thing a quest has waiting on its person. */
+/**
+ * How a session is told that what it raised for the person settled
+ * (extensions/mesh-workflow/wait.ts): the turn that says so is the
+ * session's own work going on, and is known by this opening.
+ */
+export const SETTLED_OPENS = "No longer waiting on the person: ";
+
 export interface WaitingItem {
 	/** Its own name within the quest, so it can be replaced or settled. */
 	readonly id: string;

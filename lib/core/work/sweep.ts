@@ -77,6 +77,12 @@ import {
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
 import { judgedByNode, NO_NODE_FREES } from "./node-frees.ts";
 import { blindSaid, type NodeTally } from "./node-stands.ts";
+import {
+	bringHome,
+	CAME_HOME,
+	clearGoing,
+	noteGoing,
+} from "./sweep-aside-going.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
 	checkoutOf,
@@ -121,6 +127,7 @@ import {
 	standingRepository,
 	takeOrphan,
 } from "./sweep-orphan.ts";
+import { putAside } from "./sweep-put-aside.ts";
 import type { GitRefusal } from "./sweep-refused.ts";
 import { markEnded, restingSince, STOOD_DOWN_REST_MS } from "./sweep-rest.ts";
 import {
@@ -143,10 +150,11 @@ import {
 	ENDED_AT_HELD_COMMIT,
 	ENDED_AT_PIN,
 	ENDED_ON_BRANCH,
+	ENDED_PUT_ASIDE,
 	endedByProvider,
 	stoppedRemoval,
 } from "./sweep-why.ts";
-import { KEPT_UNHELD_COMMIT, orphanedTrees } from "./tidy.ts";
+import { KEPT_UNCOMMITTED, KEPT_UNHELD_COMMIT, orphanedTrees } from "./tidy.ts";
 import { pinnedCommit } from "./tree.ts";
 
 /** The provider a git worktree's record names. */
@@ -184,6 +192,36 @@ const VERDICTS_SAVED_EVERY_MS = 30 * 1000;
  */
 const UNPUSHED_KEPT =
 	"no remote holds its branch, and git can't show its branch holds all it has";
+
+/**
+ * What follows a keep's reason where the tree's work was to be put
+ * aside and couldn't be, before why not.
+ */
+const NOT_ASIDE = "; not put aside: ";
+
+/** Why a run that paces no removals puts no tree's work aside. */
+const ASIDE_UNPACED =
+	"this sweep paces no removals, as one inside a session's host doesn't";
+
+/**
+ * Why not where a quest claims the tree, or did: one its node counts
+ * spent is kept from going aside all the same.
+ */
+const ASIDE_CLAIMED = "a quest claimed it, so its work may be wanted still";
+
+/** Why not where nothing recorded the tree's cutting. */
+const ASIDE_UNRECORDED =
+	"nothing recorded its cutting, so it may be wanted still";
+
+/** Why not where git didn't read a snapshot's reflog. */
+const ASIDE_UNREAD =
+	"git didn't read its reflog, so it may sit at its pin still";
+
+/**
+ * Why not where the tree's HEAD has not stood still a day, or its git
+ * can't be found to say.
+ */
+const ASIDE_UNSETTLED = "its HEAD is not known to have stood still a day";
 
 /**
  * `kept`, written only while `ours` says the sweep holds its lock, so a
@@ -468,6 +506,13 @@ export interface SweptTree {
 	 * a line of the log never names a path alone (sweep-why.ts).
 	 */
 	why: string;
+	/**
+	 * The ref in its repository that holds the work it had and no
+	 * commit, branch or remote did, where that was put aside before it
+	 * went (sweep-put-aside.ts); the ref's commit says how to bring the
+	 * tree back.
+	 */
+	aside?: string;
 }
 
 /** A tree the sweep left, and why. */
@@ -823,6 +868,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 	// Whether it got past standing down: only then is there an end to
 	// rest after.
 	let pastStandingDown = false;
+	let home: ReturnType<typeof bringHome>;
 	try {
 		// Asked once its turn is won, before anything is asked, read or
 		// removed: a run that begins under an armed act does none of its
@@ -833,6 +879,16 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			return outcome;
 		}
 		pastStandingDown = true;
+		// Before anything is judged: a tree the last run left part way
+		// aside is at no path its record names, and has no record.
+		home = bringHome(dirname(deps.lockPath), (tree) =>
+			deps.memory.remember(tree),
+		);
+		if (home?.kept !== undefined) {
+			outcome.kept.push({ path: home.path, why: home.kept });
+		} else if (home !== undefined) {
+			outcome.refused.push({ path: home.path, why: home.refused ?? "" });
+		}
 		// Asked at once, before any wait, so a conversation that closes
 		// while the sweep runs has already said what its quests hold.
 		const ask = async () =>
@@ -1510,6 +1566,14 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		}
 		await dropIdleRoots(deps, outcome);
 	} finally {
+		// One brought home is said once, as that: it is judged in this
+		// run like any other, and what that says of it is the lesser word.
+		const back = home?.kept === undefined ? undefined : home.path;
+		if (back !== undefined) {
+			outcome.kept = outcome.kept.filter(
+				(kept) => kept.path !== back || kept.why.startsWith(CAME_HOME),
+			);
+		}
 		// A run that stood down before it began read nothing, so it
 		// rests nobody: stamped, each session's would put off the run
 		// after the act by the whole rest.
@@ -2319,10 +2383,49 @@ async function sweepRepository(
 			lastUsed(tree, deps.memory.askedAt(tree.path, tree.identity.key)),
 		);
 	const stood = new Map<string, string>();
+	// A tree kept for work only it holds has that work put aside whole
+	// and goes (sweep-put-aside.ts): only by a runner that paces its
+	// removals, as a branch no remote holds is taken; never one a quest
+	// claims or nothing recorded the cutting of, which may be wanted
+	// still; and only once its HEAD has stood still a day.
+	const claimed = new Set(held.spendable);
+	const unrecorded = new Set(held.unattributed);
+	const asideNow = deps.now?.() ?? Date.now();
+	const headStill = (path: string): boolean =>
+		headStillSince(path, asideNow - PUSHED_SETTLE_MS);
+	const mayAside = (path: string): boolean =>
+		deps.betweenIdleTakes !== undefined &&
+		!claimed.has(path) &&
+		!unrecorded.has(path) &&
+		headStill(path);
+	// A keep that putting the work aside would lift, saying every
+	// reason this run puts none of it aside, so whoever reads the keep
+	// need not work out which it was, nor wait on a run that paces its
+	// takes for a tree a claim keeps too. Said only: what a run
+	// remembers of a keep is the keep alone, which is what it is
+	// matched by.
+	const keptUnaside = (path: string, why: string): string => {
+		const not = [
+			deps.betweenIdleTakes === undefined ? ASIDE_UNPACED : undefined,
+			claimed.has(path) ? ASIDE_CLAIMED : undefined,
+			unrecorded.has(path) ? ASIDE_UNRECORDED : undefined,
+			why === KEPT_UNHELD_COMMIT && pinsUnread.has(path)
+				? ASIDE_UNREAD
+				: undefined,
+			headStill(path) ? undefined : ASIDE_UNSETTLED,
+		].filter((one) => one !== undefined);
+		return not.length === 0 ? why : `${why}${NOT_ASIDE}${not.join("; and ")}`;
+	};
 	const standsAsKept = async (path: string): Promise<boolean> => {
 		const tree = byPath.get(path);
 		const why = held.verdicts?.whyKept(path);
-		if (tree === undefined || why !== KEPT_UNHELD_COMMIT) return false;
+		if (tree === undefined || why === undefined) return false;
+		// One whose work may be put aside now is asked its status, and
+		// one that couldn't be is kept on that word while it stands.
+		const stands = why.startsWith(`${KEPT_UNHELD_COMMIT}${NOT_ASIDE}`)
+			? true
+			: why === KEPT_UNHELD_COMMIT && !mayAside(path);
+		if (!stands) return false;
 		const stamp = await stampOf(tree);
 		if (stamp === undefined) return false;
 		if (held.verdicts?.stands(path, stamp) !== true) return false;
@@ -2419,7 +2522,73 @@ async function sweepRepository(
 	}
 	const offered = (tree: HeldTree) =>
 		plan.reclaimable.find((one) => one.path === resolved(tree.path));
-	const claimedPaths = new Set(held.spendable);
+	// Put the work of a tree kept for `why` aside and take it, or keep
+	// it saying both. A keep time won't lift is remembered at the
+	// tree's stamp, so the next run moves nothing to learn it again.
+	const takeAside = async (
+		tree: HeldTree,
+		why: string,
+		known: { stamp?: string; paused?: true; unpushed?: true } = {},
+	): Promise<void> => {
+		const path = resolved(tree.path);
+		if (held.past()) return leftForTheNextRun(tree, outcome, held.left);
+		const stamp = known.stamp ?? (await stampOf(tree));
+		const before = held.verdicts?.whyKept(path);
+		if (
+			stamp !== undefined &&
+			before?.startsWith(`${why}${NOT_ASIDE}`) === true &&
+			held.verdicts?.stands(path, stamp) === true
+		) {
+			outcome.kept.push({ path: tree.path, why: before });
+			return;
+		}
+		// Paced as every take of a backlog is, the first alone unpaused.
+		if (known.paused !== true && held.paced.takes++ > 0) {
+			await deps.betweenIdleTakes?.();
+		}
+		if (held.past()) return leftForTheNextRun(tree, outcome, held.left);
+		let unread = false;
+		await takeBack(
+			deps,
+			facts,
+			main,
+			tree,
+			{
+				path: tree.path,
+				...(known.unpushed ? { unpushed: true } : {}),
+				...(tree.sessions?.length ? { sessions: [...tree.sessions] } : {}),
+				why: ENDED_PUT_ASIDE,
+			},
+			outcome,
+			// Its status was read outside the lock, so whoever stands in it
+			// is asked again under it, as of an unpushed tree.
+			(take) =>
+				deps.memory.whileUnheld(
+					tree.path,
+					async (unheld) => {
+						const again = await takenUpAgain(deps, tree);
+						unread = again === "can't say";
+						return again === "left" && take(unheld);
+					},
+					facts,
+				),
+			{
+				keepBranch: true,
+				unread: () => unread,
+				aside: {
+					why,
+					stillSince: asideNow - PUSHED_SETTLE_MS,
+					now: asideNow,
+					// At its stamp as it stands once back: its record was
+					// written again, which the stamp read before it reads.
+					kept: async (said, settles) => {
+						const back = settles ? undefined : await stampOf(tree);
+						if (back !== undefined) held.verdicts?.kept(path, back, said);
+					},
+				},
+			},
+		);
+	};
 	for (const tree of trees) {
 		const path = resolved(tree.path);
 		held.begins(path);
@@ -2431,7 +2600,13 @@ async function sweepRepository(
 		const offer = offered(tree);
 		const stoodFor = stood.get(path);
 		if (offer === undefined && stoodFor !== undefined) {
-			outcome.kept.push({ path: tree.path, why: stoodFor });
+			outcome.kept.push({
+				path: tree.path,
+				why:
+					stoodFor === KEPT_UNHELD_COMMIT
+						? keptUnaside(path, stoodFor)
+						: stoodFor,
+			});
 			continue;
 		}
 		if (offer === undefined && unasked.has(path)) {
@@ -2440,19 +2615,31 @@ async function sweepRepository(
 		}
 		if (offer === undefined) {
 			const retained = plan.retained.find((one) => one.path === path);
+			if (
+				(retained?.why === KEPT_UNCOMMITTED ||
+					(retained?.why === KEPT_UNHELD_COMMIT && !pinsUnread.has(path))) &&
+				mayAside(path)
+			) {
+				await takeAside(tree, retained.why);
+				continue;
+			}
 			// A keep a claim, a session or time may lift is judged again at
 			// every turn, and one made while git didn't read the tree's
 			// reflog may be of a snapshot still at its pin. Its stamp is
 			// read now, once it is kept, so a tree no run remembers pays
 			// for none: one that moved since its status reads as it stands
 			// and is kept on that word until it moves again or a week on.
+			const asideLifts =
+				retained?.why === KEPT_UNCOMMITTED ||
+				retained?.why === KEPT_UNHELD_COMMIT;
 			if (retained?.why === KEPT_UNHELD_COMMIT && !pinsUnread.has(path)) {
 				const read = await stampOf(tree);
 				if (read !== undefined) held.verdicts?.kept(path, read, retained.why);
 			}
+			const why = retained?.why ?? "git doesn't list it as a worktree";
 			outcome.kept.push({
 				path: tree.path,
-				why: retained?.why ?? "git doesn't list it as a worktree",
+				why: asideLifts ? keptUnaside(path, why) : why,
 			});
 			continue;
 		}
@@ -2470,8 +2657,20 @@ async function sweepRepository(
 		// next time and is judged again.
 		const stamp = offer.unpushed ? await stampOf(tree) : undefined;
 		if (stamp !== undefined && held.verdicts?.stands(path, stamp) === true) {
-			outcome.kept.push({ path: tree.path, why: UNPUSHED_KEPT });
-			continue;
+			// One whose work may be put aside now is read again, and one
+			// that couldn't be is kept on that word.
+			const before = held.verdicts.whyKept(path);
+			const refused = before?.startsWith(`${UNPUSHED_KEPT}${NOT_ASIDE}`);
+			if (refused === true || !mayAside(path)) {
+				outcome.kept.push({
+					path: tree.path,
+					why:
+						refused === true && before !== undefined
+							? before
+							: keptUnaside(path, UNPUSHED_KEPT),
+				});
+				continue;
+			}
 		}
 		const remote = offer.pushed
 			? await remoteHolding(deps.exec, tree.path, offer.branch)
@@ -2519,10 +2718,22 @@ async function sweepRepository(
 			? await nothingButItsBranch(heard, tree.path)
 			: undefined;
 		if (offer.unpushed && read?.branch !== offer.branch) {
+			// Paused for above, and read by a git that answered.
+			if (!silent && mayAside(path)) {
+				await takeAside(tree, UNPUSHED_KEPT, {
+					...(stamp === undefined ? {} : { stamp }),
+					paused: true,
+					unpushed: true,
+				});
+				continue;
+			}
 			if (stamp !== undefined && !silent) {
 				held.verdicts?.kept(path, stamp, UNPUSHED_KEPT);
 			}
-			outcome.kept.push({ path: tree.path, why: UNPUSHED_KEPT });
+			outcome.kept.push({
+				path: tree.path,
+				why: keptUnaside(path, UNPUSHED_KEPT),
+			});
 			continue;
 		}
 		// Where it was read: merged at its HEAD when chosen, or holding only
@@ -2569,7 +2780,7 @@ async function sweepRepository(
 							regained = held.unspentNow(path);
 							if (regained !== undefined) return false;
 						}
-						if (claimedPaths.has(path) || landed || offer.unpushed) {
+						if (claimed.has(path) || landed || offer.unpushed) {
 							const again = await takenUpAgain(deps, tree);
 							unread = again === "can't say";
 							if (again !== "left") return false;
@@ -2855,6 +3066,19 @@ async function takeBack(
 		left?: () => boolean;
 		/** Why the guard kept it, when it read a reason of its own. */
 		why?: () => string | undefined;
+		/**
+		 * Set for a tree kept for `why`, work only it holds: that work is
+		 * put aside whole once the tree is moved, in git's status' place,
+		 * and the tree goes only where it was. `kept` hears why it wasn't,
+		 * and whether that is no verdict to remember: time alone lifts
+		 * it, or git gave no answer.
+		 */
+		aside?: {
+			why: string;
+			stillSince: number;
+			now: number;
+			kept: (why: string, settles: boolean) => Promise<void>;
+		};
 	} = {},
 ): Promise<void> {
 	const aside = `${tree.path}.going-${randomBytes(4).toString("hex")}`;
@@ -2883,7 +3107,18 @@ async function takeBack(
 		return;
 	}
 	if (forgotten === undefined || moved === undefined) {
-		if (moveRefused !== undefined) {
+		// A refused move that left the tree aside is a refusal still: it
+		// says where the tree is, which a kept tree's line would hide.
+		if (
+			moveRefused !== undefined &&
+			how.aside !== undefined &&
+			existsSync(tree.path)
+		) {
+			// It stands where it was, kept as it was before this was tried.
+			const why = `${how.aside.why}${NOT_ASIDE}${moveRefused}`;
+			await how.aside.kept(why, false);
+			outcome.kept.push({ path: tree.path, why });
+		} else if (moveRefused !== undefined) {
 			outcome.refused.push({ path: tree.path, why: moveRefused });
 		} else {
 			// A reading that couldn't say, as when lsof is cut at its limit,
@@ -2902,11 +3137,45 @@ async function takeBack(
 		}
 		return;
 	}
-	const kept = await whyGitKeeps(deps.exec, moved.aside);
+	// Noted before its work is touched, so a run that ends from here
+	// until the note is cleared has the next one put all of it back.
+	const going = dirname(deps.lockPath);
+	const away = moved;
+	const record = forgotten;
+	const asked = how.aside;
+	const put =
+		asked === undefined
+			? undefined
+			: await Promise.resolve()
+					.then(() => {
+						noteGoing(going, { tree: record, moved: away });
+						return putAside(deps.exec, {
+							tree: away.aside,
+							gitDir: away.gitDir,
+							main,
+							path: tree.path,
+							why: asked.why,
+							stillSince: asked.stillSince,
+							now: asked.now,
+						});
+					})
+					// A throw is no verdict on the tree either.
+					.catch((error: unknown) => ({
+						kept: messageOf(error),
+						unanswered: true as const,
+					}));
+	const kept =
+		put === undefined
+			? await whyGitKeeps(deps.exec, moved.aside)
+			: "kept" in put
+				? `${how.aside?.why}${NOT_ASIDE}${put.kept}`
+				: undefined;
 	if (kept !== undefined) {
 		const back = putBack(moved, tree.path);
 		const why = back.why === undefined ? kept : `${kept}; ${back.why}`;
 		if (!back.home) {
+			// Said here, where it is left, so no later run tries again.
+			if (asked !== undefined) clearGoing(going);
 			outcome.refused.push({ path: tree.path, why });
 			return;
 		}
@@ -2914,8 +3183,17 @@ async function takeBack(
 		// so its sessions and the next sweep still know it.
 		try {
 			deps.memory.remember(forgotten);
-			outcome.refused.push({ path: tree.path, why });
+			if (asked !== undefined) clearGoing(going);
+			// One whose work wasn't put aside is kept as it was before, not
+			// refused: nothing of it was to go until its work was held.
+			if (put !== undefined && "kept" in put && back.why === undefined) {
+				outcome.kept.push({ path: tree.path, why });
+				await how.aside?.kept(why, "settles" in put || "unanswered" in put);
+			} else {
+				outcome.refused.push({ path: tree.path, why });
+			}
 		} catch (error) {
+			if (asked !== undefined) clearGoing(going);
 			outcome.refused.push({
 				path: tree.path,
 				why: `${kept}; it is back, but its record can't be written again: ${messageOf(error)}`,
@@ -2926,16 +3204,34 @@ async function takeBack(
 	// Read-only module caches refuse a plain removal, as they refuse git's,
 	// which forgets the tree all the same: what is left stays aside, as
 	// git's remove left it, and the refusal says where.
+	// Its work is held, so what is left of it is the remover's alone.
+	if (asked !== undefined) clearGoing(going);
 	const stays = await removeAside(moved);
 	if (stays !== undefined) {
-		outcome.refused.push({ path: tree.path, why: stays });
+		// What is left aside holds nothing the ref doesn't, which the
+		// refusal says, so nobody keeps the leftovers for their work.
+		const held =
+			put === undefined || "kept" in put
+				? ""
+				: `; its work is held by ${put.ref}`;
+		outcome.refused.push({ path: tree.path, why: `${stays}${held}` });
 		return;
 	}
 	const gone =
 		taken.branch !== undefined &&
 		how.keepBranch !== true &&
 		(await dropMergedBranch(deps.exec, main, taken.branch));
-	outcome.taken.push(gone ? { ...taken, branchGone: true } : taken);
+	const held =
+		put === undefined || "kept" in put
+			? taken
+			: {
+					...taken,
+					...(put.branch === undefined
+						? { commit: put.head }
+						: { branch: put.branch }),
+					aside: put.ref,
+				};
+	outcome.taken.push(gone ? { ...held, branchGone: true } : held);
 }
 
 /**
