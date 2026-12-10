@@ -11,7 +11,6 @@
 
 import { join } from "node:path";
 import type { Exec } from "../exec/index.ts";
-import { ask } from "./tree-git.ts";
 
 /** A store whose branches can say which of them holds a commit. */
 export interface Asked {
@@ -51,6 +50,26 @@ export const unreadOf = (
 	unread: string,
 	said: { readonly code: number; readonly stderr: string },
 ): Unread => ({ unread, why: whyNot(said) });
+
+/**
+ * Whether a git asked for one thing answered: with it, or, ending 1
+ * and saying nothing, that there is none. A git that never started
+ * ends 1 as well, but with why it didn't.
+ */
+const answered = (said: {
+	readonly code: number;
+	readonly stdout: string;
+	readonly stderr: string;
+}): boolean =>
+	said.code === 0 ||
+	(said.code === 1 && `${said.stdout}${said.stderr}`.trim() === "");
+
+/**
+ * A remote's name whose view of a branch is not one remote's alone:
+ * with a slash it reads as another branch's, and git reads the rest
+ * as a pattern.
+ */
+const NO_ONE_REMOTE = /[/*?[\\]/;
 
 /**
  * The store at `store` as one to ask which of its branches holds a
@@ -106,9 +125,16 @@ export async function askedOf(
  * any tree. An address written another way than the tree writes it is
  * passed over, as is a remote whose name holds a slash, whose view
  * reads as another branch's: each costs a larger bundle and never a
- * need the arriving side won't count. A store that says it is on no
- * branch, or on none the tree can read, leaves the tree bundled whole
- * as before; one git didn't finish reading is answered as unread.
+ * need the arriving side won't count. So is a remote whose name git
+ * would read as a pattern, which could match the view of a remote at
+ * another address. A store that says it is on no branch, or on none
+ * the tree can read, leaves the tree bundled whole as before, and a
+ * tree that says it names no origin leaves out the store's own branch
+ * alone. A reading git didn't finish, of the store or of the tree's
+ * origin, is answered as unread: so a tree that views no remote is
+ * never sent whole, nor past the store's own branch, for a git that
+ * failed. A failed reading may still widen the bundle of a tree that
+ * views a remote, which goes by its views.
  */
 export async function storeTrunk(
 	exec: Exec,
@@ -122,17 +148,23 @@ export async function storeTrunk(
 		"HEAD",
 	]);
 	// On no branch, git ends 1 and says nothing; any other end is no answer.
-	const said = `${on.stdout}${on.stderr}`.trim();
-	if (on.code !== 0 && (on.code !== 1 || said !== "")) {
+	if (!answered(on)) {
 		return unreadOf(`which branch the store at ${store} is on`, on);
 	}
 	const trunk = /^refs\/heads\/(.+)$/.exec(on.stdout.trim())?.[1];
 	if (trunk === undefined) return { store, refs: [] };
-	const origin = await ask(exec, treePath, [
+	const named = await exec("git", [
+		"-C",
+		treePath,
 		"config",
 		"--get",
 		`remote.${ORIGIN}.url`,
 	]);
+	// With no origin named, git ends 1 and says nothing, as above.
+	if (!answered(named)) return unreadOf("where its tree's origin is", named);
+	const origin = named.stdout.trim();
+	const own = { store, refs: [`refs/heads/${trunk}`], trunk };
+	if (origin === "") return own;
 	// The file alone is read, as the arriving side reads it, so nothing
 	// it includes is; and the store is named, so git looks for no
 	// repository where this process sits.
@@ -144,20 +176,22 @@ export async function storeTrunk(
 		"--list",
 		"-z",
 	]);
-	const remotes =
-		origin === undefined || listed.code !== 0
-			? []
-			: listed.stdout.split("\0").flatMap((said) => {
-					const cut = said.indexOf("\n");
-					const name = /^remote\.(.+)\.url$/.exec(said.slice(0, cut))?.[1];
-					const at = said.slice(cut + 1);
-					return name !== undefined && !name.includes("/") && at === origin
-						? [name]
-						: [];
-				});
-	const refs = [
-		`refs/heads/${trunk}`,
-		...remotes.map((remote) => `refs/remotes/${remote}/${trunk}`),
-	];
-	return { store, refs, trunk };
+	if (listed.code !== 0) {
+		return unreadOf(`which remotes the store at ${store} names`, listed);
+	}
+	const remotes = listed.stdout.split("\0").flatMap((said) => {
+		const cut = said.indexOf("\n");
+		const name = /^remote\.(.+)\.url$/.exec(said.slice(0, cut))?.[1];
+		const at = said.slice(cut + 1);
+		return name !== undefined && !NO_ONE_REMOTE.test(name) && at === origin
+			? [name]
+			: [];
+	});
+	return {
+		...own,
+		refs: [
+			...own.refs,
+			...remotes.map((remote) => `refs/remotes/${remote}/${trunk}`),
+		],
+	};
 }
