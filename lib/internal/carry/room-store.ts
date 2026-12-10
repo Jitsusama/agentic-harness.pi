@@ -131,12 +131,21 @@ function addressOf(url: string): string {
  * name in the store already holds the commit. One that is there
  * without them checks out, or doesn't, by which of them are missing,
  * and no later arrival would ask origin for it.
+ *
+ * That walk is against every name the store holds, and on a store of
+ * several hundred thousand it ran to gigabytes for one commit. So the
+ * few names likeliest to hold the commit are asked first
+ * ({@link underNamed}), `branch` being the one its done file names for
+ * it, and every name only where none of those holds it. Either way a
+ * commit under a name is taken for whole, as it always was.
  */
 export async function holdsWhole(
 	exec: Exec,
 	store: Store,
 	commit: string,
+	branch?: string,
 ): Promise<boolean> {
+	if (await underNamed(exec, store, commit, branch)) return true;
 	const walked = await exec("git", [
 		`--git-dir=${store.at}`,
 		"rev-list",
@@ -147,6 +156,82 @@ export async function holdsWhole(
 		"--all",
 	]);
 	return walked.code === 0;
+}
+
+/**
+ * Whether `commit` is at or before where one of a few of the store's
+ * names stands: the branch it is on, its own branch named `branch`,
+ * and its view of that branch under each remote at the tree's origin
+ * ({@link standsAt}). A walk of commits alone from those, whatever
+ * else the store holds.
+ */
+async function underNamed(
+	exec: Exec,
+	store: Store,
+	commit: string,
+	branch: string | undefined,
+): Promise<boolean> {
+	const tips = branch === undefined ? [] : await standsAt(exec, store, branch);
+	// Git passes over only what follows `--ignore-missing`: a store on a
+	// branch with no commit yet is passed over, and a commit the store
+	// lacks, named ahead of it, still fails the walk.
+	const beyond = await exec("git", [
+		`--git-dir=${store.at}`,
+		"rev-list",
+		"-n",
+		"1",
+		`${commit}^{commit}`,
+		"--not",
+		"--ignore-missing",
+		"HEAD",
+		...tips,
+	]);
+	// It says the commit where none of them holds it, and nothing where
+	// one does.
+	return beyond.code === 0 && beyond.stdout.trim() === "";
+}
+
+/** A letter no ref's name holds, which for-each-ref reads as a pattern's. */
+const PATTERN = /[*?[\\]/;
+
+/**
+ * The commits the store's names for `branch` stand at: its own branch
+ * of that name and its view of it under each remote at the tree's
+ * origin, each read as a ref and nothing else.
+ *
+ * A name handed to git as a revision is read in other ways where no
+ * ref has it: as what `git describe` prints, `x-1-g<commit>` names
+ * that commit itself, and git takes it for a branch's name. A done
+ * file may be one a fenced command wrote, so by such a name a store
+ * would hold a commit under a branch it never had. So the store lists
+ * its refs, and only one whose name is exactly the one asked counts:
+ * for-each-ref takes each word as a pattern, which matches what lies
+ * under it too, so a name that reads as one, or ends at a slash, is
+ * asked of nothing.
+ */
+export async function standsAt(
+	exec: Exec,
+	store: Store,
+	branch: string,
+): Promise<readonly string[]> {
+	const names = [
+		`refs/heads/${branch}`,
+		...store.remotes.map((remote) => `refs/remotes/${remote}/${branch}`),
+	].filter((name) => !PATTERN.test(name) && !name.endsWith("/"));
+	if (names.length === 0) return [];
+	const listed = await exec("git", [
+		`--git-dir=${store.at}`,
+		"for-each-ref",
+		"--format=%(objectname) %(refname)",
+		...names,
+	]);
+	if (listed.code !== 0) return [];
+	return listed.stdout.split("\n").flatMap((line) => {
+		const [at, name] = line.split(" ");
+		return at !== undefined && name !== undefined && names.includes(name)
+			? [at]
+			: [];
+	});
 }
 
 /** Why origin isn't asked: the time the tree had to reach it is spent. */
