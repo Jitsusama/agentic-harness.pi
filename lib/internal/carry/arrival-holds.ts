@@ -326,9 +326,11 @@ export async function holdArrived(
 				await memory.rememberHeldByUs(carried, NO_PROCESS, how);
 			} catch {
 				// The record names the session all the same, so the tree is
-				// held. One that doesn't say which folder stands there keeps
-				// a later return from putting it aside; one that lacks this
-				// carry lets it, started again, put the tree aside, kept whole.
+				// held. A carry's own that doesn't say which folder stands
+				// there keeps a later return from putting it aside; the work
+				// tool's own, of a tree it cut, has that return judged by git
+				// again. One that lacks this carry lets it, started again,
+				// put the tree aside, kept whole.
 			}
 			return undefined;
 		}

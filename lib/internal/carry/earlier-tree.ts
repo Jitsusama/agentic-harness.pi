@@ -45,6 +45,20 @@
  * tree's branch was wound since, and a later return with only
  * unsaved edits has it put aside.
  *
+ * That holds while the work tool's record names the folder standing
+ * there. A return stopped between its rename and its record's
+ * write, or one whose write failed, leaves the record naming the
+ * folder put aside, or none; a record a person mended may say
+ * anything. Such a word says nothing of the folder that stands, so
+ * where no carry's own record names the place the tree is judged
+ * as before any arrival, by what the carried tree builds on: it
+ * gives the session its way back, and the record is told of the
+ * folder this arrival makes. It costs what a first return costs: a
+ * return there with only unsaved edits is refused, and a carry
+ * that came before is known only by git. A carry's own record is
+ * the only word there is of a tree no work tool cut, so one beside
+ * it is never read past.
+ *
  * The records name a path, and a path outlives what stood at it. So
  * the record must also say which folder its arrival made
  * ([`stands-as.ts`](stands-as.ts)), and the one standing there must
@@ -103,6 +117,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { workingIn } from "../../core/internal/quest/workspace.ts";
 import { FROM_MACHINE, sessionAddress } from "../../mesh/address.ts";
 import { giveSteer } from "../../mesh/steer.ts";
+import { CARRIED } from "../work-records.ts";
 import {
 	type ArrivalMemory,
 	arrivedOf,
@@ -165,7 +180,10 @@ interface Asking {
  * which carries came, so those are not asked: the session alone must
  * hold it, with no pi running it and nothing working in it. Once an
  * arrival has made the folder there, its record says both
- * ({@link madeByArrival}), and they are asked as of a carry's.
+ * ({@link madeByArrival}), and they are asked as of a carry's, while
+ * the record names the folder that stands: one that names another,
+ * or none, says nothing of this one, and where no carry's own
+ * record names the place it is `builtOn` that is asked again.
  */
 export function notOwnEarlier(
 	asking: Asking,
@@ -192,18 +210,23 @@ export function notOwnEarlier(
 		return `the work tool's records name no tree there, as of one an arrival made before arrivals wrote any, ${STAYS}`;
 	}
 	const made = trees.filter(madeByArrival).map(arrivedOf);
-	if (made.length === 0 && !builtOn) {
-		return "the work tool's records don't say a carry made it, nor does it stand on the carried tree's branch at a commit the carried one builds on";
+	const stands = seen ?? standsAs(at);
+	const cut = trees.every((tree) => tree.providerId !== CARRIED);
+	const byRecord =
+		made.length > 0 &&
+		(!cut ||
+			(stands !== undefined && made.some((one) => one.stood === stands)));
+	if (!byRecord && !builtOn) {
+		return made.length === 0
+			? "the work tool's records don't say a carry made it, nor does it stand on the carried tree's branch at a commit the carried one builds on"
+			: "the work tool's records don't say an arrival made the folder that stands there, nor does it stand on the carried tree's branch at a commit the carried one builds on";
 	}
 	const alone = (sessions: unknown) =>
 		Array.isArray(sessions) && sessions.length === 1 && sessions[0] === session;
 	if (!trees.every((tree) => alone(tree.sessions))) {
 		return `the work tool's records don't say this session alone holds it, ${STAYS}`;
 	}
-	const unmade =
-		made.length === 0
-			? undefined
-			: notMadeBy(made, carry, seen ?? standsAs(at));
+	const unmade = byRecord ? notMadeBy(made, carry, stands) : undefined;
 	if (unmade !== undefined) return unmade;
 	if (runs()) {
 		return "a pi on this machine runs this session by now, or its record here can't say that none does, so the tree may be the one it works in";
