@@ -131,13 +131,21 @@ function addressOf(url: string): string {
  * name in the store already holds the commit. One that is there
  * without them checks out, or doesn't, by which of them are missing,
  * and no later arrival would ask origin for it.
+ *
+ * That walk is against every name the store holds, and on a store of
+ * several hundred thousand it ran to gigabytes for one commit. So the
+ * few names likeliest to hold the commit are asked first
+ * ({@link underNamed}), `branch` being the one its done file names for
+ * it, and every name only where none of those holds it. Either way a
+ * commit under a name is taken for whole, as it always was.
  */
 export async function holdsWhole(
 	exec: Exec,
 	store: Store,
 	commit: string,
-	_branch?: string,
+	branch?: string,
 ): Promise<boolean> {
+	if (await underNamed(exec, store, commit, branch)) return true;
 	const walked = await exec("git", [
 		`--git-dir=${store.at}`,
 		"rev-list",
@@ -148,6 +156,44 @@ export async function holdsWhole(
 		"--all",
 	]);
 	return walked.code === 0;
+}
+
+/**
+ * Whether `commit` is at or before where one of a few of the store's
+ * names stands: the branch it is on, its own branch named `branch`,
+ * and its view of that branch under each remote at the tree's origin.
+ * A walk of commits alone from those names, whatever else the store
+ * holds; one the store lacks is passed over. `branch` is asked only
+ * where git takes it as a branch's name ({@link branchNamed}): a range
+ * in its place would name the commit itself as held.
+ */
+async function underNamed(
+	exec: Exec,
+	store: Store,
+	commit: string,
+	branch: string | undefined,
+): Promise<boolean> {
+	const named =
+		branch !== undefined && (await branchNamed(exec, branch))
+			? [
+					`refs/heads/${branch}`,
+					...store.remotes.map((remote) => `refs/remotes/${remote}/${branch}`),
+				]
+			: [];
+	const beyond = await exec("git", [
+		`--git-dir=${store.at}`,
+		"rev-list",
+		"-n",
+		"1",
+		`${commit}^{commit}`,
+		"--not",
+		"--ignore-missing",
+		"HEAD",
+		...named,
+	]);
+	// It says the commit where none of them holds it, and nothing where
+	// one does.
+	return beyond.code === 0 && beyond.stdout.trim() === "";
 }
 
 /** Why origin isn't asked: the time the tree had to reach it is spent. */

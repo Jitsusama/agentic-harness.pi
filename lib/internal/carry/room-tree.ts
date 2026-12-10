@@ -536,11 +536,12 @@ async function settled(
 	store: Store,
 	left: () => number,
 ): Promise<string | Settled> {
-	const has = (commit: string) => holdsWhole(exec, store, commit);
+	const has = ({ commit, on }: HandedTree["needs"][number]) =>
+		holdsWhole(exec, store, commit, on === undefined ? on : branchOf(on));
 	const asked = new Map<string, Asked>();
 	const fetched: string[] = [];
 	for (const need of tree.needs) {
-		if (await has(need.commit)) continue;
+		if (await has(need)) continue;
 		const inPart = await git.ok("cat-file", "-e", `${need.commit}^{commit}`);
 		const lacks = `It needs ${need.commit}${need.on ? ` from ${need.on}` : ""}, which the room's store ${inPart ? "holds without all it stands on" : "doesn't hold yet"}`;
 		const branch = need.on?.startsWith(OF_ORIGIN)
@@ -560,7 +561,7 @@ async function settled(
 		}
 		// Read again whatever the fetch said: another arrival's may have
 		// brought it while this one's failed.
-		if (await has(need.commit)) continue;
+		if (await has(need)) continue;
 		return "as" in went
 			? `${lacks}, and origin's ${branch} doesn't hold it either, so it can't be made here until it does.`
 			: `${lacks}, and its store couldn't fetch ${branch} from origin: ${went.failed}, ${ONCE_CAUGHT_UP}`;
