@@ -252,6 +252,22 @@ describe("a review asked for where the session was started", () => {
 		expect(said).not.toContain("The person's last line");
 	});
 
+	it("opens a read of a change not yet read with how its review posts, not with a refusal", async () => {
+		const { begins, call } = startedWith([399], `heavily review ${message}`);
+		begins();
+
+		const seen = await call("review_see", 399, { action: "change" });
+
+		expect(seen).toContain(
+			"▷ What the person started this session with asks for a review of what a link leads to. Where this change is what it leads to, read its diff",
+		);
+		expect(seen).toContain("publish that: it posts on their ask");
+		expect(seen.indexOf("publish that")).toBeLessThan(
+			seen.indexOf("morgan wrote this change"),
+		);
+		expect(seen).not.toContain("⊘");
+	});
+
 	it("says no read is waited on once a pointing ask has lapsed", async () => {
 		const { begins, drafts, publishes } = startedWith(
 			[299],

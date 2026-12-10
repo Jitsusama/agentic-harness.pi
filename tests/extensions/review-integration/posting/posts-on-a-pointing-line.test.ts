@@ -153,9 +153,25 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		});
 
 		for (const answer of [seen, said]) {
-			expect(answer).toContain("⊘ morgan wrote this change");
 			expect(answer).toContain(POINTED);
 			expect(answer).not.toContain(NAMED);
+		}
+		// The comment is refused, so its answer opens on that.
+		expect(said).toContain("⊘ morgan wrote this change");
+	});
+
+	it("opens a read of such a change with how its review posts, not with a refusal", async () => {
+		const { hears, call } = session([946]);
+		hears(`take a look at ${message}`);
+
+		const seen = await call("review_see", 946, { action: "change" });
+		const opened = await call("review_draft", 946, { action: "open" });
+
+		for (const answer of [seen, opened]) {
+			expect(answer).toContain(`▷ A line the person typed ${POINTED}`);
+			expect(answer).toContain("publish that: it posts on their ask");
+			expect(answer).toContain("Where it is not: morgan wrote this change");
+			expect(answer).not.toContain("⊘");
 		}
 	});
 
@@ -176,8 +192,8 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 		const seen = await call("review_see", 275, { action: "change" });
 
-		expect(seen).toContain("⊘ morgan wrote this change");
-		expect(seen).toContain(POINTED);
+		expect(seen).toContain(`▷ A line the person typed ${POINTED}`);
+		expect(seen).not.toContain("⊘");
 	});
 
 	it("says nothing of that line on a read once a review went on it and that run ended", async () => {
