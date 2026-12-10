@@ -61,7 +61,8 @@
  * `core.worktree` still names the folder an `add` reads. A
  * git that names no tree with `-C` first runs as
  * asked: a carry away runs only those that ask the room's store
- * which commits it holds and where its branches stand
+ * which commits it holds, which branch it is on, where its branches
+ * stand and which remotes its own settings file names
  * (lib/core/work/carry.ts), which read no tree and none of a tree's
  * settings. So do the looks before a carry, at
  * which branch a tree is on and whether a rebase is halted in it
