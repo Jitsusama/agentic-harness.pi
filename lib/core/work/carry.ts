@@ -31,8 +31,8 @@
  *
  * A tree may also borrow its history from another repository and view
  * no remote's branch, so that leaving out what the remotes hold leaves
- * out nothing: its bundle leaves out what it borrows instead
- * ({@link lenderOf}).
+ * out nothing: its bundle leaves out what the branch its lender is
+ * on holds instead ({@link lenderOf}).
  */
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -146,12 +146,6 @@ interface LeftOut {
 /** As for any machine that fetches: no store asked, or none of use. */
 const AS_FETCHED: LeftOut = { out: REMOTES };
 
-/**
- * What every remote holds and what every repository the tree borrows
- * from holds under a name, as the words a bundle leaves both out by.
- */
-const BORROWED: readonly string[] = [...REMOTES, "--alternate-refs"];
-
 /** The branch a store's ref `ref` is of: its own, or its view of a remote's. */
 const branchOf = (ref: string): string | undefined =>
 	/^refs\/(?:heads|remotes\/[^/]+)\/(.+)$/.exec(ref)?.[1];
@@ -240,7 +234,9 @@ async function leftOutOf(
 ): Promise<LeftOut> {
 	const lender = await lenderOf(exec, treePath);
 	if (lender !== undefined) {
-		return { out: BORROWED, asked: await askedOf(exec, lender, []) };
+		const asked = await askedOf(exec, lender, []);
+		const both = await heldByBoth(exec, asked, [], treePath);
+		return both.length === 0 ? AS_FETCHED : { out: both, asked };
 	}
 	if (store === undefined) return AS_FETCHED;
 	const walked = await exec("git", [
@@ -272,10 +268,31 @@ async function leftOutOf(
 		return branch === undefined || branch === "HEAD" ? [] : [branch];
 	});
 	const asked = await askedOf(exec, store, viewed);
-	const { refs } = asked;
 	// The store holds all a bundle would need: it goes as for any
 	// machine, and only the names are the store's.
 	if (needs.every((need) => held.has(need))) return { out: REMOTES, asked };
+	const both = await heldByBoth(
+		exec,
+		asked,
+		views.map(([tip = ""]) => tip),
+		treePath,
+	);
+	return both.length === 0 ? AS_FETCHED : { out: both, asked };
+}
+
+/**
+ * The commits a bundle may leave out for a store: where each branch
+ * `asked` of it stands, and each of `viewed`, the commits the tree's
+ * own views stand at, that the store holds and the tree at `treePath`
+ * can read. None where git couldn't say.
+ */
+async function heldByBoth(
+	exec: Exec,
+	{ store, refs }: Asked,
+	viewed: readonly string[],
+	treePath: string,
+): Promise<string[]> {
+	const inStore = [`--git-dir=${store}`];
 	const stands =
 		refs.length === 0
 			? { code: 0, stdout: "" }
@@ -285,13 +302,12 @@ async function leftOutOf(
 					"--format=%(objectname) %(refname)",
 					...refs,
 				]);
-	if (stands.code !== 0) return AS_FETCHED;
-	const stood = linesOf(stands.stdout).map((line) => line.split(" "));
-	const tips = [...new Set([...views, ...stood].map(([tip = ""]) => tip))];
+	if (stands.code !== 0) return [];
+	const stood = linesOf(stands.stdout).map((line) => line.split(" ")[0] ?? "");
+	const tips = [...new Set([...viewed, ...stood])];
 	const there = await heldIn(exec, inStore, tips);
 	const both = await heldIn(exec, ["-C", treePath], [...(there ?? [])]);
-	if (both === undefined || both.size === 0) return AS_FETCHED;
-	return { out: [...both], asked };
+	return [...(both ?? [])];
 }
 
 /**
@@ -336,17 +352,19 @@ async function askedOf(
  * names nothing in it and a bundle leaving that out is the whole of
  * its history: on a machine whose trees borrow one large store, every
  * commit the store holds, for a tree with one commit of its own or
- * none. So its bundle leaves out what the lender holds under any name
- * as well, read by git itself ({@link BORROWED}), and the lender is
- * asked, as a store is, which branch holds what that leaves it
- * needing: only the branch the lender is on is asked, so what another
- * of its branches alone holds is needed by its commit, under no name.
+ * none. So its bundle leaves out what the branch the lender is on
+ * holds, and its view of any remote's branch of that name, and the
+ * lender is asked, as a store is, which of them holds what that
+ * leaves it needing. What only another branch of the lender's holds
+ * is bundled with the tree's own: left out, it would be needed under
+ * no branch name, and a machine lacking it could not fetch it and
+ * would refuse the tree where it arrives, after it has left.
  *
- * That takes what it borrows from for what the machine it goes to
- * holds or can fetch, as a store is taken. A tree viewing any
- * remote's branch goes by its views as before, whatever it borrows,
- * and where it borrows from several only the first is asked for a
- * name.
+ * That takes the lender's own branch for origin's, as a store's is
+ * taken. A tree viewing any remote's branch goes by its views as
+ * before, whatever it borrows; where it borrows from several only
+ * the first is asked; and one whose lender is on no branch, or no
+ * branch the tree can read, is bundled whole as before.
  */
 async function lenderOf(
 	exec: Exec,
