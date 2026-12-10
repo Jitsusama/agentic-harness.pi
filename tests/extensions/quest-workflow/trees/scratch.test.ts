@@ -348,6 +348,23 @@ describe("what a quest's commands carry", () => {
 		});
 	});
 
+	it("names the loaded quest and keeps another's scratch where one is named", () => {
+		const loaded = "QEST-20261022-LOADED";
+
+		// A fenced session's commands write the scratch of the quest it
+		// started on, whichever quest it holds now.
+		expect(questCommandEnvironment(workspaces, loaded, links, QUEST)).toEqual({
+			PI_QUEST: loaded,
+			TMPDIR: join(links, `${TEMP_LINK_PREFIX}${QUEST}`),
+			GOCACHE: join(workspaces, QUEST, "cache", "go-build"),
+			GOMODCACHE: join(workspaces, QUEST, "cache", "go-mod"),
+		});
+		expect(
+			existsSync(join(workspaces, loaded)),
+			"the loaded quest's scratch is made",
+		).toBe(false);
+	});
+
 	it("names the quest even when its temp folder can't be made", () => {
 		writeFileSync(workspaces, "not a folder");
 
