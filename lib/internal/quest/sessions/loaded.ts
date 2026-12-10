@@ -11,6 +11,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { type Booted, machineBooted } from "../../machine/booted.ts";
 import { stateDir } from "../../paths.ts";
 import {
 	parseSessionRecord,
@@ -43,11 +44,12 @@ const SAFE_SESSION_ID = /^[A-Za-z0-9._-]+$/;
 export async function sessionsNobodyClosed(
 	dir: string = sessionRegistryDir(),
 	lostSince?: number,
+	booted: Booted = machineBooted,
 ): Promise<ReadonlySet<string>> {
 	const records = await everyRecord(dir);
 	return new Set(
 		records
-			.filter((record) => nobodyClosed(record, lostSince))
+			.filter((record) => nobodyClosed(record, lostSince, booted))
 			.map((record) => record.sessionId),
 	);
 }
@@ -77,7 +79,11 @@ export async function foldersOfSessionsNobodyClosed(
 		);
 }
 
-function nobodyClosed(record: SessionRecord, lostSince?: number): boolean {
+function nobodyClosed(
+	record: SessionRecord,
+	lostSince?: number,
+	_booted?: Booted,
+): boolean {
 	if (!record.closedAt) return true;
 	if (!wasLost(record)) return false;
 	return lostSince === undefined || Date.parse(record.closedAt) >= lostSince;

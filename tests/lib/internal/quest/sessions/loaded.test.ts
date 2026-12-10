@@ -109,6 +109,36 @@ describe("the sessions nobody closed", () => {
 		]);
 	});
 
+	it("count one parked for as long past the later of its park and the machine's boot", async () => {
+		// A boot ends every park's marker, so a parked session reads gone
+		// from the mesh until it is woken: its record is the one sign left.
+		const dir = await registry({
+			parked: closed("parked", "parked"),
+			quit: closed("quit", "quit"),
+		});
+		const since = Date.parse("2026-10-28T00:00:00.000Z");
+		const before = Date.parse("2026-10-27T00:00:00.000Z");
+		const bootedAfter = () => Date.parse("2026-10-28T06:00:00.000Z");
+		const bootedLongAgo = () => Date.parse("2026-10-20T00:00:00.000Z");
+
+		expect(
+			[...(await sessionsNobodyClosed(dir, since, bootedAfter))],
+			"parked before a boot inside the time given",
+		).toEqual(["parked"]);
+		expect(
+			[...(await sessionsNobodyClosed(dir, before, bootedLongAgo))],
+			"parked inside the time given",
+		).toEqual(["parked"]);
+		expect(
+			[...(await sessionsNobodyClosed(dir, since, bootedLongAgo))],
+			"parked and booted before the time given",
+		).toEqual([]);
+		expect(
+			[...(await sessionsNobodyClosed(dir, since, () => undefined))],
+			"parked before the time given, on a machine that says no boot",
+		).toEqual([]);
+	});
+
 	it("leave out a record that will not parse, and a registry that is not there", async () => {
 		const dir = await registry({ open: record("open") });
 		await writeFile(join(dir, "broken.json"), "{not json", "utf8");
