@@ -131,6 +131,31 @@ describe("what git ignores in a tree a carry takes", () => {
 		).toContain(`- ${tree}: 1 path git ignores: .env\n`);
 	});
 
+	// The listing goes through the room's own git as the carry's does:
+	// a tree whose settings name a program that can't be put aside is
+	// not listed, and the carry that follows says why it stays.
+	it("lists no tree on a cloud room whose settings name a program", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const tree = await cloneAt(origin, join(room.trees, "app", "src"));
+		await commit(tree, ".gitignore", IGNORES);
+		written(tree, ".env", "TOKEN=1\n");
+		await git(tree, "config", "filter.theirs.clean", "cat");
+		const leaving = {
+			exec,
+			trees: [tree],
+			to: "penelope",
+			here: "a-room",
+			folder: tree,
+			loose: async () => 0,
+		};
+
+		expect(await whatStaysUnsaid({ ...leaving, room })).toBeUndefined();
+		expect(await whatStaysUnsaid(leaving), "off a room").toContain(
+			`- ${tree}: 1 path git ignores: .env\n`,
+		);
+	});
+
 	it("says why where git couldn't list them", async () => {
 		const failing: Exec = () =>
 			Promise.resolve({ code: 128, stdout: "", stderr: "fatal: no index\n" });
@@ -178,6 +203,19 @@ describe("what a carry about to go leaves here unsaid", () => {
 				`- 2 facts remembered in ${tree} while no quest was loaded`,
 				"Make again on penelope whatever of these is needed, or have it copied from odysseus while that machine stands.",
 			].join("\n"),
+		);
+	});
+
+	it("reads every tree it takes, in the order it takes them", async () => {
+		const first = await treeIgnoring();
+		written(first, ".env", "TOKEN=1\n");
+		const second = await treeIgnoring(join(folder(made, "home"), "lib"));
+		written(second, "run.log");
+
+		expect(
+			await whatStaysUnsaid(leaving([first, second], async () => 0)),
+		).toContain(
+			`- ${first}: 1 path git ignores: .env\n- ${second}: 1 path git ignores: run.log\n`,
 		);
 	});
 
@@ -339,6 +377,24 @@ describe("what a session is told its carry leaves here", () => {
 			}),
 		).toContain(
 			"- the facts remembered in /home/joel/app while no quest was loaded couldn't be counted: the store is locked\n",
+		);
+	});
+
+	// git's own words can run to several lines, and each tree has one.
+	it("says git's reason for an unlisted tree on the tree's one line", () => {
+		expect(
+			saidOfWhatStays({
+				to: "penelope",
+				here: "odysseus",
+				ignored: [
+					{
+						tree: "/home/joel/odd",
+						unread: "fatal: no index\nhint: - /etc: 1 path git ignores: x",
+					},
+				],
+			}),
+		).toContain(
+			"- /home/joel/odd: git couldn't list what it ignores there: fatal: no index hint: - /etc: 1 path git ignores: x\n",
 		);
 	});
 

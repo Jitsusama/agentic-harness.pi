@@ -142,12 +142,11 @@ export async function whatStaysUnsaid(
 		const there = await ignoredIn(exec, tree);
 		if (there !== undefined) ignored.push(there);
 	}
-	const loose = await looseOf(leaving);
 	return saidOfWhatStays({
 		to: leaving.to,
 		here: leaving.here,
 		ignored,
-		...(loose === undefined ? {} : { loose }),
+		loose: await looseOf(leaving),
 	});
 }
 
@@ -155,10 +154,10 @@ export async function whatStaysUnsaid(
 async function looseOf({
 	folder,
 	loose,
-}: Leaving): Promise<StaysUnsaid["loose"]> {
+}: Leaving): Promise<NonNullable<StaysUnsaid["loose"]>> {
 	try {
-		const facts = await loose(folder);
-		return facts > 0 ? { folder, facts } : undefined;
+		// None counted is said as nothing, where the words are made.
+		return { folder, facts: await loose(folder) };
 	} catch (error) {
 		// A store that can't be read may hold some, so that is what is said.
 		return { folder, unread: messageOf(error) };
