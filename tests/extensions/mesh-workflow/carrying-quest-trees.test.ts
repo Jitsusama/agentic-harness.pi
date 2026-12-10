@@ -5,7 +5,13 @@
  * another of its sessions, or a session holding one, is still here.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -44,6 +50,9 @@ afterEach(() => {
 	for (const id of ["s-last", "s-after", "s-twice", "s-beside", "s-shares"])
 		closeLanded(id);
 	vi.unstubAllEnvs();
+	// Each case's records say who is still here, so none outlives it.
+	for (const kept of [sessionRegistryDir(), treeRecordDir(), questsDir()])
+		rmSync(kept, { recursive: true, force: true });
 	removeAll(made);
 });
 
