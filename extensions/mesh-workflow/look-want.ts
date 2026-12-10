@@ -23,10 +23,14 @@
  * a launcher can draw it as a look.
  */
 
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionCell } from "../../lib/core/session/index.ts";
+import { sessionFileRefusal } from "../../lib/internal/sandbox/session-file-fence.ts";
+import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import {
 	type GivenAnswer,
 	LOOK_PART_CHARS,
+	LOOK_TEXT_CHARS,
 	lookFrom,
 	SEEN,
 	sessionWants,
@@ -35,6 +39,11 @@ import {
 } from "../../lib/internal/session/wants.ts";
 import type { Look } from "../../lib/mesh/looks/looks.ts";
 import { outsideTargetRefusal } from "../../lib/mesh/looks/target.ts";
+import {
+	headOfText,
+	type LookText,
+	lookTextOf,
+} from "../../lib/mesh/looks/text.ts";
 
 /** What a look raised as a want names, as the launcher reads it back. */
 interface Crossing {
@@ -172,10 +181,43 @@ export function whereSaid(title: string, listed: boolean): string {
 }
 
 /**
+ * Whether the session of `ctx` may read a file with its own read
+ * tool, which is what lets a look carry that file's text: the text is
+ * read in pi's own process, where a fenced session's commands and
+ * file tools are not, and a look names any absolute path. A call with
+ * no session to judge by reads nothing.
+ */
+export function readableBy(
+	ctx: ExtensionContext | undefined,
+): (path: string) => boolean {
+	return (path) =>
+		ctx !== undefined && sessionFileRefusal("read", path, ctx) === undefined;
+}
+
+/**
+ * How far past the bound a file is read before its text is scrubbed,
+ * so a secret the bound falls inside is still whole when it is looked
+ * for. Longer than any key the scrub knows; a secret longer still,
+ * begun before the bound, would cross as far as the bound.
+ */
+const SCRUB_MARGIN_CHARS = 8_192;
+
+/** The text of the file at `path` as a look carries it: scrubbed, then cut. */
+function textCarried(path: string): LookText | undefined {
+	const read = lookTextOf(path, LOOK_TEXT_CHARS + SCRUB_MARGIN_CHARS);
+	if (read === undefined) return undefined;
+	const scrubbed = scrubSecrets(read.text).text;
+	const text = headOfText(scrubbed, LOOK_TEXT_CHARS);
+	return { text, cut: read.cut || text.length < scrubbed.length };
+}
+
+/**
  * Raise `look` as an approval on the session's wants, telling `tell` the
  * person's pick, which lowers it; a look raised again replaces the one
  * standing at the same thing, or on the same thread, as the look list
- * folds them. Answers whether the want says it now: a look that asks
+ * folds them. A file's text goes with its look only where `mayRead`
+ * says the session may read that file, and a raise told nothing reads
+ * nothing. Answers whether the want says it now: a look that asks
  * nothing back waits beneath whatever else the session asks of him,
  * and reaches no launcher until that is answered or lowered.
  */
@@ -183,12 +225,21 @@ export function raiseLook(
 	look: Look,
 	tell: (text: string) => void,
 	wants: Wants = sessionWants(),
+	mayRead: (path: string) => boolean = () => false,
 ): boolean {
 	const thread = look.thread?.trim() || undefined;
 	const replaced = (one: Raised) =>
 		(one.kind === look.kind && one.target === look.target) ||
 		(thread !== undefined && one.thread === thread);
 	const before = raisedOn(wants).filter(replaced);
+	// A file's path names a file of this machine alone, so its text goes
+	// with it: a launcher on another machine opens the words. Only where
+	// the session may read the file itself: this read is pi's own,
+	// outside the fence, and what it reads is said to every peer.
+	const carried =
+		look.kind === "file" && mayRead(look.target)
+			? textCarried(look.target)
+			: undefined;
 	// Taken only once the person answers, long after the raise returned.
 	const lower: () => void = wants.raise(
 		"approval",
@@ -203,6 +254,8 @@ export function raiseLook(
 				target: look.target,
 				title: look.title,
 				...(thread === undefined ? {} : { thread }),
+				...(carried === undefined ? {} : { text: carried.text }),
+				...(carried?.cut === true ? { cut: true } : {}),
 			},
 			take(given) {
 				// Told before it is lowered, so a pick that can't be told leaves
