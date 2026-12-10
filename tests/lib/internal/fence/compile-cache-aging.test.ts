@@ -23,6 +23,7 @@ import {
 	AGE_EVERY_MS,
 	ageCompiledInState,
 	IDLE_IN_STATE_MS,
+	RETRY_CUT_SHORT_MS,
 } from "../../../../lib/internal/fence/compile-cache-aging.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -93,7 +94,7 @@ describe("ageCompiledInState", () => {
 		expect(existsSync(read), "one read this week stays").toBe(true);
 	});
 
-	it("takes a version's folder nothing was put in for a week, once it is empty", async () => {
+	it("takes a version's folder left empty and unchanged for a week", async () => {
 		entry("v20-old", "0a1b", 40);
 		const old = version("v20-old", 40);
 		const empty = version("v18-empty", 40);
@@ -104,31 +105,52 @@ describe("ageCompiledInState", () => {
 
 		const did = await ageCompiledInState(folder);
 
-		expect(did).toMatchObject({ removed: 2, folders: 2 });
-		expect(existsSync(old), `${old} is gone`).toBe(false);
+		expect(did).toMatchObject({ removed: 2, folders: 1 });
 		expect(existsSync(empty), `${empty} is gone`).toBe(false);
+		// A pi may still run from the version this pass just emptied, and
+		// writes there as it ends: its folder waits a week from now.
+		expect(existsSync(old), "a folder this pass emptied stays").toBe(true);
 		expect(existsSync(live), "a folder with an entry in use stays").toBe(true);
 		expect(existsSync(fresh), "an empty folder of this week stays").toBe(true);
 		expect(existsSync(folder), "the cache's own folder stays").toBe(true);
+
+		const later = await ageCompiledInState(folder, {
+			now: Date.now() + 8 * DAY,
+		});
+
+		expect(later.folders > 0, "a week on, folders go").toBe(true);
+		expect(existsSync(old), `${old} is gone a week on`).toBe(false);
 	});
 
 	it("takes a link by its own times and never what it points at", async () => {
+		// Each link dated the other way from what it points at, so only
+		// its own times can be what decides.
 		const theirs = join(outside, "kept");
 		writeFileSync(theirs, "not the cache's");
-		dated(theirs, 40);
+		dated(theirs, 1);
 		const within = version("v24-x64-aa", 1);
 		const link = join(within, "linked");
 		symlinkSync(theirs, link);
 		const then = new Date(Date.now() - 40 * DAY);
 		lutimesSync(link, then, then);
+		const stale = join(outside, "stale");
+		writeFileSync(stale, "not the cache's either");
+		dated(stale, 40);
+		const young = join(within, "linked-this-week");
+		symlinkSync(stale, young);
 		const away = join(within, "linked-folder");
 		symlinkSync(outside, away);
 		lutimesSync(away, then, then);
 
 		const did = await ageCompiledInState(folder);
 
-		expect(did.removed, "the two links").toBe(2);
+		expect(did.removed, "the two old links").toBe(2);
 		expect(existsSync(theirs), `${theirs} is kept`).toBe(true);
+		expect(existsSync(stale), `${stale} is kept`).toBe(true);
+		expect(
+			lstatSync(young, { throwIfNoEntry: false }) !== undefined,
+			"a link of this week stays, however old what it points at",
+		).toBe(true);
 		expect(
 			lstatSync(link, { throwIfNoEntry: false }),
 			"the link itself is gone",
@@ -193,6 +215,79 @@ describe("ageCompiledInState", () => {
 			readdirSync(folder).filter((name) => name.endsWith(".part")),
 			"what the stamp was staged in",
 		).toEqual([]);
+	});
+
+	it("walks where its stamp can't be put, as on a disk with no room", async () => {
+		// A full disk is when the pass is most owed, and a stamp that
+		// can't be written is how one looks: stood in for here by a
+		// folder with something in it at the stamp's name.
+		const idle = entry("v24-x64-aa", "0a1b", 8);
+		mkdirSync(join(folder, ".aged.json"));
+		writeFileSync(join(folder, ".aged.json", "in-the-way"), "");
+
+		const did = await ageCompiledInState(folder);
+
+		expect(did).toMatchObject({ walked: true, removed: 1 });
+		expect(existsSync(idle), `${idle} is gone`).toBe(false);
+	});
+
+	it("reads no stamp through a link laid in its place", async () => {
+		// A stamp is what holds a pass off, so one read through a link
+		// would let whatever the link points at hold every pass off.
+		const theirs = join(outside, "a-stamp-of-theirs");
+		writeFileSync(theirs, JSON.stringify({ began: Date.now(), ended: 1 }));
+		symlinkSync(theirs, join(folder, ".aged.json"));
+		entry("v24-x64-aa", "0a1b", 8);
+
+		const did = await ageCompiledInState(folder);
+
+		expect(did).toMatchObject({ walked: true, removed: 1 });
+	});
+
+	it("walks again within the hour of a pass that began and never ended", async () => {
+		// A pi that ends mid-walk leaves the stamp of its start alone,
+		// and short-lived ones start as often as any.
+		const stamp = join(folder, ".aged.json");
+		const now = Date.now();
+		entry("v24-x64-aa", "0a1b", 8);
+		writeFileSync(stamp, JSON.stringify({ began: now - 60_000 }));
+
+		const soon = await ageCompiledInState(folder, { now });
+
+		expect(soon.walked, "a minute after one began").toBe(false);
+
+		const hourOn = now + RETRY_CUT_SHORT_MS + 1;
+		writeFileSync(stamp, JSON.stringify({ began: now, ended: now + 5 }));
+
+		const ended = await ageCompiledInState(folder, { now: hourOn });
+
+		expect(ended.walked, "an hour after one that ended").toBe(false);
+
+		writeFileSync(stamp, JSON.stringify({ began: now }));
+
+		const cutShort = await ageCompiledInState(folder, { now: hourOn });
+
+		expect(cutShort, "an hour after one cut short").toMatchObject({
+			walked: true,
+			removed: 1,
+		});
+	});
+
+	it("walks once for starts that come together in one process", async () => {
+		// A host starts every conversation it holds at once, and each
+		// start asks for the pass before any has stamped it.
+		entry("v24-x64-aa", "0a1b", 8);
+		entry("v24-x64-aa", "2c3d", 8);
+
+		const first = ageCompiledInState(folder);
+		const second = ageCompiledInState(folder);
+
+		expect(second, "the pass under way is the one answered").toBe(first);
+		expect(await second).toMatchObject({ walked: true, removed: 2 });
+
+		const after = await ageCompiledInState(folder);
+
+		expect(after.walked, "once it ended, the stamp decides").toBe(false);
 	});
 
 	it("walks nothing and makes nothing where no cache lies in state", async () => {

@@ -8,6 +8,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	utimesSync,
 	writeFileSync,
@@ -99,6 +100,16 @@ const ctx = (mode = "tui") => ({
 	},
 });
 
+/** Whether the pass's stamp says it ended. */
+function endedBy(stamp: string): boolean {
+	try {
+		return "ended" in JSON.parse(readFileSync(stamp, "utf-8"));
+	} catch {
+		// Not yet written, or between its two writes.
+		return false;
+	}
+}
+
 describe("node's compiled code in pi's state", () => {
 	// Where a pi has no runtime folder to compile into, node's cache
 	// lies on disk in pi's state, and nothing else ever takes an entry.
@@ -115,6 +126,10 @@ describe("node's compiled code in pi's state", () => {
 			await sessionStart?.({ type: "session_start" }, ctx());
 
 			await until("the idle entry goes", () => !existsSync(idle));
+			// Judged once the pass says it ended, so the kept one was met.
+			await until("the pass ends", () =>
+				endedBy(join(stateDir("node-compile-cache"), ".aged.json")),
+			);
 			expect(existsSync(used), `${used} is kept`).toBe(true);
 		} finally {
 			rmSync(stateDir("node-compile-cache"), {

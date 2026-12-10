@@ -30,6 +30,9 @@ export const IDLE_IN_STATE_MS = 7 * 24 * 60 * 60 * 1000;
 /** How long after one pass a session's start leaves the folder alone. */
 export const AGE_EVERY_MS = 24 * 60 * 60 * 1000;
 
+/** How long a pass that began and never said it ended holds the next off. */
+export const RETRY_CUT_SHORT_MS = 60 * 60 * 1000;
+
 /** The file that says when the folder was last walked, and what went. */
 const STAMP = ".aged.json";
 
