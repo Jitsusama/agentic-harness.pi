@@ -208,15 +208,84 @@ describe("a push whose checkout names a road", () => {
 				stderr: "fatal: could not read Username\n",
 			}),
 		);
-		const { road } = roadFaring({ kind: "failed", why: "its road exited 9." });
+		// A road's why ends on its own last lines, so what follows starts
+		// a paragraph of its own rather than running on from them.
+		const why = "its road exited 9. Its last lines:\n\nno carrier";
+		const { road } = roadFaring({ kind: "failed", why });
 
 		const outcome = await createGitPublisher({ exec, road }).push(TREE);
 
 		expect(outcome).toEqual({
 			kind: "refused",
 			branch: "topic",
-			reason:
-				"topic was not pushed. First its road exited 9. Then git's own push was tried:\n\nfatal: could not read Username",
+			reason: `topic was not pushed. First ${why}\n\nThen git's own push was tried:\n\nfatal: could not read Username`,
+		});
+	});
+
+	it("says the road failed where git then finds the remote holding it", async () => {
+		// A road stopped once the remote had answered, or a read back
+		// that lagged: the push was made, and not by git.
+		const { exec } = fakeExec(
+			tree(true, { when: ["push"], stderr: "Everything up-to-date\n" }),
+		);
+		const { road } = roadFaring({ kind: "failed", why: "its road exited 9." });
+
+		const outcome = await createGitPublisher({ exec, road }).push(TREE);
+
+		expect(outcome).toEqual({
+			kind: "already-there",
+			branch: "topic",
+			remote: "origin",
+			roadFailed: "its road exited 9.",
+		});
+	});
+
+	it("leases git's push by what was read before a road that failed", async () => {
+		// A bare lease is read when git runs, after a road that may have
+		// run for minutes and fetched: it would lease what arrived since.
+		const { exec, calls } = fakeExec(tree());
+		const { road } = roadFaring({ kind: "failed", why: "its road exited 9." });
+
+		await createGitPublisher({ exec, road }).push(TREE, { replace: true });
+
+		const pushed = calls.find((call) => call.args.includes("push"));
+		expect(pushed?.args).toContain(
+			`--force-with-lease=refs/heads/topic:${OLD}`,
+		);
+		expect(pushed?.args).not.toContain("--force-with-lease");
+	});
+
+	it("leases a replace as git always did where the checkout names no road", async () => {
+		const { exec, calls } = fakeExec(tree());
+		const { road } = roadFaring(undefined);
+
+		await createGitPublisher({ exec, road }).push(TREE, { replace: true });
+
+		const pushed = calls.find((call) => call.args.includes("push"));
+		expect(pushed?.args).toContain("--force-with-lease");
+	});
+
+	it("hands the road the commit its check passed", async () => {
+		const check: PushCheck = { run: "make fast", seconds: 300 };
+		const { exec } = fakeExec([
+			{ when: ["--dry-run"], code: 1 },
+			{ when: ["status"], stdout: "" },
+			...tree(),
+		]);
+		const { asked, road } = roadFaring({ kind: "sent", road: RUN });
+
+		const outcome = await createGitPublisher({
+			exec,
+			road,
+			checks: async () => check,
+			runCheck: async () => ({ code: 0, stdout: "", stderr: "" }),
+		}).push(TREE);
+
+		expect(asked[0]?.pushing).toBe(HEAD);
+		expect(outcome).toMatchObject({
+			kind: "published",
+			checked: "make fast",
+			byRoad: RUN,
 		});
 	});
 

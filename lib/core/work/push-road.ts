@@ -75,11 +75,23 @@ export type RoadOutcome =
 	/** The road itself failed, and the remote doesn't hold the commit. */
 	| { readonly kind: "failed"; readonly why: string };
 
+/**
+ * What the config says of a checkout's road: the road, or why its
+ * roads couldn't be read where none is known for the checkout, or
+ * nothing where it names none.
+ */
+export type NamedRoad =
+	| { readonly road: PushRoad }
+	| { readonly unread: string }
+	| undefined;
+
 /** What carrying a push runs. */
 export interface RoadDeps {
 	readonly exec: Exec;
 	/** The road of the checkout whose common git folder is given. */
-	readonly roads: (gitDir: string) => Promise<PushRoad | undefined>;
+	readonly roads: (gitDir: string) => Promise<NamedRoad>;
+	/** Why no road is taken here though one is named, when that is so. */
+	readonly withheld?: string;
 	/** Runs a road for a push; bash on the road's own clock by default. */
 	readonly runRoad?: (push: RoadPush, road: PushRoad) => Promise<ExecResult>;
 }
@@ -108,11 +120,12 @@ export function parseWorkPushRoads(section: unknown): ParsedPushRoads {
 export async function configuredPushRoad(
 	gitDir: string,
 	configPath: string = packageConfigPath(),
-): Promise<PushRoad | undefined> {
+): Promise<NamedRoad> {
 	const loaded = await loadPackageConfig(configPath);
 	if (!loaded.ok) return undefined;
 	const { roads } = parseWorkPushRoads(loaded.config.sections[WORK_SLUG]);
-	return byGitFolder(roads, gitDir);
+	const road = byGitFolder(roads, gitDir);
+	return road === undefined ? undefined : { road };
 }
 
 /**
@@ -236,8 +249,9 @@ export function createPushRoad(
 			"--git-common-dir",
 		]);
 		if (gitDir === undefined) return undefined;
-		const road = await roads(gitDir);
-		if (road === undefined) return undefined;
+		const named = await roads(gitDir);
+		if (named === undefined || !("road" in named)) return undefined;
+		const { road } = named;
 		const { pushing } = push;
 		if (pushing !== undefined) {
 			const before = await remoteAt(exec, push);

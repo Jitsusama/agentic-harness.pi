@@ -6,11 +6,22 @@
  * git, said too.
  */
 
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GLYPH } from "../../../extensions/work-integration/render.ts";
+import { publish } from "../../../extensions/work-integration/tools/push.ts";
+import { spawnExec } from "../../../lib/core/exec/index.ts";
+import type { HeldTree } from "../../../lib/core/work/broker.ts";
+import { createGitHistory } from "../../../lib/core/work/history.ts";
 import { packageConfigPath } from "../../../lib/internal/paths.ts";
+import { fakePi } from "../../support/fake-pi.ts";
 import { git } from "../../support/git-fixture.ts";
 import { cut, scratchDir, work } from "./worked.ts";
 
@@ -134,5 +145,48 @@ describe("push, in a checkout with a push road", () => {
 		);
 		expect(pushed.details).toMatchObject({ published: true });
 		expect(await originHolds(path)).toBe(await git(path, "rev-parse", "HEAD"));
+	});
+
+	it("takes no road in a fenced session, and says that git pushed", async () => {
+		// A road runs git of its own in the tree, by settings a fenced
+		// session's commands can write, and it runs outside that fence.
+		// Git is given plainly, as for the fenced push check's case.
+		const ran = join(scratchDir(), "ran");
+		const { path, run } = await roadTree([
+			`touch '${ran}'`,
+			'git -C "$1" push -q origin "$2:refs/heads/$2"',
+		]);
+		const exec = spawnExec();
+		const found: HeldTree = {
+			identity: { key: "test:worked/repo@topic" } as HeldTree["identity"],
+			path,
+			providerId: "copying",
+		};
+		const savedSandbox = process.env.PI_SANDBOX;
+		process.env.PI_SANDBOX = "fence";
+		try {
+			const pushed = await publish(
+				fakePi(),
+				exec,
+				createGitHistory({ exec }),
+				found,
+				undefined,
+			);
+			const text = pushed.content
+				.map((part) => (part.type === "text" ? part.text : ""))
+				.join("");
+			expect(text).toContain(
+				`Git pushed it itself, since its push road (${run}) was not taken: this session's commands are fenced`,
+			);
+			expect(pushed.details).toMatchObject({ published: true });
+			expect(pushed.details).not.toHaveProperty("byRoad");
+			expect(existsSync(ran), "the road ran").toBe(false);
+			expect(await originHolds(path)).toBe(
+				await git(path, "rev-parse", "HEAD"),
+			);
+		} finally {
+			if (savedSandbox === undefined) delete process.env.PI_SANDBOX;
+			else process.env.PI_SANDBOX = savedSandbox;
+		}
 	});
 });

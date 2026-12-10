@@ -11,6 +11,7 @@
 
 import {
 	chmodSync,
+	existsSync,
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
@@ -79,6 +80,11 @@ function remoteReading(...reads: (string | undefined)[]) {
 	return { exec, calls: faked.calls };
 }
 
+/** Whether `calls` hold a read of the remote. */
+function remoteAsked(calls: { args: string[] }[]): boolean {
+	return calls.some((call) => call.args.includes("ls-remote"));
+}
+
 /** A road that ends as `ended`, recording each push it was run for. */
 function roadEnding(ended: Partial<ExecResult>) {
 	const ran: RoadPush[] = [];
@@ -93,7 +99,8 @@ function roadEnding(ended: Partial<ExecResult>) {
 
 /** Roads naming `road` for the one git folder. */
 function roadsOf(road: PushRoad | undefined) {
-	return async (gitDir: string) => (gitDir === GIT_DIR ? road : undefined);
+	return async (gitDir: string) =>
+		gitDir === GIT_DIR && road !== undefined ? { road } : undefined;
 }
 
 describe("the push roads a work section names", () => {
@@ -171,8 +178,7 @@ describe("the push road a checkout is read with", () => {
 		);
 
 		expect(await configuredPushRoad(`${place}/`, config)).toEqual({
-			run: "/opt/carry",
-			seconds: 300,
+			road: { run: "/opt/carry", seconds: 300 },
 		});
 		expect(await configuredPushRoad("/repos/other/.git", config)).toBe(
 			undefined,
@@ -181,6 +187,53 @@ describe("the push road a checkout is read with", () => {
 
 	it("reads none from a config that isn't there", async () => {
 		expect(await configuredPushRoad(place, config)).toBe(undefined);
+	});
+
+	// A road written wrong was dropped with no word, so git pushed
+	// itself: what the road was named to stop, with nothing said.
+	it("says which entry is written wrong, where none is read for the folder", async () => {
+		writeFileSync(
+			config,
+			JSON.stringify({
+				sections: {
+					work: { pushRoads: { [place]: { run: "/opt/carry", seconds: "5" } } },
+				},
+			}),
+		);
+
+		expect(await configuredPushRoad(place, config)).toEqual({
+			unread: `work.pushRoads.${place}: seconds is not a whole number of seconds above 0.`,
+		});
+	});
+
+	it("says that a config can't be read", async () => {
+		writeFileSync(config, "{");
+
+		const named = await configuredPushRoad(place, config);
+
+		expect(named).toMatchObject({
+			unread: expect.stringContaining("Could not parse package config"),
+		});
+	});
+
+	it("reads the folder's road though another entry is written wrong", async () => {
+		writeFileSync(
+			config,
+			JSON.stringify({
+				sections: {
+					work: {
+						pushRoads: {
+							[place]: { run: "/opt/carry" },
+							"/repos/other/.git": { seconds: 60 },
+						},
+					},
+				},
+			}),
+		);
+
+		expect(await configuredPushRoad(place, config)).toEqual({
+			road: { run: "/opt/carry", seconds: 300 },
+		});
 	});
 });
 
@@ -193,10 +246,109 @@ describe("a push on its checkout's road", () => {
 		expect(await road(pushOf())).toBe(undefined);
 
 		expect(ran).toEqual([]);
+		expect(remoteAsked(calls), "the remote was asked").toBe(false);
+	});
+
+	it("asks the remote for the one ref, by protocol 2, on a bounded link", async () => {
+		// Asked so, a remote with a great many refs answers with the one
+		// line, where an older protocol sends every ref it has.
+		const { exec, calls } = remoteReading(OLD, HEAD);
+		const { runRoad } = roadEnding({});
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		await road(pushOf({ remote: "fork" }));
+
+		const asked = calls.filter((call) => call.args.includes("ls-remote"));
+		expect(asked.map((call) => call.args)).toEqual(
+			[1, 2].map(() => [
+				"-C",
+				TREE,
+				"-c",
+				"protocol.version=2",
+				"-c",
+				"http.lowSpeedLimit=1024",
+				"-c",
+				"http.lowSpeedTime=30",
+				"ls-remote",
+				"--",
+				"fork",
+				"refs/heads/topic",
+			]),
+		);
+	});
+
+	it("reads the branch's own line where the remote answers with more", async () => {
+		// A remote matches the tail of a ref's name, so another ref can
+		// answer to the same words.
+		const faked = fakeExec([
+			{ when: ["--git-common-dir"], stdout: `${GIT_DIR}\n` },
+			{
+				when: ["ls-remote"],
+				stdout: `${HEAD}\trefs/heads/x/refs/heads/topic\n${OLD}\trefs/heads/topic\n`,
+			},
+		]);
+		const { ran, runRoad } = roadEnding({ code: 9 });
+		const road = createPushRoad({
+			exec: faked.exec,
+			roads: roadsOf(ROAD),
+			runRoad,
+		});
+
+		const fared = await road(pushOf());
+
 		expect(
-			calls.some((call) => call.args.includes("ls-remote")),
-			"the remote was asked",
-		).toBe(false);
+			ran,
+			"the road ran, the branch not being at the commit",
+		).toHaveLength(1);
+		expect(fared?.kind).toBe("failed");
+	});
+
+	it("has failed, saying why, where the config's roads can't be read", async () => {
+		const { exec, calls } = remoteReading(OLD);
+		const { ran, runRoad } = roadEnding({});
+		const road = createPushRoad({
+			exec,
+			roads: async () => ({
+				unread: "work.pushRoads./w/.git: run is not shell text.",
+			}),
+			runRoad,
+		});
+
+		expect(await road(pushOf())).toEqual({
+			kind: "failed",
+			why: "no push road could be read for its checkout: work.pushRoads./w/.git: run is not shell text.",
+		});
+		expect(ran).toEqual([]);
+		expect(remoteAsked(calls), "the remote was asked").toBe(false);
+	});
+
+	it("is not taken where it is withheld, and runs nothing", async () => {
+		const { exec, calls } = remoteReading(OLD);
+		const { ran, runRoad } = roadEnding({});
+		const road = createPushRoad({
+			exec,
+			roads: roadsOf(ROAD),
+			runRoad,
+			withheld: "this session is fenced",
+		});
+
+		expect(await road(pushOf())).toEqual({
+			kind: "failed",
+			why: "its push road (/opt/rooms/push-from-room) was not taken: this session is fenced.",
+		});
+		expect(ran).toEqual([]);
+		expect(remoteAsked(calls), "the remote was asked").toBe(false);
+	});
+
+	it("withholds nothing from a checkout that names no road", async () => {
+		const { exec } = remoteReading(OLD);
+		const road = createPushRoad({
+			exec,
+			roads: roadsOf(undefined),
+			withheld: "this session is fenced",
+		});
+
+		expect(await road(pushOf())).toBe(undefined);
 	});
 
 	it("is sent once the road ends well and the remote holds the commit", async () => {
@@ -275,6 +427,49 @@ describe("a push on its checkout's road", () => {
 		);
 	});
 
+	it("is sent where the road says refused yet the remote holds the commit", async () => {
+		// A carrier's own tools exit 10 for faults of theirs, so the
+		// remote's word is read before a road's refusal is believed.
+		const { exec } = remoteReading(OLD, HEAD);
+		const { runRoad } = roadEnding({ code: 10, stdout: "socket error\n" });
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		expect(await road(pushOf())).toEqual({ kind: "sent", road: ROAD.run });
+	});
+
+	it("says what a refusing road said on stderr, where it said nothing on stdout", async () => {
+		const { exec } = remoteReading(OLD);
+		const { runRoad } = roadEnding({
+			code: 10,
+			stderr: " ! [remote rejected] topic -> topic (protected)\n",
+		});
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		const fared = await road(pushOf());
+
+		expect(fared?.kind === "refused" ? fared.reason : "").toContain(
+			" ! [remote rejected] topic -> topic (protected)",
+		);
+	});
+
+	it("says a failed road's errors before its account of the carrying", async () => {
+		const steps = Array.from({ length: 12 }, (_, at) => `step ${at + 1}`);
+		const { exec } = remoteReading(OLD);
+		const { runRoad } = roadEnding({
+			code: 255,
+			stdout: `${steps.join("\n")}\n`,
+			stderr: "ssh: connect to host refused\n",
+		});
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		const fared = await road(pushOf());
+
+		const why = fared?.kind === "failed" ? fared.why : "";
+		expect(why).toContain(
+			`Its last lines:\n\nssh: connect to host refused\n${steps.slice(3).join("\n")}`,
+		);
+	});
+
 	it("says a refused replace had no lease to give, where the tree knew none", async () => {
 		const { exec } = remoteReading(OLD);
 		const { runRoad } = roadEnding({ code: 10, stdout: "rejected\n" });
@@ -346,8 +541,13 @@ describe("a road as it is really run", () => {
 
 	afterEach(() => {
 		delete process.env.PI_PUSH_OLD;
+		delete process.env.PI_PUSH_COMMIT;
+		delete process.env.PI_PUSH_REMOTE;
 		rmSync(place, { recursive: true, force: true });
 	});
+
+	/** What the recording road wrote down, a line each. */
+	const handed = () => readFileSync(join(place, "handed"), "utf8").split("\n");
 
 	/** A road that writes down what it was handed, then ends well. */
 	function recordingRoad(): PushRoad {
@@ -356,7 +556,7 @@ describe("a road as it is really run", () => {
 			script,
 			[
 				"#!/usr/bin/env bash",
-				`printf '%s\\n' "$#" "$1" "$2" "\${PI_PUSH_OLD-unset}" "$PWD" > '${join(place, "handed")}'`,
+				`printf '%s\\n' "$#" "$1" "$2" "\${PI_PUSH_OLD-unset}" "\${PI_PUSH_COMMIT-unset}" "\${PI_PUSH_REMOTE-unset}" "$PWD" > '${join(place, "handed")}'`,
 				"",
 			].join("\n"),
 		);
@@ -379,17 +579,100 @@ describe("a road as it is really run", () => {
 			roads: roadsOf(recordingRoad()),
 		});
 
-		const fared = await road(pushOf({ treePath: place, branch: "a b" }));
+		const fared = await road(
+			pushOf({ treePath: place, branch: "a b", remote: "fork" }),
+		);
 
 		expect(fared?.kind).toBe("sent");
-		expect(readFileSync(join(place, "handed"), "utf8").split("\n")).toEqual([
+		// The commit and the remote the push is for, so a road can end
+		// rather than carry a head moved since or to another remote.
+		expect(handed()).toEqual([
 			"2",
 			place,
 			"a b",
 			"unset",
+			HEAD,
+			"fork",
 			place,
 			"",
 		]);
+	});
+
+	it("is handed no commit where git could say none, whatever is set", async () => {
+		process.env.PI_PUSH_COMMIT = OLD;
+		const road = createPushRoad({
+			exec: gitAt(),
+			roads: roadsOf(recordingRoad()),
+		});
+
+		await road(pushOf({ treePath: place, pushing: undefined }));
+
+		expect(handed()[4]).toBe("unset");
+	});
+
+	it("is handed no lease by a replace that knows none", async () => {
+		process.env.PI_PUSH_OLD = OLD;
+		const road = createPushRoad({
+			exec: gitAt(),
+			roads: roadsOf(recordingRoad()),
+		});
+
+		await road(pushOf({ treePath: place, replace: true }));
+
+		expect(handed()[3]).toBe("unset");
+	});
+
+	it("is handed no lease by a push that replaces nothing, though one is read", async () => {
+		const road = createPushRoad({
+			exec: gitAt(),
+			roads: roadsOf(recordingRoad()),
+		});
+
+		await road(pushOf({ treePath: place, lease: OLD }));
+
+		expect(handed()[3]).toBe("unset");
+	});
+
+	it("takes a branch's name as a word, whatever it holds", async () => {
+		// Git lets a branch's name hold what a shell would run.
+		const marks = [join(place, "one"), join(place, "two")];
+		const branch = `x$(touch '${marks[0]}')";touch '${marks[1]}';"`;
+		const road = createPushRoad({
+			exec: gitAt(),
+			roads: roadsOf(recordingRoad()),
+		});
+
+		await road(pushOf({ treePath: place, branch }));
+
+		expect(handed()[2]).toBe(branch);
+		expect(marks.map((mark) => existsSync(mark))).toEqual([false, false]);
+	});
+
+	it("hands its words to a run written with a line's end after it", async () => {
+		const named = recordingRoad();
+		const road = createPushRoad({
+			exec: gitAt(),
+			roads: roadsOf({ ...named, run: `${named.run}\n` }),
+		});
+
+		const fared = await road(pushOf({ treePath: place }));
+
+		expect(fared?.kind).toBe("sent");
+		expect(handed().slice(0, 3)).toEqual(["2", place, "topic"]);
+	});
+
+	it("is stopped past its seconds", async () => {
+		const { exec } = remoteReading(OLD);
+		const road = createPushRoad({
+			exec,
+			roads: roadsOf({ run: "sleep 30 #", seconds: 1 }),
+		});
+
+		const fared = await road(pushOf({ treePath: place }));
+
+		expect(fared?.kind === "failed" ? fared.why : "").toContain(
+			"ran past its 1 seconds and was stopped",
+		);
 	});
 
 	it("is handed the lease of a replace", async () => {
@@ -400,8 +683,6 @@ describe("a road as it is really run", () => {
 
 		await road(pushOf({ treePath: place, replace: true, lease: OLD }));
 
-		expect(readFileSync(join(place, "handed"), "utf8").split("\n")[3]).toBe(
-			OLD,
-		);
+		expect(handed()[3]).toBe(OLD);
 	});
 });
