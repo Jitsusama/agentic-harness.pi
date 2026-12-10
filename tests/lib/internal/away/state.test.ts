@@ -66,6 +66,48 @@ describe("an absence", () => {
 		expect(snapshot().goalSaid, "the goal said here is marked").toBe(true);
 	});
 
+	it("marks an absence the person said here, with a goal or none", () => {
+		goAway(undefined, new Date(), true);
+		const bare = snapshot().saidHere;
+		comeBack();
+		goAway("said here", new Date(), true);
+
+		expect(bare, "a leave said with no goal is theirs too").toBe(true);
+		expect(snapshot().saidHere, "one said with a goal is theirs").toBe(true);
+	});
+
+	it("marks no absence that was taken from a word said elsewhere", () => {
+		goAway("taken from the machine's word");
+
+		expect(snapshot().saidHere).toBeUndefined();
+	});
+
+	it("marks an absence under way as theirs once they say it here", () => {
+		goAway(undefined, new Date("2026-12-10T03:00:00Z"));
+
+		goAway(undefined, new Date(), true);
+
+		expect(snapshot().saidHere, "said here since").toBe(true);
+		expect(snapshot().since, "it began when it began").toBe(
+			"2026-12-10T03:00:00.000Z",
+		);
+	});
+
+	it("takes the mark off as the absence ends, and keeps it through a restore", () => {
+		goAway(undefined, new Date(), true);
+		const kept = snapshot();
+		comeBack();
+		const ended = snapshot().saidHere;
+		goAway("taken from the machine's word");
+		const next = snapshot().saidHere;
+
+		restore(kept);
+
+		expect(ended, "no absence, no mark").toBeUndefined();
+		expect(next, "the next absence is not theirs for it").toBeUndefined();
+		expect(snapshot().saidHere, "a reload keeps whose it was").toBe(true);
+	});
+
 	it("marks a goal that was only taken once the same words are said here", () => {
 		goAway("the same words");
 

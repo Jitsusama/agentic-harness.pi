@@ -18,6 +18,7 @@ import { sessionFolderOf } from "../../../../lib/internal/quest/reopening/carrie
 import {
 	againCommand,
 	askAgain,
+	askHereMark,
 	endOwn,
 	FOLDER_GONE,
 	FOLDER_REMADE,
@@ -155,6 +156,21 @@ describe("the harness a room's node has laid", () => {
 		);
 
 		expect(laid).toBe(harnesses.at("now"));
+	});
+});
+
+describe("asking a node for the mark the person's own machine keeps", () => {
+	useStandInNode();
+	const socket = () => join(dir, "worker.sock");
+
+	it("asks the bare word, on a connection of its own, and says the line it heard", async () => {
+		const line = '{"Ok":{"HereMark":{"mark":"away","written":1,"heard":2}}}';
+		const heard = await node(() => [line]);
+
+		const answer = await askHereMark(socket());
+
+		expect(answer).toEqual({ ok: true, said: JSON.parse(line) });
+		expect(heard.connections.map((on) => on.said)).toEqual([["HereMark"]]);
 	});
 });
 

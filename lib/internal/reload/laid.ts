@@ -380,6 +380,14 @@ export function askStarted(
 	});
 }
 
+/** Ask the node at `socket` for home's mark. Not asked yet. */
+export function askHereMark(
+	_socket: string,
+	_withinMs: number = ANSWERS_WITHIN_MS,
+): Promise<StartedAnswer> {
+	return Promise.resolve({ ok: false, why: "not asked yet" });
+}
+
 /**
  * One ask on a connection of its own, its only line, answered in one:
  * the hold's id under `{"Ok": {<ok>: {"held": id}}}`, an ending as

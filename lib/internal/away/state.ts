@@ -57,6 +57,8 @@ export interface AwaySnapshot {
 	 * snapshot kept before 8 December, whose goal may be either.
 	 */
 	readonly goalSaid?: true;
+	/** That the person said this absence in this session. Not kept yet. */
+	readonly saidHere?: true;
 	readonly held: readonly HeldCall[];
 	/**
 	 * The highest number a call was held under in this absence, one

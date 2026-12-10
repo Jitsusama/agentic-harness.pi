@@ -178,6 +178,25 @@ export function publishMachineWord(
 	}
 }
 
+/** The one word the mark holds: whether the person is at the machine. */
+export type HereMark = "here" | "away";
+
+/** Where the mark lies: beside the machine's word at `word`. */
+export function hereMarkPath(word: string = machineAwayPath()): string {
+	return join(dirname(word), "here-mark");
+}
+
+/** Keep the mark at `path` saying `mark`. Not written yet. */
+export function keepHereMark(
+	_mark: HereMark,
+	_path: string = hereMarkPath(),
+): boolean {
+	return false;
+}
+
+/** Keep the mark agreeing with the word at `word`. Not written yet. */
+export function markAsWordStands(_word: string = machineAwayPath()): void {}
+
 /**
  * Be told each time the machine's word changes. Returns a disposer.
  * The callback gets the word as it reads now; it can be called more

@@ -5,10 +5,15 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
+	readFileSync,
 	rmSync,
+	statSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,8 +21,11 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	agree,
+	hereMarkPath,
 	isTheVoid,
+	keepHereMark,
 	machineWordUnreadable,
+	markAsWordStands,
 	publishMachineWord,
 	readMachineWord,
 	watchMachineWord,
@@ -99,6 +107,123 @@ describe("the machine's word", () => {
 					}),
 				),
 			);
+		} finally {
+			stop();
+		}
+	});
+});
+
+describe("the mark beside the machine's word", () => {
+	const LEFT = { since: "2026-12-10T03:00:00.000Z", goal: "overnight" };
+	/** Date the mark an hour back, so a rewrite of it would show. */
+	const anHourOld = (): number => {
+		const then = new Date(Date.now() - 3_600_000);
+		utimesSync(hereMarkPath(path), then, then);
+		return statSync(hereMarkPath(path)).mtimeMs;
+	};
+
+	it("lies beside the word, under a name of its own", () => {
+		expect(hereMarkPath(path)).toBe(join(dir, "away", "here-mark"));
+	});
+
+	it("says away, the bare word and no more, once the word says the person left", () => {
+		publishMachineWord(LEFT, new Date(), path);
+
+		expect(readFileSync(hereMarkPath(path), "utf8")).toBe("away");
+	});
+
+	it("says here once the word says the person is back", () => {
+		publishMachineWord(LEFT, new Date(), path);
+		publishMachineWord(undefined, new Date(), path);
+
+		expect(readFileSync(hereMarkPath(path), "utf8")).toBe("here");
+	});
+
+	// Its time is when the person left or came back: a leave said again
+	// through a session still away is the same leave.
+	it("is left untouched by a word that says the same again", () => {
+		publishMachineWord(LEFT, new Date(), path);
+		const written = anHourOld();
+
+		publishMachineWord({ ...LEFT, goal: "another" }, new Date(), path);
+
+		expect(statSync(hereMarkPath(path)).mtimeMs).toBe(written);
+	});
+
+	it("is written anew as the word changes sides", () => {
+		publishMachineWord(LEFT, new Date(), path);
+		const written = anHourOld();
+
+		publishMachineWord(undefined, new Date(), path);
+
+		expect(statSync(hereMarkPath(path)).mtimeMs).toBeGreaterThan(written);
+	});
+
+	it("leaves no other file beside it once written", () => {
+		publishMachineWord(LEFT, new Date(), path);
+
+		expect(readdirSync(join(dir, "away")).sort()).toEqual([
+			"here-mark",
+			"machine.json",
+		]);
+	});
+
+	it("is written over one that holds anything else", () => {
+		mkdirSync(join(dir, "away"), { recursive: true });
+		writeFileSync(hereMarkPath(path), "away\n");
+
+		expect(keepHereMark("away", hereMarkPath(path)), "it was kept").toBe(true);
+
+		expect(readFileSync(hereMarkPath(path), "utf8")).toBe("away");
+	});
+
+	it("says it wasn't kept where it can't be written", () => {
+		writeFileSync(join(dir, "away"), "a file where its folder would be");
+
+		expect(
+			keepHereMark("here", hereMarkPath(path)),
+			"no mark could be written",
+		).toBe(false);
+	});
+
+	it("says here on a machine no word was ever written on, as a session starts", () => {
+		markAsWordStands(path);
+
+		expect(readFileSync(hereMarkPath(path), "utf8")).toBe("here");
+	});
+
+	it("says what the word standing says, as a session starts", () => {
+		publishMachineWord(LEFT, new Date(), path);
+		rmSync(hereMarkPath(path));
+
+		markAsWordStands(path);
+
+		expect(readFileSync(hereMarkPath(path), "utf8")).toBe("away");
+	});
+
+	it("is left unwritten beside a word that can't be read", () => {
+		mkdirSync(join(dir, "away"), { recursive: true });
+		writeFileSync(path, "{ not a word");
+
+		markAsWordStands(path);
+
+		expect(existsSync(hereMarkPath(path)), "no mark was guessed").toBe(false);
+	});
+
+	it("wakes no watcher of the word", async () => {
+		publishMachineWord(undefined, new Date(), path);
+		let told = 0;
+		const stop = watchMachineWord(() => {
+			told += 1;
+		}, path);
+		try {
+			keepHereMark("away", hereMarkPath(path));
+			// Nothing to wait for: the watch is told of a write within
+			// milliseconds, as the case above shows, and this one is none
+			// of the word's.
+			await new Promise((done) => setTimeout(done, 100));
+
+			expect(told).toBe(0);
 		} finally {
 			stop();
 		}
