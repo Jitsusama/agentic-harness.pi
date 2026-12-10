@@ -18,6 +18,10 @@ import {
 	buildAliasIndex,
 	lookupAliasDetail,
 } from "../../../lib/internal/quest/creation/alias-index.ts";
+import {
+	type BornDeps,
+	shareBorn,
+} from "../../../lib/internal/quest/creation/born-shared.ts";
 import { nowYmd } from "../../../lib/internal/quest/dates.ts";
 import {
 	discoverQuests,
@@ -192,6 +196,7 @@ export async function create(
 	ctx: ExtensionContext,
 	params: QuestToolParams,
 	signal?: AbortSignal,
+	born: BornDeps = {},
 ): Promise<QuestResult> {
 	const kind = (params.kind ?? "sidequest") as QuestKind;
 	if (!QUEST_KINDS_SET.has(kind)) {
@@ -367,6 +372,7 @@ export async function create(
 		);
 	}
 	for (const line of born.journey) appendJourneyByPath(dir, line);
+	await shareBorn(id, ctx.cwd || dir, { ...born, ...(signal ? { signal } : {}) });
 	const made = `Created ${kind} ${id} at ${displayPath(path)}${born.clause}`;
 	const details = { id, path, kind, ...born.details };
 	// A session already on a quest is usually filing a follow-up or a
