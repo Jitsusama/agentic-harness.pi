@@ -136,6 +136,7 @@ export async function holdsWhole(
 	exec: Exec,
 	store: Store,
 	commit: string,
+	_branch?: string,
 ): Promise<boolean> {
 	const walked = await exec("git", [
 		`--git-dir=${store.at}`,
