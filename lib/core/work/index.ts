@@ -20,6 +20,7 @@ export type {
 	TreeRequestOutcome,
 } from "./ask.ts";
 export { treeRequestFrom } from "./ask.ts";
+export type { TreeAsks } from "./asks.ts";
 export type {
 	BranchOptions,
 	CommitMessage,
