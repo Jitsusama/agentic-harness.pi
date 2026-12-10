@@ -185,6 +185,7 @@ export function raiseLook(
 	look: Look,
 	tell: (text: string) => void,
 	wants: Wants = sessionWants(),
+	_mayRead: (path: string) => boolean = () => false,
 ): boolean {
 	const thread = look.thread?.trim() || undefined;
 	const replaced = (one: Raised) =>

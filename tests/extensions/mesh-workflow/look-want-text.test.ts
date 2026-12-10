@@ -58,14 +58,20 @@ function lookAtFile(content: string, over: Partial<Look> = {}): Look {
 	};
 }
 
-/** What the bus last said of the look raised on fresh wants. */
-function raised(look: Look): WantEvent | undefined {
+/**
+ * What the bus last said of the look raised on fresh wants, by a
+ * session whose fence lets it read what `mayRead` says it may.
+ */
+function raised(
+	look: Look,
+	mayRead: (path: string) => boolean = () => true,
+): WantEvent | undefined {
 	const bus = createEventBus();
 	const heard: WantEvent[] = [];
 	onWants(bus, (want) => heard.push(want));
 	const wants = createWants();
 	wants.bind(bus);
-	raiseLook(look, () => undefined, wants);
+	raiseLook(look, () => undefined, wants, mayRead);
 	return heard.at(-1);
 }
 
@@ -83,6 +89,60 @@ describe("the text a file's look carries as a want", () => {
 			text: report,
 		});
 		expect(wantFrom(said)?.ask?.choices.length, "its choices stand").toBe(2);
+	});
+
+	// The read is made in pi's own process, outside the fence its
+	// session's commands and file tools are held to.
+	it("is not read where the session's own read of the file is refused", () => {
+		const look = lookAtFile("What the fence hides from this session.\n");
+		const asked: string[] = [];
+
+		const said = raised(look, (path) => {
+			asked.push(path);
+			return false;
+		});
+
+		expect(asked, "the file the look names is the one asked of").toEqual([
+			look.target,
+		]);
+		expect(wantFrom(said)?.ask?.look, "the look crosses bare").toEqual({
+			kind: "file",
+			target: look.target,
+			title: "The room's report",
+		});
+	});
+
+	it("is not read by a raise that was told nothing of the fence", () => {
+		const look = lookAtFile("A report.\n");
+		const bus = createEventBus();
+		const heard: WantEvent[] = [];
+		onWants(bus, (want) => heard.push(want));
+		const wants = createWants();
+		wants.bind(bus);
+
+		raiseLook(look, () => undefined, wants);
+
+		expect(
+			wantFrom(heard.at(-1))?.ask?.look?.text,
+			"no text without a yes to reading it",
+		).toBe(undefined);
+	});
+
+	it("is scrubbed before it is cut, so no secret's head crosses", () => {
+		// A secret the bound falls inside: cut first, what is left of it
+		// no longer reads as one, and would cross as it stands.
+		const token = `ghp_${"Ab3".repeat(12)}`;
+		const filler = "x".repeat(LOOK_TEXT_CHARS - 10);
+		const look = lookAtFile(`${filler}${token} and more\n`);
+
+		const carried = wantFrom(raised(look))?.ask?.look;
+
+		expect(carried?.text?.includes("ghp_"), "its head was said").toBe(false);
+		expect(
+			(carried?.text?.length ?? 0) <= LOOK_TEXT_CHARS,
+			`${carried?.text?.length} characters carried`,
+		).toBe(true);
+		expect(carried?.cut, "said as cut").toBe(true);
 	});
 
 	it("is cut at its bound, and says so", () => {
