@@ -500,7 +500,7 @@ export async function send(here: Local, params: SendParams): Promise<Answer> {
 			? "`person` was left out, since your quest is the person's steward: tell the person in your reply"
 			: "",
 		steward !== undefined && written !== rest
-			? `\`person\` was read as ${steward}, the person's steward, which carries only what needs the person`
+			? `\`person\` was read as ${steward}, the person's steward, which carries only what needs the person and no session can put to them itself: an ask of your own goes to them in your own name, as a look with choices (show_person)`
 			: "",
 		nobody !== undefined
 			? `${nobody}, so \`orchestrator\` reached nobody and was left out`
