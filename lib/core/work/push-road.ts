@@ -247,13 +247,25 @@ async function remoteAt(exec: Exec, push: RoadPush): Promise<RemoteRead> {
  * of the carrying, as a failed push check is, since ten lines of
  * carrying hid the one line saying why. A remote's refusal is said by
  * stdout, where a road puts the remote's words, and by its errors
- * only where it put nothing there.
+ * only where it put nothing there. A refusal the remote could not be
+ * read back for is a failure, but is said by stdout first and then its
+ * errors, so the remote's words, if those they are, are not crowded
+ * out.
  */
-function roadSaid(ran: ExecResult, saying: "refusal" | "failure"): string {
+function roadSaid(
+	ran: ExecResult,
+	saying: "refusal" | "unread refusal" | "failure",
+): string {
 	const out = ran.stdout.trimEnd();
 	const err = ran.stderr.trimEnd();
 	const [first, then] =
-		saying === "failure" ? [err, out] : out === "" ? [err, ""] : [out, ""];
+		saying === "failure"
+			? [err, out]
+			: saying === "unread refusal"
+				? [out, err]
+				: out === ""
+					? [err, ""]
+					: [out, ""];
 	const led = lastLines(first, ROAD_TAIL_LINES);
 	const rest = lastLines(then, ROAD_TAIL_LINES - led.lines.length);
 	const tail = boundedTail([...led.lines, ...rest.lines]);
@@ -289,20 +301,25 @@ function roadFailed(
 	after: RemoteRead,
 ): string {
 	const { remote, branch } = push;
+	const claimed = ran.code === ROAD_REMOTE_REFUSED;
 	const ended =
 		ran.code === 0
 			? "said the push was made"
 			: ran.code === EXIT_TIMED_OUT
 				? `ran past its ${road.seconds} seconds and was stopped`
-				: `exited ${ran.code}`;
+				: claimed
+					? `exited ${ran.code}, its word that ${remote} refused the push`
+					: `exited ${ran.code}`;
 	const remoteSaid = !after.read
-		? `and ${remote} could not be read to see whether it holds the commit`
+		? push.pushing === undefined
+			? `and git could name no commit to ask ${remote} for`
+			: `and ${remote} could not be read to see whether it holds the commit`
 		: ran.code !== 0
 			? `and ${remote} does not hold the commit`
 			: after.at === undefined
 				? `yet ${remote} holds no ${branch}`
 				: `yet ${remote} reads ${branch} at ${after.at}`;
-	return `its push road (${road.run}) ${ended}, ${remoteSaid}. ${roadSaid(ran, "failure")}`;
+	return `its push road (${road.run}) ${ended}, ${remoteSaid}. ${roadSaid(ran, claimed ? "unread refusal" : "failure")}`;
 }
 
 /**
@@ -315,9 +332,12 @@ function roadFailed(
  * a road cut off after the remote answered has pushed, and one that
  * says it pushed while the remote reads another commit has not. The
  * remote is read back before a road's refusal is believed too, since
- * a carrier's own tools exit 10 for faults of theirs. Only where the
- * remote can't be read back is a road that ended well taken at its
- * word, as it reads the remote itself before it ends so.
+ * a carrier's own tools exit 10 for faults of theirs: a refusal ends
+ * the push, so it is believed only of a remote that was read back and
+ * lacks the commit, and a road that says it of one that can't be read
+ * has failed, which leaves the push to git. Only where the remote
+ * can't be read back is a road that ended well taken at its word, as
+ * it reads the remote itself before it ends so.
  */
 export function createPushRoad(
 	deps: RoadDeps,
@@ -355,7 +375,7 @@ export function createPushRoad(
 			pushing === undefined ? { read: false } : await remoteAt(exec, push);
 		const holds = after.read && after.at === pushing;
 		if (holds) return { kind: "sent", road: road.run };
-		if (ran.code === ROAD_REMOTE_REFUSED) {
+		if (ran.code === ROAD_REMOTE_REFUSED && after.read) {
 			return { kind: "refused", reason: remoteRefused(push, ran) };
 		}
 		if (ran.code === 0 && !after.read) return { kind: "sent", road: road.run };
