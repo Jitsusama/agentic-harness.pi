@@ -347,12 +347,38 @@ describe("a session on a room", () => {
 		await room.fire("session_start");
 
 		expect(isAway(), "a room's session is away from its start").toBe(true);
+		expect(snapshot().goal).toBe(ROOM_GOAL);
+	});
+
+	// Joel, 9 December: "a number of sessions think i am away, i am not
+	// away". The word is the whole room's, so each seat that started
+	// there wrote every other seat away, the ones he was typing in too.
+	it("goes away alone: its start writes nothing on the room's word", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+
+		await room.fire("session_start");
+
+		expect(isAway(), "it is away itself").toBe(true);
+		expect(readMachineWord(), "the room's word is left unwritten").toBe(
+			undefined,
+		);
+	});
+
+	it("leaves the room's word saying the person is here as it starts", async () => {
+		publishMachineWord(undefined);
+		const stood = readFileSync(machineAwayPath(), "utf8");
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		aSecondLater();
+
+		await room.fire("session_start");
+
+		expect(isAway(), "it is away itself").toBe(true);
 		expect(
-			readMachineWord()?.away,
-			"the room's other sessions follow",
-		).toMatchObject({
-			goal: ROOM_GOAL,
-		});
+			readFileSync(machineAwayPath(), "utf8"),
+			"the word every other seat follows stands as it was",
+		).toBe(stood);
 	});
 
 	// On 7 December a seat on a room was sent back to work, run after
@@ -518,19 +544,57 @@ describe("a session on a room", () => {
 		expect(isAway(), "its own word sends it nowhere").toBe(false);
 	});
 
-	it("stays away through the brief its start types as a line", async () => {
+	it("stays away through the brief its start hands pi as a line", async () => {
 		// On 3 December two room lanes hung on a dialog: the brief their
 		// start typed ended away mode as a line of the person's (HBZALA).
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = activate();
 		await room.fire("session_start");
+		const argv = process.argv;
+		process.argv = [argv[0] ?? "node", "pi", "--", "take up the brief"];
+		try {
+			await room.fire("input", {
+				text: "take up the brief",
+				source: "interactive",
+			});
+		} finally {
+			process.argv = argv;
+		}
+
+		expect(isAway(), "a brief leaves a room's seat away").toBe(true);
+	});
+
+	it("stays away through a line a peer or the machine wrote", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
 
 		await room.fire("input", {
-			text: "take up the brief",
+			text: automatedText("a peer's brief", "do the thing"),
 			source: "interactive",
 		});
 
-		expect(isAway(), "a typed line leaves a room away").toBe(true);
+		expect(isAway(), "nobody typed it").toBe(true);
+	});
+
+	// A seat he has joined from a window is one he can answer, and it
+	// read away through every line he typed in it (9 December).
+	it("comes back alone at a line the person types in it, and stays back through a reload", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		aSecondLater();
+
+		await room.fire("input", {
+			text: "are you there?",
+			source: "interactive",
+		});
+		const typed = isAway();
+		await room.fire("session_start", { reason: "reload" });
+
+		expect(typed, "his line ends the seat's absence").toBe(false);
+		expect(isAway(), "a reload sends it nowhere").toBe(false);
+		expect(readMachineWord(), "no other seat is told anything").toBe(undefined);
 	});
 
 	it("comes back when told, until a session starts there again", async () => {
@@ -2764,19 +2828,23 @@ describe("lines typed at the desk while the machine says away", () => {
 		).toBeDefined();
 	});
 
-	it("take no line on a room as one, where a start types its brief", async () => {
+	it("end no absence past the seat they are typed in on a room, which has no desk", async () => {
+		publishMachineWord({ since: new Date().toISOString() });
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = activate();
 		await room.fire("session_start");
 		later(PARTING_MS);
 		atTheDesk();
-		await type(room, "take up the brief");
+		await type(room, "take up the work");
 
 		later(AT_DESK_FOR_MS);
 		atTheDesk();
 		await type(room, "and this");
 
-		expect(isAway(), "a room stays away").toBe(true);
-		expect(readMachineWord()?.away, "and so does its word").toBeDefined();
+		expect(isAway(), "the seat they typed in is back").toBe(false);
+		expect(
+			readMachineWord()?.away,
+			"the room's word stands for its other seats",
+		).toBeDefined();
 	});
 });
