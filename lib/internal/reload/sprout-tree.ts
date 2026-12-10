@@ -58,7 +58,10 @@ export const CUT_TAKES_MOVED_ENV = "PI_ROOM_CUT_TAKES_MOVED";
 const NAMED_FOR_A_SPROUT = new RegExp(`(?:^|-)(${FRESH_NAME})$`, "u");
 
 /** The branch a HEAD names, where it names one. */
-const ON_A_BRANCH = /^ref: refs\/heads\/(\S+)/u;
+const ON_A_BRANCH = /^ref: refs\/heads\/(\S+)$/u;
+
+/** What a branch's own file holds: the commit it stands at. */
+const A_COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
 
 /** What a HEAD names where its tree keeps its branches as a table. */
 const KEPT_AS_A_TABLE = ".invalid";
@@ -103,7 +106,8 @@ export function treeMoved(
 		if (kept === undefined) continue;
 		const head = kept === null ? null : small(join(kept, "HEAD"));
 		if (kept === null || typeof head !== "string") return unread;
-		const branch = ON_A_BRANCH.exec(head)?.[1];
+		// Its whole word: more after a branch's name names no branch.
+		const branch = ON_A_BRANCH.exec(head.trimEnd())?.[1];
 		if (branch === KEPT_AS_A_TABLE) return unread;
 		if (branch === name) return undefined;
 		if (env[CUT_TAKES_MOVED_ENV] !== "1") {
@@ -158,17 +162,31 @@ function holdsBranch(kept: string, name: string): boolean | null {
 	if (beside === null) return null;
 	const at = beside === undefined ? "" : beside.trim();
 	const common = isAbsolute(at) ? at : join(kept, at);
-	try {
-		// A folder of that name holds longer names, and so no such branch.
-		if (statSync(join(common, "refs", "heads", name)).isFile()) return true;
-	} catch (error) {
-		if (!isGone(error)) return null;
+	// A file of its name that holds no commit is no branch git would
+	// find, and a folder of that name holds longer names, so none.
+	const loose = small(join(common, "refs", "heads", name));
+	if (typeof loose === "string") {
+		return A_COMMIT.test(loose.trimEnd()) ? true : null;
+	}
+	if (loose === null && !isFolder(join(common, "refs", "heads", name))) {
+		return null;
 	}
 	const packed = small(join(common, "packed-refs"), PACKED_BYTES);
 	if (packed === null) return null;
-	return (packed ?? "")
-		.split("\n")
-		.some((line) => line.endsWith(` refs/heads/${name}`));
+	const line = ` refs/heads/${name}`;
+	return (
+		packed !== undefined &&
+		(packed.includes(`${line}\n`) || packed.endsWith(line))
+	);
+}
+
+/** Whether a folder lies at `path`. */
+function isFolder(path: string): boolean {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -192,6 +210,10 @@ function small(path: string, most = SMALL_BYTES): string | null | undefined {
 	} catch {
 		return null;
 	} finally {
-		closeSync(file);
+		try {
+			closeSync(file);
+		} catch {
+			// What it read stands; nothing here is the caller's to hear.
+		}
 	}
 }
