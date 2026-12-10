@@ -7,9 +7,11 @@
  * A plain quit removes only its caller's payloads; a hosted quit retains
  * them until the durable catalogue confirms that conversation is unheld.
  *
- * The alternative, reaping by age, cannot tell a dead session's
- * payloads from a live session's, so it either deletes payloads
- * somebody is still querying or keeps payloads nobody can.
+ * Reaping whole folders by age can't tell a dead session's payloads
+ * from a live session's, so ownership decides which folder goes.
+ * Inside a folder that stays, a payload still goes a week after it
+ * was last stored or asked about (aging.ts), since a process that
+ * never quits owns its folders for good.
  */
 
 import * as fs from "node:fs";
@@ -43,6 +45,20 @@ export const LEGACY_RESULT_ROOT = path.join(os.tmpdir(), "pi-tool-results");
  * context it was meant to save.
  */
 export const SESSION_QUOTA_BYTES = 256 * 1024 * 1024;
+
+/**
+ * How long a payload is kept after it was last stored or asked
+ * about, whoever owns its folder.
+ *
+ * A week, because a handle is cited in a conversation's context and
+ * few turns still show one a week on; a conversation taken up again
+ * after longer may ask for one that went, and what that costs is one
+ * tool call run again.
+ */
+export const RESULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The least time between two passes over every session's payloads. */
+export const RESULT_AGING_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** The caller's stable payload directory, independent of the current process. */
 export function sessionResultDir(ctx: SessionContext): string {
