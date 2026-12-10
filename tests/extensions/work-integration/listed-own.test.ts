@@ -122,11 +122,20 @@ describe("whose a listed tree is said to be", () => {
 		const listed = await work({ action: "trees" });
 
 		expect(listed.text).toContain(key);
+		expect(listed.text, "the provider its record names").toContain(
+			`· ${CARRIED}`,
+		);
 		expect(listed.text).not.toContain(EARLIER);
 	});
 
 	it.each<[string, () => Holders]>([
 		["names another session", () => ({ sessions: ["another-session"] })],
+		// A second arrival at the place joins the record that stands, and
+		// the folder is then whichever of the two made it last.
+		[
+			"names another session beside this one",
+			() => ({ sessions: ["another-session", session()] }),
+		],
 		[
 			"a process holds by now",
 			() => ({ owners: [ANOTHER], sessions: [session()] }),
@@ -141,6 +150,9 @@ describe("whose a listed tree is said to be", () => {
 
 			const listed = await work({ action: "trees" });
 
+			expect(listed.text, "the provider its record names").toContain(
+				`· ${CARRIED}`,
+			);
 			expect(listed.text).toContain(`${key} · ${EARLIER}`);
 		},
 	);
