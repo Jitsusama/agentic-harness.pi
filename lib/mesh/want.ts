@@ -115,6 +115,7 @@ export function wantFrom(value: unknown): Want | undefined {
 		said,
 		...(asked === undefined ? {} : { asked }),
 		...(ask ? { ask } : {}),
+		...(one.held === true ? { held: true as const } : {}),
 	};
 }
 

@@ -142,7 +142,11 @@ They are said on the bus as `session:wants:v1`
 (`lib/internal/session/wants.ts`), and the mesh writes the one
 waiting longest into the session's presence file. Each ends when you
 answer or type, and a held call when you come back; a `Blocked:`
-outlives the absence it was said in, as below. A run that ends
+outlives the absence it was said in, as below. The want for held
+calls is an `approval` like a panel's, and says `held: true` beside
+it, on the bus and in the presence, so a launcher that rings for an
+approval open at a screen can leave one that nobody can answer
+until you are back. A run that ends
 `Done:` or `Waiting:` asks
 you nothing, even when its line ends in a question mark, and takes
 back a question an earlier run asked, since a session you have no

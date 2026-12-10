@@ -18,17 +18,19 @@ const calls = (tool: string) =>
 	] as const;
 
 describe("which gateway Slack tools read", () => {
-	it.each([
-		"slack_get_users_info",
-		"slack_get_channel_info",
-		"slack_list_channels",
-		"slack_list_users",
-	])("lets %s by, since its name says it gets or lists", (tool) => {
-		for (const [how, name, input] of calls(tool))
-			expect(gatewaySlackWrite(name, input), how).toBeUndefined();
-	});
+	it.each(["slack_get_users_info", "slack_get_channel_info"])(
+		"lets %s by, since its name says it gets",
+		(tool) => {
+			for (const [how, name, input] of calls(tool))
+				expect(gatewaySlackWrite(name, input), how).toBeUndefined();
+		},
+	);
 
+	// Slack has lists that are written to, so a name opening with the
+	// word says nothing of whether its tool reads.
 	it.each([
+		"slack_list_channels",
+		"slack_list_add_item",
 		"slack_get",
 		"slack_list",
 		"slack_getaway_post",
