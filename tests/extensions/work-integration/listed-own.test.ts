@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { forgetTreeBroker } from "../../../extensions/work-integration/broker.ts";
-import { treeRecordDir } from "../../../lib/internal/work-records.ts";
+import { CARRIED, treeRecordDir } from "../../../lib/internal/work-records.ts";
 import { HEADLESS } from "../support/review-extension.ts";
 import { cut, work } from "./worked.ts";
 
@@ -34,6 +34,8 @@ interface Holders {
 	owners?: unknown;
 	sessions?: unknown;
 	arrived?: unknown;
+	/** What cut the tree, where the case says another than the one that did. */
+	providerId?: unknown;
 }
 
 /** What an arrival says of the tree it made, on the record it files. */
@@ -108,6 +110,40 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).toContain(key);
 		expect(listed.text).not.toContain(EARLIER);
 	});
+
+	// An arrival filed its trees before arrivals wrote down how each
+	// arrived, and such a record never gains that word by itself. It is
+	// a carry's own by its provider, which only an arrival files under.
+	it("says nothing of one filed as a carry's own before arrivals said how a tree arrived", async () => {
+		const { key } = await cut();
+		heldBy({ providerId: CARRIED, sessions: [session()] });
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(key);
+		expect(listed.text).not.toContain(EARLIER);
+	});
+
+	it.each<[string, () => Holders]>([
+		["names another session", () => ({ sessions: ["another-session"] })],
+		[
+			"a process holds by now",
+			() => ({ owners: [ANOTHER], sessions: [session()] }),
+		],
+		["says its sessions as no list", () => ({ sessions: 7 })],
+	])(
+		"still marks one filed as a carry's own that %s",
+		async (_what, holders) => {
+			const { key } = await cut();
+			heldBy({ ...holders(), providerId: CARRIED });
+			forgetTreeBroker();
+
+			const listed = await work({ action: "trees" });
+
+			expect(listed.text).toContain(`${key} · ${EARLIER}`);
+		},
+	);
 
 	it("still marks one an arrival filed for another session", async () => {
 		const { key } = await cut();
