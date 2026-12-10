@@ -177,7 +177,7 @@ describe("carrying a steered session's work", () => {
 
 		const done = await carryThisSession(
 			session("s-stamped", home, file),
-			"penelope",
+			{ to: "penelope" },
 			{ home, notBefore: new Date("2286-11-20T17:46:39.999Z") },
 		);
 
