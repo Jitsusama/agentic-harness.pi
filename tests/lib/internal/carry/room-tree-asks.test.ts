@@ -6,9 +6,11 @@
  * What the store must be is in room-tree-store.test.ts.
  */
 
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { callSignal, type Exec } from "../../../../lib/core/exec/index.ts";
 import {
 	doneFileOf,
 	readHandover,
@@ -43,9 +45,10 @@ const asking = (branch: string) => [
 	`+refs/heads/${branch}:refs/remotes/upstream/${branch}`,
 ];
 
-/** The store's settings, and every name it holds but its view of the remote at origin. */
+/** The store's settings, what it is on, and every name it holds but its view of the remote at origin. */
 const ownOf = async (room: TestRoom) => ({
 	settings: readFileSync(join(room.store, "config"), "utf8"),
+	on: readFileSync(join(room.store, "HEAD"), "utf8"),
 	names: await git(
 		room.store,
 		"for-each-ref",
@@ -65,6 +68,27 @@ const viewOf = (room: TestRoom) =>
 		"refs/remotes/upstream",
 	);
 
+/** Puts in `store`, loose and under no name, each of `objects` as `origin` holds it. */
+function copiedLoose(
+	origin: string,
+	store: string,
+	objects: readonly string[],
+): void {
+	for (const object of objects) {
+		const type = execFileSync("git", ["cat-file", "-t", object], {
+			cwd: origin,
+			encoding: "utf8",
+		}).trim();
+		const body = execFileSync("git", ["cat-file", type, object], {
+			cwd: origin,
+		});
+		execFileSync("git", ["hash-object", "-t", type, "-w", "--stdin"], {
+			cwd: store,
+			input: body,
+		});
+	}
+}
+
 /** A room, and a tree carried to it whose branch was pushed after the store's last fetch. */
 async function pushedSince() {
 	const origin = await bareOrigin(made);
@@ -80,7 +104,8 @@ describe("a commit a room's store lacks, asked of origin", () => {
 	// that the room's store hadn't fetched, and the seat ran nowhere
 	// until a hand fetched each branch there.
 	it("is fetched by the store for a head that was pushed, and the tree arrives whole", async () => {
-		const { room, from, head, tree } = await pushedSince();
+		const { room, origin, from, head, tree } = await pushedSince();
+		await git(origin, "tag", "released", head);
 		const before = await ownOf(room);
 
 		const {
@@ -106,9 +131,141 @@ describe("a commit a room's store lacks, asked of origin", () => {
 			before,
 		);
 		const asked = askedOrigin(ran, from);
-		expect(asked, "what it asked a remote for").toHaveLength(1);
-		expect(asked[0]?.slice(-3)).toEqual(asking("topic"));
-		expect(asked[0], "where it was asked").toContain(`--git-dir=${room.store}`);
+		expect(asked, "what it asked a remote for").toEqual([
+			[
+				"git",
+				`--git-dir=${room.store}`,
+				"-c",
+				"gc.auto=0",
+				"-c",
+				"maintenance.auto=false",
+				"-c",
+				"fetch.unpackLimit=1",
+				"-c",
+				"http.lowSpeedLimit=1024",
+				"-c",
+				"http.lowSpeedTime=30",
+				"fetch",
+				"-q",
+				"--no-tags",
+				"--no-write-fetch-head",
+				"--refmap=",
+				...asking("topic"),
+			],
+		]);
+		expect(
+			existsSync(join(room.store, "FETCH_HEAD")),
+			"whether the store was left a FETCH_HEAD",
+		).toBe(false);
+	});
+
+	// A store kept as a mirror maps origin's branches onto its own, and
+	// git moves those too for a fetch that names its own destination.
+	it("moves no branch of the store's own where its settings map origin's onto them", async () => {
+		const { room, from, head } = await pushedSince();
+		await git(
+			room.store,
+			"config",
+			"remote.upstream.fetch",
+			"+refs/heads/*:refs/heads/*",
+		);
+		const before = await ownOf(room);
+
+		const { whole } = await arriveOn(made, room, from, { reaches: "origin" });
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(await ownOf(room), "the store's own names and settings").toEqual(
+			before,
+		);
+		expect(await viewOf(room)).toBe(`refs/remotes/upstream/topic ${head}`);
+	});
+
+	// As a fetch stopped part-way can leave a store: a commit comes
+	// before the trees and files it is made of.
+	it("is fetched where the store holds the commit and not what it is made of", async () => {
+		const { room, origin, from, head, tree } = await pushedSince();
+		copiedLoose(origin, room.store, [head]);
+		expect(await git(room.store, "cat-file", "-t", head)).toBe("commit");
+
+		const {
+			whole,
+			why,
+			tree: line,
+		} = await arriveOn(made, room, from, { reaches: "origin" });
+
+		expect(why, "why it was refused").toBeUndefined();
+		expect(line).toMatchObject({
+			did: "cloned",
+			asked: expect.stringContaining("Its store fetched topic from origin"),
+		});
+		expect(whole, "it arrived whole").toBe(true);
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+		expect(await git(tree, "status", "--porcelain")).toContain("README.md");
+		expect(await viewOf(room)).toBe(`refs/remotes/upstream/topic ${head}`);
+	});
+
+	it("says the store holds a commit without all it stands on, where origin can't be asked for it", async () => {
+		const { room, origin, from, head } = await pushedSince();
+		copiedLoose(origin, room.store, [head]);
+
+		const { whole, why } = await arriveOn(made, room, from);
+
+		expect(why).toMatch(
+			new RegExp(
+				`^It needs ${head} from origin/topic, which the room's store holds without all it stands on, and its store couldn't fetch topic from origin: .+[^.], ${AGAIN}$`,
+				"s",
+			),
+		);
+		expect(whole, "it arrived whole").toBe(false);
+	});
+
+	// Its head checks out, so the tree would stand and read as whole,
+	// on a history the store holds only part of.
+	it("is fetched where the store holds its head whole and not what an earlier commit is made of", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const { from, head, based } = await carriedFrom(
+			made,
+			origin,
+			PLACE,
+			async (tree) => {
+				await commit(tree, "newer.txt", "pushed after the store's fetch\n");
+				await git(tree, "push", "-q", "origin", "main");
+			},
+			{ pushed: true },
+		);
+		const earlier = await git(origin, "rev-parse", `${based}^{tree}`);
+		const since = await git(
+			origin,
+			"rev-list",
+			"--objects",
+			"--no-object-names",
+			head,
+			`^${await git(room.store, "rev-parse", "main")}`,
+		);
+		copiedLoose(
+			origin,
+			room.store,
+			since.split("\n").filter((object) => object !== earlier),
+		);
+		const tree = join(room.trees, "app", "src");
+
+		const {
+			whole,
+			why,
+			tree: line,
+		} = await arriveOn(made, room, from, { reaches: "origin" });
+
+		expect(why, "why it was refused").toBeUndefined();
+		expect(whole, "it arrived whole").toBe(true);
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+		await expect(
+			git(tree, "rev-list", "--objects", "--quiet", head),
+			"a walk of all its head stands on",
+		).resolves.toBe("");
+		expect(line).toMatchObject({
+			asked: expect.stringContaining("Its store fetched topic from origin"),
+		});
 	});
 
 	it("is fetched for a commit its branch is based on, pushed after the store's fetch", async () => {
@@ -182,7 +339,7 @@ describe("a commit a room's store lacks, asked of origin", () => {
 
 		expect(why).toMatch(
 			new RegExp(
-				`^It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: .+, ${AGAIN}$`,
+				`^It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: .+[^.], ${AGAIN}$`,
 				"s",
 			),
 		);
@@ -212,6 +369,37 @@ describe("a commit a room's store lacks, asked of origin", () => {
 			why: `It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: the time its tree had to reach origin ran out before it was asked, ${AGAIN}`,
 		});
 		expect(printOf(room.store), "everything in the store").toBe(before);
+	});
+
+	// A second by the clock: the fetch here ends only when it is stopped.
+	it("stops a fetch under way once the time its tree had to reach origin passes", async () => {
+		const { room, from, head, tree } = await pushedSince();
+		const [handed] = readHandover(doneFileOf(from, SESSION))?.trees ?? [];
+		if (handed === undefined) throw new Error("no tree was carried");
+		const stalled: Exec = (command, args) => {
+			if (!args.includes("fetch")) return exec(command, args);
+			const stopped = callSignal();
+			return new Promise((resolve) => {
+				stopped?.addEventListener("abort", () =>
+					resolve({ code: 1, stdout: "", stderr: "" }),
+				);
+			});
+		};
+
+		const refused = await roomTree(
+			stalled,
+			handed,
+			from,
+			tree,
+			room,
+			() => 1,
+			() => undefined,
+		);
+
+		expect(refused).toEqual({
+			did: "refused",
+			why: `It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: git was stopped after 1 seconds, ${AGAIN}`,
+		});
 	});
 
 	it("asks for a branch once, and is refused where origin's branch doesn't hold the commit either", async () => {
@@ -245,6 +433,68 @@ describe("a commit a room's store lacks, asked of origin", () => {
 			"what it asked a remote for",
 		).toEqual([asking("main")]);
 		expect(await viewOf(room)).toBe(`refs/remotes/upstream/main ${based}`);
+	});
+
+	// Another arrival's fetch may bring a commit while this one's fails:
+	// what its own fetch said still stands for the branch's next commit.
+	it("says its fetch failed of each commit still missing from a branch, where another's brought the first", async () => {
+		const origin = await bareOrigin(made);
+		const room = await roomOf(made, origin);
+		const { from, based } = await carriedFrom(
+			made,
+			origin,
+			PLACE,
+			async (tree) => {
+				await commit(tree, "newer.txt", "pushed after the store's fetch\n");
+				await git(tree, "push", "-q", "origin", "main");
+			},
+		);
+		const nowhere = "1".repeat(40);
+		needing(from, [
+			{ commit: based, on: "origin/main" },
+			{ commit: nowhere, on: "origin/main" },
+		]);
+
+		const { whole, why } = await arriveOn(made, room, from, {
+			before: async (args) => {
+				if (!args.includes("fetch")) return;
+				if (!args.includes(`--git-dir=${room.store}`)) return;
+				await git(
+					room.store,
+					"fetch",
+					"-q",
+					`${origin}.away`,
+					"main:refs/remotes/another/main",
+				);
+			},
+		});
+
+		expect(why).toMatch(
+			new RegExp(
+				`^It needs ${nowhere} from origin/main, which the room's store doesn't hold yet, and its store couldn't fetch main from origin: .+[^.], ${AGAIN}$`,
+				"s",
+			),
+		);
+		expect(whole, "it arrived whole").toBe(false);
+	});
+
+	// A tree arriving is given origin alone, and a done file names
+	// another remote only where origin held none of the commit.
+	it("asks nothing for a commit its done file names on another remote than origin", async () => {
+		const { room, from, head } = await pushedSince();
+		needing(from, [{ commit: head, on: "fork/topic" }]);
+		const before = printOf(room.store);
+
+		const { whole, why, ran } = await arriveOn(made, room, from, {
+			reaches: "origin",
+		});
+
+		expect(why).toBe(
+			`It needs ${head} from fork/topic, which the room's store doesn't hold yet, and its done file names no branch of origin to ask for it, ${AGAIN}`,
+		);
+		expect(whole, "it arrived whole").toBe(false);
+		expect(askedOrigin(ran, from), "what it asked a remote for").toEqual([]);
+		expect(printOf(room.store), "everything in the store").toBe(before);
 	});
 
 	it("asks nothing where its done file names no branch for the commit", async () => {

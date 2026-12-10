@@ -14,11 +14,12 @@
  * keeps what the tree stands on, as nothing does for the trees the
  * room seats.
  *
- * What its bundle left out must be in the store. Where a commit isn't,
- * the store is asked to fetch the branch its done file names for it,
- * once ([`room-store.ts`](room-store.ts)), which is all an arrival
- * writes there; and where that brings no such commit the tree is
- * refused, to arrive again once the store has caught up. A commit the
+ * What its bundle left out must be in the store, with all it stands
+ * on. Where a commit isn't, the store is asked to fetch the branch of
+ * origin its done file names for it, once
+ * ([`room-store.ts`](room-store.ts)), which is all an arrival writes
+ * there; and where that brings no such commit the tree is refused, to
+ * arrive again once the store has caught up. A commit the
  * bundle left out is held as
  * the tree's view of origin's branch only where the store holds it
  * under a branch of that name, its own or its view of a remote at the
@@ -69,8 +70,10 @@ import { heldFolder, NOT_HELD, saidOfHeld } from "./held-folder.ts";
 import { messageOf } from "./message.ts";
 import { gitIn, saidOf, type ViewGit } from "./origin-view.ts";
 import {
+	type Asked,
 	askedOfOrigin,
 	branchNamed,
+	holdsWhole,
 	type Store,
 	storeOf,
 } from "./room-store.ts";
@@ -506,6 +509,9 @@ async function borrowing(
 	return undefined;
 }
 
+/** How a done file names a branch of origin's: a tree arriving is given that remote alone. */
+const OF_ORIGIN = "origin/";
+
 /** A tree that stands as carried, and what it claims less of than its done file said. */
 interface Settled {
 	readonly unsure?: string;
@@ -516,9 +522,11 @@ interface Settled {
 /**
  * Gives the tree what its bundle left out, from the store, then its
  * bundle, its branch at its head and its changes; why not, or how it
- * stands once it stands as carried. A commit the store lacks is asked
- * of origin through the store, each branch its done file names once,
- * within the `left` seconds the tree has.
+ * stands once it stands as carried. A commit the store lacks, or holds
+ * without all it stands on, is asked of origin through the store, each
+ * branch of origin its done file names once, within the `left` seconds
+ * the tree has. A commit it names on another remote is asked of none:
+ * a done file names one only where origin held none of the commit.
  */
 async function settled(
 	exec: Exec,
@@ -528,22 +536,24 @@ async function settled(
 	store: Store,
 	left: () => number,
 ): Promise<string | Settled> {
-	const has = (commit: string) =>
-		git.ok("cat-file", "-e", `${commit}^{commit}`);
-	const asked = new Set<string>();
+	const has = (commit: string) => holdsWhole(exec, store, commit);
+	const asked = new Map<string, Asked>();
 	const fetched: string[] = [];
 	for (const need of tree.needs) {
 		if (await has(need.commit)) continue;
-		const lacks = `It needs ${need.commit}${need.on ? ` from ${need.on}` : ""}, which the room's store doesn't hold yet`;
-		const branch = need.on === undefined ? undefined : branchOf(need.on);
+		const inPart = await git.ok("cat-file", "-e", `${need.commit}^{commit}`);
+		const lacks = `It needs ${need.commit}${need.on ? ` from ${need.on}` : ""}, which the room's store ${inPart ? "holds without all it stands on" : "doesn't hold yet"}`;
+		const branch = need.on?.startsWith(OF_ORIGIN)
+			? need.on.slice(OF_ORIGIN.length)
+			: undefined;
 		if (branch === undefined || !(await branchNamed(exec, branch))) {
 			return `${lacks}, and its done file names no branch of origin to ask for it, ${ONCE_CAUGHT_UP}`;
 		}
-		const went = asked.has(branch)
-			? undefined
-			: await askedOfOrigin(exec, store, branch, left);
-		asked.add(branch);
-		if (went !== undefined && "as" in went) {
+		// What its one fetch said stands for each commit of the branch.
+		const before = asked.get(branch);
+		const went = before ?? (await askedOfOrigin(exec, store, branch, left));
+		asked.set(branch, went);
+		if (before === undefined && "as" in went) {
 			fetched.push(
 				`Its store fetched ${branch} from origin as ${went.as} in ${count(went.seconds, "second")}, for ${need.commit}.`,
 			);
@@ -551,7 +561,7 @@ async function settled(
 		// Read again whatever the fetch said: another arrival's may have
 		// brought it while this one's failed.
 		if (await has(need.commit)) continue;
-		return went === undefined || "as" in went
+		return "as" in went
 			? `${lacks}, and origin's ${branch} doesn't hold it either, so it can't be made here until it does.`
 			: `${lacks}, and its store couldn't fetch ${branch} from origin: ${went.failed}, ${ONCE_CAUGHT_UP}`;
 	}
