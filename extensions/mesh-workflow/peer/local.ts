@@ -29,6 +29,7 @@ import { slackOfThePerson } from "../../../lib/orchestration/done-acts-slack.ts"
 import { confirmEnd } from "../end-hold.ts";
 import { queueJobs } from "../leases.ts";
 import { asksHeldTrue } from "../tools/asks-true.ts";
+import { loggedIn } from "../tools/logged.ts";
 import { type Local, registerTools } from "../tools.ts";
 import type { Hearing } from "./hearing.ts";
 import type { MeshState } from "./mesh.ts";
@@ -99,6 +100,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						: {}),
 					refused: (id) => m.owing.refused(id),
 					asWrittenOff: m.asWrittenOff,
+					logged: () => loggedIn(m.ctx?.sessionManager.getBranch?.() ?? []),
 					sent: (message) => {
 						m.seen.add(message.id);
 						// A proposal pays nothing; a reply to one pays what it proposed for.

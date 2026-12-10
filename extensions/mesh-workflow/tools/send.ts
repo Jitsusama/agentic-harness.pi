@@ -369,7 +369,57 @@ function messageNamed(at: Local, written: string): string | undefined {
 	);
 }
 
-export async function send(at: Local, params: SendParams): Promise<Answer> {
+/**
+ * The messages a send names that this machine's folder lacks and the
+ * session's own log holds, each named whole or by its last part where
+ * exactly one in the log is. A session carried here was asked on the
+ * machine it left, whose folder stayed there: its answer named a
+ * message nothing here held, so it answered nothing and the question
+ * stayed open at its asker. The log is read only where the folder
+ * lacks what was named.
+ */
+function heldElsewhere(at: Local, params: SendParams): Message[] {
+	const lacking = [params.re, params.supersedes].filter(
+		(written): written is string =>
+			written !== undefined && messageNamed(at, written) === undefined,
+	);
+	if (lacking.length === 0) return [];
+	const logged = at.logged?.() ?? [];
+	// One handed over twice, as a glance and then in full, is one message.
+	const ids = [...new Set(logged.map((one) => one.id))];
+	return lacking.flatMap((written) => {
+		const id = idNamed(written, ids);
+		const one = logged.find((held) => held.id === id);
+		return one ? [one] : [];
+	});
+}
+
+/**
+ * This peer's surroundings, reading `elsewhere` as though the folder
+ * held them too, so a send judges such a message as it does one read
+ * here: whose it is, whether it is a hold, and where its answer goes.
+ * Only the send reads so. What follows it (`sent`) reads the folder
+ * alone, so this peer takes no wait on a hold it answers from here.
+ */
+function alsoHolding(at: Local, elsewhere: readonly Message[]): Local {
+	const { transport } = at;
+	return {
+		...at,
+		transport: {
+			...transport,
+			recentIds: () => [
+				...transport.recentIds(),
+				...elsewhere.map((one) => one.id),
+			],
+			read: (id) =>
+				transport.read(id) ?? elsewhere.find((one) => one.id === id),
+		},
+	};
+}
+
+export async function send(here: Local, params: SendParams): Promise<Answer> {
+	const elsewhere = heldElsewhere(here, params);
+	const at = elsewhere.length === 0 ? here : alsoHolding(here, elsewhere);
 	const self = { addresses: at.peer.addresses, ...senderIdentity() };
 	const reNamed = params.re ? messageNamed(at, params.re) : undefined;
 	// Left without re, a holder's note about its own hold leaves it held.
@@ -469,6 +519,12 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		replaced && !ownReplaced
 			? `${params.supersedes} was sent by ${replaced.from}, and only a message's sender may replace it, so it replaces nothing`
 			: "",
+		...elsewhere
+			.filter((one) => one.id === answersNamed || one === ownReplaced)
+			.map(
+				(one) =>
+					`[${shortId(one)}] isn't held on this machine, so it went with that id for the machine that holds it to match`,
+			),
 		unnamed.length > 0
 			? `${unnamed.join(", ")} cannot be a group, so it was left out`
 			: "",
@@ -890,6 +946,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		);
 	} else if (
 		answered?.intent === "hold" &&
+		!elsewhere.includes(answered) &&
 		!sentBy(answered, { addresses: at.peer.addresses, ...senderIdentity() })
 	) {
 		notes.push(
