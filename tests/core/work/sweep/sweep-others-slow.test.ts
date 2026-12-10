@@ -103,6 +103,20 @@ describe("another provider's tree kept after a slow judging", () => {
 		).toEqual([[tree, true]]);
 	});
 
+	it("is remembered from a judging of twenty seconds, written as the run ends", async () => {
+		// Short of the half minute at which a run writes what it remembers
+		// as it goes, so only the write at the run's end keeps it.
+		const setup = await setUp();
+		const tree = settledTree(setup, "twenty");
+		const { run, asked } = runsOf(setup, async () => KEPT, 20_000);
+
+		await run();
+		const second = await run();
+
+		expect(asked, "its provider was asked once").toEqual([tree]);
+		expect(second.othersStood, "the second run passed it over").toBe(1);
+	});
+
 	it("is asked again by each run where the judging was quick", async () => {
 		// A quick answer may move by being asked again, as one that asks a
 		// few refs a run does, and costs little to ask.

@@ -131,6 +131,11 @@ import { putAside } from "./sweep-put-aside.ts";
 import type { GitRefusal } from "./sweep-refused.ts";
 import { markEnded, restingSince, STOOD_DOWN_REST_MS } from "./sweep-rest.ts";
 import {
+	keptBeforeOrAsked,
+	OTHERS_KEPT,
+	type SlowKeeps,
+} from "./sweep-slow-keeps.ts";
+import {
 	type MovedAside,
 	moveAside,
 	putBack,
@@ -1420,6 +1425,29 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			turnsSavedAt = awake();
 		};
 		const judged = new Set<string>();
+		// Their keeps after a slow judging, asked nothing again while each
+		// tree reads the same (sweep-slow-keeps.ts). Kept beside the lock.
+		const othersKept = savedWhileOurs(
+			idleVerdictsAt(
+				join(dirname(deps.lockPath), OTHERS_KEPT),
+				deps.exec,
+				deps.now,
+			),
+			() => release.ours(),
+			awake,
+			() => {
+				outcome.othersStood = (outcome.othersStood ?? 0) + 1;
+			},
+		);
+		const slow: SlowKeeps = {
+			verdicts: othersKept,
+			awake,
+			passed: (path, why) =>
+				deps.walked?.({
+					path,
+					passed: `an earlier sweep kept it after a slow judging, and nothing that rested on has moved: ${why}`,
+				}),
+		};
 		// Told each turn's end, while the share before the idle phase runs.
 		let turnEnded: ((path: string) => void) | undefined;
 		const judgeOthers = (stop: () => boolean) =>
@@ -1427,6 +1455,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				kept: remembered,
 				untilSpent: spendable,
 				outcome,
+				slow,
 				taken: (path) => {
 					turnEnded?.(path);
 					turns.judged(path, deps.now?.() ?? Date.now());
@@ -1465,6 +1494,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			// Written now, as a fault in the phases between the shares ends the
 			// run before the last share's write.
 			saveTurns();
+			othersKept.save();
 			// Asked of the lock itself rather than of how the share ended: its
 			// last take, the one crossing its bound, or one that threw can each
 			// have outlasted the lock.
@@ -1716,6 +1746,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			}
 		} finally {
 			saveTurns();
+			othersKept.save();
 		}
 		await dropIdleRoots(deps, outcome);
 	} finally {
@@ -1767,6 +1798,8 @@ async function judgeOtherProviders(
 		/** What a live quest lists, held only until spent. */
 		untilSpent: readonly string[];
 		outcome: SweepOutcome;
+		/** The keeps remembered of slow judgings, asked nothing again. */
+		slow: SlowKeeps;
 		/** Says `path`'s turn is taken, judged or failed. */
 		taken: (path: string) => void;
 	},
@@ -1807,6 +1840,7 @@ async function judgeOtherProviders(
 				these.kept,
 				these.untilSpent,
 				these.outcome,
+				these.slow,
 			);
 		} catch (error) {
 			judged.delete(tree.path);
@@ -2031,6 +2065,7 @@ async function releaseThroughProvider(
 	remembered: readonly string[],
 	untilSpent: readonly string[],
 	outcome: SweepOutcome,
+	slow: SlowKeeps,
 ): Promise<void> {
 	let tree = listed;
 	const keep = (why: string): void => {
@@ -2120,9 +2155,20 @@ async function releaseThroughProvider(
 		keep(`${tree.providerId} can't say whether it is spent`);
 		return;
 	}
+	// One kept before after a slow judging, and reading the same, is
+	// asked nothing: its provider's read is what cost the time.
+	const asks = provider.whyKept.bind(provider);
+	const asked = tree;
 	let why: string | undefined;
 	try {
-		why = await provider.whyKept(tree);
+		why = await keptBeforeOrAsked(
+			slow,
+			{
+				path: tree.path,
+				usedAt: lastUsed(tree, lastAsked(deps.memory, listing, tree.path)),
+			},
+			() => asks(asked),
+		);
 	} catch (error) {
 		why = `${tree.providerId} couldn't judge it: ${messageOf(error)}`;
 	}

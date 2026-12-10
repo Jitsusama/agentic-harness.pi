@@ -939,6 +939,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleProvidedStood === undefined
 			? {}
 			: { idleProvidedStood: outcome.idleProvidedStood }),
+		...(outcome.othersStood === undefined
+			? {}
+			: { othersStood: outcome.othersStood }),
 		// The kept trees it passed over unjudged, as what kept each stood.
 		...(outcome.idleStood === undefined
 			? {}

@@ -336,8 +336,23 @@ export function treeStillSince(path: string, since: number): boolean {
  * to say, its folder and its `src` folder. 0 where none can be read.
  */
 export function treeMovedAt(path: string): number {
-	void path;
-	return 0;
+	const checkout = existsSync(join(path, ".git")) ? path : join(path, "src");
+	const gitDir = gitDirOf(checkout);
+	const read =
+		gitDir === undefined
+			? [path, checkout]
+			: ["HEAD", join("logs", "HEAD")].map((one) => join(gitDir, one));
+	return Math.max(
+		0,
+		...read.map((one) => {
+			try {
+				return statSync(one).mtimeMs;
+			} catch {
+				// Not there: it says nothing of when the tree moved.
+				return 0;
+			}
+		}),
+	);
 }
 
 /** The git folder of a checkout, whether `.git` is one or points at one. */
