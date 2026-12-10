@@ -34,8 +34,15 @@ let root: string;
 let checkout: string;
 let asked: number;
 
-/** The guard, on a machine whose config names a road for `folders`. */
-function guard(folders: readonly string[] = [join(checkout, ".git")]): Handler {
+/**
+ * The guard, on a machine whose config names a road for `folders`,
+ * each holding the sentence `says` where one is given.
+ */
+function guard(
+	folders: readonly string[] = [join(checkout, ".git")],
+	says?: string,
+	saysWrong?: string,
+): Handler {
 	let handler: Handler | undefined;
 	const pi = {
 		// Only the event a bash call is read at, so a guard wired to
@@ -48,7 +55,15 @@ function guard(folders: readonly string[] = [join(checkout, ".git")]): Handler {
 		roads: async () => {
 			asked += 1;
 			return Object.fromEntries(
-				folders.map((folder) => [folder, { run: RUN, seconds: 300 }]),
+				folders.map((folder) => [
+					folder,
+					{
+						run: RUN,
+						seconds: 300,
+						...(says === undefined ? {} : { says }),
+						...(saysWrong === undefined ? {} : { saysWrong }),
+					},
+				]),
 			);
 		},
 	});
@@ -145,6 +160,70 @@ describe("a push typed in a checkout whose machine names a push road", () => {
 			(await guard()(bash("git push"), { cwd: checkout }))?.reason ?? "";
 
 		expect(reason).toContain("38 to 49 GB");
+	});
+
+	it("says the road's own sentence, where its entry holds one", async () => {
+		const says = "What the work tool can't carry goes from another machine.";
+		const reason =
+			(await guard(undefined, says)(bash("git push"), { cwd: checkout }))
+				?.reason ?? "";
+
+		expect(reason).toContain(`Of this checkout its road's entry says: ${says}`);
+	});
+
+	it("says it after what the work tool does not carry, before the remote's reading", async () => {
+		const reason =
+			(
+				await guard(undefined, "Go by another machine.")(bash("git push"), {
+					cwd: checkout,
+				})
+			)?.reason ?? "";
+		const [carries, says, reads] = [
+			reason.indexOf("does not carry"),
+			reason.indexOf("its road's entry says"),
+			reason.indexOf("git ls-remote"),
+		];
+
+		expect(carries).toBeGreaterThan(-1);
+		expect(says).toBeGreaterThan(carries);
+		expect(reads).toBeGreaterThan(says);
+	});
+
+	it("says what was wrong with the entry's sentence, at its own checkout", async () => {
+		const wrong =
+			"work.pushRoads./w/.git: says is not text, so the road says none.";
+		const reason =
+			(
+				await guard(
+					undefined,
+					undefined,
+					wrong,
+				)(bash("git push"), { cwd: checkout })
+			)?.reason ?? "";
+
+		expect(reason).toContain(wrong);
+		expect(reason).not.toContain("its road's entry says");
+	});
+
+	it("says it under block as well, with no word of a second try", async () => {
+		setSessionMode(GUARDS.roadPush.name, "block");
+		const reason =
+			(
+				await guard(undefined, "Go by another machine.")(bash("git push"), {
+					cwd: checkout,
+				})
+			)?.reason ?? "";
+
+		expect(reason).toContain("Go by another machine.");
+		expect(reason).not.toContain("make the same call again");
+	});
+
+	it("says no such line for a road whose entry holds none", async () => {
+		const reason =
+			(await guard()(bash("git push"), { cwd: checkout }))?.reason ?? "";
+
+		expect(reason).toContain("Not run");
+		expect(reason).not.toContain("its road's entry says");
 	});
 
 	it("is refused through -C and a cd, from a folder outside the checkout", async () => {

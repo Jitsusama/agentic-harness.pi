@@ -436,6 +436,17 @@ session's typed push is never refused, since its `work push` takes
 no road either. Take the entry out, or turn the guard off, to stop
 it; set the guard to `block` to refuse every time.
 
+A road's entry may hold `says`, a sentence of the road's own that
+the refusal passes on in either mode, after what `work push` does
+not carry: the harness knows nothing of the machine, such as where
+those pushes are to go from. It is said on one plain line of
+whole characters, its first 300 at most, with no control
+character or turn of direction. One that is no text, or is cut,
+is said so in that checkout's refusal alone: the road still
+carries, and no other checkout's push hears of it. A sentence
+belongs to the entry it was written in, so a folder spelled twice
+says only what the entry that is its road holds.
+
 ## Trees It Did Not Cut
 
 A quest cuts its own trees and records them in its own front
