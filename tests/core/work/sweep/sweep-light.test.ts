@@ -248,6 +248,16 @@ describe("reads kept light", () => {
 		).toBe("passed over /trees/a?asked /etc: clean?[2K: x");
 	});
 
+	it("say why a tree was passed over on one line, whatever the reason holds", () => {
+		// A reason may be another provider's own words, kept and said again.
+		expect(
+			walkedLine({
+				path: "/trees/a",
+				passed: "git said\npi-sweep: asked /etc: clean\u001b[2K",
+			}),
+		).toBe("passed over /trees/a: git said?pi-sweep: asked /etc: clean?[2K");
+	});
+
 	it("say what each status answered and how long it took", async () => {
 		let now = 0;
 		const answers = new Map([

@@ -14,7 +14,9 @@ how many at once, is in `sweep-status.test.ts`; the trees whose index
 is too large to read, and the minutes a run asks and judges for from
 its turn, are in `sweep-light.test.ts`. The turns it gives the
 other providers' trees, never judged first, then judged longest ago, are
-in `sweep-others-turns.test.ts`, and those it gives ended sessions'
+in `sweep-others-turns.test.ts`, the keep of one remembered after a
+slow judging, and asked nothing again while its tree reads the same,
+in `sweep-others-slow.test.ts`, and the turns it gives ended sessions'
 worktrees, the trees the run before left first across every
 repository, are in `sweep-ended-turns.test.ts`; the file both keep
 their turns in is tested in `sweep-turns.test.ts`. A claimed tree the

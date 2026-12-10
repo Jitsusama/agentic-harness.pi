@@ -25,8 +25,12 @@ afterEach(disposeAll);
 
 type Setup = Awaited<ReturnType<typeof setUp>>;
 
-/** A minute, which one judgement spends in these cases. */
-const MINUTE = 60_000;
+/**
+ * What one judgement spends in these cases, and all a run has: short
+ * of a slow judging, whose keep is remembered and asked nothing again
+ * (`sweep-others-slow.test.ts`), so each turn here is asked.
+ */
+const TURN = 10_000;
 
 /** Other providers' trees under `keys`, each left alone two days. */
 function settledTrees(setup: Setup, keys: readonly string[]): string[] {
@@ -38,8 +42,8 @@ function settledTrees(setup: Setup, keys: readonly string[]): string[] {
 }
 
 /**
- * Sweeps of `setup`, each with a minute that one judgement through
- * `provider` spends, its clock moving a minute a judgement, the first
+ * Sweeps of `setup`, each with the time that one judgement through
+ * `provider` spends, its clock moving that far a judgement, the first
  * `failing` asks for the providers failing.
  */
 function boundedRuns(
@@ -52,7 +56,7 @@ function boundedRuns(
 	const judging: TreeProvider = {
 		...elsewhere(undefined),
 		whyKept: async (held) => {
-			clock += MINUTE;
+			clock += TURN;
 			return await provider(held);
 		},
 	};
@@ -73,7 +77,7 @@ function boundedRuns(
 			awake: () => clock,
 			// Apart by the run, as the turns are told apart by when.
 			now: () => started + clock,
-			stopsJudgingAt: clock + MINUTE,
+			stopsJudgingAt: clock + TURN,
 		});
 }
 

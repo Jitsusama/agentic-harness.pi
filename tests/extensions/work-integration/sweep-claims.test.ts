@@ -573,6 +573,20 @@ it("says how many kept idle trees it passed over unjudged", async () => {
 	expect(line.idleStood, "the kept trees it passed over").toBe(828);
 });
 
+it("says how many of the other providers' trees stood on a slow keep", async () => {
+	idle.more = { othersStood: 3 };
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		othersStood?: number;
+	};
+	expect(line.othersStood, "the trees asked nothing again").toBe(3);
+});
+
 it("says what the node's word of sessions kept, and why it wasn't read", async () => {
 	idle.node = {
 		runs: 2,

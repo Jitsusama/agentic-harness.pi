@@ -155,13 +155,17 @@ function changed(file: string): string {
  * The verdicts kept in `file`, whose stamps `exec` reads through git in
  * each tree, without optional locks, at the time `now` says. A tree on
  * no branch has no stamp unless `detachedToo`: the idle rules judge
- * only trees on one, and an ended tree may sit at a commit alone.
+ * only trees on one, and an ended tree may sit at a commit alone. A
+ * verdict stands for `lastsMs`, {@link VERDICT_LASTS_MS} unless given.
  */
 export function idleVerdictsAt(
 	file: string,
 	exec: Exec,
 	now: () => number = Date.now,
-	{ detachedToo = false }: { detachedToo?: boolean } = {},
+	{
+		detachedToo = false,
+		lastsMs = VERDICT_LASTS_MS,
+	}: { detachedToo?: boolean; lastsMs?: number } = {},
 ): IdleVerdicts {
 	const verdicts = readVerdicts(file);
 	return {
@@ -236,7 +240,7 @@ export function idleVerdictsAt(
 			const verdict = verdicts.get(path);
 			if (verdict?.stamp !== stamp) return false;
 			const age = now() - verdict.at;
-			return age >= 0 && age < VERDICT_LASTS_MS;
+			return age >= 0 && age < lastsMs;
 		},
 		kept(path, stamp, why) {
 			verdicts.set(path, {
