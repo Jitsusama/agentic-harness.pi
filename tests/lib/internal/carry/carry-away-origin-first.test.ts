@@ -120,10 +120,10 @@ describe("a need whose branch's own line git can't count", () => {
 				? Promise.resolve({ code, stdout, stderr: "" })
 				: exec(command, args);
 
-	it("is named by the store's own branch where the count fails", async () => {
+	it("is named by the store's own branch where the count fails, whatever it printed", async () => {
 		const { room, led, develop } = await cutFromDevelop();
 
-		const { tree: went } = await carried(room, led, true, counting(128, ""));
+		const { tree: went } = await carried(room, led, true, counting(128, "0\n"));
 
 		expect(went?.needs).toEqual([{ commit: develop, on: "origin/main" }]);
 	});

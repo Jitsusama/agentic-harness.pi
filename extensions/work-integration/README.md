@@ -1142,12 +1142,15 @@ it has moved past the commit and another branch stands there, it is
 named only if the commit is on its own line of first parents:
 else the tree was cut from the branch standing there, and that one
 is named. Only a branch of a name the tree views, or the store's
-own, is named. Where no such store branch holds it, the tree's
-first remote branch that does, by name, or one of that same remote
-standing at the commit: never another remote's, which a tree
-arriving with `origin` alone could not fetch. It takes the leaving
-room's store for the other's, so a room whose store is behind
-still refuses the tree until its store has caught up. `patch` holds
+own, is named. Where no such store branch holds it, a branch of
+`origin` in the tree that does: one standing at the commit, else
+the first by name, however that tree's git is set to list them.
+Another remote's is named only where origin holds none of it,
+since a tree arriving with `origin` alone could not fetch it. Where
+git can't count a branch's line, the store's own is named. It
+takes the leaving room's store for the other's, so a room whose
+store is behind still refuses the tree until its store has caught
+up. `patch` holds
 every change never committed, untracked files included, made
 from a copy of the tree's
 index so the tree's own index and files are never touched, and is
