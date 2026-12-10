@@ -131,6 +131,36 @@ describe("a session a spawn started", () => {
 		expect(isPersonWords(entry), "typed words stay his").toBe(true);
 	});
 
+	// A hold that names its session starts the same command again on it,
+	// its environment handing the same first words each time.
+	it("says nothing a second time to a conversation that began with those words", async () => {
+		const began = {
+			isIdle: () => idle,
+			sessionManager: {
+				getEntries: () => [
+					{
+						type: "message",
+						message: {
+							role: "user",
+							content: [{ type: "text", text: "the node's prose" }],
+						},
+					},
+				],
+			},
+		} as unknown as ExtensionContext;
+		pendingWords(began).hints = { firstWords: "the node's prose" };
+		const again = sayFirstWords(pi, began, "019a-again", () => false, dir);
+		again?.();
+		pendingWords(began).hints = { firstWords: "carry on from where you were" };
+		const later = sayFirstWords(pi, began, "019a-again", () => false, dir);
+		later?.();
+
+		expect(again, "the same start, said once").toBeUndefined();
+		expect(said.map((one) => one.text)).toEqual([
+			"carry on from where you were",
+		]);
+	});
+
 	it("says nothing when no spawn left it words", async () => {
 		expect(sayAtStartsEnd("019a-plain")).toBeUndefined();
 		expect(said).toEqual([]);

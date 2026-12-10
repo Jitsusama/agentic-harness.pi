@@ -40,7 +40,10 @@ import { questIdForCwd } from "../../lib/internal/quest/discovery/resolve-cwd.ts
 import { appendJourneyByPath } from "../../lib/internal/quest/documents/append-journey.ts";
 import { appendHarnessLog } from "../../lib/internal/quest/documents/harness-log.ts";
 import { mutateQuestFrontMatter } from "../../lib/internal/quest/fields/mutate.ts";
-import { takeFirstWords } from "../../lib/internal/quest/sessions/first-words.ts";
+import {
+	beganWith,
+	takeFirstWords,
+} from "../../lib/internal/quest/sessions/first-words.ts";
 import {
 	begunIn,
 	wasSprouted,
@@ -688,16 +691,18 @@ export function sayFirstWords(
 	delete slot.hints;
 	const token = hints.firstWordsToken;
 	const putOff = pending();
+	const again =
+		hints.firstWords !== undefined && beganWith(logOf(ctx), hints.firstWords);
 	// The node's file is taken even when words were settled already (a
 	// sprout's, or none on a replay), so it's removed and its .taken
 	// record left, rather than waiting to be said to another start. It
 	// records a turn said only when one goes out: none on a hushed replay.
 	const taken = takeFirstWords([token, sessionId], dir, Date.now(), {
 		...(sessionId ? { sessionId } : {}),
-		said: !putOff && hints.firstWords !== "",
+		said: !putOff && !again && hints.firstWords !== "",
 	});
 	const words = hints.firstWords ?? taken;
-	if (!words || putOff) return undefined;
+	if (!words || putOff || again) return undefined;
 	return () => {
 		const idle = ctx.isIdle?.() ?? true;
 		pi.sendUserMessage(words, idle ? undefined : { deliverAs: "followUp" });

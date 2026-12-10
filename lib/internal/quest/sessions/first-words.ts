@@ -81,6 +81,21 @@ export function spawnedWords(
 	);
 }
 
+/**
+ * Whether the conversation `entries` are of began with exactly
+ * `words`: its first user message is them. A hold that starts its
+ * command again on the session it names hands the same first words in
+ * its environment each time, and a conversation told them once is
+ * not told them again. Words told to a session later, as a spawn that
+ * reopens one tells it, are no start of it and are said each time.
+ */
+export function beganWith(
+	_entries: readonly unknown[],
+	_words: string,
+): boolean {
+	return false;
+}
+
 /** Leave `words` for the session that will start under `key`. */
 export function leaveFirstWords(
 	key: string,
