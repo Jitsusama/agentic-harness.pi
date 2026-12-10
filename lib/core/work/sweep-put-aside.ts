@@ -107,6 +107,11 @@ export interface AsideAsk {
 	now: number;
 	/** The most untracked and ignored bytes held; {@link ASIDE_MOST_BYTES} unless given. */
 	mostBytes?: number;
+	/**
+	 * Set for a tree a quest claimed: the quests, and the word their
+	 * claim was counted spent by, both of which the record says.
+	 */
+	claim?: { quests: readonly string[]; by: string };
 }
 
 /** A tree's work, put aside. */

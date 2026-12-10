@@ -513,6 +513,11 @@ export interface SweptTree {
 	 * tree back.
 	 */
 	aside?: string;
+	/**
+	 * The quests that claimed it, where its work was put aside on the
+	 * node's word that their claim was spent.
+	 */
+	claimedBy?: string[];
 }
 
 /** A tree the sweep left, and why. */

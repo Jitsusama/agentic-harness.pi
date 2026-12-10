@@ -69,7 +69,13 @@ async function treeOf(name = "topic", folder = name) {
 	dirs.push(tree);
 	await git(main, "worktree", "add", "-q", "-b", name, tree);
 	const gitDir = await git(tree, "rev-parse", "--absolute-git-dir");
-	const ask = (more: { stillSince?: number; mostBytes?: number } = {}) => ({
+	const ask = (
+		more: {
+			stillSince?: number;
+			mostBytes?: number;
+			claim?: { quests: readonly string[]; by: string };
+		} = {},
+	) => ({
 		tree,
 		gitDir,
 		main,
@@ -297,6 +303,36 @@ describe("putting a tree's work aside", () => {
 			tree,
 			aside.head,
 		]);
+	});
+
+	it("says which quests claimed it and the word it went by, where it was claimed", async () => {
+		const { main, ask } = await treeOf();
+
+		const aside = put(
+			await putAside(
+				exec,
+				ask({
+					claim: {
+						quests: ["QEST-1", "QEST-2\nforged: a line of its own"],
+						by: "a node said so",
+					},
+				}),
+			),
+		);
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record.split("\n")).toContain(
+			"A quest claimed it (QEST-1, QEST-2 forged: a line of its own), and its work went aside because a node said so.",
+		);
+	});
+
+	it("says nothing of a claim where no quest claimed it", async () => {
+		const { main, ask } = await treeOf();
+
+		const aside = put(await putAside(exec, ask()));
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record).not.toContain("claimed");
 	});
 
 	it("says a tree with nothing but its commits holds no files", async () => {
