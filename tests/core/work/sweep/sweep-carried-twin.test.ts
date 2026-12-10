@@ -1,0 +1,179 @@
+/**
+ * The sweep and a tree a carry brought that the tool has since filed
+ * under its own name too, in a real repository
+ * (../support/sweep-live.ts). The carry's record names its session and
+ * no process; the tool's names a process, and is the one the rules for
+ * a worktree read. The tool's key sorts after the carry's here, as a
+ * key naming a repository does after `carried-`.
+ */
+
+import { existsSync, symlinkSync, utimesSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { HeldTree } from "../../../../lib/core/work/broker.ts";
+import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
+import {
+	IDLE,
+	OPEN_SESSION,
+	pushedAndLeft,
+	type Setup,
+	sweepWhileOpen,
+} from "../support/idle-worktree.ts";
+import { disposeAll, exec, machine, setUp } from "../support/sweep-live.ts";
+
+afterEach(disposeAll);
+
+/** The provider a carry files its tree under. */
+const CARRIED = "carried";
+
+/** The key the carry's record is filed under. */
+const CARRY_KEY = "carried-here-0001";
+
+/** The tool's key, and branch, for the same folder. */
+const OWN = "work";
+
+/** The folder `at` as a link in its parent, to that parent, leads to it. */
+function byLink(at: string): string {
+	const link = join(dirname(at), "by-link");
+	symlinkSync(dirname(at), link);
+	return join(link, basename(at));
+}
+
+/** The tool's own record of the folder at `tree`. */
+function ownRecord(made: Setup, tree: string): HeldTree {
+	const own = made.memory.recall().find((one) => one.path === tree);
+	if (own === undefined) throw new Error("the cut filed no record");
+	return own;
+}
+
+/**
+ * File a carry's record of the folder the record `own` names, spelled
+ * `at`, naming `session` and no process, and as old as `ago` says.
+ */
+function carriedBeside(
+	made: Setup,
+	own: HeldTree,
+	at: string,
+	session: string,
+	ago = 0,
+): void {
+	const { owners: _, ...rest } = own;
+	made.memory.remember({
+		...rest,
+		identity: { key: CARRY_KEY, shareable: false },
+		path: at,
+		providerId: CARRIED,
+		sessions: [session],
+	});
+	const then = new Date(Date.now() - ago);
+	utimesSync(join(made.state, "cut", `${CARRY_KEY}.json`), then, then);
+	utimesSync(own.path, then, then);
+}
+
+/** The providers of the records there are, in order. */
+const providers = (made: Setup): string[] =>
+	made.memory
+		.recall()
+		.map((one) => one.providerId)
+		.sort();
+
+/**
+ * A tree the tool cut for a session still open, pushed and left alone
+ * past the idle window, with a carry's record of the folder beside it,
+ * spelled by `spelled` and as old.
+ */
+async function twiceAndIdle(spelled: (tree: string) => string) {
+	const made = await setUp();
+	const { tree } = await pushedAndLeft(made, OWN, IDLE);
+	carriedBeside(made, ownRecord(made, tree), spelled(tree), OPEN_SESSION, IDLE);
+	return { made, tree };
+}
+
+/**
+ * A merged tree the tool cut for a session since ended, with a carry's
+ * record of the same folder beside it, spelled by `spelled`.
+ */
+async function twiceAndEnded(spelled: (tree: string) => string) {
+	const made = await setUp();
+	const tree = await made.cut(OWN, ["-b", OWN, "@", "main"]);
+	const own = { ...ownRecord(made, tree), sessions: ["came"] };
+	made.memory.remember(own);
+	carriedBeside(made, own, spelled(tree), "came");
+	const sweep = () =>
+		sweepEndedTrees({
+			exec,
+			memory: made.memory,
+			claims: [],
+			lockPath: made.lockPath,
+			facts: machine,
+			liveSessions: async () => new Set<string>(),
+			nodeStands: async () => ({ stands: new Map([["came", "ended"]]) }),
+			leftAlive: async () => new Set<string>(),
+		});
+	return { made, tree, sweep };
+}
+
+describe("a sweep over a carried tree its open session left idle, filed by the tool too", () => {
+	it("keeps the folder and both records where they spell it alike", async () => {
+		const { made, tree } = await twiceAndIdle((at) => at);
+
+		const outcome = await sweepWhileOpen(made);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([]);
+		expect(existsSync(tree), "the carried tree stands").toBe(true);
+		expect(providers(made)).toEqual([CARRIED, "git-worktree"]);
+	});
+
+	it("keeps the folder and both records where the carry's spells it by a link", async () => {
+		const { made, tree } = await twiceAndIdle(byLink);
+
+		const outcome = await sweepWhileOpen(made);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([]);
+		expect(existsSync(tree), "the carried tree stands").toBe(true);
+		expect(providers(made)).toEqual([CARRIED, "git-worktree"]);
+	});
+
+	it("still takes one as idle that only the tool's record names", async () => {
+		const made = await setUp();
+		const { tree } = await pushedAndLeft(made, OWN, IDLE);
+
+		const outcome = await sweepWhileOpen(made);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([tree]);
+	});
+
+	it("still takes one as idle where a carry's record names another folder", async () => {
+		const made = await setUp();
+		const { tree } = await pushedAndLeft(made, OWN, IDLE);
+		const other = await made.cut("other", ["-b", "other", "@", "main"]);
+		carriedBeside(made, ownRecord(made, other), other, OPEN_SESSION, IDLE);
+
+		const outcome = await sweepWhileOpen(made);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([tree]);
+		expect(existsSync(other), "the carried tree stands").toBe(true);
+	});
+});
+
+describe("a sweep over a carried tree whose session ended, filed by the tool too", () => {
+	it("keeps the folder and both records where they spell it alike", async () => {
+		const { made, tree, sweep } = await twiceAndEnded((at) => at);
+
+		const outcome = await sweep();
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([]);
+		expect(existsSync(tree), "the carried tree stands").toBe(true);
+		expect(providers(made)).toEqual([CARRIED, "git-worktree"]);
+	});
+
+	it("keeps the folder and both records where the carry's spells it by a link", async () => {
+		const { made, tree, sweep } = await twiceAndEnded(byLink);
+
+		const outcome = await sweep();
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([]);
+		expect(existsSync(tree), "the carried tree stands").toBe(true);
+		expect(providers(made)).toEqual([CARRIED, "git-worktree"]);
+	});
+});
