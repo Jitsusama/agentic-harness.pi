@@ -13,6 +13,7 @@ import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { EventBus, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { roundTranscriptsDir } from "../../lib/core/review/ask/transcripts-dir.ts";
 import {
 	type AttachmentStore,
 	createAttachmentStore,
@@ -273,16 +274,9 @@ export function mirroredRunsDir(): string {
 	return join(stateDir("review"), "runs-from");
 }
 
-/**
- * Where a round's reviewers leave their transcripts.
- *
- * Beside the ledger rather than inside it: the ledger is a small file
- * read on every listing, and these are megabytes of event stream per
- * reviewer. The round id is the key on both sides, so one points at
- * the other without either having to hold the other's contents.
- */
+/** Where a round's reviewers leave their transcripts. */
 export function runArtifactDir(): string {
-	return join(stateDir("review"), "transcripts");
+	return roundTranscriptsDir();
 }
 
 /**
