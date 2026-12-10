@@ -147,6 +147,40 @@ describe("push, in a checkout with a push road", () => {
 		expect(await originHolds(path)).toBe(await git(path, "rev-parse", "HEAD"));
 	});
 
+	it("publishes a first push asked with replace where the road fails", async () => {
+		const { path } = await roadTree(["echo no carrier", "exit 9"]);
+
+		const pushed = await work({ action: "push", replace: true });
+
+		expect(pushed.details).toMatchObject({ published: true });
+		expect(await originHolds(path)).toBe(await git(path, "rev-parse", "HEAD"));
+	});
+
+	it("replaces nothing the tree never saw after a road that fetched and failed", async () => {
+		// A bare lease is read when git runs: the road's fetch has by
+		// then made the record, and git would replace another's branch.
+		const { path } = await roadTree(['git -C "$1" fetch -q origin', "exit 9"]);
+		const theirs = await git(
+			path,
+			"-c",
+			"user.name=Someone Else",
+			"-c",
+			"user.email=else@example.com",
+			"commit-tree",
+			"-m",
+			"theirs",
+			"HEAD^{tree}",
+		);
+		await git(path, "push", "-q", "origin", `${theirs}:refs/heads/topic`);
+		await git(path, "update-ref", "-d", "refs/remotes/origin/topic");
+
+		const refused = await work({ action: "push", replace: true });
+
+		expect(refused.text).toContain("lease was refused");
+		expect(refused.details).toHaveProperty("error");
+		expect(await originHolds(path)).toBe(theirs);
+	});
+
 	it("takes no road in a fenced session, and says that git pushed", async () => {
 		// A road runs git of its own in the tree, by settings a fenced
 		// session's commands can write, and it runs outside that fence.
