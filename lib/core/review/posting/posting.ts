@@ -48,11 +48,20 @@
  */
 
 /**
- * A review said to be landed, which posts it: "land a new review".
- * The word alone says nothing to post, since a change is landed too.
+ * A review as the thing a verb before it takes: "a new review",
+ * "your feedback". Only words that say which review may stand
+ * between, three at the most, so the verb's own object is the
+ * review: "it once the review" and "this and review" are not.
  */
-const LANDS_A_REVIEW =
-	"land(?:s|ing)?\\s+(?:[\\w'\u2019-]+\\s+){0,3}(?:reviews?|feedback)";
+const THE_REVIEW =
+	"(?:(?:a|an|the|your|my|our|this|that|new|another|fresh|full|whole|second|final|updated|code)\\s+){0,3}(?:reviews?|feedback)";
+
+/**
+ * A review said to be landed, which posts it: "land a new review".
+ * The word alone says nothing to post, since a change is landed too,
+ * and so is one landed after, before or pending a review.
+ */
+const LANDS_A_REVIEW = `land(?:s|ing)?\\s+${THE_REVIEW}`;
 
 /** A word that says to post, as a person says it to another. */
 const SAYS_TO_POST = new RegExp(
@@ -109,19 +118,69 @@ export function asksToPost(typed: string): boolean {
 
 /**
  * Whether what the person typed says to post a review: one line of
- * it, outside a quote, holds a word to post and speaks of a review
- * as something to do ("land a new review", "write up your feedback
- * and send it"), and no line says not to post. A line that asks
- * about a review, or thanks for one, says to post none. This is the
- * word for a review not yet written, so it is read by the one line:
- * "review the second. go ahead" over two lines says to post nothing
- * written since.
+ * it, outside a quote, says a review is to be posted ("land a new
+ * review", "write up your feedback and send it"), and no line says
+ * not to post. A line that asks about a review, or thanks for one,
+ * says to post none. This is the word for a review not yet written,
+ * so it is read by the one line: "review the second. go ahead" over
+ * two lines says to post nothing written since.
  */
 export function asksToPostAReview(typed: string): boolean {
 	if (!asksToPost(typed)) return false;
 	return typed
 		.split("\n")
-		.some((line) => SAYS_TO_POST.test(line) && asksOne(line));
+		.some((line) => !line.trim().startsWith(">") && postsAReview(line));
+}
+
+/** A verb that posts, as it stands before what it posts. */
+const POSTS = "(?:post|send|publish|submit|ship)";
+
+/**
+ * A review said to be posted: the verb takes the review ("post a
+ * review of it", "land your feedback"), or a review is asked and
+ * then posted ("review it and post it", "write up your feedback,
+ * then send it"), with nothing that ends a sentence between and at
+ * most eighty letters. Not where it is sent to the person ("send me
+ * your feedback", "and send it to me"), which posts nothing. A word
+ * to post and a word for a review that merely share a line say
+ * nothing of posting one: "go ahead and review it".
+ */
+const POSTS_A_REVIEW = new RegExp(
+	`\\b(?:${POSTS}|land(?:s|ing)?)\\s+${THE_REVIEW}\\b(?!\\s+(?:over\\s+)?to\\s+(?:me|us)\\b)` +
+		`|\\b(?:reviews?|feedback)\\b[^.;:!?]{0,80}?\\b(?:and|then)\\s+(?:then\\s+)?${POSTS}\\s+(?:it|them|that|those)\\b(?!\\s+(?:over\\s+)?to\\s+(?:me|us)\\b)`,
+	"i",
+);
+
+/**
+ * The person saying they post it themselves: "I'll post the review
+ * myself", "let me send it", "should I post it?".
+ */
+const POSTS_IT_THEMSELVES = new RegExp(
+	`\\b(?:i|we)(?:${APOSTROPHE}(?:ll|d)|\\s+(?:will|shall|can|could|would|should|might|may))?\\s+(?:(?:then|just|also)\\s+)?(?:${POSTS}|land)\\b` +
+		`|\\blet\\s+(?:me|us)\\s+(?:${POSTS}|land)\\b`,
+	"i",
+);
+
+/**
+ * A post said to wait on the person: "once I've read it", "when I
+ * say", "show me the draft before".
+ */
+const WAITS_ON_THEM =
+	/\b(?:once|after|when|if|unless|until|before|pending)\s+(?:i|we|my|our)\b|\b(?:show|let|ask|tell)\s+(?:me|us)\b/i;
+
+/**
+ * Whether one line says to post a review now: it says a review is
+ * posted ({@link POSTS_A_REVIEW}), asks for one, and neither has the
+ * person post it nor has the post wait on them.
+ */
+function postsAReview(line: string): boolean {
+	const plain = line.replace(/[*_]/g, "");
+	return (
+		POSTS_A_REVIEW.test(plain) &&
+		asksOne(line) &&
+		!POSTS_IT_THEMSELVES.test(plain) &&
+		!WAITS_ON_THEM.test(plain)
+	);
 }
 
 /**

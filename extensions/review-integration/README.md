@@ -250,7 +250,17 @@ shown in no form, as it is then shown: on 9 December a "post it"
 typed while the batch that rendered two drafts was still running
 was stamped before the showing, and the reviews waited for it a
 second time. A draft they had read in another form, or one begun
-after they typed, takes a line typed since its showing. A line
+after they typed, takes a line typed since its showing, but for a
+line that itself says to post a review ("land a new review", "post
+a review of it", "review it and post it"): that is their word for
+the review the run that reads it writes, so it reaches a draft
+that run shows of which they had read no form. On 10 December a
+"land a new review" began the run that wrote and showed the
+review, and its publish waited for a second line. A word to post
+and a word for a review that merely share a line are not such a
+line ("go ahead and review it"), nor is one that has them post it
+or see it first ("I'll post the review myself", "post it once
+I've read it"). A line
 that says not to, as
 "don't post them yet" or "do not send those", opens nothing,
 whatever else it says. As each review goes they are
@@ -267,7 +277,8 @@ verdict, and each thread it resolves or reopens and each reaction
 (`renderSends`). The line is the last thing they typed here,
 came after the showing or in the run that showed it, and holds a
 word that says to post (post,
-send, publish, submit, ship, go ahead), outside a quoted line. A
+send, publish, submit, ship, go ahead, or land with a review as
+what is landed), outside a quoted line. A
 later line of theirs without one closes it. Whether a line that
 holds one is a question, or says not to, is the session's to read
 as a person would: no list of words turns a line down. A remark

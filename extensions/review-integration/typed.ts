@@ -34,7 +34,10 @@
  *   his "land a new review" began the run that wrote the review and
  *   showed it, and the publish waited for a second line, since the
  *   word he gave came before there was a draft. Such a line reaches
- *   whatever the run it was typed in or began shows after it. A run is
+ *   a draft the run that reads it shows, where he had read no form
+ *   of that draft when he typed: one he had read goes as he read it
+ *   or takes a later line, and what a run his line waits behind
+ *   writes was written without it. A run is
  *   counted by its end, so one pi tried again reads as two, and a
  *   word typed before the retry is asked for again. A later line of
  *   his without one closes it; whether a line with one is a question
@@ -165,6 +168,13 @@ interface Line {
 	 * a line typed since its showing.
 	 */
 	readonly unseen?: ReadonlySet<string>;
+	/**
+	 * The drafts he had been shown in some form when it was typed: a
+	 * line that says to post a review is about what he read of them,
+	 * and reaches no other form. A record a build before this one kept
+	 * has none, and held no line that said to post a review either.
+	 */
+	readonly read?: ReadonlySet<string>;
 	/** The drafts a call has tried a send of on it. */
 	readonly used: Set<string>;
 }
@@ -384,6 +394,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 			unseen: new Set(
 				[...(state.drafted ?? [])].filter((id) => !state.shown.has(id)),
 			),
+			read: new Set(state.shown.keys()),
 			used: new Set(),
 		};
 	});
@@ -565,15 +576,22 @@ function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
 	// line neither was typed in nor began is one he has said nothing
 	// of, as is a draft he had read in another form, or one begun after.
 	// But a line that says to post a review is his word for the review
-	// its run writes: whatever that run shows after it, begun since or
-	// changed as he asked.
+	// the run that reads it writes: a draft that run shows, of which
+	// he had read no form when he typed.
+	const inItsRun =
+		line?.reaches !== undefined &&
+		shown.run !== undefined &&
+		shown.run <= line.reaches;
+	const writtenOnIt =
+		inItsRun &&
+		line?.ofAReview === true &&
+		shown.run === line.reaches &&
+		line.read?.has(draft.id) === false;
 	const since =
 		line !== undefined &&
 		(line.order >= shown.order ||
-			(line.reaches !== undefined &&
-				shown.run !== undefined &&
-				shown.run <= line.reaches &&
-				(line.unseen?.has(draft.id) === true || line.ofAReview === true)));
+			(inItsRun && line.unseen?.has(draft.id) === true) ||
+			writtenOnIt);
 	if (
 		line === undefined ||
 		!line.asks ||
