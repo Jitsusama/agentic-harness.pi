@@ -131,6 +131,17 @@ describe("counting the host engine's folders", () => {
 		expect(count.recent).toEqual({ folders: 1, bytes: 103 });
 	});
 
+	it("reads a folder's own date too, which a removal in it moves", async () => {
+		await roster();
+		const at = await folder(A, 100, 30);
+		const now = new Date();
+		await utimes(at, now, now);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.recent).toEqual({ folders: 1, bytes: 100 });
+	});
+
 	it("tells a quiet unheld folder whose log stands from one whose log is gone", async () => {
 		await roster();
 		await folder(A, 100, 2);
