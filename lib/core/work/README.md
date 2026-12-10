@@ -56,6 +56,11 @@ its caller's `leftUnseen` finds no sign of a session of it having
 left alive (`node-frees.ts`): one look (`unseenLook`) for a sweep's
 first pass over every tree, and an ask afresh as each tree goes.
 
+A sweep that paces its removals also counts, and only counts, the
+claimed trees every node says nothing of by what this machine itself
+holds of their sessions (`unknown-here.ts`): read as the run ends,
+for a bounded time, with no tree taken and no keep changed by it.
+
 An entry written wrong is left out, and that checkout fetches and
 pushes as it always did. `extensions/work-integration/README.md`
 says why each exists and shows the section written out.

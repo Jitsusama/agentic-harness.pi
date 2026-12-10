@@ -894,6 +894,38 @@ answer is remembered in `ended-kept.json`, so the next run asks
 again. A file below a folder git ignores whole is read by its own
 time, not the folder's.
 
+A node says `free` only of a session it watched end, so a claimed
+tree whose every session it says nothing of stays for a claim no
+word will ever spend. A run that paces its removals counts such
+trees by what this machine itself holds of their sessions, and no
+more (`lib/core/work/unknown-here.ts`): the log line's
+`node.unknownHere` says, by reason, how many a run that went by
+those signs would put aside and how many stay. No tree goes by it,
+no keep changes and nothing is put aside. Only a tree every line of
+every record of it, around it or within it says nothing of is
+asked of. The signs are read as the run ends, after its lock is
+given back and for twenty seconds at most, so they spend none of
+its judging; `node.unknownHereMs` says what they took, and
+`node.unknownHereFault` what a sign that threw said. A run that
+stood down reads none. A session counts as ended only where it is
+on no mesh, somebody closed it, no park marker names it and every
+log named for it was last written over seven days ago; a log, a
+folder of logs or the park markers not read whole keep it, as a
+link among them does. A tree whose sessions ended so stays where
+whatever weighs a carry says a session may have left alive, in
+that look's own words, where a process works in it, or where its
+quests let idle rules take other trees and not it. Where the claims
+let idle rules take no tree at all every such tree stays for that,
+with no sign read, and one the run took is said as gone. The rest
+are counted by the keep the run made: `would be put aside` where the
+claim alone keeps the work, `another guard keeps its work` where a
+stash, an unrecorded cut or a HEAD moved within the day would, and
+`its claim is not what keeps it` otherwise. A count is of one
+run's trees, so two runs' counts can't be added. A conversation
+that rolled over lives on under a new session, and a record still
+naming only the old one reads as ended after a week: no rule may
+go by these signs until that is read.
+
 While a tree's work is being put aside the sweep keeps a note of it
 beside its lock (`aside-going.json`, `sweep-aside-going.ts`): the
 tree is under another name, its record forgotten and its index part

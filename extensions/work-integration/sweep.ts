@@ -69,6 +69,7 @@ import { rosterFolders } from "../../lib/internal/session/host-holds.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { census } from "../../lib/mesh/liveness.ts";
 import { createPresences, type Presence } from "../../lib/mesh/presence.ts";
+import { endedHereSign } from "./ended-here.ts";
 import { nodeSigns } from "./node-stands.ts";
 import { listedOpenFiles } from "./open-files.ts";
 import { rememberStatuses } from "./status-memory.ts";
@@ -610,6 +611,7 @@ export function useSigns(): UseSigns {
 		busyAmong,
 		...bootedAt(),
 		...nodeSigns(),
+		...endedHereSign(() => liveSessions(onTheMesh)),
 	};
 }
 
