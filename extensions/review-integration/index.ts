@@ -95,11 +95,16 @@ function isProvider(data: unknown): data is ReviewProvider {
  * ten megabytes across rotations, so a busy day writes hundreds of
  * megabytes. Keeping a transcript is what makes a lost round
  * diagnosable; keeping every transcript ever written is just a disk
- * that fills. An unfinished run is held far longer, because that is
- * the one somebody may still be trying to recover, and a round still
- * open on the ledger is held until somebody settles it, because until
- * they collect it these files are the only copy of what its reviewers
- * said.
+ * that fills. A round still open on the ledger is held until somebody
+ * settles it, because until they collect it these files are the only
+ * copy of what its reviewers said.
+ *
+ * An unfinished run on no ledger goes at the same week a finished one
+ * does. It was held four weeks, as the one somebody may still be
+ * trying to recover, but a round is recovered through its ledger
+ * entry, and one open there is held anyway: on 10 December one
+ * machine kept 249 such runs out of 289, none of them collectable and
+ * none yet old enough to go.
  */
 const ROUNDS_RETAIN = 100;
 /** Tell this session's model something, out of the person's sight. */
@@ -141,7 +146,6 @@ async function settleRounds(rounds: string, tell: TellModel): Promise<void> {
  */
 const MOST_WARNINGS = 5;
 const ROUNDS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const ROUNDS_ABANDONED_AFTER_MS = 4 * ROUNDS_MAX_AGE_MS;
 
 /**
  * How long a session's attachments outlive the session.
@@ -251,7 +255,7 @@ async function sweepTranscripts(
 		).cleanupTerminalRuns({
 			maxRuns: ROUNDS_RETAIN,
 			maxAgeMs: ROUNDS_MAX_AGE_MS,
-			abandonedAfterMs: ROUNDS_ABANDONED_AFTER_MS,
+			abandonedAfterMs: ROUNDS_MAX_AGE_MS,
 			protect: open,
 		});
 		// Said out loud, because the summary was being computed and

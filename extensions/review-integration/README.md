@@ -883,6 +883,26 @@ password, and anything shaped like a token, are taken out of the
 arguments first. Nothing fast is written, and nothing is added once
 the file passes 4 MB.
 
+### How Long a Round's Transcripts Stay
+
+Each round's reviewers leave their transcripts under the review
+state's `transcripts`, megabytes apiece, and a session's start
+sweeps them, awaited by nothing:
+
+- a round open on a ledger stays until it is collected or stopped,
+  since until then these files are the only copy of what its
+  reviewers said;
+- any other round goes a week after it was last written, finished
+  or not, and a finished one sooner once a hundred newer finished
+  rounds stand.
+
+An unfinished round on no ledger was kept four weeks, as one
+somebody might still recover. A round is recovered through its
+ledger entry, and one open there is kept anyway, so the longer
+wait kept only what nothing could collect: 249 of one machine's
+289 rounds on 10 December. Nothing is swept while a ledger can't
+be read, since the rounds it holds open can't then be told apart.
+
 ### When a Queued Change Lands
 
 A merge that lands at once is said landed then, so the mesh keeps
