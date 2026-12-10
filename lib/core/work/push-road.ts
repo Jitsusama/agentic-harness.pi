@@ -42,6 +42,7 @@
 
 import { loadPackageConfig } from "../../internal/config/loader.ts";
 import { packageConfigPath } from "../../internal/paths.ts";
+import { isRecord } from "../../internal/record.ts";
 import {
 	EXIT_TIMED_OUT,
 	type Exec,
@@ -49,6 +50,7 @@ import {
 	spawnExec,
 } from "../exec/index.ts";
 import { byGitFolder, WORK_SLUG } from "./fetch-rule-config.ts";
+import { withoutTrailingSlash } from "./fetch-rules.ts";
 import { type PushCheck, parseWorkRuns } from "./push-checks.ts";
 import { boundedTail, lastLines } from "./said-tail.ts";
 import { ask } from "./tree-git.ts";
@@ -141,13 +143,43 @@ export interface ParsedPushRoads {
 	readonly problems: readonly string[];
 }
 
+/** The longest sentence a road's entry may have said for it. */
+const MOST_SAID = 300;
+
 /**
  * The push roads a `work` section gives, written and bounded as its
  * push checks are; an entry that isn't one is reported and left out.
+ * A road's own sentence (`says`) is kept on one line and to a length,
+ * and one written wrong is reported and left out with the road kept,
+ * since a sentence is no reason for a push to lose its road.
  */
 export function parseWorkPushRoads(section: unknown): ParsedPushRoads {
 	const { runs, problems } = parseWorkRuns(section, "pushRoads");
-	return { roads: runs, problems };
+	const listed = isRecord(section) ? section.pushRoads : undefined;
+	if (!isRecord(listed)) return { roads: runs, problems };
+	const roads: Record<string, PushRoad> = { ...runs };
+	const wrong: string[] = [];
+	for (const [folder, entry] of Object.entries(listed)) {
+		const at = withoutTrailingSlash(folder);
+		const road = Object.hasOwn(runs, at) ? runs[at] : undefined;
+		const says = isRecord(entry) ? entry.says : undefined;
+		if (road === undefined || says === undefined) continue;
+		if (typeof says !== "string") {
+			wrong.push(
+				`work.pushRoads.${folder}: says is not text, so the road says none.`,
+			);
+			continue;
+		}
+		const line = says.split(/\s+/).filter(Boolean).join(" ");
+		if (line === "") continue;
+		if (line.length > MOST_SAID) {
+			wrong.push(
+				`work.pushRoads.${folder}: says is past ${MOST_SAID} characters, so its first ${MOST_SAID} are said.`,
+			);
+		}
+		roads[at] = { ...road, says: line.slice(0, MOST_SAID) };
+	}
+	return { roads, problems: [...problems, ...wrong] };
 }
 
 /**
