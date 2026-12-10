@@ -160,6 +160,52 @@ describe("a start's look at the records for an arrival's trees", () => {
 		expect(appended).toEqual([]);
 	});
 
+	// Its carry wrote its done file while the reading ran: the session
+	// went, and the log here is the copy that stays behind.
+	it.each([
+		["has left", { until: () => false }],
+		["was turned away for good", undefined],
+	])(
+		"says and keeps nothing where the session %s by the time the reading lands",
+		async (_, stays) => {
+			const workspaces = arrivedWithTree();
+			const { land } = slowReading();
+			const { ctx } = context("tui");
+			await ended(start(loaded({ workspaces, lookMs: 5 }), ctx));
+
+			const back = turnAway(SESSION, "it left for another machine", stays);
+			land([]);
+			await turn();
+			back();
+
+			expect(sent).toEqual([]);
+			expect(appended).toEqual([]);
+		},
+	);
+
+	// A reload starts the session again in the same pi while the first
+	// start's reading still runs: both share it, and one tells.
+	it("tells once where two starts of the session share one reading", async () => {
+		const workspaces = arrivedWithTree();
+		const { land } = slowReading();
+		const { ctx } = context("tui");
+		ctx.sessionManager.getEntries = () =>
+			appended.map(({ type, data }) => ({
+				type: "custom",
+				customType: type,
+				data,
+			}));
+		const pi = loaded({ workspaces, lookMs: 5 });
+		await ended(start(pi, ctx));
+		await ended(start(pi, ctx));
+
+		land([]);
+		await turn();
+
+		expect(sent).toHaveLength(1);
+		expect(appended).toEqual([{ type: LOOKED, data: { arrivals: [AT] } }]);
+	});
+
 	it("says and keeps nothing where the pi runs another session as the reading lands", async () => {
 		const workspaces = arrivedWithTree();
 		const { land } = slowReading();
@@ -185,6 +231,42 @@ describe("a start's look at the records for an arrival's trees", () => {
 
 		expect(sent).toEqual([]);
 		expect(appended).toEqual([]);
+	});
+
+	// A look that failed and said so nowhere left nobody to know that
+	// the session started untold.
+	it("says why its look failed on standard error, where no screen draws over it", async () => {
+		const workspaces = arrivedWithTree();
+		reading.answer = Promise.reject(new Error("the records folder is gone"));
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
+		const { ctx } = context("print");
+
+		await start(loaded({ workspaces }), ctx);
+
+		expect(stderr.mock.calls.map(([line]) => String(line))).toEqual([
+			`carried-away: ${SESSION}: the look for trees its arrival left unrecorded failed, so it starts untold of any and its next start looks again: the records folder is gone\n`,
+		]);
+	});
+
+	it("says why its look failed to the person, where a screen is there", async () => {
+		const workspaces = arrivedWithTree();
+		reading.answer = Promise.reject(new Error("the records folder is gone"));
+		const stderr = vi
+			.spyOn(process.stderr, "write")
+			.mockImplementation(() => true);
+		const { ctx, said } = context("tui");
+
+		await start(loaded({ workspaces }), ctx);
+
+		expect(said).toEqual([
+			{
+				line: `carried-away: ${SESSION}: the look for trees its arrival left unrecorded failed, so it starts untold of any and its next start looks again: the records folder is gone`,
+				kind: "warning",
+			},
+		]);
+		expect(stderr).not.toHaveBeenCalled();
 	});
 
 	// Whatever account runs it: records that can't be read name nobody.

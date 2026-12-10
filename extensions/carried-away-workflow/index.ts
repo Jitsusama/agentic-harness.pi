@@ -66,6 +66,7 @@ import {
 } from "../../lib/internal/carry/arrival-unrecorded.ts";
 import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import { doubtSaid } from "../../lib/internal/carry/carry-failed.ts";
+import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
 	byHand,
 	dropFailedCarries,
@@ -173,7 +174,7 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 						if (!ctx.hasUI || hosted()) process.stderr.write(`${stood}\n`);
 					}
 					await tellUnrecorded(
-						lookUnrecorded(pi, ctx, asked.workspaces, looking.records),
+						lookUnrecorded(pi, ctx, session, asked.workspaces, looking.records),
 						looking.lookMs,
 					);
 					return;
@@ -348,29 +349,36 @@ async function tellUnrecorded(
  * reads them for this session's trees alone and removes none. The
  * records are asked as a carry asks them, so a carry of the session
  * asked meanwhile shares the reading. Records that can't be read, or
- * weren't in the time any ask is given, say nothing and keep
- * nothing, so the next start looks again; so does a reading that
- * lands once a carry of the session is under way, or once the pi
- * runs another session, since a message written then would be in a
- * log that is leaving, or in another's.
+ * weren't in the time any ask is given, tell the session nothing and
+ * keep nothing, so the next start looks again, and say why to
+ * whoever reads the pi's output; so does a reading that lands once
+ * the session is turned away here, as one whose carry is under way
+ * or has left is, or once the pi runs another session, since a
+ * message written then would be in a log that is leaving, in the
+ * copy that stays behind, or in another's. A reading two starts of
+ * the session share tells once: each reads the log again as the
+ * reading lands.
  */
 async function lookUnrecorded(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
+	session: string,
 	workspaces: string,
 	records: string | undefined,
 ): Promise<void> {
 	try {
-		const session = ctx.sessionManager.getSessionId();
-		const placed = placedIn(
+		const asked = placedIn(
 			workspaces,
 			session,
 			lookedIn(ctx.sessionManager.getEntries()),
 		);
-		if (placed.length === 0) return;
+		if (asked.length === 0) return;
 		const held = await treesHeldByNow(session, records);
 		if (ctx.sessionManager.getSessionId() !== session) return;
-		if (awayForNow(session)) return;
+		if (turnedAway(session) !== undefined) return;
+		const looked = lookedIn(ctx.sessionManager.getEntries());
+		const placed = asked.filter((one) => !looked.has(one.at));
+		if (placed.length === 0) return;
 		const found = unrecordedOf(placed, held);
 		if (found.length > 0) {
 			pi.sendMessage(
@@ -386,10 +394,33 @@ async function lookUnrecorded(
 		pi.appendEntry(UNRECORDED_LOOKED, {
 			arrivals: placed.map((one) => one.at),
 		});
-	} catch {
+	} catch (error) {
 		// A word of what a carry would leave is no reason to keep a
 		// session from starting: it starts untold, with nothing kept, and
-		// the next start looks again.
+		// the next start looks again. Said, so that somebody can know it.
+		sayLookFailed(ctx, session, messageOf(error));
+	}
+}
+
+/**
+ * Says that a start's look for `session`'s unrecorded trees failed
+ * and `why`, to whoever reads the pi's output. It never throws: the
+ * look may have run on past its start, where nothing waits on it to
+ * catch one.
+ */
+function sayLookFailed(
+	ctx: ExtensionContext,
+	session: string,
+	why: string,
+): void {
+	try {
+		const line = `carried-away: ${session}: the look for trees its arrival left unrecorded failed, so it starts untold of any and its next start looks again: ${why}`;
+		// A screen draws over standard error; a host's is its journal.
+		if (ctx.hasUI) ctx.ui.notify(line, "warning");
+		if (!ctx.hasUI || hosted()) process.stderr.write(`${line}\n`);
+	} catch {
+		// The pi that would say it is going, or its output is shut: the
+		// session starts untold all the same, and the next start looks again.
 	}
 }
 

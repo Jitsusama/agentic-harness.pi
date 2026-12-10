@@ -216,7 +216,7 @@ describe("a start of a session where it arrived with a tree no record names it o
 		expect(appended).toEqual([]);
 	});
 
-	it("starts all the same where the session can't be sent to, and keeps nothing, so it is told next time", async () => {
+	it("starts all the same where the session can't be sent to, saying so, and keeps nothing, so it is told next time", async () => {
 		const { workspaces } = arrivedWithTree();
 		let tried = 0;
 		const handlers = loaded({
@@ -232,6 +232,11 @@ describe("a start of a session where it arrived with a tree no record names it o
 
 		expect(tried, "it was tried once").toBe(1);
 		expect(appended).toEqual([]);
-		expect(said).toEqual([]);
+		expect(said).toEqual([
+			{
+				line: `carried-away: ${SESSION}: the look for trees its arrival left unrecorded failed, so it starts untold of any and its next start looks again: no runtime`,
+				kind: "warning",
+			},
+		]);
 	});
 });
