@@ -28,10 +28,15 @@
  * the store lacks ({@link leftOutOf}): a branch pushed since lost its
  * session where it arrived, on 10 December, for a commit only origin
  * held.
+ *
+ * A tree may also borrow its history from another repository and view
+ * no remote's branch, so that leaving out what the remotes hold leaves
+ * out nothing: its bundle leaves out what it borrows instead
+ * ({@link lenderOf}).
  */
 
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Exec } from "../exec/index.ts";
 import { ask } from "./tree-git.ts";
 
@@ -141,6 +146,12 @@ interface LeftOut {
 /** As for any machine that fetches: no store asked, or none of use. */
 const AS_FETCHED: LeftOut = { out: REMOTES };
 
+/**
+ * What every remote holds and what every repository the tree borrows
+ * from holds under a name, as the words a bundle leaves both out by.
+ */
+const BORROWED: readonly string[] = [...REMOTES, "--alternate-refs"];
+
 /** The branch a store's ref `ref` is of: its own, or its view of a remote's. */
 const branchOf = (ref: string): string | undefined =>
 	/^refs\/(?:heads|remotes\/[^/]+)\/(.+)$/.exec(ref)?.[1];
@@ -217,6 +228,9 @@ async function heldIn(
  * names the store only for a carry to a machine that makes its trees
  * so: any other fetches what a bundle left out, and would be sent the
  * pushed commits for nothing.
+ *
+ * A tree that borrows its history and views no remote's branch comes
+ * before all of that, store or none ({@link lenderOf}).
  */
 async function leftOutOf(
 	exec: Exec,
@@ -224,6 +238,10 @@ async function leftOutOf(
 	head: string,
 	store: string | undefined,
 ): Promise<LeftOut> {
+	const lender = await lenderOf(exec, treePath);
+	if (lender !== undefined) {
+		return { out: BORROWED, asked: await askedOf(exec, lender, []) };
+	}
 	if (store === undefined) return AS_FETCHED;
 	const walked = await exec("git", [
 		"-C",
@@ -253,25 +271,8 @@ async function leftOutOf(
 		const branch = branchOf(ref);
 		return branch === undefined || branch === "HEAD" ? [] : [branch];
 	});
-	// A store on no branch says none, so none is added. Its whole name
-	// is asked: git shortens one only as far as it stays one thing's, and
-	// a tag of the branch's name would leave `heads/` before it.
-	const on = await exec("git", [...inStore, "symbolic-ref", "-q", "HEAD"]);
-	const trunk = /^refs\/heads\/(.+)$/.exec(on.stdout.trim())?.[1];
-	const branches = trunk === undefined ? viewed : [...viewed, trunk];
-	const refs = [
-		...new Set(
-			branches.flatMap((branch) => [
-				`refs/heads/${branch}`,
-				`refs/remotes/*/${branch}`,
-			]),
-		),
-	];
-	const asked: Asked = {
-		store,
-		refs,
-		...(trunk === undefined ? {} : { trunk }),
-	};
+	const asked = await askedOf(exec, store, viewed);
+	const { refs } = asked;
 	// The store holds all a bundle would need: it goes as for any
 	// machine, and only the names are the store's.
 	if (needs.every((need) => held.has(need))) return { out: REMOTES, asked };
@@ -291,6 +292,94 @@ async function leftOutOf(
 	const both = await heldIn(exec, ["-C", treePath], [...(there ?? [])]);
 	if (both === undefined || both.size === 0) return AS_FETCHED;
 	return { out: [...both], asked };
+}
+
+/**
+ * The store at `store` as one to ask which of its branches holds a
+ * commit: its own branch of each name in `viewed`, its view of any
+ * remote's, and so for the branch it is on.
+ */
+async function askedOf(
+	exec: Exec,
+	store: string,
+	viewed: readonly string[],
+): Promise<Asked> {
+	// A store on no branch says none, so none is added. Its whole name
+	// is asked: git shortens one only as far as it stays one thing's, and
+	// a tag of the branch's name would leave `heads/` before it.
+	const on = await exec("git", [
+		`--git-dir=${store}`,
+		"symbolic-ref",
+		"-q",
+		"HEAD",
+	]);
+	const trunk = /^refs\/heads\/(.+)$/.exec(on.stdout.trim())?.[1];
+	const branches = trunk === undefined ? viewed : [...viewed, trunk];
+	const refs = [
+		...new Set(
+			branches.flatMap((branch) => [
+				`refs/heads/${branch}`,
+				`refs/remotes/*/${branch}`,
+			]),
+		),
+	];
+	return { store, refs, ...(trunk === undefined ? {} : { trunk }) };
+}
+
+/**
+ * The repository the tree at `treePath` borrows its history from,
+ * where it views no remote's branch; nothing for any other tree, or
+ * where git couldn't say which it is.
+ *
+ * Such a tree is made with an alternates file naming another
+ * repository's objects and with nothing fetched into it, so `--remotes`
+ * names nothing in it and a bundle leaving that out is the whole of
+ * its history: on a machine whose trees borrow one large store, every
+ * commit the store holds, for a tree with one commit of its own or
+ * none. So its bundle leaves out what the lender holds under any name
+ * as well, read by git itself ({@link BORROWED}), and the lender is
+ * asked, as a store is, which branch holds what that leaves it
+ * needing: only the branch the lender is on is asked, so what another
+ * of its branches alone holds is needed by its commit, under no name.
+ *
+ * That takes what it borrows from for what the machine it goes to
+ * holds or can fetch, as a store is taken. A tree viewing any
+ * remote's branch goes by its views as before, whatever it borrows,
+ * and where it borrows from several only the first is asked for a
+ * name.
+ */
+async function lenderOf(
+	exec: Exec,
+	treePath: string,
+): Promise<string | undefined> {
+	const views = await exec("git", [
+		"-C",
+		treePath,
+		"for-each-ref",
+		"--count=1",
+		"--format=%(refname)",
+		"refs/remotes",
+	]);
+	if (views.code !== 0 || views.stdout.trim() !== "") return undefined;
+	const listed = await ask(exec, treePath, [
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-path",
+		"objects/info/alternates",
+	]);
+	if (listed === undefined) return undefined;
+	try {
+		const [first] = linesOf(readFileSync(listed, "utf8")).filter(
+			(line) => !line.startsWith("#"),
+		);
+		// git reads a path that isn't whole from the objects folder it is in.
+		return first === undefined
+			? undefined
+			: dirname(resolve(dirname(dirname(listed)), first));
+	} catch {
+		// With no such file to read, the tree borrows from nothing.
+		return undefined;
+	}
 }
 
 /**
@@ -491,14 +580,24 @@ export async function bundleTree(
 	}
 	const outside = await leftOutOf(exec, treePath, head, store);
 	const { out } = outside;
-	const counted = await ask(exec, treePath, [
+	const counted = await exec("git", [
+		"-C",
+		treePath,
 		"rev-list",
 		"--count",
 		"HEAD",
 		"--not",
 		...out,
 	]);
-	const commits = Number(counted ?? "0");
+	// One that failed, as one stopped partway does, is no count of none:
+	// read as one, the tree would go as carried with no bundle.
+	if (counted.code !== 0 || !/^\d+$/.test(counted.stdout.trim())) {
+		return {
+			kind: "refused",
+			reason: `git couldn't count what ${branch} holds past what a remote does, so what to bundle of it isn't known: ${counted.stderr.trim()}`,
+		};
+	}
+	const commits = Number(counted.stdout);
 	if (commits === 0) {
 		// With nothing to bundle, the head itself is what a remote holds.
 		const needs = [await neededFrom(exec, treePath, head, outside.asked)];
