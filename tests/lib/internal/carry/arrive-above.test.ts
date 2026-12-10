@@ -294,13 +294,59 @@ describe("arriving with a session whose quest has quests above it", () => {
 		]);
 	});
 
-	// No pi starts for a done file that names no session file.
-	it("says nothing of it where no session's file came, which starts none here", async () => {
+	// No pi starts for a done file that names no session file, but its
+	// quest's other sessions here read what it would have laid: whoever
+	// asked keeps why none was, in its record and its word home.
+	it("says a done file that names none though no session's file came", async () => {
 		const from = await withoutItsFile();
 
 		const { whole, left } = await arrivedTelling(from);
 
 		expect(whole, "it arrived whole").toBe(true);
+		expect(left).toEqual([
+			expect.stringMatching(/^Its done file names no README of the quests/),
+		]);
+	});
+
+	it("says another quest such a done file names", async () => {
+		const from = await withoutItsFile(ABOVE);
+		saying(from, ABOVE, { quest: "QEST-20261103-OTHERQ" });
+
+		const { whole, left } = await arrivedTelling(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(existsSync(laid(from, HUB)), "none is laid").toBe(false);
+		expect(left).toEqual([
+			"Its done file names QEST-20261103-OTHERQ, not QEST-20261107-CARRY1 it arrived for, so the READMEs of the quests above it weren't laid.",
+		]);
+	});
+
+	it("says why they couldn't be laid for such a done file", async () => {
+		const from = await withoutItsFile(ABOVE);
+		const beside = join(dirname(scratchOf(from)), ".above");
+		mkdirSync(beside);
+		symlinkSync(folder(made, "elsewhere"), join(beside, QUEST));
+
+		const { whole, left } = await arrivedTelling(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(left).toEqual([
+			expect.stringMatching(
+				/^The READMEs of the quests above QEST-20261107-CARRY1 weren't laid: .*is a link or no folder/,
+			),
+		]);
+	});
+
+	// Trees no session held are asked for under their quest's id: what
+	// the done file calls its session chooses nothing.
+	it("lays none for trees no session held, whatever session their done file names", async () => {
+		const from = await treesAlone();
+		saying(from, ABOVE, { session: SESSION }, QUEST);
+
+		const { whole, left } = await arrivedTelling(from, true, QUEST);
+
+		expect(whole, "it arrived whole, so its done file was read").toBe(true);
+		expect(existsSync(laid(from, HUB)), "none is laid").toBe(false);
 		expect(left).toEqual([]);
 	});
 
