@@ -35,10 +35,14 @@ afterEach(() => removeAll(made));
 
 /**
  * A tree seated on `room` as a room seats one: a repository of its own
- * that borrows the room's store, `origin` its remote, on `topic` cut
+ * that borrows the room's store, `origin` its remote, on `branch` cut
  * from its view of origin's main.
  */
-async function seated(room: TestRoom, origin: string): Promise<string> {
+async function seated(
+	room: TestRoom,
+	origin: string,
+	branch = "topic",
+): Promise<string> {
 	const led = join(room.trees, "app", "src");
 	mkdirSync(led, { recursive: true });
 	await git(led, "init", "-q");
@@ -51,7 +55,7 @@ async function seated(room: TestRoom, origin: string): Promise<string> {
 	await git(led, "config", "user.name", "Test");
 	await git(led, "config", "commit.gpgsign", "false");
 	await git(led, "fetch", "-q", "origin", "main");
-	await git(led, "checkout", "-q", "-b", "topic", "origin/main");
+	await git(led, "checkout", "-q", "-b", branch, "origin/main");
 	return led;
 }
 
@@ -67,9 +71,9 @@ async function mainMoved(origin: string): Promise<string> {
 }
 
 /** Commits on the tree's branch and pushes it; answers the commit. */
-async function pushed(led: string): Promise<string> {
+async function pushed(led: string, branch = "topic"): Promise<string> {
 	const head = await commit(led, "work.txt", "pushed\n");
-	await git(led, "push", "-q", "-u", "origin", "topic");
+	await git(led, "push", "-q", "-u", "origin", branch);
 	return head;
 }
 
@@ -140,6 +144,23 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 			"changed, never committed\n",
 		);
 		expect(readFileSync(join(tree, "draft.txt"), "utf8")).toBe("never added\n");
+	});
+
+	// git lists a tree's remote branches by name, and the pushed branch
+	// holds the commit it was cut from as surely as main does.
+	it("names a branch the store holds as where its base was, though the pushed branch's name sorts first", async () => {
+		const { origin, room, far, base } = await twoRooms();
+		const led = await seated(room, origin, "alpha");
+		const head = await pushed(led, "alpha");
+
+		const { into, tree: went } = await carried(room, led);
+		const arrived = await arriveOn(made, far, into);
+
+		const tree = join(far.trees, "app", "src");
+		expect(arrived.why, "no tree is refused").toBeUndefined();
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+		expect(await heldByName(tree)).toBe(`refs/remotes/origin/main ${base}`);
+		expect(went?.needs).toEqual([{ commit: base, on: "origin/main" }]);
 	});
 
 	it("bundles the commits pushed and those made since together", async () => {

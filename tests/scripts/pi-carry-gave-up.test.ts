@@ -109,6 +109,12 @@ describe("pi-carry, arriving", () => {
 		);
 		expect(JSON.parse(readFileSync(left, "utf8"))).toEqual(LEFT);
 		expect(
+			JSON.parse(
+				readFileSync(join(scratch, "arrivals", `${SESSION}.json`), "utf8"),
+			),
+			"its own record says the same words to try it again",
+		).toMatchObject({ whole: false, again: LEFT.again });
+		expect(
 			existsSync(join(scratch, "handover", "outbox")),
 			"no outbox made where no node takes one home",
 		).toBe(false);

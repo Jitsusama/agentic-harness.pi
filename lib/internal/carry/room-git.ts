@@ -76,6 +76,7 @@ import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
+import { isRoom } from "../away/room.ts";
 import {
 	gitlinksOf,
 	KEPT_CLOSED,
@@ -103,6 +104,21 @@ import { GIT_GAVE_UP } from "./last-copy.ts";
 export interface RoomTrees {
 	readonly trees: string;
 	readonly store?: string;
+}
+
+/**
+ * The room a carry to the machine `to` leaves, as its git is held:
+ * `room`, with its store only where `to` is a room too. Only a room
+ * makes an arriving tree from its store alone; any other machine
+ * fetches what a bundle left out, so the pushed commits would be sent
+ * it for nothing, and a tree cut past the store's trunk could be
+ * refused for a bundle that machine never needed.
+ */
+export function roomLeftFor(
+	to: string,
+	room: RoomTrees | undefined,
+): RoomTrees | undefined {
+	return isRoom(to) ? room : room;
 }
 
 /** How long a reading of a tree's settings may take. */
