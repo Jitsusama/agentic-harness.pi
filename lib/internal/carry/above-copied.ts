@@ -1,20 +1,27 @@
 /**
  * The arrived session told which READMEs of the quests above its own
- * it reads from the copies its carry brought.
+ * it reads from the copies a carry brought.
  *
  * A machine holds a quest above a session's own only where that quest
  * was itself shared with it by name: no share of the session's quest
  * brings anything above it. Where none was, the session reads each
- * from the copy its carry laid (quest/workspace/above.ts), which is as
- * old as that carry. In December ten sessions moved to rooms read
+ * from the copy a carry laid (quest/workspace/above.ts), which is as
+ * old as the carry that laid it: its own, or an earlier one of its
+ * quest where its own named none. In December ten sessions moved to rooms read
  * their lead's standing rules that way: an edit to those rules reached
  * none of them, nothing said so, and each copy was laid again by hand
  * at each edit.
  *
- * So each whole arrival names them, once: to the session, in its
- * record and home, with the line that cures each. Nothing watches
- * after it: a README that reaches the machine's quests later is read
- * from there at the session's next turn.
+ * So each whole arrival that brings a session names them, once: to
+ * the session, in its record and home, with the line that cures each.
+ * Nothing watches after it: a README that reaches the machine's quests
+ * later is read from there at the session's next turn.
+ *
+ * The ids are the ones the carried copies name, and a copy lies where
+ * a command of the carried quest can write one. So the session is
+ * told to hold each against the quest's own parents, on the machine
+ * that holds it, before sharing it, and whoever reads them at home
+ * holds them against its own chain the same way.
  *
  * Both steers of the READMEs above a session's quest are given here,
  * this one and the one that they weren't laid (unlaid-told.ts), so
@@ -52,10 +59,11 @@ export function readFromCopies(
 
 /**
  * What the session is told of `copied`, on the machine `machine`: each
- * quest, what a copy costs it, and the line that shares the first.
+ * quest, what a copy costs it, the line that shares the first, and
+ * what to hold the ids against before sharing any.
  */
 export function copiedSaid(copied: readonly string[], machine: string): string {
-	return `The README of each quest above its own that this machine's quests don't hold is read from the copy its carry brought: ${copied.join(", ")}. A copy is as old as that carry, so an edit made to one since, as to an orchestrator's standing rules, reaches this session only with another carry. Sharing each with this machine by name, in that order, cures it: \`mycelium share ${copied[0]} --to ${machine} --wait\` shares the first, from the machine that holds it. The session reads one from this machine's quests at its next turn after it lands.`;
+	return `The README of each quest above its own that this machine's quests don't hold is read from a copy a carry brought: ${copied.join(", ")}. A copy is as old as the carry that laid it, so an edit made to one since, as to an orchestrator's standing rules, reaches this session only with another carry. Sharing each with this machine by name, in that order, cures it: \`mycelium share ${copied[0]} --to ${machine} --wait\` shares the first, from the machine that holds it. Those ids are as the carried copies name them, which a command of the carried quest could have written: hold each against the quest's own parents, on the machine that holds it, before sharing it. The session reads one from this machine's quests at its next turn after it lands.`;
 }
 
 /**

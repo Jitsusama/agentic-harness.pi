@@ -61,7 +61,11 @@ type ArrivalHome =
 			readonly whole: true;
 			/** Why the READMEs of the quests above its own weren't laid. */
 			readonly unlaid?: string;
-			/** The quests above whose README it reads from a carried copy. */
+			/**
+			 * The quests above whose README it reads from a carried copy,
+			 * as the copies name them: home holds each against its own
+			 * chain of the quest's parents before sharing it.
+			 */
 			readonly copied?: readonly string[];
 	  }
 	| ArrivalLeft;
