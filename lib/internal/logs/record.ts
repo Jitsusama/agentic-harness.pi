@@ -34,8 +34,10 @@
  * JSON, no object, no id) is passed over, as is one longer than the
  * longest read, which is read past and never held. A log that isn't
  * written yet is caught up with nothing, and is said from its first
- * line once it is found. A long log is said a part at a call, so its
- * whole is never held at once.
+ * line once it is found. A log that was found and can't be opened, or
+ * read, is a fault its caller is thrown, never a record caught up with
+ * nothing. A long log is said a part at a call, so its whole is never
+ * held at once.
  *
  * Not said here: the logs this one rolled over from, which hold what
  * its compactions summarised, and a leaner entry for a long log. A
@@ -87,7 +89,8 @@ export interface Following {
 	/**
 	 * Says through `say` the lines not yet said, a part of a long log
 	 * at a time, and whether more of the log is written than was said:
-	 * where it is, ask again at once.
+	 * where it is, ask again at once. Throws where the log it found
+	 * can't be opened or read.
 	 */
 	more(say: (line: RecordLine) => void): boolean;
 }
@@ -165,6 +168,8 @@ function readOn(
 	bounds: Pick<Required<RecordBounds>, "chunkBytes" | "longestLineBytes">,
 	each: (line: Buffer, began: number) => boolean,
 ): void {
+	// A followed log is read again four times a second, mostly for nothing.
+	if (reading.at >= to) return;
 	const chunk = Buffer.allocUnsafe(bounds.chunkBytes);
 	while (reading.at < to) {
 		const got = readSync(
@@ -257,7 +262,10 @@ export function following(
 		const seeking = readingFrom(0);
 		let past: number | undefined;
 		readOn(fd, size, seeking, held, (line, began) => {
-			header ??= headerOf(line, began);
+			const first = headerOf(line, began);
+			header ??= first;
+			// The header's id names the session, and is no entry's.
+			if (first !== undefined) return true;
 			if (!line.includes(mark) || objectOf(line)?.id !== sought) return true;
 			past = seeking.began;
 			return false;
@@ -292,17 +300,20 @@ export function following(
 	return {
 		more(say) {
 			path ??= found();
-			const log = path === undefined ? undefined : opened(path);
-			if (log === undefined) {
+			if (path === undefined) {
 				// What is caught up with nothing reads the log from its first.
 				unheld ??= seek;
 				seek = undefined;
-			} else
+			} else {
+				const log = opened(path);
+				if (log === undefined)
+					throw new Error("the log found for the session can't be opened");
 				try {
 					if (read(log, say)) return true;
 				} finally {
 					closeSync(log.fd);
 				}
+			}
 			if (caughtUp) return false;
 			caughtUp = true;
 			say({

@@ -33,10 +33,13 @@
  * no log here is caught up with nothing, and is said from its first
  * line once its log is written.
  *
- * It ends 2 and prints nothing where the ask is none it answers, and
- * 1 where nothing names pi's sessions folder. What it says on stderr
- * is for a journal: why it answered nothing, and never a session or
- * an entry named. It reads only the logs in pi's sessions folder of
+ * It ends 2 and prints nothing where the ask is none it answers. It
+ * ends 1 where it can't answer truly: nothing names pi's sessions
+ * folder or the folder can't be listed (nothing printed), or a log it
+ * found can't be opened or read, or its output fails other than by
+ * its asker leaving (what was printed before stands, and no
+ * `caught-up` follows). What it says on stderr is for a journal: why
+ * it stopped, and never a session or an entry named. It reads only the logs in pi's sessions folder of
  * the account and realm it is run in, found by the session a log's
  * name ends in and never by a path an ask names.
  *
@@ -46,6 +49,7 @@
  */
 
 import { once } from "node:events";
+import { readdirSync } from "node:fs";
 import { setTimeout as later } from "node:timers/promises";
 import { logOf, sessionsFolder } from "../lib/internal/logs/recall-lines.ts";
 import { following, recordAsk } from "../lib/internal/logs/record.ts";
@@ -64,8 +68,31 @@ const LOOK_EVERY_MS = 2_000;
 
 const NEWLINE = 0x0a;
 
-/** Whether stdin ended, which is its asker leaving. */
+/** Whether stdin ended, which is how the asker of a followed record leaves. */
 let left = false;
+let leftNow: () => void = () => {};
+/** Settles once stdin ended. */
+const gone = new Promise<void>((resolve) => {
+	leftNow = resolve;
+});
+const leave = (): void => {
+	left = true;
+	leftNow();
+};
+
+/**
+ * The three line breaks JSON leaves as they are, which end a line
+ * for some readers; escaped, the JSON reads the same.
+ */
+const BREAKS = /[\u2028\u2029\u0085]/g;
+
+/** `line` as it is printed: JSON that holds no line break of any kind. */
+function printed(line: unknown): string {
+	return JSON.stringify(line).replace(
+		BREAKS,
+		(one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
+}
 
 /**
  * Stdin's first line, or nothing where it runs past what an ask may
@@ -81,7 +108,7 @@ function askSaid(): Promise<string | undefined> {
 		};
 		const whole = (): string => Buffer.concat(parts).toString("utf8");
 		function ended(): void {
-			left = true;
+			leave();
 			done(whole());
 		}
 		function read(part: Buffer | string): void {
@@ -120,13 +147,20 @@ if ("refused" in ask) refuse(ask.refused, ASKED_WRONGLY);
 const folder = sessionsFolder(process.env);
 if (folder === undefined)
 	refuse("nothing names the folder pi keeps its sessions' logs in", 1);
+try {
+	readdirSync(folder);
+} catch {
+	// Answered as caught up, an asker would take a fault for an empty record.
+	refuse("the folder pi keeps its sessions' logs in can't be listed", 1);
+}
 
 // Its asker's leaving ends it: stdin ended, or stdout no longer read.
-const leave = (): void => {
-	left = true;
-};
 process.stdin.on("end", leave).on("close", leave).on("error", leave);
-process.stdout.on("error", () => process.exit(0));
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+	if (error.code === "EPIPE" || error.code === "ERR_STREAM_DESTROYED")
+		process.exit(0);
+	refuse("what it says can't be written", 1);
+});
 process.stdin.resume();
 
 let looked = Number.NEGATIVE_INFINITY;
@@ -137,20 +171,40 @@ const record = following(() => {
 	return logOf(folder, ask.session);
 }, ask.after);
 
-/** Prints what the record has to say now, a part of a long log at a time. */
+const follows = ask.follow;
+
+/** Whether the asker of a followed record left, so nothing more is owed it. */
+const leftFollowing = (): boolean => follows && left;
+
+/**
+ * Prints what the record has to say now, a part of a long log at a
+ * time, waiting on its reader between parts; a followed record's
+ * asker leaving ends the wait, since it may have stopped reading.
+ */
 async function sayMore(): Promise<void> {
-	for (let unread = true; unread; ) {
+	for (let unread = true; unread && !leftFollowing(); ) {
 		const lines: string[] = [];
-		unread = record.more((line) => lines.push(JSON.stringify(line)));
-		// JSON as it is written here holds no line break.
-		if (lines.length > 0 && !process.stdout.write(`${lines.join("\n")}\n`))
-			await once(process.stdout, "drain");
+		try {
+			unread = record.more((line) => lines.push(printed(line)));
+		} catch {
+			refuse("a log found for the session can't be opened or read", 1);
+		}
+		if (lines.length === 0 || process.stdout.write(`${lines.join("\n")}\n`))
+			continue;
+		const drained = once(process.stdout, "drain");
+		await (follows ? Promise.race([drained, gone]) : drained);
 	}
 }
 
 await sayMore();
-while (ask.follow && !left) {
+while (follows && !left) {
 	await later(READ_EVERY_MS);
 	await sayMore();
 }
+// What is printed and not yet taken is lost at an exit, so it waits
+// on its reader, but never on one that left.
+if (!leftFollowing())
+	await new Promise<void>((resolve) => {
+		process.stdout.write("", () => resolve());
+	});
 process.exit(0);
