@@ -301,16 +301,51 @@ export async function tickedStanding(
 	owner: SpacedOwner,
 	facts: TickFacts = tickFacts,
 ): Promise<Standing> {
+	return standingOf(owner, facts);
+}
+
+/**
+ * What asking for whoever would free what a record holds adds: the
+ * record's process is never ended on a guess, and `untold` is told
+ * where that alone kept it from reading as ended.
+ */
+interface Keeping {
+	readonly untold?: () => void;
+}
+
+/** {@link tickedStanding}, kept from ending a holder on a guess where `keeps`. */
+async function standingOf(
+	owner: SpacedOwner,
+	facts: TickFacts,
+	keeps?: Keeping,
+): Promise<Standing> {
 	const recorded = asRecorded(owner);
 	// The process first, its conversation after: a conversation closed
 	// in a host that still runs is gone whatever a namespace holds.
 	const process = processOf(recorded);
 	const here = await standingInTable(process, facts);
 	const standing =
-		here === "gone" ? await standingElsewhere(process, facts) : here;
+		here === "gone" ? await standingElsewhere(process, facts, keeps) : here;
 	return standing === "running" && recorded.session !== undefined
 		? (facts.sessionStanding?.(recorded) ?? hostedStanding(recorded))
 		: standing;
+}
+
+/**
+ * {@link tickedStanding} for whoever would free what the record holds.
+ * A record that names no pid namespace, as a harness from before they
+ * were kept wrote, can't be told by a reader outside the machine's
+ * first namespace from one counted elsewhere and still running: not
+ * found there it reads "unknown", which whoever frees something reads
+ * as still there, and `untold` is told so. The machine's first
+ * namespace sees every process and ends it as before.
+ */
+export async function holderStanding(
+	owner: SpacedOwner,
+	facts: TickFacts = tickFacts,
+	untold?: () => void,
+): Promise<Standing> {
+	return standingOf(owner, facts, untold === undefined ? {} : { untold });
 }
 
 /**
@@ -413,10 +448,17 @@ function processOf(owner: SpacedOwner): SpacedOwner {
  * is listed, as on a Mac, there is none to be counted in and the
  * table's word stands; a reader that lists them and can't read its
  * own may be beside the record's, and says so.
+ *
+ * For whoever frees what the record holds (`keeps`), a record from
+ * before namespaces were kept is not ended by a reader outside the
+ * machine's first namespace at all, nor by one that lists namespaces
+ * and can't read its own: it may be another seat's process, which
+ * that reader's table and /proc never show.
  */
 async function standingElsewhere(
 	owner: SpacedOwner,
 	facts: TickFacts,
+	keeps?: Keeping,
 ): Promise<Standing> {
 	const boot = facts.bootId?.();
 	if (
@@ -431,11 +473,21 @@ async function standingElsewhere(
 	const asking = facts.pidSpace?.();
 	const elsewhere = owner.pidSpace !== undefined;
 	if (elsewhere && owner.pidSpace === asking) return "gone";
-	if (asking === undefined && !(elsewhere && facts.nested !== undefined)) {
+	// A reader that lists namespaces and can't read its own may be a
+	// seat beside the record's: only one with none to list has none.
+	const unread = asking === undefined && facts.nested !== undefined;
+	const spaceless =
+		keeps !== undefined &&
+		!elsewhere &&
+		(unread || (asking !== undefined && asking !== MACHINES_OWN));
+	if (asking === undefined && !(unread && (elsewhere || spaceless))) {
 		return "gone";
 	}
-	const untold = elsewhere ? "unknown" : "gone";
-	if (facts.nested === undefined) return untold;
+	const untold = (): Standing => {
+		if (spaceless) keeps?.untold?.();
+		return elsewhere || spaceless ? "unknown" : "gone";
+	};
+	if (facts.nested === undefined) return untold();
 	const speaksAfter = owner.startedAt + SPEAKS_AFTER_MS;
 	const first = await facts.nested(speaksAfter);
 	const stale =
@@ -444,7 +496,7 @@ async function standingElsewhere(
 		Date.now() - first.began > FOUND_STALE_MS;
 	const listing = stale ? await facts.nested(Date.now() - 1) : first;
 	if (listing !== undefined && holds(listing, owner)) return "running";
-	if (asking !== MACHINES_OWN) return untold;
+	if (asking !== MACHINES_OWN) return untold();
 	// Only a listing that saw every process, and is surely later than
 	// the one asked after, says that one is absent: one begun since the
 	// ask, or long enough after the record's start. A kept one begun

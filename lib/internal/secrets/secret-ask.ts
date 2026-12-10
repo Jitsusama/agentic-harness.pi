@@ -254,8 +254,9 @@ export function asksAnswered(
  *
  * A worker of a node elsewhere with nothing answering asks of its own,
  * such as a cloud room, sends them home instead (ask-home.ts), fenced or
- * not: what it sends is held there as a stranger's, and there are no
- * asks here for a fence to guard.
+ * not: there are no asks here for a fence to guard, and the command
+ * runs at home, where core's daemon gives one from another machine an
+ * empty home of its own and nothing of that account's.
  */
 export function askRoute(
 	place: {

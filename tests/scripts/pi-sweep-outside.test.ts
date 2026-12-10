@@ -67,6 +67,7 @@ const seen = vi.hoisted(() => ({
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
 	stopped: false,
+	heldOnNoWord: false,
 	stoodDown: undefined as string | undefined,
 	runs: undefined as
 		| undefined
@@ -210,6 +211,8 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			...(seen.stopped
 				? { endedLeft: 4, othersLeft: 2, idlePast: true as const }
 				: {}),
+			// As a run that couldn't say some trees' holders had ended.
+			...(seen.heldOnNoWord ? { heldUntold: 5, heldUnseen: 2 } : {}),
 			// As a run that stood down for an armed act, with what it left.
 			...(seen.stoodDown === undefined
 				? {}
@@ -243,6 +246,7 @@ beforeEach(() => {
 	seen.left = undefined;
 	seen.idleMs = undefined;
 	seen.stopped = false;
+	seen.heldOnNoWord = false;
 	seen.stoodDown = undefined;
 	seen.runs = undefined;
 	seen.onCall = false;
@@ -852,6 +856,16 @@ it("logs how many idle snapshots its time left, and how long their phase took, a
 	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({ idleLeft: 3, idleMs: 1234 }),
+	);
+});
+
+it("logs how many trees a run left held on no word of their holders", async () => {
+	seen.heldOnNoWord = true;
+
+	await sweepOutside({ env: {} });
+
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({ heldUntold: 5, heldUnseen: 2 }),
 	);
 });
 

@@ -71,6 +71,25 @@ function stopped(outcome: SweepOutcome): string[] {
 	return left.length === 0 ? [] : [`stopped judging at its moment${leaving}`];
 }
 
+/**
+ * The trees a sweep left held though it saw no holder of them running,
+ * since it couldn't say one had ended; nothing where there were none.
+ */
+function heldOnNoWord(outcome: SweepOutcome): string[] {
+	return [
+		...(outcome.heldUntold === undefined
+			? []
+			: [
+					`left ${outcome.heldUntold} held whose holder only a sweep in the machine's first pid namespace can end`,
+				]),
+		...(outcome.heldUnseen === undefined
+			? []
+			: [
+					`left ${outcome.heldUnseen} held whose holder it couldn't tell ended`,
+				]),
+	];
+}
+
 /** What a sweep that had its turn did: counts, or why it stood down. */
 function did(outcome: SweepOutcome, run: SweepRun): string {
 	if (outcome.skipped !== undefined) return reason(outcome.skipped);
@@ -86,6 +105,7 @@ function did(outcome: SweepOutcome, run: SweepRun): string {
 			? []
 			: [`was refused ${outcome.refused.length}`]),
 		...(idle === 0 ? [] : [`left ${idle} idle unjudged`]),
+		...heldOnNoWord(outcome),
 		...stopped(outcome),
 	].join(", ");
 }
