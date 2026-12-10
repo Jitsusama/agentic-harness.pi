@@ -4,6 +4,7 @@
  * `.git` file, and a bare repository's.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -100,6 +101,23 @@ describe("the git folder above a path", () => {
 		);
 
 		expect(gitFolderAbove(join(root, "repo", "part"))).toBe(own);
+	});
+
+	// Read whole, a pipe held the reader until something wrote to it.
+	it("opens no pipe and no file past what git writes there", () => {
+		const own = join(root, "own");
+		mkdirSync(own);
+		execFileSync("mkfifo", [join(own, "commondir")]);
+		mkdirSync(join(root, "piped"));
+		writeFileSync(join(root, "piped", ".git"), `gitdir: ${own}\n`);
+		mkdirSync(join(root, "long"));
+		writeFileSync(
+			join(root, "long", ".git"),
+			`gitdir: ${own}\n${"x".repeat(70_000)}`,
+		);
+
+		expect(gitFolderAbove(join(root, "piped"))).toBe(own);
+		expect(gitFolderAbove(join(root, "long"))).toBe(undefined);
 	});
 
 	// Git runs in the folder a link leads to, not the one its name

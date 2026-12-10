@@ -10,17 +10,24 @@
  * `.git`; for a worktree, the folder its `.git` file names, and from
  * there the one its `commondir` names; and a bare repository's own
  * folder, from inside it. A path not made yet is read by the folders
- * above it. Nothing follows `GIT_DIR` or a `core.worktree` setting: a
- * checkout laid some other way is not found, and what is keyed by its
- * folder is then not read for it.
+ * above it, and one that goes through a link by the folders really
+ * above it, since that is where git runs. Nothing follows `GIT_DIR`
+ * or a `core.worktree` setting: a checkout laid some other way is not
+ * found, and what is keyed by its folder is then not read for it.
  */
 
-import { readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+
+/**
+ * The most of a `.git` file or a `commondir` that is read. Each holds
+ * one path; a file past this is not one git wrote.
+ */
+const MOST_READ = 64 * 1024;
 
 /** The common git folder of the checkout `path` is in, if one is above it. */
 export function gitFolderAbove(path: string): string | undefined {
-	let at = resolve(path);
+	let at = reallyAt(path);
 	while (true) {
 		const dotGit = join(at, ".git");
 		const kind = kindOf(dotGit);
@@ -57,9 +64,35 @@ function namedBy(dotGit: string, tree: string): string | undefined {
 	return common ? resolve(own, common) : own;
 }
 
-/** A file's text, or nothing where it can't be read. */
+/**
+ * Where `path` really is: its links followed as far as it is made,
+ * with what isn't made yet kept as written below that.
+ */
+function reallyAt(path: string): string {
+	const whole = resolve(path);
+	let made = whole;
+	while (true) {
+		try {
+			return join(realpathSync(made), relative(made, whole));
+		} catch {
+			// Not made, or not to be read: the folder above it is tried.
+		}
+		const above = dirname(made);
+		if (above === made) return whole;
+		made = above;
+	}
+}
+
+/**
+ * A file's text, or nothing where it can't be read. Only a plain file
+ * of a size git writes is opened: a pipe put there would hold the one
+ * thread a guard reads on until something wrote to it, and an endless
+ * file would never end (the typed push's council).
+ */
 function textOf(path: string): string | undefined {
 	try {
+		const found = statSync(path);
+		if (!found.isFile() || found.size > MOST_READ) return undefined;
 		return readFileSync(path, "utf8");
 	} catch {
 		return undefined;

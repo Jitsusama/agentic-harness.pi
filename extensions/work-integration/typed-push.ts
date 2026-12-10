@@ -7,8 +7,16 @@
  * to 49 GB of its object store cold before it sent a thing, and a
  * session that typed the push, or a dry one to see what would go,
  * paid that each time while `work push` went by the road. So a typed
- * push there is refused before git starts, with the two ways the push
- * still goes: the work tool, and the road's own command.
+ * push there is refused once before git starts, naming the work tool
+ * and the checkout the push was read in.
+ *
+ * Once, since `work push` carries a held tree's branch under its own
+ * name and nothing else: a delete, a tag, another name or remote, and
+ * a push from a checkout no tree holds have only git, and the reading
+ * of where a command's push runs errs toward this checkout. The same
+ * call made again runs. The road's command is not named to run by
+ * hand: so run it gets neither the push check before it nor the
+ * remote, commit and lease a road is run with.
  *
  * Nothing is refused for a fenced session, whose `work push` takes no
  * road either and whose git pushes as it always did; nor where the
@@ -40,11 +48,11 @@ export interface TypedPushDeps {
 	readonly roads: () => Promise<Readonly<Record<string, PushRoad>>>;
 }
 
-/** What a typed push is told, with the road's command as it is run. */
-function refusal(road: PushRoad): string {
+/** What a typed push is told, naming the git folder its road is for. */
+function refusal(gitFolder: string): string {
 	return [
-		"Not run: this checkout's pushes go by its push road (`work.pushRoads` in pi's config), because git's own push here is refused by the remote or costs what the road spares. At one such checkout a plain push read 38 to 49 GB of its object store cold before it sent anything.",
-		`Push with the work tool (\`work push\`, which takes the road), or run the road yourself: \`${road.run} <checkout> <branch>\`.`,
+		`Not run: this push was read in the checkout of ${gitFolder}, whose pushes go by a push road (\`work.pushRoads\` in pi's config), because git's own push there is refused by the remote or costs what the road spares. At one such checkout a plain push read 38 to 49 GB of its object store cold before it sent anything.`,
+		"Push a held tree's branch with the work tool (`work push`), which runs the checkout's push check and takes the road. It carries that branch under its own name; it does not carry a delete, a tag, another name or remote, or a checkout no tree holds.",
 		"To read what the remote holds without a push, dry or not: `git ls-remote <remote> <ref>`.",
 	].join("\n");
 }
@@ -68,19 +76,22 @@ export function refuseTypedRoadPushes(
 		if (gitRules().fenced) return undefined;
 		const roads = await deps.roads();
 		const where = { cwd: ctx.cwd, home: homedir() };
-		// Each road is asked of by itself, so the command named in the
-		// refusal is the one for the checkout the push runs in.
-		const road = Object.values(roads).find((one) =>
+		// Each road is asked of by itself, so the folder named in the
+		// refusal is the one for the checkout the push was read in.
+		const named = Object.entries(roads).find(([, one]) =>
 			pushesWithin(command, where, (path) => {
 				const folder = gitFolderAbove(path);
 				return folder !== undefined && byGitFolder(roads, folder) === one;
 			}),
 		);
-		if (road === undefined) return undefined;
+		if (named === undefined) return undefined;
+		// The command is the call, so one refusal lets through that push
+		// made again and no other.
 		return refusalUnder(
 			GUARDS.roadPush.name,
-			{ block: true, reason: refusal(road) },
+			{ block: true, reason: refusal(named[0]) },
 			"A typed push where a push road is named",
+			command,
 		);
 	});
 }
