@@ -68,7 +68,10 @@
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { spawnExec } from "../../lib/core/exec/index.ts";
 import { hosted } from "../../lib/core/session/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
@@ -101,6 +104,7 @@ import {
 	letInHere,
 	type Stood,
 } from "../../lib/internal/carry/set-aside.ts";
+import { tellWhatStays } from "../../lib/internal/carry/stays-unsaid.ts";
 import {
 	type Act,
 	keepTiming,
@@ -197,6 +201,18 @@ export interface CarryingPlaces {
 
 /** What a note a carry writes into its conversation is typed as. */
 export const CARRY_NOTE = "mesh-carry-note";
+
+/**
+ * Writes a carry's note into the conversation `pi` holds. Idle, pi
+ * writes it into the log at once, so the log carries it.
+ */
+export const carryNoteBy =
+	(pi: Pick<ExtensionAPI, "sendMessage">) =>
+	(text: string): void =>
+		pi.sendMessage(
+			{ customType: CARRY_NOTE, content: text, display: true },
+			{ triggerTurn: false },
+		);
 
 /**
  * What the session `id` holds that the machine `to` wouldn't take, said
@@ -542,6 +558,19 @@ async function carriedOut(
 	// for a room that can't place it.
 	const late = await roomRefusesCarry(to, gathered.trees, spawnExec(), from);
 	if (late !== undefined) throw new Error(`${late}.`);
+	// Before its log is carried, so the session reads it where it arrives.
+	await tellWhatStays(
+		{
+			exec: spawnExec(),
+			trees: gathered.trees,
+			room: roomShared(),
+			to,
+			here: thisMachine(),
+			folder: ctx.sessionManager.getCwd(),
+			loose: places.loose,
+		},
+		places.note,
+	);
 	const carried = await timedAct(
 		Date,
 		(timed) => keepTiming(WHO, handover, timed),

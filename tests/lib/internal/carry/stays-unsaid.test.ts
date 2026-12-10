@@ -8,11 +8,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
+import { isAutomatedText } from "../../../../lib/internal/automated.ts";
 import {
 	type IgnoredThere,
 	ignoredIn,
 	looseIn,
 	saidOfWhatStays,
+	tellWhatStays,
 	whatStaysUnsaid,
 } from "../../../../lib/internal/carry/stays-unsaid.ts";
 import { GIT_REFUSED } from "../../../../lib/internal/sandbox/tree-git.ts";
@@ -202,6 +204,50 @@ describe("what a carry about to go leaves here unsaid", () => {
 
 		expect(said).toContain(`- ${tree}: 1 path git ignores: .env\n`);
 		expect(said).toContain("couldn't be counted: the store is locked\n");
+	});
+
+	it("tells the session through its note, marked as no person's words", async () => {
+		const tree = await treeIgnoring();
+		written(tree, ".env", "TOKEN=1\n");
+		const told: string[] = [];
+
+		await tellWhatStays(
+			leaving([tree], async () => 0),
+			(text) => void told.push(text),
+		);
+
+		expect(told).toHaveLength(1);
+		expect(told[0]).toContain(`- ${tree}: 1 path git ignores: .env\n`);
+		expect(isAutomatedText(told[0] ?? ""), "marked as automated").toBe(true);
+	});
+
+	it("reads nothing where it is given no way to say it", async () => {
+		const asked: string[] = [];
+		const counting: Exec = (command, args) => {
+			asked.push(command);
+			return exec(command, args);
+		};
+
+		await tellWhatStays(
+			{ ...leaving([await treeIgnoring()], async () => 2), exec: counting },
+			undefined,
+		);
+
+		expect(asked).toEqual([]);
+	});
+
+	it("lets the carry go on where its note throws", async () => {
+		const tree = await treeIgnoring();
+		written(tree, ".env", "TOKEN=1\n");
+
+		await expect(
+			tellWhatStays(
+				leaving([tree], async () => 0),
+				() => {
+					throw new Error("the conversation is closed");
+				},
+			),
+		).resolves.toBeUndefined();
 	});
 });
 
