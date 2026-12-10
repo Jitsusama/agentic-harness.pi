@@ -20,7 +20,7 @@ import { GLYPH } from "../../../extensions/work-integration/render.ts";
 import { CARRIED, treeRecordDir } from "../../../lib/internal/work-records.ts";
 import { displayPath } from "../../../lib/ui/path.ts";
 import { HEADLESS } from "../support/review-extension.ts";
-import { cut, cutWhereTheToolCuts, work } from "./worked.ts";
+import { cut, cutWhereTheToolCuts, scratchDir, work } from "./worked.ts";
 
 /** The tree records there are, each as it reads. */
 const records = (): Record<string, unknown>[] =>
@@ -51,7 +51,7 @@ function carriedHere(): void {
 
 /** What release says of the carried tree `key` at `path`. */
 const kept = (key: string, path: string): string =>
-	`${GLYPH.refused} ${key} came here by a carry, and this tool gives no carried tree back: its record is what the session's return finds the tree by. It is still at ${displayPath(path)} and still listed. Once the session has gone on for good, move the tree out by hand.`;
+	`${GLYPH.refused} ${key} came here by a carry, and this tool gives no carried tree back: its record is what the session's return finds the tree by. It is still at ${displayPath(path)} and still listed. Once the session has gone on for good, move the tree out by hand, and its record goes with it.`;
 
 describe("releasing a tree a carry brought", () => {
 	it("refuses one git runs in, saying whose it is, and keeps its record", async () => {
@@ -81,5 +81,18 @@ describe("releasing a tree a carry brought", () => {
 		expect(records(), "the tree records").toMatchObject([
 			{ path, providerId: CARRIED },
 		]);
+	});
+
+	// What the refusal says to do: the record of a tree moved out by
+	// hand goes when the trees are next listed.
+	it("forgets one moved out by hand, as its refusal says", async () => {
+		const { path } = await cut();
+		carriedHere();
+		renameSync(path, join(scratchDir(), "moved-out"));
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain("No trees held.");
+		expect(records(), "the tree records").toEqual([]);
 	});
 });

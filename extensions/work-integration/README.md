@@ -1438,7 +1438,11 @@ room wrote since arrive, or be fetched, first. A carried tree is
 filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
-when a folder's trust is weighed: what it holds came from another
+when a folder's trust is weighed. `release` refuses one in a line
+of its own, whether git runs in it or not: its record is what the
+session's return finds the tree by, and that costs a move by hand
+once the session is done there, the record going when its folder
+has. It is kept apart so because what it holds came from another
 machine, and it may be the person's own checkout. Code from before
 these records reads one as a tree an agent cut, so where this is
 undone, remove each record whose `providerId` is `carried` from
