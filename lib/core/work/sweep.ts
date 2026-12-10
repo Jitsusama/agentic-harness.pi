@@ -913,9 +913,18 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const facts = deps.facts ?? systemFacts;
 		const using = await inUseWithNode(deps, deps.memory.recall());
 		if (using.node !== undefined) outcome.node = using.node;
-		const heldNow = await deps.memory.heldNow(facts);
+		// Held with no holder seen running, since one couldn't be told
+		// ended: said on the line, those nothing else keeps.
+		const unseen = new Map<string, boolean>();
+		const heldNow = await deps.memory.heldNow(facts, (tree, spaceless) => {
+			unseen.set(tree.path, spaceless && (unseen.get(tree.path) ?? true));
+		});
 		const held = [...heldNow, ...using.trees];
 		const heldPaths = new Set(held.map((tree) => tree.path));
+		for (const tree of using.trees) unseen.delete(tree.path);
+		const spaceless = [...unseen.values()].filter((one) => one).length;
+		if (spaceless > 0) outcome.heldUntold = spaceless;
+		if (unseen.size > spaceless) outcome.heldUnseen = unseen.size - spaceless;
 		// A tree only the node's word keeps is kept whole: it leaves the
 		// ended trees and joins no idle census either, since the idle rules
 		// take a tree on a branch no remote holds in a checkout with no

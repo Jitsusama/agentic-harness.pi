@@ -47,6 +47,7 @@ import { isGone, isPassingFault } from "../../internal/files/errno.ts";
 import { processGlobal } from "../../internal/process/process-global.ts";
 import {
 	askedOnceWithTicks,
+	holderStanding,
 	inItsSpace,
 	type SpacedOwner,
 	tickedOwnerNow,
@@ -735,7 +736,7 @@ async function joinerStands(
 	once: ProcessFacts,
 ): Promise<boolean> {
 	for (const owner of joinedSinceMark(tree)) {
-		if ((await tickedStanding(owner, once)) !== "gone") return true;
+		if ((await holderStanding(owner, once)) !== "gone") return true;
 	}
 	return false;
 }
@@ -1016,7 +1017,7 @@ async function spent(tree: HeldTree, facts: ProcessFacts): Promise<boolean> {
 	const owners = named(tree);
 	if (owners.length === 0) return false;
 	const stands = await Promise.all(
-		owners.map((owner) => tickedStanding(owner, once)),
+		owners.map((owner) => holderStanding(owner, once)),
 	);
 	return stands.every((one) => one === "gone");
 }
@@ -2551,7 +2552,7 @@ export function createTreeMemory(
 				: "gone";
 		},
 
-		async heldNow(facts = systemFacts) {
+		async heldNow(facts = systemFacts, untold) {
 			const held: HeldTree[] = [];
 			// One question per process, not per record. Every reviewer of
 			// one round shares a session, so the same handful of pids
@@ -2596,10 +2597,26 @@ export function createTreeMemory(
 				}
 				// Any one of them is enough. A shared snapshot outlives the
 				// first holder to finish with it.
+				// A holder whose record names no pid namespace is not ended
+				// from outside the machine's first on a guess.
+				const guessed = new Set<Owner>();
 				const stands = await Promise.all(
-					owners.map((owner) => tickedStanding(owner, once)),
+					owners.map((owner) =>
+						holderStanding(owner, once, () => guessed.add(owner)),
+					),
 				);
-				if (stands.some((one) => one !== "gone")) held.push(tree);
+				if (stands.every((one) => one === "gone")) continue;
+				held.push(tree);
+				// Held with nobody seen running: said, and whether only for
+				// the records that name no namespace.
+				if (!stands.includes("running")) {
+					untold?.(
+						tree,
+						owners.every(
+							(owner, at) => stands[at] === "gone" || guessed.has(owner),
+						),
+					);
+				}
 			}
 			return held;
 		},

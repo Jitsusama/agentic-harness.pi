@@ -761,8 +761,9 @@ describe("setAside", () => {
 			identity: { key: "snapshot-t", shareable: true },
 			path,
 			providerId: "git",
-			// Above the system's highest pid, so nothing can be wearing it.
-			owners: [{ pid: 0x7f_ff_ff_ff, startedAt: 1 }],
+			// Above the system's highest pid and of an earlier boot, so
+			// nothing can be wearing it, in any pid namespace.
+			owners: [{ pid: 0x7f_ff_ff_ff, startedAt: 1, bootId: "a boot before" }],
 		});
 
 		const [moved] = await setAside([{ path, why: REFUSED }], {
@@ -787,7 +788,8 @@ describe("setAside", () => {
 			identity: { key, shareable: true },
 			path,
 			providerId: "git",
-			owners: [{ pid: 0x7f_ff_ff_ff, startedAt: 1 }],
+			// Of an earlier boot, so it has ended in any pid namespace.
+			owners: [{ pid: 0x7f_ff_ff_ff, startedAt: 1, bootId: "a boot before" }],
 		});
 
 		const [moved] = await setAside([{ path, why: REFUSED }], {

@@ -176,9 +176,13 @@ it("a seat can't end a holder whose record names no namespace, and says so", asy
 		await heldTo(memory, seat(SEAT_A, A_STARTED)),
 		"the holder may be another seat's pi, which this seat's table and /proc never show",
 	).toEqual({ held: [path], untold: [path] });
-	expect(await memory.otherHolders(path, seat(SEAT_A, A_STARTED))).toEqual([
-		{ pid: process.pid, startedAt: B_STARTED },
-	]);
+	// A session's own ask is not what frees a tree unasked: refused the
+	// worktree of every holder an older harness filed, a seat could
+	// take up none of them, so there such a holder reads as before.
+	expect(
+		await memory.otherHolders(path, seat(SEAT_A, A_STARTED)),
+		"who a session asking for the tree is told works in it",
+	).toEqual([]);
 });
 
 it("the machine's first namespace finds such a holder below it, on its word", async () => {

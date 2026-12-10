@@ -2362,8 +2362,16 @@ describe("a tree a sweep is removing", () => {
 
 describe("a session asking for a tree a sweep is removing", () => {
 	const memoryAt = () => createTreeMemory(join(root, "cut"));
-	/** A session no process on any machine can be. */
-	const GONE: Owner = { pid: 2_147_483_646, startedAt: 1000 };
+	/**
+	 * A session no process on any machine can be: of a boot before this
+	 * one, so a reader in a pid namespace of its own ends it too, which
+	 * a record naming no namespace and this boot would leave it unable to.
+	 */
+	const GONE: Owner = {
+		pid: 2_147_483_646,
+		startedAt: 1000,
+		bootId: "a boot before this one",
+	};
 
 	/**
 	 * A broker whose provider says, of each ask, whether a sweep was
