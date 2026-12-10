@@ -46,14 +46,18 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { hosted } from "../../lib/core/session/index.ts";
+import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
 import { isAway, onAwayChange } from "../../lib/internal/away/state.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../lib/internal/record.ts";
-import { isStartPrompt } from "../../lib/internal/session/first-prompt.ts";
+import {
+	type StartWords,
+	startWords,
+	takeStartWords,
+} from "../../lib/internal/session/first-prompt.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
 import {
 	keepOwnLine,
@@ -171,6 +175,18 @@ export default function standingWidget(
 	let zone: string | undefined;
 	/** Whether "away" says anything here of the person seeing the work. */
 	const attended = !onRoom(env);
+	/**
+	 * What this pi's command line handed it that no line has been read
+	 * as yet, and when each that was came, kept over a reload: a session
+	 * started again finds its start's words in its log, and must neither
+	 * take them for the person's last line nor wait for them again.
+	 */
+	const startsOf = (ctx: ExtensionContext) =>
+		sessionSlot<{ left: StartWords; at: number[] }>(
+			"agentic-harness.pi/standing-start-words",
+			ctx,
+			() => ({ left: startWords(), at: [] }),
+		);
 	/** Whether the person was away when last looked. */
 	let away = isAway();
 	/** What has gone by since the person last said a line here. */
@@ -377,7 +393,11 @@ export default function standingWidget(
 		away = isAway();
 		// Read here, where a host's conversation reads its own environment.
 		zone = personZone(env);
-		stretch = stretchOf(restore(ctx), Date.now());
+		stretch = stretchOf(
+			restore(ctx),
+			Date.now(),
+			attended ? [] : startsOf(ctx).at,
+		);
 		again();
 	});
 	// A move in the session's tree leaves the branch the standing was
@@ -437,14 +457,15 @@ export default function standingWidget(
 	// and a line pi never reads is no line here. Nor, on a room, are
 	// the words pi's command line gave it: a seat's starter types that
 	// line there, never the person, so they are kept as a start's and
-	// leave when the person last spoke where it was.
+	// leave when the person last spoke where it was. pi submits each
+	// once, so the same words read again are a line typed.
 	pi.on("message_start", async (event, ctx) => {
 		if (event.message.role === "assistant") worked = true;
 		const words = lineWords(event.message);
 		if (words === undefined || !isSaidLine(words)) return;
-		if (attended || !isStartPrompt(words)) {
-			personSpoke(event.message.timestamp);
-		}
+		const starts = !attended && takeStartWords(startsOf(ctx).left, words);
+		if (starts) startsOf(ctx).at.push(event.message.timestamp);
+		else personSpoke(event.message.timestamp);
 		keepLine(ctx, words, event.message.timestamp);
 	});
 	// What each request sends: the person's line, then the note behind it.

@@ -96,7 +96,12 @@ left Landed naming the change before.
   sentence written for a bare Resume from the launcher, which is
   their act and no word of theirs, nor a line pi never reads. On a
   cloud room the words pi's command line gave it are not either: a
-  seat's starter types that line there, never the person. When
+  seat's starter types that line there, never the person. pi reads
+  each once, so the same words read again are a line typed, and a
+  session started again in that pi, as a reload starts one, does not
+  take them from its log for a line of theirs. A pi started anew
+  does, as does a room's session under a host, whose first words
+  come on no command line. When
   they last spoke is read from the session's log as it starts, a
   rollover carries it into a fresh log that may keep no line of
   theirs, and a move in its tree leaves it alone.
