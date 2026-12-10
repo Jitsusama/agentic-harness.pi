@@ -173,7 +173,10 @@ its conversation's durable store. countEngineFolders() tallies folders
 and the bytes of their files under the one thing the disk says of
 each: held by a roster; rosters unread; unheld and written within a
 day; unheld, a day quiet, its session log gone; the same with its log
-standing. A folder is asked of its own key's roster: a key with none
+standing. The unheld and a day quiet are counted again where they
+have been quiet past seven days, and of those past thirty, so a rule
+that keeps what was written lately can be chosen by what lies beyond
+its line. A folder is asked of its own key's roster: a key with none
 reads rosters unread, whatever another key's says. A folder that
 won't list is counted unread, under no tally, and so is the engine's
 or a key's own, and each one not reached by the moment a caller

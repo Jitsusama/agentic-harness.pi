@@ -6,7 +6,10 @@
  * removes one: a close only closes the store. This reads how many
  * stand and what they weigh, by what could be said of each from the
  * disk alone, so a rule for removing them can be chosen from numbers.
- * It opens no store and changes nothing.
+ * The unheld and quiet are counted again by how long they have been
+ * so, past seven days and past thirty, since a rule that keeps what
+ * was written lately needs to know what lies beyond its line. It
+ * opens no store and changes nothing.
  */
 import type { Dirent } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
@@ -18,6 +21,10 @@ import { heldSessionStatus, isSessionId, rosterDir } from "./roster.ts";
 
 /** How long a folder nothing wrote in counts as quiet. */
 const QUIET_MS = 24 * 60 * 60 * 1000;
+
+/** The longer quiets the unheld are also counted by, in days. */
+const WEEK_DAYS = 7;
+const MONTH_DAYS = 30;
 
 /** Folders, and the bytes the files in them hold. */
 export interface FolderTally {
@@ -76,7 +83,8 @@ export async function countEngineFolders(
 ): Promise<EngineFolders> {
 	const engine = options.engine ?? stateDir("host-engine");
 	const rosters = options.rosters ?? rosterDir();
-	const before = (options.now ?? Date.now()) - QUIET_MS;
+	const now = options.now ?? Date.now();
+	const before = now - QUIET_MS;
 	const until = options.until ?? Number.POSITIVE_INFINITY;
 	const logs = await logIdsUnder(logFolders(options));
 	const count = {
@@ -122,6 +130,15 @@ export async function countEngineFolders(
 								: count.logStands;
 			tally.folders += 1;
 			tally.bytes += weight.bytes;
+			if (tally !== count.logGone && tally !== count.logStands) continue;
+			for (const [days, longer] of [
+				[WEEK_DAYS, count.quietWeek],
+				[MONTH_DAYS, count.quietMonth],
+			] as const) {
+				if (weight.newest >= now - days * QUIET_MS) continue;
+				longer.folders += 1;
+				longer.bytes += weight.bytes;
+			}
 		}
 	}
 	return count;
@@ -261,6 +278,8 @@ export function engineFoldersLine(count: EngineFolders): string {
 		`unheld and written within a day ${said(count.recent)}`,
 		`unheld, a day quiet, log gone ${said(count.logGone)}`,
 		`unheld, a day quiet, log ${count.logsRead ? "stands" : "stands or unread"} ${said(count.logStands)}`,
+		`of the unheld and quiet, seven days quiet ${said(count.quietWeek)}`,
+		`thirty days quiet ${said(count.quietMonth)}`,
 		`unread ${count.unread}`,
 	].join("; ");
 }
