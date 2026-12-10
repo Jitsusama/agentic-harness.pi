@@ -190,18 +190,19 @@ describe("an ordered carry a step of fails", () => {
 	});
 
 	// A carry says why it couldn't go as a sentence, and the refusal
-	// closes it with its own stop: two would read as a slip.
+	// closes it with its own stop: two would read as a slip. Only the
+	// last goes, so a stop inside the reason stays.
 	it("is refused in one sentence where its carry's reason ends with a stop", async () => {
 		const one = session({
 			carry: () => {
-				throw new Error("a carry to kestrel is already under way.");
+				throw new Error("a carry to kestrel.example is already under way.");
 			},
 		});
 
 		await one.ordering.order(ORDER);
 
 		expect(one.refused).toEqual([
-			"its work couldn't be carried: a carry to kestrel is already under way",
+			"its work couldn't be carried: a carry to kestrel.example is already under way",
 		]);
 	});
 

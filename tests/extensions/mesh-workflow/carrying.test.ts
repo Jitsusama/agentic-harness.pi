@@ -14,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
 	type CarriedContext,
 	carryThisSession,
@@ -26,6 +26,7 @@ import {
 	handoverOf,
 	readHandover,
 } from "../../../lib/internal/carry/handover.ts";
+import type { Going } from "../../../lib/internal/carry/room-takes.ts";
 import {
 	carryUnderWay,
 	closeLanded,
@@ -184,6 +185,25 @@ describe("carrying a steered session's work", () => {
 		expect(JSON.parse(readFileSync(done, "utf8")).at).toBe(
 			"2286-11-20T17:46:39.999Z",
 		);
+	});
+
+	// Only an order hands that time, and an order may hold its room's
+	// word, which a carry handed the machine's name alone would drop
+	// (room-takes.ts): so a name with an order's time is no call, held
+	// by the type check and not by this run.
+	it("takes an order's time with the order whole, never with a machine's name alone", () => {
+		type Timed = { readonly notBefore: Date };
+		type Carried = Promise<string>;
+
+		expectTypeOf(carryThisSession).not.toExtend<
+			(ctx: CarriedContext, to: string, places: Timed) => Carried
+		>();
+		expectTypeOf(carryThisSession).toExtend<
+			(ctx: CarriedContext, ordered: Going, places: Timed) => Carried
+		>();
+		expectTypeOf(carryThisSession).toExtend<
+			(ctx: CarriedContext, to: string) => Carried
+		>();
 	});
 
 	it("times a carry that fails gathering its notes, saying it failed there", async () => {
