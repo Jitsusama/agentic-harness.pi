@@ -611,7 +611,12 @@ if (arriving) {
 		});
 		// One that isn't whole starts no pi here for them to lead.
 		if (whole && unlaid !== undefined) {
-			tellUnlaid(steerRoot(), session, unlaid, onAnother);
+			const told = tellUnlaid(steerRoot(), session, unlaid, onAnother);
+			if (told.told === "failed") {
+				process.stderr.write(
+					`pi-carry: couldn't tell ${session} that the READMEs of the quests above its own weren't laid: ${oneLine(told.why)}${record === undefined ? "" : `; its arrival's record says why they weren't, ${oneLine(record)}`}\n`,
+				);
+			}
 		}
 		if (onAnother && what !== "") {
 			process.stderr.write(

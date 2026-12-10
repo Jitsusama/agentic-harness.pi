@@ -198,6 +198,27 @@ describe("the standing rules for the loaded quest", () => {
 		expect(rulesFor(GRANDCHILD)).toContain("Canadian spelling.");
 	});
 
+	it("follow an edit to a README between it and its orchestrator that was there all along", () => {
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(GRANDCHILD)).toContain("Canadian spelling.");
+
+		const path = join(root, CHILD, "README.md");
+		writeFileSync(path, readme(CHILD, {}));
+		const later = new Date(Date.now() + 5_000);
+		utimesSync(path, later, later);
+
+		expect(rulesFor(GRANDCHILD), "its parent left the mission").toBeNull();
+	});
+
+	it("are none once the orchestrator's README goes from the quests", () => {
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(CHILD)).toContain("Canadian spelling.");
+
+		rmSync(join(root, MISSION), { recursive: true });
+
+		expect(rulesFor(CHILD), "nothing says who leads it").toBeNull();
+	});
+
 	describe("on a machine its session was carried to", () => {
 		let scratches: string;
 		beforeEach(() => {

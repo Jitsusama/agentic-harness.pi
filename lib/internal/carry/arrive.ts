@@ -26,6 +26,7 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
+import { isQuest } from "../quest/workspace/above.ts";
 import { cutTreeDir, treeRecordDir } from "../work-records.ts";
 import { aboveIn, layAbove } from "./above.ts";
 import { arrivalMemory, carryOf, holdArrived } from "./arrival-holds.ts";
@@ -554,24 +555,33 @@ async function notesTaken(
  * carry laid, and is told as that: a pi runs the harness it was
  * started with, so one started before carries took these along still
  * writes such a file, and the session it carried arrives outside its
- * lead's orchestration. Each that isn't laid is told to whoever asked
- * and fails nothing: a session without its lead's rules still starts.
+ * lead's orchestration. Trees no session held, carried under their
+ * quest's own id, name none from any harness and lead no session, so
+ * nothing is said of theirs. Each that isn't laid is told to whoever
+ * asked and fails nothing: a session without its lead's rules still
+ * starts. What is told reaches the session as the machine's words, so
+ * another quest a done file names is said only where it is a quest's
+ * id: its parser holds the name to plain characters, at any length.
  */
 function aboveLaid(arriving: Arriving, handover: Handover): void {
 	const { aboveInto } = arriving;
 	if (aboveInto === undefined) return;
 	const arrivedFor = basename(arriving.scratch);
 	if (handover.above === undefined) {
-		// Every carry says which it took, none among them, since they
-		// were taken along: only a done file from before says nothing.
+		if (handover.session === handover.quest) return;
+		// Every session's carry says which it took, none among them, since
+		// they were taken along: only a done file from before says nothing.
 		arriving.aboveLeft?.(
-			`Its done file names no README of the quests above ${arrivedFor}, as a harness from before carries took them along writes one: a pi runs the harness it was started or last reloaded with, whatever was laid on its machine since. So none was laid; a carry of it from a pi started or reloaded since brings them.`,
+			`Its done file names no README of the quests above ${arrivedFor}, as a harness from before carries took them along writes one: a pi runs the harness it was started or last reloaded with, whatever was laid on its machine since. So none was laid; a carry of it from a machine that holds them, by a pi started or reloaded since, brings them.`,
 		);
 		return;
 	}
 	if (handover.quest !== arrivedFor) {
+		const named = isQuest(handover.quest)
+			? handover.quest
+			: "another quest, by a name that is no quest's id and so isn't said here";
 		arriving.aboveLeft?.(
-			`Its done file names ${handover.quest}, not ${arrivedFor} it arrived for, so the READMEs of the quests above it weren't laid.`,
+			`Its done file names ${named}, not ${arrivedFor} it arrived for, so the READMEs of the quests above it weren't laid.`,
 		);
 		return;
 	}
