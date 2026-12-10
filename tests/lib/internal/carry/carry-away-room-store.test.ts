@@ -314,8 +314,10 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 	it("leaves out a commit the store holds under another name, where a branch the tree views stands at it", async () => {
 		const { origin, room, far } = await twoRooms();
 		const release = await branchMade(origin, "release");
-		await git(room.store, "fetch", "-q", "upstream", "release:old");
-		await git(far.store, "fetch", "-q", "upstream", "release:old");
+		// Under that name alone: no view of the remote's branch beside it.
+		const renamed = ["fetch", "-q", "--refmap=", "upstream", "release:old"];
+		await git(room.store, ...renamed);
+		await git(far.store, ...renamed);
 		const led = await seated(room, origin, "alpha");
 		await git(led, "fetch", "-q", "origin", "release");
 		await git(led, "reset", "-q", "--hard", "origin/release");
