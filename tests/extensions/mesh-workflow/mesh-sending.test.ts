@@ -1388,7 +1388,7 @@ describe("sending", () => {
 
 	// Whether the machine is a room is read where the note is made, from
 	// the worker socket it names, so the wiring is pinned here.
-	it("keeps the question to the steward in a room's advisory", async () => {
+	it("has a room's advisory name a look of its own, not a question to the steward", async () => {
 		onQuest();
 		writeFileSync(
 			join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
@@ -1405,7 +1405,10 @@ describe("sending", () => {
 			expect(sections["mesh-advisory"]).toContain("passed on by 5GV2AH");
 		});
 		expect(sections["mesh-advisory"]).toContain(
-			"to the person's steward, 5GV2AH, as a question (mesh_send to: person), since nothing on this machine lists it then",
+			"with show_person and its choices, which reaches their launcher as a row of your own",
+		);
+		expect(sections["mesh-advisory"]).not.toContain(
+			"as a question (mesh_send to: person)",
 		);
 	});
 

@@ -41,7 +41,6 @@
  */
 
 import { sessionEnv, sessionSlot } from "../core/session/index.ts";
-import { onRoom, ROOM_HELD } from "../internal/away/room.ts";
 import {
 	isAway,
 	linesHeard,
@@ -346,7 +345,11 @@ export function titleSaid(title: string): string {
 		: `${line.slice(0, TITLE_CHARS - 1).trimEnd()}\u2026`;
 }
 
-/** What the model is told when its call's panel was taken back. */
+/**
+ * What the model is told when its call's panel was taken back, on a
+ * room as at a desk. Where a gate names no guard, or nobody could be
+ * seen, nothing is kept and no want stands, at either.
+ */
 function takenBackReason(asking: Asking, cause: Cause): string {
 	const asker =
 		asking.guard === undefined ? "its gate" : `the ${asking.guard} guard`;
@@ -356,6 +359,5 @@ function takenBackReason(asking: Asking, cause: Cause): string {
 		cause === "gone"
 			? "When the person is back, make the call again if it is still wanted and they will be asked."
 			: "Do not make the call again until the person shows they are here, as a line they type does; if it is still wanted then, make it again and they will be asked.",
-		...(onRoom() ? [ROOM_HELD] : []),
 	].join(" ");
 }
