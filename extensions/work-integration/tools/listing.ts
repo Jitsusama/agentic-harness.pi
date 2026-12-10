@@ -232,8 +232,9 @@ export async function releaseTree(
 	// wouldn't run in it, set aside whole and its record forgotten.
 	// Refusing gives the return its record, and costs a move by hand
 	// once the session is done here; a record whose folder is gone is
-	// dropped when next read.
-	if (found.providerId === CARRIED) {
+	// dropped when next read. The folder may be filed twice, the tool's
+	// own record beside the carry's, and the name asked by finds either.
+	if (found.providerId === CARRIED || carriedThere(broker, found.path)) {
 		return refuse(
 			`${GLYPH.refused} ${found.identity.key} came here by a carry, and this tool gives no carried tree back: its record is what the session's return finds the tree by. It is still at ${displayPath(found.path)} and still listed. Once the session has gone on for good, move the tree out by hand, and its record goes with it.`,
 		);
@@ -284,6 +285,24 @@ export async function releaseTree(
 		ok: true,
 		released: found.identity.key,
 	});
+}
+
+/**
+ * Whether any record filed of the folder at `path` is a carry's,
+ * by the path as written or as followed. Asked for the branch a
+ * carried tree stands on among its own trees, the tool hands the
+ * folder over as already cut and files it under its own key, and a
+ * release by that key would take the folder and every record of it.
+ */
+function carriedThere(broker: Pick<TreeBroker, "filed">, path: string) {
+	const folder = real(path);
+	return broker
+		.filed()
+		.some(
+			(one) =>
+				one.providerId === CARRIED &&
+				(one.path === path || real(one.path) === folder),
+		);
 }
 
 /** Why a tree this tool cut is one git won't run in for itself. */

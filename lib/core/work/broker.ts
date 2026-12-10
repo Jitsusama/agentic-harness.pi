@@ -697,7 +697,7 @@ export function createTreeBroker(
 
 		held: () => everything(),
 
-		filed: () => everything(),
+		filed: () => memory?.recall() ?? [],
 
 		cutHere: (path) => trees.some((tree) => tree.path === path),
 
