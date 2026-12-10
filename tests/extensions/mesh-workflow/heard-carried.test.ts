@@ -32,7 +32,7 @@ const STOP: Stop = {
 	why: "floods",
 };
 
-/** The log entry keeping `joined` and `stops` as said on `machine`. */
+/** The log entry keeping `joined` and `stops` as the session said them on `machine`. */
 const keptOn = (
 	machine: string,
 	joined: readonly string[] = ["#harness"],
@@ -40,7 +40,7 @@ const keptOn = (
 ) => ({
 	type: "custom",
 	customType: HEARD_KEPT,
-	data: heardToKeep(joined, stops, machine),
+	data: heardToKeep(joined, stops, machine, session),
 });
 
 /** What the session kept of its groups and stops, in order. */
@@ -61,7 +61,7 @@ const toldOf = (sent: readonly Sent[]) =>
 		.filter((one) => one.message.customType === HEARD_CARRIED)
 		.map((one) => String(one.message.content));
 
-/** An environment with no node, on a machine the session arrived at from `machine`. */
+/** An environment with no node, on a machine the session arrived at from `machine` an hour ago. */
 function arrivedFrom(machine: string): NodeJS.ProcessEnv {
 	const env = noNode();
 	env.PI_QUEST_WORKSPACES = join(fixture.root, "workspaces");
@@ -69,7 +69,7 @@ function arrivedFrom(machine: string): NodeJS.ProcessEnv {
 		join(env.PI_QUEST_WORKSPACES, "QEST-20261021-7M6JKG"),
 		session,
 		{
-			at: "2026-12-09T18:00:00.000Z",
+			at: new Date(Date.now() - 3_600_000).toISOString(),
 			from: machine,
 			whole: true,
 			said: [],

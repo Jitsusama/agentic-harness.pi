@@ -27,29 +27,62 @@ const stopOn = (address: string, more: Partial<Stop> = {}): Stop => ({
 	...more,
 });
 
-/** The log entry keeping `joined` and `stops` as said on `machine`. */
-function kept(joined: unknown, stops: unknown, machine: unknown = "home") {
+/** The session that starts, and that kept an entry unless it says otherwise. */
+const OWN = "01a1-own";
+
+/** Another session, as the one a log was forked from. */
+const ANOTHER = "01a1-another";
+
+/** In place of a session: the entry names none. */
+const UNNAMED = Symbol("names no session");
+
+/**
+ * The log entry keeping `joined` and `stops` as said on `machine`
+ * by the session `by`, or naming none where that is {@link UNNAMED}.
+ */
+function kept(
+	joined: unknown,
+	stops: unknown,
+	machine: unknown = "home",
+	by: unknown = OWN,
+) {
 	return {
 		type: "custom",
 		customType: HEARD_KEPT,
-		data: { joined, stops, at: new Date(NOW).toISOString(), machine },
+		data: {
+			joined,
+			stops,
+			at: new Date(NOW).toISOString(),
+			machine,
+			...(by === UNNAMED ? {} : { session: by }),
+		},
 	};
 }
 
 /** A start on a machine the session arrived at from home, with no presence of it there. */
-const FROM_HOME = { stood: false, arrivedFrom: () => "home" };
+const FROM_HOME = { session: OWN, stood: false, arrivedFrom: () => "home" };
+
+/** A start on home, where the session has no presence left. */
+const GONE_AT_HOME = {
+	session: OWN,
+	stood: false,
+	arrivedFrom: () => undefined,
+};
 
 /** What a start on `room`, arrived from home, reads of `entries`. */
 const carriedTo = (entries: readonly unknown[]) =>
 	heardCarriedIn(entries, "room", FROM_HOME);
 
 describe("what a log keeps of the groups joined and the stops set", () => {
-	it("is both as they stand, with when and where", () => {
-		expect(heardToKeep(["#harness"], [stopOn("P9R1KI")], "home", NOW)).toEqual({
+	it("is both as they stand, with when, where and by which session", () => {
+		expect(
+			heardToKeep(["#harness"], [stopOn("P9R1KI")], "home", "s-own", NOW),
+		).toEqual({
 			joined: ["#harness"],
 			stops: [stopOn("P9R1KI")],
 			at: "2026-12-10T12:00:00.000Z",
 			machine: "home",
+			session: "s-own",
 		});
 	});
 
@@ -78,6 +111,7 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 		["records its arrival from another", "a-third"],
 	])("is read as untold where this machine %s", (_what, from) => {
 		const read = heardCarriedIn([kept(["#harness"], [])], "room", {
+			session: OWN,
 			stood: false,
 			arrivedFrom: () => from,
 		});
@@ -87,6 +121,7 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 
 	it("is nothing on the machine that kept it, where its presence stands", () => {
 		const read = heardCarriedIn([kept(["#harness"], [])], "home", {
+			session: OWN,
 			stood: true,
 			arrivedFrom: () => {
 				throw new Error("no arrival is read for the machine that kept it");
@@ -98,6 +133,7 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 
 	it("is read as gone on the machine that kept it, where no presence of it is left", () => {
 		const read = heardCarriedIn([kept(["#harness"], [])], "home", {
+			session: OWN,
 			stood: false,
 			arrivedFrom: () => {
 				throw new Error("no arrival is read for the machine that kept it");
@@ -111,12 +147,83 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 		});
 	});
 
+	// pi forks a session by copying its log under a new id, so a fork's
+	// log holds every entry of the one it forked from.
+	it("is nothing where the newest entry names another session, on the machine that kept it or any other", () => {
+		const entries = [
+			kept(["#older"], []),
+			kept(["#harness"], [stopOn("P9R1KI")], "home", ANOTHER),
+		];
+
+		expect(heardCarriedIn(entries, "home", GONE_AT_HOME)).toBeUndefined();
+		expect(carriedTo(entries)).toBeUndefined();
+		expect(
+			heardCarriedIn(entries, "room", { ...FROM_HOME, arrivedFrom: () => "x" }),
+		).toBeUndefined();
+	});
+
+	it("is read where the newest entry names the session its log rolled over from", () => {
+		const entries = [kept(["#harness"], [], "home", ANOTHER)];
+
+		expect(
+			heardCarriedIn(entries, "home", { ...GONE_AT_HOME, previous: ANOTHER }),
+		).toMatchObject({ joined: ["#harness"], from: "gone" });
+		expect(
+			heardCarriedIn(entries, "room", { ...FROM_HOME, previous: ANOTHER }),
+		).toMatchObject({ joined: ["#harness"], from: "carried" });
+	});
+
+	// The machine that kept it can't tell a fork's log from its own
+	// session's by an entry that names none.
+	it("is nothing on the machine that kept it where the entry names no session, and is read on another as before", () => {
+		const entries = [kept(["#harness"], [], "home", UNNAMED)];
+
+		expect(heardCarriedIn(entries, "home", GONE_AT_HOME)).toBeUndefined();
+		expect(carriedTo(entries)).toMatchObject({
+			joined: ["#harness"],
+			from: "carried",
+		});
+		expect(
+			heardCarriedIn(entries, "room", { ...FROM_HOME, arrivedFrom: () => "x" }),
+		).toMatchObject({ joined: ["#harness"], from: "untold" });
+	});
+
+	it.each([
+		["no plain id", "not plain\nat all"],
+		["no text", 7],
+	])("is nothing where the newest entry names a session by %s", (_what, by) => {
+		expect(
+			carriedTo([kept(["#older"], []), kept(["#harness"], [], "home", by)]),
+		).toBeUndefined();
+	});
+
 	it("says whether the log holds an entry kept on the machine it starts on", () => {
 		const entries = [kept(["#older"], [], "room"), kept(["#harness"], [])];
 
 		expect(carriedTo(entries)).toMatchObject({ from: "carried", known: true });
 		expect(carriedTo([kept(["#harness"], [])])).toMatchObject({ known: false });
+		expect(
+			carriedTo([kept(["#older"], [], "room", UNNAMED), kept([], [])]),
+			"one kept here before entries named their session",
+		).toMatchObject({ known: true });
 	});
+
+	// Either would have a start leave every group a presence here held,
+	// on the word of an entry that says nothing of this session here.
+	it.each([
+		["holds no list of its groups", kept("#older", [], "room")],
+		["holds no list of its stops", kept([], null, "room")],
+		["names another session", kept(["#older"], [], "room", ANOTHER)],
+		["names a session by no plain id", kept(["#older"], [], "room", 7)],
+	])(
+		"counts as none kept here an entry naming this machine that %s",
+		(_what, here) => {
+			expect(carriedTo([here, kept(["#harness"], [])])).toMatchObject({
+				from: "carried",
+				known: false,
+			});
+		},
+	);
 
 	it("is nothing where the log keeps none", () => {
 		expect(carriedTo([{ type: "message" }])).toBeUndefined();
@@ -309,19 +416,36 @@ describe("what a session is told of what its log kept", () => {
 	});
 
 	it("names the groups and stops it took none of, where nothing says it was carried from where they were kept", () => {
-		expect(heardSaid({ ...carried, from: "untold", dropped: 2 }, taken)).toBe(
+		expect(
+			heardSaid(
+				{ ...carried, from: "untold", dropped: 2 },
+				{ ...taken, refused: ["#harness", "#quest/abc123"] },
+			),
+		).toBe(
 			"This session's log last kept its groups and stops on home, and nothing on this machine says it was carried here from there, so none was taken up. It had joined #harness, #quest/abc123 there: mesh_join joins one. It had stopped P9R1KI there: mesh_stop sets one again, and tells that peer. 2 names its log kept were left out, as no group or stop goes by them, or more were kept than a peer may hold. mesh_groups says what it is in.",
 		);
+	});
+
+	it("names of those only the groups it isn't in and the stops that don't stand here, and says nothing where all do", () => {
+		const untold: CarriedHeard = { ...carried, from: "untold" };
+
+		expect(
+			heardSaid(untold, { ...taken, refused: ["#quest/abc123"], unset: [] }),
+		).toBe(
+			"This session's log last kept its groups and stops on home, and nothing on this machine says it was carried here from there, so none was taken up. It had joined #quest/abc123 there: mesh_join joins one. mesh_groups says what it is in.",
+		);
+		expect(heardSaid(untold, { ...taken, unset: [] })).toBeUndefined();
 	});
 });
 
 describe("keeping what a session joined and stopped", () => {
 	const keeper = (entries: readonly unknown[] = [], machine = "home") => {
 		const written: KeptHeard[] = [];
-		const keep = heardKeeper(entries, machine, (one) => written.push(one));
+		const keep = heardKeeper(entries, machine, OWN, (one) => written.push(one));
 		return {
 			keep,
 			said: () => written.map((one) => [one.joined, one.stops, one.machine]),
+			by: () => written.map((one) => one.session),
 		};
 	};
 
@@ -379,4 +503,34 @@ describe("keeping what a session joined and stopped", () => {
 
 		expect(said()).toEqual([[[], [], "home"]]);
 	});
+
+	it("names the session that keeps it in each entry", () => {
+		const { keep, by } = keeper();
+
+		keep(["#harness"], []);
+
+		expect(by()).toEqual([OWN]);
+	});
+
+	// A fork's log holds the entries of the one it forked from, which
+	// say nothing of the fork: so it keeps its own, and holds none
+	// until it joins one.
+	it.each([
+		["another session", ANOTHER],
+		["no session", UNNAMED],
+	])(
+		"keeps as its own what the newest entry keeps naming %s, also where it holds none",
+		(_what, other) => {
+			const entries = [kept(["#harness"], [], "home", other)];
+			const same = keeper(entries);
+			const none = keeper(entries);
+
+			same.keep(["#harness"], []);
+			none.keep([], []);
+
+			expect(same.said()).toEqual([[["#harness"], [], "home"]]);
+			expect(same.by()).toEqual([OWN]);
+			expect(none.said()).toEqual([[[], [], "home"]]);
+		},
+	);
 });

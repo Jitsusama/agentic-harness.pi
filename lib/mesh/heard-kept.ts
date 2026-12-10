@@ -10,20 +10,37 @@
  *
  * So whenever what its presence says of the two differs from what the
  * log last kept, the log keeps them with the machine they were said on
- * ({@link HEARD_KEPT}, {@link heardKeeper}), and a start reads the
- * newest entry ({@link heardCarriedIn}) as one of three:
+ * and the session that said them ({@link HEARD_KEPT},
+ * {@link heardKeeper}), and a start reads the newest entry
+ * ({@link heardCarriedIn}) as one of three:
  *
  * - carried: another machine kept it, and this machine's own record of
  *   the session's arrival names that machine. The start joins its
  *   groups, and leaves those a presence here held beyond them only
  *   where the log holds an entry kept here, since a presence older
  *   than any entry holds groups no entry could say it left.
- * - gone: this machine kept it and no presence of the session is left
- *   here. The start joins its groups. Where a presence stands, it is
- *   what holds, as before.
+ * - gone: this machine kept it, naming the session, and no presence of
+ *   the session is left here. The start joins its groups. Where a
+ *   presence stands, it is what holds, as before.
  * - untold: another machine kept it and nothing here says the session
  *   came from there, as where a pi that keeps none ran it between.
  *   The start takes none up and names them.
+ *
+ * An entry is its session's alone. pi forks a session by copying its
+ * log under a new id, so a fork's log holds every entry of the one it
+ * forked from, and a fork runs beside that one: reading them as its
+ * own, it joined that session's groups and was told its presence was
+ * gone. So an entry naming another session than the one that starts,
+ * or the one its log rolled over from, is no entry, and the fork
+ * keeps its own from its first start. An entry naming none, as every
+ * one kept before they named theirs, is read on another machine as
+ * before, where the arrival's record vouches for the session; on the
+ * machine that kept it, nothing tells a fork's log from its session's,
+ * so it is no ground for gone. The cost: a session whose presence here
+ * is gone, and whose log last kept its groups before entries named
+ * their session, starts in none of them until it joins one. And a
+ * fork of such a log, carried to another machine as itself, still
+ * reads that entry as carried.
  *
  * No start sets or lifts a stop from its log. A stop is told to the
  * peer it is set on, and a log can't say which peer goes by an address
@@ -78,6 +95,11 @@ export interface KeptHeard {
 	readonly at: string;
 	/** The machine they were said on. */
 	readonly machine: string;
+	/**
+	 * The session that kept them. None in an entry from before entries
+	 * named one.
+	 */
+	readonly session?: string;
 }
 
 /** What a start reads from its log, and how it stands to this machine. */
@@ -102,6 +124,10 @@ export interface CarriedHeard {
 
 /** What a start knows of its session on the machine it starts on. */
 export interface StartedOn {
+	/** The session that starts. */
+	readonly session: string;
+	/** The session its log rolled over from, where it did. */
+	readonly previous?: string;
 	/** Whether a presence of the session stood here as it started. */
 	readonly stood: boolean;
 	/** The machine this one records the session last arrived from. */
@@ -110,7 +136,7 @@ export interface StartedOn {
 
 /** What a start did with what it read, for what it then says. */
 export interface TakenUp {
-	/** The entry's groups it isn't in after. */
+	/** The entry's groups it isn't in after, taken up or not. */
 	readonly refused: readonly string[];
 	/** The groups a presence here held that it left. */
 	readonly left: readonly string[];
@@ -122,11 +148,15 @@ export interface TakenUp {
 	readonly standing: readonly string[];
 }
 
-/** What the log keeps of `joined` and `stops` said on `machine`. */
+/**
+ * What the log keeps of `joined` and `stops` said on `machine` by
+ * `session`.
+ */
 export function heardToKeep(
 	joined: readonly string[],
 	stops: readonly Stop[],
 	machine: string,
+	session?: string,
 	now: number = Date.now(),
 ): KeptHeard {
 	return {
@@ -134,6 +164,7 @@ export function heardToKeep(
 		stops: [...stops],
 		at: new Date(now).toISOString(),
 		machine,
+		...(session === undefined ? {} : { session }),
 	};
 }
 
@@ -141,58 +172,68 @@ export function heardToKeep(
  * What a session starting on `machine` reads from its log: the groups
  * and stops the newest {@link HEARD_KEPT} entry among `entries` holds,
  * none among them, and how it stands to this machine. Nothing where
- * the log keeps none, where the newest names no machine or holds no
- * list of either, or where this machine kept it and a presence of the
- * session stood here, which then holds what stands.
+ * the log keeps none; where the newest names no machine, holds no
+ * list of either, or names another session than the one that starts
+ * or the one it rolled over from; or where this machine kept it and
+ * either it names no session or a presence of the session stood here,
+ * which then holds what stands.
  */
 export function heardCarriedIn(
 	entries: readonly unknown[],
 	machine: string,
 	on: StartedOn,
 ): CarriedHeard | undefined {
-	const kept = newestKept(entries);
-	if (kept === undefined) return undefined;
-	if (kept.machine === machine) {
-		return on.stood ? undefined : { ...kept, from: "gone", known: true };
+	const newest = newestKept(entries);
+	if (newest === undefined || !mayBeOf(newest.session, on)) return undefined;
+	const kept = heldToCount(newest);
+	if (newest.machine === machine) {
+		return newest.session === undefined || on.stood
+			? undefined
+			: { ...kept, from: "gone", known: true };
 	}
 	return {
 		...kept,
-		from: on.arrivedFrom() === kept.machine ? "carried" : "untold",
-		known: entries.some((entry) => machineOf(entry) === machine),
+		from: on.arrivedFrom() === newest.machine ? "carried" : "untold",
+		known: entries.some((entry) => {
+			const one = isKeptEntry(entry) ? saidIn(entry) : undefined;
+			return one?.machine === machine && mayBeOf(one.session, on);
+		}),
 	};
 }
 
-/** The machine a {@link HEARD_KEPT} `entry` says kept it, where it is one. */
-function machineOf(entry: unknown): unknown {
-	if (
-		!isRecord(entry) ||
-		entry.type !== "custom" ||
-		entry.customType !== HEARD_KEPT
-	) {
-		return undefined;
-	}
-	return isRecord(entry.data) ? entry.data.machine : undefined;
+/**
+ * Whether an entry naming `session` may be the starting session's:
+ * it names that one, the one its log rolled over from, or none.
+ */
+function mayBeOf(session: string | undefined, on: StartedOn): boolean {
+	return (
+		session === undefined || session === on.session || session === on.previous
+	);
 }
 
 /**
- * Keeps in the log, through `write`, what a session on `machine` joined
- * and stopped each time it is handed them, unless the log's newest
- * entry among `entries` already keeps the same as said there, or it
- * holds none in a log that never kept any.
+ * Keeps in the log, through `write`, what `session` on `machine`
+ * joined and stopped each time it is handed them, unless the log's
+ * newest entry among `entries` already keeps the same as said there
+ * by it, or it holds none in a log that never kept any. So over an
+ * entry naming another session or none, it keeps its own at once,
+ * also where it holds none.
  */
 export function heardKeeper(
 	entries: readonly unknown[],
 	machine: string,
+	session: string,
 	write: (kept: KeptHeard) => void,
 ): (joined: readonly string[], stops: readonly Stop[]) => void {
 	const newest = newestKept(entries);
-	let last = newest
-		? keyOf(newest.joined, newest.stops, newest.machine)
-		: keyOf([], [], machine);
+	const kept = newest ? heldToCount(newest) : undefined;
+	let last = kept
+		? keyOf(kept.joined, kept.stops, kept.machine, newest?.session)
+		: keyOf([], [], machine, session);
 	return (joined, stops) => {
-		const key = keyOf(joined, stops, machine);
+		const key = keyOf(joined, stops, machine, session);
 		if (key === last) return;
-		write(heardToKeep(joined, stops, machine));
+		write(heardToKeep(joined, stops, machine, session));
 		last = key;
 	};
 }
@@ -201,72 +242,106 @@ function keyOf(
 	joined: readonly string[],
 	stops: readonly Stop[],
 	machine: string,
+	session: string | undefined,
 ): string {
 	return JSON.stringify([
 		machine,
+		session ?? null,
 		[...joined].sort(),
 		stops.map(({ address, session, at, why }) => [address, session, at, why]),
 	]);
 }
 
-/** What the newest {@link HEARD_KEPT} entry holds, held to shape and count. */
-type Newest = Pick<CarriedHeard, "joined" | "stops" | "machine" | "dropped">;
+/** What a {@link HEARD_KEPT} entry says, where it reads as one. */
+interface Said {
+	readonly machine: string;
+	readonly joined: readonly unknown[];
+	readonly stops: readonly unknown[];
+	/** The session it names, where it names one. */
+	readonly session?: string;
+}
 
-/** The newest {@link HEARD_KEPT} entry, held to shape and count. */
-function newestKept(entries: readonly unknown[]): Newest | undefined {
+/** Whether `entry` is a {@link HEARD_KEPT} entry, whatever it holds. */
+function isKeptEntry(entry: unknown): entry is { readonly data?: unknown } {
+	return (
+		isRecord(entry) &&
+		entry.type === "custom" &&
+		entry.customType === HEARD_KEPT
+	);
+}
+
+/**
+ * What a {@link HEARD_KEPT} `entry` says: nothing where it names no
+ * machine a machine can be named by, holds no list of either, or names
+ * a session by anything but a plain id.
+ */
+function saidIn(entry: { readonly data?: unknown }): Said | undefined {
+	const data = entry.data;
+	if (
+		!isRecord(data) ||
+		!isMachineName(data.machine) ||
+		data.machine.length > LONGEST_MACHINE ||
+		!Array.isArray(data.joined) ||
+		!Array.isArray(data.stops)
+	) {
+		return undefined;
+	}
+	const said = {
+		machine: data.machine,
+		joined: data.joined,
+		stops: data.stops,
+	};
+	const session = data.session;
+	if (session === undefined) return said;
+	return typeof session === "string" && SESSION.test(session)
+		? { ...said, session }
+		: undefined;
+}
+
+/** What the newest {@link HEARD_KEPT} entry says, where it reads as one. */
+function newestKept(entries: readonly unknown[]): Said | undefined {
 	for (let at = entries.length - 1; at >= 0; at--) {
 		const entry = entries.at(at);
-		if (
-			isRecord(entry) &&
-			entry.type === "custom" &&
-			entry.customType === HEARD_KEPT
-		) {
-			const data = entry.data;
-			if (
-				!isRecord(data) ||
-				!isMachineName(data.machine) ||
-				data.machine.length > LONGEST_MACHINE ||
-				!Array.isArray(data.joined) ||
-				!Array.isArray(data.stops)
-			) {
-				return undefined;
-			}
-			const said: readonly unknown[] = data.joined;
-			const groups = [
-				...new Set(
-					said.filter(
-						(one): one is string =>
-							typeof one === "string" &&
-							groupNamed(one) === one &&
-							isJoinable(one),
-					),
-				),
-			];
-			const joined = groups.slice(0, MOST_GROUPS).sort();
-			const set: readonly unknown[] = data.stops;
-			const sound = stopsFrom(set)
-				.filter(
-					(one, index, all) =>
-						isAddressShaped(one.address) &&
-						one.address === one.address.toUpperCase() &&
-						!Number.isNaN(Date.parse(one.at)) &&
-						all.findIndex((other) => other.address === one.address) === index,
-				)
-				.map(({ session, ...stop }) =>
-					session !== undefined && SESSION.test(session)
-						? { ...stop, session }
-						: stop,
-				);
-			const stops = sound.slice(0, MOST_STOPS_KEPT);
-			return {
-				joined,
-				stops,
-				machine: data.machine,
-				dropped: said.length - joined.length + (set.length - stops.length),
-			};
-		}
+		if (isKeptEntry(entry)) return saidIn(entry);
 	}
 	return undefined;
+}
+
+/** What an entry holds, held to shape and count. */
+type Held = Pick<CarriedHeard, "joined" | "stops" | "machine" | "dropped">;
+
+/** The groups and stops an entry `said`, held to shape and count. */
+function heldToCount(said: Said): Held {
+	const groups = [
+		...new Set(
+			said.joined.filter(
+				(one): one is string =>
+					typeof one === "string" && groupNamed(one) === one && isJoinable(one),
+			),
+		),
+	];
+	const joined = groups.slice(0, MOST_GROUPS).sort();
+	const sound = stopsFrom(said.stops)
+		.filter(
+			(one, index, all) =>
+				isAddressShaped(one.address) &&
+				one.address === one.address.toUpperCase() &&
+				!Number.isNaN(Date.parse(one.at)) &&
+				all.findIndex((other) => other.address === one.address) === index,
+		)
+		.map(({ session, ...stop }) =>
+			session !== undefined && SESSION.test(session)
+				? { ...stop, session }
+				: stop,
+		);
+	const stops = sound.slice(0, MOST_STOPS_KEPT);
+	return {
+		joined,
+		stops,
+		machine: said.machine,
+		dropped:
+			said.joined.length - joined.length + (said.stops.length - stops.length),
+	};
 }
 
 /**
@@ -274,8 +349,9 @@ function newestKept(entries: readonly unknown[]): Newest | undefined {
  * what its start did with it (`taken`): the groups it is in again,
  * those it couldn't join, those it left or kept here, the stops it has
  * to set again, and how many names were dropped. Where nothing says it
- * was carried from the machine that kept them, which groups and stops
- * it took none of. Nothing where there is none of these to tell.
+ * was carried from the machine that kept them, which of its groups it
+ * isn't in and which of its stops don't stand here, having taken none
+ * up. Nothing where there is none of these to tell.
  */
 export function heardSaid(
 	carried: CarriedHeard,
@@ -289,15 +365,15 @@ export function heardSaid(
 				];
 	if (carried.from === "untold") {
 		const parts = [
-			...(carried.joined.length === 0
+			...(taken.refused.length === 0
 				? []
 				: [
-						`It had joined ${carried.joined.join(", ")} there: mesh_join joins one.`,
+						`It had joined ${taken.refused.join(", ")} there: mesh_join joins one.`,
 					]),
-			...(carried.stops.length === 0
+			...(taken.unset.length === 0
 				? []
 				: [
-						`It had stopped ${carried.stops.map((one) => one.address).join(", ")} there: mesh_stop sets one again, and tells that peer.`,
+						`It had stopped ${taken.unset.join(", ")} there: mesh_stop sets one again, and tells that peer.`,
 					]),
 			...dropped,
 		];
