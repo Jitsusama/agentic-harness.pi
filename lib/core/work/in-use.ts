@@ -139,7 +139,7 @@ export async function inUseWithNode(
 	byNode: HeldTree[];
 	node?: NodeTally;
 	/** What the node said, for what a claimed tree is spent by. */
-	said?: Pick<NodeStands, "answers" | "unfreed" | "blind">;
+	said?: Pick<NodeStands, "answers" | "unfreed" | "blind" | "whole">;
 }> {
 	const here = new Set(await treesInUseHere(signs, trees));
 	const rest = trees.filter((tree) => !here.has(tree));
@@ -193,6 +193,7 @@ export async function inUseWithNode(
 			...(said.answers === undefined ? {} : { answers: said.answers }),
 			...(said.unfreed === undefined ? {} : { unfreed: said.unfreed }),
 			...(said.blind === undefined ? {} : { blind: said.blind }),
+			...(said.whole === undefined ? {} : { whole: said.whole }),
 		},
 	};
 }

@@ -13,6 +13,19 @@
  * moment nothing is cleanable yet.
  */
 
+/**
+ * Why a tree its quest claims is kept for what only it and its
+ * checkout hold: a commit it sits at on no branch, one its history
+ * holds, or its branch, each on no remote. A sweep puts the work of
+ * such a tree aside once its claim is spent (sweep.ts).
+ */
+export const CLAIMED_UNHELD_COMMIT =
+	"its quest claims it, and no remote holds the commit it sits at";
+export const CLAIMED_UNHELD_HISTORY =
+	"its quest claims it, and its history holds a commit no remote holds";
+export const CLAIMED_UNHELD_BRANCH =
+	"its quest claims it, and no remote holds its branch";
+
 /** Why a tree holding a change git knows of, or a file it doesn't, is kept. */
 export const KEPT_UNCOMMITTED =
 	"it has uncommitted changes, which exist nowhere else";
@@ -301,11 +314,9 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 			// A quest's tree may sit at a commit its session made and never
 			// pushed, which a local ref or the pin alone would let go.
 			if (claimed && !tree.pushed) {
-				keep("its quest claims it, and no remote holds the commit it sits at");
+				keep(CLAIMED_UNHELD_COMMIT);
 			} else if (claimed && tree.leftUnpushed) {
-				keep(
-					"its quest claims it, and its history holds a commit no remote holds",
-				);
+				keep(CLAIMED_UNHELD_HISTORY);
 			} else if (tree.commitKept) {
 				reclaimable.push({ path: tree.path });
 			} else if (
@@ -344,7 +355,7 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		// session may come back to it there, as a detached one's may.
 		if (claimed && !tree.pushed && !freed.has(tree.path)) {
 			// Unnamed, so a sweep's keptFor counts these as one reason.
-			keep("its quest claims it, and no remote holds its branch");
+			keep(CLAIMED_UNHELD_BRANCH);
 			continue;
 		}
 		// Off its remote, the branch's commits are still kept by the branch,

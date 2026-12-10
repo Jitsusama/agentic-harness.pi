@@ -324,6 +324,9 @@ async function readAll(
 		stands: standingsTogether(read.map((one) => one.stands)),
 		...(typeof unread === "string" ? { unread } : {}),
 		...(unfreed === undefined ? { answers: claims } : { unfreed }),
+		// Sound whatever the switch says: what a claimed tree's work is
+		// put aside by, which takes nothing outright.
+		...(unsound === undefined ? { whole: claims } : {}),
 		...(blind === undefined ? {} : { blind }),
 	};
 }
