@@ -104,6 +104,8 @@ export interface AlongPlaces {
 	readonly now?: () => number;
 	/** How long the tree records may take to read. */
 	readonly within?: number;
+	/** The conversations the hosts' rosters keep, by session id; `rosterHolds` by default. */
+	readonly kept?: () => ReadonlyMap<string, string>;
 	/** Reads the tree records; off the thread by default (`recordsOff`). */
 	readonly read?: (dir: string) => Promise<RecordsRead>;
 }
