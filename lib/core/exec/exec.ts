@@ -61,6 +61,21 @@ export async function run(
  */
 const DETAIL_LIMIT = 2000;
 
+/**
+ * What `gh` says, and all it says, of an answer it could not read as
+ * JSON: one with no body, or one cut short.
+ */
+const UNREAD_ANSWER = "unexpected end of JSON input";
+
+/**
+ * What those words mean, said after them. They name neither the host
+ * nor what became of the call, so three merges on 10 December read as
+ * this side failing while the host was failing, and none said that a
+ * write may have gone through all the same.
+ */
+const UNREAD_ANSWER_MEANS =
+	"gh could not read the host's answer, which held nothing or was cut short: that is the host or the way to it failing, not what was asked of it. Whether it took effect is unknown, so read it back before asking again.";
+
 /** As much of both streams as says something, in the order they matter. */
 function failureDetail(result: ExecResult, command: string): string {
 	const said = [result.stderr.trim(), result.stdout.trim()]
@@ -72,5 +87,8 @@ function failureDetail(result: ExecResult, command: string): string {
 				? `${stream.slice(0, DETAIL_LIMIT)}\u2026`
 				: stream,
 		);
-	return said.join("\n") || `${command} exited nonzero`;
+	const detail = said.join("\n") || `${command} exited nonzero`;
+	return command === "gh" && detail.includes(UNREAD_ANSWER)
+		? `${detail}\n${UNREAD_ANSWER_MEANS}`
+		: detail;
 }
