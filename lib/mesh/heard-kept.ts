@@ -114,10 +114,11 @@ export interface CarriedHeard {
 	readonly dropped: number;
 	/**
 	 * Carried from the machine that kept them, as this machine's record
-	 * of its arrival says; kept here by a presence since gone; or kept
-	 * elsewhere with nothing here saying it came from there.
+	 * of its arrival says; kept here by a presence since gone; kept
+	 * elsewhere with nothing here saying it came from there; or kept
+	 * here in an entry that names no session.
 	 */
-	readonly from: "carried" | "gone" | "untold";
+	readonly from: "carried" | "gone" | "untold" | "unnamed";
 	/** Whether the log holds an entry kept on the machine it starts on. */
 	readonly known: boolean;
 }
