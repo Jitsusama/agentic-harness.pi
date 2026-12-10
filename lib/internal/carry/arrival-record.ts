@@ -52,6 +52,19 @@ export interface ArrivalRecord {
 	 */
 	readonly unlaid?: string;
 	/**
+	 * The quests above its own whose README it reads from a copy its
+	 * carry laid, since this machine's quests hold none, the farthest
+	 * first (above-copied.ts): its lead's rules are as old as that carry
+	 * until each is shared here by name.
+	 */
+	readonly copied?: readonly string[];
+	/**
+	 * What became of the session's steer of `unlaid`, and of `copied`:
+	 * a steer that failed is said on streams that die with the hold.
+	 */
+	readonly unlaidSteer?: "given" | "withheld" | "failed";
+	readonly copiedSteer?: "given" | "withheld" | "failed";
+	/**
 	 * Who carried it and why, where its carry said, and what became of
 	 * the session's steer of that. A steer dies with the copy that took
 	 * it, so this is where it is kept.

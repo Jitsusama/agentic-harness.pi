@@ -61,6 +61,8 @@ type ArrivalHome =
 			readonly whole: true;
 			/** Why the READMEs of the quests above its own weren't laid. */
 			readonly unlaid?: string;
+			/** The quests above whose README it reads from a carried copy. */
+			readonly copied?: readonly string[];
 	  }
 	| ArrivalLeft;
 
@@ -109,13 +111,18 @@ const MOST_UNLAID = 600;
  * word before it, whole or not. One that came whole without the
  * READMEs of the quests above its own says why, on one line: its
  * session started outside its lead's orchestration, which home would
- * otherwise learn only by asking it. Throws as {@link sayArriving}
- * does.
+ * otherwise learn only by asking it. One that reads READMEs above its
+ * quest from carried copies names those quests, which home cures by
+ * sharing each with that machine by name. Throws as
+ * {@link sayArriving} does.
  */
 export function sayArrivalHome(
 	scratch: string,
 	session: string,
-	arrival: Pick<ArrivalRecord, "at" | "whole" | "said" | "again" | "unlaid">,
+	arrival: Pick<
+		ArrivalRecord,
+		"at" | "whole" | "said" | "again" | "unlaid" | "copied"
+	>,
 	lacking: readonly string[],
 ): void {
 	put(
@@ -129,6 +136,9 @@ export function sayArrivalHome(
 					...(arrival.unlaid === undefined
 						? {}
 						: { unlaid: cutWhole(oneLine(arrival.unlaid), MOST_UNLAID) }),
+					...(arrival.copied === undefined || arrival.copied.length === 0
+						? {}
+						: { copied: arrival.copied }),
 				}
 			: leftOf(session, arrival, lacking),
 	);
