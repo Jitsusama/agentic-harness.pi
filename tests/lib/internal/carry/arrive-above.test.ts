@@ -71,7 +71,7 @@ function saying(from: string, above: unknown, more: object = {}): void {
  * An arrival on a room that takes up notes for whichever quest its done
  * file names: whether it came whole, and why its READMEs weren't laid.
  */
-async function arrivedTelling(from: string) {
+async function arrivedTelling(from: string, onRoom = true) {
 	const said: ArrivalLine[] = [];
 	const left: string[] = [];
 	const whole = await arrive({
@@ -85,7 +85,7 @@ async function arrivedTelling(from: string) {
 		say: (line) => said.push(line),
 		timed: () => {},
 		takeNotes: async () => 0,
-		aboveInto: dirname(scratchOf(from)),
+		...(onRoom ? { aboveInto: dirname(scratchOf(from)) } : {}),
 		aboveLeft: (why) => left.push(why),
 	});
 	return { whole, said, left };
@@ -164,6 +164,30 @@ describe("arriving with a session whose quest has quests above it", () => {
 		expect(existsSync(laid(first.from, LEAD)), "still as it was laid").toBe(
 			true,
 		);
+	});
+
+	// A pi runs the harness it was started with, so one started before
+	// carries took these along writes a done file that says none.
+	it("says so to whoever asked, where its done file says none, as an older pi's does", async () => {
+		const { from } = await carried();
+
+		const { whole, left } = await arrivedTelling(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(left).toEqual([
+			"Its done file names no README of the quests above QEST-20261107-CARRY1, as a harness from before carries took them along writes one: a pi runs the harness it was started or last reloaded with, whatever was laid on its machine since. So none was laid; a carry of it from a pi started or reloaded since brings them.",
+		]);
+	});
+
+	it("says nothing of it where it says there are none, or on a machine with the person's desk", async () => {
+		const none = await carried(undefined, { above: [] });
+		const unasked = await carried();
+
+		const onRoom = await arrivedTelling(none.from);
+		const atDesk = await arrivedTelling(unasked.from, false);
+
+		expect(onRoom.left, "a quest with none above it").toEqual([]);
+		expect(atDesk.left, "a desk holds its own quests").toEqual([]);
 	});
 
 	it("takes away what an earlier carry laid, where its done file says there are none now", async () => {

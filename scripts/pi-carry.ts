@@ -179,6 +179,7 @@ import {
 	keepTiming,
 	type Timed,
 } from "../lib/internal/carry/timings.ts";
+import { tellUnlaid } from "../lib/internal/carry/unlaid-told.ts";
 import {
 	getSection,
 	loadPackageConfig,
@@ -596,6 +597,9 @@ if (arriving) {
 		...(kept.length === 0
 			? []
 			: ["the logs kept before a copy was written over them"]),
+		...(whole && unlaid !== undefined
+			? ["the READMEs of the quests above its own that weren't laid"]
+			: []),
 	].join(" and ");
 	const tell = (): void => {
 		tellLeft(steerRoot(), session, leftWhere, {
@@ -605,6 +609,10 @@ if (arriving) {
 			before: kept,
 			...(record === undefined ? {} : { record }),
 		});
+		// One that isn't whole starts no pi here for them to lead.
+		if (whole && unlaid !== undefined) {
+			tellUnlaid(steerRoot(), session, unlaid, onAnother);
+		}
 		if (onAnother && what !== "") {
 			process.stderr.write(
 				`pi-carry: ${session} isn't steered of ${what}, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
@@ -646,7 +654,12 @@ if (arriving) {
 	// node's outbox, whole or not, where the window it left reads it.
 	if (onRoom()) {
 		try {
-			sayArrivalHome(scratch, session, ended, lacking);
+			sayArrivalHome(
+				scratch,
+				session,
+				{ ...ended, ...(unlaid === undefined ? {} : { unlaid }) },
+				lacking,
+			);
 		} catch (error) {
 			process.stderr.write(
 				`pi-carry: couldn't say home how this arrival ended: ${messageOf(error)}\n`,

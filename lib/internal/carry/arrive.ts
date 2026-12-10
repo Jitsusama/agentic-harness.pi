@@ -551,13 +551,24 @@ async function notesTaken(
  * the done file names another quest than the one whose scratch it
  * arrived in: one quest's handover never sets another's rules. A done
  * file that says none, as an older harness's, leaves what an earlier
- * carry laid. One that can't be laid is told to whoever asked and
- * fails nothing: a session without its lead's rules still starts.
+ * carry laid, and is told as that: a pi runs the harness it was
+ * started with, so one started before carries took these along still
+ * writes such a file, and the session it carried arrives outside its
+ * lead's orchestration. Each that isn't laid is told to whoever asked
+ * and fails nothing: a session without its lead's rules still starts.
  */
 function aboveLaid(arriving: Arriving, handover: Handover): void {
 	const { aboveInto } = arriving;
-	if (aboveInto === undefined || handover.above === undefined) return;
+	if (aboveInto === undefined) return;
 	const arrivedFor = basename(arriving.scratch);
+	if (handover.above === undefined) {
+		// Every carry says which it took, none among them, since they
+		// were taken along: only a done file from before says nothing.
+		arriving.aboveLeft?.(
+			`Its done file names no README of the quests above ${arrivedFor}, as a harness from before carries took them along writes one: a pi runs the harness it was started or last reloaded with, whatever was laid on its machine since. So none was laid; a carry of it from a pi started or reloaded since brings them.`,
+		);
+		return;
+	}
 	if (handover.quest !== arrivedFor) {
 		arriving.aboveLeft?.(
 			`Its done file names ${handover.quest}, not ${arrivedFor} it arrived for, so the READMEs of the quests above it weren't laid.`,
