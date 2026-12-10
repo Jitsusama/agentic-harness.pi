@@ -123,6 +123,42 @@ export function settleOnLoadedQuest(
 }
 
 /**
+ * Record this session in the registry restore and the mesh read, on
+ * its quest where it has one, and say that quest on the bus: the mesh
+ * made this session's peer before the record named its quest, and
+ * reads its work again when told. Answers the session recorded, or
+ * nothing where it is no tab a person could want back. Only a
+ * persisted interactive session is resumable: a fan-out runs without
+ * a session and a print run has no tab. The record is re-dated on a
+ * heartbeat and stamped by the signal that takes the tab away, since
+ * pi reports a closed tab as a quit.
+ */
+export function recordHere(
+	state: QuestState,
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+): string | undefined {
+	const sid = currentSessionId(ctx, undefined);
+	if (!sid || !isPersistedSession(ctx) || !(ctx.hasUI || hosted())) {
+		return undefined;
+	}
+	const sessionFile = sessionLogOf(ctx);
+	trackSession(
+		{
+			sessionId: sid,
+			cwd: ctx.cwd,
+			...(sessionFile ? { sessionFile } : {}),
+			...(state.questId ? { questId: state.questId } : {}),
+			...captureSessionIdentity(),
+			...startedWith(),
+		},
+		() => releaseSessionOnShutdown(state, sid),
+	);
+	if (state.questId && pi.events) saySessionQuest(pi.events, state.questId);
+	return sid;
+}
+
+/**
  * Answer the session's start, park and shutdown for its quest.
  * `stayed` is why a launched spawn stayed in this pi, said once the
  * first start has a screen.
@@ -206,31 +242,10 @@ export function followSessionLife(
 			firstWords = sayFirstWords(pi, ctx, currentSessionId(ctx, undefined));
 			if (state.questId) settleOnLoadedQuest(state, pi, ctx);
 			// Record every tab a person could want back, quest or not, so a
-			// later restart can reconstruct what was open together. Only a
-			// persisted interactive session is resumable: a fan-out runs
-			// without a session and a print run has no tab. The record is
-			// re-dated on a heartbeat and stamped by the signal that takes the
-			// tab away, since pi reports a closed tab as a quit. Best-effort.
-			const sid = currentSessionId(ctx, undefined);
-			if (sid && isPersistedSession(ctx) && (ctx.hasUI || hosted())) {
-				const sessionFile = sessionLogOf(ctx);
-				trackSession(
-					{
-						sessionId: sid,
-						cwd: ctx.cwd,
-						...(sessionFile ? { sessionFile } : {}),
-						...(state.questId ? { questId: state.questId } : {}),
-						...captureSessionIdentity(),
-						...startedWith(),
-					},
-					() => releaseSessionOnShutdown(state, sid),
-				);
-				// The mesh made this session's peer before the record just
-				// written named its quest, and reads its work again when told:
-				// the first turn's note then says who orchestrates it.
-				if (state.questId && pi.events) {
-					saySessionQuest(pi.events, state.questId);
-				}
+			// later restart can reconstruct what was open together, and say
+			// its quest: the first turn's note then says who orchestrates it.
+			const sid = recordHere(state, pi, ctx);
+			if (sid) {
 				settleMoveNote(sid, {
 					hosted: hosted() !== undefined,
 					reason: event.reason,
