@@ -47,8 +47,16 @@
  * was written since that file: an arrival starts pi though its record
  * couldn't be written, and places the log last, so until then the log
  * here is the old one, which that arrival is about to write over.
- * These are this machine's own files, so their times are compared as
- * they stand. It counts as back too where its log here holds a message
+ * Written since is not enough: pi adds an entry as it starts, before
+ * anything can ask, as where its thinking level differs from the
+ * log's, and that write is the start's own on the old log. An arrival
+ * places the log as a new file, so it is the one placed where it was
+ * made since that done file. Where the machine doesn't say when a
+ * file was made (made-at.ts), the log is read instead: one whose
+ * last entry is stamped since the done file was added to by a pi
+ * here. The files are this machine's own, so their times are compared
+ * as they stand; an entry's stamp is the clock's of whichever machine
+ * wrote it. It counts as back too where its log here holds a message
  * later than it left: it has run here since, as sessions did before
  * anything asked, so it lives here whatever a done file says, and
  * turning it away would only stop work under way. Only a message
@@ -100,6 +108,7 @@ import {
 	failedSaidIn,
 } from "./carry-failed.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
+import { bornAt } from "./made-at.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 
 /** A session's id as a file may be named for it: no path, no flag. */
@@ -124,6 +133,12 @@ export interface AwayAsked {
 	readonly log?: string;
 	/** Now, in epoch milliseconds. */
 	readonly now: number;
+	/**
+	 * When the file at a path was made, in epoch milliseconds, or
+	 * nothing where the filesystem doesn't say; the filesystem's own
+	 * word where none is given.
+	 */
+	readonly born?: (path: string) => number | undefined;
 }
 
 /** A session's newest carry from this machine, not come back from. */
@@ -271,12 +286,8 @@ function endOf(
 	}
 }
 
-/**
- * When the log line `line` says a message was written that shows the
- * session ran: nothing for any other entry, nor for a message whose
- * run was aborted, which only an assistant's says.
- */
-function messageAt(line: string): number | undefined {
+/** The entry the log line `line` holds, or nothing where it holds none. */
+function entryIn(line: string): Record<string, unknown> | undefined {
 	let entry: unknown;
 	try {
 		entry = JSON.parse(line);
@@ -284,8 +295,18 @@ function messageAt(line: string): number | undefined {
 		// A line cut short, or no entry.
 		return undefined;
 	}
-	if (typeof entry !== "object" || entry === null) return undefined;
-	const { type, timestamp, message } = entry as Record<string, unknown>;
+	return typeof entry === "object" && entry !== null
+		? (entry as Record<string, unknown>)
+		: undefined;
+}
+
+/**
+ * When the log line `line` says a message was written that shows the
+ * session ran: nothing for any other entry, nor for a message whose
+ * run was aborted, which only an assistant's says.
+ */
+function messageAt(line: string): number | undefined {
+	const { type, timestamp, message } = entryIn(line) ?? {};
 	if (type !== "message" || typeof timestamp !== "string") return undefined;
 	const said = (message ?? {}) as { stopReason?: unknown };
 	if (said.stopReason === "aborted") return undefined;
@@ -294,21 +315,64 @@ function messageAt(line: string): number | undefined {
 }
 
 /**
- * Whether the log at `path` holds a message later than `left`, by the
- * last message in its end: a log is only added to, so that is its
- * newest.
+ * When the log line `line` says an entry of any kind was written, as
+ * pi stamps one or as a number of milliseconds: nothing for a line
+ * that holds no entry, or one with no time that reads.
  */
-function ranSince(path: string, left: number): boolean {
+function entryAt(line: string): number | undefined {
+	const { timestamp } = entryIn(line) ?? {};
+	if (typeof timestamp === "number")
+		return Number.isFinite(timestamp) ? timestamp : undefined;
+	if (typeof timestamp !== "string") return undefined;
+	const at = Date.parse(timestamp);
+	return Number.isNaN(at) ? undefined : at;
+}
+
+/**
+ * The time `stamped` reads off the last line of the log at `path` it
+ * reads one off, looking in its end: a log is only added to, so that
+ * line is its newest of the kind. Nothing where no line there has one.
+ */
+function lastStamped(
+	path: string,
+	stamped: (line: string) => number | undefined,
+): number | undefined {
 	for (const most of LOG_END_BYTES) {
 		const end = endOf(path, most);
-		if (end === undefined) return false;
+		if (end === undefined) return undefined;
 		for (let i = end.lines.length - 1; i >= 0; i -= 1) {
-			const at = messageAt(end.lines[i] ?? "");
-			if (at !== undefined) return at > left;
+			const at = stamped(end.lines[i] ?? "");
+			if (at !== undefined) return at;
 		}
-		if (end.whole) return false;
+		if (end.whole) return undefined;
 	}
-	return false;
+	return undefined;
+}
+
+/** Whether the log at `path` holds a message later than `left`. */
+function ranSince(path: string, left: number): boolean {
+	const at = lastStamped(path, messageAt);
+	return at !== undefined && at > left;
+}
+
+/**
+ * Whether the log at `path`, written since `came`, was placed since
+ * then and not only added to by a pi here. `born` is when the
+ * filesystem says the file was made: an arrival places the log as a
+ * new file, while a pi here adds to the one it found, so a log made
+ * since `came` is the one placed, whatever a pi added after. Where the
+ * filesystem doesn't say, the log's last entry stands in: one stamped
+ * since `came` was added here, which also reads a placed log as added
+ * to once a pi here has written an entry that is no message.
+ */
+function placedSince(
+	path: string,
+	born: number | undefined,
+	came: number,
+): boolean {
+	if (born !== undefined) return born > came;
+	const added = lastStamped(path, entryAt);
+	return added === undefined || added <= came;
 }
 
 /**
@@ -523,14 +587,16 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 	if (!wrong && asked.log !== undefined && ranSince(asked.log, left)) {
 		return undefined;
 	}
-	const placed = asked.log === undefined ? undefined : writtenAt(asked.log);
+	const { log } = asked;
+	const written = log === undefined ? undefined : writtenAt(log);
+	const born = log === undefined ? undefined : (asked.born ?? bornAt)(log);
 	const back = every.some((quest) => {
 		const scratch = join(workspaces, quest);
 		const record = arrivalRecordOf(scratch, session);
 		const arrived = writtenAt(record);
 		if (arrived !== undefined && arrived >= left && !saysNotWhole(record))
 			return true;
-		if (placed === undefined) return false;
+		if (log === undefined || written === undefined) return false;
 		return namesIn(join(scratch, HANDOVER)).some((machine) => {
 			if (sameMachine(machine, here)) return false;
 			const came = handed(
@@ -538,7 +604,12 @@ export function carriedAway(asked: AwayAsked): Away | undefined {
 				session,
 				now,
 			)?.at;
-			return came !== undefined && came > left && placed > came;
+			return (
+				came !== undefined &&
+				came > left &&
+				written > came &&
+				placedSince(log, born, came)
+			);
 		});
 	});
 	if (back) return undefined;

@@ -870,6 +870,32 @@ which paces nothing, keeps such trees as before.
 A session that joins a snapshot as a sweep takes it finds it gone
 once its own claim is written, and cuts it afresh.
 
+A holder whose record names no pid namespace is ended only by a
+sweep in the machine's first pid namespace. An older version of
+this code wrote such records, and a sweep in a nested namespace
+(a seat with a process table of its own) sees no process of any
+other seat, so it read every one of them as ended: from inside one
+seat, 408 of 500 worktree records and 13 of 16 of another
+provider's trees read so, their holders running beside it. Such a
+sweep now keeps those trees whole, judged by neither the ended
+rules nor the idle ones, which take what the ended rules keep; and
+tidy and reclaim there keep them too. So does a reader that lists
+namespaces and can't read its own, which may be such a seat. Its
+log line counts them in `heldUntold`, and in `heldUnseen` the
+trees it kept with no holder seen running for another reason:
+from a seat, mostly a holder whose record names another seat's
+namespace, and else that the machine's processes couldn't be read
+well enough to end one. A tree a record with a holder seen
+running keeps, or something in use, is in neither. The outside
+runner's journal line says both. Left as it was: what a session
+asks of a tree by name (taking one up, releasing it, marking or
+re-owning it) still ends such a holder, since refusing would bar
+a seat from every worktree an older version filed; so a release
+inside one seat can still remove a shared snapshot that such a
+holder in another seat reads, and a session re-owning its trees
+still drops such a holder from a record it shares. A half-removed
+tree such a holder joined is kept and counted in neither.
+
 A snapshot a session still open holds goes too, once nothing has
 used it for four hours: clean, with no untracked file, at its pin,
 not locked and holding no submodules. Its use is the latest of its
@@ -1317,8 +1343,18 @@ running, and so does one a host's roster keeps. The roster is asked
 only of a session whose record stands here: one with no record
 counts as not running, whatever a roster keeps. An arrival killed
 between putting its tree in place and its record leaves a record
-that names the folder put aside, so the session's next return
-there is refused until a person moves the tree out. A tree an arrival made before arrivals wrote such records
+that names the folder put aside. Where that record is a carry's
+own, the session's next return there is refused until a person
+moves the tree out. Where it is the work tool's, of a tree it
+cut, and no carry's record names the place, the word says
+nothing of the folder that stands and the tree is judged as
+before any arrival, by what the carried tree builds on: the
+session has its way back, and a carry the record lists still
+moves nothing. It costs that a return with only unsaved edits is
+refused there, and that a folder made again at the place since
+reads as that stale word does: on the carried branch at a commit
+the carried tree builds on, it is put aside as the session's
+own, kept whole. A tree an arrival made before arrivals wrote such records
 stays where it stands until a person moves it out of the place.
 The records read are this account's own, so a room whose
 sessions keep separate state folders judges by less than that; a

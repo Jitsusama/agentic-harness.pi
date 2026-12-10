@@ -91,7 +91,9 @@
  * again, put the tree aside, kept whole; one that names a folder
  * since put aside, as where an arrival was killed between putting its
  * tree in place and this record, refuses the session's next return
- * until a person moves the tree out.
+ * until a person moves the tree out where it is a carry's own, and
+ * has that return judged by git again where it is the work tool's
+ * own, of a tree it cut (earlier-tree.ts).
  *
  * What it doesn't do: take a session off a record once it is carried
  * on. The record is what a return finds its tree by, so it stays; and
@@ -326,9 +328,11 @@ export async function holdArrived(
 				await memory.rememberHeldByUs(carried, NO_PROCESS, how);
 			} catch {
 				// The record names the session all the same, so the tree is
-				// held. One that doesn't say which folder stands there keeps
-				// a later return from putting it aside; one that lacks this
-				// carry lets it, started again, put the tree aside, kept whole.
+				// held. A carry's own that doesn't say which folder stands
+				// there keeps a later return from putting it aside; the work
+				// tool's own, of a tree it cut, has that return judged by git
+				// again. One that lacks this carry lets it, started again,
+				// put the tree aside, kept whole.
 			}
 			return undefined;
 		}
