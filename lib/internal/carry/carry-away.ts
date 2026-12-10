@@ -23,11 +23,11 @@
  * session. Whole or not, no carry places anything where placing would
  * take out the last copy of a snapshot's work (last-copy.ts).
  *
- * A session file larger than the largest a mycelium share carries goes
- * gzipped, named with `.gz`, which arriving unzips; any other goes as
- * it is, so a machine whose harness can't unzip still takes it. One
- * still larger once gzipped is refused, saying so, and no done file is
- * written for it.
+ * A session file past 64 MiB goes gzipped, named with `.gz`, which
+ * arriving unzips; any other goes as it is, so a machine whose harness
+ * can't unzip still takes it. One whose gzip is larger than a mycelium
+ * share takes, or longer than an arrival unzips one to, is refused,
+ * saying so, and no done file is written for it (log-copy.ts).
  *
  * Everything a carry writes is staged in the quest scratch's tmp/, which
  * the share never reads, and renamed into the handover only once the
@@ -52,7 +52,6 @@ import {
 	type HandedTree,
 	type Handover,
 	readHandover,
-	SHARE_LARGEST_FILE,
 	sizesIn,
 	underHome,
 	withinHome,
@@ -69,7 +68,7 @@ import {
 	refusedAsUnfinished,
 	refusedAsUnread,
 } from "./last-copy.ts";
-import { copyBeside, sized, ZIPPED } from "./log-copy.ts";
+import { copyBeside, SHARE_TAKES, sized, ZIPPED } from "./log-copy.ts";
 import type { CarriedNote } from "./notes.ts";
 import { whyTopElsewhere } from "./own-top.ts";
 import {
@@ -125,7 +124,7 @@ export interface Carrying {
 	readonly notes?: readonly CarriedNote[];
 	/** The README of each quest above its own, the nearest first (above.ts). */
 	readonly above?: readonly CarriedAbove[];
-	/** The largest session file that goes as it is; `SHARE_LARGEST_FILE` unless a test names one. */
+	/** The largest file the share takes; `SHARE_TAKES` unless a test names one, which a log then goes gzipped past. */
 	readonly largestFile?: number;
 	/**
 	 * A time its done file says none before (handover.ts's `at`), as
@@ -207,7 +206,7 @@ async function carryAll(
 	const exec = ownSettingsAsideOnRoom(carrying.exec, carrying.room);
 	const watch = carrying.watch ?? stopwatch(Date);
 	// The file first, so one refused takes no tree's time.
-	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
+	const largest = carrying.largestFile ?? SHARE_TAKES;
 	const { file } = session;
 	const pins = pinsOf(carrying.pinned ?? [], into, home, session.id);
 	// Said before anything is staged, which could change none of it, for
@@ -449,7 +448,7 @@ export async function carryQuestTrees(
 	into: string,
 	home: string,
 	quest: string,
-	largest = SHARE_LARGEST_FILE,
+	largest = SHARE_TAKES,
 	watch: Stopwatch = stopwatch(Date),
 	pinned: readonly string[] = [],
 	room?: RoomTrees,

@@ -1107,6 +1107,14 @@ once every file it names is in place:
 }
 ```
 
+A session's file goes as it is up to 64 MiB and gzipped past that,
+named with `.gz`, which arriving unzips. Every file but the done
+file is held to the 512 MiB mycelium's share takes, a log's gzip
+included, and a log longer than the 2 GiB an arrival unzips one to
+is refused where it leaves. A carry refused so writes no done file,
+and its session stays. Until a log is whole on the other machine
+its session runs on neither, so a long log is a long wait.
+
 Paths are within home, since the other machine's home is
 elsewhere. `bundle` holds the commits no remote has and is absent
 when a remote has them all; `needs` names what a remote holds that
