@@ -30,7 +30,16 @@ apart from every act, so nothing that trusts the person's
 nothing of its own would be lost: a background job out, a lease
 it or its hands hold, a rebase halted in a tree it holds, a
 message queued, a prompt open or words typed each refuse at
-once. A run under way is let end its turn first, up to ten
+once. So does a tree a room wouldn't take. A steer may hold
+`takes`, a string: the line the room it goes to declared of
+its own pi-carry (`pi-carry takes`,
+[`lib/internal/carry/arrival-takes.ts`](../../../lib/internal/carry/arrival-takes.ts)),
+which its node copies, or `unsaid` for a room that declared
+none. Where it holds one, a tree bound for the room's shared
+trees refuses unless the word says the room's arrival makes
+such a tree, saying whether the room declared none or the
+word that came can't be read; a steer with no `takes` is
+judged by the room's name alone. A run under way is let end its turn first, up to ten
 minutes, and its own leases then count too. A background
 command that only waits and reads, such as a loop polling a
 log, refuses nothing: the close stops it, and a note written

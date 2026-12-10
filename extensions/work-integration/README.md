@@ -833,7 +833,13 @@ What is held is every file, so a secret git ignored is now an object
 in the repository's store, shared by every worktree of it, and a
 push that mirrors every ref carries `refs/pi-aside/` with it.
 Never a tree a quest claims or one nothing recorded the cutting of,
-and only once its HEAD has stood still a day. A tree whose work
+and only once its HEAD has stood still a day. A tree kept for such
+work that a run does not put aside says every reason after its
+keep: the run paces no removals, as one inside a session's host
+doesn't; a quest claimed it, spent or not; nothing recorded its
+cutting; git didn't read a snapshot's reflog; or its HEAD is not
+known to have stood still a day. A run remembers the keep alone,
+so a later run that may put the work aside does. A tree whose work
 can't be held whole is put back as it was, its index byte for byte,
 and kept saying both reasons: a rebase, merge, pick, revert or
 bisect part way; a submodule or a repository inside it; a file git
