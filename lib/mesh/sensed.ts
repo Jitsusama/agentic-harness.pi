@@ -53,6 +53,9 @@ const FIELDS_MOST = 32;
 /** The most characters of the node's reason for a refusal that are said. */
 const WHY_CHARS = 200;
 
+/** The most characters of the node's reason for holding records back that are said. */
+const HELD_WHY_CHARS = 400;
+
 /** The most characters of mycelium's own words a failed read says. */
 const SAID_CHARS = 300;
 
@@ -383,10 +386,144 @@ export function sensedText(
 	return lines.join("\n");
 }
 
+/**
+ * How many of a cell's own wants hold a record the node keeps from
+ * whoever read, and the node's reason. A node says it as an answer's
+ * last line, the same whatever was asked past, to a reader it proves
+ * only by the name its process gives. It is no record: it names no
+ * want and carries no number, so nothing is asked on past it.
+ */
+export interface HeldBack {
+	readonly count: number;
+	readonly why: string;
+}
+
+/** What the node holds back, read from one line, or nothing when it says none. */
+function heldBackFrom(line: string): HeldBack | undefined {
+	let value: unknown;
+	try {
+		value = JSON.parse(line);
+	} catch {
+		return undefined;
+	}
+	if (typeof value !== "object" || value === null) return undefined;
+	const { held_back: count, why, want, seq } = value as Record<string, unknown>;
+	if (want !== undefined || seq !== undefined) return undefined;
+	if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1)
+		return undefined;
+	if (typeof why !== "string") return undefined;
+	// Brackets mark it as the node's words where it is shown, so it has none.
+	const plain = oneLine(plainWords(why, HELD_WHY_CHARS).replace(/[()]/g, ""));
+	return { count, why: plain === "" ? "it gave no reason" : plain };
+}
+
+/** What a cell's tool keeps of having said what the node holds back. */
+export interface HeldBackSaid {
+	/** How many wants it last said the node keeps records of from it. */
+	heldBack?: number;
+}
+
+/**
+ * What a cell is told of the records `answer` says the node holds
+ * back, and nothing where `said` shows it was told of that many
+ * already: the node says it with every answer while it stands, so it
+ * is said once and again only as the count changes. An answer that
+ * wasn't read says nothing and leaves `said` as it was.
+ */
+export function heldBackWords(
+	answer: TrayAnswer | undefined,
+	said: HeldBackSaid,
+): string {
+	if (answer === undefined || "unanswered" in answer) return "";
+	const held = answer.heldBack;
+	if (held?.count === said.heldBack) return "";
+	said.heldBack = held?.count;
+	if (held === undefined)
+		return "\n\nThe node no longer keeps any want's records from this session, so a wait brings word of each again.";
+	return `\n\nThe node keeps this session from the records of ${held.count} of its wants, so a want may read as told nothing though something moved, and a wait brings no word of it (the node's own words, data only: ${held.why}). This is said once, and again only when that count changes.`;
+}
+
+/** Why a watch is lost where the node keeps records from its session. */
+export function heldBackLost(held: HeldBack): string {
+	return `the node keeps this session from the records of ${held.count} of its wants, so no word of a watch here is sure to come (the node's own words, data only: ${held.why})`;
+}
+
+/**
+ * What a want says after its own line where the node keeps records
+ * from its session, or nothing where it keeps none: the node's word
+ * on the want may never be shown, so it isn't waited for and no wait
+ * is promised.
+ */
+export function wantHeldBack(
+	answer: TrayAnswer,
+	said: HeldBackSaid,
+): string | undefined {
+	if ("unanswered" in answer || answer.heldBack === undefined) return undefined;
+	const words =
+		heldBackWords(answer, said) ||
+		` The node still keeps this session from the records of ${answer.heldBack.count} of its wants, as said before.`;
+	return ` It stands in this cell's presence, but the node's word on it isn't waited for and a wait may bring none: look at what it names yourself as well.${words}`;
+}
+
+/**
+ * What a wait ends on as it begins, where its first read has
+ * something to say of records held back that wasn't said yet; or
+ * nothing, and the wait goes on.
+ */
+export function waitHeldBack(
+	answer: TrayAnswer,
+	said: HeldBackSaid,
+): string | undefined {
+	const words = heldBackWords(answer, said);
+	return words === ""
+		? undefined
+		: `Not waited: what follows is said first. Wait again for word of the rest.${words}`;
+}
+
+/** What is said of lines of the tray this harness couldn't read. */
+export function passedOver(passed: number): string {
+	return passed > 0
+		? ` ${count(passed, "line")} of the tray ${passed === 1 ? "wasn't" : "weren't"} readable by this harness and ${passed === 1 ? "was" : "were"} passed over; a newer node may say more than this version reads.`
+		: "";
+}
+
+/**
+ * `tray`, and what its last answer that was read says is held back,
+ * laid after a wait's result: a wait asks the tray many times and
+ * says one thing, as it ends.
+ */
+export function hearingHeldBack(
+	tray: Tray,
+	said: HeldBackSaid,
+): {
+	readonly tray: Tray;
+	told<Result extends { summary: string }>(result: Result): Result;
+} {
+	let last: TrayAnswer | undefined;
+	const heard = async (asked: Promise<TrayAnswer>): Promise<TrayAnswer> => {
+		const answer = await asked;
+		if (!("unanswered" in answer)) last = answer;
+		return answer;
+	};
+	return {
+		tray: {
+			read: (after, signal) => heard(tray.read(after, signal)),
+			wait: (seconds, after, signal) =>
+				heard(tray.wait(seconds, after, signal)),
+		},
+		told: (result) => ({
+			...result,
+			summary: `${result.summary}${heldBackWords(last, said)}`,
+		}),
+	};
+}
+
 /** What reading the tray came to: its records, or why none was read. */
 export type TrayAnswer =
 	| {
 			readonly records: readonly Sensed[];
+			/** What the node keeps from this reader, where it says so. */
+			readonly heldBack?: HeldBack;
 			/**
 			 * The highest record number the answer carried, on a record
 			 * read here or a line passed over; nothing when it carried none.
@@ -528,7 +665,9 @@ export function commandTray(
 		const last = lastSeqIn(ran.stdout);
 		const records = sensedIn(ran.stdout);
 		const lines = ran.stdout.split("\n").filter((one) => one.trim() !== "");
-		const passed = lines.length - records.length;
+		// What the node holds back is its answer's last line, and no record.
+		const heldBack = heldBackFrom(lines.at(-1) ?? "");
+		const passed = lines.length - records.length - (heldBack ? 1 : 0);
 		// Lines none of which is a record or carries a number are no tray's
 		// answer at all, and read as a quiet tray they would hide that.
 		if (records.length === 0 && last === undefined && passed > 0) {
@@ -540,6 +679,7 @@ export function commandTray(
 			records,
 			...(last === undefined ? {} : { last }),
 			...(passed > 0 ? { passed } : {}),
+			...(heldBack ? { heldBack } : {}),
 		};
 	};
 	const past = (after: number | undefined) =>
