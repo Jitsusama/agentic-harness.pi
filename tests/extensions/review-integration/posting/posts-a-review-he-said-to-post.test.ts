@@ -28,9 +28,10 @@ beforeEach(() => {
 	// What a session heard and showed is kept for the process: each
 	// case starts as a pi just started with no words on its command line.
 	for (const kept of [
-		"pi:review-typed-words",
 		"pi:review-shown-and-typed",
 		"pi:review-asked:2",
+		"pi:review-begun",
+		"pi:persons-typed-lines",
 		"agentic-harness.pi/first-prompt",
 	]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
@@ -72,9 +73,9 @@ const session = (pull: number) => {
 		},
 		"api user": { stdout: JSON.stringify({ login: "joel", name: "Joel" }) },
 	});
-	const hears = (text: string) =>
+	const hears = (text: string, streamingBehavior?: "followUp") =>
 		stub.lifecycle.get("input")?.(
-			{ type: "input", text, source: "interactive" },
+			{ type: "input", text, source: "interactive", streamingBehavior },
 			WINDOW,
 		);
 	const call = async (params: object) => {
@@ -113,18 +114,55 @@ describe("his line saying to post a review, typed before it was written", () => 
 		expect(posts()).toBe(1);
 	});
 
-	it("posts a draft he had seen, changed as his line asked and shown again in that run", async () => {
+	// What he read is what his word was for: "post the review", typed
+	// of a draft he was shown, lets no other form of it go.
+	it("reaches no other form of a draft he had read when he typed", async () => {
 		const { hears, drafts, shows, publishes, posts } = session(932);
 		await drafts("comment");
 		await shows();
-		hears("make it an approval and post the review");
+		hears("post the review");
 		await drafts("approve");
 		await shows();
 
-		expect(await publishes()).toContain(
-			"Posted an approval on Shopify/world#932, as shown",
-		);
+		expect(await publishes()).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("still posts a draft he had read as he read it", async () => {
+		const { hears, drafts, shows, publishes, posts } = session(937);
+		await drafts();
+		await shows();
+		hears("post the review");
+
+		expect(await publishes()).toContain("because the person typed");
 		expect(posts()).toBe(1);
+	});
+
+	// Queued behind a run under way, his line is read by the next: what
+	// the run going writes was written without it.
+	it("reaches no draft begun by a run it waits behind", async () => {
+		const { hears, drafts, shows, publishes, runEnds, posts } = session(938);
+		hears("land a new review", "followUp");
+		await drafts();
+		await shows();
+		const before = await publishes();
+		await runEnds();
+		await drafts("approve");
+		await shows();
+
+		expect(before).toMatch(REFUSED);
+		expect(await publishes()).toContain("because the person typed");
+		expect(posts()).toBe(1);
+	});
+
+	it("is no line that asks a review and says to post nothing of it", async () => {
+		const { hears, drafts, shows, publishes, posts } = session(939);
+		hears("go ahead and review it");
+		await drafts();
+		await shows();
+
+		expect(await publishes()).toMatch(REFUSED);
+		expect(posts()).toBe(0);
 	});
 
 	it("posts nothing the tool has not shown, and goes once it has", async () => {
