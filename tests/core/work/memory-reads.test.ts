@@ -270,3 +270,41 @@ it("holds in a listing's one reading each tree already naming this session, a tr
 		"a broker with no memory settles none",
 	).toEqual([]);
 });
+
+// What is held answers a folder once, by this session's own record of
+// it, so a caller asking whose a folder is must be shown every record.
+it("answers every record filed of a folder held once, the one another filed beside this session's included", async () => {
+	const provider = {
+		id: "git",
+		specificity: 1,
+		appliesTo: () => true,
+		ensure: async () => {
+			throw new Error("nothing is cut here");
+		},
+		release: async () => undefined,
+	};
+	const memory = createTreeMemory(cut);
+	const one = tree("one");
+	memory.remember({
+		...one,
+		identity: { key: "one-twin", shareable: false },
+		providerId: "another",
+	});
+	const broker = createTreeBroker({ providers: () => [provider], memory });
+	await broker.used(one);
+
+	expect(
+		broker.held().map((held) => held.identity.key),
+		"held once",
+	).toEqual(["one"]);
+	expect(
+		broker
+			.filed()
+			.map((held) => `${held.identity.key} by ${held.providerId}`)
+			.sort(),
+	).toEqual(["one by git", "one-twin by another"]);
+	expect(
+		createTreeBroker([provider]).filed(),
+		"a broker with no memory has none filed",
+	).toEqual([]);
+});
