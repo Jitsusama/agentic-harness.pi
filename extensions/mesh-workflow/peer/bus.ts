@@ -246,8 +246,9 @@ export function onBus(m: MeshState, f: Handing) {
 		m.onNoModelUntold = undefined;
 	});
 
-	// The session's quest changed: its work is read again now, so what
-	// the new quest marks holds from the first word said on it.
+	// The session's quest changed, or was recorded at its start: its work
+	// is read again now, so what the quest marks holds from the first
+	// word said on it.
 	if (m.pi.events) onSessionQuest(m.pi.events, () => m.peer?.refresh());
 
 	// A quest or document ended: its orchestrator hears it from the mesh,
