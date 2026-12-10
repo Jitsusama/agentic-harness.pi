@@ -3,6 +3,7 @@
  * may begin, and the stamp and the one pass under way that say so.
  */
 
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -126,6 +127,19 @@ describe("a pass's stamp", () => {
 		expect(await lastPass(stamp), "began is no number").toBe(undefined);
 		fs.writeFileSync(stamp, "7");
 		expect(await lastPass(stamp), "no object").toBe(undefined);
+	});
+
+	it("says no pass for a stamp longer than a pass writes, or a pipe at its name", async () => {
+		const stamp = path.join(folder, ".aged.json");
+		fs.writeFileSync(
+			stamp,
+			JSON.stringify({ began: 3, pad: "x".repeat(5_000) }),
+		);
+		expect(await lastPass(stamp), "a stamp past the most read").toBe(undefined);
+
+		fs.rmSync(stamp);
+		execFileSync("mkfifo", [stamp]);
+		expect(await lastPass(stamp), "a pipe nobody writes to").toBe(undefined);
 	});
 
 	it("is neither read nor written through a link laid at its name", async () => {

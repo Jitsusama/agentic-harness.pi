@@ -48,6 +48,7 @@ import { bundleTree } from "../../core/work/carry.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import type { CarriedAbove } from "./above.ts";
 import { patchChanges } from "./changes.ts";
+import type { RanBehind } from "./current-code.ts";
 import {
 	doneFileOf,
 	type HandedTree,
@@ -58,7 +59,7 @@ import {
 	withinHome,
 	writeHandover,
 } from "./handover.ts";
-import { folderAt, heldOnce } from "./held-once.ts";
+import { folderAt, folderNamed, heldOnce } from "./held-once.ts";
 import {
 	checkoutSaid,
 	GIT_GAVE_UP,
@@ -125,6 +126,12 @@ export interface Carrying {
 	readonly notes?: readonly CarriedNote[];
 	/** The README of each quest above its own, the nearest first (above.ts). */
 	readonly above?: readonly CarriedAbove[];
+	/**
+	 * The harness its session ran and the one this machine had in its
+	 * place, where they differ (current-code.ts's `ranBehind`): its done
+	 * file names both, so whoever reads it knows which code made it.
+	 */
+	readonly harness?: RanBehind | undefined;
 	/** The largest file the share takes; `SHARE_TAKES` unless a test names one, which a log then goes gzipped past. */
 	readonly largestFile?: number;
 	/**
@@ -140,6 +147,11 @@ export interface Carrying {
 	 * carries what it can.
 	 */
 	readonly whole?: boolean;
+	/**
+	 * Trees among `trees` a whole carry goes without where they are
+	 * refused: its quest's, which only go along (quest-trees-along.ts).
+	 */
+	readonly optional?: readonly string[];
 	/**
 	 * Times the carry's steps: its session file, each tree and its done
 	 * file, a refused tree said to have failed. A carry no one times keeps
@@ -234,9 +246,12 @@ async function carryAll(
 		pins,
 		carrying.room?.store,
 	);
-	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
-		throw new CarryNotWhole(trees);
-	}
+	const optional = new Set(
+		(carrying.optional ?? []).map((path) => folderNamed(path, home)),
+	);
+	const keeps = (one: TreeCarried) =>
+		one.kind === "refused" && !optional.has(folderNamed(one.path, home));
+	if (carrying.whole && trees.some(keeps)) throw new CarryNotWhole(trees);
 	// Whole or not: placing would take the earlier done file out, where
 	// a tree this carry tried was refused for it.
 	const last = await lastCopiesOf(carrying.exec, pins, trees);
@@ -259,6 +274,7 @@ async function carryAll(
 			? {}
 			: { notes: carrying.notes }),
 		...(carrying.above === undefined ? {} : { above: carrying.above }),
+		...(carrying.harness === undefined ? {} : { harness: carrying.harness }),
 		// Sized where they are staged, before placing moves them.
 		...sizesIn(stage.folder, [
 			...(sessionFile === undefined ? [] : [sessionFile]),

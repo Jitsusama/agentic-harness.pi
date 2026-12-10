@@ -6,6 +6,7 @@ import {
 	judgedByNode,
 	type SessionSaid,
 	spentByNode,
+	unsaidByNodes,
 } from "../../../lib/core/work/node-frees.ts";
 
 /** A reader's answer of `lines`, then its count of them. */
@@ -525,5 +526,113 @@ describe("why the node's word counts a tree unspent", () => {
 		expect(why([[said("/trees/a", { one: watched })]], ["one", "two"])).toBe(
 			"its records here name other sessions than the node was asked of",
 		);
+	});
+});
+
+describe("the trees every node says nothing of", () => {
+	/** A record's line of `tree` whose one session the node knows nothing of. */
+	const nothing = (tree: string, claim: string, session = "old") =>
+		said(tree, { [session]: { is: "unknown" } }, "kept", claim);
+	/** A record's line of `tree` whose one session the node says runs. */
+	const running = (tree: string, claim: string) =>
+		said(tree, { live: { is: "runs" } }, "kept", claim);
+	const asked = (lines: readonly ClaimSaid[], trees = ["/trees/a"]) =>
+		unsaidByNodes({ answers: [lines], trees, real: written });
+
+	it("names a tree whose every record's line says nothing of its sessions", () => {
+		expect(
+			asked([
+				nothing("/trees/a", "one.json"),
+				nothing("/trees/a", "two.json", "older"),
+			]),
+		).toEqual(["/trees/a"]);
+	});
+
+	it("names none a second record's line says a session of runs", () => {
+		const lines = [
+			nothing("/trees/a", "one.json"),
+			running("/trees/a", "two.json"),
+		];
+
+		expect(asked(lines), "the silent record read first").toEqual([]);
+		expect(asked([...lines].reverse()), "and read last").toEqual([]);
+		expect(
+			judgedByNode({
+				answers: [lines],
+				records: [record("/trees/a", "old", "live")],
+				trees: ["/trees/a"],
+				real: written,
+			}),
+			"where the word's own reason stops at the silent record",
+		).toEqual([{ tree: "/trees/a", why: "no node says a record of it free" }]);
+	});
+
+	it("names none another node says more of than nothing", () => {
+		expect(
+			unsaidByNodes({
+				answers: [
+					[nothing("/trees/a", "one.json")],
+					[running("/trees/a", "one.json")],
+				],
+				trees: ["/trees/a"],
+				real: written,
+			}),
+		).toEqual([]);
+	});
+
+	it("names none a record around it or within it is said more of", () => {
+		expect(
+			asked(
+				[
+					nothing("/trees/a", "one.json"),
+					running("/trees/a/src", "within.json"),
+					nothing("/trees/b/src", "inner.json"),
+					running("/trees/b", "around.json"),
+				],
+				["/trees/a", "/trees/b/src"],
+			),
+		).toEqual([]);
+	});
+
+	it("names none a node frees a record of", () => {
+		expect(
+			asked([
+				nothing("/trees/a", "one.json"),
+				said("/trees/a", { gone: watched }, "free", "two.json"),
+			]),
+		).toEqual([]);
+	});
+
+	it("names none no line is of itself", () => {
+		expect(asked([nothing("/trees/a/src", "within.json")])).toEqual([]);
+		expect(asked([])).toEqual([]);
+	});
+
+	it("names none a record of which names no session", () => {
+		expect(
+			asked([
+				nothing("/trees/a", "one.json"),
+				said("/trees/a", {}, "kept", "two.json"),
+			]),
+		).toEqual([]);
+	});
+
+	it("names none while a record names no tree, as it may be of any", () => {
+		expect(
+			asked([
+				nothing("/trees/a", "one.json"),
+				said(undefined, { old: { is: "unknown" } }, "kept", "nowhere.json"),
+			]),
+		).toEqual([]);
+	});
+
+	it("knows a tree by another spelling of its path", () => {
+		expect(
+			unsaidByNodes({
+				answers: [[nothing("/link/a", "one.json")]],
+				trees: ["/trees/a"],
+				real: (path) => path.replace("/link/", "/trees/"),
+			}),
+		).toEqual(["/trees/a"]);
 	});
 });

@@ -75,7 +75,7 @@ import {
 	type TreeMemory,
 } from "./memory.ts";
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
-import { judgedByNode, NO_NODE_FREES } from "./node-frees.ts";
+import { judgedByNode, NO_NODE_FREES, unsaidByNodes } from "./node-frees.ts";
 import { blindSaid, type NodeTally } from "./node-stands.ts";
 import {
 	bringHome,
@@ -172,6 +172,7 @@ import {
 	orphanedTrees,
 } from "./tidy.ts";
 import { pinnedCommit } from "./tree.ts";
+import { asideWereItSpent, countedHere, talliedHere } from "./unknown-here.ts";
 
 /** The provider a git worktree's record names. */
 const GIT_WORKTREE = "git-worktree";
@@ -201,6 +202,14 @@ const SWEEP_STATUS_AT_ONCE = 1;
  * its unit's clock, loses no more than this much of its judging.
  */
 const VERDICTS_SAVED_EVERY_MS = 30 * 1000;
+
+/**
+ * How long a run's count by this machine's own signs is given: a
+ * listing of the logs' folders and a walk of every process's files,
+ * seconds on a healthy disk, and no more of a run's end than this on
+ * one that isn't.
+ */
+const HERE_WITHIN_MS = 20 * 1000;
 
 /**
  * Why an ended tree on a branch no remote holds is kept, judged now or
@@ -934,6 +943,11 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 	// rest after.
 	let pastStandingDown = false;
 	let home: ReturnType<typeof bringHome>;
+	// Set where a run has trees to count by this machine's own signs,
+	// and asked as it ends, whichever way it ends.
+	let countsHere: (() => Promise<void>) | undefined;
+	/** What the run had kept as its walk of the ended trees ended. */
+	let keptAsEnded: readonly LeftTree[] | undefined;
 	try {
 		// Asked once its turn is won, before anything is asked, read or
 		// removed: a run that begins under an armed act does none of its
@@ -1228,6 +1242,95 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 				outcome.node.asideUnspent = asideUnspent;
 			}
 		}
+		// What this machine's own signs say of the waiting trees every
+		// node says nothing of, counted and no more (unknown-here.ts): a
+		// node says free only of a session it watched end, so such a
+		// claim is one no word will ever spend. No tree goes by it. Which
+		// trees are asked of is settled here, by the nodes' whole word;
+		// the signs are read as the run ends, so the count spends none of
+		// the judging's time and is said by a run that ends part way too.
+		/** The claimed trees a stash was made on, as each listing finds them. */
+		const stashedHere = new Set<string>();
+		const unsaidAt = new Map(
+			waiting.map((tree) => [tree.path, resolved(tree.path)]),
+		);
+		const unsaid =
+			deps.betweenIdleTakes === undefined ||
+			deps.notEndedHere === undefined ||
+			whole === undefined
+				? []
+				: unsaidByNodes({
+						answers: whole,
+						trees: [...new Set(unsaidAt.values())],
+						real,
+					});
+		if (unsaid.length > 0) {
+			const letGo = "held" in asked ? asked.idleMayTake : undefined;
+			const unrecordedAt = new Set([...unattributed].map(resolved));
+			// A tree the run took is found by the path it had while it stood.
+			const at = (path: string) => unsaidAt.get(path) ?? resolved(path);
+			countsHere = async () => {
+				const tally = outcome.node;
+				// A run that stood down gave the machine way, and reads no more.
+				if (tally === undefined || outcome.stoodDownFor !== undefined) return;
+				const began = awake();
+				const here = await countedHere({
+					trees: unsaid,
+					records: deps.memory.recall(),
+					real,
+					letGo,
+					went: new Set(outcome.taken.map((tree) => at(tree.path))),
+					withinMs: HERE_WITHIN_MS,
+					...(deps.notEndedHere === undefined
+						? {}
+						: { notEnded: deps.notEndedHere.bind(deps) }),
+					...(deps.unseenLook === undefined && weighing === undefined
+						? {}
+						: {
+								carried: (session: string, tree: string) =>
+									firstLook(session, listedBy.get(tree) ?? []),
+							}),
+					...(deps.busyAmong === undefined
+						? {}
+						: { busyAmong: deps.busyAmong.bind(deps) }),
+				});
+				if (here === undefined) return;
+				// The keep the ended walk made of each, not one the idle
+				// phase made after it.
+				const whys = new Map(
+					(keptAsEnded ?? outcome.kept).map((one) => [at(one.path), one.why]),
+				);
+				const refused = new Set(outcome.refused.map((tree) => at(tree.path)));
+				const still = (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS;
+				const would = new Map(
+					[...here.ended].map((path) => {
+						const why = whys.get(path);
+						return [
+							path,
+							asideWereItSpent({
+								...(why === undefined ? {} : { kept: why }),
+								// One neither kept nor refused was never reached.
+								left:
+									left.has(path) || (why === undefined && !refused.has(path)),
+								byClaimAlone:
+									why !== undefined &&
+									(CLAIM_KEEPS.has(why) || why === CLAIMED_STASHED),
+								notAside: NOT_ASIDE,
+								claimed: ASIDE_CLAIMED,
+								unguarded:
+									!stashedHere.has(path) &&
+									!unrecordedAt.has(path) &&
+									headStillSince(path, still),
+							}),
+						] as const;
+					}),
+				);
+				const said = talliedHere(here.stays, would);
+				if (said !== undefined) tally.unknownHere = said;
+				if (here.fault !== undefined) tally.unknownHereFault = here.fault;
+				tally.unknownHereMs = Math.round(awake() - began);
+			};
+		}
 		/**
 		 * Why a tree the word spent no longer counts so, as it is about to
 		 * go: its record read afresh and every link followed anew, and a
@@ -1324,6 +1427,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			} finally {
 				// A take throwing ends the run, and what it judged before stays.
 				endedKept.save();
+				keptAsEnded = [...outcome.kept];
 			}
 			stepEnds("ended");
 			await dropSettledBranches(
@@ -1367,6 +1471,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 							rank: (path) =>
 								place.get(resolved(path)) ?? Number.MAX_SAFE_INTEGER,
 							paced,
+							stashed: stashedHere,
 						});
 					} finally {
 						// As each repository's share of a slice ends, so a run killed
@@ -1776,6 +1881,15 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			markEnded(deps.lockPath, ended - short);
 		}
 		release();
+		// After the lock is given back, as it takes nothing: a count that
+		// fails is said and ends no run.
+		try {
+			await countsHere?.();
+		} catch (error) {
+			if (outcome.node !== undefined) {
+				outcome.node.unknownHereFault = messageOf(error);
+			}
+		}
 	}
 	return outcome;
 }
@@ -2549,6 +2663,8 @@ async function sweepRepository(
 		 * every repository and slice, so only the first goes unpaused.
 		 */
 		paced: { takes: number };
+		/** Hears each claimed tree a stash was made on, where it truly lies. */
+		stashed: Set<string>;
 	},
 ): Promise<void> {
 	const { outcome } = held;
@@ -2721,7 +2837,10 @@ async function sweepRepository(
 			},
 		);
 		for (const tree of worktrees) {
-			if (tree.stashed === true) stashedAt.add(resolved(tree.path));
+			if (tree.stashed === true) {
+				stashedAt.add(resolved(tree.path));
+				held.stashed.add(resolved(tree.path));
+			}
 		}
 		// The others were asked nothing, so they would read as clean: the
 		// plan sees only this sweep's own, and can offer nothing else.

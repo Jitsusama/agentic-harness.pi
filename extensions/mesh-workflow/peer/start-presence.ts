@@ -10,15 +10,19 @@ import {
 	sessionCwd,
 	type sessionOwner,
 } from "../../../lib/core/session/index.ts";
+import { arrivedFrom } from "../../../lib/internal/carry/arrival-from.ts";
 import { CARRY_FAILED_STEPS } from "../../../lib/internal/carry/carry-failed.ts";
 import { fenceKindOf } from "../../../lib/internal/carry/fence.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
+import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import {
 	type CarriedHeard,
 	HEARD_KEPT,
 	heardCarriedIn,
 	heardKeeper,
 	heardSaid,
+	type TakenUp,
+	takesNoneUp,
 } from "../../../lib/mesh/heard-kept.ts";
 import { landingKeeper } from "../../../lib/mesh/landing-history.ts";
 import { ledAreasAt } from "../../../lib/mesh/led-areas.ts";
@@ -56,7 +60,7 @@ import type { MeshState } from "./mesh.ts";
 /** What a session is told when it takes up the senses it said elsewhere. */
 export const SENSES_CARRIED = "mesh-senses-carried";
 
-/** What a session is told when it takes up the groups and stops it was carried with. */
+/** What a session is told of the groups and stops its log kept, and which it took up. */
 export const HEARD_CARRIED = "mesh-heard-carried";
 
 /** What a session is told when its work sets joined groups aside. */
@@ -130,27 +134,36 @@ export function presenceAtStart(
 	const keepSenses = sensesKeeper(branch, here, (senses) =>
 		m.pi.appendEntry(SENSES_KEPT, senses),
 	);
-	// The groups it joined and the stops it set there, which stood in a
-	// presence that stayed behind (heard-kept.ts).
-	const carriedHeard = heardCarriedIn(branch, here);
-	const keepHeard = heardKeeper(branch, here, (heard) =>
+	const held = heldBefore(m.presences, session, kept);
+	// The groups it joined and the stops it set as its log last kept
+	// them, which stood in a presence that stayed behind or is gone,
+	// and whether this machine says it came from where they were kept
+	// (heard-kept.ts).
+	const carriedHeard = heardCarriedIn(branch, here, {
+		session,
+		...(previous !== undefined && previous !== session ? { previous } : {}),
+		stood:
+			(held.of(session) ??
+				(previous !== undefined && previous !== session
+					? held.of(previous)
+					: undefined)) !== undefined,
+		arrivedFrom: () =>
+			arrivedFrom(session, m.env.PI_QUEST_WORKSPACES || questWorkspacesRoot()),
+	});
+	const keepHeard = heardKeeper(branch, here, session, (heard) =>
 		m.pi.appendEntry(HEARD_KEPT, heard),
 	);
-	// Kept only once what it was carried with is taken up, so the log
-	// never says of this machine what an older presence here held.
+	// Kept only once what its log kept is taken up, so the log never
+	// says of this machine what a presence here held before that.
 	let keepingHeard = false;
 	const peer = localPeer({
 		live: () => m.live,
 		session,
 		cwd: sessionCwd(started),
 		records: m.paths,
-		presences: sayingHeard(
-			heldBefore(m.presences, session, kept),
-			session,
-			(joined, stops) => {
-				if (keepingHeard) keepHeard(joined, stops);
-			},
-		),
+		presences: sayingHeard(held, session, (joined, stops) => {
+			if (keepingHeard) keepHeard(joined, stops);
+		}),
 		// Read at each publish, so the desktop matches this peer's
 		// window by its exact title after a quest renames the session.
 		title: () =>
@@ -212,30 +225,33 @@ export function presenceAtStart(
 			),
 	});
 	m.peer = peer;
-	// Kept as it starts, so the log says what stands here: what it was
-	// carried with, as said here so no later start takes it up again,
-	// or what its presence here held before its log kept any.
+	// Kept as it starts, so the log says what stands here: what it took
+	// up, as said here so no later start reads it again, or what its
+	// presence here held before its log kept any.
 	try {
 		keepSenses(peer.senses);
 	} catch {
 		// With no log to write to, a carry finds none, as before.
 	}
 	if (carried && carried.senses.length > 0) tellCarried(m, carried);
-	const refused = carriedHeard ? heardTakenUp(peer, carriedHeard) : [];
+	const taken = carriedHeard ? heardTakenUp(peer, carriedHeard) : undefined;
+	const said =
+		carriedHeard && taken ? heardSaid(carriedHeard, taken) : undefined;
+	// Told before it is kept as said here: the groups it took none of
+	// and the stops it has to set again stand nowhere but in those
+	// words, so a log that kept them untold would have no later start
+	// say them. Where it can't be told, this runtime keeps none, so the
+	// entry stays the newest: the next start tells one kept elsewhere,
+	// or one naming no session, again. One read as gone it does not,
+	// since this start's presence stands by then. A send throws at
+	// once only on a runtime gone stale or not yet bound, whose log
+	// can't be written to either, so no runtime lives on keeping none.
+	if (said !== undefined && !tellHeard(m, said)) return peer;
 	keepingHeard = true;
 	try {
 		keepHeard(peer.joined, peer.stops);
 	} catch {
 		// With no log to write to, a carry finds none, as before.
-	}
-	if (
-		carriedHeard &&
-		carriedHeard.joined.length +
-			carriedHeard.stops.length +
-			carriedHeard.dropped >
-			0
-	) {
-		tellHeard(m, carriedHeard, refused);
 	}
 	return peer;
 }
@@ -265,43 +281,62 @@ function sayingHeard(
 }
 
 /**
- * Has `peer` hold the groups and stops it was `carried` with, in place
- * of whatever an older presence here gave it: a group it left where it
- * was is left here, and a stop it lifted there is lifted. Answers the
- * carried groups it isn't in after, as a peer in as many as it may be
- * joins no more.
+ * Has `peer` join the groups its log kept (`carried`), and says what
+ * that left of them and of what a presence here held. Nothing is
+ * taken up where nothing here says it came from the machine that kept
+ * them, or the entry kept here names no session, and what is said
+ * then is which of them it isn't in and which of its stops don't
+ * stand. A group a presence here held beyond them is left only where
+ * the log holds an entry kept here; a presence older than any entry
+ * keeps its groups, which no entry could say it left. No stop is set
+ * or lifted: a stop is told to the peer it is set on, so the session
+ * sets its own again.
  */
-function heardTakenUp(peer: Peer, carried: CarriedHeard): string[] {
-	for (const group of peer.joined) {
-		if (!carried.joined.includes(group)) peer.leave(group);
+function heardTakenUp(peer: Peer, carried: CarriedHeard): TakenUp {
+	const stands = peer.stops.map((stop) => stop.address);
+	const unset = carried.stops
+		.map((stop) => stop.address)
+		.filter((address) => !stands.includes(address));
+	if (takesNoneUp(carried)) {
+		const refused = carried.joined.filter(
+			(group) => !peer.groups.includes(group),
+		);
+		return { refused, left: [], stayed: [], unset, standing: [] };
 	}
+	const beyond = peer.joined.filter((group) => !carried.joined.includes(group));
+	const left = carried.known ? beyond : [];
+	for (const group of left) peer.leave(group);
 	for (const group of carried.joined) peer.join(group);
-	for (const stop of peer.stops) peer.lift(stop.address);
-	for (const stop of carried.stops) peer.stop(stop);
-	return carried.joined.filter((group) => !peer.groups.includes(group));
+	return {
+		refused: carried.joined.filter((group) => !peer.groups.includes(group)),
+		left,
+		stayed: carried.known ? [] : beyond,
+		unset,
+		standing: stands.filter(
+			(address) => !carried.stops.some((stop) => stop.address === address),
+		),
+	};
 }
 
 /**
- * Tell the session once which groups it is in again and which stops
- * stand again after its carry, and which it couldn't join. Steered, as
- * it asks nothing of it now. It never stops the start.
+ * Tell the session once what its start read of the groups and stops
+ * its log kept, in the words `said`, and say whether it was told.
+ * Steered, as it asks nothing of it now. It never stops the start.
  */
-function tellHeard(
-	m: MeshState,
-	carried: CarriedHeard,
-	refused: readonly string[],
-) {
+function tellHeard(m: MeshState, said: string): boolean {
 	try {
 		m.pi.sendMessage(
 			{
 				customType: HEARD_CARRIED,
-				content: heardSaid(carried, refused),
+				content: said,
 				display: true,
 			},
 			{ deliverAs: "steer" },
 		);
+		return true;
 	} catch {
 		// A runtime that can't be sent to isn't told; what it holds stands.
+		return false;
 	}
 }
 

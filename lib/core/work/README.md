@@ -31,7 +31,7 @@ as the runner of the subagent that cut it is left to that subagent.
 
 ## The Work Section
 
-The package config's `work` section keys two things by a checkout's
+The package config's `work` section keys three things by a checkout's
 common git folder, taken by its real path with no trailing slash
 (`byGitFolder` in `fetch-rule-config.ts`):
 
@@ -43,6 +43,12 @@ common git folder, taken by its real path with no trailing slash
   the remote's ref already holds what is pushed, and a check that
   fails or runs past its time refuses the push, naming the check,
   how it ended, how to rerun it and its last 40 lines.
+- `pushRoads`: a command that carries each push in place of git's
+  own, written and bounded as a push check is (`push-road.ts`).
+  `publish.ts` runs it after the check, as `<run> <tree> <branch>`;
+  it exits 0 once the remote holds the commit and 10 where the
+  remote refused, and where it fails any other way git pushes and
+  the answer says so.
 
 Beside those it holds one switch, `nodeWordFrees`, which only as
 `true` lets the node's word take a claimed tree outright
@@ -55,6 +61,11 @@ With it on, a tree the node says `lesser` counts as spent only once
 its caller's `leftUnseen` finds no sign of a session of it having
 left alive (`node-frees.ts`): one look (`unseenLook`) for a sweep's
 first pass over every tree, and an ask afresh as each tree goes.
+
+A sweep that paces its removals also counts, and only counts, the
+claimed trees every node says nothing of by what this machine itself
+holds of their sessions (`unknown-here.ts`): read as the run ends,
+for a bounded time, with no tree taken and no keep changed by it.
 
 An entry written wrong is left out, and that checkout fetches and
 pushes as it always did. `extensions/work-integration/README.md`

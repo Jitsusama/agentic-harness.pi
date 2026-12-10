@@ -8,6 +8,8 @@
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HEARD_CARRIED } from "../../../extensions/mesh-workflow/peer/start-presence.ts";
+import { HEARD_KEPT } from "../../../lib/mesh/heard-kept.ts";
 import { presenceFileName } from "../../../lib/mesh/presence.ts";
 import { PRESENCE_KEPT } from "../../../lib/mesh/worker-presences.ts";
 import {
@@ -135,6 +137,42 @@ describe("a session on a room, saying its presence to the node", () => {
 			keptOf(again.entries).map((one) => Object.keys(one.data as object)),
 			"what it took is marked taken",
 		).toEqual([["taken"]]);
+	});
+
+	// Its file went with its connection, so only what its log kept of
+	// its presence says it stood here: read from the folder alone, the
+	// groups its log kept would be taken up as a gone presence's, and
+	// the session told its presence was gone at every reload.
+	it("is told nothing of the groups its log kept, back from a reload", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		const branch: unknown[] = [];
+		const { held, fire, tools, entries } = await startedOnARoom(branch);
+		await joined(held, tools);
+		await fire("session_shutdown", { reason: "reload" });
+		branch.push(
+			...entries.map(({ type, data }) => ({
+				type: "custom",
+				customType: type,
+				data,
+			})),
+		);
+		expect(
+			entries.filter((one) => one.type === HEARD_KEPT).at(-1)?.data,
+			"its log kept the group, for the reload to read",
+		).toMatchObject({ joined: ["#skynet"], session });
+		const before = presences(held).length;
+
+		const again = await startSession(room(), {}, branch);
+
+		await vi.waitFor(() =>
+			expect(
+				presences(held).slice(before).at(-1)?.groups,
+				"said again with the group",
+			).toContain("#skynet"),
+		);
+		expect(
+			again.sent.filter((one) => one.message.customType === HEARD_CARRIED),
+		).toEqual([]);
 	});
 
 	// The round on #2886: a runtime that died keeping nothing came back

@@ -52,6 +52,9 @@ export const fixture: {
 	// that fakes one; with none, running a command fails as it would
 	// with no such program.
 	exec?: (command: string, args: readonly string[]) => Promise<ExecResult>;
+	// Which messages pi refuses to send, throwing, as a runtime gone
+	// stale does; with none, every message is sent.
+	unsent?: (message: Sent["message"]) => boolean;
 } = {
 	root: "",
 	paths: { mesh: "", sessions: "", quests: "" },
@@ -68,6 +71,7 @@ beforeEach(() => {
 		quests: join(fixture.root, "quests"),
 	};
 	fixture.exec = undefined;
+	fixture.unsent = undefined;
 	mkdirSync(fixture.paths.sessions, { recursive: true });
 	writeFileSync(
 		join(fixture.paths.sessions, `${session}.json`),
@@ -160,6 +164,8 @@ export async function startSession(
 ) {
 	// No machine's owners file: a test reads only the one it writes.
 	env.PI_OWNERS_FILE ??= join(fixture.root, "no-owners.txt");
+	// No machine's quest workspaces: a test reads only the arrival it records.
+	env.PI_QUEST_WORKSPACES ??= join(fixture.root, "no-workspaces");
 	// No machine's runtime folder either: one left unnamed falls back, on a
 	// Mac, to its cache folder, where the machine's own node answers.
 	if (!env.XDG_RUNTIME_DIR && !env.AGENTS_RUNTIME_DIR) {
@@ -196,8 +202,10 @@ export async function startSession(
 			),
 		registerTool: (tool: { name: string }) =>
 			tools.set(tool.name, tool as never),
-		sendMessage: (message: Sent["message"], options?: unknown) =>
-			sent.push({ message, options }),
+		sendMessage: (message: Sent["message"], options?: unknown) => {
+			if (fixture.unsent?.(message)) throw new Error("this runtime is stale");
+			sent.push({ message, options });
+		},
 		sendUserMessage: (text: string) => said.push(text),
 		appendEntry: (type: string, data: unknown) =>
 			type.endsWith(LEDGER)

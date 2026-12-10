@@ -41,6 +41,7 @@ import {
 	parkAfterMs,
 	parkedPath,
 	parkedSessions,
+	parkedSessionsRead,
 	parkSwitch,
 	promptIn,
 	readParked,
@@ -403,7 +404,25 @@ describe("the sessions a park marker names", () => {
 
 	it("are none where no marker was ever written", () => {
 		expect(parkedSessions(folder)).toEqual([]);
+		expect(parkedSessionsRead(folder), "read, and none").toEqual([]);
 	});
+
+	// Whoever may read every folder lists this one all the same.
+	it.skipIf(process.getuid?.() === 0)(
+		"are not read where the markers' folder stands and can't be listed",
+		() => {
+			writeParked(marker("s-1"), folder);
+			const markers = dirname(parkedPath("s-1", folder));
+			chmodSync(markers, 0o000);
+
+			try {
+				expect(parkedSessionsRead(folder)).toBeUndefined();
+				expect(parkedSessions(folder), "none to ask of").toEqual([]);
+			} finally {
+				chmodSync(markers, 0o700);
+			}
+		},
+	);
 
 	// Whatever boot wrote it: a caller that asks whether one is parked
 	// asks that of each, and this only says whom to ask it of.

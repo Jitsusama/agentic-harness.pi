@@ -19,6 +19,11 @@
  * run in the tree before the push, and one that fails stops it, since a
  * check found failing only at the gate costs a push and a gate's wait.
  * A push the remote already holds runs none, so a no-op stays free.
+ *
+ * A checkout whose owner names a push road (`push-road.ts`) has its
+ * push carried by it, after the check and in place of git's own push;
+ * only where the road itself fails does git push, and the answer says
+ * that it did.
  */
 
 import { quote } from "../../shell/parse.ts";
@@ -29,6 +34,8 @@ import {
 	spawnExec,
 } from "../exec/index.ts";
 import type { PushCheck } from "./push-checks.ts";
+import type { RoadOutcome, RoadPush } from "./push-road.ts";
+import { boundedTail, lastLines, TAIL_LINES } from "./said-tail.ts";
 import { ask } from "./tree-git.ts";
 
 /** Where a branch went, or why it did not. */
@@ -51,6 +58,10 @@ export type PushOutcome =
 			checkedOverChanges?: TrackedChanges;
 			/** Why the checkout's push check was due but not run. */
 			unchecked?: string;
+			/** The checkout's push road that carried it, as its run text. */
+			byRoad?: string;
+			/** Why its push road didn't carry it, so git's own push did. */
+			roadFailed?: string;
 			/** Why the branch was pushed but could not be given its upstream. */
 			untracked?: string;
 	  }
@@ -60,6 +71,8 @@ export type PushOutcome =
 			remote: string;
 			/** Why its upstream couldn't be set, when a checked push tried. */
 			untracked?: string;
+			/** Why its push road failed before git found the remote holding it. */
+			roadFailed?: string;
 	  }
 	| {
 			kind: "refused";
@@ -182,20 +195,12 @@ export interface PublisherDeps {
 	 * never runs outside that fence (#2557's round, A).
 	 */
 	unrunnable?: string;
+	/** Carries a push by its checkout's road, where it names one (`push-road.ts`). */
+	road?: (push: RoadPush) => Promise<RoadOutcome | undefined>;
 }
 
-/** How many of a failed check's last lines its refusal shows. */
-const CHECK_TAIL_LINES = 40;
-
-/** The most of one line a refusal shows, since one line can be a whole report. */
-const CHECK_LINE_CHARS = 400;
-
-/** The most of a failed check's tail a refusal shows, in characters. */
-const CHECK_TAIL_CHARS = 6000;
-
-/** The code units that open a surrogate pair, which no cut may end on. */
-const HIGH_SURROGATE_FIRST = 0xd800;
-const HIGH_SURROGATE_LAST = 0xdbff;
+/** What git's own push is taken to have said where a road carried it. */
+const CARRIED: ExecResult = { code: 0, stdout: "", stderr: "" };
 
 /** A check's shell text, run by bash in the tree, stopped past its seconds. */
 function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
@@ -464,11 +469,8 @@ function checkFailed(
 			: `It exited ${ran.code}.`;
 	// Read from each stream's end, never split whole, since a check may
 	// print far more than is shown (#2557's light round, D).
-	const err = lastLines(ran.stderr.trimEnd(), CHECK_TAIL_LINES);
-	const out = lastLines(
-		ran.stdout.trimEnd(),
-		CHECK_TAIL_LINES - err.lines.length,
-	);
+	const err = lastLines(ran.stderr.trimEnd(), TAIL_LINES);
+	const out = lastLines(ran.stdout.trimEnd(), TAIL_LINES - err.lines.length);
 	const lines = [...out.lines, ...err.lines];
 	const tail = boundedTail(lines);
 	const cut = out.more || err.more || tail.length < lines.length;
@@ -485,62 +487,9 @@ function checkFailed(
 	].join("\n\n");
 }
 
-/**
- * The last of `lines` a refusal shows: at most its last lines, each cut
- * to a line's most, and no more than the tail's most in all, so a
- * check printing a report on one line can't fill the answer (#2557's
- * round, D).
- */
-function boundedTail(lines: readonly string[]): string[] {
-	const tail: string[] = [];
-	let left = CHECK_TAIL_CHARS;
-	for (const line of lines.slice(-CHECK_TAIL_LINES).reverse()) {
-		const kept = wholeCharacters(line, CHECK_LINE_CHARS);
-		const shown =
-			kept.length < line.length
-				? `${kept}... (${line.length - kept.length} more characters)`
-				: line;
-		if (shown.length > left) break;
-		left -= shown.length;
-		tail.unshift(shown);
-	}
-	return tail;
-}
-
-/**
- * The last `most` lines of `stream`, found from its end, and whether
- * any came before them.
- */
-function lastLines(
-	stream: string,
-	most: number,
-): { lines: string[]; more: boolean } {
-	const lines: string[] = [];
-	let end = stream.length;
-	while (lines.length < most && end > 0) {
-		const start = stream.lastIndexOf("\n", end - 1) + 1;
-		lines.unshift(stream.slice(start, end).replace(/\r$/, ""));
-		end = start - 1;
-	}
-	return { lines, more: end > 0 };
-}
-
-/**
- * The first `most` code units of `line`, one fewer where the cut would
- * split a surrogate pair: a lone half in a tool's answer can make a
- * provider refuse every later request (#2557's light round, B).
- */
-function wholeCharacters(line: string, most: number): string {
-	if (line.length <= most) return line;
-	const before = line.charCodeAt(most - 1);
-	const splits =
-		before >= HIGH_SURROGATE_FIRST && before <= HIGH_SURROGATE_LAST;
-	return line.slice(0, splits ? most - 1 : most);
-}
-
 /** Publish with plain git. */
 export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
-	const { exec, checks, runCheck = runInTree, unrunnable } = deps;
+	const { exec, checks, runCheck = runInTree, unrunnable, road } = deps;
 
 	return {
 		async push(treePath, options = {}) {
@@ -677,6 +626,32 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 
 			await fetchesBranch(exec, treePath, remote, branch);
 
+			// The checkout's road, where it names one, in place of git's own
+			// push (`push-road.ts`). A road that itself failed leaves the push
+			// to git, said either way it ends, since a carrier's fault
+			// refuses nobody's work.
+			const carried = await road?.({
+				treePath,
+				remote,
+				branch,
+				pushing,
+				replace: options.replace === true,
+				lease: leased,
+			});
+			if (carried?.kind === "refused") {
+				return { kind: "refused", branch, reason: carried.reason };
+			}
+			const byRoad = carried?.kind === "sent" || carried?.kind === "held";
+			const roadFailed = carried?.kind === "failed" ? carried.why : undefined;
+			const refused = (reason: string): PushOutcome => ({
+				kind: "refused",
+				branch,
+				reason:
+					roadFailed === undefined
+						? reason
+						: `${branch} was not pushed. First ${roadFailed}\n\nThen git's own push was tried:\n\n${reason}`,
+			});
+
 			const args = ["-C", treePath, "push"];
 			// Lease, never bare force. The lease is what turns "overwrite it"
 			// into "overwrite it if it is still what I last saw".
@@ -691,9 +666,15 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				running !== undefined || (due === "held" && unrunnable === undefined)
 					? pushing
 					: undefined;
+			// A bare lease is read when git runs. After a road that failed,
+			// which may have run for minutes and fetched, that would lease
+			// what arrived meanwhile, so the lease read before it is named:
+			// where none was read, the branch as absent, which replaces
+			// nothing the remote holds and still lets a first push go.
+			const bare = checked === undefined && roadFailed === undefined;
 			if (options.replace) {
 				args.push(
-					checked === undefined
+					bare
 						? "--force-with-lease"
 						: `--force-with-lease=refs/heads/${branch}:${leased ?? ""}`,
 				);
@@ -704,18 +685,16 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				checked === undefined ? branch : `${checked}:refs/heads/${branch}`,
 			);
 
-			const result = await exec("git", args);
+			const result = byRoad ? CARRIED : await exec("git", args);
 			if (result.code !== 0) {
 				const said = [result.stderr.trim(), result.stdout.trim()]
 					.filter((stream) => stream !== "")
 					.join("\n");
 				const stale = said.includes("stale info");
 				if (stale) {
-					return {
-						kind: "refused",
-						branch,
-						reason: `${remote}/${branch} moved since this tree last fetched it, so the lease was refused rather than overwriting work that arrived in the meantime. Fetch, look at what landed, then push again.\n\n${said}`,
-					};
+					return refused(
+						`${remote}/${branch} moved since this tree last fetched it, so the lease was refused rather than overwriting work that arrived in the meantime. Fetch, look at what landed, then push again.\n\n${said}`,
+					);
 				}
 
 				// A branch that has diverged from its remote, which git reports with a
@@ -742,18 +721,12 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 						mine && theirs
 							? `${remote}/${branch} has ${theirs} ${theirs === "1" ? "commit" : "commits"} this branch does not, and ${branch} has ${mine} ${mine === "1" ? "commit" : "commits"} it does not. `
 							: `${branch} and ${remote}/${branch} have diverged. `;
-					return {
-						kind: "refused",
-						branch,
-						reason: `${apart}Git refused rather than dropping either side.\n\nIf you rebased this branch, that is your own history rewritten: push again with replace, which is a lease and still refuses if the remote moved since this tree last fetched. If somebody else pushed, fetch and read what landed first. Git's own hint below suggests pulling, which would merge their work into your rebase.\n\n${said}`,
-					};
+					return refused(
+						`${apart}Git refused rather than dropping either side.\n\nIf you rebased this branch, that is your own history rewritten: push again with replace, which is a lease and still refuses if the remote moved since this tree last fetched. If somebody else pushed, fetch and read what landed first. Git's own hint below suggests pulling, which would merge their work into your rebase.\n\n${said}`,
+					);
 				}
 
-				return {
-					kind: "refused",
-					branch,
-					reason: said || `git push exited ${result.code}`,
-				};
+				return refused(said || `git push exited ${result.code}`);
 			}
 
 			// Git says this on stdout or stderr depending on version, and it
@@ -761,11 +734,12 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			// politely did nothing.
 			const said = `${result.stdout}\n${result.stderr}`;
 			await recordRemote(exec, treePath, remote, branch, pushing);
+			// A road sets no upstream, as a push by its commit sets none.
 			const untracked =
-				!tracked && checked !== undefined
+				!tracked && (checked !== undefined || byRoad)
 					? await setUpstream(exec, treePath, remote, branch)
 					: undefined;
-			if (said.includes("Everything up-to-date")) {
+			if (carried?.kind === "held" || said.includes("Everything up-to-date")) {
 				// A checked push that changed nothing still wrote its upstream,
 				// so a failure there is said here too (#2557's light round 4, A).
 				return {
@@ -773,6 +747,7 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 					branch,
 					remote,
 					...(untracked !== undefined ? { untracked } : {}),
+					...(roadFailed !== undefined ? { roadFailed } : {}),
 				};
 			}
 
@@ -790,6 +765,8 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				...(check !== undefined && unrunnable !== undefined
 					? { unchecked: unrunnable }
 					: {}),
+				...(carried?.kind === "sent" ? { byRoad: carried.road } : {}),
+				...(roadFailed !== undefined ? { roadFailed } : {}),
 			};
 		},
 	};

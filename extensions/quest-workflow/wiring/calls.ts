@@ -26,7 +26,7 @@ import { currentSessionId } from "../verbs/shared.ts";
 import { keepQuestWeights } from "../weights.ts";
 import { defaultWorkspaceRoot } from "../workspace.ts";
 import { updateScoreboard } from "./scoreboard.ts";
-import { settleOnLoadedQuest } from "./session.ts";
+import { recordHere, settleOnLoadedQuest } from "./session.ts";
 
 /** What an `agent_before_settle` handler may return, as pi 0.87 defines it. */
 interface BeforeSettleResult {
@@ -120,10 +120,13 @@ export function watchToolCalls(
 			keepDoingSaid(state, currentSessionId(ctx, undefined), ctx.ui);
 		}
 		// A quest the log named that a slow walk hid at the start loads now,
-		// and this session settles on it as its start would have.
+		// and this session settles on it as its start would have: recorded
+		// on it and the quest said, since until now its record named none
+		// and the mesh read no orchestrator above it.
 		const tried = retryPendingQuest(state, pi);
 		if (tried === "loaded") {
 			settleOnLoadedQuest(state, pi, ctx);
+			recordHere(state, pi, ctx);
 			updateScoreboard(state, ctx);
 		}
 		if (tried === "gone") sayLetGo(pi, ctx);

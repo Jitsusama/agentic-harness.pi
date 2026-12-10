@@ -48,6 +48,11 @@ export const AGE_EVERY_MS = 24 * 60 * 60 * 1000;
 /** The file that says when the folder was last walked, and what went. */
 const STAMP = ".aged.json";
 
+/** The stamp of the pass over the compiled code kept in `folder`. */
+export function agedCompiledStamp(folder: string): string {
+	return join(folder, STAMP);
+}
+
 /** What a pass did: whether it walked, and what it removed. */
 export interface AgedCompiled {
 	readonly walked: boolean;
@@ -97,7 +102,7 @@ export function ageCompiledInState(
 
 async function aged(folder: string, how: CompiledAging): Promise<AgedCompiled> {
 	const now = how.now ?? Date.now();
-	const stamp = join(folder, STAMP);
+	const stamp = agedCompiledStamp(folder);
 	const none = { walked: false, removed: 0, folders: 0 };
 	// A pass that never said it ended was cut short by its pi ending,
 	// and short-lived ones begin as many as any: it holds off an hour,

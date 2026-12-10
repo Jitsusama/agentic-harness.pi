@@ -330,8 +330,8 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 		save();
 	};
 	return {
-		say(kind, said, now = new Date(), asked = undefined) {
-			wants.say(kind, said, now, asked);
+		say(kind, said, now = new Date(), asked = undefined, heldCall = false) {
+			wants.say(kind, said, now, asked, heldCall);
 			keep(kind, said, now, asked, false);
 		},
 		sayAnswered(said, asked) {

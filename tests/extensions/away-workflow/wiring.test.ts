@@ -594,6 +594,187 @@ describe("a session on a room", () => {
 		expect(isAway(), "one said with none").toBe(true);
 	});
 
+	// A seat that went away by a call of its own, in a run no line of the
+	// person's began or joined, had no door back: home's `here` was
+	// written before the absence, and a seat nobody types in is told
+	// they are back by no line. Nobody said such an absence, so the
+	// model's word ends it where home, asked then, says they are here.
+	// Home's `here` is no sign that they are at the machine, only that
+	// they never said there that they left: an absence their own line
+	// or command began in the seat is theirs, and keeps to a typed line.
+	/** A seat away by a call in a run that no line of the person's began. */
+	async function awayUnbidden(mark: unknown = { mark: "here", written: LEFT }) {
+		const { home, taken } = await onRoomWhere(mark);
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.fire("agent_start");
+		await room.goAway("carry on my own order");
+		return { room, home, taken };
+	}
+
+	it("takes the model's word that they are back where home says they are here", async () => {
+		const { room } = await awayUnbidden();
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode has ended in this session");
+		expect(told).toContain("own machine says they are here");
+		expect(isAway(), "the seat agrees with home").toBe(false);
+	});
+
+	it("keeps an absence a line of the person's began, though home says they are here", async () => {
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.fire("input", {
+			text: "I'm off for the night, carry on",
+			source: "interactive",
+		});
+		await room.fire("agent_start");
+		await room.goAway("carry on");
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode stays on");
+		expect(isAway(), "their own leave is ended by a model's word").toBe(true);
+	});
+
+	it("keeps an absence begun in a run a line of theirs joined", async () => {
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.fire("agent_start");
+		await room.fire("input", {
+			text: "and I'm leaving",
+			source: "interactive",
+		});
+		await room.goAway("carry on");
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode stays on");
+		expect(isAway(), "a leave typed into the run is ended").toBe(true);
+	});
+
+	it("keeps an absence their command began", async () => {
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.fire("agent_start");
+		await room.command("away", "carry on");
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode stays on");
+		expect(isAway(), "a leave by command is ended").toBe(true);
+	});
+
+	it("keeps an absence begun before any run it knows of", async () => {
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.goAway("carry on my own order");
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode stays on");
+		expect(isAway(), "a run nothing is known of is no one's word").toBe(true);
+	});
+
+	it("keeps the door through a reload, and shuts it once they say again that they leave", async () => {
+		const { room, taken } = await awayUnbidden();
+		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
+		const kept = snapshot().unbidden;
+		room.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
+		await room.fire("agent_start");
+
+		await room.goAway("carry on");
+
+		expect(kept, "the reload forgot how the absence began").toBe(true);
+		expect(snapshot().unbidden, "a leave they said again is nobody's").toBe(
+			undefined,
+		);
+	});
+
+	it("is still back after a reload, once back by home's mark", async () => {
+		const { room, taken } = await awayUnbidden();
+		await room.sayBack();
+
+		await room.fire("session_start", { reason: "reload" });
+		await taken(3);
+
+		expect(isAway(), "the return is lost in the reload").toBe(false);
+	});
+
+	it("says what was held without saying they typed, once back by home's mark", async () => {
+		const { room } = await awayUnbidden();
+		hold({ guard: "slack", title: "Save a draft", body: "hello" });
+
+		await room.sayBack();
+
+		const steered = room.said.map((one) => one.content).join("\n");
+		expect(steered).toContain("Save a draft");
+		expect(steered).toContain("own machine says they are here");
+		expect(steered).not.toContain("Deal with what they said first");
+	});
+
+	it("says a seat already back is not away, and asks its node nothing", async () => {
+		const { room, taken } = await awayUnbidden();
+		await room.sayBack();
+		await taken(2);
+
+		const again = await room.sayBack();
+
+		expect(again).toContain("is not away");
+		expect(again).not.toContain("Away mode stays on");
+		expect(again).not.toContain("has ended");
+	});
+
+	it("takes a line typed while its node is asked as their return", async () => {
+		const { room } = await awayUnbidden();
+		aSecondLater();
+
+		const telling = room.sayBack();
+		await room.fire("input", { text: "I'm here", source: "interactive" });
+		const told = await telling;
+
+		expect(told).toContain("Deal with what the user said first");
+		expect(told).not.toContain("typed nothing");
+		expect(isAway(), "their line ends it").toBe(false);
+	});
+
+	it("keeps the absence where home says they left, and says that is why", async () => {
+		const { room, home } = await awayUnbidden();
+		home.mark = { mark: "away", written: Date.now() + 60_000 };
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode stays on");
+		expect(told).toContain("own machine says they left");
+		expect(told).not.toContain("call away with back again");
+		expect(isAway(), "the absence is ended against home").toBe(true);
+	});
+
+	it("keeps the absence where its node holds no mark, or gives no word", async () => {
+		const { room } = await awayUnbidden(null);
+		const unmarked = await room.sayBack();
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "no-node.sock"));
+
+		const unasked = await room.sayBack();
+
+		expect(unmarked).toContain("Away mode stays on");
+		expect(unmarked).toContain("holds no word from the user's own machine");
+		expect(unasked).toContain("Away mode stays on");
+		expect(unasked).toContain("gave no word");
+		expect(isAway(), "nothing is ended on a guess").toBe(true);
+	});
+
 	it("ends such an absence once home says they are here, however long ago", async () => {
 		const room = await seatFromBefore();
 		await onRoomWhere({ mark: "here", written: LEFT });
@@ -1197,6 +1378,10 @@ describe("saying what it wants of the person", () => {
 			"Holds 2 calls for you:\n- Open PR #1\n- Open PR #2",
 			undefined,
 		]);
+		expect(
+			pi.wants.map((w) => "held" in w && w.held),
+			"each said as a held call, which no screen waits on",
+		).toEqual([true, true, false]);
 		const since = pi.wants.map((w) => ("since" in w ? w.since : null));
 		expect(since[0]).toBe(since[1]);
 	});

@@ -320,6 +320,133 @@ December, when the only check configured on any machine was a Mac's
 clippy, which lowers its own priority to 19 and so yields by itself;
 optimus names none, and the queue had never taken one.
 
+## A Push Goes by Its Checkout's Road
+
+Some machines hold a checkout whose remote takes no push from them,
+or takes one only at a cost the machine can't bear, and hand their
+commits to a machine that pushes, by a command the machine's keeper
+wrote. `push` knew none of that and went straight to git, so that
+command was known only to sessions somebody had told. A checkout
+the `work` section names in `pushRoads`, keyed as `pushChecks` is,
+has its push carried by its road (`lib/core/work/push-road.ts`):
+
+```json
+{
+  "sections": {
+    "work": {
+      "pushRoads": {
+        "/home/someone/src/repo/.git": {
+          "run": "/home/someone/.local/state/rooms/carry-push",
+          "seconds": 300
+        }
+      }
+    }
+  }
+}
+```
+
+`run` is shell text; bash runs it in the tree with the tree's path
+and the branch as the last two words of its last command. It runs
+outside any fence, so name a program no fenced command can write:
+one in the store, or one under `~/.local/state/rooms`, which the
+fence keeps read-only for this (`lib/internal/fence/fence-home.ts`).
+That holds where the folder and the two above it are folders: laid
+as a link it is not kept, and every fenced command loses its writes
+to the home's state. It holds for fences laid by code that has the
+entry, so a fenced session started before keeps writing there until
+it restarts.
+`seconds` is as a push check's: 300 when left out, at most 900. A
+replace
+hands the road the commit this tree last saw the remote hold, in
+`PI_PUSH_OLD`, and any other push runs it with that unset, so a
+road replaces nothing it was given no lease for. `PI_PUSH_COMMIT`
+holds the commit the push is of and `PI_PUSH_REMOTE` the remote it
+is for: a road that finds the branch at another commit, or carries
+to one remote only and is asked for another, ends as failed rather
+than carry what wasn't asked.
+
+The road answers by how it exits:
+
+- 0: the remote holds the branch at the tree's commit.
+- 10: the remote refused the push. Where the remote is then read
+  to lack the commit, what the road said on stdout is said as the
+  refusal, and git is not tried, since it would be refused the same.
+  A road that can't replace under a lease ends as failed for a
+  replace, not with 10, so git's own lease is tried.
+- anything else, or past its seconds: the road itself failed.
+
+The remote is asked what it holds before the road runs and after.
+Before, so a push with nothing new says so and runs no road. After,
+since how the road ended and what the remote holds are two facts: a
+road cut off once the remote had answered has pushed, and one that
+says it pushed while the remote reads another commit has not, and
+a 10 is believed only once the remote was read back and doesn't
+hold the commit. Where the remote can't be read back, a road that
+exited 0 is taken at its word, and one that exited 10 has failed, so
+git tries: a carrier's tool can end 10 for a fault of its own, and
+a refusal ends the push. What it said on stdout is still said
+first, as the remote's words would be. The read is `ls-remote` of
+the one ref by protocol 2, which reads nothing of the store; it
+asks the remote's fetch side, so a checkout that pushes where it
+doesn't fetch from is read wrongly.
+
+A road carries a push and never stands in its way. Where it fails
+and the remote doesn't hold the commit, git's own push is tried,
+and the answer says that git pushed and why the road didn't; where
+git is refused too, the refusal says both. The same is said where
+the config, or an entry of its roads, can't be read and no road is
+known for the checkout: an entry written wrong was once dropped
+with no word. The push check, where the checkout names one, runs
+first as before, and a check that fails asks no road. The upstream
+and the tracking ref are written as after a push of git's. There is
+no switch to skip it: take the entry out to stop it.
+
+A fenced session's push takes no road, and git pushes as before,
+said in the answer. The road is the config's command, but it runs
+git of its own in the tree, and the tree's git settings are the
+fenced session's commands' to write; pi's own git there is held to
+rules a road's is not. After a road that failed, a replace names
+the lease read before the road ran, since a bare lease is read when
+git runs and would take in what arrived meanwhile. Where the tree
+held no record to read one from, the lease names the branch as
+absent: a first push asked with replace goes, and a branch the
+remote holds that this tree never saw is not replaced. That holds
+for a road that was never taken as for one that ran.
+The withhold goes by the session that pushes, not by who wrote the
+tree's git settings: an unfenced session pushing a tree a fenced
+one wrote in still takes the road, as its push check still runs.
+
+A `git push` typed as a command in a checkout with a road is
+refused once before git starts (`typed-push.ts`, the `road-push`
+guard). A road is named where git's own push is refused by the
+remote or costs what the road spares: at one such checkout a plain
+push, dry or not, read 38 to 49 GB of its object store cold before
+it sent a thing. The refusal names the git folder the push was read
+in, `work push` for a held tree's branch, and `git ls-remote` for
+reading what the remote holds. The same call made again runs, since
+`work push` carries no delete, tag, other name or remote, nor a
+checkout no tree holds, and the reading of where a push runs errs
+toward the road's checkout. The road's command is not named to run
+by hand: so run, it gets neither the push check nor what a road is
+run with. The checkout is read from the files, by the folder each
+step of the command runs in and the folders really above it. A
+push in a checkout the config names no road for goes as it did,
+and so does every push where the config can't be read. A fenced
+session's typed push is never refused, since its `work push` takes
+no road either. Take the entry out, or turn the guard off, to stop
+it; set the guard to `block` to refuse every time.
+
+A road's entry may hold `says`, a sentence of the road's own that
+the refusal passes on in either mode, after what `work push` does
+not carry: the harness knows nothing of the machine, such as where
+those pushes are to go from. It is said on one plain line of
+whole characters, its first 300 at most, with no control
+character or turn of direction. One that is no text, or is cut,
+is said so in that checkout's refusal alone: the road still
+carries, and no other checkout's push hears of it. A sentence
+belongs to the entry it was written in, so a folder spelled twice
+says only what the entry that is its road holds.
+
 ## Trees It Did Not Cut
 
 A quest cuts its own trees and records them in its own front
@@ -894,6 +1021,38 @@ answer is remembered in `ended-kept.json`, so the next run asks
 again. A file below a folder git ignores whole is read by its own
 time, not the folder's.
 
+A node says `free` only of a session it watched end, so a claimed
+tree whose every session it says nothing of stays for a claim no
+word will ever spend. A run that paces its removals counts such
+trees by what this machine itself holds of their sessions, and no
+more (`lib/core/work/unknown-here.ts`): the log line's
+`node.unknownHere` says, by reason, how many a run that went by
+those signs would put aside and how many stay. No tree goes by it,
+no keep changes and nothing is put aside. Only a tree every line of
+every record of it, around it or within it says nothing of is
+asked of. The signs are read as the run ends, after its lock is
+given back and for twenty seconds at most, so they spend none of
+its judging; `node.unknownHereMs` says what they took, and
+`node.unknownHereFault` what a sign that threw said. A run that
+stood down reads none. A session counts as ended only where it is
+on no mesh, somebody closed it, no park marker names it and every
+log named for it was last written over seven days ago; a log, a
+folder of logs or the park markers not read whole keep it, as a
+link among them does. A tree whose sessions ended so stays where
+whatever weighs a carry says a session may have left alive, in
+that look's own words, where a process works in it, or where its
+quests let idle rules take other trees and not it. Where the claims
+let idle rules take no tree at all every such tree stays for that,
+with no sign read, and one the run took is said as gone. The rest
+are counted by the keep the run made: `would be put aside` where the
+claim alone keeps the work, `another guard keeps its work` where a
+stash, an unrecorded cut or a HEAD moved within the day would, and
+`its claim is not what keeps it` otherwise. A count is of one
+run's trees, so two runs' counts can't be added. A conversation
+that rolled over lives on under a new session, and a record still
+naming only the old one reads as ended after a week: no rule may
+go by these signs until that is read.
+
 While a tree's work is being put aside the sweep keeps a note of it
 beside its lock (`aside-going.json`, `sweep-aside-going.ts`): the
 tree is under another name, its record forgotten and its index part
@@ -1057,6 +1216,23 @@ can't judge it is kept, and so is a shareable one asked for within a
 day. So is one that moved within a day, its HEAD or, with no git, its
 folder, and its provider isn't asked: on 13 November a World tree, clean on its branch, was taken
 while the session working on it stood in another folder.
+
+The hourly run ends by saying two things of stores it doesn't sweep
+(`sweep-stores.ts`), at every run but one stood down for a quiet
+disk. One is what the host engine's folders hold, counted and never
+removed. The other is what each bounded pass last took, read from
+its stamp: review rounds, fleet runs, tool results and compiled
+code are each aged by a pass that runs in whichever pi starts next,
+which has no journal, so what a pass took stood only in its stamp
+until this line. It says when the pass began, how long it ran, what
+it counted and whether it stopped full; a store with no stamp or one
+that can't be read is said as that. Each count is said under words
+this file gives for that store, since `folders` is folders read for
+tool results and folders removed for compiled code, and a count the
+file doesn't name for a store is not said. A stamp holds one pass:
+the next pass's start writes over it, so a pass with no end may be
+running now, and what a pass took can go unsaid where another began
+before the hour's run. Nothing is removed by saying it.
 
 ## Dev-Shell Roots Nobody Uses
 
@@ -1337,8 +1513,18 @@ leave both out. `at` is when the file was written, by its
 writer's clock, for the node that ordered a carry to tell this
 carry's done file from an earlier one's; an ordered carry says no
 time before its order's steer's millisecond plus one. Nothing in
-the harness reads it, and older harnesses leave it out. The
-quest's own done file holds trees and `at` only.
+the harness reads it, and older harnesses leave it out.
+`harness` names the harness the session runs (`ran`) and the one
+its machine has in its place (`laid`), and is written only where
+the two differ by name: on an install whose `current` has moved,
+as inside the bar it gives a session to reload, and on a room,
+whose seat only a start made again moves. Which of the two is
+the newer isn't read. The session is told both in its
+conversation before that is carried, and a host's journal is
+told on one line; both are written before the carry goes, so
+they say a carry is made by it, not that it went. Nothing in
+the harness reads the field. The quest's own done file holds
+trees and `at` only.
 
 `pi-carry arrive` runs on the machine the quest went to, before
 `pi --session <id>`. It waits up to ten minutes for the done file,

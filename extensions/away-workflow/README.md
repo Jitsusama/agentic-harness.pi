@@ -46,7 +46,17 @@ session alone and tells no other. An absence you said in one stays
 until your machine says, later, that you are here, or you type in
 it. A line you type in a room's seat brings that seat back alone,
 and it stays back while the same leave stands at home; the brief its
-start hands pi and a line a peer wrote do not. A session started
+start hands pi and a line a peer wrote do not. The agent passing on
+that you are back is taken in a seat you typed nothing in for one
+absence only: one its own call began in a run no line of yours
+began or joined, which nobody said. It ends where the seat's node,
+asked then, says your own machine marks you here; where the mark
+says you left, the node holds none or gives no word, it stays and
+the answer says which. That mark says only that you never said at
+your machine that you left, so an absence your line or command
+began in the seat, or that you said again, still ends only with a
+line you type there, `/away off` or a later `here` from home. A
+session started
 under the earlier rule, which sent every room's session away as it
 started, comes back once your machine's mark says you are here,
 however long ago it was written, and says what it held. A call held
@@ -142,7 +152,15 @@ They are said on the bus as `session:wants:v1`
 (`lib/internal/session/wants.ts`), and the mesh writes the one
 waiting longest into the session's presence file. Each ends when you
 answer or type, and a held call when you come back; a `Blocked:`
-outlives the absence it was said in, as below. A run that ends
+outlives the absence it was said in, as below. The want for held
+calls is an `approval` like a panel's, and says `held: true` beside
+it, on the bus and in the presence, so a launcher that rings for an
+approval open at a screen can leave one that nobody can answer
+until you are back. It stands beneath an approval somebody can
+answer now, so that one is what the want says while both stand. A
+session that reloaded onto this code, not restarted, keeps the wants
+it made before and says no `held` until its process starts again. A
+run that ends
 `Done:` or `Waiting:` asks
 you nothing, even when its line ends in a question mark, and takes
 back a question an earlier run asked, since a session you have no
