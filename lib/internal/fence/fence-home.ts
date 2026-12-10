@@ -130,7 +130,9 @@ export const READ_ONLY = [
 	// replace one had its text run outside the fence then (the security
 	// desk's read of the road, 10 December). A fenced session takes no
 	// road itself; the script it would have changed is another's. Laid
-	// from outside the fence, as everything here is.
+	// from outside the fence, as everything here is, and as a folder: a
+	// link here has its holder, the home's whole state, bound read-only
+	// in its place, and what it leads to left as it was.
 	".local/state/rooms",
 	".pi/agent",
 	".node_modules",

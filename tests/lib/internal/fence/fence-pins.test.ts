@@ -151,6 +151,10 @@ describe.skipIf(bwrap === undefined)(
 			expect(fenced(`rm ${script}`), "removed").toBe(false);
 			expect(fenced(`touch ${roads}/another`), "added to").toBe(false);
 			expect(fenced(`mv ${roads} ${state}/roads-moved`), "moved").toBe(false);
+			// The move that would put another folder in its place.
+			expect(fenced(`mv ${state} ${state}-moved`), "its holder moved").toBe(
+				false,
+			);
 			expect(fenced(`cat ${script}`), "read").toBe(true);
 			expect(readFileSync(script, "utf8")).toBe("#!/bin/sh\n");
 		});
