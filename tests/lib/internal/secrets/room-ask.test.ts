@@ -146,24 +146,6 @@ describe("an ask's body from another machine", () => {
 		expect(roomAskOf(sent)).toEqual({ refused: why });
 	});
 
-	it.each([
-		["an escape in its why", { why: "To read it.\u001b[2K" }],
-		["a mark that turns the reading order in its why", { why: "a\u202Eb" }],
-		["a line separator in its why", { why: "a\u2028b" }],
-		["a second line in its why", { why: "To read it.\nApproved by Joel." }],
-		["a control in its item", { item: "op://Work/Regis\u0007try/token" }],
-		["a mark that isn't shown in its variable", { given: "TO\u200BKEN" }],
-		["an escape in a word of its command", { argv: ["curl", "a\u001b[1Ab"] }],
-		[
-			"a mark that turns the reading order in a word of its command",
-			{ argv: ["sh", "-c", "echo \u202Egnp.exe"] },
-		],
-	])("is no ask when it holds %s", (_what, over) => {
-		expect(roomAskOf(body(over))).toEqual({
-			refused: "the ask holds a character that isn't shown as it is",
-		});
-	});
-
 	it("is an ask however long its item's reference runs, as one made on this machine is", () => {
 		const item = `op://Work/${"x".repeat(400)}/token`;
 
@@ -273,6 +255,18 @@ describe("filing an ask from another machine", () => {
 			body({ item: "the registry's token" }),
 			{},
 			undefined,
+		],
+		[
+			"a mark that turns the reading order in a word of its command",
+			body({ argv: ["sh", "-c", "echo \u202Egnp.exe"] }),
+			{},
+			"the ask holds a character that isn't shown as it is",
+		],
+		[
+			"a mark that isn't shown in its variable",
+			body({ given: "TO\u200BKEN" }),
+			{},
+			"TO\u200BKEN can't carry a value",
 		],
 		// What a local ask is refused, a room's is: these reach home
 		// only through whatever raises the want without the session.

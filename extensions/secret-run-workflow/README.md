@@ -69,17 +69,10 @@ counted of the programs rooms asked for went with it: a
 `secret-run/room-asks-unlisted.json` left in this machine's state is
 read by nothing and may be deleted.
 
-Home reads the body as a stranger's all the same, and asks two things
-of it (`lib/internal/secrets/room-ask.ts`): it holds its kind and the
-five fields and no other, and no word of it holds a character that
-isn't shown as it is. The second is the one refusal a room's ask
-still meets that a local ask doesn't: a word with a mark that joins
-or turns letters (an emoji joined by U+200D, a soft hyphen) or a line
-ending in a carriage return is refused, since a mark that turns the
-reading order would show Joel another command than the one that runs.
-A local ask has that gap still. A line's end and a tab in a word are
-let by, as a script needs them, and how the launcher draws a long word
-or one of many lines is core's to say, for a local ask too.
+Home reads the body as a stranger's all the same, and asks one thing
+of it that a local ask has no body to ask of
+(`lib/internal/secrets/room-ask.ts`): it holds its kind and the five
+fields and no other.
 
 Two bounds on the road stand, neither a judgement of the command: the
 asking machine's want holds an ask of at most 4,000 characters
@@ -132,6 +125,13 @@ as any ask is, and ends saying no answer came back.
 - Anything the daemon would refuse, before it's written: a variable a
   command's start reads, an empty command, more than 30 minutes, a why
   longer than one line.
+- An ask, made here or sent home, a word of which holds a character
+  that isn't shown as it is: a control, a mark that turns the reading
+  order or joins letters (so an emoji joined by U+200D), a line or
+  paragraph separator, a carriage return. What Joel reads on the line
+  is then what runs. A line's end and a tab in a word of the command
+  are let by, as a script needs them. Until 10 December only an ask
+  sent home was held to it.
 - Any ask on a machine where neither daemon answers asks, unless the
   session is a worker of a node elsewhere, whose ask goes home.
 - An ask sent home that names a folder, runs past what a want's whole

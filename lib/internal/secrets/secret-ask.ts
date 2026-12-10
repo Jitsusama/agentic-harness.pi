@@ -122,7 +122,23 @@ export function mayBeGiven(name: string): boolean {
 	);
 }
 
-/** Why the daemon would refuse the ask, or nothing when it would read it. */
+/**
+ * Characters that aren't shown as they are: controls, format marks (the
+ * ones that turn the reading order among them) and the line and
+ * paragraph separators.
+ */
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** The same, but for a line break and a tab, which a command's word may hold. */
+const UNSHOWN_IN_A_COMMAND = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/**
+ * Why the ask is refused before it's written, or nothing when it is
+ * filed: what the daemon would refuse of it, and a word that isn't
+ * shown as it is, so what Joel reads on the line is what runs, for an
+ * ask made here and one sent from another machine alike (Joel, 10
+ * December: the two are judged the same).
+ */
 function refusal(ask: SecretAsk): string | undefined {
 	if (!/^op:\/\/[^/]+\/[^/]+\/[^/]+$/.test(ask.item)) {
 		return `${ask.item} isn't an op://<vault>/<item>/<field> reference`;
@@ -143,6 +159,12 @@ function refusal(ask: SecretAsk): string | undefined {
 		return `${ask.minutes} minutes is outside 1 to ${LONGEST_MINUTES}`;
 	}
 	if (/[\r\n]/.test(ask.why)) return "the why must be one line";
+	if (
+		[ask.item, ask.why, ask.given].some((text) => UNSHOWN.test(text)) ||
+		ask.argv.some((word) => UNSHOWN_IN_A_COMMAND.test(word))
+	) {
+		return "the ask holds a character that isn't shown as it is";
+	}
 	if (ask.why.length > LONGEST_WHY) {
 		return `the why runs past ${LONGEST_WHY} characters`;
 	}

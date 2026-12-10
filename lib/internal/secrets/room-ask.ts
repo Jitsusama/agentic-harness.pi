@@ -15,17 +15,11 @@
  * (Joel, 10 December: a session on a cloud room is given what one on
  * his own machine is), so its command may run any program the daemon
  * runs for a local ask, and Joel's line is where it is judged. Its
- * body is read as a stranger's all the same, so two things are asked
- * of it: it holds its kind and the five fields and no other, and no
- * word of it holds a character that isn't shown as it is (a control,
- * a format mark such as one that turns the reading order, a line or
- * paragraph separator). The second is the one refusal such an ask
- * still meets that a local ask doesn't (a word joined by U+200D, a
- * line ending in a carriage return): without it a mark that turns the
- * reading order would show Joel another command than the one that
- * runs. A local ask has the same gap, which is not closed here. And
- * who asked is said only as an address, its quest's title as one short
- * line.
+ * body is read as a stranger's all the same, so it holds its kind and
+ * the five fields and no other. No word of it holds a character that
+ * isn't shown as it is, which is asked of every ask where it is filed
+ * (`putAsk`). And who asked is said only as an address, its quest's
+ * title as one short line.
  *
  * A machine has one ask waiting at a time, and none for an item and
  * command Joel said no to from it within the hour: the bounds a session
@@ -75,16 +69,6 @@ const ASK_FIELDS: ReadonlySet<string> = new Set([
 	"minutes",
 ]);
 
-/**
- * Characters that aren't shown as they are: controls, format marks (the
- * ones that turn the reading order among them) and the line and
- * paragraph separators.
- */
-const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-
-/** The same, but for a line break and a tab, which a command's word may hold. */
-const UNSHOWN_IN_A_COMMAND = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-
 /** What a session on another machine asks for. */
 export interface RoomAsk {
 	/** The 1Password reference, `op://<vault>/<item>/<field>`. */
@@ -124,9 +108,7 @@ function refused(why: string): RoomAnswer {
 /**
  * The ask a want's body says, or why it isn't one: JSON of the kind
  * `secret-ask` holding the five fields and no other, each of its own
- * type, and no word of it holding a character that isn't shown as it
- * is, so no mark changes how the line Joel reads is drawn. What the
- * daemon holds an
+ * type. What the daemon holds an
  * ask to (the reference's form, the variable's name, the minutes) is
  * `putAsk`'s to refuse, as it is a local ask's.
  */
@@ -161,14 +143,6 @@ export function roomAskOf(
 	}
 	if (typeof minutes !== "number") {
 		return { refused: "the ask says no minutes" };
-	}
-	if (
-		[item, why, given].some((text) => UNSHOWN.test(text)) ||
-		argv.some((word) => UNSHOWN_IN_A_COMMAND.test(word))
-	) {
-		return {
-			refused: "the ask holds a character that isn't shown as it is",
-		};
 	}
 	return { item, argv, why, given, minutes };
 }
