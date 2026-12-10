@@ -64,7 +64,7 @@ describe("what a pass says of itself", () => {
 	it("stamps every count the pass holds, not its new turns alone", async () => {
 		const dir = folder();
 
-		await stampedPass(dir, "keeper", async () => OUTCOME);
+		await stampedPass(dir, "keeper", async () => ({ ...OUTCOME }));
 
 		// The stamp counted new turns and left calls out, so a pass that
 		// took in calls alone read as having taken nothing.
@@ -104,7 +104,7 @@ describe("what a pass says of itself", () => {
 	it("stamps no bytes for a ledger that is not there", async () => {
 		const dir = folder();
 
-		await stampedPass(dir, "tool", async () => OUTCOME);
+		await stampedPass(dir, "tool", async () => ({ ...OUTCOME }));
 
 		expect(readStamp(dir)).toMatchObject({
 			bytes: { ledger: [0, 0], wal: [0, 0] },
@@ -131,7 +131,7 @@ describe("what a pass says of itself", () => {
 	it("keeps a line for every pass that ended, the newest last", async () => {
 		const dir = folder();
 
-		await stampedPass(dir, "tool", async () => OUTCOME);
+		await stampedPass(dir, "tool", async () => ({ ...OUTCOME }));
 		await expect(stampedPass(dir, "keeper", failing)).rejects.toThrow();
 		await stampedPass(dir, "measure", async () => ({
 			...OUTCOME,
@@ -154,7 +154,7 @@ describe("what a pass says of itself", () => {
 		const old = `${JSON.stringify({ at: "2026-12-01T00:00:00.000Z", ok: true, pad: "x".repeat(1000) })}\n`;
 		writeFileSync(join(dir, "ledger-passes.jsonl"), old.repeat(400));
 
-		await stampedPass(dir, "keeper", async () => OUTCOME);
+		await stampedPass(dir, "keeper", async () => ({ ...OUTCOME }));
 
 		const size = statSync(join(dir, "ledger-passes.jsonl")).size;
 		expect(size, "bytes kept").toBeLessThanOrEqual(256 * 1024);
@@ -169,7 +169,7 @@ describe("what a pass says of itself", () => {
 		const old = `${JSON.stringify({ at: "2026-12-01T00:00:00.000Z", ok: true, pad: "x".repeat(1000) })}\n`;
 		writeFileSync(join(dir, "ledger-passes.jsonl"), old.repeat(400));
 
-		await stampedPass(dir, "keeper", async () => OUTCOME);
+		await stampedPass(dir, "keeper", async () => ({ ...OUTCOME }));
 
 		const size = statSync(join(dir, "ledger-passes.jsonl")).size;
 		expect(
@@ -180,7 +180,7 @@ describe("what a pass says of itself", () => {
 
 	it("keeps a pass whose own line is past what a line may hold, cut short, with the lines before it", async () => {
 		const dir = folder();
-		await stampedPass(dir, "tool", async () => OUTCOME);
+		await stampedPass(dir, "tool", async () => ({ ...OUTCOME }));
 
 		// What a pass refused is as long as the logs it read whole are many.
 		await stampedPass(dir, "keeper", async () => ({
@@ -203,7 +203,7 @@ describe("what a pass says of itself", () => {
 
 	it("keeps one line for a pass several callers shared", async () => {
 		const dir = folder();
-		const shared = Promise.resolve(OUTCOME);
+		const shared = Promise.resolve({ ...OUTCOME });
 		const failed = new Error("database is locked");
 
 		// A tool call that finds a pass under way in its process is handed
@@ -225,9 +225,9 @@ describe("what a pass says of itself", () => {
 		// A link to itself: there, and no stat reads it.
 		symlinkSync("ledger.db", join(dir, "ledger.db"));
 
-		await expect(stampedPass(dir, "keeper", async () => OUTCOME)).resolves.toBe(
-			OUTCOME,
-		);
+		await expect(
+			stampedPass(dir, "keeper", async () => ({ ...OUTCOME })),
+		).resolves.toEqual(OUTCOME);
 
 		expect(readStamp(dir)).toMatchObject({
 			ok: true,
@@ -239,9 +239,9 @@ describe("what a pass says of itself", () => {
 		const dir = folder();
 		mkdirSync(join(dir, "ledger-passes.jsonl"));
 
-		await expect(stampedPass(dir, "keeper", async () => OUTCOME)).resolves.toBe(
-			OUTCOME,
-		);
+		await expect(
+			stampedPass(dir, "keeper", async () => ({ ...OUTCOME })),
+		).resolves.toEqual(OUTCOME);
 
 		expect(readStamp(dir)).toMatchObject({ ok: true, inserted: 7 });
 	});
@@ -249,7 +249,7 @@ describe("what a pass says of itself", () => {
 	it("replaces no lines it could not read", async () => {
 		const dir = folder();
 		const lines = join(dir, "ledger-passes.jsonl");
-		await stampedPass(dir, "tool", async () => OUTCOME);
+		await stampedPass(dir, "tool", async () => ({ ...OUTCOME }));
 		await stampedPass(dir, "tool", async () => ({ ...OUTCOME }));
 		chmodSync(lines, 0o000);
 

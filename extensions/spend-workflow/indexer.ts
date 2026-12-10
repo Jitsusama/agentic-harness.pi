@@ -165,7 +165,7 @@ export async function indexSessionLogs(
 	const marks = loadWatermarks(watermarkPath);
 	const folder = carriedFolder(watermarkPath);
 	const refused: string[] = [];
-	const readWhole: { log: string; bytes: number }[] = [];
+	const readWhole: { log: string; bytes: number; again?: true }[] = [];
 	let bytesRead = 0;
 	let resumed = 0;
 	let files = 0;
@@ -232,7 +232,17 @@ export async function indexSessionLogs(
 			if (carried && "refused" in carried) refused.push(carried.refused);
 			const from = carried && "state" in carried ? carried : undefined;
 			if (from) resumed += 1;
-			else readWhole.push({ log: `${dir}/${name}`, bytes: size });
+			else {
+				// By its name alone, as a refusal names one: its folder is
+				// named for the folder its session worked in. A log the
+				// ledger read before is marked, since reading it whole
+				// again is what writes rows the ledger already holds.
+				readWhole.push({
+					log: name,
+					bytes: size,
+					...(marks[path] === undefined ? {} : { again: true as const }),
+				});
+			}
 			bytesRead += Math.max(0, size - (from?.offset ?? 0));
 			const reading = startScan(name, from?.state);
 			const offset = await readLines(
