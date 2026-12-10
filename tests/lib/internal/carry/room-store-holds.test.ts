@@ -120,9 +120,20 @@ describe("a commit a room's store holds under the branch its done file names", (
 		expect(everyName(ran), "walks against every name").toEqual([]);
 	});
 
-	it("reaches an arrival: a tree whose bundle left out a commit of origin's main walks against no every name", async () => {
+	// As a room's store stands: its own trunk where its image left it,
+	// and its view of the remote where its last fetch did. So only the
+	// branch the done file names reaches the commit.
+	it("reaches an arrival: a tree whose bundle left out a commit only the store's view of origin's main holds, with no walk against every name", async () => {
 		const origin = await bareOrigin(made);
 		const room = await roomOf(made, origin);
+		await pushed(origin, "main");
+		await git(
+			room.store,
+			"fetch",
+			"-q",
+			"upstream",
+			"+refs/heads/main:refs/remotes/upstream/main",
+		);
 		const { from, head } = await carriedFrom(made, origin, PLACE);
 
 		const { whole, why, ran } = await arriveOn(made, room, from);
@@ -180,6 +191,34 @@ describe("a commit a room's store holds under no name its done file's branch has
 		copiedLoose(origin, store.at, head);
 
 		const held = await holdsWhole(through, store, head, `main..${head}`);
+
+		expect(held, "the commit is held").toBe(false);
+	});
+
+	// Git reads a name no ref has in other ways too: one spelled as
+	// `git describe` prints a commit names that commit itself, and git
+	// takes it as a branch's name.
+	it.each(["x-1-g", "x-g"])(
+		"isn't held on the word of a branch spelled as git describes the commit, %s and its id",
+		async (spelled) => {
+			const origin = await bareOrigin(made);
+			const { store, through } = await storeOf(origin);
+			const head = await pushed(origin, "topic");
+			copiedLoose(origin, store.at, head);
+
+			const held = await holdsWhole(through, store, head, `${spelled}${head}`);
+
+			expect(held, "the commit is held").toBe(false);
+		},
+	);
+
+	// A done file's commit is checked for its letters alone.
+	it("isn't held where what its done file names as a commit is a tree the store holds", async () => {
+		const origin = await bareOrigin(made);
+		const { store, through } = await storeOf(origin);
+		const tree = await git(origin, "rev-parse", "main^{tree}");
+
+		const held = await holdsWhole(through, store, tree, "main");
 
 		expect(held, "the commit is held").toBe(false);
 	});
