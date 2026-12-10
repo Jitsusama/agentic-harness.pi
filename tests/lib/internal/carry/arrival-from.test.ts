@@ -38,13 +38,45 @@ describe("the machine a session was last carried here from", () => {
 		expect(arrivedFrom(SESSION, workspaces)).toBe("elsewhere");
 	});
 
-	it("is the newest arrival's, where more than one quest's scratch records one", () => {
-		const workspaces = folder(made, "workspaces");
-		arrived(workspaces, "QEST-1", "later", "2026-12-09T19:00:00.000Z");
-		arrived(workspaces, "QEST-2", "earlier", "2026-12-09T18:00:00.000Z");
-		arrived(workspaces, "QEST-3", "earliest", "2026-12-09T17:00:00.000Z");
+	// Whichever order a disk lists the quests in, by name or as made.
+	it.each(["QEST-1", "QEST-2", "QEST-3"])(
+		"is the newest arrival's, where more than one quest's scratch records one and %s holds the newest",
+		(newest) => {
+			const workspaces = folder(made, "workspaces");
+			for (const quest of ["QEST-1", "QEST-2", "QEST-3"]) {
+				if (quest === newest) {
+					arrived(workspaces, quest, "later", "2026-12-09T19:00:00.000Z");
+				} else {
+					arrived(workspaces, quest, quest, "2026-12-09T18:00:00.000Z");
+				}
+			}
 
-		expect(arrivedFrom(SESSION, workspaces)).toBe("later");
+			expect(arrivedFrom(SESSION, workspaces)).toBe("later");
+		},
+	);
+
+	// A record lies where a quest's own commands can write one, and a
+	// time far ahead would outrank every true arrival after it.
+	it("is never one whose record says a time ahead of now, which no arrival here could have written", () => {
+		const workspaces = folder(made, "workspaces");
+		arrived(workspaces, "QEST-1", "elsewhere", "2026-12-09T18:00:00.000Z");
+		arrived(workspaces, "QEST-2", "ahead", "9999-01-01T00:00:00.000Z");
+
+		expect(arrivedFrom(SESSION, workspaces)).toBe("elsewhere");
+		expect(
+			arrivedFrom(SESSION, workspaces, Date.parse("2026-12-09T17:00:00.000Z")),
+			"read an hour before the first of them",
+		).toBeUndefined();
+	});
+
+	// A clock set back a little since the arrival must not lose it.
+	it("is still one whose record says a time within a minute ahead of now", () => {
+		const now = Date.parse("2026-12-09T18:00:00.000Z");
+		const workspaces = folder(made, "workspaces");
+		arrived(workspaces, "QEST-1", "just-ahead", "2026-12-09T18:00:30.000Z");
+		arrived(workspaces, "QEST-2", "too-far", "2026-12-09T18:01:30.000Z");
+
+		expect(arrivedFrom(SESSION, workspaces, now)).toBe("just-ahead");
 	});
 
 	it("is none where no arrival of the session is recorded", () => {
