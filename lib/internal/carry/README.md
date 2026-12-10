@@ -19,7 +19,7 @@ a session may have left with its node not seeing it go, by one look
 at every quest's handover and at what is staged), arriving
 (`arrive.ts`, `arrive-tree.ts`,
 `arrival-*.ts`, `cut.ts`, `twin.ts`, `origin-view.ts`, `room-tree.ts`,
-`room-takes.ts`, `earlier-tree.ts`, `held-folder.ts`, `stands-as.ts`,
+`room-store.ts`, `room-takes.ts`, `earlier-tree.ts`, `held-folder.ts`, `stands-as.ts`,
 `arriving-here.ts`, `clone-aside.ts`, `older-logs.ts`, `log-in-use.ts`,
 `unlaid-told.ts`, `above-copied.ts`),
 where a start made again begins what arrived, or why no one folder is

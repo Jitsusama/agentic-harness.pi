@@ -569,7 +569,7 @@ describe("a tree a room's shared trees don't take", () => {
 			const { room, from, tree } = carried;
 			const [handed] = readHandover(doneFileOf(from, SESSION))?.trees ?? [];
 			if (handed === undefined) throw new Error("no tree was carried");
-			return roomTree(exec, handed, from, tree, room, astray);
+			return roomTree(exec, handed, from, tree, room, () => 60, astray);
 		}
 
 		// Two arrivals of one process in one millisecond, or a folder
