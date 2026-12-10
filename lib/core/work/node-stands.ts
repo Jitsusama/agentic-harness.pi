@@ -153,6 +153,11 @@ export interface NodeTally {
 	 */
 	unknownHere?: Record<string, number>;
 	/**
+	 * What reading this machine's signs for {@link unknownHere} failed
+	 * with, in the failure's own words, where it did.
+	 */
+	unknownHereFault?: string;
+	/**
 	 * Which realm's node the system's own reader couldn't read, why in
 	 * the reader's words, and how many trees the nodes it did read say
 	 * spent were kept for that: a line, said on every run it holds of.

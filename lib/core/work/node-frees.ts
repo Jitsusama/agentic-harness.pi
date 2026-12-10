@@ -409,6 +409,15 @@ export function judgedByNode(ask: SpentAsk): NodeJudged[] {
 	});
 }
 
+/**
+ * Those of the asked trees every node says nothing of.
+ */
+export function unsaidByNodes(
+	ask: Pick<SpentAsk, "answers" | "trees" | "real">,
+): string[] {
+	return ask.trees.filter(() => false);
+}
+
 /** Those of the asked trees the node's word counts as spent. */
 export function spentByNode(ask: SpentAsk): string[] {
 	return judgedByNode(ask).flatMap((one) =>

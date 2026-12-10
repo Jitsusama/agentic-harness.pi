@@ -927,6 +927,16 @@ export function readParked(
  * The sessions a park marker names, whatever boot wrote it: whom to
  * ask `isParked` of, for the cost of one listing.
  */
+export function parkedSessionsRead(
+	folder: string = parkFolder(),
+): string[] | undefined {
+	return parkedSessions(folder);
+}
+
+/**
+ * The sessions a park marker names, whatever boot wrote it: whom to
+ * ask `isParked` of, for the cost of one listing.
+ */
 export function parkedSessions(folder: string = parkFolder()): string[] {
 	try {
 		return readdirSync(join(folder, "parked"))

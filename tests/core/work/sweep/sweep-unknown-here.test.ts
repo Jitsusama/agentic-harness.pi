@@ -7,7 +7,7 @@
  */
 
 import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ClaimSaid } from "../../../../lib/core/work/node-frees.ts";
 import {
@@ -16,9 +16,11 @@ import {
 } from "../../../../lib/core/work/sweep.ts";
 import {
 	HERE_BUSY,
-	HERE_CARRIED,
+	HERE_CARRY_UNREAD,
 	HERE_GUARDED,
 	HERE_NEWEST,
+	HERE_NONE_LET_GO,
+	HERE_NOT_BY_CLAIM,
 	HERE_UNREAD,
 	HERE_WOULD_ASIDE,
 } from "../../../../lib/core/work/unknown-here.ts";
@@ -47,12 +49,16 @@ const NO_NODE = "no node says a record of it free";
 const YOUNG = "a session of it wrote its log within seven days";
 
 /** A record's line of `tree` whose one session the node knows nothing of. */
-function unknown(tree: string): ClaimSaid {
+function unknown(
+	tree: string,
+	session = "finished",
+	claim = "a-record.json",
+): ClaimSaid {
 	return {
-		claim: "a-record.json",
+		claim,
 		tree,
 		is: "kept",
-		sessions: new Map([["finished", { is: "unknown" }]]),
+		sessions: new Map([[session, { is: "unknown" }]]),
 	};
 }
 
@@ -84,9 +90,15 @@ async function claimedAndUnknown(changed = false) {
 	/**
 	 * Sweep as a runner that paces its removals, with a node that says
 	 * nothing of the tree's session and this machine's signs saying it
-	 * ended unless `more` says otherwise, or with none of its signs read.
+	 * ended unless `more` says otherwise, or with none of its signs read,
+	 * or with nothing weighing a carry.
 	 */
-	const sweep = (more: Partial<SweepDeps> = {}, paced = true, signs = true) =>
+	const sweep = (
+		more: Partial<SweepDeps> = {},
+		paced = true,
+		signs = true,
+		weighs = true,
+	) =>
 		sweepEndedTrees({
 			exec,
 			memory: made.memory,
@@ -107,6 +119,7 @@ async function claimedAndUnknown(changed = false) {
 			}),
 			leftAlive: async () => new Set<string>(),
 			...(signs ? { notEndedHere: async () => new Map<string, string>() } : {}),
+			...(weighs ? { leftUnseen: () => undefined } : {}),
 			busyAmong: async () => new Set<string>(),
 			...more,
 		});
@@ -157,8 +170,24 @@ describe("a claimed tree whose every session no node says anything of", () => {
 		expect(asked, "asked once, of its one session").toEqual([["finished"]]);
 	});
 
-	it("is counted as staying where its quest lists it as its newest", async () => {
+	it("is counted as staying where its quests keep it from idle rules and let another go", async () => {
 		const { tree, sweep } = await claimedAndUnknown();
+
+		const outcome = await sweep({
+			claims: {
+				held: [],
+				untilSpent: [tree],
+				idleMayTake: [join(dirname(tree), "an-older-tree")],
+				claimedBy: new Map([[tree, [QUEST]]]),
+			},
+		});
+
+		expect(outcome.node?.unknownHere).toEqual({ [HERE_NEWEST]: 1 });
+	});
+
+	it("is counted as staying for that where the claims let no tree go at all", async () => {
+		const { tree, sweep } = await claimedAndUnknown();
+		let asked = 0;
 
 		const outcome = await sweep({
 			claims: {
@@ -167,26 +196,40 @@ describe("a claimed tree whose every session no node says anything of", () => {
 				idleMayTake: [],
 				claimedBy: new Map([[tree, [QUEST]]]),
 			},
+			notEndedHere: async () => {
+				asked += 1;
+				return new Map();
+			},
 		});
 
-		expect(outcome.node?.unknownHere).toEqual({ [HERE_NEWEST]: 1 });
+		expect(outcome.node?.unknownHere).toEqual({ [HERE_NONE_LET_GO]: 1 });
+		expect(asked, "no sign is read for it").toBe(0);
 	});
 
-	it("is counted as staying where a session of it may have left in a carry", async () => {
+	it("is counted as staying for the look's own reason where a session may have left in a carry", async () => {
 		const { sweep } = await claimedAndUnknown();
 		const weighed: [string, readonly string[]][] = [];
+		const never = "a quest that lists it holds no handover here that reads";
 
 		const outcome = await sweep({
 			leftUnseen: (session, quests) => {
 				weighed.push([session, quests]);
-				return "a carry of its quest is held here";
+				return never;
 			},
 		});
 
-		expect(outcome.node?.unknownHere).toEqual({ [HERE_CARRIED]: 1 });
+		expect(outcome.node?.unknownHere).toEqual({ [never]: 1 });
 		expect(weighed, "weighed against the quests that list it").toEqual([
 			["finished", [QUEST]],
 		]);
+	});
+
+	it("is counted as staying where nothing weighs whether a session left in a carry", async () => {
+		const { sweep } = await claimedAndUnknown();
+
+		const outcome = await sweep({}, true, true, false);
+
+		expect(outcome.node?.unknownHere).toEqual({ [HERE_CARRY_UNREAD]: 1 });
 	});
 
 	it("is counted as staying where a process works in it", async () => {
@@ -206,6 +249,17 @@ describe("a claimed tree whose every session no node says anything of", () => {
 		expect(outcome.node?.unknownHere).toEqual({ [HERE_GUARDED]: 1 });
 	});
 
+	it("is counted as guarded where a stash was made on it, its HEAD long still", async () => {
+		const { tree, sweep } = await claimedAndUnknown();
+		writeFileSync(join(tree, "set-aside.txt"), "stashed\n");
+		await git(tree, "stash", "push", "-q", "--include-untracked");
+		await settleWork(tree);
+
+		const outcome = await sweep();
+
+		expect(outcome.node?.unknownHere).toEqual({ [HERE_GUARDED]: 1 });
+	});
+
 	it("is counted as unread where a sign throws, and the run ends as ever", async () => {
 		const { tree, sweep } = await claimedAndUnknown();
 
@@ -216,7 +270,88 @@ describe("a claimed tree whose every session no node says anything of", () => {
 		});
 
 		expect(outcome.node?.unknownHere).toEqual({ [HERE_UNREAD]: 1 });
+		expect(outcome.node?.unknownHereFault, "and says what it threw").toBe(
+			"the logs' disk gave no answer",
+		);
 		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED_BRANCH }]);
+	});
+
+	it("costs the run's judging nothing, however long a sign takes", async () => {
+		const { tree, sweep } = await claimedAndUnknown();
+		let clock = 0;
+
+		const outcome = await sweep({
+			awake: () => clock,
+			judgesWithinMs: 60_000,
+			notEndedHere: async () => {
+				// Ten minutes pass on the run's clock while the logs are read.
+				clock += 10 * 60_000;
+				return new Map();
+			},
+		});
+
+		expect(outcome.kept, "judged as a run with no sign judges it").toEqual([
+			{ path: tree, why: CLAIMED_BRANCH },
+		]);
+		expect(outcome.endedLeft, "none is left for the next run").toBeUndefined();
+		expect(outcome.node?.unknownHere).toEqual({ [HERE_WOULD_ASIDE]: 1 });
+	});
+
+	it("leaves what the run kept and took as a run reading no sign leaves it", async () => {
+		const read = await claimedAndUnknown(true);
+		const unread = await claimedAndUnknown(true);
+
+		const counted = await read.sweep();
+		const plain = await unread.sweep({}, true, false);
+
+		expect(plain.node?.unknownHere).toBeUndefined();
+		expect(counted.kept.map((one) => one.why)).toEqual(
+			plain.kept.map((one) => one.why),
+		);
+		expect(counted.taken).toEqual(plain.taken);
+		expect(counted.refused).toEqual(plain.refused);
+		expect(counted.endedLeft).toBe(plain.endedLeft);
+	});
+
+	it("is counted by the keep made of it where its repository can't be read", async () => {
+		const { made, tree, sweep } = await claimedAndUnknown();
+		const broken = await landed(made.cut, "broken-work");
+		await settleWork(broken);
+		const record = made.memory.recall().find((one) => one.path === broken);
+		if (record === undefined) throw new Error("the tree has no record");
+		made.memory.remember({ ...record, sessions: ["finished-too"] });
+		// Its git folder is named nowhere, so no repository answers for it.
+		writeFileSync(join(broken, ".git"), "gitdir: /nowhere/at/all\n");
+
+		const outcome = await sweep({
+			claims: {
+				held: [],
+				untilSpent: [tree, broken],
+				idleMayTake: [tree, broken],
+				claimedBy: new Map([
+					[tree, [QUEST]],
+					[broken, [QUEST]],
+				]),
+			},
+			nodeStands: async () => ({
+				stands: new Map([
+					["finished", "unknown" as const],
+					["finished-too", "unknown" as const],
+				]),
+				whole: [
+					[unknown(tree), unknown(broken, "finished-too", "b-record.json")],
+				],
+			}),
+		});
+
+		expect(
+			outcome.kept.some((one) => one.path === broken),
+			"the run kept it before any repository was walked",
+		).toBe(true);
+		expect(outcome.node?.unknownHere).toEqual({
+			[HERE_WOULD_ASIDE]: 1,
+			[HERE_NOT_BY_CLAIM]: 1,
+		});
 	});
 
 	it("is not counted by a run that paces no removals", async () => {
@@ -237,6 +372,48 @@ describe("a claimed tree whose every session no node says anything of", () => {
 });
 
 describe("a claimed tree a node says more of than nothing", () => {
+	it("is not counted where a second record of it has a session the node says ended", async () => {
+		const { made, tree, sweep } = await claimedAndUnknown();
+		const record = made.memory.recall().find((one) => one.path === tree);
+		if (record === undefined) throw new Error("the tree has no record");
+		made.memory.remember({ ...record, sessions: ["finished", "seen-less"] });
+		let asked = 0;
+
+		const outcome = await sweep({
+			nodeStands: async () => ({
+				stands: new Map([
+					["finished", "unknown" as const],
+					["seen-less", "ended" as const],
+				]),
+				unfreed: "the word isn't switched on to free on this machine",
+				whole: [
+					[
+						unknown(tree),
+						// An end the node noted and didn't watch leave: it frees
+						// nothing, and it is more than nothing said.
+						{
+							claim: "b-record.json",
+							tree,
+							is: "kept",
+							sessions: new Map([["seen-less", { is: "ended", by: ["own"] }]]),
+						},
+					],
+				],
+			}),
+			notEndedHere: async () => {
+				asked += 1;
+				return new Map();
+			},
+		});
+
+		expect(
+			outcome.node?.asideUnspent,
+			"the word's own reason stops at the silent record",
+		).toEqual({ [NO_NODE]: 1 });
+		expect(outcome.node?.unknownHere).toBeUndefined();
+		expect(asked, "this machine's signs are asked nothing").toBe(0);
+	});
+
 	it("is not counted where the node says its session runs", async () => {
 		const { tree, sweep } = await claimedAndUnknown();
 		let asked = 0;

@@ -9,7 +9,7 @@ import type { UseSigns } from "../../lib/core/work/in-use.ts";
 import { sessionsFolder } from "../../lib/internal/logs/recall-lines.ts";
 import { sessionsDir } from "../../lib/internal/paths.ts";
 import { notEndedHere } from "../../lib/internal/session/ended-here.ts";
-import { parkedSessions } from "../../lib/internal/session/park.ts";
+import { parkedSessionsRead } from "../../lib/internal/session/park.ts";
 
 /**
  * The folders a session's log may lie under: the one pi is told to
@@ -43,7 +43,7 @@ export function endedHereSign(
 				folders: reading.folders ?? logFolders(),
 				now: reading.now?.() ?? Date.now(),
 				live: await live(),
-				parked: new Set(parkedSessions(reading.parks)),
+				parked: new Set(parkedSessionsRead(reading.parks)),
 			}),
 	};
 }

@@ -356,6 +356,17 @@ it("counts a hosted conversation's folder as in use, though its host stands else
 	expect(folders, "the folders live sessions work in").toContain(folder);
 });
 
+it("carries this machine's own sign of a session ended, which keeps one it holds no log of", async () => {
+	const unheard = "a-session-no-log-here-was-ever-named-for";
+
+	const said = await useSigns().notEndedHere?.([unheard]);
+
+	expect(
+		typeof said?.get(unheard),
+		"the sign is there, and says why such a session isn't counted ended",
+	).toBe("string");
+});
+
 // Only where every process is seen, as the fence's own namespace isn't,
 // nor a /proc that hides the machine's first process.
 it.runIf((await seesEveryProcess()) && existsSync("/proc/1"))(

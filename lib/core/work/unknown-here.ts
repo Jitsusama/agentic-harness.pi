@@ -15,16 +15,23 @@
  * aside or changes what keeps one.
  */
 
-/** Why not, where a live quest lists it as its repository's newest. */
+/** Why not, where no claim lets idle rules take any tree this run. */
+export const HERE_NONE_LET_GO =
+	"no claim lets idle rules take any tree this run, so which is a quest's newest can't be told";
+
+/** Why not, where its quests keep it from idle rules while letting others go. */
 export const HERE_NEWEST =
-	"it is the newest tree of its repository a live quest lists";
+	"no live quest lets idle rules take it, as none does its repository's newest tree";
+
+/** Why none is asked of, where the run took it by the rules that stand. */
+export const HERE_WENT = "this run took it by the rules that stand";
 
 /** Why not, where the record this machine keeps of it names no session. */
 export const HERE_NO_SESSION = "this machine's record of it names no session";
 
-/** Why not, where a session of it may have been carried away alive. */
-export const HERE_CARRIED =
-	"a session of it may have left this machine alive in a carry";
+/** Why not, where nothing reads whether a session of it left in a carry. */
+export const HERE_CARRY_UNREAD =
+	"nothing here reads whether a session of it left this machine in a carry";
 
 /** Why not, where a process works in it. */
 export const HERE_BUSY = "a process works in it";
@@ -65,8 +72,12 @@ export interface HereAsk {
 	 * one it names none for has ended by every sign it reads.
 	 */
 	notEnded(sessions: readonly string[]): Promise<ReadonlyMap<string, string>>;
-	/** Whether a session of a tree may have left alive in a carry. */
-	carried?(session: string, tree: string): boolean;
+	/**
+	 * Why a session of a tree may have left alive in a carry, in the
+	 * words of whatever weighs that, or nothing where it holds no sign
+	 * of one. Where nobody weighs, the tree stays.
+	 */
+	carried?(session: string, tree: string): string | undefined;
 	/** Which of `trees` a process works in, or nothing where unreadable. */
 	busyAmong?(
 		trees: readonly string[],
@@ -79,6 +90,8 @@ export interface HereJudged {
 	readonly ended: ReadonlySet<string>;
 	/** Why each of the rest stays, by tree. */
 	readonly stays: ReadonlyMap<string, string>;
+	/** What reading a sign failed with, where one did. */
+	readonly fault?: string;
 }
 
 /**
@@ -108,7 +121,10 @@ export async function judgedHere(ask: HereAsk): Promise<HereJudged> {
 			.find((one) => one !== undefined);
 		if (why !== undefined) stays.set(tree, why);
 		else if (sessions.some((session) => ask.carried?.(session, tree))) {
-			stays.set(tree, HERE_CARRIED);
+			stays.set(
+				tree,
+				"a session of it may have left this machine alive in a carry",
+			);
 		} else quiet.push(tree);
 	}
 	if (quiet.length === 0) return { ended, stays };
@@ -140,6 +156,8 @@ export interface CountAsk
 	readonly letGo: readonly string[] | undefined;
 	/** As {@link HereAsk.notEnded}, or nothing where no sign is read. */
 	readonly notEnded?: HereAsk["notEnded"];
+	/** The asked trees this run took, of which no sign is read. */
+	readonly went?: ReadonlySet<string>;
 }
 
 /**

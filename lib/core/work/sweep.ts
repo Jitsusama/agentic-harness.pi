@@ -1248,8 +1248,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			...(deps.notEndedHere === undefined
 				? {}
 				: { notEnded: deps.notEndedHere.bind(deps) }),
-			carried: (session, tree) =>
-				firstLook(session, listedBy.get(tree) ?? []) !== undefined,
+			carried: (session, tree) => firstLook(session, listedBy.get(tree) ?? []),
 			...(deps.busyAmong === undefined
 				? {}
 				: { busyAmong: deps.busyAmong.bind(deps) }),

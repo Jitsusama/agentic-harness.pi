@@ -21,6 +21,7 @@ import {
 	NOT_ENDED_LIVE,
 	NOT_ENDED_NO_LOG,
 	NOT_ENDED_PARKED,
+	NOT_ENDED_PARKS_UNREAD,
 	NOT_ENDED_UNREAD,
 	NOT_ENDED_YOUNG,
 	notEndedHere,
@@ -142,25 +143,40 @@ describe("whether a session ended, by what this machine holds of it", () => {
 		]).toEqual([["nowhere", NOT_ENDED_NO_LOG]]);
 	});
 
-	it("takes a link named as a log for no log", async () => {
+	it("keeps one a link is named as a log of, whatever its own log's age", async () => {
 		const real = log("real", QUIET_FOR_MS + DAY, join(root, "outside"));
+		log("linked", QUIET_FOR_MS + DAY);
+		log("other", QUIET_FOR_MS + DAY);
 		symlinkSync(
 			real,
-			join(sessions, "--a-folder--", "2026-01-01T00-00-00-000Z_linked.jsonl"),
+			join(sessions, "--a-folder--", "2026-03-01T00-00-00-000Z_linked.jsonl"),
 		);
 
-		expect((await notEndedHere(["linked"], by())).get("linked")).toBe(
-			NOT_ENDED_NO_LOG,
-		);
+		expect(
+			[...(await notEndedHere(["linked", "other"], by()))],
+			"what lies behind the link wasn't seen, and it is asked nothing",
+		).toEqual([["linked", NOT_ENDED_UNREAD]]);
 	});
 
-	it("looks in no folder reached through a link", async () => {
+	it("keeps every one where a link stands for a folder of logs", async () => {
 		log("behind", QUIET_FOR_MS + DAY, join(root, "outside"));
+		log("old", QUIET_FOR_MS + DAY);
 		symlinkSync(join(root, "outside"), join(sessions, "--linked--"));
 
-		expect((await notEndedHere(["behind"], by())).get("behind")).toBe(
-			NOT_ENDED_NO_LOG,
-		);
+		expect(
+			[...(await notEndedHere(["behind", "old"], by()))],
+			"no folder is looked in through a link, so none was read whole",
+		).toEqual([
+			["behind", NOT_ENDED_UNREAD],
+			["old", NOT_ENDED_UNREAD],
+		]);
+	});
+
+	it("passes by a link in a folder below, where no folder is looked in", async () => {
+		log("old", QUIET_FOR_MS + DAY);
+		symlinkSync(join(root, "outside"), join(sessions, "--a-folder--", "aside"));
+
+		expect([...(await notEndedHere(["old"], by()))]).toEqual([]);
 	});
 
 	it("takes a name with no session in it for no log", async () => {
@@ -187,6 +203,20 @@ describe("whether a session ended, by what this machine holds of it", () => {
 		]).toEqual([["parked", NOT_ENDED_PARKED]]);
 	});
 
+	it("keeps every one not live where the park markers couldn't be listed", async () => {
+		log("old", QUIET_FOR_MS + 30 * DAY);
+
+		expect([
+			...(await notEndedHere(
+				["old", "live"],
+				by({ parked: undefined, live: new Set(["live"]) }),
+			)),
+		]).toEqual([
+			["old", NOT_ENDED_PARKS_UNREAD],
+			["live", NOT_ENDED_LIVE],
+		]);
+	});
+
 	it("says of each session asked of, and of no other", async () => {
 		log("old", QUIET_FOR_MS + DAY);
 		log("young", DAY);
@@ -208,16 +238,41 @@ describe("whether a session ended, by what this machine holds of it", () => {
 			log("old", DAY, shut, "2026-02-01T00-00-00-000Z");
 			chmodSync(shut, 0o000);
 
-			const said = await notEndedHere(
-				["old", "live"],
-				by({ live: new Set(["live"]) }),
-			);
-			chmodSync(shut, 0o700);
+			try {
+				expect([
+					...(await notEndedHere(
+						["old", "live"],
+						by({ live: new Set(["live"]) }),
+					)),
+				]).toEqual([
+					["old", NOT_ENDED_UNREAD],
+					["live", NOT_ENDED_LIVE],
+				]);
+			} finally {
+				// Put back whatever the reading said, so the folder can go.
+				chmodSync(shut, 0o700);
+			}
+		},
+	);
 
-			expect([...said]).toEqual([
-				["old", NOT_ENDED_UNREAD],
-				["live", NOT_ENDED_LIVE],
-			]);
+	// A folder that lists and lets nothing in it be read: its names are
+	// seen and no log's time is.
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps every one where a log that is listed can't be read for its time",
+		async () => {
+			const shut = join(sessions, "--listed-only--");
+			log("old", QUIET_FOR_MS + DAY, shut);
+			log("other", QUIET_FOR_MS + DAY);
+			chmodSync(shut, 0o400);
+
+			try {
+				expect([...(await notEndedHere(["old", "other"], by()))]).toEqual([
+					["old", NOT_ENDED_UNREAD],
+					["other", NOT_ENDED_UNREAD],
+				]);
+			} finally {
+				chmodSync(shut, 0o700);
+			}
 		},
 	);
 

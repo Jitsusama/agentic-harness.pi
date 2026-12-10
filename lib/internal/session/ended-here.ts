@@ -25,6 +25,10 @@ export const NOT_ENDED_LIVE =
 /** Why not, of a session a park marker names. */
 export const NOT_ENDED_PARKED = "a session of it is parked";
 
+/** Why not, where the park markers stand and couldn't be listed. */
+export const NOT_ENDED_PARKS_UNREAD =
+	"the park markers couldn't be listed, so a session of it may be parked";
+
 /** Why not, of a session no log here is named for. */
 export const NOT_ENDED_NO_LOG = "a session of it has no log on this machine";
 
@@ -44,8 +48,11 @@ export interface EndedHereBy {
 	readonly now: number;
 	/** The sessions on the mesh now and those nobody closed. */
 	readonly live: ReadonlySet<string>;
-	/** The sessions a park marker names, whatever boot wrote it. */
-	readonly parked: ReadonlySet<string>;
+	/**
+	 * The sessions a park marker names, whatever boot wrote it, or
+	 * nothing where the markers stand and couldn't be listed.
+	 */
+	readonly parked: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -63,7 +70,7 @@ export async function notEndedHere(
 	const unsaid = new Set<string>();
 	for (const session of sessions) {
 		if (by.live.has(session)) why.set(session, NOT_ENDED_LIVE);
-		else if (by.parked.has(session)) why.set(session, NOT_ENDED_PARKED);
+		else if (by.parked?.has(session)) why.set(session, NOT_ENDED_PARKED);
 		else unsaid.add(session);
 	}
 	if (unsaid.size === 0) return why;

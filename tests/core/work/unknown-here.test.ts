@@ -11,13 +11,15 @@ import {
 	countedHere,
 	HERE_BUSY,
 	HERE_CANT_SAY,
-	HERE_CARRIED,
+	HERE_CARRY_UNREAD,
 	HERE_GUARDED,
 	HERE_NEWEST,
 	HERE_NO_SESSION,
+	HERE_NONE_LET_GO,
 	HERE_NOT_BY_CLAIM,
 	HERE_UNJUDGED,
 	HERE_UNREAD,
+	HERE_WENT,
 	HERE_WOULD_ASIDE,
 	type HereAsk,
 	type HereKept,
@@ -27,6 +29,9 @@ import {
 
 /** Why a session whose log is young isn't counted ended. */
 const YOUNG = "a session of it wrote its log within seven days";
+
+/** What a look says of a session whose quest never carried anything. */
+const NEVER_CARRIED = "a quest that lists it holds no handover here that reads";
 
 /** An ask of `trees`, each with one session named after it, all ended. */
 function asking(
@@ -38,6 +43,7 @@ function asking(
 		sessionsOf: (tree) => [`of-${tree}`],
 		newest: () => false,
 		notEnded: async () => new Map(),
+		carried: () => undefined,
 		busyAmong: async () => new Set(),
 		...more,
 	};
@@ -122,16 +128,27 @@ describe("how this machine's signs judge a tree no node says anything of", () =>
 		expect(asked).toEqual([["shared"]]);
 	});
 
-	it("keeps one a session of which may have left alive in a carry", async () => {
+	it("keeps one a session of which may have left in a carry, for the look's own reason", async () => {
 		const judged = await judgedHere(
 			asking(["/t/carried", "/t/here"], {
 				carried: (session, tree) =>
-					session === "of-/t/carried" && tree === "/t/carried",
+					session === "of-/t/carried" && tree === "/t/carried"
+						? NEVER_CARRIED
+						: undefined,
 			}),
 		);
 
-		expect([...judged.stays]).toEqual([["/t/carried", HERE_CARRIED]]);
+		expect([...judged.stays]).toEqual([["/t/carried", NEVER_CARRIED]]);
 		expect([...judged.ended]).toEqual(["/t/here"]);
+	});
+
+	it("keeps every one where nothing reads whether a session left in a carry", async () => {
+		const { carried: _none, ...unweighed } = asking(["/t/one"]);
+
+		const judged = await judgedHere(unweighed);
+
+		expect([...judged.stays]).toEqual([["/t/one", HERE_CARRY_UNREAD]]);
+		expect(judged.ended.size).toBe(0);
 	});
 
 	it("keeps one a process works in, asking only of trees whose sessions ended", async () => {
@@ -204,6 +221,7 @@ describe("what a sweep's count asks of this machine's signs", () => {
 		real: (path) => path,
 		letGo: trees,
 		notEnded: async () => new Map(),
+		carried: () => undefined,
 		busyAmong: async () => new Set(),
 		...more,
 	});
@@ -236,12 +254,75 @@ describe("what a sweep's count asks of this machine's signs", () => {
 		expect(asked).toBe(0);
 	});
 
-	it("takes every tree for a newest where the claims let none go", async () => {
+	it("says the claims let none go where they name none, asking no sign", async () => {
+		let asked = 0;
+		const notEnded = async () => {
+			asked += 1;
+			return new Map<string, string>();
+		};
+
+		const unnamed = await countedHere(
+			counting(["/t/one"], { letGo: undefined, notEnded }),
+		);
+		const none = await countedHere(
+			counting(["/t/one"], { letGo: [], notEnded }),
+		);
+
+		expect([...(unnamed?.stays ?? [])]).toEqual([["/t/one", HERE_NONE_LET_GO]]);
+		expect([...(none?.stays ?? [])]).toEqual([["/t/one", HERE_NONE_LET_GO]]);
+		expect(
+			asked,
+			"no sign is read for a tree that stays whatever it says",
+		).toBe(0);
+	});
+
+	it("takes for a newest a tree the claims keep while letting another go", async () => {
 		const judged = await countedHere(
-			counting(["/t/one"], { letGo: undefined }),
+			counting(["/t/one", "/t/two"], { letGo: ["/t/two"] }),
 		);
 
 		expect([...(judged?.stays ?? [])]).toEqual([["/t/one", HERE_NEWEST]]);
+		expect([...(judged?.ended ?? [])]).toEqual(["/t/two"]);
+	});
+
+	it("asks no sign of a tree the run took, and says it went", async () => {
+		const asked: string[][] = [];
+
+		const judged = await countedHere(
+			counting(["/t/gone", "/t/here"], {
+				went: new Set(["/t/gone"]),
+				notEnded: async (sessions) => {
+					asked.push([...sessions]);
+					return new Map();
+				},
+			}),
+		);
+
+		expect([...(judged?.stays ?? [])]).toEqual([["/t/gone", HERE_WENT]]);
+		expect([...(judged?.ended ?? [])]).toEqual(["/t/here"]);
+		expect(asked).toEqual([["of-/t/here"]]);
+	});
+
+	it("asks of the sessions of a record around a tree and of one within it", async () => {
+		const asked: string[][] = [];
+
+		await countedHere(
+			counting(["/t/one/src"], {
+				letGo: ["/t/one/src"],
+				records: [
+					{ path: "/t/one/src", sessions: ["its-own"] },
+					{ path: "/t/one", sessions: ["around"] },
+					{ path: "/t/one/src/deep", sessions: ["within"] },
+					{ path: "/t/one-more", sessions: ["beside"] },
+				],
+				notEnded: async (sessions) => {
+					asked.push([...sessions]);
+					return new Map();
+				},
+			}),
+		);
+
+		expect(asked).toEqual([["its-own", "around", "within"]]);
 	});
 
 	it("knows a tree let go by another spelling of its path", async () => {
@@ -300,6 +381,9 @@ describe("what a sweep's count asks of this machine's signs", () => {
 			["/t/two", HERE_UNREAD],
 		]);
 		expect(judged?.ended.size).toBe(0);
+		expect(judged?.fault, "what it failed with is kept to be said").toBe(
+			"the logs' disk gave no answer",
+		);
 	});
 
 	it("counts every tree unread where reading the processes throws", async () => {

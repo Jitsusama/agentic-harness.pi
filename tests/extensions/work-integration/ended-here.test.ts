@@ -5,6 +5,7 @@
  */
 
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -94,6 +95,45 @@ describe("the sweep's sign of a session ended here", () => {
 			["nowhere", "a session of it has no log on this machine"],
 		]);
 	});
+
+	it("takes no folder of park markers for nothing parked", async () => {
+		const sessions = join(root, "sessions");
+		log(sessions, "old", 2 * WEEK);
+		const sign = endedHereSign(async () => new Set<string>(), {
+			folders: [sessions],
+			parks: join(root, "no-parks"),
+		});
+
+		expect([...(await sign.notEndedHere(["old"]))]).toEqual([]);
+	});
+
+	// Whoever may read every folder lists this one all the same.
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps every session where the park markers stand and can't be listed",
+		async () => {
+			const sessions = join(root, "sessions");
+			const parks = join(root, "parks");
+			log(sessions, "old", 2 * WEEK);
+			mkdirSync(join(parks, "parked"), { recursive: true });
+			writeFileSync(join(parks, "parked", "old.json"), "{}");
+			chmodSync(join(parks, "parked"), 0o000);
+			const sign = endedHereSign(async () => new Set<string>(), {
+				folders: [sessions],
+				parks,
+			});
+
+			try {
+				expect([...(await sign.notEndedHere(["old"]))]).toEqual([
+					[
+						"old",
+						"the park markers couldn't be listed, so a session of it may be parked",
+					],
+				]);
+			} finally {
+				chmodSync(join(parks, "parked"), 0o700);
+			}
+		},
+	);
 
 	it("reads the time it is when asked, not when made", async () => {
 		const sessions = join(root, "sessions");
