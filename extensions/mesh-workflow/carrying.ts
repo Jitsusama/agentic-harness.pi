@@ -94,6 +94,7 @@ import {
 	notesOf,
 	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
+import { treesTakenBy } from "../../lib/internal/carry/quest-trees-along.ts";
 import { roomLeftFor } from "../../lib/internal/carry/room-git.ts";
 import {
 	type Going,
@@ -131,11 +132,7 @@ import {
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
-import {
-	cutTreeDir,
-	keptSnapshots,
-	treesHeldByNow,
-} from "../../lib/internal/work-records.ts";
+import { cutTreeDir, keptSnapshots } from "../../lib/internal/work-records.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 import { codesShown, oneLine } from "../../lib/mesh/one-line.ts";
 
@@ -218,8 +215,9 @@ export const carryNoteBy =
 		);
 
 /**
- * What the session `id` holds that the machine `going` names wouldn't
- * take, said as why it can't go there, or nothing: by the room's name,
+ * What the session `id`'s carry takes (quest-trees-along.ts) that the
+ * machine `going` names wouldn't, said as why it can't go there, or
+ * nothing: by the room's name,
  * and by its own word on what its arrival takes where `going` holds
  * one, as an ordered carry's does (room-takes.ts). Only a room is
  * asked of, so a carry anywhere else answers nothing at once, with no
@@ -234,9 +232,9 @@ export function untakenBy(
 ): Promise<string | undefined> | undefined {
 	const at = goingTo(going);
 	if (!isRoom(at.to)) return undefined;
-	return treesHeldByNow(id).then((trees) =>
-		roomRefusesOrdered(at, trees, spawnExec(), from),
-	);
+	return questLoadedIn(id)
+		.then((quest) => treesTakenBy(id, quest, from?.home ?? homedir()))
+		.then((trees) => roomRefusesOrdered(at, trees, spawnExec(), from));
 }
 
 /**
@@ -694,7 +692,7 @@ async function gatheredFor(
 		return await watch.step(GATHER, async () => ({
 			id,
 			quest,
-			trees: await treesHeldByNow(id),
+			trees: await treesTakenBy(id, quest, places.home ?? homedir()),
 			notes: await (places.notes ?? questNotes)(quest),
 			above: (places.above ?? questsAbove)(quest),
 		}));

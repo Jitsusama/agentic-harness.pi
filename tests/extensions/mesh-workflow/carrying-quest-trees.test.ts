@@ -171,7 +171,10 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 
 	it("names a tree once that its quest lists and the session holds itself", async () => {
 		const home = folder(made, "home");
-		const tree = await cloneAt(await bareOrigin(made), join(home, "src", "app"));
+		const tree = await cloneAt(
+			await bareOrigin(made),
+			join(home, "src", "app"),
+		);
 		lists(QUEST, [tree]);
 		loaded("s-twice", QUEST);
 		holds("s-twice", tree);

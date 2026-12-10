@@ -44,7 +44,7 @@ export async function sessionsNobodyClosed(
 	dir: string = sessionRegistryDir(),
 	lostSince?: number,
 ): Promise<ReadonlySet<string>> {
-	const records = await everyRecord(dir);
+	const records = await sessionRecords(dir);
 	return new Set(
 		records
 			.filter((record) => nobodyClosed(record, lostSince))
@@ -64,7 +64,7 @@ export async function foldersOfSessionsNobodyClosed(
 	dir: string = sessionRegistryDir(),
 	lostSince?: number,
 ): Promise<string[]> {
-	const records = await everyRecord(dir);
+	const records = await sessionRecords(dir);
 	return records
 		.filter(
 			(record) =>
@@ -83,8 +83,10 @@ function nobodyClosed(record: SessionRecord, lostSince?: number): boolean {
 	return lostSince === undefined || Date.parse(record.closedAt) >= lostSince;
 }
 
-/** Every session record that reads, in no order. */
-async function everyRecord(dir: string): Promise<SessionRecord[]> {
+/** Every session record in `dir` that reads, in no order. */
+export async function sessionRecords(
+	dir: string = sessionRegistryDir(),
+): Promise<SessionRecord[]> {
 	let names: string[];
 	try {
 		names = await readdir(dir);
