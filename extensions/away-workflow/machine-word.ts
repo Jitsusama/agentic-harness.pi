@@ -28,7 +28,10 @@
  * in a room's seat moves that seat alone, since the seats of a room
  * are unrelated work and the person's word for them all is said at
  * home. An absence they said in a seat is theirs until home says,
- * later, that they are here, or they type a line in it.
+ * later, that they are here, or they type a line in it. One a call
+ * began in a run no line of theirs began or joined is nobody's, and
+ * the model's word ends it where home, asked then, says they are
+ * here, however long ago home wrote so.
  *
  * Two earlier rules are why a room's seat may still hold an absence
  * nobody said. Until 9 December a seat's start wrote the room's word,
@@ -123,7 +126,11 @@ export interface MachineVoice {
 	 * the word couldn't be written, or it is a room's seat, which is
 	 * back alone.
 	 */
-	readonly backEverywhere: (ctx: ExtensionContext, why: string) => boolean;
+	readonly backEverywhere: (
+		ctx: ExtensionContext,
+		why: string,
+		how?: ReturnHow,
+	) => boolean;
 	/**
 	 * Agree with the machine's word as this session starts, and keep
 	 * the mark beside it for the rooms that follow this machine. A
@@ -230,11 +237,15 @@ export function machineVoice(
 		!isStartPrompt(text) &&
 		isPersonsOwnText(text);
 
-	const backEverywhere = (ctx: ExtensionContext, why: string) => {
+	const backEverywhere = (
+		ctx: ExtensionContext,
+		why: string,
+		how?: ReturnHow,
+	) => {
 		// A room's seat is back alone, and stays back while home's mark
 		// still says they left.
 		if (onRoom()) backHereAlone(homeAway);
-		if (isAway()) endAway(ctx);
+		if (isAway()) endAway(ctx, how);
 		return publishHere(ctx, why);
 	};
 

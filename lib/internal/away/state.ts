@@ -64,6 +64,14 @@ export interface AwaySnapshot {
 	 * either.
 	 */
 	readonly saidHere?: true;
+	/**
+	 * That a call began this absence in a run no line of the person's
+	 * began or joined, so it is nobody's word that they left: the one
+	 * absence a model's word may end where their own machine says they
+	 * are here. Absent from one their line or command began, one they
+	 * said again, and one begun before any run was known of.
+	 */
+	readonly unbidden?: true;
 	readonly held: readonly HeldCall[];
 	/**
 	 * The highest number a call was held under in this absence, one
@@ -116,6 +124,15 @@ interface AwayState {
 	goal?: string;
 	goalSaid?: true;
 	saidHere?: true;
+	/** A call began the absence in a run no line of the person's was in. */
+	unbidden?: true;
+	/** A line of the person's waits for the next run to begin. */
+	linePending?: boolean;
+	/**
+	 * Whether a line of the person's began or joined the run under way;
+	 * undefined until a run begins, when nothing is known of it.
+	 */
+	lineInRun?: boolean;
 	held: HeldCall[];
 	/** The highest number a call was held under in this absence. */
 	heldEver?: number;
@@ -202,6 +219,10 @@ export function backHereAlone(from?: string): void {
 export function sawTyping(now: Date = new Date()): void {
 	const current = state();
 	current.typedAt = laterOf(notAhead(current.typedAt), now.toISOString());
+	// Theirs whether it joins the run under way or begins the next: it
+	// counts for both, since which it did is not known here.
+	current.linePending = true;
+	if (current.lineInRun !== undefined) current.lineInRun = true;
 	for (const listener of typingOf(current)) {
 		try {
 			listener();
@@ -210,6 +231,35 @@ export function sawTyping(now: Date = new Date()): void {
 			// of it, and what follows the line here must still run.
 		}
 	}
+}
+
+/**
+ * Say that a run began here: it is the person's where a line of
+ * theirs came since the last one began, and nobody's otherwise, as
+ * one a peer's message or a finished job woke.
+ */
+export function runBegan(): void {
+	const current = state();
+	current.lineInRun = current.linePending === true;
+	current.linePending = false;
+}
+
+/**
+ * Say that the model's call said the absence under way, which it
+ * `began` or found under way. A call that begins one in a run no line
+ * of the person's was in marks it unbidden; one in a run a line was
+ * in, or that nothing is known of, makes the absence their own word
+ * and unmarks it. An absence their command begins is never marked.
+ */
+export function calledAway(began: boolean): void {
+	const current = state();
+	if (current.since === undefined) return;
+	const nobodys = current.lineInRun === false;
+	const unbidden =
+		nobodys && (began || current.unbidden === true) ? true : undefined;
+	if (unbidden === current.unbidden) return;
+	current.unbidden = unbidden;
+	changed();
 }
 
 /** The listeners told of a line, made where an older copy's state has none. */
@@ -305,6 +355,7 @@ export function goAway(
 	current.goal = goal;
 	current.goalSaid = mark;
 	current.saidHere = said ? true : undefined;
+	current.unbidden = undefined;
 	current.hereFrom = undefined;
 	current.held = [];
 	current.heldEver = undefined;
@@ -335,6 +386,7 @@ export function comeBack(): Return | undefined {
 	current.goal = undefined;
 	current.goalSaid = undefined;
 	current.saidHere = undefined;
+	current.unbidden = undefined;
 	current.held = [];
 	current.heldEver = undefined;
 	current.decided = [];
@@ -459,6 +511,7 @@ export function snapshot(): AwaySnapshot {
 		...(current.goal !== undefined ? { goal: current.goal } : {}),
 		...(current.goalSaid === true ? { goalSaid: true } : {}),
 		...(current.saidHere === true ? { saidHere: true } : {}),
+		...(current.unbidden === true ? { unbidden: true } : {}),
 		held: [...current.held],
 		...(current.heldEver !== undefined ? { heldEver: current.heldEver } : {}),
 		decided: [...current.decided],
@@ -477,6 +530,9 @@ export function restore(saved: AwaySnapshot): void {
 		saved.goal !== undefined && saved.goalSaid === true ? true : undefined;
 	current.saidHere =
 		saved.since !== undefined && saved.saidHere === true ? true : undefined;
+	// Anything but the mark itself reads as an absence that is theirs.
+	current.unbidden =
+		saved.since !== undefined && saved.unbidden === true ? true : undefined;
 	current.hereFrom = saved.hereFrom;
 	// A line typed since the save outlives a reload's restore; a saved time
 	// ahead of this clock, carried from another or kept before it was set
@@ -517,6 +573,9 @@ export function resetAway(): void {
 	current.goal = undefined;
 	current.goalSaid = undefined;
 	current.saidHere = undefined;
+	current.unbidden = undefined;
+	current.linePending = undefined;
+	current.lineInRun = undefined;
 	current.held = [];
 	current.heldEver = undefined;
 	current.decided = [];
