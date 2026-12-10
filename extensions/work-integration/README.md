@@ -336,7 +336,7 @@ has its push carried by its road (`lib/core/work/push-road.ts`):
     "work": {
       "pushRoads": {
         "/home/someone/src/repo/.git": {
-          "run": "/home/someone/bin/carry-push",
+          "run": "/home/someone/.local/state/rooms/carry-push",
           "seconds": 300
         }
       }
@@ -346,8 +346,17 @@ has its push carried by its road (`lib/core/work/push-road.ts`):
 ```
 
 `run` is shell text; bash runs it in the tree with the tree's path
-and the branch as the last two words of its last command. `seconds`
-is as a push check's: 300 when left out, at most 900. A replace
+and the branch as the last two words of its last command. It runs
+outside any fence, so name a program no fenced command can write:
+one in the store, or one under `~/.local/state/rooms`, which the
+fence keeps read-only for this (`lib/internal/fence/fence-home.ts`).
+That holds where the folder and the two above it are folders: laid
+as a link it is not kept, and every fenced command loses its writes
+to the home's state. It holds for fences laid by code that has the
+entry, so a fenced session started before keeps writing there until
+it restarts.
+`seconds` is as a push check's: 300 when left out, at most 900. A
+replace
 hands the road the commit this tree last saw the remote hold, in
 `PI_PUSH_OLD`, and any other push runs it with that unset, so a
 road replaces nothing it was given no lease for. `PI_PUSH_COMMIT`
@@ -394,6 +403,29 @@ fenced session's commands' to write; pi's own git there is held to
 rules a road's is not. After a road that failed, a replace names
 the lease read before the road ran, since a bare lease is read when
 git runs and would take in what arrived meanwhile.
+The withhold goes by the session that pushes, not by who wrote the
+tree's git settings: an unfenced session pushing a tree a fenced
+one wrote in still takes the road, as its push check still runs.
+
+A `git push` typed as a command in a checkout with a road is
+refused once before git starts (`typed-push.ts`, the `road-push`
+guard). A road is named where git's own push is refused by the
+remote or costs what the road spares: at one such checkout a plain
+push, dry or not, read 38 to 49 GB of its object store cold before
+it sent a thing. The refusal names the git folder the push was read
+in, `work push` for a held tree's branch, and `git ls-remote` for
+reading what the remote holds. The same call made again runs, since
+`work push` carries no delete, tag, other name or remote, nor a
+checkout no tree holds, and the reading of where a push runs errs
+toward the road's checkout. The road's command is not named to run
+by hand: so run, it gets neither the push check nor what a road is
+run with. The checkout is read from the files, by the folder each
+step of the command runs in and the folders really above it. A
+push in a checkout the config names no road for goes as it did,
+and so does every push where the config can't be read. A fenced
+session's typed push is never refused, since its `work push` takes
+no road either. Take the entry out, or turn the guard off, to stop
+it; set the guard to `block` to refuse every time.
 
 ## Trees It Did Not Cut
 

@@ -610,6 +610,23 @@ export function pushesWorld(
 }
 
 /**
+ * Whether a command pushes from a checkout `inside` says a folder is
+ * in, read as a push of World is: by the folder each step runs in,
+ * its own, a `cd` before it or the step's `-C`, or by a git folder or
+ * work tree the step names. A path the push names by position is its
+ * remote, so it counts for nothing here.
+ */
+export function pushesWithin(
+	command: string,
+	where: Where,
+	inside: (path: string) => boolean,
+): boolean {
+	return worldWalks(markedRunSteps(command), { ...where, inside }).some(
+		(walk) => walk[2] === "push",
+	);
+}
+
+/**
  * Whether a command pushes to World from a cloud room's own layout of
  * it ({@link ROOM_WORLD}), which the home's `world` doesn't name. The
  * queue takes no walk there for its own; its push is still given the
@@ -735,4 +752,10 @@ export interface Where {
 	 * folder to a World checkout (world-git-walks.ts).
 	 */
 	readonly world?: string;
+	/**
+	 * Whether a folder is in the checkout a caller asks of, in World's
+	 * place: the steps are then read as a walk's are, by the folder
+	 * each runs in, for that checkout ({@link pushesWithin}).
+	 */
+	readonly inside?: (path: string) => boolean;
 }

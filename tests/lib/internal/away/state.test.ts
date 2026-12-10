@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
 	awayGoal,
 	backHereAlone,
+	calledAway,
 	comeBack,
 	decide,
 	fingerprintOf,
@@ -13,6 +14,7 @@ import {
 	planProgress,
 	resetAway,
 	restore,
+	runBegan,
 	sawTyping,
 	setProgressSource,
 	snapshot,
@@ -465,5 +467,83 @@ describe("persistence", () => {
 		goAway();
 
 		expect(seen).toEqual([true, false]);
+	});
+});
+
+describe("an absence a call began", () => {
+	/** The model's call saying they left, as the away tool makes it. */
+	const call = (): void => calledAway(goAway("carry on", new Date(), true));
+
+	it("is nobody's in a run no line of the person's began or joined", () => {
+		runBegan();
+		call();
+
+		expect(snapshot().unbidden, "no line was in the run").toBe(true);
+	});
+
+	it("is theirs in a run a line of theirs began, and in one a line joined", () => {
+		sawTyping();
+		runBegan();
+		call();
+		const began = snapshot().unbidden;
+		comeBack();
+		runBegan();
+		sawTyping();
+		call();
+
+		expect(began, "their line began the run").toBe(undefined);
+		expect(snapshot().unbidden, "their line joined the run").toBe(undefined);
+	});
+
+	it("is theirs where no run is known of, and where they said it by command", () => {
+		call();
+		const unknown = snapshot().unbidden;
+		comeBack();
+		runBegan();
+		goAway("carry on", new Date(), true);
+
+		expect(unknown, "nothing is known of the run").toBe(undefined);
+		expect(snapshot().unbidden, "a command is their own word").toBe(undefined);
+	});
+
+	it("counts a line for one run alone", () => {
+		sawTyping();
+		runBegan();
+		runBegan();
+		call();
+
+		expect(snapshot().unbidden, "the second run had no line").toBe(true);
+	});
+
+	it("stays nobody's through a call in a later run with no line, and becomes theirs in one with a line", () => {
+		runBegan();
+		call();
+		runBegan();
+		call();
+		const still = snapshot().unbidden;
+		sawTyping();
+		runBegan();
+		call();
+
+		expect(still, "a second call with no line changes nothing").toBe(true);
+		expect(snapshot().unbidden, "they said it again").toBe(undefined);
+	});
+
+	it("is kept by a snapshot, forgotten with the absence, and marks none that is over", () => {
+		runBegan();
+		call();
+		const saved = snapshot();
+		comeBack();
+		const ended = snapshot().unbidden;
+		calledAway(true);
+		const none = snapshot().unbidden;
+		restore(saved);
+		const restored = snapshot().unbidden;
+		restore({ held: [], decided: [], unbidden: true });
+
+		expect(ended, "the mark outlived its absence").toBe(undefined);
+		expect(none, "no absence is under way to mark").toBe(undefined);
+		expect(restored, "a reload keeps how it began").toBe(true);
+		expect(snapshot().unbidden, "a mark with no absence").toBe(undefined);
 	});
 });
