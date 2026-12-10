@@ -300,7 +300,10 @@ it(
 			"pi-sweep: host engine folders, counted and none removed: 1 (2 MiB); " +
 				"held by a roster 0 (0 MiB); rosters unread 0 (0 MiB); " +
 				"unheld and written within a day 0 (0 MiB); " +
-				"unheld, a day quiet, log gone 1 (2 MiB)",
+				"unheld, a day quiet, log gone 1 (2 MiB); " +
+				"unheld, a day quiet, log stands 0 (0 MiB); " +
+				"of the unheld and a day quiet, 1 (2 MiB) are over seven days " +
+				"quiet and 1 (2 MiB) of those over thirty; unread 0",
 		);
 		expect(existsSync(folder), `${folder} still stands`).toBe(true);
 	},

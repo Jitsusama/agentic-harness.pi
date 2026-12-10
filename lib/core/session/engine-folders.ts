@@ -6,7 +6,18 @@
  * removes one: a close only closes the store. This reads how many
  * stand and what they weigh, by what could be said of each from the
  * disk alone, so a rule for removing them can be chosen from numbers.
- * It opens no store and changes nothing.
+ * The unheld and quiet are counted again by how long they have been
+ * so, past seven days and past thirty, since a rule that keeps what
+ * was written lately needs to know what lies beyond its line. It
+ * opens no store and changes nothing.
+ *
+ * Quiet is the time since anything in the folder was last written,
+ * which is not the time since a host let the conversation go: one
+ * held idle for forty days and closed today reads as thirty days
+ * quiet at once. A rule that removes by these ages must also keep
+ * what was let go lately. And a count cut off by its caller's clock
+ * leaves the folders it didn't reach in no tally, so each tally is
+ * then a floor; the line says how many went unread.
  */
 import type { Dirent } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
@@ -16,8 +27,14 @@ import { sessionsDir, stateDir } from "../../internal/paths.ts";
 import { isRecord } from "../../internal/record.ts";
 import { heldSessionStatus, isSessionId, rosterDir } from "./roster.ts";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** How long a folder nothing wrote in counts as quiet. */
-const QUIET_MS = 24 * 60 * 60 * 1000;
+const QUIET_MS = DAY_MS;
+
+/** The longer quiets the unheld are also counted by. */
+const WEEK_MS = 7 * DAY_MS;
+const MONTH_MS = 30 * DAY_MS;
 
 /** Folders, and the bytes the files in them hold. */
 export interface FolderTally {
@@ -37,6 +54,13 @@ export interface EngineFolders {
 	readonly logGone: FolderTally;
 	/** No roster names it, a day quiet, and its session log stands. */
 	readonly logStands: FolderTally;
+	/**
+	 * Of the unheld and a day quiet, with or without a log, those last
+	 * written over seven days ago; one written exactly then is not.
+	 */
+	readonly quietWeek: FolderTally;
+	/** Of those, the ones last written over thirty days ago. */
+	readonly quietMonth: FolderTally;
 	/** Folders not listed, or not reached in time; counted nowhere above. */
 	readonly unread: number;
 	/** Whether the session logs could be listed; where not, none is called gone. */
@@ -72,7 +96,8 @@ export async function countEngineFolders(
 ): Promise<EngineFolders> {
 	const engine = options.engine ?? stateDir("host-engine");
 	const rosters = options.rosters ?? rosterDir();
-	const before = (options.now ?? Date.now()) - QUIET_MS;
+	const now = options.now ?? Date.now();
+	const before = now - QUIET_MS;
 	const until = options.until ?? Number.POSITIVE_INFINITY;
 	const logs = await logIdsUnder(logFolders(options));
 	const count = {
@@ -81,6 +106,8 @@ export async function countEngineFolders(
 		recent: { folders: 0, bytes: 0 },
 		logGone: { folders: 0, bytes: 0 },
 		logStands: { folders: 0, bytes: 0 },
+		quietWeek: { folders: 0, bytes: 0 },
+		quietMonth: { folders: 0, bytes: 0 },
 		unread: 0,
 		logsRead: logs !== undefined,
 	};
@@ -104,18 +131,30 @@ export async function countEngineFolders(
 				dir: rosters,
 				hostKey: key,
 			});
+			// Only a folder no roster holds and nothing wrote in for a day
+			// is quiet: the longer ages below count no other.
+			const quiet = held === "unheld" && weight.newest < before;
 			const tally =
 				held === "held"
 					? count.held
 					: held === "unknown"
 						? count.unknown
-						: weight.newest >= before
+						: !quiet
 							? count.recent
 							: logs?.has(id.toLowerCase()) === false
 								? count.logGone
 								: count.logStands;
 			tally.folders += 1;
 			tally.bytes += weight.bytes;
+			if (!quiet) continue;
+			for (const [age, longer] of [
+				[WEEK_MS, count.quietWeek],
+				[MONTH_MS, count.quietMonth],
+			] as const) {
+				if (weight.newest >= now - age) continue;
+				longer.folders += 1;
+				longer.bytes += weight.bytes;
+			}
 		}
 	}
 	return count;
@@ -233,7 +272,12 @@ async function readLogIds(
 	return "read";
 }
 
-/** One line for a journal: every tally, and that nothing was removed. */
+/**
+ * One line for a journal: every tally, and that nothing was removed.
+ * The parts before the ages add up to the whole; the ages are said in
+ * one part, as counts within the unheld and a day quiet, the thirty
+ * days' within the seven days'.
+ */
 export function engineFoldersLine(count: EngineFolders): string {
 	const said = ({ folders, bytes }: FolderTally) =>
 		`${folders} (${Math.round(bytes / (1024 * 1024))} MiB)`;
@@ -255,6 +299,7 @@ export function engineFoldersLine(count: EngineFolders): string {
 		`unheld and written within a day ${said(count.recent)}`,
 		`unheld, a day quiet, log gone ${said(count.logGone)}`,
 		`unheld, a day quiet, log ${count.logsRead ? "stands" : "stands or unread"} ${said(count.logStands)}`,
+		`of the unheld and a day quiet, ${said(count.quietWeek)} are over seven days quiet and ${said(count.quietMonth)} of those over thirty`,
 		`unread ${count.unread}`,
 	].join("; ");
 }
