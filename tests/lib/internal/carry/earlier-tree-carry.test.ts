@@ -27,6 +27,7 @@ import {
 	carriedAgain,
 	printOf,
 	returningTo,
+	rewritten,
 } from "./support/room.ts";
 
 const made: string[] = [];
@@ -47,19 +48,6 @@ const ARRIVED_BEFORE =
 /** What is said where no record says an arrival made the folder. */
 const NOT_THE_FOLDER =
 	"the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since, which stays until a person moves it out of the place";
-
-/** Rewrites each record in `records` as `changed` makes it. */
-function rewritten(
-	records: string,
-	changed: (record: Record<string, unknown>) => Record<string, unknown>,
-): void {
-	for (const name of readdirSync(records)) {
-		if (!name.endsWith(".json")) continue;
-		const file = join(records, name);
-		const record = JSON.parse(readFileSync(file, "utf8"));
-		writeFileSync(file, JSON.stringify(changed(record)));
-	}
-}
 
 /**
  * Commits a file in the tree at `tree`, as the session there would: a

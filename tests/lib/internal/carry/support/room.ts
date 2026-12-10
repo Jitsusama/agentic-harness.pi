@@ -295,6 +295,19 @@ export const askedOrigin = (ran: readonly string[][], from: string) =>
 			(one.includes("fetch") && !one.some((arg) => arg.startsWith(from))),
 	);
 
+/** Rewrites each record in `records` as `changed` makes it. */
+export function rewritten(
+	records: string,
+	changed: (record: Record<string, unknown>) => Record<string, unknown>,
+): void {
+	for (const name of readdirSync(records)) {
+		if (!name.endsWith(".json")) continue;
+		const file = join(records, name);
+		const record = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify(changed(record)));
+	}
+}
+
 /** What `dir` holds that no dot hides, as the sessions seated there see it. */
 export const visibleIn = (dir: string) =>
 	readdirSync(dir).filter((name) => !name.startsWith("."));
