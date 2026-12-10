@@ -60,9 +60,16 @@ export function awayNow(
 /**
  * How the person came back: in this session alone, by saying so to the
  * whole machine, or in another window; or `unsaid`, where they never
- * left and the session went away by itself.
+ * left and the session went away by itself; or `home`, where a call
+ * nobody's line began sent a room's seat away and their own machine
+ * says they are here.
  */
-export type ReturnHow = "alone" | "everywhere" | "elsewhere" | "unsaid";
+export type ReturnHow =
+	| "alone"
+	| "everywhere"
+	| "elsewhere"
+	| "unsaid"
+	| "home";
 
 const OPENINGS: Record<ReturnHow, (since: string) => string> = {
 	alone: (since) =>
@@ -73,6 +80,8 @@ const OPENINGS: Record<ReturnHow, (since: string) => string> = {
 		`The user is back at the machine (they said so in another window); away mode has ended here too (it began ${since}).`,
 	unsaid: (since) =>
 		`Away mode has ended here (it began ${since}): this session went away by itself as it started, because of the machine it runs on, and the user never said they left. What needs them is asked of them again.`,
+	home: (since) =>
+		`Away mode has ended here (it began ${since}): a call began it in a run no line of the user's began or joined, and their own machine says they are here. They typed nothing in this session. What needs them is asked of them again.`,
 };
 
 /** What the model is told when it passes on that the person is back. */
@@ -86,6 +95,42 @@ export const BACK_HERE_ONLY =
 /** Said on a room, whose seats tell one another nothing. */
 export const BACK_THIS_SEAT =
 	"Away mode has ended in this session. No other was told: each session on this machine follows the user's own machine. Deal with what the user said first.";
+
+/**
+ * Said on a room where the model passes on a return the person never
+ * typed there, of an absence a call began in a run no line of theirs
+ * was in, and their own machine marks them here. That mark says only
+ * that they never said there that they left, which is enough to end
+ * an absence nobody said, and not one of their own.
+ */
+export const BACK_AS_HOME =
+	"Away mode has ended in this session: a call began it in a run no line of the user's began or joined, they typed nothing here since, and their own machine says they are here, which this session agrees with. No other was told: each session on this machine follows the user's own machine.";
+
+/**
+ * Said on a room where the model passes on a return to a seat that is
+ * not away and that the person hasn't typed in since it came back.
+ */
+export const BACK_SEAT_NOT_AWAY =
+	"This session is not away, so nothing was ended and no other was told: each session on this machine follows the user's own machine.";
+
+/**
+ * Said on a room where the model passes on a return the person never
+ * typed there, of an absence a call began in a run no line of theirs
+ * was in, and their own machine doesn't mark them here, with what the
+ * seat's node said of the mark: `away`, null where it holds none,
+ * undefined where it gave no word that reads, asked or not. The
+ * absence is kept since a call held for them would else wait on
+ * someone who is not there. It invites no second call: the model
+ * says they are back when they say so, and not to learn the mark.
+ */
+export function backUntypedOnRoom(home: "away" | null | undefined): string {
+	let why = "this machine's node gave no word of what their own machine says";
+	if (home === "away") why = "their own machine says they left";
+	if (home === null) {
+		why = "this machine's node holds no word from the user's own machine";
+	}
+	return `Away mode stays on: the user has typed nothing in this session since they left, and ${why}, so their return can't be taken from here. It ends with a line they type here or /away off, or by itself once their own machine says, after this, that they are here.`;
+}
 
 /**
  * Said when the model passes on a return the person never typed here:

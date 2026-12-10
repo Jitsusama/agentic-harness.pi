@@ -68,7 +68,10 @@ import {
 	sessionKeyOf,
 	withSession,
 } from "../../lib/core/session/index.ts";
-import { watchHomeMark } from "../../lib/internal/away/home-mark.ts";
+import {
+	askHomeMark,
+	watchHomeMark,
+} from "../../lib/internal/away/home-mark.ts";
 import {
 	isTheVoid,
 	machineAwayPath,
@@ -80,6 +83,7 @@ import {
 import type { Notice } from "../../lib/internal/away/notify.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
 import {
+	calledAway,
 	comeBack,
 	goAway,
 	heldCalls,
@@ -87,6 +91,7 @@ import {
 	isAway,
 	onAwayChange,
 	planProgress,
+	runBegan,
 	sawTyping,
 	snapshot,
 	takeStoppedFromOutside,
@@ -152,11 +157,14 @@ import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
 import { GOAL_LET_GO_ENTRY, machineVoice } from "./machine-word.ts";
 import {
 	awayNow,
+	BACK_AS_HOME,
 	BACK_EVERYWHERE,
 	BACK_HERE_ONLY,
+	BACK_SEAT_NOT_AWAY,
 	BACK_THIS_SEAT,
 	BACK_UNTYPED,
 	backUnread,
+	backUntypedOnRoom,
 	DEPARTURE_HINT,
 	type ReturnHow,
 	readsLikeDeparture,
@@ -376,13 +384,38 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	 * What the model hears for passing on that the person is back: only
 	 * a session they typed in since they left may say so for them.
 	 */
-	const sayBack = (ctx: ExtensionContext): string => {
+	const sayBack = async (ctx: ExtensionContext): Promise<string> => {
 		// A room keeps no word to read or write over: its seat is back alone.
 		if (onRoom()) {
-			const absence = snapshot().since ?? hereAloneFrom();
-			if (absence !== undefined && !typedSince(absence)) return BACK_UNTYPED;
-			backEverywhere(ctx, "said they are back");
-			return BACK_THIS_SEAT;
+			const { since, unbidden } = snapshot();
+			const absence = since ?? hereAloneFrom();
+			const typed = () => absence === undefined || typedSince(absence);
+			const backTyped = () => {
+				backEverywhere(ctx, "said they are back");
+				return BACK_THIS_SEAT;
+			};
+			if (typed()) return backTyped();
+			if (since === undefined) return BACK_SEAT_NOT_AWAY;
+			// An absence that is theirs, by their line or command, keeps
+			// to a line they type: home's `here` says only that they never
+			// said there that they left, which a leave said here outranks.
+			if (unbidden !== true) return BACK_UNTYPED;
+			// Nobody said this one, so their own machine speaks for them,
+			// asked now: its `here` is older than the absence, so the
+			// watch ended nothing by it, and a seat nobody types in had no
+			// door back.
+			const home = await askHomeMark();
+			// The ask waited on the node: a line typed meanwhile is their
+			// return, and an absence that moved is no longer the one asked of.
+			if (typed()) return backTyped();
+			const now = snapshot();
+			if (now.since === undefined) return BACK_SEAT_NOT_AWAY;
+			if (now.since !== since || now.unbidden !== true) return BACK_UNTYPED;
+			if (home?.mark !== "here") {
+				return backUntypedOnRoom(home ? "away" : home);
+			}
+			backEverywhere(ctx, "said they are back", "home");
+			return BACK_AS_HOME;
 		}
 		// An unreadable word may hold an absence begun after any line typed
 		// here, and saying they are back would write over it.
@@ -766,6 +799,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// quiet stretch; its own settling decides whether to wait again.
 	// A run starting is a session no longer resting, so its notice goes.
 	pi.on("agent_start", async () => {
+		runBegan();
 		stopWaiting();
 		void withdrawNotices(["resting"]);
 	});
@@ -868,11 +902,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			});
 			const tookBack = takeBackAsked(params);
 			if (tookBack !== undefined) return said(tookBack);
-			if (params.back === true) return said(sayBack(ctx));
+			if (params.back === true) return said(await sayBack(ctx));
 			if (isTheVoid(ctx.cwd)) {
 				return said(publishAway(ctx, params.goal) ? VOID_AWAY : VOID_UNTOLD);
 			}
 			const started = goAway(params.goal, new Date(), true);
+			calledAway(started);
 			publishAway(ctx, params.goal);
 			return said(
 				awayNow(params.goal ?? snapshot().goal, !started, onRoom()),

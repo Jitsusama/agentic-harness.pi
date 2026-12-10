@@ -7,6 +7,7 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	askHomeMark,
 	type HomeMark,
 	homeMarkSaid,
 	watchHomeMark,
@@ -90,6 +91,55 @@ describe("a room's session asking its node for home's mark", () => {
 		});
 		return { told, stop };
 	}
+
+	it("answers one ask with the mark the node holds now", async () => {
+		const heard = await node(() => [
+			answer({ mark: "here", written: WRITTEN }),
+		]);
+
+		expect(await askHomeMark({ socket: socket(), withinMs: 1_000 })).toEqual({
+			mark: "here",
+			written: WRITTEN,
+		});
+		expect(heard.connections[0]?.said).toEqual(["HereMark"]);
+	});
+
+	it("answers one ask with null where the node holds none", async () => {
+		await node(() => [answer(null)]);
+
+		expect(await askHomeMark({ socket: socket(), withinMs: 1_000 })).toBe(null);
+	});
+
+	it("answers one ask with nothing where the node can't be asked or doesn't read", async () => {
+		const unasked = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		await node(() => ["{ not"]);
+		const unread = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
+
+		expect(unasked, "no node listens").toBe(undefined);
+		expect(unread, "an answer that doesn't read").toBe(undefined);
+		expect(await askHomeMark(), "the machine names no node").toBe(undefined);
+	});
+
+	it("answers one ask with nothing where the node refuses, says a mark that doesn't read, or never answers", async () => {
+		const answers = [
+			JSON.stringify({ Err: "no such ask" }),
+			answer({ mark: "asleep", written: WRITTEN }),
+		];
+		await node(() => answers.splice(0, 1));
+		const refused = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		const unknown = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		const began = Date.now();
+
+		const silent = await askHomeMark({ socket: socket(), withinMs: 50 });
+
+		expect(refused, "a node that refuses the ask").toBe(undefined);
+		expect(unknown, "a mark that is neither word").toBe(undefined);
+		expect(silent, "a node that never answers").toBe(undefined);
+		expect(Date.now() - began, "the ask outlasted its time").toBeLessThan(
+			1_000,
+		);
+	});
 
 	it("asks at once, by the bare word, and tells the mark it hears", async () => {
 		const heard = await node(() => [
