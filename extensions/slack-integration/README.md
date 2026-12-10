@@ -108,7 +108,13 @@ slack-integration/
   they're called. With no screen, or while you're away, they're
   refused; at the screen you're asked once. Reads go through,
   and so do drafts, since you send a draft yourself. A gateway
-  Slack tool not known to read is treated as a write. A call
+  Slack tool not known to read is treated as a write; one is
+  known to read by how its name opens: `slack_read_`,
+  `slack_search_`, `slack_find_`, `slack_get_` or
+  `slack_who_am_i`. `slack_get_` is there for a look-up a model
+  guesses by name, which the gateway answers by saying it has no
+  such tool; `slack_list_` is not, since Slack has lists that are
+  written to. A call
   that can't be shown as it would run is refused with nobody
   asked: one that reads more than one way, a write of more than
   sixteen fields or with a field name past forty characters, and

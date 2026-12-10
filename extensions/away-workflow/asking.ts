@@ -16,7 +16,8 @@
  * paragraphs, so a closing remark under it hides nothing, with what
  * it needs on that line, on the lines under it or in the paragraph
  * after it. A mark that says "nothing" asks nothing, with or without
- * its reason after it, and a quoted one is somebody else's. Unmarked,
+ * its reason after it, as does one that says "nothing yet" or "nothing
+ * more" so, and a quoted one is somebody else's. Unmarked,
  * it asks
  * when it ends on a question: its last line, or the line its closing
  * list of choices stands under ("Which do you want?", then the two).
@@ -52,7 +53,14 @@ const NOTHING =
 const FLAT =
 	/^(?:nothing|none)(?:\s+(?:at all|now|right now|here|needed|from you))*/i;
 
-/** What sets a flat nothing's reason off from it, or ends the line. */
+/**
+ * A nothing for now: the word, with how far it reaches. It asks
+ * nothing in this reply and leaves an earlier ask standing.
+ */
+const FOR_NOW =
+	/^(?:nothing|none)(?:\s+(?:yet|more|else|now|further|here|at all|for now|right now|needed|from you))*/i;
+
+/** What sets a nothing's reason off from it, or ends the line. */
 const SET_OFF = /^(?:[.!]?$|[.!,;:]\s+|\s*[-\u2013\u2014]+\s+|\s+\()/;
 
 /** A reason that holds something back, or asks after all. */
@@ -105,9 +113,17 @@ function undressed(line: string): string {
  * but ...") or ends on a question.
  */
 function flatNothing(said: string): boolean {
-	const flat = FLAT.exec(said)?.[0];
-	if (flat === undefined) return false;
-	const rest = said.slice(flat.length);
+	return nothingThen(FLAT, said);
+}
+
+/**
+ * Whether what a mark says opens as `nothing` does and goes on only
+ * with a reason set off after it that holds nothing back.
+ */
+function nothingThen(nothing: RegExp, said: string): boolean {
+	const opening = nothing.exec(said)?.[0];
+	if (opening === undefined) return false;
+	const rest = said.slice(opening.length);
 	const off = SET_OFF.exec(rest)?.[0];
 	if (off === undefined) return false;
 	return !HOLDS_BACK.test(rest.slice(off.length).trim());
@@ -144,7 +160,12 @@ export function needsYouLine(text: string): string | undefined {
 			if (!NEEDS_YOU.test(bare)) continue;
 			const said = undressed(bare.replace(NEEDS_YOU, ""));
 			if (said !== "") {
-				return NOTHING.test(said) || flatNothing(said) ? undefined : said;
+				// A nothing for now with its reason after it asks nothing
+				// either: on 10 December "nothing yet. Your go comes once the
+				// gate ends." rang for its person as a question.
+				return NOTHING.test(said) || nothingThen(FOR_NOW, said)
+					? undefined
+					: said;
 			}
 			const rest = lines.slice(at + 1);
 			const under = (rest.length > 0 ? rest : (all[within + 1] ?? []))

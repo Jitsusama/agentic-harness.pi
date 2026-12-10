@@ -325,6 +325,80 @@ describe("a want's whole ask", () => {
 	});
 });
 
+// 10 December: away mode held a call and its want read as any approval,
+// so the person's bell rang for a call nobody could answer until back.
+describe("a want for a call held while the person is away", () => {
+	const HELD = "Holds a call for you: Open PR #1";
+
+	it("says it is held, where one raised at a screen says no such thing", () => {
+		const { heard, wants } = bound();
+
+		wants.raise("approval", "Push to main?", AT);
+		wants.end("approval");
+		wants.raise("approval", HELD, LATER, undefined, undefined, true);
+
+		expect(heard[0]).not.toHaveProperty("held");
+		expect(heard.at(-1)).toMatchObject({ said: HELD, held: true });
+	});
+
+	// Its council, three reviewers: raised over an approval somebody
+	// could answer, a held call made the whole want read as held.
+	it("stands beneath an approval somebody can answer, and is said once that is gone", () => {
+		const { heard, wants } = bound();
+		const answered = wants.raise("approval", "Push to main?", AT);
+		wants.raise("approval", HELD, LATER, undefined, undefined, true);
+
+		expect(heard, "the held call says nothing over it").toHaveLength(1);
+		expect(heard.at(-1)).toMatchObject({ said: "Push to main?" });
+		expect(heard.at(-1)).not.toHaveProperty("held");
+
+		answered();
+
+		expect(heard.at(-1)).toMatchObject({ said: HELD, held: true });
+	});
+
+	it("gives the want to a screen's raising made after it, said as not held", () => {
+		const { heard, wants } = bound();
+		wants.raise("approval", HELD, AT, undefined, undefined, true);
+		const answered = wants.raise("approval", "Push to main?", LATER);
+
+		expect(heard.at(-1)).toMatchObject({ said: "Push to main?" });
+		expect(heard.at(-1)).not.toHaveProperty("held");
+
+		answered();
+
+		expect(heard.at(-1)).toMatchObject({ said: HELD, held: true });
+	});
+
+	it("is said anew when only whether it is held changes", () => {
+		const { heard, wants } = bound();
+		const own = createOwnWants(wants);
+
+		own.say("approval", HELD, AT, undefined, true);
+		own.say("approval", "Holds 2 calls for you", LATER, undefined, true);
+		own.say("approval", "Holds 2 calls for you", LATER);
+
+		expect(
+			heard.map((want) => [want.said, "held" in want && want.held]),
+		).toEqual([
+			[HELD, true],
+			["Holds 2 calls for you", true],
+			["Holds 2 calls for you", false],
+		]);
+		expect(
+			heard.map((want) => "since" in want && want.since),
+			"one want throughout, begun once",
+		).toEqual([AT.toISOString(), AT.toISOString(), AT.toISOString()]);
+
+		own.settle("approval");
+
+		expect(heard.at(-1), "the raising before it was lowered").toEqual({
+			kind: "approval",
+			said: null,
+		});
+	});
+});
+
 describe("an owner's wants", () => {
 	it("replace what each kind says without ending it between", () => {
 		const { heard, wants } = bound();

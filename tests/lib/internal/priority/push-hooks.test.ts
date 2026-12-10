@@ -124,7 +124,7 @@ beforeEach(() => {
 	chmodSync(join(hooks, "pre-push"), 0o755);
 	hookFile(
 		join(hooks, "pre-push.d", "001-lfs"),
-		'cat > /dev/null; echo lfs >> "$MARK"; exit 0 # git lfs pre-push "$@"',
+		'cat > /dev/null; echo lfs >> "$MARK"; exit 0\ngit lfs pre-push "$@"',
 	);
 	hookFile(
 		join(hooks, "pre-push.d", "011-other"),
@@ -252,12 +252,12 @@ describe("a push stacked on a parent feature branch", () => {
 		commit("weights.bin", "binary\n");
 		hookFile(
 			join(hooks, "001-lfs"),
-			"cat > /dev/null; exit 2 # git lfs pre-push",
+			'cat > /dev/null; exit 2\ngit lfs pre-push "$@"',
 		);
 		const lfs = pushing("git push -q origin main", skipping).status !== 0;
 		hookFile(
 			join(hooks, "001-lfs"),
-			"cat > /dev/null; exit 0 # git lfs pre-push",
+			'cat > /dev/null; exit 0\ngit lfs pre-push "$@"',
 		);
 		hookFile(join(hooks, "011-other"), "cat > /dev/null; exit 3");
 		const ancestry = pushing("git push -q origin main", skipping).status !== 0;
@@ -489,5 +489,26 @@ describe("withoutOurs", () => {
 				GIT_CONFIG_VALUE_0: "/q/pushes",
 			}),
 		).toEqual({});
+	});
+});
+
+describe("a hook that only names git-lfs's pre-push", () => {
+	// A push gate held the words in an error message, and was left out
+	// of nearly every push as if it were the LFS scan.
+	it("runs on a push that spares the scan", () => {
+		hookFile(
+			join(work, ".git", "hooks", "pre-push.d", "005-gate"),
+			[
+				'cat > /dev/null; echo gate >> "$MARK"; exit 0',
+				"# runs before git lfs pre-push",
+				'echo "error: git lfs pre-push failed" >&2',
+			].join("\n"),
+		);
+		commit("notes.txt", "plain\n");
+
+		const push = pushing("git push -q origin main");
+
+		expect(push.status, push.stderr).toBe(0);
+		expect(ran()).toEqual(["gate", "other unset refs/heads/main"]);
 	});
 });
