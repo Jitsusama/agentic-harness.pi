@@ -46,7 +46,7 @@ describe("saying what the node holds back", () => {
 	it("says it once, and again only when the count changes or it comes back", async () => {
 		const { call } = cell({
 			reads: [
-				keeping(holding(taken(7)), 2),
+				holding(taken(7)),
 				keeping(holding(taken(7)), 2),
 				keeping(holding(taken(7)), 2),
 				keeping(holding(taken(7)), 3),
@@ -54,21 +54,23 @@ describe("saying what the node holds back", () => {
 				keeping(holding(taken(7)), 3),
 			],
 		});
+		// The want's own answer reads the tray once, before any is held back.
 		await call({ action: "want", said: UNIT });
 		const reads: string[] = [];
-		// The want's own answer read the tray once, so five reads are left.
 		for (let at = 0; at < 5; at++) reads.push(await call({ action: "read" }));
 
 		expect(
 			reads.map((read) => /keeps this session from/.test(read)),
-			"said at the count's first reading after the want, at its change and at its return",
-		).toEqual([false, false, true, false, true]);
+			"said at the count's first reading, at its change and at its return",
+		).toEqual([true, false, true, false, true]);
+		expect(reads[0]).toMatch(said(2));
 		expect(reads[2]).toMatch(said(3));
 	});
 
 	it("says nothing of it, and forgets nothing, where the tray wasn't read", async () => {
 		const { call } = cell({
 			reads: [
+				holding(taken(7)),
 				keeping(holding(taken(7)), 2),
 				{ unanswered: "mycelium didn't answer in time" },
 				keeping(holding(taken(7)), 2),
@@ -76,12 +78,17 @@ describe("saying what the node holds back", () => {
 		});
 		await call({ action: "want", said: UNIT });
 
+		const first = await call({ action: "read" });
 		const unread = await call({ action: "read" });
 		const again = await call({ action: "read" });
 
+		expect(first).toMatch(said(2));
 		expect(unread).toMatch(/The tray wasn't read/);
 		expect(unread).not.toMatch(/keeps this session from/);
-		expect(again).not.toMatch(/keeps this session from/);
+		expect(
+			again,
+			"the same count, said before the read that failed",
+		).not.toMatch(/keeps this session from/);
 	});
 
 	it("says it with a wait's end where the time passed with no word", async () => {

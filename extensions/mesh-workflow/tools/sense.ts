@@ -63,6 +63,9 @@ import {
 	senseOf,
 } from "../../../lib/mesh/sense.ts";
 import {
+	type HeldBackSaid,
+	hearingHeldBack,
+	heldBackWords,
 	markOf,
 	READ_CHARS,
 	type Sensed,
@@ -98,7 +101,7 @@ export interface SenseParams {
 type Seen = Record<string, string>;
 
 /** What one session's tool keeps between its calls. */
-export interface SenseState {
+export interface SenseState extends HeldBackSaid {
 	/** The wait under way, when one is. */
 	waiting?: Job;
 	/** End the wait under way now, said in the run that ends it. */
@@ -424,7 +427,7 @@ async function read(
 	see(sensing.state, records, true);
 	const passed = passedOver(tray.passed ?? 0);
 	return answer(
-		`${sensedText(senses, records, READ_CHARS)}${passed ? `\n\n${passed.trim()}` : ""}${beside}`,
+		`${sensedText(senses, records, READ_CHARS)}${passed ? `\n\n${passed.trim()}` : ""}${heldBackWords(tray, sensing.state)}${beside}`,
 		{ senses, records },
 	);
 }
@@ -653,7 +656,8 @@ function arm(waiting: Waiting, job: Job, until: number): Armed {
 		armed.stop();
 		job.finish({ summary: "The wait ended: its cell lowered what it wanted." });
 	};
-	wordBy(waiting, until, signal)
+	const heard = hearingHeldBack(waiting.tray, waiting.state);
+	wordBy({ ...waiting, tray: heard.tray }, until, signal)
 		.catch(
 			(error: unknown): Outcome => ({
 				summary: `The wait for word of what this cell wants ended unread: ${error instanceof Error ? error.message : String(error)}.`,
@@ -663,7 +667,7 @@ function arm(waiting: Waiting, job: Job, until: number): Armed {
 		.then((outcome) => {
 			const quiet = signal.aborted;
 			over();
-			if (!quiet && outcome) job.finish(outcome);
+			if (!quiet && outcome) job.finish(heard.told(outcome));
 		});
 	return armed;
 }

@@ -70,8 +70,9 @@ describe("what the node holds back, as the tray's last line says it", () => {
 
 		expect(answer).toMatchObject({ heldBack: { count: 2 } });
 		const why = "heldBack" in answer ? (answer.heldBack?.why ?? "") : "";
-		expect(why).toMatch(/^b proved\s+b\s+by name/);
-		expect(why.length).toBeLessThanOrEqual(400);
+		expect(why).toMatch(/^b proved \/b by name x/);
+		// Cut at 400, with the mark of a cut after it.
+		expect(why.length).toBeLessThan(410);
 	});
 
 	it("takes no line for it that names a want, carries a number, counts none or gives no reason", async () => {
