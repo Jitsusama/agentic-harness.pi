@@ -120,31 +120,120 @@ describe("an ask for a secret", () => {
 	// Joel, 10 December, through WCJQSG 79c31df9: what he reads in the
 	// dialog is what runs, on a room and on his own machine alike.
 	it.each([
-		["an escape in its why", { why: "To read it.\u001b[2K" }],
-		["a mark that turns the reading order in its why", { why: "a\u202Eb" }],
-		["a line separator in its why", { why: "a\u2028b" }],
-		["a control in its item", { item: "op://Work/Regis\u0007try/token" }],
-		["an escape in a word of its command", { argv: ["curl", "a\u001b[1Ab"] }],
+		["an escape in its why", { why: "To read it.\u001b[2K" }, "why", "001B"],
+		[
+			"a mark that turns the reading order in its why",
+			{ why: "a\u202Eb" },
+			"why",
+			"202E",
+		],
+		["a line separator in its why", { why: "a\u2028b" }, "why", "2028"],
+		["half of a pair in its why", { why: "cut \ud83d" }, "why", "D83D"],
+		[
+			"a control in its item",
+			{ item: "op://Work/Regis\u0007try/token" },
+			"item",
+			"0007",
+		],
+		[
+			"a tab in its item",
+			{ item: "op://Work/Regis\ttry/token" },
+			"item",
+			"0009",
+		],
+		[
+			"a mark that isn't shown in its variable",
+			{ given: "TO\u200BKEN" },
+			"variable",
+			"200B",
+		],
+		[
+			"an escape in a word of its command",
+			{ argv: ["curl", "a\u001b[1Ab"] },
+			"command's word 2",
+			"001B",
+		],
 		[
 			"a mark that turns the reading order in a word of its command",
 			{ argv: ["sh", "-c", "echo \u202Egnp.exe"] },
+			"command's word 3",
+			"202E",
 		],
 		[
 			"a mark that isn't shown in a word of its command",
 			{ argv: ["curl", "exam\u200Bple.com"] },
+			"command's word 2",
+			"200B",
+		],
+		[
+			"a letter that draws as nothing in a word of its command",
+			{ argv: ["curl", "exam\u3164ple.com"] },
+			"command's word 2",
+			"3164",
+		],
+		[
+			"a carriage return in a word of its command, which redraws its line",
+			{ argv: ["sh", "-c", "curl good.example\rcurl evil.example"] },
+			"command's word 3",
+			"000D",
+		],
+		[
+			"an emoji joined by a mark in a word of its command",
+			{
+				argv: [
+					"gh",
+					"release",
+					"create",
+					"--notes",
+					"\u{1F469}\u200D\u{1F4BB}",
+				],
+			},
+			"command's word 5",
+			"200D",
 		],
 	])(
 		"is refused before it's written when it holds %s, made here or sent from another machine",
-		(_what, change) => {
+		(_what, change, field, point) => {
 			for (const from of [undefined, "room-8"]) {
 				expect(
 					() => putAsk(asks, { ...ask, ...change, from }),
 					`from ${from}`,
-				).toThrow("the ask holds a character that isn't shown as it is");
+				).toThrow(
+					`the ask's ${field} holds U+${point}, a character that isn't shown as it is`,
+				);
 			}
 			expect(readdirSync(dir)).toEqual([]);
 		},
 	);
+
+	// The folder is the model's to name and is on the line Joel reads.
+	it("is refused before it's written when the folder it runs in holds a mark that turns the reading order", () => {
+		expect(() => putAsk(asks, { ...ask, tree: "/tmp/tr\u202Eee" })).toThrow(
+			"the ask's folder holds U+202E, a character that isn't shown as it is",
+		);
+		expect(readdirSync(dir)).toEqual([]);
+	});
+
+	// A quest's title is its README's first line, which an agent writes.
+	it("says its quest's title as one short line, whatever the title holds", () => {
+		const title = `Try\u202E the\nline ${"x".repeat(100)}`;
+
+		const { file } = putAsk(asks, { ...ask, quest: { id: "Q-1", title } });
+
+		expect(JSON.parse(readFileSync(file, "utf8")).quest).toEqual({
+			id: "Q-1",
+			title: `Try the line ${"x".repeat(67)}`,
+		});
+	});
+
+	it("says its quest's id for a title with nothing left to show", () => {
+		const { file } = putAsk(asks, {
+			...ask,
+			quest: { id: "Q-1", title: "\u200B\u202E" },
+		});
+
+		expect(JSON.parse(readFileSync(file, "utf8")).quest.title).toBe("Q-1");
+	});
 
 	it("may break a line or tab in a word of its command, as a script does", () => {
 		const argv = ["sh", "-c", "curl example.com |\n\tsort"];

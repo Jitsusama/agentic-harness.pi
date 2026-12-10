@@ -44,14 +44,12 @@ import {
 	putAsk,
 	type SecretAnswer,
 	takeAsk,
+	titleSaid,
 } from "./secret-ask.ts";
 import { waitForAnswer } from "./secret-wait.ts";
 
 /** The kind a want carrying an ask says it is. */
 export const ROOM_ASK_KIND = "secret-ask";
-
-/** The longest a quest's title is said on the line. */
-const LONGEST_TITLE = 80;
 
 /** How long an ask waits on Joel before the daemon ends it. */
 const WAITS_MS = 10 * 60 * 1000;
@@ -156,17 +154,6 @@ export function askerSaid(session: string | undefined): string {
 	return session !== undefined && /^[A-Za-z0-9#/-]{1,40}$/.test(session)
 		? session
 		: "a session";
-}
-
-/** A quest's title as one short line, or nothing where none is left. */
-function titleSaid(title: string): string | undefined {
-	// Controls, format marks and line breaks are taken out, so none starts
-	// a line of its own on Joel's screen or turns its reading order.
-	const line = title
-		.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
-		.trim()
-		.slice(0, LONGEST_TITLE);
-	return line === "" ? undefined : line;
 }
 
 /** Where an ask from another machine is filed, and by whom it's said to be. */

@@ -125,13 +125,21 @@ as any ask is, and ends saying no answer came back.
 - Anything the daemon would refuse, before it's written: a variable a
   command's start reads, an empty command, more than 30 minutes, a why
   longer than one line.
-- An ask, made here or sent home, a word of which holds a character
-  that isn't shown as it is: a control, a mark that turns the reading
-  order or joins letters (so an emoji joined by U+200D), a line or
-  paragraph separator, a carriage return. What Joel reads on the line
-  is then what runs. A line's end and a tab in a word of the command
-  are let by, as a script needs them. Until 10 December only an ask
-  sent home was held to it.
+- An ask, made here or sent home, a part of which holds a character
+  that isn't shown as it is: a control, a carriage return among them,
+  a line or paragraph separator, half of a surrogate pair, or one
+  that draws as nothing (`lib/internal/unseen.ts`: a mark that turns
+  the reading order or joins letters, so an emoji joined by U+200D, a
+  filler, a variation selector). Its item, why, variable and folder
+  are held to it, and each word of its command, where a line's end
+  and a tab are let by, as a script needs them. The refusal names the
+  part and the character. A quest's title is said as one short line
+  with such characters taken out. So no mark changes what the line
+  shows of the ask; how the launcher draws a word of many lines or a
+  very long one is core's to say. Until 10 December only an ask sent
+  home was held to it. An ask made here is held to it by the session
+  that makes it, so one started before the change files as before
+  until it is started again.
 - Any ask on a machine where neither daemon answers asks, unless the
   session is a worker of a node elsewhere, whose ask goes home.
 - An ask sent home that names a folder, runs past what a want's whole

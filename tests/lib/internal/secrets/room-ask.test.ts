@@ -152,12 +152,6 @@ describe("an ask's body from another machine", () => {
 		expect(roomAskOf(body({ item }))).toMatchObject({ item });
 	});
 
-	it("may break a line or tab in a word of its command, as a script does", () => {
-		const argv = ["sh", "-c", "curl example.com |\n\tsort"];
-
-		expect(roomAskOf(body({ argv }))).toMatchObject({ argv });
-	});
-
 	it("is an ask whose command runs past the 8 KiB a room's once stopped at", () => {
 		const argv = ["x".repeat(20 * 1024)];
 
@@ -260,13 +254,13 @@ describe("filing an ask from another machine", () => {
 			"a mark that turns the reading order in a word of its command",
 			body({ argv: ["sh", "-c", "echo \u202Egnp.exe"] }),
 			{},
-			"the ask holds a character that isn't shown as it is",
+			"the ask's command's word 3 holds U+202E, a character that isn't shown as it is",
 		],
 		[
 			"a mark that isn't shown in its variable",
 			body({ given: "TO\u200BKEN" }),
 			{},
-			"TO\u200BKEN can't carry a value",
+			"the ask's variable holds U+200B, a character that isn't shown as it is",
 		],
 		// What a local ask is refused, a room's is: these reach home
 		// only through whatever raises the want without the session.
@@ -332,6 +326,10 @@ describe("filing an ask from another machine", () => {
 			{ argv: ["gcloud", "projects", "delete", "prod-project"] },
 		],
 		["a path outside its folder", { argv: ["cat", "/etc/hostname"] }],
+		[
+			"a script of several lines",
+			{ argv: ["sh", "-c", "curl example.com |\n\tsort"] },
+		],
 		["a variable a program takes a setting from", { given: "KUBECONFIG" }],
 	] as const)("files %s, as an ask made here would be", async (_what, over) => {
 		const ended = fileRoomAsk(body(over), filing());
