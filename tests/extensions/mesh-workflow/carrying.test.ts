@@ -19,6 +19,7 @@ import {
 	type CarriedContext,
 	carryThisSession,
 } from "../../../extensions/mesh-workflow/carrying.ts";
+import { installHost } from "../../../lib/core/session/index.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import {
 	handoverOf,
@@ -45,7 +46,17 @@ afterEach(() => {
 	// A carried hold stays until its session's close lands, so each test's
 	// lets go here rather than lingering in this process for its quarter
 	// hour (PV3TE0's round 10, F2).
-	for (const id of ["s-carry", "s-closing", "s-judged", "s-stale", "s-whole"])
+	for (const id of [
+		"s-carry",
+		"s-closing",
+		"s-hosted",
+		"s-judged",
+		"s-plain",
+		"s-refused",
+		"s-room",
+		"s-stale",
+		"s-whole",
+	])
 		closeLanded(id);
 	removeAll(made);
 });
@@ -351,6 +362,121 @@ describe("carrying a steered session's work", () => {
 
 		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
 		expect(done).toBe(join(into, "s-judged.done.json"));
+	});
+
+	it("keeps its own hold for a wake on a room, named to start this session, before its done file is written", async () => {
+		const home = folder(made, "home");
+		loaded("s-room", QUEST);
+		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
+		const env = { MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock" };
+		const asked: unknown[] = [];
+
+		const done = await carryThisSession(
+			session("s-room", home, join(home, "none.jsonl")),
+			"penelope",
+			{
+				home,
+				env,
+				judged: true,
+				keepOwn: async (keeping) => {
+					asked.push({
+						...keeping,
+						done: existsSync(join(into, "s-room.done.json")),
+					});
+					return "its hold here is marked parked";
+				},
+			},
+		);
+
+		expect(asked).toEqual([
+			{ env, cwd: home, command: ["pi", "--session", "s-room"], done: false },
+		]);
+		expect(existsSync(done), "its done file, written after").toBe(true);
+	});
+
+	it("refuses the carry on a room whose node won't keep its hold, writing no done file", async () => {
+		const home = folder(made, "home");
+		loaded("s-refused", QUEST);
+
+		await expect(
+			carryThisSession(
+				session("s-refused", home, join(home, "none.jsonl")),
+				"penelope",
+				{
+					home,
+					env: { MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock" },
+					judged: true,
+					keepOwn: async () => {
+						throw new Error("its hold here couldn't be marked parked.");
+					},
+				},
+			),
+		).rejects.toThrow("its hold here couldn't be marked parked.");
+
+		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
+		expect(existsSync(join(into, "s-refused.done.json")), "a done file").toBe(
+			false,
+		);
+	});
+
+	it("asks nothing of a hold where no worker socket is named, as on a machine a person sits at", async () => {
+		const home = folder(made, "home");
+		loaded("s-plain", QUEST);
+		let asked = 0;
+
+		await carryThisSession(
+			session("s-plain", home, join(home, "none.jsonl")),
+			"penelope",
+			{
+				home,
+				env: {},
+				judged: true,
+				keepOwn: async () => {
+					asked += 1;
+					return undefined;
+				},
+			},
+		);
+
+		expect(asked).toBe(0);
+	});
+
+	it("asks nothing of a hold for a conversation in a host, whose hold is the host's", async () => {
+		const home = folder(made, "home");
+		loaded("s-hosted", QUEST);
+		let asked = 0;
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "carrying-host",
+			owner: { pid: 101, startedAt: 1000, bootId: "boot", startTicks: 10 },
+			holds: () => "idle",
+			env: () => {
+				throw new Error("a carry reads no host's environment");
+			},
+			hints: () => ({}),
+			close: () => {},
+			stamp: () => {},
+		});
+
+		try {
+			await carryThisSession(
+				session("s-hosted", home, join(home, "none.jsonl")),
+				"penelope",
+				{
+					home,
+					env: { MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock" },
+					judged: true,
+					keepOwn: async () => {
+						asked += 1;
+						return undefined;
+					},
+				},
+			);
+		} finally {
+			uninstall();
+		}
+
+		expect(asked).toBe(0);
 	});
 
 	it("gives up when its run never winds down", async () => {

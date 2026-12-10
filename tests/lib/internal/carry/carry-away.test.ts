@@ -55,6 +55,69 @@ function bytesOf(into: string, names: readonly string[]) {
 	);
 }
 
+describe("what must hold before a carry's done file", () => {
+	/** A session's carry of one tree, doing `beforeDone` first. */
+	async function carrying(
+		beforeDone: (into: string) => Promise<string | undefined>,
+	) {
+		const { home, tree, into } = await homeWithTree();
+		return {
+			into,
+			carried: carryAway({
+				exec,
+				into,
+				home,
+				quest: QUEST,
+				session: { id: "s-1", cwd: tree },
+				trees: [tree],
+				whole: true,
+				beforeDone: () => beforeDone(into),
+			}),
+		};
+	}
+
+	it("is done once its work is staged, with nothing in the handover yet, and its done file written after", async () => {
+		const seen: string[][] = [];
+
+		const { into, carried } = await carrying(async (handover) => {
+			seen.push(readdirSync(handover));
+			return undefined;
+		});
+		await carried;
+
+		expect(seen).toEqual([[]]);
+		expect(readHandover(join(into, "s-1.done.json"))?.trees).toHaveLength(1);
+	});
+
+	it("refuses the carry where it throws, writing no done file and keeping nothing in the handover", async () => {
+		const { into, carried } = await carrying(async () => {
+			throw new Error("its hold here couldn't be marked parked.");
+		});
+
+		await expect(carried).rejects.toThrow(
+			"its hold here couldn't be marked parked.",
+		);
+		expect(readdirSync(into)).toEqual([]);
+	});
+
+	it("says what stands by then where its done file can't be written after it", async () => {
+		const { into, carried } = await carrying(async (handover) => {
+			// Nothing can be placed in a handover that takes no new name.
+			chmodSync(handover, 0o500);
+			return "its hold here is marked parked";
+		});
+
+		try {
+			await expect(carried).rejects.toThrow(
+				/^its hold here is marked parked, though its done file couldn't be written: .*EACCES/,
+			);
+		} finally {
+			chmodSync(into, 0o755);
+		}
+		expect(readdirSync(into)).toEqual([]);
+	});
+});
+
 describe("carrying a session's work away", () => {
 	it("carries its tree's commits and changes and its file, then says so in its done file", async () => {
 		const { origin, home, tree, into } = await homeWithTree();
