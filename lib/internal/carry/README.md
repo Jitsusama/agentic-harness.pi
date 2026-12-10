@@ -16,7 +16,9 @@ handover's shape (`handover.ts`), leaving (`carry-away.ts`, `rest.ts`,
 `quest-trees-along.ts` for the trees a quest holds that go with
 its last session here and those it leaves, `stayed-said.ts` for
 how a carry that went says what it left,
-`stays-unsaid.ts`, `set-aside.ts`, `second-name.ts`, and
+`stays-unsaid.ts`, `set-aside.ts`, `second-name.ts`,
+`left-behind.ts` for what a carry says where its session runs
+another harness than its machine has in place, and
 `left-unseen.ts` for whether
 a session may have left with its node not seeing it go, by one look
 at every quest's handover and at what is staged), arriving

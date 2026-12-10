@@ -48,6 +48,7 @@ import { bundleTree } from "../../core/work/carry.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import type { CarriedAbove } from "./above.ts";
 import { patchChanges } from "./changes.ts";
+import type { RanBehind } from "./current-code.ts";
 import {
 	doneFileOf,
 	type HandedTree,
@@ -125,6 +126,12 @@ export interface Carrying {
 	readonly notes?: readonly CarriedNote[];
 	/** The README of each quest above its own, the nearest first (above.ts). */
 	readonly above?: readonly CarriedAbove[];
+	/**
+	 * The harness its session ran and the one this machine had in its
+	 * place, where they differ (current-code.ts's `ranBehind`): its done
+	 * file names both, so whoever reads it knows which code made it.
+	 */
+	readonly harness?: RanBehind | undefined;
 	/** The largest file the share takes; `SHARE_TAKES` unless a test names one, which a log then goes gzipped past. */
 	readonly largestFile?: number;
 	/**
@@ -267,6 +274,7 @@ async function carryAll(
 			? {}
 			: { notes: carrying.notes }),
 		...(carrying.above === undefined ? {} : { above: carrying.above }),
+		...(carrying.harness === undefined ? {} : { harness: carrying.harness }),
 		// Sized where they are staged, before placing moves them.
 		...sizesIn(stage.folder, [
 			...(sessionFile === undefined ? [] : [sessionFile]),
