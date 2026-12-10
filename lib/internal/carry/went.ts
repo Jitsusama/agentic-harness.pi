@@ -51,11 +51,12 @@
  * anything can ask, as where its thinking level differs from the
  * log's, and that write is the start's own on the old log. An arrival
  * places the log as a new file, so it is the one placed where it was
- * made since that done file. Where the filesystem doesn't say when a
- * file was made, the log is read instead: one whose last entry is
- * stamped since the done file was added to by a pi here. These are
- * this machine's own files, so their times are compared as they
- * stand. It counts as back too where its log here holds a message
+ * made since that done file. Where the machine doesn't say when a
+ * file was made (made-at.ts), the log is read instead: one whose
+ * last entry is stamped since the done file was added to by a pi
+ * here. The files are this machine's own, so their times are compared
+ * as they stand; an entry's stamp is the clock's of whichever machine
+ * wrote it. It counts as back too where its log here holds a message
  * later than it left: it has run here since, as sessions did before
  * anything asked, so it lives here whatever a done file says, and
  * turning it away would only stop work under way. Only a message
@@ -107,6 +108,7 @@ import {
 	failedSaidIn,
 } from "./carry-failed.ts";
 import { doneFileOf, HANDOVER, handoverOf, readHandover } from "./handover.ts";
+import { bornAt } from "./made-at.ts";
 import { TAKEN_FROM } from "./runs-outbox.ts";
 
 /** A session's id as a file may be named for it: no path, no flag. */
@@ -189,38 +191,6 @@ export function writtenAt(path: string): number | undefined {
 		// No such file.
 		return undefined;
 	}
-}
-
-/** The two times that tell when what stands at a path was made. */
-export interface MadeTimes {
-	/** When it was made, as the machine says, in nanoseconds. */
-	readonly birthtimeNs: bigint;
-	/** When it last changed, in nanoseconds. */
-	readonly ctimeNs: bigint;
-}
-
-/** The times of what stands at `path`, or nothing where nothing does. */
-function timesAt(path: string): MadeTimes | undefined {
-	try {
-		return lstatSync(path, { bigint: true });
-	} catch {
-		// Nothing there.
-		return undefined;
-	}
-}
-
-/**
- * When the file at `path` was made, in epoch milliseconds, or nothing
- * where there is none or the filesystem keeps no such time, which it
- * then reads as the epoch.
- */
-export function bornAt(
-	path: string,
-	timesOf: (path: string) => MadeTimes | undefined = timesAt,
-): number | undefined {
-	const file = timesOf(path);
-	if (file === undefined || file.birthtimeNs <= 0n) return undefined;
-	return Number(file.birthtimeNs) / 1_000_000;
 }
 
 /** The names in the folder at `path`, in order, or none where it can't be listed. */

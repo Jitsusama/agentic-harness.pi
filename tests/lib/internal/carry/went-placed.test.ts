@@ -10,9 +10,9 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	bornAt,
-	carriedAway,
 	type MadeTimes,
-} from "../../../../lib/internal/carry/went.ts";
+} from "../../../../lib/internal/carry/made-at.ts";
+import { carriedAway } from "../../../../lib/internal/carry/went.ts";
 import {
 	placeTakenOver,
 	sessionFolderOf,
@@ -227,6 +227,10 @@ describe("when a file was made, as a machine says it", () => {
 
 	it("is not said where the filesystem keeps none, or nothing stands there", () => {
 		expect(bornAt(LOG, saying(times(0, 9000)))).toBeUndefined();
+		expect(
+			bornAt(LOG, saying(times(0, 9000), times(1000, 5000))),
+			"whatever its folder shows",
+		).toBeUndefined();
 		expect(bornAt(LOG, saying(undefined))).toBeUndefined();
 	});
 });

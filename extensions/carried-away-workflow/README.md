@@ -503,12 +503,16 @@ would have its next start read the session as living here.
   written with a newer done file under another quest ends the window
   that waits on a carry of the session, which then says its node
   starts it here though nothing does.
-- Where the filesystem keeps no time a file was made, the log's last
-  entry stands in: one stamped since the other machine's done file was
-  added here. A placed log a pi here then added an entry to that is no
-  message reads as the old one until it takes a message, which only
-  matters where the arrival's record couldn't be written; the way
-  through opens it.
+- Where the machine says no time a file was made, or says the time
+  of its last change in its place, the log's last entry stands in:
+  one stamped since the other machine's done file was added here. A
+  placed log then reads as the old one once a pi here has added an
+  entry to it that is no message, and the pi an arrival itself starts
+  can be the one that adds it; so does one whose last entry the other
+  machine stamped by a clock ahead of this one's. Such a start is
+  turned away each time, since a start turned away takes no message:
+  only the way through opens it. It matters only where the arrival's
+  record couldn't be written.
 - A session that comes back to another folder than it ran in, as one
   whose folder lies in no tree it brought, leaves its older log in the
   folder it ran in, where pi would open it before the one that came.
