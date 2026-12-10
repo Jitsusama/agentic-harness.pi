@@ -10,14 +10,20 @@
  */
 
 import type { Owner } from "../process/index.ts";
-import { createAskCount, type TreeAsks } from "./asks.ts";
+import {
+	type AskCount,
+	countedAsks,
+	createAskCount,
+	type ReleaseIfOnly,
+	type TreeAsks,
+	type UncountedBroker,
+} from "./asks.ts";
 import {
 	endTwinsRemoval,
 	GOING_WAIT_MS,
 	type GoingMark,
 	waitWhileGoing,
 } from "./going.ts";
-import { inTurn } from "./in-turn.ts";
 import { TreeGoing, TreeHalfGone, type TreeMemory } from "./memory.ts";
 import { chooseTreeProvider, type TreeProviderInfo } from "./provider.ts";
 import { StuckAside } from "./stranded.ts";
@@ -258,12 +264,10 @@ export interface TreeBroker {
 	 * without dating a use.
 	 */
 	used(held: HeldTree, how?: { asked?: boolean }): Promise<boolean>;
-	/**
-	 * What this process's own asks made of the tree at `path` since it
-	 * was last given back (asks.ts): what gives a tree back by itself
-	 * reads it, to leave one another road of the session took up.
-	 */
+	/** What the session's own asks made of the tree at `path` (asks.ts). */
 	asks(path: string): TreeAsks;
+	/** Give back a tree only one asker's asks were made of (asks.ts). */
+	releaseIfOnly: ReleaseIfOnly;
 }
 
 /** What a broker needs beyond its providers. */
@@ -296,6 +300,11 @@ export interface BrokerDeps {
 	 * when absent. Removing a World tree can take minutes.
 	 */
 	goingWaitMs?: number;
+	/**
+	 * The session's count of its asks, where its broker may be made
+	 * again while a call of the older one runs on; its own otherwise.
+	 */
+	count?: AskCount;
 }
 
 /**
@@ -453,7 +462,7 @@ export function createTreeBroker(
 		return [...trees, ...earlier];
 	};
 
-	const unqueued: TreeBroker = {
+	const unqueued: UncountedBroker = {
 		unattributed() {
 			// Never this session's. Ours were stamped as they were cut, so
 			// anything unattributable came from a record on disk.
@@ -503,7 +512,8 @@ export function createTreeBroker(
 				reusable = everything().find((tree) =>
 					satisfies(tree.identity, request),
 				);
-				if (reusable === undefined || memory === undefined) break;
+				if (reusable === undefined) break;
+				if (memory === undefined) break;
 				if ((await memory.goingState(reusable)) === "going") {
 					waitedFor = reusable;
 					await waitWhileGoing(memory, reusable, wait, options?.signal);
@@ -772,28 +782,5 @@ export function createTreeBroker(
 		},
 	};
 
-	// Cuts of one tree take turns. Two at once both miss the tree the
-	// other is making, both ask the provider for it, and both hold it,
-	// so the session lists one directory twice and a release of either
-	// copy pulls it out from under the other. After its turn a second
-	// call finds the first's tree and reuses it.
-	const cutting = new Map<string, Promise<unknown>>();
-	return {
-		...unqueued,
-		// Counted from the ask, not from its turn: one waiting its turn is
-		// as sure to be handed a tree as one a provider is cutting for.
-		ensure: async (request, options) => {
-			count.begun();
-			try {
-				return await inTurn(
-					cutting,
-					treeIdentity(request).key,
-					options?.signal,
-					() => unqueued.ensure(request, options),
-				);
-			} finally {
-				count.ended();
-			}
-		},
-	};
+	return countedAsks(unqueued, count);
 }

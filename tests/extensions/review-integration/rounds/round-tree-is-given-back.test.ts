@@ -9,7 +9,13 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,15 +28,21 @@ import {
 } from "../../../../extensions/review-integration/work.ts";
 import { callSignal, withCallSignal } from "../../../../lib/core/exec/index.ts";
 import {
+	createAskCount,
+	emptyAskTally,
+} from "../../../../lib/core/work/asks.ts";
+import {
 	createTreeBroker,
 	type TreeBroker,
 	type TreeProvider,
 	type TreeRequest,
 	treeIdentity,
 } from "../../../../lib/core/work/index.ts";
+import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
 import { OFF } from "../../../../lib/internal/fence/fence-stage.ts";
 import { SANDBOX_VARIABLE } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { freshRepo } from "../../../support/git-fixture.ts";
+import { until } from "../../../support/until.ts";
 
 const KEY = "github:Jitsusama/agentic-harness.pi";
 const SOURCE = join(
@@ -66,10 +78,21 @@ async function checkoutAt(): Promise<{ path: string; head: string }> {
 
 /** A working layer as these tests see it: the broker itself, over a provider of theirs. */
 interface Layer {
-	/** The broker a session's every road asks, the rounds' included. */
-	readonly broker: TreeBroker;
-	/** Each tree the provider was asked to remove, by path, in order. */
+	/** The broker a session's every road asks now, the rounds' included. */
+	broker: TreeBroker;
+	/**
+	 * A broker made anew over the session's count and records, as the
+	 * session starting again in its process makes one.
+	 */
+	anew(): TreeBroker;
+	/** How many times the provider was asked for a tree. */
+	cuts: number;
+	/** Each tree the provider began to remove, by path, in order. */
+	readonly removing: string[];
+	/** Each tree the provider removed, by path, in order. */
 	readonly released: string[];
+	/** Each tree whose folder a sweep took, by path. */
+	readonly gone: Set<string>;
 	/** The providers loaded; emptied, nothing can remove a tree. */
 	providers: TreeProvider[];
 	/** What a cut waits on, where a case holds one under way. */
@@ -81,25 +104,47 @@ interface Layer {
 /**
  * A working layer whose broker is the product's own, so what a case
  * shows of a tree asked for by another road is what a session sees,
- * over a provider that cuts nothing and notes each tree it removes.
+ * over a provider whose trees are empty folders and that notes each
+ * it removes.
+ * `records` is where the session's trees are written down, where a
+ * case has them outlive a broker.
  */
-function announceLayer(): Layer {
+function announceLayer(records?: string): Layer {
+	const tally = emptyAskTally();
 	const provider: TreeProvider = {
 		id: "world",
 		specificity: 0,
 		appliesTo: () => true,
 		async ensure(request) {
+			layer.cuts += 1;
 			await layer.cutting;
-			return { path: `/trees/${treeIdentity(request).key}` };
+			// A folder that stands, as a record is kept only of one that does.
+			const name = treeIdentity(request).key.replace(/[^\w.-]/g, "_");
+			const path = join(home, "trees", name);
+			mkdirSync(path, { recursive: true });
+			return { path };
 		},
 		async release(held) {
+			layer.removing.push(held.path);
 			await layer.releasing?.();
+			rmSync(held.path, { recursive: true, force: true });
 			layer.released.push(held.path);
 		},
 	};
+	const anew = (): TreeBroker =>
+		createTreeBroker({
+			providers: () => layer.providers,
+			count: createAskCount(tally),
+			stands: (path) => !layer.gone.has(path),
+			...(records === undefined ? {} : { memory: createTreeMemory(records) }),
+		});
 	const layer: Layer = {
-		broker: createTreeBroker({ providers: () => layer.providers }),
+		broker: anew(),
+		anew,
+		cuts: 0,
+		removing: [],
 		released: [],
+		gone: new Set(),
 		providers: [provider],
 	};
 	const work = {
@@ -315,23 +360,133 @@ describe("a round's snapshot", () => {
 
 	it("stays held where the tree stood before the round, taken up from its record", async () => {
 		const checkout = await checkoutAt();
-		const layer = announceLayer();
-		const held = await layer.broker.ensure(snapshotAt(checkout));
+		const records = join(home, "records");
 		// As a session resumed in a new process finds it: standing, and
 		// on no list of this process's own.
-		vi.spyOn(layer.broker, "asks").mockImplementation(() => ({
-			answered: 1,
-			cut: false,
-			underWay: 0,
-		}));
+		await announceLayer(records).broker.ensure(snapshotAt(checkout));
+		forgetWorkLayer();
+		const layer = announceLayer(records);
 
 		await answerGivingBack(false, async () => {
 			await roundTree(checkout);
 			return say("read");
 		});
 
-		expect(held.path).not.toBe("");
+		expect(layer.broker.held()).toHaveLength(1);
 		expect(layer.released).toEqual([]);
+	});
+
+	it("is given back by a session that writes its trees down, its record with it", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer(join(home, "records"));
+		let path = "";
+		let filed = 0;
+
+		await answerGivingBack(false, async () => {
+			path = await roundTree(checkout);
+			filed = layer.broker.filed().length;
+			return say("read");
+		});
+
+		expect(filed).toBe(1);
+		expect(layer.released).toEqual([path]);
+		expect(layer.broker.filed()).toEqual([]);
+	});
+
+	it("stays held where the session, started again in its process, asked its new broker for it", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer(join(home, "records"));
+
+		await answerGivingBack(false, async () => {
+			await roundTree(checkout);
+			layer.broker = layer.anew();
+			await layer.broker.ensure(snapshotAt(checkout));
+			return say("read");
+		});
+
+		expect(layer.released).toEqual([]);
+	});
+
+	it("is given back through the session starting again, where nothing else asked for it", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer(join(home, "records"));
+		let path = "";
+
+		await answerGivingBack(false, async () => {
+			path = await roundTree(checkout);
+			layer.broker = layer.anew();
+			return say("read");
+		});
+
+		expect(layer.released).toEqual([path]);
+		expect(layer.broker.held()).toEqual([]);
+	});
+
+	it("stays held where it went under the round and another road cut it again", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer();
+
+		await answerGivingBack(false, async () => {
+			const path = await roundTree(checkout);
+			// A sweep takes the folder, and the session's list sees it gone.
+			layer.gone.add(path);
+			layer.broker.held();
+			layer.gone.delete(path);
+			await layer.broker.ensure(snapshotAt(checkout));
+			return say("read");
+		});
+
+		expect(layer.cuts).toBe(2);
+		expect(layer.released).toEqual([]);
+	});
+
+	it("is given back where it went under the round and the round cut it again", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer();
+		let path = "";
+
+		await answerGivingBack(false, async () => {
+			path = await roundTree(checkout);
+			layer.gone.add(path);
+			layer.broker.held();
+			layer.gone.delete(path);
+			await roundTree(checkout);
+			return say("read");
+		});
+
+		expect(layer.cuts).toBe(2);
+		expect(layer.released).toEqual([path]);
+	});
+
+	it("has an ask made as it is given back wait, and cut it afresh", async () => {
+		const checkout = await checkoutAt();
+		const layer = announceLayer();
+		let removed: () => void = () => {};
+		const removal = new Promise<void>((resolve) => {
+			removed = resolve;
+		});
+		layer.releasing = () => removal;
+		let path = "";
+
+		const ending = answerGivingBack(false, async () => {
+			path = await roundTree(checkout);
+			return say("read");
+		});
+		await until("the removal began", () => layer.removing.length > 0);
+		const asking = layer.broker.ensure(snapshotAt(checkout));
+		// A turn of the loop, in which an ask not made to wait reaches
+		// the provider.
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		const cutWhileGoing = layer.cuts;
+		removed();
+		await ending;
+		const again = await asking;
+
+		expect(cutWhileGoing, "nothing was cut as it went").toBe(1);
+		expect(layer.cuts).toBe(2);
+		expect(layer.released).toEqual([path]);
+		expect(again.path).toBe(path);
+		expect(layer.broker.held().map((tree) => tree.path)).toEqual([path]);
 	});
 
 	it("stays held where an ask of the session is under way as the round ends", async () => {
