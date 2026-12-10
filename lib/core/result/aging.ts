@@ -25,6 +25,7 @@
  * folder.
  */
 
+import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -90,7 +91,7 @@ async function aged(opts: ResultAging): Promise<AgedResults | undefined> {
 	// this one finds the pass begun rather than beginning its own. No
 	// root means nothing was ever stored, and the write says so by
 	// failing: this makes no folder.
-	await fs.writeFile(stamp, JSON.stringify({ began }), { mode: 0o600 });
+	await stamped(stamp, { began });
 	const took: AgedResults = { folders: 0, payloads: 0, bytes: 0 };
 	const before = began - opts.olderThanMs;
 	for (const entry of await fs.readdir(opts.root, { withFileTypes: true })) {
@@ -99,10 +100,35 @@ async function aged(opts: ResultAging): Promise<AgedResults | undefined> {
 		took.folders += 1;
 		await ageFolder(path.join(opts.root, entry.name), before, took);
 	}
-	await fs.writeFile(stamp, JSON.stringify({ began, ended: now(), ...took }), {
-		mode: 0o600,
-	});
+	try {
+		await stamped(stamp, { began, ended: now(), ...took });
+	} catch {
+		// The stamp of its start stands, which is what holds the next
+		// pass off; only what this one took goes unsaid.
+	}
 	return took;
+}
+
+/**
+ * Put the stamp in place of whatever stands at its name.
+ *
+ * Written under a name nothing else has and moved over, never
+ * written at the stamp's own name: a write there follows a link,
+ * and one laid at a name this fixed would have the pass overwrite
+ * whatever it points at.
+ */
+async function stamped(stamp: string, said: object): Promise<void> {
+	const fresh = `${stamp}.${randomUUID()}.part`;
+	try {
+		await fs.writeFile(fresh, JSON.stringify(said), {
+			mode: 0o600,
+			flag: "wx",
+		});
+		await fs.rename(fresh, stamp);
+	} catch (err) {
+		await fs.rm(fresh, { force: true });
+		throw err;
+	}
 }
 
 /** When the last pass began, if the stamp says. */
@@ -126,6 +152,10 @@ async function ageFolder(
 ): Promise<void> {
 	let entries: Dirent[];
 	try {
+		// Still a folder of its own: one swapped for a link since the
+		// root was listed would have this read another folder. It
+		// narrows that to the moment between these two lines.
+		if (!(await fs.lstat(dir)).isDirectory()) return;
 		entries = await fs.readdir(dir, { withFileTypes: true });
 	} catch {
 		// Removed since the root was listed, by its session's quit.
@@ -135,8 +165,10 @@ async function ageFolder(
 		if (!entry.isFile() || !PAYLOAD.test(entry.name)) continue;
 		const file = path.join(dir, entry.name);
 		try {
-			const stat = await fs.stat(file);
-			if (stat.mtimeMs >= before) continue;
+			// Read as it is, not as what it may point at: a name swapped
+			// for a link since the listing is not this pass's to take.
+			const stat = await fs.lstat(file);
+			if (!stat.isFile() || stat.mtimeMs >= before) continue;
 			await fs.rm(file);
 			took.payloads += 1;
 			took.bytes += stat.size;
