@@ -18,6 +18,8 @@
  * READMEs the machine arrived at holds itself isn't known from here.
  */
 
+import { oneLine } from "../../mesh/one-line.ts";
+import { count } from "../../ui/count.ts";
 import { automatedText } from "../automated.ts";
 import { questsDir } from "../paths.ts";
 import { questWorkspacesRoot } from "../quest/workspace/workspace-root.ts";
@@ -44,7 +46,14 @@ export function saidOfAboveLeft(
 	left: readonly AboveLeft[],
 	to: string,
 ): string | undefined {
-	return left.length > 0 && to === "" ? to : undefined;
+	if (left.length === 0) return undefined;
+	const there = oneLine(to);
+	const one = left.length === 1;
+	return [
+		`A carry to ${there} takes the README of each quest above this one, since what a session is told of its place, its lead's standing rules and the groups above it is read from them. It takes none of ${count(left.length, "quest")}, and reads no further up from ${one ? "it" : "them"}:`,
+		...left.map((each) => `- ${oneLine(each.quest)}: ${oneLine(each.why)}`),
+		`Where ${there} holds a README of its own for ${one ? "it" : "one of them"}, that one is read there. Where it holds none, this session is told nothing there of that quest's standing rules or of any quest above it: ask its lead there for what it needs of them.`,
+	].join("\n");
 }
 
 /**

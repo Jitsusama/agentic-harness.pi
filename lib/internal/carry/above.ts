@@ -115,7 +115,7 @@ export function aboveGathered(
 		above.push({ quest: id, readme });
 		next.push(...namedIn(readme));
 	}
-	return { above, left: left.slice(0, 0) };
+	return { above, left };
 }
 
 /** The README of each quest above `quest` that a carry takes ({@link aboveGathered}). */
