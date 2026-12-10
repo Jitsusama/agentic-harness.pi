@@ -624,7 +624,7 @@ describe("the tree a session came back to on the room that cut its first", () =>
 				providerId: CARRIED,
 				sessions: [SESSION],
 			});
-			const { stood: folder } = cutRecord(records).arrived;
+			const folder = standsAs(tree);
 			rewritten(records, (record) => ({
 				...record,
 				arrived: {
