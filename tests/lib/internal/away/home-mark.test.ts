@@ -121,6 +121,26 @@ describe("a room's session asking its node for home's mark", () => {
 		expect(await askHomeMark(), "the machine names no node").toBe(undefined);
 	});
 
+	it("answers one ask with nothing where the node refuses, says a mark that doesn't read, or never answers", async () => {
+		const answers = [
+			JSON.stringify({ Err: "no such ask" }),
+			answer({ mark: "asleep", written: WRITTEN }),
+		];
+		await node(() => answers.splice(0, 1));
+		const refused = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		const unknown = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		const began = Date.now();
+
+		const silent = await askHomeMark({ socket: socket(), withinMs: 50 });
+
+		expect(refused, "a node that refuses the ask").toBe(undefined);
+		expect(unknown, "a mark that is neither word").toBe(undefined);
+		expect(silent, "a node that never answers").toBe(undefined);
+		expect(Date.now() - began, "the ask outlasted its time").toBeLessThan(
+			1_000,
+		);
+	});
+
 	it("asks at once, by the bare word, and tells the mark it hears", async () => {
 		const heard = await node(() => [
 			answer({ mark: "away", written: WRITTEN }),
