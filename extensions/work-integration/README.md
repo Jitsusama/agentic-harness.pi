@@ -1445,11 +1445,14 @@ once the session is done there, the record going when its folder
 has. It refuses by any name: a folder the tool has since filed
 under its own name too is still a carry's while any record of it,
 by the path as written or as followed, says so. A sweep holds to
-the same: a worktree its open session left idle a day is passed
-over where another provider's record names its folder too, by the
-folder as the disk has it, so such a folder stands however long
-unused; before, the tool's own record of it let the folder go, and
-the carry's record with it. It is kept apart
+the same: a worktree its open session left idle a day, or a
+pinned snapshot it left unused four hours, is passed over where
+another provider's record names its folder too, by the folder as
+the disk has it, so such a folder stands however long unused;
+before, the tool's own record of it let the folder go, and the
+carry's record with it. Each pi sweeps with the code it started
+with, so this holds on a machine once its pi and hosts from before
+it are started again. It is kept apart
 so because what it holds came from another
 machine, and it may be the person's own checkout. Code from before
 these records reads one as a tree an agent cut, so where this is

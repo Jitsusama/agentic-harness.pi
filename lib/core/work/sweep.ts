@@ -1284,19 +1284,19 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			...new Map(heldHere.map((tree) => [tree.path, tree])).values(),
 		];
 		// A folder another provider's record names too is not this tool's
-		// alone to take as idle: a tree a carry brought, filed since under
-		// the tool's own name, went with the carry's record, which `live`
-		// drops where the two spell the folder alike and never matched
-		// where they don't. Told by the folder as the disk has it, and at
-		// the cost of such a folder standing however long unused.
+		// alone to take as idle, a worktree or a pinned snapshot: so is a
+		// tree a carry brought, filed since under the tool's own name.
+		// `live` keeps one record a path, whichever is listed last, and
+		// both where they spell the folder apart, so the two are told by
+		// the folder as the disk has it. The cost is such a folder
+		// standing however long unused.
 		const othersToo = new Set(
 			held
 				.filter((tree) => tree.providerId !== GIT_WORKTREE)
 				.map((tree) => resolved(tree.path)),
 		);
-		const idleCut = live.filter(
-			(tree) =>
-				tree.providerId !== GIT_WORKTREE || !othersToo.has(resolved(tree.path)),
+		const idleJudged = live.filter(
+			(tree) => !othersToo.has(resolved(tree.path)),
 		);
 		// The other providers' trees whose sessions have all ended, read
 		// before the idle phase, whose takes are of trees held, so none of
@@ -1515,7 +1515,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			if (outcome.lockLost) throw new Error(LOCK_LOST);
 			for await (const idle of outcome.idlePast
 				? []
-				: eachIdleWorktree(idleCut, worktrees)) {
+				: eachIdleWorktree(idleJudged, worktrees)) {
 				if (past()) {
 					outcome.idlePast = true;
 					break;
@@ -1529,7 +1529,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			if (past()) outcome.idlePast = true;
 			for await (const idle of outcome.idlePast
 				? []
-				: eachIdleSnapshot(live, {
+				: eachIdleSnapshot(idleJudged, {
 						...choice,
 						most: share - given,
 					})) {
