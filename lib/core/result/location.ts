@@ -44,6 +44,19 @@ export const LEGACY_RESULT_ROOT = path.join(os.tmpdir(), "pi-tool-results");
  */
 export const SESSION_QUOTA_BYTES = 256 * 1024 * 1024;
 
+/**
+ * How long a payload is kept after it was last stored or asked
+ * about, whoever owns its folder.
+ *
+ * A week, because a handle is cited in a conversation's context and
+ * a week is past any turn that still shows one; what it costs when
+ * wrong is one tool call run again.
+ */
+export const RESULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The least time between two passes over every session's payloads. */
+export const RESULT_AGING_EVERY_MS = 24 * 60 * 60 * 1000;
+
 /** The caller's stable payload directory, independent of the current process. */
 export function sessionResultDir(ctx: SessionContext): string {
 	const id = sessionKeyOf(ctx);

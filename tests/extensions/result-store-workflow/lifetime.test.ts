@@ -8,12 +8,19 @@
  * later query of them with "no such handle".
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+	existsSync,
+	mkdirSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import resultStore from "../../../extensions/result-store-workflow/index.ts";
 import { sessionResultDir } from "../../../lib/core/result/index.ts";
 import { resultSession } from "../../support/result-session.ts";
+import { until } from "../../support/until.ts";
 
 const ctx = resultSession();
 
@@ -61,5 +68,34 @@ describe("a session's stored payloads", () => {
 			ctx,
 		);
 		expect(existsSync(payload()), `${payload()} is removed`).toBe(false);
+	});
+});
+
+describe("a payload nothing has used in over a week", () => {
+	/** A minted payload in some session's folder, last written days ago. */
+	function stored(session: string, days: number): string {
+		const dir = join(dirname(sessionResultDir(ctx)), session);
+		mkdirSync(dir, { recursive: true });
+		const at = join(dir, "result-00000000000000aa.json");
+		writeFileSync(at, "{}");
+		const when = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+		utimesSync(at, when, when);
+		return at;
+	}
+
+	it("goes at a session's start, from a folder a live process still owns", async () => {
+		// The folder of a session this process ran through earlier: its
+		// owner is alive, so no reaping of dead owners ever takes it.
+		const stale = stored("an-earlier-session", 8);
+		const fresh = stored("a-session-of-this-week", 6);
+		try {
+			await activate().get("session_start")?.({ type: "session_start" }, ctx);
+
+			await until("the stale payload goes", () => !existsSync(stale));
+			expect(existsSync(fresh), `${fresh} is kept`).toBe(true);
+		} finally {
+			rmSync(dirname(stale), { recursive: true, force: true });
+			rmSync(dirname(fresh), { recursive: true, force: true });
+		}
 	});
 });

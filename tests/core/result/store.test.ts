@@ -105,6 +105,24 @@ describe("createResultStore", () => {
 		);
 	});
 
+	it("dates a payload by its last read, as by its last store", () => {
+		// What bounds a payload's stay is how long since anything used
+		// it, and a query is a use: dated only by its write, a payload
+		// asked about daily would go a week after it was stored.
+		const store = createResultStore({ dir });
+		const stored = store.put("asked about later");
+		const old = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000);
+		fs.utimesSync(stored.path, old, old);
+
+		expect(store.read(stored.handle)).toBe("asked about later");
+
+		const sinceMs = Date.now() - fs.statSync(stored.path).mtimeMs;
+		expect(
+			sinceMs < 60 * 60 * 1000,
+			`read ${Math.round(sinceMs / 1000)} s ago by its date`,
+		).toBe(true);
+	});
+
 	it("ignores files in the directory that it did not mint", () => {
 		const store = createResultStore({ dir, maxBytes: 10 });
 		const foreign = path.join(dir, "someone-elses-notes.txt");
