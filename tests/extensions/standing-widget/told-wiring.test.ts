@@ -599,6 +599,65 @@ describe("words that come as a user's and are not the person's own", () => {
 	);
 });
 
+// A seat is started again with its words on pi's command line, which
+// pi reads through the door a typed line comes by. On a room nobody
+// types that line: on 10 December a seat so started answered that its
+// starter's words were the person's first there in 2 days.
+describe("the words a session is started with, on pi's command line", () => {
+	const argv = process.argv;
+	const given = "carry on with the build";
+	const twoDaysAgo: Line = {
+		role: "user",
+		content: "build it",
+		timestamp: START.getTime() - 2 * 24 * 60 * MINUTE,
+	};
+
+	beforeEach(() => {
+		process.argv = ["node", "pi", "--session", "the-session", given];
+	});
+	afterEach(() => {
+		process.argv = argv;
+	});
+
+	it("have nothing behind them on a cloud room, and leave their last line where it was", async () => {
+		const session = loaded([kept(twoDaysAgo)], ROOM);
+		await session.start();
+
+		const words = await session.reads(given);
+		expect(session.placed()).toEqual([]);
+		expect(await session.sends([words])).toBeUndefined();
+		later(1);
+		await session.asks();
+
+		expect(session.placed()[0]?.data).toEqual({
+			at: Date.now(),
+			says: expect.stringContaining("first here in 2 days"),
+		});
+	});
+
+	it("are a line of theirs off a room, where they type the command line", async () => {
+		const session = loaded([kept(twoDaysAgo)]);
+		await session.start();
+
+		await session.reads(given);
+
+		expect(session.placed()[0]?.data).toEqual({
+			at: Date.now(),
+			says: expect.stringContaining("first here in 2 days"),
+		});
+	});
+
+	it("leave a line typed on a room after them a line of theirs", async () => {
+		const session = loaded([kept(twoDaysAgo)], ROOM);
+		await session.start();
+		await session.reads(given);
+
+		await session.asks("and the tests?");
+
+		expect(session.placed()).toHaveLength(1);
+	});
+});
+
 describe("the person's words from the launcher", () => {
 	it("are a line of theirs, with the note behind them after an hour", async () => {
 		const session = loaded();
