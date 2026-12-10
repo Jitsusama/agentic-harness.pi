@@ -776,6 +776,7 @@ async function spawnNaming(
 				: {}),
 			...(restarting !== undefined ? { resumes: restarting } : {}),
 			cwd,
+			cwdNamed: cwdSource === "given" || cwdSource === "reopened",
 			home: homedir(),
 			questId: questIdForSpawn,
 			...(token ? { firstWords: token } : {}),

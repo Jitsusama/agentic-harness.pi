@@ -470,7 +470,10 @@ describe("the folder a lane begins in on a cloud room", () => {
 		const { asked, start } = room();
 		const { made, make } = making();
 		await spawnHeld(
-			lane({ sandbox: "fence", cwd: "/world/trees/mine" }),
+			{
+				...lane({ sandbox: "fence", cwd: "/world/trees/mine" }),
+				cwdNamed: true,
+			},
 			start,
 			sharing().share,
 			named(),

@@ -120,6 +120,13 @@ export interface HeldSpawn {
 	readonly resumes?: string;
 	/** The folder spawn resolved, on this machine. */
 	readonly cwd: string;
+	/**
+	 * Whether the call itself chose that folder for the machine it starts
+	 * on: it named it, or it is where the session it reopens ran. Left
+	 * out, the folder is one spawn resolved here, the asker's own or its
+	 * quest's tree, which another machine holds only by chance.
+	 */
+	readonly cwdNamed?: boolean;
 	/** The person's home here. */
 	readonly home: string;
 	/** The quest the new session loads. */
