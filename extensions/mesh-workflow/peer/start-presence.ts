@@ -22,6 +22,7 @@ import {
 	heardKeeper,
 	heardSaid,
 	type TakenUp,
+	takesNoneUp,
 } from "../../../lib/mesh/heard-kept.ts";
 import { landingKeeper } from "../../../lib/mesh/landing-history.ts";
 import { ledAreasAt } from "../../../lib/mesh/led-areas.ts";
@@ -239,8 +240,12 @@ export function presenceAtStart(
 	// Told before it is kept as said here: the groups it took none of
 	// and the stops it has to set again stand nowhere but in those
 	// words, so a log that kept them untold would have no later start
-	// say them. Where it can't be told, this runtime keeps none, and
-	// the next start reads the same entry and tells it.
+	// say them. Where it can't be told, this runtime keeps none, so the
+	// entry stays the newest: the next start tells one kept elsewhere,
+	// or one naming no session, again. One read as gone it does not,
+	// since this start's presence stands by then. A send throws at
+	// once only on a runtime gone stale or not yet bound, whose log
+	// can't be written to either, so no runtime lives on keeping none.
 	if (said !== undefined && !tellHeard(m, said)) return peer;
 	keepingHeard = true;
 	try {
@@ -279,8 +284,9 @@ function sayingHeard(
  * Has `peer` join the groups its log kept (`carried`), and says what
  * that left of them and of what a presence here held. Nothing is
  * taken up where nothing here says it came from the machine that kept
- * them, and what is said then is which of them it isn't in and which
- * of its stops don't stand. A group a presence here held beyond them is left only where
+ * them, or the entry kept here names no session, and what is said
+ * then is which of them it isn't in and which of its stops don't
+ * stand. A group a presence here held beyond them is left only where
  * the log holds an entry kept here; a presence older than any entry
  * keeps its groups, which no entry could say it left. No stop is set
  * or lifted: a stop is told to the peer it is set on, so the session
@@ -291,7 +297,7 @@ function heardTakenUp(peer: Peer, carried: CarriedHeard): TakenUp {
 	const unset = carried.stops
 		.map((stop) => stop.address)
 		.filter((address) => !stands.includes(address));
-	if (carried.from === "untold") {
+	if (takesNoneUp(carried)) {
 		const refused = carried.joined.filter(
 			(group) => !peer.groups.includes(group),
 		);

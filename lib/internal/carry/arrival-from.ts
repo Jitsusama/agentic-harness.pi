@@ -40,8 +40,8 @@ const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /**
  * The machine `session` last arrived here from, by the newest record
  * of its arrival under any quest's scratch in `workspaces`; nothing
- * where none holds one that reads as a record and is dated no later
- * than `now`, or the session's id is no plain name.
+ * where none holds one that reads as a record and is dated no more
+ * than a minute ahead of `now`, or the session's id is no plain name.
  */
 export function arrivedFrom(
 	session: string,

@@ -9,6 +9,7 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HEARD_CARRIED } from "../../../extensions/mesh-workflow/peer/start-presence.ts";
+import { HEARD_KEPT } from "../../../lib/mesh/heard-kept.ts";
 import { presenceFileName } from "../../../lib/mesh/presence.ts";
 import { PRESENCE_KEPT } from "../../../lib/mesh/worker-presences.ts";
 import {
@@ -155,6 +156,10 @@ describe("a session on a room, saying its presence to the node", () => {
 				data,
 			})),
 		);
+		expect(
+			entries.filter((one) => one.type === HEARD_KEPT).at(-1)?.data,
+			"its log kept the group, for the reload to read",
+		).toMatchObject({ joined: ["#skynet"], session });
 		const before = presences(held).length;
 
 		const again = await startSession(room(), {}, branch);

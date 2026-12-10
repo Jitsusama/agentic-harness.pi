@@ -81,20 +81,25 @@ const under = (id: string, branch: unknown[]) => ({
 	},
 });
 
-/** An environment with no node, on a machine the session arrived at from `machine` an hour ago. */
-function arrivedFrom(machine: string): NodeJS.ProcessEnv {
+/** How a start opens what it says of an entry kept here that names no session. */
+const UNNAMED_SAID =
+	"This session's log last kept its groups and stops on this machine without naming the session that kept them, so none was taken up: a session forked from another starts with that one's log, and they may be that one's.";
+
+/** What a fork's own log keeps at its first start: none, named for it. */
+const NONE_OF_ITS_OWN = [
+	expect.objectContaining({ joined: [], stops: [], session: OTHER }),
+];
+
+/** An environment with no node, on a machine the session `by` arrived at from `machine` an hour ago. */
+function arrivedFrom(machine: string, by: string = session): NodeJS.ProcessEnv {
 	const env = noNode();
 	env.PI_QUEST_WORKSPACES = join(fixture.root, "workspaces");
-	recordArrival(
-		join(env.PI_QUEST_WORKSPACES, "QEST-20261021-7M6JKG"),
-		session,
-		{
-			at: new Date(Date.now() - 3_600_000).toISOString(),
-			from: machine,
-			whole: true,
-			said: [],
-		},
-	);
+	recordArrival(join(env.PI_QUEST_WORKSPACES, "QEST-20261021-7M6JKG"), by, {
+		at: new Date(Date.now() - 3_600_000).toISOString(),
+		from: machine,
+		whole: true,
+		said: [],
+	});
 	return env;
 }
 
@@ -120,25 +125,36 @@ describe("a session forked from another's log", () => {
 			under(OTHER, asLogged(first.entries)),
 		);
 
-		expect(presenceOf(OTHER)?.joined ?? []).toEqual([]);
+		expect(presenceOf(OTHER)?.joined, "on the mesh, in none").toEqual([]);
 		expect(toldOf(forked.sent)).toEqual([]);
+		expect(keptOf(forked.entries)).toEqual(NONE_OF_ITS_OWN);
 		expect(
 			presenceOf(session)?.joined,
 			"the one it forked from is in its group still",
 		).toEqual(["#harness"]);
 	});
 
-	it("takes up none where the entry names no session, as one kept before entries named theirs", async () => {
+	// Nothing tells its log from its parent's there, so it is told once
+	// as its parent would be: the cost of the parent not losing them
+	// unsaid.
+	it("takes up none where the entry names no session, as one kept before entries named theirs, and is told of them once", async () => {
 		const env = noNode();
 		await heardHere(env, "#harness", "P9R1KI");
+		const unnamed = [keptOn(thisMachine(env), ["#harness"], [])];
 
-		const forked = await startSession(
+		const forked = await startSession(env, under(OTHER, unnamed));
+
+		expect(presenceOf(OTHER)?.joined, "on the mesh, in none").toEqual([]);
+		expect(toldOf(forked.sent)).toEqual([
+			`${UNNAMED_SAID} Its log holds as joined #harness, which it is not in: mesh_join joins one. mesh_groups says what it is in.`,
+		]);
+		expect(keptOf(forked.entries)).toEqual(NONE_OF_ITS_OWN);
+
+		const again = await startSession(
 			env,
-			under(OTHER, [keptOn(thisMachine(env), ["#harness"], [])]),
+			under(OTHER, [...unnamed, ...asLogged(forked.entries)]),
 		);
-
-		expect(presenceOf(OTHER)?.joined ?? []).toEqual([]);
-		expect(toldOf(forked.sent)).toEqual([]);
+		expect(toldOf(again.sent), "at its next start").toEqual([]);
 	});
 
 	it("takes up none of them on a machine that one was carried to, whose arrival is no word for the fork", async () => {
@@ -151,42 +167,145 @@ describe("a session forked from another's log", () => {
 			]),
 		);
 
-		expect(presenceOf(OTHER)?.joined ?? []).toEqual([]);
+		expect(presenceOf(OTHER)?.joined, "on the mesh, in none").toEqual([]);
 		expect(toldOf(forked.sent)).toEqual([]);
+		expect(keptOf(forked.entries)).toEqual(NONE_OF_ITS_OWN);
+	});
+
+	// The arrival is the fork's own here, so only the name in the entry
+	// says the groups were another session's.
+	it("takes up none of them on a machine the fork itself was carried to", async () => {
+		const env = arrivedFrom("elsewhere", OTHER);
+
+		const forked = await startSession(
+			env,
+			under(OTHER, [
+				keptOn("elsewhere", ["#harness"], [stopOn("P9R1KI")], session),
+			]),
+		);
+
+		expect(presenceOf(OTHER)?.joined, "on the mesh, in none").toEqual([]);
+		expect(toldOf(forked.sent)).toEqual([]);
+		expect(keptOf(forked.entries)).toEqual(NONE_OF_ITS_OWN);
 	});
 });
+
+/** The fresh log the session's own rolls over into: its roll-over record, then what it kept. */
+async function rolledOver(first: Awaited<ReturnType<typeof heardHere>>) {
+	const carry = { carried: {} as Record<string, unknown> };
+	first.emit(ROLLOVER_CARRY, carry);
+	await first.fire("session_shutdown");
+	return [
+		{
+			type: "custom",
+			id: "r1",
+			parentId: null,
+			customType: ROLLOVER_RECORD,
+			data: {
+				parentSession: join(fixture.root, `${session}.jsonl`),
+				parentLeaf: "a1",
+				dropped: 3,
+				carried: carry.carried,
+			},
+		},
+		...asLogged(first.entries),
+	];
+}
 
 describe("a session rolled over into a fresh log", () => {
 	it("carries on in its groups with its stops, told nothing of the entries the log it rolled from kept", async () => {
 		const env = noNode();
-		const first = await heardHere(env, "#harness", "P9R1KI");
-		const carry = { carried: {} as Record<string, unknown> };
-		first.emit(ROLLOVER_CARRY, carry);
-		await first.fire("session_shutdown");
+		const fresh = await rolledOver(await heardHere(env, "#harness", "P9R1KI"));
 
-		const rolled = await startSession(
-			env,
-			under(OTHER, [
-				{
-					type: "custom",
-					id: "r1",
-					parentId: null,
-					customType: ROLLOVER_RECORD,
-					data: {
-						parentSession: join(fixture.root, `${session}.jsonl`),
-						parentLeaf: "a1",
-						dropped: 3,
-						carried: carry.carried,
-					},
-				},
-				...asLogged(first.entries),
-			]),
-		);
+		const rolled = await startSession(env, under(OTHER, fresh));
 
 		expect(toldOf(rolled.sent)).toEqual([]);
 		expect(presenceOf(OTHER)?.joined).toEqual(["#harness"]);
 		expect(presenceOf(OTHER)?.stops?.map((stop) => stop.address)).toEqual([
 			"P9R1KI",
+		]);
+	});
+
+	// With no presence of the one it rolled from, the log is the only
+	// copy, and its newest entry names that one.
+	it("takes up the groups the one it rolled from kept, where no presence of that one is left", async () => {
+		const env = noNode();
+		const fresh = await rolledOver(await heardHere(env, "#harness", "P9R1KI"));
+		createPresences(join(fixture.paths.mesh, "presence")).forget(session);
+
+		const rolled = await startSession(env, under(OTHER, fresh));
+
+		expect(presenceOf(OTHER)?.joined).toEqual(["#harness"]);
+		expect(toldOf(rolled.sent)).toEqual([
+			expect.stringContaining(
+				"It is again in 1 group it had joined, and hears what is sent to it: #harness. 1 stop it had set is not set now, on P9R1KI: mesh_stop sets one again, and tells that peer.",
+			),
+		]);
+		expect(keptOf(rolled.entries), "kept as its own from then on").toEqual([
+			expect.objectContaining({ joined: ["#harness"], session: OTHER }),
+		]);
+	});
+});
+
+describe("a session whose log last kept its groups here in an entry naming no session", () => {
+	// A pi from before entries named their session kept it. A hosted
+	// conversation closed, or a room started again, leaves no presence,
+	// and the log is the only copy of what it had joined and stopped.
+	it("is told its groups and stops where no presence of it is left, takes up none, and keeps none as its own only once told", async () => {
+		const env = noNode();
+
+		const { sent, entries } = await startSession(env, {}, [
+			keptOn(thisMachine(env), ["#harness"], [stopOn("P9R1KI")]),
+		]);
+
+		expect(presenceOf(session)?.joined).toEqual([]);
+		expect(presenceOf(session)?.stops ?? []).toEqual([]);
+		expect(toldOf(sent)).toEqual([
+			`${UNNAMED_SAID} Its log holds as joined #harness, which it is not in: mesh_join joins one. Its log holds as stopped P9R1KI, which no stop stands on: mesh_stop sets one again, and tells that peer. mesh_groups says what it is in.`,
+		]);
+		expect(keptOf(entries), "kept once told").toEqual([
+			expect.objectContaining({ joined: [], stops: [], session }),
+		]);
+	});
+
+	// An empty entry naming it, written over the old one untold, would
+	// have no later start say what it had.
+	it("has no entry of its own written over that one until it was told, and is told at its next start", async () => {
+		const env = noNode();
+		const unnamed = [
+			keptOn(thisMachine(env), ["#harness"], [stopOn("P9R1KI")]),
+		];
+		fixture.unsent = (message) => message.customType === HEARD_CARRIED;
+		const first = await startSession(env, {}, unnamed);
+		expect(keptOf(first.entries), "kept before it was told").toEqual([]);
+		fixture.unsent = undefined;
+
+		const again = await startSession(env, {}, [
+			...unnamed,
+			...asLogged(first.entries),
+		]);
+
+		expect(
+			toldOf(again.sent),
+			"though the first start's presence stands",
+		).toEqual([expect.stringContaining("Its log holds as stopped P9R1KI")]);
+		expect(keptOf(again.entries), "kept once told").toEqual([
+			expect.objectContaining({ joined: [], stops: [], session }),
+		]);
+	});
+
+	it("is told nothing where its presence here holds them all, and keeps them as its own", async () => {
+		const env = noNode();
+		await heardHere(env, "#harness", "P9R1KI");
+
+		const { sent, entries } = await startSession(env, {}, [
+			keptOn(thisMachine(env), ["#harness"], [stopOn("P9R1KI")]),
+		]);
+
+		expect(toldOf(sent)).toEqual([]);
+		expect(presenceOf(session)?.joined).toEqual(["#harness"]);
+		expect(keptOf(entries)).toEqual([
+			expect.objectContaining({ joined: ["#harness"], session }),
 		]);
 	});
 });

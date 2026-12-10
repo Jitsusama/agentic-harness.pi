@@ -19,6 +19,9 @@ afterEach(() => removeAll(made));
 
 const SESSION = "01a19111-arrived";
 
+/** The clock each read is held against: after every arrival these record, whatever the machine's own says. */
+const NOW = Date.parse("2026-12-09T20:00:00.000Z");
+
 /** Records under `quest`'s scratch in `workspaces` that the session arrived from `from` at `at`. */
 function arrived(workspaces: string, quest: string, from: string, at: string) {
 	recordArrival(join(workspaces, quest), SESSION, {
@@ -35,7 +38,7 @@ describe("the machine a session was last carried here from", () => {
 		mkdirSync(join(workspaces, "QEST-1"));
 		arrived(workspaces, "QEST-2", "elsewhere", "2026-12-09T18:00:00.000Z");
 
-		expect(arrivedFrom(SESSION, workspaces)).toBe("elsewhere");
+		expect(arrivedFrom(SESSION, workspaces, NOW)).toBe("elsewhere");
 	});
 
 	// Whichever order a disk lists the quests in, by name or as made.
@@ -51,7 +54,7 @@ describe("the machine a session was last carried here from", () => {
 				}
 			}
 
-			expect(arrivedFrom(SESSION, workspaces)).toBe("later");
+			expect(arrivedFrom(SESSION, workspaces, NOW)).toBe("later");
 		},
 	);
 
@@ -62,7 +65,7 @@ describe("the machine a session was last carried here from", () => {
 		arrived(workspaces, "QEST-1", "elsewhere", "2026-12-09T18:00:00.000Z");
 		arrived(workspaces, "QEST-2", "ahead", "9999-01-01T00:00:00.000Z");
 
-		expect(arrivedFrom(SESSION, workspaces)).toBe("elsewhere");
+		expect(arrivedFrom(SESSION, workspaces, NOW)).toBe("elsewhere");
 		expect(
 			arrivedFrom(SESSION, workspaces, Date.parse("2026-12-09T17:00:00.000Z")),
 			"read an hour before the first of them",
@@ -79,12 +82,22 @@ describe("the machine a session was last carried here from", () => {
 		expect(arrivedFrom(SESSION, workspaces, now)).toBe("just-ahead");
 	});
 
+	it("is one dated a minute ahead to the millisecond, and not one a millisecond past it", () => {
+		const now = Date.parse("2026-12-09T18:00:00.000Z");
+		const workspaces = folder(made, "workspaces");
+		arrived(workspaces, "QEST-1", "at-the-minute", "2026-12-09T18:01:00.000Z");
+		arrived(workspaces, "QEST-2", "past-it", "2026-12-09T18:01:00.001Z");
+
+		expect(arrivedFrom(SESSION, workspaces, now)).toBe("at-the-minute");
+		expect(arrivedFrom(SESSION, workspaces, now + 1)).toBe("past-it");
+	});
+
 	it("is none where no arrival of the session is recorded", () => {
 		const workspaces = folder(made, "workspaces");
 		arrived(workspaces, "QEST-1", "elsewhere", "2026-12-09T18:00:00.000Z");
 
-		expect(arrivedFrom("01a19111-another", workspaces)).toBeUndefined();
-		expect(arrivedFrom(SESSION, join(workspaces, "none"))).toBeUndefined();
+		expect(arrivedFrom("01a19111-another", workspaces, NOW)).toBeUndefined();
+		expect(arrivedFrom(SESSION, join(workspaces, "none"), NOW)).toBeUndefined();
 	});
 
 	it.each([
@@ -106,7 +119,7 @@ describe("the machine a session was last carried here from", () => {
 			written,
 		);
 
-		expect(arrivedFrom(SESSION, workspaces)).toBeUndefined();
+		expect(arrivedFrom(SESSION, workspaces, NOW)).toBeUndefined();
 	});
 
 	it("reads no file for a session whose id is no plain name", () => {
@@ -114,7 +127,7 @@ describe("the machine a session was last carried here from", () => {
 		arrived(workspaces, "QEST-1", "elsewhere", "2026-12-09T18:00:00.000Z");
 
 		expect(
-			arrivedFrom(`../${ARRIVALS}/${SESSION}`, workspaces),
+			arrivedFrom(`../${ARRIVALS}/${SESSION}`, workspaces, NOW),
 		).toBeUndefined();
 	});
 });
