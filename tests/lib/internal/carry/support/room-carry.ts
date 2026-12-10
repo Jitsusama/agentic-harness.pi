@@ -6,6 +6,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Exec } from "../../../../../lib/core/exec/index.ts";
 import { carryAway } from "../../../../../lib/internal/carry/carry-away.ts";
 import { readHandover } from "../../../../../lib/internal/carry/handover.ts";
 import { git } from "../../../../support/git-fixture.ts";
@@ -102,12 +103,18 @@ export function roomCarries(made: string[]) {
 	/**
 	 * Carries the tree at `led` away from `room`, or from the same
 	 * folders as a machine that is no room; answers the handover it went
-	 * into and how its done file names the tree.
+	 * into and how its done file names the tree. Its git runs `through`
+	 * where a test answers for some of it.
 	 */
-	async function carried(room: TestRoom, led: string, onRoom = true) {
+	async function carried(
+		room: TestRoom,
+		led: string,
+		onRoom = true,
+		through: Exec = exec,
+	) {
 		const into = join(folder(made, "scratch"), QUEST, "handover", "room");
 		const away = await carryAway({
-			exec,
+			exec: through,
 			into,
 			home: room.home,
 			quest: QUEST,
