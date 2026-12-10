@@ -11,6 +11,10 @@ import type { WorkHistory } from "../../../lib/core/work/history.ts";
 import { cautionsFrom, refusalFrom } from "../../../lib/core/work/objection.ts";
 import { createGitPublisher } from "../../../lib/core/work/publish.ts";
 import { configuredPushCheck } from "../../../lib/core/work/push-checks.ts";
+import {
+	configuredPushRoad,
+	createPushRoad,
+} from "../../../lib/core/work/push-road.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { repositoryKey } from "../../../lib/mesh/scope.ts";
@@ -57,9 +61,14 @@ export async function publish(
 	// this runs outside its fence. Read as the git guard reads this
 	// session's own fence; an unfenced session still checks a tree its
 	// fenced subagent wrote, as its own bash would run that tree's tests.
+	// The checkout's push road is read from the config at each push too,
+	// and a fenced session's push goes by it as any other's: the road is
+	// the config's command, not the tree's, and it is handed only the
+	// tree's path and its branch, each as a word of its own.
 	const publisher = createGitPublisher({
 		exec,
 		checks: configuredPushCheck,
+		road: createPushRoad({ exec, roads: configuredPushRoad }),
 		...(gitRules().fenced ? { unrunnable: FENCED_NO_CHECK } : {}),
 	});
 	const outcome = await publisher.push(
@@ -100,7 +109,12 @@ export async function publish(
 	].filter((note) => note !== undefined);
 	return say(
 		[
-			`${GLYPH.tree} ${outcome.branch} published to ${outcome.remote}${outcome.checked !== undefined ? ` after its push check passed (${outcome.checked})` : ""}${notes.length > 0 ? `, ${notes.join(", ")}` : ""}.`,
+			`${GLYPH.tree} ${outcome.branch} published to ${outcome.remote}${outcome.byRoad !== undefined ? ` by its push road (${outcome.byRoad})` : ""}${outcome.checked !== undefined ? ` after its push check passed (${outcome.checked})` : ""}${notes.length > 0 ? `, ${notes.join(", ")}` : ""}.`,
+			...(outcome.roadFailed !== undefined
+				? [
+						`   ${GLYPH.dirty} Git pushed it itself, since ${outcome.roadFailed}`,
+					]
+				: []),
 			...cautions.map((caution) => `   ${GLYPH.dirty} ${caution}`),
 		].join("\n"),
 		{
@@ -110,6 +124,10 @@ export async function publish(
 			...(outcome.checked !== undefined ? { checked: outcome.checked } : {}),
 			...(outcome.unchecked !== undefined
 				? { unchecked: outcome.unchecked }
+				: {}),
+			...(outcome.byRoad !== undefined ? { byRoad: outcome.byRoad } : {}),
+			...(outcome.roadFailed !== undefined
+				? { roadFailed: outcome.roadFailed }
 				: {}),
 			...(cautions.length > 0 ? { cautions } : {}),
 		},

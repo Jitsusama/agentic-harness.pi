@@ -320,6 +320,64 @@ December, when the only check configured on any machine was a Mac's
 clippy, which lowers its own priority to 19 and so yields by itself;
 optimus names none, and the queue had never taken one.
 
+## A Push Goes by Its Checkout's Road
+
+Some machines hold a checkout whose remote takes no push from them,
+or takes one only at a cost the machine can't bear, and hand their
+commits to a machine that pushes, by a command the machine's keeper
+wrote. `push` knew none of that and went straight to git, so that
+command was known only to sessions somebody had told. A checkout
+the `work` section names in `pushRoads`, keyed as `pushChecks` is,
+has its push carried by its road (`lib/core/work/push-road.ts`):
+
+```json
+{
+  "sections": {
+    "work": {
+      "pushRoads": {
+        "/home/someone/src/repo/.git": {
+          "run": "/home/someone/bin/carry-push",
+          "seconds": 300
+        }
+      }
+    }
+  }
+}
+```
+
+`run` is shell text; bash runs it in the tree with the tree's path
+and the branch as its last two words. `seconds` is as a push
+check's: 300 when left out, at most 900. A replace hands the road
+the commit this tree last saw the remote hold, in `PI_PUSH_OLD`,
+and any other push runs it with that unset, so a road replaces
+nothing it was given no lease for.
+
+The road answers by how it exits:
+
+- 0: the remote holds the branch at the tree's commit.
+- 10: the remote refused the push. What the road said on stdout is
+  said as the refusal, and git is not tried, since it would be
+  refused the same.
+- anything else, or past its seconds: the road itself failed.
+
+The remote is asked what it holds before the road runs and after.
+Before, so a push with nothing new says so and runs no road. After,
+since how the road ended and what the remote holds are two facts: a
+road cut off once the remote had answered has pushed, and one that
+says it pushed while the remote reads another commit has not. Where
+the remote can't be read back, a road that exited 0 is taken at its
+word.
+
+A road carries a push and never stands in its way. Where it fails
+and the remote doesn't hold the commit, git's own push is tried,
+and the answer says that git pushed and why the road didn't; where
+git is refused too, the refusal says both. The push check, where
+the checkout names one, runs first as before, and a check that
+fails asks no road. The upstream and the tracking ref are written
+as after a push of git's. A fenced session's push goes by the road
+as any other's: the road is the config's command, not the tree's.
+There is no switch to skip it: take the entry out to stop it.
+
 ## Trees It Did Not Cut
 
 A quest cuts its own trees and records them in its own front

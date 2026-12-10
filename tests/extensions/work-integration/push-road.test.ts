@@ -115,7 +115,7 @@ describe("push, in a checkout with a push road", () => {
 		expect(pushed.text).toContain(
 			" ! [remote rejected] topic -> topic (protected)",
 		);
-		expect(pushed.details).toMatchObject({ ok: false });
+		expect(pushed.details).toHaveProperty("error");
 		expect(await originHolds(path)).toBe("");
 	});
 
