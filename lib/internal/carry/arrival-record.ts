@@ -15,6 +15,8 @@
  * also leaves one small file in the handover folder, beside where its
  * done file goes, which is the folder the two machines share: why it
  * ended and the files it lacked. One that comes whole takes it away.
+ * Both records of one that didn't come whole also say what a hand
+ * types to try it again ({@link triedAgainBy}).
  */
 
 import { lstatSync, mkdirSync, rmSync } from "node:fs";
@@ -74,6 +76,34 @@ export interface ArrivalRecord {
 	 * are kept here, and no later arrival carries them on.
 	 */
 	readonly told?: readonly string[];
+	/**
+	 * What a hand types to try it again, where it didn't come whole
+	 * ({@link triedAgainBy}).
+	 */
+	readonly again?: string;
+}
+
+/** A name a shell takes as one word and no option, whoever wrote it. */
+const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * What a hand does to try `session`'s arrival from the machine `from`
+ * again, in words: where, as whom, and what to type. An arrival that
+ * isn't whole starts no pi and its hold ends, so until someone types
+ * this the session stands nowhere: on 10 December the words had to be
+ * read out of this package's source while one did. Nothing where a
+ * name isn't plain, since the words are read on another machine and
+ * typed into a shell.
+ */
+export function triedAgainBy(
+	quest: string,
+	from: string,
+	session: string,
+): string | undefined {
+	if (![quest, from, session].every((name) => PLAIN.test(name))) {
+		return undefined;
+	}
+	return `On the machine it arrived on, as one who sees the folders its sessions see, type: pi-carry arrive ${quest} --from ${from} --session ${session}. It came whole where that exits 0 and its last line is of kind "sessions"; it starts no pi.`;
 }
 
 /**
@@ -257,6 +287,8 @@ export interface ArrivalLeft {
 	readonly why: string;
 	/** The files it still lacked as it ended, by name. */
 	readonly lacking: readonly string[];
+	/** What a hand types to try it again, where that can be said. */
+	readonly again?: string;
 }
 
 /**
@@ -270,7 +302,7 @@ const MOST_LACKING = 200;
 /** What `session`'s arrival that didn't come whole leaves: why, and what it lacked. */
 export function leftOf(
 	session: string,
-	arrival: Pick<ArrivalRecord, "at" | "said">,
+	arrival: Pick<ArrivalRecord, "at" | "said" | "again">,
 	lacking: readonly string[],
 ): ArrivalLeft {
 	// A refused tree says its why on its own line, never a failed one.
@@ -292,6 +324,7 @@ export function leftOf(
 				? "It ended not whole and said no why."
 				: cutWhole(why, MOST_WHY),
 		lacking: lacking.slice(0, MOST_LACKING),
+		...(arrival.again === undefined ? {} : { again: arrival.again }),
 	};
 }
 
@@ -310,7 +343,7 @@ export function arrivalLeftOf(handover: string, session: string): string {
 export function leaveArrival(
 	handover: string,
 	session: string,
-	arrival: Pick<ArrivalRecord, "at" | "whole" | "said">,
+	arrival: Pick<ArrivalRecord, "at" | "whole" | "said" | "again">,
 	lacking: readonly string[],
 ): void {
 	const file = arrivalLeftOf(handover, session);

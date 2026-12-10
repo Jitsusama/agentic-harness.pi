@@ -90,6 +90,17 @@ describe("how an arrival on a worker ended, put in its node's outbox", () => {
 		);
 	});
 
+	it("puts what a hand types to try it again there too, where the arrival says so", () => {
+		const scratch = folder(made, "scratch");
+		const again = "On the machine it arrived on, type: pi-carry arrive.";
+
+		sayArrivalHome(scratch, SESSION, { ...NOT_WHOLE, again }, LACKING);
+
+		expect(
+			JSON.parse(readFileSync(arrivalHomeOf(scratch, SESSION), "utf8")),
+		).toMatchObject({ whole: false, again });
+	});
+
 	it("puts a later arrival over the one before, whole over not whole, so home's copy is never the older", () => {
 		const scratch = folder(made, "scratch");
 

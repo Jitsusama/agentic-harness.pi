@@ -1125,7 +1125,15 @@ Paths are within home, since the other machine's home is
 elsewhere. `bundle` holds the commits no remote has and is absent
 when a remote has them all; `needs` names what a remote holds that
 the tree needs first, each commit with the remote branch it was on
-(with no bundle, the head itself). `patch` holds every change never
+(with no bundle, the head itself). A carry from one cloud room to
+another also bundles what a remote has and the room's store lacks,
+since the room it arrives on makes the tree from its own store and
+asks origin nothing (a carry to any other machine is as before,
+since that machine fetches what the bundle left out): a branch pushed since the store's image goes in the
+bundle, which then needs only commits the store holds. It takes the
+leaving room's store for the other's, so a room whose store is
+behind still refuses the tree until its store has caught up.
+`patch` holds every change never
 committed, untracked files included, made from a copy of the tree's
 index so the tree's own index and files are never touched, and is
 absent when it was clean. In a sparse checkout it takes what stands
@@ -1531,10 +1539,16 @@ checkout it left in. Each arrival writes every line it said, and
 whether it came whole, to `arrivals/<session>.json` in the quest's
 scratch, since a held start's output ends with its hold. One that
 isn't whole also leaves `<session>.arrival.json` beside the done
-file (`{"session", "at", "whole": false, "why", "lacking"}`: each
-tree refused and the last failure said, and the files still lacking
-by name), for the machine the session left; one that came whole
-takes it away. Neither is done through a handover that is a link.
+file (`{"session", "at", "whole": false, "why", "lacking",
+"again"}`: each tree refused and the last failure said, the files
+still lacking by name, and what a hand types to try it again, on
+the machine it arrived on and as one who sees the folders its
+sessions see), for the machine the session left; one that came
+whole takes it away. It starts no pi, so until those words are
+typed the session stands nowhere. `again` is left out where the
+quest, the machine or the session isn't a plain name, since it is
+typed into a shell. Neither is done through a handover that is a
+link.
 
 `pi-carry settle` lets the old place go, on the machine the session
 left. The node runs it once the arrival is confirmed and the carry

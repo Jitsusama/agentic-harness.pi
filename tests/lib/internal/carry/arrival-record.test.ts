@@ -19,6 +19,7 @@ import {
 	arrivalRecordOf,
 	leaveArrival,
 	recordArrival,
+	triedAgainBy,
 } from "../../../../lib/internal/carry/arrival-record.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -30,6 +31,52 @@ const SESSION = "01a19111-arrived";
 function read(scratch: string): ArrivalRecord {
 	return JSON.parse(readFileSync(arrivalRecordOf(scratch, SESSION), "utf8"));
 }
+
+describe("what a hand types to try an arrival again", () => {
+	it("names the quest, the machine it came from and the session, as pi-carry takes them", () => {
+		expect(triedAgainBy("QEST-20261107-CARRY1", "tern", SESSION)).toContain(
+			`type: pi-carry arrive QEST-20261107-CARRY1 --from tern --session ${SESSION}. `,
+		);
+	});
+
+	it("is said for a machine named with dots and a session with underscores", () => {
+		expect(triedAgainBy("QEST-1", "tern.example.com", "a_b")).toContain(
+			"pi-carry arrive QEST-1 --from tern.example.com --session a_b. ",
+		);
+	});
+
+	it("is nothing where a name isn't plain, since it is typed into a shell on another machine", () => {
+		const plain = ["QEST-20261107-CARRY1", "tern", SESSION] as const;
+		for (const odd of [
+			"",
+			"a b",
+			"a;b",
+			"$(id)",
+			"`id`",
+			"a'b",
+			'a"b',
+			"a|b",
+			"a&b",
+			"a>b",
+			"a\nb",
+			"a/b",
+			"-rf",
+			"--from",
+			".hidden",
+			"ü",
+		]) {
+			for (const at of [0, 1, 2]) {
+				const [quest, from, session] = plain.map((name, index) =>
+					index === at ? odd : name,
+				);
+				expect(
+					triedAgainBy(quest ?? "", from ?? "", session ?? ""),
+					`${JSON.stringify(odd)} as name ${at}`,
+				).toBeUndefined();
+			}
+		}
+	});
+});
 
 describe("what an arrival leaves beside its done file", () => {
 	const AT = "2026-12-07T07:01:00.000Z";
@@ -141,6 +188,39 @@ describe("what an arrival leaves beside its done file", () => {
 				"another's",
 			);
 		}
+	});
+
+	it("leaves what a hand types to try it again, where the arrival says so", () => {
+		const handover = folder(made, "handover");
+		const again = triedAgainBy("QEST-20261107-CARRY1", "tern", SESSION);
+
+		leaveArrival(
+			handover,
+			SESSION,
+			{ at: AT, whole: false, said: [], ...(again ? { again } : {}) },
+			[],
+		);
+
+		expect(
+			JSON.parse(readFileSync(arrivalLeftOf(handover, SESSION), "utf8")),
+		).toEqual({
+			session: SESSION,
+			at: AT,
+			whole: false,
+			why: "It ended not whole and said no why.",
+			lacking: [],
+			again: `On the machine it arrived on, as one who sees the folders its sessions see, type: pi-carry arrive QEST-20261107-CARRY1 --from tern --session ${SESSION}. It came whole where that exits 0 and its last line is of kind "sessions"; it starts no pi.`,
+		});
+	});
+
+	it("leaves no such words where the arrival says none", () => {
+		const handover = folder(made, "handover");
+
+		leaveArrival(handover, SESSION, { at: AT, whole: false, said: [] }, []);
+
+		expect(
+			JSON.parse(readFileSync(arrivalLeftOf(handover, SESSION), "utf8")),
+		).not.toHaveProperty("again");
 	});
 
 	it("says that it said no why, where an arrival that wasn't whole said none", () => {
