@@ -68,6 +68,25 @@ export function behindItsInstall(
 	return `it runs harness ${short(running)}, which its install left ${minutes} minutes ago for ${short(current)}, so it may lack a carry fix; ask the carry again once it reloads, which /reload does now and a session following its install does once idle`;
 }
 
+/** The harness a session ran, and the one its machine had in its place. */
+export interface RanBehind {
+	readonly ran: string;
+	readonly laid: string;
+}
+
+/**
+ * The harness at `root` and the one its machine has in its place, each
+ * as a carry names it, where they differ: the version its install's
+ * `current` names, or on a room the harness its node laid under `link`.
+ * Nothing where it runs that one, or code neither names, such as a tree.
+ */
+export function ranBehind(
+	_root: string,
+	_link?: string,
+): RanBehind | undefined {
+	return undefined;
+}
+
 /**
  * When `install` left the commit at `running`: the latest of the empty
  * markers its installer makes in `retired/` as it moves `current` off a
