@@ -21,6 +21,12 @@
  * there to end the absence, so a goal written into its word was every
  * seat's for good. On 7 December a seat was sent back to work, run
  * after run, against an order another seat had said days before.
+ *
+ * A room's seat starts away by itself and writes no word: the word is
+ * every seat's there, so each start sent the others away, the seats
+ * the person was joined to and typing in among them (Joel, 9 December:
+ * "a number of sessions think i am away, i am not away"). A line they
+ * type in a room's seat brings that seat back alone.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -47,7 +53,10 @@ import {
 	snapshot,
 } from "../../lib/internal/away/state.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
-import { firstPromptPending } from "../../lib/internal/session/first-prompt.ts";
+import {
+	firstPromptPending,
+	isStartPrompt,
+} from "../../lib/internal/session/first-prompt.ts";
 import type { ReturnHow } from "./messages.ts";
 
 /** End this conversation's absence, saying how the person came back. */
@@ -77,14 +86,18 @@ export interface MachineVoice {
 	 * yet. False when a word was wanted and couldn't be written.
 	 */
 	readonly publishAway: (ctx: ExtensionContext, goal?: string) => boolean;
-	/** The person is back in this conversation alone, having `done` so. */
+	/**
+	 * The person is back in this conversation alone, having `done` so.
+	 * Nothing on a room, where a run is stopped by more than them.
+	 */
 	readonly backHere: (ctx: ExtensionContext, done: string) => void;
 	/**
 	 * A line was typed into this conversation: where the lines typed
 	 * since the person left prove them back and the others can be told,
 	 * the absence ends on every session, and otherwise in this one
 	 * alone. `text` is the line: one nobody at the machine typed is no
-	 * proof.
+	 * proof. On a room it ends this conversation's absence alone, and
+	 * only where the person typed it at a window joined to the seat.
 	 */
 	readonly typedHere: (ctx: ExtensionContext, text: string) => void;
 	/**
@@ -96,7 +109,8 @@ export interface MachineVoice {
 	/**
 	 * Agree with the machine's word as this session starts; on a room,
 	 * where nobody sits at the screen to answer a dialog, go away too,
-	 * unless the person came back to this session.
+	 * this session alone and writing no word, unless the person came
+	 * back to this session.
 	 */
 	readonly start: (ctx: ExtensionContext) => void;
 	/** Do what this session must to agree with the machine's word. */
@@ -152,12 +166,7 @@ export function machineVoice(
 		);
 	};
 
-	const backHere = (ctx: ExtensionContext, done: string) => {
-		// A room's start types its brief as a line of the person's, which
-		// ended its absence before it began (HBZALA, 3 December). There a
-		// person ends it by saying they are back, until the next session
-		// starts or reloads there and goes away again (`start`).
-		if (onRoom()) return;
+	const backAlone = (ctx: ExtensionContext, done: string) => {
 		// The machine's absence, not this session's own: they differ when
 		// this one went away before the word was shared.
 		backHereAlone(readMachineWord()?.away?.since);
@@ -167,6 +176,27 @@ export function machineVoice(
 			"info",
 		);
 	};
+
+	const backHere = (ctx: ExtensionContext, done: string) => {
+		// A room's run is stopped by its node and its peers too, so a stop
+		// there says nothing of the person. A line they typed does
+		// (`typedHere`), and so does saying they are back.
+		if (onRoom()) return;
+		backAlone(ctx, done);
+	};
+
+	/**
+	 * Whether a line read on a room is one the person typed at a window
+	 * joined to its seat. A room's brief is handed to pi on its command
+	 * line and comes through the same door, which ended two lanes'
+	 * absence before it began (HBZALA, 3 December); a steer is a peer's
+	 * or the machine's.
+	 */
+	const typedOnRoom = (ctx: ExtensionContext, text: string): boolean =>
+		Boolean(ctx.hasUI || hosted()) &&
+		!firstPromptPending() &&
+		!isStartPrompt(text) &&
+		isPersonsOwnText(text);
 
 	const backEverywhere = (ctx: ExtensionContext, why: string) => {
 		if (isAway()) endAway(ctx);
@@ -217,8 +247,12 @@ export function machineVoice(
 	};
 
 	const typedHere = (ctx: ExtensionContext, text: string) => {
-		// A room's brief is typed as the person's line (see backHere).
-		if (onRoom()) return;
+		// A room has no desk to prove a sitting at, and its word is every
+		// seat's: their line brings back the seat they typed it in, alone.
+		if (onRoom()) {
+			if (isAway() && typedOnRoom(ctx, text)) backAlone(ctx, "typed here");
+			return;
+		}
 		const { back: why, lacked = "" } = proven(ctx, text);
 		// Told first: where the others can't be, this session is back alone,
 		// and must know so and be marked so, or the word still standing
@@ -278,8 +312,8 @@ export function machineVoice(
 		follow(ctx, readMachineWord());
 		if (!onRoom() || isAway() || isTheVoid(ctx.cwd)) return;
 		if (hereAloneFrom() !== undefined) return;
+		// Alone: the word is every seat's, the ones the person is in too.
 		goAway(ROOM_GOAL);
-		publishAway(ctx, ROOM_GOAL);
 	};
 
 	return { publishAway, backHere, typedHere, backEverywhere, start, follow };

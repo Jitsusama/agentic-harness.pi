@@ -208,11 +208,11 @@ export interface OrderedCarryHost {
 	 */
 	readonly hold: (to: string) => DoorsHeld;
 	/**
-	 * Carry its work for the machine `to`, settling once it is carried,
-	 * its done file saying when it is written and no time before
-	 * `notBefore`.
+	 * Carry its work as `ordered` asks, judged by the word it holds as
+	 * `holds` is, settling once it is carried, its done file saying when
+	 * it is written and no time before `notBefore`.
 	 */
-	readonly carry: (to: string, notBefore?: Date) => Promise<void>;
+	readonly carry: (ordered: OrderedCarry, notBefore?: Date) => Promise<void>;
 	/**
 	 * Say why it refused where mycelium reads it, in this machine's
 	 * handover beside its done file, whoever chose the carry. Stamped
@@ -518,7 +518,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			// done file says the session left, which is so for any carry
 			// its node began before it was written, so it is dated then,
 			// and at its order only where the clock stands before that.
-			await host.carry(ordered.to, putEnd(ordered));
+			await host.carry(ordered, putEnd(ordered));
 		} catch (error) {
 			if (noted.length > 0) await unsay(ordered, noted);
 			return refuse(
