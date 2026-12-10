@@ -336,7 +336,7 @@ has its push carried by its road (`lib/core/work/push-road.ts`):
     "work": {
       "pushRoads": {
         "/home/someone/src/repo/.git": {
-          "run": "/home/someone/bin/carry-push",
+          "run": "/home/someone/.local/state/rooms/carry-push",
           "seconds": 300
         }
       }
@@ -346,8 +346,17 @@ has its push carried by its road (`lib/core/work/push-road.ts`):
 ```
 
 `run` is shell text; bash runs it in the tree with the tree's path
-and the branch as the last two words of its last command. `seconds`
-is as a push check's: 300 when left out, at most 900. A replace
+and the branch as the last two words of its last command. It runs
+outside any fence, so name a program no fenced command can write:
+one in the store, or one under `~/.local/state/rooms`, which the
+fence keeps read-only for this (`lib/internal/fence/fence-home.ts`).
+That holds where the folder and the two above it are folders: laid
+as a link it is not kept, and every fenced command loses its writes
+to the home's state. It holds for fences laid by code that has the
+entry, so a fenced session started before keeps writing there until
+it restarts.
+`seconds` is as a push check's: 300 when left out, at most 900. A
+replace
 hands the road the commit this tree last saw the remote hold, in
 `PI_PUSH_OLD`, and any other push runs it with that unset, so a
 road replaces nothing it was given no lease for. `PI_PUSH_COMMIT`

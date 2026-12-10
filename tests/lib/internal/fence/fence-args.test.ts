@@ -1020,6 +1020,21 @@ describe("the fence's arguments", () => {
 		).toBe(true);
 	});
 
+	it("keeps the scripts a machine runs by a road's name read-only, since they run outside the fence", () => {
+		const scripts = join(place.home, ".local/state/rooms");
+
+		expect(pairs("--ro-bind")).toContain(scripts);
+		expect(pairs("--bind")).not.toContain(scripts);
+		// Made first, so a command inside can't make it where it is not.
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			scripts,
+		);
+		expect(
+			fenceRefusesWrite(join(scripts, "push-from-room"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
+	});
+
 	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
 		const waiting = join(place.home, ".local/state/mission/waiting");
 
