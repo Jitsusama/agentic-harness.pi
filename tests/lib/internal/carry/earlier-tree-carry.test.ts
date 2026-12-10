@@ -219,9 +219,10 @@ describe("a tree on a room that isn't the folder an arrival made", () => {
 		}
 	});
 
-	// One folder may be filed under two keys: only a carry's record says
-	// which folder an arrival made.
-	it("stays where only a record something else cut says the folder that stands there", async () => {
+	// One folder may be filed under two keys, and the work tool's own
+	// record is told which folder an arrival made where its session
+	// came back to a tree it cut: whichever record says so is believed.
+	it("is put aside where only a record something else cut says the folder that stands there", async () => {
 		const { room, records, from, tree, stood } = await returningTo(made);
 		let said: unknown;
 		rewritten(records, ({ arrived, ...record }) => {
@@ -245,9 +246,14 @@ describe("a tree on a room that isn't the folder an arrival made", () => {
 		expect(said, "what the carry's record said").toMatchObject({
 			stood: expect.any(String),
 		});
-		expect(why).toBe(stays(NOT_THE_FOLDER));
-		expect(whole, "it arrived whole").toBe(false);
-		expect(printOf(tree), "everything in the tree").toBe(stood);
+		expect(why, "why it was refused").toBeUndefined();
+		expect(whole, "it arrived whole").toBe(true);
+		const [kept, ...more] = readdirSync(room.aside);
+		expect(more, "what else was put aside").toEqual([]);
+		expect(
+			printOf(join(room.aside, kept ?? "")),
+			"everything in the tree put aside",
+		).toBe(stood);
 	});
 });
 
