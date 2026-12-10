@@ -14,3 +14,6 @@ committed and files never added, all through real git.
   its store of the origin and its folder for arriving trees; origin is
   moved away while an arrival there runs, so anything asked of it
   fails.
+- `room-carry.ts`: a tree seated on such a room, its origin's
+  branches moved elsewhere, and its carry away, for the tests of what
+  a carry from a room brings and names.
