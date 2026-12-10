@@ -72,6 +72,17 @@ async function folder(
 	return at;
 }
 
+/** A conversation's folder holding a store of `bytes`, last written at `when`. */
+async function folderAt(
+	id: string,
+	bytes: number,
+	when: number,
+): Promise<void> {
+	const at = await folder(id, bytes, 0);
+	await utimes(join(at, "durable.sqlite"), new Date(when), new Date(when));
+	await utimes(at, new Date(when), new Date(when));
+}
+
 /** The session log pi keeps for `id`, a folder deep or where `under` says. */
 async function log(id: string, ...under: string[]): Promise<void> {
 	const dir = join(from.sessions, ...(under.length ? under : ["--work--"]));
@@ -140,16 +151,30 @@ describe("counting the host engine's folders", () => {
 		expect(count.quietMonth).toEqual({ folders: 1, bytes: 400 });
 	});
 
-	it("counts a folder quiet under seven days as no week quiet", async () => {
+	it("counts a folder as over seven days quiet only past the line itself", async () => {
+		// A whole second, so the dates set below are kept to the millisecond.
+		const now = Math.floor(Date.now() / 1000) * 1000;
 		await roster();
-		await folder(A, 100, 6.9);
-		await folder(B, 200, 7.1);
-		await folder(C, 400, 29.9);
+		await folderAt(A, 100, now - 7 * DAY);
+		await folderAt(B, 200, now - 7 * DAY - 1);
 
-		const count = await countEngineFolders(from);
+		const count = await countEngineFolders({ ...from, now });
 
-		expect(count.quietWeek).toEqual({ folders: 2, bytes: 600 });
+		expect(count.logGone).toEqual({ folders: 2, bytes: 300 });
+		expect(count.quietWeek).toEqual({ folders: 1, bytes: 200 });
 		expect(count.quietMonth).toEqual(NONE);
+	});
+
+	it("counts a folder as over thirty days quiet only past the line itself", async () => {
+		const now = Math.floor(Date.now() / 1000) * 1000;
+		await roster();
+		await folderAt(A, 100, now - 30 * DAY);
+		await folderAt(B, 200, now - 30 * DAY - 1);
+
+		const count = await countEngineFolders({ ...from, now });
+
+		expect(count.quietWeek).toEqual({ folders: 2, bytes: 300 });
+		expect(count.quietMonth).toEqual({ folders: 1, bytes: 200 });
 	});
 
 	it("counts no held or unknown folder as quiet, however old", async () => {
@@ -558,8 +583,8 @@ describe("counting the host engine's folders", () => {
 				"unheld and written within a day 3 (3 MiB); " +
 				"unheld, a day quiet, log gone 4 (4 MiB); " +
 				"unheld, a day quiet, log stands or unread 5 (5 MiB); " +
-				"of the unheld and quiet, seven days quiet 7 (7 MiB); " +
-				"thirty days quiet 2 (2 MiB); unread 6",
+				"of the unheld and a day quiet, 7 (7 MiB) are over seven days " +
+				"quiet and 2 (2 MiB) of those over thirty; unread 6",
 		);
 	});
 
@@ -576,8 +601,8 @@ describe("counting the host engine's folders", () => {
 				"unheld and written within a day 0 (0 MiB); " +
 				"unheld, a day quiet, log gone 1 (2 MiB); " +
 				"unheld, a day quiet, log stands 0 (0 MiB); " +
-				"of the unheld and quiet, seven days quiet 1 (2 MiB); " +
-				"thirty days quiet 0 (0 MiB); unread 0",
+				"of the unheld and a day quiet, 1 (2 MiB) are over seven days " +
+				"quiet and 0 (0 MiB) of those over thirty; unread 0",
 		);
 	});
 });
