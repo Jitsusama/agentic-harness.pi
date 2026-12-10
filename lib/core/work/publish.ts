@@ -29,6 +29,7 @@ import {
 	spawnExec,
 } from "../exec/index.ts";
 import type { PushCheck } from "./push-checks.ts";
+import type { RoadOutcome, RoadPush } from "./push-road.ts";
 import { boundedTail, lastLines, TAIL_LINES } from "./said-tail.ts";
 import { ask } from "./tree-git.ts";
 
@@ -52,6 +53,10 @@ export type PushOutcome =
 			checkedOverChanges?: TrackedChanges;
 			/** Why the checkout's push check was due but not run. */
 			unchecked?: string;
+			/** The checkout's push road that carried it, as its run text. */
+			byRoad?: string;
+			/** Why its push road didn't carry it, so git's own push did. */
+			roadFailed?: string;
 			/** Why the branch was pushed but could not be given its upstream. */
 			untracked?: string;
 	  }
@@ -183,6 +188,8 @@ export interface PublisherDeps {
 	 * never runs outside that fence (#2557's round, A).
 	 */
 	unrunnable?: string;
+	/** Carries a push by its checkout's road, where it names one (`push-road.ts`). */
+	road?: (push: RoadPush) => Promise<RoadOutcome | undefined>;
 }
 
 /** A check's shell text, run by bash in the tree, stopped past its seconds. */
