@@ -1,9 +1,12 @@
 import {
 	appendFileSync,
+	chmodSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,9 +45,7 @@ const OUTCOME: IndexOutcome = {
 	resumed: 10,
 	refused: [],
 	bytesRead: 123_456,
-	readWhole: [
-		{ log: "proj/2026-12-10T08-00-00-000Z_one.jsonl", bytes: 99_000 },
-	],
+	readWhole: [{ log: "2026-12-10T08-00-00-000Z_one.jsonl", bytes: 99_000 }],
 	seconds: 3.2,
 };
 
@@ -161,5 +162,102 @@ describe("what a pass says of itself", () => {
 		expect(kept.length, "lines kept").toBeGreaterThan(100);
 		expect(kept.at(-1)).toMatchObject({ by: "keeper", inserted: 7 });
 		expect(kept[0]).toMatchObject({ at: "2026-12-01T00:00:00.000Z" });
+	});
+
+	it("drops no more of the oldest lines than the bound asks", async () => {
+		const dir = folder();
+		const old = `${JSON.stringify({ at: "2026-12-01T00:00:00.000Z", ok: true, pad: "x".repeat(1000) })}\n`;
+		writeFileSync(join(dir, "ledger-passes.jsonl"), old.repeat(400));
+
+		await stampedPass(dir, "keeper", async () => OUTCOME);
+
+		const size = statSync(join(dir, "ledger-passes.jsonl")).size;
+		expect(
+			size + Buffer.byteLength(old),
+			"one more old line would not have fitted",
+		).toBeGreaterThan(256 * 1024);
+	});
+
+	it("keeps a pass whose own line is past what a line may hold, cut short, with the lines before it", async () => {
+		const dir = folder();
+		await stampedPass(dir, "tool", async () => OUTCOME);
+
+		// What a pass refused is as long as the logs it read whole are many.
+		await stampedPass(dir, "keeper", async () => ({
+			...OUTCOME,
+			refused: Array.from(
+				{ length: 4000 },
+				(_, at) => `${at}: ${"x".repeat(80)}`,
+			),
+		}));
+
+		const kept = passes(dir);
+		expect(kept.map((pass) => pass.by)).toEqual(["tool", "keeper"]);
+		expect(kept[1]).toMatchObject({ ok: true, inserted: 7, refused: 4000 });
+		expect(kept[1]?.cut, "the bytes its whole line had").toBeGreaterThan(
+			256 * 1024,
+		);
+		// The stamp still says it whole.
+		expect(readStamp(dir)?.refused?.length).toBe(4000);
+	});
+
+	it("keeps one line for a pass several callers shared", async () => {
+		const dir = folder();
+		const shared = Promise.resolve(OUTCOME);
+		const failed = new Error("database is locked");
+
+		// A tool call that finds a pass under way in its process is handed
+		// that pass, and each caller stamps it as it ends.
+		await Promise.all([
+			stampedPass(dir, "keeper", () => shared),
+			stampedPass(dir, "tool", () => shared),
+		]);
+		await Promise.allSettled([
+			stampedPass(dir, "keeper", () => Promise.reject(failed)),
+			stampedPass(dir, "tool", () => Promise.reject(failed)),
+		]);
+
+		expect(passes(dir).map((pass) => pass.ok)).toEqual([true, false]);
+	});
+
+	it("runs the pass where the ledger's bytes can't be read", async () => {
+		const dir = folder();
+		// A link to itself: there, and no stat reads it.
+		symlinkSync("ledger.db", join(dir, "ledger.db"));
+
+		await expect(stampedPass(dir, "keeper", async () => OUTCOME)).resolves.toBe(
+			OUTCOME,
+		);
+
+		expect(readStamp(dir)).toMatchObject({
+			ok: true,
+			bytes: { ledger: [0, 0] },
+		});
+	});
+
+	it("leaves the pass alone where its line can't be kept", async () => {
+		const dir = folder();
+		mkdirSync(join(dir, "ledger-passes.jsonl"));
+
+		await expect(stampedPass(dir, "keeper", async () => OUTCOME)).resolves.toBe(
+			OUTCOME,
+		);
+
+		expect(readStamp(dir)).toMatchObject({ ok: true, inserted: 7 });
+	});
+
+	it("replaces no lines it could not read", async () => {
+		const dir = folder();
+		const lines = join(dir, "ledger-passes.jsonl");
+		await stampedPass(dir, "tool", async () => OUTCOME);
+		await stampedPass(dir, "tool", async () => ({ ...OUTCOME }));
+		chmodSync(lines, 0o000);
+
+		await stampedPass(dir, "keeper", async () => ({ ...OUTCOME }));
+
+		chmodSync(lines, 0o600);
+		// Where the read is refused the two stand; an account no mode
+		// refuses reads them and keeps a third.
+		expect(passes(dir).length, "lines kept").toBeGreaterThanOrEqual(2);
 	});
 });

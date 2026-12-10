@@ -408,13 +408,65 @@ describe("a pass that cannot trust what it carried", () => {
 		const grown = await pass(where);
 
 		expect(whole.bytesRead, "a new log is read whole").toBe(first);
+		// By its name alone, as a refusal names one: its folder is named
+		// for the folder the session worked in.
 		expect(whole.readWhole).toEqual([
-			{ log: "proj/2026-11-14T08-00-00-000Z_one.jsonl", bytes: first },
+			{ log: "2026-11-14T08-00-00-000Z_one.jsonl", bytes: first },
 		]);
 		expect(grown.bytesRead, "a grown one from where it stopped").toBe(
 			statSync(where.log).size - first,
 		);
 		expect(grown.readWhole).toEqual([]);
+	});
+
+	it("names the ten largest logs it read whole, largest first", async () => {
+		const lines = richLog();
+		const where = place("many");
+		const sizes: number[] = [];
+		for (let count = 1; count <= 12; count += 1) {
+			const log = join(
+				where.log,
+				"..",
+				`2026-11-14T08-00-00-000Z_${count}.jsonl`,
+			);
+			writeFileSync(log, body(lines.slice(0, count)));
+			sizes.push(statSync(log).size);
+		}
+
+		const outcome = await pass(where);
+
+		const largest = [...sizes].sort((one, other) => other - one).slice(0, 10);
+		expect(outcome.readWhole?.map((read) => read.bytes)).toEqual(largest);
+		expect(outcome.readWhole?.[0]?.log).toBe(
+			"2026-11-14T08-00-00-000Z_12.jsonl",
+		);
+		expect(outcome.bytesRead, "every log counted, named or not").toBe(
+			sizes.reduce((sum, size) => sum + size, 0),
+		);
+	});
+
+	it("marks a log read whole that the ledger had read before", async () => {
+		const lines = richLog();
+		const where = place("again");
+		writeFileSync(where.log, body(lines.slice(0, 12)));
+		const first = await pass(where);
+		forget(where);
+		appendFileSync(where.log, body(lines.slice(12)));
+
+		const second = await pass(where);
+
+		// A new log read whole is every pass's; one read whole again is
+		// what writes rows the ledger already holds.
+		expect(first.readWhole?.[0]?.again, "a log met for the first time").toBe(
+			undefined,
+		);
+		expect(second.readWhole).toEqual([
+			{
+				log: "2026-11-14T08-00-00-000Z_one.jsonl",
+				bytes: statSync(where.log).size,
+				again: true,
+			},
+		]);
 	});
 
 	it("says nothing of a log it had never carried", async () => {
