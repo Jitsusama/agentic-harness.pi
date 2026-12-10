@@ -17,7 +17,12 @@ import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
 import { inboxOf, takeSteers } from "../../lib/mesh/steer.ts";
 import { folder, removeAll } from "../lib/internal/carry/support/machines.ts";
-import { leavingWith, machineIn, piCarry } from "./support/carry-machines.ts";
+import {
+	leavingWith,
+	machineIn,
+	piCarry,
+	piCarrySaid,
+} from "./support/carry-machines.ts";
 
 const QUEST = "QEST-20261107-CARRY7";
 const HUB = "QEST-20261102-HUBQQQ";
@@ -162,5 +167,150 @@ describe("pi-carry, with a quest that has quests above it", () => {
 			readFileSync(join(handover, "outbox", `${SESSION}.arrival.json`), "utf8"),
 		);
 		expect(home).toMatchObject({ whole: true, unlaid: record.unlaid });
+		expect(record.unlaidSteer, "and its record keeps that it was told").toBe(
+			"given",
+		);
+	}, 60_000);
+
+	// What an arrival says dies with its hold, so a steer that failed
+	// is kept where the why is.
+	it("keeps in its record that the session couldn't be told, and says so on its own line", async () => {
+		const cache = folder(made, "cache");
+		const scratches = await carriedUnderHub(cache);
+		const file = join(
+			scratches,
+			QUEST,
+			"handover",
+			thisMachine(),
+			`${SESSION}.done.json`,
+		);
+		const older = JSON.parse(readFileSync(file, "utf8"));
+		delete older.above;
+		writeFileSync(file, JSON.stringify(older));
+		const room = machineIn(made, "room", cache);
+		const state = join(room.home, ".local", "state", "pi", "agentic-harness.pi");
+		mkdirSync(state, { recursive: true });
+		writeFileSync(join(state, "steer"), "no folder\n");
+
+		const onRoom = await piCarrySaid(
+			{ ...room.env, ...ROOM },
+			"arrive",
+			QUEST,
+			"--from",
+			thisMachine(),
+			"--session",
+			SESSION,
+		);
+
+		expect(onRoom.code, "it still starts").toBe(0);
+		expect(onRoom.stderr).toContain(
+			`pi-carry: couldn't tell ${SESSION} that the READMEs of the quests above its own weren't laid: `,
+		);
+		const record = JSON.parse(
+			readFileSync(
+				join(scratches, QUEST, "arrivals", `${SESSION}.json`),
+				"utf8",
+			),
+		);
+		expect(record.unlaid).toMatch(/^Its done file names no README/);
+		expect(record.unlaidSteer).toBe("failed");
+	}, 60_000);
+
+	// No share of a session's quest brings a machine the quests above
+	// it: each is held only where it was shared there by name.
+	it("says which quests above it reads from carried copies, in its record, to the session and home", async () => {
+		const cache = folder(made, "cache");
+		const scratches = await carriedUnderHub(cache);
+		const room = machineIn(made, "room", cache);
+		const quests = join(room.home, "quests");
+		mkdirSync(join(quests, QUEST), { recursive: true });
+		writeFileSync(join(quests, QUEST, "README.md"), readme(QUEST, HUB));
+
+		const onRoom = await arriving({
+			...room.env,
+			...ROOM,
+			PI_QUESTS_ROOT: quests,
+		});
+
+		expect(onRoom.code, "it arrived on the room").toBe(0);
+		const record = JSON.parse(
+			readFileSync(
+				join(scratches, QUEST, "arrivals", `${SESSION}.json`),
+				"utf8",
+			),
+		);
+		expect(record).toMatchObject({ copied: [HUB], copiedSteer: "given" });
+		expect(record, "they were laid").not.toHaveProperty("unlaid");
+		const steers = takeSteers(
+			inboxOf(
+				join(room.home, ".local", "state", "pi", "agentic-harness.pi", "steer"),
+				sessionAddress(SESSION),
+			),
+			"1",
+		).steers;
+		expect(
+			steers.map((steer) => steer.text),
+			"the session is told so once",
+		).toEqual([
+			expect.stringContaining(
+				`is read from the copy its carry brought: ${HUB}. A copy is as old as that carry`,
+			),
+		]);
+		expect(steers[0]?.text).toContain(
+			`\`mycelium share ${HUB} --to ${thisMachine()} --wait\``,
+		);
+		const home = JSON.parse(
+			readFileSync(
+				join(scratches, QUEST, "handover", "outbox", `${SESSION}.arrival.json`),
+				"utf8",
+			),
+		);
+		expect(home).toMatchObject({ whole: true, copied: [HUB] });
+	}, 60_000);
+
+	it("says nothing of copies where the room's quests hold each quest above", async () => {
+		const cache = folder(made, "cache");
+		const scratches = await carriedUnderHub(cache);
+		const room = machineIn(made, "room", cache);
+		const quests = join(room.home, "quests");
+		for (const [id, parent] of [
+			[QUEST, HUB],
+			[HUB, undefined],
+		] as const) {
+			mkdirSync(join(quests, id), { recursive: true });
+			writeFileSync(join(quests, id, "README.md"), readme(id, parent));
+		}
+
+		const onRoom = await arriving({
+			...room.env,
+			...ROOM,
+			PI_QUESTS_ROOT: quests,
+		});
+
+		expect(onRoom.code, "it arrived on the room").toBe(0);
+		const record = JSON.parse(
+			readFileSync(
+				join(scratches, QUEST, "arrivals", `${SESSION}.json`),
+				"utf8",
+			),
+		);
+		expect(record).not.toHaveProperty("copied");
+		expect(record).not.toHaveProperty("copiedSteer");
+		expect(
+			existsSync(
+				inboxOf(
+					join(room.home, ".local", "state", "pi", "agentic-harness.pi", "steer"),
+					sessionAddress(SESSION),
+				),
+			),
+			"the session is steered of nothing",
+		).toBe(false);
+		const home = JSON.parse(
+			readFileSync(
+				join(scratches, QUEST, "handover", "outbox", `${SESSION}.arrival.json`),
+				"utf8",
+			),
+		);
+		expect(home).not.toHaveProperty("copied");
 	}, 60_000);
 });

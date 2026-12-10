@@ -61,6 +61,8 @@ type ArrivalHome =
 			readonly whole: true;
 			/** Why the READMEs of the quests above its own weren't laid. */
 			readonly unlaid?: string;
+			/** The quests above whose README it reads from a carried copy. */
+			readonly copied?: readonly string[];
 	  }
 	| ArrivalLeft;
 
@@ -115,7 +117,8 @@ const MOST_UNLAID = 600;
 export function sayArrivalHome(
 	scratch: string,
 	session: string,
-	arrival: Pick<ArrivalRecord, "at" | "whole" | "said" | "again" | "unlaid">,
+	arrival: Pick<ArrivalRecord, "at" | "whole" | "said" | "again" | "unlaid" | "copied"
+	>,
 	lacking: readonly string[],
 ): void {
 	put(

@@ -140,6 +140,41 @@ describe("how an arrival on a worker ended, put in its node's outbox", () => {
 		).not.toHaveProperty("unlaid");
 	});
 
+	// One that reads its lead's rules from carried copies has them as
+	// old as its carry, which home can cure by sharing each by name.
+	it("puts the quests above it reads from carried copies in a whole one's word, and none where it reads none", () => {
+		const scratch = folder(made, "scratch");
+		const whole = { at: AT, whole: true, said: [] };
+		const copied = ["QEST-20260101-LEADQQ", "QEST-20260102-HUBQQQ"];
+
+		sayArrivalHome(scratch, SESSION, { ...whole, copied }, []);
+		const reading = JSON.parse(
+			readFileSync(arrivalHomeOf(scratch, SESSION), "utf8"),
+		);
+		sayArrivalHome(scratch, SESSION, { ...whole, copied: [] }, []);
+		const none = JSON.parse(
+			readFileSync(arrivalHomeOf(scratch, SESSION), "utf8"),
+		);
+
+		expect(reading).toEqual({ session: SESSION, at: AT, whole: true, copied });
+		expect(none).toEqual({ session: SESSION, at: AT, whole: true });
+	});
+
+	it("puts no such quests in the word of one that didn't come whole", () => {
+		const scratch = folder(made, "scratch");
+
+		sayArrivalHome(
+			scratch,
+			SESSION,
+			{ ...NOT_WHOLE, copied: ["QEST-20260101-LEADQQ"] },
+			LACKING,
+		);
+
+		expect(
+			JSON.parse(readFileSync(arrivalHomeOf(scratch, SESSION), "utf8")),
+		).not.toHaveProperty("copied");
+	});
+
 	it("puts a later arrival over the one before, whole over not whole, so home's copy is never the older", () => {
 		const scratch = folder(made, "scratch");
 
