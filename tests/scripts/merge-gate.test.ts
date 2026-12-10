@@ -15,7 +15,7 @@
  * and a second file would have to copy them and keep them in step.
  */
 
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	copyFileSync,
@@ -25,6 +25,7 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -447,21 +448,8 @@ async function gate(
 }
 
 /**
- * A global config under which a fetch keeps what it brings as loose
- * files, as git does of a small one by its own default. A machine whose
- * system config packs every fetch left the store no file of main's to
- * lose, and the fetch of main reads the machine's config as the person
- * signs in, so the default is said here and not leant on.
- */
-function looseFetches(): NodeJS.ProcessEnv {
-	const file = join(folder(made, "config"), "gitconfig");
-	writeFileSync(file, "[fetch]\n\tunpackLimit = 100\n");
-	return { GIT_CONFIG_GLOBAL: file };
-}
-
-/**
  * A harness checkout whose state's store holds main, left by one gate
- * run that passed a tidy change, with what it fetched kept loose.
+ * run that passed a tidy change.
  */
 async function heldOnce(): Promise<{
 	checkout: string;
@@ -474,15 +462,37 @@ async function heldOnce(): Promise<{
 	const tidy = await change(checkout, {
 		"lib/tidy.ts": "export const tidy = 1;\n",
 	});
-	const first = await gate(checkout, tidy, {
-		XDG_STATE_HOME: state,
-		...looseFetches(),
-	});
+	const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
 	expect(first.code, first.said).toBe(0);
 	return { checkout, state, origin };
 }
 
-/** Take main's config out of the state's store, as a disk could lose it. */
+/**
+ * Open every pack of the store at `store` out into loose files. Each
+ * pack is moved aside first, since git unpacks nothing it finds held.
+ */
+function unpacked(store: string): void {
+	const packs = join(store, "objects", "pack");
+	const aside = join(store, "packs-aside");
+	mkdirSync(aside);
+	for (const name of readdirSync(packs)) {
+		renameSync(join(packs, name), join(aside, name));
+	}
+	for (const name of readdirSync(aside)) {
+		if (!name.endsWith(".pack")) continue;
+		execFileSync("git", ["--git-dir", store, "unpack-objects", "-q"], {
+			input: readFileSync(join(aside, name)),
+		});
+	}
+}
+
+/**
+ * Take main's config out of the state's store, as a disk could lose it,
+ * wherever the store keeps it. The gate fetches main under the machine's
+ * own git config, which says whether a fetch is left loose or as a pack:
+ * on a machine that packs every fetch no loose file stood to remove, so
+ * a store that holds the file only in a pack is opened out first.
+ */
 async function loseMainsConfig(checkout: string, state: string): Promise<void> {
 	const store = join(
 		state,
@@ -493,6 +503,7 @@ async function loseMainsConfig(checkout: string, state: string): Promise<void> {
 	);
 	const blob = await git(checkout, "rev-parse", "origin/main:biome.jsonc");
 	const loose = join(store, "objects", blob.slice(0, 2), blob.slice(2));
+	if (!existsSync(loose)) unpacked(store);
 	expect(existsSync(loose), `main's config, loose in ${store}`).toBe(true);
 	rmSync(loose);
 }
