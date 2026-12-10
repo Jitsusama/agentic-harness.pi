@@ -13,7 +13,14 @@
  * cases.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	truncateSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createFleetLedger } from "../../../lib/subagent/fleet.ts";
@@ -333,6 +340,49 @@ describe("the fleet retention sweep", () => {
 		await startSession("conversation-next", NEW);
 		await vi.waitFor(() =>
 			expect(existsSync(later), `${later} is removed`).toBe(false),
+		);
+	});
+
+	it("takes one sweep's worth at a start, the oldest first, and the rest an hour on", async () => {
+		// The day a window shortens, weeks of fleets are past it at once.
+		// At the product's own bound, 256 MiB, in files that hold no disk.
+		const opens = holdTheClock();
+		const heavy = (id: string, days: number) => {
+			const run = staleFleet(id);
+			const weight = join(run, "weight");
+			writeFileSync(weight, "");
+			truncateSync(weight, 256 * 1024 * 1024);
+			const then = new Date(Date.now() - days * DAY_MS);
+			utimesSync(run, then, then);
+			return run;
+		};
+		const older = heavy("fleet-older", 90);
+		const newer = heavy("fleet-newer", 60);
+		const stamp = () => {
+			const at = stateDir(".runs-swept.json");
+			return existsSync(at) ? JSON.parse(readFileSync(at, "utf8")) : {};
+		};
+
+		await startSession("conversation-new", NEW);
+		// The stamp's end is the sweep's: one run gone is no sign of it.
+		await vi.waitFor(() =>
+			expect(stamp(), "what the sweep's stamp says").toMatchObject({
+				removed: 1,
+				full: true,
+			}),
+		);
+		expect(existsSync(older), `${older} went`).toBe(false);
+		expect(existsSync(newer), `${newer} waits`).toBe(true);
+
+		vi.setSystemTime(opens + 59 * 60 * 1000);
+		await startSession("conversation-soon", NEW);
+		vi.setSystemTime(opens + 60 * 60 * 1000);
+		await startSession("conversation-next", NEW);
+		await vi.waitFor(() =>
+			expect(existsSync(newer), `${newer} went an hour on`).toBe(false),
+		);
+		expect(stamp().began, "the sweep that took it began at the hour").toBe(
+			opens + 60 * 60 * 1000,
 		);
 	});
 
