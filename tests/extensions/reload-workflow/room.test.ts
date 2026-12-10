@@ -121,6 +121,8 @@ interface Seat {
 	 * name, whose HEAD reads this.
 	 */
 	sproutHead?: string;
+	/** Whether that tree still holds the branch of its sprout's name. */
+	sproutBranch?: boolean;
 }
 
 /**
@@ -149,6 +151,7 @@ function seat({
 	folderRemade = false,
 	folderUntold = false,
 	sproutHead,
+	sproutBranch = false,
 }: Seat = {}) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "room-")));
 	made.push(root);
@@ -176,6 +179,13 @@ function seat({
 	if (sproutHead !== undefined) {
 		mkdirSync(join(cut, ".git"));
 		writeFileSync(join(cut, ".git", "HEAD"), sproutHead);
+	}
+	if (sproutBranch) {
+		mkdirSync(join(cut, ".git", "refs", "heads"), { recursive: true });
+		writeFileSync(
+			join(cut, ".git", "refs", "heads", SPROUT),
+			`${"e4".repeat(20)}\n`,
+		);
 	}
 	const reads = join(root, "sessions");
 	const tree = join(root, "a-tree");
@@ -691,12 +701,43 @@ describe("a room's seat that stays on the code it runs", () => {
 		expect(room.order).toEqual(["take back", "name"]);
 	});
 
-	it("asks on a room whose cut takes a tree that moved", async () => {
+	it("asks on a room whose cut takes a tree that moved, while its sprout's branch stands", async () => {
+		const room = seat({
+			sproutHead: "ref: refs/heads/joel/a-work-branch\n",
+			sproutBranch: true,
+			env: { PI_ROOM_CUT_TAKES_MOVED: "1" },
+		});
+
+		await until("it to quit as parked", () => room.quits.length === 1);
+
+		expect(room.order).toEqual(["take back", "name"]);
+	});
+
+	it("never asks on such a room where its tree holds no branch of its sprout's name", async () => {
 		const room = seat({
 			sproutHead: "ref: refs/heads/joel/a-work-branch\n",
 			env: { PI_ROOM_CUT_TAKES_MOVED: "1" },
 		});
 
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			`another harness is laid, and its tree was cut as ${SPROUT} and holds no branch of that name, which a start made again would not take, and would begin outside it, so it keeps the code it runs`,
+		]);
+	});
+
+	it("asks once its tree is back on its sprout's branch", async () => {
+		const room = seat({
+			sproutHead: "ref: refs/heads/joel/a-work-branch\n",
+		});
+		await until("it to say why it stays", () => room.whys().length === 1);
+
+		writeFileSync(
+			join(room.runs, "..", "..", ".git", "HEAD"),
+			`ref: refs/heads/${SPROUT}\n`,
+		);
 		await until("it to quit as parked", () => room.quits.length === 1);
 
 		expect(room.order).toEqual(["take back", "name"]);

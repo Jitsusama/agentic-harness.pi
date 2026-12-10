@@ -460,6 +460,54 @@ describe("the command a seat names to be started again with", () => {
 		]);
 	});
 
+	// The line a node reads as a seat's own start and nothing more: its
+	// node keeps who asked the seat's start only through exactly this.
+	it("is never more than pi, the session's id and the four model flags, once each", () => {
+		const said = againCommand("the-session", [
+			"env",
+			"A_NAME=a-value",
+			"/a/path/to/pi",
+			"--session",
+			"/a/path/to/a.jsonl",
+			"--model",
+			"a/b",
+			"--models=a/*",
+			"--provider",
+			"p",
+			"--thinking",
+			"high",
+			"--model",
+			"c/d",
+			"--extension",
+			"/a/path",
+			"--",
+			"words",
+		]);
+
+		expect(said.slice(0, 3)).toEqual(["pi", "--session", "the-session"]);
+		const flags = said.slice(3).filter((_, at) => at % 2 === 0);
+		expect([...flags].sort()).toEqual([
+			"--model",
+			"--models",
+			"--provider",
+			"--thinking",
+		]);
+		expect(said).toHaveLength(3 + 2 * flags.length);
+		expect(said).toEqual([
+			"pi",
+			"--session",
+			"the-session",
+			"--model",
+			"c/d",
+			"--models",
+			"a/*",
+			"--provider",
+			"p",
+			"--thinking",
+			"high",
+		]);
+	});
+
 	it("names no flag its node's screen doesn't take, nor one said with no value", () => {
 		expect(
 			againCommand("the-session", ["-e", "/a/path", "--name", "x", "--model"]),
