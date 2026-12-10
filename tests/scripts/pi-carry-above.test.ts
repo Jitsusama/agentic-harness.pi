@@ -512,4 +512,75 @@ describe("pi-carry, with a quest that has quests above it", () => {
 		},
 		60_000,
 	);
+
+	// Its quest's other sessions here go on under what stood, so the
+	// why is kept where a hand reads it, though no pi starts to be told.
+	it.each([
+		[
+			"they couldn't be laid",
+			[{ quest: HUB, readme: readme(HUB) }],
+			/^The READMEs of the quests above QEST-20261107-CARRY7 weren't laid: .*is a link or no folder/,
+		],
+		[
+			"its done file names none, as an older pi writes",
+			undefined,
+			/^Its done file names no README of the quests above QEST-20261107-CARRY7/,
+		],
+	])(
+		"keeps why none was laid for a session whose own file didn't come, where %s",
+		async (_, above, why) => {
+			const cache = folder(made, "cache");
+			const scratches = scratchesIn(cache);
+			const handover = join(scratches, QUEST, "handover");
+			mkdirSync(join(scratches, ".above"), { recursive: true });
+			symlinkSync(folder(made, "elsewhere"), join(scratches, ".above", QUEST));
+			mkdirSync(join(handover, thisMachine()), { recursive: true });
+			writeFileSync(
+				join(handover, thisMachine(), `${SESSION}.done.json`),
+				JSON.stringify({
+					session: SESSION,
+					quest: QUEST,
+					cwd: "~",
+					trees: [],
+					...(above === undefined ? {} : { above }),
+				}),
+			);
+			const room = machineIn(made, "room", cache);
+
+			const onRoom = await arriving(onRoomOf(room));
+
+			expect(onRoom.code, "it arrived on the room").toBe(0);
+			const record = JSON.parse(
+				readFileSync(
+					join(scratches, QUEST, "arrivals", `${SESSION}.json`),
+					"utf8",
+				),
+			);
+			expect(record.whole, "it came whole").toBe(true);
+			expect(record.unlaid).toMatch(why);
+			expect(record, "no steer was tried").not.toHaveProperty("unlaidSteer");
+			expect(onRoom.stderr).toContain(record.unlaid);
+			const home = JSON.parse(
+				readFileSync(
+					join(handover, "outbox", `${SESSION}.arrival.json`),
+					"utf8",
+				),
+			);
+			expect(home).toMatchObject({ whole: true, unlaid: record.unlaid });
+			expect(
+				existsSync(
+					join(
+						room.home,
+						".local",
+						"state",
+						"pi",
+						"agentic-harness.pi",
+						"steer",
+					),
+				),
+				"no pi starts here to be steered",
+			).toBe(false);
+		},
+		60_000,
+	);
 });

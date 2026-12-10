@@ -38,10 +38,12 @@ function holds(quests: string, id: string, parent?: string): void {
 
 /**
  * A machine SEAT's session arrived on: its quests root holding SEAT,
- * and the scratches a carry laid HUB's and LEAD's READMEs beside.
+ * and the scratches a carry laid HUB's and LEAD's READMEs beside. The
+ * root lies a folder down in one of its own, so what a test lays
+ * beside it is no other run's.
  */
 function arrivedOn(): { quests: string; workspaces: string } {
-	const quests = folder(made, "quests");
+	const quests = join(folder(made, "root"), "quests");
 	const workspaces = folder(made, "workspaces");
 	holds(quests, SEAT, HUB);
 	layAbove(workspaces, SEAT, [
@@ -121,7 +123,6 @@ describe("the quests above a session's own that it reads from carried copies", (
 	it("names none for a name that is no quest's id, though a README and a copy stand where it leads", () => {
 		const { quests, workspaces } = arrivedOn();
 		const outside = join(quests, "..", "above-copied-outside");
-		made.push(outside);
 		mkdirSync(outside);
 		writeFileSync(join(outside, "README.md"), readme(SEAT, HUB));
 		const copy = join(workspaces, "above-copied-outside", HUB);
