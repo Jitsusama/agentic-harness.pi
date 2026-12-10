@@ -410,13 +410,18 @@ its rename is microseconds and a fresh one is somebody's.
 
 A sweep takes a bounded amount, 20,000 entries or 256 MiB
 of what it removes, the oldest first, and the next is an
-hour on by a stamp beside the runs: the day a window
-shortens, weeks of fleets are past it at once. A settled
+hour on by a stamp beside the runs, `.runs-swept.json`:
+the day a window shortens, weeks of fleets are past it at
+once. Only a session's start runs one, a sweep that
+stopped at its bound says nothing, and one that failed or
+was cut short is also taken up an hour on. A settled
 record is forgotten only by a sweep that ran to its end,
-so none goes before the transcripts it points at.
+so it stays while a sweep has left transcripts standing.
 
-The sweep is the first session start's on the machine in
-each five minutes, like the orphan look below: it read
+The look at the fleets is the first session start's on
+the machine in each five minutes, like the orphan look
+below; what it removes and forgets it does at most once
+an hour, as above. It read
 every ledger record and every run's streams, 2,048 and
 405 of them on 4 November, to find what the start before
 it had just found. A start in a restored conversation

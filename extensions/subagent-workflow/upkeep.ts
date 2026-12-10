@@ -45,8 +45,10 @@ const FLEET_RUNS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // and read them, and then it goes the way of any finished fleet.
 const FLEET_RUNS_ABANDONED_AFTER_MS = 4 * FLEET_RUNS_MAX_AGE_MS;
 /**
- * How often the machine's fleets are swept, by the first session start
- * in each window. Every start swept them all, reading every ledger
+ * How often the machine's fleets are looked over, by the first session
+ * start in each window: the ledger read, the cut-offs and the digests.
+ * What the look removes it removes at most once an hour, by the sweep's
+ * own stamp. Every start swept them all, reading every ledger
  * record and every run's streams to find what the start before it had
  * just found: 2,048 records and 405 runs on 4 November, about half a
  * second of CPU at each start. What the sweep keeps is counted in days,
