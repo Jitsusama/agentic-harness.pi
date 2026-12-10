@@ -723,7 +723,7 @@ describe("viewer connection lifecycle", () => {
 		const detach = vi.fn();
 		await start({
 			attach: (_request, sink) => {
-				sink.write("x".repeat(4 * 1024 * 1024 + 1));
+				sink.write("x".repeat(32 * 1024 * 1024 + 1));
 				return { input: vi.fn(), resize: vi.fn(), detach };
 			},
 		});

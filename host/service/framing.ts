@@ -14,16 +14,17 @@ const DRAWN_MOST_UNITS = 128 * 1024;
  * each of `most` units at the most, and none ending between the two
  * units of one character, which a reader stricter than JavaScript's
  * refuses as no text. A piece may end inside an escape sequence, since
- * a terminal reads the pieces as one stream.
+ * a terminal reads the pieces as one stream. A `most` under two is
+ * taken as two, the fewest that hold any character whole.
  */
 export function drawnFrames(drawn: string, most = DRAWN_MOST_UNITS): string[] {
 	const frames: string[] = [];
+	const each = most >= 2 ? most : 2;
 	let at = 0;
 	while (at < drawn.length) {
-		let end = Math.min(drawn.length, at + most);
+		let end = Math.min(drawn.length, at + each);
 		const last = drawn.charCodeAt(end - 1);
-		const inside = last >= 0xd800 && last <= 0xdbff && end < drawn.length;
-		if (inside && end - at > 1) end -= 1;
+		if (last >= 0xd800 && last <= 0xdbff && end < drawn.length) end -= 1;
 		frames.push(drawn.slice(at, end));
 		at = end;
 	}

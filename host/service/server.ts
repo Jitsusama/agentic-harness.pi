@@ -40,7 +40,9 @@ import {
 } from "./protocol.ts";
 import { leftToJoinAgain, restartingTail } from "./restarting-tail.ts";
 
-const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
+// How far behind a connection may fall: well past any one drawing, so it
+// holds what a window that stopped reading costs, not a drawing's length.
+const MAX_QUEUED_BYTES = 32 * 1024 * 1024;
 const SOCKET_MODE = 0o600;
 /**
  * How long a restarting host waits for its viewers to take the frame
@@ -323,11 +325,11 @@ export async function listenControl(options: {
 		function behind(more: number): boolean {
 			const queued = socket.writableLength;
 			if (queued + more <= MAX_QUEUED_BYTES) return false;
-			options.say?.(
-				`${sessionId ?? "a connection"}: hung up on it ${queued} bytes behind, with ${more} more to send`,
-			);
 			drawn = "";
 			socket.destroy();
+			options.say?.(
+				`${sessionId ? `${sessionAddress(sessionId)} (${sessionId})` : "a connection"}: hung up on it ${queued} bytes behind, with at least ${more} more to send`,
+			);
 			return true;
 		}
 		function output(data: string) {
