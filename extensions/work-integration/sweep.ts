@@ -469,7 +469,9 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		line = said(outcome);
 		swept = outcome;
 		taken = outcome.taken.map((tree) => tree.path);
-		asides = outcome.taken.flatMap((tree) =>
+		// A tree whose leftovers wouldn't go is refused, yet its folder
+		// has left its path and its work is under a ref all the same.
+		asides = [...outcome.taken, ...outcome.refused].flatMap((tree) =>
 			tree.aside === undefined || tree.asideIn === undefined
 				? []
 				: [{ path: tree.path, ref: tree.aside, checkout: tree.asideIn }],
@@ -524,7 +526,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	}
 	// A branch deleted with no tree taken is said too: a holder still
 	// keeping its alias from an earlier take lets it go.
-	if (taken.length > 0 || branchesGone.length > 0) {
+	if (taken.length > 0 || branchesGone.length > 0 || asides.length > 0) {
 		try {
 			await asks.swept(taken, branchesGone, asides);
 		} catch (error) {

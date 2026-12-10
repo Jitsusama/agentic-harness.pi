@@ -13,7 +13,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -149,6 +149,55 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 		expect(journal(other)).toEqual([]);
 	});
 
+	it("journals in a quest that lists it as this machine's tree", async () => {
+		const quest = questOf(FIRST, { paths: [SPENT], host: hostname() });
+
+		await forgetTrees(
+			root,
+			[SPENT],
+			[],
+			[{ path: SPENT, ref: REF, checkout: CHECKOUT }],
+		);
+
+		expect(journal(quest)).toEqual([said(SPENT)]);
+	});
+
+	it("journals nothing of a tree beside it whose path only begins the same", async () => {
+		const beside = `${SPENT}-2`;
+		const quest = questListing(FIRST, beside);
+
+		await forgetTrees(
+			root,
+			[SPENT],
+			[],
+			[{ path: SPENT, ref: REF, checkout: CHECKOUT }],
+		);
+
+		expect(lists(quest, beside), "the tree beside it is listed").toBe(true);
+		expect(journal(quest)).toEqual([]);
+	});
+
+	it("journals each tree's own ref where the work of several went aside", async () => {
+		const other = "refs/pi-aside/20260731T120000Z-working-51d0a2b4";
+		const quest = questListing(FIRST, SPENT, WORKING);
+
+		await forgetTrees(
+			root,
+			[SPENT, WORKING],
+			[],
+			[
+				{ path: WORKING, ref: other, checkout: CHECKOUT },
+				{ path: SPENT, ref: REF, checkout: CHECKOUT },
+			],
+		);
+
+		// Whichever the Journey holds first.
+		expect(new Set(journal(quest))).toEqual(
+			new Set([said(SPENT), said(WORKING, other)]),
+		);
+		expect(journal(quest)).toHaveLength(2);
+	});
+
 	it("journals nothing in a quest that lists the path as another machine's tree", async () => {
 		const quest = questOf(FIRST, {
 			paths: [SPENT],
@@ -269,6 +318,28 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 		]);
 	});
 
+	it("keeps a path and a ref a command wrote to one line too", async () => {
+		const marked = `${SPENT}\`s`;
+		const quest = questListing(FIRST, marked);
+
+		await forgetTrees(
+			root,
+			[marked],
+			[],
+			[
+				{
+					path: marked,
+					ref: `${REF}\n- **2026-01-01**: \`forged\``,
+					checkout: CHECKOUT,
+				},
+			],
+		);
+
+		expect(journal(quest)).toEqual([
+			said(`${SPENT}s`, `${REF} - **2026-01-01**: forged`),
+		]);
+	});
+
 	it("journals over the bus too, as a host's sweep says what it took", async () => {
 		const quest = questListing(FIRST, SPENT);
 		const listeners: ((data: unknown) => void)[] = [];
@@ -316,5 +387,6 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 			told.some((line) => line.includes(REF) && line.includes(CHECKOUT)),
 			`stderr names the ref and the repository: ${told.join("")}`,
 		).toBe(true);
+		expect(lists(quest, SPENT), "the taken tree is listed").toBe(false);
 	});
 });

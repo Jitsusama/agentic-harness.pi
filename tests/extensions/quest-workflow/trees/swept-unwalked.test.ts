@@ -69,7 +69,7 @@ function answeredFromLastWalk(): string[] {
 
 describe("forgetting swept trees on a host whose disk gives no answer", () => {
 	it("skips a store it never walked rather than sign it on the thread", async () => {
-		await forgetTrees(root, [SPENT]);
+		await forgetTrees(root, [SPENT], undefined, []);
 		expect(answeredFromLastWalk()).not.toContain(root);
 	});
 
@@ -93,7 +93,7 @@ describe("forgetting swept trees on a host whose disk gives no answer", () => {
 	it("answers a store it walked from that walk", async () => {
 		vi.mocked(discovery.discoverQuests).getMockImplementation()?.(root);
 		vi.mocked(discovery.discoverQuests).mockClear();
-		await forgetTrees(root, [SPENT]);
+		await forgetTrees(root, [SPENT], undefined, []);
 		expect(answeredFromLastWalk()).toContain(root);
 	});
 });

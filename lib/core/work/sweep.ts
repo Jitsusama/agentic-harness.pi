@@ -547,6 +547,14 @@ export interface SweptTree {
 export interface LeftTree {
 	path: string;
 	why: string;
+	/**
+	 * On a refused tree whose work was put aside before its folder
+	 * wouldn't all go: the ref that holds the work, said apart from the
+	 * words so whoever listed the tree is told as of one taken.
+	 */
+	aside?: string;
+	/** The checkout whose repository holds `aside`. */
+	asideIn?: string;
 }
 
 /** The steps a sweep times before the idle phase, by name. */
@@ -3406,11 +3414,16 @@ async function takeBack(
 	if (stays !== undefined) {
 		// What is left aside holds nothing the ref doesn't, which the
 		// refusal says, so nobody keeps the leftovers for their work.
-		const held =
-			put === undefined || "kept" in put
-				? ""
-				: `; its work is held by ${put.ref}`;
-		outcome.refused.push({ path: tree.path, why: `${stays}${held}` });
+		if (put === undefined || "kept" in put) {
+			outcome.refused.push({ path: tree.path, why: stays });
+			return;
+		}
+		outcome.refused.push({
+			path: tree.path,
+			why: `${stays}; its work is held by ${put.ref}`,
+			aside: put.ref,
+			asideIn: main,
+		});
 		return;
 	}
 	const gone =
