@@ -324,14 +324,13 @@ async function arriveTimed(
 	const noted = await watch.step("notes", () => notesTaken(arriving, handover));
 	if (!noted) watch.fail("notes");
 	if (stoppedWhile(arriving, watch, "notes")) return false;
+	aboveLaid(arriving, handover);
 	const whole = brought.length === handover.trees.length && noted;
 	const { sessionFile } = handover;
 	if (sessionFile === undefined) {
 		say({ kind: "sessions", sessions: [] });
 		return whole;
 	}
-	// Only for a session that comes: no other is led by them.
-	aboveLaid(arriving, handover);
 	const placed = await watch.step("place", () =>
 		placeArrived(arriving, handover, sessionFile, brought, whole),
 	);
@@ -556,13 +555,14 @@ async function notesTaken(
  * carry laid, and is told as that: a pi runs the harness it was
  * started with, so one started before carries took these along still
  * writes such a file, and the session it carried arrives outside its
- * lead's orchestration. Arriving calls this only for a done file
- * that names a session's file: one that names none starts no session
- * here, as trees no session held, carried under their quest's own
- * id, so none is laid, taken away or said for it, whatever it names,
- * and a session's rules are set by its own carry alone. Whether one
- * comes is read from the field that places it, not from the names a
- * done file gives. Each that isn't laid is told to whoever
+ * lead's orchestration. Trees no session held are asked to arrive
+ * under their quest's own id, which no done file chooses: none is
+ * laid, taken away or said for them, whatever their done file names.
+ * A session's done file sets them for its quest whether or not the
+ * session's own file came, since every session of the quest here
+ * reads them; but why one wasn't laid is told only where that file
+ * came, since no pi starts here to be told otherwise. Each that
+ * isn't laid is then told to whoever
  * asked and fails nothing: a session without its lead's rules still
  * starts. What is told reaches the session as the machine's words, so
  * another quest a done file names is said only where it is a quest's
@@ -570,12 +570,14 @@ async function notesTaken(
  */
 function aboveLaid(arriving: Arriving, handover: Handover): void {
 	const { aboveInto } = arriving;
-	if (aboveInto === undefined) return;
 	const arrivedFor = basename(arriving.scratch);
+	if (aboveInto === undefined || arriving.session === arrivedFor) return;
+	const left =
+		handover.sessionFile === undefined ? undefined : arriving.aboveLeft;
 	if (handover.above === undefined) {
 		// Every session's carry says which it took, none among them, since
 		// they were taken along: only a done file from before says nothing.
-		arriving.aboveLeft?.(
+		left?.(
 			`Its done file names no README of the quests above ${arrivedFor}, as a harness from before carries took them along writes one: a pi runs the harness it was started or last reloaded with, whatever was laid on its machine since. So none was laid; a carry of it from a machine that holds them, by a pi started or reloaded since, brings them.`,
 		);
 		return;
@@ -584,7 +586,7 @@ function aboveLaid(arriving: Arriving, handover: Handover): void {
 		const named = isQuest(handover.quest)
 			? handover.quest
 			: "another quest, by a name that is no quest's id and so isn't said here";
-		arriving.aboveLeft?.(
+		left?.(
 			`Its done file names ${named}, not ${arrivedFor} it arrived for, so the READMEs of the quests above it weren't laid.`,
 		);
 		return;
@@ -593,7 +595,7 @@ function aboveLaid(arriving: Arriving, handover: Handover): void {
 		const above = aboveIn(handover.above);
 		if (above !== undefined) layAbove(aboveInto, arrivedFor, above);
 	} catch (error) {
-		arriving.aboveLeft?.(
+		left?.(
 			`The READMEs of the quests above ${arrivedFor} weren't laid: ${messageOf(error)}`,
 		);
 	}

@@ -52,10 +52,12 @@ export interface ArrivalRecord {
 	 */
 	readonly unlaid?: string;
 	/**
-	 * The quests above its own whose README it reads from a copy its
+	 * The quests above its own whose README it reads from a copy a
 	 * carry laid, since this machine's quests hold none, the farthest
 	 * first (above-copied.ts): its lead's rules are as old as that carry
-	 * until each is shared here by name.
+	 * until each is shared here by name. They are as the carried copies
+	 * name them, so a reader holds each against the quest's own parents
+	 * before sharing it.
 	 */
 	readonly copied?: readonly string[];
 	/**

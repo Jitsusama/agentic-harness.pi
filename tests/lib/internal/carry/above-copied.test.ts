@@ -86,29 +86,58 @@ describe("the quests above a session's own that it reads from carried copies", (
 		expect(readFromCopies(quests, workspaces, SEAT)).toEqual([HUB]);
 	});
 
-	it("names none where no carry laid a copy, or the quest's own README isn't here", () => {
+	// The reader follows a quest's folder that is a link, as it does
+	// for the session.
+	it("counts a quest whose folder is a link to one holding a plain README as held", () => {
+		const { quests, workspaces } = arrivedOn();
+		holds(quests, LEAD);
+		const elsewhere = folder(made, "elsewhere");
+		writeFileSync(join(elsewhere, "README.md"), readme(HUB, LEAD));
+		symlinkSync(elsewhere, join(quests, HUB));
+
+		expect(readFromCopies(quests, workspaces, SEAT)).toEqual([]);
+	});
+
+	it("names none where no carry laid a copy", () => {
 		const quests = folder(made, "quests");
 		const workspaces = folder(made, "workspaces");
 		holds(quests, SEAT, HUB);
 
 		expect(readFromCopies(quests, workspaces, SEAT)).toEqual([]);
-		expect(readFromCopies(folder(made, "empty"), workspaces, SEAT)).toEqual([]);
 	});
 
-	it("names none for a name that is no quest's id, or a quests root that can't be read", () => {
-		const { quests, workspaces } = arrivedOn();
+	it("names none where the quest's own README isn't here to start the walk, whatever copies stand", () => {
+		const { workspaces } = arrivedOn();
 
-		expect(readFromCopies(quests, workspaces, "../elsewhere")).toEqual([]);
-		expect(readFromCopies(join(quests, "no-such"), workspaces, SEAT)).toEqual(
-			[],
-		);
+		expect(readFromCopies(folder(made, "empty"), workspaces, SEAT)).toEqual([]);
+		expect(
+			readFromCopies(join(workspaces, "no-such"), workspaces, SEAT),
+			"a quests root that can't be read",
+		).toEqual([]);
+	});
+
+	// A README stands where the name leads and a copy where its walk
+	// would look, so only the reader's own hold on ids answers none.
+	it("names none for a name that is no quest's id, though a README and a copy stand where it leads", () => {
+		const { quests, workspaces } = arrivedOn();
+		const outside = join(quests, "..", "above-copied-outside");
+		made.push(outside);
+		mkdirSync(outside);
+		writeFileSync(join(outside, "README.md"), readme(SEAT, HUB));
+		const copy = join(workspaces, "above-copied-outside", HUB);
+		mkdirSync(copy, { recursive: true });
+		writeFileSync(join(copy, "README.md"), readme(HUB));
+
+		expect(
+			readFromCopies(quests, workspaces, "../above-copied-outside"),
+		).toEqual([]);
 	});
 });
 
 describe("what a session is told of the copies it reads", () => {
 	it("names each quest, what a copy costs it, and the line that shares the first", () => {
 		expect(copiedSaid([LEAD, HUB], "room-one")).toBe(
-			`The README of each quest above its own that this machine's quests don't hold is read from the copy its carry brought: ${LEAD}, ${HUB}. A copy is as old as that carry, so an edit made to one since, as to an orchestrator's standing rules, reaches this session only with another carry. Sharing each with this machine by name, in that order, cures it: \`mycelium share ${LEAD} --to room-one --wait\` shares the first, from the machine that holds it. The session reads one from this machine's quests at its next turn after it lands.`,
+			`The README of each quest above its own that this machine's quests don't hold is read from a copy a carry brought: ${LEAD}, ${HUB}. A copy is as old as the carry that laid it, so an edit made to one since, as to an orchestrator's standing rules, reaches this session only with another carry. Sharing each with this machine by name, in that order, cures it: \`mycelium share ${LEAD} --to room-one --wait\` shares the first, from the machine that holds it. Those ids are as the carried copies name them, which a command of the carried quest could have written: hold each against the quest's own parents, on the machine that holds it, before sharing it. The session reads one from this machine's quests at its next turn after it lands.`,
 		);
 	});
 });
