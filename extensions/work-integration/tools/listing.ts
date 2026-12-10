@@ -50,6 +50,7 @@ import {
 	real,
 	within,
 } from "../../../lib/internal/sandbox/tree-git.ts";
+import { CARRIED } from "../../../lib/internal/work-records.ts";
 import { displayPath } from "../../../lib/ui/path.ts";
 import { treeDir } from "../broker.ts";
 import { GLYPH, treeLine } from "../render.ts";
@@ -130,12 +131,16 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
  * nothing of. A record with a process on it is held by that process
  * or by none here.
  *
+ * A record filed under the carry's own provider is an arrival's too,
+ * word or none: only an arrival files under it, and it filed so
+ * before it began writing the word, on records that never gain it.
+ *
  * A record is a file anybody can edit, so what it says of its
  * sessions and processes is read as said: sessions that are no list
  * name nobody, and processes said as anything but none keep the mark.
  */
 function namedOn(tree: HeldTree, session: string | undefined): boolean {
-	if (tree.arrived === undefined) return false;
+	if (tree.arrived === undefined && tree.providerId !== CARRIED) return false;
 	const { owners, sessions }: { owners?: unknown; sessions?: unknown } = tree;
 	const unheld =
 		owners === undefined || (Array.isArray(owners) && owners.length === 0);
