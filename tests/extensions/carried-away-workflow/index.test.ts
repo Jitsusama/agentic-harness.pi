@@ -67,7 +67,7 @@ describe("a start on a session that isn't away", () => {
 		const handlers = loaded({ rows: [on("penelope")] });
 		const none = { ...context("tui").ctx };
 		none.sessionManager = {
-			getSessionId: () => SESSION,
+			...none.sessionManager,
 			getSessionFile: () => undefined as never,
 		};
 		const reloading = context("tui");

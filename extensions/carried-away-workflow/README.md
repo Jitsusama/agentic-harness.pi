@@ -130,6 +130,49 @@ said as lost rather than taken. What that keeps: no message is written
 here later than the carry, which would be in no copy that left and
 would have its next start read the session as living here.
 
+## A Tree Its Arrival Left Unrecorded
+
+A start that is let in also reads what the session's arrivals here
+recorded (`lib/internal/carry/arrival-unrecorded.ts`). A carry takes
+only the trees the work tool's records name its session on, and the
+pi-carry that arrives writes that record or says why it didn't. A
+machine can arrive a session with an older pi-carry than the harness
+its pi runs, which writes no record and says nothing: the tree then
+stands unrecorded, and a carry onward leaves it behind with what was
+committed in it since.
+
+So the session is told of each such tree in a message that starts no
+turn and is steered into none: how many, the first five by place, and
+to push what is committed in them before it is carried on. Each
+arrival is looked at once. The session's log keeps which were, told
+of or not, as state (`carry-unrecorded-looked`), which a host's view
+of a log keeps through a compaction where a message goes.
+
+What it gives: a session that would lose commits at its next carry
+hears so while it can still push. What it costs: one look for a record
+in each quest's scratch at a start; and, once for each arrival that
+placed a tree which stands, one reading of the work tool's records
+for the session's trees. That reading runs off the thread and removes
+no record, and a start waits on it for two seconds at most. One still
+running then runs on, asked as a carry asks the records, so a carry
+of the session asked meanwhile shares it rather than being refused
+for a reading the start cut short; the session is told when it lands,
+after any turn under way. Records that can't be read, and a reading
+that lands once a carry of the session is under way or the pi runs
+another session, say nothing and keep nothing, so the next start
+looks again. Nothing is said where the pi-carry is this harness's
+own.
+
+It says, and writes no record. The records are what a fence grants a
+session its trees by, and an arrival's record lies in the quest's
+scratch, where a fenced command can write one. So what a start does
+for it is bounded: the places it names are made one, and only the
+first twenty are looked at on disk. It can't keep such a command from
+naming a folder of its choosing there, which the session is then told
+to push from, or from removing the record, so nothing is told. Every
+quest's scratch is read for the session's record, so a command of
+another quest that knows the session's name can write one for it.
+
 ## Where It Doesn't Apply
 
 - A session that came back: an arrival here was recorded since it
