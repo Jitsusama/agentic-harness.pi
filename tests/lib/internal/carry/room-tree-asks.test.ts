@@ -9,8 +9,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+	doneFileOf,
+	readHandover,
+} from "../../../../lib/internal/carry/handover.ts";
+import { roomTree } from "../../../../lib/internal/carry/room-tree.ts";
 import { git } from "../../../support/git-fixture.ts";
-import { bareOrigin, commit, removeAll } from "./support/machines.ts";
+import { SESSION } from "./support/arriving.ts";
+import { bareOrigin, commit, exec, removeAll } from "./support/machines.ts";
 import {
 	arriveOn,
 	askedOrigin,
@@ -148,6 +154,29 @@ describe("a commit a room's store lacks, asked of origin", () => {
 		);
 		expect(whole, "it arrived whole").toBe(false);
 		expect(visibleIn(room.trees), "what is left in the trees").toEqual([]);
+		expect(printOf(room.store), "everything in the store").toBe(before);
+	});
+
+	it("asks nothing once the time its tree had to reach origin is spent", async () => {
+		const { room, from, head, tree } = await pushedSince();
+		const [handed] = readHandover(doneFileOf(from, SESSION))?.trees ?? [];
+		if (handed === undefined) throw new Error("no tree was carried");
+		const before = printOf(room.store);
+
+		const refused = await roomTree(
+			exec,
+			handed,
+			from,
+			tree,
+			room,
+			() => 0,
+			() => undefined,
+		);
+
+		expect(refused).toEqual({
+			did: "refused",
+			why: `It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: the time its tree had to reach origin ran out before it was asked, ${AGAIN}`,
+		});
 		expect(printOf(room.store), "everything in the store").toBe(before);
 	});
 

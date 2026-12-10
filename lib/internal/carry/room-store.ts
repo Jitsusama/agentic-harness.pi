@@ -1,0 +1,179 @@
+/**
+ * A room's store of a repository's objects, as an arrival that makes a
+ * tree from it ([`room-tree.ts`](room-tree.ts)) reads it, and the one
+ * thing it asks origin to add there.
+ *
+ * The store is the room's copy of origin: it names origin's address as
+ * a remote, with whatever settings the room reaches that remote by.
+ * So a branch the store is behind on is fetched by the store itself,
+ * from the remote it names, under its own view of that remote: the
+ * address asked is the store's, never one a done file gave, and what
+ * one tree needed is there for the next, where a fetch into each
+ * tree's own clone would bring the same commits once a tree. Nothing
+ * else in the store is written: no branch of its own, no tag, no
+ * setting, and it packs and prunes nothing for the fetch.
+ *
+ * What it costs: an arrival, which runs outside any fence, writes one
+ * name in the store every tree on the room borrows, on the word of a
+ * done file a fenced command may have written. The name is only ever
+ * origin's own branch of that name, as origin has it.
+ */
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { Exec } from "../../core/exec/index.ts";
+import { BOUNDED, saidOf, timed } from "./origin-view.ts";
+
+/** A room's store that trees of one origin are made from. */
+export interface Store {
+	/** Its git folder. */
+	readonly at: string;
+	/** The names it gives the remotes at that origin's address. */
+	readonly remotes: readonly string[];
+}
+
+/** How every refusal of a store ends. */
+const ONLY_FROM_STORE =
+	"and a tree in a room's shared trees is only made from its store, so it isn't made.";
+
+/** What git reads as a setting said to be off; anything else it reads as on. */
+const SAID_OFF = /^(false|no|off|0|)$/i;
+
+/**
+ * The room's store as one to make a tree of `origin` from, with the
+ * remotes it names at that address; or why it is none: its settings
+ * can't be read, none of the remotes they name is at that address, or
+ * it keeps only part of its repository, so a tree borrowing it would
+ * lack what it left out and fail later in git's own words. Its
+ * settings are read as a file.
+ */
+export async function storeOf(
+	exec: Exec,
+	store: string,
+	origin: string,
+): Promise<Store | { readonly refused: string }> {
+	const no = (why: string) => ({ refused: `${why}, ${ONLY_FROM_STORE}` });
+	const listed = await exec("git", [
+		"config",
+		"--file",
+		join(store, "config"),
+		"--list",
+		"-z",
+	]);
+	if (listed.code !== 0) {
+		return no(
+			`The settings of the room's store at ${store} couldn't be read: ${saidOf(listed)}`,
+		);
+	}
+	// Each as git says it: a section's and a key's name in small letters,
+	// a remote's name as written, which is the name its view lies under,
+	// and a key with no value, which git reads as on, with none.
+	const settings = listed.stdout.split("\0").map((said) => {
+		const cut = said.indexOf("\n");
+		return cut < 0
+			? ([said, "true"] as const)
+			: ([said.slice(0, cut), said.slice(cut + 1)] as const);
+	});
+	const remotes = settings.flatMap(([key, value]) => {
+		const name = /^remote\.(.+)\.url$/.exec(key)?.[1];
+		return name === undefined ? [] : [{ name, url: value }];
+	});
+	const there = remotes
+		.filter(({ url }) => addressOf(url) === addressOf(origin))
+		.map(({ name }) => name);
+	if (there.length === 0) {
+		const named =
+			remotes.length === 0
+				? ""
+				: `, only ${remotes.map(({ name }) => name).join(" and ")}`;
+		return no(
+			`The room's store at ${store} names no remote at ${origin}${named}`,
+		);
+	}
+	const partial = settings.some(
+		([key, value]) =>
+			key === "extensions.partialclone" ||
+			/^remote\..+\.partialclonefilter$/.test(key) ||
+			(/^remote\..+\.promisor$/.test(key) && !SAID_OFF.test(value)),
+	);
+	if (partial || existsSync(join(store, "shallow"))) {
+		return no(
+			`The room's store at ${store} keeps only part of its repository, so a tree borrowing it would lack what it left out`,
+		);
+	}
+	return { at: store, remotes: there };
+}
+
+/**
+ * A remote's address as the machine and path it names, so one
+ * repository reads the same however it is reached: with or without a
+ * login, over https, ssh or git's own protocol, with or without a last
+ * `.git` or slash. Any other address, as a folder's path is, is taken
+ * letter for letter.
+ */
+function addressOf(url: string): string {
+	const scp = /^(?:[^@/:]+@)?([^/:@]+):(?!\/)(.+)$/.exec(url);
+	const web = /^(?:https?|ssh|git):\/\/(?:[^@/]*@)?([^/]+)\/(.+)$/i.exec(url);
+	const [, machine, path] = web ?? scp ?? [];
+	if (machine === undefined || path === undefined) return url;
+	return `${machine.toLowerCase()}/${path.replace(/\/+$/, "").replace(/\.git$/, "")}`;
+}
+
+/** Why origin isn't asked: the time the tree had to reach it is spent. */
+const OUT_OF_TIME =
+	"the time its tree had to reach origin ran out before it was asked";
+
+/**
+ * Has the store fetch origin's `branch`, from the first remote it names
+ * at the tree's origin and under its view of that remote, stopped once
+ * the `left` seconds its tree has pass; why it couldn't, or nothing
+ * once it has. `branch` is one git takes as a branch's name
+ * ({@link branchNamed}).
+ */
+export async function askedOfOrigin(
+	exec: Exec,
+	store: Store,
+	branch: string,
+	left: () => number,
+): Promise<string | undefined> {
+	const [remote] = store.remotes;
+	if (remote === undefined) return "its store names no remote there";
+	const seconds = left();
+	if (seconds <= 0) return OUT_OF_TIME;
+	const fetched = await timed(seconds, () =>
+		exec("git", [
+			`--git-dir=${store.at}`,
+			// The store packs and prunes on its room's word, not an arrival's.
+			"-c",
+			"gc.auto=0",
+			"-c",
+			"maintenance.auto=false",
+			...BOUNDED,
+			"fetch",
+			"-q",
+			"--no-tags",
+			"--no-write-fetch-head",
+			// Past `--`, so a remote's name is never read as a flag.
+			"--",
+			remote,
+			`+refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+		]),
+	);
+	return fetched.code === 0 ? undefined : saidOf(fetched);
+}
+
+/**
+ * Whether git takes `branch` as a branch's name: a done file is one a
+ * fenced command may have written, and what it names is put in what
+ * the store is asked to fetch.
+ */
+export async function branchNamed(
+	exec: Exec,
+	branch: string,
+): Promise<boolean> {
+	const checked = await exec("git", [
+		"check-ref-format",
+		`refs/heads/${branch}`,
+	]);
+	return checked.code === 0;
+}

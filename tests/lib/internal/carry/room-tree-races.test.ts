@@ -88,7 +88,16 @@ async function put(
 	const { room, from, tree } = back;
 	const [handed] = readHandover(doneFileOf(from, SESSION))?.trees ?? [];
 	if (handed === undefined) throw new Error("no tree was carried");
-	return roomTree(exec, handed, from, tree, room, astray, () => undefined);
+	return roomTree(
+		exec,
+		handed,
+		from,
+		tree,
+		room,
+		() => 60,
+		astray,
+		() => undefined,
+	);
 }
 
 /**

@@ -429,7 +429,16 @@ describe("the folder a returning session's records are asked about", () => {
 			return undefined;
 		};
 
-		await roomTree(exec, handed, from, tree, room, () => undefined, notOwn);
+		await roomTree(
+			exec,
+			handed,
+			from,
+			tree,
+			room,
+			() => 60,
+			() => undefined,
+			notOwn,
+		);
 
 		expect(before, "the folder that stood there").toEqual(expect.any(String));
 		expect(seen.at(-1), "what the last asking was handed").toBe(before);
@@ -479,6 +488,7 @@ describe("a returning session's tree as another folder is moved in its stead and
 			from,
 			tree,
 			room,
+			() => 60,
 			() => {
 				// Another folder takes the place once the tree is judged, and
 				// what is moved from there can't be moved back.

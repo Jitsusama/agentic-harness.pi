@@ -173,6 +173,7 @@ export async function arriveTree(
 			from,
 			placed.at,
 			here.room,
+			here.left,
 			astray,
 			notOwn === undefined
 				? undefined

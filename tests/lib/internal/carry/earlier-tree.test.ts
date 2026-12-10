@@ -459,6 +459,7 @@ describe("a tree that stands at a returning session's place and isn't its own to
 			from,
 			tree,
 			room,
+			() => 60,
 			() => undefined,
 		);
 
@@ -476,7 +477,16 @@ describe("a returning session's tree as the carried one is put in its place", ()
 		const { room, from, tree } = back;
 		const [handed] = readHandover(doneFileOf(from, SESSION))?.trees ?? [];
 		if (handed === undefined) throw new Error("no tree was carried");
-		return roomTree(exec, handed, from, tree, room, astray, () => undefined);
+		return roomTree(
+			exec,
+			handed,
+			from,
+			tree,
+			room,
+			() => 60,
+			astray,
+			() => undefined,
+		);
 	}
 
 	it("is put back where the carried one couldn't be put there", async () => {
@@ -581,6 +591,7 @@ describe("a returning session's tree as the carried one is put in its place", ()
 			from,
 			tree,
 			room,
+			() => 60,
 			() => undefined,
 			() => undefined,
 		);
