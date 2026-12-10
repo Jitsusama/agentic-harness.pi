@@ -184,6 +184,8 @@ interface Asking {
  * the record names the folder that stands: one that names another,
  * or none, says nothing of this one, and where no carry's own
  * record names the place it is `builtOn` that is asked again.
+ * Where nothing there can be looked at as a folder, nothing says
+ * the word is stale, so it is asked as it stands and refuses.
  */
 export function notOwnEarlier(
 	asking: Asking,
@@ -214,8 +216,7 @@ export function notOwnEarlier(
 	const cut = trees.every((tree) => tree.providerId !== CARRIED);
 	const byRecord =
 		made.length > 0 &&
-		(!cut ||
-			(stands !== undefined && made.some((one) => one.stood === stands)));
+		(!cut || stands === undefined || made.some((one) => one.stood === stands));
 	if (!byRecord && !builtOn) {
 		return made.length === 0
 			? "the work tool's records don't say a carry made it, nor does it stand on the carried tree's branch at a commit the carried one builds on"
