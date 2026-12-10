@@ -3,6 +3,7 @@
  * inboxes: a talk, an answer, a pause, a move or a carry.
  */
 
+import { basename } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
@@ -12,6 +13,7 @@ import { turnedAway } from "../../../lib/internal/session/turned-away.ts";
 import { answerSteerWaiting, saySteered } from "../../../lib/jobs/steer.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import {
+	giveSteer,
 	inboxOf,
 	inWrittenOrder,
 	isPersonsTalk,
@@ -19,7 +21,11 @@ import {
 	steerWrittenAt,
 	waitingSteers,
 } from "../../../lib/mesh/steer.ts";
-import { isFromPerson, takenFrom } from "../../../lib/mesh/steer-who.ts";
+import {
+	isFromPerson,
+	orderedAsWritten,
+	takenFrom,
+} from "../../../lib/mesh/steer-who.ts";
 import { leavesPaused } from "../pausing.ts";
 import {
 	answerLookSteered,
@@ -276,7 +282,12 @@ export function createSteerer(m: MeshState) {
 				// is looked at here, before the carry its node tries again.
 				if (one.ordered || one.act === "carry") takesNothing();
 				if (one.ordered) {
-					void m.ordering.order(takenFrom(one.ordered, inbox));
+					const { ordered } = one;
+					// Put back as its node wrote it, by a seat that starts again
+					// first: the start that follows takes it up from this inbox.
+					void m.ordering.order(takenFrom(ordered, inbox), () => {
+						giveSteer(root, basename(inbox), orderedAsWritten(ordered));
+					});
 					return;
 				}
 				if (one.act === "carry") {

@@ -81,7 +81,10 @@ import { thisMachineOff } from "../../lib/internal/machine/machine.ts";
 import { wholeWait } from "../../lib/internal/priority/only-waits.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
-import type { StartAgainAnswer } from "../../lib/internal/reload/start-again.ts";
+import {
+	type StartAgainAnswer,
+	startAgainFirst,
+} from "../../lib/internal/reload/start-again.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
 import { treesHeldByNow } from "../../lib/internal/work-records.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
@@ -483,6 +486,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	const carryOrdered = async (
 		taken: Taken,
 		ordered: OrderedCarry,
+		back?: () => void,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
 		const before = await host.holds(false, ordered);
@@ -501,6 +505,25 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		}
 		const after = await host.holds(true, ordered);
 		if (after !== undefined) return refuse(taken, ordered, after);
+		// A seat on another harness than its node laid starts again on that
+		// one first, where it can, and its start takes the order up. It is
+		// asked with its doors let go: a start waits on a carry's hold.
+		if (back !== undefined && host.again !== undefined) {
+			taken.held.release();
+			const carry = opening(carryOf(ordered).a);
+			const first = await startAgainFirst(host.again, back, carry);
+			if (first.say !== undefined) sayAndKeep(first.say);
+			if (first.leaving) {
+				// Its node waits on for the start, so nothing is refused or said
+				// carried; a seat whose quit didn't hold takes the order again.
+				taken.settled = true;
+				if (underWay === taken) underWay = undefined;
+				return;
+			}
+			taken.held = host.hold(ordered.to);
+			const since = await host.holds(true, ordered);
+			if (since !== undefined) return refuse(taken, ordered, since);
+		}
 		// A fleet or a round is carried with it, not stopped, and one known
 		// only by a label cut short can't be told a wait, so neither is named.
 		const stopping = (host.stopping?.() ?? [])
@@ -575,7 +598,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	};
 
 	return {
-		async order(ordered) {
+		async order(ordered, back) {
 			// No node here began it, or none can be told to have, and this
 			// machine's node reads its handover, where it could take a refusal
 			// of this one as its own carry's: said on screen alone, touching
@@ -610,7 +633,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			const taken: Taken = { held: NO_DOORS, ended: false, settled: false };
 			underWay = taken;
 			try {
-				await carryOrdered(taken, ordered);
+				await carryOrdered(taken, ordered, back);
 			} catch (error) {
 				const said = messageOf(error);
 				// A hold or a look that threw, as a stale context's does, is

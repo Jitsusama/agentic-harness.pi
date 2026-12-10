@@ -48,7 +48,7 @@ const handover = () =>
 	join(questWorkspacesRoot(), QUEST, "handover", thisMachine());
 
 afterEach(() => {
-	withdrawStartAgain();
+	withdrawStartAgain(session);
 	closeLanded(session);
 	letIn(session);
 	rmSync(loaded(), { force: true });
@@ -110,13 +110,16 @@ describe("an ordered carry of a session whose follower can start it again", () =
 		const one = await seated();
 		// What lay in the inbox each time the follower ran what it was given.
 		const left: string[][] = [];
-		offerStartAgain({
-			now: async (before) => {
-				before?.();
-				left.push(one.waiting());
-				return { leaving: true };
+		offerStartAgain(
+			{
+				now: async (before) => {
+					before?.();
+					left.push(one.waiting());
+					return { leaving: true };
+				},
 			},
-		});
+			session,
+		);
 
 		one.steered(ORDER);
 
