@@ -107,6 +107,10 @@ import {
 	letInHere,
 	type Stood,
 } from "../../lib/internal/carry/set-aside.ts";
+import {
+	saidOnScreen,
+	saidUnseen,
+} from "../../lib/internal/carry/stayed-said.ts";
 import { tellWhatStays } from "../../lib/internal/carry/stays-unsaid.ts";
 import {
 	type Act,
@@ -621,61 +625,9 @@ async function carriedOut(
 		const seen = saidOnScreen(ctx, to, stayed);
 		// A host's screen may have nobody at it, and it goes with the
 		// session: its journal is told too. Plain pi's is its terminal.
-		if (!seen || hosted() !== undefined) saidUnseen(id, to, stayed);
+		if (!seen || hosted() !== undefined) saidUnseen(WHO, id, to, stayed);
 	}
 	return carried.file;
-}
-
-/** A tree a carry left here, and why. */
-interface Stayed {
-	readonly path: string;
-	readonly why: string;
-}
-
-/**
- * Tells the session's screen which trees its carry to `to` left here,
- * answering whether it took them: not where it has none, nor where it
- * throws. Its done file is written by now, so the carry went: a stale
- * screen that threw past here would report it as refused, and let a
- * second carry write its work again.
- */
-function saidOnScreen(
-	ctx: CarriedContext,
-	to: string,
-	stayed: readonly Stayed[],
-): boolean {
-	try {
-		if (!ctx.hasUI) return false;
-		ctx.ui.notify(
-			`Carried to ${to}, but these trees stay here:\n${stayed.map((one) => `${one.path}: ${one.why}`).join("\n")}`,
-			"warning",
-		);
-		return true;
-	} catch {
-		// The screen is gone with its context, so it took nothing.
-		return false;
-	}
-}
-
-/**
- * Says on standard error which trees `id`'s carry to `to` left here,
- * where no screen took them or the pi is a host: a host's journal,
- * which outlasts the session, so a tree left behind is said somewhere
- * that stays. A line a tree,
- * each naming the carry and the session, since a journal is searched
- * by the line; a path is written with its breaks as codes, so one
- * named with a line break forges no line of another session's.
- */
-function saidUnseen(id: string, to: string, stayed: readonly Stayed[]): void {
-	for (const one of stayed) {
-		try {
-			process.stderr.write(
-				`${WHO}: ${id}: Carried to ${oneLine(to)}, but this tree stays here: ${codesShown(one.path)}: ${one.why}\n`,
-			);
-		} catch {
-			// Standard error is closed; the carry went either way.
-		}
-	}
 }
 
 /**
