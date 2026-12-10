@@ -4,8 +4,9 @@
  * whose switch for that word to free a tree is off: the tree's work
  * goes under a ref whole, so a wrong word costs a tree that comes back
  * as it stood. And the ones it keeps all the same: one the node says
- * less than free of, one whose record gained a session since, one no
- * whole word was read for.
+ * less than free of, one whose record gains a session as its lock is
+ * taken, one no whole word was read for, one a stash was made on, and
+ * one a put-aside's own guards keep.
  * Against a real repository and remote (../support/sweep-live.ts).
  */
 
@@ -21,6 +22,7 @@ import {
 	CLAIM_SPENT_BY_NODE,
 	ENDED_CLAIM_PUT_ASIDE,
 } from "../../../../lib/core/work/sweep-why.ts";
+import { KEPT_UNCOMMITTED } from "../../../../lib/core/work/tidy.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	disposeAll,
@@ -48,6 +50,13 @@ const CLAIMED_BRANCH = "its quest claims it, and no remote holds its branch";
 /** What kept a claimed tree at a commit no remote holds before. */
 const CLAIMED_COMMIT =
 	"its quest claims it, and no remote holds the commit it sits at";
+
+/** What a keep says after it where the tree's work was not put aside. */
+const NOT_ASIDE = "; not put aside: ";
+
+/** What keeps a claimed tree a stash was made on, whatever else it holds. */
+const STASHED =
+	"its quest claims it and a stash was made on it, which exists nowhere else";
 
 /** A record's line of `tree`, whose one session ended as `by` says. */
 function line(
@@ -95,11 +104,13 @@ async function claimedAndLeft(
 	made.memory.remember({ ...record, sessions: ["finished"] });
 	/**
 	 * Sweep with a node whose whole word is `said`, the switch off, or
-	 * with no whole word where it is left out.
+	 * with no whole word where it is left out; as a runner that paces
+	 * its removals, or as one that doesn't.
 	 */
 	const sweep = (
 		said: readonly ClaimSaid[] | undefined,
 		more: Partial<SweepDeps> = {},
+		paced = true,
 	) =>
 		sweepEndedTrees({
 			exec,
@@ -114,7 +125,7 @@ async function claimedAndLeft(
 			facts: machine,
 			liveSessions: async () => new Set<string>(),
 			// Only a runner that paces its removals puts work aside.
-			betweenIdleTakes: async () => {},
+			...(paced ? { betweenIdleTakes: async () => {} } : {}),
 			nodeStands: async () => ({
 				stands: new Map([["finished", "ended" as const]]),
 				unfreed: SWITCHED_OFF,
@@ -229,13 +240,31 @@ describe("a claimed tree the node's word doesn't count spent, the switch off", (
 	it("is kept where the node says lesser of it, which nothing weighs here", async () => {
 		const { made, tree, sweep } = await claimedAndLeft();
 
-		const outcome = await sweep([line(tree, "lesser", ["own"])], {
-			leftUnseen: () => undefined,
-		});
+		// Said lesser by its own record, its session one nothing shows
+		// left unseen: where the word is weighed, such a tree is spent.
+		const lesser = {
+			...line(tree, "lesser", ["own"]),
+			from: ["a-record.json"],
+		};
+
+		const outcome = await sweep([lesser], { leftUnseen: () => undefined });
 
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED_BRANCH }]);
 		expect(await asides(made.main)).toEqual([]);
+	});
+
+	it("says on the line why the word counted none spent", async () => {
+		const { tree, sweep } = await claimedAndLeft();
+
+		const kept = await sweep([line(tree, "free", ["own"])]);
+		const taken = await sweep([line(tree, "free")]);
+
+		expect(kept.node?.asideUnspent).toEqual({
+			"the node didn't watch a session of it leave": 1,
+		});
+		expect(taken.node?.asideClaimSpent).toBe(1);
+		expect(taken.node?.asideUnspent).toBeUndefined();
 	});
 
 	it("is kept where the node didn't watch its session leave", async () => {
@@ -248,34 +277,99 @@ describe("a claimed tree the node's word doesn't count spent, the switch off", (
 		expect(await asides(made.main)).toEqual([]);
 	});
 
-	it("is kept where its record gained a session since the node was asked", async () => {
+	it("is kept where its record gains a session as its lock is taken", async () => {
 		const { made, tree, record, sweep } = await claimedAndLeft();
 		let gained = false;
 
 		const outcome = await sweep([line(tree, "free")], {
-			// Its status is read once the node has answered and before its
-			// record is locked for the take.
-			exec: async (command, args) => {
-				if (!gained && args.includes("status")) {
-					gained = true;
-					made.memory.remember({
-						...record,
-						sessions: ["finished", "came-since"],
-					});
-				}
-				return exec(command, args);
+			// The session is recorded under the record's lock, after all
+			// that is read before it: only a reading made there meets it.
+			memory: {
+				...made.memory,
+				whileUnheld: (path, take, facts) =>
+					made.memory.whileUnheld(
+						path,
+						async (unheld) => {
+							gained = true;
+							made.memory.remember({
+								...record,
+								sessions: ["finished", "came-since"],
+							});
+							return take(unheld);
+						},
+						facts,
+					),
 			},
 		});
 
-		expect(gained, "a session was recorded as the sweep ran").toBe(true);
+		expect(gained, "a session was recorded under the lock").toBe(true);
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.kept).toEqual([
 			{
 				path: tree,
-				why: "its quest claims it again: its records here name other sessions than the node was asked of",
+				why: "its claim no longer reads as spent: its records here name other sessions than the node was asked of",
 			},
 		]);
 		expect(existsSync(tree), "the tree stands").toBe(true);
+		expect(await asides(made.main)).toEqual([]);
+	});
+});
+
+describe("a claimed tree the word counts spent that stays all the same", () => {
+	it("is kept where a stash was made on it, though it holds a change besides", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
+		writeFileSync(join(tree, "set-aside.txt"), "stashed\n");
+		await git(tree, "stash", "push", "-q", "--include-untracked");
+		writeFileSync(join(tree, "notes.txt"), "never committed\n");
+		await settleWork(tree, "notes.txt");
+
+		const outcome = await sweep([line(tree, "free")]);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: `${KEPT_UNCOMMITTED}${NOT_ASIDE}${STASHED}` },
+		]);
+		expect(existsSync(tree), "the tree stands").toBe(true);
+		expect(await asides(made.main)).toEqual([]);
+	});
+
+	it("is kept where a stash was made on it and it holds no more", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
+		writeFileSync(join(tree, "set-aside.txt"), "stashed\n");
+		await git(tree, "stash", "push", "-q", "--include-untracked");
+		await settleWork(tree);
+
+		const outcome = await sweep([line(tree, "free")]);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([{ path: tree, why: STASHED }]);
+		expect(await asides(made.main)).toEqual([]);
+	});
+
+	it("is kept by a sweep that paces no removals, which judges none spent", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
+
+		const outcome = await sweep([line(tree, "free")], {}, false);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED_BRANCH }]);
+		expect(outcome.node?.asideUnspent).toBeUndefined();
+		expect(await asides(made.main)).toEqual([]);
+	});
+
+	it("is kept where its HEAD moved within the day, and says so", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "made today");
+
+		const outcome = await sweep([line(tree, "free")]);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: `${CLAIMED_BRANCH}${NOT_ASIDE}its HEAD is not known to have stood still a day`,
+			},
+		]);
 		expect(await asides(made.main)).toEqual([]);
 	});
 });

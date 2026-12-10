@@ -78,6 +78,8 @@ async function lesserAndLeft() {
 			nodeStands: async () => ({
 				stands: new Map([["finished", "ended" as const]]),
 				answers: [[lesser(tree)]],
+				// Whole too, as the reader gives a word that may free.
+				whole: [[lesser(tree)]],
 			}),
 			leftAlive: async () => new Set<string>(),
 			...more,

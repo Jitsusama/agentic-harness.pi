@@ -14,6 +14,7 @@ import {
 	type SweepDeps,
 	sweepEndedTrees,
 } from "../../../../lib/core/work/sweep.ts";
+import { ENDED_CLAIM_PUT_ASIDE } from "../../../../lib/core/work/sweep-why.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	disposeAll,
@@ -21,6 +22,7 @@ import {
 	landed,
 	machine,
 	settle,
+	settleWork,
 	setUp,
 } from "../support/sweep-live.ts";
 
@@ -74,13 +76,22 @@ async function claimedAndLeft() {
 			betweenIdleTakes: async () => {},
 			nodeStands: async () => ({
 				stands: new Map([["finished", "ended" as const]]),
-				...(typeof said === "string" ? { unfreed: said } : { answers: [said] }),
+				// A word that may free is whole too, as the reader gives it.
+				...(typeof said === "string"
+					? { unfreed: said }
+					: { answers: [said], whole: [said] }),
 			}),
 			leftAlive: async () => new Set<string>(),
 			...more,
 		});
 	return { made, tree, record, sweep };
 }
+
+/** The refs under refs/pi-aside in `main`. */
+const asides = async (main: string) =>
+	(await git(main, "for-each-ref", "--format=%(refname)", "refs/pi-aside"))
+		.split("\n")
+		.filter((one) => one !== "");
 
 /** Why a node's reader wasn't read, as the reading says it. */
 const UNKNOWN_ASK =
@@ -276,41 +287,68 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 		expect(first.node?.spent).toBeUndefined();
 	});
 
-	it("keeps a freed tree holding a file no commit has, as one nobody claims is kept", async () => {
-		const { tree, sweep } = await claimedAndLeft();
+	it("puts aside a freed tree holding a file no commit has, as one nobody claims is", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
+		writeFileSync(join(tree, "notes.txt"), "only here\n");
+		await settleWork(tree, "notes.txt");
+
+		const outcome = await sweep([line(tree, "free")]);
+
+		const [ref] = await asides(made.main);
+		expect(outcome.node?.spent, "the word did count it spent").toBe(1);
+		expect(outcome.node?.asideClaimSpent).toBe(1);
+		expect(outcome.kept).toEqual([]);
+		// No quest is named where the claims name none.
+		expect(outcome.taken).toEqual([
+			{
+				path: tree,
+				branch: "claimed-work",
+				sessions: ["finished"],
+				why: ENDED_CLAIM_PUT_ASIDE,
+				aside: ref,
+			},
+		]);
+		expect(await git(made.main, "show", `${ref}:notes.txt`)).toBe("only here");
+	});
+
+	it("keeps a freed tree holding a file written within the day", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
 		writeFileSync(join(tree, "notes.txt"), "only here\n");
 
 		const outcome = await sweep([line(tree, "free")]);
 
-		expect(outcome.node?.spent, "the word did count it spent").toBe(1);
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.kept).toEqual([
 			{
 				path: tree,
-				why: "it has uncommitted changes, which exist nowhere else; not put aside: a quest claimed it, so its work may be wanted still",
+				why: "it has uncommitted changes, which exist nowhere else; not put aside: git's index of it changed within the day",
 			},
 		]);
+		expect(await asides(made.main)).toEqual([]);
 	});
 
-	it("keeps a freed tree whose own history alone holds a commit, read just before it would go", async () => {
-		const { tree, sweep } = await claimedAndLeft();
+	it("puts aside a freed tree whose own history alone holds a commit, read just before it would go", async () => {
+		const { made, tree, sweep } = await claimedAndLeft();
 		await git(tree, "commit", "-q", "--allow-empty", "-m", "soon dropped");
+		const dropped = await git(tree, "rev-parse", "HEAD");
 		// The branch moves back a commit, which its tree's history alone
 		// then holds; the one before is still on no remote.
 		await git(tree, "checkout", "-q", "-B", "claimed-work", "HEAD~1");
-		await settle(tree);
+		await settleWork(tree);
 
 		const outcome = await sweep([line(tree, "free")]);
 
+		const [ref] = await asides(made.main);
 		expect(outcome.node?.spent).toBe(1);
-		expect(outcome.taken).toEqual([]);
-		expect(outcome.kept).toEqual([
-			{
-				path: tree,
-				why: "no remote holds its branch, and git can't show its branch holds all it has; not put aside: a quest claimed it, so its work may be wanted still",
-			},
+		expect(outcome.kept).toEqual([]);
+		expect(outcome.taken.map((one) => one.why)).toEqual([
+			ENDED_CLAIM_PUT_ASIDE,
 		]);
-		expect(existsSync(tree), "the tree stands").toBe(true);
+		expect(
+			await git(made.main, "merge-base", "--is-ancestor", dropped, ref ?? ""),
+			"the ref holds the commit only its history held",
+		).toBe("");
+		expect(existsSync(tree), "the tree is taken").toBe(false);
 	});
 
 	it("keeps a freed tree a stash was made on, as its quest's claim always did", async () => {
@@ -331,7 +369,7 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 		]);
 	});
 
-	it("keeps a freed detached tree whose own history alone holds a commit", async () => {
+	it("puts aside a freed detached tree whose own history alone holds a commit", async () => {
 		const made = await setUp();
 		const tree = await made.cut("a-snapshot", ["--detach", "@", "main"]);
 		await git(
@@ -342,8 +380,9 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 			"-m",
 			"only in its reflog",
 		);
+		const left = await git(tree, "rev-parse", "HEAD");
 		await git(tree, "checkout", "-q", "--detach", "main");
-		await settle(tree);
+		await settleWork(tree);
 		const record = made.memory.recall().find((one) => one.path === tree);
 		if (record === undefined) throw new Error("the tree has no record");
 		made.memory.remember({ ...record, sessions: ["finished"] });
@@ -359,19 +398,21 @@ describe("a sweep told which claimed trees the node counts spent", () => {
 			nodeStands: async () => ({
 				stands: new Map([["finished", "ended" as const]]),
 				answers: [[line(tree, "free")]],
+				whole: [[line(tree, "free")]],
 			}),
 			leftAlive: async () => new Set<string>(),
 		});
 
-		expect(outcome.node?.spent).toBe(1);
-		expect(outcome.taken).toEqual([]);
-		expect(outcome.kept).toEqual([
-			{
-				path: tree,
-				why: "its quest claims it, and its history holds a commit no remote holds",
-			},
+		const [ref] = await asides(made.main);
+		expect(outcome.kept).toEqual([]);
+		expect(outcome.taken.map((one) => one.why)).toEqual([
+			ENDED_CLAIM_PUT_ASIDE,
 		]);
-		expect(existsSync(tree), "the tree stands").toBe(true);
+		expect(
+			await git(made.main, "merge-base", "--is-ancestor", left, ref ?? ""),
+			"the ref holds the commit only its history held",
+		).toBe("");
+		expect(existsSync(tree), "the tree is taken").toBe(false);
 	});
 
 	it("keeps it as claimed where a second record reaches it by a link and its session runs", async () => {

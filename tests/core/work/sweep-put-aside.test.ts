@@ -326,6 +326,36 @@ describe("putting a tree's work aside", () => {
 		);
 	});
 
+	it("names eight of the quests that claimed it and counts the rest", async () => {
+		const { main, ask } = await treeOf();
+		const quests = Array.from({ length: 10 }, (_, at) => `QEST-${at + 1}`);
+
+		const aside = put(
+			await putAside(exec, ask({ claim: { quests, by: "a node said so" } })),
+		);
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record.split("\n")).toContain(
+			`A quest claimed it (${quests.slice(0, 8).join(", ")}, 2 more), and its work went aside because a node said so.`,
+		);
+	});
+
+	it("says a quest claimed it where the claims name none", async () => {
+		const { main, ask } = await treeOf();
+
+		const aside = put(
+			await putAside(
+				exec,
+				ask({ claim: { quests: [], by: "a node said so" } }),
+			),
+		);
+
+		const record = await git(main, "log", "-1", "--format=%B", aside.ref);
+		expect(record.split("\n")).toContain(
+			"A quest claimed it, and its work went aside because a node said so.",
+		);
+	});
+
 	it("says nothing of a claim where no quest claimed it", async () => {
 		const { main, ask } = await treeOf();
 

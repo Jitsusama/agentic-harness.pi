@@ -359,6 +359,9 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 
 		const answer = await said;
 
+		expect(answer.answers?.map((one) => one.map((line) => line.is))).toEqual([
+			["free"],
+		]);
 		expect(answer.whole).toEqual(answer.answers);
 	});
 
@@ -497,6 +500,10 @@ describe("the answers a sweep may count a claimed tree spent by", () => {
 		expect(answer.stands).toEqual(new Map([["finished", "ended"]]));
 		expect(answer.unread).toBeUndefined();
 		expect(answer.answers).toBeUndefined();
+		expect(
+			answer.whole,
+			"what the search path's reader read puts no work aside either",
+		).toBeUndefined();
 		expect(answer.unfreed).toBe(
 			`the system's own reader wasn't read: the node's reader at ${LAID}/realm-1-worker.sock failed (exit 64): unrecognised subcommand`,
 		);

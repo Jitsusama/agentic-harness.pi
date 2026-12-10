@@ -140,6 +140,12 @@ export interface NodeTally {
 	 */
 	asideClaimSpent?: number;
 	/**
+	 * Why each claimed tree the whole word did not count spent stays,
+	 * by reason, as {@link unspent} says of the word that frees: said
+	 * by a run that may put work aside, whatever the switch says.
+	 */
+	asideUnspent?: Record<string, number>;
+	/**
 	 * Which realm's node the system's own reader couldn't read, why in
 	 * the reader's words, and how many trees the nodes it did read say
 	 * spent were kept for that: a line, said on every run it holds of.
