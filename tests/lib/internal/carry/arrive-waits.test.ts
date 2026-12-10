@@ -331,16 +331,52 @@ describe("how long an arrival waits for what its done file names", () => {
 		});
 	});
 
-	it("waits four hours at the most, however much it lacks", async () => {
-		const { from } = await owing(({ bundle }) => ({ [bundle]: 4096 * MIB }));
+	// A share takes a file of 512 MiB, and at a MiB a minute one of 300
+	// is four hours and forty minutes crossing: past the four hours an
+	// arrival once waited at the most, whatever it lacked.
+	it("takes a large file that comes past four hours, inside its minute a MiB", async () => {
+		const { from, bundle, come } = await owing(({ bundle }) => ({
+			[bundle]: 300 * MIB,
+		}));
+		const clock = fakeClock((now) => {
+			if (now === 280 * MINUTE) come(bundle);
+		});
+
+		const { whole } = await arriveAt(folder(made, "arriving"), from, clock);
+
+		expect(whole, "it came whole, four hours and forty minutes on").toBe(true);
+	});
+
+	it("gives a file as large as a share takes its minute a MiB before it gives up", async () => {
+		const { from, bundle } = await owing(({ bundle }) => ({
+			[bundle]: 512 * MIB,
+		}));
 
 		const { said } = await arriveAt(folder(made, "arriving"), from);
+
+		expect(waits(said)).toBe(517 * 2);
+		expect(said.at(-1)).toEqual({
+			kind: "failed",
+			why: `No file came to ${from} in 517 minutes, with 512.0 MiB still to come; still lacking ${join(from, bundle)}.`,
+		});
+	});
+
+	it("waits four hours at the most for files that could all have crossed in less, where one keeps coming just inside its time", async () => {
+		const { from, session, come } = await owing(({ bundle, session }) => ({
+			[session]: 100 * MIB,
+			[bundle]: 100 * MIB,
+		}));
+		const clock = fakeClock((now) => {
+			if (now === 204 * MINUTE) come(session);
+		});
+
+		const { said } = await arriveAt(folder(made, "arriving"), from, clock);
 
 		expect(waits(said)).toBe(4 * 60 * 2);
 		expect(said.at(-1)).toMatchObject({
 			kind: "failed",
 			why: expect.stringContaining(
-				"Waited 240 minutes, the most an arrival waits, with 4096.0 MiB still to come",
+				"Waited 240 minutes, the most an arrival waits, with 100.0 MiB still to come",
 			),
 		});
 	});

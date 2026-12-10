@@ -65,8 +65,11 @@ function writtenAt(path: string, at: number, text = "{}"): void {
 export const doneFileIn = (workspaces: string) =>
 	join(workspaces, QUEST, "handover", HERE, `${SESSION}.done.json`);
 
-/** Quests' scratch in which the session's carry from here wrote its done file. */
-export function carried(): string {
+/**
+ * Quests' scratch in which the session's carry from here wrote its done
+ * file, saying `sent` too: the log it sent and the size of it, say.
+ */
+export function carried(sent: Record<string, unknown> = {}): string {
 	const workspaces = folder("workspaces");
 	writtenAt(
 		doneFileIn(workspaces),
@@ -77,6 +80,7 @@ export function carried(): string {
 			cwd: "~",
 			trees: [],
 			at: new Date(LEFT).toISOString(),
+			...sent,
 		}),
 	);
 	return workspaces;

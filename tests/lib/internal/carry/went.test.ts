@@ -700,6 +700,33 @@ describe("where a session carried from this machine went", () => {
 		).toEqual({ kind: "unknown" });
 	});
 
+	// By the one rate on record, under 5 MB a minute, a log of 150 MiB
+	// is half an hour crossing: at twenty minutes this machine said
+	// nothing told where the session ran, which reads as leave to open
+	// it here beside the copy still on its way.
+	it("is that worker past twenty minutes, for a minute more each MiB its carry's done file sizes", () => {
+		const workspaces = folder(made, "workspaces");
+		const log = `${SESSION}.jsonl.gz`;
+		done(workspaces, HERE, LEFT, QUEST, {
+			session: SESSION,
+			quest: QUEST,
+			cwd: "~",
+			sessionFile: log,
+			trees: [],
+			sizes: { [log]: 150 * 1024 * 1024 },
+		});
+		said(workspaces, "v2s-gcp-provider-lane-1", { arriving: true });
+		const stamped = LEFT + 60_000;
+
+		expect(where(workspaces, [], stamped + 170 * 60_000), "at its end").toEqual(
+			{ kind: "there", to: "v2s-gcp-provider-lane-1", seen: "arriving" },
+		);
+		expect(
+			where(workspaces, [], stamped + 170 * 60_000 + 1),
+			"past it, an arrival that never said how it ended",
+		).toEqual({ kind: "unknown" });
+	});
+
 	// Read by other versions than the one that wrote it, a word may say
 	// neither how the arrival ended nor that one is under way.
 	it("is no worker whose latest word says neither that it ended nor that it is under way", () => {
