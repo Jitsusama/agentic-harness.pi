@@ -870,6 +870,49 @@ and says the host was asked and what came of it. On 8 December a
 move to ready the person had asked for was refused this way from
 a folder that held none of the change's commits.
 
+### A Round's Tree Is Given Back
+
+A round reads a snapshot cut at the commit under review, and the
+session that asked holds it like any tree it asked for. The call
+that runs the round gives it back as it ends, however it ends, so
+a session that runs rounds all day doesn't hold a tree for every
+head it asked about. A round handed to a job after a minute is
+still that call, and its tree goes back when its reviewers have
+ended. What stays held:
+
+- a started round's tree, since `start` answers at once and its
+  reviewers read on; it goes back when the session ends;
+- a tree that stood before the round asked, held by this session
+  or left by an earlier life of it;
+- a tree the session asked for again by another road, or was sent
+  to by path, as attaching a change that names it does, while a
+  round read it; listing the session's trees is no ask, and keeps
+  none;
+- a tree another round of the session still reads, until the last
+  of them ends;
+- a tree that went under the round, as a sweep takes one, and was
+  cut again by another road;
+- a tree left while any ask of the session for a tree is under
+  way, since that ask may be handed it.
+
+Which is which is counted, not dated: the working layer counts
+what the session's asks made of each cutting of a tree, the rounds
+count their own, and a tree goes back only where the two agree.
+The count is the session's, so it holds through the session
+starting again in its process while a round reads on. Keeping a
+tree too long is what happened before; letting one go under a
+reader breaks it, so the tree is judged and marked as leaving in
+one step, and an ask made a moment later waits for it to go and
+cuts it afresh.
+
+Giving back is the working layer's release, so a snapshot another
+session shares stays on disk for it, and a round that was stopped
+gives its tree back all the same. The answer waits on it. The next
+round cuts its tree again, a judge over a council included. A
+give-back that fails is said at the end of the answer, with the
+`work` release that does it by hand; the tree then stays until
+that release or the session's end.
+
 ### Slow Calls Written Down
 
 Every git and gh command the review tools run, every read of the

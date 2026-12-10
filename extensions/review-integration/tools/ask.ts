@@ -41,6 +41,7 @@ import {
 import { count } from "../../../lib/ui/count.ts";
 import { councilStartsPath, liveBus, runDir } from "../engine.ts";
 import { answerWatching } from "../progress.ts";
+import { answerGivingBack } from "../round-reads.ts";
 import { askCouncil, retryOne, startRound } from "./ask-council.ts";
 import { lineSaid } from "./ask-line.ts";
 import {
@@ -149,7 +150,16 @@ export async function runAsk(
 			if (askedForPlace && round.held === undefined) return;
 			return markFailed(round, said, bus);
 		};
-		return answerWatching(ctx, signal, async (watch) => {
+		// A started round reads on after this call, so its tree stays held.
+		return answerGivingBack(action === "start", () => answering());
+
+		function answering(): Promise<Answer> {
+			return answerWatching(ctx, signal, answered);
+		}
+
+		async function answered(
+			watch: Parameters<Parameters<typeof answerWatching>[2]>[0],
+		): Promise<Answer> {
 			try {
 				const unkept = placing ? owedProblem(params) : undefined;
 				if (unkept !== undefined) return refuse(unkept);
@@ -219,7 +229,7 @@ export async function runAsk(
 				if (placing) await ended(said);
 				return refuse(said);
 			}
-		});
+		}
 	}
 }
 
