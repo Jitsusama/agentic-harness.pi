@@ -727,6 +727,11 @@ export interface StaysAsked {
 	readonly dryRun?: boolean;
 	/** The fence it declares, which the node places it by. */
 	readonly fence?: FenceDeclaration;
+	/**
+	 * Told the node's reasons, whole, where no cloud machine took a spawn
+	 * naming neither a machine nor a need and it was placed as plain work.
+	 */
+	readonly noCloud?: (why: string) => void;
 }
 
 /**

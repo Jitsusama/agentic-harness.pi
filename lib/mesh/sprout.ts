@@ -41,6 +41,12 @@ export interface Sprouting {
 	/** The cell it comes from, by address, which its quest is tied to. */
 	readonly from?: string;
 	/**
+	 * What the machine it starts on must be, in the node's words, such as
+	 * `cloud`: said only where it names no machine, since a start on a
+	 * named one is placed nowhere.
+	 */
+	readonly needs?: readonly string[];
+	/**
 	 * A name for this one start, given again when asking again after no
 	 * answer came, so a lane already beginning is joined, not begun
 	 * twice. Mycelium takes one only from a worker's session that names

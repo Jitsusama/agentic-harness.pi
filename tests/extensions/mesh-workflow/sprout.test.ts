@@ -429,6 +429,76 @@ describe("mesh_sprout", () => {
 		);
 	});
 
+	// A node weighs how new a machine's kit is only for work that needs
+	// a cloud machine, so a start naming no machine says the need.
+	it("asks for a cloud machine where it names no machine, at the person's own node", async () => {
+		const { run, args } = answering({ code: 0, stdout: STARTED, stderr: "" });
+		const answer = await sproutFrom({ words: "tea" }, "/", "42P0R4", run);
+		expect(args).toEqual([
+			["sprout", "-o", "json", "--from=42P0R4", "--need=cloud", "--", "tea"],
+		]);
+		expect(said(answer)).not.toMatch(/cloud/u);
+	});
+
+	it("asks again as plain work where no cloud machine takes it, and says the node's line whole", async () => {
+		const nowhere =
+			"nowhere: optimus isn't a cloud machine; and no provider offers a machine";
+		const answers: Ran[] = [
+			{ code: 1, stdout: `${JSON.stringify({ Err: nowhere })}\n`, stderr: "" },
+			{ code: 0, stdout: STARTED, stderr: "" },
+		];
+		const args: (readonly string[])[] = [];
+		const run: RunProgram = async (_program, given) => {
+			args.push(given);
+			return answers[args.length - 1] ?? { code: 1, stdout: "", stderr: "" };
+		};
+		const answer = await sproutFrom({ words: "tea" }, "/", "42P0R4", run);
+		expect(args).toEqual([
+			["sprout", "-o", "json", "--from=42P0R4", "--need=cloud", "--", "tea"],
+			["sprout", "-o", "json", "--from=42P0R4", "--", "tea"],
+		]);
+		expect(said(answer)).toMatch(/^Sprouted on skiff in /u);
+		expect(said(answer)).toContain(
+			`No cloud machine took it (${nowhere}), so it was asked again as plain work.`,
+		);
+	});
+
+	it("asks once where the ask for a cloud machine may have started", async () => {
+		const { run, args } = answering({
+			code: null,
+			stdout: "",
+			stderr: "",
+			timedOut: true,
+		});
+		const answer = await sproutFrom({ words: "tea" }, "/", "42P0R4", run);
+		expect(args).toHaveLength(1);
+		expect(answer.details).toEqual({ mayLand: true });
+	});
+
+	it("names no need where a machine is named, or from a worker's seat", async () => {
+		const named = answering({ code: 0, stdout: STARTED, stderr: "" });
+		await sproutFrom(
+			{ words: "tea", machine: "skiff" },
+			"/",
+			"42P0R4",
+			named.run,
+		);
+		const worker = answering({ code: 0, stdout: SPROUTED, stderr: "" });
+		await sproutFrom(
+			{ words: "tea" },
+			"/",
+			"42P0R4",
+			worker.run,
+			undefined,
+			seat(),
+		);
+		expect(
+			[...named.args, ...worker.args]
+				.flat()
+				.filter((arg) => arg.startsWith("--need")),
+		).toEqual([]);
+	});
+
 	it("says why nothing was sprouted, in mycelium's words", async () => {
 		const { run } = answering({
 			code: 1,
