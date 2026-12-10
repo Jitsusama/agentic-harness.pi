@@ -154,6 +154,14 @@ describe("the standing rules for the loaded quest", () => {
 		expect(rulesFor(ROUTER)).toContain("Route each line to whoever owns it.");
 	});
 
+	it("are another quest's once that one is loaded, though no README changed", () => {
+		const rulesFor = standingRules(() => root);
+		expect(rulesFor(CHILD)).not.toContain("Route each line to its owner.");
+
+		expect(rulesFor(ROUTER)).toContain("Route each line to its owner.");
+		expect(rulesFor(LONER), "a quest under no orchestrator").toBeNull();
+	});
+
 	it("follow the quest moving out from under its orchestrator", () => {
 		const rulesFor = standingRules(() => root);
 		expect(rulesFor(CHILD)).toContain("Canadian spelling.");
