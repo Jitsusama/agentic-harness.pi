@@ -23,12 +23,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { snapshotsAmong } from "../work-records.ts";
-import {
-	carryAway,
-	carryQuestTrees,
-	type TreeCarried,
-	ZIPPED,
-} from "./carry-away.ts";
+import { carryAway, carryQuestTrees, type TreeCarried } from "./carry-away.ts";
 import {
 	doneFileOf,
 	doneNames,
@@ -36,6 +31,7 @@ import {
 	SHARE_LARGEST_FILE,
 } from "./handover.ts";
 import { folderNamed } from "./held-once.ts";
+import { ZIPPED } from "./log-copy.ts";
 import { messageOf } from "./message.ts";
 import type { QuestHere } from "./quest-here.ts";
 import type { RoomTrees } from "./room-git.ts";

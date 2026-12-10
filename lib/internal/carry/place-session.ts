@@ -16,7 +16,7 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { tidyTree } from "../files/remove-tree.ts";
 import { placeTakenOver } from "../quest/reopening/carried.ts";
-import { ZIPPED } from "./carry-away.ts";
+import { ZIPPED } from "./log-copy.ts";
 
 /**
  * The most a gzipped session file is unzipped to: 2 GiB. Logs gzip
