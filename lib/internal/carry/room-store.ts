@@ -123,23 +123,30 @@ function addressOf(url: string): string {
 const OUT_OF_TIME =
 	"the time its tree had to reach origin ran out before it was asked";
 
+/** How asking origin went: why it failed, or the name it was fetched under and how long it took. */
+export type Asked =
+	| { readonly failed: string }
+	| { readonly as: string; readonly seconds: number };
+
 /**
  * Has the store fetch origin's `branch`, from the first remote it names
  * at the tree's origin and under its view of that remote, stopped once
- * the `left` seconds its tree has pass; why it couldn't, or nothing
- * once it has. `branch` is one git takes as a branch's name
- * ({@link branchNamed}).
+ * the `left` seconds its tree has pass. `branch` is one git takes as a
+ * branch's name ({@link branchNamed}).
  */
 export async function askedOfOrigin(
 	exec: Exec,
 	store: Store,
 	branch: string,
 	left: () => number,
-): Promise<string | undefined> {
+): Promise<Asked> {
 	const [remote] = store.remotes;
-	if (remote === undefined) return "its store names no remote there";
+	if (remote === undefined)
+		return { failed: "its store names no remote there" };
 	const seconds = left();
-	if (seconds <= 0) return OUT_OF_TIME;
+	if (seconds <= 0) return { failed: OUT_OF_TIME };
+	const as = `refs/remotes/${remote}/${branch}`;
+	const began = Date.now();
 	const fetched = await timed(seconds, () =>
 		exec("git", [
 			`--git-dir=${store.at}`,
@@ -156,10 +163,12 @@ export async function askedOfOrigin(
 			// Past `--`, so a remote's name is never read as a flag.
 			"--",
 			remote,
-			`+refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+			`+refs/heads/${branch}:${as}`,
 		]),
 	);
-	return fetched.code === 0 ? undefined : saidOf(fetched);
+	return fetched.code === 0
+		? { as, seconds: Math.ceil((Date.now() - began) / 1000) }
+		: { failed: saidOf(fetched) };
 }
 
 /**

@@ -89,7 +89,14 @@ describe("a commit a room's store lacks, asked of origin", () => {
 			ran,
 		} = await arriveOn(made, room, from, { reaches: "origin" });
 
-		expect(line).toMatchObject({ did: "cloned" });
+		expect(line).toMatchObject({
+			did: "cloned",
+			asked: expect.stringMatching(
+				new RegExp(
+					`^Its store fetched topic from origin as refs/remotes/upstream/topic in \\d+ seconds?, for ${head}\\.$`,
+				),
+			),
+		});
 		expect(whole, "it arrived whole").toBe(true);
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 		expect(await git(tree, "symbolic-ref", "--short", "HEAD")).toBe("topic");
@@ -131,13 +138,40 @@ describe("a commit a room's store lacks, asked of origin", () => {
 		const { from } = await carriedFrom(made, origin, PLACE);
 		const before = printOf(room.store);
 
-		const { whole, ran } = await arriveOn(made, room, from, {
+		const {
+			whole,
+			tree: line,
+			ran,
+		} = await arriveOn(made, room, from, { reaches: "origin" });
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(line, "its line").not.toHaveProperty("asked");
+		expect(askedOrigin(ran, from), "what it asked a remote for").toEqual([]);
+		expect(printOf(room.store), "everything in the store").toBe(before);
+	});
+
+	// A store made by a plain clone keeps its remote's HEAD as a pointer
+	// to its view of the trunk, and a fetch into that name would move
+	// the trunk's view to whatever origin holds as a branch so named.
+	it("asks nothing where the name to be written points at another in the store", async () => {
+		const { room, origin, from, head } = await pushedSince();
+		await git(origin, "update-ref", "refs/heads/HEAD", head);
+		const view = "refs/remotes/upstream";
+		await git(room.store, "fetch", "-q", "upstream", `main:${view}/main`);
+		await git(room.store, "symbolic-ref", `${view}/HEAD`, `${view}/main`);
+		needing(from, [{ commit: head, on: "origin/HEAD" }]);
+		const before = await viewOf(room);
+
+		const { whole, why, ran } = await arriveOn(made, room, from, {
 			reaches: "origin",
 		});
 
-		expect(whole, "it arrived whole").toBe(true);
+		expect(why).toBe(
+			`It needs ${head} from origin/HEAD, which the room's store doesn't hold yet, and its store couldn't fetch HEAD from origin: it keeps ${view}/HEAD as a pointer to another name, which a fetch would write through, ${AGAIN}`,
+		);
+		expect(whole, "it arrived whole").toBe(false);
 		expect(askedOrigin(ran, from), "what it asked a remote for").toEqual([]);
-		expect(printOf(room.store), "everything in the store").toBe(before);
+		expect(await viewOf(room), "the store's view of origin").toBe(before);
 	});
 
 	it("is refused in git's words where origin can't be asked, leaving nothing and the store as it was", async () => {

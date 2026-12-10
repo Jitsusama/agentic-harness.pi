@@ -53,6 +53,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
+import { count } from "../../ui/count.ts";
 import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { within } from "../sandbox/tree-git.ts";
 import {
@@ -101,6 +102,8 @@ type Made =
 	| {
 			readonly did: "cloned";
 			readonly unsure?: string;
+			/** What its store fetched from origin for it, and how long each took. */
+			readonly asked?: string;
 			/** Where the tree the session left there before is kept. */
 			readonly earlier?: string;
 			/**
@@ -336,6 +339,7 @@ export async function roomTree(
 		return {
 			did: "cloned",
 			...(settling?.unsure === undefined ? {} : { unsure: settling.unsure }),
+			...(settling?.asked === undefined ? {} : { asked: settling.asked }),
 			...(kept === undefined ? {} : { earlier: kept }),
 			...(stood === undefined ? {} : { stood }),
 		};
@@ -505,6 +509,8 @@ async function borrowing(
 /** A tree that stands as carried, and what it claims less of than its done file said. */
 interface Settled {
 	readonly unsure?: string;
+	/** What its store fetched from origin for it, where it asked. */
+	readonly asked?: string;
 }
 
 /**
@@ -525,6 +531,7 @@ async function settled(
 	const has = (commit: string) =>
 		git.ok("cat-file", "-e", `${commit}^{commit}`);
 	const asked = new Set<string>();
+	const fetched: string[] = [];
 	for (const need of tree.needs) {
 		if (await has(need.commit)) continue;
 		const lacks = `It needs ${need.commit}${need.on ? ` from ${need.on}` : ""}, which the room's store doesn't hold yet`;
@@ -532,23 +539,30 @@ async function settled(
 		if (branch === undefined || !(await branchNamed(exec, branch))) {
 			return `${lacks}, and its done file names no branch of origin to ask for it, ${ONCE_CAUGHT_UP}`;
 		}
-		const failed = asked.has(branch)
+		const went = asked.has(branch)
 			? undefined
 			: await askedOfOrigin(exec, store, branch, left);
 		asked.add(branch);
+		if (went !== undefined && "as" in went) {
+			fetched.push(
+				`Its store fetched ${branch} from origin as ${went.as} in ${count(went.seconds, "second")}, for ${need.commit}.`,
+			);
+		}
 		// Read again whatever the fetch said: another arrival's may have
 		// brought it while this one's failed.
 		if (await has(need.commit)) continue;
-		return failed === undefined
+		return went === undefined || "as" in went
 			? `${lacks}, and origin's ${branch} doesn't hold it either, so it can't be made here until it does.`
-			: `${lacks}, and its store couldn't fetch ${branch} from origin: ${failed}, ${ONCE_CAUGHT_UP}`;
+			: `${lacks}, and its store couldn't fetch ${branch} from origin: ${went.failed}, ${ONCE_CAUGHT_UP}`;
 	}
 	const held = await heldByName(exec, git, tree, store);
 	if (typeof held === "string") return held;
 	return (
 		(await takeBundle(git, tree, from)) ??
-		(await standOnBranch(git, tree, from)) ??
-		held
+		(await standOnBranch(git, tree, from)) ?? {
+			...held,
+			...(fetched.length === 0 ? {} : { asked: fetched.join(" ") }),
+		}
 	);
 }
 
