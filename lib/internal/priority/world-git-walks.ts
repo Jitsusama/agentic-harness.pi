@@ -85,8 +85,11 @@ export function worldWalkSteps(
 	where: Where,
 ): { readonly at: number; readonly walk: RegExpExecArray }[] {
 	const world = where.world ?? join(where.home, WORLD_FOLDER);
+	const within =
+		where.inside ??
+		((path: string) => path === world || path.startsWith(`${world}/`));
 	const inWorld = (path: string | undefined) =>
-		path !== undefined && (path === world || path.startsWith(`${world}/`));
+		path !== undefined && within(path);
 	const start: Walking = {
 		folder: where.cwd,
 		also: [],
@@ -176,7 +179,10 @@ export function worldWalkSteps(
 				const dir = /^--(?:git-dir|work-tree)=(.+)$/.exec(option)?.[1];
 				if (dir !== undefined) named.push(pathOf(dir, at));
 			});
-			for (const word of (walk[3] ?? "").trim().split(/\s+/)) {
+			// A path named by position is one of World's own where World is
+			// asked of; of a caller's checkout it is the remote a push names.
+			const words = where.inside ? [] : (walk[3] ?? "").trim().split(/\s+/);
+			for (const word of words) {
 				if (/^(?:[/~.$]|file:\/\/)/.test(word)) named.push(pathOf(word, at));
 			}
 			return inWorld(at) || named.some(inWorld);
