@@ -188,7 +188,13 @@ describe("pi-carry, with a quest that has quests above it", () => {
 		delete older.above;
 		writeFileSync(file, JSON.stringify(older));
 		const room = machineIn(made, "room", cache);
-		const state = join(room.home, ".local", "state", "pi", "agentic-harness.pi");
+		const state = join(
+			room.home,
+			".local",
+			"state",
+			"pi",
+			"agentic-harness.pi",
+		);
 		mkdirSync(state, { recursive: true });
 		writeFileSync(join(state, "steer"), "no folder\n");
 
@@ -299,7 +305,14 @@ describe("pi-carry, with a quest that has quests above it", () => {
 		expect(
 			existsSync(
 				inboxOf(
-					join(room.home, ".local", "state", "pi", "agentic-harness.pi", "steer"),
+					join(
+						room.home,
+						".local",
+						"state",
+						"pi",
+						"agentic-harness.pi",
+						"steer",
+					),
 					sessionAddress(SESSION),
 				),
 			),

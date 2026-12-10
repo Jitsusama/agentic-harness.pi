@@ -73,14 +73,15 @@ describe("the quests above a session's own that it reads from carried copies", (
 		expect(readFromCopies(quests, workspaces, SEAT)).toEqual([]);
 	});
 
-	// A reader takes a plain file alone for a quest's README, so a link
-	// in the quests root shares nothing.
-	it("counts a link in the machine's quests as not held", () => {
+	// A reader takes a plain file alone for a quest's README, so one
+	// that is a link in the quests root shares nothing.
+	it("counts a README that is a link in the machine's quests as not held", () => {
 		const { quests, workspaces } = arrivedOn();
 		holds(quests, LEAD);
 		const elsewhere = folder(made, "elsewhere");
 		writeFileSync(join(elsewhere, "README.md"), readme(HUB, LEAD));
-		symlinkSync(elsewhere, join(quests, HUB));
+		mkdirSync(join(quests, HUB));
+		symlinkSync(join(elsewhere, "README.md"), join(quests, HUB, "README.md"));
 
 		expect(readFromCopies(quests, workspaces, SEAT)).toEqual([HUB]);
 	});
@@ -98,9 +99,9 @@ describe("the quests above a session's own that it reads from carried copies", (
 		const { quests, workspaces } = arrivedOn();
 
 		expect(readFromCopies(quests, workspaces, "../elsewhere")).toEqual([]);
-		expect(
-			readFromCopies(join(quests, "no-such"), workspaces, SEAT),
-		).toEqual([]);
+		expect(readFromCopies(join(quests, "no-such"), workspaces, SEAT)).toEqual(
+			[],
+		);
 	});
 });
 

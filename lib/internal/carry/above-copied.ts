@@ -15,27 +15,47 @@
  * record and home, with the line that cures each. Nothing watches
  * after it: a README that reaches the machine's quests later is read
  * from there at the session's next turn.
+ *
+ * Both steers of the READMEs above a session's quest are given here,
+ * this one and the one that they weren't laid (unlaid-told.ts), so
+ * what became of each is answered for the arrival's record.
  */
 
-import type { UnlaidTold } from "./unlaid-told.ts";
+import { sessionAddress } from "../../mesh/address.ts";
+import { oneLine } from "../../mesh/one-line.ts";
+import { giveSteer } from "../../mesh/steer.ts";
+import { FROM_MACHINE } from "../../mesh/steer-who.ts";
+import { isQuest, readmeFor } from "../quest/workspace/above.ts";
+import { readmesAboveHere } from "./above.ts";
+import { messageOf } from "./message.ts";
+import { PI_CARRY } from "./ordered.ts";
+import { tellUnlaid, type UnlaidTold } from "./unlaid-told.ts";
 
 /**
  * The quests above `quest` whose README the session reads from a copy
  * a carry laid beside the scratches at `workspaces`, since the quests
  * root at `quests` holds none: the farthest above first, as they are
- * shared.
+ * shared. They are the ones its walk to its orchestrator reads, so
+ * none where the quest's own README isn't here to start it.
  */
 export function readFromCopies(
-	_quests: string,
-	_workspaces: string,
-	_quest: string,
+	quests: string,
+	workspaces: string,
+	quest: string,
 ): string[] {
-	return [];
+	if (!isQuest(quest)) return [];
+	return readmesAboveHere(quests, workspaces, quest)
+		.map((one) => one.quest)
+		.filter((id) => readmeFor(quests, id, { workspaces, quest }).copy)
+		.reverse();
 }
 
-/** What the session is told of `copied`, on the machine `machine`. */
-export function copiedSaid(_copied: readonly string[], _machine: string): string {
-	return "";
+/**
+ * What the session is told of `copied`, on the machine `machine`: each
+ * quest, what a copy costs it, and the line that shares the first.
+ */
+export function copiedSaid(copied: readonly string[], machine: string): string {
+	return `The README of each quest above its own that this machine's quests don't hold is read from the copy its carry brought: ${copied.join(", ")}. A copy is as old as that carry, so an edit made to one since, as to an orchestrator's standing rules, reaches this session only with another carry. Sharing each with this machine by name, in that order, cures it: \`mycelium share ${copied[0]} --to ${machine} --wait\` shares the first, from the machine that holds it. The session reads one from this machine's quests at its next turn after it lands.`;
 }
 
 /**
@@ -45,12 +65,24 @@ export function copiedSaid(_copied: readonly string[], _machine: string): string
  * as the steer of READMEs that weren't laid doesn't (unlaid-told.ts).
  */
 export function tellCopied(
-	_root: string,
-	_session: string,
-	_said: string,
-	_answered = false,
+	root: string,
+	session: string,
+	said: string,
+	answered = false,
 ): UnlaidTold {
-	return { told: "withheld" };
+	if (answered) return { told: "withheld" };
+	try {
+		const file = giveSteer(root, sessionAddress(session), {
+			text: `This session arrived here. ${said} Carry on where you left off, and say so to the session that led it or to the person where it matters to what they do next.`,
+			from: FROM_MACHINE,
+			by: PI_CARRY,
+			at: new Date().toISOString(),
+		});
+		return { told: "given", file };
+	} catch (error) {
+		// Said by whoever asked: the arrival's record names the quests still.
+		return { told: "failed", why: messageOf(error) };
+	}
 }
 
 /** What became of a steer: given, withheld or failed. */
@@ -80,10 +112,40 @@ export interface AboveTold {
  * dies with its hold. It never throws.
  */
 export function tellOfAbove(
-	_root: string,
-	_session: string,
-	_said: AboveSaid,
-	_answered = false,
+	root: string,
+	session: string,
+	said: AboveSaid,
+	answered = false,
 ): AboveTold {
-	return { failed: [] };
+	const failed: string[] = [];
+	const became = (told: UnlaidTold, what: string): SteerBecame => {
+		if (told.told === "failed") {
+			failed.push(`couldn't tell ${session} ${what}: ${oneLine(told.why)}`);
+		}
+		return told.told;
+	};
+	const unlaidSteer =
+		said.unlaid === undefined
+			? undefined
+			: became(
+					tellUnlaid(root, session, said.unlaid, answered),
+					"that the READMEs of the quests above its own weren't laid",
+				);
+	const copiedSteer =
+		said.copied.length === 0
+			? undefined
+			: became(
+					tellCopied(
+						root,
+						session,
+						copiedSaid(said.copied, said.machine),
+						answered,
+					),
+					"which READMEs of the quests above its own it reads from carried copies",
+				);
+	return {
+		...(unlaidSteer === undefined ? {} : { unlaidSteer }),
+		...(copiedSteer === undefined ? {} : { copiedSteer }),
+		failed,
+	};
 }
