@@ -47,6 +47,22 @@ const { removeTree } = await from("lib/internal/files/remove-tree.ts");
 const { seesEveryProcess, listsFirstProcess } = await from(
 	"extensions/work-integration/sweep.ts",
 );
+const { sessionRegistryDir } = await from(
+	"lib/internal/quest/sessions/loaded.ts",
+);
+const { parseSessionRecord } = await from(
+	"lib/internal/quest/sessions/session-registry.ts",
+);
+
+// Trees cut since this moment are counted apart: by default Wednesday
+// 9 December 2026 at 18:50 UTC, or the moment CENSUS_SINCE names.
+const SINCE = Date.parse(process.env.CENSUS_SINCE ?? "2026-12-09T18:50:00Z");
+if (Number.isNaN(SINCE)) {
+	process.stderr.write("census: CENSUS_SINCE is no moment\n");
+	process.exit(2);
+}
+const NOW = Date.now();
+const DAY = 24 * 60 * 60 * 1000;
 
 const out = (line) => process.stdout.write(`${line}\n`);
 const iso = (ms) =>
@@ -87,6 +103,8 @@ try {
 }
 const live = new Map();
 const sealed = new Map();
+// Every quest's front matter by its id, the live root's first.
+const fronts = new Map();
 if (questsRoot !== undefined) {
 	for (const [path, ids] of liveQuestClaims(questsRoot).claimedBy)
 		live.set(path, ids);
@@ -107,6 +125,7 @@ if (questsRoot !== undefined) {
 		}
 		for (const entry of walk.index.quests.values()) {
 			const front = entry.doc.frontMatter;
+			if (!fronts.has(front.id)) fronts.set(front.id, front);
 			if (!isSealedStatus(front.status)) continue;
 			for (const tree of front.trees ?? []) {
 				sealed.set(tree.path, [
@@ -117,6 +136,46 @@ if (questsRoot !== undefined) {
 		}
 	}
 }
+
+// When a session of each quest, and each session itself, was last
+// live: open now where its record has no close, else its close, or
+// the moment it left the quest for another. A record of a session
+// that crashed and was never repaired reads as open.
+const questLive = new Map();
+const sessionLive = new Map();
+let sessionRecords = 0;
+const later = (map, key, at) => {
+	if (key === undefined || Number.isNaN(at)) return;
+	if (at > (map.get(key) ?? -1)) map.set(key, at);
+};
+try {
+	const dir = sessionRegistryDir();
+	for (const name of readdirSync(dir)) {
+		if (!name.endsWith(".json")) continue;
+		const record = parseSessionRecord(json(join(dir, name)));
+		if (record === undefined) continue;
+		sessionRecords += 1;
+		const closed =
+			record.closedAt === undefined
+				? Number.POSITIVE_INFINITY
+				: Date.parse(record.closedAt);
+		later(sessionLive, record.sessionId, closed);
+		later(questLive, record.quest, closed);
+		for (const [quest, left] of Object.entries(record.previousQuests ?? {}))
+			later(questLive, quest, Date.parse(left));
+	}
+} catch {
+	// No registry is a machine where no session has loaded a quest.
+}
+const ago = (at) => {
+	if (at === undefined) return undefined;
+	if (at === Number.POSITIVE_INFINITY) return "a session open now";
+	const days = (NOW - at) / DAY;
+	if (days < 1) return "live under a day ago";
+	if (days < 3) return "live 1 to 3 days ago";
+	if (days < 7) return "live 3 to 7 days ago";
+	return "live over 7 days ago";
+};
 
 // A World tree's record names the checkout inside its folder.
 const folderOf = (path) => (basename(path) === "src" ? dirname(path) : path);
@@ -201,6 +260,54 @@ const questOf = (row) =>
 		: row.sealed.length > 0
 			? "only a sealed quest lists it"
 			: "no quest lists it";
+// Who last worked in a tree, by the quests that list it, else by the
+// sessions its record names. Several take the freshest, and the
+// priority is that quest's.
+const lastLiveOf = (row) => {
+	let best;
+	for (const id of new Set(row.live)) {
+		const at = questLive.get(id);
+		if (best === undefined || (at ?? -1) > (best.at ?? -1))
+			best = { at, priority: fronts.get(id)?.priority ?? "unread", id };
+	}
+	if (best !== undefined) {
+		const updated = fronts.get(best.id)?.updated;
+		return {
+			priority: best.priority,
+			since:
+				ago(best.at) ??
+				`no session of its quest on record (README updated ${
+					ago(Date.parse(String(updated)))?.replace("live ", "") ?? "unread"
+				})`,
+		};
+	}
+	const priority = row.sealed.length > 0 ? "sealed" : "no quest";
+	let at;
+	for (const tree of row.records) {
+		for (const session of Array.isArray(tree.sessions) ? tree.sessions : []) {
+			const one = sessionLive.get(session);
+			if (one !== undefined && one > (at ?? -1)) at = one;
+		}
+	}
+	return { priority, since: ago(at) ?? "no session of it on record" };
+};
+// Which tool cut it, as far as its name tells: no record keeps a maker.
+const makerOf = (folder, row) => {
+	const name = basename(folder);
+	if (
+		/^s-[0-9a-f]{6,}/.test(name) ||
+		row?.records.some((tree) => tree.identity?.shareable === true)
+	)
+		return "a snapshot (s-)";
+	if (/^(w-)?qest-/i.test(name)) return "a quest's tree (qest-)";
+	if (/^w-/.test(name)) return "a work tree (w-)";
+	return "maker not recorded";
+};
+const worldOf = (folder, row) =>
+	row?.records.some((tree) => basename(tree.path) === "src") ||
+	existsSync(join(folder, "src", ".git"))
+		? "World"
+		: "other";
 const kindOf = (folder, row) => {
 	const provider = row.records[0]?.providerId;
 	if (provider !== undefined) return provider;
@@ -212,6 +319,9 @@ const kindOf = (folder, row) => {
 const lines = [];
 const table = new Map();
 const reasons = new Map();
+const byAge = new Map();
+const cutSince = new Map();
+let bornUnread = 0;
 for (const [folder, row] of [...folders].sort(([a], [b]) =>
 	a.localeCompare(b),
 )) {
@@ -222,10 +332,21 @@ for (const [folder, row] of [...folders].sort(([a], [b]) =>
 	table.set(key, (table.get(key) ?? 0) + 1);
 	const used = Math.max(0, ...row.records.map((tree) => tree.usedAt ?? 0));
 	let seen = "-";
+	let born;
 	try {
-		seen = iso(statSync(folder).mtimeMs);
+		const stat = statSync(folder);
+		seen = iso(stat.mtimeMs);
+		born = stat.birthtimeMs > 0 ? stat.birthtimeMs : undefined;
 	} catch {
 		seen = "gone";
+	}
+	if (born === undefined) bornUnread += 1;
+	const { priority, since } = lastLiveOf(row);
+	const aged = `${state}\t${priority}\t${since}`;
+	byAge.set(aged, (byAge.get(aged) ?? 0) + 1);
+	if (born !== undefined && born >= SINCE) {
+		const made = `${makerOf(folder, row)}\t${worldOf(folder, row)}\t${state}`;
+		cutSince.set(made, (cutSince.get(made) ?? 0) + 1);
 	}
 	const verdict =
 		state === "a live session holds it"
@@ -254,6 +375,9 @@ for (const [folder, row] of [...folders].sort(([a], [b]) =>
 			`sessions:${sessions.size}`,
 			`used:${used > 0 ? iso(used) : "-"}`,
 			`folder:${seen}`,
+			`born:${iso(born)}`,
+			priority,
+			since,
 			verdict,
 		].join("\t"),
 	);
@@ -275,13 +399,59 @@ out("COUNT\tKIND\tSTATE\tQUEST");
 for (const [key, count] of [...table].sort(([, a], [, b]) => b - a))
 	out(`${count}\t${key}`);
 out("");
+out(
+	`BY STATE, PRIORITY AND WHEN LAST LIVE (${sessionRecords} session records read; a tree several quests list takes the freshest)`,
+);
+out("COUNT\tSTATE\tPRIORITY\tLAST LIVE");
+for (const [key, count] of [...byAge].sort(([, a], [, b]) => b - a))
+	out(`${count}\t${key}`);
+out("");
+out(
+	`STANDING NOW AND CUT SINCE ${iso(SINCE)}, by the folder's birth time (${bornUnread} folders tell no birth time)`,
+);
+out("COUNT\tMAKER\tKIND\tSTATE");
+for (const [key, count] of [...cutSince].sort(([, a], [, b]) => b - a))
+	out(`${count}\t${key}`);
+out("");
 out("THE SWEEP'S LAST WORD ON THOSE NO LIVE SESSION HOLDS");
 for (const [why, count] of [...reasons].sort(([, a], [, b]) => b - a))
 	out(`${count}\t${why}`);
 out("");
 const log = join(work, "sweep.log");
 try {
-	const last = readFileSync(log, "utf8").trimEnd().split("\n").slice(-2);
+	const said = readFileSync(log, "utf8").trimEnd().split("\n");
+	// What sweeps took since then. A taken tree's cut time is kept
+	// nowhere, so some of these were cut before it; and a tree its own
+	// tool released leaves no line here, so those are not counted.
+	const took = new Map();
+	let runs = 0;
+	for (const text of said) {
+		let line;
+		try {
+			line = JSON.parse(text);
+		} catch {
+			continue;
+		}
+		if (!(Date.parse(line?.at) >= SINCE) || !Array.isArray(line.taken))
+			continue;
+		runs += 1;
+		for (const tree of line.taken) {
+			const path = typeof tree === "string" ? tree : tree?.path;
+			if (typeof path !== "string") continue;
+			const folder = folderOf(path);
+			const world = basename(path) === "src" ? "World" : "other";
+			const key = `${makerOf(folder)}\t${world}`;
+			took.set(key, (took.get(key) ?? 0) + 1);
+		}
+	}
+	out(
+		`TAKEN BY A SWEEP SINCE ${iso(SINCE)} (${runs} runs' lines read; when each was cut is kept nowhere; a tree its own tool released leaves no line)`,
+	);
+	out("COUNT\tMAKER\tKIND");
+	for (const [key, count] of [...took].sort(([, a], [, b]) => b - a))
+		out(`${count}\t${key}`);
+	out("");
+	const last = said.slice(-2);
 	out("THE SWEEP LOG'S LAST TWO LINES");
 	for (const line of last) out(line.slice(0, 4000));
 } catch {
@@ -289,6 +459,6 @@ try {
 }
 out("");
 out(
-	"FOLDER\tKIND\tSTATE\tQUEST\tQUESTS\tSESSIONS\tLAST ASKED\tFOLDER CHANGED\tTHE SWEEP'S LAST WORD",
+	"FOLDER\tKIND\tSTATE\tQUEST\tQUESTS\tSESSIONS\tLAST ASKED\tFOLDER CHANGED\tFOLDER BORN\tPRIORITY\tLAST LIVE\tTHE SWEEP'S LAST WORD",
 );
 for (const line of lines) out(line);
