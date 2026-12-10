@@ -11,7 +11,8 @@
  * one tree needed is there for the next, where a fetch into each
  * tree's own clone would bring the same commits once a tree. Nothing
  * else in the store is written: no branch of its own, no tag, no
- * setting, and it packs and prunes nothing for the fetch.
+ * setting, no name through a pointer to another, and it packs and
+ * prunes nothing for the fetch.
  *
  * What it costs: an arrival, which runs outside any fence, writes one
  * name in the store every tree on the room borrows, on the word of a
@@ -146,6 +147,19 @@ export async function askedOfOrigin(
 	const seconds = left();
 	if (seconds <= 0) return { failed: OUT_OF_TIME };
 	const as = `refs/remotes/${remote}/${branch}`;
+	// A store made by a plain clone keeps its remote's HEAD as a pointer
+	// to its view of the trunk: a fetch into that name moves the trunk's.
+	const points = await exec("git", [
+		`--git-dir=${store.at}`,
+		"symbolic-ref",
+		"-q",
+		as,
+	]);
+	if (points.code === 0) {
+		return {
+			failed: `it keeps ${as} as a pointer to another name, which a fetch would write through`,
+		};
+	}
 	const began = Date.now();
 	const fetched = await timed(seconds, () =>
 		exec("git", [
