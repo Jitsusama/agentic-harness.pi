@@ -168,6 +168,38 @@ export function orderedFrom(
 		: { to, why, by };
 }
 
+/** An ordered carry as it lies in an inbox, before it is read. */
+export interface OrderedSteer {
+	readonly act: typeof ORDERED_CARRY;
+	readonly to: string;
+	readonly why: string;
+	readonly by: string;
+	readonly from: string;
+	readonly takes?: string;
+}
+
+/**
+ * `ordered` as a steer that reads back as the same order
+ * ({@link orderedFrom}), for a seat that puts its order back in the
+ * inbox it took it from, as one about to start again does so that
+ * its start takes the order up. It names who carries it as its writer
+ * too, as the order's own steer did, and keeps the room's word as the
+ * order held it. It gives nothing a writer to the inbox lacks: a
+ * steer says whom it claims, never who wrote it. When it was put, and
+ * whether the session asked it of itself, are read again as it is taken.
+ */
+export function orderedAsWritten(ordered: OrderedCarry): OrderedSteer {
+	const { to, why, by, takes } = ordered;
+	return {
+		act: ORDERED_CARRY,
+		to,
+		why,
+		by,
+		from: by,
+		...(takes === undefined ? {} : { takes }),
+	};
+}
+
 /**
  * `ordered` as taken from `inbox`, the folder of one of the session's
  * addresses: marked as the session's own asking where it names that
