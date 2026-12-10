@@ -8,9 +8,9 @@
  * under a name so that asking again joins it.
  */
 
-import { randomBytes } from "node:crypto";
 import type { NodeStarted } from "../../../lib/mesh/node.ts";
 import {
+	freshName,
 	type Lane,
 	type RunProgram,
 	runProgram,
@@ -40,14 +40,6 @@ export interface Seat {
 
 /** A person's own machine, whose sessions ask the node itself. */
 const AT_THE_NODE: Seat = { worker: false };
-
-/** How many random bytes tell one start's name from another's. */
-const NAME_BYTES = 4;
-
-/** A name no other start has, shaped as mycelium shapes its own. */
-function freshName(): string {
-	return `sprout-${Date.now()}-${randomBytes(NAME_BYTES).toString("hex")}`;
-}
 
 /**
  * Sprouts what `params` asks from `cwd`, tied to the cell at `address`

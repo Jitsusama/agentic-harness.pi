@@ -18,6 +18,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isRecord } from "../internal/record.ts";
@@ -85,6 +86,21 @@ export type SproutAnswer =
  */
 export function shapedAsName(text: string): boolean {
 	return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(text);
+}
+
+/** How many random bytes tell one start's name from another's. */
+const NAME_BYTES = 4;
+
+/**
+ * The shape of a name {@link freshName} gives, as a pattern's source:
+ * what a room's tree cut under such a name is told by
+ * (lib/internal/reload/sprout-tree.ts).
+ */
+export const FRESH_NAME = `sprout-\\d{1,16}-[0-9a-f]{${NAME_BYTES * 2}}`;
+
+/** A name no other start has, shaped as mycelium shapes its own. */
+export function freshName(): string {
+	return `sprout-${Date.now()}-${randomBytes(NAME_BYTES).toString("hex")}`;
 }
 
 /** What running a program came to. */
