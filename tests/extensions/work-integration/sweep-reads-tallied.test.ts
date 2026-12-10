@@ -1,7 +1,7 @@
 /**
  * A sweep asked to tally its reads tells its runner where they went,
- * by step, after the line of what it did; one not asked says nothing
- * more than it did.
+ * by step, after the line of what it did or of why it failed; one not
+ * asked says nothing more than it did.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,11 +10,22 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sweepAndLog } from "../../../extensions/work-integration/sweep.ts";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 
-// As the library's sweep does: it asks git through the exec it is given.
+const stand = vi.hoisted(() => ({ fails: undefined as string | undefined }));
+
+// As the library's sweep does: it asks git through the exec it is given,
+// and a tree's status through the one given for statuses.
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
 	sweepEndedTrees: async (deps: { exec: Exec; statusExec: Exec }) => {
 		await deps.exec("git", ["-C", tmpdir(), "rev-parse", "--git-dir"]);
 		await deps.exec("git", ["-C", tmpdir(), "rev-parse", "--git-dir"]);
+		await deps.statusExec("git", [
+			"-C",
+			tmpdir(),
+			"--no-optional-locks",
+			"status",
+			"--porcelain",
+		]);
+		if (stand.fails !== undefined) throw new Error(stand.fails);
 		return { taken: [], refused: [], kept: [], dropped: [], branches: [] };
 	},
 }));
@@ -27,6 +38,7 @@ beforeEach(() => {
 	vi.stubEnv("XDG_DATA_HOME", join(root, "data"));
 });
 afterEach(() => {
+	stand.fails = undefined;
 	vi.unstubAllEnvs();
 	rmSync(root, { recursive: true, force: true });
 });
@@ -48,9 +60,21 @@ it("tells a runner that asked where the sweep's reads went, by step, after what 
 
 	expect(told).toHaveLength(2);
 	expect(told[0]).toMatch(/^ran in \d+ s: took 0 trees, kept 0/);
-	expect(told[1]).toMatch(
-		/^its reads by step: git rev-parse 2 calls \d+\.\d s/,
+	expect(told[1]).toMatch(/^its reads by step: git /);
+	expect(told[1]).toMatch(/git rev-parse 2 calls \d+\.\d s/);
+	expect(told[1], "a tree's status, asked by its own exec").toMatch(
+		/git status 1 call \d+\.\d s/,
 	);
+});
+
+it("tells where the reads of a sweep that failed went, after why it failed", async () => {
+	stand.fails = "the records can't be read";
+
+	const told = await toldOf(true);
+
+	expect(told).toHaveLength(2);
+	expect(told[0]).toBe("failed: the records can't be read");
+	expect(told[1]).toMatch(/^its reads by step: git /);
 });
 
 it("tells a runner that didn't ask nothing of its reads", async () => {
