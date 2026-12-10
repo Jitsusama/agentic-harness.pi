@@ -9,135 +9,33 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
 import {
 	type AlongPlaces,
 	alongTaken,
 	questTreesAlong,
 	saidOfLeft,
 } from "../../../../lib/internal/carry/quest-trees-along.ts";
-import { serializeQuestFrontMatter } from "../../../../lib/internal/quest/documents/frontmatter.ts";
 import type { SessionRecord } from "../../../../lib/internal/quest/sessions/session-registry.ts";
+import {
+	alongMachine,
+	cutByOneThatQuit,
+	holds,
+	lists,
+	OTHER,
+	QUEST,
+	QUIT,
+	recorded,
+	rostersKeep,
+	tree,
+	writeRecord,
+} from "./support/along.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
 
-const QUEST = "QEST-20261210-ALONGL";
-const OTHER = "QEST-20261210-OTHERL";
-
-/** The time every case is asked at. */
-const NOW = Date.parse("2026-12-10T12:00:00.000Z");
-
-/** Closed by its own choice, an hour before {@link NOW}. */
-const QUIT: Partial<SessionRecord> = {
-	closedAt: "2026-12-10T11:00:00.000Z",
-	endReason: "quit",
-};
-
 /** A machine's stores, each a folder of its own, and a home. */
-function machine(): AlongPlaces & { readonly handover: string } {
-	return {
-		quests: folder(made, "quests"),
-		registry: folder(made, "registry"),
-		records: folder(made, "records"),
-		handover: folder(made, "handover"),
-		home: folder(made, "home"),
-		now: () => NOW,
-	};
-}
-
-/** Writes `quest`'s README in `at`, listing `trees`, this machine's unless `host` names another. */
-function lists(
-	at: AlongPlaces,
-	quest: string,
-	trees: readonly string[],
-	host: string = hostname(),
-): void {
-	mkdirSync(join(at.quests, quest), { recursive: true });
-	writeFileSync(
-		join(at.quests, quest, "README.md"),
-		`${serializeQuestFrontMatter({
-			id: quest,
-			kind: "quest",
-			parent: null,
-			status: "active",
-			priority: "active",
-			rank: 1,
-			started: "2026-12-10",
-			updated: "2026-12-10",
-			aliases: [],
-			sessions: [],
-			trees: trees.map((path) => ({ path, providerId: "git", host })),
-		})}\n# Along\n`,
-	);
-}
-
-/** A folder under `at`'s home, made, as a tree stands. */
-function tree(at: AlongPlaces, name: string): string {
-	const path = join(at.home, "src", name);
-	mkdirSync(path, { recursive: true });
-	return path;
-}
-
-/** The quest workflow's record of `id` on `quest` in `at`, with `more` laid over it. */
-function recorded(
-	at: AlongPlaces,
-	id: string,
-	quest: string,
-	more: Partial<SessionRecord> = {},
-): void {
-	writeFileSync(
-		join(at.registry, `${id}.json`),
-		JSON.stringify({
-			sessionId: id,
-			instanceId: "i-1",
-			cwd: "/home/joel",
-			quest,
-			openedAt: "2026-12-09T20:00:00.000Z",
-			...more,
-		}),
-	);
-}
-
-/** Record in `at` that the sessions `ids` hold `path`. */
-function holds(at: AlongPlaces, path: string, ids: readonly string[]): void {
-	createTreeMemory(at.records).remember({
-		identity: { key: `held-${ids.join("-")}-${path}`, shareable: false },
-		path,
-		providerId: "git",
-		sessions: [...ids],
-	});
-}
-
-/** A tree record in `at` of `path`, its `sessions` written as given. */
-function writeRecord(
-	at: AlongPlaces,
-	key: string,
-	path: string,
-	sessions: unknown,
-): void {
-	writeFileSync(
-		join(at.records, `${key}.json`),
-		JSON.stringify({
-			identity: { key, shareable: false },
-			path,
-			providerId: "git",
-			sessions,
-		}),
-	);
-}
-
-/**
- * A tree of `quest`'s in `at` as one a session that then quit had
- * cut: listed, recorded, its holder closed on purpose.
- */
-function cutByOneThatQuit(at: AlongPlaces, name: string): string {
-	const path = tree(at, name);
-	recorded(at, `s-cut-${name}`, QUEST, QUIT);
-	holds(at, path, [`s-cut-${name}`]);
-	return path;
-}
+const machine = () => alongMachine(made);
 
 /** The done file of `name`'s carry in `at`, naming `trees`. */
 function wentUnder(
@@ -281,7 +179,7 @@ describe("the trees of a quest that go with a session's own carry", () => {
 	it("are all left while a host's roster keeps another session of the quest, however long ago its record was closed", async () => {
 		const at: AlongPlaces = {
 			...machine(),
-			kept: () => new Map([["s-kept", "work-background"]]),
+			rosters: () => rostersKeep(["s-kept", "work-background"]),
 		};
 		const listed = cutByOneThatQuit(at, "listed");
 		lists(at, QUEST, [listed]);
@@ -305,7 +203,7 @@ describe("the trees of a quest that go with a session's own carry", () => {
 	it("leave one whose holder a host's roster keeps, though its record says it quit", async () => {
 		const at: AlongPlaces = {
 			...machine(),
-			kept: () => new Map([["s-cut-kept", "work-attended"]]),
+			rosters: () => rostersKeep(["s-cut-kept", "work-attended"]),
 		};
 		const held = cutByOneThatQuit(at, "kept");
 		lists(at, QUEST, [held]);

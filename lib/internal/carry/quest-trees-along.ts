@@ -69,7 +69,7 @@ import {
 	parseSessionRecord,
 	type SessionRecord,
 } from "../quest/sessions/session-registry.ts";
-import { rosterHolds } from "../session/host-holds.ts";
+import { type RostersRead, rostersRead } from "../session/host-holds.ts";
 import { treeRecordDir, treesHeldByNow } from "../work-records.ts";
 import { doneFileOf, doneNames, readHandover } from "./handover.ts";
 import { folderNamed } from "./held-once.ts";
@@ -119,8 +119,11 @@ export interface AlongPlaces {
 	readonly now?: () => number;
 	/** How long the tree records may take to read. */
 	readonly within?: number;
-	/** The conversations the hosts' rosters keep, by session id; `rosterHolds` by default. */
-	readonly kept?: () => ReadonlyMap<string, string>;
+	/**
+	 * What the hosts' rosters here keep and which of them couldn't be
+	 * read, from one reading of each; `rostersRead` by default.
+	 */
+	readonly rosters?: () => RostersRead;
 	/** Reads the tree records; off the thread by default (`recordsOff`). */
 	readonly read?: (dir: string) => Promise<RecordsRead>;
 }
@@ -243,11 +246,8 @@ export async function questTreesAlong(
 			"this session's own record wasn't among those read, so who else is on this machine can't be told",
 		);
 	}
-	const gone = goneBy(
-		sessions,
-		(places.kept ?? rosterHolds)(),
-		(places.now ?? Date.now)(),
-	);
+	const kept = (places.rosters ?? rostersRead)().holds;
+	const gone = goneBy(sessions, kept, (places.now ?? Date.now)());
 	for (const record of sessions.values()) {
 		if (record.quest !== quest || record.sessionId === session) continue;
 		if (gone(record.sessionId)) continue;
