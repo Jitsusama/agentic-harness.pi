@@ -26,6 +26,18 @@
  * as they lead, so every record of the folder is read: one must say a
  * carry made it, and none may name another session.
  *
+ * A tree the room's own work tool cut has no carry's record: its
+ * session left the room with it and comes back to it. It is put
+ * aside too where the carried tree builds on it, which git says in
+ * the carried clone, never in the tree that stands there: it is on
+ * the carried branch, at a commit the carried head has behind it. So
+ * what comes holds every commit that tree stands at, and the tree is
+ * kept whole all the same. One that was committed in since it left,
+ * or stands on another branch or none, or that the carried tree
+ * comes back to with nothing committed since, stays, and the
+ * arrival is refused as before: the cost is that a return with only
+ * unsaved edits is still refused on the room that cut its tree.
+ *
  * The records name a path, and a path outlives what stood at it. So
  * the record must also say which folder its arrival made
  * ([`stands-as.ts`](stands-as.ts)), and the one standing there must
@@ -137,6 +149,14 @@ interface Asking {
  * move to ({@link standsAs}): the records are matched against that
  * one, so a folder swapped in and out around this asking isn't put
  * aside on another's record. Left out, what stands there is looked at.
+ *
+ * A tree the room's own work tool cut has that tool's record and no
+ * carry's. It is the session's own all the same where `builtOn` says
+ * the carried tree builds on it: it stands on the carried branch at a
+ * commit the carried head has behind it, so what comes is that tree
+ * with more. Then no record says which folder an arrival made or
+ * which carries came, so those are not asked: the session alone must
+ * hold it, with no pi running it and nothing working in it.
  */
 export function notOwnEarlier(
 	asking: Asking,
@@ -145,6 +165,7 @@ export function notOwnEarlier(
 	runs: () => boolean,
 	working: Working = workingIn,
 	seen?: string,
+	builtOn = false,
 ): string | undefined {
 	const { session, carry } = asking;
 	let held: ReturnType<ArrivalMemory["recall"]>;
@@ -164,15 +185,39 @@ export function notOwnEarlier(
 	const made = trees
 		.filter((tree) => tree.providerId === CARRIED)
 		.map(arrivedOf);
-	if (made.length === 0) {
-		return "the work tool's records don't say a carry made it";
+	if (made.length === 0 && !builtOn) {
+		return "the work tool's records don't say a carry made it, nor does it stand on the carried tree's branch at a commit the carried one builds on";
 	}
 	const alone = (sessions: unknown) =>
 		Array.isArray(sessions) && sessions.length === 1 && sessions[0] === session;
 	if (!trees.every((tree) => alone(tree.sessions))) {
 		return `the work tool's records don't say this session alone holds it, ${STAYS}`;
 	}
-	const stands = seen ?? standsAs(at);
+	const unmade =
+		made.length === 0
+			? undefined
+			: notMadeBy(made, carry, seen ?? standsAs(at));
+	if (unmade !== undefined) return unmade;
+	if (runs()) {
+		return "a pi on this machine runs this session by now, or its record here can't say that none does, so the tree may be the one it works in";
+	}
+	const there = working(at).map((one) =>
+		typeof one === "number" ? `process ${one}` : `session ${one}`,
+	);
+	if (there.length === 0) return undefined;
+	return `${there.join(" and ")} ${there.length === 1 ? "works" : "work"} in it`;
+}
+
+/**
+ * Why the folder that `stands` isn't one the arrivals on record
+ * `made`, or is one the `carry` arriving came to before; nothing
+ * where it is one of theirs and this carry is new to it.
+ */
+function notMadeBy(
+	made: readonly ReturnType<typeof arrivedOf>[],
+	carry: string | undefined,
+	stands: string | undefined,
+): string | undefined {
 	if (stands === undefined || !made.some((one) => one.stood === stands)) {
 		return `the work tool's records don't say an arrival made the folder that stands there, so it may be one put there since, ${STAYS}`;
 	}
@@ -182,14 +227,7 @@ export function notOwnEarlier(
 	if (made.some((one) => one.carries.includes(carry))) {
 		return "this carry arrived here before, so what stands there holds what the session did since";
 	}
-	if (runs()) {
-		return "a pi on this machine runs this session by now, or its record here can't say that none does, so the tree may be the one it works in";
-	}
-	const there = working(at).map((one) =>
-		typeof one === "number" ? `process ${one}` : `session ${one}`,
-	);
-	if (there.length === 0) return undefined;
-	return `${there.join(" and ")} ${there.length === 1 ? "works" : "work"} in it`;
+	return undefined;
 }
 
 /** Whether `path` is a folder, not a link to one. */

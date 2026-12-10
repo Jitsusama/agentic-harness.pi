@@ -299,7 +299,9 @@ describe("a tree that stands at a returning session's place and isn't its own to
 		expect(printOf(tree), "everything in the tree").toBe(stood);
 	});
 
-	// A tree the work tool cut is released and swept by who cut it.
+	// A tree the work tool cut is released and swept by who cut it,
+	// unless the carried one builds on it (earlier-tree-cut.test.ts):
+	// this one comes back on a history of its own.
 	it("stays where the records say something other than a carry made it", async () => {
 		const { room, records, tree, from, stood } = await returning();
 		rewritten(records, (record) => ({ ...record, providerId: "git-worktree" }));
@@ -307,7 +309,9 @@ describe("a tree that stands at a returning session's place and isn't its own to
 		const { whole, why } = await arriveOn(made, room, from, { records });
 
 		expect(why).toBe(
-			stays("the work tool's records don't say a carry made it"),
+			stays(
+				"the work tool's records don't say a carry made it, nor does it stand on the carried tree's branch at a commit the carried one builds on",
+			),
 		);
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
