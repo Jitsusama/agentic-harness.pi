@@ -56,9 +56,11 @@ plain pi left open keeps the folder of every session it ran through,
 each to its own quota. One machine held 113 folders and 13 GiB that
 way on 10 December, every owner alive. A session's start runs the
 pass, awaited by nothing and at most once a day for the machine, by a
-stamp in the root. It takes minted payloads only, never a folder or
-its ownership record. The cost is a handle cited over a week ago, in
-a session still open, answering that it is no longer available.
+stamp in the root; where the stamp can't be written, as on a disk
+with no room, the pass walks all the same. It takes minted payloads
+only, never a folder or its ownership record. The cost is a handle
+cited over a week ago, in a session still open, answering that it
+is no longer available.
 
 A handle can expire after plain-pi quit, proven abandonment, quota
 eviction or a week unused. The query reports expiration rather than

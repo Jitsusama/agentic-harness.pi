@@ -223,7 +223,9 @@ export function createResultStore(deps: {
 function used(file: string): void {
 	try {
 		const now = new Date();
-		fs.utimesSync(file, now, now);
+		// The name itself and never what a link there points at, as
+		// the pass that goes by this date reads it.
+		fs.lutimesSync(file, now, now);
 	} catch {
 		// The date orders what goes first. The read has its answer.
 	}

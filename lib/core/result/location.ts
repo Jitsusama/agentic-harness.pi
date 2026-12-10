@@ -51,8 +51,9 @@ export const SESSION_QUOTA_BYTES = 256 * 1024 * 1024;
  * about, whoever owns its folder.
  *
  * A week, because a handle is cited in a conversation's context and
- * a week is past any turn that still shows one; what it costs when
- * wrong is one tool call run again.
+ * few turns still show one a week on; a conversation taken up again
+ * after longer may ask for one that went, and what that costs is one
+ * tool call run again.
  */
 export const RESULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 

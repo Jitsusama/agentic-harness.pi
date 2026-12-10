@@ -72,8 +72,8 @@ export async function ageStoredResults(
 	try {
 		return await aged(opts);
 	} catch {
-		// A root that can't be listed or stamped is left for the next
-		// start: nothing here is owed to anybody waiting.
+		// A root that can't be listed is left for the next start:
+		// nothing here is owed to anybody waiting.
 		return undefined;
 	}
 }
@@ -87,11 +87,14 @@ async function aged(opts: ResultAging): Promise<AgedResults | undefined> {
 	// waiting for the clock to pass it again could be waiting years.
 	if (last !== undefined && last <= began && began - last < opts.everyMs)
 		return undefined;
-	// Stamped before the walk, so a second session starting beside
-	// this one finds the pass begun rather than beginning its own. No
-	// root means nothing was ever stored, and the write says so by
-	// failing: this makes no folder.
-	await stamped(stamp, { began });
+	// Stamped before the walk, so a session starting after this one
+	// finds the pass begun rather than beginning its own. A stamp that
+	// can't be put holds nothing off, and the pass walks all the same:
+	// a disk with no room is when it is most owed, and then every
+	// start walks until one can say it did. No root means nothing was
+	// ever stored, and the listing says so by failing: this makes no
+	// folder.
+	await stamped(stamp, { began }).catch(() => undefined);
 	const took: AgedResults = { folders: 0, payloads: 0, bytes: 0 };
 	const before = began - opts.olderThanMs;
 	for (const entry of await fs.readdir(opts.root, { withFileTypes: true })) {
@@ -154,7 +157,9 @@ async function ageFolder(
 	try {
 		// Still a folder of its own: one swapped for a link since the
 		// root was listed would have this read another folder. It
-		// narrows that to the moment between these two lines.
+		// narrows that and does not close it, since each name below is
+		// read through this path again; what is taken there is still
+		// only a regular file with a minted payload's name.
 		if (!(await fs.lstat(dir)).isDirectory()) return;
 		entries = await fs.readdir(dir, { withFileTypes: true });
 	} catch {
