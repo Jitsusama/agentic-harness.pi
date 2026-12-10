@@ -182,8 +182,20 @@ describe("counting the host engine's folders", () => {
 
 		const count = await countEngineFolders(from);
 
+		expect(count.logsRead, "the logs were read").toBe(true);
 		expect(count.logStands).toEqual({ folders: 2, bytes: 300 });
 		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("looks no further than two folders beneath the sessions folder", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		await log(A, "--arrived--", "--work--", "--deeper--");
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(true);
+		expect(count.logGone).toEqual({ folders: 1, bytes: 100 });
 	});
 
 	it("calls no log gone where a folder of logs is a link it won't follow", async () => {
@@ -194,6 +206,109 @@ describe("counting the host engine's folders", () => {
 		await symlink(elsewhere, join(from.sessions, "--linked--"));
 
 		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(false);
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("calls no log gone where a link leads nowhere it can look", async () => {
+		// A link whose end is away, as a drive not mounted, may have logs
+		// behind it, and is asked nothing to find out.
+		await roster();
+		await folder(A, 100, 2);
+		await symlink(join(root, "away"), join(from.sessions, "--linked--"));
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(false);
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("calls no log gone where a link lies a folder down", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		const elsewhere = join(root, "logs-elsewhere");
+		await mkdir(elsewhere);
+		await mkdir(join(from.sessions, "--arrived--"));
+		await symlink(elsewhere, join(from.sessions, "--arrived--", "--linked--"));
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(false);
+		expect(count.logGone).toEqual(NONE);
+	});
+
+	it("reads a link named as a log as that log standing", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		await folder(B, 200, 2);
+		await mkdir(join(from.sessions, "--work--"));
+		await symlink(
+			join(root, "away"),
+			join(from.sessions, "--work--", `2026-12-01T00-00-00-000Z_${A}.jsonl`),
+		);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logsRead, "the logs were read").toBe(true);
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
+		expect(count.logGone).toEqual({ folders: 1, bytes: 200 });
+	});
+
+	it("reads the account's own folder beside the one pi is told", async () => {
+		// The sweeper's variables may name a folder its hosts' don't: a
+		// log standing in either stands.
+		await roster();
+		await folder(A, 100, 2);
+		await folder(B, 200, 2);
+		const named = join(root, "named");
+		const home = join(root, "home");
+		const own = join(home, ".pi", "agent", "sessions", "--work--");
+		await mkdir(named);
+		await mkdir(own, { recursive: true });
+		await writeFile(join(own, `2026-12-01T00-00-00-000Z_${A}.jsonl`), "{}\n");
+		const { sessions: _, ...rest } = from;
+
+		const count = await countEngineFolders({
+			...rest,
+			env: { PI_CODING_AGENT_SESSION_DIR: named, HOME: home },
+		});
+
+		expect(count.logsRead, "the logs were read").toBe(true);
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
+		expect(count.logGone).toEqual({ folders: 1, bytes: 200 });
+	});
+
+	it("reads the account's own folder where the one pi is told isn't there", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		const home = join(root, "home");
+		const own = join(home, ".pi", "agent", "sessions");
+		await mkdir(own, { recursive: true });
+		await writeFile(join(own, `2026-12-01T00-00-00-000Z_${A}.jsonl`), "{}\n");
+		const { sessions: _, ...rest } = from;
+
+		const count = await countEngineFolders({
+			...rest,
+			env: { PI_CODING_AGENT_SESSION_DIR: join(root, "none"), HOME: home },
+		});
+
+		expect(count.logsRead, "the logs were read").toBe(true);
+		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
+	});
+
+	it("calls no log gone where neither folder is there", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		const { sessions: _, ...rest } = from;
+
+		const count = await countEngineFolders({
+			...rest,
+			env: {
+				PI_CODING_AGENT_SESSION_DIR: join(root, "none"),
+				HOME: join(root, "home"),
+			},
+		});
 
 		expect(count.logsRead, "the logs were read").toBe(false);
 		expect(count.logGone).toEqual(NONE);
@@ -212,9 +327,12 @@ describe("counting the host engine's folders", () => {
 
 		const count = await countEngineFolders({
 			...rest,
-			env: { PI_CODING_AGENT_SESSION_DIR: named },
+			// A home of the case's own, so no machine's logs are read, and
+			// a count that ignored these would read none.
+			env: { PI_CODING_AGENT_SESSION_DIR: named, HOME: join(root, "home") },
 		});
 
+		expect(count.logsRead, "the logs were read").toBe(true);
 		expect(count.logStands).toEqual({ folders: 1, bytes: 100 });
 	});
 
