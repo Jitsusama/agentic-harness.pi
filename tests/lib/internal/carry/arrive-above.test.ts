@@ -275,8 +275,9 @@ describe("arriving with a session whose quest has quests above it", () => {
 		const from = await treesAlone();
 		saying(from, ABOVE, { quest: "QEST-20261103-OTHERQ" }, QUEST);
 
-		const { left } = await arrivedTelling(from, true, QUEST);
+		const { whole, left } = await arrivedTelling(from, true, QUEST);
 
+		expect(whole, "it arrived whole, so its done file was read").toBe(true);
 		expect(left).toEqual([]);
 	});
 

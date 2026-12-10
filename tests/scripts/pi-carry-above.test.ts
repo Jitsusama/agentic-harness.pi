@@ -430,8 +430,14 @@ describe("pi-carry, with a quest that has quests above it", () => {
 	// its own file didn't come. The room's quests hold the quest alone,
 	// so a session that came would read the one above from a copy.
 	it.each([
-		["trees no session held, which leave the copy a session's carry laid", QUEST],
-		["a session whose own file didn't come, which lays its quest's copy", SESSION],
+		[
+			"trees no session held, which leave the copy a session's carry laid",
+			QUEST,
+		],
+		[
+			"a session whose own file didn't come, which lays its quest's copy",
+			SESSION,
+		],
 	])(
 		"says nothing of the quests above for %s",
 		async (_, asked) => {

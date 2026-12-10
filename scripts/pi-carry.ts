@@ -194,7 +194,6 @@ import {
 	everyRealmsDir,
 	roomShared,
 	sessionsDir,
-	sharedQuestsRoot,
 	whyRealmsUnlisted,
 } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
@@ -226,6 +225,15 @@ function refuse(why: string): never {
  */
 function logTiming(act: Act, timed: Timed): undefined {
 	return keepTiming("pi-carry", act, timed);
+}
+
+/** This machine's quests, where a session's own pi reads them. */
+async function questsRoot(): Promise<string> {
+	const config = await loadPackageConfig();
+	const section = config.ok
+		? getSection(config.config, QUEST_WORKFLOW_SLUG, parseQuestWorkflowConfig)
+		: { value: {} };
+	return resolveQuestsRoot(section.value, dataDir("quest-workflow"));
 }
 
 if (asksForHelp(process.argv.slice(2))) {
@@ -556,15 +564,21 @@ if (arriving) {
 	// hand types to try it again.
 	const again = whole ? undefined : triedAgainBy(quest, from, session);
 	const ended = { at, whole, said, ...(again ? { again } : {}) };
+	// Whether a pi starts here for the quests above to lead: only for a
+	// whole arrival that placed a session's log, never for trees alone.
+	const led =
+		whole &&
+		said.some((line) => line.kind === "sessions" && line.sessions.length > 0);
 	// The quests above whose README it reads from a carried copy, since
 	// this machine's quests hold none (above-copied.ts): on a room, where
-	// copies are laid, and of a whole arrival, which starts a pi.
-	const shared = whole && onRoom() ? sharedQuestsRoot() : undefined;
+	// copies are laid, walked from the root its own pi reads them in.
 	const copied =
-		shared === undefined ? [] : readFromCopies(shared, workspaces, quest);
+		led && onRoom()
+			? readFromCopies(await questsRoot(), workspaces, quest)
+			: [];
 	if (copied.length > 0) {
 		process.stderr.write(
-			`pi-carry: ${session} reads the README of each of ${copied.join(", ")} from a copy its carry brought, since this machine's quests hold none; sharing each with ${thisMachine()} by name cures it.\n`,
+			`pi-carry: ${session} reads the README of each of ${copied.join(", ")} from a copy a carry brought, since this machine's quests hold none; sharing each with ${thisMachine()} by name cures it.\n`,
 		);
 	}
 	// What became of each steer of the READMEs above, once it is told.
@@ -630,15 +644,10 @@ if (arriving) {
 			: ["the READMEs above its own that it reads from carried copies"]),
 	].join(" and ");
 	const tell = (): void => {
-		tellLeft(steerRoot(), session, leftWhere, {
-			answered: onAnother,
-			whole,
-			unseen,
-			before: kept,
-			...(record === undefined ? {} : { record }),
-		});
-		// One that isn't whole starts no pi here for them to lead.
-		if (whole) {
+		// First, since it never throws and its outcomes are kept, where
+		// the steer of the logs left can throw. One that starts no pi
+		// here has none for them to lead.
+		if (led) {
 			above = tellOfAbove(
 				steerRoot(),
 				session,
@@ -655,6 +664,13 @@ if (arriving) {
 				);
 			}
 		}
+		tellLeft(steerRoot(), session, leftWhere, {
+			answered: onAnother,
+			whole,
+			unseen,
+			before: kept,
+			...(record === undefined ? {} : { record }),
+		});
 		if (onAnother && what !== "") {
 			process.stderr.write(
 				`pi-carry: ${session} isn't steered of ${what}, since a copy of it here may answer its address${record === undefined ? "" : `: its arrival's record names them, ${oneLine(record)}`}.\n`,
@@ -747,15 +763,11 @@ if (arriving) {
 const { to } = values;
 if (!isMachineName(to)) refuse("Say which machine it goes to, with --to.");
 if (to === thisMachine()) refuse(`${quest} is on ${to} already.`);
-const config = await loadPackageConfig();
-const section = config.ok
-	? getSection(config.config, QUEST_WORKFLOW_SLUG, parseQuestWorkflowConfig)
-	: { value: {} };
 const here = questHere(
 	quest,
 	{
 		registry: sessionRegistryDir(),
-		quests: resolveQuestsRoot(section.value, dataDir("quest-workflow")),
+		quests: await questsRoot(),
 		treeRecords: treeRecordDir(),
 		sessionStore: sessionsDir(home),
 		workspaces,
