@@ -47,11 +47,18 @@
  * (extensions/review-integration/asked.ts).
  */
 
-/** A word that says to post, as a person says it to another. */
-const SAYS_TO_POST = /\b(?:post|send|publish|submit|ship)\b|\bgo\s+ahead\b/i;
+import {
+	APOSTROPHE,
+	keepsThePost,
+	LANDS_A_REVIEW,
+	saysAReviewIsPosted,
+} from "./says-to-post-a-review.ts";
 
-/** An apostrophe as it is typed, well or badly. */
-export const APOSTROPHE = "['\u2019\u2018`;]";
+/** A word that says to post, as a person says it to another. */
+const SAYS_TO_POST = new RegExp(
+	`\\b(?:post|send|publish|submit|ship)\\b|\\bgo\\s+ahead\\b|\\b${LANDS_A_REVIEW}\\b`,
+	"i",
+);
 
 /** A word that says no: "don't", "do not", "not", "never", "shouldn't", "can't" and their like. */
 /** A word that says no, as it stands before what it turns down. */
@@ -68,7 +75,7 @@ export const NO = `(?:don${APOSTROPHE}?t|(?:does|did|should|would|could|ca|wo|mu
  * "post them. Actually don't." does.
  */
 const SAYS_NOT_TO_POST = new RegExp(
-	`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|ask|be)\\b)\\s+(?:[\\w'\u2019-]+\\s+){0,4}?(?:\\w+-)?(?:post|send|publish|submit|ship|go\\s+ahead)\\b` +
+	`(?<!\\bwhy\\s+)\\b${NO}(?!\\s+(?:forget|hesitate|wait|delay|worry|mind|care|bother|ask|be)\\b)\\s+(?:[\\w'\u2019-]+\\s+){0,4}?(?:\\w+-)?(?:post|send|publish|submit|ship|go\\s+ahead|${LANDS_A_REVIEW})\\b` +
 		`|\\b(?:don${APOSTROPHE}?t|do\\s+not)\\s*(?:[.!,;]|$)`,
 	"i",
 );
@@ -95,6 +102,34 @@ export function asksToPost(typed: string): boolean {
 	return (
 		lines.some((line) => SAYS_TO_POST.test(line)) && !lines.some(saysNotToPost)
 	);
+}
+
+/**
+ * Whether what the person typed says to post a review: one line of
+ * it, outside a quote, says a review is to be posted ("land a new
+ * review", "write up your feedback and send it"), and no line says
+ * not to post. A line that asks about a review, or thanks for one,
+ * says to post none. This is the word for a review not yet written,
+ * so it is read by the one line: "review the second. go ahead" over
+ * two lines says to post nothing written since. But that line and
+ * every line after it may keep the post for the person: "land a new
+ * review", then "let me read it first" on the next, posts nothing.
+ */
+export function asksToPostAReview(typed: string): boolean {
+	if (!asksToPost(typed)) return false;
+	const lines = typed
+		.split("\n")
+		.filter((line) => !line.trim().startsWith(">"));
+	const said = lines.findIndex(postsAReview);
+	return said >= 0 && !lines.slice(said).some(keepsThePost);
+}
+
+/**
+ * Whether one line says to post a review: it says a review is
+ * posted, and asks for one.
+ */
+function postsAReview(line: string): boolean {
+	return saysAReviewIsPosted(line) && asksOne(line);
 }
 
 /**

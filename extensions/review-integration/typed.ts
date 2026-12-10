@@ -29,7 +29,18 @@
  *   showing, and the reviews waited for it a second time. A showing
  *   in a later run takes a later line, as does a draft he had read
  *   in another form, and one begun after he typed: "go ahead", said
- *   of something else, opens no review written since. A run is
+ *   of something else, opens no review written since. A line that
+ *   itself says to post a review is the exception: on 10 December
+ *   his "land a new review" began the run that wrote the review and
+ *   showed it, and the publish waited for a second line, since the
+ *   word he gave came before there was a draft. Such a line reaches
+ *   a draft the run that reads it shows, where he had read no form
+ *   of that draft when he typed: one he had read goes as he read it
+ *   or takes a later line, and what a run his line waits behind
+ *   writes was written without it, as is what a run another's
+ *   words began writes. A draft something was posted of is
+ *   forgotten as shown, since a change keeps one draft for every
+ *   review of it and the next it holds is another review. A run is
  *   counted by its end, so one pi tried again reads as two, and a
  *   word typed before the retry is asked for again. A later line of
  *   his without one closes it; whether a line with one is a question
@@ -90,7 +101,10 @@ import {
 	linksPointedAt,
 	readsALink,
 } from "../../lib/core/review/posting/pointed.ts";
-import { asksToPost } from "../../lib/core/review/posting/posting.ts";
+import {
+	asksToPost,
+	asksToPostAReview,
+} from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import {
@@ -113,6 +127,7 @@ import {
 	pointedAt,
 } from "./asked.ts";
 import {
+	begunByOthers,
 	noteBegun,
 	noteNamed,
 	noteRunOver,
@@ -135,6 +150,11 @@ interface Line {
 	readonly text: string;
 	/** Whether it holds a word that says to post. */
 	readonly asks: boolean;
+	/**
+	 * Whether it says to post a review. A record a build before this
+	 * one kept has none, and is read as not saying so.
+	 */
+	readonly ofAReview?: boolean;
 	/** When it was typed. */
 	readonly at: number;
 	/** How many showings there had been here when it was typed. */
@@ -152,6 +172,13 @@ interface Line {
 	 * a line typed since its showing.
 	 */
 	readonly unseen?: ReadonlySet<string>;
+	/**
+	 * The drafts he had been shown in some form when it was typed: a
+	 * line that says to post a review is about what he read of them,
+	 * and reaches no other form. A record a build before this one kept
+	 * has none, and held no line that said to post a review either.
+	 */
+	readonly read?: ReadonlySet<string>;
 	/** The drafts a call has tried a send of on it. */
 	readonly used: Set<string>;
 }
@@ -362,6 +389,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		state.last = {
 			text,
 			asks: asksToPost(text),
+			ofAReview: asksToPostAReview(text),
 			at: Date.now(),
 			order: state.order,
 			// One typed to wait for the run going begins the next.
@@ -370,6 +398,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 			unseen: new Set(
 				[...(state.drafted ?? [])].filter((id) => !state.shown.has(id)),
 			),
+			read: new Set(state.shown.keys()),
 			used: new Set(),
 		};
 	});
@@ -520,6 +549,18 @@ export function noteShown(ctx: ExtensionContext, draft: DraftAsShown): void {
 	});
 }
 
+/**
+ * Something of the draft of this id was posted from `ctx`'s session.
+ * A change keeps one draft for every review of it, so what it holds
+ * next is another review: neither a form of what he read, nor one
+ * that stood when he next types.
+ */
+export function notePosted(ctx: ExtensionContext, id: string): void {
+	const state = heard(ctx);
+	state.shown.delete(id);
+	state.drafted?.delete(id);
+}
+
 /** A typed word that lets one draft be published, for one call. */
 export interface TypedGrant {
 	/** The call is about to try a send: the word is used from here. */
@@ -550,13 +591,26 @@ function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
 	// what he reads as it ends is what it shows. A showing in a run his
 	// line neither was typed in nor began is one he has said nothing
 	// of, as is a draft he had read in another form, or one begun after.
+	// But a line that says to post a review is his word for the review
+	// the run that reads it writes: a draft that run shows, of which
+	// he had read no form when he typed. The run is told by a count,
+	// which a line queued behind another's words gets wrong, so a run
+	// another's words began is never the one.
+	const inItsRun =
+		line?.reaches !== undefined &&
+		shown.run !== undefined &&
+		shown.run <= line.reaches;
+	const writtenOnIt =
+		inItsRun &&
+		line?.ofAReview === true &&
+		shown.run === line.reaches &&
+		line.read?.has(draft.id) === false &&
+		!begunByOthers(ctx);
 	const since =
 		line !== undefined &&
 		(line.order >= shown.order ||
-			(line.reaches !== undefined &&
-				shown.run !== undefined &&
-				shown.run <= line.reaches &&
-				line.unseen?.has(draft.id) === true));
+			(inItsRun && line.unseen?.has(draft.id) === true) ||
+			writtenOnIt);
 	if (
 		line === undefined ||
 		!line.asks ||

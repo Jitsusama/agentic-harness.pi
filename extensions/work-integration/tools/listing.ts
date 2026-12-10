@@ -226,6 +226,19 @@ export async function releaseTree(
 		);
 	}
 
+	// A carried tree's record is what its session's return finds the
+	// tree by, and no provider is registered for one: before this it
+	// was refused as waiting on a provider to load, or, where git
+	// wouldn't run in it, set aside whole and its record forgotten.
+	// Refusing gives the return its record, and costs a move by hand
+	// once the session is done here; a record whose folder is gone is
+	// dropped when next read.
+	if (found.providerId === CARRIED) {
+		return refuse(
+			`${GLYPH.refused} ${found.identity.key} came here by a carry, and this tool gives no carried tree back: its record is what the session's return finds the tree by. It is still at ${displayPath(found.path)} and still listed. Once the session has gone on for good, move the tree out by hand, and its record goes with it.`,
+		);
+	}
+
 	// Git won't run in it, so neither its status nor its provider's
 	// removal can, and it had no way back but by hand. Only a tree cut
 	// where this tool cuts them, and refused for itself rather than for
