@@ -60,7 +60,10 @@
  * tree's own git folder. And only programs are put aside: a tree's
  * `core.worktree` still names the folder an `add` reads. A
  * git that names no tree with `-C` first runs as
- * asked: a carry away runs none. So do the looks before a carry, at
+ * asked: a carry away runs only those that ask the room's store
+ * which commits it holds and where its branches stand
+ * (lib/core/work/carry.ts), which read no tree and none of a tree's
+ * settings. So do the looks before a carry, at
  * which branch a tree is on and whether a rebase is halted in it
  * (stays-here.ts, the work tool's rebase), and the look at whether
  * git reads a tree in a snapshot a carry doesn't take (last-copy.ts):
@@ -76,6 +79,7 @@ import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
+import { isRoom } from "../away/room.ts";
 import {
 	gitlinksOf,
 	KEPT_CLOSED,
@@ -95,9 +99,29 @@ import { ownSettingsAside } from "../sandbox/own-settings.ts";
 import { GIT_REFUSED, roomWrites } from "../sandbox/tree-git.ts";
 import { GIT_GAVE_UP } from "./last-copy.ts";
 
-/** A room, as far as a carry's git is held on it: the trees its sessions share. */
+/**
+ * A room, as far as a carry's git is held on it: the trees its sessions
+ * share, and the store those trees are made from, where a carry away
+ * is to bring what it lacks (lib/core/work/carry.ts).
+ */
 export interface RoomTrees {
 	readonly trees: string;
+	readonly store?: string;
+}
+
+/**
+ * The room a carry to the machine `to` leaves, as its git is held:
+ * `room`, with its store only where `to` is a room too. Only a room
+ * makes an arriving tree from its store alone; any other machine
+ * fetches what a bundle left out, so the pushed commits would be sent
+ * it for nothing, and a tree cut past the store's trunk could be
+ * refused for a bundle that machine never needed.
+ */
+export function roomLeftFor(
+	to: string,
+	room: RoomTrees | undefined,
+): RoomTrees | undefined {
+	return room === undefined || isRoom(to) ? room : { trees: room.trees };
 }
 
 /** How long a reading of a tree's settings may take. */

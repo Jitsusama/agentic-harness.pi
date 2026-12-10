@@ -109,6 +109,9 @@ describe("pi-carry, with a quest that has quests above it", () => {
 			),
 		);
 		expect(record.whole, "it came whole").toBe(true);
+		expect(record, "and names no words to try it again").not.toHaveProperty(
+			"again",
+		);
 		expect(record.unlaid).toMatch(
 			/^The READMEs of the quests above QEST-20261107-CARRY7 weren't laid: .*is a link or no folder/,
 		);

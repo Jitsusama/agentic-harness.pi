@@ -50,6 +50,7 @@ import {
 } from "../../../lib/internal/fence/fence-declaration.ts";
 import { declaredSandbox } from "../../../lib/internal/fence/fence-lifted.ts";
 import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
+import type { CwdSource } from "../../../lib/internal/quest/reopening/reopen.ts";
 import {
 	FIRST_TEXT_VARIABLE,
 	FIRST_WORDS_VARIABLE,
@@ -120,6 +121,16 @@ export interface HeldSpawn {
 	readonly resumes?: string;
 	/** The folder spawn resolved, on this machine. */
 	readonly cwd: string;
+	/**
+	 * What chose that folder. The call itself chose it for the machine it
+	 * starts on where it named it, or where the session it reopens ran
+	 * there: pi finds a session only among the logs of the folder it
+	 * starts in, so a reopen in a folder of its own would open a pi with
+	 * no session, where a node that hasn't the folder says so. Any other,
+	 * or none said, is a folder spawn resolved here, the asker's own or
+	 * its quest's tree, which another machine holds only by chance.
+	 */
+	readonly cwdSource?: CwdSource | "given";
 	/** The person's home here. */
 	readonly home: string;
 	/** The quest the new session loads. */
@@ -1100,8 +1111,10 @@ function roomRefuses(asked: HeldSpawn): string | undefined {
  * it is, or for another the folder's place within home, since that
  * machine's home is elsewhere (/home/joel here is /Users/joel on a
  * Mac). A room's own folder, under `/world`, is the same on every room,
- * so it is named as it is. Any other folder outside home names nothing
- * there, so its node begins the session in its home.
+ * so it is named as it is, though a lane's own under a room's trees is
+ * one room's alone and is the caller's to leave out (spawnHeld). Any
+ * other folder outside home names nothing there, so its node begins
+ * the session in its home.
  */
 export function folderFor(
 	cwd: string,
@@ -1187,9 +1200,21 @@ export async function spawnHeld(
 		const refusal = roomRefuses(asked);
 		if (refusal !== undefined) return { ok: false, refusal };
 	}
-	const asks =
+	const resolved =
 		(onRoom ? roomFolderFor(asked.cwd, asked.home) : undefined) ??
 		folderFor(asked.cwd, asked.home, here);
+	// A lane's folder under a room's trees is one room's alone, so one
+	// spawn resolved here is the asker's own, which no other machine
+	// holds: a room's node began a pi in the worker's home for it and
+	// answered as started, and a node that refuses a folder it hasn't
+	// starts nothing. Only a lane the call itself chose is named as it is.
+	const chose = asked.cwdSource === "given" || asked.cwdSource === "reopened";
+	const asks = !here && !chose && isRoomLane(resolved) ? undefined : resolved;
+	// Said, since a command written for that folder runs elsewhere.
+	const aside =
+		asks === resolved
+			? ""
+			: ` ${resolved} is a folder of this machine's alone, so the start named none of it; a folder that stands on ${asked.machine}, given as cwd, is named as it is.`;
 	// A room's node runs as its own account, which can't enter the
 	// worker's home, where a start naming no folder of the room's begins:
 	// its holder ended there with "Permission denied" before the room's
@@ -1219,7 +1244,7 @@ export async function spawnHeld(
 			return {
 				ok: true,
 				planned: true,
-				message: `${chosenFor(asked)}Would ${sharing}ask ${asked.machine}'s mycelium node to start a held session in ${where}, running: ${asked.command}, and open no window. Nothing was started.`,
+				message: `${chosenFor(asked)}Would ${sharing}ask ${asked.machine}'s mycelium node to start a held session in ${where}, running: ${asked.command}, and open no window. Nothing was started.${aside}`,
 				details: {
 					machine: asked.machine,
 					needs: asked.needs.map(needWords),
@@ -1236,7 +1261,7 @@ export async function spawnHeld(
 		return {
 			ok: true,
 			planned: true,
-			message: `${chosenFor(asked)}Would ${sharing}ask ${asked.machine}'s mycelium node to start a held session in ${where}, running: ${asked.command}; then open a ${planned.plan.layout} through ${describePlan(planned.plan)} on the words it answers. Nothing was started.`,
+			message: `${chosenFor(asked)}Would ${sharing}ask ${asked.machine}'s mycelium node to start a held session in ${where}, running: ${asked.command}; then open a ${planned.plan.layout} through ${describePlan(planned.plan)} on the words it answers. Nothing was started.${aside}`,
 			details: {
 				machine: asked.machine,
 				needs: asked.needs.map(needWords),
@@ -1404,7 +1429,7 @@ export async function spawnHeld(
 	return outcome.ok
 		? {
 				...outcome,
-				message: `${outcome.message}${unmade}${unshared}`,
+				message: `${outcome.message}${aside}${unmade}${unshared}`,
 				...(named ? { named } : {}),
 			}
 		: { ...outcome, refusal: `${outcome.refusal}${unmade}${unshared}` };

@@ -89,6 +89,9 @@ const LEFT = {
 	whole: false,
 	why: expect.stringContaining("Stopped while waiting for"),
 	lacking: [`${SESSION}.done.json`],
+	again: expect.stringContaining(
+		`type: pi-carry arrive ${QUEST} --from elsewhere-machine --session ${SESSION}. `,
+	),
 };
 
 describe("pi-carry, arriving", () => {
@@ -105,6 +108,12 @@ describe("pi-carry, arriving", () => {
 			`${SESSION}.arrival.json`,
 		);
 		expect(JSON.parse(readFileSync(left, "utf8"))).toEqual(LEFT);
+		expect(
+			JSON.parse(
+				readFileSync(join(scratch, "arrivals", `${SESSION}.json`), "utf8"),
+			),
+			"its own record says the same words to try it again",
+		).toMatchObject({ whole: false, again: LEFT.again });
 		expect(
 			existsSync(join(scratch, "handover", "outbox")),
 			"no outbox made where no node takes one home",
