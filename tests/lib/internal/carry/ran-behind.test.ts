@@ -50,8 +50,11 @@ const NEEDED = [
 	"extensions/secret-scrub-interceptor/index.ts",
 ];
 
+const HASH = "0123456789abcdfghijklmnpqrsvwxyz";
+const ANOTHER_HASH = "zyxwvsrqpnmlkjihgfdcba9876543210";
+
 /** A store folder's name: a hash, then what it holds. */
-const stored = (holds: string) => `0123456789abcdfghijklmnpqrsvwxyz-${holds}`;
+const stored = (holds: string, hash: string = HASH) => `${hash}-${holds}`;
 
 /**
  * A room's store holding each harness named, whole but for those in
@@ -96,13 +99,23 @@ describe("the harness a session ran and the one in its place", () => {
 
 	it("are a room's harness it runs and the one its node laid, each by what its store folder holds", () => {
 		const ran = stored("harness-0.1.0-aaaaaaaa");
-		const laid = stored("harness-0.1.0-bbbbbbbb");
+		const laid = stored("harness-0.1.0-bbbbbbbb", ANOTHER_HASH);
 		const { store, link } = room([ran, laid], laid);
 
 		expect(ranBehind(join(store, ran), link)).toEqual({
 			ran: "harness-0.1.0-aaaaaaaa",
 			laid: "harness-0.1.0-bbbbbbbb",
 		});
+	});
+
+	// As an install's commit built again: one name is one harness's
+	// code, and a pair of the same name would tell nobody anything.
+	it("are nothing where a room's two store folders hold the same by name, built apart", () => {
+		const ran = stored("harness-0.1.0-aaaaaaaa");
+		const laid = stored("harness-0.1.0-aaaaaaaa", ANOTHER_HASH);
+		const { store, link } = room([ran, laid], laid);
+
+		expect(ranBehind(join(store, ran), link)).toBeUndefined();
 	});
 
 	it("are nothing where a room's seat runs the harness its node laid", () => {
@@ -120,10 +133,20 @@ describe("the harness a session ran and the one in its place", () => {
 		expect(ranBehind(join(store, ran), link)).toBeUndefined();
 	});
 
-	it("are nothing for code run from a tree, which no install or node names", () => {
+	it("are nothing for code run from a tree, which no install names, though a node's link is there", () => {
 		const tree = join(scratch(), "src", "harness");
 		mkdirSync(tree, { recursive: true });
+		const laid = stored("harness-0.1.0-bbbbbbbb");
 
-		expect(ranBehind(tree, join(scratch(), "no-such-link"))).toBeUndefined();
+		expect(ranBehind(tree, room([laid], laid).link)).toBeUndefined();
+	});
+
+	it("are nothing on a machine with no node's link", () => {
+		const ran = stored("harness-0.1.0-aaaaaaaa");
+		const { store } = room([ran], ran);
+
+		expect(
+			ranBehind(join(store, ran), join(scratch(), "no-such-link")),
+		).toBeUndefined();
 	});
 });

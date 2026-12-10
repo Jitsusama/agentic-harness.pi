@@ -5,9 +5,15 @@
  * told.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type LeavingBehind,
@@ -48,9 +54,44 @@ const leaving = (journal: boolean): LeavingBehind => ({
 	journal,
 });
 
-const NOTE = `[Automated message, no human input: a carry ran another harness than its machine's.] This session's carry to penelope was made by harness ${RAN}, which it ran on aquifer, where aquifer has ${LAID} in its place. So the move lacks whatever ${LAID} changed in how a session leaves: that is the leaving side's code, aquifer's. What places it on penelope is penelope's own harness, which this says nothing of.`;
+/** What the session is told of a carry made by `ran` where `laid` is in place. */
+const noteOf = (ran: string, laid: string) =>
+	`[Automated message, no human input: a carry runs another harness than its machine's.] A carry of this session to penelope is made by harness ${ran}, which it runs on aquifer, where aquifer has ${laid} in its place. So it leaves by ${ran}'s code, and whatever ${laid} does there that ${ran} doesn't, the move lacks: that is the leaving side's code, aquifer's. What places it on penelope is penelope's own harness, which this says nothing of.`;
 
-const LINE = `carry: s-1: Carried to penelope by harness ${RAN}, where aquifer has ${LAID} in its place: the move lacks whatever ${LAID} changed in how a session leaves.\n`;
+/** What a journal is told of the same. */
+const lineOf = (ran: string, laid: string) =>
+	`carry: s-1: A carry to penelope is made by harness ${ran}, where aquifer has ${laid} in its place: whatever ${laid} does that ${ran} doesn't in how a session leaves, the move lacks.\n`;
+
+const NOTE = noteOf(RAN, LAID);
+const LINE = lineOf(RAN, LAID);
+
+/** What a room's launcher needs of a harness before it starts one on it. */
+const NEEDED = [
+	"extensions/sandbox-file-interceptor/index.ts",
+	"extensions/shell-workflow/index.ts",
+	"extensions/secret-scrub-interceptor/index.ts",
+];
+
+/**
+ * A room's store holding the harness a seat runs and the one its node
+ * laid, each whole; answers the folder it runs and the node's link.
+ */
+function seated(
+	runs: string,
+	laid: string,
+): { readonly root: string; readonly link: string } {
+	const room = mkdtempSync(join(tmpdir(), "left-behind-room-"));
+	made.push(room);
+	for (const name of [runs, laid]) {
+		for (const file of NEEDED) {
+			mkdirSync(dirname(join(room, "store", name, file)), { recursive: true });
+			writeFileSync(join(room, "store", name, file), "");
+		}
+	}
+	const link = join(room, "node-harness");
+	symlinkSync(join(room, "store", laid), link);
+	return { root: join(room, "store", runs), link };
+}
 
 /** What standard error took while a case ran. */
 function journal(): string[] {
@@ -106,32 +147,100 @@ describe("a carry from a session that ran another harness than is in its place",
 	});
 
 	// A carry never stops for what it says.
-	it("answers both, and says it on standard error, where the note can't be written", async () => {
-		const written = journal();
-
-		const behind = await tellOfBehind(
-			running(OLD, LATEST),
-			leaving(false),
+	it.each<[string, () => void | Promise<void>]>([
+		[
+			"throws",
 			() => {
 				throw new Error("the conversation is gone");
 			},
-		);
+		],
+		["rejects", () => Promise.reject(new Error("the conversation is gone"))],
+	])(
+		"answers both, and says it on standard error, where the note %s",
+		async (_, note) => {
+			const written = journal();
 
-		expect(behind).toEqual({ ran: RAN, laid: LAID });
-		expect(written).toEqual([LINE]);
+			const behind = await tellOfBehind(
+				running(OLD, LATEST),
+				leaving(false),
+				note,
+			);
+
+			expect(behind).toEqual({ ran: RAN, laid: LAID });
+			expect(written).toEqual([LINE]);
+		},
+	);
+
+	it("answers both where standard error is closed and it has no other way to say it", async () => {
+		vi.spyOn(process.stderr, "write").mockImplementation(() => {
+			throw new Error("write EPIPE");
+		});
+
+		expect(
+			await tellOfBehind(running(OLD, LATEST), leaving(true), undefined),
+		).toEqual({ ran: RAN, laid: LAID });
 	});
 
-	it("holds the machine it goes to on one line in the journal", async () => {
+	// A machine's name, a session's and a folder's are words a file
+	// holds: none starts a line of its own in a journal.
+	it.each<[string, Partial<LeavingBehind>]>([
+		["the machine it goes to", { to: "penelope\ncarry: s-2: forged" }],
+		["the machine it leaves", { here: "aquifer\ncarry: s-2: forged" }],
+		["the session", { session: "s-1\ncarry: s-2: forged" }],
+	])("holds %s on one line in the journal", async (_, forged) => {
 		const written = journal();
 
 		await tellOfBehind(
 			running(OLD, LATEST),
-			{ ...leaving(true), to: "penelope\ncarry: s-2: forged" },
+			{ ...leaving(true), ...forged },
 			undefined,
 		);
 
 		expect(written).toHaveLength(1);
 		expect(written[0]?.trimEnd().split("\n")).toHaveLength(1);
+	});
+
+	// Which of the two is the newer isn't read: an install pointed back
+	// at an earlier version leaves a session on the later one.
+	it("says only what was read where its install was pointed back: which made the carry, and which is in place", async () => {
+		const written = journal();
+		const noted: string[] = [];
+
+		await tellOfBehind(running(LATEST, OLD), leaving(true), (text) => {
+			noted.push(text);
+		});
+
+		expect(noted).toEqual([noteOf(LAID, RAN)]);
+		expect(written).toEqual([lineOf(LAID, RAN)]);
+	});
+
+	it("names a room's two by what each store folder holds, read from the link it is given", async () => {
+		const written = journal();
+		const noted: string[] = [];
+		const { root, link } = seated(
+			"0123456789abcdfghijklmnpqrsvwxyz-harness-0.1.0-aaaaaaaa",
+			"zyxwvsrqpnmlkjihgfdcba9876543210-harness-0.1.0-bbbbbbbb",
+		);
+
+		const behind = await tellOfBehind(
+			root,
+			leaving(true),
+			(text) => {
+				noted.push(text);
+			},
+			link,
+		);
+
+		expect(behind).toEqual({
+			ran: "harness-0.1.0-aaaaaaaa",
+			laid: "harness-0.1.0-bbbbbbbb",
+		});
+		expect(noted).toEqual([
+			noteOf("harness-0.1.0-aaaaaaaa", "harness-0.1.0-bbbbbbbb"),
+		]);
+		expect(written).toEqual([
+			lineOf("harness-0.1.0-aaaaaaaa", "harness-0.1.0-bbbbbbbb"),
+		]);
 	});
 
 	it("says nothing and answers nothing where it runs the one in its place", async () => {
