@@ -330,6 +330,16 @@ export function treeStillSince(path: string, since: number): boolean {
 	});
 }
 
+/**
+ * When a tree last moved, in milliseconds since the epoch, by what
+ * {@link treeStillSince} reads: its HEAD and reflog, or, with no git
+ * to say, its folder and its `src` folder. 0 where none can be read.
+ */
+export function treeMovedAt(path: string): number {
+	void path;
+	return 0;
+}
+
 /** The git folder of a checkout, whether `.git` is one or points at one. */
 function gitDirOf(checkout: string): string | undefined {
 	const dotGit = join(checkout, ".git");

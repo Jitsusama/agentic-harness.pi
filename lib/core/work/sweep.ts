@@ -622,6 +622,12 @@ export interface SweepOutcome {
 	 */
 	idleProvidedStood?: number;
 	/**
+	 * How many of the other providers' ended trees were asked nothing,
+	 * an earlier sweep having kept each after a slow judging with
+	 * nothing it rested on moved since.
+	 */
+	othersStood?: number;
+	/**
 	 * How many day-idle worktrees it passed over unjudged, an earlier
 	 * sweep having kept each at a stamp that still reads the same.
 	 */
