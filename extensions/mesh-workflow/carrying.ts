@@ -92,6 +92,7 @@ import {
 	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
 import {
+	type Going,
 	type LeavingFrom,
 	roomRefusesOrdered,
 } from "../../lib/internal/carry/room-takes.ts";
@@ -188,9 +189,6 @@ export interface CarryingPlaces {
 /** What a note a carry writes into its conversation is typed as. */
 export const CARRY_NOTE = "mesh-carry-note";
 
-/** The machine a carry goes to, with its word where an order held one. */
-type Going = { readonly to: string; readonly takes?: string };
-
 /** `going` as a machine and its word, where only its name was given. */
 const goingTo = (going: string | Going): Going =>
 	typeof going === "string" ? { to: going } : going;
@@ -252,7 +250,22 @@ function leavingFrom(places: CarryingPlaces): LeavingFrom {
  * an ordered carry's does, judges each look the carry takes at its
  * trees, so one taken up after the order's own look is judged by it
  * too.
+ *
+ * A machine's name alone is a person's Carry, which has no order and
+ * so no order's time: only an order hands `notBefore`, and it hands
+ * itself whole, so an order's carry that named its machine alone,
+ * dropping the word, doesn't compile.
  */
+export async function carryThisSession(
+	ctx: CarriedContext,
+	to: string,
+	places?: CarryingPlaces & { readonly notBefore?: undefined },
+): Promise<string>;
+export async function carryThisSession(
+	ctx: CarriedContext,
+	ordered: Going,
+	places?: CarryingPlaces,
+): Promise<string>;
 export async function carryThisSession(
 	ctx: CarriedContext,
 	going: string | Going,

@@ -118,6 +118,30 @@ describe("a carry an orchestrator ordered or a node chose", () => {
 		expect(taking("")?.takes, "an empty word is still a word").toBe("");
 	});
 
+	// The order gains the time its file was put and, where the session
+	// asked the carry of itself, that mark: the word stays through both.
+	it("keeps that word beside the time its file was put and the mark of its own asking", () => {
+		const raw = JSON.stringify({
+			act: "ordered-carry",
+			to: "penelope",
+			why: "its camera work needs the Mac",
+			by: "WCJQSG",
+			from: "WCJQSG",
+			takes: "unsaid",
+		});
+
+		const dated = steerFrom(raw, "1795093200000-0a1b.json.ready")?.ordered;
+
+		expect(dated).toMatchObject({
+			takes: "unsaid",
+			put: new Date(1795093200000),
+		});
+		expect(
+			dated && takenFrom(dated, join("inbox", "WCJQSG")),
+			"taken from the inbox of the address that carries it",
+		).toMatchObject({ itself: true, takes: "unsaid" });
+	});
+
 	it("takes no ordered carry that claims the person or misses its words", () => {
 		const ordered = {
 			act: "ordered-carry",

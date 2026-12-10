@@ -337,7 +337,7 @@ describe("a carry whose order holds the room's word on what its arrival takes", 
 			expect(
 				await roomRefusesOrdered({ to: ROOM, takes }, [tree], exec, here),
 			).toBe(
-				`it holds ~/world/trees/app/src, ${ONLY_SAID}, and what came as the room's word is no line this harness reads: \`pi-carry takes\`, run there, prints one`,
+				`it holds ~/world/trees/app/src, ${ONLY_SAID}, and what came as the room's word is no line this harness reads, which lies with the node's copy of the word or with a pi-carry there of another making than this harness: \`pi-carry takes\`, run there, prints the line to hold it against`,
 			);
 		},
 	);
@@ -381,7 +381,7 @@ describe("a carry whose order holds the room's word on what its arrival takes", 
 				here,
 			),
 		).toBe(
-			`it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room's pi-carry says it makes none`,
+			`it holds ~/world/trees/app/src, ${ONLY_SAID}, and the room's pi-carry says it makes none, as a line printed before the room's shared trees stood does: \`pi-carry takes\`, run there again, prints what holds now`,
 		);
 	});
 

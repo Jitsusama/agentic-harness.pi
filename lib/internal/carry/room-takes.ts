@@ -149,6 +149,12 @@ export async function roomRefusesCarry(
 }
 
 /**
+ * The machine a carry goes to, with the room's word on what its
+ * pi-carry takes where the order that asked the carry held one.
+ */
+export type Going = { readonly to: string; readonly takes?: string };
+
+/**
  * As {@link roomRefusesCarry}, for a carry whose order may hold the
  * room's own word on what its pi-carry takes (`going.takes`,
  * arrival-takes.ts). Where it holds one, a tree the carry takes that
@@ -162,7 +168,7 @@ export async function roomRefusesCarry(
  * the word: every pi-carry puts one there.
  */
 export async function roomRefusesOrdered(
-	going: { readonly to: string; readonly takes?: string },
+	going: Going,
 	held: readonly string[],
 	exec: Exec,
 	from?: LeavingFrom,
@@ -188,14 +194,20 @@ export async function roomRefusesOrdered(
  * made. A room that declared none and a word that can't be read are
  * mended in different places, the room's declaration and whatever
  * wrote the word, so each is said as itself, with the verb that
- * prints the line.
+ * prints the line. A word that can't be read says both places the
+ * fault may lie, since the harness can't tell them apart: the copy
+ * its node made, or a pi-carry of another making than this reader.
+ * One that says none is made says what else may have said so: a line
+ * printed before the room's shared trees stood says none are made,
+ * and is mended by printing it again.
  */
 const WORD_SAID: Record<Exclude<RoomTreesSaid, "made">, string> = {
 	unsaid:
 		"the room declared nothing of its pi-carry: `pi-carry takes`, run there, prints what to declare",
 	unread:
-		"what came as the room's word is no line this harness reads: `pi-carry takes`, run there, prints one",
-	"not made": "the room's pi-carry says it makes none",
+		"what came as the room's word is no line this harness reads, which lies with the node's copy of the word or with a pi-carry there of another making than this harness: `pi-carry takes`, run there, prints the line to hold it against",
+	"not made":
+		"the room's pi-carry says it makes none, as a line printed before the room's shared trees stood does: `pi-carry takes`, run there again, prints what holds now",
 };
 
 /**

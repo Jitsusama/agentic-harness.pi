@@ -9,10 +9,11 @@
 
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	type CarriedContext,
 	carryThisSession,
+	untakenBy,
 } from "../../../extensions/mesh-workflow/carrying.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import {
@@ -23,7 +24,10 @@ import {
 	handoverOf,
 	readHandover,
 } from "../../../lib/internal/carry/handover.ts";
-import { closeLanded } from "../../../lib/internal/carry/under-way.ts";
+import {
+	closeLanded,
+	holdForCarry,
+} from "../../../lib/internal/carry/under-way.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../../../lib/internal/quest/workspace/workspace-root.ts";
 import { treeRecordDir } from "../../../lib/internal/work-records.ts";
@@ -37,11 +41,9 @@ import { loaded, session } from "./support/carrying.ts";
 
 const made: string[] = [];
 afterEach(() => {
-	vi.restoreAllMocks();
 	// A carried hold stays until its session's close lands, so each
 	// test's lets go here.
-	for (const id of ["s-said", "s-plain"]) closeLanded(id);
-	vi.unstubAllEnvs();
+	for (const id of ["s-said", "s-plain", "s-named"]) closeLanded(id);
 	removeAll(made);
 });
 
@@ -136,6 +138,28 @@ describe("a carry given the room's word on what its arrival takes", () => {
 		expect(left("s-late-said"), "a done file says it left").toBe(false);
 	});
 
+	// Every carry an order asks goes under the hold the order took.
+	it("refuses such a tree under the hold its order took for it", async () => {
+		const home = folder(made, "home");
+		holds("s-held", await shared(home));
+		loaded("s-held", QUEST);
+		const hold = holdForCarry("s-held", ROOM);
+
+		try {
+			await expect(
+				carryThisSession(
+					session("s-held", home, join(home, "none.jsonl")),
+					{ to: ROOM, takes: UNSAID },
+					{ home, trees: join(home, "state", "trees"), hold },
+				),
+			).rejects.toThrow(UNDECLARED);
+		} finally {
+			hold.release();
+		}
+
+		expect(left("s-held"), "a done file says it left").toBe(false);
+	});
+
 	it("carries such a tree where the word says the room makes it", async () => {
 		const home = folder(made, "home");
 		const tree = await shared(home);
@@ -163,6 +187,30 @@ describe("a carry given the room's word on what its arrival takes", () => {
 			session("s-plain", tree, fileOf("s-plain")),
 			{ to: ROOM },
 			{ home, trees: join(home, "state", "trees"), notes: async () => [] },
+		);
+
+		expect(readHandover(done)?.trees).toMatchObject([
+			{ path: "~/world/trees/app/src", branch: "main" },
+		]);
+	});
+
+	// A person's Carry names the room and holds no word: its first look
+	// and its carry judge by the room's name alone.
+	it("carries such a tree by the room's name alone, as a person's Carry asks", async () => {
+		const home = folder(made, "home");
+		const tree = await shared(home);
+		holds("s-named", tree);
+		loaded("s-named", QUEST);
+		const from = { home, trees: join(home, "state", "trees") };
+
+		expect(
+			await untakenBy("s-named", ROOM, from),
+			"what its first look refuses",
+		).toBeUndefined();
+		const done = await carryThisSession(
+			session("s-named", tree, fileOf("s-named")),
+			ROOM,
+			{ ...from, notes: async () => [] },
 		);
 
 		expect(readHandover(done)?.trees).toMatchObject([
