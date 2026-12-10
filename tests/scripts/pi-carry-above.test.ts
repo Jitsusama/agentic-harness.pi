@@ -424,45 +424,86 @@ describe("pi-carry, with a quest that has quests above it", () => {
 		expect(atDesk.stderr).not.toContain("from a copy a carry brought");
 	}, 60_000);
 
-	// Trees no session held are carried under their quest's own id, and
-	// no session arrives with them to be led.
-	it("says nothing of them for trees no session held: in its record, by a steer or home", async () => {
-		const cache = folder(made, "cache");
-		const scratches = scratchesIn(cache);
-		const handover = join(scratches, QUEST, "handover");
-		mkdirSync(join(handover, thisMachine()), { recursive: true });
-		writeFileSync(
-			join(handover, thisMachine(), `${QUEST}.done.json`),
-			JSON.stringify({ session: QUEST, quest: QUEST, cwd: "~", trees: [] }),
-		);
-		const room = machineIn(made, "room", cache);
+	// No session comes with either, so no pi starts here to be told:
+	// trees no session held are asked for under their quest's own id and
+	// set no rules, and a session's done file sets its quest's though
+	// its own file didn't come. The room's quests hold the quest alone,
+	// so a session that came would read the one above from a copy.
+	it.each([
+		["trees no session held, which leave the copy a session's carry laid", QUEST],
+		["a session whose own file didn't come, which lays its quest's copy", SESSION],
+	])(
+		"says nothing of the quests above for %s",
+		async (_, asked) => {
+			const cache = folder(made, "cache");
+			const scratches = scratchesIn(cache);
+			const handover = join(scratches, QUEST, "handover");
+			const copy = join(scratches, ".above", QUEST, HUB);
+			const alone = asked === QUEST;
+			if (alone) {
+				mkdirSync(copy, { recursive: true });
+				writeFileSync(join(copy, "README.md"), readme(HUB));
+			}
+			mkdirSync(join(handover, thisMachine()), { recursive: true });
+			writeFileSync(
+				join(handover, thisMachine(), `${asked}.done.json`),
+				JSON.stringify({
+					session: asked,
+					quest: QUEST,
+					cwd: "~",
+					trees: [],
+					above: alone ? [] : [{ quest: HUB, readme: readme(HUB) }],
+				}),
+			);
+			const room = machineIn(made, "room", cache);
+			const quests = join(room.home, "quests");
+			mkdirSync(join(quests, QUEST), { recursive: true });
+			writeFileSync(join(quests, QUEST, "README.md"), readme(QUEST, HUB));
 
-		const onRoom = await piCarry(
-			onRoomOf(room),
-			"arrive",
-			QUEST,
-			"--from",
-			thisMachine(),
-			"--session",
-			QUEST,
-		);
+			const onRoom = await piCarry(
+				onRoomOf(room),
+				"arrive",
+				QUEST,
+				"--from",
+				thisMachine(),
+				"--session",
+				asked,
+			);
 
-		expect(onRoom.code, "it arrived on the room").toBe(0);
-		const record = JSON.parse(
-			readFileSync(join(scratches, QUEST, "arrivals", `${QUEST}.json`), "utf8"),
-		);
-		expect(record.whole, "it came whole").toBe(true);
-		expect(record).not.toHaveProperty("unlaid");
-		expect(record).not.toHaveProperty("unlaidSteer");
-		expect(
-			existsSync(
-				join(room.home, ".local", "state", "pi", "agentic-harness.pi", "steer"),
-			),
-			"nothing is steered of anything",
-		).toBe(false);
-		const home = JSON.parse(
-			readFileSync(join(handover, "outbox", `${QUEST}.arrival.json`), "utf8"),
-		);
-		expect(home).not.toHaveProperty("unlaid");
-	}, 60_000);
+			expect(onRoom.code, "it arrived on the room").toBe(0);
+			expect(
+				existsSync(join(copy, "README.md")),
+				"the quest's copy stands",
+			).toBe(true);
+			const record = JSON.parse(
+				readFileSync(
+					join(scratches, QUEST, "arrivals", `${asked}.json`),
+					"utf8",
+				),
+			);
+			expect(record.whole, "it came whole").toBe(true);
+			for (const field of ["unlaid", "unlaidSteer", "copied", "copiedSteer"]) {
+				expect(record).not.toHaveProperty(field);
+			}
+			expect(
+				existsSync(
+					join(
+						room.home,
+						".local",
+						"state",
+						"pi",
+						"agentic-harness.pi",
+						"steer",
+					),
+				),
+				"nothing is steered of anything",
+			).toBe(false);
+			const home = JSON.parse(
+				readFileSync(join(handover, "outbox", `${asked}.arrival.json`), "utf8"),
+			);
+			expect(home).not.toHaveProperty("unlaid");
+			expect(home).not.toHaveProperty("copied");
+		},
+		60_000,
+	);
 });

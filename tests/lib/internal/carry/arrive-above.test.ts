@@ -18,6 +18,7 @@ import {
 	arrive,
 } from "../../../../lib/internal/carry/arrive.ts";
 import {
+	type Carrying,
 	carryAway,
 	carryQuestTrees,
 } from "../../../../lib/internal/carry/carry-away.ts";
@@ -85,6 +86,24 @@ function saying(
 	const file = doneIn(from, session);
 	const done = JSON.parse(readFileSync(file, "utf8"));
 	writeFileSync(file, JSON.stringify({ ...done, ...more, above }));
+}
+
+/**
+ * A session carried before it had a log, so no file of its own comes,
+ * naming `above` where given: where its handover lies.
+ */
+async function withoutItsFile(above?: Carrying["above"]): Promise<string> {
+	const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+	await carryAway({
+		exec,
+		into: from,
+		home: folder(made, "leaving"),
+		quest: QUEST,
+		session: { id: SESSION, cwd: "~" },
+		trees: [],
+		...(above === undefined ? {} : { above }),
+	});
+	return from;
 }
 
 /**
@@ -276,20 +295,38 @@ describe("arriving with a session whose quest has quests above it", () => {
 
 	// No pi starts for a done file that names no session file.
 	it("says nothing of it where no session's file came, which starts none here", async () => {
-		const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
-		await carryAway({
-			exec,
-			into: from,
-			home: folder(made, "leaving"),
-			quest: QUEST,
-			session: { id: SESSION, cwd: "~" },
-			trees: [],
-		});
+		const from = await withoutItsFile();
 
 		const { whole, left } = await arrivedTelling(from);
 
 		expect(whole, "it arrived whole").toBe(true);
 		expect(left).toEqual([]);
+	});
+
+	// Every session of the quest here reads them, so a session's done
+	// file sets them though its own file didn't come.
+	it("lays what a session's done file names though the session's file didn't come", async () => {
+		const from = await withoutItsFile(ABOVE);
+
+		const { whole, left } = await arrivedTelling(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(existsSync(laid(from, HUB)), "the nearest is laid").toBe(true);
+		expect(existsSync(laid(from, LEAD)), "and the farthest").toBe(true);
+		expect(left).toEqual([]);
+	});
+
+	it("takes away what an earlier carry laid where such a done file says there are none now", async () => {
+		const from = await withoutItsFile([]);
+		layAbove(dirname(scratchOf(from)), QUEST, ABOVE);
+
+		const { whole } = await arrivedTelling(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(
+			existsSync(join(dirname(scratchOf(from)), ".above", QUEST)),
+			"a lead it moved out from under sets its sessions no rules",
+		).toBe(false);
 	});
 
 	it("says nothing of it where it says there are none, or on a machine with the person's desk", async () => {
