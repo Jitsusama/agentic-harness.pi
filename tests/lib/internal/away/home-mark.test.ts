@@ -7,6 +7,7 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	askHomeMark,
 	type HomeMark,
 	homeMarkSaid,
 	watchHomeMark,
@@ -90,6 +91,35 @@ describe("a room's session asking its node for home's mark", () => {
 		});
 		return { told, stop };
 	}
+
+	it("answers one ask with the mark the node holds now", async () => {
+		const heard = await node(() => [
+			answer({ mark: "here", written: WRITTEN }),
+		]);
+
+		expect(await askHomeMark({ socket: socket(), withinMs: 1_000 })).toEqual({
+			mark: "here",
+			written: WRITTEN,
+		});
+		expect(heard.connections[0]?.said).toEqual(["HereMark"]);
+	});
+
+	it("answers one ask with null where the node holds none", async () => {
+		await node(() => [answer(null)]);
+
+		expect(await askHomeMark({ socket: socket(), withinMs: 1_000 })).toBe(null);
+	});
+
+	it("answers one ask with nothing where the node can't be asked or doesn't read", async () => {
+		const unasked = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		await node(() => ["{ not"]);
+		const unread = await askHomeMark({ socket: socket(), withinMs: 1_000 });
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
+
+		expect(unasked, "no node listens").toBe(undefined);
+		expect(unread, "an answer that doesn't read").toBe(undefined);
+		expect(await askHomeMark(), "the machine names no node").toBe(undefined);
+	});
 
 	it("asks at once, by the bare word, and tells the mark it hears", async () => {
 		const heard = await node(() => [

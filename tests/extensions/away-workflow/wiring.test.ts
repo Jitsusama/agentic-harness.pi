@@ -594,6 +594,57 @@ describe("a session on a room", () => {
 		expect(isAway(), "one said with none").toBe(true);
 	});
 
+	// A seat that went away by a call of its own, on an order no line of
+	// the person's here began, had no door back: home's `here` was
+	// written before the absence, and a seat nobody types in is told
+	// they are back by no line. Home's mark is the person's own machine
+	// saying they are there, so the model's word is taken where the
+	// node says so as it is asked.
+	it("takes the model's word that they are back where home says they are here", async () => {
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.goAway("carry on my own order");
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode has ended in this session");
+		expect(told).toContain("own machine says they are here");
+		expect(isAway(), "the seat agrees with home").toBe(false);
+	});
+
+	it("keeps the absence where home says they left, and says that is why", async () => {
+		await onRoomWhere({ mark: "away", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await until("the seat to go away", isAway);
+
+		const told = await room.sayBack();
+
+		expect(told).toContain("Away mode stays on");
+		expect(told).toContain("own machine says they left");
+		expect(isAway()).toBe(true);
+	});
+
+	it("keeps the absence where its node holds no mark, or can't be asked", async () => {
+		const { taken } = await onRoomWhere(null);
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.goAway("carry on my own order");
+		const unmarked = await room.sayBack();
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "no-node.sock"));
+
+		const unasked = await room.sayBack();
+
+		expect(unmarked).toContain("Away mode stays on");
+		expect(unmarked).toContain("holds no word from the user's own machine");
+		expect(unasked).toContain("Away mode stays on");
+		expect(unasked).toContain("couldn't be asked");
+		expect(isAway(), "nothing is ended on a guess").toBe(true);
+	});
+
 	it("ends such an absence once home says they are here, however long ago", async () => {
 		const room = await seatFromBefore();
 		await onRoomWhere({ mark: "here", written: LEFT });
