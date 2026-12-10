@@ -7,9 +7,10 @@
  * A carry writes its done file and closes; mycelium starts the session
  * on the other machine after, which may wait on its quest's share, so
  * the row is looked for again and again, each wait longer than the
- * last, up to {@link ARRIVAL_WAIT_MS}. A row on another machine than
- * the one it went to is a stale copy of this end's and never joined;
- * nor is a row with no words, as one not yet held there.
+ * last, for as long as its window is told to: {@link ARRIVAL_WAIT_MS},
+ * and longer by what the carry sent (crossing.ts). A row on another
+ * machine than the one it went to is a stale copy of this end's and
+ * never joined; nor is a row with no words, as one not yet held there.
  *
  * The carry may also fail after it closed the session and before
  * anything started there, which its node says in a word beside the
@@ -24,7 +25,10 @@ import { count } from "../../ui/count.ts";
 import type { ArrivalSaid } from "./arrival-home.ts";
 import { type FailedWord, stepSaid } from "./carry-failed.ts";
 
-/** How long a carried session may take to arrive before the window gives up. */
+/**
+ * How long a carried session may take to arrive before the window gives
+ * up, where nothing says how much its carry sent.
+ */
 export const ARRIVAL_WAIT_MS = 20 * 60_000;
 
 /** The first wait between looks; each after is twice the last. */

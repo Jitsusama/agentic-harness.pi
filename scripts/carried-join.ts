@@ -66,6 +66,7 @@ import {
 	nodeStartsStill,
 } from "../lib/internal/carry/carried-join.ts";
 import { doubtSaid } from "../lib/internal/carry/carry-failed.ts";
+import { followedFor } from "../lib/internal/carry/crossing.ts";
 import { carriedAway, failedCarryHere } from "../lib/internal/carry/went.ts";
 import { thisMachine } from "../lib/internal/machine/machine.ts";
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
@@ -117,6 +118,8 @@ const here = thisMachine();
 // A Ctrl-C ends the wait with the code a shell gives one.
 const SIGINT_EXIT = 130;
 const keys = keysWhileWaiting(process.stdin, () => process.exit(SIGINT_EXIT));
+// The carry it follows, for how long what that sent may take to cross.
+const carried = carriedAway({ workspaces, session, here, now: Date.now() });
 const arrival = await arrivalOf(
 	{
 		sessions: () => nodeSessionsAt(socket),
@@ -136,6 +139,7 @@ const arrival = await arrivalOf(
 	},
 	session,
 	to,
+	followedFor(workspaces, here, session, carried?.quests ?? []),
 );
 if ("failed" in arrival) {
 	const now = Date.now();

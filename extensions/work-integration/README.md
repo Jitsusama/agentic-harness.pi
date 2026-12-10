@@ -1129,8 +1129,10 @@ the tree needs first, each commit with the remote branch it was on
 another also bundles what a remote has and the room's store lacks,
 since the room it arrives on makes the tree from its own store and
 asks origin nothing (a carry to any other machine is as before,
-since that machine fetches what the bundle left out): a branch pushed since the store's image goes in the
-bundle, which then needs only commits the store holds. It takes the
+since that machine fetches what the bundle left out): a branch
+pushed since the store's image goes in the bundle, which then needs
+only commits the store holds, each named with the store's branch
+that holds it rather than the pushed one. It takes the
 leaving room's store for the other's, so a room whose store is
 behind still refuses the tree until its store has caught up.
 `patch` holds every change never
@@ -1317,8 +1319,11 @@ each half minute. The files the done file names are given ten
 minutes at the least, and where its `sizes` (bytes by file name,
 which a newer harness writes) says how much is still to come, five
 minutes and a minute for each MiB of it, counted from the last file
-that came and never past four hours; the waiting line then carries
-`owed`, those bytes. A look that can't read a done file it read
+that came. It never waits past four hours, or past the time all it
+lacked at first was given where that is longer (a file of 512 MiB,
+the largest a share takes, is given 517 minutes), and no size is
+given longer than 4 GiB would be, the most a shared folder holds;
+the waiting line then carries `owed`, those bytes. A look that can't read a done file it read
 before goes on by what that one named for a minute, and after
 that as an arrival with no done file. Then each tree is
 cloned where nothing is, or fetched where it stands with that
