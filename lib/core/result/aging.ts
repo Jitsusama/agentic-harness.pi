@@ -67,7 +67,7 @@ export interface AgedResults {
 	payloads: number;
 	/** The bytes those held. */
 	bytes: number;
-	/** Said where it stopped at the most a pass takes, with more to go. */
+	/** Said where it stopped at the most a pass takes, more left or not. */
 	full?: true;
 }
 

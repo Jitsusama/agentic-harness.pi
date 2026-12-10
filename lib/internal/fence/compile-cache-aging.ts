@@ -55,7 +55,7 @@ export interface AgedCompiled {
 	readonly removed: number;
 	/** Folders removed, each empty and unchanged past the bound. */
 	readonly folders: number;
-	/** Said where it stopped at the most a pass takes, with more to go. */
+	/** Said where it stopped at the most a pass takes, more left or not. */
 	readonly full?: true;
 }
 

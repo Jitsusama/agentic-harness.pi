@@ -952,6 +952,16 @@ less; a round collected after its week loses it at that start.
 Nothing is swept while a ledger can't be read, since the rounds
 it holds open can't then be told apart.
 
+A sweep takes a bounded amount, the oldest first: once what it has
+removed reaches 20,000 entries or 256 MiB it stops, and a start an
+hour on or later takes up the rest. A stamp beside the rounds,
+`.runs-swept.json`, holds when the last one began, and a start
+inside the hour after that sweeps nothing. So a round past its week
+may stand an hour longer, and a backlog goes over as many starts
+as it has sweeps' worth: no timer runs one, only a session's
+start. Processes that start in the same instant each read the
+stamp before either writes it, and each may take a sweep's worth.
+
 ### When a Queued Change Lands
 
 A merge that lands at once is said landed then, so the mesh keeps

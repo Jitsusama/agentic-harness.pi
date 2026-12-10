@@ -13,6 +13,7 @@ import {
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	truncateSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -326,6 +327,21 @@ describe("ageCompiledInState", () => {
 
 		expect(did).toMatchObject({ removed: 3, full: true });
 		expect(old.filter((at) => existsSync(at)).length, "one waits").toBe(1);
+	});
+
+	it("holds the product's own bound where a caller names none", async () => {
+		// 256 MiB each at no cost in disk: the first reaches the bound.
+		const heavy = ["0a1b", "2c3d"].map((name) => {
+			const at = entry("v24-x64-aa", name, 8);
+			truncateSync(at, 256 * 1024 * 1024);
+			dated(at, 8);
+			return at;
+		});
+
+		const did = await ageCompiledInState(folder);
+
+		expect(did).toMatchObject({ walked: true, removed: 1, full: true });
+		expect(heavy.filter((at) => existsSync(at)).length, "one waits").toBe(1);
 	});
 
 	it("counts a folder it removes toward the most", async () => {

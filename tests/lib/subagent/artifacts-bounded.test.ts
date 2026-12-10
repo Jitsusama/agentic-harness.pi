@@ -100,7 +100,12 @@ describe("a bounded sweep of run folders", () => {
 
 	it("is held off for its interval by the sweep before, then runs", async () => {
 		const store = await tempStore();
-		const bounded = { most: { entries: 1, bytes: 1_000_000 }, everyMs: HOUR };
+		// A day between sweeps, so only its having stopped full can be
+		// what lets the next one run an hour on.
+		const bounded = {
+			most: { entries: 1, bytes: 1_000_000 },
+			everyMs: 24 * HOUR,
+		};
 		const began = Date.now();
 		const at = (ms: number) => ({ ...all, bounded, now: new Date(began + ms) });
 		await finished(store, "older", 30);
@@ -128,20 +133,54 @@ describe("a bounded sweep of run folders", () => {
 		expect(existsSync(newer), `${newer} is gone`).toBe(false);
 	});
 
+	it("is held off for the caller's interval by a sweep that took all there was", async () => {
+		const store = await tempStore();
+		const bounded = {
+			most: { entries: 1_000, bytes: 1_000_000 },
+			everyMs: 3 * HOUR,
+		};
+		const began = Date.now();
+		const at = (ms: number) => ({ ...all, bounded, now: new Date(began + ms) });
+		await finished(store, "first", 30);
+
+		const first = await store.cleanupTerminalRuns(at(0));
+		const later = await finished(store, "later", 10);
+		const hourOn = await store.cleanupTerminalRuns(at(HOUR));
+		const threeOn = await store.cleanupTerminalRuns(at(3 * HOUR));
+
+		expect(first, "it took the one and was not full").toEqual({
+			removed: 1,
+			kept: 0,
+			held: 0,
+			warnings: [],
+		});
+		expect(hourOn.heldOff, "an hour on it is still held off").toBe(true);
+		expect(threeOn.removed, "at its interval the next runs").toBe(1);
+		expect(existsSync(later), `${later} is gone`).toBe(false);
+	});
+
 	it("sweeps once for starts that come together in one process", async () => {
 		// A host starts every conversation it holds at once, each before
 		// any has stamped: each would take a sweep's worth.
 		const store = await tempStore();
 		const bounded = { most: { entries: 1, bytes: 1_000_000 }, everyMs: HOUR };
-		await finished(store, "older", 30);
-		const newer = await finished(store, "newer", 10);
+		const runs = [
+			await finished(store, "oldest", 30),
+			await finished(store, "middle", 20),
+			await finished(store, "newest", 10),
+		];
 
 		const first = store.cleanupTerminalRuns({ ...all, bounded });
 		const second = store.cleanupTerminalRuns({ ...all, bounded });
 
 		expect(second, "the sweep under way is the one answered").toBe(first);
 		expect((await second).removed, "one sweep's worth went").toBe(1);
-		expect(existsSync(newer), `${newer} still stands`).toBe(true);
+		// The sharing itself is what the identity above shows: two
+		// sweeps racing for the same oldest run would leave two as well.
+		expect(
+			runs.filter((run) => existsSync(run)).length,
+			"two of the three still stand",
+		).toBe(2);
 	});
 
 	it("leaves a sweep with no bound as it was: all it may, and no stamp", async () => {

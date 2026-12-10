@@ -20,7 +20,9 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
+	truncateSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -252,6 +254,29 @@ async function orphanedReviewer(id: string): Promise<string> {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Whether the ledger still holds `id` open. */
+/**
+ * What the sweep's stamp says once the sweep has ended. One round
+ * gone is no sign of it: the sweep takes the oldest first, and may
+ * still be removing.
+ */
+async function sweepEnded(): Promise<{ removed?: number; full?: boolean }> {
+	const stamp = stateDir("transcripts", ".runs-swept.json");
+	return vi.waitFor(() => {
+		const read = JSON.parse(readFileSync(stamp, "utf8"));
+		expect(typeof read.ended, "the sweep's stamp says it ended").toBe("number");
+		return read;
+	});
+}
+
+/** Lay 256 MiB in a round's folder, at no cost in disk, `days` old. */
+function weighedDown(runDir: string, days: number): void {
+	const heavy = join(runDir, "transcript.jsonl");
+	writeFileSync(heavy, "");
+	truncateSync(heavy, 256 * 1024 * 1024);
+	const then = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+	utimesSync(runDir, then, then);
+}
+
 async function stillOpen(id: string): Promise<boolean> {
 	const held = await createRunStore(stateDir("runs")).byId(CHANGE, id);
 	return held?.open === true;
@@ -300,12 +325,31 @@ describe("housekeeping at session start", () => {
 		});
 
 		await startSession();
-		await vi.waitFor(() =>
-			expect(existsSync(swept), "the sweep ran").toBe(false),
-		);
+		await sweepEnded();
 
+		expect(existsSync(swept), "the sweep ran").toBe(false);
 		expect(existsSync(recent), "this week's is kept").toBe(true);
 		expect(existsSync(open), "one open on a ledger is kept").toBe(true);
+	});
+
+	it("takes one sweep's worth at a start, the oldest first, and stamps it full", async () => {
+		// The day a window shortens, weeks of rounds are past it at once:
+		// at the product's own bound, 256 MiB, one start takes one of two.
+		mkdirSync(stateDir("runs"), { recursive: true });
+		const older = staleRound("council-older");
+		const newer = staleRound("council-newer");
+		weighedDown(older, 90);
+		weighedDown(newer, 60);
+
+		await startSession();
+		const stamp = await sweepEnded();
+
+		expect(stamp, "what the sweep's stamp says").toMatchObject({
+			removed: 1,
+			full: true,
+		});
+		expect(existsSync(older), `${older} went`).toBe(false);
+		expect(existsSync(newer), `${newer} waits an hour`).toBe(true);
 	});
 
 	it("leaves a finished round alone when the ledger will not read", async () => {

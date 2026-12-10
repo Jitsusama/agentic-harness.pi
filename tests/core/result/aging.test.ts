@@ -336,6 +336,30 @@ describe("ageStoredResults", () => {
 
 		expect(second, "the pass under way is the one answered").toBe(first);
 		expect((await second)?.payloads, "one pass's worth went").toBe(1);
+		expect(
+			fs.readdirSync(path.join(root, "one")).length,
+			"and one payload is left on the disk",
+		).toBe(1);
+	});
+
+	it("holds the product's own bound where a caller names none", async () => {
+		// 256 MiB each at no cost in disk: the first reaches the bound.
+		const heavy = ["aa", "bb"].map((n) => {
+			const at = file("one", `result-00000000000000${n}.json`, 8);
+			fs.truncateSync(at, 256 * 1024 * 1024);
+			const when = new Date(Date.now() - 8 * DAY);
+			fs.utimesSync(at, when, when);
+			return at;
+		});
+
+		const took = await pass();
+
+		expect(took, "one taken, then it stopped").toMatchObject({
+			payloads: 1,
+			bytes: 256 * 1024 * 1024,
+			full: true,
+		});
+		expect(heavy.filter((at) => fs.existsSync(at)).length, "one waits").toBe(1);
 	});
 
 	it("walks where its stamp can't be put, as on a disk with no room", async () => {

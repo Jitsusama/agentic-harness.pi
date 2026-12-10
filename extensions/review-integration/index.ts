@@ -235,7 +235,7 @@ async function sweepTranscripts(
 		// round that finished on disk is terminal, so with nothing
 		// protecting it the ordinary week takes it, and the findings go
 		// while the ledger entry advertising them stays. Skipping costs a
-		// session's worth of disk, and the next session sweeps.
+		// session's worth of disk, and a later session sweeps.
 		const { open, unreadable } = await createRunStore(rounds).openRunIds();
 		if (unreadable.length > 0) {
 			// An incomplete protect set is worse than none of the sweep. The
