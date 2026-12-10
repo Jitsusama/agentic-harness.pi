@@ -66,6 +66,30 @@ describe("reporting a failed provider command", () => {
 		);
 	});
 
+	it("says the host answered with nothing where gh could not read it", async () => {
+		// What gh says of an answer with no body: on 10 December a host that
+		// failed for five minutes read as this tool failing three merges.
+		const exec = failingWith("unexpected end of JSON input", "");
+
+		const caught = await run(exec, "gh", ["api"], "merging pull request 7")
+			.then(() => undefined)
+			.catch((error: Error) => error.message);
+
+		expect(caught).toContain("unexpected end of JSON input");
+		expect(caught).toMatch(/host's answer.*held nothing/);
+		expect(caught).toMatch(/read it back before asking again/);
+	});
+
+	it("adds nothing of a host to another command's words", async () => {
+		const exec = failingWith("unexpected end of JSON input", "");
+
+		const caught = await run(exec, "jq", ["."], "reading a file")
+			.then(() => undefined)
+			.catch((error: Error) => error.message);
+
+		expect(caught).toBe("reading a file failed: unexpected end of JSON input");
+	});
+
 	it("caps a stream that carries real output rather than an error", async () => {
 		// A command can fail after writing a whole diff, and a message nobody
 		// will read to the end is its own kind of silence.
