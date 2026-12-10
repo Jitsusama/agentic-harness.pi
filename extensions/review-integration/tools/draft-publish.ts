@@ -40,7 +40,7 @@ import {
 	planNarration,
 	proseComplaint,
 } from "../render.ts";
-import type { TypedGrant } from "../typed.ts";
+import { notePosted, type TypedGrant } from "../typed.ts";
 import { publishTabs } from "./publish-gate.ts";
 import { type Answer, hostedChange, refuse, say } from "./shared.ts";
 
@@ -93,6 +93,8 @@ export async function planOrPublish(
 		});
 	} finally {
 		word = granted.done(GUARDS.reviewPublish.name, landed);
+		// What went was the review he read: the next here is another.
+		if (landed > 0) notePosted(ctx, draft.state.id);
 	}
 	return withWord(answer, word);
 }
@@ -402,12 +404,14 @@ async function publishEach(
 	return say(
 		[
 			...outcome.changes.flatMap((one) => {
+				const landed = one.outcome.outcomes.filter((entry) => entry.ok).length;
 				const word = granted
 					.get(one.ref)
-					?.done(
-						GUARDS.reviewPublish.name,
-						one.outcome.outcomes.filter((entry) => entry.ok).length,
-					);
+					?.done(GUARDS.reviewPublish.name, landed);
+				const went = sending.find((entry) => entry.ref === one.ref)?.draft;
+				if (word !== undefined && landed > 0 && went) {
+					notePosted(ctx, went.state.id);
+				}
 				granted.delete(one.ref);
 				return [
 					`${one.ref}: ${outcomeNarration(one.outcome)}`,

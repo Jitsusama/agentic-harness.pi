@@ -10,6 +10,10 @@ import {
 	asksToPost,
 	asksToPostAReview,
 } from "../../../../lib/core/review/posting/posting.ts";
+import {
+	keepsThePost,
+	saysAReviewIsPosted,
+} from "../../../../lib/core/review/posting/says-to-post-a-review.ts";
 
 describe("a review said to be landed", () => {
 	it.each([
@@ -145,5 +149,34 @@ describe("whether what the person typed says to post a review", () => {
 		"post a review of it\nI'll post it myself once I've read it",
 	])("hears no word to post it now in %j", (typed) => {
 		expect(asksToPostAReview(typed), typed).toBe(false);
+	});
+});
+
+describe("one line, read for a review said to be posted", () => {
+	it.each([
+		"land a new review",
+		"post *your* feedback on it",
+		"write it up, then send it",
+	])("says so of %j, or not", (line) => {
+		expect(saysAReviewIsPosted(line), line).toBe(
+			line !== "write it up, then send it",
+		);
+	});
+
+	// Told of a post made, which keeps none back.
+	it.each([
+		"land a new review and let me know when it is up",
+		"post a review of it and tell me what you found",
+		"I think you should post a review of it",
+	])("keeps no post for the person in %j", (line) => {
+		expect(keepsThePost(line), line).toBe(false);
+	});
+
+	it.each([
+		"let me read it first",
+		"tell me before you post it",
+		"I'd rather post it _myself_",
+	])("keeps the post for the person in %j", (line) => {
+		expect(keepsThePost(line), line).toBe(true);
 	});
 });

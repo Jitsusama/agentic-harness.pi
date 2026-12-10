@@ -260,7 +260,12 @@ review, and its publish waited for a second line. A word to post
 and a word for a review that merely share a line are not such a
 line ("go ahead and review it"), nor is one that has them post it
 or see it first ("I'll post the review myself", "post it once
-I've read it"). A line
+I've read it"), there or on a line after it, nor one where the
+review only names what is landed ("land the review fixes"). A run
+another's words began is never the run that reads their line. And
+a change keeps one draft for every review of it, so once
+something of it is posted from the session, what it holds next
+is another review, of which they have read no form. A line
 that says not to, as
 "don't post them yet" or "do not send those", opens nothing,
 whatever else it says. As each review goes they are

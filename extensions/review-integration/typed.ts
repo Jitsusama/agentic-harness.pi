@@ -37,7 +37,10 @@
  *   a draft the run that reads it shows, where he had read no form
  *   of that draft when he typed: one he had read goes as he read it
  *   or takes a later line, and what a run his line waits behind
- *   writes was written without it. A run is
+ *   writes was written without it, as is what a run another's
+ *   words began writes. A draft something was posted of is
+ *   forgotten as shown, since a change keeps one draft for every
+ *   review of it and the next it holds is another review. A run is
  *   counted by its end, so one pi tried again reads as two, and a
  *   word typed before the retry is asked for again. A later line of
  *   his without one closes it; whether a line with one is a question
@@ -124,6 +127,7 @@ import {
 	pointedAt,
 } from "./asked.ts";
 import {
+	begunByOthers,
 	noteBegun,
 	noteNamed,
 	noteRunOver,
@@ -545,6 +549,18 @@ export function noteShown(ctx: ExtensionContext, draft: DraftAsShown): void {
 	});
 }
 
+/**
+ * Something of the draft of this id was posted from `ctx`'s session.
+ * A change keeps one draft for every review of it, so what it holds
+ * next is another review: neither a form of what he read, nor one
+ * that stood when he next types.
+ */
+export function notePosted(ctx: ExtensionContext, id: string): void {
+	const state = heard(ctx);
+	state.shown.delete(id);
+	state.drafted?.delete(id);
+}
+
 /** A typed word that lets one draft be published, for one call. */
 export interface TypedGrant {
 	/** The call is about to try a send: the word is used from here. */
@@ -577,7 +593,9 @@ function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
 	// of, as is a draft he had read in another form, or one begun after.
 	// But a line that says to post a review is his word for the review
 	// the run that reads it writes: a draft that run shows, of which
-	// he had read no form when he typed.
+	// he had read no form when he typed. The run is told by a count,
+	// which a line queued behind another's words gets wrong, so a run
+	// another's words began is never the one.
 	const inItsRun =
 		line?.reaches !== undefined &&
 		shown.run !== undefined &&
@@ -586,7 +604,8 @@ function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
 		inItsRun &&
 		line?.ofAReview === true &&
 		shown.run === line.reaches &&
-		line.read?.has(draft.id) === false;
+		line.read?.has(draft.id) === false &&
+		!begunByOthers(ctx);
 	const since =
 		line !== undefined &&
 		(line.order >= shown.order ||
