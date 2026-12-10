@@ -48,7 +48,8 @@
  * then tells the session, by a steer from this machine's pi-carry, who
  * carried it and why (lib/internal/carry/ordered.ts), so it never takes
  * the carry for its person's. Where it doesn't come whole it leaves why,
- * and the files it lacked, in the handover as `<session>.arrival.json`
+ * the files it lacked and what a hand types to try it again, in the
+ * handover as `<session>.arrival.json`
  * (lib/internal/carry/arrival-record.ts); on a worker it also puts in
  * the quest's outbox, which its node takes home, that it is under way
  * and then how it ended, whole or not, for the window the session left
@@ -125,6 +126,7 @@ import {
 	recordArrival,
 	recordKeptFirst,
 	tellOfKept,
+	triedAgainBy,
 	untoldOf,
 } from "../lib/internal/carry/arrival-record.ts";
 import { takesSaid } from "../lib/internal/carry/arrival-takes.ts";
@@ -543,6 +545,10 @@ if (arriving) {
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
 	const at = new Date().toISOString();
+	// One that isn't whole starts no pi, so each word of it says what a
+	// hand types to try it again.
+	const again = whole ? undefined : triedAgainBy(quest, from, session);
+	const ended = { at, whole, said, ...(again ? { again } : {}) };
 	// What it kept first is written with it: as untold, for the next
 	// arrival to carry on, or as told, where this one's steer named it.
 	const recorded = (
@@ -551,10 +557,8 @@ if (arriving) {
 	): string | undefined => {
 		try {
 			recordArrival(scratch, session, {
-				at,
+				...ended,
 				from,
-				whole,
-				said,
 				...(kept.length === 0 ? {} : { [as]: kept }),
 				...(unlaid === undefined ? {} : { unlaid }),
 				...(carriedAs === undefined
@@ -631,7 +635,7 @@ if (arriving) {
 	let lacking: string[] = [];
 	try {
 		lacking = whole ? [] : lackingOf(handover, session);
-		leaveArrival(handover, session, { at, whole, said }, lacking);
+		leaveArrival(handover, session, ended, lacking);
 	} catch (error) {
 		process.stderr.write(
 			`pi-carry: couldn't leave word of this arrival: ${messageOf(error)}\n`,
@@ -641,7 +645,7 @@ if (arriving) {
 	// node's outbox, whole or not, where the window it left reads it.
 	if (onRoom()) {
 		try {
-			sayArrivalHome(scratch, session, { at, whole, said }, lacking);
+			sayArrivalHome(scratch, session, ended, lacking);
 		} catch (error) {
 			process.stderr.write(
 				`pi-carry: couldn't say home how this arrival ended: ${messageOf(error)}\n`,

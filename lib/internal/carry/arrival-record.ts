@@ -15,6 +15,8 @@
  * also leaves one small file in the handover folder, beside where its
  * done file goes, which is the folder the two machines share: why it
  * ended and the files it lacked. One that comes whole takes it away.
+ * Both records of one that didn't come whole also say what a hand
+ * types to try it again ({@link triedAgainBy}).
  */
 
 import { lstatSync, mkdirSync, rmSync } from "node:fs";
@@ -81,6 +83,9 @@ export interface ArrivalRecord {
 	readonly again?: string;
 }
 
+/** A name a shell takes as one word and no option, whoever wrote it. */
+const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 /**
  * What a hand does to try `session`'s arrival from the machine `from`
  * again, in words: where, as whom, and what to type. An arrival that
@@ -91,11 +96,14 @@ export interface ArrivalRecord {
  * typed into a shell.
  */
 export function triedAgainBy(
-	_quest: string,
-	_from: string,
-	_session: string,
+	quest: string,
+	from: string,
+	session: string,
 ): string | undefined {
-	return undefined;
+	if (![quest, from, session].every((name) => PLAIN.test(name))) {
+		return undefined;
+	}
+	return `On the machine it arrived on, as one who sees the folders its sessions see, type: pi-carry arrive ${quest} --from ${from} --session ${session}. It came whole where that exits 0 and its last line is of kind "sessions"; it starts no pi.`;
 }
 
 /**
@@ -316,6 +324,7 @@ export function leftOf(
 				? "It ended not whole and said no why."
 				: cutWhole(why, MOST_WHY),
 		lacking: lacking.slice(0, MOST_LACKING),
+		...(arrival.again === undefined ? {} : { again: arrival.again }),
 	};
 }
 
