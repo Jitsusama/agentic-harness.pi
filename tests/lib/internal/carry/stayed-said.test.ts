@@ -55,6 +55,19 @@ describe("a carry's trees that stayed, said on the session's screen", () => {
 		expect(stale, "a screen that throws").toBe(false);
 		expect(shown).toEqual([]);
 	});
+
+	it("are a line a tree, whatever breaks a path or a why holds", () => {
+		const shown: string[] = [];
+		saidOnScreen(
+			{ hasUI: true, ui: { notify: (text) => void shown.push(text) } },
+			"penelope",
+			[{ path: "/home/joel/src/odd\n/etc", why: "it is\ngone" }],
+		);
+
+		expect(shown).toEqual([
+			"Carried to penelope, but these trees stay here:\n/home/joel/src/odd\\x0a/etc: it is gone",
+		]);
+	});
 });
 
 describe("a carry's trees that stayed, said on standard error", () => {
@@ -86,5 +99,24 @@ describe("a carry's trees that stayed, said on standard error", () => {
 
 		expect(lines).toHaveLength(1);
 		expect(lines[0]).toContain("odd\\x0acarry: s-2: forged");
+	});
+
+	it("write a why on one line, so a file's name in it forges no line", () => {
+		const lines: string[] = [];
+		vi.spyOn(process.stderr, "write").mockImplementation((text) => {
+			lines.push(String(text));
+			return true;
+		});
+
+		saidUnseen("carry", "s-1", "penelope", [
+			{
+				path: "/home/joel/src/a",
+				why: "the done file of odd\ncarry: s-2: forged couldn't be read",
+			},
+		]);
+
+		expect(lines).toEqual([
+			"carry: s-1: Carried to penelope, but this tree stays here: /home/joel/src/a: the done file of odd carry: s-2: forged couldn't be read\n",
+		]);
 	});
 });

@@ -49,8 +49,10 @@ afterEach(() => {
 		"s-shares",
 		"s-second",
 		"s-plain",
+		"s-roomed",
 	])
 		closeLanded(id);
+	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 	// Each case's records and done files say who is still here and what
 	// went, so none outlives it.
@@ -121,6 +123,15 @@ function ended(id: string, quest: string): void {
 			endReason: "quit",
 		}),
 	);
+}
+
+/** Standard error, kept from the test's own output, as what was written. */
+function standardError(): () => string[] {
+	const said = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+	return () =>
+		said.mock.calls
+			.map(([text]) => String(text))
+			.filter((text) => text.includes("stays here"));
 }
 
 /** The session `id`'s file, as pi keeps one. */
@@ -272,6 +283,7 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		loaded("s-plain", QUEST);
 		ended("s-cut", QUEST);
 		holds("s-cut", plain);
+		const written = standardError();
 
 		await carryThisSession(
 			session("s-plain", home, fileOf("s-plain")),
@@ -280,6 +292,44 @@ describe("a steered session's carry and the trees its quest lists here", () => {
 		);
 
 		expect(carried("s-plain")).toEqual([]);
+		expect(written(), "said where it outlasts the session").toEqual([
+			`carry: s-plain: Carried to penelope, but this tree stays here: ${plain}: git couldn't read it as a tree.\n`,
+		]);
+	});
+
+	// A room takes a tree only from where the work tool cuts one: one of
+	// the quest's that lies elsewhere is asked of the room, left and said.
+	it("goes to a room without one of its quest's the room wouldn't take, which is left and said", async () => {
+		const home = folder(made, "home");
+		const tree = await cloneAt(
+			await bareOrigin(made),
+			join(home, "src", "quests-own"),
+		);
+		lists(QUEST, [tree]);
+		loaded("s-roomed", QUEST);
+		ended("s-cut", QUEST);
+		holds("s-cut", tree);
+		const told: string[] = [];
+		const written = standardError();
+
+		await carryThisSession(
+			session("s-roomed", home, fileOf("s-roomed")),
+			ROOM,
+			{
+				home,
+				trees: join(home, "state", "trees"),
+				notes: async () => [],
+				note: (text) => void told.push(text),
+			},
+		);
+
+		expect(carried("s-roomed")).toEqual([]);
+		expect(told.join("\n")).toContain(
+			`- ${tree}: it holds ~/src/quests-own, which ${ROOM} doesn't take`,
+		);
+		expect(written()).toEqual([
+			`carry: s-roomed: Carried to ${ROOM}, but this tree stays here: ${tree}: it holds ~/src/quests-own, which ${ROOM} doesn't take\n`,
+		]);
 	});
 
 	it("leaves one a session still here holds, though that session is on another quest", async () => {
