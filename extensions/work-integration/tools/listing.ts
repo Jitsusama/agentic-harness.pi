@@ -289,7 +289,8 @@ export async function releaseTree(
 
 /**
  * Whether any record filed of the folder at `path` is a carry's,
- * by the path as written or as followed. Asked for the branch a
+ * by the path as followed, which is the path as written where it
+ * can't be. Asked for the branch a
  * carried tree stands on among its own trees, the tool hands the
  * folder over as already cut and files it under its own key, and a
  * release by that key would take the folder and every record of it.
@@ -298,11 +299,7 @@ function carriedThere(broker: Pick<TreeBroker, "filed">, path: string) {
 	const folder = real(path);
 	return broker
 		.filed()
-		.some(
-			(one) =>
-				one.providerId === CARRIED &&
-				(one.path === path || real(one.path) === folder),
-		);
+		.some((one) => one.providerId === CARRIED && real(one.path) === folder);
 }
 
 /** Why a tree this tool cut is one git won't run in for itself. */
