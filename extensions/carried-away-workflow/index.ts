@@ -56,6 +56,14 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/host.ts";
 import { endConversation } from "../../lib/core/session/owner.ts";
+import {
+	lookedIn,
+	placedIn,
+	UNRECORDED_LOOKED,
+	UNRECORDED_TOLD,
+	unrecordedOf,
+	unrecordedSaid,
+} from "../../lib/internal/carry/arrival-unrecorded.ts";
 import { ARRIVAL_WAIT_MS } from "../../lib/internal/carry/carried-join.ts";
 import { doubtSaid } from "../../lib/internal/carry/carry-failed.ts";
 import {
@@ -92,6 +100,7 @@ import {
 	turnAway,
 	turnedAway,
 } from "../../lib/internal/session/turned-away.ts";
+import { treesHeldByNow } from "../../lib/internal/work-records.ts";
 import {
 	type NodeSession,
 	nodeSessionsAt,
@@ -106,6 +115,10 @@ const WHO = "carried-away";
 export interface CarriedLooking {
 	/** The folder every quest's scratch lies in. */
 	readonly workspaces?: string;
+	/** The folder the work tool's records of trees lie in. */
+	readonly records?: string;
+	/** How long a start waits on its look at those records, in milliseconds. */
+	readonly lookMs?: number;
 	/** This machine, as its carries name their handover. */
 	readonly here?: string;
 	/** Every session the node holds, or nothing where it didn't answer. */
@@ -159,6 +172,10 @@ export function carriedAwayWorkflow(looking: CarriedLooking = {}) {
 						if (ctx.hasUI) ctx.ui.notify(stood, "warning");
 						if (!ctx.hasUI || hosted()) process.stderr.write(`${stood}\n`);
 					}
+					await tellUnrecorded(
+						lookUnrecorded(pi, ctx, asked.workspaces, looking.records),
+						looking.lookMs,
+					);
 					return;
 				}
 				away = settled.away;
@@ -289,6 +306,91 @@ function stoodOf(session: string, stood: Stood): string {
 	const { file, why } = stood;
 	if (stood.unsaid) return `carried-away: ${session}: ${leftUnsaid(stood)}`;
 	return `carried-away: ${session}: its carry from here failed before it left, but its done file, ${file}, couldn't be set aside, so a later carry of its quest would push it again: ${byHand(stood)}. What moving it said: ${why}`;
+}
+
+/**
+ * How long a start waits on the work tool's records for the trees
+ * its session holds. A listing this process keeps answers at once;
+ * a reading of thousands of records on a loaded machine has run for
+ * most of a minute, which no start is held for.
+ */
+const LOOK_WITHIN_MS = 2_000;
+
+/**
+ * Holds a start on {@link lookUnrecorded} for `lookMs` at most,
+ * {@link LOOK_WITHIN_MS} unless said. A look still running then runs
+ * on and tells the session when it lands: the start gives it no
+ * bound of its own, since a reading cut short refuses the session's
+ * next ask until it ends, and that ask is a carry's.
+ */
+async function tellUnrecorded(
+	look: Promise<void>,
+	lookMs: number = LOOK_WITHIN_MS,
+): Promise<void> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const waited = new Promise<void>((done) => {
+		timer = setTimeout(done, lookMs);
+	});
+	try {
+		await Promise.race([look, waited]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * Tells the session, once for each arrival, of the trees its arrival
+ * here put in place and the work tool's records in `records`, the
+ * machine's unless said, don't name it on (arrival-unrecorded.ts).
+ * It starts no turn and is steered into none. The session's log
+ * keeps which arrivals were looked at, told of or not, so each costs
+ * one reading of the records, and that one off the thread, where it
+ * reads them for this session's trees alone and removes none. The
+ * records are asked as a carry asks them, so a carry of the session
+ * asked meanwhile shares the reading. Records that can't be read, or
+ * weren't in the time any ask is given, say nothing and keep
+ * nothing, so the next start looks again; so does a reading that
+ * lands once a carry of the session is under way, or once the pi
+ * runs another session, since a message written then would be in a
+ * log that is leaving, or in another's.
+ */
+async function lookUnrecorded(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	workspaces: string,
+	records: string | undefined,
+): Promise<void> {
+	try {
+		const session = ctx.sessionManager.getSessionId();
+		const placed = placedIn(
+			workspaces,
+			session,
+			lookedIn(ctx.sessionManager.getEntries()),
+		);
+		if (placed.length === 0) return;
+		const held = await treesHeldByNow(session, records);
+		if (ctx.sessionManager.getSessionId() !== session) return;
+		if (awayForNow(session)) return;
+		const found = unrecordedOf(placed, held);
+		if (found.length > 0) {
+			pi.sendMessage(
+				{
+					customType: UNRECORDED_TOLD,
+					content: unrecordedSaid(session, found),
+					display: true,
+					details: { arrivals: found.map((one) => one.at) },
+				},
+				{ triggerTurn: false },
+			);
+		}
+		pi.appendEntry(UNRECORDED_LOOKED, {
+			arrivals: placed.map((one) => one.at),
+		});
+	} catch {
+		// A word of what a carry would leave is no reason to keep a
+		// session from starting: it starts untold, with nothing kept, and
+		// the next start looks again.
+	}
 }
 
 /**
