@@ -4,13 +4,21 @@
  * nobody could answer: HBZALA's own guard test on a room hung its
  * session for 90 minutes (PUR3W9 bd983db9, 3 December), where on
  * optimus away mode would have held the call and worked on. So a room's
- * sessions start away, and what they hold goes to their orchestrator,
- * which reaches the person through optimus's steward.
+ * sessions started away, each by itself, until 10 December: the person
+ * reaches a room's session from a window joined to it and said a room
+ * is to be treated as their own machine is, so a session there is now
+ * away only while their own machine's mark says they left (home-mark.ts)
+ * or they said so in it. What it holds while away goes to its
+ * orchestrator.
  */
 
 import { workerSocket } from "../../mesh/worker-socket.ts";
 
-/** The goal a room's sessions are away with, since nobody said one. */
+/**
+ * The goal a room's session went away with by itself, under the rule
+ * before 10 December, and still takes in place of a goal its log
+ * doesn't say was said in it.
+ */
 export const ROOM_GOAL =
 	"nobody sits at this room's screen, so work on and hold what needs a person";
 

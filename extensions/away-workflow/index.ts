@@ -19,7 +19,8 @@
  * though they end nothing by themselves. Their message goes through at
  * once, with a note listing what was held and decided. Nothing held is
  * approved by coming back; a call still wanted is made again and asks
- * in its own panel. A room's sessions start away, nobody at its screen.
+ * in its own panel. A room's session follows the mark the person's own
+ * machine keeps of whether they are there, and nothing of the room's.
  *
  * The state is `lib/internal/away/`, keyed by conversation on a host,
  * so the gates, `ask` and quest-workflow read it without importing this.
@@ -67,14 +68,17 @@ import {
 	sessionKeyOf,
 	withSession,
 } from "../../lib/core/session/index.ts";
+import { watchHomeMark } from "../../lib/internal/away/home-mark.ts";
 import {
 	isTheVoid,
 	machineAwayPath,
 	machineWordUnreadable,
+	markAsWordStands,
 	readMachineWord,
 	watchMachineWord,
 } from "../../lib/internal/away/machine.ts";
 import type { Notice } from "../../lib/internal/away/notify.ts";
+import { onRoom } from "../../lib/internal/away/room.ts";
 import {
 	comeBack,
 	goAway,
@@ -150,6 +154,7 @@ import {
 	awayNow,
 	BACK_EVERYWHERE,
 	BACK_HERE_ONLY,
+	BACK_THIS_SEAT,
 	BACK_UNTYPED,
 	backUnread,
 	DEPARTURE_HINT,
@@ -346,23 +351,37 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (text) sayWithTurn(ctx, RETURN_MESSAGE, text);
 	};
 
-	const { publishAway, backHere, typedHere, backEverywhere, start, follow } =
-		machineVoice(endAway, (goal) => {
-			try {
-				pi.appendEntry(GOAL_LET_GO_ENTRY, {
-					goal,
-					at: new Date().toISOString(),
-				});
-			} catch {
-				// A stale runtime has no log to write to.
-			}
-		});
+	const {
+		publishAway,
+		backHere,
+		typedHere,
+		backEverywhere,
+		start,
+		follow,
+		homeSays,
+	} = machineVoice(endAway, (goal) => {
+		try {
+			pi.appendEntry(GOAL_LET_GO_ENTRY, {
+				goal,
+				at: new Date().toISOString(),
+			});
+		} catch {
+			// A stale runtime has no log to write to.
+		}
+	});
 
 	/**
 	 * What the model hears for passing on that the person is back: only
 	 * a session they typed in since they left may say so for them.
 	 */
 	const sayBack = (ctx: ExtensionContext): string => {
+		// A room keeps no word to read or write over: its seat is back alone.
+		if (onRoom()) {
+			const absence = snapshot().since ?? hereAloneFrom();
+			if (absence !== undefined && !typedSince(absence)) return BACK_UNTYPED;
+			backEverywhere(ctx, "said they are back");
+			return BACK_THIS_SEAT;
+		}
 		// An unreadable word may hold an absence begun after any line typed
 		// here, and saying they are back would write over it.
 		if (machineWordUnreadable()) return backUnread(machineAwayPath());
@@ -636,17 +655,26 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				if (meansPresence(data)) here.present();
 				return undefined;
 			});
-			stopWatching = watchMachineWord((word) =>
+			// A context a reload replaced throws; the live copy's own watch
+			// follows the same word.
+			const agreeing = (agrees: (ctx: ExtensionContext) => void) =>
 				withSession(session, () => {
 					if (!latest) return;
 					try {
-						follow(latest, word);
+						agrees(latest);
 					} catch {
-						// A context a reload replaced throws; the live copy's own
-						// watch follows the same word.
+						// Left to the live copy.
 					}
-				}),
-			);
+				});
+			// A room's seat follows the person's own machine, by its node.
+			stopWatching = onRoom()
+				? watchHomeMark((mark) => agreeing((at) => homeSays(at, mark)))
+				: watchMachineWord((word) => {
+						// A session on a harness from before the mark writes the
+						// word alone: this one carries it to the mark rooms follow.
+						markAsWordStands();
+						agreeing((at) => follow(at, word));
+					});
 		}
 		showStatus(ctx);
 	});
@@ -797,10 +825,11 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				: isAway();
 			if (off || on) {
 				const told = backEverywhere(ctx, off ? "ran /away off" : "ran /away");
+				const untold = onRoom()
+					? "Away mode ended in this session; it moves no other."
+					: "Away mode ended here; the others couldn't be told.";
 				ctx.ui.notify(
-					told
-						? "Away mode ended everywhere. Welcome back."
-						: "Away mode ended here; the others couldn't be told.",
+					told ? "Away mode ended everywhere. Welcome back." : untold,
 					"info",
 				);
 				return;
@@ -843,7 +872,10 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			}
 			const started = goAway(params.goal, new Date(), true);
 			publishAway(ctx, params.goal);
-			return said(awayNow(params.goal ?? snapshot().goal, !started), started);
+			return said(
+				awayNow(params.goal ?? snapshot().goal, !started, onRoom()),
+				started,
+			);
 		},
 		renderCall(args, theme, context) {
 			const goal = typeof args.goal === "string" ? args.goal : undefined;
