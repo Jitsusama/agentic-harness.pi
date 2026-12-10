@@ -14,9 +14,12 @@
  * arrival writes it down as holding each (arrive.ts). A tree goes
  * only where every doubt is settled by this machine's own files:
  *
- * - A tree record of this machine's names it. The quest's README is
- *   a file a share brings and any session of the quest writes, so by
- *   its word alone no folder leaves.
+ * - A tree record of this machine's names it, and each such record
+ *   names the sessions that hold it. The quest's README is a file a
+ *   share brings and any session of the quest writes, so by its word
+ *   alone no folder leaves; and a record that names no session, as
+ *   one from before sessions were named or a pi that knew none
+ *   writes, says a tree is held and not by whom.
  * - No other done file in the quest's handover here names it: that
  *   one went with its own session, or with the quest's rest, and a
  *   second copy would meet the first where it arrives. While one of
@@ -27,10 +30,13 @@
  *   parked, one with no record here, and one a crash, a signal or a
  *   reader's guess closed inside the last day (which Restore still
  *   offers back) all count as still here, and so does any session
- *   while a record can't be read.
- * - No holder the records name was on another quest: a README is
- *   its quest's own sessions' to write, so a line in it alone claims
- *   no tree another quest's session cut.
+ *   while a record can't be read, and any a host's roster keeps,
+ *   whatever its record says: a host keeps a conversation whose
+ *   process ended for a wake to take up.
+ * - Every holder the records name was on this quest by its own
+ *   record: a README is its quest's own sessions' to write, so a
+ *   line in it alone claims no tree a session on another quest, or
+ *   on none, cut.
  *
  * A tree that doesn't go is left as it was before and said, with why
  * (`saidOfLeft`): it keeps no session from leaving. What it costs:
@@ -41,13 +47,21 @@
  *
  * What it can't see: two sessions of a quest leaving together each
  * read the other as still here, so the tree stays with both, said to
- * each; `pi-carry <quest>` carries it after.
+ * each; `pi-carry <quest>` carries it after. A roster that can't be
+ * read keeps nothing here, so a conversation only it would name is
+ * judged by its record alone.
+ *
+ * What is said names files and sessions by words a file holds, so a
+ * path is written with its breaks as codes and a why on one line: a
+ * done file a fenced command named starts no line of its own in a
+ * note read as the machine's.
  */
 
 import { readdirSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type RecordsRead, recordsOff } from "../../core/work/memory.ts";
+import { codesShown, oneLine } from "../../mesh/one-line.ts";
 import { automatedText } from "../automated.ts";
 import { questsDir } from "../paths.ts";
 import { sessionRegistryDir } from "../quest/sessions/loaded.ts";
@@ -55,6 +69,7 @@ import {
 	parseSessionRecord,
 	type SessionRecord,
 } from "../quest/sessions/session-registry.ts";
+import { rosterHolds } from "../session/host-holds.ts";
 import { treeRecordDir, treesHeldByNow } from "../work-records.ts";
 import { doneFileOf, doneNames, readHandover } from "./handover.ts";
 import { folderNamed } from "./held-once.ts";
@@ -168,7 +183,7 @@ export function saidOfLeft(left: readonly TreeLeft[]): string | undefined {
 	if (left.length === 0) return undefined;
 	return [
 		"These trees of this session's quest stay on the machine it left, and its carry took none of them:",
-		...left.map((one) => `- ${one.path}: ${one.why}`),
+		...left.map((one) => `- ${codesShown(one.path)}: ${oneLine(one.why)}`),
 		"`pi-carry <quest>` there carries a quest's rest once no session of it is left.",
 	].join("\n");
 }
@@ -228,7 +243,11 @@ export async function questTreesAlong(
 			"this session's own record wasn't among those read, so who else is on this machine can't be told",
 		);
 	}
-	const gone = goneBy(sessions, (places.now ?? Date.now)());
+	const gone = goneBy(
+		sessions,
+		(places.kept ?? rosterHolds)(),
+		(places.now ?? Date.now)(),
+	);
 	for (const record of sessions.values()) {
 		if (record.quest !== quest || record.sessionId === session) continue;
 		if (gone(record.sessionId)) continue;
@@ -241,44 +260,87 @@ export async function questTreesAlong(
 	// Only a record whose last name is a listed folder's is followed to
 	// its folder: a machine keeps thousands, and each look walks the disk.
 	const names = new Set([...listed.keys()].map((folder) => basename(folder)));
-	const holders = new Map<string, string[]>();
+	const holders = new Map<string, Holders>();
 	for (const record of held) {
 		if (!names.has(basename(record.path))) continue;
 		const folder = at(record.path);
 		if (!listed.has(folder)) continue;
-		holders.set(folder, [
-			...(holders.get(folder) ?? []),
-			...(record.sessions ?? []),
-		]);
+		const named = namedBy(record.sessions);
+		const before = holders.get(folder);
+		holders.set(folder, {
+			sessions: [...(before?.sessions ?? []), ...(named ?? [])],
+			unnamed: before?.unnamed === true || named === undefined,
+		});
 	}
 	const go: string[] = [];
 	const left: TreeLeft[] = [];
 	for (const [folder, path] of listed) {
-		const by = holders.get(folder);
-		const holder = by?.find((id) => id !== session && !gone(id));
-		const theirs = by
-			?.map((id) => sessions.get(id))
-			.find((one) => one?.quest !== undefined && one.quest !== quest);
-		if (by === undefined) {
-			left.push({
-				path,
-				why: "no tree record of this machine names it, so only its quest's README says it is the quest's",
-			});
-		} else if (holder !== undefined) {
-			left.push({
-				path,
-				why: `session ${holder} holds it and isn't known to have left this machine`,
-			});
-		} else if (theirs !== undefined) {
-			left.push({
-				path,
-				why: `session ${theirs.sessionId}, which held it, was on another quest, ${theirs.quest}`,
-			});
-		} else {
-			go.push(path);
-		}
+		const why = whyStays(holders.get(folder), {
+			session,
+			quest,
+			sessions,
+			gone,
+		});
+		if (why === undefined) go.push(path);
+		else left.push({ path, why });
 	}
 	return { go, left };
+}
+
+/** Who this machine's tree records say holds one folder. */
+interface Holders {
+	/** The sessions its records name. */
+	readonly sessions: readonly string[];
+	/** Whether a record of it names no session it can be told by. */
+	readonly unnamed: boolean;
+}
+
+/**
+ * The sessions a tree record names, or nothing where it names none
+ * it can be told by: no list, an empty one, or one holding what is no
+ * text. A record is a file anybody may edit.
+ */
+function namedBy(sessions: unknown): string[] | undefined {
+	if (!Array.isArray(sessions) || sessions.length === 0) return undefined;
+	const named = sessions.filter(
+		(one): one is string => typeof one === "string",
+	);
+	return named.length === sessions.length ? named : undefined;
+}
+
+/** Who asks whether a tree goes, and what was read to answer it. */
+interface Asked {
+	readonly session: string;
+	readonly quest: string;
+	readonly sessions: ReadonlyMap<string, SessionRecord>;
+	readonly gone: (session: string) => boolean;
+}
+
+/**
+ * Why the tree whose holders the records give as `by` stays, or
+ * nothing where it goes: each doubt in turn, as the header lists them.
+ */
+function whyStays(by: Holders | undefined, asked: Asked): string | undefined {
+	if (by === undefined) {
+		return "no tree record of this machine names it, so only its quest's README says it is the quest's";
+	}
+	if (by.unnamed) {
+		return "a tree record of this machine names it and no session that holds it, so who holds it can't be told";
+	}
+	const holder = by.sessions.find(
+		(id) => id !== asked.session && !asked.gone(id),
+	);
+	if (holder !== undefined) {
+		return `session ${holder} holds it and isn't known to have left this machine`;
+	}
+	for (const id of by.sessions) {
+		const record = asked.sessions.get(id);
+		if (record === undefined || record.quest === asked.quest) continue;
+		return record.quest === undefined
+			? `session ${id}, which held it, was on no quest by its record, so only its quest's README says it is the quest's`
+			: `session ${id}, which held it, was on another quest, ${record.quest}`;
+	}
+	return undefined;
 }
 
 /**
@@ -358,15 +420,18 @@ function noSuch(error: unknown): boolean {
 
 /**
  * Whether a session has left this machine for good, by `records`
- * alone: it closed on purpose, or was lost over a day before `now`.
- * One parked, one whose record is open, and one with no record here
- * haven't, as far as anything says.
+ * and the rosters' `kept`: it closed on purpose, or was lost over a
+ * day before `now`. One a roster keeps, one parked, one whose record
+ * is open, and one with no record here haven't, as far as anything
+ * says.
  */
 function goneBy(
 	records: ReadonlyMap<string, SessionRecord>,
+	kept: ReadonlyMap<string, string>,
 	now: number,
 ): (session: string) => boolean {
 	return (session) => {
+		if (kept.has(session)) return false;
 		const record = records.get(session);
 		if (record?.closedAt === undefined) return false;
 		const { endReason } = record;
