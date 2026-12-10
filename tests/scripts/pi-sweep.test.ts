@@ -35,6 +35,8 @@ const SCRIPT = join(import.meta.dirname, "..", "..", "scripts", "pi-sweep.ts");
 const CASE_MS = 30_000;
 
 const made: string[] = [];
+/** What the last run said in its unit's journal, which is its stderr. */
+let journal = "";
 afterEach(() => {
 	for (const dir of made.splice(0))
 		rmSync(dir, { recursive: true, force: true });
@@ -67,7 +69,7 @@ async function sweepIn(
 	more: Record<string, string> = {},
 ): Promise<number> {
 	try {
-		await run(
+		const { stderr } = await run(
 			process.execPath,
 			["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", SCRIPT],
 			{
@@ -84,8 +86,10 @@ async function sweepIn(
 				timeout,
 			},
 		);
+		journal = stderr;
 		return 0;
 	} catch (error) {
+		journal = String((error as { stderr?: unknown }).stderr ?? "");
 		const code = (error as { code?: unknown }).code;
 		if (typeof code === "number") return code;
 		throw error;
@@ -263,3 +267,39 @@ it("waits its turn behind another sweep rather than standing down", async () => 
 		"what it logged as skipped",
 	).not.toContain("another sweep is starting");
 }, 60_000);
+
+it(
+	"says what the host engine's folders hold, and removes none",
+	async () => {
+		const { home } = freshHome();
+		const state = join(home, "state", "pi", "agentic-harness.pi");
+		const folder = join(
+			state,
+			"host-engine",
+			"work-attended",
+			"a0000000-0000-4000-8000-000000000001",
+		);
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(join(folder, "durable.sqlite"), "x".repeat(2 * 1024 * 1024));
+		const long = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+		utimesSync(join(folder, "durable.sqlite"), long, long);
+		utimesSync(folder, long, long);
+		// A roster that holds nothing: the conversation reads unheld.
+		mkdirSync(join(state, "host-rosters"), { recursive: true });
+		writeFileSync(
+			join(state, "host-rosters", "work-attended.json"),
+			JSON.stringify({ v: 1, key: "work-attended", sessions: [] }),
+		);
+
+		expect(await sweepIn(home), "the code it exited with").toBe(0);
+
+		expect(journal).toContain(
+			"pi-sweep: host engine folders, counted and none removed: 1 (2 MiB); " +
+				"held by a roster 0 (0 MiB); rosters unread 0 (0 MiB); " +
+				"unheld and written within a day 0 (0 MiB); " +
+				"unheld, a day quiet, log gone 1 (2 MiB)",
+		);
+		expect(existsSync(folder), `${folder} still stands`).toBe(true);
+	},
+	CASE_MS,
+);
