@@ -255,6 +255,52 @@ describe("a push whose checkout names a road", () => {
 		expect(pushed?.args).not.toContain("--force-with-lease");
 	});
 
+	// With none read before it, a bare lease would be read when git
+	// runs, after a road that may have fetched: git would then replace
+	// what this tree never saw. Leased as absent, git replaces nothing
+	// the remote holds, and a first push with replace still goes.
+	it("leases git's push as absent where a road failed and a replace knew no lease", async () => {
+		const unknown = tree().map((reply) =>
+			reply.when.includes("refs/remotes/origin/topic")
+				? { when: reply.when, code: 1 }
+				: reply,
+		);
+		const { exec, calls } = fakeExec(unknown);
+		const { road } = roadFaring({ kind: "failed", why: "its road exited 9." });
+
+		const outcome = await createGitPublisher({ exec, road }).push(TREE, {
+			replace: true,
+		});
+
+		expect(outcome.kind).toBe("published");
+		const pushed = calls.find((call) => call.args.includes("push"));
+		expect(pushed?.args).toContain("--force-with-lease=refs/heads/topic:");
+		expect(pushed?.args).not.toContain("--force-with-lease");
+	});
+
+	it("leases it as absent where the road was never taken, as for one that ran", async () => {
+		const unknown = tree().map((reply) =>
+			reply.when.includes("refs/remotes/origin/topic")
+				? { when: reply.when, code: 1 }
+				: reply,
+		);
+		const { exec, calls } = fakeExec(unknown);
+		const { road } = roadFaring({
+			kind: "failed",
+			why: "its push road (/opt/rooms/push-from-room) was not taken: fenced.",
+		});
+
+		const outcome = await createGitPublisher({
+			exec,
+			road,
+			unrunnable: "fenced",
+		}).push(TREE, { replace: true });
+
+		expect(outcome.kind).toBe("published");
+		const pushed = calls.find((call) => call.args.includes("push"));
+		expect(pushed?.args).toContain("--force-with-lease=refs/heads/topic:");
+	});
+
 	it("leases a replace as git always did where the checkout names no road", async () => {
 		const { exec, calls } = fakeExec(tree());
 		const { road } = roadFaring(undefined);
