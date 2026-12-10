@@ -34,6 +34,15 @@ describe("a screen's drawing cut into frames", () => {
 		expect(Math.max(...frames.map((frame) => frame.length))).toBe(16);
 	});
 
+	it("cuts by two units where it is asked for fewer, since one cannot hold a character of two", () => {
+		expect(drawnFrames("abc", 0)).toEqual(["ab", "c"]);
+		expect(drawnFrames("\u{1f642}\u{1f642}", 1)).toEqual([
+			"\u{1f642}",
+			"\u{1f642}",
+		]);
+		expect(drawnFrames("abc", Number.NaN)).toEqual(["ab", "c"]);
+	});
+
 	it("keeps a frame of the longest drawing under a megabyte as it is written", () => {
 		// Each unit an escape, which JSON writes as six bytes.
 		const frames = drawnFrames("\x1b".repeat(600_000));
