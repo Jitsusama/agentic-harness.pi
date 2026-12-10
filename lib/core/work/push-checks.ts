@@ -50,36 +50,53 @@ export interface ParsedPushChecks {
  * for the most, saying so.
  */
 export function parseWorkPushChecks(section: unknown): ParsedPushChecks {
-	if (section === undefined) return { checks: {}, problems: [] };
+	const { runs, problems } = parseWorkRuns(section, "pushChecks");
+	return { checks: runs, problems };
+}
+
+/**
+ * What the `work` section names under `key`: shell text and its
+ * seconds, by git folder. A push's check and its road (`push-road.ts`)
+ * are written the same way and held to the same bounds, so they are
+ * read by the one reader.
+ */
+export function parseWorkRuns(
+	section: unknown,
+	key: "pushChecks" | "pushRoads",
+): {
+	readonly runs: Readonly<Record<string, PushCheck>>;
+	readonly problems: readonly string[];
+} {
+	if (section === undefined) return { runs: {}, problems: [] };
 	if (!isRecord(section)) {
-		return { checks: {}, problems: ["work: the section is not an object."] };
+		return { runs: {}, problems: ["work: the section is not an object."] };
 	}
-	const listed = section.pushChecks;
-	if (listed === undefined) return { checks: {}, problems: [] };
+	const listed = section[key];
+	if (listed === undefined) return { runs: {}, problems: [] };
 	if (!isRecord(listed)) {
 		return {
-			checks: {},
-			problems: ["work.pushChecks: not an object of git folders."],
+			runs: {},
+			problems: [`work.${key}: not an object of git folders.`],
 		};
 	}
-	const checks: Record<string, PushCheck> = {};
+	const runs: Record<string, PushCheck> = {};
 	const problems: string[] = [];
 	for (const [folder, value] of Object.entries(listed)) {
 		const check = checkOf(value);
 		if (typeof check === "string") {
-			problems.push(`work.pushChecks.${folder}: ${check}`);
+			problems.push(`work.${key}.${folder}: ${check}`);
 		} else if (!folder.startsWith("/")) {
-			problems.push(`work.pushChecks.${folder}: not an absolute git folder.`);
+			problems.push(`work.${key}.${folder}: not an absolute git folder.`);
 		} else {
 			if (check.capped) {
 				problems.push(
-					`work.pushChecks.${folder}: seconds is past ${MOST_CHECK_SECONDS}, so it runs for ${MOST_CHECK_SECONDS}.`,
+					`work.${key}.${folder}: seconds is past ${MOST_CHECK_SECONDS}, so it runs for ${MOST_CHECK_SECONDS}.`,
 				);
 			}
-			checks[withoutTrailingSlash(folder)] = check.check;
+			runs[withoutTrailingSlash(folder)] = check.check;
 		}
 	}
-	return { checks, problems };
+	return { runs, problems };
 }
 
 function checkOf(
