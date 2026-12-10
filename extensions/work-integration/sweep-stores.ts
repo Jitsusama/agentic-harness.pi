@@ -26,15 +26,38 @@ import { stateDir } from "../../lib/internal/paths.ts";
 import { runsSweptStamp } from "../../lib/subagent/artifacts.ts";
 import { fleetStateDir } from "../../lib/subagent/fleet-reach.ts";
 
-/** Each store a bounded pass ages, and the stamp its pass leaves. */
+/**
+ * Each store a bounded pass ages, the stamp its pass leaves, and the
+ * counts that pass writes there with the words for each: a count is
+ * said only where it is named here, under these words.
+ */
 export function storePasses(): StampedPass[] {
 	return [
-		{ what: "review rounds", stamp: runsSweptStamp(roundTranscriptsDir()) },
-		{ what: "fleet runs", stamp: runsSweptStamp(fleetStateDir()) },
-		{ what: "tool results", stamp: agedResultsStamp(RESULT_ROOT) },
+		{
+			what: "review rounds",
+			stamp: runsSweptStamp(roundTranscriptsDir()),
+			counts: [["removed", "rounds removed"]],
+		},
+		{
+			what: "fleet runs",
+			stamp: runsSweptStamp(fleetStateDir()),
+			counts: [["removed", "runs removed"]],
+		},
+		{
+			what: "tool results",
+			stamp: agedResultsStamp(RESULT_ROOT),
+			counts: [
+				["folders", "folders read"],
+				["payloads", "payloads removed"],
+			],
+		},
 		{
 			what: "compiled code",
 			stamp: agedCompiledStamp(stateDir("node-compile-cache")),
+			counts: [
+				["removed", "entries removed"],
+				["folders", "empty folders removed"],
+			],
 		},
 	];
 }

@@ -1097,10 +1097,15 @@ removed. The other is what each bounded pass last took, read from
 its stamp: review rounds, fleet runs, tool results and compiled
 code are each aged by a pass that runs in whichever pi starts next,
 which has no journal, so what a pass took stood only in its stamp
-until this line. It says when the pass began, how long it ran, the
-counts its stamp holds and whether it stopped full; a store with no
-stamp or one that can't be read is said as that. Nothing is removed
-by saying it.
+until this line. It says when the pass began, how long it ran, what
+it counted and whether it stopped full; a store with no stamp or one
+that can't be read is said as that. Each count is said under words
+this file gives for that store, since `folders` is folders read for
+tool results and folders removed for compiled code, and a count the
+file doesn't name for a store is not said. A stamp holds one pass:
+the next pass's start writes over it, so a pass with no end may be
+running now, and what a pass took can go unsaid where another began
+before the hour's run. Nothing is removed by saying it.
 
 ## Dev-Shell Roots Nobody Uses
 

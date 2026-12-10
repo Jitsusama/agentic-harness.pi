@@ -80,9 +80,9 @@
  * failed, stamp it couldn't write or reason it didn't sweep goes both
  * there and to the journal, and it exits 1 after any of those or a
  * sweep that failed or left trees unjudged, so its unit shows it.
- * At every run it also says, in the journal alone, what the host
- * engine's folders hold (lib/core/session/engine-folders.ts), and
- * removes none of them.
+ * At every run that swept it also says, in the journal alone, what
+ * the host engine's folders hold and what each bounded pass last took
+ * (extensions/work-integration/sweep-stores.ts), and removes neither.
  *
  * Node runs it as it stands, stripping the types:
  *

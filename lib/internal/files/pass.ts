@@ -24,8 +24,10 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
+import { errnoOf } from "./errno.ts";
 
 /** The most a pass takes before it stops. */
 export interface PassBudget {
@@ -54,28 +56,80 @@ export interface PassStamp {
 	readonly full?: boolean;
 }
 
+/** The longest stamp read: a pass's own is a few dozen bytes. */
+const STAMP_MOST_BYTES = 4096;
+
+/**
+ * How a stamp is opened: following no link laid at its name, and
+ * waiting on no pipe laid there for a writer that never comes.
+ */
+const STAMP_OPEN =
+	constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
+/**
+ * What a read of a stamp found: what it holds, that none stands, or
+ * that what stands there is no stamp a pass wrote.
+ */
+export type StampRead = { readonly held: unknown } | "none" | "unread";
+
+/**
+ * Read the stamp at `stamp`. A stamp is a file of the pass's own in a
+ * folder any process of the account can write, so what stands at its
+ * name is opened once and judged as opened: looked at by name and
+ * then read by name, a link or a pipe laid between the two would be
+ * followed or waited on, and a file of any length read whole. A link,
+ * a pipe, a folder, a file longer than a pass writes or one that is
+ * no JSON is unread. Never rejects.
+ */
+export async function readStamp(stamp: string): Promise<StampRead> {
+	let handle: fs.FileHandle;
+	try {
+		handle = await fs.open(stamp, STAMP_OPEN);
+	} catch (error) {
+		return errnoOf(error) === "ENOENT" ? "none" : "unread";
+	}
+	try {
+		if (!(await handle.stat()).isFile()) return "unread";
+		// One byte past the most, so a longer file shows as longer.
+		const buffer = Buffer.alloc(STAMP_MOST_BYTES + 1);
+		let filled = 0;
+		while (filled < buffer.length) {
+			const { bytesRead } = await handle.read(
+				buffer,
+				filled,
+				buffer.length - filled,
+				filled,
+			);
+			if (bytesRead === 0) break;
+			filled += bytesRead;
+		}
+		if (filled > STAMP_MOST_BYTES) return "unread";
+		return { held: JSON.parse(buffer.toString("utf-8", 0, filled)) };
+	} catch {
+		return "unread";
+	} finally {
+		await handle.close().catch(() => undefined);
+	}
+}
+
 /** When the last pass began and ended, as far as the stamp says. */
 export async function lastPass(stamp: string): Promise<PassStamp | undefined> {
-	try {
-		// A stamp is a file of the pass's own: a link laid at its name
-		// would have whatever it points at read, and hold passes off by
-		// what it says.
-		if (!(await fs.lstat(stamp)).isFile()) return undefined;
-		const read: unknown = JSON.parse(await fs.readFile(stamp, "utf-8"));
-		if (typeof read !== "object" || read === null || !("began" in read))
-			return undefined;
-		if (typeof read.began !== "number") return undefined;
-		const ended = "ended" in read ? read.ended : undefined;
-		const full = "full" in read ? read.full : undefined;
-		return {
-			began: read.began,
-			...(typeof ended === "number" ? { ended } : {}),
-			...(full === true ? { full } : {}),
-		};
-	} catch {
-		// No stamp, or one cut short: no pass is known, so one runs.
+	// No stamp, or one that can't be read: no pass is known, so one
+	// runs. A link laid at its name would otherwise hold passes off by
+	// what it points at.
+	const found = await readStamp(stamp);
+	if (typeof found === "string") return undefined;
+	const read = found.held;
+	if (typeof read !== "object" || read === null || !("began" in read))
 		return undefined;
-	}
+	if (typeof read.began !== "number") return undefined;
+	const ended = "ended" in read ? read.ended : undefined;
+	const full = "full" in read ? read.full : undefined;
+	return {
+		began: read.began,
+		...(typeof ended === "number" ? { ended } : {}),
+		...(full === true ? { full } : {}),
+	};
 }
 
 /**
