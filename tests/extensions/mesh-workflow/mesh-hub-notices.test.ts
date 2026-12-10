@@ -312,7 +312,7 @@ describe("the mesh's own word, on a quest with no mark", () => {
 		const sections: Record<string, string> = {};
 		await fire("before_agent_start", { systemPromptOptions: { sections } });
 		expect(sections["mesh-advisory"]).toContain(
-			"otherwise to your hub from use as a question",
+			"ask your hub from use (mesh_send to: orchestrator) who owns it",
 		);
 		// Room for finding the hub first on a busy machine.
 	}, 15_000);
@@ -339,7 +339,7 @@ describe("the mesh's own word, on a quest with no mark", () => {
 		const taken = String(opened?.message?.content ?? "");
 		expect(taken).toContain("why?");
 		expect(sections["mesh-advisory"]).toContain(
-			"otherwise to your hub from use as a question",
+			"ask your hub from use (mesh_send to: orchestrator) who owns it",
 		);
 		// Room for the pause above, and for finding the hub first on a busy machine.
 	}, 15_000);
