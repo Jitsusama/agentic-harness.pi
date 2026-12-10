@@ -301,7 +301,7 @@ async function arriveTimed(
 				notOwn:
 					holding === undefined
 						? undefined
-						: (named, at, seen) =>
+						: (named, at, seen, builtOn) =>
 								notOwnEarlier(
 									holding,
 									named,
@@ -309,6 +309,7 @@ async function arriveTimed(
 									arriving.runsHere ?? (() => true),
 									arriving.working,
 									seen,
+									builtOn,
 								),
 			});
 			if (came.earlier !== undefined || came.stranded !== undefined) {

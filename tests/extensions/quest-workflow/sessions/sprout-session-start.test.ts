@@ -18,6 +18,7 @@ import {
 	clearDiscoveryCache,
 	discoverQuests,
 } from "../../../../lib/internal/quest/discovery/discovery.ts";
+import { KEPT_SEED } from "../../../../lib/internal/quest/sessions/kept-seed.ts";
 import { seedAskHash } from "../../../../lib/internal/quest/sessions/sprout-seed.ts";
 import { runStarted } from "../../../../lib/internal/session/first-prompt.ts";
 import { takeStartedAsk } from "../../../../lib/internal/session/started-ask.ts";
@@ -79,8 +80,11 @@ afterEach(async () => {
 	clearRefTypes();
 });
 
-/** A fresh session's context at its start, with nothing to restore. */
-function startIn(cwd: string): unknown {
+/**
+ * A session's context at its start, with nothing to restore: a fresh
+ * one, or one whose log holds `entries`.
+ */
+function startIn(cwd: string, entries: readonly unknown[] = []): unknown {
 	return {
 		cwd,
 		hasUI: false,
@@ -89,8 +93,8 @@ function startIn(cwd: string): unknown {
 		sessionManager: {
 			getSessionId: () => SESSION,
 			isPersisted: () => true,
-			getEntries: () => [],
-			getBranch: () => [],
+			getEntries: () => entries,
+			getBranch: () => entries,
 		},
 	};
 }
@@ -190,4 +194,59 @@ it("keeps the person's ask its node says, taken by the very words it sends", asy
 		text: "heavily review https://chat.example/p1",
 		from: "home",
 	});
+});
+
+it("keeps its seed in its log, and a start made again with none asks its node of that one", async () => {
+	const raw = JSON.stringify({ v: 1, words: "the work", id: "S92" });
+	const keeps = {
+		customType: KEPT_SEED,
+		data: { session: SESSION, seed: raw },
+	};
+	const asks: unknown[] = [];
+	const socket = join(tmpRoot, "worker.sock");
+	const serving = createServer((client) => {
+		client.setEncoding("utf8");
+		client.on("data", (line: string) => {
+			asks.push(JSON.parse(line));
+			client.write(`${JSON.stringify({ Ok: { StartedOwn: {} } })}\n`);
+		});
+	});
+	node = serving;
+	await new Promise<void>((listening) => serving.listen(socket, listening));
+	const budgets = { keep: async () => undefined, forget: () => undefined };
+	/** One pi's start on the session, its log holding `entries`. */
+	const starts = async (entries: readonly unknown[]) => {
+		const pi = fakePi();
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		followSessionLife(pi, state, budgets as unknown as BudgetKeeper, undefined);
+		const [start] = pi.recorded.handlers.get("session_start") ?? [];
+		await withSession(SESSION, async () => {
+			await start?.(
+				{ type: "session_start", reason: "startup" },
+				startIn(tmpRoot, entries),
+			);
+		});
+		return pi.recorded.entries.filter((one) => one.customType === KEPT_SEED);
+	};
+
+	process.env[SEED] = raw;
+	process.env[PROSE] = "the node's prose";
+	const first = await starts([]);
+	const begun = [
+		{ type: "custom", ...keeps },
+		{ type: "message", message: { role: "user" } },
+	];
+	process.env[SEED] = raw;
+	const handed = await starts(begun.slice(1));
+	process.env.MYCELIUM_WORKER_SOCKET = socket;
+	const again = await starts(begun);
+	await vi.waitFor(() => expect(asks).toHaveLength(1));
+	delete process.env.MYCELIUM_WORKER_SOCKET;
+
+	expect(first, "the start handed the seed keeps it").toEqual([keeps]);
+	expect(handed, "a start made again keeps one its log lacks").toEqual([keeps]);
+	expect(again, "a start handed none writes none").toEqual([]);
+	expect(asks, "what the node was asked, of the log's seed").toEqual([
+		{ StartedOwn: {} },
+	]);
 });
