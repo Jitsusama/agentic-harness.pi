@@ -686,18 +686,20 @@ describe("a session on a room", () => {
 		expect(isAway(), "a run nothing is known of is no one's word").toBe(true);
 	});
 
-	it("keeps the door through a reload, and shuts it once they say they leave", async () => {
+	it("keeps the door through a reload, and shuts it once they say again that they leave", async () => {
 		const { room, taken } = await awayUnbidden();
 		await room.fire("session_start", { reason: "reload" });
 		await taken(2);
 		const kept = snapshot().unbidden;
-		await room.command("away", "carry on");
+		room.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
+		await room.fire("agent_start");
 
-		const told = await room.sayBack();
+		await room.goAway("carry on");
 
 		expect(kept, "the reload forgot how the absence began").toBe(true);
-		expect(told).toContain("Away mode stays on");
-		expect(isAway(), "their own leave is ended by a model's word").toBe(true);
+		expect(snapshot().unbidden, "a leave they said again is nobody's").toBe(
+			undefined,
+		);
 	});
 
 	it("is still back after a reload, once back by home's mark", async () => {

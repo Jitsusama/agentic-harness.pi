@@ -83,6 +83,7 @@ import {
 import type { Notice } from "../../lib/internal/away/notify.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
 import {
+	calledAway,
 	comeBack,
 	goAway,
 	heldCalls,
@@ -90,6 +91,7 @@ import {
 	isAway,
 	onAwayChange,
 	planProgress,
+	runBegan,
 	sawTyping,
 	snapshot,
 	takeStoppedFromOutside,
@@ -158,6 +160,7 @@ import {
 	BACK_AS_HOME,
 	BACK_EVERYWHERE,
 	BACK_HERE_ONLY,
+	BACK_SEAT_NOT_AWAY,
 	BACK_THIS_SEAT,
 	BACK_UNTYPED,
 	backUnread,
@@ -384,17 +387,35 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	const sayBack = async (ctx: ExtensionContext): Promise<string> => {
 		// A room keeps no word to read or write over: its seat is back alone.
 		if (onRoom()) {
-			const absence = snapshot().since ?? hereAloneFrom();
-			const typed = absence === undefined || typedSince(absence);
-			// Untyped, the person's own machine speaks for them, asked now:
-			// its `here` is older than an absence said here, so it ended
-			// nothing, and a seat nobody types in had no door back.
-			const home = typed ? undefined : await askHomeMark();
-			if (!typed && home?.mark !== "here") {
+			const { since, unbidden } = snapshot();
+			const absence = since ?? hereAloneFrom();
+			const typed = () => absence === undefined || typedSince(absence);
+			const backTyped = () => {
+				backEverywhere(ctx, "said they are back");
+				return BACK_THIS_SEAT;
+			};
+			if (typed()) return backTyped();
+			if (since === undefined) return BACK_SEAT_NOT_AWAY;
+			// An absence that is theirs, by their line or command, keeps
+			// to a line they type: home's `here` says only that they never
+			// said there that they left, which a leave said here outranks.
+			if (unbidden !== true) return BACK_UNTYPED;
+			// Nobody said this one, so their own machine speaks for them,
+			// asked now: its `here` is older than the absence, so the
+			// watch ended nothing by it, and a seat nobody types in had no
+			// door back.
+			const home = await askHomeMark();
+			// The ask waited on the node: a line typed meanwhile is their
+			// return, and an absence that moved is no longer the one asked of.
+			if (typed()) return backTyped();
+			const now = snapshot();
+			if (now.since === undefined) return BACK_SEAT_NOT_AWAY;
+			if (now.since !== since || now.unbidden !== true) return BACK_UNTYPED;
+			if (home?.mark !== "here") {
 				return backUntypedOnRoom(home ? "away" : home);
 			}
-			backEverywhere(ctx, "said they are back");
-			return typed ? BACK_THIS_SEAT : BACK_AS_HOME;
+			backEverywhere(ctx, "said they are back", "home");
+			return BACK_AS_HOME;
 		}
 		// An unreadable word may hold an absence begun after any line typed
 		// here, and saying they are back would write over it.
@@ -778,6 +799,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// quiet stretch; its own settling decides whether to wait again.
 	// A run starting is a session no longer resting, so its notice goes.
 	pi.on("agent_start", async () => {
+		runBegan();
 		stopWaiting();
 		void withdrawNotices(["resting"]);
 	});
@@ -885,6 +907,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				return said(publishAway(ctx, params.goal) ? VOID_AWAY : VOID_UNTOLD);
 			}
 			const started = goAway(params.goal, new Date(), true);
+			calledAway(started);
 			publishAway(ctx, params.goal);
 			return said(
 				awayNow(params.goal ?? snapshot().goal, !started, onRoom()),
