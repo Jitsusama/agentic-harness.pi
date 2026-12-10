@@ -16,17 +16,29 @@
  * with them, or the void, which follows no absence itself.
  *
  * A goal goes with the word on a machine one person sits at, where
- * every window they left is theirs. A room's word names no seat's
- * goal: seats of unrelated work share a room, and nobody comes back
- * there to end the absence, so a goal written into its word was every
- * seat's for good. On 7 December a seat was sent back to work, run
- * after run, against an order another seat had said days before.
+ * every window they left is theirs.
  *
- * A room's seat starts away by itself and writes no word: the word is
- * every seat's there, so each start sent the others away, the seats
- * the person was joined to and typing in among them (Joel, 9 December:
- * "a number of sessions think i am away, i am not away"). A line they
- * type in a room's seat brings that seat back alone.
+ * A room, a machine the person works on from afar, keeps no word of
+ * its own: a seat there neither writes one nor reads one. It starts
+ * and stands as a seat at the person's own machine does, here until
+ * that machine says they left, by the mark its node carries
+ * (`lib/internal/away/home-mark.ts`); it is never away because of
+ * where it runs (Joel, 10 December: "cloud machines and non cloud
+ * machines need to be treated the same"). Leaving or coming back said
+ * in a room's seat moves that seat alone, since the seats of a room
+ * are unrelated work and the person's word for them all is said at
+ * home. An absence they said in a seat is theirs until home says,
+ * later, that they are here, or they type a line in it.
+ *
+ * Two earlier rules are why a room's seat may still hold an absence
+ * nobody said. Until 9 December a seat's start wrote the room's word,
+ * which sent away the seats the person was typing in ("a number of
+ * sessions think i am away, i am not away"), and carried one seat's
+ * goal to all: on 7 December a seat was sent back to work, run after
+ * run, against an order another had said days before. Until this rule
+ * each seat went away alone as it started. Such an absence ends the
+ * first time the node says home's mark reads here; a node that holds
+ * no mark may not have heard home yet, and ends nothing.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -37,10 +49,15 @@ import {
 	noteTyped,
 } from "../../lib/internal/away/evidence.ts";
 import {
+	type HomeMark,
+	wordOfHome,
+} from "../../lib/internal/away/home-mark.ts";
+import {
 	agree,
 	isTheVoid,
 	type MachineWord,
 	machineAwayPath,
+	markAsWordStands,
 	publishMachineWord,
 	readMachineWord,
 } from "../../lib/internal/away/machine.ts";
@@ -81,9 +98,9 @@ interface Proof {
 export interface MachineVoice {
 	/**
 	 * Tell every session on the machine the person is away, with `goal`
-	 * or this session's own. On a room the word names the room's goal
-	 * whatever `goal` is, and is written only where it says no absence
-	 * yet. False when a word was wanted and couldn't be written.
+	 * or this session's own. False when a word was wanted and couldn't
+	 * be written, and on a room, whose seats are told nothing by one
+	 * another.
 	 */
 	readonly publishAway: (ctx: ExtensionContext, goal?: string) => boolean;
 	/**
@@ -103,14 +120,15 @@ export interface MachineVoice {
 	/**
 	 * The person said they are back: end the absence on every session.
 	 * False when this session couldn't tell the others: it has no window,
-	 * or the word couldn't be written.
+	 * the word couldn't be written, or it is a room's seat, which is
+	 * back alone.
 	 */
 	readonly backEverywhere: (ctx: ExtensionContext, why: string) => boolean;
 	/**
-	 * Agree with the machine's word as this session starts; on a room,
-	 * where nobody sits at the screen to answer a dialog, go away too,
-	 * this session alone and writing no word, unless the person came
-	 * back to this session.
+	 * Agree with the machine's word as this session starts, and keep
+	 * the mark beside it for the rooms that follow this machine. A
+	 * room's seat reads no word and starts as it was left: here, unless
+	 * it was away.
 	 */
 	readonly start: (ctx: ExtensionContext) => void;
 	/** Do what this session must to agree with the machine's word. */
@@ -118,6 +136,15 @@ export interface MachineVoice {
 		ctx: ExtensionContext,
 		word: MachineWord | undefined,
 	) => void;
+	/**
+	 * A room's node said what the person's own machine marks: the mark,
+	 * or null where it has heard none. The seat agrees with it as a seat
+	 * at home agrees with the machine's word, and null leaves it as it
+	 * was. An absence an earlier rule began by itself ends once home
+	 * says they are here, however long ago it said so. Nothing off a
+	 * room.
+	 */
+	readonly homeSays: (ctx: ExtensionContext, mark: HomeMark | null) => void;
 }
 
 /**
@@ -134,15 +161,9 @@ export function machineVoice(
 	// back alone. The void, never away, says the leave began now.
 	const publishAway = (ctx: ExtensionContext, goal?: string) => {
 		if (!ctx.hasUI && !hosted()) return false;
+		// A room keeps no word: its seats follow the person's own machine.
+		if (onRoom()) return false;
 		const now = snapshot();
-		// A room's word is said once and names no seat's goal.
-		if (onRoom()) {
-			if (readMachineWord()?.away !== undefined) return true;
-			return publishMachineWord({
-				since: now.since ?? new Date().toISOString(),
-				goal: ROOM_GOAL,
-			});
-		}
 		const said = goal ?? now.goal;
 		return publishMachineWord({
 			since: now.since ?? new Date().toISOString(),
@@ -156,6 +177,7 @@ export function machineVoice(
 	// and they come back only on hearing it.
 	const publishHere = (ctx: ExtensionContext, why: string): boolean => {
 		if (!ctx.hasUI && !hosted()) return false;
+		if (onRoom()) return false;
 		const word = readMachineWord();
 		if (word && !word.away) return true;
 		return publishMachineWord(
@@ -166,13 +188,23 @@ export function machineVoice(
 		);
 	};
 
+	/**
+	 * When home's mark last said the person left, as this room's seat
+	 * heard it: the absence a seat they came back to alone stays back
+	 * from, as the machine's is at home.
+	 */
+	let homeAway: string | undefined;
+
 	const backAlone = (ctx: ExtensionContext, done: string) => {
+		const room = onRoom();
 		// The machine's absence, not this session's own: they differ when
 		// this one went away before the word was shared.
-		backHereAlone(readMachineWord()?.away?.since);
+		backHereAlone(room ? homeAway : readMachineWord()?.away?.since);
 		endAway(ctx, "alone");
 		ctx.ui.notify(
-			`Away mode ended in this session: you ${done}. The others stay away until /away off.`,
+			room
+				? `Away mode ended in this session: you ${done}. It moves no other session.`
+				: `Away mode ended in this session: you ${done}. The others stay away until /away off.`,
 			"info",
 		);
 	};
@@ -199,6 +231,9 @@ export function machineVoice(
 		isPersonsOwnText(text);
 
 	const backEverywhere = (ctx: ExtensionContext, why: string) => {
+		// A room's seat is back alone, and stays back while home's mark
+		// still says they left.
+		if (onRoom()) backHereAlone(homeAway);
 		if (isAway()) endAway(ctx);
 		return publishHere(ctx, why);
 	};
@@ -247,8 +282,8 @@ export function machineVoice(
 	};
 
 	const typedHere = (ctx: ExtensionContext, text: string) => {
-		// A room has no desk to prove a sitting at, and its word is every
-		// seat's: their line brings back the seat they typed it in, alone.
+		// A room has no desk to prove a sitting at, and no word to tell its
+		// other seats by: their line brings back the seat they typed it in.
 		if (onRoom()) {
 			if (isAway() && typedOnRoom(ctx, text)) backAlone(ctx, "typed here");
 			return;
@@ -269,21 +304,53 @@ export function machineVoice(
 	};
 
 	/**
-	 * On a room, the goal a session is away with is one said in it, or
-	 * the room's. One it holds that its log doesn't mark as said in it
-	 * is not known to be its own, since a harness before 8 December
-	 * handed the room's word's goal to every session there and marked
-	 * none: it is let go for the room's, and `letGo` is told which.
-	 * What the word says by now is no guide, since it moves on.
+	 * On a room, a goal a session is away with that its log doesn't mark
+	 * as said in it is not known to be its own, since a harness before
+	 * 8 December handed the room's word's goal to every session there
+	 * and marked none: it is let go for the one a room's seat went away
+	 * with by itself, and `letGo` is told which. An absence with no
+	 * goal is home's or the person's own, and is left as it is.
 	 */
 	const roomsGoal = () => {
-		if (!isAway()) return;
-		const { goal, goalSaid } = snapshot();
-		if (goal === ROOM_GOAL || (goal !== undefined && goalSaid === true)) {
-			return;
-		}
+		const { since, goal, goalSaid } = snapshot();
+		if (since === undefined || goal === undefined) return;
+		if (goal === ROOM_GOAL || goalSaid === true) return;
 		goAway(ROOM_GOAL);
-		if (goal !== undefined) letGo(goal);
+		letGo(goal);
+	};
+
+	/**
+	 * Whether this room's seat is away by an earlier rule and nobody's
+	 * word: it holds a goal the person didn't say in it, where an
+	 * absence taken from home's mark holds none.
+	 */
+	const wentByItself = (): boolean => {
+		const { since, goal, goalSaid, saidHere } = snapshot();
+		return (
+			since !== undefined &&
+			goal !== undefined &&
+			goalSaid !== true &&
+			saidHere !== true
+		);
+	};
+
+	/** Do what `word` asks of this session, sharing its goal or not. */
+	const agreeWith = (
+		ctx: ExtensionContext,
+		word: MachineWord | undefined,
+		goalScope: "session" | "machine",
+	) => {
+		const agreement = agree(
+			word,
+			{ ...snapshot(), hereFrom: hereAloneFrom() },
+			goalScope,
+		);
+		if (agreement.kind === "go-away") {
+			goAway(agreement.goal, new Date(agreement.since));
+		} else if (agreement.kind === "come-back") {
+			endAway(ctx, "elsewhere");
+			ctx.ui.notify("Away mode ended: you are back at the machine.", "info");
+		}
 	};
 
 	const follow = (ctx: ExtensionContext, word: MachineWord | undefined) => {
@@ -293,28 +360,43 @@ export function machineVoice(
 			if (isAway()) endAway(ctx);
 			return;
 		}
-		const room = onRoom();
-		const agreement = agree(
-			word,
-			{ ...snapshot(), hereFrom: hereAloneFrom() },
-			hosted() || room ? "session" : "machine",
-		);
-		if (agreement.kind === "go-away") {
-			goAway(agreement.goal, new Date(agreement.since));
-		} else if (agreement.kind === "come-back") {
-			endAway(ctx, "elsewhere");
-			ctx.ui.notify("Away mode ended: you are back at the machine.", "info");
+		// A room's seat follows home's mark, and no word kept on the room.
+		if (onRoom()) return;
+		agreeWith(ctx, word, hosted() ? "session" : "machine");
+	};
+
+	const homeSays = (ctx: ExtensionContext, mark: HomeMark | null) => {
+		if (!onRoom() || isTheVoid(ctx.cwd)) return;
+		const word = mark === null ? undefined : wordOfHome(mark);
+		if (word !== undefined) homeAway = word.away?.since;
+		// Only home saying they are here ends an absence nobody said: a
+		// node that holds no mark may not have heard home yet.
+		if (word !== undefined && word.away === undefined && wentByItself()) {
+			endAway(ctx, "unsaid");
+			ctx.ui.notify(
+				"Away mode ended: this session went away by itself as it started, and you never said you left.",
+				"info",
+			);
+			return;
 		}
-		if (room) roomsGoal();
+		agreeWith(ctx, word, "session");
 	};
 
 	const start = (ctx: ExtensionContext) => {
-		follow(ctx, readMachineWord());
-		if (!onRoom() || isAway() || isTheVoid(ctx.cwd)) return;
-		if (hereAloneFrom() !== undefined) return;
-		// Alone: the word is every seat's, the ones the person is in too.
-		goAway(ROOM_GOAL);
+		const room = onRoom();
+		// A machine the person sits at keeps the mark its rooms follow.
+		if (!room) markAsWordStands();
+		follow(ctx, room ? undefined : readMachineWord());
+		if (room && !isTheVoid(ctx.cwd)) roomsGoal();
 	};
 
-	return { publishAway, backHere, typedHere, backEverywhere, start, follow };
+	return {
+		publishAway,
+		backHere,
+		typedHere,
+		backEverywhere,
+		start,
+		follow,
+		homeSays,
+	};
 }

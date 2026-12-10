@@ -12,12 +12,12 @@ import {
 	mkdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	utimesSync,
-	watch,
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import {
 	createEventBus,
 	type ExtensionAPI,
@@ -43,6 +43,7 @@ import {
 	typedDir,
 } from "../../../lib/internal/away/evidence.ts";
 import {
+	hereMarkPath,
 	machineAwayPath,
 	publishMachineWord,
 	readMachineWord,
@@ -50,6 +51,7 @@ import {
 import type { Notice } from "../../../lib/internal/away/notify.ts";
 import { ROOM_GOAL } from "../../../lib/internal/away/room.ts";
 import {
+	comeBack,
 	goAway,
 	hold,
 	isAway,
@@ -79,8 +81,21 @@ import {
 	type Job,
 	type RunningJob,
 } from "../../../lib/jobs/index.ts";
+import { until } from "../../support/until.ts";
+import { dir, node, useStandInNode } from "../../support/worker-node.ts";
 
 /** What would have reached the desktop. */
+/**
+ * A room's worker socket nothing listens at, in the tests' own state:
+ * a seat dials its socket as it starts, and the real one's path would
+ * reach a node where the tests run on a room.
+ */
+const NO_NODE = join(
+	String(process.env.XDG_STATE_HOME),
+	"no-node",
+	"worker.sock",
+);
+
 const desktop = vi.hoisted(() => [] as Notice[]);
 /** Whether the desktop has stopped answering, as while a reboot stops it. */
 const silence = vi.hoisted(() => ({ on: false }));
@@ -320,6 +335,7 @@ beforeEach(async () => {
 	rmSync(deskMark() ?? "", { force: true });
 	resetAway();
 	rmSync(machineAwayPath(), { force: true });
+	rmSync(hereMarkPath(), { force: true });
 });
 
 afterEach(async () => {
@@ -338,87 +354,180 @@ function aSecondLater(): void {
 }
 
 describe("a session on a room", () => {
-	// On 3 December a guard's dialog on a room waited 90 minutes on
-	// nobody (PUR3W9 bd983db9).
-	it("starts away, so nothing it asks waits on a dialog", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	useStandInNode();
+	const LEFT = Date.parse("2026-12-10T03:00:00.000Z");
+
+	/**
+	 * Seat the sessions started after it on a room whose node says
+	 * `home.mark` of the person's own machine to each ask; a reload asks
+	 * again. The node's answers are counted once the seat has taken them.
+	 */
+	async function onRoomWhere(mark: unknown) {
+		const home = { mark };
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "worker.sock"));
+		const heard = await node(() => [
+			JSON.stringify({ Ok: { HereMark: home.mark } }),
+		]);
+		/** Once the seat has taken the node's `nth` answer. */
+		const taken = (nth = 1) =>
+			until(`the seat to take answer ${nth}`, () => {
+				const done = heard.connections.filter((on) => on.socket.destroyed);
+				return done.length >= nth;
+			});
+		return { home, taken };
+	}
+
+	/** A room whose node can't be asked: nothing listens at its socket. */
+	function onRoomUnasked(): void {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "worker.sock"));
+	}
+
+	/**
+	 * A seat as the harness before this rule left one: away by itself,
+	 * with the room's goal, its node not yet asked.
+	 */
+	async function seatFromBefore() {
+		onRoomUnasked();
+		const room = activate();
+		await room.fire("session_start");
+		goAway(ROOM_GOAL);
+		return room;
+	}
+
+	// Joel, 10 December: "cloud machines and non cloud machines need to
+	// be treated the same". A room's seat went away as it started, for
+	// where it ran, and held what he could have answered from a window.
+	it("starts here, as a seat at the person's own machine does", async () => {
+		const { taken } = await onRoomWhere(null);
 		const room = activate();
 
 		await room.fire("session_start");
+		await taken();
 
-		expect(isAway(), "a room's session is away from its start").toBe(true);
-		expect(snapshot().goal).toBe(ROOM_GOAL);
+		expect(isAway(), "nobody said they left").toBe(false);
 	});
 
-	// Joel, 9 December: "a number of sessions think i am away, i am not
-	// away". The word is the whole room's, so each seat that started
-	// there wrote every other seat away, the ones he was typing in too.
-	it("goes away alone: its start writes nothing on the room's word", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	it("starts here where its node can't be asked", async () => {
+		onRoomUnasked();
 		const room = activate();
 
 		await room.fire("session_start");
 
-		expect(isAway(), "it is away itself").toBe(true);
-		expect(readMachineWord(), "the room's word is left unwritten").toBe(
-			undefined,
+		expect(isAway(), "nothing is begun on a guess").toBe(false);
+	});
+
+	it("goes away once home's mark says the person left, from when it was written", async () => {
+		await onRoomWhere({ mark: "away", written: LEFT, heard: LEFT + 40_000 });
+		const room = activate();
+
+		await room.fire("session_start");
+		await until("the seat to go away", isAway);
+
+		expect(snapshot().since).toBe("2026-12-10T03:00:00.000Z");
+		expect(snapshot().goal, "the mark names no goal").toBe(undefined);
+	});
+
+	it("comes back once home's mark says they are here", async () => {
+		const { home } = await onRoomWhere({ mark: "away", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await until("the seat to go away", isAway);
+
+		home.mark = { mark: "here", written: LEFT + 60_000 };
+		await room.fire("session_start", { reason: "reload" });
+		await until("the seat to come back", () => !isAway());
+
+		expect(room.notices).toContain(
+			"Away mode ended: you are back at the machine.",
 		);
 	});
 
-	it("leaves the room's word saying the person is here as it starts", async () => {
-		publishMachineWord(undefined);
+	it("stays away where its node then holds no mark, or refuses the ask", async () => {
+		const { home, taken } = await onRoomWhere({ mark: "away", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await until("the seat to go away", isAway);
+
+		home.mark = null;
+		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
+		const unmarked = isAway();
+		home.mark = { mark: "asleep", written: LEFT + 60_000 };
+		await room.fire("session_start", { reason: "reload" });
+		await taken(3);
+
+		expect(unmarked, "no mark ends nothing").toBe(true);
+		expect(isAway(), "a word that doesn't read ends nothing").toBe(true);
+	});
+
+	// Joel, 9 December: "a number of sessions think i am away, i am not
+	// away". A room's word was every seat's, so one seat's start or
+	// leave sent away the seats he was typing in.
+	it("reads no word kept on the room, and writes none as it starts", async () => {
+		publishMachineWord({
+			since: "2026-12-04T10:40:02.649Z",
+			goal: "another seat's order",
+		});
+		rmSync(hereMarkPath(), { force: true });
 		const stood = readFileSync(machineAwayPath(), "utf8");
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const { taken } = await onRoomWhere(null);
 		const room = activate();
-		aSecondLater();
 
 		await room.fire("session_start");
+		await taken();
 
-		expect(isAway(), "it is away itself").toBe(true);
-		expect(
-			readFileSync(machineAwayPath(), "utf8"),
-			"the word every other seat follows stands as it was",
-		).toBe(stood);
+		expect(isAway(), "the room's word is no seat's").toBe(false);
+		expect(readFileSync(machineAwayPath(), "utf8")).toBe(stood);
+		expect(existsSync(hereMarkPath()), "a room keeps no mark").toBe(false);
 	});
 
-	// On 7 December a seat on a room was sent back to work, run after
-	// run, against a goal another seat there had said days before: the
-	// room's word carried it to every session, and a room's absence
-	// never ends to clear it.
-	it("keeps a goal said in it to itself: the room's word says the absence alone", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	it("goes away alone when told in it, and tells no other seat", async () => {
+		onRoomUnasked();
 		const room = activate();
 		await room.fire("session_start");
 
-		await room.goAway("carry on my own order");
+		const told = await room.call({ goal: "carry on my own order" });
 
+		expect(isAway(), "the seat is away").toBe(true);
 		expect(snapshot().goal).toBe("carry on my own order");
-		expect(readMachineWord()?.away?.goal).toBe(ROOM_GOAL);
+		expect(readMachineWord(), "no word is written").toBe(undefined);
+		expect(told).toContain("in this session alone");
 	});
 
-	it("takes the absence from the room's word, never the goal another seat said", async () => {
-		publishMachineWord({
-			since: "2026-12-04T10:40:02.649Z",
-			goal: "another seat's order",
+	it("keeps an absence said in it through an older mark that they are here", async () => {
+		const { taken } = await onRoomWhere({
+			mark: "here",
+			written: Date.now() - 3_600_000,
 		});
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = activate();
-
 		await room.fire("session_start");
+		await taken();
+		await room.goAway();
 
-		expect(isAway(), "it is away as the room is").toBe(true);
-		expect(snapshot().goal).toBe(ROOM_GOAL);
+		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
+
+		expect(isAway(), "they said it here since").toBe(true);
 	});
 
-	it("keeps its own goal through a reload, whatever the room's word says", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	it("ends an absence said in it once home says, later, that they are here", async () => {
+		const { home } = await onRoomWhere(null);
 		const room = activate();
 		await room.fire("session_start");
 		await room.goAway("carry on my own order");
-		publishMachineWord({
-			since: "2026-12-04T10:40:02.649Z",
-			goal: "another seat's order",
-		});
+
+		home.mark = { mark: "here", written: Date.now() + 60_000 };
+		await room.fire("session_start", { reason: "reload" });
+		await until("the seat to come back", () => !isAway());
+
+		expect(snapshot().goal).toBe(undefined);
+	});
+
+	it("keeps a goal said in it through a reload", async () => {
+		onRoomUnasked();
+		const room = activate();
+		await room.fire("session_start");
+		await room.goAway("carry on my own order");
 
 		await room.fire("session_start", { reason: "reload" });
 
@@ -426,13 +535,9 @@ describe("a session on a room", () => {
 	});
 
 	it("keeps a goal the person's command said in it, as one its tool said", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		onRoomUnasked();
 		const room = activate();
 		await room.fire("session_start");
-		// The command ends an absence under way, so it is said from back.
-		aSecondLater();
-		await room.fire("input", { text: "I'm back", source: "interactive" });
-		await room.sayBack();
 		await room.command("away", "carry on my own order");
 
 		await room.fire("session_start", { reason: "reload" });
@@ -440,31 +545,102 @@ describe("a session on a room", () => {
 		expect(snapshot().goal).toBe("carry on my own order");
 	});
 
-	it("keeps a goal said in it at every start, though the room's word says the same words", async () => {
-		publishMachineWord({
-			since: "2026-12-04T10:40:02.649Z",
-			goal: "an order from days ago",
-		});
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
-		const room = activate();
-		await room.fire("session_start");
-		await room.goAway("an order from days ago");
+	// Until 10 December a room's seat went away by itself as it started,
+	// with the room's goal: an absence nobody said, which a seat started
+	// before this rule still holds.
+	it("ends an absence an earlier rule began by itself once home says they are here", async () => {
+		const room = await seatFromBefore();
+		await onRoomWhere({ mark: "here", written: 0 });
 
 		await room.fire("session_start", { reason: "reload" });
-		await room.fire("session_start", { reason: "reload" });
+		await until("the seat to come back", () => !isAway());
 
-		expect(snapshot().goal).toBe("an order from days ago");
+		expect(room.notices).toContain(
+			"Away mode ended: this session went away by itself as it started, and you never said you left.",
+		);
 	});
 
-	// A harness before this one handed the word's goal to every session
-	// on the room, so a goal a session holds that its log doesn't say
-	// was said in it is not known to be its own, whatever the word
-	// says by now.
-	it("lets go of a goal its log doesn't say was said in it, for the room's own, and writes so", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	// A node that holds no mark has not heard home yet, or home keeps
+	// none: the person may be away, and a seat that came back on it
+	// would hold every call for them.
+	it("keeps such an absence while its node holds no mark of home", async () => {
+		const room = await seatFromBefore();
+		const { taken } = await onRoomWhere(null);
+
+		await room.fire("session_start", { reason: "reload" });
+		await taken();
+
+		expect(isAway(), "nothing is ended on a guess").toBe(true);
+		expect(room.notices.join("\n")).not.toContain("went away by itself");
+	});
+
+	// Only an absence nobody said ends on a `here` older than itself.
+	it("keeps an absence said in it, with a goal or with none, while home's here is older", async () => {
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
 		const room = activate();
 		await room.fire("session_start");
-		// As a session took it from the room's word, before this harness.
+		await taken();
+		await room.goAway("carry on my own order");
+		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
+		const withGoal = isAway();
+		comeBack();
+		await room.goAway();
+
+		await room.fire("session_start", { reason: "reload" });
+		await taken(3);
+
+		expect(withGoal, "one said with a goal").toBe(true);
+		expect(isAway(), "one said with none").toBe(true);
+	});
+
+	it("ends such an absence once home says they are here, however long ago", async () => {
+		const room = await seatFromBefore();
+		await onRoomWhere({ mark: "here", written: LEFT });
+
+		await room.fire("session_start", { reason: "reload" });
+		await until("the seat to come back", () => !isAway());
+
+		expect(isAway(), "the mark is older than the absence, and ends it").toBe(
+			false,
+		);
+	});
+
+	it("says what such an absence held, and that nobody left", async () => {
+		const room = await seatFromBefore();
+		hold({ guard: "slack", title: "Save a draft", body: "hello" });
+		await onRoomWhere({ mark: "here", written: LEFT });
+
+		await room.fire("session_start", { reason: "reload" });
+		await until("the seat to come back", () => !isAway());
+
+		expect(room.said.map((one) => one.content).join("\n")).toContain(
+			"this session went away by itself as it started",
+		);
+	});
+
+	it("keeps such an absence while home says they left, and while its node can't be asked", async () => {
+		const room = await seatFromBefore();
+		const { taken } = await onRoomWhere({ mark: "away", written: LEFT });
+		await room.fire("session_start", { reason: "reload" });
+		await taken();
+		const marked = isAway();
+
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "no-node.sock"));
+		await room.fire("session_start", { reason: "reload" });
+
+		expect(marked, "home says they left").toBe(true);
+		expect(isAway(), "nothing is ended on a guess").toBe(true);
+	});
+
+	// A harness before 8 December handed the room's word's goal to every
+	// session on the room, so a goal a session holds that its log
+	// doesn't say was said in it is not known to be its own.
+	it("lets go of a goal its log doesn't say was said in it, for the room's own, and writes so", async () => {
+		onRoomUnasked();
+		const room = activate();
+		await room.fire("session_start");
+		// As a session took it from the room's word, before 8 December.
 		goAway("an order from days ago");
 
 		await room.fire("session_start", { reason: "reload" });
@@ -479,77 +655,32 @@ describe("a session on a room", () => {
 		);
 	});
 
-	it("writes nothing of a goal let go where it holds the room's own", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
-		const room = activate();
-		await room.fire("session_start");
+	it("writes nothing of a goal let go where it holds the room's own, or none", async () => {
+		const room = await seatFromBefore();
+		await room.fire("session_start", { reason: "reload" });
+		const held = snapshot().goal;
+		comeBack();
+		// As an absence taken from home's mark stands.
+		goAway(undefined, new Date(LEFT));
 
 		await room.fire("session_start", { reason: "reload" });
 
-		expect(snapshot().goal).toBe(ROOM_GOAL);
+		expect(held).toBe(ROOM_GOAL);
+		expect(snapshot().goal, "an absence with no goal gains none").toBe(
+			undefined,
+		);
 		expect(room.entries).not.toContainEqual(
 			expect.objectContaining({ customType: "away-goal-let-go" }),
 		);
 	});
 
-	it("writes the room's word with the room's goal where a seat says a goal and no absence stands", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
-		const room = activate();
-		await room.fire("session_start");
-		aSecondLater();
-		await room.fire("input", { text: "I'm back", source: "interactive" });
-		await room.sayBack();
-
-		await room.goAway("my own order");
-
-		expect(readMachineWord()?.away?.goal).toBe(ROOM_GOAL);
-		expect(snapshot().goal).toBe("my own order");
-	});
-
-	it("leaves the room's word as it stands, whose goal no seat reads", async () => {
-		const stands = {
-			since: "2026-12-04T10:40:02.649Z",
-			goal: "an order from days ago",
-		};
-		publishMachineWord(stands);
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
-		const room = activate();
-		await room.fire("session_start");
-
-		await room.goAway("carry on my own order");
-
-		expect(readMachineWord()?.away).toEqual(stands);
-	});
-
-	it("stays back once told, as the word it wrote comes round to it", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
-		const room = activate();
-		await room.fire("session_start");
-		aSecondLater();
-		await room.fire("input", { text: "I'm back", source: "interactive" });
-
-		// A watch of the test's own on the word's folder, made after the
-		// session's: once it has heard the write, so has the session's.
-		const heard = new Promise<void>((done) => {
-			const own = watch(dirname(machineAwayPath()), () => {
-				own.close();
-				done();
-			});
-		});
-		await room.sayBack();
-		vi.useRealTimers();
-		await heard;
-		await new Promise((done) => setTimeout(done, 50));
-
-		expect(isAway(), "its own word sends it nowhere").toBe(false);
-	});
-
 	it("stays away through the brief its start hands pi as a line", async () => {
 		// On 3 December two room lanes hung on a dialog: the brief their
 		// start typed ended away mode as a line of the person's (HBZALA).
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		await onRoomWhere({ mark: "away", written: LEFT });
 		const room = activate();
 		await room.fire("session_start");
+		await until("the seat to go away", isAway);
 		const argv = process.argv;
 		process.argv = [argv[0] ?? "node", "pi", "--", "take up the brief"];
 		try {
@@ -561,13 +692,14 @@ describe("a session on a room", () => {
 			process.argv = argv;
 		}
 
-		expect(isAway(), "a brief leaves a room's seat away").toBe(true);
+		expect(isAway(), "a brief is no line of theirs").toBe(true);
 	});
 
 	it("stays away through a line a peer or the machine wrote", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		await onRoomWhere({ mark: "away", written: LEFT });
 		const room = activate();
 		await room.fire("session_start");
+		await until("the seat to go away", isAway);
 
 		await room.fire("input", {
 			text: automatedText("a peer's brief", "do the thing"),
@@ -577,13 +709,12 @@ describe("a session on a room", () => {
 		expect(isAway(), "nobody typed it").toBe(true);
 	});
 
-	// A seat he has joined from a window is one he can answer, and it
-	// read away through every line he typed in it (9 December).
-	it("comes back alone at a line the person types in it, and stays back through a reload", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	// A seat he has joined from a window is one he can answer.
+	it("comes back alone at a line the person types in it, and stays back while home still says they left", async () => {
+		const { taken } = await onRoomWhere({ mark: "away", written: LEFT });
 		const room = activate();
 		await room.fire("session_start");
-		aSecondLater();
+		await until("the seat to go away", isAway);
 
 		await room.fire("input", {
 			text: "are you there?",
@@ -591,26 +722,116 @@ describe("a session on a room", () => {
 		});
 		const typed = isAway();
 		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
 
 		expect(typed, "his line ends the seat's absence").toBe(false);
-		expect(isAway(), "a reload sends it nowhere").toBe(false);
+		expect(isAway(), "the same leave sends it nowhere").toBe(false);
 		expect(readMachineWord(), "no other seat is told anything").toBe(undefined);
 	});
 
-	it("comes back when told, until a session starts there again", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+	it("goes away again when home says they left anew", async () => {
+		const { home } = await onRoomWhere({ mark: "away", written: LEFT });
 		const room = activate();
 		await room.fire("session_start");
-		aSecondLater();
+		await until("the seat to go away", isAway);
+		await room.fire("input", {
+			text: "are you there?",
+			source: "interactive",
+		});
+
+		home.mark = { mark: "away", written: LEFT + 7_200_000 };
+		await room.fire("session_start", { reason: "reload" });
+		await until("the seat to go away again", isAway);
+
+		expect(snapshot().since).toBe("2026-12-10T05:00:00.000Z");
+	});
+
+	it("comes back alone when told they are back, and says no other was told", async () => {
+		const { taken } = await onRoomWhere({ mark: "away", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await until("the seat to go away", isAway);
+		await room.goAway("carry on my own order");
+		const untyped = await room.sayBack();
 		await room.fire("input", { text: "I'm back", source: "interactive" });
 
-		await room.sayBack();
-		const back = isAway();
-		resetAway();
-		await activate().fire("session_start");
+		const told = await room.sayBack();
+		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
 
-		expect(back, "saying back ends a room's absence").toBe(false);
-		expect(isAway(), "the room's next session goes away again").toBe(true);
+		expect(untyped, "a return nobody typed here is not taken").toContain(
+			"Away mode stays on",
+		);
+		expect(told).toContain("No other was told");
+		expect(isAway(), "it stays back while home says they left").toBe(false);
+		expect(readMachineWord(), "no word is written").toBe(undefined);
+	});
+
+	it("comes back when told they are back after words of theirs came from outside its window", async () => {
+		await onRoomWhere({ mark: "away", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await until("the seat to go away", isAway);
+		room.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
+		const still = isAway();
+
+		const told = await room.sayBack();
+
+		expect(still, "their words alone end no absence").toBe(true);
+		expect(told).toContain("No other was told");
+		expect(isAway(), "the telling ends it").toBe(false);
+	});
+
+	it("stays back from the person's command while home still says they left", async () => {
+		const { taken } = await onRoomWhere({ mark: "away", written: LEFT });
+		const room = activate();
+		await room.fire("session_start");
+		await until("the seat to go away", isAway);
+
+		await room.command("away", "off");
+		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
+
+		expect(isAway(), "the same leave sends it away no more").toBe(false);
+	});
+
+	it("keeps an absence said in it with a goal while its node holds no mark", async () => {
+		const { taken } = await onRoomWhere(null);
+		const room = activate();
+		await room.fire("session_start");
+		await taken();
+		await room.goAway("carry on my own order");
+
+		await room.fire("session_start", { reason: "reload" });
+		await taken(2);
+
+		expect(snapshot().goal).toBe("carry on my own order");
+	});
+
+	it("keeps a leave said with no goal in a seat an earlier rule sent away, though home says here", async () => {
+		const room = await seatFromBefore();
+		await room.goAway();
+		const { taken } = await onRoomWhere({ mark: "here", written: LEFT });
+
+		await room.fire("session_start", { reason: "reload" });
+		await taken();
+
+		expect(isAway(), "the person said they left, in it").toBe(true);
+	});
+
+	it("is ended in the seat alone by the person's command, which says so", async () => {
+		onRoomUnasked();
+		const room = activate();
+		await room.fire("session_start");
+		await room.command("away", "carry on my own order");
+
+		await room.command("away", "off");
+
+		expect(isAway(), "the seat is back").toBe(false);
+		expect(room.notices).toContain(
+			"Away mode ended in this session; it moves no other.",
+		);
+		expect(readMachineWord(), "no word is written").toBe(undefined);
 	});
 
 	it("stays at hand on a machine a person sits at", async () => {
@@ -619,6 +840,42 @@ describe("a session on a room", () => {
 		await desk.fire("session_start");
 
 		expect(isAway(), "a desk's session starts here").toBe(false);
+	});
+
+	it("keeps the mark its rooms follow as it starts on a machine a person sits at", async () => {
+		const desk = activate();
+
+		await desk.fire("session_start");
+		const here = readFileSync(hereMarkPath(), "utf8");
+		await desk.goAway("sleep");
+
+		expect(here, "nobody left").toBe("here");
+		expect(readFileSync(hereMarkPath(), "utf8")).toBe("away");
+	});
+
+	// A session still on a harness from before the mark writes the
+	// word alone: one that keeps the mark carries the word to it.
+	it("carries to the mark a word written without one, on a machine a person sits at", async () => {
+		const desk = activate();
+		await desk.fire("session_start");
+		const left = new Date(Date.now() - 60_000);
+
+		writeFileSync(
+			machineAwayPath(),
+			`${JSON.stringify({
+				away: { since: left.toISOString() },
+				at: left.toISOString(),
+			})}\n`,
+		);
+
+		await until(
+			"the mark to say away",
+			() => readFileSync(hereMarkPath(), "utf8") === "away",
+		);
+		expect(
+			statSync(hereMarkPath()).mtimeMs,
+			"dated by its word, not by when it was carried",
+		).toBe(left.getTime());
 	});
 
 	it("takes the goal the machine's word says, on a machine a person sits at", async () => {
@@ -912,7 +1169,7 @@ describe("saying what it wants of the person", () => {
 	});
 
 	it("tells a room's session that takes a call back to say so to its orchestrator", async () => {
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", NO_NODE);
 		const room = activate();
 		await room.fire("session_start");
 		await room.goAway();
@@ -2830,9 +3087,10 @@ describe("lines typed at the desk while the machine says away", () => {
 
 	it("end no absence past the seat they are typed in on a room, which has no desk", async () => {
 		publishMachineWord({ since: new Date().toISOString() });
-		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", NO_NODE);
 		const room = activate();
 		await room.fire("session_start");
+		await room.goAway();
 		later(PARTING_MS);
 		atTheDesk();
 		await type(room, "take up the work");
@@ -2844,7 +3102,7 @@ describe("lines typed at the desk while the machine says away", () => {
 		expect(isAway(), "the seat they typed in is back").toBe(false);
 		expect(
 			readMachineWord()?.away,
-			"the room's word stands for its other seats",
+			"a word kept on the room is none of the seat's to write",
 		).toBeDefined();
 	});
 });

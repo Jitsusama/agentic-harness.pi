@@ -32,11 +32,13 @@
  * one landed (`count.ts`), read on a clock so the row moves in a window
  * whose session takes no turn; what the session said stays beside it.
  *
- * On a cloud room only the hour counts. Its sessions are away always,
- * since nobody sits at its screen, so "away" there says nothing of
- * whether the person saw the work: with it counted, every line ten
- * minutes after their last was told wherever a job's report or a mesh
- * note had started a run between (council 000011, F40).
+ * On a cloud room only the hour counts. Its sessions once went away
+ * as they started, since nobody sits at its screen, and one from then
+ * may be away still; with that counted, every line ten minutes after
+ * their last was told wherever a job's report or a mesh note had
+ * started a run between (council 000011, F40). A room's session now
+ * follows the mark the person's own machine keeps, and whether its
+ * "away" should count here again is not yet settled.
  */
 
 import { join } from "node:path";
