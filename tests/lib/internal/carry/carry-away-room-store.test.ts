@@ -206,7 +206,7 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 	it("leaves out what the store holds of main where the tree's own view of main is past it", async () => {
 		const { origin, room, far, base } = await twoRooms();
 		const led = await seated(room, origin);
-		const later = await mainMoved(origin);
+		await mainMoved(origin);
 		await git(led, "fetch", "-q", "origin", "main");
 		const head = await pushed(led);
 
@@ -217,8 +217,65 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 		const there = join(far.trees, "app", "src");
 		expect(arrived.why, "no tree is refused").toBeUndefined();
 		expect(await git(there, "rev-parse", "HEAD")).toBe(head);
-		const held = await exec("git", ["-C", there, "cat-file", "-e", later]);
-		expect(held.code, "main's later commit, never on the branch").not.toBe(0);
+	});
+
+	// No remote branch of the tree stands at what the store holds of
+	// main, so nothing but the store can say which name holds it.
+	it("names main as where its base was where the tree's view of main is past the store's, though the pushed branch's name sorts first", async () => {
+		const { origin, room, far, base } = await twoRooms();
+		const led = await seated(room, origin, "alpha");
+		await mainMoved(origin);
+		await git(led, "fetch", "-q", "origin", "main");
+		const head = await pushed(led, "alpha");
+
+		const { into, tree: went } = await carried(room, led);
+		const arrived = await arriveOn(made, far, into);
+
+		const tree = join(far.trees, "app", "src");
+		expect(went?.needs).toEqual([{ commit: base, on: "origin/main" }]);
+		expect(arrived.why, "no tree is refused").toBeUndefined();
+		expect(arrived.tree, "and nothing is held aside").not.toHaveProperty(
+			"unsure",
+		);
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+		expect(await heldByName(tree)).toBe(`refs/remotes/origin/main ${base}`);
+	});
+
+	it("names main so too where the branch was cut past the store's main", async () => {
+		const { origin, room, far, base } = await twoRooms();
+		const later = await mainMoved(origin);
+		const led = await seated(room, origin, "alpha");
+		const head = await pushed(led, "alpha");
+
+		const { into, tree: went } = await carried(room, led);
+		const arrived = await arriveOn(made, far, into);
+
+		const tree = join(far.trees, "app", "src");
+		expect(went?.needs).toEqual([{ commit: base, on: "origin/main" }]);
+		expect(arrived.why, "no tree is refused").toBeUndefined();
+		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
+		expect(await git(tree, "rev-parse", "HEAD~1")).toBe(later);
+		expect(await heldByName(tree)).toBe(`refs/remotes/origin/main ${base}`);
+	});
+
+	// An arrival that could hold a base under no branch's name leaves a
+	// tree with no view of origin until its next fetch.
+	it("bundles a pushed branch from a tree whose only view of origin is that branch, its base held aside by the arrival that made it", async () => {
+		const { origin, room, far, base } = await twoRooms();
+		const led = await seated(room, origin);
+		await git(led, "update-ref", `refs/carry/needed/${base}`, base);
+		await git(led, "update-ref", "-d", "refs/remotes/origin/main");
+		const head = await pushed(led);
+
+		const { into, tree: went } = await carried(room, led);
+		const arrived = await arriveOn(made, far, into);
+
+		expect(went?.bundle, "a bundle went with it").toBeDefined();
+		expect(went?.needs.map((need) => need.commit)).toEqual([base]);
+		expect(arrived.why, "no tree is refused").toBeUndefined();
+		expect(await git(join(far.trees, "app", "src"), "rev-parse", "HEAD")).toBe(
+			head,
+		);
 	});
 
 	it("bundles what the tree fetched of main itself, where it was cut past the store's main", async () => {
