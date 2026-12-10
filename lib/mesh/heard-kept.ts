@@ -12,7 +12,7 @@
  * log last kept, the log keeps them with the machine they were said on
  * and the session that said them ({@link HEARD_KEPT},
  * {@link heardKeeper}), and a start reads the newest entry
- * ({@link heardCarriedIn}) as one of three:
+ * ({@link heardCarriedIn}) as one of four:
  *
  * - carried: another machine kept it, and this machine's own record of
  *   the session's arrival names that machine. The start joins its
@@ -25,6 +25,9 @@
  * - untold: another machine kept it and nothing here says the session
  *   came from there, as where a pi that keeps none ran it between.
  *   The start takes none up and names them.
+ * - unnamed: this machine kept it, naming no session, as every entry
+ *   kept before they named theirs. The start takes none up and names
+ *   those that don't stand here, a presence standing or not.
  *
  * An entry is its session's alone. pi forks a session by copying its
  * log under a new id, so a fork's log holds every entry of the one it
@@ -36,11 +39,14 @@
  * one kept before they named theirs, is read on another machine as
  * before, where the arrival's record vouches for the session; on the
  * machine that kept it, nothing tells a fork's log from its session's,
- * so it is no ground for gone. The cost: a session whose presence here
- * is gone, and whose log last kept its groups before entries named
- * their session, starts in none of them until it joins one. And a
- * fork of such a log, carried to another machine as itself, still
- * reads that entry as carried.
+ * so it is no ground for joining. Unread there, a session whose
+ * presence was gone lost its groups and stops with no word, and its
+ * start kept an empty entry over the only copy of them: so it is
+ * read as unnamed, and the session is told which it had. The cost: a
+ * fork of such a log is told once of groups and stops that were its
+ * parent's, which the words say they may be. And a fork of such a
+ * log, carried to another machine as itself, still reads that entry
+ * as carried.
  *
  * No start sets or lifts a stop from its log. A stop is told to the
  * peer it is set on, and a log can't say which peer goes by an address
@@ -114,10 +120,11 @@ export interface CarriedHeard {
 	readonly dropped: number;
 	/**
 	 * Carried from the machine that kept them, as this machine's record
-	 * of its arrival says; kept here by a presence since gone; or kept
-	 * elsewhere with nothing here saying it came from there.
+	 * of its arrival says; kept here by a presence since gone; kept
+	 * elsewhere with nothing here saying it came from there; or kept
+	 * here in an entry that names no session.
 	 */
-	readonly from: "carried" | "gone" | "untold";
+	readonly from: "carried" | "gone" | "untold" | "unnamed";
 	/** Whether the log holds an entry kept on the machine it starts on. */
 	readonly known: boolean;
 }
@@ -174,9 +181,9 @@ export function heardToKeep(
  * none among them, and how it stands to this machine. Nothing where
  * the log keeps none; where the newest names no machine, holds no
  * list of either, or names another session than the one that starts
- * or the one it rolled over from; or where this machine kept it and
- * either it names no session or a presence of the session stood here,
- * which then holds what stands.
+ * or the one it rolled over from; or where this machine kept it
+ * naming the session and a presence of the session stood here, which
+ * then holds what stands.
  */
 export function heardCarriedIn(
 	entries: readonly unknown[],
@@ -187,9 +194,12 @@ export function heardCarriedIn(
 	if (newest === undefined || !mayBeOf(newest.session, on)) return undefined;
 	const kept = heldToCount(newest);
 	if (newest.machine === machine) {
-		return newest.session === undefined || on.stood
-			? undefined
-			: { ...kept, from: "gone", known: true };
+		// Whatever stands: a start that couldn't be told leaves a presence
+		// and the entry, and the next has to tell what the first didn't.
+		if (newest.session === undefined) {
+			return { ...kept, from: "unnamed", known: true };
+		}
+		return on.stood ? undefined : { ...kept, from: "gone", known: true };
 	}
 	return {
 		...kept,
@@ -199,6 +209,15 @@ export function heardCarriedIn(
 			return one?.machine === machine && mayBeOf(one.session, on);
 		}),
 	};
+}
+
+/**
+ * Whether a start takes up none of what it read (`carried`) and only
+ * says it: nothing here says the session came from where it was kept,
+ * or nothing in it says whose it is.
+ */
+export function takesNoneUp(carried: CarriedHeard): boolean {
+	return carried.from === "untold" || carried.from === "unnamed";
 }
 
 /**
@@ -349,9 +368,10 @@ function heldToCount(said: Said): Held {
  * what its start did with it (`taken`): the groups it is in again,
  * those it couldn't join, those it left or kept here, the stops it has
  * to set again, and how many names were dropped. Where nothing says it
- * was carried from the machine that kept them, which of its groups it
- * isn't in and which of its stops don't stand here, having taken none
- * up. Nothing where there is none of these to tell.
+ * was carried from the machine that kept them, or the entry kept here
+ * names no session, which of its groups it isn't in and which of its
+ * stops don't stand here, having taken none up. Nothing where there is
+ * none of these to tell.
  */
 export function heardSaid(
 	carried: CarriedHeard,
@@ -363,23 +383,32 @@ export function heardSaid(
 			: [
 					`${count(carried.dropped, "name")} its log kept ${verb(carried.dropped, "was", "were")} left out, as no group or stop goes by ${noun(carried.dropped, "it", "them")}, or more were kept than a peer may hold.`,
 				];
-	if (carried.from === "untold") {
+	if (takesNoneUp(carried)) {
+		const here = carried.from === "unnamed";
+		const groups = taken.refused.join(", ");
+		const stops = taken.unset.join(", ");
 		const parts = [
 			...(taken.refused.length === 0
 				? []
 				: [
-						`It had joined ${taken.refused.join(", ")} there: mesh_join joins one.`,
+						here
+							? `Its log holds as joined ${groups}, which it is not in: mesh_join joins one.`
+							: `It had joined ${groups} there: mesh_join joins one.`,
 					]),
 			...(taken.unset.length === 0
 				? []
 				: [
-						`It had stopped ${taken.unset.join(", ")} there: mesh_stop sets one again, and tells that peer.`,
+						here
+							? `Its log holds as stopped ${stops}, which no stop stands on: mesh_stop sets one again, and tells that peer.`
+							: `It had stopped ${stops} there: mesh_stop sets one again, and tells that peer.`,
 					]),
 			...dropped,
 		];
 		if (parts.length === 0) return undefined;
 		return [
-			`This session's log last kept its groups and stops on ${carried.machine}, and nothing on this machine says it was carried here from there, so none was taken up.`,
+			here
+				? "This session's log last kept its groups and stops on this machine without naming the session that kept them, so none was taken up: a session forked from another starts with that one's log, and they may be that one's."
+				: `This session's log last kept its groups and stops on ${carried.machine}, and nothing on this machine says it was carried here from there, so none was taken up.`,
 			...parts,
 			"mesh_groups says what it is in.",
 		].join(" ");
