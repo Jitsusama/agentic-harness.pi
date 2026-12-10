@@ -11,6 +11,10 @@ import type { WorkHistory } from "../../../lib/core/work/history.ts";
 import { cautionsFrom, refusalFrom } from "../../../lib/core/work/objection.ts";
 import { createGitPublisher } from "../../../lib/core/work/publish.ts";
 import { configuredPushCheck } from "../../../lib/core/work/push-checks.ts";
+import {
+	configuredPushRoad,
+	createPushRoad,
+} from "../../../lib/core/work/push-road.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { repositoryKey } from "../../../lib/mesh/scope.ts";
@@ -21,6 +25,10 @@ import { type Answer, refuse, say } from "./shared.ts";
 /** Why a fenced session's push runs no push check. */
 const FENCED_NO_CHECK =
 	"this session's commands are fenced, and a push check would run the tree's code outside that fence";
+
+/** Why a fenced session's push takes no road, said in its answer. */
+const FENCED_NO_ROAD =
+	"this session's commands are fenced and can write the tree's git settings, by which a road's own git would run outside that fence";
 
 /** Push a tree's branch, replacing what the remote has when asked. */
 export async function publish(
@@ -57,10 +65,22 @@ export async function publish(
 	// this runs outside its fence. Read as the git guard reads this
 	// session's own fence; an unfenced session still checks a tree its
 	// fenced subagent wrote, as its own bash would run that tree's tests.
+	// The checkout's push road is read from the config at each push too.
+	// A fenced session's push takes none, and git pushes as it did before
+	// roads, said in the answer: the road is the config's command, but it
+	// runs git of its own in the tree, and the tree's git settings are
+	// the session's commands' to write, where pi's own git there is held
+	// (the road's council, its one critical finding).
+	const fenced = gitRules().fenced;
 	const publisher = createGitPublisher({
 		exec,
 		checks: configuredPushCheck,
-		...(gitRules().fenced ? { unrunnable: FENCED_NO_CHECK } : {}),
+		road: createPushRoad({
+			exec,
+			roads: configuredPushRoad,
+			...(fenced ? { withheld: FENCED_NO_ROAD } : {}),
+		}),
+		...(fenced ? { unrunnable: FENCED_NO_CHECK } : {}),
 	});
 	const outcome = await publisher.push(
 		found.path,
@@ -74,8 +94,22 @@ export async function publish(
 		// about a no-op is how somebody concludes their commit went
 		// up when it did not.
 		return say(
-			`${GLYPH.clean} ${outcome.remote}/${outcome.branch} already has this. Nothing to publish${outcome.untracked !== undefined ? `, and not tracking it: ${outcome.untracked}` : ""}.`,
-			{ ok: true, branch: outcome.branch, published: false },
+			[
+				`${GLYPH.clean} ${outcome.remote}/${outcome.branch} already has this. Nothing to publish${outcome.untracked !== undefined ? `, and not tracking it: ${outcome.untracked}` : ""}.`,
+				...(outcome.roadFailed !== undefined
+					? [
+							`   ${GLYPH.dirty} Git found it there itself, after ${outcome.roadFailed}`,
+						]
+					: []),
+			].join("\n"),
+			{
+				ok: true,
+				branch: outcome.branch,
+				published: false,
+				...(outcome.roadFailed !== undefined
+					? { roadFailed: outcome.roadFailed }
+					: {}),
+			},
 		);
 	}
 	sayDid(pi.events, {
@@ -100,7 +134,12 @@ export async function publish(
 	].filter((note) => note !== undefined);
 	return say(
 		[
-			`${GLYPH.tree} ${outcome.branch} published to ${outcome.remote}${outcome.checked !== undefined ? ` after its push check passed (${outcome.checked})` : ""}${notes.length > 0 ? `, ${notes.join(", ")}` : ""}.`,
+			`${GLYPH.tree} ${outcome.branch} published to ${outcome.remote}${outcome.byRoad !== undefined ? ` by its push road (${outcome.byRoad})` : ""}${outcome.checked !== undefined ? ` after its push check passed (${outcome.checked})` : ""}${notes.length > 0 ? `, ${notes.join(", ")}` : ""}.`,
+			...(outcome.roadFailed !== undefined
+				? [
+						`   ${GLYPH.dirty} Git pushed it itself, since ${outcome.roadFailed}`,
+					]
+				: []),
 			...cautions.map((caution) => `   ${GLYPH.dirty} ${caution}`),
 		].join("\n"),
 		{
@@ -110,6 +149,10 @@ export async function publish(
 			...(outcome.checked !== undefined ? { checked: outcome.checked } : {}),
 			...(outcome.unchecked !== undefined
 				? { unchecked: outcome.unchecked }
+				: {}),
+			...(outcome.byRoad !== undefined ? { byRoad: outcome.byRoad } : {}),
+			...(outcome.roadFailed !== undefined
+				? { roadFailed: outcome.roadFailed }
 				: {}),
 			...(cautions.length > 0 ? { cautions } : {}),
 		},
