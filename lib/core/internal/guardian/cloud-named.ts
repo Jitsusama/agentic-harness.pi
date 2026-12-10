@@ -41,21 +41,6 @@ export function namedProjects(
 		.map((project) => project.id);
 }
 
-/**
- * The production projects `text` names as it is written and no
- * other way, for a caller that makes a server's readings itself and
- * refuses on what it finds, as a room's ask does: there a reading no
- * server makes would turn away work that names no project.
- */
-export function namedAsWritten(
-	text: string,
-	projects: readonly Named[],
-): string[] {
-	return projects
-		.filter((project) => names(text, project))
-		.map((project) => project.id);
-}
-
 /** Whether `text` as it stands names `project`, by id or by number. */
 function names(text: string, { id, number }: Named): boolean {
 	return (

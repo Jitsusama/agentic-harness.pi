@@ -1,7 +1,6 @@
 /**
  * What the production cloud gate says of a call it couldn't read for
- * sure: of the first such call among those found, in one clause for
- * a room and a session alike.
+ * sure: of the first such call among those found, in one clause.
  */
 
 import { describe, expect, it } from "vitest";

@@ -743,8 +743,8 @@ gets past. It also misses:
   `%0D%0A` beside `--aws-sigv4` and `--digest` too), is
   that word's own and changes no reading. Each call so
   unread is a grave change to the production projects the
-  command names, a plain GET too, and what is said of it,
-  to a session and at a room's door, ends with the option
+  command names, a plain GET too, and what is said of it
+  to a session ends with the option
   it stopped at and why: of an option the list doesn't
   have, only as much as opens a name of curl's where a
   word may be run on to it, past a `no-` or an `expand-`
@@ -806,8 +806,8 @@ gets past. It also misses:
   An address's line's end is sent as `%0A` and changes no
   reading. Each call so unread is a grave change to the
   production projects the command names, a plain GET too,
-  and what is said of it, to a session and at a room's
-  door, ends with the option it stopped at and why. Unseen:
+  and what is said of it to a session ends with the option
+  it stopped at and why. Unseen:
   what a settings file wget finds by itself says
   (`.wgetrc`, `WGETRC`), and a proxy a setting or the
   environment names. `--spider` isn't looked for, under
@@ -837,8 +837,8 @@ gets past. It also misses:
   with the value in full, or, where the value is a secret
   that so written would show in the command, said yes to at
   a panel by a person who knows where the value comes from
-  and that it is one line; with no panel, and at a room's
-  door, it is refused and the person runs it. A curl address
+  and that it is one line; with no panel it is refused and
+  the person runs it. A curl address
   filled in, or spread past what is read, is asked about too
   where its text before its path holds a brace behind a
   backslash (`\{`) or brackets round a `-` that open no

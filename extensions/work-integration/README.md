@@ -1343,8 +1343,15 @@ running, and so does one a host's roster keeps. The roster is asked
 only of a session whose record stands here: one with no record
 counts as not running, whatever a roster keeps. An arrival killed
 between putting its tree in place and its record leaves a record
-that names the folder put aside, so the session's next return
-there is refused until a person moves the tree out. A tree an arrival made before arrivals wrote such records
+that names the folder put aside. Where that record is a carry's
+own, the session's next return there is refused until a person
+moves the tree out. Where it is the work tool's, of a tree it
+cut, and no carry's record names the place, the word says
+nothing of the folder that stands and the tree is judged as
+before any arrival, by what the carried tree builds on: the
+session has its way back, at the cost that a return with only
+unsaved edits is refused there and a carry that came before is
+known only by git. A tree an arrival made before arrivals wrote such records
 stays where it stands until a person moves it out of the place.
 The records read are this account's own, so a room whose
 sessions keep separate state folders judges by less than that; a

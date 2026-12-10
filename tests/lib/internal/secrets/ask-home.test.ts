@@ -257,11 +257,6 @@ describe("an ask sent home", () => {
 			{ why: "To read it.\u200b" },
 			/isn't shown as it is/,
 		],
-		[
-			"an item longer than a reference runs",
-			{ item: `op://Work/${"x".repeat(200)}/token` },
-			/item runs past/,
-		],
 	])(
 		"is refused here for %s, as the filing at home would refuse it",
 		(_what, over, why) => {

@@ -78,7 +78,6 @@ function filing(over: Partial<Filing> = {}): Filing {
 		machine: "room-8",
 		session: "ABC123",
 		runtimeDir: runtime,
-		projects: [],
 		signal: new AbortController().signal,
 		waitsMs: 5_000,
 		now: () => clock,
