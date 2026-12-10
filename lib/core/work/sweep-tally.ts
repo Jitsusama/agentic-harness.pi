@@ -11,15 +11,24 @@
  * and loses a judgement.
  *
  * So a run that asks counts around each step what the kernel says its
- * own cgroup has read off every disk, and what it holds, which takes
- * in the git each step starts. A sweep asks git one command at a time,
- * so what was read between a step's start and its end is that step's;
- * where two ran beside each other the line says so, since the bytes
- * are then in both. What no step read (the quests' files, the trees'
- * own stamps, this program's start) is said as everything else.
+ * own cgroup has read off every disk, which takes in the git each step
+ * starts. A sweep asks git one command at a time, so what was read
+ * between a step's start and its end is that step's; where two ran
+ * beside each other the line says so, since the bytes are then in
+ * both. What was read between the tally's start and its line by no
+ * step (the quests' files, the trees' own stamps, another provider's
+ * judging) is said as everything else. What the program read before
+ * its sweep began, and after the line, is in neither, so the line's
+ * megabytes are fewer than the unit's own count.
  *
- * It changes nothing a sweep does: it reads two small files of the
- * kernel's a step, keeps a few numbers, and says one line at the end.
+ * Only reads are said. What the cgroup holds as a call ends is the
+ * whole run's, files the kernel keeps included, and names no step.
+ * Where a disk sits on another, as an encrypted one does, the kernel
+ * may list a read under both, and the sum counts it twice, as the
+ * unit's own figure would: the split between steps holds all the same.
+ *
+ * It changes nothing a sweep does: it reads one small file of the
+ * kernel's twice a step, keeps a few numbers, and says one line.
  */
 
 import { readFileSync } from "node:fs";
@@ -35,12 +44,6 @@ export interface TallyReads {
 	 * or nothing where the machine won't say.
 	 */
 	readBytes?: () => number | undefined;
-	/**
-	 * The bytes they hold now, the files the kernel keeps for them
-	 * included, or nothing where it won't say. A step's held figure is
-	 * the most read as a call of it ended.
-	 */
-	heldBytes?: () => number | undefined;
 }
 
 /** A sweep's tally of its steps. */
@@ -57,7 +60,6 @@ interface Step {
 	calls: number;
 	ms: number;
 	read: number;
-	held: number;
 }
 
 /** The most steps a line names before it sums the rest. */
@@ -69,7 +71,6 @@ const MB = 1024 * 1024;
 export function createTally({
 	clock = () => performance.now(),
 	readBytes = () => undefined,
-	heldBytes = () => undefined,
 }: TallyReads = {}): Tally {
 	const steps = new Map<string, Step>();
 	const began = readBytes();
@@ -87,7 +88,6 @@ export function createTally({
 				calls: 0,
 				ms: 0,
 				read: 0,
-				held: 0,
 			};
 			steps.set(name, step);
 			const before = readBytes();
@@ -101,7 +101,6 @@ export function createTally({
 				if (before !== undefined && after !== undefined) {
 					step.read += Math.max(0, after - before);
 				}
-				step.held = Math.max(step.held, heldBytes() ?? 0);
 				under.delete(call);
 				if (call.beside) beside += 1;
 			}
@@ -110,15 +109,13 @@ export function createTally({
 			if (steps.size === 0) return undefined;
 			const ended = readBytes();
 			const counted = began !== undefined && ended !== undefined;
-			const holds = heldBytes() !== undefined;
 			// Heaviest reader first, then slowest; equals stay as they came.
 			const ordered = [...steps.values()].sort(
 				(one, other) => other.read - one.read || other.ms - one.ms,
 			);
 			const named = ordered.slice(0, STEPS_NAMED).map((step) => {
 				const read = counted ? ` ${megabytes(step.read)} MB read` : "";
-				const held = counted && holds ? ` ${megabytes(step.held)} MB held` : "";
-				return `${step.name} ${callsSaid(step.calls)} ${seconds(step.ms)} s${read}${held}`;
+				return `${step.name} ${callsSaid(step.calls)} ${seconds(step.ms)} s${read}`;
 			});
 			const rest = ordered.slice(STEPS_NAMED);
 			const parts = [...named];
@@ -136,6 +133,11 @@ export function createTally({
 				const inSteps = ordered.reduce((total, step) => total + step.read, 0);
 				const elsewhere = Math.max(0, ended - began - inSteps);
 				parts.push(`everything else ${megabytes(elsewhere)} MB read`);
+			}
+			if (!counted) {
+				parts.push(
+					"what they read isn't said, since this run's cgroup keeps no count of it",
+				);
 			}
 			if (counted && beside > 0) {
 				parts.push(
@@ -169,7 +171,9 @@ const SUBCOMMAND = /^[a-z][a-z-]{0,39}$/u;
  * The step a command counts under: git by its subcommand, read past
  * the folder it runs in and what it sets, and anything else by its
  * program's name. A word that isn't a subcommand's shape is not said
- * back, since the line goes to a journal.
+ * back, since the line goes to a journal. An option of git's own that
+ * takes its value as a second word, other than those two, would have
+ * that value read as the subcommand; no call of a sweep's passes one.
  */
 export function stepOf(command: string, args: readonly string[]): string {
 	if (command !== "git") return SUBCOMMAND.test(command) ? command : "other";
@@ -190,14 +194,6 @@ export function talliedExec(exec: Exec, tally: Tally): Exec {
 		tally.around(stepOf(command, args), () => exec(command, args));
 }
 
-/** What the kernel says of this process's cgroup. */
-export interface CgroupReads {
-	/** The bytes it has read off every disk, as its io.stat adds up. */
-	readBytes: () => number | undefined;
-	/** The bytes it holds now, its memory.current. */
-	heldBytes: () => number | undefined;
-}
-
 /** A kernel file's text, or nothing where it can't be read. */
 function kernelText(path: string): string | undefined {
 	try {
@@ -209,17 +205,18 @@ function kernelText(path: string): string | undefined {
 }
 
 /**
- * What this process's cgroup has read and holds, as the kernel says:
- * the cgroup is the one `/proc/self/cgroup` names, which every command
- * the process starts stays in, so a git it runs is counted. Every
- * disk's bytes are added, as the unit's own count adds them. Nothing
- * is answered where the cgroup can't be told or keeps no such count.
+ * What this process's cgroup has read off every disk, as the kernel
+ * says: the cgroup is the one `/proc/self/cgroup` names, which every
+ * command the process starts stays in, so a git it runs is counted.
+ * Every disk's bytes are added, as the unit's own count adds them.
+ * Nothing is answered where the cgroup can't be told, keeps no such
+ * count, or is the root, whose count is every cgroup's below it.
  */
 export function cgroupReads(
 	text: (path: string) => string | undefined = kernelText,
 	proc = "/proc/self/cgroup",
 	cgroups = "/sys/fs/cgroup",
-): CgroupReads {
+): { readBytes: () => number | undefined } {
 	const line = (text(proc) ?? "")
 		.split("\n")
 		.find((entry) => entry.startsWith("0::/"));
@@ -227,7 +224,7 @@ export function cgroupReads(
 	// The kernel names no cgroup by a path that climbs; one that does
 	// is not this process's, and is joined to nothing.
 	const folder =
-		own === undefined || own.split("/").includes("..")
+		own === undefined || own === "/" || own.split("/").includes("..")
 			? undefined
 			: join(cgroups, own);
 	return {
@@ -244,11 +241,6 @@ export function cgroupReads(
 				if (said !== undefined && Number.isFinite(count)) bytes += count;
 			}
 			return bytes;
-		},
-		heldBytes() {
-			if (folder === undefined) return undefined;
-			const held = Number((text(join(folder, "memory.current")) ?? "").trim());
-			return Number.isFinite(held) && held > 0 ? held : undefined;
 		},
 	};
 }

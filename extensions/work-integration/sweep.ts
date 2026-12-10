@@ -378,9 +378,11 @@ export interface SweepAsks {
 	told?(why: string): void;
 	/**
 	 * Whether it counts where its reads went, by step, and tells that
-	 * line after what it did (lib/core/work/sweep-tally.ts): for the
-	 * runner outside every host, whose cgroup is its own, where a
-	 * host's holds every conversation's reads beside the sweep's.
+	 * line after what it did or why it failed
+	 * (lib/core/work/sweep-tally.ts): for the runner outside every host
+	 * as its unit starts it, whose cgroup is its own. A host's holds
+	 * every conversation's reads beside the sweep's, and a run by hand
+	 * sits in its starter's.
 	 */
 	readsTallied?: boolean;
 }
@@ -536,12 +538,17 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 					...(keptMostFor === undefined ? {} : { keptMostFor }),
 				}),
 			);
-			const reads = tally?.said();
-			if (reads !== undefined) asks.told?.(reads);
 		} catch {
 			// A journal that takes no line: the log holds it, and the holders
 			// are still told what was taken.
 		}
+	}
+	try {
+		// Said of a sweep that failed too, which may have read the most.
+		const reads = tally?.said();
+		if (reads !== undefined) asks.told?.(reads);
+	} catch {
+		// A journal that takes no line: the count is lost and nothing else.
 	}
 	// A branch deleted with no tree taken is said too: a holder still
 	// keeping its alias from an earlier take lets it go.
