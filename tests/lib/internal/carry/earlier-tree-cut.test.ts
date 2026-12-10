@@ -2,7 +2,9 @@
  * A session carried back to the room whose work tool cut its tree,
  * through real git: that tree has no carry's record, only the work
  * tool's, so it is put aside for the carried one only where the
- * carried one builds on it, and stays as it stood otherwise.
+ * carried one builds on it, and stays as it stood otherwise. Once
+ * it has come back, the tree that stands there is one an arrival
+ * made, and the record says so.
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,6 +12,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
+import { doneFileOf } from "../../../../lib/internal/carry/handover.ts";
+import { standsAs } from "../../../../lib/internal/carry/stands-as.ts";
 import { git } from "../../../support/git-fixture.ts";
 import { QUEST, SESSION } from "./support/arriving.ts";
 import {
@@ -20,7 +24,13 @@ import {
 	folder,
 	removeAll,
 } from "./support/machines.ts";
-import { arriveOn, printOf, roomOf } from "./support/room.ts";
+import {
+	arriveOn,
+	carriedAgain,
+	printOf,
+	roomOf,
+	type TestRoom,
+} from "./support/room.ts";
 
 const made: string[] = [];
 afterEach(() => removeAll(made));
@@ -53,6 +63,60 @@ async function committedIn(tree: string, file: string): Promise<string> {
 	return git(tree, "rev-parse", "HEAD");
 }
 
+/** What is said of a carry that came to the tree that stands there before. */
+const CAME_BEFORE =
+	"this carry arrived here before, so what stands there holds what the session did since";
+
+/** The key the room's work tool filed its tree under. */
+const CUT = "cut-by-the-room";
+
+/** The record of the tree the room's work tool cut, as `records` reads now. */
+const cutRecord = (records: string) =>
+	createTreeMemory(records)
+		.recall()
+		.find((tree) => tree.identity.key === CUT);
+
+/**
+ * The session carried from `room` with its `tree` there to a far room,
+ * where it arrives and `far` is done in its tree, and carried back:
+ * the handover that comes back, and the tree on the far room.
+ */
+async function awayAndBack(
+	room: TestRoom,
+	tree: string,
+	far: (tree: string) => Promise<unknown>,
+) {
+	const away = join(folder(made, "scratch"), QUEST, "handover", "room");
+	await carryAway({
+		exec,
+		into: away,
+		home: room.home,
+		quest: QUEST,
+		session: { id: SESSION, cwd: tree },
+		trees: [tree],
+		room,
+		whole: true,
+	});
+	const other = await roomOf(made, room.origin);
+	await arriveOn(made, other, away, {
+		records: join(folder(made, "records"), "far"),
+	});
+	const there = join(other.trees, "app", "src");
+	await far(there);
+	const from = join(folder(made, "scratch"), QUEST, "handover", "far");
+	await carryAway({
+		exec,
+		into: from,
+		home: other.home,
+		quest: QUEST,
+		session: { id: SESSION, cwd: there },
+		trees: [there],
+		room: other,
+		whole: true,
+	});
+	return { from, there };
+}
+
 /** What is done since a session left the room that cut its tree. */
 interface Since {
 	/** In the tree as it arrived on the far room; a commit where left out. */
@@ -79,39 +143,16 @@ async function backToTheRoomThatCutIt(since: Since = {}) {
 	writeFileSync(join(tree, "draft.txt"), "never added\n");
 	const records = join(folder(made, "records"), "cut");
 	await createTreeMemory(records).remember({
-		identity: { key: "cut-by-the-room", shareable: false },
+		identity: { key: CUT, shareable: false },
 		path: tree,
 		providerId: "git-worktree",
 		sessions: since.sessions ?? [SESSION],
 	});
-	const away = join(folder(made, "scratch"), QUEST, "handover", "room");
-	await carryAway({
-		exec,
-		into: away,
-		home: room.home,
-		quest: QUEST,
-		session: { id: SESSION, cwd: tree },
-		trees: [tree],
+	const { from, there } = await awayAndBack(
 		room,
-		whole: true,
-	});
-	const far = await roomOf(made, origin);
-	await arriveOn(made, far, away, {
-		records: join(folder(made, "records"), "far"),
-	});
-	const there = join(far.trees, "app", "src");
-	await (since.far ?? ((at) => committedIn(at, "since.txt")))(there);
-	const from = join(folder(made, "scratch"), QUEST, "handover", "far");
-	await carryAway({
-		exec,
-		into: from,
-		home: far.home,
-		quest: QUEST,
-		session: { id: SESSION, cwd: there },
-		trees: [there],
-		room: far,
-		whole: true,
-	});
+		tree,
+		since.far ?? ((at) => committedIn(at, "since.txt")),
+	);
 	await since.left?.(tree);
 	return {
 		room,
@@ -254,5 +295,111 @@ describe("a session carried back to the room whose work tool cut its tree", () =
 		expect(why).toBe(stays("process 4242 works in it"));
 		expect(whole, "it arrived whole").toBe(false);
 		expect(printOf(tree), "everything in the tree").toBe(stood);
+	});
+});
+
+describe("the tree a session came back to on the room that cut its first", () => {
+	/** When the carry at `from` says its done file was written. */
+	const carryAt = (from: string): string =>
+		JSON.parse(readFileSync(doneFileOf(from, SESSION), "utf8")).at;
+
+	it("is written down as the folder an arrival made, with its carry, on the work tool's own record", async () => {
+		const { room, records, tree, from } = await backToTheRoomThatCutIt();
+
+		await arriveOn(made, room, from, { records });
+
+		expect(cutRecord(records), "the work tool's record").toMatchObject({
+			path: tree,
+			providerId: "git-worktree",
+			sessions: [SESSION],
+			arrived: { stood: standsAs(tree), carries: [carryAt(from)] },
+		});
+	});
+
+	it("keeps a later carry that finds it as carried, so that one started again moves nothing either", async () => {
+		const { room, records, tree, from } = await backToTheRoomThatCutIt();
+		await arriveOn(made, room, from, { records });
+		const later = "2031-01-01T00:00:00.000Z";
+		const again = carriedAgain(made, from, later);
+
+		const { tree: line } = await arriveOn(made, room, again, { records });
+
+		expect(line, "what it said of the tree").toMatchObject({ did: "fetched" });
+		expect(cutRecord(records)?.arrived, "what its record says").toEqual({
+			stood: standsAs(tree),
+			carries: [carryAt(from), later],
+		});
+	});
+
+	it("stays as it stands where the same carry arrives again after its branch was wound back", async () => {
+		const { room, records, tree, from } = await backToTheRoomThatCutIt();
+		await arriveOn(made, room, from, { records });
+		await git(tree, "reset", "-q", "--soft", "HEAD~1");
+		const stood = printOf(tree);
+
+		const { whole, why } = await arriveOn(made, room, from, { records });
+
+		expect(why).toBe(stays(CAME_BEFORE));
+		expect(whole, "it arrived whole").toBe(false);
+		expect(printOf(tree), "everything in the tree").toBe(stood);
+		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(1);
+	});
+
+	it("is put aside whole where the session comes back again with only an edit made since", async () => {
+		const { room, records, tree, from } = await backToTheRoomThatCutIt();
+		await arriveOn(made, room, from, { records });
+		const stood = printOf(tree);
+		const again = await awayAndBack(room, tree, async (there) =>
+			writeFileSync(join(there, "README.md"), "changed again\n"),
+		);
+
+		const {
+			whole,
+			why,
+			tree: line,
+		} = await arriveOn(made, room, again.from, { records });
+
+		expect(why, "why it was refused").toBeUndefined();
+		expect(whole, "it arrived whole").toBe(true);
+		const aside = String(line?.kind === "tree" ? line.earlier : undefined);
+		expect(printOf(aside), "everything in the tree put aside").toBe(stood);
+		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(2);
+		expect(readFileSync(join(tree, "README.md"), "utf8")).toBe(
+			"changed again\n",
+		);
+	});
+
+	it("is put aside where the session comes back again with a commit made since, and both carries are kept", async () => {
+		const { room, records, tree, from } = await backToTheRoomThatCutIt();
+		await arriveOn(made, room, from, { records });
+		const again = await awayAndBack(room, tree, (there) =>
+			committedIn(there, "again.txt"),
+		);
+
+		const { whole } = await arriveOn(made, room, again.from, { records });
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(2);
+		expect(cutRecord(records)?.arrived, "what its record says").toEqual({
+			stood: standsAs(tree),
+			carries: [carryAt(from), carryAt(again.from)],
+		});
+	});
+
+	it("stays as it stands where the carry it first came back by arrives again", async () => {
+		const { room, records, tree, from } = await backToTheRoomThatCutIt();
+		await arriveOn(made, room, from, { records });
+		const again = await awayAndBack(room, tree, (there) =>
+			committedIn(there, "again.txt"),
+		);
+		await arriveOn(made, room, again.from, { records });
+		const stood = printOf(tree);
+
+		const { whole, why } = await arriveOn(made, room, from, { records });
+
+		expect(why).toBe(stays(CAME_BEFORE));
+		expect(whole, "it arrived whole").toBe(false);
+		expect(printOf(tree), "everything in the tree").toBe(stood);
+		expect(readdirSync(room.aside), "the trees put aside").toHaveLength(2);
 	});
 });
