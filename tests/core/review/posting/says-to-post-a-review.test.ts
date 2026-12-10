@@ -30,8 +30,24 @@ describe("a review said to be landed", () => {
 		"land this and review the next one",
 		"land the change after review",
 		"> land a new review",
+		// A review that only says which fix or change is landed.
+		"land the review fixes",
+		"land the review fix",
+		"land the review-integration change",
+		"land the feedback changes",
+		// A landing spoken of, which is no word to land one.
+		"hold off on landing the review",
+		"stop landing reviews without asking me first",
 	])("is not heard in %j", (typed) => {
 		expect(asksToPost(typed), typed).toBe(false);
+	});
+
+	// A fix said not to be landed yet takes no review back either.
+	it.each([
+		"post the review.\ndon't land the review fix yet",
+		"post the review.\ndon't land the review-integration change yet",
+	])("leaves a word to post standing in %j", (typed) => {
+		expect(asksToPost(typed), typed).toBe(true);
 	});
 
 	// A change said not to be landed yet takes no review back.
@@ -60,6 +76,10 @@ describe("whether what the person typed says to post a review", () => {
 		"I want you to post a review of it",
 		"review it and post it",
 		"review the change, then submit it",
+		"I think you should post a review of it",
+		"land a new review on my change",
+		"post your review of the first one",
+		"land a new review, thanks",
 	])("hears %j as saying to", (typed) => {
 		expect(asksToPostAReview(typed), typed).toBe(true);
 	});
@@ -89,6 +109,16 @@ describe("whether what the person typed says to post a review", () => {
 		"send your feedback to me",
 		"land it once the review is in",
 		"post the comment, then review the next one",
+		// A review that says which fixes are shipped, or what is mended
+		// before a change is.
+		"ship the review fixes",
+		"address the review feedback and ship it",
+		"fix what the review found, then ship it",
+		"review it and ship it",
+		// A post said to be needless, or kept from.
+		"no need to post a review",
+		"no need to post a review, just read it",
+		"read it without posting a review",
 	])("hears no review said to be posted in %j", (typed) => {
 		expect(asksToPostAReview(typed), typed).toBe(false);
 	});
@@ -102,6 +132,17 @@ describe("whether what the person typed says to post a review", () => {
 		"post the review once I've read it",
 		"write a review and post it when I say",
 		"post a review, but show me the draft before",
+		"I want to post the review myself",
+		"I'm going to post the review myself, just draft it",
+		"post the review, but run it by me first",
+		"post a review but I want to see it first",
+		"post the review, but wait for my ok",
+		"post the review after showing me the draft",
+		"before you post a review, check with me",
+		"review it and send it back to me",
+		// Said on the line after, which is as much his word.
+		"land a new review\nlet me read it first",
+		"post a review of it\nI'll post it myself once I've read it",
 	])("hears no word to post it now in %j", (typed) => {
 		expect(asksToPostAReview(typed), typed).toBe(false);
 	});

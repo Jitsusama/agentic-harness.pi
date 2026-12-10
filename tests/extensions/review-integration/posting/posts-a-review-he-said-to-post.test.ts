@@ -13,6 +13,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { steerText } from "../../../../extensions/mesh-workflow/steer.ts";
 import { setGuardReportSink } from "../../../../lib/guardian/report.ts";
 import {
 	activate,
@@ -96,6 +97,19 @@ const session = (pull: number) => {
 		publishes: () => call({ action: "publish" }),
 		runEnds: () =>
 			stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW),
+		/** A peer's words begin a run here. */
+		hearsAPeer: () =>
+			stub.lifecycle.get("input")?.(
+				{
+					type: "input",
+					text: steerText(
+						{ text: "review another change", from: "abc123", file: "f" },
+						{ busy: false },
+					),
+					source: "extension",
+				},
+				WINDOW,
+			),
 		posts: () =>
 			stub.commands.filter((command) => command.includes("POST")).length,
 	};
@@ -152,6 +166,55 @@ describe("his line saying to post a review, typed before it was written", () => 
 
 		expect(before).toMatch(REFUSED);
 		expect(await publishes()).toContain("because the person typed");
+		expect(posts()).toBe(1);
+	});
+
+	// The run after the one going is begun by whatever waited first:
+	// a peer's words there are no reading of his line.
+	it("reaches no draft a run another's words began writes", async () => {
+		const { hears, hearsAPeer, drafts, shows, publishes, runEnds, posts } =
+			session(940);
+		hears("land a new review", "followUp");
+		await runEnds();
+		await hearsAPeer();
+		await drafts();
+		await shows();
+
+		expect(await publishes()).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	// A change keeps one draft for every review of it, so one that
+	// went is no form of the next he has read.
+	it("posts a new review of a change whose last review went from here", async () => {
+		const { hears, drafts, shows, publishes, runEnds, posts } = session(941);
+		hears("post a review of it");
+		await drafts();
+		await shows();
+		await publishes();
+		await runEnds();
+		hears("land a new review");
+		await drafts("request-changes");
+		await shows();
+
+		expect(await publishes()).toContain(
+			'because the person typed: "land a new review"',
+		);
+		expect(posts()).toBe(2);
+	});
+
+	it("reaches no new review of such a change on a line that says to post none", async () => {
+		const { hears, drafts, shows, publishes, runEnds, posts } = session(942);
+		hears("post a review of it");
+		await drafts();
+		await shows();
+		await publishes();
+		await runEnds();
+		hears("go ahead");
+		await drafts("request-changes");
+		await shows();
+
+		expect(await publishes()).toMatch(REFUSED);
 		expect(posts()).toBe(1);
 	});
 
