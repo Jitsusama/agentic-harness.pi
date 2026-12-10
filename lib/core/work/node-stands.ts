@@ -146,6 +146,23 @@ export interface NodeTally {
 	 */
 	asideUnspent?: Record<string, number>;
 	/**
+	 * Of the claimed trees every node says nothing of, how many this
+	 * machine's own signs would have a run put aside and how many stay,
+	 * by reason (unknown-here.ts): counted only, by a run that may put
+	 * work aside, and no tree goes by it.
+	 */
+	unknownHere?: Record<string, number>;
+	/**
+	 * What reading this machine's signs for {@link unknownHere} failed
+	 * with, in the failure's own words, where it did.
+	 */
+	unknownHereFault?: string;
+	/**
+	 * How long that reading took, in milliseconds: spent as the run
+	 * ends, after its lock is given back, and in none of its steps.
+	 */
+	unknownHereMs?: number;
+	/**
 	 * Which realm's node the system's own reader couldn't read, why in
 	 * the reader's words, and how many trees the nodes it did read say
 	 * spent were kept for that: a line, said on every run it holds of.
