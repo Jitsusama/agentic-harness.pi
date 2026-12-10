@@ -178,32 +178,91 @@ it("runs each command as it was asked and counts it under its step", async () =>
 	);
 });
 
+/** A cgroup's io.stat as the kernel would say it, for the sweep's unit. */
+const unit = (stat: string): Record<string, string> => ({
+	"/proc/self/cgroup": "0::/user.slice/sweep.service\n",
+	"/sys/fs/cgroup/user.slice/sweep.service/io.stat": stat,
+});
+
 it("reads what this process's cgroup has read off every disk", () => {
-	const files: Record<string, string> = {
-		"/proc/self/cgroup": "0::/user.slice/sweep.service\n",
-		"/sys/fs/cgroup/user.slice/sweep.service/io.stat":
-			"259:0 rbytes=1048576 wbytes=9 rios=3 wios=1 dbytes=0 dios=0\n" +
+	const files = unit(
+		"259:0 rbytes=1048576 wbytes=9 rios=3 wios=1 dbytes=0 dios=0\n" +
 			"259:3 rbytes=2097152 wbytes=0 rios=5 wios=0 dbytes=0 dios=0\n",
-	};
-	const reads = cgroupReads((path) => files[path]);
+	);
+	const reads = cgroupReads({
+		text: (path) => files[path],
+		stacked: () => false,
+	});
 
 	expect(reads.readBytes()).toBe(3 * MB);
 });
 
-it("says nothing was read where the cgroup can't be found or its counts can't be read", () => {
-	expect(cgroupReads(() => undefined).readBytes()).toBeUndefined();
-	const named = cgroupReads((path) =>
-		path === "/proc/self/cgroup" ? "0::/a\n" : undefined,
+// One machine's unit listed a read of 21.5 GB under its drive and
+// again under the encrypted device on it, and a sum said 45 GB.
+it("counts a read once where a device sits on the drive that is listed beside it", () => {
+	const files = unit(
+		"259:0 rbytes=2097152 wbytes=9 rios=3 wios=1 dbytes=0 dios=0 cost.usage=6\n" +
+			"254:0 rbytes=2097152 wbytes=9 rios=3 wios=1 dbytes=0 dios=0\n",
 	);
+	const asked: string[] = [];
+	const reads = cgroupReads({
+		text: (path) => files[path],
+		stacked: (device) => {
+			asked.push(device);
+			return device === "254:0";
+		},
+	});
+
+	expect(reads.readBytes()).toBe(2 * MB);
+	expect(asked).toEqual(["259:0", "254:0"]);
+});
+
+it("counts a device that sits on another where no drive under it is listed", () => {
+	const files = unit("254:0 rbytes=2097152 wbytes=9 rios=3 wios=1\n");
+	const reads = cgroupReads({
+		text: (path) => files[path],
+		stacked: () => true,
+	});
+
+	expect(reads.readBytes()).toBe(2 * MB);
+});
+
+it("asks of no device whose name isn't two numbers", () => {
+	const files = unit("../../etc rbytes=1048576\n8:0 rbytes=1048576\n");
+	const asked: string[] = [];
+	const reads = cgroupReads({
+		text: (path) => files[path],
+		stacked: (device) => {
+			asked.push(device);
+			return false;
+		},
+	});
+
+	expect(reads.readBytes()).toBe(1 * MB);
+	expect(asked).toEqual(["8:0"]);
+});
+
+it("says nothing was read where the cgroup can't be found or its counts can't be read", () => {
+	const stacked = () => false;
+	expect(
+		cgroupReads({ text: () => undefined, stacked }).readBytes(),
+	).toBeUndefined();
+	const named = cgroupReads({
+		text: (path) => (path === "/proc/self/cgroup" ? "0::/a\n" : undefined),
+		stacked,
+	});
 	expect(named.readBytes()).toBeUndefined();
 	// The root's count is every cgroup's below it, not this run's.
-	const root = cgroupReads((path) =>
-		path === "/proc/self/cgroup" ? "0::/\n" : "8:0 rbytes=1048576\n",
-	);
+	const root = cgroupReads({
+		text: (path) =>
+			path === "/proc/self/cgroup" ? "0::/\n" : "8:0 rbytes=1048576\n",
+		stacked,
+	});
 	expect(root.readBytes()).toBeUndefined();
 	// A cgroup the kernel names by a path that climbs is never joined.
-	const climbing = cgroupReads((path) =>
-		path === "/proc/self/cgroup" ? "0::/../../etc\n" : "1",
-	);
+	const climbing = cgroupReads({
+		text: (path) => (path === "/proc/self/cgroup" ? "0::/../../etc\n" : "1"),
+		stacked,
+	});
 	expect(climbing.readBytes()).toBeUndefined();
 });
