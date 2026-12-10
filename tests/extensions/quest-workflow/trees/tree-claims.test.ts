@@ -1164,7 +1164,7 @@ describe("hearing that a sweep took a tree", () => {
 				"    repoRoot: /src/repo\n    origin: scaffolded\n" +
 				"---\n\n# Holding trees\n\n## Summary\n\nA quest with trees.\n",
 		);
-		await forgetTrees(root, [], ["taken-earlier", "still-listed"]);
+		await forgetTrees(root, [], ["taken-earlier", "still-listed"], []);
 
 		const after = readFileSync(readme, "utf8");
 		expect(

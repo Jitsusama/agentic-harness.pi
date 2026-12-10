@@ -153,6 +153,7 @@ describe("a claimed tree whose claim the node's word counts spent, the switch of
 				sessions: ["finished"],
 				why: ENDED_CLAIM_PUT_ASIDE,
 				aside: ref,
+				asideIn: made.main,
 				claimedBy: [QUEST],
 			},
 		]);

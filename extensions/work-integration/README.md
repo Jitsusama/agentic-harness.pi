@@ -828,7 +828,13 @@ files that no build makes again included, and writes it as a commit
 under `refs/pi-aside/` in the tree's repository. A commit beside it
 keeps what was staged apart from what was not, and each commit only
 the tree's reflog held is made a parent. The tree's entry in `taken`
-names the ref as `aside`, and the ref's commit says the git commands
+names the ref as `aside` and the checkout whose repository holds it
+as `asideIn`. The sweep tells whoever listed the tree both, and a
+quest that listed it journals them, a finished quest too, since its
+listing goes with the tree and no quest reads the sweep's log. A tree
+whose leftovers then wouldn't go is refused, and its entry names both
+the same way, so its quest is told as well. The ref's commit says the
+git commands
 that bring the tree back as it stood, each word quoted for a shell:
 cut it at the commit it stood at, write its files, stage what was
 staged, then stand it on its branch, which stays. Where the tree
@@ -1106,6 +1112,14 @@ once every file it names is in place:
   "at": "2026-12-07T12:00:00.124Z"
 }
 ```
+
+A session's file goes as it is up to 64 MiB and gzipped past that,
+named with `.gz`, which arriving unzips. Every file but the done
+file is held to the 512 MiB mycelium's share takes, a log's gzip
+included, and a log longer than the 2 GiB an arrival unzips one to
+is refused where it leaves. A carry refused so writes no done file,
+and its session stays. Until a log is whole on the other machine
+its session runs on neither, so a long log is a long wait.
 
 Paths are within home, since the other machine's home is
 elsewhere. `bundle` holds the commits no remote has and is absent
