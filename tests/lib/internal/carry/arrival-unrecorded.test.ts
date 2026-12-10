@@ -284,14 +284,16 @@ describe("the trees among them that no record names the session on", () => {
 });
 
 describe("what a session is told of them", () => {
-	it("names each in quotes, with what a carry onward costs and what to do", () => {
+	// The record lies where a fenced command can write one, so it is
+	// said as that record's word, never as the machine's own.
+	it("names each in quotes as its record's word, with what a carry onward costs and what to do", () => {
 		expect(
 			unrecordedSaid(SESSION, [
 				{ at: AT, trees: ["/home/w/src/app"] },
 				{ at: "2026-12-09T11:00:00.000Z", trees: ["/home/w/src/lib"] },
 			]),
 		).toBe(
-			'This session arrived on this machine with 2 trees the work tool\'s records don\'t name it on, and its arrival said nothing of that: a pi-carry older than this harness writes no such record, or the record went since. A carry of it onward from here leaves each such tree behind, with what is committed in it since. "/home/w/src/app" "/home/w/src/lib" Nothing here writes those records, so push what is committed in such a tree before this session is carried on.',
+			`A record of this session's arrival on this machine, kept in its quest's scratch (arrivals/${SESSION}.json), says it arrived with 2 trees the work tool's records don't name it on, and said nothing of that: a pi-carry older than this harness writes no such record, or the record went since. A carry of it onward from here leaves each such tree behind, with what is committed in it since. "/home/w/src/app" "/home/w/src/lib" That record is a file a command could have written, so check that each is a tree of this session's own before pushing from it. Nothing here writes the work tool's records, so push what is committed in such a tree before this session is carried on.`,
 		);
 	});
 
@@ -318,7 +320,7 @@ describe("what a session is told of them", () => {
 
 		expect(text).toContain(" with 7 trees ");
 		expect(text).toContain(
-			`"/home/w/src/t5" And 2 more, which its arrival's record in its quest's scratch names (arrivals/${SESSION}.json). Nothing here`,
+			'"/home/w/src/t5" And 2 more, which that record names. That record is a file',
 		);
 		expect(text).not.toContain("t6");
 	});

@@ -158,6 +158,17 @@ export function arrivedOf(tree: Pick<HeldTree, "arrived">): Arrived {
 	};
 }
 
+/**
+ * Whether `tree`'s record says an arrival made the folder it names:
+ * a carry's own record, or the work tool's of a tree it cut that an
+ * arrival has made anew since ({@link holdArrived}).
+ */
+export function madeByArrival(
+	tree: Pick<HeldTree, "providerId" | "arrived">,
+): boolean {
+	return tree.providerId === CARRIED || tree.arrived !== undefined;
+}
+
 /** What a tree's line says where it stood here before its arrival. */
 const STOOD_ALREADY =
 	"It stood here before this arrival and the work tool's records don't name this session on it, so a carry onward from here leaves it behind.";
@@ -266,7 +277,11 @@ export function followed(path: string): string {
  * the missing record costs. A carry's record that names the session
  * is told of this arrival: the folder it made, and its carry. That
  * folder is `stood` where whoever made it says which it is, and what
- * stands at `path` by now where it doesn't.
+ * stands at `path` by now where it doesn't. So is the work tool's own
+ * record of a tree it cut, once an arrival has made the folder that
+ * stands there: its session came back to the room that cut it, the
+ * tree it left was put aside, and what stands there is an arrival's,
+ * which a later return must be able to tell from the one it left.
  */
 export async function holdArrived(
 	holding: Holding,
@@ -300,7 +315,7 @@ export async function holdArrived(
 		);
 		const own = named.filter((tree) => tree.sessions?.includes(session));
 		if (own.length > 0) {
-			const carried = own.find((tree) => tree.providerId === CARRIED);
+			const carried = own.find(madeByArrival) ?? (made ? own[0] : undefined);
 			if (carried === undefined) return undefined;
 			const was = arrivedOf(carried);
 			const now = arrived(was);

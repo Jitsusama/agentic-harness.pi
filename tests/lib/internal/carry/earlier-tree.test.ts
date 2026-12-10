@@ -301,10 +301,14 @@ describe("a tree that stands at a returning session's place and isn't its own to
 
 	// A tree the work tool cut is released and swept by who cut it,
 	// unless the carried one builds on it (earlier-tree-cut.test.ts):
-	// this one comes back on a history of its own.
+	// this one comes back on a history of its own. Its record holds no
+	// arrival's word: one that does is of a folder an arrival made.
 	it("stays where the records say something other than a carry made it", async () => {
 		const { room, records, tree, from, stood } = await returning();
-		rewritten(records, (record) => ({ ...record, providerId: "git-worktree" }));
+		rewritten(records, ({ arrived: _was, ...record }) => ({
+			...record,
+			providerId: "git-worktree",
+		}));
 
 		const { whole, why } = await arriveOn(made, room, from, { records });
 

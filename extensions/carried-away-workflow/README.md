@@ -143,7 +143,9 @@ committed in it since.
 
 So the session is told of each such tree in a message that starts no
 turn and is steered into none: how many, the first five by place, and
-to push what is committed in them before it is carried on. Each
+to push what is committed in them before it is carried on. It is said
+as the word of the arrival's record, which a command could have
+written, with the session told to check each tree is its own. Each
 arrival is looked at once. The session's log keeps which were, told
 of or not, as state (`carry-unrecorded-looked`), which a host's view
 of a log keeps through a compaction where a message goes.
@@ -157,11 +159,16 @@ no record, and a start waits on it for two seconds at most. One still
 running then runs on, asked as a carry asks the records, so a carry
 of the session asked meanwhile shares it rather than being refused
 for a reading the start cut short; the session is told when it lands,
-after any turn under way. Records that can't be read, and a reading
-that lands once a carry of the session is under way or the pi runs
-another session, say nothing and keep nothing, so the next start
-looks again. Nothing is said where the pi-carry is this harness's
-own.
+at the end of the step under way. A reading two starts share tells
+once. Records that can't be read, and a reading that lands once the
+session is turned away here (its carry under way, or gone) or the pi
+runs another session, tell it nothing and keep nothing, so the next
+start looks again; a look that fails says why on the pi's output.
+Nothing is said where the pi-carry is this harness's own.
+
+The reading is given a minute, as any ask of those records is. One
+that runs past it leaves the session's next ask refused until it
+ends, five minutes at most, and that ask may be a carry's.
 
 It says, and writes no record. The records are what a fence grants a
 session its trees by, and an arrival's record lies in the quest's

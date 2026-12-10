@@ -35,8 +35,15 @@
  * kept whole all the same. One that was committed in since it left,
  * or stands on another branch or none, or that the carried tree
  * comes back to with nothing committed since, stays, and the
- * arrival is refused as before: the cost is that a return with only
- * unsaved edits is still refused on the room that cut its tree.
+ * arrival is refused as before: the cost is that a first return with
+ * only unsaved edits is still refused on the room that cut its tree.
+ * Once it has come back, what stands there is a folder an arrival
+ * made, and the work tool's record is told so as a carry's is: the
+ * folder, and each carry that came to it. From then on it is judged
+ * as any tree an arrival made, by those and never by what git says
+ * of it, so a carry that came before moves nothing however the
+ * tree's branch was wound since, and a later return with only
+ * unsaved edits has it put aside.
  *
  * The records name a path, and a path outlives what stood at it. So
  * the record must also say which folder its arrival made
@@ -96,11 +103,11 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { workingIn } from "../../core/internal/quest/workspace.ts";
 import { FROM_MACHINE, sessionAddress } from "../../mesh/address.ts";
 import { giveSteer } from "../../mesh/steer.ts";
-import { CARRIED } from "../work-records.ts";
 import {
 	type ArrivalMemory,
 	arrivedOf,
 	followed,
+	madeByArrival,
 	memoryOf,
 } from "./arrival-holds.ts";
 import {
@@ -156,7 +163,9 @@ interface Asking {
  * commit the carried head has behind it, so what comes is that tree
  * with more. Then no record says which folder an arrival made or
  * which carries came, so those are not asked: the session alone must
- * hold it, with no pi running it and nothing working in it.
+ * hold it, with no pi running it and nothing working in it. Once an
+ * arrival has made the folder there, its record says both
+ * ({@link madeByArrival}), and they are asked as of a carry's.
  */
 export function notOwnEarlier(
 	asking: Asking,
@@ -182,9 +191,7 @@ export function notOwnEarlier(
 	if (trees.length === 0) {
 		return `the work tool's records name no tree there, as of one an arrival made before arrivals wrote any, ${STAYS}`;
 	}
-	const made = trees
-		.filter((tree) => tree.providerId === CARRIED)
-		.map(arrivedOf);
+	const made = trees.filter(madeByArrival).map(arrivedOf);
 	if (made.length === 0 && !builtOn) {
 		return "the work tool's records don't say a carry made it, nor does it stand on the carried tree's branch at a commit the carried one builds on";
 	}
