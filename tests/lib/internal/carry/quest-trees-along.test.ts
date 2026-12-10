@@ -196,7 +196,7 @@ describe("the trees of a quest that go with a session's own carry", () => {
 		mkdirSync(join(named, "src", ".git"), { recursive: true });
 		lists(at, QUEST, [named]);
 		recorded(at, "s-last", QUEST);
-		recorded(at, "s-holder", OTHER, QUIT);
+		recorded(at, "s-holder", QUEST, QUIT);
 		holds(at, join(named, "src"), ["s-holder"]);
 
 		expect(await questTreesAlong(QUEST, "s-last", [], at)).toEqual({
@@ -403,8 +403,8 @@ describe("the trees of a quest that go with a session's own carry", () => {
 		const mixed = tree(at, "mixed-holders");
 		lists(at, QUEST, [gone, mixed]);
 		recorded(at, "s-last", QUEST);
-		recorded(at, "s-went", OTHER, QUIT);
-		recorded(at, "s-went-too", OTHER, QUIT);
+		recorded(at, "s-went", QUEST, QUIT);
+		recorded(at, "s-went-too", QUEST, QUIT);
 		recorded(at, "s-here", OTHER);
 		holds(at, gone, ["s-went", "s-went-too"]);
 		holds(at, mixed, ["s-went", "s-here"]);
@@ -413,6 +413,27 @@ describe("the trees of a quest that go with a session's own carry", () => {
 
 		expect(along.go).toEqual([gone]);
 		expect(along.left.map((one) => one.path)).toEqual([mixed]);
+	});
+
+	// A README is the quest's own to write, so it alone can't claim a
+	// tree another quest's session cut, however long ago that one quit.
+	it("leave one whose holder quit on another quest, which its own quest's README may only have claimed", async () => {
+		const at = machine();
+		const theirs = tree(at, "another-quests");
+		lists(at, QUEST, [theirs]);
+		recorded(at, "s-last", QUEST);
+		recorded(at, "s-theirs", OTHER, QUIT);
+		holds(at, theirs, ["s-theirs"]);
+
+		expect(await questTreesAlong(QUEST, "s-last", [], at)).toEqual({
+			go: [],
+			left: [
+				{
+					path: theirs,
+					why: `session s-theirs, which held it, was on another quest, ${OTHER}`,
+				},
+			],
+		});
 	});
 
 	it("say nothing of one another session's done file here already names, which went with that session", async () => {
