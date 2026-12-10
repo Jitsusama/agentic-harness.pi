@@ -105,6 +105,66 @@ describe("createResultStore", () => {
 		);
 	});
 
+	it("dates a payload by its last read, as by its last store", () => {
+		// What bounds a payload's stay is how long since anything used
+		// it, and a query is a use: dated only by its write, a payload
+		// asked about daily would go a week after it was stored.
+		const store = createResultStore({ dir });
+		const stored = store.put("asked about later");
+		const old = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000);
+		fs.utimesSync(stored.path, old, old);
+
+		expect(store.read(stored.handle)).toBe("asked about later");
+
+		const sinceMs = Date.now() - fs.statSync(stored.path).mtimeMs;
+		expect(
+			sinceMs < 60 * 60 * 1000,
+			`read ${Math.round(sinceMs / 1000)} s ago by its date`,
+		).toBe(true);
+	});
+
+	it("dates a payload by a store of what it already holds", () => {
+		// The week runs from the last store as from the last read: a
+		// result stored again is cited again, under the same handle.
+		const store = createResultStore({ dir });
+		const stored = store.put("stored twice");
+		const old = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000);
+		fs.utimesSync(stored.path, old, old);
+
+		expect(store.put("stored twice").handle).toBe(stored.handle);
+
+		const sinceMs = Date.now() - fs.statSync(stored.path).mtimeMs;
+		expect(
+			sinceMs < 60 * 60 * 1000,
+			`stored ${Math.round(sinceMs / 1000)} s ago by its date`,
+		).toBe(true);
+	});
+
+	it("dates no file a link named as a payload points at", () => {
+		// A read dates the name it was asked for and nothing beyond it:
+		// a link laid at a payload's name would have the date of
+		// whatever it points at moved.
+		const store = createResultStore({ dir });
+		const stored = store.put("replaced by a link");
+		const outside = path.join(os.tmpdir(), `outside-${path.basename(dir)}`);
+		fs.writeFileSync(outside, "not the store's");
+		const old = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000);
+		fs.utimesSync(outside, old, old);
+		fs.rmSync(stored.path);
+		fs.symlinkSync(outside, stored.path);
+		try {
+			store.read(stored.handle);
+
+			const sinceMs = Date.now() - fs.statSync(outside).mtimeMs;
+			expect(
+				sinceMs > 19 * 24 * 60 * 60 * 1000,
+				`${outside} dated ${Math.round(sinceMs / 1000)} s ago`,
+			).toBe(true);
+		} finally {
+			fs.rmSync(outside, { force: true });
+		}
+	});
+
 	it("ignores files in the directory that it did not mint", () => {
 		const store = createResultStore({ dir, maxBytes: 10 });
 		const foreign = path.join(dir, "someone-elses-notes.txt");

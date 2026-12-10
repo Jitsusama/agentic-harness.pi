@@ -74,6 +74,15 @@ What it adds:
   commands, it also says not to add `nice`: inside that cgroup `nice`
   only ranks a command against other agents' work, so a niced VM test
   loses to every build beside it.
+- **Compiled code kept on disk.** Where a pi has no runtime folder
+  to compile into, node's compiled code lies in pi's state, and node
+  never removes an entry. A session's start sweeps that folder, at
+  most once a day and waiting for none of it: an entry nothing read
+  or wrote for a week goes, and a version's folder left empty and
+  unchanged that long. A week, since on disk a read may not move an
+  entry's date: where it moves none, an entry in use goes a week
+  after it was written, and the next pi to load it compiles it
+  again. A pass its pi ended part-way is taken up an hour on.
 
 ## The Agent Fence
 

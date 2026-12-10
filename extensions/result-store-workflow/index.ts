@@ -20,12 +20,15 @@ import {
 	claimArtifactDirectory,
 	prepareArtifactOwnership,
 } from "../../lib/core/internal/artifacts/ownership.ts";
+import { ageStoredResults } from "../../lib/core/result/aging.ts";
 import { offerQueryTool } from "../../lib/core/result/follow.ts";
 import {
 	cleanupSessionResults,
 	isPidAlive,
 	LEGACY_RESULT_ROOT,
 	openSessionStore,
+	RESULT_AGING_EVERY_MS,
+	RESULT_MAX_AGE_MS,
 	RESULT_ROOT,
 	reapAbandonedResults,
 	sessionResultDir,
@@ -140,6 +143,13 @@ export default function resultStore(pi: ExtensionAPI) {
 			legacyRoots: [LEGACY_RESULT_ROOT],
 			heldSessionStatus: (id, hostKey) =>
 				heldSessionStatus(id, hostKey === undefined ? {} : { hostKey }),
+		});
+		// Awaited by nothing: it lists every session's folder, which is
+		// no reason to hold this session's start, and it never rejects.
+		void ageStoredResults({
+			root: RESULT_ROOT,
+			olderThanMs: RESULT_MAX_AGE_MS,
+			everyMs: RESULT_AGING_EVERY_MS,
 		});
 	});
 
