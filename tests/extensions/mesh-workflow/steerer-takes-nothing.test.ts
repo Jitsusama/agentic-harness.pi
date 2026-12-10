@@ -192,7 +192,7 @@ function orderedHere() {
 		abort: () => did.push("abort"),
 		holds: async () => undefined,
 		hold: () => ({ release: () => undefined, carried: () => undefined }),
-		carry: async (to) => {
+		carry: async ({ to }) => {
 			did.push(`carry to ${to}`);
 		},
 		refuse: async () => undefined,
