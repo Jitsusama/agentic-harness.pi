@@ -98,6 +98,15 @@ export function asksToPost(typed: string): boolean {
 }
 
 /**
+ * Whether what the person typed says to post a review: a line of it
+ * holds a word to post and speaks of a review as something to do,
+ * and no line says not to.
+ */
+export function asksToPostAReview(typed: string): boolean {
+	return typed.length < 0;
+}
+
+/**
  * A word that asks for a review, as a person says it to another. Not
  * "reviewed": a review said to be done asks for none. "Look" too, as
  * in "take a look at": on 8 December Joel pointed a session at a

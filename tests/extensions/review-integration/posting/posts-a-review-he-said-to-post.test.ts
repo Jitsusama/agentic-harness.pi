@@ -1,0 +1,176 @@
+/**
+ * A review the person said to post before it was written goes on that
+ * line. On 10 December he typed "land a new review" in a session's
+ * window; the run his line began wrote the review, showed it and was
+ * refused its publish, for want of a line typed after the showing:
+ * the word he had given came before there was a draft to show. A
+ * line that says to post a review is his word for the draft the run
+ * it begins writes and shows, with no second line.
+ *
+ * What it still holds: a line that speaks of no review ("go ahead")
+ * reaches no draft begun after it, the draft is shown in his window
+ * first, in the run his line was typed in or began, and it goes once.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setGuardReportSink } from "../../../../lib/guardian/report.ts";
+import {
+	activate,
+	HEADLESS,
+	toolNamed,
+} from "../../support/review-extension.ts";
+
+const REFUSED = /^⊘ morgan wrote this change/;
+
+const started = process.argv;
+
+beforeEach(() => {
+	// What a session heard and showed is kept for the process: each
+	// case starts as a pi just started with no words on its command line.
+	for (const kept of [
+		"pi:review-typed-words",
+		"pi:review-shown-and-typed",
+		"pi:review-asked:2",
+		"agentic-harness.pi/first-prompt",
+	]) {
+		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
+	}
+	process.argv = started.slice(0, 2);
+});
+afterEach(() => {
+	process.argv = started;
+	setGuardReportSink(undefined);
+	vi.unstubAllEnvs();
+});
+
+const link = (pull: number) => `https://github.com/Shopify/world/pull/${pull}`;
+
+/** The session's own window, where a person types and is told things. */
+const WINDOW = { ...HEADLESS, hasUI: true, ui: { notify: () => {} } };
+
+/**
+ * A session signed in as joel over one open change by morgan. A draft
+ * outlives a case, so each case has a change of its own.
+ */
+const session = (pull: number) => {
+	const stub = activate({
+		[`Shopify/world/pulls/${pull}`]: {
+			stdout: JSON.stringify({
+				number: pull,
+				title: "Teach the widget to swim",
+				body: "It sinks today.",
+				state: "open",
+				draft: false,
+				merged_at: null,
+				user: { login: "morgan" },
+				base: { ref: "main" },
+				head: { ref: "topic", sha: "abc1234" },
+				html_url: link(pull),
+				created_at: "2026-08-01T00:00:00Z",
+				updated_at: "2026-08-02T00:00:00Z",
+			}),
+		},
+		"api user": { stdout: JSON.stringify({ login: "joel", name: "Joel" }) },
+	});
+	const hears = (text: string) =>
+		stub.lifecycle.get("input")?.(
+			{ type: "input", text, source: "interactive" },
+			WINDOW,
+		);
+	const call = async (params: object) => {
+		const answer = (await toolNamed(stub, "review_draft").execute(
+			"x",
+			{ change: link(pull), ...params },
+			undefined,
+			undefined,
+			WINDOW,
+		)) as { content: { text: string }[] };
+		return answer.content.map((part) => part.text).join("\n");
+	};
+	return {
+		hears,
+		drafts: (verdict = "comment") =>
+			call({ action: "verdict", verdict, body: "Fine in the shallow end." }),
+		shows: () => call({ action: "render" }),
+		publishes: () => call({ action: "publish" }),
+		runEnds: () =>
+			stub.lifecycle.get("agent_end")?.({ type: "agent_end" }, WINDOW),
+		posts: () =>
+			stub.commands.filter((command) => command.includes("POST")).length,
+	};
+};
+
+describe("his line saying to post a review, typed before it was written", () => {
+	it("posts the draft the run it began writes and shows, with no second line", async () => {
+		const { hears, drafts, shows, publishes, posts } = session(931);
+		hears("land a new review");
+		await drafts();
+		await shows();
+
+		expect(await publishes()).toContain(
+			'Posted a review on Shopify/world#931, as shown, because the person typed: "land a new review"',
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("posts a draft he had seen, changed as his line asked and shown again in that run", async () => {
+		const { hears, drafts, shows, publishes, posts } = session(932);
+		await drafts("comment");
+		await shows();
+		hears("make it an approval and post the review");
+		await drafts("approve");
+		await shows();
+
+		expect(await publishes()).toContain(
+			"Posted an approval on Shopify/world#932, as shown",
+		);
+		expect(posts()).toBe(1);
+	});
+
+	it("posts nothing the tool has not shown, and goes once it has", async () => {
+		const { hears, drafts, shows, publishes, posts } = session(933);
+		hears("land a new review");
+		await drafts();
+
+		const unshown = await publishes();
+		await shows();
+		const shown = await publishes();
+
+		expect(unshown).toMatch(REFUSED);
+		expect(unshown).toContain("show the person this draft");
+		expect(shown).toContain("because the person typed");
+		expect(posts()).toBe(1);
+	});
+
+	it("reaches no draft first shown once the run it began has ended", async () => {
+		const { hears, drafts, shows, publishes, runEnds, posts } = session(934);
+		hears("land a new review");
+		await runEnds();
+		await drafts();
+		await shows();
+
+		expect(await publishes()).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("goes once: a second publish on it takes another line", async () => {
+		const { hears, drafts, shows, publishes, posts } = session(935);
+		hears("post a review of it");
+		await drafts();
+		await shows();
+
+		expect(await publishes()).toContain("because the person typed");
+		expect(await publishes()).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is no line that speaks of no review, though it began the run", async () => {
+		const { hears, drafts, shows, publishes, posts } = session(936);
+		hears("send those");
+		await drafts();
+		await shows();
+
+		expect(await publishes()).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+});

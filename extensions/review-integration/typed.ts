@@ -90,7 +90,10 @@ import {
 	linksPointedAt,
 	readsALink,
 } from "../../lib/core/review/posting/pointed.ts";
-import { asksToPost } from "../../lib/core/review/posting/posting.ts";
+import {
+	asksToPost,
+	asksToPostAReview,
+} from "../../lib/core/review/posting/posting.ts";
 import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import {
@@ -135,6 +138,11 @@ interface Line {
 	readonly text: string;
 	/** Whether it holds a word that says to post. */
 	readonly asks: boolean;
+	/**
+	 * Whether it says to post a review. A record a build before this
+	 * one kept has none, and is read as not saying so.
+	 */
+	readonly ofAReview?: boolean;
 	/** When it was typed. */
 	readonly at: number;
 	/** How many showings there had been here when it was typed. */
@@ -362,6 +370,7 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		state.last = {
 			text,
 			asks: asksToPost(text),
+			ofAReview: asksToPostAReview(text),
 			at: Date.now(),
 			order: state.order,
 			// One typed to wait for the run going begins the next.
