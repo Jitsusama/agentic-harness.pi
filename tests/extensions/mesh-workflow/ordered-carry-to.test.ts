@@ -38,7 +38,7 @@ function session(over: Partial<OrderedCarryHost> & { busy?: boolean } = {}) {
 		},
 		holds: async () => undefined,
 		hold: () => ({ release: () => undefined, carried: () => undefined }),
-		carry: async (to) => {
+		carry: async ({ to }) => {
 			did.push(`carry to ${to}`);
 		},
 		refuse: async (why) => {
@@ -103,6 +103,23 @@ describe("an ordered carry, of the machine it would go to", () => {
 			[true, ROOM, "unsaid"],
 			[false, ROOM, undefined],
 			[true, ROOM, undefined],
+		]);
+	});
+
+	// The carry looks at its trees again itself, once its run has wound
+	// down, so it is handed the word its order held (carrying.ts).
+	it("hands its carry that word too, and none where its order holds none", async () => {
+		const handed: [string, string | undefined][] = [];
+		const carry: OrderedCarryHost["carry"] = async ({ to, takes }) => {
+			handed.push([to, takes]);
+		};
+
+		await session({ carry }).ordering.order({ ...ORDER, takes: "unsaid" });
+		await session({ carry }).ordering.order(ORDER);
+
+		expect(handed).toEqual([
+			[ROOM, "unsaid"],
+			[ROOM, undefined],
 		]);
 	});
 
