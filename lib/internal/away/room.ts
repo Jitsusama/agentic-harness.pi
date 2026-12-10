@@ -8,7 +8,9 @@
  * reaches a room's session from a window joined to it and said a room
  * is to be treated as their own machine is, so a session there is now
  * away only while their own machine's mark says they left (home-mark.ts)
- * or they said so in it. What it holds while away goes to its
+ * or they said so in it. What it holds while away is said as a want
+ * in its own presence, which crosses to the person's launcher, so it
+ * is told what a session at a desk is and passes nothing to its
  * orchestrator.
  */
 
@@ -40,11 +42,3 @@ const ROOM_MACHINE_PREFIX = "v2s-gcp-provider-";
 export function isRoom(machine: string): boolean {
 	return machine.startsWith(ROOM_MACHINE_PREFIX);
 }
-
-/** What a session on a room does with a call it held. */
-export const ROOM_HELD =
-	"Nobody sits at this machine: tell your orchestrator in one line what is held and why (mesh_send to orchestrator), so it reaches the person; then carry on.";
-
-/** What a session on a room does once it took a held call back. */
-export const ROOM_TAKEN_BACK =
-	"If you told your orchestrator of it, tell it in one line that it waits on the person no longer.";

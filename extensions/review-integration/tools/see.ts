@@ -56,11 +56,12 @@ import {
 } from "../checks-job.ts";
 import { REVIEW_COMMANDS } from "../commands.ts";
 import { decisionDir, findingDir, fixDir, visitDir } from "../engine.ts";
-import { notPosted } from "../posting.ts";
+import { saidOnRead } from "../posting.ts";
 import {
 	checksLines,
 	GLYPH,
 	proposalLine,
+	readSaysLine,
 	stackLines,
 	threadLines,
 } from "../render.ts";
@@ -208,13 +209,14 @@ async function seeChange(
 			? undefined
 			: `${visited.kind === "moved" ? GLYPH.finding : GLYPH.lands} ${describeVisit(visited)}`;
 	// Said with the change, before its body: on one the person did not
-	// write, by an author not on their list, a review is for them alone.
-	const unposted = await notPosted(bound, ctx, proposal);
+	// write, by an author not on their list, a review is for them alone,
+	// or posts on an ask of theirs that may reach it.
+	const posting = await saidOnRead(bound, ctx, proposal);
 	return say(
 		[
 			proposalLine(proposal),
 			...(note ? [note] : []),
-			...(unposted ? [`${GLYPH.refused} ${unposted}`] : []),
+			...(posting ? [readSaysLine(posting)] : []),
 			"",
 			proposal.body,
 		].join("\n"),

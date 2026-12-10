@@ -22,7 +22,7 @@ const GUARD = "t-send";
 let reports: GuardReport[];
 
 beforeEach(() => {
-	// A room's held calls say more; these are a desk's.
+	// A desk's, but where a case says it is a room's.
 	vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
 	restoreSessionModes({});
 	setConfiguredModes({});
@@ -85,14 +85,23 @@ describe("an approval gate while the person is away", () => {
 		expect(reports.map((r) => r.kind)).toEqual(["held"]);
 	});
 
-	it("has a room's session pass what it held to its orchestrator", () => {
+	// A held call is said as a want in the session's own presence, which
+	// crosses from a room, so its orchestrator is no longer told too.
+	it("tells a room's session of a held call what it tells a desk's", () => {
 		const desk = approvalUnder(GUARD, "Send", () => "hi");
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
-		const room = approvalUnder(GUARD, "Change cloud", () => "hi");
+		const room = approvalUnder(GUARD, "Send", () => "hello");
 
-		expect(desk.kind === "held" && desk.reason).not.toContain("orchestrator");
-		expect(room.kind === "held" && room.reason).toContain(
-			"tell your orchestrator in one line what is held",
+		const deskSaid = desk.kind === "held" ? desk.reason : "";
+		expect(deskSaid).toContain("Held as #1");
+		expect(deskSaid).not.toContain("orchestrator");
+		expect(
+			room.kind === "held" && room.reason,
+			"what a room's session is told of its held call",
+		).toBe(
+			deskSaid
+				.replace("Held as #1", "Held as #2")
+				.replace("withdraw: 1", "withdraw: 2"),
 		);
 	});
 

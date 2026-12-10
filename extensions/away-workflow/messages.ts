@@ -6,7 +6,6 @@
  */
 
 import { titleSaid } from "../../lib/guardian/unanswered.ts";
-import { ROOM_TAKEN_BACK } from "../../lib/internal/away/room.ts";
 import type { HeldCall, Return } from "../../lib/internal/away/state.ts";
 
 /**
@@ -18,7 +17,6 @@ export function takenBackSaid(
 	id: number,
 	taken: HeldCall | undefined,
 	held: readonly HeldCall[],
-	room: boolean,
 ): string {
 	if (!taken) {
 		const still =
@@ -27,10 +25,7 @@ export function takenBackSaid(
 				: "Nothing is held.";
 		return `⊘ No held call goes by #${id}. ${still}`;
 	}
-	return [
-		`Took back #${taken.id} (${titleSaid(taken.title)}): it waits on the user no longer, and the call was not made. They are still told of it when they are back.`,
-		...(room ? [ROOM_TAKEN_BACK] : []),
-	].join(" ");
+	return `Took back #${taken.id} (${titleSaid(taken.title)}): it waits on the user no longer, and the call was not made. They are still told of it when they are back.`;
 }
 
 /** What the model is told when a take-back is asked beside something else. */

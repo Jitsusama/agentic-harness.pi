@@ -8,7 +8,6 @@
 
 import { createHash } from "node:crypto";
 import { sessionSlot } from "../core/session/index.ts";
-import { onRoom, ROOM_HELD } from "../internal/away/room.ts";
 import { hold, isAway } from "../internal/away/state.ts";
 import { guardMode } from "./policy.ts";
 import { OVERRIDE_HINT, reportGuard } from "./report.ts";
@@ -350,8 +349,9 @@ function heldAway(
 }
 
 /**
- * What the model is told when its call is held; on a room, where nobody
- * comes back to the screen, also to pass it to its orchestrator.
+ * What the model is told when its call is held, on a room as at a
+ * desk: the hold is said as a want in the session's own presence,
+ * which reaches the person's launcher from either.
  */
 function heldReason(id: number, guard: string, title: string): string {
 	return [
@@ -359,7 +359,6 @@ function heldReason(id: number, guard: string, title: string): string {
 		"Carry on with work that does not depend on it, and do not try another way round the gate.",
 		"When they are back they will see it listed; if it is still wanted then, make the call again and they will be asked.",
 		`If it stops being wanted, take it back with the away tool (withdraw: ${id}), so it waits on them no longer.`,
-		...(onRoom() ? [ROOM_HELD] : []),
 	].join(" ");
 }
 

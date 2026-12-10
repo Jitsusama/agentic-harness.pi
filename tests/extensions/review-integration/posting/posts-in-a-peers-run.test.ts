@@ -285,6 +285,31 @@ describe("a change first read in a run another session's words began", () => {
 		expect(posts()).toBe(1);
 	});
 
+	it("is not said, on a read before its diff, to be one a review posts on", async () => {
+		const { stub, hears, call } = session([980]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await peerBegins(stub);
+
+		const seen = await call("review_see", 980, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).not.toContain("\u25b9");
+	});
+
+	it("is said so on that read where the message their line points at names it", async () => {
+		const { stub, hears, call } = session([981]);
+		hears(`take a look at ${message}`);
+		await answers(stub, READS_IT, `Could you review ${link(981)}?`);
+		await ends(stub);
+		await peerBegins(stub);
+
+		const seen = await call("review_see", 981, { action: "change" });
+
+		expect(seen).toContain("\u25b9 A line the person typed");
+		expect(seen).not.toContain("⊘");
+	});
+
 	it("is theirs where the message their line points at names it", async () => {
 		const { stub, hears, reviews, posts } = session([949]);
 		hears(`take a look at ${message}`);
