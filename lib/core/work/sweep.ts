@@ -1283,6 +1283,21 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		const live = [
 			...new Map(heldHere.map((tree) => [tree.path, tree])).values(),
 		];
+		// A folder another provider's record names too is not this tool's
+		// alone to take as idle: a tree a carry brought, filed since under
+		// the tool's own name, went with the carry's record, which `live`
+		// drops where the two spell the folder alike and never matched
+		// where they don't. Told by the folder as the disk has it, and at
+		// the cost of such a folder standing however long unused.
+		const othersToo = new Set(
+			held
+				.filter((tree) => tree.providerId !== GIT_WORKTREE)
+				.map((tree) => resolved(tree.path)),
+		);
+		const idleCut = live.filter(
+			(tree) =>
+				tree.providerId !== GIT_WORKTREE || !othersToo.has(resolved(tree.path)),
+		);
 		// The other providers' trees whose sessions have all ended, read
 		// before the idle phase, whose takes are of trees held, so none of
 		// them is among these. Their share runs before the holders are asked
@@ -1500,7 +1515,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			if (outcome.lockLost) throw new Error(LOCK_LOST);
 			for await (const idle of outcome.idlePast
 				? []
-				: eachIdleWorktree(live, worktrees)) {
+				: eachIdleWorktree(idleCut, worktrees)) {
 				if (past()) {
 					outcome.idlePast = true;
 					break;

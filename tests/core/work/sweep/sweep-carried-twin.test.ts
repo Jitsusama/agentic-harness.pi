@@ -134,6 +134,36 @@ describe("a sweep over a carried tree its open session left idle, filed by the t
 		expect(providers(made)).toEqual([CARRIED, "git-worktree"]);
 	});
 
+	it("keeps the folder and both records where the tool's own spells it by a link", async () => {
+		const made = await setUp();
+		const { tree } = await pushedAndLeft(made, OWN, IDLE);
+		const own = { ...ownRecord(made, tree), path: byLink(tree) };
+		made.memory.remember(own);
+		carriedBeside(made, { ...own, path: tree }, tree, OPEN_SESSION, IDLE);
+		const then = new Date(Date.now() - IDLE);
+		utimesSync(join(made.state, "cut", `${OWN}.json`), then, then);
+
+		const outcome = await sweepWhileOpen(made);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([]);
+		expect(existsSync(tree), "the carried tree stands").toBe(true);
+		expect(providers(made)).toEqual([CARRIED, "git-worktree"]);
+	});
+
+	it("still takes one as idle that only the tool's record names, by a link", async () => {
+		const made = await setUp();
+		const { tree } = await pushedAndLeft(made, OWN, IDLE);
+		const at = byLink(tree);
+		made.memory.remember({ ...ownRecord(made, tree), path: at });
+		const then = new Date(Date.now() - IDLE);
+		utimesSync(join(made.state, "cut", `${OWN}.json`), then, then);
+		utimesSync(tree, then, then);
+
+		const outcome = await sweepWhileOpen(made);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([at]);
+	});
+
 	it("still takes one as idle that only the tool's record names", async () => {
 		const made = await setUp();
 		const { tree } = await pushedAndLeft(made, OWN, IDLE);
