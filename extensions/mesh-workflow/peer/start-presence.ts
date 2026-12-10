@@ -234,15 +234,20 @@ export function presenceAtStart(
 	}
 	if (carried && carried.senses.length > 0) tellCarried(m, carried);
 	const taken = carriedHeard ? heardTakenUp(peer, carriedHeard) : undefined;
+	const said =
+		carriedHeard && taken ? heardSaid(carriedHeard, taken) : undefined;
+	// Told before it is kept as said here: the groups it took none of
+	// and the stops it has to set again stand nowhere but in those
+	// words, so a log that kept them untold would have no later start
+	// say them. Where it can't be told, this runtime keeps none, and
+	// the next start reads the same entry and tells it.
+	if (said !== undefined && !tellHeard(m, said)) return peer;
 	keepingHeard = true;
 	try {
 		keepHeard(peer.joined, peer.stops);
 	} catch {
 		// With no log to write to, a carry finds none, as before.
 	}
-	const said =
-		carriedHeard && taken ? heardSaid(carriedHeard, taken) : undefined;
-	if (said !== undefined) tellHeard(m, said);
 	return peer;
 }
 
@@ -274,7 +279,8 @@ function sayingHeard(
  * Has `peer` join the groups its log kept (`carried`), and says what
  * that left of them and of what a presence here held. Nothing is
  * taken up where nothing here says it came from the machine that kept
- * them. A group a presence here held beyond them is left only where
+ * them, and what is said then is which of them it isn't in and which
+ * of its stops don't stand. A group a presence here held beyond them is left only where
  * the log holds an entry kept here; a presence older than any entry
  * keeps its groups, which no entry could say it left. No stop is set
  * or lifted: a stop is told to the peer it is set on, so the session
@@ -286,7 +292,10 @@ function heardTakenUp(peer: Peer, carried: CarriedHeard): TakenUp {
 		.map((stop) => stop.address)
 		.filter((address) => !stands.includes(address));
 	if (carried.from === "untold") {
-		return { refused: [], left: [], stayed: [], unset, standing: [] };
+		const refused = carried.joined.filter(
+			(group) => !peer.groups.includes(group),
+		);
+		return { refused, left: [], stayed: [], unset, standing: [] };
 	}
 	const beyond = peer.joined.filter((group) => !carried.joined.includes(group));
 	const left = carried.known ? beyond : [];
@@ -305,10 +314,10 @@ function heardTakenUp(peer: Peer, carried: CarriedHeard): TakenUp {
 
 /**
  * Tell the session once what its start read of the groups and stops
- * its log kept, in the words `said`. Steered, as it asks nothing of
- * it now. It never stops the start.
+ * its log kept, in the words `said`, and say whether it was told.
+ * Steered, as it asks nothing of it now. It never stops the start.
  */
-function tellHeard(m: MeshState, said: string) {
+function tellHeard(m: MeshState, said: string): boolean {
 	try {
 		m.pi.sendMessage(
 			{
@@ -318,8 +327,10 @@ function tellHeard(m: MeshState, said: string) {
 			},
 			{ deliverAs: "steer" },
 		);
+		return true;
 	} catch {
 		// A runtime that can't be sent to isn't told; what it holds stands.
+		return false;
 	}
 }
 

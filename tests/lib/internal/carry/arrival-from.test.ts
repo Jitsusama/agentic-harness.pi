@@ -69,6 +69,16 @@ describe("the machine a session was last carried here from", () => {
 		).toBeUndefined();
 	});
 
+	// A clock set back a little since the arrival must not lose it.
+	it("is still one whose record says a time within a minute ahead of now", () => {
+		const now = Date.parse("2026-12-09T18:00:00.000Z");
+		const workspaces = folder(made, "workspaces");
+		arrived(workspaces, "QEST-1", "just-ahead", "2026-12-09T18:00:30.000Z");
+		arrived(workspaces, "QEST-2", "too-far", "2026-12-09T18:01:30.000Z");
+
+		expect(arrivedFrom(SESSION, workspaces, now)).toBe("just-ahead");
+	});
+
 	it("is none where no arrival of the session is recorded", () => {
 		const workspaces = folder(made, "workspaces");
 		arrived(workspaces, "QEST-1", "elsewhere", "2026-12-09T18:00:00.000Z");

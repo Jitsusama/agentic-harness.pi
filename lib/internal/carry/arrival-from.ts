@@ -11,6 +11,14 @@
  * The record lies in the scratch of the quest the session was carried
  * under, which a start may not know yet, so every quest's is looked
  * in. It is read only where a start needs it.
+ *
+ * A quest's scratch is a folder its own commands can write to, so the
+ * record is this machine's word only as far as nothing else wrote
+ * there. An arrival dates its record by this machine's clock as it
+ * ends, so one dated ahead of that clock is no arrival's and is not
+ * taken: written so, it would outrank every arrival after it. One
+ * dated in the past can still be written beside the true ones; that
+ * closes only where the record is kept out of a quest's reach.
  */
 
 import { readdirSync } from "node:fs";
@@ -19,26 +27,38 @@ import { isMachineName } from "../machine/machine.ts";
 import { isRecord } from "../record.ts";
 import { recordRead } from "./arrival-record.ts";
 
+/**
+ * How far ahead of this machine's clock a record may be dated and
+ * still be read: room for a clock set back since, a bound chosen and
+ * not one measured.
+ */
+const AHEAD_MS = 60_000;
+
 /** A session's id as a file is named by it: plain, with no path in it. */
 const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /**
  * The machine `session` last arrived here from, by the newest record
  * of its arrival under any quest's scratch in `workspaces`; nothing
- * where none holds one that reads as a record, or the session's id is
- * no plain name.
+ * where none holds one that reads as a record and is dated no later
+ * than `now`, or the session's id is no plain name.
  */
 export function arrivedFrom(
 	session: string,
 	workspaces: string,
-	_now: number = Date.now(),
+	now: number = Date.now(),
 ): string | undefined {
 	if (!PLAIN.test(session)) return undefined;
 	let newest: { readonly at: number; readonly from: string } | undefined;
 	for (const quest of questsIn(workspaces)) {
 		const record = arrivalIn(join(workspaces, quest), session);
-		if (record !== undefined && (newest === undefined || record.at > newest.at))
+		if (
+			record !== undefined &&
+			record.at <= now + AHEAD_MS &&
+			(newest === undefined || record.at > newest.at)
+		) {
 			newest = record;
+		}
 	}
 	return newest?.from;
 }

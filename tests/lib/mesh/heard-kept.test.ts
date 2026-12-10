@@ -33,9 +33,12 @@ const OWN = "01a1-own";
 /** Another session, as the one a log was forked from. */
 const ANOTHER = "01a1-another";
 
+/** In place of a session: the entry names none. */
+const UNNAMED = Symbol("names no session");
+
 /**
  * The log entry keeping `joined` and `stops` as said on `machine`
- * by the session `by`, or naming none where that is undefined.
+ * by the session `by`, or naming none where that is {@link UNNAMED}.
  */
 function kept(
 	joined: unknown,
@@ -51,7 +54,7 @@ function kept(
 			stops,
 			at: new Date(NOW).toISOString(),
 			machine,
-			...(by === undefined ? {} : { session: by }),
+			...(by === UNNAMED ? {} : { session: by }),
 		},
 	};
 }
@@ -173,7 +176,7 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 	// The machine that kept it can't tell a fork's log from its own
 	// session's by an entry that names none.
 	it("is nothing on the machine that kept it where the entry names no session, and is read on another as before", () => {
-		const entries = [kept(["#harness"], [], "home", undefined)];
+		const entries = [kept(["#harness"], [], "home", UNNAMED)];
 
 		expect(heardCarriedIn(entries, "home", GONE_AT_HOME)).toBeUndefined();
 		expect(carriedTo(entries)).toMatchObject({
@@ -200,7 +203,7 @@ describe("what a log keeps of the groups joined and the stops set", () => {
 		expect(carriedTo(entries)).toMatchObject({ from: "carried", known: true });
 		expect(carriedTo([kept(["#harness"], [])])).toMatchObject({ known: false });
 		expect(
-			carriedTo([kept(["#older"], [], "room", undefined), kept([], [])]),
+			carriedTo([kept(["#older"], [], "room", UNNAMED), kept([], [])]),
 			"one kept here before entries named their session",
 		).toMatchObject({ known: true });
 	});
@@ -514,7 +517,7 @@ describe("keeping what a session joined and stopped", () => {
 	// until it joins one.
 	it.each([
 		["another session", ANOTHER],
-		["no session", undefined],
+		["no session", UNNAMED],
 	])(
 		"keeps as its own what the newest entry keeps naming %s, also where it holds none",
 		(_what, other) => {
