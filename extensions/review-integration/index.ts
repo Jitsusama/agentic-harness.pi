@@ -29,6 +29,7 @@ import {
 	type ReviewSubstrateApi,
 	registerReviewProvider,
 } from "../../lib/core/review/index.ts";
+import { PASS_MOST, TAKEN_UP_AFTER_MS } from "../../lib/internal/files/pass.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { firstInWindow } from "../../lib/subagent/first-in-window.ts";
 import {
@@ -257,6 +258,9 @@ async function sweepTranscripts(
 			maxAgeMs: ROUNDS_MAX_AGE_MS,
 			abandonedAfterMs: ROUNDS_MAX_AGE_MS,
 			protect: open,
+			// A bounded amount a sweep, and an hour between two: the day
+			// a window shortens, weeks of rounds are past it at once.
+			bounded: { most: PASS_MOST, everyMs: TAKEN_UP_AFTER_MS },
 		});
 		// Said out loud, because the summary was being computed and
 		// dropped. A round is megabytes per reviewer, so a sweep that

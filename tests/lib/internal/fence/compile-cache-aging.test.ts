@@ -23,7 +23,6 @@ import {
 	AGE_EVERY_MS,
 	ageCompiledInState,
 	IDLE_IN_STATE_MS,
-	RETRY_CUT_SHORT_MS,
 } from "../../../../lib/internal/fence/compile-cache-aging.ts";
 import { TAKEN_UP_AFTER_MS } from "../../../../lib/internal/files/pass.ts";
 
@@ -257,7 +256,7 @@ describe("ageCompiledInState", () => {
 
 		expect(soon.walked, "a minute after one began").toBe(false);
 
-		const hourOn = now + RETRY_CUT_SHORT_MS + 1;
+		const hourOn = now + TAKEN_UP_AFTER_MS + 1;
 		writeFileSync(stamp, JSON.stringify({ began: now, ended: now + 5 }));
 
 		const ended = await ageCompiledInState(folder, { now: hourOn });

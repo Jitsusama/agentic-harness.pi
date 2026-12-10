@@ -23,6 +23,10 @@
  * before any has stamped.
  */
 
+import { randomUUID } from "node:crypto";
+import * as fs from "node:fs/promises";
+import { join } from "node:path";
+
 /** The most a pass takes before it stops. */
 export interface PassBudget {
 	readonly entries: number;
@@ -39,8 +43,8 @@ export const PASS_MOST: PassBudget = {
 export const TAKEN_UP_AFTER_MS = 60 * 60 * 1000;
 
 /** Whether what a pass took has reached the most it may. */
-export function passFull(_took: PassBudget, _most: PassBudget): boolean {
-	return false;
+export function passFull(took: PassBudget, most: PassBudget): boolean {
+	return took.entries >= most.entries || took.bytes >= most.bytes;
 }
 
 /** What a stamp says of the last pass. */
@@ -51,31 +55,111 @@ export interface PassStamp {
 }
 
 /** When the last pass began and ended, as far as the stamp says. */
-export async function lastPass(_stamp: string): Promise<PassStamp | undefined> {
-	return undefined;
+export async function lastPass(stamp: string): Promise<PassStamp | undefined> {
+	try {
+		// A stamp is a file of the pass's own: a link laid at its name
+		// would have whatever it points at read, and hold passes off by
+		// what it says.
+		if (!(await fs.lstat(stamp)).isFile()) return undefined;
+		const read: unknown = JSON.parse(await fs.readFile(stamp, "utf-8"));
+		if (typeof read !== "object" || read === null || !("began" in read))
+			return undefined;
+		if (typeof read.began !== "number") return undefined;
+		const ended = "ended" in read ? read.ended : undefined;
+		const full = "full" in read ? read.full : undefined;
+		return {
+			began: read.began,
+			...(typeof ended === "number" ? { ended } : {}),
+			...(full === true ? { full } : {}),
+		};
+	} catch {
+		// No stamp, or one cut short: no pass is known, so one runs.
+		return undefined;
+	}
 }
 
-/** Whether the last pass still holds the next one off at `now`. */
+/**
+ * Whether the last pass still holds the next one off at `now`.
+ *
+ * A pass that ended with nothing left holds for the store's own
+ * interval. One that stopped full has more to take, and one that
+ * never said it ended was cut short by its process ending: both hold
+ * for {@link TAKEN_UP_AFTER_MS} at most. A stamp from the future is
+ * a clock that was set back and holds nothing, since waiting for the
+ * clock to pass it again could be waiting years.
+ */
 export function passHeldOff(
-	_last: PassStamp | undefined,
-	_now: number,
-	_everyMs: number,
+	last: PassStamp | undefined,
+	now: number,
+	everyMs: number,
 ): boolean {
-	return false;
+	if (last === undefined || last.began > now) return false;
+	const unfinished = last.ended === undefined || last.full === true;
+	const holds = unfinished ? Math.min(everyMs, TAKEN_UP_AFTER_MS) : everyMs;
+	return now - last.began < holds;
 }
 
-/** Put the stamp in place of whatever stands at its name. */
-export async function stampPass(_stamp: string, _said: object): Promise<void> {}
-
-/** Run `pass` over `folder`, unless one is under way there. */
-export function onePass<T>(
-	_folder: string,
-	pass: () => Promise<T>,
-): Promise<T> {
-	return pass();
+/**
+ * Put the stamp in place of whatever stands at its name: written
+ * under a name nothing else has and moved over, since a write at a
+ * fixed name follows a link laid there.
+ */
+export async function stampPass(stamp: string, said: object): Promise<void> {
+	const fresh = `${stamp}.${randomUUID()}.part`;
+	try {
+		await fs.writeFile(fresh, JSON.stringify(said), {
+			mode: 0o600,
+			flag: "wx",
+		});
+		await fs.rename(fresh, stamp);
+	} catch (err) {
+		await fs.rm(fresh, { force: true }).catch(() => undefined);
+		throw err;
+	}
 }
 
-/** The entries under `folder` and the bytes its files hold. */
-export async function treeWeight(_folder: string): Promise<PassBudget> {
-	return { entries: 1, bytes: 0 };
+/** The pass under way on each folder in this process. */
+const underWay = new Map<string, Promise<unknown>>();
+
+/**
+ * Run `pass` over `folder`, unless one is under way there in this
+ * process, whose answer this then gives. `pass` must never reject
+ * with something its callers can't all take.
+ */
+export function onePass<T>(folder: string, pass: () => Promise<T>): Promise<T> {
+	const running = underWay.get(folder);
+	// One folder is always passed over by one function, so what is
+	// under way there answers as this caller's would.
+	if (running) return running as Promise<T>;
+	const begun = pass().finally(() => underWay.delete(folder));
+	underWay.set(folder, begun);
+	return begun;
+}
+
+/**
+ * The entries under `folder` and the bytes its files hold, itself
+ * counted, read as each is and never through a link. What can't be
+ * read counts as nothing: this prices a removal, and a low price
+ * only lets a pass take one thing more.
+ */
+export async function treeWeight(folder: string): Promise<PassBudget> {
+	const weight = { entries: 1, bytes: 0 };
+	await weighIn(folder, weight);
+	return weight;
+}
+
+async function weighIn(
+	folder: string,
+	weight: { entries: number; bytes: number },
+): Promise<void> {
+	try {
+		for await (const entry of await fs.opendir(folder)) {
+			const at = join(folder, entry.name);
+			weight.entries += 1;
+			if (entry.isDirectory()) await weighIn(at, weight);
+			else weight.bytes += (await fs.lstat(at)).size;
+		}
+	} catch {
+		// Gone or unreadable part-way: what was counted stands.
+	}
 }

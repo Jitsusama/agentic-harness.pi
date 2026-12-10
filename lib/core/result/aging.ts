@@ -23,13 +23,26 @@
  * while for the whole machine, by a stamp in the root, since every
  * session's start would otherwise list every other session's
  * folder.
+ *
+ * A pass takes a bounded amount and then stops (pass.ts): the first
+ * one on a machine that was never aged would otherwise take every
+ * old payload at once, under whoever is working there. One that
+ * stopped full, or was cut short by its session ending, is taken up
+ * an hour on.
  */
 
-import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import type { PassBudget } from "../../internal/files/pass.ts";
+import {
+	lastPass,
+	onePass,
+	PASS_MOST,
+	type PassBudget,
+	passFull,
+	passHeldOff,
+	stampPass,
+} from "../../internal/files/pass.ts";
 import { MINTED_HANDLE_SHAPE } from "./store.ts";
 
 /** What a pass over the stored payloads needs. */
@@ -71,27 +84,29 @@ const PAYLOAD = new RegExp(`^${MINTED_HANDLE_SHAPE}\\.json$`);
  * pass, or no root to walk. It never rejects, since its caller
  * awaits nothing and has nobody to tell.
  */
-export async function ageStoredResults(
+export function ageStoredResults(
 	opts: ResultAging,
 ): Promise<AgedResults | undefined> {
-	try {
-		return await aged(opts);
-	} catch {
-		// A root that can't be listed is left for the next start:
-		// nothing here is owed to anybody waiting.
-		return undefined;
-	}
+	// Starts that come together in one process are answered by the
+	// one pass: a host starts every conversation it holds at once,
+	// each before any has stamped the root, and each would otherwise
+	// take a pass's worth of its own.
+	return onePass(opts.root, async () => {
+		try {
+			return await aged(opts);
+		} catch {
+			// A root that can't be listed is left for the next start:
+			// nothing here is owed to anybody waiting.
+			return undefined;
+		}
+	});
 }
 
 async function aged(opts: ResultAging): Promise<AgedResults | undefined> {
 	const now = opts.now ?? Date.now;
 	const stamp = path.join(opts.root, STAMP);
 	const began = now();
-	const last = await lastBegan(stamp);
-	// A stamp from the future is a clock that was set back, and
-	// waiting for the clock to pass it again could be waiting years.
-	if (last !== undefined && last <= began && began - last < opts.everyMs)
-		return undefined;
+	if (passHeldOff(await lastPass(stamp), began, opts.everyMs)) return undefined;
 	// Stamped before the walk, so a session starting after this one
 	// finds the pass begun rather than beginning its own. A stamp that
 	// can't be put holds nothing off, and the pass walks all the same:
@@ -99,17 +114,23 @@ async function aged(opts: ResultAging): Promise<AgedResults | undefined> {
 	// start walks until one can say it did. No root means nothing was
 	// ever stored, and the listing says so by failing: this makes no
 	// folder.
-	await stamped(stamp, { began }).catch(() => undefined);
+	await stampPass(stamp, { began }).catch(() => undefined);
 	const took: AgedResults = { folders: 0, payloads: 0, bytes: 0 };
+	const most = opts.most ?? PASS_MOST;
 	const before = began - opts.olderThanMs;
 	for (const entry of await fs.readdir(opts.root, { withFileTypes: true })) {
+		if (reached(took, most)) break;
 		// A link is not a folder here, so a pass never leaves the root.
 		if (!entry.isDirectory()) continue;
 		took.folders += 1;
-		await ageFolder(path.join(opts.root, entry.name), before, took);
+		await ageFolder(path.join(opts.root, entry.name), before, took, most);
 	}
+	// Full where it stopped at the most, whether or not more was left:
+	// telling the two apart would mean reading on, and an hour's wait
+	// for a pass that then finds nothing costs one listing.
+	if (reached(took, most)) took.full = true;
 	try {
-		await stamped(stamp, { began, ended: now(), ...took });
+		await stampPass(stamp, { began, ended: now(), ...took });
 	} catch {
 		// The stamp of its start stands, which is what holds the next
 		// pass off; only what this one took goes unsaid.
@@ -117,39 +138,9 @@ async function aged(opts: ResultAging): Promise<AgedResults | undefined> {
 	return took;
 }
 
-/**
- * Put the stamp in place of whatever stands at its name.
- *
- * Written under a name nothing else has and moved over, never
- * written at the stamp's own name: a write there follows a link,
- * and one laid at a name this fixed would have the pass overwrite
- * whatever it points at.
- */
-async function stamped(stamp: string, said: object): Promise<void> {
-	const fresh = `${stamp}.${randomUUID()}.part`;
-	try {
-		await fs.writeFile(fresh, JSON.stringify(said), {
-			mode: 0o600,
-			flag: "wx",
-		});
-		await fs.rename(fresh, stamp);
-	} catch (err) {
-		await fs.rm(fresh, { force: true });
-		throw err;
-	}
-}
-
-/** When the last pass began, if the stamp says. */
-async function lastBegan(stamp: string): Promise<number | undefined> {
-	try {
-		const read: unknown = JSON.parse(await fs.readFile(stamp, "utf-8"));
-		if (typeof read !== "object" || read === null || !("began" in read))
-			return undefined;
-		return typeof read.began === "number" ? read.began : undefined;
-	} catch {
-		// No stamp, or one cut short: no pass is known, so one runs.
-		return undefined;
-	}
+/** Whether a pass has taken the most it may. */
+function reached(took: AgedResults, most: PassBudget): boolean {
+	return passFull({ entries: took.payloads, bytes: took.bytes }, most);
 }
 
 /** Remove one folder's payloads last stored or asked about before a moment. */
@@ -157,6 +148,7 @@ async function ageFolder(
 	dir: string,
 	before: number,
 	took: AgedResults,
+	most: PassBudget,
 ): Promise<void> {
 	let entries: Dirent[];
 	try {
@@ -172,6 +164,7 @@ async function ageFolder(
 		return;
 	}
 	for (const entry of entries) {
+		if (reached(took, most)) return;
 		if (!entry.isFile() || !PAYLOAD.test(entry.name)) continue;
 		const file = path.join(dir, entry.name);
 		try {
