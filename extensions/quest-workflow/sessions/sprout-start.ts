@@ -147,7 +147,12 @@ export async function startSprouted(
 	// Kept before anything can fail: a start made again on this
 	// conversation is handed no seed where the seat names its own
 	// command, and asks its node of this one.
-	if (sproutSeedFrom(raw)) keepSeed(seedLog(ctx, pi.appendEntry), raw);
+	if (sproutSeedFrom(raw)) {
+		keepSeed(
+			seedLog(ctx, (type, data) => pi.appendEntry(type, data)),
+			raw,
+		);
+	}
 	// A start told its work is done takes on nothing, its ask included.
 	const work = { over: false };
 	try {
@@ -538,7 +543,12 @@ function replayedQuest(
  * none. A handed one is kept in the log (`write`) where the log's is
  * another, and its prose goes unsaid: the session restored its quest,
  * or has begun, and the prose would only ask for a second. A kept one
- * says and silences nothing; it is only asked of.
+ * says and silences nothing; it is only asked of, and `again` is told
+ * which of the two it was (`from`), since a seed its node refuses
+ * leaves words for a typed line to take up only where a start was
+ * handed it. The log's is read where a process starts (`reason`) and
+ * at no reload or resume: the pi that kept it has asked already, and
+ * one refused the ask as taken would be answered as the seat is.
  *
  * Nothing is asked where the start restored no quest and the one the
  * seed's sprout made has ended: that work is done, its ask with it,
@@ -550,7 +560,7 @@ export function hushReplayedSprout(
 	state: QuestState,
 	ctx: ExtensionContext,
 	write: (customType: string, data: unknown) => void,
-	_reason = "startup",
+	reason = "startup",
 	again: (
 		ctx: ExtensionContext,
 		raw: string,
@@ -562,7 +572,9 @@ export function hushReplayedSprout(
 	if (!hints) return;
 	const log = seedLog(ctx, write);
 	const handed = sproutSeedFrom(hints.sprout) ? hints.sprout : undefined;
-	const raw = handed ?? keptSeedIn(log.entries, log.session);
+	const kept =
+		reason === "startup" ? keptSeedIn(log.entries, log.session) : undefined;
+	const raw = handed ?? kept;
 	const seed = sproutSeedFrom(raw);
 	if (!raw || !seed) return;
 	if (handed && !state.questId && !begunIn(log.entries)) return;
@@ -575,7 +587,7 @@ export function hushReplayedSprout(
 		if (handed) hints.firstWords = endedSaid(ended.id);
 		return;
 	}
-	again(ctx, raw, "handed").catch((error: unknown) => {
+	again(ctx, raw, handed ? "handed" : "log").catch((error: unknown) => {
 		const why = error instanceof Error ? error.message : String(error);
 		process.stderr.write(
 			`[quest-workflow] a replayed sprout's node couldn't be asked who asked its start: ${why}\n`,

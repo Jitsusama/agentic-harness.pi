@@ -25,6 +25,7 @@
  */
 
 import { isRecord } from "../../record.ts";
+import { sproutSeedFrom } from "./sprout-seed.ts";
 
 /** The log entry that keeps a sprouted session's seed. */
 export const KEPT_SEED = "quest-sprout-seed";
@@ -59,6 +60,21 @@ export function keptSeedIn(
 		: undefined;
 }
 
+/**
+ * Whether `session` was sprouted: a start handed it a seed (`handed`),
+ * or its log `entries` keep one as its own. Such a session's quest is
+ * the one its sprout made, never the one that owns its folder.
+ */
+export function wasSprouted(
+	handed: string | undefined,
+	entries: readonly unknown[],
+	session: string,
+): boolean {
+	return Boolean(
+		sproutSeedFrom(handed) ?? sproutSeedFrom(keptSeedIn(entries, session)),
+	);
+}
+
 /** Whether the conversation `entries` are of has begun: it holds a message. */
 export function begunIn(entries: readonly unknown[]): boolean {
 	return entries.some((entry) => isRecord(entry) && entry.type === "message");
@@ -76,12 +92,19 @@ export interface SeedLog {
 
 /**
  * Keep `seed` in `log` as the session's own, where its newest kept
- * one is another or none. A seed past {@link SEED_MOST} is not kept:
- * it would not be read back.
+ * one is another or none, and say whether it stands there. A seed
+ * past {@link SEED_MOST} is not kept: it would not be read back. A log
+ * that refuses the write costs the seed alone, never the start that
+ * keeps it: a start handed the seed again keeps it then.
  */
 export function keepSeed(log: SeedLog, seed: string): boolean {
 	if (seed === "" || seed.length > SEED_MOST) return false;
 	if (keptSeedIn(log.entries, log.session) === seed) return true;
-	log.write(KEPT_SEED, { session: log.session, seed });
+	try {
+		log.write(KEPT_SEED, { session: log.session, seed });
+	} catch {
+		// Unwritten: the seat asks its node only at a start handed the seed.
+		return false;
+	}
 	return true;
 }
