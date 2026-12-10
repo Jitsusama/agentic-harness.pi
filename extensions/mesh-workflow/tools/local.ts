@@ -98,6 +98,13 @@ export interface Local {
 	readonly waiting?: Waiting;
 	/** Where what sessions point the person at is kept (lib/mesh/looks/looks.ts). */
 	readonly looks?: string;
+	/**
+	 * Whether this machine is a room, one whose node serves its sessions
+	 * through a worker socket and whose folders no launcher reads, as the
+	 * session's own environment names it: there a send to the person is
+	 * told a look, not mesh_wait, for its next ask (`personRead`).
+	 */
+	readonly onARoom?: boolean;
 	/** Where the asks opened for looks and to-dos are kept until closed (lib/mesh/asks-kept.ts). */
 	readonly asks?: string;
 	/**
