@@ -50,6 +50,7 @@ import {
 	real,
 	within,
 } from "../../../lib/internal/sandbox/tree-git.ts";
+import { CARRIED } from "../../../lib/internal/work-records.ts";
 import { displayPath } from "../../../lib/ui/path.ts";
 import { treeDir } from "../broker.ts";
 import { GLYPH, treeLine } from "../render.ts";
@@ -130,16 +131,32 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
  * nothing of. A record with a process on it is held by that process
  * or by none here.
  *
+ * A record filed under the carry's own provider that says no such
+ * word is an arrival's only where it names this session alone: an
+ * arrival filed so before it began writing the word, on records
+ * that never gain it, and files a tree for the one session it
+ * carries. It gives a session carried before the word its own tree
+ * unmarked, and costs such a record naming two sessions that: it
+ * lists as an earlier session's to both, and is worked in and given
+ * back by name all the same. For some hours an arrival also filed
+ * under that provider a tree it only found standing, so the path on
+ * such a record is believed as said, not known as the arrival's own.
+ *
  * A record is a file anybody can edit, so what it says of its
  * sessions and processes is read as said: sessions that are no list
  * name nobody, and processes said as anything but none keep the mark.
  */
 function namedOn(tree: HeldTree, session: string | undefined): boolean {
-	if (tree.arrived === undefined) return false;
 	const { owners, sessions }: { owners?: unknown; sessions?: unknown } = tree;
 	const unheld =
 		owners === undefined || (Array.isArray(owners) && owners.length === 0);
-	return unheld && Array.isArray(sessions) && sessions.includes(session);
+	if (!unheld || !Array.isArray(sessions)) return false;
+	if (tree.arrived !== undefined) return sessions.includes(session);
+	return (
+		tree.providerId === CARRIED &&
+		sessions.length === 1 &&
+		sessions[0] === session
+	);
 }
 
 /**
