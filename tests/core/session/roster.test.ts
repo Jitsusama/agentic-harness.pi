@@ -43,6 +43,15 @@ describe("heldSessionStatus", () => {
 		expect(await heldSessionStatus(A, { dir })).toBe("held");
 	});
 
+	it("answers held for an id spelled in another case than the roster's", async () => {
+		// A host keys a conversation in lower case whatever case it was
+		// asked in, so two spellings name one conversation.
+		await roster("work-attended", [entry(A)]);
+		expect(await heldSessionStatus(A.toUpperCase(), { dir })).toBe("held");
+		await roster("work-attended", [entry(A.toUpperCase())]);
+		expect(await heldSessionStatus(A, { dir })).toBe("held");
+	});
+
 	it("answers unheld only after every roster was read whole", async () => {
 		await roster("work-attended", [entry(A)]);
 		await roster("home-background", []);

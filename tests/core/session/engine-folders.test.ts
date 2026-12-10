@@ -19,6 +19,7 @@ import { rosterPath } from "../../../lib/core/session/roster.ts";
 
 const A = "a0000000-0000-4000-8000-000000000001";
 const B = "b0000000-0000-4000-8000-000000000002";
+const C = "c0000000-0000-4000-8000-000000000003";
 const KEY = "work-attended";
 const DAY = 24 * 60 * 60 * 1000;
 const NONE = { folders: 0, bytes: 0 };
@@ -71,6 +72,17 @@ async function folder(
 	return at;
 }
 
+/** A conversation's folder holding a store of `bytes`, last written at `when`. */
+async function folderAt(
+	id: string,
+	bytes: number,
+	when: number,
+): Promise<void> {
+	const at = await folder(id, bytes, 0);
+	await utimes(join(at, "durable.sqlite"), new Date(when), new Date(when));
+	await utimes(at, new Date(when), new Date(when));
+}
+
 /** The session log pi keeps for `id`, a folder deep or where `under` says. */
 async function log(id: string, ...under: string[]): Promise<void> {
 	const dir = join(from.sessions, ...(under.length ? under : ["--work--"]));
@@ -86,6 +98,8 @@ describe("counting the host engine's folders", () => {
 			recent: NONE,
 			logGone: NONE,
 			logStands: NONE,
+			quietWeek: NONE,
+			quietMonth: NONE,
 			unread: 0,
 			logsRead: true,
 		});
@@ -120,6 +134,61 @@ describe("counting the host engine's folders", () => {
 
 		expect(count.recent).toEqual({ folders: 1, bytes: 100 });
 		expect(count.logGone).toEqual({ folders: 1, bytes: 200 });
+	});
+
+	it("counts the quiet a week and a month among the unheld and quiet", async () => {
+		await roster();
+		await folder(A, 100, 2);
+		await folder(B, 200, 8);
+		await log(B);
+		await folder(C, 400, 31);
+
+		const count = await countEngineFolders(from);
+
+		expect(count.logGone).toEqual({ folders: 2, bytes: 500 });
+		expect(count.logStands).toEqual({ folders: 1, bytes: 200 });
+		expect(count.quietWeek).toEqual({ folders: 2, bytes: 600 });
+		expect(count.quietMonth).toEqual({ folders: 1, bytes: 400 });
+	});
+
+	it("counts a folder as over seven days quiet only past the line itself", async () => {
+		// A whole second, so the dates set below are kept to the millisecond.
+		const now = Math.floor(Date.now() / 1000) * 1000;
+		await roster();
+		await folderAt(A, 100, now - 7 * DAY);
+		await folderAt(B, 200, now - 7 * DAY - 1);
+
+		const count = await countEngineFolders({ ...from, now });
+
+		expect(count.logGone).toEqual({ folders: 2, bytes: 300 });
+		expect(count.quietWeek).toEqual({ folders: 1, bytes: 200 });
+		expect(count.quietMonth).toEqual(NONE);
+	});
+
+	it("counts a folder as over thirty days quiet only past the line itself", async () => {
+		const now = Math.floor(Date.now() / 1000) * 1000;
+		await roster();
+		await folderAt(A, 100, now - 30 * DAY);
+		await folderAt(B, 200, now - 30 * DAY - 1);
+
+		const count = await countEngineFolders({ ...from, now });
+
+		expect(count.quietWeek).toEqual({ folders: 2, bytes: 300 });
+		expect(count.quietMonth).toEqual({ folders: 1, bytes: 200 });
+	});
+
+	it("counts no held or unknown folder as quiet, however old", async () => {
+		await roster([A]);
+		await folder(A, 300, 90);
+		// Another key with no roster of its own: held or not isn't known.
+		await folder(B, 200, 90, "work-background");
+
+		const count = await countEngineFolders(from);
+
+		expect(count.held).toEqual({ folders: 1, bytes: 300 });
+		expect(count.unknown).toEqual({ folders: 1, bytes: 200 });
+		expect(count.quietWeek).toEqual(NONE);
+		expect(count.quietMonth).toEqual(NONE);
 	});
 
 	it("reads a folder's last write from what is in it too", async () => {
@@ -502,6 +571,8 @@ describe("counting the host engine's folders", () => {
 			recent: { folders: 3, bytes: 3 * 1024 * 1024 },
 			logGone: { folders: 4, bytes: 4 * 1024 * 1024 },
 			logStands: { folders: 5, bytes: 5 * 1024 * 1024 },
+			quietWeek: { folders: 7, bytes: 7 * 1024 * 1024 },
+			quietMonth: { folders: 2, bytes: 2 * 1024 * 1024 },
 			unread: 6,
 			logsRead: false,
 		});
@@ -511,14 +582,16 @@ describe("counting the host engine's folders", () => {
 				"held by a roster 1 (1 MiB); rosters unread 2 (2 MiB); " +
 				"unheld and written within a day 3 (3 MiB); " +
 				"unheld, a day quiet, log gone 4 (4 MiB); " +
-				"unheld, a day quiet, log stands or unread 5 (5 MiB); unread 6",
+				"unheld, a day quiet, log stands or unread 5 (5 MiB); " +
+				"of the unheld and a day quiet, 7 (7 MiB) are over seven days " +
+				"quiet and 2 (2 MiB) of those over thirty; unread 6",
 		);
 	});
 
 	it("says every tally in one line, and that nothing was removed", async () => {
 		await roster([A]);
 		await folder(A, 3 * 1024 * 1024, 2);
-		await folder(B, 2 * 1024 * 1024, 2);
+		await folder(B, 2 * 1024 * 1024, 9);
 
 		const line = engineFoldersLine(await countEngineFolders(from));
 
@@ -527,7 +600,9 @@ describe("counting the host engine's folders", () => {
 				"held by a roster 1 (3 MiB); rosters unread 0 (0 MiB); " +
 				"unheld and written within a day 0 (0 MiB); " +
 				"unheld, a day quiet, log gone 1 (2 MiB); " +
-				"unheld, a day quiet, log stands 0 (0 MiB); unread 0",
+				"unheld, a day quiet, log stands 0 (0 MiB); " +
+				"of the unheld and a day quiet, 1 (2 MiB) are over seven days " +
+				"quiet and 0 (0 MiB) of those over thirty; unread 0",
 		);
 	});
 });
