@@ -95,6 +95,19 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).toContain(`${key} · ${EARLIER}`);
 	});
 
+	it("still marks one another process holds whose record names this session too, as a helper's tree does", async () => {
+		const { key } = await cut();
+		heldBy({
+			owners: [{ pid: process.pid, startedAt: "another process's start" }],
+			sessions: ["a-helper's-session", session()],
+		});
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(`${key} · ${EARLIER}`);
+	});
+
 	it("still marks one whose record gives it to another process", async () => {
 		const { key } = await cut();
 		heldBy({
