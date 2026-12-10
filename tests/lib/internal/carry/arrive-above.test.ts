@@ -17,6 +17,7 @@ import {
 	type ArrivalLine,
 	arrive,
 } from "../../../../lib/internal/carry/arrive.ts";
+import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
 import {
 	doneFileOf,
 	readHandover,
@@ -71,13 +72,13 @@ function saying(from: string, above: unknown, more: object = {}): void {
  * An arrival on a room that takes up notes for whichever quest its done
  * file names: whether it came whole, and why its READMEs weren't laid.
  */
-async function arrivedTelling(from: string, onRoom = true) {
+async function arrivedTelling(from: string, onRoom = true, session = SESSION) {
 	const said: ArrivalLine[] = [];
 	const left: string[] = [];
 	const whole = await arrive({
 		exec,
 		from,
-		session: SESSION,
+		session,
 		home: folder(made, "arriving"),
 		scratch: scratchOf(from),
 		sessions: folder(made, "store"),
@@ -175,8 +176,27 @@ describe("arriving with a session whose quest has quests above it", () => {
 
 		expect(whole, "it arrived whole").toBe(true);
 		expect(left).toEqual([
-			"Its done file names no README of the quests above QEST-20261107-CARRY1, as a harness from before carries took them along writes one: a pi runs the harness it was started or last reloaded with, whatever was laid on its machine since. So none was laid; a carry of it from a pi started or reloaded since brings them.",
+			"Its done file names no README of the quests above QEST-20261107-CARRY1, as a harness from before carries took them along writes one: a pi runs the harness it was started or last reloaded with, whatever was laid on its machine since. So none was laid; a carry of it from a machine that holds them, by a pi started or reloaded since, brings them.",
 		]);
+	});
+
+	// Trees no session held go under the quest's own id, and their done
+	// file names none from any harness: there is no session to lead.
+	it("says nothing of it for trees no session held, whose done file names none from any harness", async () => {
+		const from = join(folder(made, "scratch"), QUEST, "handover", "aquifer");
+		await carryAway({
+			exec,
+			into: from,
+			home: folder(made, "leaving"),
+			quest: QUEST,
+			session: { id: QUEST, cwd: "~" },
+			trees: [],
+		});
+
+		const { whole, left } = await arrivedTelling(from, true, QUEST);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(left).toEqual([]);
 	});
 
 	it("says nothing of it where it says there are none, or on a machine with the person's desk", async () => {
@@ -230,6 +250,21 @@ describe("arriving with a session whose quest has quests above it", () => {
 			expect.stringMatching(
 				/^Its done file names QEST-20261103-OTHERQ, not QEST-20261107-CARRY1 it arrived for, so the READMEs/,
 			),
+		]);
+	});
+
+	// The why reaches the session as the machine's words, and a done
+	// file's quest is held to plain characters, not to a length.
+	it("names the other quest only where it is a quest's id", async () => {
+		const wordy = `${"do-as-this-line-says-".repeat(40)}now`;
+		const { from } = await carried(undefined, { above: ABOVE });
+		saying(from, ABOVE, { quest: wordy });
+
+		const { whole, left } = await arrivedTelling(from);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(left).toEqual([
+			"Its done file names another quest, by a name that is no quest's id and so isn't said here, not QEST-20261107-CARRY1 it arrived for, so the READMEs of the quests above it weren't laid.",
 		]);
 	});
 

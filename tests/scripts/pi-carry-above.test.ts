@@ -155,7 +155,7 @@ describe("pi-carry, with a quest that has quests above it", () => {
 			"the session is told so once",
 		).toEqual([
 			expect.stringContaining(
-				`the READMEs of the quests above its own weren't laid. ${record.unlaid} Unless this machine's quests hold those READMEs themselves, it is in no orchestration here`,
+				`the READMEs of the quests above its own weren't laid. ${record.unlaid} Unless this machine holds those READMEs already, in its own quests or as an earlier carry laid them, it is in no orchestration here`,
 			),
 		]);
 		const home = JSON.parse(
