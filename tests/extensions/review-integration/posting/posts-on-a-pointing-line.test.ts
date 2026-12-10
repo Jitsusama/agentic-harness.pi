@@ -26,6 +26,12 @@ import {
 /** What a refusal says while the last line points at a link. */
 const POINTED = "asks for a review of what a link leads to";
 
+/** The mark a read opens under where an ask of theirs may reach its change. */
+const REACHES = "\u25b9";
+
+/** What follows how a review posts: what holds of anything else there. */
+const ELSE = "Anything else here is held to this: morgan wrote this change";
+
 /** What a refusal says of a change a line did nothing but point at. */
 const ONLY_POINTS = "does nothing but point";
 
@@ -153,10 +159,122 @@ describe("a line that points the session at a change, whatever its verb", () => 
 		});
 
 		for (const answer of [seen, said]) {
-			expect(answer).toContain("⊘ morgan wrote this change");
 			expect(answer).toContain(POINTED);
 			expect(answer).not.toContain(NAMED);
 		}
+		// The comment is refused, so its answer opens on that.
+		expect(said).toMatch(REFUSED);
+	});
+
+	it("opens a read of such a change with how its review posts, not with a refusal", async () => {
+		const { hears, call } = session([946]);
+		hears(`take a look at ${message}`);
+
+		const seen = await call("review_see", 946, { action: "change" });
+		const opened = await call("review_draft", 946, { action: "open" });
+
+		for (const answer of [seen, opened]) {
+			// Their line is said back, so which link is theirs to read.
+			expect(answer).toContain(
+				`${REACHES} A line the person typed ("take a look at ${message}") ${POINTED}. Where this change is what that link leads to, read its diff`,
+			);
+			expect(answer).toContain(
+				"publish that: the review posts on their ask, with no further word of theirs.",
+			);
+			expect(answer).toContain(ELSE);
+			expect(answer).not.toContain("⊘");
+			// The mark of what waits on a queue says to wait, and here
+			// the session has the review still to write.
+			expect(answer).not.toContain("\u25b7");
+		}
+	});
+
+	it("opens a read of a link's change under a line that only points with how a review would post", async () => {
+		const { hears, call } = session([970]);
+		hears(`see ${message}`);
+
+		const seen = await call("review_see", 970, { action: "change" });
+
+		expect(seen).toContain(
+			`${REACHES} A line the person typed ("see ${message}") does nothing but point at a link. Where what that link leads to asks them for a review of this change, read its diff`,
+		);
+		expect(seen).toContain(
+			"publish that: the review posts on their line, with no further word of theirs.",
+		);
+		expect(seen).toContain(ELSE);
+		expect(seen).not.toContain("⊘");
+	});
+
+	it.each(["verdict", "show"] as const)(
+		"says the same with a draft's first words, a %s written without opening it",
+		async (action) => {
+			const pull = action === "verdict" ? 971 : 972;
+			const { hears, call } = session([pull]);
+			hears(`take a look at ${message}`);
+
+			const begun = await call("review_draft", pull, {
+				action,
+				...(action === "verdict"
+					? { verdict: "comment", body: "Looks fine in the shallow end." }
+					: {}),
+			});
+
+			expect(begun).toContain(`${REACHES} A line the person typed`);
+			expect(begun).toContain(ELSE);
+			expect(begun).not.toContain("⊘");
+		},
+	);
+
+	it("keeps a draft's first words a refusal where no line of theirs points anywhere", async () => {
+		const { call } = session([973]);
+
+		const begun = await call("review_draft", 973, {
+			action: "verdict",
+			verdict: "comment",
+			body: "Looks fine in the shallow end.",
+		});
+
+		expect(begun).toContain("⊘ morgan wrote this change");
+		expect(begun).not.toContain(REACHES);
+	});
+
+	it("opens no read with how a review posts on a change whose host says no head", async () => {
+		const own = answered(974);
+		const record = own["Shopify/world/pulls/974"] as { stdout: string };
+		record.stdout = JSON.stringify({
+			...JSON.parse(record.stdout),
+			head: { ref: "topic" },
+		});
+		const { hears, call } = session([], own);
+		hears(`take a look at ${message}`);
+
+		const seen = await call("review_see", 974, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).not.toContain(REACHES);
+	});
+
+	it("opens no read with how a review posts a day after the line was typed", async () => {
+		vi.useFakeTimers();
+		const { hears, call } = session([975]);
+		hears(`take a look at ${message}`);
+		vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1);
+
+		const seen = await call("review_see", 975, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).not.toContain(REACHES);
+	});
+
+	it("opens no read with how a review posts on a change they said not to look at", async () => {
+		const { hears, call } = session([976]);
+		hears(`take a look at ${message}`);
+		hears(`don't look at ${link(976)} yet`);
+
+		const seen = await call("review_see", 976, { action: "change" });
+
+		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).not.toContain(REACHES);
 	});
 
 	it("says a change is asked for once its diff is read in answering that line", async () => {
@@ -176,8 +294,9 @@ describe("a line that points the session at a change, whatever its verb", () => 
 
 		const seen = await call("review_see", 275, { action: "change" });
 
-		expect(seen).toContain("⊘ morgan wrote this change");
+		expect(seen).toContain(`${REACHES} A line the person typed`);
 		expect(seen).toContain(POINTED);
+		expect(seen).not.toContain("⊘");
 	});
 
 	it("says nothing of that line on a read once a review went on it and that run ended", async () => {

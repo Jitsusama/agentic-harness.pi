@@ -167,6 +167,7 @@ import {
 	noteBegun,
 	takesIn,
 	tellBegun,
+	wouldTakeIn,
 } from "./begun.ts";
 
 /** How long an ask stands: a review asked for today, not last week's. */
@@ -964,6 +965,29 @@ export function pointedAtBy(
 	if (standing(session, change, url, over) !== undefined) return undefined;
 	const pointing = pointingAt(session, keyOf(change, url), over);
 	return pointing === undefined ? undefined : whosePointing(pointing);
+}
+
+/**
+ * Whose pointing ask a review of `change` would post on were its diff
+ * read now, with the ask's own words, so which link is theirs is read
+ * from their line and not from the change's body: nothing where no
+ * such ask may reach it, where the change is at no `head` a read can
+ * be held to, or where the run follows another's words and nothing
+ * a program can say puts the change in the ask's reach.
+ */
+export function reachedOnRead(
+	session: ExtensionContext,
+	change: ChangeRef,
+	read: { url?: string; head?: string; over?: boolean },
+): string | undefined {
+	const over = read.over === true;
+	if (read.head === undefined) return undefined;
+	if (standing(session, change, read.url, over) !== undefined) return undefined;
+	const key = keyOf(change, read.url);
+	const pointing = pointingAt(session, key, over);
+	if (pointing === undefined || key === undefined) return undefined;
+	if (!wouldTakeIn(session, pointing, key)) return undefined;
+	return `${whosePointing(pointing)} ("${pointing.text.slice(0, LINE_MOST)}")`;
 }
 
 /** What a pointing ask was, as a refusal opens with it. */
