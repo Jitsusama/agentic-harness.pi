@@ -412,6 +412,27 @@ describe("a carry away from a room, of a tree whose pushed branch the room's sto
 		);
 	});
 
+	// A tree made with nothing fetched into it views no remote at all,
+	// so leaving out what the remotes hold leaves out nothing.
+	it("bundles only its own commit from a tree that views no remote, which arrives", async () => {
+		const { origin, room, far, base } = await twoRooms();
+		const led = await seated(room, origin);
+		await git(led, "update-ref", "-d", "refs/remotes/origin/main");
+		const head = await commit(led, "work.txt", "never pushed\n");
+
+		const { into, tree: went } = await carried(room, led);
+		const arrived = await arriveOn(made, far, into);
+
+		expect(went?.needs, "it needs the store's main, by name").toEqual([
+			{ commit: base, on: "origin/main" },
+		]);
+		expect(arrived.why, "no tree is refused").toBeUndefined();
+		expect(
+			await git(join(far.trees, "app", "src"), "rev-parse", "HEAD"),
+			"its commit is there",
+		).toBe(head);
+	});
+
 	// git shortens a name only as far as it stays one thing's, so a
 	// store's branch is asked by its whole name.
 	it("bundles that tree so too where the store holds a tag of its branch's name", async () => {
