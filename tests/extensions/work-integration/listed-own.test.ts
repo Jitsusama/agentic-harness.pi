@@ -179,6 +179,18 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).toContain(`${key} · ${EARLIER}`);
 	});
 
+	it("still marks one no arrival filed, though its record names this session alone and no process", async () => {
+		// Naming one session is what a carry's own record is asked for, so
+		// only the provider it is filed under tells this one apart.
+		const { key } = await cut();
+		heldBy({ sessions: [session()] });
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(`${key} · ${EARLIER}`);
+	});
+
 	it("still marks one another process holds whose record names this session too, as a helper's tree does", async () => {
 		const { key } = await cut();
 		heldBy({
