@@ -236,7 +236,7 @@ describe("parking", () => {
 		};
 
 		/** A carry of this session that waits on its run until `ended` is called. */
-		const carrying = (places: CarryingPlaces = {}) => {
+		const carrying = (places: Pick<CarryingPlaces, "hold"> = {}) => {
 			let idle = false;
 			const ctx: CarriedContext = {
 				sessionManager: {

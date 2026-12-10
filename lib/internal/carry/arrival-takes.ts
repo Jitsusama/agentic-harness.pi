@@ -71,10 +71,13 @@ export function takesKept(takes: unknown): string {
  * What `said`, a room's word as an order holds it, says of a tree
  * bound for the room's shared trees: made, not made, nothing, as a
  * room that declared none says and an empty line does, or a word
- * this reader can't read and so vouches for nothing by.
+ * this reader can't read and so vouches for nothing by. The word for
+ * none is read past the space around it, as the line is: a word
+ * copied out of a file comes with the file's line end.
  */
 export function roomTreesSaid(said: string): RoomTreesSaid {
-	if (said === UNSAID || said.trim() === "") return "unsaid";
+	const word = said.trim();
+	if (word === UNSAID || word === "") return "unsaid";
 	if (said.length > MOST) return "unread";
 	let line: unknown;
 	try {
