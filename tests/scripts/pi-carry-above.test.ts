@@ -326,4 +326,46 @@ describe("pi-carry, with a quest that has quests above it", () => {
 		);
 		expect(home).not.toHaveProperty("copied");
 	}, 60_000);
+
+	// Trees no session held are carried under their quest's own id, and
+	// no session arrives with them to be led.
+	it("says nothing of them for trees no session held: in its record, by a steer or home", async () => {
+		const cache = folder(made, "cache");
+		const scratches = scratchesIn(cache);
+		const handover = join(scratches, QUEST, "handover");
+		mkdirSync(join(handover, thisMachine()), { recursive: true });
+		writeFileSync(
+			join(handover, thisMachine(), `${QUEST}.done.json`),
+			JSON.stringify({ session: QUEST, quest: QUEST, cwd: "~", trees: [] }),
+		);
+		const room = machineIn(made, "room", cache);
+
+		const onRoom = await piCarry(
+			{ ...room.env, ...ROOM },
+			"arrive",
+			QUEST,
+			"--from",
+			thisMachine(),
+			"--session",
+			QUEST,
+		);
+
+		expect(onRoom.code, "it arrived on the room").toBe(0);
+		const record = JSON.parse(
+			readFileSync(join(scratches, QUEST, "arrivals", `${QUEST}.json`), "utf8"),
+		);
+		expect(record.whole, "it came whole").toBe(true);
+		expect(record).not.toHaveProperty("unlaid");
+		expect(record).not.toHaveProperty("unlaidSteer");
+		expect(
+			existsSync(
+				join(room.home, ".local", "state", "pi", "agentic-harness.pi", "steer"),
+			),
+			"nothing is steered of anything",
+		).toBe(false);
+		const home = JSON.parse(
+			readFileSync(join(handover, "outbox", `${QUEST}.arrival.json`), "utf8"),
+		);
+		expect(home).not.toHaveProperty("unlaid");
+	}, 60_000);
 });
