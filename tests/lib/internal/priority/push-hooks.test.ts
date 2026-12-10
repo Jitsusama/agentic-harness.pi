@@ -6,12 +6,16 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { withoutOurs } from "../../../../lib/internal/priority/push-hooks.mjs";
+import {
+	runsLfs,
+	withoutOurs,
+} from "../../../../lib/internal/priority/push-hooks.mjs";
 import {
 	placePushHooks,
 	pushesFolder,
@@ -489,5 +493,82 @@ describe("withoutOurs", () => {
 				GIT_CONFIG_VALUE_0: "/q/pushes",
 			}),
 		).toEqual({});
+	});
+});
+
+describe("a hook that hands the push to git-lfs", () => {
+	const WORDS = 'git lfs pre-push "$@"';
+	const written = (name: string, holds: string | Buffer) => {
+		const path = join(root, name);
+		writeFileSync(path, holds);
+		chmodSync(path, 0o755);
+		return path;
+	};
+
+	it("is a script that runs git-lfs's pre-push, reached through a link too", () => {
+		const script = written("lfs-hook", `#!/bin/sh\n${WORDS}\n`);
+		const link = join(root, "lfs-link");
+		symlinkSync(script, link);
+
+		expect(runsLfs(script), "the script").toBe(true);
+		expect(runsLfs(link), "a link to it").toBe(true);
+	});
+
+	// A push gate built as a program held the words in an error message,
+	// and was left out of nearly every push as if it were the LFS scan.
+	it("is no program that only holds those words", () => {
+		const elf = Buffer.concat([
+			Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]),
+			Buffer.from(`error: ${WORDS} failed\n`),
+		]);
+
+		expect(runsLfs(written("gate", elf)), "a program").toBe(false);
+	});
+
+	it("is no file that opens as a script and holds a NUL", () => {
+		const mixed = Buffer.concat([
+			Buffer.from("#!/bin/sh\nexit 0\n"),
+			Buffer.from([0]),
+			Buffer.from(WORDS),
+		]);
+
+		expect(runsLfs(written("mixed", mixed)), "a NUL in it").toBe(false);
+	});
+
+	it("is no file without a script's opening line", () => {
+		expect(runsLfs(written("bare", `${WORDS}\n`)), "no #! line").toBe(false);
+	});
+
+	it("is read to a bound, so words past it are not looked for", () => {
+		const padding = `# ${"x".repeat(98)}\n`.repeat(700);
+		const long = `#!/bin/sh\n${padding}${WORDS}\n`;
+
+		expect(runsLfs(written("long", long)), "past 64 KiB").toBe(false);
+	});
+
+	it("is nothing that can't be read as a file", () => {
+		expect(runsLfs(root), "a folder").toBe(false);
+		expect(runsLfs(join(root, "absent")), "a missing file").toBe(false);
+	});
+
+	it("runs a hook that only holds the words on a push that spares the scan", () => {
+		const gate = join(work, ".git", "hooks", "pre-push.d", "005-gate");
+		writeFileSync(
+			gate,
+			Buffer.concat([
+				Buffer.from(
+					'#!/bin/sh\ncat > /dev/null; echo gate >> "$MARK"; exit 0\n',
+				),
+				Buffer.from([0]),
+				Buffer.from(`error: ${WORDS} failed\n`),
+			]),
+		);
+		chmodSync(gate, 0o755);
+		commit("notes.txt", "plain\n");
+
+		const push = pushing("git push -q origin main");
+
+		expect(push.status, push.stderr).toBe(0);
+		expect(ran()).toEqual(["gate", "other unset refs/heads/main"]);
 	});
 });
