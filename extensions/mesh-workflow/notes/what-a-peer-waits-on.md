@@ -27,7 +27,13 @@ one keeps its start and its end, where the questions are, and says
 how many characters its middle cut. A credential it quotes is put
 out of sight before it is said, since every peer reads a presence.
 A reader shows it in full and falls back to `said`; an older
-harness leaves it out, and a reader ignores one past 4000. Each kind stands until it is
+harness leaves it out, and a reader ignores one past 4000. `held`,
+present only as `true`, says an `approval` is calls held while the
+person is away, which nobody can answer until they are back: a
+launcher that rings for an approval can leave it be. It comes and
+goes under one `id` as an approval somebody can answer is raised
+over it and lowered, and an older harness says such a want with no
+`held`. Each kind stands until it is
 settled, and while more than one stands, presence holds the
 one that has stood longest. The field is absent when nothing
 waits. The desktop reads it to mark a session that wants Joel, and

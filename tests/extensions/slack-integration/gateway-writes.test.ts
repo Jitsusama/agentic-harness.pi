@@ -20,32 +20,13 @@ import {
 	declareGuards,
 	GUARDS,
 } from "../../../lib/internal/guardian/guards.ts";
+import { calls } from "./calls.ts";
 
 /** A session nobody sits at. */
 const NO_SCREEN = { hasUI: false } as unknown as ExtensionContext;
 
 /** A session the person sits at. */
 const SCREEN = { hasUI: true } as unknown as ExtensionContext;
-
-/** Each way a gateway tool is called, as pi's tool_call sees it. */
-const calls = (tool: string) =>
-	[
-		["the gateway's helper", "tool_gateway_run_tool", { tool_name: tool }],
-		["its helper for reads", "tool_gateway_run_read_tool", { tool_name: tool }],
-		["the helper, the tool as `name`", "tool_gateway_run_tool", { name: tool }],
-		["a direct tool", tool, {}],
-		[
-			"a helper the helper runs",
-			"tool_gateway_run_tool",
-			{ tool_name: "tool_gateway_run_read_tool", arguments: { name: tool } },
-		],
-		["pi's own MCP tool", `mcp__tool_gateway__${tool}`, {}],
-		[
-			"pi's own MCP tool for the helper",
-			"mcp__tool_gateway__tool_gateway_run_tool",
-			{ tool_name: tool },
-		],
-	] as const;
 
 beforeAll(() => declareGuards(GUARDS.slack));
 afterEach(() => restoreSessionModes({}));
