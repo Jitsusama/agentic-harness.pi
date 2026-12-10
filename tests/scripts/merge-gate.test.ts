@@ -447,8 +447,21 @@ async function gate(
 }
 
 /**
+ * A global config under which a fetch keeps what it brings as loose
+ * files, as git does of a small one by its own default. A machine whose
+ * system config packs every fetch left the store no file of main's to
+ * lose, and the fetch of main reads the machine's config as the person
+ * signs in, so the default is said here and not leant on.
+ */
+function looseFetches(): NodeJS.ProcessEnv {
+	const file = join(folder(made, "config"), "gitconfig");
+	writeFileSync(file, "[fetch]\n\tunpackLimit = 100\n");
+	return { GIT_CONFIG_GLOBAL: file };
+}
+
+/**
  * A harness checkout whose state's store holds main, left by one gate
- * run that passed a tidy change.
+ * run that passed a tidy change, with what it fetched kept loose.
  */
 async function heldOnce(): Promise<{
 	checkout: string;
@@ -461,7 +474,10 @@ async function heldOnce(): Promise<{
 	const tidy = await change(checkout, {
 		"lib/tidy.ts": "export const tidy = 1;\n",
 	});
-	const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+	const first = await gate(checkout, tidy, {
+		XDG_STATE_HOME: state,
+		...looseFetches(),
+	});
 	expect(first.code, first.said).toBe(0);
 	return { checkout, state, origin };
 }
