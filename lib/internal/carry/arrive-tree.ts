@@ -63,6 +63,12 @@ export interface TreeLine {
 	 */
 	readonly unsure?: string;
 	/**
+	 * For a tree made on a room, each branch its store fetched from
+	 * origin for a commit it lacked, the name it was fetched under and
+	 * how long it took (room-store.ts).
+	 */
+	readonly asked?: string;
+	/**
 	 * For a tree that arrived, why the work broker's records don't say
 	 * its session holds it, and what that costs (arrival-holds.ts).
 	 */
@@ -173,6 +179,7 @@ export async function arriveTree(
 			from,
 			placed.at,
 			here.room,
+			here.left,
 			astray,
 			notOwn === undefined
 				? undefined

@@ -267,7 +267,9 @@ describe("the store a room's tree is made from", () => {
 });
 
 describe("what a room's tree needs of its store", () => {
-	it("is refused while the store lacks a commit it is based on, asking no remote, and arrives once the store has it", async () => {
+	// Origin is out of reach in these: what the store is asked for where
+	// it can be reached is in room-tree-asks.test.ts.
+	it("is refused while the store lacks a commit it is based on and can't fetch it, and arrives once the store has it", async () => {
 		const origin = await bareOrigin(made);
 		const room = await roomOf(made, origin);
 		const { from, head, based } = await carriedFrom(
@@ -281,15 +283,17 @@ describe("what a room's tree needs of its store", () => {
 		);
 		const before = printOf(room.store);
 
-		const { whole, why, ran } = await arriveOn(made, room, from);
+		const { whole, why } = await arriveOn(made, room, from);
 
-		expect(why).toBe(
-			`It needs ${based} from origin/main, which the room's store doesn't hold yet, so arrive again once the store has caught up with origin.`,
+		expect(why).toMatch(
+			new RegExp(
+				`^It needs ${based} from origin/main, which the room's store doesn't hold yet, and its store couldn't fetch main from origin: .+, so arrive again once the store has caught up with origin\\.$`,
+				"s",
+			),
 		);
 		expect(whole, "it arrived whole").toBe(false);
 		expect(visibleIn(room.trees), "what is left in the trees").toEqual([]);
 		expect(printOf(room.store), "everything in the store").toBe(before);
-		expect(askedOrigin(ran, from), "what it asked a remote for").toEqual([]);
 
 		await git(room.store, "fetch", "-q", "upstream", "main:main");
 		const again = await arriveOn(made, room, from);
@@ -302,7 +306,7 @@ describe("what a room's tree needs of its store", () => {
 
 	// Pushed before it left, its bundle holds nothing: the store alone
 	// has its head.
-	it("is refused while the store lacks a head that was pushed, and arrives with no bundle once the store has it", async () => {
+	it("is refused while the store lacks a head that was pushed and can't fetch it, and arrives with no bundle once the store has it", async () => {
 		const origin = await bareOrigin(made);
 		const room = await roomOf(made, origin);
 		const { from, head } = await carriedFrom(
@@ -317,8 +321,10 @@ describe("what a room's tree needs of its store", () => {
 
 		const lacking = await arriveOn(made, room, from);
 
-		expect(lacking.why).toBe(
-			`It needs ${head} from origin/topic, which the room's store doesn't hold yet, so arrive again once the store has caught up with origin.`,
+		expect(lacking.why).toMatch(
+			new RegExp(
+				`^It needs ${head} from origin/topic, which the room's store doesn't hold yet, and its store couldn't fetch topic from origin: `,
+			),
 		);
 
 		await git(room.store, "fetch", "-q", "upstream", "topic:topic");
