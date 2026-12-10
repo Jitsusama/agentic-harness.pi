@@ -1107,8 +1107,10 @@ function roomRefuses(asked: HeldSpawn): string | undefined {
  * it is, or for another the folder's place within home, since that
  * machine's home is elsewhere (/home/joel here is /Users/joel on a
  * Mac). A room's own folder, under `/world`, is the same on every room,
- * so it is named as it is. Any other folder outside home names nothing
- * there, so its node begins the session in its home.
+ * so it is named as it is, though a lane's own under a room's trees is
+ * one room's alone and is the caller's to leave out (spawnHeld). Any
+ * other folder outside home names nothing there, so its node begins
+ * the session in its home.
  */
 export function folderFor(
 	cwd: string,
@@ -1194,9 +1196,18 @@ export async function spawnHeld(
 		const refusal = roomRefuses(asked);
 		if (refusal !== undefined) return { ok: false, refusal };
 	}
-	const asks =
+	const resolved =
 		(onRoom ? roomFolderFor(asked.cwd, asked.home) : undefined) ??
 		folderFor(asked.cwd, asked.home, here);
+	// A lane's folder under a room's trees is one room's alone, so one
+	// spawn resolved here is the asker's own, which no other machine
+	// holds: a room's node began a pi in the worker's home for it and
+	// answered as started, and a node that refuses a folder it hasn't
+	// starts nothing. Only a lane the call itself chose is named as it is.
+	const asks =
+		!here && asked.cwdNamed !== true && isRoomLane(resolved)
+			? undefined
+			: resolved;
 	// A room's node runs as its own account, which can't enter the
 	// worker's home, where a start naming no folder of the room's begins:
 	// its holder ended there with "Permission denied" before the room's

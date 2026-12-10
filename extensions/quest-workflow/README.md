@@ -471,10 +471,16 @@ shipped and tested.
   starts as before, through `sh`. The room's node can't enter
   its worker's home, and a room begins a session only under
   its trees, so a pi's start names a folder there: one under
-  `/world/trees` the spawn named, or else a folder of the
-  lane's own, made first through `mycelium run` and named for
-  the quest and the start, for work in a repository too, whose
-  checkout the room may not hold. One that can't be made
+  `/world/trees` the call itself chose (the folder it named,
+  or the one the session it reopens ran in), or else a folder
+  of the lane's own, made first through `mycelium run` and
+  named for the quest and the start, for work in a repository
+  too, whose checkout the room may not hold. A lane spawn
+  resolved by itself is the asker's own on the room it asks
+  from, which no other machine holds, so it is named to none:
+  another room's pi gets a lane of its own, a command of the
+  caller's begins in `/world/trees`, and a machine that is no
+  room begins it in its home. One that can't be made
   leaves the start in `/world/trees`, said in the answer, and
   the lane is told to make its own. Its quest is shared to the
   room with `mycelium share --seat`, so what the lane writes

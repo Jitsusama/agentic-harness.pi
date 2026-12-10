@@ -28,6 +28,8 @@ vi.mock("node:os", async (actual) => ({
 	hostname: () => "v2s-gcp-provider-pur3w9-1796385001",
 }));
 
+/** The room the asker is seated on, as the mock above names it. */
+const HERE = "v2s-gcp-provider-pur3w9-1796385001";
 const OTHER_ROOM = "v2s-gcp-provider-pur3w9-1796385722";
 const QUEST = "QEST-20261025-85PKB2";
 const ONCE = "01a241dc-57a3-7f60-8a1b-2c3d4e5ff6da";
@@ -178,6 +180,20 @@ describe("a lane's folder the call itself chose", () => {
 		expect(source).toContain(
 			'cwdNamed: cwdSource === "given" || cwdSource === "reopened",',
 		);
+	});
+});
+
+describe("a start held on the asker's own machine", () => {
+	it("begins in the asker's lane, which stands there", async () => {
+		const { asked, start } = node();
+		await spawnHeld(
+			asking(WITHIN_IT, { machine: HERE }),
+			start,
+			share,
+			named(),
+			making().make,
+		);
+		expect(asked[0]?.folder).toBe(WITHIN_IT);
 	});
 });
 
