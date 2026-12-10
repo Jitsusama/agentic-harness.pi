@@ -436,6 +436,17 @@ session's typed push is never refused, since its `work push` takes
 no road either. Take the entry out, or turn the guard off, to stop
 it; set the guard to `block` to refuse every time.
 
+A road's entry may hold `says`, a sentence of the road's own that
+the refusal passes on in either mode, after what `work push` does
+not carry: the harness knows nothing of the machine, such as where
+those pushes are to go from. It is said on one plain line of
+whole characters, its first 300 at most, with no control
+character or turn of direction. One that is no text, or is cut,
+is said so in that checkout's refusal alone: the road still
+carries, and no other checkout's push hears of it. A sentence
+belongs to the entry it was written in, so a folder spelled twice
+says only what the entry that is its road holds.
+
 ## Trees It Did Not Cut
 
 A quest cuts its own trees and records them in its own front
@@ -1502,8 +1513,18 @@ leave both out. `at` is when the file was written, by its
 writer's clock, for the node that ordered a carry to tell this
 carry's done file from an earlier one's; an ordered carry says no
 time before its order's steer's millisecond plus one. Nothing in
-the harness reads it, and older harnesses leave it out. The
-quest's own done file holds trees and `at` only.
+the harness reads it, and older harnesses leave it out.
+`harness` names the harness the session runs (`ran`) and the one
+its machine has in its place (`laid`), and is written only where
+the two differ by name: on an install whose `current` has moved,
+as inside the bar it gives a session to reload, and on a room,
+whose seat only a start made again moves. Which of the two is
+the newer isn't read. The session is told both in its
+conversation before that is carried, and a host's journal is
+told on one line; both are written before the carry goes, so
+they say a carry is made by it, not that it went. Nothing in
+the harness reads the field. The quest's own done file holds
+trees and `at` only.
 
 `pi-carry arrive` runs on the machine the quest went to, before
 `pi --session <id>`. It waits up to ten minutes for the done file,
