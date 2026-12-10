@@ -29,6 +29,7 @@ import {
 	openMemoryStore,
 } from "../../memory/index.ts";
 import { codesShown, oneLine } from "../../mesh/one-line.ts";
+import { count as counted } from "../../ui/count.ts";
 import { automatedText } from "../automated.ts";
 import { messageOf } from "./message.ts";
 import {
@@ -243,10 +244,6 @@ export function saidOfWhatStays(stays: StaysUnsaid): string | undefined {
 		`Make again on ${to} whatever of these is needed, or have it copied from ${here} while that machine stands.`,
 	].join("\n");
 }
-
-/** `count` of a thing named `one`, as it is said. */
-const counted = (count: number, one: string): string =>
-	`${count} ${one}${count === 1 ? "" : "s"}`;
 
 /**
  * One tree's line. A path is written with its breaks as codes, so a

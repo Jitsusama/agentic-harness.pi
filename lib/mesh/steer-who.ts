@@ -8,6 +8,8 @@
  */
 
 import { homedir } from "node:os";
+import { basename } from "node:path";
+import { takesKept } from "../internal/carry/arrival-takes.ts";
 import { withinHome } from "../internal/carry/handover.ts";
 import {
 	isMachineName,
@@ -54,7 +56,8 @@ export interface OrderedCarry {
 	readonly why: string;
 	/**
 	 * Who the steer claims carries it: the address of an orchestrator that
-	 * ordered it, the session's own for a carry it asked of itself, or
+	 * ordered it, the one the session goes by for a carry it asked of
+	 * itself (its quest's where it is on one, else its own), or
 	 * `node@<machine>` for a carry this machine's node chose. Anything
 	 * running as the person that reaches the inbox can write any of them,
 	 * so it says whom the steer claims, never who wrote it.
@@ -72,11 +75,27 @@ export interface OrderedCarry {
 	 */
 	readonly refused?: string;
 	/**
+	 * Set where the steer lay in the inbox of the address it names as
+	 * who carries it ([`takenFrom`]): the session asked it of itself.
+	 */
+	readonly itself?: true;
+	/**
 	 * When its steer was put in the inbox, by the millisecond its name
 	 * opens with, on this machine's clock: after its node began the carry,
 	 * so a refusal stamped with it is never a later carry's.
 	 */
 	readonly put?: Date;
+	/**
+	 * What the room it goes to says its pi-carry's arrival takes
+	 * (lib/internal/carry/arrival-takes.ts), as its node copied the
+	 * room's declaration into the steer: the line as the room wrote it,
+	 * or the word for a room that declared none. Absent from a node that
+	 * writes none, whose carry is judged as it was before any word. A
+	 * third reading stands beside those two: what came and is no line
+	 * this harness reads, `null` included, is kept as the word for one
+	 * unread, which vouches for no tree, so its carry is refused.
+	 */
+	readonly takes?: string;
 }
 
 /**
@@ -125,7 +144,9 @@ export function isFromPerson(from: string | undefined): boolean {
  * from an orchestrator or `here`'s node: `from` and `by` one address,
  * or both `node@<here>` as written, never the person or the machine, a
  * machine's name to go to, and a reason. With no `here`, a node's carry
- * is none.
+ * is none. Where it holds a `takes`, the word of the room it goes to
+ * is kept with it, and one that is no word is kept as one that
+ * couldn't be read, never as a carry no word came with.
  */
 export function orderedFrom(
 	parsed: object,
@@ -141,7 +162,28 @@ export function orderedFrom(
 	}
 	// Last, since a node's name sends it to this machine's record.
 	const by = orderedBy("by" in parsed ? parsed.by : undefined, from, here);
-	return by === undefined ? undefined : { to, why, by };
+	if (by === undefined) return undefined;
+	return "takes" in parsed
+		? { to, why, by, takes: takesKept(parsed.takes) }
+		: { to, why, by };
+}
+
+/**
+ * `ordered` as taken from `inbox`, the folder of one of the session's
+ * addresses: marked as the session's own asking where it names that
+ * address as who carries it, and as it was read otherwise. The node
+ * puts a carry a session asked of itself in the inbox of the address
+ * the session goes by, its quest's where it is on one, stamped with
+ * that address (mycelium's PROTOCOL.md, A Session Carrying Itself). An
+ * orchestrator's order is stamped with the orchestrator's, a quest
+ * above, so it never names the inbox it lies in. The mark changes only
+ * what is said of the carry, and says whom the steer claims, as `by`
+ * does: whatever writes the inbox can write either.
+ */
+export function takenFrom(ordered: OrderedCarry, inbox: string): OrderedCarry {
+	return basename(inbox) === ordered.by
+		? { ...ordered, itself: true }
+		: ordered;
 }
 
 /**

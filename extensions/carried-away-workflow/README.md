@@ -130,11 +130,65 @@ said as lost rather than taken. What that keeps: no message is written
 here later than the carry, which would be in no copy that left and
 would have its next start read the session as living here.
 
+## A Tree Its Arrival Left Unrecorded
+
+A start that is let in also reads what the session's arrivals here
+recorded (`lib/internal/carry/arrival-unrecorded.ts`). A carry takes
+only the trees the work tool's records name its session on, and the
+pi-carry that arrives writes that record or says why it didn't. A
+machine can arrive a session with an older pi-carry than the harness
+its pi runs, which writes no record and says nothing: the tree then
+stands unrecorded, and a carry onward leaves it behind with what was
+committed in it since.
+
+So the session is told of each such tree in a message that starts no
+turn and is steered into none: how many, the first five by place, and
+to push what is committed in them before it is carried on. It is said
+as the word of the arrival's record, which a command could have
+written, with the session told to check each tree is its own. Each
+arrival is looked at once. The session's log keeps which were, told
+of or not, as state (`carry-unrecorded-looked`), which a host's view
+of a log keeps through a compaction where a message goes.
+
+What it gives: a session that would lose commits at its next carry
+hears so while it can still push. What it costs: one look for a record
+in each quest's scratch at a start; and, once for each arrival that
+placed a tree which stands, one reading of the work tool's records
+for the session's trees. That reading runs off the thread and removes
+no record, and a start waits on it for two seconds at most. One still
+running then runs on, asked as a carry asks the records, so a carry
+of the session asked meanwhile shares it rather than being refused
+for a reading the start cut short; the session is told when it lands,
+at the end of the step under way. A reading two starts share tells
+once. Records that can't be read, and a reading that lands once the
+session is turned away here (its carry under way, or gone) or the pi
+runs another session, tell it nothing and keep nothing, so the next
+start looks again; a look that fails says why on the pi's output.
+Nothing is said where the pi-carry is this harness's own.
+
+The reading is given a minute, as any ask of those records is. One
+that runs past it leaves the session's next ask refused until it
+ends, five minutes at most, and that ask may be a carry's.
+
+It says, and writes no record. The records are what a fence grants a
+session its trees by, and an arrival's record lies in the quest's
+scratch, where a fenced command can write one. So what a start does
+for it is bounded: the places it names are made one, and only the
+first twenty are looked at on disk. It can't keep such a command from
+naming a folder of its choosing there, which the session is then told
+to push from, or from removing the record, so nothing is told. Every
+quest's scratch is read for the session's record, so a command of
+another quest that knows the session's name can write one for it.
+
 ## Where It Doesn't Apply
 
 - A session that came back: an arrival here was recorded since it
   left that doesn't say it failed to come whole, or another machine's
-  done file for it lies here and its log here was written since.
+  done file for it lies here and its log here was placed since. An
+  arrival places the log as a new file, so it is the one placed where
+  it was made since that done file; a log only written to since, as
+  by the entry pi adds when it starts with another thinking level, is
+  still the old one.
 - A session whose carry failed before it left. A carry closes the
   session before its node pushes and shares what it wrote, and where
   that push or share fails, or the start after them never leaves
@@ -499,10 +553,16 @@ would have its next start read the session as living here.
   written with a newer done file under another quest ends the window
   that waits on a carry of the session, which then says its node
   starts it here though nothing does.
-- While a carry back to this machine is arriving, a start here reads
-  the old log as placed and opens it: pi adds an entry of its own to a
-  log as it opens one, before anything can ask, and a log written
-  since the done file landed is taken for the one its arrival placed.
+- Where the machine says no time a file was made, or says the time
+  of its last change in its place, the log's last entry stands in:
+  one stamped since the other machine's done file was added here. A
+  placed log then reads as the old one once a pi here has added an
+  entry to it that is no message, and the pi an arrival itself starts
+  can be the one that adds it; so does one whose last entry the other
+  machine stamped by a clock ahead of this one's. Such a start is
+  turned away each time, since a start turned away takes no message:
+  only the way through opens it. It matters only where the arrival's
+  record couldn't be written.
 - A session that comes back to another folder than it ran in, as one
   whose folder lies in no tree it brought, leaves its older log in the
   folder it ran in, where pi would open it before the one that came.

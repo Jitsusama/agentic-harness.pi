@@ -38,7 +38,7 @@ function session(over: Partial<OrderedCarryHost> & { busy?: boolean } = {}) {
 		},
 		holds: async () => undefined,
 		hold: () => ({ release: () => undefined, carried: () => undefined }),
-		carry: async (to) => {
+		carry: async ({ to }) => {
 			did.push(`carry to ${to}`);
 		},
 		refuse: async (why) => {
@@ -68,8 +68,8 @@ describe("an ordered carry, of the machine it would go to", () => {
 	it("asks what holds the session of that machine, before its run is waited on and once it has ended", async () => {
 		const asked: [boolean, string][] = [];
 		const one = session({
-			holds: async (runEnded, to) => {
-				asked.push([runEnded, to]);
+			holds: async (runEnded, going) => {
+				asked.push([runEnded, going.to]);
 				return undefined;
 			},
 		});
@@ -86,10 +86,48 @@ describe("an ordered carry, of the machine it would go to", () => {
 		]);
 	});
 
+	// The room's own word on what its pi-carry takes, which its node
+	// copied into the order (lib/internal/carry/arrival-takes.ts).
+	it("asks it with that machine's word on what its arrival takes, where its order holds one", async () => {
+		const asked: [boolean, string, string | undefined][] = [];
+		const holds: OrderedCarryHost["holds"] = async (runEnded, going) => {
+			asked.push([runEnded, going.to, going.takes]);
+			return undefined;
+		};
+
+		await session({ holds }).ordering.order({ ...ORDER, takes: "unsaid" });
+		await session({ holds }).ordering.order(ORDER);
+
+		expect(asked).toEqual([
+			[false, ROOM, "unsaid"],
+			[true, ROOM, "unsaid"],
+			[false, ROOM, undefined],
+			[true, ROOM, undefined],
+		]);
+	});
+
+	// The carry looks at its trees again itself, once its run has wound
+	// down, so it is handed the word its order held (carrying.ts).
+	it("hands its carry that word too, and none where its order holds none", async () => {
+		const handed: [string, string | undefined][] = [];
+		const carry: OrderedCarryHost["carry"] = async ({ to, takes }) => {
+			handed.push([to, takes]);
+		};
+
+		await session({ carry }).ordering.order({ ...ORDER, takes: "unsaid" });
+		await session({ carry }).ordering.order(ORDER);
+
+		expect(handed).toEqual([
+			[ROOM, "unsaid"],
+			[ROOM, undefined],
+		]);
+	});
+
 	it("refuses where that machine wouldn't take a tree it holds, its run left running and nothing carried", async () => {
 		const one = session({
 			busy: true,
-			holds: async (_runEnded, to) => (to === ROOM ? UNTAKEN : undefined),
+			holds: async (_runEnded, going) =>
+				going.to === ROOM ? UNTAKEN : undefined,
 		});
 
 		await one.ordering.order(ORDER);

@@ -139,7 +139,10 @@ async function startSession(): Promise<{
 	await started(
 		{ reason: "startup" },
 		{
-			sessionManager: { getSessionId: () => "this-session" },
+			sessionManager: {
+				getSessionId: () => "this-session",
+				getEntries: () => [],
+			},
 			// A screen, whose notices are what the person is told.
 			hasUI: true,
 			ui: { notify: (text: string) => said.push(text) },

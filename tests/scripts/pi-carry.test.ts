@@ -374,6 +374,13 @@ describe("pi-carry", () => {
 			"at its own asking",
 			"this session asked to be carried itself",
 		],
+		// On a quest it goes by its quest's address, which the node stamps.
+		[
+			"the session itself, by its quest's address",
+			"CARRY3",
+			"at its own asking",
+			"this session asked to be carried itself",
+		],
 	])(
 		"carries no secret planted beside the work, and tells the arrival that %s carried it and why",
 		async (_whom, by, how, said) => {

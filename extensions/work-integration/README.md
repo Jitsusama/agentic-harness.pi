@@ -833,7 +833,13 @@ What is held is every file, so a secret git ignored is now an object
 in the repository's store, shared by every worktree of it, and a
 push that mirrors every ref carries `refs/pi-aside/` with it.
 Never a tree a quest claims or one nothing recorded the cutting of,
-and only once its HEAD has stood still a day. A tree whose work
+and only once its HEAD has stood still a day. A tree kept for such
+work that a run does not put aside says every reason after its
+keep: the run paces no removals, as one inside a session's host
+doesn't; a quest claimed it, spent or not; nothing recorded its
+cutting; git didn't read a snapshot's reflog; or its HEAD is not
+known to have stood still a day. A run remembers the keep alone,
+so a later run that may put the work aside does. A tree whose work
 can't be held whole is put back as it was, its index byte for byte,
 and kept saying both reasons: a rebase, merge, pick, revert or
 bisect part way; a submodule or a repository inside it; a file git
@@ -1285,7 +1291,26 @@ it back. The folder that stands there must be that one, since a path
 outlives what stood at it, and the arriving carry must not be among
 those, since a carry started again after the session worked in its
 tree would move that work aside; a done file that says no `at`
-puts nothing aside. An arrival told nothing of whether a pi runs
+puts nothing aside.
+A tree the room's own work tool cut has no carry's record, since
+its session left the room with it and comes back to it. It is put
+aside too, by the same rule of who holds it and what works in it,
+where the carried tree builds on it: it stands on the carried
+branch at a commit the carried head has behind it, which git says
+in the carried clone and never in the tree that stands there. One
+committed in since it left, on another branch or none, or come
+back to with nothing committed since, stays, so a first return
+with only unsaved edits is still refused on the room that cut its
+tree. Once it has come back, the folder that stands there is one
+an arrival made, and the work tool's own record is told so as a
+carry's is: which folder, and each carry that came to it. From
+then on it is judged as any tree an arrival made, by the record
+and never by what git says of it: a carry that came before moves
+nothing, however the branch was wound back since, and a later
+return with only unsaved edits has it put aside. The record stays
+the work tool's, under the key it cut the tree by, though what
+stands there by then is a repository of its own.
+An arrival told nothing of whether a pi runs
 the session, or whose session record can't be read, names no
 process or names one this machine can't ask of, counts one as
 running, and so does one a host's roster keeps. The roster is asked
@@ -1366,7 +1391,15 @@ the tool's own as home's link leads, a carry takes the folder once,
 under home, as a done file names a tree and where a room takes one
 (`lib/internal/carry/held-once.ts`): each spelling taken for a tree
 refused a carry to another room before it began, and named the
-folder twice to a desk. It is filed as cut by
+folder twice to a desk. A tree the room's own tool cut in its
+shared trees has the second spelling alone, so a carry spells it
+under home itself, as that link reaches it: named where it lies on
+the room's disk, no session holding one could be carried to
+another room. A done file written so names a pinned snapshot under
+home too, which code from before this doesn't weigh as that
+snapshot's last copy: so where this is undone, let each handover a
+room wrote since arrive, or be fetched, first. A carried tree is
+filed as cut by
 `carried`, a worktree cut from a checkout here too, which no sweep
 and no release takes, and which never reads as a tree an agent cut
 when a folder's trust is weighed: what it holds came from another

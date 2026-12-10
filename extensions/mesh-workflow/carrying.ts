@@ -95,8 +95,9 @@ import {
 	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
 import {
+	type Going,
 	type LeavingFrom,
-	roomRefusesCarry,
+	roomRefusesOrdered,
 } from "../../lib/internal/carry/room-takes.ts";
 import {
 	byHand,
@@ -202,10 +203,11 @@ export interface CarryingPlaces {
 /** What a note a carry writes into its conversation is typed as. */
 export const CARRY_NOTE = "mesh-carry-note";
 
-/**
- * Writes a carry's note into the conversation `pi` holds. Idle, pi
- * writes it into the log at once, so the log carries it.
- */
+/** `going` as a machine and its word, where only its name was given. */
+const goingTo = (going: string | Going): Going =>
+	typeof going === "string" ? { to: going } : going;
+
+/** Writes a carry's note where `pi` talks: idle, pi logs it at once. */
 export const carryNoteBy =
 	(pi: Pick<ExtensionAPI, "sendMessage">) =>
 	(text: string): void =>
@@ -215,20 +217,24 @@ export const carryNoteBy =
 		);
 
 /**
- * What the session `id` holds that the machine `to` wouldn't take, said
- * as why it can't go there, or nothing. Only a room is asked of, so a
- * carry anywhere else answers nothing at once, with no wait and no tree
- * read before its own gathering. A tree the carry would leave here is
- * no reason. Rejects where the trees it holds can't be read.
+ * What the session `id` holds that the machine `going` names wouldn't
+ * take, said as why it can't go there, or nothing: by the room's name,
+ * and by its own word on what its arrival takes where `going` holds
+ * one, as an ordered carry's does (room-takes.ts). Only a room is
+ * asked of, so a carry anywhere else answers nothing at once, with no
+ * wait and no tree read before its own gathering. A tree the carry
+ * would leave here is no reason. Rejects where the trees it holds
+ * can't be read.
  */
 export function untakenBy(
 	id: string,
-	to: string,
+	going: string | Going,
 	from?: LeavingFrom,
 ): Promise<string | undefined> | undefined {
-	if (!isRoom(to)) return undefined;
+	const at = goingTo(going);
+	if (!isRoom(at.to)) return undefined;
 	return treesHeldByNow(id).then((trees) =>
-		roomRefusesCarry(to, trees, spawnExec(), from),
+		roomRefusesOrdered(at, trees, spawnExec(), from),
 	);
 }
 
@@ -261,14 +267,35 @@ function leavingFrom(places: CarryingPlaces): LeavingFrom {
 }
 
 /**
- * Carries this session's work for the machine `to`, answering the done
- * file it wrote; throws, saying why, when it couldn't carry at all.
+ * Carries this session's work for the machine `going` names, answering
+ * the done file it wrote; throws, saying why, when it couldn't carry at
+ * all. A word `going` holds on what that machine's arrival takes, as
+ * an ordered carry's does, judges each look the carry takes at its
+ * trees, so one taken up after the order's own look is judged by it
+ * too.
+ *
+ * A machine's name alone is a person's Carry, which has no order and
+ * so no order's time: only an order hands `notBefore`, and it hands
+ * itself whole, so an order's carry that named its machine alone,
+ * dropping the word, doesn't compile.
  */
 export async function carryThisSession(
 	ctx: CarriedContext,
 	to: string,
+	places?: CarryingPlaces & { readonly notBefore?: undefined },
+): Promise<string>;
+export async function carryThisSession(
+	ctx: CarriedContext,
+	ordered: Going,
+	places?: CarryingPlaces,
+): Promise<string>;
+export async function carryThisSession(
+	ctx: CarriedContext,
+	going: string | Going,
 	places: CarryingPlaces = {},
 ): Promise<string> {
+	const at = goingTo(going);
+	const { to } = at;
 	const id = ctx.sessionManager.getSessionId();
 	const other = carryUnderWay(id, { except: places.hold });
 	if (other !== undefined) {
@@ -282,11 +309,11 @@ export async function carryThisSession(
 			: behindItsInstall(places.root ?? packageRoot());
 	if (behind !== undefined) throw new Error(`${behind}.`);
 	if (places.hold !== undefined) {
-		return await carryOut(ctx, to, places, places.hold);
+		return await carryOut(ctx, at, places, places.hold);
 	}
 	const hold = holdForCarry(id, to, places.timing);
 	try {
-		const done = await carryOut(ctx, to, places, hold);
+		const done = await carryOut(ctx, at, places, hold);
 		hold.carried();
 		return done;
 	} finally {
@@ -296,10 +323,11 @@ export async function carryThisSession(
 
 async function carryOut(
 	ctx: CarriedContext,
-	to: string,
+	going: Going,
 	places: CarryingPlaces,
 	hold: CarryHold,
 ): Promise<string> {
+	const { to } = going;
 	const sessions = ctx.sessionManager;
 	const id = sessions.getSessionId();
 	// Read before its run is touched: once the done file is written the
@@ -309,14 +337,14 @@ async function carryOut(
 	const from = isRoom(to) ? leavingFrom(places) : undefined;
 	// Looked at before its run is touched, so a carry that can't go ends
 	// nothing.
-	const untaken = await untakenBy(id, to, from);
+	const untaken = await untakenBy(id, going, from);
 	if (untaken !== undefined) throw new Error(`${untaken}.`);
 	// Its run is ended from here, so it takes nothing until the carry
 	// fails or its hold lapses; once it has carried, nothing for as long
 	// as it stays open, unless its node says it never left.
 	const back = turnAway(id, leaving(to), { while: () => hold.holds() });
 	try {
-		const file = await carriedOut(ctx, to, places, from);
+		const file = await carriedOut(ctx, going, places, from);
 		const carry = { session: id, log, to, done: file };
 		turnAway(id, left(to), { until: unleft(ctx, places, carry) });
 		return file;
@@ -532,10 +560,11 @@ function standsYet(stood: Stood, next: string | undefined): string {
 /** The carry itself, once its session takes nothing: its run wound down, its work gathered and written. */
 async function carriedOut(
 	ctx: CarriedContext,
-	to: string,
+	going: Going,
 	places: CarryingPlaces,
 	from: LeavingFrom | undefined,
 ): Promise<string> {
+	const { to } = going;
 	const id = ctx.sessionManager.getSessionId();
 	await windDown(ctx, places.windDownMs ?? WIND_DOWN_MS);
 	const quest = await questLoadedIn(id);
@@ -553,10 +582,16 @@ async function carriedOut(
 		to,
 	};
 	const gathered = await gatheredFor(id, quest, places, handover);
-	// Judged again over the trees it takes: its run may have taken one up
-	// as it wound down, and a done file naming it would end the session
-	// for a room that can't place it.
-	const late = await roomRefusesCarry(to, gathered.trees, spawnExec(), from);
+	// Judged again over the trees it takes, by the room's word too where
+	// its order held one: its run may have taken one up as it wound down,
+	// and a done file naming it would end the session for a room that
+	// can't place it.
+	const late = await roomRefusesOrdered(
+		going,
+		gathered.trees,
+		spawnExec(),
+		from,
+	);
 	if (late !== undefined) throw new Error(`${late}.`);
 	// Before its log is carried, so the session reads it where it arrives.
 	await tellWhatStays(

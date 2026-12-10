@@ -14,9 +14,45 @@ import {
 	WORK_TREE_CLAIMS,
 } from "../../../lib/core/work/events.ts";
 
-/** Find a held tree by the key or path a caller named. */
+/**
+ * A name with home written out where it was written short, as a
+ * listing prints a path under home.
+ */
+function writtenOut(name: string): string {
+	return name === "~" || name.startsWith("~/")
+		? join(homedir(), name.slice(1))
+		: name;
+}
+
+/** The folder a whole path leads to, or nothing where none stands there. */
+function folderOf(path: string): string | undefined {
+	if (!isAbsolute(path)) return undefined;
+	try {
+		return realpathSync(path);
+	} catch {
+		// Nothing stands there, or it can't be followed: it names no folder.
+		return undefined;
+	}
+}
+
+/**
+ * Find a held tree by the key or path a caller named. A path names
+ * the tree whose record spells it so, and failing that the one whose
+ * record leads to the same folder another way: a tree a carry made
+ * in the trees a room's sessions share is recorded by home's link to
+ * them, and a session standing in it names it as the disk has it. A
+ * path with home written short is read with home written out, since
+ * a listing prints one so. It gives a tree its holder can act on by
+ * any of these names, and costs one look at the disk for each held
+ * tree where no record matched.
+ */
 export function heldByName(held: readonly HeldTree[], name: string) {
-	return held.find((h) => h.identity.key === name || h.path === name);
+	const path = writtenOut(name);
+	const spelled = held.find((h) => h.identity.key === name || h.path === path);
+	if (spelled !== undefined) return spelled;
+	const folder = folderOf(path);
+	if (folder === undefined) return undefined;
+	return held.find((h) => folderOf(h.path) === folder);
 }
 
 /** Who a tree another holder claims was cut by, as far as this tool knows. */
@@ -46,10 +82,7 @@ export async function claimedTree(
 	name: string,
 	signal?: AbortSignal,
 ): Promise<HeldTree | undefined> {
-	const expanded =
-		name === "~" || name.startsWith("~/")
-			? join(homedir(), name.slice(1))
-			: name;
+	const expanded = writtenOut(name);
 	if (!isAbsolute(expanded)) return undefined;
 	const asked = resolved(expanded);
 	const quick: TreeClaims = { paths: [], untilSpent: [] };

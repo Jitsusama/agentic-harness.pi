@@ -50,6 +50,7 @@ import {
 	real,
 	within,
 } from "../../../lib/internal/sandbox/tree-git.ts";
+import { CARRIED } from "../../../lib/internal/work-records.ts";
 import { displayPath } from "../../../lib/ui/path.ts";
 import { treeDir } from "../broker.ts";
 import { GLYPH, treeLine } from "../render.ts";
@@ -117,7 +118,57 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
 	return `${GLYPH.named} Taken while unused a day, nothing only there, each branch kept at its head: ${each}. Ask with action 'tree' and its branch to have one again as it was.`;
 }
 
-/** List the trees the broker holds, one line each, dating none. */
+/**
+ * Whether an arrival filed a tree's record for `session`: the record
+ * says how the tree arrived, names the session among those holding
+ * it and names no process. An arrival files the tree it makes so, as
+ * the pi that runs the session has not started then, and the session
+ * holds such a tree by this alone. The arrival's own word is asked
+ * for, since a record naming a session and no process is no
+ * arrival's by that alone: where the machine won't say when a
+ * process started, the tree a helper works in is filed so, naming
+ * the session that runs it too, and may hold work that session knows
+ * nothing of. A record with a process on it is held by that process
+ * or by none here.
+ *
+ * A record filed under the carry's own provider that says no such
+ * word is an arrival's only where it names this session alone: an
+ * arrival filed so before it began writing the word, on records
+ * that never gain it, and files a tree for the one session it
+ * carries. It gives a session carried before the word its own tree
+ * unmarked, and costs such a record naming two sessions that: it
+ * lists as an earlier session's to both, and is worked in and given
+ * back by name all the same. For some hours an arrival also filed
+ * under that provider a tree it only found standing, so the path on
+ * such a record is believed as said, not known as the arrival's own.
+ *
+ * A record is a file anybody can edit, so what it says of its
+ * sessions and processes is read as said: sessions that are no list
+ * name nobody, and processes said as anything but none keep the mark.
+ */
+function namedOn(tree: HeldTree, session: string | undefined): boolean {
+	const { owners, sessions }: { owners?: unknown; sessions?: unknown } = tree;
+	const unheld =
+		owners === undefined || (Array.isArray(owners) && owners.length === 0);
+	if (!unheld || !Array.isArray(sessions)) return false;
+	if (tree.arrived !== undefined) return sessions.includes(session);
+	return (
+		tree.providerId === CARRIED &&
+		sessions.length === 1 &&
+		sessions[0] === session
+	);
+}
+
+/**
+ * List the trees the broker holds, one line each, dating none. A
+ * tree is marked as an earlier session's unless this session holds
+ * it or an arrival filed its record for this session, naming no
+ * process: it gives a carried session its own tree unmarked, and
+ * costs nothing read. A
+ * tree whose record names this process is held by then, since dating
+ * the listing takes each of those up, as it does for a session
+ * resumed after a restart.
+ */
 export async function listHeld(
 	broker: TreeBroker,
 	ctx: ExtensionContext,
@@ -145,7 +196,9 @@ export async function listHeld(
 			// the machines holding the most trees, where it matters most.
 			view: [
 				...(went === "" ? [] : [went]),
-				...held.map((one) => treeLine(one, broker.cutHere(one.path))),
+				...held.map((one) =>
+					treeLine(one, broker.cutHere(one.path) || namedOn(one, session)),
+				),
 			].join("\n"),
 			records: [...held],
 			unit: "trees",

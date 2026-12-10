@@ -7,10 +7,13 @@
  *
  * Each latch is told only through the carry the session's state hands
  * it (peer/state.ts), so these go through a whole session: with either
- * callback dropped there, every part still passes on its own.
+ * callback dropped there, every part still passes on its own. So does
+ * the word an order holds of its room, which reaches the carry's own
+ * looks only through that same hand-over.
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
@@ -18,7 +21,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import { carryFailedFileOf } from "../../../lib/internal/carry/carry-failed.ts";
 import { closeLanded } from "../../../lib/internal/carry/under-way.ts";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
@@ -28,8 +32,14 @@ import {
 	letIn,
 	turnedAway,
 } from "../../../lib/internal/session/turned-away.ts";
+import { treeRecordDir } from "../../../lib/internal/work-records.ts";
 import { inboxOf } from "../../../lib/mesh/steer.ts";
 import { FROM_PERSON } from "../../../lib/mesh/steer-who.ts";
+import {
+	bareOrigin,
+	cloneAt,
+	removeAll,
+} from "../../lib/internal/carry/support/machines.ts";
 import { until } from "../../support/until.ts";
 import { fixture, session, startSession } from "./support/mesh.ts";
 
@@ -59,18 +69,22 @@ const doneFile = () =>
 		`${session}.done.json`,
 	);
 
+const made: string[] = [];
 afterEach(() => {
 	closeLanded(session);
 	letIn(session);
 	rmSync(loaded(), { force: true });
 	rmSync(join(questWorkspacesRoot(), QUEST), { recursive: true, force: true });
+	vi.unstubAllEnvs();
+	removeAll(made);
 });
 
 /**
- * The session started idle with a quest loaded, steered through its
- * inbox, whose close does nothing, so it stays open once it carried.
+ * The session started with a quest loaded, steered through its inbox,
+ * whose close does nothing, so it stays open once it carried. It is
+ * idle unless `isIdle` says otherwise.
  */
-async function carriedSession() {
+async function carriedSession(isIdle: () => boolean = () => true) {
 	mkdirSync(sessionRegistryDir(), { recursive: true });
 	writeFileSync(
 		loaded(),
@@ -99,7 +113,7 @@ async function carriedSession() {
 		{
 			hasUI: true,
 			ui,
-			isIdle: () => true,
+			isIdle,
 			hasPendingMessages: () => false,
 			abort: () => {
 				aborted += 1;
@@ -134,7 +148,7 @@ async function carriedSession() {
 			);
 		});
 	};
-	return { fire, told, carries, carriedBy, aborts: () => aborted };
+	return { fire, told, carries, carriedBy, steered, aborts: () => aborted };
 }
 
 /** The word a node leaves that the session's newest carry failed at its push. */
@@ -231,5 +245,54 @@ describe("a session its own mesh carried, whose close failed and whose node then
 
 		expect(one.aborts(), "times the run was stopped").toBeGreaterThan(0);
 		expect(turnedAway(session)).toContain("was carried to penelope");
+	}, 30_000);
+});
+
+describe("an order that holds its room's word, steered into a whole session", () => {
+	const ROOM = "v2s-gcp-provider-lane-1";
+
+	// The order looks at the session's trees by the word, twice, and
+	// then hands its carry over: handed the room's name alone there, the
+	// carry's own looks judge by that name, and a tree taken up since
+	// leaves for a room that declared nothing.
+	it("refuses a shared tree its run took up once the carry had begun, writing no done file", async () => {
+		const home = join(fixture.root, "home");
+		mkdirSync(home);
+		vi.stubEnv("HOME", home);
+		const tree = await cloneAt(
+			await bareOrigin(made),
+			join(home, "world", "trees", "app", "src"),
+		);
+		const records = createTreeMemory(treeRecordDir());
+		let took = false;
+		// Its run takes the tree up as it winds down under the carry,
+		// which has turned the session away by then: both of the order's
+		// looks, and the carry's first, are past.
+		const one = await carriedSession(() => {
+			if (took || turnedAway(session) === undefined) return true;
+			took = true;
+			records.remember({
+				identity: { key: "app-wired", shareable: false },
+				path: tree,
+				providerId: "git",
+				sessions: [session],
+			});
+			return false;
+		});
+		const ended = () =>
+			one.told.find((text) => /stays here, working\.$|closing\.$/.test(text));
+
+		try {
+			one.steered({ ...ORDER, to: ROOM, takes: "unsaid" });
+			await until("the order ends", () => ended() !== undefined, 15_000);
+		} finally {
+			records.forget(tree);
+		}
+
+		expect(took, "its run took the tree up under the carry").toBe(true);
+		expect(ended()).toContain(
+			`its work couldn't be carried: it holds ~/world/trees/app/src, which ${ROOM} makes in the trees its sessions share only with a pi-carry that says so, and the room declared nothing of its pi-carry: \`pi-carry takes\`, run there, prints what to declare`,
+		);
+		expect(existsSync(doneFile()), "a done file says it left").toBe(false);
 	}, 30_000);
 });

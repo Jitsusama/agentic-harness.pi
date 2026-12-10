@@ -347,12 +347,38 @@ describe("a session on a room", () => {
 		await room.fire("session_start");
 
 		expect(isAway(), "a room's session is away from its start").toBe(true);
+		expect(snapshot().goal).toBe(ROOM_GOAL);
+	});
+
+	// Joel, 9 December: "a number of sessions think i am away, i am not
+	// away". The word is the whole room's, so each seat that started
+	// there wrote every other seat away, the ones he was typing in too.
+	it("goes away alone: its start writes nothing on the room's word", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+
+		await room.fire("session_start");
+
+		expect(isAway(), "it is away itself").toBe(true);
+		expect(readMachineWord(), "the room's word is left unwritten").toBe(
+			undefined,
+		);
+	});
+
+	it("leaves the room's word saying the person is here as it starts", async () => {
+		publishMachineWord(undefined);
+		const stood = readFileSync(machineAwayPath(), "utf8");
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		aSecondLater();
+
+		await room.fire("session_start");
+
+		expect(isAway(), "it is away itself").toBe(true);
 		expect(
-			readMachineWord()?.away,
-			"the room's other sessions follow",
-		).toMatchObject({
-			goal: ROOM_GOAL,
-		});
+			readFileSync(machineAwayPath(), "utf8"),
+			"the word every other seat follows stands as it was",
+		).toBe(stood);
 	});
 
 	// On 7 December a seat on a room was sent back to work, run after
@@ -518,19 +544,57 @@ describe("a session on a room", () => {
 		expect(isAway(), "its own word sends it nowhere").toBe(false);
 	});
 
-	it("stays away through the brief its start types as a line", async () => {
+	it("stays away through the brief its start hands pi as a line", async () => {
 		// On 3 December two room lanes hung on a dialog: the brief their
 		// start typed ended away mode as a line of the person's (HBZALA).
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = activate();
 		await room.fire("session_start");
+		const argv = process.argv;
+		process.argv = [argv[0] ?? "node", "pi", "--", "take up the brief"];
+		try {
+			await room.fire("input", {
+				text: "take up the brief",
+				source: "interactive",
+			});
+		} finally {
+			process.argv = argv;
+		}
+
+		expect(isAway(), "a brief leaves a room's seat away").toBe(true);
+	});
+
+	it("stays away through a line a peer or the machine wrote", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
 
 		await room.fire("input", {
-			text: "take up the brief",
+			text: automatedText("a peer's brief", "do the thing"),
 			source: "interactive",
 		});
 
-		expect(isAway(), "a typed line leaves a room away").toBe(true);
+		expect(isAway(), "nobody typed it").toBe(true);
+	});
+
+	// A seat he has joined from a window is one he can answer, and it
+	// read away through every line he typed in it (9 December).
+	it("comes back alone at a line the person types in it, and stays back through a reload", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		aSecondLater();
+
+		await room.fire("input", {
+			text: "are you there?",
+			source: "interactive",
+		});
+		const typed = isAway();
+		await room.fire("session_start", { reason: "reload" });
+
+		expect(typed, "his line ends the seat's absence").toBe(false);
+		expect(isAway(), "a reload sends it nowhere").toBe(false);
+		expect(readMachineWord(), "no other seat is told anything").toBe(undefined);
 	});
 
 	it("comes back when told, until a session starts there again", async () => {
@@ -896,6 +960,103 @@ describe("saying what it wants of the person", () => {
 
 		await pi.fire("input", { text: "123456", source: "interactive" });
 		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
+	});
+
+	// 9 December: with him away, a seat's runs each ended on one
+	// `Blocked:` line, each started by a peer's message, and each rest
+	// said the want again with that reply's own words.
+	it("says a Blocked: once, however many runs rest on it while away", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Built it.\n\nBlocked: needs your npm one-time password.");
+		for (let run = 2; run <= 4; run++) {
+			await pi.runEnds(
+				`A peer wrote (run ${run}).\n\nBlocked: needs your npm one-time password.`,
+			);
+		}
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+		]);
+		expect(
+			askedOf(pi.wants),
+			"it keeps the words of the reply that first laid the ask out",
+		).toEqual(["Built it.\n\nBlocked: needs your npm one-time password."]);
+	});
+
+	// Their words from the launcher end no absence, so a run it judges
+	// can answer a line of theirs: that reply's words are what they wait
+	// for, though it rests on the line that stands.
+	it("says the reply that answers words of theirs, though it rests on the same Blocked:", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+		const before = new Date(Date.now() - 60_000).toISOString();
+		await pi.runEnds("Built it.\n\nBlocked: needs your npm one-time password.");
+
+		// Written before the block stood, so they answer nothing it asks.
+		pi.events.emit(PERSON_TALKED, { at: before });
+		await pi.runEnds(
+			"The build log is above.\n\nBlocked: needs your npm one-time password.",
+		);
+
+		expect(askedOf(pi.wants)).toEqual([
+			"Built it.\n\nBlocked: needs your npm one-time password.",
+			"The build log is above.\n\nBlocked: needs your npm one-time password.",
+		]);
+	});
+
+	it("says a Blocked: again while away once a run between ended with nothing left", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("A peer lent one.\n\nDone: published.");
+		await pi.runEnds(
+			"It lapsed.\n\nBlocked: needs your npm one-time password.",
+		);
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", null],
+			["blocked", "needs your npm one-time password."],
+		]);
+	});
+
+	it("says a Blocked: whose words changed while away", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Blocked: the token expired, and only you can renew it.");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", "the token expired, and only you can renew it."],
+		]);
+	});
+
+	it("says a bare Blocked: each time while away, as nothing tells two apart", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("The login failed.\n\nBlocked:");
+		await pi.runEnds("The disk is full.\n\nBlocked:");
+
+		expect(askedOf(pi.wants)).toEqual([
+			"The login failed.\n\nBlocked:",
+			"The disk is full.\n\nBlocked:",
+		]);
 	});
 
 	it("takes a Blocked run's want back when a later run, sent back or woken, ends otherwise", async () => {
@@ -2667,19 +2828,23 @@ describe("lines typed at the desk while the machine says away", () => {
 		).toBeDefined();
 	});
 
-	it("take no line on a room as one, where a start types its brief", async () => {
+	it("end no absence past the seat they are typed in on a room, which has no desk", async () => {
+		publishMachineWord({ since: new Date().toISOString() });
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = activate();
 		await room.fire("session_start");
 		later(PARTING_MS);
 		atTheDesk();
-		await type(room, "take up the brief");
+		await type(room, "take up the work");
 
 		later(AT_DESK_FOR_MS);
 		atTheDesk();
 		await type(room, "and this");
 
-		expect(isAway(), "a room stays away").toBe(true);
-		expect(readMachineWord()?.away, "and so does its word").toBeDefined();
+		expect(isAway(), "the seat they typed in is back").toBe(false);
+		expect(
+			readMachineWord()?.away,
+			"the room's word stands for its other seats",
+		).toBeDefined();
 	});
 });

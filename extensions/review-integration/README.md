@@ -92,9 +92,9 @@ stack-mate read in a later run is covered, and one first read
 after the run its review went in is not. Until its diff is read
 nothing says they asked for a review of a change, and one they
 said not to review is out of reach until they name it. A peer's
-message read while the line stands is not told apart, so a change
-it speaks of may be read there. Words with no change and no link
-ask for nothing, but for one case: in a session started with
+message read into a run their line began is not told apart, so a
+change it speaks of may be read there. Words with no change and
+no link ask for nothing, but for one case: in a session started with
 words that are nobody's ask, as a cell another session started
 for them is, a line they type there that asks for a review and
 names nothing is their ask for what the start named or pointed
@@ -106,10 +106,16 @@ for a review, asks about one or says one is done takes up
 nothing, and after "stop the review" no line does. A pointing
 line's reach and a start's words live in the process: a pi that
 starts again keeps neither, so the reach is the shorter of a day
-and the time to the next start. Not bounded: a run begun by other
-words than theirs while a pointing line stands may read a change,
-and its review then posts as asked; ending the reach there would
-refuse a stack-mate first read in such a run.
+and the time to the next start. A run that another session's
+words began adds less to it: from there until the next line they
+type in the session's window, a change first read is in the
+line's reach only where its host puts it in the stack of a change
+the line had read, or an answer to a read of the link the line
+points at names it. Any other is said to be beyond the line, and
+its review waits on a showing and their word as an unasked one
+does (`begun.ts`). Another's words are a peer's message or steer,
+the machine's steer and a start's words; a hold ending or a wait
+on the person settling is the session's own work going on.
 They are told in their window what is going and, after, the
 verdict, how many remarks and the link. The program holds it to
 the change named and no other; to one review, which settles every
@@ -176,7 +182,8 @@ pi quit and started again does; a record that could be neither
 written nor removed, as on a disk gone read-only, lies stale until
 it can, and no post is held back for it; a session open in two pis
 that both started with no record is kept by whichever wrote last;
-and an ask a session was started with is not kept.
+and an ask a session was started with is not kept there: its
+seat's own log keeps it (`seat.ts`).
 
 Rolling this back: remove pi's `review/asked` folder with it. Code
 from before never settles a record, so one left lying would bring
@@ -188,6 +195,47 @@ are no ask: whoever started pi wrote them, and any session can
 start one. A cell started for a review the person asked for
 elsewhere waits for its node's own record of who asked, and until
 that can be read its review goes by a showing and their word.
+
+Where its node says the person asked the start, those words are
+their ask for the seat's life (`seat.ts`). The seat posts its
+review on it, and each reply and follow-up on a change the ask
+names or the seat read in answering it, by `review_draft` or
+`review_say` alike: they read no window there to ask again in. No
+review sent settles it, and no clock ends it once taken. It ends
+for a change that is merged or closed, for one they say not to
+review, and whole when they say to stop or the session becomes
+another. A remark sent by itself on an ask that points at a link
+ends that ask's reach with its run, as a review does.
+
+A pi that starts on the seat again takes the ask up from the seed
+that start is handed, or the one the session's log kept, and its
+node's word for that seed: the words are the seed's and whose they
+are is the node's, at every start of a process, so a seat that
+took its ask before any of this was kept takes it up too. A seed
+the node refuses leaves words for a typed line to take up only
+where the start was handed it, never where the log gave it. Where
+the node can't be asked as pi starts, it is asked again when the
+seat next posts. The seat's log keeps only what no node knows,
+with the session that wrote it: what a pointing ask had read, what
+they said not to review, whose words the run followed and whether
+they said to stop. It counts only beside the ask it names; their
+stop counts whatever else an entry holds.
+Still refused: a change the ask did not name and the seat did not
+read in answering it, a fork of the seat, and a session no start
+of theirs was for. A seat moved to another machine runs in
+another hold, whose node says nothing of that ask, so it takes
+none up there.
+
+Not held: on a machine that keeps a session's files where another
+account can write them, the seat's log is that account's to write
+too. It can't widen an ask that names its change; for one that
+points at a link it can name changes as read, and for any it can
+leave out a stop, since no node knows either. A second pi started
+in the seat's hold takes the same ask up where it is handed the
+seed on a session that restores a quest or has begun, or where its
+session's log keeps the seed, as do two pis on one conversation.
+A rollover ends the seat's ask: the session it becomes is handed
+no seed and reads none another session kept.
 
 For a review they did not ask for by name, one thing more lets it
 go there: the person's own typed word (`typed.ts`). Once

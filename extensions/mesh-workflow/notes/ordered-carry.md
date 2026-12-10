@@ -7,8 +7,13 @@ asking orchestrates this one's quest, with `by` and `from` both
 stamped as that orchestrator's address, `to` a machine and `why`
 its reason ([`ordered-carry.ts`](../ordered-carry.ts)). For a
 carry the session asked of itself the node stamps both with the
-session's own address, and the session says it as its own
-asking, never as an order. The node
+address the session goes by, its quest's where it is on one and
+its own otherwise, and the session says it as its own asking,
+never as an order: it is known by lying in the inbox of the
+address it names (`takenFrom`,
+[`lib/mesh/steer-who.ts`](../../../lib/mesh/steer-who.ts)),
+which an orchestrator's order, stamped with a quest above,
+never does. The node
 also writes one for a carry it chose itself to ease its stalled
 machine, with `by` and `from` both `node@<machine>`, taken only
 as this machine's own node's name, exactly as written; while
@@ -25,7 +30,22 @@ apart from every act, so nothing that trusts the person's
 nothing of its own would be lost: a background job out, a lease
 it or its hands hold, a rebase halted in a tree it holds, a
 message queued, a prompt open or words typed each refuse at
-once. A run under way is let end its turn first, up to ten
+once. So does a tree a room wouldn't take. A steer may hold
+`takes`, a string: the line the room it goes to declared of
+its own pi-carry (`pi-carry takes`,
+[`lib/internal/carry/arrival-takes.ts`](../../../lib/internal/carry/arrival-takes.ts)),
+which its node copies, or `unsaid` for a room that declared
+none. Where it holds one, a tree bound for the room's shared
+trees refuses unless the word says the room's arrival makes
+such a tree, saying which of three it is: the room declared
+none, its pi-carry says it makes none, or the word that came
+can't be read (anything that is no such line, `null` and a
+line of a later shape included), which lies with the node's
+copy or with the room's pi-carry. The carry the order then
+starts judges its own two looks by the same word, so a tree
+taken up after the order looked is refused too. A steer with
+no `takes` is judged by the room's name alone. A run under
+way is let end its turn first, up to ten
 minutes, and its own leases then count too. A background
 command that only waits and reads, such as a loop polling a
 log, refuses nothing: the close stops it, and a note written
@@ -55,7 +75,8 @@ On arrival, `pi-carry arrive --by --why` tells the session by a
 steer from the machine's pi-carry who carried it and why, never
 as the person, and a node's carry as that node's, never an
 orchestrator's: `--by` takes only the node of the machine it
-left. One given the session's own address is told it asked the
-carry itself. Presence says `fence` (`none`, `fence` or
+left. One given the session's own address, or the address of
+the quest it arrives for, is told it asked the carry itself.
+Presence says `fence` (`none`, `fence` or
 `strict`, as `PI_SANDBOX` asks), which the node matches against
 the machine it carries to.

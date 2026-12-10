@@ -31,7 +31,7 @@ function session(over: Partial<OrderedCarryHost> = {}) {
 		abort: () => did.push("abort"),
 		holds: async () => undefined,
 		hold: () => ({ release: () => undefined, carried: () => undefined }),
-		carry: async (to) => {
+		carry: async ({ to }) => {
 			did.push(`carry to ${to}`);
 		},
 		refuse: async (why) => {
@@ -187,6 +187,23 @@ describe("an ordered carry a step of fails", () => {
 			"its work couldn't be carried: the session file is gone",
 		]);
 		expect(one.did).toEqual([]);
+	});
+
+	// A carry says why it couldn't go as a sentence, and the refusal
+	// closes it with its own stop: two would read as a slip. Only the
+	// last goes, so a stop inside the reason stays.
+	it("is refused in one sentence where its carry's reason ends with a stop", async () => {
+		const one = session({
+			carry: () => {
+				throw new Error("a carry to kestrel.example is already under way.");
+			},
+		});
+
+		await one.ordering.order(ORDER);
+
+		expect(one.refused).toEqual([
+			"its work couldn't be carried: a carry to kestrel.example is already under way",
+		]);
 	});
 
 	it("isn't refused once its work is carried, though closing throws", async () => {

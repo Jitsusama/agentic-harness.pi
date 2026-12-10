@@ -20,24 +20,58 @@
  * nowhere and is no other tree's folder: it stays as it was spelled,
  * for what carries it to say it is gone (stays-here.ts).
  *
+ * A room's own work tool spells a tree only the second way. It cuts a
+ * repository the room keeps a store of in those shared trees, and
+ * records it by where it lies on the room's disk, outside home: each
+ * session working in such a repository holds one of its own. Named so, a
+ * carry to another room was refused for it before it began, though
+ * that room makes a tree at that very place, so no such session could
+ * leave a room at all. So a folder no record spells under home is
+ * spelled here as home's link to the shared trees reaches it, where it
+ * does, and the carry names it under home as it names one that came
+ * so. A tree nowhere that link leads stays as its record spelled it,
+ * and so does one in a hidden folder there: that is the room's own,
+ * as the broker's trees are on a room whose home lies off its disk,
+ * and no machine takes a tree by a hidden name, so spelled under home
+ * it would pass the look before a carry and be refused once it had
+ * arrived (room-takes.ts). So does one its record names through a
+ * link, wherever in its path the link stands: a fenced command can
+ * put a link at its own tree's name in the shared trees, or at a
+ * folder above it that leads back to them, and spelled by where that
+ * leads the carry would name another session's place as this one's
+ * tree. Only a record that spells the tree as the disk has it, the
+ * very folder its path leads to, is spelled by home's link, which is
+ * how a room's work tool files one; or one that spells it by that
+ * very link from the folder home leads to, where home is reached
+ * through a link itself. The cost is that a tree recorded through
+ * any other link, one outside the shared trees that leads to them
+ * among them, stays refused for a room, as it was.
+ *
  * The folders are read as the carry begins. A link moved between that
  * and the carry's git is not seen, as no tree's place is.
  */
 
 import { realpathSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { ROOM_TREES_LINK } from "./arrival-place.ts";
 import { underHome, withinHome } from "./handover.ts";
+
+/** The folder `path` leads to, every link in it followed, where one stands. */
+function leadsTo(path: string): string | undefined {
+	try {
+		return realpathSync(path);
+	} catch {
+		// Gone or out of reach: it leads nowhere that can be told.
+		return undefined;
+	}
+}
 
 /**
  * The folder `path` leads to, every link in it followed, or `path` as
  * it was spelled where nothing stands there or it can't be read.
  */
 export function folderAt(path: string): string {
-	try {
-		return realpathSync(path);
-	} catch {
-		// Gone or out of reach: it is compared as it was named.
-		return path;
-	}
+	return leadsTo(path) ?? path;
 }
 
 /**
@@ -54,9 +88,40 @@ function spelledUnder(path: string, home: string): boolean {
 }
 
 /**
+ * The tree at `path` as `home`'s link to a room's shared trees reaches
+ * it; nothing where it is gone, home has no such folder, it lies
+ * nowhere inside what that leads to, a folder down to it from there
+ * is hidden, or `path` spells it neither as the disk has it nor by
+ * that link from the folder home leads to.
+ */
+function reachedFromHome(path: string, home: string): string | undefined {
+	const link = join(home, ...ROOM_TREES_LINK);
+	const shared = leadsTo(link);
+	const folder = leadsTo(path);
+	if (shared === undefined || folder === undefined) return undefined;
+	const inside = relative(shared, folder);
+	// One rule says all three: the shared trees themselves are no folder
+	// down, each way out of them begins with `..`, and a hidden folder
+	// begins with a dot as well.
+	const plain = inside
+		.split(sep)
+		.every((part) => part !== "" && !part.startsWith("."));
+	// As the disk has it: the path names the folder it leads to, so no
+	// link stands anywhere in it, in the shared trees, above them or on
+	// a way back into them. One link alone may: home's own, the one the
+	// carry names the tree by, spelled from the folder home leads to
+	// where home is itself reached through a link.
+	const real = leadsTo(home);
+	const byHome =
+		real !== undefined && path === join(real, ...ROOM_TREES_LINK, inside);
+	return plain && (path === folder || byHome) ? join(link, inside) : undefined;
+}
+
+/**
  * `trees` with each folder once, where it first came: of the paths
  * that lead to one folder, the first spelled under `home`, and else
- * the first.
+ * the first, spelled as home's link to a room's shared trees reaches
+ * it where that does.
  */
 export function heldOnce(trees: readonly string[], home: string): string[] {
 	const chosen = new Map<string, string>();
@@ -70,5 +135,7 @@ export function heldOnce(trees: readonly string[], home: string): string[] {
 			chosen.set(folder, tree);
 		}
 	}
-	return [...chosen.values()];
+	return [...chosen.values()].map((tree) =>
+		spelledUnder(tree, home) ? tree : (reachedFromHome(tree, home) ?? tree),
+	);
 }

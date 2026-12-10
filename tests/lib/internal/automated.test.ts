@@ -8,6 +8,7 @@ import {
 } from "../../../lib/compaction/resume.ts";
 import {
 	automatedHeader,
+	automatedReasonOf,
 	automatedText,
 	isAutomatedText,
 	isSpawnedText,
@@ -87,6 +88,19 @@ describe("the turns the harness starts itself", () => {
 			isResumeText(OUTBOX_HEADER),
 			"a job report does not read as a resume",
 		).toBe(false);
+	});
+
+	it("reads back why a turn was sent, and nothing of words with no header", () => {
+		expect(
+			automatedReasonOf(`\n${automatedText("a job finished", "It is done.")}`),
+		).toBe("a job finished");
+		expect(
+			automatedReasonOf(automatedHeader("the context was compacted")),
+		).toBe("the context was compacted");
+		expect(automatedReasonOf("a job finished.] It is done.")).toBe(undefined);
+		expect(
+			automatedReasonOf("[Automated message, no human input: never closed"),
+		).toBe(undefined);
 	});
 
 	it("reads back the words a session's start left it, and only those", () => {

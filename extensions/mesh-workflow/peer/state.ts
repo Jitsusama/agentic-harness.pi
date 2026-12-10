@@ -513,7 +513,7 @@ export function createState(
 			stoppingFromOutside(m.ctx);
 			m.ctx.abort?.();
 		},
-		holds: (runEnded, to) =>
+		holds: (runEnded, going) =>
 			orderedHolds(
 				{
 					ctx: m.ctx,
@@ -522,7 +522,7 @@ export function createState(
 					board,
 					session: m.peer?.session ?? "",
 					ownCarry: orderedHold,
-					to,
+					going,
 				},
 				runEnded,
 			),
@@ -537,10 +537,10 @@ export function createState(
 				carried: () => hold.carried(),
 			};
 		},
-		carry: async (to, notBefore) => {
+		carry: async (ordered, notBefore) => {
 			if (!m.ctx) throw new Error("the session isn't there to carry.");
 			// Judged by its holds before its run was waited on.
-			await carryThisSession(m.ctx, to, {
+			await carryThisSession(m.ctx, ordered, {
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
 				neverLeft,

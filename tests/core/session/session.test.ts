@@ -259,6 +259,39 @@ describe("safe process ending", () => {
 			"no termination signal reaches a reused pid",
 		).toBe(false);
 	});
+
+	it("never signals a pid its own table gives to somebody else", async () => {
+		const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+		// A seat's pi, counted as pid 123 in a namespace below: the
+		// reader's own pid 123 started at another time and is a stranger.
+		const above: TickFacts = {
+			alive: () => true,
+			startedAt: async () => OWNER.startedAt + 500_000,
+			bootId: () => OWNER.bootId,
+			startTicks: async () => 9,
+			pidSpace: () => "pid:[4026531836]",
+			nested: async () => ({
+				began: Date.now(),
+				whole: true,
+				processes: [
+					{ pid: OWNER.pid, startTicks: 20, startedAt: OWNER.startedAt },
+				],
+			}),
+		};
+		expect(
+			await tickedStanding(OWNER, above),
+			"found among the processes counted below",
+		).toBe("running");
+
+		await expect(
+			endSession(OWNER, "ended", above),
+			"a process found only below can't be signalled by the pid it calls itself",
+		).rejects.toThrow("another pid namespace");
+		expect(
+			kill,
+			"the stranger wearing that pid here is left alone",
+		).not.toHaveBeenCalled();
+	});
 });
 
 describe("hosted sessions", () => {

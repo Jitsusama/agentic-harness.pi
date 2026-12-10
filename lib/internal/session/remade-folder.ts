@@ -39,6 +39,18 @@ function kernelsFolder(): string | undefined {
 }
 
 /**
+ * Whether the kernel names the folder this process sits in removed,
+ * whatever stands at its path now; never where it can't be asked.
+ */
+export function sitsInRemoved(
+	named: () => string | undefined = kernelsFolder,
+): boolean {
+	// A folder whose own name ends so reads as removed too, which only
+	// ever keeps what would otherwise go.
+	return named()?.endsWith(DELETED) === true;
+}
+
+/**
  * The folder a window's next program should start in afresh: the one
  * `env`'s PWD names, when the folder this process runs in is gone, the
  * kernel names it removed from PWD's real path, and a folder stands at

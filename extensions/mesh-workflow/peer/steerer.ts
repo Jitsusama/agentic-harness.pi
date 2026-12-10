@@ -19,7 +19,7 @@ import {
 	steerWrittenAt,
 	waitingSteers,
 } from "../../../lib/mesh/steer.ts";
-import { isFromPerson } from "../../../lib/mesh/steer-who.ts";
+import { isFromPerson, takenFrom } from "../../../lib/mesh/steer-who.ts";
 import { leavesPaused } from "../pausing.ts";
 import {
 	answerLookSteered,
@@ -276,7 +276,7 @@ export function createSteerer(m: MeshState) {
 				// is looked at here, before the carry its node tries again.
 				if (one.ordered || one.act === "carry") takesNothing();
 				if (one.ordered) {
-					void m.ordering.order(one.ordered);
+					void m.ordering.order(takenFrom(one.ordered, inbox));
 					return;
 				}
 				if (one.act === "carry") {

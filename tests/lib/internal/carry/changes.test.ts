@@ -52,9 +52,8 @@ async function manyFiles(tree: string): Promise<void> {
 }
 
 /**
- * What `work.txt` is edited to: longer than what was committed, since
- * git reads an edit of the same length, made in the second the file
- * was last added, as no change on an index copied a second later.
+ * What `work.txt` is edited to. An edit of the same length, made in
+ * the second the file was last added, is changes-index-copy.test.ts's.
  */
 const EDITED = "edited since the commit\n";
 
@@ -137,12 +136,13 @@ describe("the look at assumed files before a carry's add", () => {
 		writeFileSync(edited, "");
 		// The person's own git, which hears of the edit and writes its index.
 		await git(tree, "status", "--porcelain");
-
-		const patched = await patchChanges(exec, tree, into, "app");
-
+		// Before the carry, whose own add asks the same monitor.
 		expect(existsSync(edited), "the monitor named the file to that git").toBe(
 			false,
 		);
+
+		const patched = await patchChanges(exec, tree, into, "app");
+
 		expect(patched).toEqual({ kind: "patched", patch: "app.patch" });
 		expect(readFileSync(join(into, "app.patch"), "utf8")).toMatch(
 			/^\+edited since the commit$/mu,
