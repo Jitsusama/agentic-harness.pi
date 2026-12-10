@@ -85,6 +85,16 @@ const TOLD_HERE =
 	"otherwise in your next reply, on a last line starting `Needs you:`, which lists this session as needing them, or, where your run carries on or they are away, with mesh_wait, which lists it while you work";
 
 /**
+ * The same on a room, where only the line lists a session, and only as
+ * a run ends with the person here: mesh_wait keeps its item in a folder
+ * on that machine, which no launcher reads, and away judges an ending
+ * in the line's place. So where its run carries on or they are away
+ * it asks `up`, whoever is above it, as it did before: that crosses.
+ */
+const toldFromARoom = (up: string): string =>
+	`otherwise in your next reply, on a last line starting \`Needs you:\`, which lists this session as needing them, or, where your run carries on or they are away, ${up}, since nothing on this machine lists it then`;
+
+/**
  * What the model is told of every delivery in full, said once as
  * standing context ({@link MESH_ADVISORY}) rather than after each one.
  * Said after each, it was about 985 characters a delivery, 47% of all
@@ -136,26 +146,38 @@ const TOLD_HERE =
  * a steward or an orchestrator sent it up as a question, and the
  * person heard every cell through one, which then chose what to pass
  * on; they asked that each speak for itself. A reply ending on
- * `Needs you:` lists the session as needing them, as does mesh_wait
- * while a run goes on, and both now do so below a steward or an
- * orchestrator too (lib/mesh/want.ts). A send to `person` still
+ * `Needs you:` lists the session as needing them, which below a
+ * steward or an orchestrator it did not (lib/mesh/want.ts), and
+ * mesh_wait lists it while a run goes on. A send to `person` still
  * reaches the steward, for what a cell would rather hand over.
+ *
+ * `onARoom` is whether the machine is one no launcher reads, where
+ * mesh_wait lists nothing and a session away is listed by no line:
+ * there the question above stays for those two cases
+ * ({@link toldFromARoom}).
  */
 export function advisory(
 	above?: Reached,
 	person?: PersonsPath,
 	onARoom = false,
 ): string {
-	if (onARoom) {
-		// A room's session is told as any other, until the fix.
-	}
 	const steward = person !== undefined && "steward" in person;
 	const self = person !== undefined && "stewards" in person;
+	// Whom a room's session asks: the steward, else whoever is above.
+	const up = steward
+		? `to the person's steward, ${person.steward}, as a question (mesh_send to: person)`
+		: above === undefined
+			? undefined
+			: above.by === "use"
+				? "to your hub from use as a question (mesh_send to: orchestrator, which finds it as it sends)"
+				: `to your orchestrator, ${above.address}, as a question (mesh_send to: orchestrator)`;
 	const otherwise = self
 		? "otherwise in your next reply, since your quest is the person's steward"
-		: steward || above !== undefined
-			? TOLD_HERE
-			: "otherwise in your next reply, since no orchestrator is above your quest";
+		: up === undefined
+			? "otherwise in your next reply, since no orchestrator is above your quest"
+			: onARoom
+				? toldFromARoom(up)
+				: TOLD_HERE;
 	const asked =
 		above === undefined
 			? undefined
@@ -227,7 +249,7 @@ export const ASKS: Readonly<Record<Intent, string>> = {
 	// question does, an fyi or finding to an idle one doesn't (PUR3W9
 	// [670de779] saw the claim under an answer that started one).
 	fyi: "An fyi: context only. No reply and no action.",
-	pivot: `A pivot: your orchestrator changes what you are doing. Put down what it names and take up what it says. Send no answer: on its machine your orchestrator sees that you have it, and on another it reads you as unknown, which asks nothing of you. Only when you can't take it up, ask your orchestrator with mesh_send (to: orchestrator, intent: question, re set to its id), saying why and what you need. Anything waiting on the person is said in your reply, on a last line starting \`Needs you:\`, or with mesh_wait while your run carries on. Anything stuck goes to the owner of what it waits on, by address, or to ${NEED_CALL}.`,
+	pivot: `A pivot: your orchestrator changes what you are doing. Put down what it names and take up what it says. Send no answer: on its machine your orchestrator sees that you have it, and on another it reads you as unknown, which asks nothing of you. Only when you can't take it up, ask your orchestrator with mesh_send (to: orchestrator, intent: question, re set to its id), saying why and what you need. Anything waiting on the person you tell them yourself, as your standing note on mesh messages says. Anything stuck goes to the owner of what it waits on, by address, or to ${NEED_CALL}.`,
 };
 
 /**

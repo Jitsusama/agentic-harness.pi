@@ -10,13 +10,17 @@ nearest steward above its quest as `stewardedBy`, walked up
 while a live session signs with it, and the bare word
 `to: person` reaches it. With no live steward, `person` reads
 as `orchestrator`, so the word works the same on every quest.
-The delivery note sends the person's path to the steward, but
-never asks it who owns a work question: with nobody else
-above, the owner is found in mesh_groups. It passes on the
-person's yes, as that mark's orchestrator does, since it too
-is set in a quest's own field rather than grown by talk, and
-a question a session ends its run on stays out of the
-launcher, since the steward carries it. The steward's own
-session ends the path: it tells the person in its reply,
-its questions stay in the launcher, `person` from it names
-nobody, and stewards nested do not chain.
+The delivery note has a session below a steward tell the
+person itself, on a last line starting `Needs you:` or with
+`mesh_wait`, and a question it ends its run on is listed in
+the launcher as any session's is (10 December; before, the
+steward carried it). On a room, where no launcher reads what
+`mesh_wait` keeps, the note still sends it to the steward as
+a question wherever the run carries on or the person is
+away. The note never asks the steward who owns a work
+question: with nobody else above, the owner is found in
+mesh_groups. It passes on the person's yes, as that mark's
+orchestrator does, since it too is set in a quest's own
+field rather than grown by talk. The steward's own session
+ends the path: it tells the person in its reply, `person`
+from it names nobody, and stewards nested do not chain.

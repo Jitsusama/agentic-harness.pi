@@ -51,6 +51,7 @@ import { nodeClaims } from "../../lib/mesh/gone-elsewhere.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { steerRoot } from "../../lib/mesh/steer-root.ts";
 import { waitingFolder } from "../../lib/mesh/waiting.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { registerStandingContext } from "../../lib/prompt/standing.ts";
 import {
 	SUBAGENT_READY,
@@ -178,6 +179,7 @@ export function meshWorkflow(
 				: advisory(
 						keptAbove(m.peer.orchestratedBy, m.hub),
 						personsPath(m.peer),
+						workerSocket(env) !== undefined,
 					),
 		);
 		const handing = createHanding(m);
