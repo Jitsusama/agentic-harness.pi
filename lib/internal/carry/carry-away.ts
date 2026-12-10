@@ -44,7 +44,7 @@ import { createHash } from "node:crypto";
 import { rmSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
-import { bundleTree, neededFrom } from "../../core/work/carry.ts";
+import { bundleTree } from "../../core/work/carry.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import type { CarriedAbove } from "./above.ts";
 import { patchChanges } from "./changes.ts";
@@ -708,11 +708,7 @@ async function carryTreeAway(
 			bundled.kind === "bundled" ? bundled.carried.branch : bundled.branch,
 		head,
 		...(bundled.kind === "bundled" ? { bundle: bundled.carried.bundle } : {}),
-		// With nothing to bundle, the head itself is what a remote holds.
-		needs:
-			bundled.kind === "bundled"
-				? bundled.carried.needs
-				: [await neededFrom(exec, path, head)],
+		needs: bundled.kind === "bundled" ? bundled.carried.needs : bundled.needs,
 		...(patched.kind === "patched" ? { patch: patched.patch } : {}),
 		...(sparse === undefined ? {} : { sparse }),
 	};

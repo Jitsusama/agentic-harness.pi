@@ -1131,12 +1131,18 @@ since the room it arrives on makes the tree from its own store and
 asks origin nothing (a carry to any other machine is as before,
 since that machine fetches what the bundle left out): a branch
 pushed since the store's image goes in the bundle, which then needs
-only commits the store holds, each named with the store's branch
-that holds it rather than the pushed one. It takes the
-leaving room's store for the other's, so a room whose store is
-behind still refuses the tree until its store has caught up.
-`patch` holds every change never
-committed, untracked files included, made from a copy of the tree's
+only commits the store holds. On a room the store, not the tree,
+says which branch a needed commit was on, with or without such a
+bundle: the branch the store itself is on where that holds it,
+since a tree is cut from it and arrives needing its view of it;
+else a store branch standing at the commit; else the first of the
+store's that holds it, by name. Where no store branch of a name
+the tree views holds it, a remote branch of the tree's standing at
+the commit, then the first by name. It takes the leaving room's
+store for the other's, so a room whose store is behind still
+refuses the tree until its store has caught up. `patch` holds
+every change never committed, untracked files included, made
+from a copy of the tree's
 index so the tree's own index and files are never touched, and is
 absent when it was clean. In a sparse checkout it takes what stands
 outside the patterns too, an edit to a tracked file there and a
