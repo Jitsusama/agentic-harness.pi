@@ -80,6 +80,44 @@ describe("reporting a failed provider command", () => {
 		expect(caught).toMatch(/read it back before asking again/);
 	});
 
+	it("says it on the failure's first line, which some callers keep alone", async () => {
+		const exec = failingWith("unexpected end of JSON input", "");
+
+		const caught = await run(exec, "gh", ["api"], "listing the commits")
+			.then(() => undefined)
+			.catch((error: Error) => error.message);
+
+		expect(caught?.split("\n")[0]).toMatch(/host's answer.*held nothing/);
+	});
+
+	it("says a change may have been made only of a call that was to make one", async () => {
+		// Most of gh's calls here are reads, where nothing can have taken
+		// effect: the sentence holds for a read and a write alike.
+		const exec = failingWith("unexpected end of JSON input", "");
+
+		const caught = await run(exec, "gh", ["api"], "reading pull request 7")
+			.then(() => undefined)
+			.catch((error: Error) => error.message);
+
+		expect(caught).toMatch(/If this was to change something there/);
+		expect(caught).not.toMatch(/Whether it took effect is unknown/);
+	});
+
+	it("adds nothing of a host where only the host's body holds the words", async () => {
+		// On a failure stdout is the host's body, or a diff: what a
+		// commenter wrote there is not gh saying it read nothing.
+		const exec = failingWith(
+			"gh: Not Found (HTTP 404)",
+			'{"message":"unexpected end of JSON input"}',
+		);
+
+		const caught = await run(exec, "gh", ["api"], "reading a comment")
+			.then(() => undefined)
+			.catch((error: Error) => error.message);
+
+		expect(caught).not.toMatch(/host's answer/);
+	});
+
 	it("adds nothing of a host to another command's words", async () => {
 		const exec = failingWith("unexpected end of JSON input", "");
 
