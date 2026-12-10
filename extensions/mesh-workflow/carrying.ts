@@ -84,9 +84,13 @@ import {
 	type FailedStep,
 	stepSaid,
 } from "../../lib/internal/carry/carry-failed.ts";
-import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
+import {
+	behindItsInstall,
+	type RanBehind,
+} from "../../lib/internal/carry/current-code.ts";
 import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
 import { handoverOf, readHandover } from "../../lib/internal/carry/handover.ts";
+import { tellOfBehind } from "../../lib/internal/carry/left-behind.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import {
 	type CarriedNote,
@@ -620,10 +624,16 @@ async function carriedOut(
 		places.note,
 	);
 	await tellOfLeft(gathered.left, places.note);
+	// The harness that makes this carry, where another is in its place.
+	const harness = await tellOfBehind(
+		places.root ?? packageRoot(),
+		{ who: WHO, session: id, to, here: thisMachine(), journal: !!hosted() },
+		places.note,
+	);
 	const carried = await timedAct(
 		Date,
 		(timed) => keepTiming(WHO, handover, timed),
-		(watch) => carryWatched(ctx, gathered, places, watch, to),
+		(watch) => carryWatched(ctx, gathered, places, watch, to, harness),
 	);
 	// What stays now: its quest's trees left here, one of those refused
 	// as it was carried, and a skipped tree: on no branch, gone from
@@ -706,7 +716,7 @@ interface Gathered {
 
 /**
  * Carries the session `id` into `quest`'s handover with the trees and
- * notes gathered for it, each step on `watch`.
+ * notes gathered for it, each step on `watch`, naming `harness` if any.
  */
 async function carryWatched(
 	ctx: CarriedContext,
@@ -714,6 +724,7 @@ async function carryWatched(
 	places: CarryingPlaces,
 	watch: Stopwatch,
 	to: string,
+	harness: RanBehind | undefined,
 ) {
 	const sessions = ctx.sessionManager;
 	const file = sessions.getSessionFile();
@@ -739,6 +750,7 @@ async function carryWatched(
 		fence: fenceKindOf(places.env ?? process.env),
 		notes,
 		above,
+		harness,
 		// The node closes this session once its done file is written, so a
 		// refused tree it holds throws first and the carry is refused,
 		// saying why.
