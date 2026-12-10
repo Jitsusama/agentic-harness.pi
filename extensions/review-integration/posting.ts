@@ -7,9 +7,10 @@
  *
  * Asked twice. Where a change is first read, and where a draft opens
  * or takes its first words,
- * {@link notPosted} gives the one line that says nothing is posted
+ * {@link saidOnRead} gives the one line that says nothing is posted
  * there, so no review is written toward a publish that will be
- * refused. And each tool that would post asks {@link postingFor} before
+ * refused; or, where an ask of the person's may reach the change,
+ * the line that says first how its review posts. And each tool that would post asks {@link postingFor} before
  * it reads, gates or sends anything, so the rule holds whatever the
  * model read, and a refusal names the entries of the list that
  * didn't read, so one dropped is heard of where it bites. Nothing is
@@ -51,6 +52,7 @@ import {
 	isAsked,
 	onlyPointedAt,
 	pointedAtBy,
+	reachedOnRead,
 	readBeyond,
 	seatAsk,
 } from "./asked.ts";
@@ -81,6 +83,12 @@ export type PostingHere =
 			readonly why: string;
 			/** The person asked for a review of it, which a draft's publish goes on. */
 			readonly asked?: true;
+			/**
+			 * What a read of the change says in place of `why`, where an
+			 * ask of theirs may reach it once its diff is read: how its
+			 * review posts first, and what holds short of that after.
+			 */
+			readonly reaches?: string;
 	  };
 
 /**
@@ -122,6 +130,22 @@ export interface Asking {
 
 /** How much of a spent line a refusal says back. */
 const SPENT_MOST = 120;
+
+/**
+ * What a read says of a change an ask may reach, after whose ask it
+ * is: the way its review posts, before what anything else there is
+ * held to. A session that read a refusal first took it for the whole
+ * answer, and its review was handed to someone to post by hand.
+ */
+const REACHES = {
+	pointed:
+		"asks for a review of what a link leads to. Where this change is what that link leads to, read its diff with review_see diff, put what there is to say in a draft with review_draft and publish that: the review posts on their ask, with no further word of theirs.",
+	"only pointed at a link":
+		"does nothing but point at a link. Where what that link leads to asks them for a review of this change, read its diff with review_see diff, put what there is to say in a draft with review_draft and publish that: the review posts on their line, with no further word of theirs.",
+};
+
+/** What comes between how a review posts and what the rule says short of it. */
+const ELSE = "Anything else here is held to this:";
 
 /** What a refusal says of the way a review still goes, by what it lacks. */
 const STILL = {
@@ -268,8 +292,23 @@ export async function postingFor(
 		// Of a change the session picked nothing says the person asked.
 		const pointer = pointedAtBy(session, change, proposal.url, over);
 		if (pointer !== undefined) {
-			const pointed = bare ? STILL["only pointed at a link"] : STILL.pointed;
-			return { may: false, why: `${why} ${pointer} ${pointed}` };
+			const which = bare ? "only pointed at a link" : "pointed";
+			// Said first only where a diff read now would be taken in:
+			// short of that the read would promise a post nothing makes.
+			const reach = reachedOnRead(session, change, {
+				...(proposal.url === undefined ? {} : { url: proposal.url }),
+				...(proposal.headCommit === undefined
+					? {}
+					: { head: proposal.headCommit }),
+				over,
+			});
+			return {
+				may: false,
+				why: `${why} ${pointer} ${STILL[which]}`,
+				...(reach === undefined
+					? {}
+					: { reaches: `${reach} ${REACHES[which]} ${ELSE} ${why}` }),
+			};
 		}
 		const untyped = ask === undefined ? nobodys : "";
 		const beyond = readBeyond(session, change, proposal.url)
@@ -486,23 +525,35 @@ export async function actingForEach(
 	return { may: true, ...(onLine === undefined ? {} : { onLine }) };
 }
 
+/** What a read says of posting on its change, and whether as a refusal. */
+export interface ReadSays {
+	readonly line: string;
+	/** False where the line opens with how a review of the change posts. */
+	readonly refused: boolean;
+}
+
 /**
  * The line a first read of a change, or a draft opening on it, says
  * where nothing may be posted there, and nothing where posting is
- * allowed. A read never fails for it: where it can't be judged at all
+ * allowed. Where an ask of the person's may reach the change once its
+ * diff is read, the line is no refusal: it opens with how the review
+ * posts. A read never fails for it: where it can't be judged at all
  * the read says what it always said, and the tools that post still ask.
  */
-export async function notPosted(
+export async function saidOnRead(
 	bound: BoundTarget | undefined,
 	session: ExtensionContext,
 	read?: Change,
-): Promise<string | undefined> {
+): Promise<ReadSays | undefined> {
 	if (!bound) return undefined;
 	try {
 		const posting = await postingFor(bound, session, read ? { read } : {});
 		// A review the person asked for is written toward a publish that
 		// goes, so a read of its change says no refusal.
-		return posting.may || posting.asked ? undefined : posting.why;
+		if (posting.may || posting.asked) return undefined;
+		return posting.reaches === undefined
+			? { line: posting.why, refused: true }
+			: { line: posting.reaches, refused: false };
 	} catch {
 		// Unjudged, the read says what it always said.
 		return undefined;

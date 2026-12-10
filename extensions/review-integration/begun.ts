@@ -186,6 +186,22 @@ export function takesIn(
 	return theirs;
 }
 
+/**
+ * Whether `line` would take in the change of this key were its diff
+ * read now, as far as can be said before its host is asked for its
+ * stack: in a run of the person's, or where what the line points at
+ * names it. A stack-mate of a change the line had read is taken in
+ * as well, which only that read can tell. Nothing is kept by asking.
+ */
+export function wouldTakeIn(
+	session: ExtensionContext,
+	line: object,
+	key: string,
+): boolean {
+	const state = begun(session);
+	return state.byOthers !== true || state.named.get(line)?.has(key) === true;
+}
+
 /** Whether the change of this key was read beyond `line`, and not taken in since. */
 export function isBeyond(
 	session: ExtensionContext,

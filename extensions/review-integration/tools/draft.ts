@@ -36,8 +36,8 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
-import { notPosted } from "../posting.ts";
-import { anchorLabel, GLYPH } from "../render.ts";
+import { type ReadSays, saidOnRead } from "../posting.ts";
+import { anchorLabel, GLYPH, readSaysLine } from "../render.ts";
 import { asItStands, noteDrafted, noteShown } from "../typed.ts";
 import { decideFinding } from "./draft-decide.ts";
 import { walkFixes } from "./draft-fixes.ts";
@@ -110,14 +110,11 @@ function isEmpty(draft: ReviewDraft): boolean {
 	return draft.state.items.length === 0 && draft.state.verdict === undefined;
 }
 
-/** `answer`, with the line that nothing is posted on its change after it. */
-function withLine(answer: Answer, unposted: string): Answer {
+/** `answer`, with what a read says of posting on its change after it. */
+function withLine(answer: Answer, posting: ReadSays): Answer {
 	return {
 		...answer,
-		content: [
-			...answer.content,
-			{ type: "text", text: `${GLYPH.refused} ${unposted}` },
-		],
+		content: [...answer.content, { type: "text", text: readSaysLine(posting) }],
 	};
 }
 
@@ -174,8 +171,8 @@ export async function runDraft(
 			// From here a word of theirs to post may be about it.
 			if (!isEmpty(reopened)) noteDrafted(ctx, reopened.state.id);
 			if (!begun || isEmpty(reopened)) return answer;
-			const unposted = await notPosted(bound, ctx);
-			return unposted ? withLine(answer, unposted) : answer;
+			const posting = await saidOnRead(bound, ctx);
+			return posting ? withLine(answer, posting) : answer;
 		});
 	} catch (error) {
 		return refuseFailure(error, bound);
@@ -184,18 +181,16 @@ export async function runDraft(
 	async function act(draft: ReviewDraft): Promise<Answer> {
 		try {
 			if (params.action === "open" || params.action === "show") {
-				// Said as the draft opens, so it is written for the person
-				// alone from its first line, not toward a publish.
-				const unposted = await notPosted(bound, ctx);
+				// Said as the draft opens, so it is written from its first
+				// line for the person alone, or toward a publish where an
+				// ask of theirs may reach its change.
+				const posting = await saidOnRead(bound, ctx);
 				const lines = draftLines(draft);
-				return say(
-					unposted ? `${lines}\n${GLYPH.refused} ${unposted}` : lines,
-					{
-						ok: true,
-						id: draft.id,
-						items: draft.state.items.length,
-					},
-				);
+				return say(posting ? `${lines}\n${readSaysLine(posting)}` : lines, {
+					ok: true,
+					id: draft.id,
+					items: draft.state.items.length,
+				});
 			}
 
 			if (params.action === "decide") {
