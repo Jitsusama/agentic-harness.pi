@@ -117,6 +117,43 @@ describe("an ask for a secret", () => {
 		expect(readdirSync(dir)).toEqual([]);
 	});
 
+	// Joel, 10 December, through WCJQSG 79c31df9: what he reads in the
+	// dialog is what runs, on a room and on his own machine alike.
+	it.each([
+		["an escape in its why", { why: "To read it.\u001b[2K" }],
+		["a mark that turns the reading order in its why", { why: "a\u202Eb" }],
+		["a line separator in its why", { why: "a\u2028b" }],
+		["a control in its item", { item: "op://Work/Regis\u0007try/token" }],
+		["an escape in a word of its command", { argv: ["curl", "a\u001b[1Ab"] }],
+		[
+			"a mark that turns the reading order in a word of its command",
+			{ argv: ["sh", "-c", "echo \u202Egnp.exe"] },
+		],
+		[
+			"a mark that isn't shown in a word of its command",
+			{ argv: ["curl", "exam\u200Bple.com"] },
+		],
+	])(
+		"is refused before it's written when it holds %s, made here or sent from another machine",
+		(_what, change) => {
+			for (const from of [undefined, "room-8"]) {
+				expect(
+					() => putAsk(asks, { ...ask, ...change, from }),
+					`from ${from}`,
+				).toThrow("the ask holds a character that isn't shown as it is");
+			}
+			expect(readdirSync(dir)).toEqual([]);
+		},
+	);
+
+	it("may break a line or tab in a word of its command, as a script does", () => {
+		const argv = ["sh", "-c", "curl example.com |\n\tsort"];
+
+		const { file } = putAsk(asks, { ...ask, argv });
+
+		expect(JSON.parse(readFileSync(file, "utf8")).argv).toEqual(argv);
+	});
+
 	it("from another machine says the machine and names no folder here, whatever folder it was given", () => {
 		const { file } = putAsk(asks, { ...ask, from: "room-8" });
 		const bare = putAsk(asks, { ...ask, tree: undefined, from: "room-8" });
