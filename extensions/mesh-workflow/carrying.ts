@@ -75,10 +75,11 @@ import type {
 import { spawnExec } from "../../lib/core/exec/index.ts";
 import { hosted } from "../../lib/core/session/index.ts";
 import { isRoom } from "../../lib/internal/away/room.ts";
+import type { AboveGathered } from "../../lib/internal/carry/above.ts";
 import {
-	type CarriedAbove,
-	readmesAboveHere,
-} from "../../lib/internal/carry/above.ts";
+	aboveOnThisMachine,
+	tellAboveLeft,
+} from "../../lib/internal/carry/above-left.ts";
 import { carryAway } from "../../lib/internal/carry/carry-away.ts";
 import {
 	type FailedStep,
@@ -124,7 +125,7 @@ import {
 import { neverLeft } from "../../lib/internal/carry/went.ts";
 import { packageRoot } from "../../lib/internal/fence/installed-only.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
-import { questsDir, roomShared } from "../../lib/internal/paths.ts";
+import { roomShared } from "../../lib/internal/paths.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import {
@@ -161,8 +162,8 @@ export interface CarryingPlaces {
 	readonly env?: NodeJS.ProcessEnv;
 	/** The quest's remembered facts; this machine's memory store's by default. */
 	readonly notes?: (quest: string) => Promise<readonly CarriedNote[]>;
-	/** The README of each quest above it; read from this machine's quests by default. */
-	readonly above?: (quest: string) => readonly CarriedAbove[];
+	/** What it takes and leaves of the quests above it; as this machine holds them by default. */
+	readonly above?: (quest: string) => AboveGathered;
 	/**
 	 * Writes a note into the session's conversation, which its carry then
 	 * takes with it; with none, nothing is said there.
@@ -607,6 +608,7 @@ async function carriedOut(
 		},
 		places.note,
 	);
+	await tellAboveLeft(gathered.left, to, places.note);
 	const carried = await timedAct(
 		Date,
 		(timed) => keepTiming(WHO, handover, timed),
@@ -696,7 +698,7 @@ async function gatheredFor(
 			quest,
 			trees: await treesHeldByNow(id),
 			notes: await (places.notes ?? questNotes)(quest),
-			above: (places.above ?? questsAbove)(quest),
+			...(places.above ?? aboveOnThisMachine)(quest),
 		}));
 	} catch (error) {
 		// It never throws, so the gathering's own error is the one that goes on.
@@ -712,12 +714,11 @@ const WHO = "carry";
 const GATHER = "gather";
 
 /** What a session's carry takes, gathered before its time starts. */
-interface Gathered {
+interface Gathered extends AboveGathered {
 	readonly id: string;
 	readonly quest: string;
 	readonly trees: readonly string[];
 	readonly notes: readonly CarriedNote[];
-	readonly above: readonly CarriedAbove[];
 }
 
 /**
@@ -777,14 +778,6 @@ async function questNotes(quest: string): Promise<CarriedNote[]> {
 		await recordOwed(store, quest);
 		await store.close();
 	}
-}
-
-/**
- * The README of each quest above `quest`, as this machine's quests
- * hold them, or as an earlier carry brought them here.
- */
-function questsAbove(quest: string): CarriedAbove[] {
-	return readmesAboveHere(questsDir(), questWorkspacesRoot(), quest);
 }
 
 /** Waits until the session is between runs, or throws once it never is. */

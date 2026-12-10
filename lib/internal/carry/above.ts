@@ -14,7 +14,9 @@
  * quest, names a parent or an orchestrator by anything but a quest's
  * id, is longer than {@link ABOVE_LARGEST}, or keeps its documents
  * home (kept-home.ts): of such a quest no more than its id leaves its
- * machine, so neither it nor what is above it goes.
+ * machine, so neither it nor what is above it goes. Each such quest
+ * is named with why ({@link aboveGathered}), so the session is told
+ * before it leaves which of its lead's rules it arrives without.
  *
  * Read on the other machine, what a done file names is trusted for
  * nothing: a fenced command can write the handover, so each is checked
@@ -62,43 +64,80 @@ const MOST_LOOKED_AT = MOST_ABOVE * 4;
 /** The longest README a carry takes, in characters. */
 export const ABOVE_LARGEST = 1024 * 1024;
 
+/** A quest above the carried one whose README a carry leaves, and why. */
+export interface AboveLeft {
+	readonly quest: string;
+	/** Why, as the session is told it: the end of a sentence. */
+	readonly why: string;
+}
+
+/** What a carry takes of the quests above one, and what it leaves. */
+export interface AboveGathered {
+	/** The README of each it takes, the nearest first. */
+	readonly above: CarriedAbove[];
+	/** Each it names and doesn't take; none above one of these is looked at. */
+	readonly left: AboveLeft[];
+}
+
 /**
  * The README of each quest above `quest`, the nearest first, as `read`
  * gives each by id: the orchestrator a README names, which wins over
  * its parents while it orchestrates, then its parent, and so on up
- * from each one taken.
+ * from each one taken. With them, each quest so named whose README
+ * isn't taken, and why: the chain stops there, so what is above it is
+ * neither taken nor named.
  */
+export function aboveGathered(
+	quest: string,
+	read: (id: string) => string | undefined,
+): AboveGathered {
+	const above: CarriedAbove[] = [];
+	const left: AboveLeft[] = [];
+	const seen = new Set([quest]);
+	const next = namedIn(read(quest));
+	for (let at = 0; at < next.length; at++) {
+		const id = next[at] ?? "";
+		if (seen.has(id)) continue;
+		seen.add(id);
+		if (above.length >= MOST_ABOVE) {
+			left.push({
+				quest: id,
+				why: `a carry takes the READMEs of ${MOST_ABOVE} quests above one and no more`,
+			});
+			continue;
+		}
+		const readme = read(id);
+		const why = whyLeft(id, readme);
+		if (readme === undefined || why !== undefined) {
+			left.push({ quest: id, why: why ?? NONE_HERE });
+			continue;
+		}
+		above.push({ quest: id, readme });
+		next.push(...namedIn(readme));
+	}
+	return { above, left: left.slice(0, 0) };
+}
+
+/** The README of each quest above `quest` that a carry takes ({@link aboveGathered}). */
 export function readmesAbove(
 	quest: string,
 	read: (id: string) => string | undefined,
 ): CarriedAbove[] {
-	const above: CarriedAbove[] = [];
-	const seen = new Set([quest]);
-	const next = namedIn(read(quest));
-	for (let at = 0; at < next.length && above.length < MOST_ABOVE; at++) {
-		const id = next[at] ?? "";
-		if (seen.has(id)) continue;
-		seen.add(id);
-		const readme = read(id);
-		if (readme === undefined || !holdsUp({ quest: id, readme })) continue;
-		above.push({ quest: id, readme });
-		next.push(...namedIn(readme));
-	}
-	return above;
+	return aboveGathered(quest, read).above;
 }
 
 /**
- * The README of each quest above `quest` as this machine holds them:
- * the quests root's at `quests`, or, where a carry brought `quest`
- * here and is carrying it on, the copies that carry laid beside the
- * scratches at `workspaces`.
+ * What a carry takes and leaves of the quests above `quest` as this
+ * machine holds them: the quests root's at `quests`, or, where a carry
+ * brought `quest` here and is carrying it on, the copies that carry
+ * laid beside the scratches at `workspaces`.
  */
-export function readmesAboveHere(
+export function aboveGatheredHere(
 	quests: string,
 	workspaces: string,
 	quest: string,
-): CarriedAbove[] {
-	return readmesAbove(quest, (id) => {
+): AboveGathered {
+	return aboveGathered(quest, (id) => {
 		try {
 			return readFileSync(
 				readmeFor(quests, id, { workspaces, quest }).path,
@@ -109,6 +148,15 @@ export function readmesAboveHere(
 			return undefined;
 		}
 	});
+}
+
+/** The README of each quest above `quest` as this machine holds them. */
+export function readmesAboveHere(
+	quests: string,
+	workspaces: string,
+	quest: string,
+): CarriedAbove[] {
+	return aboveGatheredHere(quests, workspaces, quest).above;
 }
 
 /** The quests a README names above its own: its orchestrator, then its parent. */
@@ -130,10 +178,32 @@ function namedAbove(said: QuestFrontMatter): string[] {
  * reader follows those names into the quests root.
  */
 function holdsUp(one: CarriedAbove): boolean {
-	if (!isQuest(one.quest) || one.readme.length > ABOVE_LARGEST) return false;
-	if (readmeKeepsHome(one.readme)) return false;
-	const said = parseQuestFrontMatter(one.readme)?.frontMatter;
-	return said?.id === one.quest && namedAbove(said).every(isQuest);
+	return whyLeft(one.quest, one.readme) === undefined;
+}
+
+/** Why a README that isn't on this machine is left. */
+const NONE_HERE = "this machine holds no README of it";
+
+/**
+ * Why the README `readme` of `quest` may not go or be laid, as the end
+ * of a sentence, or nothing where it may; nothing too where there is
+ * none to judge.
+ */
+function whyLeft(
+	quest: string,
+	readme: string | undefined,
+): string | undefined {
+	if (readme === undefined) return undefined;
+	if (!isQuest(quest)) return "it is named by what is no quest's id";
+	if (readme.length > ABOVE_LARGEST) {
+		return `its README is longer than the ${ABOVE_LARGEST} characters a carry takes`;
+	}
+	if (readmeKeepsHome(readme)) return "it keeps its documents home";
+	const said = parseQuestFrontMatter(readme)?.frontMatter;
+	if (said?.id !== quest) return "its README doesn't name it as its id";
+	return namedAbove(said).every(isQuest)
+		? undefined
+		: "its README names a parent or an orchestrator by what is no quest's id";
 }
 
 /**

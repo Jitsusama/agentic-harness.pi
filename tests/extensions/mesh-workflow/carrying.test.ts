@@ -139,7 +139,10 @@ describe("carrying a steered session's work", () => {
 				notes: async (quest) => [
 					{ text: `what ${quest} learned`, tags: ["move"] },
 				],
-				above: (quest) => [{ quest: LEAD, readme: `above ${quest}\n` }],
+				above: (quest) => ({
+					above: [{ quest: LEAD, readme: `above ${quest}\n` }],
+					left: [],
+				}),
 			},
 		);
 
