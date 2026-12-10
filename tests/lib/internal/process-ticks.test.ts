@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { NestedListing } from "../../../lib/internal/process/nested.ts";
 import { MACHINES_OWN } from "../../../lib/internal/process/pid-namespace.ts";
 import {
+	holderStanding,
 	inItsSpace,
 	listedOnce,
 	type Nested,
@@ -464,6 +465,97 @@ describe("one listing of the processes below, handed out again", () => {
 		expect(await nested(0)).toBeUndefined();
 		expect(await nested(0)).toBeUndefined();
 		expect(read).toBe(2);
+	});
+});
+
+// A harness from before namespaces were kept wrote such records, and
+// its seats still run on rooms whose newer readers sit beside them.
+describe("a holder whose record names no pid namespace", () => {
+	/** A holder's standing to `facts`, and how often it was said untold. */
+	async function asked(
+		owner: SpacedOwner,
+		facts: TickFacts,
+	): Promise<{ standing: string; untold: number }> {
+		let untold = 0;
+		const standing = await holderStanding(owner, facts, () => {
+			untold += 1;
+		});
+		return { standing, untold };
+	}
+
+	it("is not ended by a reader in a seat that can't find it", async () => {
+		const beside = reader(SEAT_A, { 2: 900 });
+
+		expect(
+			await asked(seat(500), beside),
+			"it may be another seat's pid 2, still running where this reader can't see",
+		).toEqual({ standing: "unknown", untold: 1 });
+	});
+
+	it("is not ended there by a listing that holds nobody like it", async () => {
+		const beside = reader(SEAT_A, { 2: 900 }, async () =>
+			listing({ pid: 3, ticks: 500 }),
+		);
+
+		expect(
+			await asked(seat(500), beside),
+			"a seat's listing holds only what is counted below it",
+		).toEqual({ standing: "unknown", untold: 1 });
+	});
+
+	it("runs where the reader finds it below", async () => {
+		const over = reader(SEAT_A, { 2: 900 }, async () =>
+			listing({ pid: 2, ticks: 500, pidSpace: SEAT_B }),
+		);
+
+		expect(await asked(seat(500), over)).toEqual({
+			standing: "running",
+			untold: 0,
+		});
+	});
+
+	it("runs where the reader's own table holds it at its start", async () => {
+		const same = reader(SEAT_A, { 2: 500 });
+
+		expect(await asked(seat(500), same)).toEqual({
+			standing: "running",
+			untold: 0,
+		});
+	});
+
+	it("has ended to the machine's first namespace, which saw every process", async () => {
+		const above = reader(MACHINES_OWN, { 2: 7 }, async () =>
+			listing({ pid: 3, ticks: 500, pidSpace: SEAT_B }),
+		);
+
+		expect(await asked(seat(500), above)).toEqual({
+			standing: "gone",
+			untold: 0,
+		});
+	});
+
+	it("has ended where its record names another boot", async () => {
+		const beside = reader(SEAT_A, { 2: 900 });
+
+		expect(
+			await asked({ ...seat(500), bootId: "boot-before" }, beside),
+			"no process outlives the boot it started in",
+		).toEqual({ standing: "gone", untold: 0 });
+	});
+
+	it("is ended by the namespace its record names, as any other", async () => {
+		const same = reader(SEAT_A, { 2: 900 });
+
+		expect(await asked(seat(500, SEAT_A), same)).toEqual({
+			standing: "gone",
+			untold: 0,
+		});
+	});
+
+	it("is still ended there for whoever frees nothing by it", async () => {
+		const beside = reader(SEAT_A, { 2: 900 });
+
+		expect(await tickedStanding(seat(500), beside)).toBe("gone");
 	});
 });
 

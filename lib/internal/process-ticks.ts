@@ -314,6 +314,23 @@ export async function tickedStanding(
 }
 
 /**
+ * {@link tickedStanding} for whoever would free what the record holds.
+ * A record that names no pid namespace, as a harness from before they
+ * were kept wrote, can't be told by a reader outside the machine's
+ * first namespace from one counted elsewhere and still running: not
+ * found there it reads "unknown", which whoever frees something reads
+ * as still there, and `untold` is told so. The machine's first
+ * namespace sees every process and ends it as before.
+ */
+export async function holderStanding(
+	owner: SpacedOwner,
+	facts: TickFacts = tickFacts,
+	_untold?: () => void,
+): Promise<Standing> {
+	return tickedStanding(owner, facts);
+}
+
+/**
  * Where a recorded process stands by the reader's own table of pids
  * alone, which is the only table a signal is sent through: "running"
  * here means the pid the record names is that process to this reader.

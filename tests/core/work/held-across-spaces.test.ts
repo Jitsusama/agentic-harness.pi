@@ -141,3 +141,67 @@ it("two seats started in the same second are two holders", async () => {
 		"a room starts its seats together, each pid 2 at that second, and one is not the other",
 	).toEqual([holder]);
 });
+
+/** A pi of a harness from before namespaces were kept, started `at`. */
+function beforeSpaces(at: number): TickFacts {
+	return { alive: () => true, startedAt: async () => at };
+}
+
+/** That pi takes the tree up, its record naming no namespace. */
+async function heldBeforeSpaces(): Promise<
+	ReturnType<typeof createTreeMemory>
+> {
+	const memory = createTreeMemory(join(root, "records"));
+	await memory.rememberHeldByUs(
+		{ path, identity: { key: "shared", shareable: true }, providerId: "git" },
+		beforeSpaces(B_STARTED),
+	);
+	return memory;
+}
+
+/** The trees `facts` reads as held, and those held on no word. */
+async function heldTo(
+	memory: ReturnType<typeof createTreeMemory>,
+	facts: TickFacts,
+): Promise<{ held: string[]; untold: string[] }> {
+	const untold: string[] = [];
+	const held = await memory.heldNow(facts, (tree) => untold.push(tree.path));
+	return { held: held.map((tree) => tree.path), untold };
+}
+
+it("a seat can't end a holder whose record names no namespace, and says so", async () => {
+	const memory = await heldBeforeSpaces();
+
+	expect(
+		await heldTo(memory, seat(SEAT_A, A_STARTED)),
+		"the holder may be another seat's pi, which this seat's table and /proc never show",
+	).toEqual({ held: [path], untold: [path] });
+	expect(await memory.otherHolders(path, seat(SEAT_A, A_STARTED))).toEqual([
+		{ pid: process.pid, startedAt: B_STARTED },
+	]);
+});
+
+it("the machine's first namespace finds such a holder below it, on its word", async () => {
+	const memory = await heldBeforeSpaces();
+
+	expect(
+		await heldTo(memory, above({ startedAt: B_STARTED, pidSpace: SEAT_B })),
+	).toEqual({ held: [path], untold: [] });
+});
+
+it("the machine's first namespace ends such a holder once no process below is it", async () => {
+	const memory = await heldBeforeSpaces();
+
+	expect(
+		await heldTo(memory, above({ startedAt: A_STARTED, pidSpace: SEAT_A })),
+	).toEqual({ held: [], untold: [] });
+});
+
+it("a reader that reads no namespace ends such a holder as before", async () => {
+	const memory = await heldBeforeSpaces();
+
+	expect(await heldTo(memory, beforeSpaces(A_STARTED))).toEqual({
+		held: [],
+		untold: [],
+	});
+});

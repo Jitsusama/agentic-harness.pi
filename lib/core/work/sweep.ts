@@ -598,6 +598,19 @@ export interface SweepOutcome {
 	 */
 	endedStood?: number;
 	/**
+	 * How many trees it left held because a holder's record names no pid
+	 * namespace and the sweep ran outside the machine's first, where it
+	 * can't tell such a holder ended from one counted elsewhere.
+	 */
+	heldUntold?: number;
+	/**
+	 * How many more it left held with no holder seen running, since one
+	 * couldn't be told ended for another reason: a listing of the
+	 * machine's processes that missed some, or was no later than the
+	 * record.
+	 */
+	heldUnseen?: number;
+	/**
 	 * What the node's word of how sessions stand kept, and how many trees
 	 * it said nothing of were judged as before, where a node was asked.
 	 */

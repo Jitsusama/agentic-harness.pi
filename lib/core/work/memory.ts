@@ -118,8 +118,16 @@ export interface TreeMemory {
 	 * share one directory. This is the narrower question tidy asks, and only
 	 * tidy: whether taking the directory away would pull it out from under
 	 * somebody.
+	 *
+	 * `untold` is told each tree held though no holder of it was seen
+	 * running, since one couldn't be told ended; `spaceless` where that
+	 * is only because a holder's record names no pid namespace and this
+	 * reader, outside the machine's first, can't say whether it ended.
 	 */
-	heldNow(facts?: ProcessFacts): Promise<readonly HeldTree[]>;
+	heldNow(
+		facts?: ProcessFacts,
+		untold?: (tree: HeldTree, spaceless: boolean) => void,
+	): Promise<readonly HeldTree[]>;
 	/**
 	 * Those whose record does not say who cut them.
 	 *
