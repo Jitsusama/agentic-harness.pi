@@ -668,10 +668,10 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 					: undefined;
 			// A bare lease is read when git runs. After a road that failed,
 			// which may have run for minutes and fetched, that would lease
-			// what arrived meanwhile, so the lease read before it is named.
-			const bare =
-				checked === undefined &&
-				(roadFailed === undefined || leased === undefined);
+			// what arrived meanwhile, so the lease read before it is named:
+			// where none was read, the branch as absent, which replaces
+			// nothing the remote holds and still lets a first push go.
+			const bare = checked === undefined && roadFailed === undefined;
 			if (options.replace) {
 				args.push(
 					bare

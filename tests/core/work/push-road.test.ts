@@ -61,7 +61,7 @@ function pushOf(over: Partial<RoadPush> = {}): RoadPush {
 /**
  * Git as a tree answers it, whose remote says `topic` is at each of
  * `reads` in turn, the last one from then on; `undefined` is a remote
- * that can't be read.
+ * that can't be read, and `""` one that was read and holds no `topic`.
  */
 function remoteReading(...reads: (string | undefined)[]) {
 	let asked = 0;
@@ -76,7 +76,11 @@ function remoteReading(...reads: (string | undefined)[]) {
 		asked += 1;
 		return read === undefined
 			? { code: 128, stdout: "", stderr: "fatal: unable to access\n" }
-			: { code: 0, stdout: `${read}\trefs/heads/topic\n`, stderr: "" };
+			: {
+					code: 0,
+					stdout: read === "" ? "" : `${read}\trefs/heads/topic\n`,
+					stderr: "",
+				};
 	};
 	return { exec, calls: faked.calls };
 }
@@ -456,6 +460,69 @@ describe("a push on its checkout's road", () => {
 		expect(reason, "the road's own chatter is left out").not.toContain(
 			"carried in 4 s",
 		);
+	});
+
+	// A carrier's own tools exit 10 for faults of theirs, and a refusal
+	// ends the push: unread, it is a failure, and git tries.
+	it("has failed where the road says refused and the remote can't be read back", async () => {
+		const { exec } = remoteReading(OLD, undefined);
+		const { runRoad } = roadEnding({ code: 10, stderr: "carrier: no route\n" });
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		const fared = await road(pushOf());
+
+		expect(fared?.kind).toBe("failed");
+		const why = fared?.kind === "failed" ? fared.why : "";
+		expect(why).toContain("exited 10");
+		expect(why).toContain("origin could not be read");
+		expect(why).toContain("carrier: no route");
+	});
+
+	it("keeps the remote's words first where such a refusal went unread", async () => {
+		// The road puts the remote's words on stdout: ten lines of its
+		// own account on stderr must not crowd them out.
+		const { exec } = remoteReading(OLD, undefined);
+		const { runRoad } = roadEnding({
+			code: 10,
+			stdout: " ! [rejected]        topic -> topic (non-fast-forward)\n",
+			stderr: Array.from({ length: 12 }, (_, at) => `carrying ${at}`).join(
+				"\n",
+			),
+		});
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		const fared = await road(pushOf());
+
+		const why = fared?.kind === "failed" ? fared.why : "";
+		expect(why).toContain("its word that origin refused the push");
+		expect(why).toContain(
+			" ! [rejected]        topic -> topic (non-fast-forward)",
+		);
+	});
+
+	it("has failed where the road says refused and git could say no commit", async () => {
+		const { exec } = remoteReading(OLD);
+		const { runRoad } = roadEnding({ code: 10, stdout: "rejected\n" });
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		const fared = await road(pushOf({ pushing: undefined }));
+
+		expect(fared?.kind).toBe("failed");
+		const why = fared?.kind === "failed" ? fared.why : "";
+		// Nobody asked the remote, so it isn't said to be unreadable.
+		expect(why).not.toContain("could not be read");
+		expect(why).toContain("git could name no commit to ask origin for");
+	});
+
+	it("is refused where the road says so of a remote read to hold no such branch", async () => {
+		const { exec } = remoteReading("");
+		const { runRoad } = roadEnding({
+			code: 10,
+			stdout: " ! [remote rejected] topic -> topic (protected)\n",
+		});
+		const road = createPushRoad({ exec, roads: roadsOf(ROAD), runRoad });
+
+		expect((await road(pushOf()))?.kind).toBe("refused");
 	});
 
 	it("is sent where the road says refused yet the remote holds the commit", async () => {

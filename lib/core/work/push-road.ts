@@ -42,6 +42,7 @@
 
 import { loadPackageConfig } from "../../internal/config/loader.ts";
 import { packageConfigPath } from "../../internal/paths.ts";
+import { isRecord } from "../../internal/record.ts";
 import {
 	EXIT_TIMED_OUT,
 	type Exec,
@@ -49,12 +50,24 @@ import {
 	spawnExec,
 } from "../exec/index.ts";
 import { byGitFolder, WORK_SLUG } from "./fetch-rule-config.ts";
+import { withoutTrailingSlash } from "./fetch-rules.ts";
 import { type PushCheck, parseWorkRuns } from "./push-checks.ts";
 import { boundedTail, lastLines } from "./said-tail.ts";
+import { oneLine } from "./stranded.ts";
 import { ask } from "./tree-git.ts";
 
-/** How a checkout's pushes are carried: shell text, and how long it may run. */
-export type PushRoad = PushCheck;
+/**
+ * How a checkout's pushes are carried: shell text, how long it may
+ * run, and a sentence of the road's own where its entry holds one,
+ * said where a push is turned toward the road. What was wrong with
+ * the sentence as written is kept with the road and said where the
+ * sentence would be, since it is that checkout's to hear and no
+ * other's.
+ */
+export type PushRoad = PushCheck & {
+	readonly says?: string;
+	readonly saysWrong?: string;
+};
 
 /** What a road exits with when the remote itself refused the push. */
 const ROAD_REMOTE_REFUSED = 10;
@@ -137,13 +150,77 @@ export interface ParsedPushRoads {
 	readonly problems: readonly string[];
 }
 
+/** The longest sentence a road's entry may have said for it. */
+const MOST_SAID = 300;
+
+/** The first and last code units that are half of a pair. */
+const HALF_FIRST = 0xd800;
+const HALF_LAST = 0xdfff;
+
+/** Whether `one`, a character as a string is walked, is half a pair alone. */
+function loneHalf(one: string): boolean {
+	const code = one.charCodeAt(0);
+	return one.length === 1 && code >= HALF_FIRST && code <= HALF_LAST;
+}
+
+/**
+ * A road's sentence as its entry wrote it under `folder`: one plain
+ * line of whole characters, at most {@link MOST_SAID} long, and what
+ * was wrong with it. Control characters, every kind of line break and
+ * the marks that turn text's direction go, as does half a character
+ * written alone, and the cut never splits one: the sentence is said
+ * in a tool's answer, where a lone half can make a provider refuse
+ * every later request (`said-tail.ts`).
+ */
+function saidOf(
+	folder: string,
+	says: unknown,
+): Pick<PushRoad, "says" | "saysWrong"> {
+	if (says === undefined) return {};
+	const where = `work.pushRoads.${oneLine(folder)}`;
+	if (typeof says !== "string") {
+		return { saysWrong: `${where}: says is not text, so the road says none.` };
+	}
+	const whole = [...oneLine(says)].filter((one) => !loneHalf(one)).join("");
+	const line = whole.split(/\s+/).filter(Boolean).join(" ");
+	let said = "";
+	for (const one of line) {
+		if (said.length + one.length > MOST_SAID) {
+			return {
+				says: said,
+				saysWrong: `${where}: says is past ${MOST_SAID} characters, so its first ${MOST_SAID} are said.`,
+			};
+		}
+		said += one;
+	}
+	return said === "" ? {} : { says: said };
+}
+
 /**
  * The push roads a `work` section gives, written and bounded as its
  * push checks are; an entry that isn't one is reported and left out.
+ * A road's own sentence (`says`) is read from the entry the road
+ * itself came from, never from another spelling of its folder. One
+ * written wrong is no problem of the section's: those are said to a
+ * checkout with no road as a road that could not be read, and a
+ * sentence is no reason for a push to lose its road or for another
+ * checkout's to be faulted.
  */
 export function parseWorkPushRoads(section: unknown): ParsedPushRoads {
 	const { runs, problems } = parseWorkRuns(section, "pushRoads");
-	return { roads: runs, problems };
+	const listed = isRecord(section) ? section.pushRoads : undefined;
+	if (!isRecord(listed)) return { roads: runs, problems };
+	const roads: Record<string, PushRoad> = {};
+	for (const [folder, entry] of Object.entries(listed)) {
+		// Each entry is read alone, so the road a folder keeps is the last
+		// entry that is one, with that entry's sentence or none.
+		const own = parseWorkRuns({ pushRoads: { [folder]: entry } }, "pushRoads");
+		const at = withoutTrailingSlash(folder);
+		const road = Object.hasOwn(own.runs, at) ? own.runs[at] : undefined;
+		if (road === undefined || !isRecord(entry)) continue;
+		roads[at] = { ...road, ...saidOf(folder, entry.says) };
+	}
+	return { roads, problems };
 }
 
 /**
@@ -247,13 +324,25 @@ async function remoteAt(exec: Exec, push: RoadPush): Promise<RemoteRead> {
  * of the carrying, as a failed push check is, since ten lines of
  * carrying hid the one line saying why. A remote's refusal is said by
  * stdout, where a road puts the remote's words, and by its errors
- * only where it put nothing there.
+ * only where it put nothing there. A refusal the remote could not be
+ * read back for is a failure, but is said by stdout first and then its
+ * errors, so the remote's words, if those they are, are not crowded
+ * out.
  */
-function roadSaid(ran: ExecResult, saying: "refusal" | "failure"): string {
+function roadSaid(
+	ran: ExecResult,
+	saying: "refusal" | "unread refusal" | "failure",
+): string {
 	const out = ran.stdout.trimEnd();
 	const err = ran.stderr.trimEnd();
 	const [first, then] =
-		saying === "failure" ? [err, out] : out === "" ? [err, ""] : [out, ""];
+		saying === "failure"
+			? [err, out]
+			: saying === "unread refusal"
+				? [out, err]
+				: out === ""
+					? [err, ""]
+					: [out, ""];
 	const led = lastLines(first, ROAD_TAIL_LINES);
 	const rest = lastLines(then, ROAD_TAIL_LINES - led.lines.length);
 	const tail = boundedTail([...led.lines, ...rest.lines]);
@@ -289,20 +378,25 @@ function roadFailed(
 	after: RemoteRead,
 ): string {
 	const { remote, branch } = push;
+	const claimed = ran.code === ROAD_REMOTE_REFUSED;
 	const ended =
 		ran.code === 0
 			? "said the push was made"
 			: ran.code === EXIT_TIMED_OUT
 				? `ran past its ${road.seconds} seconds and was stopped`
-				: `exited ${ran.code}`;
+				: claimed
+					? `exited ${ran.code}, its word that ${remote} refused the push`
+					: `exited ${ran.code}`;
 	const remoteSaid = !after.read
-		? `and ${remote} could not be read to see whether it holds the commit`
+		? push.pushing === undefined
+			? `and git could name no commit to ask ${remote} for`
+			: `and ${remote} could not be read to see whether it holds the commit`
 		: ran.code !== 0
 			? `and ${remote} does not hold the commit`
 			: after.at === undefined
 				? `yet ${remote} holds no ${branch}`
 				: `yet ${remote} reads ${branch} at ${after.at}`;
-	return `its push road (${road.run}) ${ended}, ${remoteSaid}. ${roadSaid(ran, "failure")}`;
+	return `its push road (${road.run}) ${ended}, ${remoteSaid}. ${roadSaid(ran, claimed ? "unread refusal" : "failure")}`;
 }
 
 /**
@@ -315,9 +409,12 @@ function roadFailed(
  * a road cut off after the remote answered has pushed, and one that
  * says it pushed while the remote reads another commit has not. The
  * remote is read back before a road's refusal is believed too, since
- * a carrier's own tools exit 10 for faults of theirs. Only where the
- * remote can't be read back is a road that ended well taken at its
- * word, as it reads the remote itself before it ends so.
+ * a carrier's own tools exit 10 for faults of theirs: a refusal ends
+ * the push, so it is believed only of a remote that was read back and
+ * lacks the commit, and a road that says it of one that can't be read
+ * has failed, which leaves the push to git. Only where the remote
+ * can't be read back is a road that ended well taken at its word, as
+ * it reads the remote itself before it ends so.
  */
 export function createPushRoad(
 	deps: RoadDeps,
@@ -355,7 +452,7 @@ export function createPushRoad(
 			pushing === undefined ? { read: false } : await remoteAt(exec, push);
 		const holds = after.read && after.at === pushing;
 		if (holds) return { kind: "sent", road: road.run };
-		if (ran.code === ROAD_REMOTE_REFUSED) {
+		if (ran.code === ROAD_REMOTE_REFUSED && after.read) {
 			return { kind: "refused", reason: remoteRefused(push, ran) };
 		}
 		if (ran.code === 0 && !after.read) return { kind: "sent", road: road.run };
