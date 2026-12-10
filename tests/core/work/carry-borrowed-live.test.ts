@@ -10,7 +10,13 @@
  */
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -36,6 +42,17 @@ const exec = (command: string, args: readonly string[]) =>
 const endingAt =
 	(word: string, said: Said) => (command: string, args: readonly string[]) =>
 		args.includes(word) ? Promise.resolve(said) : exec(command, args);
+
+/** The exec above, but for a git asked of the store with `word`, which ends as `said`. */
+const storeEndingAt =
+	(word: string, said: Said) => (command: string, args: readonly string[]) =>
+		args[0]?.startsWith("--git-dir=") === true &&
+		args.some((arg) => arg.startsWith(word))
+			? Promise.resolve(said)
+			: exec(command, args);
+
+/** A git that was stopped before it answered. */
+const STOPPED: Said = { code: 143, stdout: "", stderr: "" };
 
 /** Where the tree's origin is said to be. */
 const ORIGIN = "https://example.com/r.git";
@@ -128,6 +145,13 @@ describe("bundling a tree that views no remote, told its machine's store", () =>
 			await git(lender, "rev-parse", "FETCH_HEAD"),
 			"a repository holding the store's branch takes the bundle",
 		).toBe(head);
+		// What a bundle stands on opens its file, a line each, before its pack.
+		const opens = readFileSync(join(into, "topic-tree.bundle"))
+			.subarray(0, 400)
+			.toString("latin1");
+		expect(opens, "the file itself stands on the store's branch").toContain(
+			`\n-${main}`,
+		);
 	});
 
 	it("bundles nothing where it stands on the store's own branch", async () => {
@@ -198,6 +222,57 @@ describe("bundling a tree that views no remote, told its machine's store", () =>
 		});
 	});
 
+	it("bundles what the store's view of a remote holds where its address is written another way", async () => {
+		const { lender, store, tree, main } = await borrowing();
+		const ahead = await viewedBy(lender, "upstream", "https://example.com/r");
+		await git(tree, "reset", "-q", "--hard", ahead);
+		await commit(tree, "work");
+		const into = folder("handover");
+
+		const outcome = await bundleTree(exec, tree, into, "topic-tree", store);
+
+		expect(
+			outcome,
+			"only an address written as the tree writes it is taken for its origin",
+		).toMatchObject({
+			kind: "bundled",
+			carried: { commits: 2, needs: [{ commit: main, on: "origin/main" }] },
+		});
+	});
+
+	// A need is named by its branch alone, and a view under a remote
+	// whose name holds a slash reads as a branch of another name.
+	it("bundles what only the store's view of a remote with a slash in its name holds", async () => {
+		const { lender, store, tree, main } = await borrowing();
+		const ahead = await viewedBy(lender, "team/up", ORIGIN);
+		await git(tree, "reset", "-q", "--hard", ahead);
+		await commit(tree, "work");
+		const into = folder("handover");
+
+		const outcome = await bundleTree(exec, tree, into, "topic-tree", store);
+
+		expect(outcome, "left out, it would be needed under no name").toMatchObject(
+			{
+				kind: "bundled",
+				carried: { commits: 2, needs: [{ commit: main, on: "origin/main" }] },
+			},
+		);
+	});
+
+	it("bundles all of it, as before, where the store is on a branch it doesn't hold", async () => {
+		const { lender, store, tree } = await borrowing();
+		await git(lender, "symbolic-ref", "HEAD", "refs/heads/gone");
+		await commit(tree, "work");
+		const into = folder("handover");
+
+		const outcome = await bundleTree(exec, tree, into, "topic-tree", store);
+
+		expect(outcome, "nothing stands where it would leave out").toMatchObject({
+			kind: "bundled",
+			carried: { commits: 4, needs: [] },
+		});
+	});
+
 	it("bundles all of it, as before, where the store is on no branch", async () => {
 		const { lender, store, tree } = await borrowing();
 		await git(lender, "checkout", "-q", "--detach");
@@ -236,13 +311,13 @@ describe("bundling a tree that views no remote, told no store", () => {
 
 describe("bundling a tree that borrows its history and views a remote", () => {
 	it("leaves out what the remote holds, as any tree's bundle does", async () => {
-		const { lender, tree } = await borrowing();
+		const { lender, store, tree } = await borrowing();
 		const first = await git(lender, "rev-parse", "main~2");
 		await git(tree, "update-ref", "refs/remotes/origin/main", first);
 		await commit(tree, "work");
 		const into = folder("handover");
 
-		const outcome = await bundleTree(exec, tree, into, "topic-tree");
+		const outcome = await bundleTree(exec, tree, into, "topic-tree", store);
 
 		expect(
 			outcome,
@@ -251,6 +326,76 @@ describe("bundling a tree that borrows its history and views a remote", () => {
 			kind: "bundled",
 			carried: { commits: 3, needs: [{ commit: first, on: "origin/main" }] },
 		});
+	});
+});
+
+// Read as a store with nothing to leave out, each of these would send
+// the tree as the whole of what the store holds.
+describe("bundling a tree that views no remote, of a store git didn't finish reading", () => {
+	const refusedFor = async (through: typeof exec) => {
+		const { store, tree } = await borrowing();
+		await commit(tree, "work");
+		const into = folder("handover");
+		const outcome = await bundleTree(through, tree, into, "topic-tree", store);
+		return {
+			store,
+			outcome,
+			written: existsSync(join(into, "topic-tree.bundle")),
+		};
+	};
+
+	it("refuses one whose store couldn't say which branch it is on", async () => {
+		const { store, outcome, written } = await refusedFor(
+			storeEndingAt("symbolic-ref", STOPPED),
+		);
+
+		expect(outcome, "a store that didn't answer is not one on no branch").toEqual(
+			{
+				kind: "refused",
+				reason: `git couldn't say which branch the store at ${store} is on, so what a bundle of topic may leave out isn't known: git exited 143`,
+			},
+		);
+		expect(written, "and no bundle is written").toBe(false);
+	});
+
+	it("refuses one whose store couldn't say where its branch stands", async () => {
+		const { store, outcome, written } = await refusedFor(
+			storeEndingAt("--format=", STOPPED),
+		);
+
+		expect(outcome, "nor is it one that holds nothing").toEqual({
+			kind: "refused",
+			reason: `git couldn't say where the branch of the store at ${store} stands, so what a bundle of topic may leave out isn't known: git exited 143`,
+		});
+		expect(written, "and no bundle is written").toBe(false);
+	});
+
+	it("refuses one whose store couldn't say which branch holds what it leaves out", async () => {
+		const { store, outcome, written } = await refusedFor(
+			storeEndingAt("--contains=", STOPPED),
+		);
+
+		const reason = outcome.kind === "refused" ? outcome.reason : "not refused";
+		expect(
+			reason.replace(/[0-9a-f]{40}/, "COMMIT"),
+			"a need under no name can't be fetched",
+		).toBe(
+			`the store at ${store} named no branch holding COMMIT, which a bundle of topic leaves out, so where it arrives couldn't be told what to fetch first`,
+		);
+		expect(written, "and no bundle is written").toBe(false);
+	});
+
+	it("refuses one git couldn't say views no remote", async () => {
+		const { outcome, written } = await refusedFor(
+			endingAt("--count=1", { ...STOPPED, stderr: "Terminated" }),
+		);
+
+		expect(outcome, "it is not taken for one that views some").toEqual({
+			kind: "refused",
+			reason:
+				"git couldn't say whether its tree views a remote's branch, so what a bundle of topic may leave out isn't known: Terminated",
+		});
+		expect(written, "and no bundle is written").toBe(false);
 	});
 });
 
