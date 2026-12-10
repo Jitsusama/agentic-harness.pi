@@ -924,28 +924,31 @@ export function readParked(
 }
 
 /**
- * The sessions a park marker names, whatever boot wrote it: whom to
- * ask `isParked` of, for the cost of one listing.
+ * The sessions a park marker names, whatever boot wrote it, or nothing
+ * where the folder of markers stands and can't be listed: for whoever
+ * must not take a session it couldn't ask of for one never parked.
  */
 export function parkedSessionsRead(
 	folder: string = parkFolder(),
 ): string[] | undefined {
-	return parkedSessions(folder);
-}
-
-/**
- * The sessions a park marker names, whatever boot wrote it: whom to
- * ask `isParked` of, for the cost of one listing.
- */
-export function parkedSessions(folder: string = parkFolder()): string[] {
 	try {
 		return readdirSync(join(folder, "parked"))
 			.filter((name) => name.endsWith(".json"))
 			.map((name) => name.slice(0, -".json".length));
-	} catch {
+	} catch (error) {
 		// No folder of markers is nothing parked.
-		return [];
+		const code = isRecord(error) ? error.code : undefined;
+		return code === "ENOENT" || code === "ENOTDIR" ? [] : undefined;
 	}
+}
+
+/**
+ * The sessions a park marker names, whatever boot wrote it: whom to
+ * ask `isParked` of, for the cost of one listing. Markers that can't
+ * be listed name nobody to ask.
+ */
+export function parkedSessions(folder: string = parkFolder()): string[] {
+	return parkedSessionsRead(folder) ?? [];
 }
 
 /**

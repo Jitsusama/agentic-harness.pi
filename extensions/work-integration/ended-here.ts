@@ -24,6 +24,12 @@ export function logFolders(
 	return told === undefined || told === own ? [own] : [told, own];
 }
 
+/** The sessions a park marker names, or nothing where none can be listed. */
+function parkedOf(parks: string | undefined): ReadonlySet<string> | undefined {
+	const named = parkedSessionsRead(parks);
+	return named === undefined ? undefined : new Set(named);
+}
+
 /**
  * The sign: why each session asked of can't be counted ended here.
  * `live` names the sessions on the mesh now and those nobody closed,
@@ -43,7 +49,7 @@ export function endedHereSign(
 				folders: reading.folders ?? logFolders(),
 				now: reading.now?.() ?? Date.now(),
 				live: await live(),
-				parked: new Set(parkedSessionsRead(reading.parks)),
+				parked: parkedOf(reading.parks),
 			}),
 	};
 }

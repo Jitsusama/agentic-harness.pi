@@ -17,6 +17,7 @@ import {
 	HERE_NO_SESSION,
 	HERE_NONE_LET_GO,
 	HERE_NOT_BY_CLAIM,
+	HERE_TOO_SLOW,
 	HERE_UNJUDGED,
 	HERE_UNREAD,
 	HERE_WENT,
@@ -384,6 +385,32 @@ describe("what a sweep's count asks of this machine's signs", () => {
 		expect(judged?.fault, "what it failed with is kept to be said").toBe(
 			"the logs' disk gave no answer",
 		);
+	});
+
+	it("counts every tree too slow where a sign gives no answer in the time given", async () => {
+		const judged = await countedHere(
+			counting(["/t/gone", "/t/one"], {
+				went: new Set(["/t/gone"]),
+				withinMs: 10,
+				// Never answered: a disk that hangs on the logs' folder.
+				notEnded: () => new Promise(() => {}),
+			}),
+		);
+
+		expect([...(judged?.stays ?? [])]).toEqual([
+			["/t/gone", HERE_WENT],
+			["/t/one", HERE_TOO_SLOW],
+		]);
+		expect(judged?.ended.size).toBe(0);
+		expect(judged?.fault, "nothing failed").toBeUndefined();
+	});
+
+	it("waits on a sign that answers within the time given", async () => {
+		const judged = await countedHere(
+			counting(["/t/one"], { withinMs: 60_000 }),
+		);
+
+		expect([...(judged?.ended ?? [])]).toEqual(["/t/one"]);
 	});
 
 	it("counts every tree unread where reading the processes throws", async () => {

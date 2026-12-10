@@ -286,7 +286,7 @@ function saysNothing(line: ClaimSaid): boolean {
 }
 
 /** Whether one path is the other, around it or within it. */
-function touches(one: string, other: string): boolean {
+export function touches(one: string, other: string): boolean {
 	const within = (inner: string, outer: string) =>
 		inner.startsWith(outer.endsWith("/") ? outer : `${outer}/`);
 	return one === other || within(one, other) || within(other, one);
@@ -410,12 +410,32 @@ export function judgedByNode(ask: SpentAsk): NodeJudged[] {
 }
 
 /**
- * Those of the asked trees every node says nothing of.
+ * Those of the asked trees every node says nothing of: some line is of
+ * the tree itself, and every line any answer holds of it, of a tree
+ * around it or of one within it says nothing of any session it names.
+ * Narrower than {@link NO_NODE_FREES}, which a tree is judged by at
+ * the first record no line frees, before a later record a node says
+ * more of is looked at. While an answer holds a record that names no
+ * tree, which may be of any, none is one.
  */
 export function unsaidByNodes(
 	ask: Pick<SpentAsk, "answers" | "trees" | "real">,
 ): string[] {
-	return ask.trees.filter(() => false);
+	const lines = ask.answers.flat().map((line) => ({
+		line,
+		at: line.tree === undefined ? undefined : ask.real(line.tree),
+	}));
+	if (lines.some((one) => one.at === undefined)) return [];
+	return ask.trees.filter((tree) => {
+		const at = ask.real(tree);
+		const near = lines.filter(
+			(one) => one.at !== undefined && touches(one.at, at),
+		);
+		return (
+			near.some((one) => one.at === at) &&
+			near.every((one) => saysNothing(one.line))
+		);
+	});
 }
 
 /** Those of the asked trees the node's word counts as spent. */

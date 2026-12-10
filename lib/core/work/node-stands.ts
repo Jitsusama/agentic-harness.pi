@@ -158,6 +158,11 @@ export interface NodeTally {
 	 */
 	unknownHereFault?: string;
 	/**
+	 * How long that reading took, in milliseconds: spent as the run
+	 * ends, after its lock is given back, and in none of its steps.
+	 */
+	unknownHereMs?: number;
+	/**
 	 * Which realm's node the system's own reader couldn't read, why in
 	 * the reader's words, and how many trees the nodes it did read say
 	 * spent were kept for that: a line, said on every run it holds of.

@@ -295,6 +295,28 @@ describe("a claimed tree whose every session no node says anything of", () => {
 		]);
 		expect(outcome.endedLeft, "none is left for the next run").toBeUndefined();
 		expect(outcome.node?.unknownHere).toEqual({ [HERE_WOULD_ASIDE]: 1 });
+		expect(outcome.node?.unknownHereMs, "and says what the reading took").toBe(
+			10 * 60_000,
+		);
+	});
+
+	it("reads no sign before the tree is judged", async () => {
+		const { tree, sweep } = await claimedAndUnknown();
+		const order: string[] = [];
+
+		await sweep({
+			walked: (one) => {
+				if (one.path === tree && !order.includes("judged")) {
+					order.push("judged");
+				}
+			},
+			notEndedHere: async () => {
+				order.push("asked");
+				return new Map();
+			},
+		});
+
+		expect(order).toEqual(["judged", "asked"]);
 	});
 
 	it("leaves what the run kept and took as a run reading no sign leaves it", async () => {

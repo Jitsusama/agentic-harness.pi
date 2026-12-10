@@ -12,8 +12,23 @@
  * read for each such tree and what they say is counted, by reason, so
  * whoever owns the disk can see what a run that went by them would put
  * aside before any run does. Nothing here takes a tree, puts work
- * aside or changes what keeps one.
+ * aside or changes what keeps one, and a sweep asks it only once its
+ * own judging is done, for no longer than it gives it.
+ *
+ * Each reason is the sign's own: what the logs, the park markers and
+ * whatever weighs a carry say is counted in their words, so a reader
+ * can tell a quest that never carried from a carry under way. A count
+ * is of one run's trees and can't be added to another run's.
+ *
+ * Not yet read: a conversation that rolled over lives on under a new
+ * session, and the record of a tree it never asked for again names
+ * only the old one, whose log is never written again. After a week
+ * that reads here as ended, so no rule may go by these signs until
+ * a session's later logs are followed.
  */
+
+import { settledWithin } from "../../internal/settled.ts";
+import { touches } from "./node-frees.ts";
 
 /** Why not, where no claim lets idle rules take any tree this run. */
 export const HERE_NONE_LET_GO =
@@ -54,6 +69,10 @@ export const HERE_NOT_BY_CLAIM =
 
 /** Why none is counted, where reading this machine's signs threw. */
 export const HERE_UNREAD = "this machine's signs of it couldn't be read";
+
+/** Why none is counted, where the signs gave no answer in the time given. */
+export const HERE_TOO_SLOW =
+	"this machine's signs of it took longer to read than the count is given";
 
 /** Ended so, and the run ended before it was judged. */
 export const HERE_UNJUDGED =
@@ -119,13 +138,16 @@ export async function judgedHere(ask: HereAsk): Promise<HereJudged> {
 		const why = sessions
 			.map((session) => notEnded.get(session))
 			.find((one) => one !== undefined);
+		const { carried } = ask;
+		const left =
+			carried === undefined
+				? HERE_CARRY_UNREAD
+				: sessions
+						.map((session) => carried(session, tree))
+						.find((one) => one !== undefined);
 		if (why !== undefined) stays.set(tree, why);
-		else if (sessions.some((session) => ask.carried?.(session, tree))) {
-			stays.set(
-				tree,
-				"a session of it may have left this machine alive in a carry",
-			);
-		} else quiet.push(tree);
+		else if (left !== undefined) stays.set(tree, left);
+		else quiet.push(tree);
 	}
 	if (quiet.length === 0) return { ended, stays };
 	// Read last and of the fewest, as a walk of every process's files.
@@ -158,40 +180,86 @@ export interface CountAsk
 	readonly notEnded?: HereAsk["notEnded"];
 	/** The asked trees this run took, of which no sign is read. */
 	readonly went?: ReadonlySet<string>;
+	/**
+	 * How long the signs are given to answer in, in milliseconds; left
+	 * out, they are waited on however long they take.
+	 */
+	readonly withinMs?: number;
 }
 
 /**
  * How this machine's signs judge the trees a sweep asks of, or nothing
- * where it reads none of them or asks of no tree. A sign that throws
- * counts every tree unread and ends no run: the count is for reading
- * afterwards, and a sweep that can't take it has still done its work.
+ * where it reads none of them or asks of no tree. A tree the run took
+ * is said as gone and asked nothing. Where the claims let no tree go,
+ * as a list in doubt lets none, every tree stays for that and no sign
+ * is read. A sign that throws counts every tree it was asked of unread
+ * and ends no run, and one that gives no answer in the time given
+ * counts them too slow: the count is for reading afterwards, and a
+ * sweep that can't take it has still done its work. A sign that never
+ * gives the thread back can't be bounded from here.
  */
 export async function countedHere(
 	ask: CountAsk,
 ): Promise<HereJudged | undefined> {
 	const notEnded = ask.notEnded;
 	if (notEnded === undefined || ask.trees.length === 0) return undefined;
-	// A tree two records reach has the sessions of both.
-	const sessions = new Map<string, string[]>();
-	for (const record of ask.records) {
-		const at = ask.real(record.path);
-		sessions.set(at, [...(sessions.get(at) ?? []), ...(record.sessions ?? [])]);
-	}
+	const stays = new Map<string, string>();
+	const here = ask.trees.filter((tree) => {
+		if (ask.went?.has(tree)) stays.set(tree, HERE_WENT);
+		return !stays.has(tree);
+	});
 	const letGo = new Set((ask.letGo ?? []).map((path) => ask.real(path)));
+	if (letGo.size === 0) {
+		for (const tree of here) stays.set(tree, HERE_NONE_LET_GO);
+		return { ended: new Set(), stays };
+	}
+	if (here.length === 0) return { ended: new Set(), stays };
+	const records = ask.records.map((record) => ({
+		at: ask.real(record.path),
+		sessions: record.sessions ?? [],
+	}));
+	// A tree has the sessions of every record of it, of one around it
+	// and of one within it, as the node's word reads them.
+	const sessions = new Map(
+		here.map((tree) => [
+			tree,
+			[
+				...new Set(
+					records
+						.filter((record) => touches(record.at, tree))
+						.flatMap((record) => record.sessions),
+				),
+			],
+		]),
+	);
+	const unsaid = (why: string, fault?: string): HereJudged => ({
+		ended: new Set(),
+		stays: new Map([...stays, ...here.map((tree) => [tree, why] as const)]),
+		...(fault === undefined ? {} : { fault }),
+	});
 	try {
-		return await judgedHere({
-			trees: ask.trees,
+		const judging = judgedHere({
+			trees: here,
 			sessionsOf: (tree) => sessions.get(tree) ?? [],
 			newest: (tree) => !letGo.has(tree),
 			notEnded,
 			...(ask.carried === undefined ? {} : { carried: ask.carried }),
 			...(ask.busyAmong === undefined ? {} : { busyAmong: ask.busyAmong }),
 		});
-	} catch {
+		const judged =
+			ask.withinMs === undefined
+				? await judging
+				: await settledWithin(judging, ask.withinMs);
+		if (judged === undefined) return unsaid(HERE_TOO_SLOW);
 		return {
-			ended: new Set(),
-			stays: new Map(ask.trees.map((tree) => [tree, HERE_UNREAD])),
+			ended: judged.ended,
+			stays: new Map([...stays, ...judged.stays]),
 		};
+	} catch (error) {
+		return unsaid(
+			HERE_UNREAD,
+			error instanceof Error ? error.message : String(error),
+		);
 	}
 }
 
