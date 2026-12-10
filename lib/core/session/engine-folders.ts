@@ -9,7 +9,7 @@
  * It opens no store and changes nothing.
  */
 import type { Dirent } from "node:fs";
-import { lstat, readdir, stat } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { sessionsFolder } from "../../internal/logs/recall-lines.ts";
 import { sessionsDir, stateDir } from "../../internal/paths.ts";
@@ -49,7 +49,10 @@ export interface EngineFoldersOptions {
 	readonly engine?: string;
 	/** The folder every roster lies in. */
 	readonly rosters?: string;
-	/** The folder pi keeps its session logs under. */
+	/**
+	 * The one folder to look for session logs under; without it, the
+	 * folder `env` tells pi to keep them in and the account's own.
+	 */
 	readonly sessions?: string;
 	/** The environment that names that folder, where `sessions` doesn't. */
 	readonly env?: Record<string, string | undefined>;
@@ -71,11 +74,7 @@ export async function countEngineFolders(
 	const rosters = options.rosters ?? rosterDir();
 	const before = (options.now ?? Date.now()) - QUIET_MS;
 	const until = options.until ?? Number.POSITIVE_INFINITY;
-	const logs = await sessionLogIds(
-		options.sessions ??
-			sessionsFolder(options.env ?? process.env) ??
-			sessionsDir(),
-	);
+	const logs = await logIdsUnder(logFolders(options));
 	const count = {
 		held: { folders: 0, bytes: 0 },
 		unknown: { folders: 0, bytes: 0 },
@@ -167,48 +166,71 @@ const LOG = /_([0-9a-f-]{36})\.jsonl$/i;
 const LOGS_DEEP = 2;
 
 /**
- * The id of every conversation with a session log in `root` or up to
- * two folders beneath, in lower case: pi keeps one a folder deep, a
- * machine started by its launcher in the folder itself, and a carried
- * conversation's lies one further down. Undefined where any of it
- * won't list, no root stands or a folder in it is a link, which isn't
- * followed: a log not seen is not a log gone. A folder gone since
- * its listing held none.
+ * The folders a session log may lie under: the one a caller gives,
+ * else the one pi is told to keep them in and the account's own, both.
+ * The sweeper's variables may name another folder than its hosts'
+ * do, and a log standing in either stands.
  */
-async function sessionLogIds(
-	root: string,
-	deeper = LOGS_DEEP,
-	ids = new Set<string>(),
+function logFolders(options: EngineFoldersOptions): string[] {
+	if (options.sessions !== undefined) return [options.sessions];
+	const env = options.env ?? process.env;
+	const told = sessionsFolder(env);
+	const own = sessionsDir(env.HOME || undefined);
+	return told === undefined || told === own ? [own] : [told, own];
+}
+
+/**
+ * The id of every conversation with a session log under any of
+ * `roots`, in lower case. Undefined where none of them stands, or one
+ * that stands wasn't read whole: a log not seen is not a log gone.
+ */
+async function logIdsUnder(
+	roots: readonly string[],
 ): Promise<Set<string> | undefined> {
+	const ids = new Set<string>();
+	let stood = 0;
+	for (const root of roots) {
+		const read = await readLogIds(root, ids);
+		if (read === "unread") return undefined;
+		if (read === "read") stood += 1;
+	}
+	return stood === 0 ? undefined : ids;
+}
+
+/**
+ * Add to `ids` every conversation with a session log in `folder` or
+ * up to two folders beneath: pi keeps one a folder deep, a machine
+ * started by its launcher in the folder itself, and a carried
+ * conversation's lies one further down. Unread where any of it won't
+ * list or holds a link not named as a log, which is asked nothing,
+ * not even where it leads: what lies behind one wasn't seen. A link
+ * in the deepest folder listed is passed by, as a folder there is.
+ * A folder gone since its listing held none.
+ */
+async function readLogIds(
+	folder: string,
+	ids: Set<string>,
+	deeper = LOGS_DEEP,
+): Promise<"read" | "absent" | "unread"> {
 	let entries: Dirent[];
 	try {
-		entries = await readdir(root, { withFileTypes: true });
+		entries = await readdir(folder, { withFileTypes: true });
 	} catch (error) {
-		const gone = isRecord(error) && error.code === "ENOENT";
-		return gone && deeper < LOGS_DEEP ? ids : undefined;
+		return isRecord(error) && error.code === "ENOENT" ? "absent" : "unread";
 	}
 	for (const entry of entries) {
 		const id = LOG.exec(entry.name)?.[1];
-		if (id !== undefined) ids.add(id.toLowerCase());
+		if (id !== undefined) {
+			ids.add(id.toLowerCase());
+			continue;
+		}
 		if (deeper === 0) continue;
-		const within = join(root, entry.name);
-		// A link to a file or to nothing hides no folder of logs.
-		if (entry.isSymbolicLink() && (await leadsToFolder(within)))
-			return undefined;
+		if (entry.isSymbolicLink()) return "unread";
 		if (!entry.isDirectory()) continue;
-		if ((await sessionLogIds(within, deeper - 1, ids)) === undefined)
-			return undefined;
+		const beneath = await readLogIds(join(folder, entry.name), ids, deeper - 1);
+		if (beneath === "unread") return "unread";
 	}
-	return ids;
-}
-
-/** Whether the link at `path` leads to a folder; not where it leads nowhere. */
-async function leadsToFolder(path: string): Promise<boolean> {
-	try {
-		return (await stat(path)).isDirectory();
-	} catch {
-		return false;
-	}
+	return "read";
 }
 
 /** One line for a journal: every tally, and that nothing was removed. */
