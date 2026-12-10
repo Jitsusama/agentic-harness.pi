@@ -166,6 +166,23 @@ whole and none holding the id. No folder, no rosters, a named hostKey
 with no roster, or any unreadable or malformed roster answer unknown.
 A reaper deletes only on unheld.
 
+engine-folders.ts counts what the host engine keeps for each
+conversation, `host-engine/<key>/<id>` in the package state folder,
+and removes none of it: nothing removes such a folder, and one holds
+its conversation's durable store. countEngineFolders() tallies folders
+and the bytes of their files under the one thing the disk says of
+each: held by a roster; rosters unread; unheld and written within a
+day; unheld, a day quiet, its session log gone; the same with its log
+standing. A folder is asked of its own key's roster: a key with none
+reads rosters unread, whatever another key's says. A folder that
+won't list is counted unread, under no tally, and so is the engine's
+or a key's own, and each one not reached by the moment a caller
+gives. Where the session logs can't be listed, or no folder of them
+stands, none is called gone. The hourly sweeper says the line in its
+journal, within half a minute, at every run but one that stood down
+for a quiet disk, so a rule for removing them can be chosen from
+numbers.
+
 ## Migration Gate
 
 `tests/package/runtime/session-state-is-keyed.test.ts` detects direct
