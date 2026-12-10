@@ -870,6 +870,29 @@ and says the host was asked and what came of it. On 8 December a
 move to ready the person had asked for was refused this way from
 a folder that held none of the change's commits.
 
+### A Round's Tree Is Given Back
+
+A round reads a snapshot cut at the commit under review, and the
+session that asked holds it like any tree it asked for. The call
+that runs the round gives it back as it ends, however it ends, so
+a session that runs rounds all day doesn't hold a tree for every
+head it asked about. A round handed to a job after a minute is
+still that call, and its tree goes back when its reviewers have
+ended. What stays held:
+
+- a started round's tree, since `start` answers at once and its
+  reviewers read on; it goes back when the session ends;
+- a tree the session held before the round asked, or asked for
+  again by another road while the round read;
+- a tree another round of the session still reads, until the last
+  of them ends;
+- a tree whose holding couldn't be read, taken as the session's.
+
+Giving back is the working layer's release, so a snapshot another
+session shares stays on disk for it. The next round cuts its tree
+again, a judge over a council included. A give-back that fails is
+said in the answer, with the `work` release that does it by hand.
+
 ### Slow Calls Written Down
 
 Every git and gh command the review tools run, every read of the
