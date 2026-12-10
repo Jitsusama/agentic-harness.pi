@@ -882,16 +882,28 @@ ended. What stays held:
 
 - a started round's tree, since `start` answers at once and its
   reviewers read on; it goes back when the session ends;
-- a tree the session held before the round asked, or asked for
-  again by another road while the round read;
+- a tree that stood before the round asked, held by this session
+  or left by an earlier life of it;
+- a tree the session asked for again by another road, or was sent
+  to by path, as much as listing its trees, while a round read it;
 - a tree another round of the session still reads, until the last
   of them ends;
-- a tree whose holding couldn't be read, taken as the session's.
+- a tree left while any ask of the session for a tree is under
+  way, since that ask may be handed it.
+
+Which is which is counted, not dated: the working layer counts
+what the session's asks made of each tree, the rounds count their
+own, and a tree goes back only where the two agree. Keeping one
+too long is what happened before; letting one go under a reader
+breaks it.
 
 Giving back is the working layer's release, so a snapshot another
-session shares stays on disk for it. The next round cuts its tree
-again, a judge over a council included. A give-back that fails is
-said in the answer, with the `work` release that does it by hand.
+session shares stays on disk for it, and a round that was stopped
+gives its tree back all the same. The answer waits on it. The next
+round cuts its tree again, a judge over a council included. A
+give-back that fails is said at the end of the answer, with the
+`work` release that does it by hand; the tree then stays until
+that release or the session's end.
 
 ### Slow Calls Written Down
 

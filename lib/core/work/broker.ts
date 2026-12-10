@@ -348,6 +348,7 @@ export function createTreeBroker(
 		for (const tree of trees.filter((one) => !stands(one.path))) {
 			trees.splice(trees.indexOf(tree), 1);
 			fallen.push(tree);
+			count.forget(tree.path);
 		}
 	};
 	/**
@@ -384,6 +385,7 @@ export function createTreeBroker(
 				memory === undefined
 					? await take().then(() => 0)
 					: await memory.releaseHeldAlone(held.path, take);
+			count.forget(held.path);
 			return kept > 0 ? { kind: "released", kept } : { kind: "released" };
 		} catch (error) {
 			trees.push(...ours);
@@ -423,11 +425,13 @@ export function createTreeBroker(
 				memory === undefined
 					? await take().then(() => 0)
 					: await memory.whileHeldAlone(held.path, take);
+			count.forget(held.path);
 			if (stuck !== undefined) throw stuck;
 			return kept > 0 ? { kind: "released", kept } : { kind: "released" };
 		} catch (error) {
 			// A tree already moved is no longer where our hold says it is.
-			if (!moved) trees.push(...ours);
+			if (moved) count.forget(held.path);
+			else trees.push(...ours);
 			// Where the tree stands is what an answer must carry, so a stuck
 			// move is said even when forgetting its record fails after it.
 			throw stuck ?? error;
@@ -621,8 +625,12 @@ export function createTreeBroker(
 					!memory
 						.recall()
 						.some((tree) => tree.identity.key === taken.identity.key);
-				if (!gone) return taken;
+				if (!gone) {
+					count.answered(taken.path, false);
+					return taken;
+				}
 				again = taken;
+				count.forget(taken.path);
 				const stale = trees.findIndex((tree) => tree.path === taken.path);
 				if (stale >= 0) trees.splice(stale, 1);
 			}
@@ -659,6 +667,7 @@ export function createTreeBroker(
 				// cost worth that.
 				try {
 					await memory?.rememberHeldByUs(held);
+					count.answered(held.path, true);
 					return held;
 				} catch (error) {
 					if (
@@ -736,7 +745,12 @@ export function createTreeBroker(
 
 		async used(held, how) {
 			if (!trees.some((tree) => tree.path === held.path)) trees.push(held);
-			if (memory === undefined) return true;
+			// A dated use is an ask of this process's, as `ensure` is.
+			const dated = how?.asked !== false;
+			if (memory === undefined) {
+				if (dated) count.answered(held.path, false);
+				return true;
+			}
 			await memory.rememberHeldByUs(held, undefined, how);
 			// Written under the record's lock, as a sweep judges, so a tree
 			// taken before that write has no record the memory recalls, the
@@ -744,7 +758,11 @@ export function createTreeBroker(
 			const stands = memory
 				.recall()
 				.some((tree) => tree.identity.key === held.identity.key);
-			if (stands) return true;
+			if (stands) {
+				if (dated) count.answered(held.path, false);
+				return true;
+			}
+			count.forget(held.path);
 			const gone = trees.findIndex((tree) => tree.path === held.path);
 			if (gone >= 0) trees.splice(gone, 1);
 			// Fallen as a gone folder is, so asking for it again says the
@@ -762,9 +780,20 @@ export function createTreeBroker(
 	const cutting = new Map<string, Promise<unknown>>();
 	return {
 		...unqueued,
-		ensure: (request, options) =>
-			inTurn(cutting, treeIdentity(request).key, options?.signal, () =>
-				unqueued.ensure(request, options),
-			),
+		// Counted from the ask, not from its turn: one waiting its turn is
+		// as sure to be handed a tree as one a provider is cutting for.
+		ensure: async (request, options) => {
+			count.begun();
+			try {
+				return await inTurn(
+					cutting,
+					treeIdentity(request).key,
+					options?.signal,
+					() => unqueued.ensure(request, options),
+				);
+			} finally {
+				count.ended();
+			}
+		},
 	};
 }

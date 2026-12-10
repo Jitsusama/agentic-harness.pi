@@ -39,11 +39,28 @@ export interface AskCount {
 
 /** A count that has seen no ask. */
 export function createAskCount(): AskCount {
+	const answered = new Map<string, { answered: number; cut: boolean }>();
+	let underWay = 0;
 	return {
-		begun() {},
-		ended() {},
-		answered() {},
-		forget() {},
-		of: () => ({ answered: 0, cut: false, underWay: 0 }),
+		begun() {
+			underWay += 1;
+		},
+		ended() {
+			underWay -= 1;
+		},
+		answered(path, cut) {
+			const was = answered.get(path);
+			answered.set(path, {
+				answered: (was?.answered ?? 0) + 1,
+				cut: cut || (was?.cut ?? false),
+			});
+		},
+		forget(path) {
+			answered.delete(path);
+		},
+		of: (path) => ({
+			...(answered.get(path) ?? { answered: 0, cut: false }),
+			underWay,
+		}),
 	};
 }

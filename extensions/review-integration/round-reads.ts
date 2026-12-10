@@ -14,31 +14,44 @@
  * since its call answers at once and its reviewers read on, so its
  * tree stays held as before.
  *
- * Only a tree the round itself took is given back, and only once
- * nothing else of the session wants it:
+ * Only a tree the rounds alone asked for is given back, and only once
+ * nothing else of the session wants it. The broker counts what this
+ * process's asks made of each tree (`asks`), and the rounds count
+ * their own, so a tree stays wherever the two differ:
  *
- * - One the session held before the round asked stays, since the
- *   session asked for it by another road and still stands in it.
+ * - One that stood before the round asked stays. Where an earlier
+ *   process of the session's left its record, no ask here cut it;
+ *   where this process asked by another road, it answered an ask the
+ *   rounds didn't make.
  * - One a second round of the session reads stays until the last of
  *   them ends.
- * - One asked for again while the round read, by anything but a round,
- *   stays: its last use is no longer the round's.
- * - Where what the session holds can't be read, the tree counts as
- *   held before, and stays.
+ * - One asked for again while a round read it, or the session was sent
+ *   to by path, by anything but a round, stays: it answered more asks
+ *   than the rounds made.
+ * - One left while any ask of the session is under way stays, since
+ *   that ask may be handed it as the round lets go.
+ *
+ * Counted rather than dated: the broker's own list carries no date,
+ * and two asks may share a millisecond. Keeping a tree too long is
+ * what happened before; letting one go under a reader breaks it.
  *
  * Giving back is the broker's release, so a snapshot another session
- * shares stays on disk for it. The round after cuts its tree again,
+ * shares stays on disk for it, and it runs outside the call's own
+ * signal, so a round that was stopped gives its tree back all the
+ * same. The answer waits on it. The round after cuts its tree again,
  * a judge over a council included: the cost is one cut, against a tree
  * held for the rest of the session.
  *
- * What is noted lives in the conversation's own slot, so two rounds
- * loaded by two copies of this module count the same readers. Which
- * call an ask belongs to travels with the call, since the tree is
- * asked for many frames below the one place every call ends.
+ * What is noted lives in the conversation's own slot, by broker, so
+ * two rounds loaded by two copies of this module count the same
+ * readers. Which call an ask belongs to travels with the call, since
+ * the tree is asked for many frames below the one place every call
+ * ends.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
+import { withCallSignal } from "../../lib/core/exec/index.ts";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import type {
 	HeldTree,
@@ -50,11 +63,12 @@ import type {
 interface Reading {
 	/** The rounds of this session reading it now. */
 	readers: number;
-	/** Whether a round's ask took it, the session not holding it before. */
-	readonly took: boolean;
-	/** When a round last asked for it, as the broker dated that ask. */
-	usedAt: number | undefined;
+	/** How many asks of the rounds' it answered, to hold against the broker's count. */
+	asks: number;
 }
+
+/** A broker's trees as the session's rounds read them, by path. */
+type Readings = Map<string, Reading>;
 
 /** One tree a call's round read, and the broker that holds it. */
 interface Read {
@@ -65,24 +79,21 @@ interface Read {
 /** One call: the trees its rounds read, and the conversation's readings. */
 interface Call {
 	readonly reads: Read[];
-	readonly readings: Map<string, Reading>;
+	readonly readings: WeakMap<TreeBroker, Readings>;
 }
 
-const READINGS = "agentic-harness.review.round-reads.v1";
+const READINGS = "agentic-harness.review.round-reads.v2";
 
 /** The call an ask is made inside, where one gives its trees back. */
 const calls = new AsyncLocalStorage<Call>();
 
-/** What this session holds, by path, or nothing where it can't be read. */
-async function heldBefore(
-	broker: TreeBroker,
-): Promise<ReadonlySet<string> | undefined> {
-	try {
-		return await broker.heldHere(broker.held());
-	} catch {
-		// Unread: the tree is taken as the session's own, and stays.
-		return undefined;
-	}
+/** What `call`'s conversation notes of `broker`'s trees. */
+function readingsOf(call: Call, broker: TreeBroker): Readings {
+	const noted = call.readings.get(broker);
+	if (noted !== undefined) return noted;
+	const fresh: Readings = new Map();
+	call.readings.set(broker, fresh);
+	return fresh;
 }
 
 /**
@@ -95,13 +106,12 @@ export async function ensuredForRound(
 ): Promise<HeldTree> {
 	const call = calls.getStore();
 	if (call === undefined) return broker.ensure(request);
-	const before = await heldBefore(broker);
 	const held = await broker.ensure(request);
-	const reading = call.readings.get(held.path);
-	call.readings.set(held.path, {
+	const readings = readingsOf(call, broker);
+	const reading = readings.get(held.path);
+	readings.set(held.path, {
 		readers: (reading?.readers ?? 0) + 1,
-		took: reading?.took ?? (before !== undefined && !before.has(held.path)),
-		usedAt: held.usedAt,
+		asks: (reading?.asks ?? 0) + 1,
 	});
 	call.reads.push({ path: held.path, broker });
 	return held;
@@ -113,21 +123,28 @@ function unreturned(path: string, why: string): string {
 }
 
 /**
- * Give back `read`'s tree if this was its last round and a round took
- * it; answers a line to say where it couldn't be.
+ * Give back `read`'s tree if this was its last round, an ask cut it
+ * and the rounds made every ask it answered since; answers a line to
+ * say where it couldn't be.
  */
 async function giveBack(call: Call, read: Read): Promise<string | undefined> {
-	const reading = call.readings.get(read.path);
+	const readings = readingsOf(call, read.broker);
+	const reading = readings.get(read.path);
 	if (reading === undefined) return undefined;
 	reading.readers -= 1;
 	if (reading.readers > 0) return undefined;
-	call.readings.delete(read.path);
-	if (!reading.took) return undefined;
+	readings.delete(read.path);
 	try {
 		const held = read.broker.held().find((tree) => tree.path === read.path);
-		// Gone already, or asked for again by another road since.
-		if (held === undefined || held.usedAt !== reading.usedAt) return undefined;
-		const outcome = await read.broker.release(held);
+		if (held === undefined) return undefined;
+		// Judged and let go with nothing awaited between, so no ask of
+		// the session's slips in after the count is read.
+		const said = read.broker.asks(read.path);
+		const theirs = said.cut && said.answered === reading.asks;
+		if (!theirs || said.underWay > 0) return undefined;
+		const outcome = await withCallSignal(undefined, () =>
+			read.broker.release(held),
+		);
 		return outcome.kind === "no-provider"
 			? unreturned(
 					read.path,
@@ -164,7 +181,7 @@ export async function answerGivingBack(
 	if (keeps) return run();
 	const call: Call = {
 		reads: [],
-		readings: sessionSlot(READINGS, undefined, () => new Map()),
+		readings: sessionSlot(READINGS, undefined, () => new WeakMap()),
 	};
 	let answer: AgentToolResult<unknown>;
 	try {
@@ -175,11 +192,14 @@ export async function answerGivingBack(
 	}
 	const said = await giveBackAll(call);
 	if (said.length === 0) return answer;
-	return {
-		...answer,
-		content: [
-			...answer.content,
-			...said.map((text) => ({ type: "text" as const, text })),
-		],
-	};
+	// Said in the answer's last text, after a blank line: a card shows
+	// one part, and a job's summary joins parts with nothing between.
+	const content = [...answer.content];
+	const last = content.length - 1;
+	const ending = content[last];
+	const lines = said.join("\n\n");
+	if (ending?.type === "text") {
+		content[last] = { ...ending, text: `${ending.text}\n\n${lines}` };
+	} else content.push({ type: "text" as const, text: lines });
+	return { ...answer, content };
 }
