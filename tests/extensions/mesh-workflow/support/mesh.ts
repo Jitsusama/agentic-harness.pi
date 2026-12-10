@@ -160,6 +160,8 @@ export async function startSession(
 ) {
 	// No machine's owners file: a test reads only the one it writes.
 	env.PI_OWNERS_FILE ??= join(fixture.root, "no-owners.txt");
+	// No machine's quest workspaces: a test reads only the arrival it records.
+	env.PI_QUEST_WORKSPACES ??= join(fixture.root, "no-workspaces");
 	// No machine's runtime folder either: one left unnamed falls back, on a
 	// Mac, to its cache folder, where the machine's own node answers.
 	if (!env.XDG_RUNTIME_DIR && !env.AGENTS_RUNTIME_DIR) {
