@@ -223,7 +223,7 @@ async function leftOutOf(
 		const branch = branchOf(ref);
 		return branch === undefined || branch === "HEAD" ? [] : [branch];
 	});
-	// A store on no branch has none of its own to add.
+	// A store on no branch says none, so none is added.
 	const on = await exec("git", [
 		...inStore,
 		"symbolic-ref",
@@ -231,7 +231,7 @@ async function leftOutOf(
 		"--short",
 		"HEAD",
 	]);
-	const branches = [...viewed, ...(on.code === 0 ? linesOf(on.stdout) : [])];
+	const branches = [...viewed, ...linesOf(on.stdout)];
 	const stands =
 		branches.length === 0
 			? { code: 0, stdout: "" }
