@@ -8,8 +8,9 @@
  * helps a little; the same guidance said where the turn opens helps
  * more. On 10 December, over 40 replies a person had rejected,
  * replayed from logs no wording was tuned on, the note after every
- * message that opened a turn headed off 30 in 100 of his complaints,
- * guidance in the system prompt 17, and nothing 7.
+ * message that opened a turn headed off 33 in 100 of his complaints
+ * by two of three auditors from different model families, guidance in
+ * the system prompt 20, and nothing 10.
  *
  * The note is said as a message when a run starts and is never taken
  * back. A note that rode at the end of each request and was gone from
@@ -18,10 +19,16 @@
  * part of that when the block was written and absent afterwards, and
  * the API dropped the block as a mismatch, at every step of a turn.
  *
- * Its first sentence says it is no signal to stop. A note without it,
+ * It opens by saying it is no signal to stop. A note without that,
  * read at the end of a request mid-turn, ended the turn early at 6 of
- * 40 points where the model had gone on to call a tool.
+ * 40 points where the model had gone on to call a tool. The words are
+ * the ones measured and are kept as they were: "rides on every step"
+ * was written for a note at the end of each request and still holds,
+ * since the message stays in every request of its run.
  */
+
+/** What the note is kept as in a session's log. */
+export const REPLY_NOTE_TYPE = "reply-note";
 
 /** The note, for a reader called `reader`. */
 export function replyNote(reader: string): string {
@@ -52,31 +59,51 @@ export function replyNote(reader: string): string {
 /** Every session, on a switch's line. */
 const EVERY_SESSION = "all";
 
-/**
- * A name the note may speak of its reader by: letters, then letters,
- * spaces, apostrophes, full stops and hyphens, 40 characters at most.
- * The name becomes words the model reads as the harness's own, so a
- * line that says anything else is no name.
- */
-const NAME = /^\p{L}[\p{L}\p{M}' .-]{0,39}$/u;
+/** In place of a name on a session's own line: leave this one out. */
+const LEFT_OUT = "-";
 
 /**
- * The reader `switchText` names for `session`, or nothing when it
- * names none. Each line is a session's id, or `all`, then the reader's
- * name; a session's own line is taken before `all`, and a line that
- * doesn't read that way is passed over.
+ * A name the note may speak of its reader by: three words at most,
+ * each of letters, apostrophes and hyphens, 20 characters at most.
+ * The name becomes words the model reads as the harness's own, so it
+ * is held too short to carry a sentence.
  */
-export function noteReader(
+const NAME =
+	/^\p{L}[\p{L}\p{M}'’-]{0,19}(?: \p{L}[\p{L}\p{M}'’-]{0,19}){0,2}$/u;
+
+/** What a switch says of one session. */
+export interface NoteSwitch {
+	/** The reader the note names, where the session is given it. */
+	readonly reader?: string;
+	/** A line about this session whose name didn't read as one. */
+	readonly unread?: string;
+}
+
+/**
+ * What `switchText` says of the session known by `sessions`: its
+ * current id, then any it had before its log rolled over. Each line
+ * is a session's id, or `all`, then the reader's name. A session's own
+ * line is taken before `all`, the first of several wins, and a `-` for
+ * its name leaves the session out. A line that doesn't read that way
+ * is passed over and said back as `unread`.
+ */
+export function noteSwitch(
 	switchText: string,
-	session: string,
-): string | undefined {
+	sessions: readonly string[],
+): NoteSwitch {
+	let own: string | undefined;
 	let everyone: string | undefined;
+	let unread: string | undefined;
 	for (const line of switchText.split("\n")) {
-		const [whom, ...rest] = line.trim().split(/\s+/);
+		const [whom = "", ...rest] = line.trim().split(/\s+/);
+		const mine = sessions.includes(whom);
+		if (!mine && whom !== EVERY_SESSION) continue;
 		const name = rest.join(" ");
-		if (!NAME.test(name)) continue;
-		if (whom === session) return name;
-		if (whom === EVERY_SESSION) everyone ??= name;
+		if (mine && name === LEFT_OUT) own ??= LEFT_OUT;
+		else if (!NAME.test(name)) unread ??= line.trim();
+		else if (mine) own ??= name;
+		else everyone ??= name;
 	}
-	return everyone;
+	const reader = own === LEFT_OUT ? undefined : (own ?? everyone);
+	return { reader, unread };
 }

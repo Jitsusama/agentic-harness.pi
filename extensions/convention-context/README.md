@@ -63,9 +63,10 @@ writing to that person is said as a message, kept out of sight
 in the terminal and kept in the session's log as `reply-note`.
 On 10 December, over 40 replies a person had rejected, replayed
 from logs no wording was tuned on, the note after every message
-that opened a turn headed off 30 in 100 of his complaints, the
-same guidance in the system prompt 17, and nothing 7; on 20
-replies he had acted on, it took away nothing he then used.
+that opened a turn headed off 33 in 100 of his complaints by two
+of three auditors from different model families, the same
+guidance in the system prompt 20, and nothing 10; on 20 replies
+he had acted on, it took away nothing he then used.
 
 It is a message, said once and never taken back, because the
 place that measured as well was unsafe. A note that rode at the
@@ -74,27 +75,47 @@ its thinking at every step of a turn: thinking is bound to
 everything sent before it, so a block written after the note was
 dropped once the note had moved. Said as a message, the note
 stays where it was sent, and the cached prefix and the thinking
-after it stay whole. What it costs is its own length, about 330
-tokens for each run, until a compaction folds it into the
-summary.
+after it stay whole.
 
-Its first sentence says it is no signal to stop: a note without
-it, read mid-turn at the end of a request, ended the turn early
-at 6 of 40 points where the model had gone on to call a tool.
+What it costs is its own length, about 330 tokens, for each run
+until a compaction folds them into the summary. A run is every
+start from idle, a wake by a peer or a finished job as much as
+words a person typed, so a session woken often pays often; words
+sent into a run already under way start no run and get no note.
+`session_recall` passes the note over, since the same words at
+every run would crowd a search.
+
+It opens by saying it is no signal to stop: a note without that,
+read mid-turn at the end of a request, ended the turn early at 6
+of 40 points where the model had gone on to call a tool.
 
 The switch is
 `~/.local/state/pi/agentic-harness.pi/convention-context/reply-note`.
 Each line is a session's id, or `all`, then the name the note
-calls its reader by; a session's own line is taken before `all`:
+calls its reader by. A session's own line is taken before `all`,
+and a `-` for its name leaves that session out:
 
 ```text
 all Ada
+01a25e2d-038d-773b-bd9e-836658332b4a -
 ```
 
-It is read when each run starts, so one session can try the note
-before the rest and stop with no restart. A line whose name is
-anything but a short name is passed over, since the name becomes
-words the model reads as the harness's own; with no line that
-reads, no session is given the note, and a session's log shows
-whether it was. A subagent and a print run are never given it:
-they write to no person.
+`all` is every terminal session and every hosted conversation,
+the ones another session started among them; a subagent and a
+print run are never given the note, since they write to no
+person.
+
+The switch is read when each run starts, so one session can try
+the note before the rest, and a change needs no restart. Taking
+a line out stops new notes; the ones already said stay until the
+next compaction. A session named by its id keeps its line when
+its log rolls over onto a fresh id, and loses it at `/new` or a
+fork, which start another session.
+
+A name is three words at most, of letters, hyphens and
+apostrophes, since it becomes words the model reads as the
+harness's own. A line about the session whose name doesn't read
+that way is passed over and said once in that session as a
+warning. With no line that reads, or a switch that won't open,
+no session is given the note; a `reply-note` message at the start
+of a run in the session's log is how to see that one was.
