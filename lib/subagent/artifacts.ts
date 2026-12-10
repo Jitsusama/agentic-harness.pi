@@ -9,6 +9,15 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import {
+	lastPass,
+	onePass,
+	type PassBudget,
+	passFull,
+	passHeldOff,
+	stampPass,
+	treeWeight,
+} from "../internal/files/pass.ts";
 import { removeTreeOff } from "../internal/files/remove-tree.ts";
 import { isNotFound, safeSegment } from "./errno.ts";
 import type { ReviewerRunArtifacts } from "./subagent.ts";
@@ -115,10 +124,11 @@ export interface RetentionPolicy {
 	 * A run whose reviewer never wrote a result is not terminal, and a
 	 * terminal-only sweep can never reclaim it, so a run killed hard
 	 * lives forever and the directory grows without bound. This window
-	 * is deliberately separate from {@link maxAgeMs} and much longer:
-	 * an unfinished run is kept for recovery, and the question is not
-	 * whether it finished but whether anybody could still plausibly
-	 * resume it. Omit to keep unfinished runs indefinitely, which is
+	 * is deliberately separate from {@link maxAgeMs}, and a caller may
+	 * make it much longer: an unfinished run is kept for recovery, and
+	 * the question is not whether it finished but whether anybody could
+	 * still plausibly resume it. A caller whose runs are recovered some
+	 * other way gives it the ordinary age. Omit to keep unfinished runs indefinitely, which is
 	 * what the policy did before this existed.
 	 *
 	 * It does not reach a {@link protect}ed run. Nothing does.
@@ -143,6 +153,19 @@ export interface RetentionPolicy {
 	 * here is not an error, it is a paid-for round quietly deleted.
 	 */
 	readonly protect?: ReadonlySet<string>;
+	/**
+	 * The most one sweep removes before it stops, and how long it
+	 * then holds the next one off, whoever starts it.
+	 *
+	 * A window made shorter finds weeks of runs past it on the day it
+	 * lands, and a sweep with no bound takes them at one session's
+	 * start. With this a sweep stops at the most, says so in a stamp
+	 * beside the runs, and the next is taken up an hour on; one that
+	 * finished holds the next off for `everyMs`. Starts that come
+	 * together in one process are answered by the one sweep. Omit it
+	 * and a sweep runs whenever asked and takes all it may.
+	 */
+	readonly bounded?: { readonly most: PassBudget; readonly everyMs: number };
 	readonly now?: Date;
 }
 
@@ -169,9 +192,16 @@ export interface CleanupSummary {
 	 */
 	readonly held: number;
 	readonly warnings: readonly string[];
+	/** Said where a bounded sweep stopped at the most it takes. */
+	readonly full?: true;
+	/** Said where a bounded sweep did not run: one began too lately. */
+	readonly heldOff?: true;
 }
 
 const SCHEMA_VERSION = 1;
+
+/** Where a bounded sweep's last pass is written down, beside the runs. */
+const SWEPT_STAMP = ".runs-swept.json";
 
 /** File-backed artifact store for supervised reviewer runs. */
 export class ReviewerArtifactsStore {
@@ -329,7 +359,31 @@ export class ReviewerArtifactsStore {
 	}
 
 	/** Remove old terminal run directories according to a bounded policy. */
-	async cleanupTerminalRuns(policy: RetentionPolicy): Promise<CleanupSummary> {
+	cleanupTerminalRuns(policy: RetentionPolicy): Promise<CleanupSummary> {
+		const { bounded } = policy;
+		if (bounded === undefined) return this.sweep(policy);
+		return onePass(this.runsDir, async () => {
+			const stamp = join(this.stateDir, SWEPT_STAMP);
+			const began = policy.now?.getTime() ?? Date.now();
+			if (passHeldOff(await lastPass(stamp), began, bounded.everyMs))
+				return { removed: 0, kept: 0, held: 0, warnings: [], heldOff: true };
+			// Stamped before the sweep, so a session starting after this
+			// one finds it begun. A stamp that can't be put holds nothing
+			// off and the sweep runs all the same.
+			await stampPass(stamp, { began }).catch(() => undefined);
+			const swept = await this.sweep(policy);
+			const { removed, full } = swept;
+			await stampPass(stamp, {
+				began,
+				ended: Date.now(),
+				removed,
+				...(full ? { full } : {}),
+			}).catch(() => undefined);
+			return swept;
+		});
+	}
+
+	private async sweep(policy: RetentionPolicy): Promise<CleanupSummary> {
 		const warnings: string[] = [];
 		const entries = await listDirs(this.runsDir);
 		// A run that goes while this is looking at it is dropped rather
@@ -388,8 +442,9 @@ export class ReviewerArtifactsStore {
 					// One directory nobody can walk must not cost the sweep
 					// every other directory. Unfinished is the careful reading
 					// of a run that cannot be asked whether it finished: it
-					// buys the long window rather than the short one, and this
-					// says so rather than deciding quietly.
+					// buys the unfinished window, never shorter than the
+					// finished one, and this says so rather than deciding
+					// quietly.
 					warnings.push(
 						`Could not tell whether ${run.runDir} finished, so it is held as unfinished: ${errorMessage(error)}`,
 					);
@@ -407,6 +462,7 @@ export class ReviewerArtifactsStore {
 		// finished round would be past the line however recently it ran.
 		let spendable = 0;
 		const now = policy.now?.getTime() ?? Date.now();
+		const spent: (typeof sorted)[number][] = [];
 		for (const [index, run] of sorted.entries()) {
 			// One reason per run, since keeping maps sorted; unfinished is the
 			// careful reading, as for a run nobody could ask.
@@ -418,20 +474,38 @@ export class ReviewerArtifactsStore {
 			// budget on everybody else's behalf.
 			const place = why === "spendable" ? spendable++ : NOT_IN_THE_RUNNING;
 			if (isSpent(policy, { age, place, keeping: why })) {
-				try {
-					await removeTreeOff(run.runDir);
-					removed++;
-				} catch (error) {
-					warnings.push(
-						`Failed to remove ${run.runDir}: ${errorMessage(error)}`,
-					);
-				}
+				spent.push(run);
 			} else {
 				kept++;
 				if (why === "protected") held++;
 			}
 		}
-		return { removed, kept, held, warnings };
+		const most = policy.bounded?.most;
+		const took = { entries: 0, bytes: 0 };
+		// Oldest first, so what a bound leaves for the next sweep is the
+		// newest of what is spent.
+		for (const run of spent.reverse()) {
+			if (most !== undefined && passFull(took, most)) {
+				kept++;
+				continue;
+			}
+			try {
+				// Weighed only where a bound asks what went: it is a walk
+				// of the run before the walk that removes it.
+				const weight = most && (await treeWeight(run.runDir));
+				await removeTreeOff(run.runDir);
+				removed++;
+				took.entries += weight?.entries ?? 0;
+				took.bytes += weight?.bytes ?? 0;
+			} catch (error) {
+				warnings.push(`Failed to remove ${run.runDir}: ${errorMessage(error)}`);
+			}
+		}
+		// Full where it stopped at the most, whether or not a run was
+		// left that it would have taken: the next sweep is an hour on
+		// either way, and finds out.
+		const full = most !== undefined && passFull(took, most);
+		return { removed, kept, held, warnings, ...(full ? { full } : {}) };
 	}
 }
 
@@ -442,8 +516,8 @@ export class ReviewerArtifactsStore {
  * spent: the caller has said its content is the only copy of
  * something somebody paid for, and no clock makes that untrue. An
  * unfinished one is kept while recovery is plausible and reclaimed
- * once it is not, which is the long window. Everything else is
- * finished and unclaimed, and gets the ordinary two.
+ * once it is not, which is the caller's window for it. Everything
+ * else is finished and unclaimed, and gets the ordinary two.
  *
  * The long window was briefly extended over protected runs as well,
  * on the reasoning that nothing otherwise bounds them. That was

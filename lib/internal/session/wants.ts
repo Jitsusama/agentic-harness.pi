@@ -62,6 +62,7 @@
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { sessionCell } from "../../core/session/index.ts";
 import { outsideTargetRefusal } from "../../mesh/looks/target.ts";
+import { headOfText, readsAsLookText } from "../../mesh/looks/text.ts";
 import { oneLine as folded } from "../../mesh/one-line.ts";
 import { scrubSecrets } from "../secrets/secrets.ts";
 
@@ -112,10 +113,26 @@ export interface WantLook {
 	readonly target: string;
 	readonly title: string;
 	readonly thread?: string;
+	/**
+	 * What a file's look opens, as text, since the path names a file of
+	 * the session's machine alone: the person's launcher opens these
+	 * words where it can't open the path.
+	 */
+	readonly text?: string;
+	/** Whether `text` is only the head of what the file held. */
+	readonly cut?: boolean;
 }
 
 /** The longest any part of a want's look may be and still be read. */
 export const LOOK_PART_CHARS = 2000;
+
+/**
+ * The longest text a file's look carries. A want rides its session's
+ * presence, rewritten at each change and read by every peer, so the
+ * text is paid at every write while the look stands: this holds a
+ * report of a few thousand words whole, and a longer one is cut.
+ */
+export const LOOK_TEXT_CHARS = 32_000;
 
 /** The choices an ask offers, as the ask tool has them. */
 export interface WantAsk {
@@ -184,7 +201,10 @@ const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
  */
 export function lookFrom(value: unknown): WantLook | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { kind, target, title, thread } = value as Record<string, unknown>;
+	const { kind, target, title, thread, text, cut } = value as Record<
+		string,
+		unknown
+	>;
 	const part = (one: unknown): one is string =>
 		typeof one === "string" &&
 		one.length <= LOOK_PART_CHARS &&
@@ -195,7 +215,30 @@ export function lookFrom(value: unknown): WantLook | undefined {
 	}
 	if (thread !== undefined && !part(thread)) return undefined;
 	if (outsideTargetRefusal(kind, target) !== undefined) return undefined;
-	return { kind, target, title, ...(thread === undefined ? {} : { thread }) };
+	return {
+		kind,
+		target,
+		title,
+		...(thread === undefined ? {} : { thread }),
+		...textPart(kind, text, cut),
+	};
+}
+
+/**
+ * The text a file's look carries, read from outside, or none of it
+ * where it is not one: words of a look of kind file, not empty, no
+ * longer than {@link LOOK_TEXT_CHARS}, holding no control or format
+ * character but newlines and tabs. A look whose text is not that is
+ * still a look, drawn as one that carries none.
+ */
+function textPart(
+	kind: string,
+	text: unknown,
+	cut: unknown,
+): { text?: string; cut?: true } {
+	if (kind !== "file" || typeof text !== "string" || text === "") return {};
+	if (text.length > LOOK_TEXT_CHARS || !readsAsLookText(text)) return {};
+	return { text, ...(cut === true ? { cut: true as const } : {}) };
 }
 
 /** An answer given away from the panel: one of its choices, or words. */
@@ -513,9 +556,18 @@ function unscrubbed(look: WantLook | undefined): WantLook | undefined {
 	const read = lookFrom(look);
 	if (read === undefined) return undefined;
 	const parts = [read.kind, read.target, read.title, read.thread ?? ""];
-	return parts.every((part) => scrubSecrets(part).text === part)
-		? read
-		: undefined;
+	if (!parts.every((part) => scrubSecrets(part).text === part)) {
+		return undefined;
+	}
+	if (read.text === undefined) return read;
+	// Its text is said scrubbed rather than the look lost: nothing opens
+	// by it, so a mark where a secret stood breaks nothing. A mark can be
+	// longer than what it stands for, so the bound is held again.
+	const { text: _text, cut: _cut, ...bare } = read;
+	const scrubbed = scrubSecrets(read.text).text;
+	const text = headOfText(scrubbed, LOOK_TEXT_CHARS);
+	const cut = read.cut === true || text.length < scrubbed.length;
+	return { ...bare, text, ...(cut ? { cut: true as const } : {}) };
 }
 
 /** Whether `ask` takes `given`: a choice it offers, or words it allows. */

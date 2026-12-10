@@ -926,6 +926,42 @@ password, and anything shaped like a token, are taken out of the
 arguments first. Nothing fast is written, and nothing is added once
 the file passes 4 MB.
 
+### How Long a Round's Transcripts Stay
+
+Each round's reviewers leave their transcripts under the review
+state's `transcripts`, megabytes apiece, and a session's start
+sweeps them, awaited by nothing:
+
+- a round open on a ledger stays until it is collected or stopped,
+  since until then these files are the only copy of what its
+  reviewers said;
+- any other round goes a week on, finished or not, and a finished
+  one sooner once a hundred newer finished rounds stand.
+
+The week is read from the round's own folder, whose time moves
+when a reviewer's folder is made or removed in it: the round's
+start, in practice, and never a reviewer's later writing.
+
+An unfinished round on no ledger was kept four weeks, as one
+somebody might still recover. A round is recovered through its
+ledger entry, and one open there is kept anyway: 249 of one
+machine's 289 rounds on 10 December were unfinished and on no
+ledger. What the shorter wait costs is a reviewer's transcript
+that never finished, kept for whoever asks why, three weeks
+less; a round collected after its week loses it at that start.
+Nothing is swept while a ledger can't be read, since the rounds
+it holds open can't then be told apart.
+
+A sweep takes a bounded amount, the oldest first: once what it has
+removed reaches 20,000 entries or 256 MiB it stops, and a start an
+hour on or later takes up the rest. A stamp beside the rounds,
+`.runs-swept.json`, holds when the last one began, and a start
+inside the hour after that sweeps nothing. So a round past its week
+may stand an hour longer, and a backlog goes over as many starts
+as it has sweeps' worth: no timer runs one, only a session's
+start. Processes that start in the same instant each read the
+stamp before either writes it, and each may take a sweep's worth.
+
 ### When a Queued Change Lands
 
 A merge that lands at once is said landed then, so the mesh keeps

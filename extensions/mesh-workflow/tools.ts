@@ -55,6 +55,7 @@ import {
 	LOOK_PICKED,
 	lowerLook,
 	raiseLook,
+	readableBy,
 	tellLooksThrough,
 	whereSaid,
 } from "./look-want.ts";
@@ -601,7 +602,7 @@ export function registerTools(
 			let listed = true;
 			if (looksCross()) {
 				tellLooksThrough(tellPick);
-				listed = raiseLook(look, tellPick);
+				listed = raiseLook(look, tellPick, undefined, readableBy(ctx));
 			}
 			return answer(
 				`${whereSaid(look.title, listed)} ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,

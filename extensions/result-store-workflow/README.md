@@ -58,7 +58,10 @@ way on 10 December, every owner alive. A session's start runs the
 pass, awaited by nothing and at most once a day for the machine, by a
 stamp in the root; where the stamp can't be written, as on a disk
 with no room, the pass walks all the same. It takes minted payloads
-only, never a folder or its ownership record. The cost is a handle
+only, never a folder or its ownership record. A pass takes a bounded
+amount: at 20,000 payloads or 256 MiB removed it stops, and the first
+start an hour on or later takes up the rest, so a large store goes
+over several starts, not at one. The cost is a handle
 cited over a week ago, in a session still open, answering that it
 is no longer available.
 

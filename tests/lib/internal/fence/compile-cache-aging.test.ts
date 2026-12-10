@@ -13,6 +13,7 @@ import {
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	truncateSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -23,8 +24,8 @@ import {
 	AGE_EVERY_MS,
 	ageCompiledInState,
 	IDLE_IN_STATE_MS,
-	RETRY_CUT_SHORT_MS,
 } from "../../../../lib/internal/fence/compile-cache-aging.ts";
+import { TAKEN_UP_AFTER_MS } from "../../../../lib/internal/files/pass.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -256,7 +257,7 @@ describe("ageCompiledInState", () => {
 
 		expect(soon.walked, "a minute after one began").toBe(false);
 
-		const hourOn = now + RETRY_CUT_SHORT_MS + 1;
+		const hourOn = now + TAKEN_UP_AFTER_MS + 1;
 		writeFileSync(stamp, JSON.stringify({ began: now, ended: now + 5 }));
 
 		const ended = await ageCompiledInState(folder, { now: hourOn });
@@ -288,6 +289,98 @@ describe("ageCompiledInState", () => {
 		const after = await ageCompiledInState(folder);
 
 		expect(after.walked, "once it ended, the stamp decides").toBe(false);
+	});
+
+	it("stops once it has taken the most entries a pass may, and says so", async () => {
+		// One version's folder has held four hundred thousand entries:
+		// taken a pass's worth at a time, not all under one start.
+		const old = ["0a", "1b", "2c", "3d", "4e"].map((name, i) =>
+			entry(i < 3 ? "v24-x64-aa" : "v24-x64-bb", name, 8),
+		);
+
+		const did = await ageCompiledInState(folder, {
+			most: { entries: 2, bytes: 1_000_000 },
+		});
+
+		expect(did).toEqual({ walked: true, removed: 2, folders: 0, full: true });
+		expect(
+			old.filter((at) => existsSync(at)).length,
+			"three wait for the next pass",
+		).toBe(3);
+		const stamp = JSON.parse(readFileSync(join(folder, ".aged.json"), "utf-8"));
+		expect(stamp, "the stamp says it stopped full").toMatchObject({
+			removed: 2,
+			bytes: 16,
+			full: true,
+		});
+	});
+
+	it("stops once it has taken the most bytes a pass may", async () => {
+		const old = ["0a", "1b", "2c", "3d"].map((name) =>
+			entry("v24-x64-aa", name, 8),
+		);
+
+		// Each holds eight bytes: the third reaches twenty.
+		const did = await ageCompiledInState(folder, {
+			most: { entries: 1_000, bytes: 20 },
+		});
+
+		expect(did).toMatchObject({ removed: 3, full: true });
+		expect(old.filter((at) => existsSync(at)).length, "one waits").toBe(1);
+	});
+
+	it("holds the product's own bound where a caller names none", async () => {
+		// 256 MiB each at no cost in disk: the first reaches the bound.
+		const heavy = ["0a1b", "2c3d"].map((name) => {
+			const at = entry("v24-x64-aa", name, 8);
+			truncateSync(at, 256 * 1024 * 1024);
+			dated(at, 8);
+			return at;
+		});
+
+		const did = await ageCompiledInState(folder);
+
+		expect(did).toMatchObject({ walked: true, removed: 1, full: true });
+		expect(heavy.filter((at) => existsSync(at)).length, "one waits").toBe(1);
+	});
+
+	it("counts a folder it removes toward the most", async () => {
+		version("v20-x64-aa", 8);
+		version("v20-x64-bb", 8);
+		version("v20-x64-cc", 8);
+
+		const did = await ageCompiledInState(folder, {
+			most: { entries: 2, bytes: 1_000 },
+		});
+
+		expect(did).toEqual({ walked: true, removed: 0, folders: 2, full: true });
+	});
+
+	it("is taken up an hour after a pass that stopped full, not a day", async () => {
+		const now = Date.now();
+		const most = { entries: 1, bytes: 1_000_000 };
+		entry("v24-x64-aa", "0a1b", 8);
+		entry("v24-x64-aa", "2c3d", 8);
+
+		const first = await ageCompiledInState(folder, { now, most });
+		const soon = await ageCompiledInState(folder, {
+			now: now + TAKEN_UP_AFTER_MS - 1,
+			most,
+		});
+		const hourOn = await ageCompiledInState(folder, {
+			now: now + TAKEN_UP_AFTER_MS,
+			most,
+		});
+
+		expect(first, "the first takes one and is full").toMatchObject({
+			removed: 1,
+			full: true,
+		});
+		expect(soon.walked, "within the hour nothing walks").toBe(false);
+		expect(hourOn, "an hour on the next takes one").toMatchObject({
+			walked: true,
+			removed: 1,
+		});
 	});
 
 	it("walks nothing and makes nothing where no cache lies in state", async () => {
