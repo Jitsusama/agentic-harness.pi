@@ -39,7 +39,11 @@ import { ask } from "./tree-git.ts";
 export interface Needed {
 	/** The commit. */
 	commit: string;
-	/** A remote branch on the leaving machine that held it, such as `origin/main`. */
+	/**
+	 * A branch of origin's that held it, such as `origin/main`: one the
+	 * leaving tree viewed or, told a store there, one that store held,
+	 * which the tree may not have viewed at all.
+	 */
 	on?: string;
 }
 
@@ -73,7 +77,14 @@ export type CarryOutcome =
 /** What bundling a tree did, before any note is written of it. */
 export type BundleOutcome =
 	| { kind: "bundled"; carried: CarriedTree }
-	| { kind: "nothing"; branch: string; head: string; left: string[] }
+	| {
+			kind: "nothing";
+			branch: string;
+			head: string;
+			left: string[];
+			/** The head, which a remote holds, as something to fetch. */
+			needs: Needed[];
+	  }
 	| { kind: "refused"; reason: string };
 
 /**
@@ -105,20 +116,30 @@ const linesOf = (said: string | undefined): string[] => [
 const edgeOf = (lines: readonly string[]): string[] =>
 	lines.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
 
-/** A branch a store holds, with the commit it stands at. */
-type Kept = readonly [tip: string, branch: string];
+/** A store whose branches can say which of them holds a commit. */
+interface Asked {
+	/** The store's folder. */
+	readonly store: string;
+	/**
+	 * Its own branch of each name the tree views, its view of any
+	 * remote's, and so for the branch it is on.
+	 */
+	readonly refs: readonly string[];
+	/** The branch the store itself is on, where it is on one. */
+	readonly trunk?: string;
+}
 
 /**
- * What a bundle leaves out, as the words after `--not`, with where the
- * store's branches of the names asked stand, where a store was asked.
+ * What a bundle leaves out, as the words after `--not`, with the store
+ * that names what that leaves it needing, where one was asked.
  */
 interface LeftOut {
 	readonly out: readonly string[];
-	readonly kept: readonly Kept[];
+	readonly asked?: Asked;
 }
 
 /** As for any machine that fetches: no store asked, or none of use. */
-const AS_FETCHED: LeftOut = { out: REMOTES, kept: [] };
+const AS_FETCHED: LeftOut = { out: REMOTES };
 
 /** The branch a store's ref `ref` is of: its own, or its view of a remote's. */
 const branchOf = (ref: string): string | undefined =>
@@ -139,7 +160,7 @@ async function needed(
 	]);
 	return Promise.all(
 		edgeOf(linesOf(boundary)).map((commit) =>
-			neededFrom(exec, treePath, commit, left.kept),
+			neededFrom(exec, treePath, commit, left.asked),
 		),
 	);
 }
@@ -175,8 +196,12 @@ async function heldIn(
  * branch of that name and its view of any remote's stand, with the
  * branch the store itself is on, since a tree an arrival made may view
  * no branch but the one it pushed. That costs a larger bundle, and the
- * tree arrives not knowing a remote holds what came in it. The store's
- * branches are answered by name, for {@link neededFrom}.
+ * tree arrives not knowing a remote holds what came in it.
+ *
+ * Either way the store is answered too, for {@link neededFrom}: it,
+ * not the tree, says which branch holds what the bundle needs. That
+ * costs each tree of such a carry a reading of its remote branches
+ * and of the branch the store is on.
  *
  * It is as with no store wherever that can't be done: the store can't
  * be read, or it holds none of those commits, as for a tree of another
@@ -208,9 +233,7 @@ async function leftOutOf(
 	const needs = lines.length === 0 ? [head] : edgeOf(lines);
 	const inStore = [`--git-dir=${store}`];
 	const held = await heldIn(exec, inStore, needs);
-	if (held === undefined || needs.every((need) => held.has(need))) {
-		return AS_FETCHED;
-	}
+	if (held === undefined) return AS_FETCHED;
 	const views = linesOf(
 		await ask(exec, treePath, [
 			"for-each-ref",
@@ -223,28 +246,36 @@ async function leftOutOf(
 		const branch = branchOf(ref);
 		return branch === undefined || branch === "HEAD" ? [] : [branch];
 	});
-	// A store on no branch says none, so none is added.
-	const on = await exec("git", [
-		...inStore,
-		"symbolic-ref",
-		"-q",
-		"--short",
-		"HEAD",
-	]);
-	const branches = [...viewed, ...linesOf(on.stdout)];
+	// A store on no branch says none, so none is added. Its whole name
+	// is asked: git shortens one only as far as it stays one thing's, and
+	// a tag of the branch's name would leave `heads/` before it.
+	const on = await exec("git", [...inStore, "symbolic-ref", "-q", "HEAD"]);
+	const trunk = /^refs\/heads\/(.+)$/.exec(on.stdout.trim())?.[1];
+	const branches = trunk === undefined ? viewed : [...viewed, trunk];
+	const refs = [
+		...new Set(
+			branches.flatMap((branch) => [
+				`refs/heads/${branch}`,
+				`refs/remotes/*/${branch}`,
+			]),
+		),
+	];
+	const asked: Asked = {
+		store,
+		refs,
+		...(trunk === undefined ? {} : { trunk }),
+	};
+	// The store holds all a bundle would need: it goes as for any
+	// machine, and only the names are the store's.
+	if (needs.every((need) => held.has(need))) return { out: REMOTES, asked };
 	const stands =
-		branches.length === 0
+		refs.length === 0
 			? { code: 0, stdout: "" }
 			: await exec("git", [
 					...inStore,
 					"for-each-ref",
 					"--format=%(objectname) %(refname)",
-					...new Set(
-						branches.flatMap((branch) => [
-							`refs/heads/${branch}`,
-							`refs/remotes/*/${branch}`,
-						]),
-					),
+					...refs,
 				]);
 	if (stands.code !== 0) return AS_FETCHED;
 	const stood = linesOf(stands.stdout).map((line) => line.split(" "));
@@ -252,39 +283,62 @@ async function leftOutOf(
 	const there = await heldIn(exec, inStore, tips);
 	const both = await heldIn(exec, ["-C", treePath], [...(there ?? [])]);
 	if (both === undefined || both.size === 0) return AS_FETCHED;
-	const kept = stood.flatMap(([tip = "", ref = ""]): Kept[] => {
-		const branch = branchOf(ref);
-		return branch === undefined ? [] : [[tip, branch]];
-	});
-	return { out: [...both], kept };
+	return { out: [...both], asked };
 }
 
 /**
- * The commit `commit` as something to fetch: with a remote branch in the
- * tree at `treePath` that holds it, when one does. A branch among
- * `kept`, those a store was found to hold, comes first where the tree
- * can tell it holds the commit, as origin's: the pushed branch holds the commit it was
- * cut from as surely as the branch it was cut from does, git lists
- * them by name, and a room arriving looks for the commit under the
- * branch named, in its own store.
+ * The branch of the store `asked` that a need of `commit` is named by;
+ * nothing where none of the branches asked holds it, or the store
+ * can't say. Every branch cut past a commit holds it and git lists
+ * them by name, so the branch the store is on comes first: a tree is
+ * cut from it, and it is the view a tree arrives needing. Then one
+ * standing at the commit, then the first by name. The store is read
+ * once, and the tree not at all.
  */
-export async function neededFrom(
+async function namedByStore(
+	exec: Exec,
+	{ store, refs, trunk }: Asked,
+	commit: string,
+): Promise<string | undefined> {
+	if (refs.length === 0) return undefined;
+	const said = await exec("git", [
+		`--git-dir=${store}`,
+		"for-each-ref",
+		`--contains=${commit}`,
+		"--format=%(objectname) %(refname)",
+		...refs,
+	]);
+	if (said.code !== 0) return undefined;
+	const holding = linesOf(said.stdout).flatMap((line) => {
+		const [tip = "", ref = ""] = line.split(" ");
+		const branch = branchOf(ref);
+		return branch === undefined ? [] : [{ tip, branch }];
+	});
+	const named =
+		holding.find(({ branch }) => branch === trunk) ??
+		holding.find(({ tip }) => tip === commit) ??
+		holding[0];
+	return named?.branch;
+}
+
+/**
+ * The commit `commit` as something to fetch: with a branch of origin's
+ * that holds it, when one is known to. Told a store, a branch of the
+ * store's comes first, as origin's ({@link namedByStore}): the pushed
+ * branch holds the commit it was cut from as surely as the branch it
+ * was cut from does, and a room arriving looks for the commit under
+ * the branch named, in its own store. Else a remote branch in the tree
+ * at `treePath`: one standing at the commit, then the first by name.
+ */
+async function neededFrom(
 	exec: Exec,
 	treePath: string,
 	commit: string,
-	kept: readonly Kept[] = [],
+	asked?: Asked,
 ): Promise<Needed> {
-	for (const [tip, branch] of kept) {
-		const holds = await exec("git", [
-			"-C",
-			treePath,
-			"merge-base",
-			"--is-ancestor",
-			commit,
-			tip,
-		]);
-		if (holds.code === 0) return { commit, on: `origin/${branch}` };
-	}
+	const named =
+		asked === undefined ? undefined : await namedByStore(exec, asked, commit);
+	if (named !== undefined) return { commit, on: `origin/${named}` };
 	// A remote's HEAD names no branch to fetch, so it is passed over.
 	const holding = linesOf(
 		await ask(exec, treePath, [
@@ -297,7 +351,7 @@ export async function neededFrom(
 	)
 		.map((line) => line.split(" "))
 		.filter(([, ref = ""]) => !ref.endsWith("/HEAD"));
-	const [, ref] = holding[0] ?? [];
+	const [, ref] = holding.find(([tip]) => tip === commit) ?? holding[0] ?? [];
 	const on = ref?.replace(/^refs\/remotes\//, "");
 	return on === undefined ? { commit } : { commit, on };
 }
@@ -380,7 +434,11 @@ export async function bundleTree(
 		...out,
 	]);
 	const commits = Number(counted ?? "0");
-	if (commits === 0) return { kind: "nothing", branch, head, left };
+	if (commits === 0) {
+		// With nothing to bundle, the head itself is what a remote holds.
+		const needs = [await neededFrom(exec, treePath, head, outside.asked)];
+		return { kind: "nothing", branch, head, left, needs };
+	}
 	mkdirSync(into, { recursive: true });
 	const bundle = `${name}.bundle`;
 	const bundled = await exec("git", [
