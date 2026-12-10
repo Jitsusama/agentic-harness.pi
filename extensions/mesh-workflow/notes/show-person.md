@@ -84,9 +84,13 @@ the want carries the file's text beside it, as `text` in its look
 another machine opens those words. It carries at most 32,000
 characters, the head of a longer file with `cut` said; control and
 format characters are dropped but for line breaks and tabs, and a
-secret in it is scrubbed as the want's words are. A file that is
-empty, holds a zero byte or is not UTF-8 sends no text, and its
-look crosses as it did, with nothing to open. The text is in the
-presence only while the look stands: a presence says an approval
-at most twice, so it grows by at most twice the text, under 200 KB
-at the worst, well inside what a node takes of one presence.
+secret in it is scrubbed as the want's words are, before the cut,
+so none is cut in two. The file is read in pi's own process, so it
+is read only where the session's own read tool would read it: a
+file its fence hides sends no text. Neither does one that is
+empty, holds a zero byte or is not UTF-8, and each such look
+crosses as it did, with nothing to open. A presence says an
+approval at most twice, so it grows by at most twice the text
+while the look stands, under 200 KB at the worst, well inside
+what a node takes of one presence. A room's session log keeps its
+presence at each reload, park and end, the text with it.

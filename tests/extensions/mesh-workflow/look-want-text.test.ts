@@ -7,11 +7,15 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	createEventBus,
+	type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	forgetLookTeller,
 	raiseLook,
+	readableBy,
 } from "../../../extensions/mesh-workflow/look-want.ts";
 import {
 	createWants,
@@ -30,6 +34,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	forgetLookTeller();
 	rmSync(folder, { recursive: true, force: true });
 });
@@ -133,7 +138,7 @@ describe("the text a file's look carries as a want", () => {
 		// no longer reads as one, and would cross as it stands.
 		const token = `ghp_${"Ab3".repeat(12)}`;
 		const filler = "x".repeat(LOOK_TEXT_CHARS - 10);
-		const look = lookAtFile(`${filler}${token} and more\n`);
+		const look = lookAtFile(`${filler} ${token} and more\n`);
 
 		const carried = wantFrom(raised(look))?.ask?.look;
 
@@ -249,5 +254,36 @@ describe("the text a file's look carries as a want", () => {
 			}),
 			"a text on a look that is no file's",
 		).toEqual({ kind: "page", target: "https://x.test", title: "T" });
+	});
+});
+
+describe("what a session may read for a look's text", () => {
+	/** A session working in the test's folder; only what the judge asks. */
+	const session = () =>
+		({
+			cwd: folder,
+			sessionManager: { getSessionId: () => "s1" },
+		}) as unknown as ExtensionContext;
+
+	it("is nothing where there is no session to judge by", () => {
+		const look = lookAtFile("A report.\n");
+
+		expect(readableBy(undefined)(look.target), look.target).toBe(false);
+	});
+
+	it("is a file its own read tool reads", () => {
+		vi.stubEnv("PI_SANDBOX", "");
+		const look = lookAtFile("A report.\n");
+
+		expect(readableBy(session())(look.target), look.target).toBe(true);
+	});
+
+	it("is not a file its fence keeps from its read tool", () => {
+		vi.stubEnv("PI_SANDBOX", "fence");
+		const look = lookAtFile("A report.\n");
+		const hidden = "/proc/1/environ";
+
+		expect(readableBy(session())(hidden), hidden).toBe(false);
+		expect(readableBy(session())(look.target), look.target).toBe(true);
 	});
 });

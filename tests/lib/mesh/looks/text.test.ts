@@ -2,6 +2,7 @@
  * A file's look read as text, for a look that crosses to a machine the
  * file is not on.
  */
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -112,5 +113,14 @@ describe("lookTextOf", () => {
 		expect(lookTextOf(file("empty.md", ""), 100), "an empty file").toBe(
 			undefined,
 		);
+	});
+
+	it("answers nothing for a pipe, and waits on none", () => {
+		// A pipe nobody writes to: opened to be waited on, this read
+		// would never come back, and the session's turn with it.
+		const pipe = join(folder, "a-pipe");
+		execFileSync("mkfifo", [pipe]);
+
+		expect(lookTextOf(pipe, 100), "a pipe with no writer").toBe(undefined);
 	});
 });

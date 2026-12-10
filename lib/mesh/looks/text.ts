@@ -45,7 +45,11 @@ function headOf(
 ): { head: Buffer; more: boolean } | undefined {
 	let file: number | undefined;
 	try {
-		file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+		// Never waited on, and never taken as this process's terminal.
+		file = openSync(
+			path,
+			constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOCTTY,
+		);
 		if (!fstatSync(file).isFile()) return undefined;
 		const head = Buffer.alloc(bytes + 1);
 		let held = 0;
