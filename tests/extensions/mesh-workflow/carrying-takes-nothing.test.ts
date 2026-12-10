@@ -289,10 +289,13 @@ describe("a session being carried", () => {
 				hold = holdForCarry("s-ordered", to);
 				return hold;
 			},
-			carry: async ({ to }) => {
+			carry: async (ordered) => {
 				// A run that started as it went, which the order ends.
 				ordering.started();
-				await carryThisSession(ctx, to, { home, ...(hold ? { hold } : {}) });
+				await carryThisSession(ctx, ordered, {
+					home,
+					...(hold ? { hold } : {}),
+				});
 			},
 			refuse: async () => undefined,
 			tell: () => undefined,

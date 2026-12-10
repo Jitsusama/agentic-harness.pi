@@ -184,7 +184,11 @@ another quest that knows the session's name can write one for it.
 
 - A session that came back: an arrival here was recorded since it
   left that doesn't say it failed to come whole, or another machine's
-  done file for it lies here and its log here was written since.
+  done file for it lies here and its log here was placed since. An
+  arrival places the log as a new file, so it is the one placed where
+  it was made since that done file; a log only written to since, as
+  by the entry pi adds when it starts with another thinking level, is
+  still the old one.
 - A session whose carry failed before it left. A carry closes the
   session before its node pushes and shares what it wrote, and where
   that push or share fails, or the start after them never leaves
@@ -549,10 +553,16 @@ another quest that knows the session's name can write one for it.
   written with a newer done file under another quest ends the window
   that waits on a carry of the session, which then says its node
   starts it here though nothing does.
-- While a carry back to this machine is arriving, a start here reads
-  the old log as placed and opens it: pi adds an entry of its own to a
-  log as it opens one, before anything can ask, and a log written
-  since the done file landed is taken for the one its arrival placed.
+- Where the machine says no time a file was made, or says the time
+  of its last change in its place, the log's last entry stands in:
+  one stamped since the other machine's done file was added here. A
+  placed log then reads as the old one once a pi here has added an
+  entry to it that is no message, and the pi an arrival itself starts
+  can be the one that adds it; so does one whose last entry the other
+  machine stamped by a clock ahead of this one's. Such a start is
+  turned away each time, since a start turned away takes no message:
+  only the way through opens it. It matters only where the arrival's
+  record couldn't be written.
 - A session that comes back to another folder than it ran in, as one
   whose folder lies in no tree it brought, leaves its older log in the
   folder it ran in, where pi would open it before the one that came.

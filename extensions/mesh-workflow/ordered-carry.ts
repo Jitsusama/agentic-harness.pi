@@ -521,11 +521,9 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			await host.carry(ordered, putEnd(ordered));
 		} catch (error) {
 			if (noted.length > 0) await unsay(ordered, noted);
-			return refuse(
-				taken,
-				ordered,
-				`its work couldn't be carried: ${messageOf(error)}`,
-			);
+			// A carry says why as a sentence; the refusal ends it with its own stop.
+			const why = messageOf(error).replace(/\.$/, "");
+			return refuse(taken, ordered, `its work couldn't be carried: ${why}`);
 		}
 		// Carried, its done file written: nothing after this refuses it, and
 		// its doors stay held while it closes, so neither a door nor a

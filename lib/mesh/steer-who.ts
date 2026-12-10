@@ -90,7 +90,10 @@ export interface OrderedCarry {
 	 * (lib/internal/carry/arrival-takes.ts), as its node copied the
 	 * room's declaration into the steer: the line as the room wrote it,
 	 * or the word for a room that declared none. Absent from a node that
-	 * writes none, whose carry is judged as it was before any word.
+	 * writes none, whose carry is judged as it was before any word. A
+	 * third reading stands beside those two: what came and is no line
+	 * this harness reads, `null` included, is kept as the word for one
+	 * unread, which vouches for no tree, so its carry is refused.
 	 */
 	readonly takes?: string;
 }
