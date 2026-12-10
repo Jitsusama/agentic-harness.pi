@@ -29,6 +29,7 @@ import {
 	spawnExec,
 } from "../exec/index.ts";
 import type { PushCheck } from "./push-checks.ts";
+import { boundedTail, lastLines, TAIL_LINES } from "./said-tail.ts";
 import { ask } from "./tree-git.ts";
 
 /** Where a branch went, or why it did not. */
@@ -183,19 +184,6 @@ export interface PublisherDeps {
 	 */
 	unrunnable?: string;
 }
-
-/** How many of a failed check's last lines its refusal shows. */
-const CHECK_TAIL_LINES = 40;
-
-/** The most of one line a refusal shows, since one line can be a whole report. */
-const CHECK_LINE_CHARS = 400;
-
-/** The most of a failed check's tail a refusal shows, in characters. */
-const CHECK_TAIL_CHARS = 6000;
-
-/** The code units that open a surrogate pair, which no cut may end on. */
-const HIGH_SURROGATE_FIRST = 0xd800;
-const HIGH_SURROGATE_LAST = 0xdbff;
 
 /** A check's shell text, run by bash in the tree, stopped past its seconds. */
 function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
@@ -464,11 +452,8 @@ function checkFailed(
 			: `It exited ${ran.code}.`;
 	// Read from each stream's end, never split whole, since a check may
 	// print far more than is shown (#2557's light round, D).
-	const err = lastLines(ran.stderr.trimEnd(), CHECK_TAIL_LINES);
-	const out = lastLines(
-		ran.stdout.trimEnd(),
-		CHECK_TAIL_LINES - err.lines.length,
-	);
+	const err = lastLines(ran.stderr.trimEnd(), TAIL_LINES);
+	const out = lastLines(ran.stdout.trimEnd(), TAIL_LINES - err.lines.length);
 	const lines = [...out.lines, ...err.lines];
 	const tail = boundedTail(lines);
 	const cut = out.more || err.more || tail.length < lines.length;
@@ -483,59 +468,6 @@ function checkFailed(
 		`Fix what it found, then push again. To run it again yourself: cd ${asShellWord(treePath)} && ${check.run}`,
 		said,
 	].join("\n\n");
-}
-
-/**
- * The last of `lines` a refusal shows: at most its last lines, each cut
- * to a line's most, and no more than the tail's most in all, so a
- * check printing a report on one line can't fill the answer (#2557's
- * round, D).
- */
-function boundedTail(lines: readonly string[]): string[] {
-	const tail: string[] = [];
-	let left = CHECK_TAIL_CHARS;
-	for (const line of lines.slice(-CHECK_TAIL_LINES).reverse()) {
-		const kept = wholeCharacters(line, CHECK_LINE_CHARS);
-		const shown =
-			kept.length < line.length
-				? `${kept}... (${line.length - kept.length} more characters)`
-				: line;
-		if (shown.length > left) break;
-		left -= shown.length;
-		tail.unshift(shown);
-	}
-	return tail;
-}
-
-/**
- * The last `most` lines of `stream`, found from its end, and whether
- * any came before them.
- */
-function lastLines(
-	stream: string,
-	most: number,
-): { lines: string[]; more: boolean } {
-	const lines: string[] = [];
-	let end = stream.length;
-	while (lines.length < most && end > 0) {
-		const start = stream.lastIndexOf("\n", end - 1) + 1;
-		lines.unshift(stream.slice(start, end).replace(/\r$/, ""));
-		end = start - 1;
-	}
-	return { lines, more: end > 0 };
-}
-
-/**
- * The first `most` code units of `line`, one fewer where the cut would
- * split a surrogate pair: a lone half in a tool's answer can make a
- * provider refuse every later request (#2557's light round, B).
- */
-function wholeCharacters(line: string, most: number): string {
-	if (line.length <= most) return line;
-	const before = line.charCodeAt(most - 1);
-	const splits =
-		before >= HIGH_SURROGATE_FIRST && before <= HIGH_SURROGATE_LAST;
-	return line.slice(0, splits ? most - 1 : most);
 }
 
 /** Publish with plain git. */
