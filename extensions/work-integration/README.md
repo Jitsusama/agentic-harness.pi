@@ -403,6 +403,24 @@ fenced session's commands' to write; pi's own git there is held to
 rules a road's is not. After a road that failed, a replace names
 the lease read before the road ran, since a bare lease is read when
 git runs and would take in what arrived meanwhile.
+The withhold goes by the session that pushes, not by who wrote the
+tree's git settings: an unfenced session pushing a tree a fenced
+one wrote in still takes the road, as its push check still runs.
+
+A `git push` typed as a command in a checkout with a road is
+refused before git starts (`typed-push.ts`, the `road-push` guard).
+A road is named where git's own push is refused by the remote or
+costs what the road spares: at one such checkout a plain push, dry
+or not, read 38 to 49 GB of its object store cold before it sent a
+thing. The refusal names the two ways the push still goes, `work
+push` and the road's own command as it is run, and `git ls-remote`
+for reading what the remote holds. The checkout is read from the
+files, by the folder each step of the command runs in, so nothing
+is refused of a push in another checkout, of a checkout the config
+names no road for, or where the config can't be read. A fenced
+session's typed push is never refused, since its `work push` takes
+no road either. Take the entry out, or turn the guard off, to stop
+it.
 
 ## Trees It Did Not Cut
 
