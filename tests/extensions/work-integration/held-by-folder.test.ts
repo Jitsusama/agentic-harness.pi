@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { heldByName } from "../../../extensions/work-integration/tools/held.ts";
 import type { HeldTree } from "../../../lib/core/work/broker.ts";
 
@@ -25,6 +25,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -68,6 +69,48 @@ describe("a held tree named by its folder", () => {
 
 		expect(heldByName(held, real)?.identity.key).toBe("by-disk");
 		expect(heldByName(held, byLink)?.identity.key).toBe("by-link");
+	});
+
+	it("is found by the name a listing prints, with home written short", () => {
+		const { real, byLink } = linked();
+		vi.stubEnv("HOME", join(root, "home"));
+		const short = "~/world/trees/one/src";
+
+		expect(
+			heldByName([record("carried-one", byLink)], short)?.identity.key,
+		).toBe("carried-one");
+		expect(heldByName([record("cut-one", real)], short)?.identity.key).toBe(
+			"cut-one",
+		);
+	});
+
+	// A record spelled so is its tree with nothing standing there, as it
+	// is by the whole path: a tree whose folder went is still released.
+	it("is found by home written short where its folder went", () => {
+		mkdirSync(join(root, "home"));
+		vi.stubEnv("HOME", join(root, "home"));
+		const gone = join(root, "home", "gone", "src");
+
+		expect(
+			heldByName([record("cut-gone", gone)], "~/gone/src")?.identity.key,
+		).toBe("cut-gone");
+	});
+
+	it("is not found by home written short where another home is meant", () => {
+		const { byLink } = linked();
+		mkdirSync(join(root, "elsewhere"));
+		vi.stubEnv("HOME", join(root, "elsewhere"));
+
+		expect(
+			heldByName([record("carried-one", byLink)], "~/world/trees/one/src"),
+		).toBeUndefined();
+	});
+
+	it("is not found by another's home written short", () => {
+		const { real } = linked();
+		vi.stubEnv("HOME", join(root, "trees"));
+
+		expect(heldByName([record("cut-one", real)], "~one/src")).toBeUndefined();
 	});
 
 	it("is still found by its key, whatever stands at its path", () => {

@@ -118,25 +118,36 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
 }
 
 /**
- * Whether a tree's record gives it to `session` with no process on
- * it: it names the session among those holding it and names no
- * process. An arrival files the tree it makes so, as the pi that runs
- * the session has not started then, and the session holds such a tree
- * by this alone. A record with a process on it is held by that
- * process or by none here: the tree a helper works in names the
- * session that runs it too, and may hold work that session knows
- * nothing of.
+ * Whether an arrival filed a tree's record for `session`: the record
+ * says how the tree arrived, names the session among those holding
+ * it and names no process. An arrival files the tree it makes so, as
+ * the pi that runs the session has not started then, and the session
+ * holds such a tree by this alone. The arrival's own word is asked
+ * for, since a record naming a session and no process is no
+ * arrival's by that alone: where the machine won't say when a
+ * process started, the tree a helper works in is filed so, naming
+ * the session that runs it too, and may hold work that session knows
+ * nothing of. A record with a process on it is held by that process
+ * or by none here.
+ *
+ * A record is a file anybody can edit, so what it says of its
+ * sessions and processes is read as said: sessions that are no list
+ * name nobody, and processes said as anything but none keep the mark.
  */
 function namedOn(tree: HeldTree, session: string | undefined): boolean {
-	if (session === undefined || (tree.owners ?? []).length > 0) return false;
-	return (tree.sessions ?? []).includes(session);
+	if (tree.arrived === undefined) return false;
+	const { owners, sessions }: { owners?: unknown; sessions?: unknown } = tree;
+	const unheld =
+		owners === undefined || (Array.isArray(owners) && owners.length === 0);
+	return unheld && Array.isArray(sessions) && sessions.includes(session);
 }
 
 /**
  * List the trees the broker holds, one line each, dating none. A
  * tree is marked as an earlier session's unless this session holds
- * it or its record names this session and no process: it gives a
- * carried session its own tree unmarked, and costs nothing read. A
+ * it or an arrival filed its record for this session, naming no
+ * process: it gives a carried session its own tree unmarked, and
+ * costs nothing read. A
  * tree whose record names this process is held by then, since dating
  * the listing takes each of those up, as it does for a session
  * resumed after a restart.

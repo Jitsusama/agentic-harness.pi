@@ -7,6 +7,7 @@ import {
 	keepSeed,
 	keptSeedIn,
 	SEED_MOST,
+	wasSprouted,
 } from "../../../../../lib/internal/quest/sessions/kept-seed.ts";
 
 const SEED = JSON.stringify({ v: 1, words: "tea", id: "S1" });
@@ -15,6 +16,30 @@ const SEED = JSON.stringify({ v: 1, words: "tea", id: "S1" });
 function kept(seed: unknown, session: unknown = "a-session") {
 	return { type: "custom", customType: KEPT_SEED, data: { session, seed } };
 }
+
+describe("a session that was sprouted", () => {
+	it.each([
+		["a start handed it a seed", SEED, []],
+		["its log keeps one as its own", undefined, [kept(SEED)]],
+	])("is one where %s", (_, handed, entries) => {
+		expect(
+			wasSprouted(handed, entries, "a-session"),
+			"a seed, handed or kept",
+		).toBe(true);
+	});
+
+	it.each([
+		["nothing was handed or kept", undefined, []],
+		["what it was handed is no seed", "not a seed", []],
+		["its log keeps another session's", undefined, [kept(SEED, "its-parent")]],
+		["what its log keeps is no seed", undefined, [kept("not a seed")]],
+	])("is none where %s", (_, handed, entries) => {
+		expect(
+			wasSprouted(handed, entries, "a-session"),
+			"no seed of its own",
+		).toBe(false);
+	});
+});
 
 describe("the seed a session's log keeps", () => {
 	it("is the newest one the session wrote", () => {
@@ -40,6 +65,12 @@ describe("the seed a session's log keeps", () => {
 
 	it("is none where another session wrote it, as a fork carries one", () => {
 		expect(keptSeedIn([kept(SEED, "its-parent")], "a-session")).toBeUndefined();
+	});
+
+	it("is none where another session wrote the newest, though its own is older", () => {
+		expect(
+			keptSeedIn([kept(SEED), kept(SEED, "its-parent")], "a-session"),
+		).toBeUndefined();
 	});
 
 	it.each([
@@ -91,6 +122,29 @@ describe("keeping a seed in a session's log", () => {
 
 	it("writes nothing where the log's newest is the same", () => {
 		expect(written(SEED, [kept(SEED)])).toEqual([]);
+	});
+
+	it("says whether it stands in the log, and throws nothing where the write does", () => {
+		const log = { session: "a-session", entries: [] };
+		const refused = keepSeed(
+			{
+				...log,
+				write: () => {
+					throw new Error("the log can't be written");
+				},
+			},
+			SEED,
+		);
+
+		expect(refused, "a write that threw kept nothing").toBe(false);
+		expect(
+			keepSeed({ ...log, write: () => undefined }, SEED),
+			"a write that went through kept it",
+		).toBe(true);
+		expect(
+			keepSeed({ ...log, entries: [kept(SEED)], write: () => undefined }, SEED),
+			"one already kept stands",
+		).toBe(true);
 	});
 
 	it.each([

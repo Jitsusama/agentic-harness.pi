@@ -33,8 +33,10 @@
  * scratch, where a fenced command can write one: a pi that wrote the
  * work tool's records from it would let such a command grant itself
  * any folder. For the same reason the record is read only as a plain
- * file in a folder of its own, and a place it names is said bounded,
- * on one line, in quotes.
+ * file in a folder of its own, a place it names is said bounded, on
+ * one line, in quotes, and the whole is said as that record's word,
+ * with the session told to check each tree is its own before it
+ * pushes from one.
  *
  * What it doesn't do: keep a quest's command from writing a record
  * that names a folder of its choosing, which the session is then told
@@ -137,9 +139,11 @@ export function unrecordedOf(
 }
 
 /**
- * What `session` is told of the trees `found`: how many, what a carry
- * onward costs, the first few by place, and what to do, as the steer
- * of a tree its arrival spoke of says it (arrival-holds.ts).
+ * What `session` is told of the trees `found`, as the word of its
+ * arrival's record and never the machine's own: how many, what a
+ * carry onward costs, the first few by place, that the record is a
+ * file a command could have written, and what to do, as the steer of
+ * a tree its arrival spoke of says it (arrival-holds.ts).
  */
 export function unrecordedSaid(
 	session: string,
@@ -147,11 +151,8 @@ export function unrecordedSaid(
 ): string {
 	const trees = [...new Set(found.flatMap((one) => one.trees))];
 	const more = trees.length - MOST_TOLD;
-	const rest =
-		more > 0
-			? ` And ${more} more, which its arrival's record in its quest's scratch names (arrivals/${session}.json).`
-			: "";
-	return `This session arrived on this machine with ${count(trees.length, "tree")} the work tool's records don't name it on, and its arrival said nothing of that: a pi-carry older than this harness writes no such record, or the record went since. A carry of it onward from here leaves each such tree behind, with what is committed in it since. ${trees.slice(0, MOST_TOLD).map(checkoutSaid).join(" ")}${rest} Nothing here writes those records, so push what is committed in such a tree before this session is carried on.`;
+	const rest = more > 0 ? ` And ${more} more, which that record names.` : "";
+	return `A record of this session's arrival on this machine, kept in its quest's scratch (arrivals/${session}.json), says it arrived with ${count(trees.length, "tree")} the work tool's records don't name it on, and said nothing of that: a pi-carry older than this harness writes no such record, or the record went since. A carry of it onward from here leaves each such tree behind, with what is committed in it since. ${trees.slice(0, MOST_TOLD).map(checkoutSaid).join(" ")}${rest} That record is a file a command could have written, so check that each is a tree of this session's own before pushing from it. Nothing here writes the work tool's records, so push what is committed in such a tree before this session is carried on.`;
 }
 
 /** The names under `workspaces`, in order, or none where it can't be listed. */

@@ -9,8 +9,8 @@
 
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { basename, dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetTreeBroker } from "../../../extensions/work-integration/broker.ts";
 import workIntegration from "../../../extensions/work-integration/index.ts";
 import {
@@ -34,6 +34,7 @@ beforeEach(() => {
 	forgetTreeBroker();
 });
 afterEach(() => {
+	vi.unstubAllEnvs();
 	forgetTreeBroker();
 	if (savedState === undefined) delete process.env.XDG_STATE_HOME;
 	else process.env.XDG_STATE_HOME = savedState;
@@ -68,6 +69,16 @@ describe("a tree a quest holds", () => {
 	it("is found by a path inside it", async () => {
 		const { tree, run } = await workWithClaim();
 		const status = await run({ action: "status", tree: join(tree, "src") });
+		expect(status.content[0]?.text).toContain(`${tree} is clean`);
+	});
+
+	it("is found by a path inside it with home written short", async () => {
+		const { tree, run } = await workWithClaim();
+		vi.stubEnv("HOME", dirname(tree));
+		const status = await run({
+			action: "status",
+			tree: `~/${basename(tree)}/src`,
+		});
 		expect(status.content[0]?.text).toContain(`${tree} is clean`);
 	});
 
