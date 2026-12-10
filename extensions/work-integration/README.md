@@ -1125,10 +1125,11 @@ Paths are within home, since the other machine's home is
 elsewhere. `bundle` holds the commits no remote has and is absent
 when a remote has them all; `needs` names what a remote holds that
 the tree needs first, each commit with the remote branch it was on
-(with no bundle, the head itself). A carry off a cloud room also
-bundles what a remote has and the room's store lacks, since the
-room it arrives on makes the tree from its own store and asks
-origin nothing: a branch pushed since the store's image goes in the
+(with no bundle, the head itself). A carry from one cloud room to
+another also bundles what a remote has and the room's store lacks,
+since the room it arrives on makes the tree from its own store and
+asks origin nothing (a carry to any other machine is as before,
+since that machine fetches what the bundle left out): a branch pushed since the store's image goes in the
 bundle, which then needs only commits the store holds. It takes the
 leaving room's store for the other's, so a room whose store is
 behind still refuses the tree until its store has caught up.

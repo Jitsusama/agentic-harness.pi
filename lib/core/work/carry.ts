@@ -24,9 +24,10 @@
  * A machine whose trees are made from a store of its own, with origin
  * asked nothing, sends them to machines that do the same, and such a
  * store holds only the branches it was made with. So a bundle made
- * there, told the store, also brings what a remote holds and the store
- * lacks ({@link leftOutOf}): a branch pushed since lost its session
- * where it arrived, on 10 December, for a commit only origin held.
+ * there for one, told the store, also brings what a remote holds and
+ * the store lacks ({@link leftOutOf}): a branch pushed since lost its
+ * session where it arrived, on 10 December, for a commit only origin
+ * held.
  */
 
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -119,7 +120,7 @@ async function needed(
 	]);
 	return Promise.all(
 		edgeOf(linesOf(boundary)).map((commit) =>
-			neededFrom(exec, treePath, commit),
+			neededFrom(exec, treePath, commit, out),
 		),
 	);
 }
@@ -158,9 +159,11 @@ async function heldIn(
  *
  * It is as with no store wherever that can't be done: the store can't
  * be read, or it holds none of those commits, as for a tree of another
- * repository or one cut from a commit the store has yet to fetch, or
- * git can't be told so many. And it takes this machine's store for the
- * other's: one behind this one still lacks what the bundle needs.
+ * repository. And it takes this machine's store for the other's: one
+ * behind this one still lacks what the bundle needs. Whoever calls
+ * names the store only for a carry to a machine that makes its trees
+ * so: any other fetches what a bundle left out, and would be sent the
+ * pushed commits for nothing.
  */
 async function leftOutOf(
 	exec: Exec,
@@ -224,26 +227,33 @@ async function leftOutOf(
 
 /**
  * The commit `commit` as something to fetch: with a remote branch in the
- * tree at `treePath` that holds it, when one does.
+ * tree at `treePath` that holds it, when one does. Of several, one
+ * standing at a commit among `out`, those the bundle left out, comes
+ * first: the pushed branch holds the commit it was cut from as surely
+ * as the branch it was cut from does, git lists them by name, and a
+ * room arriving looks for the commit under the branch named.
  */
 export async function neededFrom(
 	exec: Exec,
 	treePath: string,
 	commit: string,
+	out: readonly string[] = [],
 ): Promise<Needed> {
 	// A remote's HEAD names no branch to fetch, so it is passed over.
-	const on = (
+	const holding = linesOf(
 		await ask(exec, treePath, [
 			"branch",
 			"--remotes",
 			"--contains",
 			commit,
-			"--format=%(refname)",
-		])
+			"--format=%(objectname) %(refname)",
+		]),
 	)
-		?.split("\n")
-		.filter((ref) => !ref.endsWith("/HEAD"))
-		.map((ref) => ref.replace(/^refs\/remotes\//, ""))[0];
+		.map((line) => line.split(" "))
+		.filter(([, ref = ""]) => !ref.endsWith("/HEAD"));
+	const [, ref] =
+		holding.find(([tip = ""]) => out.includes(tip)) ?? holding[0] ?? [];
+	const on = ref?.replace(/^refs\/remotes\//, "");
 	return on === undefined ? { commit } : { commit, on };
 }
 

@@ -60,7 +60,10 @@
  * tree's own git folder. And only programs are put aside: a tree's
  * `core.worktree` still names the folder an `add` reads. A
  * git that names no tree with `-C` first runs as
- * asked: a carry away runs none. So do the looks before a carry, at
+ * asked: a carry away runs only those that ask the room's store
+ * which commits it holds and where its branches stand
+ * (lib/core/work/carry.ts), which read no tree and none of a tree's
+ * settings. So do the looks before a carry, at
  * which branch a tree is on and whether a rebase is halted in it
  * (stays-here.ts, the work tool's rebase), and the look at whether
  * git reads a tree in a snapshot a carry doesn't take (last-copy.ts):
@@ -118,7 +121,7 @@ export function roomLeftFor(
 	to: string,
 	room: RoomTrees | undefined,
 ): RoomTrees | undefined {
-	return isRoom(to) ? room : room;
+	return room === undefined || isRoom(to) ? room : { trees: room.trees };
 }
 
 /** How long a reading of a tree's settings may take. */

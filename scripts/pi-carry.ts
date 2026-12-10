@@ -167,6 +167,7 @@ import {
 	runsHere,
 } from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
+import { roomLeftFor } from "../lib/internal/carry/room-git.ts";
 import {
 	holderIn,
 	type ProcessCwd,
@@ -702,7 +703,7 @@ const whole = await carryRest({
 	into: handoverOf(workspaces, quest, thisMachine()),
 	home,
 	here,
-	room: roomShared(),
+	room: roomLeftFor(to, roomShared()),
 	say,
 	clock: Date,
 	timed: (subject, timed) =>
