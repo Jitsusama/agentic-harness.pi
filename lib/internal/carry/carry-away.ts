@@ -274,6 +274,7 @@ async function carryAll(
 			? {}
 			: { notes: carrying.notes }),
 		...(carrying.above === undefined ? {} : { above: carrying.above }),
+		...(carrying.harness === undefined ? {} : { harness: carrying.harness }),
 		// Sized where they are staged, before placing moves them.
 		...sizesIn(stage.folder, [
 			...(sessionFile === undefined ? [] : [sessionFile]),

@@ -1493,8 +1493,15 @@ leave both out. `at` is when the file was written, by its
 writer's clock, for the node that ordered a carry to tell this
 carry's done file from an earlier one's; an ordered carry says no
 time before its order's steer's millisecond plus one. Nothing in
-the harness reads it, and older harnesses leave it out. The
-quest's own done file holds trees and `at` only.
+the harness reads it, and older harnesses leave it out.
+`harness` names the harness the session ran (`ran`) and the one
+its machine had in its place (`laid`), and is written only where
+the two differ: inside the bar an install gives a session to
+reload, and on a room, whose seat only a start made again moves.
+The session is told both in its conversation before that is
+carried, and a host's journal is told on one line; nothing in
+the harness reads the field. The quest's own done file holds
+trees and `at` only.
 
 `pi-carry arrive` runs on the machine the quest went to, before
 `pi --session <id>`. It waits up to ten minutes for the done file,

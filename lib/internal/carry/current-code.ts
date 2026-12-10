@@ -9,10 +9,16 @@
  * on a bug already mended, so it waits for the reload instead, saying
  * why. When the install left a version is read from the installer's own
  * record of moving off it, never from when version folders were made.
+ *
+ * Inside that bar, and on a room, where only a start made again moves
+ * a seat to the harness its node laid, a carry goes; which harness it
+ * ran and which was in its place is read here for it to say
+ * (left-behind.ts).
  */
 
 import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { LAID_HARNESS, laidElsewhere } from "../reload/laid.ts";
 import { installOfVersion } from "../reload/loaded.ts";
 
 /** How many characters of a version's commit a refusal names. */
@@ -26,6 +32,9 @@ const REBUILT = "+";
 
 /** Milliseconds in a minute, for the refusal's count. */
 const MINUTE_MS = 60_000;
+
+/** The hash a store folder's name opens with, before what it holds. */
+const STORE_HASH = /^[0-9a-z]{32}-/;
 
 /**
  * How long a session may run a version its install has left before a
@@ -49,19 +58,9 @@ export function behindItsInstall(
 	now: number = Date.now(),
 ): string | undefined {
 	const install = installOfVersion(root);
-	if (install === undefined) return undefined;
-	let current: string;
-	let running: string;
-	try {
-		current = realpathSync(join(install, "current"));
-		running = realpathSync(root);
-	} catch {
-		// A link onto nothing, or a version gone: nothing to come up to.
-		return undefined;
-	}
-	// One commit can sit in two folders, or be built again, and runs the
-	// same code in each.
-	if (commitOf(current) === commitOf(running)) return undefined;
+	const moved = install === undefined ? undefined : movedOff(install, root);
+	if (install === undefined || moved === undefined) return undefined;
+	const { current, running } = moved;
 	const left = leftAt(install, running);
 	if (left === undefined || now - left <= BEHIND_FOR_MS) return undefined;
 	const minutes = Math.floor((now - left) / MINUTE_MS);
@@ -81,10 +80,45 @@ export interface RanBehind {
  * Nothing where it runs that one, or code neither names, such as a tree.
  */
 export function ranBehind(
-	_root: string,
-	_link?: string,
+	root: string,
+	link: string = LAID_HARNESS,
 ): RanBehind | undefined {
-	return undefined;
+	const install = installOfVersion(root);
+	if (install !== undefined) {
+		const moved = movedOff(install, root);
+		return moved === undefined
+			? undefined
+			: { ran: short(moved.running), laid: short(moved.current) };
+	}
+	const laid = laidElsewhere(root, link);
+	return laid === undefined
+		? undefined
+		: { ran: stored(root), laid: stored(laid) };
+}
+
+/**
+ * The version folder `install` runs now and the one at `root`, where
+ * they hold different commits; nothing where they hold one, or either
+ * can't be read.
+ */
+function movedOff(
+	install: string,
+	root: string,
+): { readonly current: string; readonly running: string } | undefined {
+	let current: string;
+	let running: string;
+	try {
+		current = realpathSync(join(install, "current"));
+		running = realpathSync(root);
+	} catch {
+		// A link onto nothing, or a version gone: nothing to come up to.
+		return undefined;
+	}
+	// One commit can sit in two folders, or be built again, and runs the
+	// same code in each.
+	return commitOf(current) === commitOf(running)
+		? undefined
+		: { current, running };
 }
 
 /**
@@ -139,6 +173,11 @@ function markedLeaving(retired: string, commit: string): number | undefined {
 /** The commit a version folder holds, less what a rebuild adds. */
 function commitOf(version: string): string {
 	return basename(version).split(REBUILT)[0] ?? "";
+}
+
+/** What a store folder holds, as its name says after its hash. */
+function stored(folder: string): string {
+	return basename(folder).replace(STORE_HASH, "");
 }
 
 /** A version folder's commit, as a refusal names it. */
