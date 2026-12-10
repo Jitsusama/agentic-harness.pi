@@ -116,6 +116,11 @@ import {
 import { createTreeMemory } from "../lib/core/work/memory.ts";
 import { onRoom } from "../lib/internal/away/room.ts";
 import {
+	type AboveTold,
+	readFromCopies,
+	tellOfAbove,
+} from "../lib/internal/carry/above-copied.ts";
+import {
 	sayArrivalHome,
 	sayArriving,
 } from "../lib/internal/carry/arrival-home.ts";
@@ -179,7 +184,6 @@ import {
 	keepTiming,
 	type Timed,
 } from "../lib/internal/carry/timings.ts";
-import { tellUnlaid } from "../lib/internal/carry/unlaid-told.ts";
 import {
 	getSection,
 	loadPackageConfig,
@@ -190,6 +194,7 @@ import {
 	everyRealmsDir,
 	roomShared,
 	sessionsDir,
+	sharedQuestsRoot,
 	whyRealmsUnlisted,
 } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
@@ -551,6 +556,19 @@ if (arriving) {
 	// hand types to try it again.
 	const again = whole ? undefined : triedAgainBy(quest, from, session);
 	const ended = { at, whole, said, ...(again ? { again } : {}) };
+	// The quests above whose README it reads from a carried copy, since
+	// this machine's quests hold none (above-copied.ts): on a room, where
+	// copies are laid, and of a whole arrival, which starts a pi.
+	const shared = whole && onRoom() ? sharedQuestsRoot() : undefined;
+	const copied =
+		shared === undefined ? [] : readFromCopies(shared, workspaces, quest);
+	if (copied.length > 0) {
+		process.stderr.write(
+			`pi-carry: ${session} reads the README of each of ${copied.join(", ")} from a copy its carry brought, since this machine's quests hold none; sharing each with ${thisMachine()} by name cures it.\n`,
+		);
+	}
+	// What became of each steer of the READMEs above, once it is told.
+	let above: AboveTold = { failed: [] };
 	// What it kept first is written with it: as untold, for the next
 	// arrival to carry on, or as told, where this one's steer named it.
 	const recorded = (
@@ -563,6 +581,13 @@ if (arriving) {
 				from,
 				...(kept.length === 0 ? {} : { [as]: kept }),
 				...(unlaid === undefined ? {} : { unlaid }),
+				...(copied.length === 0 ? {} : { copied }),
+				...(above.unlaidSteer === undefined
+					? {}
+					: { unlaidSteer: above.unlaidSteer }),
+				...(above.copiedSteer === undefined
+					? {}
+					: { copiedSteer: above.copiedSteer }),
 				...(carriedAs === undefined
 					? {}
 					: { carried: { ...carriedAs, steer } }),
@@ -600,6 +625,9 @@ if (arriving) {
 		...(whole && unlaid !== undefined
 			? ["the READMEs of the quests above its own that weren't laid"]
 			: []),
+		...(copied.length === 0
+			? []
+			: ["the READMEs above its own that it reads from carried copies"]),
 	].join(" and ");
 	const tell = (): void => {
 		tellLeft(steerRoot(), session, leftWhere, {
@@ -610,11 +638,20 @@ if (arriving) {
 			...(record === undefined ? {} : { record }),
 		});
 		// One that isn't whole starts no pi here for them to lead.
-		if (whole && unlaid !== undefined) {
-			const told = tellUnlaid(steerRoot(), session, unlaid, onAnother);
-			if (told.told === "failed") {
+		if (whole) {
+			above = tellOfAbove(
+				steerRoot(),
+				session,
+				{
+					...(unlaid === undefined ? {} : { unlaid }),
+					copied,
+					machine: thisMachine(),
+				},
+				onAnother,
+			);
+			for (const line of above.failed) {
 				process.stderr.write(
-					`pi-carry: couldn't tell ${session} that the READMEs of the quests above its own weren't laid: ${oneLine(told.why)}${record === undefined ? "" : `; its arrival's record says why they weren't, ${oneLine(record)}`}\n`,
+					`pi-carry: ${line}${record === undefined ? "" : `; its arrival's record says what it wasn't told, ${oneLine(record)}`}\n`,
 				);
 			}
 		}
@@ -644,6 +681,11 @@ if (arriving) {
 			`pi-carry: couldn't tell the session of ${what === "" ? "its arrival" : what}: ${messageOf(error)}${kept.length === 0 || record === undefined ? "" : `; its arrival's record names the logs kept as untold still, ${oneLine(record)}`}\n`,
 		);
 	}
+	// What became of those steers is kept as the record's other steer
+	// is: said on these streams alone, a failure dies with the hold.
+	if (above.unlaidSteer !== undefined || above.copiedSteer !== undefined) {
+		record = recorded(carriedSteer, keptAs) ?? record;
+	}
 	// That record stays here, and the hold ends with an arrival that
 	// isn't whole, so the machine it left reads why in the handover.
 	let lacking: string[] = [];
@@ -662,7 +704,11 @@ if (arriving) {
 			sayArrivalHome(
 				scratch,
 				session,
-				{ ...ended, ...(unlaid === undefined ? {} : { unlaid }) },
+				{
+					...ended,
+					...(unlaid === undefined ? {} : { unlaid }),
+					...(copied.length === 0 ? {} : { copied }),
+				},
 				lacking,
 			);
 		} catch (error) {
