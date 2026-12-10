@@ -560,9 +560,9 @@ async function notesTaken(
  * laid, taken away or said for them, whatever their done file names.
  * A session's done file sets them for its quest whether or not the
  * session's own file came, since every session of the quest here
- * reads them; but why one wasn't laid is told only where that file
- * came, since no pi starts here to be told otherwise. Each that
- * isn't laid is then told to whoever
+ * reads them, and why one wasn't laid is told either way: whoever
+ * asked decides whom it reaches, a pi that starts or a record alone.
+ * Each that isn't laid is then told to whoever
  * asked and fails nothing: a session without its lead's rules still
  * starts. What is told reaches the session as the machine's words, so
  * another quest a done file names is said only where it is a quest's
@@ -572,8 +572,7 @@ function aboveLaid(arriving: Arriving, handover: Handover): void {
 	const { aboveInto } = arriving;
 	const arrivedFor = basename(arriving.scratch);
 	if (aboveInto === undefined || arriving.session === arrivedFor) return;
-	const left =
-		handover.sessionFile === undefined ? undefined : arriving.aboveLeft;
+	const left = arriving.aboveLeft;
 	if (handover.above === undefined) {
 		// Every session's carry says which it took, none among them, since
 		// they were taken along: only a done file from before says nothing.
