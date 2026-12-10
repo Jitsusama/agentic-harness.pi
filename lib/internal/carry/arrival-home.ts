@@ -55,7 +55,13 @@ type ArrivalHome =
 			readonly at: string;
 			readonly arriving: true;
 	  }
-	| { readonly session: string; readonly at: string; readonly whole: true }
+	| {
+			readonly session: string;
+			readonly at: string;
+			readonly whole: true;
+			/** Why the READMEs of the quests above its own weren't laid. */
+			readonly unlaid?: string;
+	  }
 	| ArrivalLeft;
 
 /**
@@ -95,9 +101,16 @@ function put(scratch: string, session: string, said: ArrivalHome): void {
 	writeWhole(file, `${JSON.stringify(said)}\n`);
 }
 
+/** The most of why the READMEs above its quest weren't laid that goes home. */
+const MOST_UNLAID = 600;
+
 /**
  * Puts how `session`'s arrival ended in its quest's outbox, over any
- * word before it, whole or not. Throws as {@link sayArriving} does.
+ * word before it, whole or not. One that came whole without the
+ * READMEs of the quests above its own says why, on one line: its
+ * session started outside its lead's orchestration, which home would
+ * otherwise learn only by asking it. Throws as {@link sayArriving}
+ * does.
  */
 export function sayArrivalHome(
 	scratch: string,
@@ -109,7 +122,14 @@ export function sayArrivalHome(
 		scratch,
 		session,
 		arrival.whole
-			? { session, at: arrival.at, whole: true }
+			? {
+					session,
+					at: arrival.at,
+					whole: true,
+					...(arrival.unlaid === undefined
+						? {}
+						: { unlaid: cutWhole(oneLine(arrival.unlaid), MOST_UNLAID) }),
+				}
 			: leftOf(session, arrival, lacking),
 	);
 }

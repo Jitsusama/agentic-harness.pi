@@ -257,6 +257,27 @@ describe("the standing rules for the loaded quest", () => {
 			expect(rulesFor(CHILD)).toContain("British spelling.");
 		});
 
+		// A share brings a README as old as it was written elsewhere, which
+		// may be the copy's own time to the millisecond.
+		it("follow the quests root's README that comes after, though it is as old as the copy", () => {
+			const rulesFor = standingRules(
+				() => root,
+				() => scratches,
+			);
+			expect(rulesFor(CHILD)).toContain("as old as that carry");
+			const copy = join(scratches, ".above", CHILD, MISSION, "README.md");
+			const written = new Date("2026-01-01T00:00:00.000Z");
+			utimesSync(copy, written, written);
+			expect(rulesFor(CHILD)).toContain("as old as that carry");
+
+			mkdirSync(join(root, MISSION));
+			const own = join(root, MISSION, "README.md");
+			writeFileSync(own, store[MISSION] ?? "");
+			utimesSync(own, written, written);
+
+			expect(rulesFor(CHILD)).not.toContain("as old as that carry");
+		});
+
 		it("say how old the copy is of the orchestrator's rules alone, before the quest's own", () => {
 			const rules =
 				standingRules(

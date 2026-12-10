@@ -159,10 +159,7 @@ describe("pi-carry, with a quest that has quests above it", () => {
 			),
 		]);
 		const home = JSON.parse(
-			readFileSync(
-				join(handover, "outbox", `${SESSION}.arrival.json`),
-				"utf8",
-			),
+			readFileSync(join(handover, "outbox", `${SESSION}.arrival.json`), "utf8"),
 		);
 		expect(home).toMatchObject({ whole: true, unlaid: record.unlaid });
 	}, 60_000);
