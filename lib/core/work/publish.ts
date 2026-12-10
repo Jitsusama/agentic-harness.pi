@@ -668,22 +668,9 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 					: undefined;
 			// A bare lease is read when git runs. After a road that failed,
 			// which may have run for minutes and fetched, that would lease
-			// what arrived meanwhile, so the lease read before it is named.
-			// With none read before it, git tries no replace: a road that
-			// fetched in the tree has made the record a bare lease reads,
-			// and git would replace what this tree never saw.
-			if (
-				options.replace &&
-				roadFailed !== undefined &&
-				leased === undefined &&
-				checked === undefined
-			) {
-				return {
-					kind: "refused",
-					branch,
-					reason: `${branch} was not pushed. First ${roadFailed}\n\nThen git's own push was not tried: this tree held no record of what ${remote} has of ${branch} before the road ran, so a replace has no lease to name, and one read now could take in what the road fetched. Fetch, then push again with replace.`,
-				};
-			}
+			// what arrived meanwhile, so the lease read before it is named:
+			// where none was read, the branch as absent, which replaces
+			// nothing the remote holds and still lets a first push go.
 			const bare = checked === undefined && roadFailed === undefined;
 			if (options.replace) {
 				args.push(
