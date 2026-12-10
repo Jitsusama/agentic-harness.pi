@@ -62,18 +62,34 @@ afterEach(() => {
 
 /** Write live quest `id` into the root, listing `paths`; its folder. */
 function questListing(id: string, ...paths: string[]): string {
+	return questOf(id, { paths });
+}
+
+/**
+ * Write quest `id` into the root, of `status`, listing `paths` as
+ * trees of the machine `host` where one is named; its folder.
+ */
+function questOf(
+	id: string,
+	{
+		paths,
+		status = "active",
+		host,
+	}: { paths: string[]; status?: string; host?: string },
+): string {
 	const dir = join(root, id);
 	mkdirSync(dir, { recursive: true });
 	const trees = paths
 		.map(
 			(path) =>
 				`  - path: ${path}\n    providerId: git-worktree\n` +
-				`    repoRoot: ${CHECKOUT}\n    origin: scaffolded\n`,
+				`    repoRoot: ${CHECKOUT}\n    origin: scaffolded\n` +
+				(host === undefined ? "" : `    host: ${host}\n`),
 		)
 		.join("");
 	writeFileSync(
 		join(dir, "README.md"),
-		`---\nid: ${id}\nkind: quest\nstatus: active\npriority: active\n` +
+		`---\nid: ${id}\nkind: quest\nstatus: ${status}\npriority: active\n` +
 			"rank: 1\nstarted: 2026-07-31\nupdated: 2026-07-31\n" +
 			(paths.length > 0 ? `trees:\n${trees}` : "") +
 			"---\n\n# Holding trees\n\n## Summary\n\nA quest with trees.\n",
@@ -131,6 +147,38 @@ describe("a quest whose tree the sweep took with its work put aside", () => {
 		expect(journal(first)).toEqual([said(SPENT)]);
 		expect(journal(second)).toEqual([said(SPENT)]);
 		expect(journal(other)).toEqual([]);
+	});
+
+	it("journals nothing in a quest that lists the path as another machine's tree", async () => {
+		const quest = questOf(FIRST, {
+			paths: [SPENT],
+			host: "another-machine",
+		});
+
+		await forgetTrees(
+			root,
+			[SPENT],
+			[],
+			[{ path: SPENT, ref: REF, checkout: CHECKOUT }],
+		);
+
+		expect(lists(quest, SPENT), "the other machine's tree is listed").toBe(
+			true,
+		);
+		expect(journal(quest)).toEqual([]);
+	});
+
+	it("journals nothing in a quest that is finished, which holds no tree", async () => {
+		const quest = questOf(FIRST, { paths: [SPENT], status: "concluded" });
+
+		await forgetTrees(
+			root,
+			[SPENT],
+			[],
+			[{ path: SPENT, ref: REF, checkout: CHECKOUT }],
+		);
+
+		expect(journal(quest)).toEqual([]);
 	});
 
 	it("names the path a quest listed where that lies inside the taken folder", async () => {

@@ -3426,6 +3426,7 @@ async function takeBack(
 						? { commit: put.head }
 						: { branch: put.branch }),
 					aside: put.ref,
+					asideIn: main,
 				};
 	outcome.taken.push(gone ? { ...held, branchGone: true } : held);
 	// Counted apart from a tree the word took outright.

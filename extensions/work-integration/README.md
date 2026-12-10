@@ -828,7 +828,11 @@ files that no build makes again included, and writes it as a commit
 under `refs/pi-aside/` in the tree's repository. A commit beside it
 keeps what was staged apart from what was not, and each commit only
 the tree's reflog held is made a parent. The tree's entry in `taken`
-names the ref as `aside`, and the ref's commit says the git commands
+names the ref as `aside` and the checkout whose repository holds it
+as `asideIn`. The sweep tells whoever listed the tree both, and a
+quest that listed it journals them, since its listing goes with the
+tree and no quest reads the sweep's log. The ref's commit says the
+git commands
 that bring the tree back as it stood, each word quoted for a shell:
 cut it at the commit it stood at, write its files, stage what was
 staged, then stand it on its branch, which stays. Where the tree
