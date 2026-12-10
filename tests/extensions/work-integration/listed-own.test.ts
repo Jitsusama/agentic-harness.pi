@@ -26,11 +26,21 @@ function onlyRecord(): string {
 	return join(treeRecordDir(), names[0] ?? "");
 }
 
-/** What the one record says of who holds its tree. */
+/**
+ * What the one record says of who holds its tree and how it came. A
+ * record is a file anybody can edit, so each may be said as anything.
+ */
 interface Holders {
-	owners?: { pid: number; startedAt: string }[];
-	sessions?: string[];
+	owners?: unknown;
+	sessions?: unknown;
+	arrived?: unknown;
 }
+
+/** What an arrival says of the tree it made, on the record it files. */
+const ARRIVED = { stood: "a-folder", carries: ["a-carry"] };
+
+/** A process that is not this one: its number, started at another time. */
+const ANOTHER = { pid: process.pid, startedAt: 1 };
 
 /**
  * Have the one record say `holders` of who holds its tree, in place
@@ -42,7 +52,10 @@ function heldBy(holders: Holders): void {
 		owners,
 		sessions: _,
 		...rest
-	} = JSON.parse(readFileSync(file, "utf8")) as Holders;
+	} = JSON.parse(readFileSync(file, "utf8")) as {
+		owners?: { pid: number }[];
+		sessions?: unknown;
+	};
 	expect(
 		owners?.map((one) => one.pid),
 		"the record names no process, so this case tests nothing",
@@ -74,9 +87,9 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).not.toContain(EARLIER);
 	});
 
-	it("says nothing of one whose record names this session and no process, as an arrival files one", async () => {
+	it("says nothing of one an arrival filed, naming this session and no process", async () => {
 		const { key } = await cut();
-		heldBy({ sessions: [session()] });
+		heldBy({ sessions: [session()], arrived: ARRIVED });
 		forgetTreeBroker();
 
 		const listed = await work({ action: "trees" });
@@ -85,9 +98,21 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).not.toContain(EARLIER);
 	});
 
-	it("still marks one whose record names another session and no process", async () => {
+	it("still marks one an arrival filed for another session", async () => {
 		const { key } = await cut();
-		heldBy({ sessions: ["another-session"] });
+		heldBy({ sessions: ["another-session"], arrived: ARRIVED });
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(`${key} · ${EARLIER}`);
+	});
+
+	it("still marks one no arrival filed, though its record names this session and no process", async () => {
+		// A helper's tree is filed so, naming the session that runs it
+		// too, on a machine that won't say when its process started.
+		const { key } = await cut();
+		heldBy({ sessions: ["a-helper's-session", session()] });
 		forgetTreeBroker();
 
 		const listed = await work({ action: "trees" });
@@ -98,7 +123,7 @@ describe("whose a listed tree is said to be", () => {
 	it("still marks one another process holds whose record names this session too, as a helper's tree does", async () => {
 		const { key } = await cut();
 		heldBy({
-			owners: [{ pid: process.pid, startedAt: "another process's start" }],
+			owners: [ANOTHER],
 			sessions: ["a-helper's-session", session()],
 		});
 		forgetTreeBroker();
@@ -108,11 +133,46 @@ describe("whose a listed tree is said to be", () => {
 		expect(listed.text).toContain(`${key} · ${EARLIER}`);
 	});
 
+	it("still marks one an arrival filed that a process holds by now", async () => {
+		const { key } = await cut();
+		heldBy({ owners: [ANOTHER], sessions: [session()], arrived: ARRIVED });
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(`${key} · ${EARLIER}`);
+	});
+
 	it("still marks one whose record gives it to another process", async () => {
 		const { key } = await cut();
-		heldBy({
-			owners: [{ pid: process.pid, startedAt: "another process's start" }],
-		});
+		heldBy({ owners: [ANOTHER] });
+		forgetTreeBroker();
+
+		const listed = await work({ action: "trees" });
+
+		expect(listed.text).toContain(`${key} · ${EARLIER}`);
+	});
+
+	it.each([
+		["a number", 7],
+		["an object", {}],
+		["text that holds this session's name", `x-${session()}-y`],
+	])(
+		"lists and marks one whose record says its sessions as %s",
+		async (_, sessions) => {
+			const { key } = await cut();
+			heldBy({ sessions, arrived: ARRIVED });
+			forgetTreeBroker();
+
+			const listed = await work({ action: "trees" });
+
+			expect(listed.text).toContain(`${key} · ${EARLIER}`);
+		},
+	);
+
+	it("marks one whose record says its processes as something that is no list", async () => {
+		const { key } = await cut();
+		heldBy({ owners: {}, sessions: [session()], arrived: ARRIVED });
 		forgetTreeBroker();
 
 		const listed = await work({ action: "trees" });
