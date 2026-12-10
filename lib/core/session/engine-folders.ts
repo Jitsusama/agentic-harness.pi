@@ -37,6 +37,10 @@ export interface EngineFolders {
 	readonly logGone: FolderTally;
 	/** No roster names it, a day quiet, and its session log stands. */
 	readonly logStands: FolderTally;
+	/** Of the unheld and a day quiet, those quiet over seven days. */
+	readonly quietWeek: FolderTally;
+	/** Of those, the ones quiet over thirty days. */
+	readonly quietMonth: FolderTally;
 	/** Folders not listed, or not reached in time; counted nowhere above. */
 	readonly unread: number;
 	/** Whether the session logs could be listed; where not, none is called gone. */
@@ -81,6 +85,8 @@ export async function countEngineFolders(
 		recent: { folders: 0, bytes: 0 },
 		logGone: { folders: 0, bytes: 0 },
 		logStands: { folders: 0, bytes: 0 },
+		quietWeek: { folders: 0, bytes: 0 },
+		quietMonth: { folders: 0, bytes: 0 },
 		unread: 0,
 		logsRead: logs !== undefined,
 	};
