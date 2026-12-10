@@ -27,6 +27,9 @@ import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
 
+/** Where the scripts a machine runs by a road's name lie, in a home folder. */
+const ROADS = ".local/state/rooms";
+
 /** Where the to-dos put before the person lie, in a home folder. */
 const TO_DOS = ".local/state/mission/waiting";
 
@@ -66,6 +69,8 @@ describe.skipIf(bwrap === undefined)(
 			mkdirSync(join(home, ".cache/other"), { recursive: true });
 			mkdirSync(join(home, TO_DOS), { recursive: true });
 			writeFileSync(join(home, TO_DOS, "QEST-1.json"), "{}");
+			mkdirSync(join(home, ROADS));
+			writeFileSync(join(home, ROADS, "push-from-room"), "#!/bin/sh\n");
 			mkdirSync(join(home, ".local/state/mission/verdicts"));
 			writeFileSync(
 				join(home, ".local/state/mission/verdicts/verdicts.json"),
@@ -128,6 +133,26 @@ describe.skipIf(bwrap === undefined)(
 			);
 			expect(fenced(`cat ${kept}`), "read").toBe(true);
 			expect(readFileSync(kept, "utf8")).toBe("{}");
+		});
+
+		it("writes, replaces and moves none of the scripts a road runs, and still reads them", () => {
+			const state = join(home, ".local/state");
+			const roads = join(home, ROADS);
+			const script = join(roads, "push-from-room");
+
+			expect(fenced(`echo x >> ${script}`), "written").toBe(false);
+			// Written beside the folder, where a fenced command may write.
+			expect(
+				fenced(
+					`echo x > ${state}/other/new && mv ${state}/other/new ${script}`,
+				),
+				"replaced whole",
+			).toBe(false);
+			expect(fenced(`rm ${script}`), "removed").toBe(false);
+			expect(fenced(`touch ${roads}/another`), "added to").toBe(false);
+			expect(fenced(`mv ${roads} ${state}/roads-moved`), "moved").toBe(false);
+			expect(fenced(`cat ${script}`), "read").toBe(true);
+			expect(readFileSync(script, "utf8")).toBe("#!/bin/sh\n");
 		});
 
 		it("moves no folder above pi's state, so none stands in its place", () => {
