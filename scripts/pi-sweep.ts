@@ -428,6 +428,7 @@ export async function sweepOutside({
 		swept: (paths, branchesGone, asides) =>
 			forgetTrees(questsRoot, paths, branchesGone, asides),
 		fencedGit: true,
+		readsTallied: true,
 		...(restsAfterASweep(env) ? { restMs: SWEEP_REST_MS } : {}),
 		rested: (why) =>
 			tell(
