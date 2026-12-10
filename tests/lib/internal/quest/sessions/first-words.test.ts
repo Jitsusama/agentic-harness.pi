@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	beganWith,
 	FIRST_WORDS_FOR_MS,
 	firstTurnOf,
 	leaveFirstWords,
@@ -24,45 +23,6 @@ beforeEach(() => {
 });
 afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
-});
-
-/** A log entry of a message `role` said, as pi writes one. */
-function message(role: string, content: unknown) {
-	return { type: "message", message: { role, content } };
-}
-
-describe("a conversation that began with its first words", () => {
-	it.each([
-		["a string", "carry on"],
-		["a text part", [{ type: "text", text: "carry on" }]],
-	])("is one whose first user message is them, as %s", (_, content) => {
-		const log = [{ type: "custom" }, message("user", content)];
-
-		expect(beganWith(log, "carry on"), "told them once").toBe(true);
-	});
-
-	it("is one though its words were left with space around them", () => {
-		const log = [message("user", "carry on\n")];
-
-		expect(beganWith(log, " carry on"), "the same words").toBe(true);
-	});
-
-	it.each([
-		["holds no message", []],
-		["began with other words", [message("user", "something else")]],
-		[
-			"was told them only later",
-			[message("user", "something else"), message("user", "carry on")],
-		],
-		["began with them and more", [message("user", "carry on, and then some")]],
-		["heard them from the model alone", [message("assistant", "carry on")]],
-	])("is none where it %s", (_, log) => {
-		expect(beganWith(log, "carry on"), "not its start").toBe(false);
-	});
-
-	it("is none of no words at all", () => {
-		expect(beganWith([message("user", "")], ""), "nothing to say").toBe(false);
-	});
 });
 
 describe("a spawned session's first words", () => {

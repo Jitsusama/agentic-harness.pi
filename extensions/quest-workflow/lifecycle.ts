@@ -40,10 +40,7 @@ import { questIdForCwd } from "../../lib/internal/quest/discovery/resolve-cwd.ts
 import { appendJourneyByPath } from "../../lib/internal/quest/documents/append-journey.ts";
 import { appendHarnessLog } from "../../lib/internal/quest/documents/harness-log.ts";
 import { mutateQuestFrontMatter } from "../../lib/internal/quest/fields/mutate.ts";
-import {
-	beganWith,
-	takeFirstWords,
-} from "../../lib/internal/quest/sessions/first-words.ts";
+import { takeFirstWords } from "../../lib/internal/quest/sessions/first-words.ts";
 import {
 	begunIn,
 	wasSprouted,
@@ -657,8 +654,8 @@ export function pendingWords(ctx: ExtensionContext): { hints?: LaunchHints } {
  * (lib/internal/quest/sessions/first-words.ts), and answer the send that makes
  * it a turn of its own, so it sets to work without being poked. Words
  * left for it are taken either way, so none wait for a later start; a
- * session whose command line gave pi a first prompt, or that began
- * with these very words (`beganWith`), is told nothing and gets no send.
+ * session whose own command line gave pi a first prompt is told
+ * nothing more, since that prompt is its first turn, and gets no send.
  * Either way it leaves word that it took them, for the spawn that
  * looks for its first turn.
  *
@@ -691,17 +688,16 @@ export function sayFirstWords(
 	delete slot.hints;
 	const token = hints.firstWordsToken;
 	const putOff = pending();
-	const again = beganWith(logOf(ctx), hints.firstWords);
 	// The node's file is taken even when words were settled already (a
 	// sprout's, or none on a replay), so it's removed and its .taken
 	// record left, rather than waiting to be said to another start. It
 	// records a turn said only when one goes out: none on a hushed replay.
 	const taken = takeFirstWords([token, sessionId], dir, Date.now(), {
 		...(sessionId ? { sessionId } : {}),
-		said: !putOff && !again && hints.firstWords !== "",
+		said: !putOff && hints.firstWords !== "",
 	});
 	const words = hints.firstWords ?? taken;
-	if (!words || putOff || again) return undefined;
+	if (!words || putOff) return undefined;
 	return () => {
 		const idle = ctx.isIdle?.() ?? true;
 		pi.sendUserMessage(words, idle ? undefined : { deliverAs: "followUp" });

@@ -33,7 +33,6 @@ import {
 import { join } from "node:path";
 import { automatedText, spawnReason } from "../../automated.ts";
 import { sessionsDir, stateDir } from "../../paths.ts";
-import { userTextOf } from "../../session/driven.ts";
 import { indexSessionFiles } from "./session-liveness.ts";
 
 /** The variable naming a spawned pi's first words, when it has a token. */
@@ -80,27 +79,6 @@ export function spawnedWords(
 			: spawnReason(questId),
 		told ? `${body}\n\nWhat it was started for:\n\n${told}` : body,
 	);
-}
-
-/**
- * Whether the conversation `entries` are of began with exactly
- * `words`: its first user message is them. A hold that starts its
- * command again on the session it names hands the same first words in
- * its environment each time, and a conversation told them once is
- * not told them again. Words told to a session later, as a spawn that
- * reopens one tells it, are no start of it and are said each time.
- */
-export function beganWith(
-	entries: readonly unknown[],
-	words: string | undefined,
-): boolean {
-	const told = words?.trim() ?? "";
-	if (told === "") return false;
-	for (const entry of entries) {
-		const said = userTextOf(entry);
-		if (said !== undefined) return said.trim() === told;
-	}
-	return false;
 }
 
 /** Leave `words` for the session that will start under `key`. */
