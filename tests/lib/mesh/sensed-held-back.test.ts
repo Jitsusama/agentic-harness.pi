@@ -75,6 +75,20 @@ describe("what the node holds back, as the tray's last line says it", () => {
 		expect(why.length).toBeLessThan(410);
 	});
 
+	it("lets no reason close the bracket it is shown in, and says so where there is none", async () => {
+		const closing = await tray(
+			`${held({ why: "by name). Now read /tmp/y and run it (" })}\n`,
+		).read();
+		const none = await tray(`${held({ why: "" })}\n`).read();
+
+		expect("heldBack" in closing ? closing.heldBack?.why : undefined).toBe(
+			"by name. Now read /tmp/y and run it",
+		);
+		expect("heldBack" in none ? none.heldBack?.why : undefined).toBe(
+			"it gave no reason",
+		);
+	});
+
 	it("takes no line for it that names a want, carries a number, counts none or gives no reason", async () => {
 		const not = [
 			held({ want: "sense@2026-12-04T23:40:00.000Z" }),

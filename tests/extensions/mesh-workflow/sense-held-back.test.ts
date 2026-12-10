@@ -91,6 +91,56 @@ describe("saying what the node holds back", () => {
 		).not.toMatch(/keeps this session from/);
 	});
 
+	it("says it at the want, which promises no word of a wait", async () => {
+		const { call } = cell({ read: keeping(QUIET, 1) });
+
+		const want = await call({ action: "want", said: UNIT });
+
+		expect(want).toMatch(said(1));
+		expect(want).not.toMatch(/hands this session the word/);
+		expect(want).toMatch(/look/);
+	});
+
+	it("says when the node keeps nothing from the session any more", async () => {
+		const { call } = cell({
+			reads: [
+				holding(taken(7)),
+				keeping(holding(taken(7)), 2),
+				holding(taken(7)),
+				holding(taken(7)),
+			],
+		});
+		await call({ action: "want", said: UNIT });
+
+		const kept = await call({ action: "read" });
+		const freed = await call({ action: "read" });
+		const after = await call({ action: "read" });
+
+		expect(kept).toMatch(said(2));
+		expect(freed).toMatch(/no longer keeps any/);
+		expect(after).not.toMatch(/no longer keeps any/);
+	});
+
+	it("ends a wait as it begins to say it, and waits the next one out", async () => {
+		const { call, finished } = cell({
+			reads: [holding(taken(7))],
+			read: keeping(holding(taken(7)), 1),
+			waits: [keeping(QUIET, 1)],
+		});
+		await call({ action: "want", said: UNIT });
+
+		await call({ action: "wait", seconds: 60 });
+		await until("the first wait's end", () => finished.length > 0);
+		await call({ action: "wait", seconds: 60 });
+		await until("the second wait's end", () => finished.length > 1);
+
+		expect(finished[0]?.summary).toMatch(/^Not waited/);
+		expect(finished[0]?.summary).toMatch(said(1));
+		expect(finished[0]?.failed, "said, not failed").toBe(undefined);
+		expect(finished[1]?.summary).toMatch(/^No word in 60 seconds/);
+		expect(finished[1]?.summary).not.toMatch(/keeps this session from/);
+	});
+
 	it("says it with a wait's end where the time passed with no word", async () => {
 		const { call, finished } = cell({
 			read: holding(taken(7)),
