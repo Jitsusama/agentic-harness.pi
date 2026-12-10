@@ -78,6 +78,13 @@ export interface Local {
 	 * `transport` reads it.
 	 */
 	readonly asWrittenOff?: (id: string) => Promise<Message | undefined>;
+	/**
+	 * The messages the session's own log holds (tools/logged.ts), read
+	 * only for a send naming one the folder lacks, as a session carried
+	 * here from the machine that holds it does. Without it, such a send
+	 * answers and replaces nothing.
+	 */
+	readonly logged?: () => readonly Message[];
 	/** Hand a message to the node to send into another realm. */
 	readonly cross?: (crossing: Crossing) => Promise<CrossAnswer>;
 	/** Note a message this peer sent, so it is never handed back to it. */

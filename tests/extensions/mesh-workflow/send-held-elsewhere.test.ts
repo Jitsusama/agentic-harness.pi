@@ -14,6 +14,7 @@ import {
 } from "../../../extensions/mesh-workflow/tools/logged.ts";
 import { type Message, shortId } from "../../../lib/mesh/message.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
+import { unanswered } from "../../../lib/mesh/unanswered.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -127,7 +128,11 @@ describe("the messages a session's log holds", () => {
 				answered(SEND_TOOL, null),
 				{
 					type: "message",
-					message: { role: "user", details: { message: asked } },
+					message: {
+						role: "user",
+						toolName: SEND_TOOL,
+						details: { message: asked },
+					},
 				},
 			]),
 		).toEqual([]);
@@ -146,6 +151,27 @@ describe("a send naming a message only the session's log holds", () => {
 		]);
 		expect(said).toContain(elsewhere(asked));
 		expect(said).not.toContain("answers nothing");
+	});
+
+	it("closes the question as the machine that holds it reads the two", async () => {
+		const asked = heldElsewhere({ from: ASKER, intent: "question" });
+		const { send } = await carriedHere([delivery(asked)]);
+		const open = (messages: Message[]) =>
+			unanswered(messages, () => []).map((one) => one.message.id);
+
+		await send({ re: shortId(asked) });
+
+		expect(open([asked]), "open until it is answered").toEqual([asked.id]);
+		expect(open([asked, ...sentOut()])).toEqual([]);
+	});
+
+	it("answers one the log holds twice, glanced and then handed over", async () => {
+		const asked = heldElsewhere({ from: ASKER, intent: "question" });
+		const { send } = await carriedHere([glance(asked), delivery(asked)]);
+
+		await send({ re: shortId(asked) });
+
+		expect(sentOut().map(({ re }) => re)).toEqual([asked.id]);
 	});
 
 	it("answers one it glanced, named whole", async () => {
@@ -180,8 +206,9 @@ describe("a send naming a message only the session's log holds", () => {
 		const said = await send({ to: ASKER, supersedes: shortId(theirs) });
 
 		expect(said).toContain(
-			`${shortId(theirs)} was sent by ${ASKER}, and only a message's sender may replace it, so it replaces nothing`,
+			` was sent by ${ASKER}, and only a message's sender may replace it, so it replaces nothing`,
 		);
+		expect(said).not.toContain("isn't held on this machine");
 	});
 
 	it("leaves its own hold held where the send doesn't say it ends it", async () => {

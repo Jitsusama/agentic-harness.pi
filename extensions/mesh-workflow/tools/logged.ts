@@ -13,12 +13,38 @@
  * found, and a send naming it answers nothing, as before.
  */
 
-import type { Message } from "../../../lib/mesh/message.ts";
+import { isRecord } from "../../../lib/internal/record.ts";
+import { type Message, messageFrom } from "../../../lib/mesh/message.ts";
+import { GLANCE, NOTED } from "../delivery.ts";
 
 /** The tool whose answer records the message it sent. */
 export const SEND_TOOL = "mesh_send";
 
+/** What one entry holds: a delivery's messages, a glance or a send. */
+function heldBy(entry: unknown): unknown[] {
+	if (!isRecord(entry)) return [];
+	if (entry.type === "custom_message" && entry.customType === NOTED) {
+		const messages = isRecord(entry.details) ? entry.details.messages : [];
+		return Array.isArray(messages) ? messages : [];
+	}
+	if (entry.type === "custom" && entry.customType === GLANCE) {
+		return isRecord(entry.data) ? [entry.data.message] : [];
+	}
+	const answer = entry.type === "message" ? entry.message : undefined;
+	if (
+		!isRecord(answer) ||
+		answer.role !== "toolResult" ||
+		answer.toolName !== SEND_TOOL
+	) {
+		return [];
+	}
+	return isRecord(answer.details) ? [answer.details.message] : [];
+}
+
 /** Every message these entries hold, as each was logged. */
-export function loggedIn(_entries: readonly unknown[]): Message[] {
-	return [];
+export function loggedIn(entries: readonly unknown[]): Message[] {
+	return entries
+		.flatMap(heldBy)
+		.map(messageFrom)
+		.filter((one): one is Message => one !== undefined);
 }
