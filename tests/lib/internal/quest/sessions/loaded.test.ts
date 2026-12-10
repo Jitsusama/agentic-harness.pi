@@ -137,6 +137,10 @@ describe("the sessions nobody closed", () => {
 			[...(await sessionsNobodyClosed(dir, since, () => undefined))],
 			"parked before the time given, on a machine that says no boot",
 		).toEqual([]);
+		expect(
+			[...(await sessionsNobodyClosed(dir, before, () => undefined))],
+			"parked inside the time given, on a machine that says no boot",
+		).toEqual(["parked"]);
 	});
 
 	it("leave out a record that will not parse, and a registry that is not there", async () => {

@@ -60,7 +60,10 @@ import {
 	createTally,
 	talliedExec,
 } from "../../lib/core/work/sweep-tally.ts";
-import { machineBooted } from "../../lib/internal/machine/booted.ts";
+import {
+	type Booted,
+	machineBooted,
+} from "../../lib/internal/machine/booted.ts";
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
 import { MACHINES_OWN } from "../../lib/internal/process/pid-namespace.ts";
 import { discoverQuests } from "../../lib/internal/quest/discovery/discovery.ts";
@@ -617,7 +620,7 @@ function inFinishedQuest(gitDir: string): boolean {
  * What tells a tree is in use on this machine beyond its record's
  * owners, for whatever takes trees whose owners have ended.
  */
-export function useSigns(): UseSigns {
+export function useSigns(_booted?: Booted): UseSigns {
 	// One census for both signs, since each asks every presence again,
 	// and one reading of every process's folder for the sweep.
 	let present: Promise<readonly Presence[]> | undefined;
