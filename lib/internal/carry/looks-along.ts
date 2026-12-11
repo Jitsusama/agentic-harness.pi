@@ -24,16 +24,21 @@
  * none arrives with a line break, a control character or a mark that
  * turns the direction of text in any word of it. What that gives: what
  * a list here draws of a look is what the look says. What it costs: a
- * look written over two lines stays on the machine left, and the
- * arrival says so.
+ * look written over two lines stays on the machine left, as does one
+ * only its own machine opens (a diff at a path that is not absolute,
+ * a terminal named by other than its session's id), and the arrival
+ * says how many.
  *
  * And the record kept is built from a look's own parts, never the
  * entry as written: a look's quest says whose sessions may take his
  * pick of it, and its cell and address say whose window his Go opens,
  * so each is the carried session's own or left out, and what no look
- * holds, an answer among them, is dropped. What that costs a look
- * `show_person` wrote: none, but for an address its session signed
- * with that is neither its own nor its quest's, which is left out.
+ * holds, an answer among them, is dropped. Its quest is the one the
+ * arrival is for, and only where the done file says the same: a done
+ * file that names another quest brings no look of that quest's. What
+ * that costs a look `show_person` wrote: none, but for an address its
+ * session signed with that is neither its own nor its quest's, which
+ * is left out.
  *
  * The look on the machine left isn't touched here: it goes once that
  * machine hears this session's presence elsewhere say it (the looks
@@ -43,7 +48,7 @@
  * there, with none of its quest there, goes as any ended session's.
  */
 
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { questAddress, sessionAddress } from "../../mesh/address.ts";
 import { copyFrom } from "../../mesh/looks/copy.ts";
 import {
@@ -78,7 +83,9 @@ export const LOOKS_ALONG = MOST_LOOKS_SAID;
 /**
  * The most characters of one look as its file holds it. What that
  * gives: no done file lays a file of any size in the folder every
- * session's clock reads each minute. What it costs: none of a look as
+ * session's clock reads each minute, and no file of that folder, which
+ * any session can write, fills or keeps back its session's done file:
+ * a carry names none past it either. What it costs: none of a look as
  * `show_person` keeps one, which runs to a few hundred.
  */
 const LOOK_CHARS = 16_000;
@@ -109,6 +116,16 @@ export interface LookingHandover extends WaitingHandover {
 	readonly looks?: unknown;
 }
 
+/** Where an arrival's looks are kept, as arriving has it. */
+export interface ArrivingLooks {
+	/** The scratch of the quest arrived for, which its id names. */
+	readonly scratch: string;
+	/** The looks folder to keep them in; this machine's by default. */
+	readonly looksInto?: string;
+	/** Told once what isn't kept, and why. */
+	readonly wantsLeft?: (why: string) => void;
+}
+
 /** Where what a session has standing is read, each given in tests. */
 export interface StandsFrom {
 	/** Where its kept wants are read; this machine's state by default. */
@@ -135,7 +152,10 @@ export function looksAlong(
 	from: string = looksDir(),
 ): Look[] | undefined {
 	const own = looksIn(from).filter(
-		(look) => look.session === session && stands(look),
+		(look) =>
+			look.session === session &&
+			stands(look) &&
+			JSON.stringify(look).length <= LOOK_CHARS,
 	);
 	return own.length > 0 ? own.slice(0, LOOKS_ALONG) : undefined;
 }
@@ -217,10 +237,15 @@ const isWants = (part: unknown): boolean =>
 
 /**
  * What each part of a look beyond those every look has must be where
- * an entry says it at all: `show_person`'s own bounds
- * (../../mesh/looks/looks.ts). What they give: no row here runs past
- * the place a list lays it out in. What they cost a look it wrote:
- * none.
+ * an entry says it at all: its kind, and `show_person`'s own bounds
+ * on the parts a list lays out in a place of their own, the choices,
+ * what happened, why it matters and the act
+ * (../../mesh/looks/looks.ts). What they give: none of those runs
+ * past its place here. What they cost a look it wrote: none. A
+ * title, a why, an ask and what follows a choice are held to no
+ * length but {@link LOOK_CHARS}: they are said to the carried
+ * session's person and its own agent, whose whole log the same done
+ * file names.
  */
 const PARTS: Readonly<Record<string, (part: unknown) => boolean>> = {
 	ask: isWords,
@@ -274,16 +299,18 @@ function said<Name extends string, Part>(
 /**
  * The parts of `look` that say whose it is, as the session carried
  * for `quest` would have them: the cell its id gives, its quest only
- * where that is the done file's, and its address only where that is
- * its own or its quest's.
+ * where that is the one arrived for, and its address only where that
+ * is its own or that quest's. A session carried for no quest keeps
+ * no quest and its own address alone.
  */
-function ownedBy(look: Look, quest: string): Partial<Look> {
+function ownedBy(look: Look, quest: string | undefined): Partial<Look> {
 	const cell = sessionAddress(look.session);
-	const signs = [cell, questAddress(quest)].find(
-		(address) => address === look.address,
-	);
+	const own = quest === undefined ? [cell] : [cell, questAddress(quest)];
 	return {
-		...said("address", signs),
+		...said(
+			"address",
+			own.find((address) => address === look.address),
+		),
 		cell,
 		...said("quest", look.quest === quest ? quest : undefined),
 	};
@@ -306,7 +333,7 @@ function ownAbout(look: Look): Partial<Look> {
  * held to the session carried for `quest`. Its caller has held every
  * part to {@link wellMade}.
  */
-function ownRecord(look: Look, quest: string): Look {
+function ownRecord(look: Look, quest: string | undefined): Look {
 	return {
 		v: 1,
 		id: look.id,
@@ -348,7 +375,7 @@ function ownRecord(look: Look, quest: string): Look {
 function carriedLook(
 	entry: unknown,
 	session: string,
-	quest: string,
+	quest: string | undefined,
 ): Look | undefined {
 	try {
 		if (!isStandingLook(entry) || entry.session !== session) return undefined;
@@ -380,23 +407,40 @@ const reason = (count: number, why: string): string[] =>
 /** How one look a done file names fared here: kept, or why it wasn't. */
 type Fared = "kept" | "unread" | "anothers" | { readonly unwritten: string };
 
+/** The session an arrival is of and the quest it is for, if any. */
+interface Carried {
+	readonly session: string;
+	readonly quest: string | undefined;
+}
+
 /**
- * Keeps `entry` in `dir` where it is a look of the session `handover`
- * carries and no other session's look stands there under its name, as
- * `here` holds what the folder held; answers how it fared.
+ * Whether the arriving look of `carried` may be written over `stood`,
+ * the look its folder holds under the same name: the session's own,
+ * or one of its quest's that no longer stands. A done file says any
+ * name, so another quest's look is never its to write over, standing
+ * or not: what he answered of it stays as he answered it.
+ */
+const givesWay = (stood: Look, carried: Carried): boolean =>
+	stood.session === carried.session ||
+	(!stands(stood) &&
+		carried.quest !== undefined &&
+		stood.quest === carried.quest);
+
+/**
+ * Keeps `entry` in `dir` where it is a look of the session `carried`
+ * and what the folder holds under its name gives way to it, as `here`
+ * holds what the folder held; answers how it fared.
  */
 function keepOne(
 	entry: unknown,
-	handover: LookingHandover,
+	carried: Carried,
 	dir: string,
 	here: ReadonlyMap<string, Look>,
 ): Fared {
-	const look = carriedLook(entry, handover.session, handover.quest);
+	const look = carriedLook(entry, carried.session, carried.quest);
 	if (look === undefined) return "unread";
 	const stood = here.get(look.id);
-	if (stood !== undefined && stands(stood) && stood.session !== look.session) {
-		return "anothers";
-	}
+	if (stood !== undefined && !givesWay(stood, carried)) return "anothers";
 	try {
 		writeWhole(
 			join(dir, `${look.id}.json`),
@@ -410,33 +454,55 @@ function keepOne(
 }
 
 /**
+ * The quest `handover` arrives for in `scratch`, or none: the quest
+ * the scratch is named by, only where the done file says the same
+ * and it is no session's own scratch, which its session's id names.
+ * A done file is held to the quest it arrives in, as the READMEs it
+ * brings are (arrive.ts): else it could say another quest and bring
+ * a look any session of that quest would take his pick of.
+ */
+function questArrivedFor(
+	handover: LookingHandover,
+	scratch: string,
+): string | undefined {
+	const quest = basename(scratch);
+	return quest === handover.quest && quest !== handover.session
+		? quest
+		: undefined;
+}
+
+/**
  * Keeps the looks `handover` names as its session's own in the looks
- * folder `into`, this machine's where none is named, each under its
- * id. Its caller has held the done file to the session asked to
- * arrive. Of the first {@link LOOKS_ALONG} it names, one that is no
- * standing look of that session a list here could open is passed
- * over, and so is one whose name another session's look stands under
- * here. A look's name is its quest's at what it opens
+ * folder `arriving` names, this machine's where it names none, each
+ * under its id. Its caller has held the done file to the session
+ * asked to arrive. Of the first {@link LOOKS_ALONG} it names, one
+ * that is no standing look of that session a list here could open is
+ * passed over, and so is one whose name another session's look
+ * stands under here, or another quest's look lies under, standing or
+ * not. A look's name is its quest's at what it opens
  * (../../mesh/looks/looks.ts), so one of the same name that no longer
  * stands here, an earlier session of the quest's or the session's own
  * from an earlier stay, is written over, the done file being the later
  * word. One that can't be written keeps none of the others back. What
- * isn't kept is told to `left` once, counted by why, a failed write
- * with what the first of them said; nothing is thrown: the arrival is
- * whole without them.
+ * isn't kept is told once, counted by why, a failed write with what
+ * the first of them said; nothing is thrown: the arrival is whole
+ * without them.
  */
 export function keepArrivedLooks(
 	handover: LookingHandover,
-	into: string | undefined,
-	left: ((why: string) => void) | undefined,
+	arriving: ArrivingLooks,
 ): void {
 	const named = handover.looks;
 	if (!Array.isArray(named) || named.length === 0) return;
-	const dir = into ?? looksDir();
+	const dir = arriving.looksInto ?? looksDir();
 	const here = new Map(looksIn(dir).map((look) => [look.id, look]));
+	const carried = {
+		session: handover.session,
+		quest: questArrivedFor(handover, arriving.scratch),
+	};
 	const fared = named
 		.slice(0, LOOKS_ALONG)
-		.map((entry) => keepOne(entry, handover, dir, here));
+		.map((entry) => keepOne(entry, carried, dir, here));
 	const count = (how: Fared): number =>
 		fared.filter((one) => one === how).length;
 	const kept = count("kept");
@@ -459,7 +525,7 @@ export function keepArrivedLooks(
 			`came after the first ${LOOKS_ALONG}, the most read`,
 		),
 	];
-	left?.(
+	arriving.wantsLeft?.(
 		`Of the ${counted(named.length, "look", "looks")} its done file says session ${handover.session} has standing on its person's list, ${counted(kept, "is", "are")} kept here and ${counted(named.length - kept, "is", "are")} not: ${whys.join("; ")}. ${STAYS}`,
 	);
 }

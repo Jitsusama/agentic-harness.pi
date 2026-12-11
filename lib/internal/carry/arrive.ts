@@ -350,7 +350,7 @@ async function arriveTimed(
 	// and only for the session asked to arrive, whose name the file takes.
 	if (asked) {
 		keepArrivedWants(handover, arriving.wantsInto, arriving.wantsLeft);
-		keepArrivedLooks(handover, arriving.looksInto, arriving.wantsLeft);
+		keepArrivedLooks(handover, arriving);
 	}
 	const placed = await watch.step("place", () =>
 		placeArrived(arriving, handover, sessionFile, brought, whole),
