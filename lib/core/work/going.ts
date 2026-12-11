@@ -40,6 +40,16 @@ export interface GoingMark {
 	 */
 	readonly asked?: number;
 	/**
+	 * Whom the record named before the mark made its remover its only
+	 * holder: its owners, and the sessions it was cut for. Put back
+	 * where the removal ends with the tree standing whole, so the tree
+	 * is again the one it was, its sessions still to be told ended by.
+	 */
+	readonly was?: {
+		readonly owners: readonly Owner[];
+		readonly sessions?: readonly string[];
+	};
+	/**
 	 * The lock the removal runs under: the sweep's own, or one a session
 	 * finishing a stopped removal made. The mark stands only while that
 	 * file stands, held by `by`. Left out once a removal failed, so the
