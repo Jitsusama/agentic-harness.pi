@@ -404,7 +404,8 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	let asides: SweptAside[] = [];
 	let end: SweepEnd = "failed";
 	let swept: SweepOutcome | undefined;
-	const tally = asks.readsTallied ? createTally(cgroupReads()) : undefined;
+	const reads = asks.readsTallied ? cgroupReads() : undefined;
+	const tally = reads === undefined ? undefined : createTally(reads);
 	try {
 		// A quest holds trees the broker knows nothing of, and says so
 		// when asked, as it does for reclaim. A live quest's trees are held
@@ -429,6 +430,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			memory: createTreeMemory(treeRecordDir()),
 			claims: () => asks.claimed(),
 			lockPath: sweepLockPath(),
+			...(reads === undefined ? {} : { readBytes: reads.readBytes }),
 			...(asks.restMs === undefined ? {} : { restMs: asks.restMs }),
 			...(asks.idleTakes === undefined ? {} : { idleTakes: asks.idleTakes }),
 			...(asks.idleWithinMs === undefined
@@ -938,6 +940,16 @@ function bootedAt(): { bootedAt?: number } {
 	return at === undefined ? {} : { bootedAt: at };
 }
 
+/** Bytes by name as whole megabytes by name. */
+function megabytesBy(bytes: Readonly<Record<string, number>>) {
+	return Object.fromEntries(
+		Object.entries(bytes).map(([name, read]) => [
+			name,
+			Math.round(read / (1024 * 1024)),
+		]),
+	);
+}
+
 /** A sweep's outcome as its log line holds it. */
 function said(outcome: SweepOutcome): Record<string, unknown> {
 	// A wait is said apart, so a run's own time reads without it.
@@ -1031,6 +1043,16 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 			? {}
 			: { ledUnwritten: outcome.ledUnwritten }),
 		...(outcome.stepsMs === undefined ? {} : { stepsMs: outcome.stepsMs }),
+		// What each step and share read off disk, in megabytes, and the
+		// two stretches past the idle phase that no step times: a run that
+		// reads gigabytes says where, a provider's own programs included.
+		...(outcome.readBytes === undefined
+			? {}
+			: { readMb: megabytesBy(outcome.readBytes) }),
+		...(outcome.afterIdleMs === undefined
+			? {}
+			: { afterIdleMs: outcome.afterIdleMs }),
+		...(outcome.countsMs === undefined ? {} : { countsMs: outcome.countsMs }),
 		...(outcome.lockLost ? { lockLost: true } : {}),
 		// A run whose holders' let-go trees came to none says why, so eight
 		// runs taking none of them can't pass unexplained again.

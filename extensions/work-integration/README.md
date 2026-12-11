@@ -791,6 +791,19 @@ worktrees that run, where it cost them nothing before; `ledBy`,
 `othersFirstMs` and `othersFirstSlowest` say so. A host's own
 sweeps give no such share, so they write no file and say no
 `ledBy`; `stepsMs` is on every run's line.
+Where the machine keeps count of what a run reads off disk, the line
+says it by step and share in `readMb`: each step of `stepsMs`, what
+came before the run's turn (`before`), the other providers' share
+(`othersFirst`), the idle phase (`idle`), what follows it under the
+lock (`afterIdle`, timed in `afterIdleMs`: the pass over the other
+providers' trees a share left, and the idle roots) and the count at
+the node (`counts`, timed in `countsMs`). On 11 December a run at
+home read 4085 MB in no step its tally named, since that counts
+around git's commands alone, and spent 49.8 s past its idle phase
+that no figure held. The count takes in every program the run
+starts, a provider's own among them. It is read once a step and
+acted on nowhere; what the program read before the sweep began is
+in none of them.
 A sweep stands down for an act the machine has armed, a switch to a
 new build or a node's take of one, which waits on a quiet disk: on 6
 December a switch waited twice in one evening on a pass. Whoever arms

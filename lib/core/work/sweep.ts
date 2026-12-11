@@ -391,6 +391,13 @@ export interface SweepDeps extends UseSigns {
 	 */
 	awake?: () => number;
 	/**
+	 * The bytes this run and what it started have read off disk so far,
+	 * or nothing where the machine won't say (`cgroupReads`). Given, the
+	 * run says what each step and share read (`readBytes` of its
+	 * outcome); it is read once a step and acted on nowhere.
+	 */
+	readBytes?: () => number | undefined;
+	/**
 	 * Waited on once between idle takes, so a sweep taking many leaves the
 	 * disk's directory locks free between its removals: before each
 	 * snapshot's take but the first, and after each worktree's take,
@@ -587,6 +594,19 @@ export type StepsMs = Partial<
 	>
 >;
 
+/**
+ * What a run's reads are said by: each timed step, what came before
+ * its turn, the other providers' share before the idle phase, the
+ * idle phase, what follows it under the lock, and the count at the
+ * node once the lock is given back.
+ */
+export type ReadsBy = Partial<
+	Record<
+		keyof StepsMs | "before" | "othersFirst" | "idle" | "afterIdle" | "counts",
+		number
+	>
+>;
+
 /** What one sweep did. */
 export interface SweepOutcome {
 	/** Why it did nothing at all, when another sweep was running. */
@@ -764,6 +784,24 @@ export interface SweepOutcome {
 	 */
 	idleMs?: number;
 	/**
+	 * How long the run took after the idle phase while it held the lock:
+	 * the pass over the other providers' trees a share left, and the idle
+	 * roots dropped. Unset when the sweep never reached the idle phase.
+	 * On 11 December a run at home spent 49.8 s past its idle phase that
+	 * no figure on its line held.
+	 */
+	afterIdleMs?: number;
+	/** How long the count at the node took, where one was made. */
+	countsMs?: number;
+	/**
+	 * The bytes read off disk in each step and share, where the machine
+	 * keeps count (`readBytes` of what the sweep is given): its own and
+	 * those of every program it started, a provider's among them, which
+	 * a tally around git's commands alone can't place. That run read
+	 * 4085 MB in no step it named.
+	 */
+	readBytes?: ReadsBy;
+	/**
 	 * The checkouts whose merged pull requests couldn't be listed, and why,
 	 * so a runner without gh's login says so rather than keeping every
 	 * squash-merged tree in silence.
@@ -844,6 +882,18 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 	};
 	let now = deps.now?.() ?? Date.now();
 	const awake = deps.awake ?? (() => performance.now());
+	// What was read off disk since the phase before ended is this
+	// phase's, so the phases add up to what the run read under way.
+	let readFrom = deps.readBytes?.();
+	const readEnds = (phase: keyof ReadsBy) => {
+		const at = deps.readBytes?.();
+		if (readFrom !== undefined && at !== undefined) {
+			const reads = outcome.readBytes ?? {};
+			reads[phase] = (reads[phase] ?? 0) + Math.max(0, at - readFrom);
+			outcome.readBytes = reads;
+		}
+		readFrom = at ?? readFrom;
+	};
 	// When its turn came, from which its judging is bounded.
 	let turnAt: number | undefined;
 	const sinceTurn = () => (turnAt === undefined ? 0 : awake() - turnAt);
@@ -926,6 +976,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		return { ...outcome, rested: restingNow };
 	}
 	turnAt = awake();
+	readEnds("before");
 	// Each step before the idle phase is timed from the end of the one
 	// before it, so the steps add up to what the run spent reaching it.
 	let stepFrom = turnAt;
@@ -938,6 +989,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		steps[step] = (steps[step] ?? 0) + Math.round(at - stepFrom);
 		outcome.stepsMs = steps;
 		stepFrom = at;
+		readEnds(step);
 	};
 	// Whether it got past standing down: only then is there an end to
 	// rest after.
@@ -1610,6 +1662,7 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			// The share says its own time, its last write with it, so no step
 			// is charged it and none of the run's time falls between the two.
 			outcome.othersFirstMs = Math.round(awake() - othersBegan);
+			readEnds("othersFirst");
 			stepBegins();
 		};
 		// The two shares take turns going first, where the other providers'
@@ -1844,6 +1897,8 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		// After a lost lock this pass returns at once, judging nothing, and
 		// says how many it left as a stopped one does.
 		outcome.idleMs = Math.round(awake() - began);
+		readEnds("idle");
+		const idleEnded = awake();
 		try {
 			if ((await judgeOthers(past)) !== "done") {
 				outcome.othersLeft = new Set(
@@ -1857,6 +1912,8 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 			othersKept.save();
 		}
 		await dropIdleRoots(deps, outcome);
+		outcome.afterIdleMs = Math.round(awake() - idleEnded);
+		readEnds("afterIdle");
 	} finally {
 		// One brought home is said once, as that: it is judged in this
 		// run like any other, and what that says of it is the lesser word.
@@ -1883,12 +1940,20 @@ export async function sweepEndedTrees(given: SweepDeps): Promise<SweepOutcome> {
 		release();
 		// After the lock is given back, as it takes nothing: a count that
 		// fails is said and ends no run.
-		try {
-			await countsHere?.();
-		} catch (error) {
-			if (outcome.node !== undefined) {
-				outcome.node.unknownHereFault = messageOf(error);
+		if (countsHere !== undefined) {
+			// What an early end left unread is no count's: only what the
+			// count itself reads is said as its own.
+			readFrom = deps.readBytes?.() ?? readFrom;
+			const countsBegan = awake();
+			try {
+				await countsHere();
+			} catch (error) {
+				if (outcome.node !== undefined) {
+					outcome.node.unknownHereFault = messageOf(error);
+				}
 			}
+			outcome.countsMs = Math.round(awake() - countsBegan);
+			readEnds("counts");
 		}
 	}
 	return outcome;
