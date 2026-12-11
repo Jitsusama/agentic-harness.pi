@@ -68,16 +68,33 @@ drawn whole, to an id of a look's shape, and to the carried
 session's own quest and cell (`lib/internal/carry/looks-along.ts`).
 A session whose log rolled over into a fresh one holds the looks
 it pointed at before as its own: its start on the fresh log
-writes each one still standing over to name its new id and the
-cell that id gives, its own id and place kept
-(`lib/mesh/looks/handed-on.ts`), so it says them, takes them back,
-replaces them and carries them as any it pointed at since. A fork
-takes none of its source's, though it copies a roll's record from
-a source that rolled over: its log's header names the log it was
-made of, not the one that rolled. A look pointed at after the
-roll, by the earlier log opened again, stays that session's, as
-does every look where the roll's record says no time or the log
-no header. The look on the machine it left
+writes each one still standing over to name its new id wherever
+it named the earlier one, its own id and place kept
+(`lib/mesh/looks/handed-on.ts`). That is its session and cell; its
+address, where the session signed as itself; and what it opens,
+where it is a look at the session's own window. So it says them,
+takes them back, replaces them and carries them as any it pointed
+at since, and a question it parked before the roll is taken back
+as it carries on, as one parked since is, where the handing on has
+landed by the turn that carries on; a turn that begins before it
+leaves that question standing, as the taking back is tried once.
+The start does not wait on this: the folder is listed off the
+thread, each look's file is read again as it is written, so one
+he opened, answered or cleared meanwhile is left as he left it,
+and only the session's first word of its looks waits. A look that
+can't be written over stays the earlier session's until the next
+start, and the session is told how many did, in a message that
+begins no turn, where it still stands once the handing on ends. A
+fork takes none of its source's, though it copies a roll's record
+from a source that rolled over: its log's header names the log it
+was made of, not the one that rolled. A look pointed at after the roll, by the earlier log
+opened again, stays that session's, though one it points at again
+in a place from before the roll keeps that place's time and is
+handed on again at the fresh log's next start. Nothing is handed
+on where the roll's record says no time or the log no header, nor
+to a hosted conversation holding only the kept view of a log that
+rolled over, whose record there names the log itself. The look on
+the machine it left
 resolves, as "its session ended", once a turn of that machine's
 looks clock, at most one every five minutes, hears the session's
 presence on another machine say it; the carry's own leaving takes
