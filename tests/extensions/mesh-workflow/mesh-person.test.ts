@@ -22,7 +22,13 @@ import {
 	ownChangesBeside,
 } from "../../../lib/mesh/looks/own-changes.ts";
 import { WORKER_SOCKET_VARIABLE } from "../../../lib/mesh/worker-socket.ts";
-import { fixture, onQuest, session, startSession } from "./support/mesh.ts";
+import {
+	fixture,
+	onQuest,
+	ownPresence,
+	session,
+	startSession,
+} from "./support/mesh.ts";
 
 describe("what waits on the person", () => {
 	it("shows the session's wants while its peer stands, so nothing else notifies", async () => {
@@ -584,6 +590,38 @@ describe("the person's look list, from show_person", () => {
 			withdraw: true,
 		});
 		expect(again?.content[0]?.text).toContain("Nothing to take back");
+	});
+
+	// The person, 11 December: the look list is to work cleanly across any
+	// machine that lays a look, so a look is said where every machine reads.
+	it("says a look in its presence the moment it is laid, at home as on a room, and no longer once taken back", async () => {
+		onQuest();
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession();
+		const show = (params: Record<string, unknown>) =>
+			tools.get("show_person")?.execute("call-s", params);
+
+		await show(pr);
+		const laid = ownPresence()?.looks;
+		await show({ kind: pr.kind, target: pr.target, withdraw: true });
+
+		expect(laid).toMatchObject([
+			{
+				id: looksIn(join(fixture.root, "looks"))[0]?.id,
+				state: "waiting",
+				asks: true,
+				kind: "pr",
+				target: pr.target,
+				title: pr.title,
+				happened: pr.happened,
+				act: pr.act,
+				choices: [
+					{ value: "Keep It", label: "Keep It" },
+					{ value: "Roll It Back", label: "Roll It Back" },
+				],
+			},
+		]);
+		expect(ownPresence(), "none once taken back").not.toHaveProperty("looks");
 	});
 
 	// WCJQSG, 12 November: a look that asks nothing back is gone once seen,

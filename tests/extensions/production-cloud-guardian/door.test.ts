@@ -454,6 +454,22 @@ describe("a call whose words read more than one way", () => {
 		);
 	});
 
+	it("refuses an output kubectl reads from a file whatever context it names, and runs one in the call's own words", () => {
+		// The file is on the machine and in no cluster, so the context
+		// says nothing of what the keeper would read and print.
+		const read = "get ns -o go-template-file=/etc/passwd";
+		expect(outcome(`kubectl ${read}`)).toBe("sign-in");
+		expect(outcome(`kubectl --context dev ${read}`)).toBe("sign-in");
+		expect(outcome(`kubectl --context=${PROD_CONTEXT} ${read}`)).toBe(
+			"sign-in",
+		);
+		expect(
+			outcome("kubectl get ns -o jsonpath={.items}", {
+				kubeContext: PROD_CONTEXT,
+			}),
+		).toBe("run");
+	});
+
 	it("takes no flag to stand alone on the session guard's word", () => {
 		expect(outcome("gcloud --user-output-enabled true auth login")).toBe(
 			"sign-in",

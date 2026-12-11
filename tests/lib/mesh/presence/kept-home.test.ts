@@ -141,6 +141,19 @@ function saysItsOwn(
 			recommended: "sooner",
 		},
 	});
+	peer.setLooks([
+		{
+			v: 1,
+			id: "look-errand",
+			at: now,
+			session,
+			kind: "page",
+			target: "https://example.test/errand",
+			title: "Robin's errand, drawn",
+			why: "The errand is drawn.",
+			state: "waiting",
+		},
+	]);
 	peer.setBusy(true);
 	peer.setStep("quest", "tick the errand for Robin");
 }
@@ -225,7 +238,7 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 		expect(said?.title).toBeUndefined();
 	});
 
-	it("says none of the words its session writes itself: its strip, landings, events, want and step", () => {
+	it("says none of the words its session writes itself: its strip, landings, events, looks, want and step", () => {
 		loaded("documents: home\n");
 		const at = around();
 
@@ -238,6 +251,7 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			wanting: [{ kind: "question", said: `kept home with ${HOME}` }],
 			step: "quest",
 		});
+		expect(at.presences.of(session), "nor a look").not.toHaveProperty("looks");
 		const want = at.presences.of(session)?.wants;
 		expect(want, "nor the whole of what it asked").not.toHaveProperty("asked");
 		expect(want, "nor the choices it offered").not.toHaveProperty("ask");
@@ -314,6 +328,7 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			strip: { now: { text: "Robin's errand" } },
 			landings: [{ what: "Asked Robin" }],
 			events: [{ title: "the errand, sooner" }],
+			looks: [{ title: "Robin's errand, drawn" }],
 			wants: {
 				said: "Shall Robin go sooner?",
 				asked: expect.stringContaining("errand"),
@@ -351,6 +366,34 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			"the quest is down",
 		).toBeUndefined();
 		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
+	});
+
+	// A look's file outlives the session that laid it, and a start
+	// carries no memory of what the last one said on its quest.
+	it("says no look laid on the quest by a session that starts again off it", () => {
+		loaded("documents: home\n");
+		writeFileSync(join(root, "sessions", `${session}.json`), "{}");
+		const at = around();
+		const peer = localPeer(at);
+		const laid = {
+			v: 1 as const,
+			at: new Date().toISOString(),
+			session,
+			kind: "page" as const,
+			target: "https://example.test/errand",
+			why: "The errand is drawn.",
+			state: "waiting" as const,
+		};
+
+		peer.setLooks([
+			{ ...laid, id: "look-errand", title: "Robin's errand", quest: HOME },
+			{ ...laid, id: "look-own", title: "Its own" },
+		]);
+
+		expect(
+			at.presences.of(session)?.looks?.map((one) => one.id),
+			"the one laid on no quest is said",
+		).toEqual(["look-own"]);
 	});
 
 	it("says no word of the step it was on when the quest is put down mid-run", () => {
