@@ -178,6 +178,22 @@ for nothing that any line of them turns down. The ask is one
 the process heard itself, never one read from the session's log,
 and it lapses after a day.
 
+Once a review of a change has gone on a word they typed here, an
+ask for it or a word to post one shown, that word reaches the
+session's later reviews of the same change, a day from when they
+typed it (`Went` in `asked.ts`). On 11 December a session whose
+reviews had gone on a "post it" held its follow-up approval of one
+of those changes for a second "post it", the third time that day
+the person was rung for a word they had given. A later review
+says which line it went on; they are told in their window what is
+going, what it follows and what went; and the session is told to
+say why the verdict changed. It is held to the head the session
+read, as an ask is. It reaches no other change, no remark sent
+with `review_say`, no other session, and nothing once the change
+is merged or closed. A send that failed keeps nothing, a line
+that says not to review or not to post ends it, and nothing of
+it is kept while pi starts again.
+
 A typed ask outlives pi starting again (`asked-kept.ts`): the hosts
 that hold sessions start again several times a day, and each start
 cost the person a second word for a review already under way. What

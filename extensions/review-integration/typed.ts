@@ -127,6 +127,7 @@ import {
 	noteAsk,
 	noteRunEnd,
 	noteStartedAsk,
+	noteWentOnWord,
 	pointedAt,
 } from "./asked.ts";
 import {
@@ -650,6 +651,7 @@ export function typedGrant(
 	ctx: ExtensionContext,
 	change: ChangeRef,
 	draft: DraftAsShown,
+	url?: string,
 ): TypedGrant | Lacking {
 	const line = standing(ctx, draft);
 	if ("lacks" in line) return line;
@@ -671,7 +673,21 @@ export function typedGrant(
 				title: `Posted ${what} on the person's typed word`,
 				body: line.text,
 			});
-			return `Posted ${what} because the person typed: ${typed}. That line is used for this draft: posting here again takes another line of theirs.`;
+			// That word reaches the session's later reviews of the change.
+			const later = noteWentOnWord(
+				ctx,
+				{
+					change,
+					...(url === undefined ? {} : { url }),
+					...(draft.verdict === undefined ? {} : { verdict: draft.verdict }),
+				},
+				line,
+			);
+			const next =
+				later === undefined
+					? ": posting here again takes another line of theirs."
+					: `, and ${later}`;
+			return `Posted ${what} because the person typed: ${typed}. That line is used for this draft${next}`;
 		},
 	};
 }

@@ -111,6 +111,20 @@
  * Any other start's words stay nobody's, and its review goes by a
  * showing and his word (typed.ts).
  *
+ * Once a review of a change has gone on a word of his typed here,
+ * his ask or his word to post one shown, that word reaches the
+ * session's later reviews of the same change for a day from when he
+ * typed it ({@link Went}): on 11 December a session whose reviews had
+ * gone on his "post it" held its follow-up approval of one of those
+ * changes for a second "post it", the third time that day he was rung
+ * for a word he had given. Each such review says which line it went
+ * on, he is told what went and what it follows, and the session is
+ * told to say why the verdict changed. It is held to the head the
+ * session read, as an ask is; it reaches no remark sent outside a
+ * review; a send that failed keeps nothing; and his word not to
+ * review or not to post ends it. It lives in this process alone:
+ * nothing of it is kept while pi starts again.
+ *
  * A typed ask lapses after {@link ASKED_FOR_MS}, and any is forgotten
  * when the session becomes another. A typed one outlives pi starting again
  * where the machine's fence holds what is kept of it (asked-kept.ts):
@@ -217,6 +231,19 @@ interface Ask {
 	readonly startedWith?: string;
 }
 
+/**
+ * The word of the person's that a review of a change went on here,
+ * which reaches the session's later reviews of that change.
+ */
+interface Went {
+	/** The line as it is said back: his words, quoted, or when he typed. */
+	readonly line: string;
+	/** When he typed it: it reaches a day from then. */
+	readonly at: number;
+	/** The verdict of the last review sent on it from here. */
+	verdict?: Verdict;
+}
+
 /** What a session was asked to review, and what it has read. */
 interface Asked {
 	asks: Ask[];
@@ -246,6 +273,11 @@ interface Asked {
 	 * not named in an ask since: no pointing line reaches it.
 	 */
 	declined?: Set<string>;
+	/**
+	 * Each change, by its key, a review of which went from here on a
+	 * word he typed, until he says not to or that word is a day old.
+	 */
+	went?: Map<string, Went>;
 	/** Where its typed asks are kept while pi starts again, if anywhere. */
 	keeping?: Keeping;
 	/** The ask its seat was started with, and how its log is told of it. */
@@ -574,6 +606,7 @@ export function noteAsk(session: ExtensionContext, text: string): void {
 		state.asks.length = 0;
 		delete state.pointing;
 		state.startSpent = true;
+		state.went?.clear();
 		stopSeatAgain(state);
 	}
 	const back = reviewsTakenBack(text);
@@ -583,6 +616,7 @@ export function noteAsk(session: ExtensionContext, text: string): void {
 		for (const named of back) {
 			state.settled.set(keyOfNamed(named), state.order);
 			state.declined.add(keyOfNamed(named));
+			state.went?.delete(keyOfNamed(named));
 		}
 	}
 	const names = reviewsAskedFor(text);
@@ -763,6 +797,7 @@ export function forgetAsks(session: ExtensionContext): void {
 	state.settled.clear();
 	state.read.clear();
 	state.declined?.clear();
+	state.went?.clear();
 	delete state.pointing;
 	if (state.keeping !== undefined) removeKept(state.keeping);
 	// The session it becomes is no seat of that ask, whose log it leaves.
@@ -1042,6 +1077,142 @@ export interface Unread {
 	readonly unread: string;
 }
 
+/** The word a review of the change of this `key` went on, while it reaches. */
+function wentOn(state: Asked, key: string): Went | undefined {
+	const went = state.went?.get(key);
+	if (went === undefined) return undefined;
+	if (went.at > Date.now() - ASKED_FOR_MS) return went;
+	state.went?.delete(key);
+	return undefined;
+}
+
+/** Keep `word` as what a review of the change of this `key` went on. */
+function keepWent(
+	state: Asked,
+	key: string,
+	word: { readonly line: string; readonly at: number },
+	verdict: Verdict | undefined,
+): void {
+	state.went ??= new Map();
+	// The first word a review went on is the one that reaches: a later
+	// one of the same change went on it, and renews nothing.
+	const first = state.went.get(key) ?? word;
+	state.went.set(key, {
+		line: first.line,
+		at: first.at,
+		...(verdict === undefined ? {} : { verdict }),
+	});
+}
+
+/** Until when a word typed at `at` reaches the reviews of `change`, said to the session. */
+function reaches(change: ChangeRef, at: number): string {
+	const until = new Date(at + ASKED_FOR_MS).toISOString();
+	return `it reaches this session's later reviews of ${change.label}, with no second word. That word stands for this session's reviews of ${change.label} until ${until.slice(0, 10)} ${until.slice(11, 16)}Z, or until the person says not to.`;
+}
+
+/**
+ * A review of `review`'s change went from `ctx`'s session on a word
+ * the person typed here at `at`, said back as `line`: it reaches the
+ * session's later reviews of that change. Answers what that is said
+ * as to the session, or nothing where the change has no key to keep
+ * it by.
+ */
+export function noteWentOnWord(
+	ctx: ExtensionContext,
+	review: Pick<Reviewed, "change" | "url" | "verdict">,
+	word: { readonly text: string; readonly at: number },
+): string | undefined {
+	const key = keyOf(review.change, review.url);
+	if (key === undefined) return undefined;
+	const state = asked(ctx);
+	keepWent(
+		state,
+		key,
+		{ line: `"${word.text.slice(0, LINE_MOST)}"`, at: word.at },
+		review.verdict,
+	);
+	return reaches(review.change, state.went?.get(key)?.at ?? word.at);
+}
+
+/**
+ * The grant a later review of a change goes on, where an earlier one
+ * went on `went`: held to the head the session read, as an ask is.
+ */
+function earlierGrant(
+	ctx: ExtensionContext,
+	state: Asked,
+	key: string,
+	review: Reviewed,
+	went: Went,
+): AskedGrant | Unread {
+	const { change } = review;
+	const stands =
+		"A review of this change went from here on the person's word, which reaches this session's later reviews of it for a day, and";
+	if (review.head === undefined) {
+		return { unread: `${stands} that word ${NO_HEAD}` };
+	}
+	const read = state.read.get(key);
+	if (read !== review.head) {
+		const last =
+			read === undefined
+				? "this session has not read its diff with review_see"
+				: `this session last read its diff at ${read.slice(0, HEAD_MOST)}`;
+		return {
+			unread: `${stands} this one posts once this session has read the change as it stands: it is at ${review.head.slice(0, HEAD_MOST)} now, and ${last}. Read it with review_see diff, bring the draft up to it, and publish again: nothing more is asked of the person.`,
+		};
+	}
+	const what = `${called(review.verdict)} on ${change.label}`;
+	const where = review.url === undefined ? "" : `: ${review.url}`;
+	const remarks =
+		review.remarks === 0 ? "no remarks" : count(review.remarks, "remark");
+	const before = called(went.verdict);
+	const tells = (words: string) => {
+		if (hasPersonsWindow(ctx)) ctx.ui.notify(words, "info");
+	};
+	let tried = false;
+	return {
+		sending() {
+			tried = true;
+			state.order += 1;
+			state.settled.set(key, state.order);
+			keepNow(state);
+			tells(
+				`Posting ${what} on your earlier word for a review of it: ${went.line}. The last review posted on it from here was ${before}.`,
+			);
+		},
+		done(guard, landed) {
+			if (!tried) return undefined;
+			if (landed === 0) {
+				// A send that failed may have landed: the word reaches nothing
+				// more, so no second send doubles a review.
+				state.went?.delete(key);
+				tells(
+					`Nothing of the review on ${change.label} is known to have posted: its send failed.`,
+				);
+				return `Of the review of ${change.label} nothing is known to have landed, though a send that failed may have: read its page before another. The person's earlier word reaches nothing more here: another post takes a new ask of theirs, or a showing and their word to post.`;
+			}
+			reportGuard({
+				guard,
+				kind: "waved",
+				title: `Posted ${what} on the person's earlier word for a review of it`,
+				body: went.line,
+			});
+			tells(`Posted ${what}, with ${remarks} on its lines${where}`);
+			keepWent(state, key, went, review.verdict);
+			const why =
+				review.verdict === went.verdict
+					? "what went"
+					: `what went and why it is ${called(review.verdict)} where the last was ${before}`;
+			return `Posted ${what} on the person's earlier word for a review of it: ${went.line}. They were told in their window what went. Say to the person now, in this session's own words, ${why}. ${capital(reaches(change, went.at))}`;
+		},
+	};
+}
+
+/** `words`, its first letter a capital. */
+function capital(words: string): string {
+	return words.slice(0, 1).toUpperCase() + words.slice(1);
+}
+
 /**
  * The person's ask that lets `ctx`'s session publish this review now;
  * what it must read first where the change moved since it read; or
@@ -1058,6 +1229,10 @@ export function askedGrant(
 	const ask = standing(ctx, change, review.url, over);
 	const key = keyOf(change, review.url);
 	const state = asked(ctx);
+	if (ask === undefined && key !== undefined && !over) {
+		const went = wentOn(state, key);
+		if (went !== undefined) return earlierGrant(ctx, state, key, review, went);
+	}
 	if (ask === undefined || key === undefined) {
 		const pointing = pointingAt(ctx, key, over);
 		if (pointing === undefined) return undefined;
@@ -1155,6 +1330,10 @@ export function askedGrant(
 				body: ask.text,
 			});
 			tells(went);
+			// A typed ask reaches the session's later reviews of the change.
+			if (ask.started === undefined) {
+				keepWent(state, key, { line, at: ask.at }, review.verdict);
+			}
 			// No window here is one they read, where they asked elsewhere.
 			const told =
 				ask.started === undefined
@@ -1162,7 +1341,7 @@ export function askedGrant(
 					: `Say to the person now what went, with ${review.url ?? change.label}: they asked on another machine, and no window here is one they read.`;
 			const next =
 				ask.started === undefined
-					? `That ask has had its review: ${again}.`
+					? `That ask has had its review, and ${reaches(change, ask.at)}`
 					: stands;
 			return `Posted ${what} because the person asked for a review of it${there}: ${line}. ${told} ${next}`;
 		},

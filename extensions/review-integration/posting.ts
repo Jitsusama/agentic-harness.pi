@@ -337,7 +337,7 @@ export async function postingFor(
 	if (ask !== undefined && "done" in ask) return { may: true, granted: ask };
 	// As it stands on the head just read, which is the head it goes on.
 	const draft = asItStands(asking.draft, proposal.headCommit);
-	const typed = typedGrant(session, change, draft);
+	const typed = typedGrant(session, change, draft, proposal.url);
 	if ("done" in typed) return { may: true, granted: typed };
 	// Said of a draft shown too, while they have typed nothing here: a
 	// draft is shown in a window the person may never open, and a
