@@ -5,7 +5,7 @@
  * a Mac held 2,100 of them with the disk 96% full.
  */
 
-import { existsSync, utimesSync } from "node:fs";
+import { existsSync, rmSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
@@ -140,22 +140,33 @@ describe("a provider's snapshot a live session holds", () => {
 		expect(existsSync(read) && existsSync(changed), "both stand").toBe(true);
 	});
 
-	// Its session lives, so nothing tells its provider that it ended.
-	it("is judged by its provider told nothing of its sessions having ended", async () => {
+	// Its session lives, so nothing tells its provider that it ended,
+	// at its judging or as it is taken, though the node was read.
+	it("is judged and taken by its provider told nothing of its sessions having ended", async () => {
 		const setup = await setUp();
 		heldSnapshot(setup, "held");
-		const told: unknown[] = [];
-		const judging: TreeProvider = {
+		const told: (boolean | undefined)[] = [];
+		const provider: TreeProvider = {
 			...elsewhere(undefined),
 			whyKept: async (_, options) => {
-				told.push(options);
-				return "it holds uncommitted changes";
+				told.push(options?.ended);
+				return undefined;
+			},
+			release: async (held, options) => {
+				told.push(options?.ended);
+				rmSync(held.path, { recursive: true, force: true });
 			},
 		};
 
-		await sweep(setup, judging);
+		const outcome = await sweep(setup, provider, {
+			nodeStands: async () => ({ stands: new Map() }),
+		});
 
-		expect(told).toEqual([undefined]);
+		expect(outcome.taken, "it went").toHaveLength(1);
+		expect(told, "at its judging and at its release").toEqual([
+			undefined,
+			undefined,
+		]);
 	});
 
 	it("stays when its provider keeps it, saying why, and is passed over unasked while nothing uses it", async () => {

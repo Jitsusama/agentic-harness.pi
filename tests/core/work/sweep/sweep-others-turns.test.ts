@@ -89,36 +89,6 @@ function judgedBy(outcome: {
 	return [...outcome.kept, ...outcome.taken].map((one) => one.path);
 }
 
-describe("an ended tree another provider cut", () => {
-	// World's provider puts a tree's changes aside to free it only where
-	// the sweep says so: it is asked of a live session's snapshot too.
-	it("is judged by its provider told that every session of it has ended", async () => {
-		const setup = await setUp();
-		listedByKey(setup);
-		settledTrees(setup, ["a-tree"]);
-		const told: unknown[] = [];
-		const judging: TreeProvider = {
-			...elsewhere(undefined),
-			whyKept: async (_, options) => {
-				told.push(options);
-				return "its provider keeps it";
-			},
-		};
-
-		await sweepEndedTrees({
-			exec,
-			memory: setup.memory,
-			claims: [],
-			lockPath: setup.lockPath,
-			facts: machineWithUs,
-			busyAmong: async () => new Set(),
-			providers: () => [judging],
-		});
-
-		expect(told).toEqual([{ ended: true }]);
-	});
-});
-
 describe("the other providers' trees, judged in turn", () => {
 	it("judges first, in its next run, a tree a bounded run left unjudged behind one it kept", async () => {
 		// In the broker's order, each run judged the kept tree at its front

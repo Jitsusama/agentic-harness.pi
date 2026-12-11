@@ -113,14 +113,30 @@ export interface TreeCallOptions {
 	signal?: AbortSignal;
 }
 
-/** How a tree's judging is asked: what may stop it, and what the asker knows of who holds the tree. */
-export interface TreeJudgingOptions extends TreeCallOptions {
+/**
+ * How the sweep asks of a tree whose sessions it read as ended: what
+ * may stop the call, and that word. A provider that would do more for
+ * a tree nobody holds, as put its uncommitted work aside to free it,
+ * does so only at a release told so, of a tree its judging was told so
+ * of too.
+ */
+export interface TreeEndedOptions extends TreeCallOptions {
 	/**
-	 * Whether every session the tree's record named has ended, by the
-	 * sweep's own test of that. Left unsaid of a snapshot a live session
-	 * holds and left unasked, so a provider that would do more for a
-	 * tree nobody holds, as put its changes aside to free it, does so
-	 * only where this is true.
+	 * Said at a judging: every session the tree's record named read as
+	 * ended when the run began, in a run that read the node's word of
+	 * which sessions are parked or carried, and no live quest lists the
+	 * tree. That reading may be minutes old and nothing holds the tree
+	 * yet, so a provider changes nothing in the tree on it: it may only
+	 * answer that the tree is spent where it would free it at its
+	 * release.
+	 *
+	 * Said at a release: the same, and the sweep has since become the
+	 * tree's only holder under its records' lock, which a session that
+	 * took the tree up since would have refused it.
+	 *
+	 * Left unsaid of a snapshot a live session holds and left unasked,
+	 * of a tree a live quest lists, of a stopped removal being finished,
+	 * and in a run that couldn't read the node.
 	 */
 	ended?: boolean;
 }
@@ -140,7 +156,7 @@ export interface TreeProvider extends TreeProviderInfo {
 	 * Give up whatever backs this tree. Providers decide whether
 	 * that means deleting it, leaving it, or nothing at all.
 	 */
-	release(held: HeldTree, options?: TreeCallOptions): Promise<void>;
+	release(held: HeldTree, options?: TreeEndedOptions): Promise<void>;
 	/**
 	 * Whether its release finds a tree by its folder, so one that failed
 	 * once the folder is gone can never finish: git's `worktree remove`
@@ -162,7 +178,7 @@ export interface TreeProvider extends TreeProviderInfo {
 	 */
 	whyKept?(
 		held: HeldTree,
-		options?: TreeJudgingOptions,
+		options?: TreeEndedOptions,
 	): Promise<string | undefined>;
 }
 

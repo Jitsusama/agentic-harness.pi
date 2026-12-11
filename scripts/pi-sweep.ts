@@ -123,7 +123,10 @@ import {
 	sweepMinutes,
 } from "../extensions/work-integration/sweep-call.ts";
 import { storeLines } from "../extensions/work-integration/sweep-stores.ts";
-import type { TreeCallOptions, TreeProvider } from "../lib/core/work/broker.ts";
+import type {
+	TreeEndedOptions,
+	TreeProvider,
+} from "../lib/core/work/broker.ts";
 import {
 	isTreeProvider,
 	registerTreeProvider,
@@ -698,8 +701,9 @@ function watched(
 ): TreeProvider {
 	const noted = async <T>(
 		kind: CallKind,
-		options: TreeCallOptions | undefined,
-		call: (options: TreeCallOptions) => Promise<T>,
+		// With what the sweep says of the tree's sessions, carried on.
+		options: TreeEndedOptions | undefined,
+		call: (options: TreeEndedOptions) => Promise<T>,
 	): Promise<T> => {
 		if (calls.hung.has(provider.id)) {
 			throw new Error(`${provider.id} hung earlier in this sweep`);

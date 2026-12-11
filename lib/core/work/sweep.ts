@@ -2272,6 +2272,16 @@ async function releaseThroughProvider(
 		keep(`${tree.providerId} can't say whether it is spent`);
 		return;
 	}
+	// Its provider is told its sessions ended only where that reading
+	// is the sweep's whole test: a tree a live quest lists is read again
+	// after its judging, since a session resumed in a new process reads
+	// as ended by its record; and a parked or carried session's tree is
+	// kept by the node's word alone, so a run that couldn't read the
+	// node, or has none to read, can't tell one from an ended one.
+	const ended =
+		!questLists &&
+		outcome.node !== undefined &&
+		outcome.node.unread === undefined;
 	// One kept before after a slow judging, and reading the same, is
 	// asked nothing: its provider's read is what cost the time.
 	const asks = provider.whyKept.bind(provider);
@@ -2292,8 +2302,7 @@ async function releaseThroughProvider(
 						: Math.max(tree.usedAt ?? 0, lastAsk),
 				providerId: tree.providerId,
 			},
-			// Said only here, of a tree whose every session ended.
-			() => asks(asked, { ended: true }),
+			() => (ended ? asks(asked, { ended: true }) : asks(asked)),
 		);
 	} catch (error) {
 		why = `${tree.providerId} couldn't judge it: ${messageOf(error)}`;
@@ -2328,6 +2337,7 @@ async function releaseThroughProvider(
 		outcome,
 		endedByProvider(tree.providerId),
 		tree.identity.shareable ? since : undefined,
+		ended,
 	);
 }
 
@@ -2335,7 +2345,9 @@ async function releaseThroughProvider(
  * Mark `tree` as going under this run's `lock` and remove it through its
  * provider, unless a session took it up again, or, given `unaskedSince`,
  * asked for it after that, ending the mark however the removal went.
- * One that went is said to have gone for `why`.
+ * One that went is said to have gone for `why`. Its provider is told
+ * its sessions `ended` where its judging was, now that the hold says
+ * so too.
  */
 async function removeMarked(
 	deps: SweepDeps,
@@ -2346,6 +2358,7 @@ async function removeMarked(
 	outcome: SweepOutcome,
 	why: string,
 	unaskedSince?: number,
+	ended = false,
 ): Promise<void> {
 	let before: HeldTree | undefined;
 	try {
@@ -2369,10 +2382,15 @@ async function removeMarked(
 		});
 		return;
 	}
-	await releaseMarked(deps, lock, tree, provider, outcome, {
-		path: tree.path,
-		why,
-	});
+	await releaseMarked(
+		deps,
+		lock,
+		tree,
+		provider,
+		outcome,
+		{ path: tree.path, why },
+		ended,
+	);
 }
 
 /**
@@ -2458,7 +2476,8 @@ async function takeIdleProvided(
 /**
  * Remove through its `provider` a `tree` already marked going under
  * `lock`, and end the mark however the removal went, saying `taken` of
- * one that went.
+ * one that went. The provider is told the tree's sessions `ended` only
+ * for an ended tree held under the hold that tests it.
  */
 async function releaseMarked(
 	deps: SweepDeps,
@@ -2467,10 +2486,13 @@ async function releaseMarked(
 	provider: TreeProvider,
 	outcome: SweepOutcome,
 	taken: SweptTree,
+	ended = false,
 ): Promise<void> {
 	let failed: unknown;
 	try {
-		await provider.release(tree);
+		await (ended
+			? provider.release(tree, { ended: true })
+			: provider.release(tree));
 	} catch (error) {
 		failed = error;
 	}
