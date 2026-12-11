@@ -276,16 +276,25 @@ function asks(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * What sharing `quest`, made a moment ago in the store at `questsRoot`
- * by another road than the tool's create, came to. Not built yet:
- * nothing is asked.
+ * What sharing `quest`, made a moment ago in the store at `questsRoot`,
+ * came to: the quests that store holds above it are asked for first.
+ * Nothing is read or asked off a room. A create through the tool asks
+ * by it, and so does a road that makes a quest round the tool, as a
+ * sprout's start does.
  */
 export async function shareMade(
-	_questsRoot: string,
-	_quest: string,
-	_how: ShareAsking = {},
+	questsRoot: string,
+	quest: string,
+	how: ShareAsking = {},
 ): Promise<SharedWhereMade> {
-	return { said: "", details: {} };
+	if (!asks(how.env ?? process.env)) return { said: "", details: {} };
+	const { index } = discoverQuests(questsRoot);
+	const held = (one: string) => index.quests.get(one)?.doc.frontMatter;
+	return shareWhereMade(
+		quest,
+		aboveTopFirst(held(quest)?.parent ?? null, held),
+		how,
+	);
 }
 
 /**
@@ -299,14 +308,10 @@ export async function sharedOnceMade(
 	made: QuestResult,
 	how: ShareAsking = {},
 ): Promise<QuestResult> {
-	if (action !== "create" || !made.ok || !asks(how.env ?? process.env))
-		return made;
+	if (action !== "create" || !made.ok) return made;
 	const id = made.details?.id;
 	if (typeof id !== "string") return made;
-	const { index } = discoverQuests(questsRoot);
-	const held = (quest: string) => index.quests.get(quest)?.doc.frontMatter;
-	const above = aboveTopFirst(held(id)?.parent ?? null, held);
-	const shared = await shareWhereMade(id, above, how);
+	const shared = await shareMade(questsRoot, id, how);
 	if (shared.said === "") return made;
 	const stop = made.message.endsWith(".") ? "" : ".";
 	return {

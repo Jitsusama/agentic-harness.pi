@@ -31,7 +31,9 @@ shipped and tested.
   the node says, off a room nothing is asked, and
   `PI_QUEST_SHARE=off` asks nothing anywhere
   (`verbs/shared-where-made.ts`). A quest a sprout's start makes
-  is not asked for yet.
+  is asked for the same way, once its marks and tie are written,
+  and its first words say what came of it; a quest that start
+  joined, or made on an earlier run, is not asked for again.
 - **Document stage**: `think`, `draft`, `build`,
   `conclude`, `retire`, `focus`, `unfocus`. `draft` accepts a
   `kind` override to correct a document kind before its id is

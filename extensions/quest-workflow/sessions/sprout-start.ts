@@ -89,6 +89,7 @@ import { parseRef, type Ref, urlForRef } from "../../../lib/refs/index.ts";
 import { logOf, pendingWords } from "../lifecycle.ts";
 import type { QuestState } from "../state.ts";
 import { create, load } from "../verbs/lifecycle.ts";
+import { shareMade } from "../verbs/shared-where-made.ts";
 
 /** A start's own words, as no person's but still its ask. */
 const started = (words: string): string =>
@@ -145,6 +146,7 @@ export async function startSprouted(
 		load: (id) => load(state, pi, ctx, { action: "load", id }),
 		run: runProgram,
 		asked: (raw) => startAskedByPerson(raw, process.env),
+		shared: async (quest) => (await shareMade(state.questsRoot, quest)).said,
 	},
 ): Promise<void> {
 	const hints = pendingWords(ctx).hints;
@@ -335,9 +337,31 @@ async function sprouted(
 			`[quest-workflow] the sprout of ${id} could log none of what it missed: ${unrecorded.join("; ")}\n`,
 		);
 	}
+	// A quest this start made on a cloud room is shared from it as the
+	// tool's create shares one, since the start makes its quest round the
+	// tool: asked last, its marks and tie written, and never for a quest
+	// it joined or made before, which the start that made it asked for.
+	const shared = held === undefined ? await sharedSaid(deps.shared, id) : "";
 	hints.firstWords = started(
-		`${sproutedWords(id, seed, tied, joined, linkIs)}${unrecordedSaid(unrecorded)}${toldSaid(seed)}`,
+		`${sproutedWords(id, seed, tied, joined, linkIs)}${unrecordedSaid(unrecorded)}${shared}${toldSaid(seed)}`,
 	);
+}
+
+/**
+ * What sharing the quest a start made came to, as its first words say
+ * it: a space, then the sentence, or nothing where nothing was asked
+ * or the asking threw, which never costs the start its words.
+ */
+async function sharedSaid(
+	shared: SproutStartDeps["shared"],
+	quest: string,
+): Promise<string> {
+	try {
+		const said = (await shared?.(quest)) ?? "";
+		return said === "" ? "" : ` ${said}`;
+	} catch {
+		return "";
+	}
 }
 
 /** Why a node's word that the person asked a start is not taken, for the log. */
