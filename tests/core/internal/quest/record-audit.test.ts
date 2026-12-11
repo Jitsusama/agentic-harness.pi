@@ -151,6 +151,19 @@ describe("auditQuestRecord", () => {
 		expect(audit.uncited).toEqual([]);
 	});
 
+	// Pi writes a look's whole file there itself; no document will cite it.
+	it("counts a look's kept copy as cited by nobody's fault", () => {
+		put("attachments/looks/0123456789ab-plan.md", "# The plan\n");
+		put("attachments/looks/notes.md");
+
+		const audit = auditQuestRecord(questDir);
+
+		expect(audit.uncited).not.toContain(
+			"attachments/looks/0123456789ab-plan.md",
+		);
+		expect(audit.uncited).toContain("attachments/looks/notes.md");
+	});
+
 	it("passes over the writer's .writing and lock, wherever they sit", () => {
 		put(".writing/quest.lock");
 		put(".writing/README.md.123.abcd0123");
