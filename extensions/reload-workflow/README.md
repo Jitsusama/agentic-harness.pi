@@ -71,16 +71,19 @@ loads the install and the install is `main`.
     session (see [job-workflow](../job-workflow/#through-a-reload)).
   - An ordered carry can't wait out the spread, and a session that
     goes on code its install left long ago may lack the fix for what
-    its carry meets. So the carry asks the follower to reload the
-    session now (`follow-now.ts`): it takes the machine's turn as
-    ever, leaves the order for the runtime the reload starts, and
-    that runtime carries. Where it can't reload (a move waits,
-    another session has the turn, its host failed the last try) it
-    says why, and the carry goes on the code it runs, or is refused
-    where the carry's first look found that more than a quarter hour
-    behind its install. A runtime that ends takes its answer back,
-    and the next one's follower leaves its own. A room's seat
-    answers the same ask by starting again (`room.ts`).
+    its carry meets. So a carry whose first look finds the session
+    more than a quarter hour behind its install says so as it asks
+    the follower to reload the session now (`follow-now.ts`): it
+    takes the machine's turn as ever, leaves the order for the
+    runtime the reload starts, and that runtime carries. Where it
+    can't reload (a move waits, another session has the turn, its
+    host failed the last try) it says why, and the carry is
+    refused. Inside that bar the ask says nothing of it, the
+    follower reloads nothing, and the carry goes on the code the
+    session runs; a reload already on its way takes the order all
+    the same. A runtime that ends takes its answer back, and the
+    next one's follower leaves its own. A room's seat answers the
+    same ask by starting again, whatever it is told (`room.ts`).
   - It does not wait for the cache: pi sends tool and section
     changes without rewriting it, now that no hook forces the system
     prompt (agentic-harness.pi#641).

@@ -40,6 +40,9 @@ const ID = "a";
 /** A spread no case waits out, so only an ask brings a reload. */
 const DAY_MS = 24 * 60 * 60_000;
 
+/** How far behind its install a carry found the conversation, past the bar. */
+const BEHIND = "it runs harness aaaa, which its install left 60 minutes ago";
+
 /** The conversation's side of its follower, as its host runs it. */
 interface Conversation {
 	readonly ctx: object;
@@ -128,8 +131,18 @@ function offered(one: Conversation) {
 	return withSession(ID, () => startAgainOf(one.ctx as never));
 }
 
-/** Ask as a carry does, handing `before` to run as it goes. */
+/**
+ * Ask as a carry does that found the conversation past the bar,
+ * handing `before` to run as it goes.
+ */
 function ask(one: Conversation, before?: () => void) {
+	return withSession(ID, () =>
+		startAgainOf(one.ctx as never)?.now(before, BEHIND),
+	);
+}
+
+/** Ask as a carry does that found the conversation inside the bar. */
+function askUntold(one: Conversation, before?: () => void) {
 	return withSession(ID, () => startAgainOf(one.ctx as never)?.now(before));
 }
 
@@ -199,6 +212,22 @@ it("stays, with nothing run or said of why, where its install hasn't moved", asy
 
 	expect(answer).toEqual({ leaving: false });
 	expect(ran).toEqual([]);
+});
+
+it("stays, its host asked for nothing, where the carry found it inside the bar its install sets", async () => {
+	const a = await start();
+	await moved(a);
+	const ran: number[] = [];
+
+	const answer = await askUntold(a, () => ran.push(1));
+
+	expect(answer, "the carry goes on the code it runs").toEqual({
+		leaving: false,
+	});
+	expect(ran).toEqual([]);
+	expect(leaves(a), "it says nothing of leaving").toBe(false);
+	await quietFor(QUIET_MS, 4);
+	expect(asked, "its own reload waits its place in the spread").toEqual([]);
 });
 
 it("stays and says why where a move waits", async () => {

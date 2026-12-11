@@ -81,7 +81,6 @@ import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspac
 import {
 	type StartAgainAnswer,
 	startAgainFirst,
-	startAgainOf,
 } from "../../lib/internal/reload/start-again.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
@@ -252,19 +251,23 @@ export interface OrderedCarryHost {
 	/**
 	 * Ask the seat to start again now on the harness its node laid
 	 * (lib/internal/reload/start-again.ts), `back` run just before it
-	 * quits; nothing where nothing follows that. It is asked only where
-	 * `followed` says something does, or isn't given.
+	 * quits, and `behind` how far behind its install the first look
+	 * found it, where too far; nothing where nothing follows that. It is
+	 * asked only where `followed` says something does, or isn't given.
 	 */
 	readonly again?: (
 		back: () => void,
+		behind?: string,
 	) => Promise<StartAgainAnswer | undefined> | undefined;
+	/** Whether something follows its install, read once as an order's first look begins. */
 	readonly followed?: () => boolean;
 	/**
 	 * Why the session is too far behind its install to go as it is
-	 * (lib/internal/carry/current-code.ts), this package's by default:
-	 * read at the first look where something follows, and refused with
-	 * once that was asked to reload it first and the session stays, or
-	 * where nothing follows any more by the time it would be asked.
+	 * (lib/internal/carry/current-code.ts), this package's by default,
+	 * read once at the first look: refused with there where nothing
+	 * follows, and otherwise once what follows was asked to reload it
+	 * first and the session stays, where its run doesn't end for that,
+	 * or where nothing follows any more by the time it would be asked.
 	 */
 	readonly behind?: () => string | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
@@ -501,11 +504,16 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		back?: (ended: boolean) => void,
 	): Promise<void> => {
 		taken.held = host.hold(ordered.to);
-		// What this look passes over where a follower can be asked to reload
-		// first (orderedHolds), read now as ever: it refuses the carry once
-		// asked, unless the session leaves, and a bar passed since doesn't.
-		const lagged = host.followed?.() === true ? behind() : undefined;
-		const before = await host.holds(false, ordered);
+		// Both read once, before anything is waited on: a follower that
+		// starts or stops while the holds are read changes neither, and a
+		// bar passed since refuses nothing. Where something follows, the
+		// session is asked to reload first rather than refused here.
+		const follows = host.followed?.() === true;
+		const lagged = behind();
+		const before = allOf([
+			await host.holds(false, ordered),
+			follows ? undefined : lagged,
+		]);
 		if (before !== undefined) return refuse(taken, ordered, before);
 		if (!host.idle()) {
 			say(
@@ -513,10 +521,13 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			);
 		}
 		if (!(await runEnds())) {
+			const unended = `its run didn't end within ${waitMs / 1000} s`;
 			return refuse(
 				taken,
 				ordered,
-				`its run didn't end within ${waitMs / 1000} s`,
+				lagged === undefined
+					? unended
+					: `${lagged}; ${unended} for it to reload first`,
 			);
 		}
 		const after = await host.holds(true, ordered);
@@ -753,21 +764,16 @@ export interface HoldsAt {
 	 * asked, and that machine's own word on it where the order held one.
 	 */
 	readonly going?: Pick<OrderedCarry, "to" | "takes">;
-	/** The harness this session runs, this package's own by default. */
-	readonly root?: string;
 }
 
 /**
  * What keeps a session from an ordered carry besides a run under way:
  * what would keep it from moving (moving.ts's holdsOf, its run aside),
  * the leases it holds, a rebase halted in a tree it holds, a tree the
- * room it would go to doesn't take or doesn't say it makes, and a
- * harness its install left long ago (lib/internal/carry/current-code.ts),
- * read only before the run is waited on or ended (`runEnded` false), so
- * a bar passed during the wait never refuses a carry whose run is gone;
- * and not read here where a follower can be asked to bring the
- * session up first: the carry reads it itself at that same look, and
- * refuses with it once the follower was asked and the session stays.
+ * room it would go to doesn't take or doesn't say it makes. A harness
+ * its install left long ago isn't read here: the carry reads that
+ * itself, once, at its first look, with whether anything follows the
+ * install to reload the session first.
  */
 export async function orderedHolds(
 	at: HoldsAt,
@@ -781,18 +787,5 @@ export async function orderedHolds(
 		}),
 		leasesHolding(at.board, at.session, runEnded),
 		...(await treesHolding(at.session, at.going)),
-		runEnded || askedFirst(at.ctx)
-			? undefined
-			: behindItsInstall(at.root ?? packageRoot()),
 	]);
-}
-
-/** Whether a follower of `ctx`'s session can be asked to bring it up first. */
-function askedFirst(ctx: ExtensionContext | undefined): boolean {
-	try {
-		return startAgainOf(ctx) !== undefined;
-	} catch {
-		// A context gone stale, or none to name a session by: nothing to ask.
-		return false;
-	}
 }
