@@ -51,9 +51,13 @@ export interface StartAgain {
 	 * leaves is there for the start to find; where it throws the seat
 	 * stays, and its words are in the answer's why. Asked of a seat
 	 * already leaving, `before` runs all the same and the answer says
-	 * it is leaving.
+	 * it is leaving. `behind` is why the carry asking found the session
+	 * too far behind its install to go as it is: a follower that reloads
+	 * a session onto what its install has now does so only when told
+	 * it, since inside that bar the carry goes on the code it runs; a
+	 * room's seat starts again whatever it is told.
 	 */
-	now(before?: () => void): Promise<StartAgainAnswer>;
+	now(before?: () => void, behind?: string): Promise<StartAgainAnswer>;
 	/**
 	 * Whether the seat is on its way out by this follower's doing, from
 	 * the moment that is decided until it has gone or failed to. A
@@ -85,6 +89,35 @@ export function startAgainOf(ref?: SessionRef): StartAgain | undefined {
 	return cellOf(ref).get();
 }
 
+/** What a carry asks of whatever follows a session, and whether anything does. */
+export interface StartAgainAsked {
+	/**
+	 * Ask it to start the session again now, `back` run just before it
+	 * leaves and `behind` how far behind its install the carry found it,
+	 * where too far; nothing where nothing follows it.
+	 */
+	readonly again: (
+		back: () => void,
+		behind?: string,
+	) => Promise<StartAgainAnswer> | undefined;
+	/** Whether anything follows it now. */
+	readonly followed: () => boolean;
+}
+
+/**
+ * A carry's asks of the session `ref` names as each is made, which
+ * may be none: a session's context is set after its carries are made
+ * and changes with a reload, so it is read at the ask.
+ */
+export function startAgainFor(
+	ref: () => SessionRef | undefined,
+): StartAgainAsked {
+	return {
+		again: (back, behind) => startAgainOf(ref())?.now(back, behind),
+		followed: () => startAgainOf(ref()) !== undefined,
+	};
+}
+
 /**
  * How a carry's ask to start its seat again first came out: whether
  * the seat is leaving, what the carry says of it, where anything, and
@@ -105,13 +138,15 @@ export interface AgainFirst {
  * for, or nothing to ask, says nothing. An ask that throws, as one of
  * a runtime that has gone does, is a seat that stays. `behind` is why
  * the carry found the session too far behind its install to go as it
- * is, a clause of its own, read before it asked: one that stays, for
- * whatever reason, then has the carry refused, for that and for why
- * it couldn't reload, and nothing is said beside it.
+ * is, a clause of its own, read before it asked and handed to the
+ * ask: one that stays, for whatever reason, then has the carry
+ * refused, for that and for why it couldn't reload, and nothing is
+ * said beside it.
  */
 export async function startAgainFirst(
 	again: (
 		back: () => void,
+		behind?: string,
 	) => Promise<StartAgainAnswer | undefined> | undefined,
 	back: () => void,
 	carry: string,
@@ -119,7 +154,7 @@ export async function startAgainFirst(
 ): Promise<AgainFirst> {
 	let answer: StartAgainAnswer | undefined;
 	try {
-		answer = await again(back);
+		answer = await again(back, behind);
 	} catch (error) {
 		const why = error instanceof Error ? error.message : String(error);
 		answer = { leaving: false, why };
