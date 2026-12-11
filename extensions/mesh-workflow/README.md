@@ -176,6 +176,13 @@ Pieces, so a change to one piece touches that piece's note.
   Start New Work and a terminal do, rather than asking the node's
   socket itself: the program judges the folder on this disk first,
   refuses home, and falls back to a plain start on an older node.
+  A sprout naming no machine says it needs a cloud machine
+  (`--need=cloud`), since a node weighs how new a machine's kit is
+  only for work that needs one. Where the node refuses that, it is
+  asked again as plain work and the answer says the node's line and
+  the machine it fell to; a mycelium that takes no need on a sprout
+  is asked again likewise. An ask that failed any other way is not
+  asked twice.
   The new session makes its own quest, asking the map to tie it
   to this cell by `--from`, and runs in no window; the answer says
   how to join it, and that the tie is there only once the map

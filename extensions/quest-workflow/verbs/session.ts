@@ -142,6 +142,10 @@ interface SpawnSaid {
 	model?: string;
 	/** The sentence of its note limiting a verdict the person never set. */
 	limit?: string;
+	/** Where no cloud machine took it: why, as it shows, and the machine it fell to. */
+	noCloud?: { readonly why: string; readonly machine: string };
+	/** The cloud machine the node chose for a spawn that named nothing. */
+	cloud?: string;
 }
 
 /**
@@ -157,17 +161,21 @@ export async function spawn(
 ): Promise<QuestResult> {
 	const said: SpawnSaid = {};
 	const result = withLimit(
-		withModel(
-			withLeftIdle(
-				withFence(
-					await spawnNaming(state, ctx, params, said, signing),
-					said.fence,
-					said.handed,
+		withPlaced(
+			withModel(
+				withLeftIdle(
+					withFence(
+						await spawnNaming(state, ctx, params, said, signing),
+						said.fence,
+						said.handed,
+					),
+					said.leftIdle,
+					said.planned === true,
 				),
-				said.leftIdle,
-				said.planned === true,
+				said.model,
 			),
-			said.model,
+			said,
+			said.planned === true || params.dryRun === true,
 		),
 		said.limit,
 		said.planned === true || params.dryRun === true,
@@ -255,6 +263,34 @@ function withModel(
 ): QuestResult {
 	if (!result.ok || model === undefined) return result;
 	return { ...result, message: `${result.message} ${model}` };
+}
+
+/**
+ * A spawn's answer saying where the node placed one that named neither
+ * a machine nor a need, and why: the cloud machine it chose, since the
+ * caller asked for none and reads where its session went; or that none
+ * took it, with why as it shows and the machine it fell to. A `planned`
+ * one says what would happen, since nothing started.
+ */
+function withPlaced(
+	result: QuestResult,
+	said: Pick<SpawnSaid, "cloud" | "noCloud">,
+	planned: boolean,
+): QuestResult {
+	if (!result.ok) return result;
+	const { cloud, noCloud } = said;
+	const fell = planned
+		? `No cloud machine would take it (${noCloud?.why}), so it would start as plain work on ${noCloud?.machine}.`
+		: `No cloud machine took it (${noCloud?.why}), so it starts as plain work on ${noCloud?.machine}.`;
+	const placed =
+		noCloud !== undefined
+			? fell
+			: cloud !== undefined
+				? `The node chose ${cloud} for cloud, which a spawn naming neither a machine nor a need asks for.`
+				: undefined;
+	return placed === undefined
+		? result
+		: { ...result, message: `${result.message} ${placed}` };
 }
 
 /**
@@ -468,7 +504,29 @@ async function spawnNaming(
 		...(params.command ? { command: params.command } : {}),
 		...(params.dryRun ? { dryRun: true } : {}),
 		fence: placementClaim,
+		noCloud: (why, machine) => {
+			said.noCloud = { why, machine };
+		},
+		// From inside a sandbox only the quest this pi was started on is
+		// given away (refusedAway, below), so a cloud machine it can't
+		// give this one to is no machine for it.
+		cloudRefuses: (chosen) =>
+			isThisMachine(chosen) ||
+			refusedAway(inside, {
+				questId: questIdForSpawn,
+				started: startedOn(ctx),
+				away: chosen,
+			}) === undefined
+				? undefined
+				: `the node chose ${chosen}, and from inside this session's sandbox a spawn gives another machine only the quest it was started on`,
 	});
+	if (
+		placedByNode &&
+		machine !== undefined &&
+		said.noCloud === undefined &&
+		reopen.leaves(false) === undefined
+	)
+		said.cloud = machine;
 	const landsHere = machine === undefined || isThisMachine(machine);
 	// A named model was found among this machine's providers, not the
 	// one it lands on, so the answer says so rather than vouching for it

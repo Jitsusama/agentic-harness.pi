@@ -111,7 +111,12 @@ export function namesOtherMachine(need: Need, machine: string): boolean {
 /** Where the node placed work, or why it placed it nowhere. */
 export type PlaceAnswer =
 	| { readonly ok: true; readonly machine: string }
-	| { readonly ok: false; readonly reason: string };
+	| {
+			readonly ok: false;
+			readonly reason: string;
+			/** No node was there to ask, so none ruled on it. */
+			readonly unreached?: true;
+	  };
 
 /** A placement's answer read: the machine chosen, or the node's reasons. */
 export function placedFrom(line: string): PlaceAnswer {

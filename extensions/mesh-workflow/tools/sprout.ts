@@ -74,11 +74,95 @@ export async function sproutFrom(
 		...(name ? { once: name } : {}),
 		...(seat.worker ? { worker: true } : {}),
 	};
-	const answered = await sprout(sprouting, cwd, run, signal);
-	if (!answered.ok) return unstarted(answered);
+	// A node weighs how new a machine's kit is only for work that needs a
+	// cloud machine, so a start it places says the need. A worker's start
+	// is pinned to its own machine or the one beside it, and placed by
+	// nothing.
+	const placed = !seat.worker && !params.machine?.trim();
+	const first = await sprout(
+		placed ? { ...sprouting, needs: [CLOUD] } : sprouting,
+		cwd,
+		run,
+		signal,
+	);
+	// Where no cloud machine takes it, it is asked again as plain work:
+	// nothing the caller asked for is refused for a need it never named.
+	const fell = placed ? fallenBack(first) : undefined;
+	const answered =
+		fell === undefined ? first : await sprout(sprouting, cwd, run, signal);
+	if (!answered.ok) {
+		return unstarted(
+			fell === undefined
+				? answered
+				: { ...answered, reason: `${answered.reason}. ${fell.first}` },
+		);
+	}
 	if ("sprouted" in answered) return began(answered.sprouted, name);
 	// A worker's ask names no cell to tie to, and its seat has no launcher.
-	return started(answered.started, seat.worker ? undefined : address, seat);
+	const said = started(
+		answered.started,
+		seat.worker ? undefined : address,
+		seat,
+	);
+	return fell === undefined
+		? said
+		: saying(said, fell.landed(answered.started.machine));
+}
+
+/** The need a start the node places says, in the node's word. */
+const CLOUD = "cloud";
+
+/** How clap says a program takes no `--need`, as an older mycelium's sprout does. */
+const TAKES_NO_NEED = /unexpected argument '--need/u;
+
+/** What an ask for a cloud machine that fell back to plain work says. */
+interface Fell {
+	/** Of the first ask, where the second starts nothing either. */
+	readonly first: string;
+	/** Of where it starts, once the second lands on `machine`. */
+	readonly landed: (machine: string) => string;
+}
+
+/**
+ * What to say of `first`, the answer to an ask for a cloud machine,
+ * where it is asked again as plain work, or nothing where it stands as
+ * the answer. It is asked again only where the node itself refused, so
+ * nothing began and a node ruled, or where this machine's mycelium
+ * takes no need on a sprout, which it says before it asks anything. An
+ * ask that may have started is never asked twice, and neither is one
+ * that failed in mycelium's own words or answered what this harness
+ * can't read: no node said no cloud machine took it, so saying so
+ * would be a guess.
+ */
+function fallenBack(first: SproutAnswer): Fell | undefined {
+	if (first.ok || first.mayLand) return undefined;
+	if (first.nothingStarted && !first.unreached) {
+		const why = first.reason;
+		return {
+			first: `Asked first for a cloud machine, the node said: ${why}`,
+			// A spawn's answer says the same words, which a count reads.
+			landed: (machine) =>
+				`No cloud machine took it (${why}), so it starts as plain work on ${machine}.`,
+		};
+	}
+	if (!TAKES_NO_NEED.test(first.reason)) return undefined;
+	return {
+		first:
+			"Asked first for a cloud machine, which this machine's mycelium takes no need for",
+		landed: (machine) =>
+			`This machine's mycelium takes no need on a sprout, so it was asked as plain work and starts on ${machine}.`,
+	};
+}
+
+/** A start's answer with `more` said after it. */
+function saying(said: Answer, more: string): Answer {
+	return {
+		...said,
+		content: said.content.map((part) => ({
+			...part,
+			text: `${part.text} ${more}`,
+		})),
+	};
 }
 
 /**

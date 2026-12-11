@@ -162,12 +162,17 @@ async function placeAsking(
 		return {
 			ok: false,
 			reason: "no mycelium realm is named here, so there is no node to ask",
+			unreached: true,
 		};
 	}
 	const asked = { [request]: workOnTheWire(needs, fence) };
 	const line = await askAt(socket, asked, patience);
 	if (line === undefined) {
-		return { ok: false, reason: `no mycelium node answered at ${socket}` };
+		return {
+			ok: false,
+			reason: `no mycelium node answered at ${socket}`,
+			unreached: true,
+		};
 	}
 	return placedFrom(line);
 }
