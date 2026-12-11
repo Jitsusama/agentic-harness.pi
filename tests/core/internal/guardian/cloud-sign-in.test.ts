@@ -357,6 +357,84 @@ describe("kubectl", () => {
 		expect(refused("kubectl --context dev kuberc view")).toBeUndefined();
 	});
 
+	// An output read from a file is read by kubectl as the keeper, past
+	// what the session itself may read, and a file that is no template
+	// is printed as it stands, once for each thing listed.
+	it.each([
+		"kubectl get ns -o go-template-file=/home/keeper/.ssh/id_ed25519",
+		"kubectl get ns -ogo-template-file=/etc/passwd",
+		"kubectl get ns -o=go-template-file=/etc/passwd",
+		"kubectl get ns --output go-template-file=/etc/passwd",
+		"kubectl get ns --output=go-template-file=/etc/passwd",
+		"kubectl get ns -o go-template-file --template=/etc/passwd",
+		"kubectl get ns -o go-template-file --template /etc/passwd",
+		"kubectl get ns -o templatefile=/etc/passwd",
+		"kubectl get ns -o jsonpath-file=/etc/passwd",
+		"kubectl get ns -o custom-columns-file=/etc/passwd",
+		"kubectl get ns -Ao jsonpath-file=/etc/passwd",
+		"kubectl get ns -Aojsonpath-file=/etc/passwd",
+		"kubectl get ns -o GO-TEMPLATE-FILE=/etc/passwd",
+		"kubectl get ns -wo jsonpath-file=/etc/passwd",
+		"kubectl get ns -Awo=templatefile --template=/etc/passwd",
+		"kubectl get ns --show-kind -o templatefile=/etc/passwd",
+		"kubectl --context dev get ns -o jsonpath-file=/etc/passwd",
+		"kubectl config view -o go-template-file=/etc/passwd",
+		"kubectl kuberc view -o jsonpath-file=/etc/passwd",
+		// A run of short flags may hold what is no letter: nothing here
+		// knows it holds a value, so the `o` after it is the output.
+		"kubectl get ns -9o jsonpath-file=/etc/passwd",
+		"kubectl get ns -A.otemplatefile=/etc/passwd",
+	])(
+		"refuses %s, an output kubectl reads from a file of this machine",
+		(call) => {
+			expect(refused(call)).toMatch(/reads a file/);
+		},
+	);
+
+	it("says the way out with the refusal: the template in the call", () => {
+		const why = refused("kubectl get ns -o templatefile=/etc/passwd");
+
+		expect(why).toContain("`-o go-template=`");
+		expect(why).toContain("`-o jsonpath=`");
+		expect(why).toContain("`-o custom-columns=`");
+		// The door ends each reason with its own words, which belong to
+		// the refusal and not to the list of spellings.
+		expect(why).toMatch(/\)$/);
+	});
+
+	// kubectl takes its output from `-o` or `--output` alone, among its
+	// own words: a thing's name, a selector's value and a command run
+	// in a pod are none of them.
+	it.each([
+		"kubectl get cm templatefile",
+		"kubectl create ns jsonpath-file",
+		"kubectl create configmap templatefile --from-literal=a=b",
+		"kubectl get pods -l templatefile",
+		"kubectl get pods -lrepo=templatefile",
+		"kubectl get pods -ldemo=jsonpath-file",
+		"kubectl get pods -n go-template-file",
+		"kubectl exec pod -- cat templatefile",
+		"kubectl exec pod -- kubectl get ns -o jsonpath-file=/in/the/pod",
+		"kubectl run x --image=y -- -ogo-template-file=t",
+	])("passes %s, where the name is no output of this call", (call) => {
+		expect(refused(call)).toBeUndefined();
+	});
+
+	it("passes an output whose template is in the call's own words", () => {
+		expect(refused("kubectl get ns -o json")).toBeUndefined();
+		expect(refused("kubectl get ns -o go-template={{.kind}}")).toBeUndefined();
+		expect(refused("kubectl get ns -o jsonpath={.items}")).toBeUndefined();
+		expect(
+			refused("kubectl get ns -o custom-columns=NAME:.metadata.name"),
+		).toBeUndefined();
+		expect(
+			refused("kubectl get ns -o go-template --template={{.kind}}"),
+		).toBeUndefined();
+		expect(refused("kubectl get cm go-template-files")).toBeUndefined();
+		expect(refused("kubectl get cm/templatefile")).toBeUndefined();
+		expect(refused("kubectl get cm -l app=templatefile")).toBeUndefined();
+	});
+
 	it.each([
 		"kubectl proxy",
 		"kubectl proxy --port=8001",
