@@ -166,8 +166,9 @@ const KUBE_FILE_OUTPUT =
  * kubectl's short flags that hold a value wherever they are given.
  * In a run of short flags what follows one of these is its value
  * and no further flag, so `-lrepo=x` is a selector and holds no
- * `-o`. A letter that is not here is taken to stand alone, which
- * reads an `o` after it as the output: the refusing side.
+ * `-o`. Anything else in a run, a letter that is not here or what
+ * is no letter at all, is taken to stand alone, which reads an `o`
+ * after it as the output: the refusing side.
  */
 const KUBE_SHORT_HOLDS = /[lnLv]/;
 
@@ -182,7 +183,7 @@ const KUBE_SHORT_HOLDS = /[lnLv]/;
 function kubeOutput(flag: string): string | undefined {
 	const long = /^--output=(.*)$/s.exec(flag);
 	if (long) return long[1];
-	const short = /^-([a-zA-Z]*?)o=?(.*)$/s.exec(flag);
+	const short = /^-([^-=]*?)o=?(.*)$/s.exec(flag);
 	if (!short || KUBE_SHORT_HOLDS.test(short[1] ?? "")) return undefined;
 	return short[2];
 }
