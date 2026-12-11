@@ -4,10 +4,12 @@
  * of the others: it says it has focus, or nothing. And what its park
  * leaves there: a host keeps its conversations' windows, so the desktop
  * is asked nothing, and what is said is whether a window views it.
+ * And what the clock's look leaves there between parks: a window that
+ * closes sends nothing, so only its host can say no window views it.
  */
 
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { PARKING } from "../../../lib/internal/session/park.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import { FOCUS_IN, FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
@@ -19,6 +21,16 @@ vi.mock("../../../lib/mesh/present.ts", () => ({
 }));
 
 const ALPHA = "alpha-AAAAAAAA";
+/** The clock's look comes once a minute. */
+const LOOK_MS = 60_000;
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+/** The clock's looks alone are stepped by hand, from before a start. */
+const clockByHand = () =>
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 
 const presence = () =>
 	createPresences(join(hosted.paths.mesh, "presence")).of(ALPHA);
@@ -160,5 +172,74 @@ it("says nothing under a host that can't say what its windows view", async () =>
 	alpha.emit(PARKING, { session: ALPHA, addresses: [] });
 
 	expect(presence()?.state).toBe("parked");
+	expect(presence()).not.toHaveProperty("screen");
+});
+
+it("says no focus at the clock's look where no window views it, though it never parks", async () => {
+	const from = Date.now();
+	const { host } = await inHost();
+	host.viewed = () => false;
+	clockByHand();
+	const { sends } = await viewedAlpha();
+	// Closed while focused, a window reports nothing more.
+	sends(FOCUS_IN);
+
+	vi.advanceTimersByTime(LOOK_MS);
+
+	expect(presence()?.state, "it runs on").not.toBe("parked");
+	expect(presence()).toMatchObject({ screen: { focused: false } });
+	const since = Date.parse(presence()?.screen?.since ?? "");
+	expect(since, "since that look").toBeGreaterThanOrEqual(from);
+});
+
+it("says so since the first look that found it, however many follow", async () => {
+	const { host } = await inHost();
+	host.viewed = () => false;
+	clockByHand();
+	await peer(ALPHA);
+	vi.advanceTimersByTime(LOOK_MS);
+	const since = presence()?.screen?.since;
+
+	vi.advanceTimersByTime(3 * LOOK_MS);
+
+	expect(since, "the first look said it").toBeDefined();
+	expect(presence()?.screen).toEqual({ focused: false, since });
+});
+
+it("unsays it at the next look once a window views it again, which may or may not have focus", async () => {
+	const { host } = await inHost();
+	host.viewed = () => false;
+	clockByHand();
+	await peer(ALPHA);
+	vi.advanceTimersByTime(LOOK_MS);
+	expect(presence()?.screen?.focused, "no window viewed it").toBe(false);
+
+	host.viewed = () => true;
+	vi.advanceTimersByTime(LOOK_MS);
+
+	expect(presence(), "it is on the mesh").toBeDefined();
+	expect(presence()).not.toHaveProperty("screen");
+});
+
+it("keeps the focus a window reported through a look where one views it", async () => {
+	const { host } = await inHost();
+	host.viewed = () => true;
+	clockByHand();
+	const { sends } = await viewedAlpha();
+	sends(FOCUS_IN);
+
+	vi.advanceTimersByTime(LOOK_MS);
+
+	expect(presence()).toMatchObject({ screen: { focused: true } });
+});
+
+it("says nothing at a look under a host that can't say what its windows view", async () => {
+	await inHost();
+	clockByHand();
+	await peer(ALPHA);
+
+	vi.advanceTimersByTime(LOOK_MS);
+
+	expect(presence(), "it is on the mesh").toBeDefined();
 	expect(presence()).not.toHaveProperty("screen");
 });
