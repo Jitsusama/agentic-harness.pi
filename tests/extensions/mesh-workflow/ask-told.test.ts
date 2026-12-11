@@ -28,7 +28,9 @@ import {
 	fromElsewhere,
 	noNode,
 	onQuest,
+	ownPresence,
 	peer,
+	session,
 	startSession,
 	stewarded,
 } from "./support/mesh.ts";
@@ -374,6 +376,62 @@ describe("a look told to the person's steward", () => {
 			kind: "look",
 			title: PAGE.title,
 		});
+	});
+});
+
+describe("a file's look laid on a room", () => {
+	// The copy is made by the raise and kept by the tool's own hand to
+	// it: with that hand gone every other case here still passes.
+	it("says in its session's presence where the whole file is kept", async () => {
+		stewarded();
+		await node(agreed());
+		const socket = join(dir, "worker.sock");
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession({
+			...noNode(),
+			MYCELIUM_WORKER_SOCKET: socket,
+		});
+		// The conversation whose file tools may read and write there.
+		const ctx = {
+			cwd: fixture.root,
+			sessionManager: {
+				getSessionId: () => session,
+				getBranch: () => [],
+				getEntries: () => [],
+			},
+		};
+		const show = async (params: Record<string, unknown>) =>
+			(
+				await tools
+					.get("show_person")
+					?.execute("call-1", params, undefined, undefined, ctx)
+			)?.content[0]?.text ?? "";
+		const at = join(fixture.root, "note.md");
+		writeFileSync(at, "Two lines.\nNo more.\n");
+		// Whether looks cross, and where quests lie, are read of the
+		// process, as the tool reads them.
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", socket);
+		vi.stubEnv("PI_QUESTS_ROOT", fixture.paths.quests);
+
+		try {
+			const answer = await show({
+				kind: "file",
+				target: at,
+				title: "The note",
+				happened: "The note is written.",
+				matters: "It is what the work follows.",
+				act: "Just See",
+			});
+
+			await vi.waitFor(() =>
+				expect(ownPresence()?.looks?.[0], answer).toMatchObject({
+					kind: "file",
+					copy: { quest: "QEST-20261021-7M6JKG" },
+				}),
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
 

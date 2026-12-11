@@ -323,6 +323,15 @@ describe("a look's file that is not copied, and why", () => {
 		);
 	});
 
+	// A file whose size reads as nothing can still read as words (one
+	// the kernel writes as it is read): a copy of no bytes is not it.
+	it("reads as holding nothing, so its copy would be an empty file", () => {
+		const at = made("empty.md", "");
+
+		expect(why(keptCopy(at, keeping()))).toMatch(/nothing of it was read/);
+		expect(keptFiles(), "copies written").toEqual([]);
+	});
+
 	it("is no plain file that can be read", () => {
 		expect(why(keptCopy(join(work, "never-made"), keeping()))).toMatch(
 			/no plain file/,
