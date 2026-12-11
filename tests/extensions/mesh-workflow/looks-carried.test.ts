@@ -285,6 +285,29 @@ describe("a look kept under the id its session had before its log rolled over", 
 		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 
+	it("stays where it has no quest, and a session of none elsewhere says a look of that name", async () => {
+		const look = pointAt(
+			dir,
+			{
+				kind: "file",
+				target: "/notes-1.md",
+				title: "Notes 1",
+				why: "The plan changed overnight.",
+				ask: "Keep it or drop it.",
+			},
+			{ session: "S0", address: "AAA000" },
+			long(),
+		);
+		utimesSync(join(dir, `${look.id}.json`), long(), long());
+		const signing = presence({ session: "S7", addresses: ["AAA000"] });
+
+		await turn([signing, elsewhere("S9", [look])]);
+
+		expect(states(), "the session that signs as it did answers it").toEqual({
+			"Notes 1": "waiting",
+		});
+	});
+
 	it("stays where the session that says it has ended there", async () => {
 		const look = kept();
 		const ended = new Date(Date.now() + 30_000).toISOString();

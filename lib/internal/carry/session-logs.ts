@@ -48,24 +48,20 @@ export function continuedSessions(
  * The sessions the log at `file` descends from, the nearest first:
  * the one whose log its header names as its parent, as pi writes when
  * a session's log rolls over into a fresh one, then that log's own,
- * `most` logs back at most. A log gone or unreadable ends the line at
- * the session its name says, and so does one that names a log already
- * read.
+ * `most` logs back at most, which is also where a line of logs that
+ * turns back on itself ends. A log gone or unreadable ends the line
+ * at the session its name says.
  */
 export function earlierSessions(
 	file: string | undefined,
 	most: number,
 ): string[] {
 	const earlier: string[] = [];
-	const read = new Set<string>();
 	let log = file;
 	while (log !== undefined && earlier.length < most) {
-		read.add(log);
 		const header = readEdge(log, "first");
-		const parent = header === undefined ? undefined : parentOf(header);
-		if (parent === undefined || read.has(parent)) break;
-		earlier.push(sessionIdOf(parent));
-		log = parent;
+		log = header === undefined ? undefined : parentOf(header);
+		if (log !== undefined) earlier.push(sessionIdOf(log));
 	}
 	return earlier;
 }
