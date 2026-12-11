@@ -30,7 +30,13 @@ apart from every act, so nothing that trusts the person's
 nothing of its own would be lost: a background job out, a lease
 it or its hands hold, a rebase halted in a tree it holds, a
 message queued, a prompt open or words typed each refuse at
-once. So does a tree a room wouldn't take. A steer may hold
+once. So does a tree a room wouldn't take. A carry a node chose
+is refused too while a window is open on a hosted conversation,
+as its host says at that moment
+(`peer/ordered-holds.ts`): nobody asked for it, so it never
+takes a conversation from under a window the person has open.
+One the session asked of itself or an orchestrator ordered is
+held by no window. A steer may hold
 `takes`, a string: the line the room it goes to declared of
 its own pi-carry (`pi-carry takes`,
 [`lib/internal/carry/arrival-takes.ts`](../../../lib/internal/carry/arrival-takes.ts)),

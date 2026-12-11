@@ -75,6 +75,25 @@ describe("a carry a machine's node chose", () => {
 		expect(said).toBeUndefined();
 	});
 
+	it("goes where asking its host throws", async () => {
+		const said = await orderedHolds(
+			{
+				ctx,
+				events: undefined,
+				prompts: 0,
+				board: createBoard(mkdtempSync(join(tmpdir(), "ordered-viewed-"))),
+				session: SESSION,
+				going: { to: ROOM, by: "node@home" },
+				viewed: () => {
+					throw new Error("the host is gone");
+				},
+			},
+			true,
+		);
+
+		expect(said).toBeUndefined();
+	});
+
 	it("asks of the session being carried", async () => {
 		const seen: string[] = [];
 
