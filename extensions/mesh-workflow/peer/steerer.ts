@@ -7,6 +7,7 @@ import { basename } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
+import { startAgainOf } from "../../../lib/internal/reload/start-again.ts";
 import { userTextOf } from "../../../lib/internal/session/driven.ts";
 import { isMoveTarget } from "../../../lib/internal/session/move.ts";
 import type { RestartAsk } from "../../../lib/internal/session/park.ts";
@@ -230,11 +231,25 @@ export function createSteerer(m: MeshState) {
 	// look, and while it does its inboxes are left as they lie, the order
 	// in them: they are watched until the process has quit, and an order
 	// taken in that time would be asked again, or end with it.
+	// A follower that reloads the session says on no bus that it restarts:
+	// it says for itself that the session leaves, until its reload has
+	// landed or failed, and is believed for as long.
 	let putBack: { readonly heard: RestartAsk | undefined } | undefined;
+	const followerLeaves = (): boolean => {
+		try {
+			return startAgainOf(m.ctx)?.leaves?.() === true;
+		} catch {
+			// Its context throws once its runtime is given up for the next,
+			// whose inboxes these are from then.
+			return true;
+		}
+	};
 	const leavesForStart = (): boolean => {
 		if (putBack === undefined) return false;
 		const asked = m.restartAsked;
-		const quitting = asked !== putBack.heard && asked?.restarting === true;
+		const quitting =
+			(asked !== putBack.heard && asked?.restarting === true) ||
+			followerLeaves();
 		// A quit that didn't hold, or that was never asked, leaves the
 		// order to this seat, which takes it again at its next look.
 		if (!quitting) putBack = undefined;

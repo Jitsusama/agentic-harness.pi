@@ -11,21 +11,39 @@
  *
  * The two live in extensions that may not import each other, so the
  * follower leaves what answers the ask here, in a session cell, and
- * the carry reads it. Where no follower runs (off a room, in a host,
- * in a subagent) the cell is empty and the carry goes as it would.
+ * the carry reads it. Where no follower runs (in a subagent, or with
+ * following switched off) the cell is empty and the carry goes as it
+ * would.
+ *
+ * Off a room the same ask reaches the follower of the session's
+ * install, which reloads the session onto what its install has now
+ * rather than quitting it: its answers say `by: "reload"`, so the
+ * carry's words name what happened.
  */
 
 import { type SessionRef, sessionCell } from "../../core/session/index.ts";
 
 /** How an ask to start again now went. */
 export type StartAgainAnswer =
-	/** The quit is asked: the seat ends, and its node starts it again. */
-	| { readonly leaving: true }
+	/**
+	 * The quit is asked: the seat ends, and its node starts it again.
+	 * With `by`, a reload is asked instead, and this runtime ends for
+	 * the one the reload starts.
+	 */
+	| { readonly leaving: true; readonly by?: "reload" }
 	/**
 	 * It stays as it is: for `why`, a clause of its own, or, with none,
-	 * because it runs the harness laid and has nothing to start again for.
+	 * because it runs the harness laid and has nothing to start again
+	 * for. `by` says a reload was what it couldn't do. `behind` is why
+	 * it may not carry as it is, a clause of its own: it runs code its
+	 * install left too long ago to go on.
 	 */
-	| { readonly leaving: false; readonly why?: string };
+	| {
+			readonly leaving: false;
+			readonly by?: "reload";
+			readonly why?: string;
+			readonly behind?: string;
+	  };
 
 /** What a seat's follower answers the ask with. */
 export interface StartAgain {
@@ -39,6 +57,13 @@ export interface StartAgain {
 	 * it is leaving.
 	 */
 	now(before?: () => void): Promise<StartAgainAnswer>;
+	/**
+	 * Whether the seat is on its way out by this follower's doing, from
+	 * the moment that is decided until it has gone or failed to. A
+	 * follower that can't say leaves this out, and the asker goes by
+	 * what it heard asked.
+	 */
+	leaves?(): boolean;
 }
 
 const CELL = "agentic-harness.reload.start-again";
@@ -65,11 +90,14 @@ export function startAgainOf(ref?: SessionRef): StartAgain | undefined {
 
 /**
  * How a carry's ask to start its seat again first came out: whether
- * the seat is leaving, and what the carry says of it, where anything.
+ * the seat is leaving, what the carry says of it, where anything, and
+ * why the carry is refused, where the seat stays unfit to go.
  */
 export interface AgainFirst {
 	readonly leaving: boolean;
 	readonly say?: string;
+	/** Why the carry is refused, a clause of its own; nothing is said beside it. */
+	readonly refuse?: string;
 }
 
 /**
@@ -77,8 +105,10 @@ export interface AgainFirst {
  * `carry`, handing it `back` to run as it quits. A seat that is
  * leaving says so; one that stays for a reason says that it carries
  * on the harness it runs, and why; one with nothing to start again
- * for, or nothing to ask, says nothing. An ask that throws, as one
- * of a runtime that has gone does, is a seat that stays.
+ * for, or nothing to ask, says nothing. One that stays too far behind
+ * its install to go as it is has the carry refused, for that and for
+ * why it couldn't reload. An ask that throws, as one of a runtime that
+ * has gone does, is a seat that stays.
  */
 export async function startAgainFirst(
 	again: (
@@ -94,16 +124,31 @@ export async function startAgainFirst(
 		const why = error instanceof Error ? error.message : String(error);
 		answer = { leaving: false, why };
 	}
-	if (answer?.leaving === true) {
+	if (answer === undefined) return { leaving: false };
+	const reloads = answer.by === "reload";
+	if (answer.leaving) {
 		return {
 			leaving: true,
-			say: `${carry} found this seat on another harness than its node laid: it starts again on that one first, and carries from there.`,
+			say: reloads
+				? `${carry} found this session on a harness its install has left: it reloads onto the one its install has now first, and carries from there.`
+				: `${carry} found this seat on another harness than its node laid: it starts again on that one first, and carries from there.`,
 		};
 	}
-	return answer?.why === undefined
-		? { leaving: false }
-		: {
-				leaving: false,
-				say: `It couldn't start again first on the harness its node laid (${answer.why}), so it carries on the one it runs.`,
-			};
+	const { why, behind } = answer;
+	if (behind !== undefined) {
+		return {
+			leaving: false,
+			refuse:
+				why === undefined
+					? behind
+					: `${behind}; asked to reload first, it couldn't: ${why}`,
+		};
+	}
+	if (why === undefined) return { leaving: false };
+	return {
+		leaving: false,
+		say: reloads
+			? `It couldn't reload first onto the harness its install has now (${why}), so it carries on the one it runs.`
+			: `It couldn't start again first on the harness its node laid (${why}), so it carries on the one it runs.`,
+	};
 }
