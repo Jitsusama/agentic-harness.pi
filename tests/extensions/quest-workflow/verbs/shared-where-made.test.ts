@@ -453,4 +453,19 @@ describe("a quest made by another road than the tool's create", () => {
 		});
 		expect(asked).toEqual([]);
 	});
+
+	// The quest is made by then, so a store that can't be read must not
+	// turn its create's answer into an error: what stands above is not
+	// known, and the quest itself is still asked for.
+	it("is asked for alone where its store can't be read for what is above", async () => {
+		const { asked, asking } = node((quest) =>
+			shared(quest, `${quest} is shared here`),
+		);
+		const id = "QEST-20261211-ALONE1";
+
+		const came = await shareMade("no\0store", id, { asking, env: ROOM });
+
+		expect(quests(asked)).toEqual([id]);
+		expect(came.details).toEqual({ shared: "shared" });
+	});
 });

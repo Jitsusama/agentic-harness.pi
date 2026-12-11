@@ -288,6 +288,9 @@ export async function shareMade(
 	how: ShareAsking = {},
 ): Promise<SharedWhereMade> {
 	if (!asks(how.env ?? process.env)) return { said: "", details: {} };
+	// The walk collects what it can't read rather than throwing, so a
+	// store gone unreadable since the make reads as holding nothing above
+	// and the quest, made by then, is still asked for and answered.
 	const { index } = discoverQuests(questsRoot);
 	const held = (one: string) => index.quests.get(one)?.doc.frontMatter;
 	return shareWhereMade(
