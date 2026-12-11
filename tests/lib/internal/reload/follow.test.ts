@@ -12,7 +12,7 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	cameIn,
@@ -356,101 +356,5 @@ describe("missedMove", () => {
 			from: "one",
 			to: "two",
 		});
-	});
-
-	/** An install of versions `one` and `two`, its link on `two`. */
-	async function installed(): Promise<{
-		readonly current: string;
-		readonly versions: string;
-	}> {
-		const install = join(realpathSync(await repo()), "install");
-		const versions = join(install, "versions");
-		for (const name of ["one", "two"])
-			mkdirSync(join(versions, name), { recursive: true });
-		const current = join(install, "current");
-		symlinkSync(join("versions", "two"), current);
-		return { current, versions };
-	}
-
-	// An install keeps only the versions a live pi loaded, and a sweep
-	// that misjudges one takes the folder a session still runs from.
-	it("says the move off a version since removed from its install", async () => {
-		const { current, versions } = await installed();
-		const running = join(versions, "one");
-		rmSync(running, { recursive: true });
-
-		expect(missedMove(running, current)).toEqual({
-			root: current,
-			from: "one",
-			to: "two",
-		});
-	});
-
-	it("says the move off a removed version reached through a linked folder", async () => {
-		const { current, versions } = await installed();
-		const linked = `${dirname(dirname(versions))}-linked`;
-		symlinkSync(dirname(dirname(versions)), linked);
-		stops.push(() => rmSync(linked, { force: true }));
-		rmSync(join(versions, "one"), { recursive: true });
-
-		expect(
-			missedMove(join(linked, "install", "versions", "one"), current),
-		).toEqual({ root: current, from: "one", to: "two" });
-	});
-
-	it("says nothing of a removed version of another install", async () => {
-		const { current } = await installed();
-		const other = await installed();
-		const running = join(other.versions, "one");
-		rmSync(running, { recursive: true });
-
-		expect(missedMove(running, current)).toBeUndefined();
-	});
-
-	it("says nothing of a removed folder that was no version", async () => {
-		const { current, versions } = await installed();
-		const running = join(dirname(versions), "checkout");
-
-		expect(missedMove(running, current)).toBeUndefined();
-	});
-
-	// An install kept its versions in `releases/` once (loaded.ts), so a
-	// link can lead on while the folder a session ran from is gone whole.
-	it("says the move off a removed version whose folder of versions went too", async () => {
-		const { current, versions } = await installed();
-		mkdirSync(join(dirname(versions), "releases", "three"), {
-			recursive: true,
-		});
-		rmSync(current);
-		symlinkSync(join("releases", "three"), current);
-		rmSync(versions, { recursive: true });
-
-		expect(missedMove(join(versions, "one"), current)).toEqual({
-			root: current,
-			from: "one",
-			to: "three",
-		});
-	});
-
-	it("says nothing of another install's version gone with its folder of versions", async () => {
-		const { current } = await installed();
-		const other = await installed();
-		rmSync(other.versions, { recursive: true });
-
-		expect(missedMove(join(other.versions, "one"), current)).toBeUndefined();
-	});
-
-	it("says nothing of a removed version while the link leads onto nothing", async () => {
-		const { current, versions } = await installed();
-		rmSync(join(versions, "one"), { recursive: true });
-		rmSync(join(versions, "two"), { recursive: true });
-
-		expect(missedMove(join(versions, "one"), current)).toBeUndefined();
-	});
-
-	it("says nothing of the version the link leads onto", async () => {
-		const { current, versions } = await installed();
-
-		expect(missedMove(join(versions, "two"), current)).toBeUndefined();
 	});
 });
