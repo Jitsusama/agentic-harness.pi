@@ -5,7 +5,13 @@
  * own before its log is placed, so its start says them again there.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { carryAway } from "../../../../lib/internal/carry/carry-away.ts";
@@ -83,6 +89,12 @@ function keptList(
 	const kept = keptIn(dir);
 	return Array.isArray(kept) ? kept : [];
 }
+
+/** The session logs lying anywhere under `store`. */
+const logsUnder = (store: string): string[] =>
+	readdirSync(store, { recursive: true, encoding: "utf8" }).filter((name) =>
+		name.endsWith(".jsonl"),
+	);
 
 /** Keeps `wants` as standing for `session` under `dir`. */
 function keeping(
@@ -233,6 +245,51 @@ describe("what a carried session waits on, where it lands", () => {
 		expect(existsSync(keptFile(dir)), "no file is made for it").toBe(false);
 	});
 
+	it("leaves what is kept there where what its done file says of it is no list", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		keeping(dir, [BLOCKED]);
+		const { from } = await carriedWaiting({});
+
+		await arriveKeeping(from, dir);
+
+		expect(keptIn(dir), "it said nothing of them").toEqual([BLOCKED]);
+	});
+
+	it("leaves what is kept there where nothing its done file names reads as a want", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		keeping(dir, [BLOCKED]);
+		const { from } = await carriedWaiting([
+			{ kind: "question", said: "Which?", since: 1765432015000 },
+		]);
+
+		await arriveKeeping(from, dir);
+
+		expect(keptIn(dir), "none it could read is not none").toEqual([BLOCKED]);
+	});
+
+	it("keeps them before its log is placed, so no start of it there finds them unkept", async () => {
+		// A file stands where the folder would be made, so the keeping
+		// fails and says so at the moment it is tried.
+		const dir = join(folder(made, "state"), "wants");
+		writeFileSync(dir, "");
+		const store = folder(made, "store");
+		const { from } = await carriedWaiting([QUESTION]);
+		const logsThen: string[][] = [];
+
+		await arriveAt(folder(made, "arriving"), from, fakeClock(), [], {
+			sessions: store,
+			wantsInto: dir,
+			wantsLeft: () => {
+				logsThen.push(logsUnder(store));
+			},
+		});
+
+		expect(logsThen, "none of its log lay there as they were kept").toEqual([
+			[],
+		]);
+		expect(logsUnder(store), "and it is placed after").toHaveLength(1);
+	});
+
 	it("keeps nothing where its done file names another session than the one asked to arrive", async () => {
 		const dir = join(folder(made, "state"), "wants");
 		const other = "01a19111-other";
@@ -280,15 +337,15 @@ describe("what a carried session waits on, where it lands", () => {
 		const { from } = await carriedWaiting([
 			{ ...BLOCKED, since: "2999-01-01T00:00:00.000Z" },
 		]);
+		const before = Date.now();
 
 		await arriveKeeping(from, dir);
 
 		const kept = keptList(dir);
 		expect(kept).toHaveLength(1);
-		expect(
-			Date.parse(kept[0]?.since ?? "") <= Date.now(),
-			"no later than now",
-		).toBe(true);
+		const since = Date.parse(kept[0]?.since ?? "");
+		expect(since >= before, "no earlier than it arrived").toBe(true);
+		expect(since <= Date.now(), "no later than now").toBe(true);
 	});
 
 	it("still arrives whole where its wants can't be kept, and says so", async () => {
@@ -313,6 +370,21 @@ describe("what a carried session waits on, where it lands", () => {
 		).toBe(true);
 		expect(left, "said once, with what it waited on").toHaveLength(1);
 		expect(left[0]).toContain("couldn't be kept");
-		expect(left[0]).toContain(QUESTION.said);
+		expect(left[0]).toMatch(
+			/\): its start here says what an earlier stay or its log's newest roll left instead\. It waited on a question: Should the old bar come back tonight\?$/,
+		);
+	});
+
+	it("says so where that it waits on nothing can't be kept", async () => {
+		const dir = join(folder(made, "state"), "wants");
+		writeFileSync(dir, "");
+		const { from } = await carriedWaiting([]);
+		const left: string[] = [];
+
+		const { whole } = await arriveKeeping(from, dir, left);
+
+		expect(whole, "the arrival is whole").toBe(true);
+		expect(left, "said once").toHaveLength(1);
+		expect(left[0]).toContain("waits on nothing couldn't be kept");
 	});
 });

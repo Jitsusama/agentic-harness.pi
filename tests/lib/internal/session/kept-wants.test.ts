@@ -19,6 +19,9 @@ import {
 const SINCE = "2026-12-11T05:06:55.000Z";
 const NOW = Date.parse("2026-12-11T06:00:00.000Z");
 
+/** As long as a kept file lies untouched before it is swept. */
+const KEPT_FOR_MS = 30 * 24 * 60 * 60 * 1000;
+
 let dir: string;
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "carried-kept-"));
@@ -44,10 +47,10 @@ describe("what a running session waits on, for its carry to name", () => {
 		expect(standingWants("s-none", dir)).toEqual([]);
 	});
 
-	it("is none where its file was cut short", () => {
+	it("is unsaid where its file is there and can't be read, since a want may stand", () => {
 		writeFileSync(join(dir, "s-cut.json"), '{"wants":[{"kind":"quest');
 
-		expect(standingWants("s-cut", dir)).toEqual([]);
+		expect(standingWants("s-cut", dir)).toBeUndefined();
 	});
 });
 
@@ -126,6 +129,67 @@ describe("the wants a done file names, as where it lands keeps them", () => {
 		);
 
 		expect(kept).toEqual({ kind: "question", said: "Which?", since: SINCE });
+	});
+
+	it("keeps a long line whole where it is one line, as the session's own file keeps it", () => {
+		const line = `Should ${"the old bar ".repeat(16)}come back tonight?`;
+
+		const [kept] = carriedWants(
+			[{ kind: "question", said: line, since: SINCE }],
+			NOW,
+		);
+
+		expect(line.length, "longer than a listing shows").toBeGreaterThan(120);
+		expect(kept?.said).toBe(line);
+	});
+
+	it("leaves out a want whose line says nothing", () => {
+		const kept = carriedWants(
+			[{ kind: "blocked", said: "\u200b\n", since: SINCE }],
+			NOW,
+		);
+
+		expect(kept).toEqual([]);
+	});
+
+	it("reads no further into a line than a kept file could hold", () => {
+		// A shape a credential's pattern walks again from every start: read
+		// whole, it takes seconds here and never ends at a done file's size.
+		const said = "://a:xxxxxxxxxxxxxxxx".repeat(10000);
+		const began = Date.now();
+
+		const [kept] = carriedWants(
+			[{ kind: "question", said, asked: said, since: SINCE }],
+			NOW,
+		);
+
+		expect(Date.now() - began, "milliseconds it took").toBeLessThan(1000);
+		expect(kept?.said.length, "cut as a listing shows it").toBeLessThan(121);
+		expect(kept?.asked?.length, "cut as a long ask is").toBeLessThan(4001);
+	}, 60_000);
+
+	it("spells when a want first stood as a time, whatever else its text held", () => {
+		const [kept] = carriedWants(
+			[
+				{
+					kind: "blocked",
+					said: "stuck",
+					since: `Dec 11 2026 05:06:55 GMT+0000 (${"y".repeat(1000)})`,
+				},
+			],
+			NOW,
+		);
+
+		expect(kept?.since).toBe(SINCE);
+	});
+
+	it("dates a want said to stand from long ago as standing no longer than a kept file lies", () => {
+		const [kept] = carriedWants(
+			[{ kind: "blocked", said: "stuck", since: "0001-01-01T00:00:00Z" }],
+			NOW,
+		);
+
+		expect(kept?.since).toBe(new Date(NOW - KEPT_FOR_MS).toISOString());
 	});
 
 	it("dates a want said to stand from after now as standing from now", () => {
