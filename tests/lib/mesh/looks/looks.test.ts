@@ -1111,4 +1111,14 @@ describe("a look told where its whole file is kept", () => {
 		expect(keepLookCopy(dir, look, copy), "what it wrote").toBe(undefined);
 		expect(looksIn(dir)[0], "the record").not.toHaveProperty("copy");
 	});
+
+	// A copy is of the file as one showing read it: a later showing
+	// keeps its own, and never takes the place an earlier one found.
+	it("keeps nothing on a look pointed at again since it was read", () => {
+		const look = pointAt(dir, plan, who, new Date("2026-12-11T08:00:00Z"));
+		const again = pointAt(dir, plan, who, new Date("2026-12-11T08:01:00Z"));
+
+		expect(keepLookCopy(dir, look, copy), "what it wrote").toBe(undefined);
+		expect(looksIn(dir)).toEqual([again]);
+	});
 });

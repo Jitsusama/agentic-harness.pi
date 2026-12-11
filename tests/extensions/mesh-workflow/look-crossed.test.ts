@@ -9,6 +9,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
@@ -111,8 +112,10 @@ function crossed(
 }
 
 describe("a file's look that crosses with its words whole", () => {
-	it("says its size and no copy, and tells its session it opens", () => {
-		const at = made("note.md", "Two lines.\nNo more.\n");
+	it("says its size and no copy on its want, and tells its session where the whole is kept", () => {
+		const text = "Two lines.\nNo more.\n";
+		const at = made("note.md", text);
+		const name = createHash("sha256").update(text).digest("hex").slice(0, 12);
 
 		const { look, said } = crossed(lookAt(at));
 
@@ -124,7 +127,22 @@ describe("a file's look that crosses with its words whole", () => {
 			bytes: 20,
 		});
 		expect(said).toContain("Its words go with it whole");
-		expect(said, "a copy was said").not.toContain(QUEST);
+		expect(said).toContain(
+			`A copy of the whole file is written to the record of ${QUEST} here, at attachments/looks/${name}-note.md`,
+		);
+	});
+
+	it("tells its session why a list of looks has nothing of it to open", () => {
+		const at = made("note.md", "Two lines.\nNo more.\n");
+
+		const { look, said } = crossed(lookAt(at), keeping({ quest: undefined }));
+
+		expect(look?.text, "its words").toBe("Two lines.\nNo more.\n");
+		expect(said).toContain("Its words go with it whole");
+		expect(said).toContain(
+			"The whole file is kept in no quest's record, since this session is on no quest whose record could keep it",
+		);
+		expect(said).toContain("has nothing of it to open");
 	});
 });
 
@@ -374,6 +392,7 @@ describe("what a session is told of a look's file, said as it is", () => {
 		expect(look?.text?.startsWith("The key is "), "the rest goes").toBe(true);
 		expect(said).toContain("with what reads as a secret marked out");
 		expect(said, "said to go whole").not.toContain("go with it whole");
+		expect(said).toContain("since it holds what reads as a secret");
 	});
 
 	it("does not tell its session to lay a secret in the quest's folder", () => {
@@ -451,16 +470,36 @@ describe("a file's look whose whole file is kept for his look list", () => {
 			},
 		]);
 		expect(
-			existsSync(join(root, QUEST, "attachments/looks")),
-			"the folder of copies",
-		).toBe(true);
+			readFileSync(
+				join(root, QUEST, `attachments/looks/${sha256.slice(0, 12)}-note.md`),
+				"utf8",
+			),
+		).toBe(text);
 	});
 
 	it("says where a longer file is kept, once", () => {
 		const kept = keptOf(lookAt(made("plan.md", LONG)));
 
-		expect(kept).toHaveLength(1);
-		expect(kept[0]).toMatchObject({ quest: QUEST });
+		const sha256 = createHash("sha256").update(LONG).digest("hex");
+		expect(kept).toEqual([
+			{
+				quest: QUEST,
+				path: `attachments/looks/${sha256.slice(0, 12)}-plan.md`,
+				sha256,
+			},
+		]);
+	});
+
+	it("keeps no copy of a short file that holds a secret or a fence hides", () => {
+		const key = made("key.md", `The key is ghp_${"Ab3".repeat(12)}.\n`);
+		const note = made("note.md", "Two lines.\nNo more.\n");
+
+		expect(keptOf(lookAt(key))).toEqual([]);
+		expect(keptOf(lookAt(note), keeping({ mayCopy: () => false }))).toEqual([]);
+		expect(
+			existsSync(join(root, QUEST, "attachments/looks")),
+			"a folder of copies",
+		).toBe(false);
 	});
 
 	it("says nothing where the whole is kept nowhere", () => {
