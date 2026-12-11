@@ -17,6 +17,15 @@ shipped and tested.
   `id` another where it lies, the session staying on its own.
   A reopen by id is one `undo` takes back, and its answer names
   the priority the seal left, which it doesn't restore.
+  A `create` on a cloud room asks the room's node to share the
+  new quest, the quests above it first and the top one first
+  (`mycelium share` with the id alone), so the machine that made
+  the room takes it up and a file of the quest opens there. Its
+  answer says what came of it: shared, with the node's sentence;
+  not yet, where the node was started before a session could
+  ask; or the node's refusal beside the command that asks again.
+  The quest is made whatever the node says, and off a room
+  nothing is asked (`verbs/shared-where-made.ts`).
 - **Document stage**: `think`, `draft`, `build`,
   `conclude`, `retire`, `focus`, `unfocus`. `draft` accepts a
   `kind` override to correct a document kind before its id is
