@@ -55,6 +55,11 @@ export function rolledAt(branch: readonly unknown[], header: unknown): number {
 		: Number.NaN;
 }
 
+/** Hand the one look `listed` on to `to`; answers whether it was written. */
+export function handOn(_dir: string, _listed: Look, _to: string): boolean {
+	return false;
+}
+
 /** Whether `look` stands on the person's list, unopened or opened. */
 const stands = (look: Look): boolean =>
 	look.state === "waiting" || look.state === "opened";

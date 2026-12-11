@@ -210,6 +210,27 @@ describe("the clock a start sets over a session's looks", () => {
 		clearInterval(m.looksClock);
 	});
 
+	// A rollover's looks are handed to the session off the thread as it
+	// starts, and its first word of its looks is of the folder after.
+	it("says them only once what the start hands it has been handed", async () => {
+		const { m, peer, told } = mesh();
+		let handed = (): void => undefined;
+		const handing = new Promise<void>((resolve) => {
+			handed = resolve;
+		});
+
+		keepLooksClock(m, peer, handing);
+		// A real wait: long enough for a listing that waited on nothing.
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(told, "nothing is said while it is handed").toEqual([]);
+
+		pointAt(dir, shows, { session: "S1" }, new Date());
+		handed();
+
+		await vi.waitFor(() => expect(told).toEqual([["The tour"]]));
+		clearInterval(m.looksClock);
+	});
+
 	// Joel, 11 December: an away said in a room's seat reached no other
 	// machine. The seat's presence carries it, and this machine's clock
 	// takes it as the machine's own word.

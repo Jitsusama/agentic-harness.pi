@@ -23,7 +23,11 @@ import { askAboutThisQuests } from "./own-landed.ts";
 import { sweepWaits } from "./waits-swept.ts";
 
 /** Set the clock anew for `peer`, where this machine keeps looks. */
-export function keepLooksClock(m: MeshState, peer: Peer): void {
+export function keepLooksClock(
+	m: MeshState,
+	peer: Peer,
+	_handing?: Promise<void>,
+): void {
 	clearInterval(m.looksClock);
 	const looksDir = m.paths.looks;
 	if (looksDir) {

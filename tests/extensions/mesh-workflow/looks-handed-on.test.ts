@@ -1,7 +1,9 @@
 /**
  * A session's start on the fresh log a rollover made of it: the looks
  * it pointed at under its earlier id are its own from that start, and
- * a start on a log no rollover made takes no other session's.
+ * a start on a log no rollover made takes no other session's. The
+ * start does not wait on the handing on, and the first word of its
+ * looks does, so each case reads the folder once its looks are said.
  */
 
 import { rmSync, writeFileSync } from "node:fs";
@@ -74,6 +76,34 @@ function asked(dir: string, page = "plan", minutes = -1): Look {
 	);
 }
 
+/** A look the fixture's own session pointed at, which its start says. */
+function ownLook(dir: string): Look {
+	return pointAt(
+		dir,
+		{
+			kind: "page",
+			target: "https://example.com/own",
+			title: "Its own",
+			why: "It is its own.",
+			ask: "Nothing, just to see.",
+		},
+		{ session, address: sessionAddress(session) },
+		new Date(ROLLED - 120_000),
+	);
+}
+
+/** The ids of the looks the session's presence says, once it says any. */
+async function saidLooks(): Promise<string[]> {
+	await vi.waitFor(() =>
+		expect(ownPresence()?.looks?.length ?? 0).toBeGreaterThan(0),
+	);
+	return (ownPresence()?.looks ?? []).map((said) => said.id).sort();
+}
+
+/** Each look in `dir`, by its title, as the session it names. */
+const holders = (dir: string): Record<string, string> =>
+	Object.fromEntries(looksIn(dir).map((look) => [look.title, look.session]));
+
 describe("a session started on the fresh log a rollover made of it", () => {
 	it("holds the looks it pointed at before as its own, and says them", async () => {
 		const dir = looksDir();
@@ -81,47 +111,85 @@ describe("a session started on the fresh log a rollover made of it", () => {
 
 		await startSession({}, {}, [rolled({ [MESH_CARRY]: { session: BEFORE } })]);
 
-		const own = { ...look, session, cell: sessionAddress(session) };
+		expect(await saidLooks(), "its first word of its looks").toEqual([look.id]);
+		const own = {
+			...look,
+			session,
+			address: sessionAddress(session),
+			cell: sessionAddress(session),
+		};
 		expect(looksIn(dir)).toEqual([own]);
 		expect(looksAlong(session, dir), "so its carry names it").toEqual([own]);
-		await vi.waitFor(() =>
-			expect(ownPresence()?.looks?.map((said) => said.id)).toEqual([look.id]),
-		);
+	});
+
+	it("holds them still at a second start, which hands none on again", async () => {
+		const dir = looksDir();
+		const look = asked(dir);
+		const branch = [rolled({ [MESH_CARRY]: { session: BEFORE } })];
+		const { restart, sent } = await startSession({}, {}, branch);
+		await saidLooks();
+		const handed = looksIn(dir);
+
+		await restart();
+
+		expect(await saidLooks()).toEqual([look.id]);
+		expect(looksIn(dir)).toEqual(handed);
+		expect(
+			sent.map((one) => one.message.customType),
+			"and nothing is said of it",
+		).not.toContain("mesh-looks-not-handed-on");
 	});
 
 	it("leaves a look the earlier log, opened again, pointed at after the roll", async () => {
 		const dir = looksDir();
-		asked(dir);
-		const later = asked(dir, "tour", 1);
+		const look = asked(dir);
+		asked(dir, "tour", 1);
 
 		await startSession({}, {}, [rolled({ [MESH_CARRY]: { session: BEFORE } })]);
 
-		expect(looksIn(dir).map((look) => [look.title, look.session])).toEqual([
-			[later.title, BEFORE],
-			["The plan", session],
-		]);
+		expect(await saidLooks()).toEqual([look.id]);
+		expect(holders(dir)).toEqual({
+			"The tour": BEFORE,
+			"The plan": session,
+		});
 	});
 
-	it("starts all the same where a look can't be written over", async () => {
+	it("starts all the same where a look can't be written over, and is told which stay", async () => {
 		const dir = looksDir();
-		const look = asked(dir);
+		const own = ownLook(dir);
+		asked(dir);
+		asked(dir, "tour", -2);
 		// What a whole write stages in, as a file no write can stage in.
 		rmSync(join(dir, ".writing"), { recursive: true, force: true });
 		writeFileSync(join(dir, ".writing"), "");
+		const branch = [rolled({ [MESH_CARRY]: { session: BEFORE } })];
 
-		await startSession({}, {}, [rolled({ [MESH_CARRY]: { session: BEFORE } })]);
+		const { sent } = await startSession({}, {}, branch);
 
 		expect(ownPresence()?.session, "it is on the mesh").toBe(session);
-		expect(looksIn(dir)).toEqual([look]);
+		expect(await saidLooks()).toEqual([own.id]);
+		expect(holders(dir)).toEqual({
+			"Its own": session,
+			"The plan": BEFORE,
+			"The tour": BEFORE,
+		});
+		const told = sent.filter(
+			(one) => one.message.customType === "mesh-looks-not-handed-on",
+		);
+		expect(told.map((one) => one.message.content)).toEqual([
+			"2 of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again when it next starts.",
+		]);
 	});
 
 	it("takes none where the mesh carried nothing over the roll", async () => {
 		const dir = looksDir();
+		const own = ownLook(dir);
 		const look = asked(dir);
 
 		await startSession({}, {}, [rolled({})]);
 
-		expect(looksIn(dir)).toEqual([look]);
+		expect(await saidLooks()).toEqual([own.id]);
+		expect(looksIn(dir)).toEqual([look, own]);
 	});
 });
 
@@ -135,34 +203,40 @@ describe("a session forked from one whose log rolled over", () => {
 
 	it("takes none of the looks its source has yet to be handed", async () => {
 		const dir = looksDir();
+		const own = ownLook(dir);
 		const look = asked(dir);
 
 		await forked({ parentSession: join(fixture.root, "the-fresh-log.jsonl") });
 
-		expect(looksIn(dir)).toEqual([look]);
-		expect(looksAlong(session, dir)).toBe(undefined);
+		expect(await saidLooks()).toEqual([own.id]);
+		expect(looksIn(dir)).toEqual([look, own]);
+		expect(looksAlong(session, dir)).toEqual([own]);
 	});
 
 	it("takes none where its log says no header", async () => {
 		const dir = looksDir();
+		const own = ownLook(dir);
 		const look = asked(dir);
 
 		await forked(undefined);
 
-		expect(looksIn(dir)).toEqual([look]);
+		expect(await saidLooks()).toEqual([own.id]);
+		expect(looksIn(dir)).toEqual([look, own]);
 	});
 });
 
 describe("a session started on a log no rollover made", () => {
 	it("takes no other session's looks, as one forked from it would not", async () => {
 		const dir = looksDir();
+		const own = ownLook(dir);
 		const look = asked(dir);
 
 		await startSession({}, {}, [
 			{ type: "message", id: "e1", message: { role: "user", content: "On." } },
 		]);
 
-		expect(looksIn(dir)).toEqual([look]);
-		expect(looksAlong(session, dir)).toBe(undefined);
+		expect(await saidLooks()).toEqual([own.id]);
+		expect(looksIn(dir)).toEqual([look, own]);
+		expect(looksAlong(session, dir)).toEqual([own]);
 	});
 });
