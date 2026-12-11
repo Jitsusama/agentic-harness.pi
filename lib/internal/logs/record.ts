@@ -102,6 +102,15 @@ const PLAIN_ID = /^[A-Za-z0-9_-]{1,96}$/;
 
 /** One line of a record as it is said. */
 export type RecordLine =
+	| {
+			readonly type: "page";
+			/** How many of the newest entries were asked for. */
+			readonly last: number;
+			/** The entry they were asked for before, where one was named. */
+			readonly before?: string;
+			/** Set where each entry is said lean. */
+			readonly lean?: true;
+	  }
 	| { readonly type: "header"; readonly header: Record<string, unknown> }
 	| { readonly type: "entry"; readonly entry: Record<string, unknown> }
 	| {
@@ -153,6 +162,14 @@ export interface RecordAsk {
 
 /** Which of a log's entries a record says, and how much of each. */
 export type RecordWindow = Pick<RecordAsk, "last" | "before" | "lean">;
+
+/**
+ * The line that says an answer is a page of the newest, or nothing
+ * where the ask named no count.
+ */
+export function pageLine(_window: RecordWindow): RecordLine | undefined {
+	return undefined;
+}
 
 /** Why an ask is none. */
 interface Refused {

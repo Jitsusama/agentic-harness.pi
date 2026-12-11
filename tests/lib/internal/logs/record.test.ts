@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	following,
+	pageLine,
 	type RecordLine,
 	recordAsk,
 } from "../../../../lib/internal/logs/record.ts";
@@ -485,6 +486,41 @@ describe("the newest of a session's record", () => {
 				parentId: "e1",
 				message: { role: "toolResult", toolName: "bash", isError: false },
 			},
+		});
+	});
+});
+
+// A reader that knows no `last` refuses the ask, but one between the
+// asker and the reader may drop the word, and the whole log then comes
+// oldest first with nothing to tell it from a page: so a page says so.
+describe("the line that says an answer is a page", () => {
+	it("says how many were asked for, and only the words the ask held", () => {
+		expect(pageLine({ last: 300 })).toEqual({ type: "page", last: 300 });
+		expect(pageLine({ last: 2000, before: "e9", lean: true })).toEqual({
+			type: "page",
+			last: 2000,
+			before: "e9",
+			lean: true,
+		});
+		expect(pageLine({ last: 1, lean: true })).toEqual({
+			type: "page",
+			last: 1,
+			lean: true,
+		});
+	});
+
+	it("says nothing where no count was asked for, lean or not", () => {
+		expect(pageLine({})).toBeUndefined();
+		expect(pageLine({ lean: true })).toBeUndefined();
+	});
+
+	it("is made of what a checked ask holds", () => {
+		const ask = recordAsk({ session: "s1", last: 5, before: "e3" });
+
+		expect("refused" in ask ? undefined : pageLine(ask)).toEqual({
+			type: "page",
+			last: 5,
+			before: "e3",
 		});
 	});
 });

@@ -154,6 +154,7 @@ describe("pi-record", () => {
 
 			// What lean leaves out is gone, so the word reached the reader.
 			expect(ran.said).toEqual([
+				{ type: "page", last: 1, lean: true },
 				{ type: "header", header: HEADER },
 				{ type: "entry", entry: replied("e2", "It ran.") },
 				{ type: "caught-up", last: "e2", first: "e2", earlier: true },
@@ -315,6 +316,77 @@ describe("pi-record", () => {
 
 			expect(ran.said).toEqual([{ type: "caught-up" }]);
 			expect(ran.code).toBe(0);
+		},
+	);
+
+	it(
+		"says first that a page follows where a count was asked for, and never where none was",
+		RUN_WITHIN,
+		async () => {
+			writeLog(sessions(), "2026-12-09T10-00-00-000Z_s1.jsonl", [
+				typed("e1", "One"),
+				typed("e2", "Two"),
+				typed("e3", "Three"),
+			]);
+			const asked = async (ask: object): Promise<unknown[]> => {
+				const run = piRecord();
+				run.child.stdin.end(`${JSON.stringify(ask)}\n`);
+				return (await run.whole()).said;
+			};
+
+			expect(await asked({ session: "s1", last: 2, before: "e3" })).toEqual([
+				{ type: "page", last: 2, before: "e3" },
+				{ type: "header", header: HEADER },
+				{ type: "entry", entry: typed("e1", "One") },
+				{ type: "entry", entry: typed("e2", "Two") },
+				{ type: "caught-up", first: "e1", earlier: false },
+			]);
+			expect((await asked({ session: "s1" }))[0]).toEqual({
+				type: "header",
+				header: HEADER,
+			});
+			expect((await asked({ session: "s1", lean: true }))[0]).toEqual({
+				type: "header",
+				header: HEADER,
+			});
+		},
+	);
+
+	it(
+		"says a page follows for a session with no log here, before it is caught up with nothing",
+		RUN_WITHIN,
+		async () => {
+			mkdirSync(sessions(), { recursive: true });
+			const run = piRecord();
+			run.child.stdin.end(JSON.stringify({ session: "none", last: 300 }));
+
+			const ran = await run.whole();
+
+			expect(ran.said).toEqual([
+				{ type: "page", last: 300 },
+				{ type: "caught-up" },
+			]);
+			expect(ran.code).toBe(0);
+		},
+	);
+
+	it(
+		"says no page where the ask is refused or the folder can't be listed",
+		RUN_WITHIN,
+		async () => {
+			const refused = piRecord();
+			refused.child.stdin.end(
+				`${JSON.stringify({ session: "s1", last: 0 })}\n`,
+			);
+			const unlisted = piRecord();
+			unlisted.child.stdin.end(
+				`${JSON.stringify({ session: "s1", last: 3 })}\n`,
+			);
+
+			expect((await refused.whole()).said).toEqual([]);
+			const ran = await unlisted.whole();
+			expect(ran.said).toEqual([]);
+			expect(ran.code).toBe(1);
 		},
 	);
 
