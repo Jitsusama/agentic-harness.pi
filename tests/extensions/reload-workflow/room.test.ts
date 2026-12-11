@@ -742,6 +742,9 @@ describe("a room's seat that stays on the code it runs", () => {
 
 			expect(room.order).toEqual([]);
 			expect(room.quits).toEqual([]);
+			expect(room.whys(), "it stays for this, and nothing else").toEqual([
+				`another harness is laid, and ${BEGINS_UNTOLD}, so it keeps the code it runs`,
+			]);
 		},
 	);
 
@@ -875,6 +878,34 @@ describe("a room's seat that stays on the code it runs", () => {
 			"take back",
 			"disarm",
 		]);
+	});
+
+	// Our council, 11 December: the last look read the tree's branch
+	// alone, which says nothing of a tree that is gone.
+	it("stays, and takes back what it named, where its sprout's tree went while its node was asked on a room that says nothing of where a start begins", async () => {
+		const room = seat({
+			spreadMs: MINUTE,
+			sproutHead: `ref: refs/heads/${SPROUT}\n`,
+			env: { PI_ROOM_BEGINS_WHERE_HELD: undefined },
+		});
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("its node to be asked", () => room.order.includes("name"));
+
+		rmSync(join(room.runs, "..", "..", ".git"), { recursive: true });
+		room.answer();
+		await until("the naming to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+		await quietFor(LOOK_MS);
+
+		expect(
+			room.quits,
+			"a quit here is an exit nothing undoes: no tree is left for its cut to name",
+		).toEqual([]);
+		expect(room.whys().at(-1)).toBe(
+			`another harness is laid, and ${BEGINS_UNTOLD}, so it keeps the code it runs`,
+		);
 	});
 
 	it("stays, and takes back what it named, where its folder went while its node was asked", async () => {

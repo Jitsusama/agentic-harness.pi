@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	CUT_TAKES_MOVED_ENV,
+	inSproutsTree,
 	treeMoved,
 } from "../../../../lib/internal/reload/sprout-tree.ts";
 import { freshName } from "../../../../lib/mesh/sprout.ts";
@@ -382,4 +383,56 @@ describe("the tree a sprout's seat runs in", () => {
 			expect(treeMoved(folder, {})).toBeUndefined();
 		},
 	);
+});
+
+describe("a folder in a tree cut under a sprout's name", () => {
+	it("is one a zone deep in that tree", () => {
+		const folder = treeAt(`w-${NAME}`, `ref: refs/heads/${NAME}\n`);
+
+		expect(inSproutsTree(folder), "a zone in its sprout's tree").toBe(true);
+	});
+
+	it("is the tree's own top", () => {
+		const folder = treeAt(`w-${NAME}`, `ref: refs/heads/${NAME}\n`);
+
+		expect(
+			inSproutsTree(join(folder, "..", "..")),
+			"the folder the tree is rooted at",
+		).toBe(true);
+	});
+
+	it("is none where no tree stands beneath its sprout's folder", () => {
+		expect(inSproutsTree(treeAt(`w-${NAME}`)), "no tree was cut").toBe(false);
+	});
+
+	it("is none where the only tree lies further in than the folder", () => {
+		const folder = treeAt(`w-${NAME}`);
+		mkdirSync(join(folder, "cloned", ".git"), { recursive: true });
+
+		expect(inSproutsTree(folder), "a clone beneath it is no tree of its").toBe(
+			false,
+		);
+	});
+
+	it("is none where no sprout's name leads to it", () => {
+		const folder = treeAt("a-tree", "ref: refs/heads/main\n");
+
+		expect(inSproutsTree(folder), "a tree under another name").toBe(false);
+	});
+
+	// Our council, 11 December: a `.git` that names no place it is kept
+	// was read as the tree its room cut.
+	it("is none where what says a tree stands there can't be followed", () => {
+		const folder = treeAt(`w-${NAME}`);
+		writeFileSync(join(folder, "..", "..", ".git"), "not a tree\n");
+
+		expect(inSproutsTree(folder), "a file that names no tree").toBe(false);
+	});
+
+	it.each([
+		["nothing", undefined],
+		["a path that isn't whole", "w/src"],
+	])("is none where its folder is %s", (_what, folder) => {
+		expect(inSproutsTree(folder), "nothing to walk").toBe(false);
+	});
 });

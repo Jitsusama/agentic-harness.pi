@@ -26,6 +26,7 @@
 
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
+import type { BeginsCarried } from "./laid.ts";
 import { inSproutsTree } from "./sprout-tree.ts";
 
 /**
@@ -50,6 +51,8 @@ interface Begun {
 	readonly record: string | undefined;
 	/** The folder a room's start made again reads records from. */
 	readonly reads: string;
+	/** The launcher's own asking of where a carried session begins. */
+	readonly begins?: BeginsCarried;
 }
 
 /**
