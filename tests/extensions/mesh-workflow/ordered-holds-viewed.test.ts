@@ -9,8 +9,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { orderedHolds } from "../../../extensions/mesh-workflow/peer/ordered-holds.ts";
+import { type Host, installHost } from "../../../lib/core/session/host.ts";
 import { createBoard } from "../../../lib/mesh/lease.ts";
 
 const SESSION = "01a19111-viewed";
@@ -114,6 +115,58 @@ describe("a carry a machine's node chose", () => {
 		);
 
 		expect(seen).toEqual([SESSION]);
+	});
+});
+
+describe("a node's carry, asking the host this process runs in", () => {
+	let unhosted: () => void = () => undefined;
+
+	afterEach(() => {
+		unhosted();
+		unhosted = () => undefined;
+	});
+
+	/** What holds the session from a node's carry, the host asked as it stands. */
+	const asHosted = () =>
+		orderedHolds(
+			{
+				ctx,
+				events: undefined,
+				prompts: 0,
+				board: createBoard(mkdtempSync(join(tmpdir(), "ordered-viewed-"))),
+				session: SESSION,
+				going: { to: ROOM, by: "node@home" },
+			},
+			true,
+		);
+
+	/** A host whose only word is which conversations a window views. */
+	const hostSaying = (viewed?: (session: string) => boolean) =>
+		installHost({
+			owner: { pid: process.pid, startedAt: Date.now() },
+			...(viewed ? { viewed } : {}),
+		} as unknown as Host);
+
+	it("goes on plain pi, where there is no host to ask", async () => {
+		expect(await asHosted()).toBeUndefined();
+	});
+
+	it("goes where its host says nothing of windows", async () => {
+		unhosted = hostSaying();
+
+		expect(await asHosted()).toBeUndefined();
+	});
+
+	it("is held where its host says a window views this conversation", async () => {
+		unhosted = hostSaying((session) => session === SESSION);
+
+		expect(await asHosted()).toBe(VIEWED);
+	});
+
+	it("goes where its host's windows view another conversation alone", async () => {
+		unhosted = hostSaying((session) => session !== SESSION);
+
+		expect(await asHosted()).toBeUndefined();
 	});
 });
 

@@ -58,7 +58,7 @@ afterEach(() => {
 
 /**
  * The session started idle with a quest loaded, then a host whose one
- * word is that a window views every conversation, and what steers a
+ * word is that a window views this conversation, and what steers a
  * carry into its inbox as `by` would.
  */
 async function viewedAndSeated() {
@@ -104,7 +104,8 @@ async function viewedAndSeated() {
 	// look: one there as it starts would be asked for its sessions too.
 	unhosted = installHost({
 		owner: { pid: process.pid, startedAt: Date.now() },
-		viewed: () => true,
+		// Of this conversation alone, so the id its state hands is held.
+		viewed: (id: string) => id === session,
 	} as unknown as Host);
 	const inbox = inboxOf(steer, "7M6JKG");
 	mkdirSync(inbox, { recursive: true });
@@ -148,11 +149,16 @@ describe("an ordered carry of a session a window views", () => {
 
 		one.steered("Z9Y8X7");
 
+		// Its screen is told of a refusal before the refusal is written,
+		// so the file is waited for, and both are read.
 		await until(
-			"its carry to go or be refused",
-			() => one.told.some((text) => /Carried to|refused/.test(text)),
+			"its carry to go or its refusal to be written",
+			() =>
+				one.told.some((text) => text.includes("Carried to")) ||
+				refusedFor() !== undefined,
 			10_000,
 		);
 		expect(refusedFor() ?? "").not.toContain("a window is open on it");
+		expect(one.told.join("\n")).not.toContain("a window is open on it");
 	}, 30_000);
 });
