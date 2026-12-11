@@ -28,6 +28,7 @@ import { carryAway, carryQuestTrees, type TreeCarried } from "./carry-away.ts";
 import { doneFileOf, doneNames, readHandover } from "./handover.ts";
 import { folderNamed } from "./held-once.ts";
 import { SHARE_TAKES, ZIPPED } from "./log-copy.ts";
+import { looksAlong } from "./looks-along.ts";
 import { messageOf } from "./message.ts";
 import type { QuestHere } from "./quest-here.ts";
 import type { RoomTrees } from "./room-git.ts";
@@ -88,6 +89,11 @@ export interface CarryingRest {
 	 * test names one.
 	 */
 	readonly wantsFrom?: string;
+	/**
+	 * This machine's looks folder, where each session's standing looks
+	 * are read (looks-along.ts); its own unless a test names one.
+	 */
+	readonly looksFrom?: string;
 }
 
 /**
@@ -151,6 +157,8 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					// file says nothing, and a roll's record still speaks for
 					// it where it lands.
 					wants: readKept(session.id, carrying.wantsFrom),
+					// Its looks stand in this machine's folder whether a pi runs it.
+					looks: looksAlong(session.id, carrying.looksFrom),
 					largestFile: largest,
 					watch,
 				}),
