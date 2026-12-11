@@ -18,10 +18,7 @@ import { QUIET_MS } from "../../../extensions/away-workflow/carry-on.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
 import {
 	KEPT_FOR_MS,
-	keptWantsDir,
-	readKept,
 	WANTS_CARRY,
-	writeKept,
 } from "../../../extensions/away-workflow/kept-wants.ts";
 import { sessionEnv, withSession } from "../../../lib/core/session/index.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
@@ -49,6 +46,11 @@ import {
 	takeStoppedFromOutside,
 } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
+import {
+	keptWantsDir,
+	readKept,
+	writeKept,
+} from "../../../lib/internal/session/kept-wants.ts";
 import {
 	type Carry,
 	ROLLOVER_CARRY,

@@ -22,6 +22,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
+import { readKept } from "../session/kept-wants.ts";
 import { snapshotsAmong } from "../work-records.ts";
 import { carryAway, carryQuestTrees, type TreeCarried } from "./carry-away.ts";
 import { doneFileOf, doneNames, readHandover } from "./handover.ts";
@@ -81,6 +82,12 @@ export interface CarryingRest {
 	 * then is also the size past which a log goes gzipped.
 	 */
 	readonly largestFile?: number;
+	/**
+	 * Where this machine keeps what each session waits on its person
+	 * for; its state's own folder (../session/kept-wants.ts) unless a
+	 * test names one.
+	 */
+	readonly wantsFrom?: string;
 }
 
 /**
@@ -140,6 +147,10 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 					room: carrying.room,
 					pinned,
 					above: here.above,
+					// As its file says, though no pi runs it; one that kept no
+					// file says nothing, and a roll's record still speaks for
+					// it where it lands.
+					wants: readKept(session.id, carrying.wantsFrom),
 					largestFile: largest,
 					watch,
 				}),
