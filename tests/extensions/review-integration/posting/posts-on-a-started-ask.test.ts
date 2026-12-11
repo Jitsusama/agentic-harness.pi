@@ -581,6 +581,23 @@ describe("a session started with words its node calls nobody's", () => {
 		expect(posts()).toBe(0);
 	});
 
+	// He is at the window then, and "nobody typed" would be untrue.
+	it("says nothing of it once a draft was shown and they have typed there since", async () => {
+		const { hears, call, drafts, publishes, posts } = session([930]);
+		noteStartUnasked(WINDOW);
+		hears(FIRST, "extension");
+		await drafts(930);
+		await call("review_draft", 930, { action: "render" });
+		hears("what does the second remark mean?");
+
+		const held = await publishes(930);
+
+		expect(held).toMatch(REFUSED);
+		expect(held).toContain("The draft was shown");
+		expect(held).not.toContain("nobody typed for this review");
+		expect(posts()).toBe(0);
+	});
+
 	it("posts the draft shown once they ask there why it was not posted", async () => {
 		const { hears, call, drafts, publishes, posts } = session([929]);
 		noteStartUnasked(WINDOW);
