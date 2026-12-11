@@ -27,6 +27,7 @@ import {
 	titleWork,
 } from "../../../lib/mesh/presence.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
+import { handedOnJoining } from "./bearing.ts";
 import { type Answer, answer, type Local, peers } from "./local.ts";
 import { reach } from "./reach.ts";
 import { lastedText, wantingOf } from "./said.ts";
@@ -77,7 +78,7 @@ export async function join(
 					`Joined ${group}, but set it aside at once, so it hears nothing there yet.`
 				: `In ${group}.`;
 	const invited = groupsNamed(params.invite ?? "");
-	const lately = joinedNow ? await saidLately(at, group) : "";
+	const lately = `${joinedNow || already ? handedOnJoining(at.bearings, group) : ""}${joinedNow ? await saidLately(at, group) : ""}`;
 	if (invited.length === 0) {
 		return answer(
 			`${said} ${standsText(at.peer)} ${membersText(standing, at.peer, group)} ${LISTED_IN_GROUPS}${lately}`,

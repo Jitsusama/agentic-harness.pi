@@ -33,6 +33,7 @@ import {
 	mentions,
 	type Receiver,
 } from "../../../lib/mesh/attention.ts";
+import { bearingsIn, keepHeard } from "../../../lib/mesh/bearing.ts";
 import { caughtUp, MOST_CAUGHT_UP } from "../../../lib/mesh/damping.ts";
 import { flowsAt } from "../../../lib/mesh/flow.ts";
 import {
@@ -872,6 +873,11 @@ export function createHearing(m: MeshState, f: Handing) {
 		m.front.taken(id);
 		// One under a receptor's name brings nobody into a group either.
 		if (!message) return written;
+		// A bearing laid in a group this peer hears is kept on its machine,
+		// for a peer joining that group here later to be handed whole.
+		keepHeard(bearingsIn(m.paths.mesh), message, (address) =>
+			m.presences.all().some((one) => one.addresses.includes(address)),
+		);
 		const ahead = withdrawalsAhead.get(id);
 		if (ahead !== undefined) {
 			withdrawalsAhead.delete(id);

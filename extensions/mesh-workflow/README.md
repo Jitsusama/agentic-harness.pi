@@ -157,6 +157,19 @@ Pieces, so a change to one piece touches that piece's note.
   `mesh_join` with `invite` brings other peers in without
   asking: each is sent a message to its home group carrying
   the group, joins on receipt, and may leave.
+- `mesh_bearing`: read the one bearing a named group keeps, or
+  lay the next (`lib/mesh/bearing.ts`). A bearing is the group's
+  direction and the rules its members hold to: a version, its
+  keeper, when it was laid and its words whole, at most 12,000
+  characters. Laying one replaces it whole, never adds to it,
+  and says it whole in the group, so every member hears it again
+  each time its version moves; each machine a member is on keeps
+  what it heard, and a join there answers with it whole, before
+  the group's last ten messages. The first to lay one keeps it.
+  Only its keeper replaces it while that keeper is on the mesh,
+  so it stays one text rather than the group's talk again; the
+  answer names the keeper to send a change to. Once the keeper
+  is gone, the next peer to lay one keeps it. Loaded on demand.
 - `mesh_stop`: stop a peer reaching this one, or with `lift`,
   lift that stop. The stopped peer is told, with why.
 - `mesh_end`: for an orchestrator, end a session of its
@@ -345,6 +358,11 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   held no longer and told to the session, naming it and saying
   that nobody has it; one still unanswered when the session
   reloads or ends is in no folder.
+- `bearings/`: one file per named group that keeps a bearing,
+  `{ group, version, keeper, when, text }`, named for the group
+  with a dot for each `/`, written whole and renamed into place
+  by the session that laid it or first heard it laid here
+  (`lib/mesh/bearing.ts`). No node keeps a record of it.
 - `presence/`: one file per peer, by session id, so its groups
   survive a reload and a restore
   ([Presence](notes/presence.md)).
@@ -386,12 +404,19 @@ its allowance.
 
 ## Not Yet
 
+- A group's bearing is kept only on machines where a peer laid
+  it or heard it laid: a peer joining on a machine where nobody
+  was in the group is handed none, and nothing asks the keeper
+  for it. A peer its work puts in a group, which never joins,
+  is handed none either. Two machines that each missed the
+  other's laying can keep different versions.
 - On a cloud room a session still writes the node's store beside
   its messages: its read markers, its leases, the runs, landings
-  and led areas it keeps, and its presence before the node writes
-  that again. A subagent's hand and the pineapple's holds send
-  through the folder too, with no word to the node, and a machine
-  hold is mirrored into each other realm's folder the same way.
+  and led areas it keeps, each group's bearing, and its presence
+  before the node writes that again. A subagent's hand and the
+  pineapple's holds send through the folder too, with no word to
+  the node, and a machine hold is mirrored into each other
+  realm's folder the same way.
   Each wants a place of the session's own, or a word on the worker
   socket, before the store can be closed to a worker's writes.
 - A node that holds a worker's connection and never answers a

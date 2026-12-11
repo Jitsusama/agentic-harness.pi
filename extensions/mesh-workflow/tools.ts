@@ -64,6 +64,7 @@ import { sayLookCopy, sayLooks } from "./looks-clock.ts";
 import { refusedSection } from "./refusals.ts";
 import { sendDrawing } from "./send-drawing.ts";
 import { looksTakenBack, lookTold, waitTold } from "./tools/ask.ts";
+import { BEARING_TOOL, bearing } from "./tools/bearing.ts";
 import { end } from "./tools/end.ts";
 import {
 	groupsText,
@@ -288,6 +289,8 @@ export function registerTools(
 		}),
 		execute: using(join),
 	});
+
+	pi.registerTool({ ...BEARING_TOOL, execute: using(bearing) });
 
 	pi.registerTool({
 		name: "mesh_leave",
