@@ -135,11 +135,11 @@ export function carryOwnChanges(
  * to the fresh log's session, `log` being that log's branch and
  * header, so it holds them as its own: to say, take back, replace and
  * bring along when it is carried. A fork of the fresh log is handed
- * none. A look that can't be written over stays the earlier
+ * none. A look that can't be read or written over stays the earlier
  * session's, as every look did before: answers how many did, for the
  * start to tell the session once it knows itself still standing, and
- * none where the folder can't be listed. It never rejects, so a start
- * need not wait on it.
+ * none where the folder can't be listed, which reads as one holding
+ * no looks. It never rejects, so a start need not wait on it.
  */
 export async function carryLooks(
 	m: MeshState,
@@ -153,8 +153,9 @@ export async function carryLooks(
 		const dir = m.paths.looks;
 		return (await handLooksOn(dir, previous, session, rolled)).stayed;
 	} catch {
-		// The folder unreadable: the looks stay the earlier session's
-		// until its next start.
+		// The handing on failed whole, as nothing of the folder is known
+		// to make it: the looks stay the earlier session's, and the
+		// start goes on, told of none.
 		return 0;
 	}
 }

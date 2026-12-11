@@ -80,17 +80,20 @@ landed by the turn that carries on; a turn that begins before it
 leaves that question standing, as the taking back is tried once.
 The start does not wait on this: the folder is listed off the
 thread, each look's file is read again as it is written, so one
-he opened, answered or cleared meanwhile is left as he left it,
-and only the session's first word of its looks waits. A look that
-can't be written over stays the earlier session's until the next
-start, and the session is told how many did, in a message that
-begins no turn, where it still stands once the handing on ends. A
-fork takes none of its source's, though it copies a roll's record
-from a source that rolled over: its log's header names the log it
-was made of, not the one that rolled. A look pointed at after the roll, by the earlier log
-opened again, stays that session's, though one it points at again
-in a place from before the roll keeps that place's time and is
-handed on again at the fresh log's next start. Nothing is handed
+he answered or cleared meanwhile is left as he left it and one he
+only opened is handed on opened, and only the session's first
+word of its looks waits. A look that can't be read or written
+over stays the earlier session's until the next start on this
+log, and for good once the log rolls over again; the session is
+told how many did, in a message that begins no turn, where it
+still stands once the handing on ends. A fork takes none of its
+source's, though it copies a roll's record from a source that
+rolled over: its log's header names the log it was made of, not
+the one that rolled. A look pointed at after the roll, by the
+earlier log opened again, stays that session's, though one it
+points at again in a place from before the roll keeps that
+place's time and is handed on again at the fresh log's next
+start. Nothing is handed
 on where the roll's record says no time or the log no header, nor
 to a hosted conversation holding only the kept view of a log that
 rolled over, whose record there names the log itself. The look on
