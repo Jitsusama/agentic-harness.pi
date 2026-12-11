@@ -30,11 +30,16 @@ answers within 20 seconds. Nothing here removes a look. A refusal
 is answered with "Nothing was added." first and the refusal after
 it; one for running long, for naming what he can't place or for
 what it opens ends on the call that takes the look, naming the
-part to change (the other refusals still end on their rule). Each
-refusal leaves a line in its quest's `harness.log`,
+part to change, and one for a session's own change ends on the
+calls that review it; where this pi keeps no look list, or a
+taking back finds no look, the answer says who to tell or what to
+send (the refusals of a look's other parts still end on their
+rule). Each refusal leaves a line in its quest's `harness.log`,
 `show_person refused:` and the refusal's first clause, which holds
 the rule and no word of the look, so which are met most can be
-counted (`tools/look-refused.ts`); a session on no quest leaves
+counted (`tools/look-refused.ts`). The line is written when a run
+ends, never before the answer, and a refusal met again before
+then adds to its line's count; a session on no quest leaves
 none. A look
 says whether it `asks` for
 something back: it does when it has choices, wants his own words,

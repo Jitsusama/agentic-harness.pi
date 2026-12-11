@@ -9,8 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	keepRefusals,
-	lookRefused,
+	refusalsMet,
 	whichRefusal,
 } from "../../../extensions/mesh-workflow/tools/look-refused.ts";
 import { looksIn } from "../../../lib/mesh/looks/looks.ts";
@@ -186,8 +185,9 @@ describe("where a refusal's line is kept", () => {
 		const quests = join(fixture.root, "quests");
 		mkdirSync(quests, { recursive: true });
 
-		lookRefused("A look needs what it opens.", quests, "../elsewhere");
-		keepRefusals();
+		const refusals = refusalsMet();
+		refusals.answer("A look needs what it opens.", quests, "../elsewhere");
+		refusals.keep();
 
 		expect(
 			existsSync(join(beside, "harness.log")),
@@ -198,8 +198,9 @@ describe("where a refusal's line is kept", () => {
 	it("is nowhere for a session on no quest", () => {
 		const quests = folderBeside("quests");
 
-		lookRefused("A look needs what it opens.", quests, undefined);
-		keepRefusals();
+		const refusals = refusalsMet();
+		refusals.answer("A look needs what it opens.", quests, undefined);
+		refusals.keep();
 
 		expect(existsSync(join(quests, "harness.log")), "no line").toBe(false);
 	});
