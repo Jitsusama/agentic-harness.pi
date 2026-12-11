@@ -12,6 +12,10 @@ import { follow } from "../../../extensions/reload-workflow/follow.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
+import {
+	type FollowState,
+	onCode,
+} from "../../../lib/internal/session/code.ts";
 import { quietFor, until } from "../../support/until.ts";
 
 const QUIET_MS = 40;
@@ -59,11 +63,14 @@ function installed(): { readonly versions: string; readonly link: string } {
 async function ranFrom(root: string, link: string) {
 	rmSync(root, { recursive: true });
 	const prompted: string[] = [];
+	// What it says of following its install, said within the look itself.
+	const states: (FollowState | undefined)[] = [];
 	const pi = {
 		events: createEventBus(),
 		sendUserMessage: (text: string) => prompted.push(text),
 		appendEntry: () => {},
 	};
+	onCode(pi.events, (said) => states.push(said.code.follow));
 	const ctx = {
 		hasUI: true,
 		isIdle: () => true,
@@ -87,16 +94,21 @@ async function ranFrom(root: string, link: string) {
 			startedAt: Date.now(),
 		},
 	);
-	return { follower, prompted };
+	expect(follower, "the session follows its install").toBeDefined();
+	return { follower, prompted, states };
 }
 
 describe("a version removed from under its session", () => {
 	it("comes up to the version its install's link leads onto", async () => {
 		const { versions, link } = installed();
-		const { follower, prompted } = await ranFrom(join(versions, "aaaa"), link);
+		const { follower, prompted, states } = await ranFrom(
+			join(versions, "aaaa"),
+			link,
+		);
 
 		follower?.consider();
 
+		expect(states, "behind, said within the look").toContain("waiting");
 		await until("the reload is asked for", () => prompted.length > 0);
 		expect(prompted).toEqual(["/harness reload"]);
 	});
@@ -104,10 +116,15 @@ describe("a version removed from under its session", () => {
 	it("asks nothing while the link leads onto a version removed as well", async () => {
 		const { versions, link } = installed();
 		rmSync(join(versions, "bbbb"), { recursive: true });
-		const { follower, prompted } = await ranFrom(join(versions, "aaaa"), link);
+		const { follower, prompted, states } = await ranFrom(
+			join(versions, "aaaa"),
+			link,
+		);
 
 		follower?.consider();
 
+		// A reload would come only after a child process; this is said at once.
+		expect(states, "not behind by the look itself").not.toContain("waiting");
 		await quietFor(QUIET_MS, 4);
 		expect(prompted).toEqual([]);
 	});

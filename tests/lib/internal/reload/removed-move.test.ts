@@ -76,19 +76,36 @@ describe("unheardMove", () => {
 		).toEqual({ root: current, from: "one", to: "two" });
 	});
 
-	// An install kept its versions in `releases/` once (loaded.ts), so a
-	// link can lead on while the folder a session ran from is gone whole.
-	it("says the move off a removed version whose folder of versions went too", () => {
-		const { install, current, versions } = installed();
-		mkdirSync(join(install, "releases", "three"), { recursive: true });
-		rmSync(current);
-		symlinkSync(join("releases", "three"), current);
-		rmSync(versions, { recursive: true });
+	// Node names running code by its real path, while settings name the
+	// link as written, through any linked folder above it.
+	it("says the move off a removed version where the link is named through a linked folder", () => {
+		const { install, versions } = installed();
+		const linked = `${dirname(install)}-linked`;
+		symlinkSync(dirname(install), linked);
+		made.push(linked);
+		rmSync(join(versions, "one"), { recursive: true });
+		const link = join(linked, "install", "current");
 
-		expect(unheardMove(join(versions, "one"), current)).toEqual({
+		expect(unheardMove(join(versions, "one"), link)).toEqual({
+			root: link,
+			from: "one",
+			to: "two",
+		});
+	});
+
+	// An install kept its versions in `releases/` once (loaded.ts), and a
+	// session started then runs from there until it reloads: the link
+	// leads on while its whole folder of versions is gone.
+	it("says the move off a removed version whose folder of versions went too", () => {
+		const { install, current } = installed();
+		const releases = join(install, "releases");
+		mkdirSync(join(releases, "one"), { recursive: true });
+		rmSync(releases, { recursive: true });
+
+		expect(unheardMove(join(releases, "one"), current)).toEqual({
 			root: current,
 			from: "one",
-			to: "three",
+			to: "two",
 		});
 	});
 

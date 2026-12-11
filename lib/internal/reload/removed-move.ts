@@ -18,7 +18,10 @@
  *
  * It lies beside follow.ts rather than in it: the pi host loads that
  * file for another of its names, and this reading is the follower's
- * alone.
+ * alone. The two readings are one question, though, and `missedMove`
+ * there still says of itself that a version gone is nothing to come
+ * up to: fold this into it when that file next changes for a reason
+ * of its own.
  */
 
 import { existsSync, lstatSync, realpathSync } from "node:fs";
