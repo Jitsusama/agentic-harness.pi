@@ -437,6 +437,23 @@ describe("a call whose words read more than one way", () => {
 		).toBe("grave");
 	});
 
+	it("refuses a write of kubectl's preferences whatever context it names, and runs a look unrecorded", () => {
+		// The file is on the machine and in no cluster: every later call
+		// of the one sign-in reads it, so the context says nothing.
+		const set = "kuberc set --section defaults --command get";
+		expect(outcome(`kubectl ${set} --option server=https://x.test`)).toBe(
+			"sign-in",
+		);
+		expect(outcome(`kubectl --context dev ${set}`)).toBe("sign-in");
+		expect(outcome(`kubectl --context=${PROD_CONTEXT} ${set}`)).toBe("sign-in");
+		expect(outcome("kubectl kuberc --overwrite view set --section x")).toBe(
+			"sign-in",
+		);
+		expect(outcome("kubectl kuberc view", { kubeContext: PROD_CONTEXT })).toBe(
+			"run",
+		);
+	});
+
 	it("takes no flag to stand alone on the session guard's word", () => {
 		expect(outcome("gcloud --user-output-enabled true auth login")).toBe(
 			"sign-in",

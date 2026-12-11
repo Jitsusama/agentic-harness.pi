@@ -3,19 +3,32 @@
  * by step, after the line of what it did or of why it failed; one not
  * asked says nothing more than it did.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sweepAndLog } from "../../../extensions/work-integration/sweep.ts";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 
-const stand = vi.hoisted(() => ({ fails: undefined as string | undefined }));
+const stand = vi.hoisted(() => ({
+	fails: undefined as string | undefined,
+	/** Whether each run was handed a reader of what it has read. */
+	handed: [] as boolean[],
+}));
+
+/** The megabyte, in bytes. */
+const MB = 1024 * 1024;
 
 // As the library's sweep does: it asks git through the exec it is given,
 // and a tree's status through the one given for statuses.
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
-	sweepEndedTrees: async (deps: { exec: Exec; statusExec: Exec }) => {
+	sweepEndedTrees: async (deps: {
+		exec: Exec;
+		statusExec: Exec;
+		readBytes?: () => number | undefined;
+		failedWith?: (reached: object) => void;
+	}) => {
+		stand.handed.push(typeof deps.readBytes === "function");
 		await deps.exec("git", ["-C", tmpdir(), "rev-parse", "--git-dir"]);
 		await deps.exec("git", ["-C", tmpdir(), "rev-parse", "--git-dir"]);
 		await deps.statusExec("git", [
@@ -25,7 +38,13 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 			"status",
 			"--porcelain",
 		]);
-		if (stand.fails !== undefined) throw new Error(stand.fails);
+		if (stand.fails !== undefined) {
+			deps.failedWith?.({
+				readBytes: { ended: 3 * MB, faulted: 2 * MB },
+				stepsMs: { ended: 900 },
+			});
+			throw new Error(stand.fails);
+		}
 		return { taken: [], refused: [], kept: [], dropped: [], branches: [] };
 	},
 }));
@@ -39,6 +58,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	stand.fails = undefined;
+	stand.handed = [];
 	vi.unstubAllEnvs();
 	rmSync(root, { recursive: true, force: true });
 });
@@ -75,6 +95,42 @@ it("tells where the reads of a sweep that failed went, after why it failed", asy
 	expect(told).toHaveLength(2);
 	expect(told[0]).toBe("failed: the records can't be read");
 	expect(told[1]).toMatch(/^its reads by step: git /);
+});
+
+it("hands the sweep a reader of what it has read only where its reads are tallied", async () => {
+	await toldOf(true);
+	await toldOf(false);
+
+	expect(stand.handed, "the timer's run, then one by hand").toEqual([
+		true,
+		false,
+	]);
+});
+
+it("writes on a failed sweep's line what it had read by step and share", async () => {
+	stand.fails = "the records can't be read";
+
+	await toldOf(true);
+
+	const log = join(
+		root,
+		"state",
+		"pi",
+		"agentic-harness.pi",
+		"work",
+		"sweep.log",
+	);
+	const line = JSON.parse(readFileSync(log, "utf8").trim()) as {
+		failed: unknown;
+		readMb: unknown;
+		stepsMs: unknown;
+	};
+	expect(line.failed).toBe("the records can't be read");
+	expect(line.readMb, "megabytes by step and share").toEqual({
+		ended: 3,
+		faulted: 2,
+	});
+	expect(line.stepsMs, "the steps' times").toEqual({ ended: 900 });
 });
 
 it("tells a runner that didn't ask nothing of its reads", async () => {

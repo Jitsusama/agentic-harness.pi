@@ -1050,6 +1050,76 @@ describe("the fence's arguments", () => {
 		).toBe(true);
 	});
 
+	it("keeps the person's portal's state read-only, since the portal writes and reads there outside any fence", () => {
+		const portal = join(place.home, ".local/state/portal");
+
+		expect(pairs("--ro-bind")).toContain(portal);
+		expect(pairs("--bind")).not.toContain(portal);
+		// Made first, so a command inside can't make it, or a link in its
+		// place, where it is not.
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			portal,
+		);
+		expect(
+			fenceRefusesWrite(join(portal, "history"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
+	});
+
+	it("empties what the person typed at the portal's line and sought there, and leaves the rest of its state to read", () => {
+		const portal = join(place.home, ".local/state/portal");
+		const whole = args.join(" ");
+
+		for (const typed of ["history", "searches"]) {
+			const folder = join(portal, typed);
+			expect(whole, typed).toContain(
+				`--tmpfs ${folder} --remount-ro ${folder}`,
+			);
+			const bound = whole.indexOf(`--ro-bind ${portal} ${portal}`);
+			expect(bound, "the state is bound").toBeGreaterThan(-1);
+			expect(
+				whole.indexOf(`--tmpfs ${folder}`),
+				"after the state is bound, so the bind doesn't cover it",
+			).toBeGreaterThan(bound);
+			expect(
+				fenceRefusesRead(join(folder, "home"), place),
+				"pi's own read tool is refused it too",
+			).toBe(true);
+			// Made first: the portal makes it outside, at his first line,
+			// and a folder made after a command began isn't emptied in it.
+			expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+				folder,
+			);
+		}
+		expect(pairs("--tmpfs"), "its buffers and places stay").not.toContain(
+			portal,
+		);
+		expect(
+			fenceRefusesRead(join(portal, "last/home"), place),
+			"pi's own read tool reads where it was",
+		).toBe(false);
+	});
+
+	// The rule is where a hidden folder lies, so what it takes in is
+	// pinned whole: the host's raw heap snapshots ride it beside the
+	// portal's two, each made outside every fence at a first write.
+	it("makes first each hidden folder within a deeper read-only path, those three, and no hidden file", () => {
+		const made = foldersMadeFirst(place.home);
+		const within = [
+			".local/state/pi/agentic-harness.pi/host-service/heap-snapshots/.raw",
+			".local/state/portal/history",
+			".local/state/portal/searches",
+		].map((path) => join(place.home, path));
+
+		expect(
+			made.filter((path) => fenceRefusesRead(join(path, "one"), place)),
+			"the hidden among them",
+		).toEqual(within);
+		expect(made, "a hidden file is made by nobody").not.toContain(
+			join(place.home, ".pi/agent/vault.json"),
+		);
+	});
+
 	it("keeps the desktop shell's cache read-only, since the shell runs the compiled code it finds there", () => {
 		const cache = join(place.home, ".cache/quickshell");
 
@@ -1087,6 +1157,34 @@ describe("the fence's arguments", () => {
 			linked.lastIndexOf(join(place.home, ".cache")),
 			"the read-only bind is laid after the writable one",
 		).toBeGreaterThan(linked.indexOf(join(place.home, ".cache")));
+	});
+
+	// Not a close either, and a wide loss: every command's writes of
+	// state are refused from then on, so it is said, once a process.
+	it("keeps the home's whole state read-only where a link stands at the portal's state, binds nothing where it leads, and says so once", () => {
+		const portal = join(place.home, ".local/state/portal");
+		const state = join(place.home, ".local/state");
+		const warned = vi
+			.spyOn(process, "emitWarning")
+			.mockImplementation(() => undefined);
+		try {
+			const disk = diskWith(place.home, ["src", ".cache", ".local"], [portal]);
+			const linked = fenceArgs(place, disk);
+			fenceArgs(place, disk);
+			const bound = (flag: string) =>
+				linked.flatMap((arg, at) => (arg === flag ? [linked[at + 1]] : []));
+
+			expect(bound("--ro-bind")).toContain(state);
+			expect(bound("--ro-bind")).not.toContain(portal);
+			const said = warned.mock.calls
+				.map(([words]) => String(words))
+				.filter((words) => words.includes(portal));
+			expect(said, "once, naming the link and what is closed").toEqual([
+				`pi-fence: ${portal} is a link, so ${state}, the folder that holds it, is read-only to commands in its place, and what the link leads to is not kept`,
+			]);
+		} finally {
+			warned.mockRestore();
+		}
 	});
 
 	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
