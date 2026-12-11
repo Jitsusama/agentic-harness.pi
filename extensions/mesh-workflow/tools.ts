@@ -25,6 +25,7 @@ import {
 	sessionSlot,
 } from "../../lib/core/session/index.ts";
 import { askAuthored } from "../../lib/internal/session/authored.ts";
+import { noPersonRefusal } from "../../lib/internal/session/no-person.ts";
 import { findJobHost } from "../../lib/jobs/index.ts";
 import { takesUpCarried } from "../../lib/jobs/take-up.ts";
 import {
@@ -153,6 +154,7 @@ export function registerTools(
 				ctx?: ExtensionContext,
 				signal?: AbortSignal,
 			) => Answer | Promise<Answer>,
+			person?: string, // what a road to the person does, refused where none is
 		) =>
 		async (
 			_id: string,
@@ -161,6 +163,8 @@ export function registerTools(
 			_onUpdate?: unknown,
 			ctx?: ExtensionContext,
 		) => {
+			const none = person && noPersonRefusal(person, params);
+			if (none) return answer(none);
 			const at = local();
 			if (!at) {
 				return answer(
@@ -452,7 +456,7 @@ export function registerTools(
 				written: outcome.written,
 				items: outcome.items,
 			});
-		}),
+		}, "kept"),
 	});
 
 	pi.registerTool({
@@ -608,7 +612,7 @@ export function registerTools(
 				`${where} ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
 				{ look, ...(told.record ? { ask: told.record } : {}) },
 			);
-		}),
+		}, "shown"),
 	});
 
 	pi.registerTool({

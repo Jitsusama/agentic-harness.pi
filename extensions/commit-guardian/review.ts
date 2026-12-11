@@ -138,8 +138,12 @@ export function createCommitGuardian(
 				() => commitReportBody(parsed.message, parsed.isAmend),
 			);
 			if (approval.kind === "go") return ALLOW;
-			if (approval.kind === "held")
+			if (approval.kind === "held") {
+				// With no person and no screen it is gated, not stalled, as
+				// below: refused only where a panel would wait on nobody.
+				if (approval.nobody && !ctx.hasUI) return ALLOW;
 				return { block: true, reason: approval.reason };
+			}
 
 			// Without a UI the gate has done its job and there is no
 			// panel to show; allow rather than block so headless and

@@ -170,6 +170,7 @@ import {
 	VOID_UNTOLD,
 	voidUnread,
 } from "./messages.ts";
+import { learnsNoPerson } from "./no-person.ts";
 import {
 	EVERY_NOTICE,
 	type NoticeKind,
@@ -210,6 +211,7 @@ const SENT_ON_MESSAGE = "away-sent-on";
 const NOTHING_RUN: RunSummary = { lastText: "", toolCalls: 0, aborted: false };
 
 export default function awayWorkflow(pi: ExtensionAPI) {
+	learnsNoPerson(pi);
 	let latest: ExtensionContext | undefined;
 	let restoring = false;
 	let run = NOTHING_RUN;
