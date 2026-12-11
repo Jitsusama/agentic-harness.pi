@@ -167,10 +167,16 @@ export function onSessionStart(
 		if (previous) {
 			carryLeases(m.board, previous, session);
 			carryOwnChanges(m, previous, session);
-			// Before its looks clock first says what it holds.
-			const header = started.sessionManager.getHeader?.();
-			await carryLooks(m, previous, session, { branch, header });
 		}
+		// Its looks are handed on off the thread, and only the first word
+		// of its looks waits on that: a folder that never reads back
+		// holds no start.
+		const handing = previous
+			? carryLooks(m, previous, session, {
+					branch,
+					header: started.sessionManager.getHeader?.(),
+				})
+			: undefined;
 		await f.countLive();
 		m.untellAwaited?.();
 		m.untellAwaited = tellAwaited(f.awaited);
@@ -198,7 +204,7 @@ export function onSessionStart(
 		// keeps a hub anew.
 		pickUpKept(m, f, started, branch, peer);
 		hearAfresh(m, f, started, branch);
-		keepLooksClock(m, peer);
+		keepLooksClock(m, peer, handing);
 		catchUpAtStart(m, f, started, peer);
 		f.identity();
 		void m.tidy();

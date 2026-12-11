@@ -22,11 +22,15 @@ import type { MeshState } from "./mesh.ts";
 import { askAboutThisQuests } from "./own-landed.ts";
 import { sweepWaits } from "./waits-swept.ts";
 
-/** Set the clock anew for `peer`, where this machine keeps looks. */
+/**
+ * Set the clock anew for `peer`, where this machine keeps looks.
+ * `handing` is what its start still hands it, the looks from before a
+ * rollover: the first word of its looks waits on it, and no tick does.
+ */
 export function keepLooksClock(
 	m: MeshState,
 	peer: Peer,
-	_handing?: Promise<void>,
+	handing?: Promise<void>,
 ): void {
 	clearInterval(m.looksClock);
 	const looksDir = m.paths.looks;
@@ -101,15 +105,22 @@ export function keepLooksClock(
 		// read off the thread, and none of a quest that has ended, which
 		// the first tick resolves.
 		const clock = m.looksClock;
-		const before = looksSays(peer);
-		keeping(looksDir, async () => {
-			const listed = await looksListed(looksDir);
+		const first = async () => {
+			// Waited on outside the ticks' one flight, so a handing on that
+			// never ends passes no tick over.
+			await handing;
 			if (m.looksClock !== clock) return;
-			const standing = listed.filter(
-				(look) => look.quest === undefined || !ended(look.quest),
-			);
-			sayListedLooks(peer, looksDir, holding(), standing, before);
-		}).catch(() => {
+			const before = looksSays(peer);
+			await keeping(looksDir, async () => {
+				const listed = await looksListed(looksDir);
+				if (m.looksClock !== clock) return;
+				const standing = listed.filter(
+					(look) => look.quest === undefined || !ended(look.quest),
+				);
+				sayListedLooks(peer, looksDir, holding(), standing, before);
+			});
+		};
+		first().catch(() => {
 			// The looks unreadable now: said at the first tick.
 		});
 	}

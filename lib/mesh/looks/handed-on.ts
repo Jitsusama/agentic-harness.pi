@@ -11,9 +11,12 @@
  * name, so a question asked before one stayed on the machine left.
  *
  * So the start that hands the rest on hands these on too: each look
- * the earlier session has standing names the fresh log's session, and
- * the cell that id gives, and is otherwise as it stood, its id and
- * place on the list among the rest.
+ * the earlier session has standing names the fresh log's session
+ * wherever it named the earlier one, and is otherwise as its file
+ * holds it, its id and place on the list among the rest. It named the
+ * earlier one as its session and its cell; as its address, where the
+ * session signed as itself; and as what it opens, where it is a look
+ * at the session's own window, which a parked question is.
  *
  * Only the fresh log a roll wrote is read so. A session forked from
  * another lives beside its source, which keeps its looks, and a fork
@@ -27,70 +30,144 @@
  * as they did before.
  */
 
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../../internal/record.ts";
-import { recordIndex } from "../../internal/session/rollover.ts";
+import { rolledFrom } from "../../internal/session/rollover.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
-import { type Look, looksIn, standingLooksListed } from "./looks.ts";
+import { type Look, standingLooksListed } from "./looks.ts";
+
+/** How many looks a handing on made its session's, and how many it could not. */
+export interface HandedOn {
+	/** Those written over to name the session. */
+	readonly handed: number;
+	/** Those that could not be written over, and stay the earlier one's. */
+	readonly stayed: number;
+}
 
 /**
  * When the log with `header`, whose branch is `branch`, rolled over:
- * when its record of the roll was written, the latest where it rolled
- * more than once. No time where it holds no record or the record says
- * none, and none where the header names another log than the record
- * says rolled, as a fork of the fresh log's does, or names none.
+ * when its record of the roll was written, the latest well formed
+ * where it holds several, which is the one its earlier session is
+ * read from. No time where it holds none or the record says none, and
+ * none where the header names another log than the record says
+ * rolled, as a fork of the fresh log's does, or names none.
  */
 export function rolledAt(branch: readonly unknown[], header: unknown): number {
-	const record = branch[recordIndex(branch)];
-	if (!(isRecord(record) && isRecord(record.data) && isRecord(header))) {
-		return Number.NaN;
+	if (!isRecord(header)) return Number.NaN;
+	for (let at = branch.length - 1; at >= 0; at--) {
+		const entry = branch[at];
+		const rolled = rolledFrom([entry]);
+		if (rolled === undefined) continue;
+		const written = isRecord(entry) ? entry.timestamp : undefined;
+		return header.parentSession === rolled.parentSession &&
+			typeof written === "string"
+			? Date.parse(written)
+			: Number.NaN;
 	}
-	const earlier = record.data.parentSession;
-	const written = record.timestamp;
-	return typeof earlier === "string" &&
-		header.parentSession === earlier &&
-		typeof written === "string"
-		? Date.parse(written)
-		: Number.NaN;
-}
-
-/** Hand the one look `listed` on to `to`; answers whether it was written. */
-export function handOn(_dir: string, _listed: Look, _to: string): boolean {
-	return false;
+	return Number.NaN;
 }
 
 /** Whether `look` stands on the person's list, unopened or opened. */
 const stands = (look: Look): boolean =>
 	look.state === "waiting" || look.state === "opened";
 
+/** What of a look says it is as it was listed: whose it is and how it stands. */
+const AS_LISTED = [
+	"session",
+	"state",
+	"raised",
+	"openedAt",
+	"resolvedAt",
+	"answeredAt",
+] as const;
+
+/**
+ * What `still`, a look at a window, opens once it is `to`'s: the new
+ * session's window where it opened `from`'s own, in each place it
+ * says so, and nothing where it opens anything else.
+ */
+function opening(
+	still: Record<string, unknown>,
+	from: string,
+	to: string,
+): Record<string, unknown> {
+	if (still.kind !== "terminal" || still.target !== from) return {};
+	const about = still.about;
+	return {
+		target: to,
+		...(isRecord(about) && about.target === from
+			? { about: { ...about, target: to } }
+			: {}),
+	};
+}
+
+/**
+ * Hand the one look `listed` on to `to`: its file, read again at
+ * once, written over as it holds it then, naming `to` wherever it
+ * named the session `listed` says. Answers whether it was written. It
+ * is not where the file is gone, torn or no longer as listed (he
+ * opened, answered or cleared it meanwhile, or another session took
+ * its place), since a write from the listing would undo that; the
+ * read and the write are not one step, so it narrows that and no
+ * more. Throws where the file can't be written.
+ */
+export function handOn(dir: string, listed: Look, to: string): boolean {
+	const file = join(dir, `${listed.id}.json`);
+	let still: unknown;
+	try {
+		still = JSON.parse(readFileSync(file, "utf8"));
+	} catch {
+		// Gone or torn since it was listed: nothing of it is handed on.
+		return false;
+	}
+	if (!isRecord(still)) return false;
+	if (!AS_LISTED.every((part) => still[part] === listed[part])) return false;
+	const from = listed.session;
+	const own = {
+		...still,
+		session: to,
+		...(still.address === sessionAddress(from)
+			? { address: sessionAddress(to) }
+			: {}),
+		cell: sessionAddress(to),
+		...opening(still, from, to),
+	};
+	writeWhole(file, `${JSON.stringify(own, null, 2)}\n`);
+	return true;
+}
+
 /**
  * Hand every look `from` has standing in `dir`, pointed at no later
  * than `rolled`, on to `to`, the session the roll made of it; answers
- * how many. No look is as early as a roll that says no time, so none
- * is handed on then. The folder is listed off the thread, and read
- * again only where that finds one to hand on, so each is written as
- * its file holds it then. A look that can't be written over throws,
- * and it and those not yet written stay as they stood.
+ * how many it handed on and how many it could not write over, which
+ * stay as they stood while the rest are tried. No look is as early as
+ * a roll that says no time, so the folder is not read for one. It is
+ * listed off the thread, and each look's own file is read again as it
+ * is written ({@link handOn}).
  */
 export async function handLooksOn(
 	dir: string,
 	from: string,
 	to: string,
 	rolled: number,
-): Promise<number> {
-	// Its own looks are its own already, and none is written over.
-	if (from === to) return 0;
-	const due = (look: Look): boolean =>
-		look.session === from && stands(look) && Date.parse(look.at) <= rolled;
-	if (!(await standingLooksListed(dir)).some(due)) return 0;
-	const handed = looksIn(dir).filter(due);
-	for (const look of handed) {
-		const own: Look = { ...look, session: to, cell: sessionAddress(to) };
-		writeWhole(
-			join(dir, `${look.id}.json`),
-			`${JSON.stringify(own, null, 2)}\n`,
-		);
+): Promise<HandedOn> {
+	// Its own looks are its own already, and no look is before no time.
+	if (from === to || Number.isNaN(rolled)) return { handed: 0, stayed: 0 };
+	const due = (await standingLooksListed(dir)).filter(
+		(look) =>
+			look.session === from && stands(look) && Date.parse(look.at) <= rolled,
+	);
+	let handed = 0;
+	let stayed = 0;
+	for (const look of due) {
+		try {
+			if (handOn(dir, look, to)) handed += 1;
+		} catch {
+			// It can't be written over: it stays, counted, and the rest are tried.
+			stayed += 1;
+		}
 	}
-	return handed.length;
+	return { handed, stayed };
 }
