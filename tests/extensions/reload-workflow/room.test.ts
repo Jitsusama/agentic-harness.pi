@@ -1267,7 +1267,11 @@ describe("a room's seat choosing its moment", () => {
 			room.follower?.consider(true);
 			await quietFor(LOOK_MS);
 			expect(room.asked, "held").toEqual([]);
-			expect(room.entries, "and nothing said of it").toEqual([]);
+			// Two asks and the looks between write what holds it once.
+			expect(
+				room.entries.map((entry) => entry.type),
+				"and what holds it is written once",
+			).toEqual(["reload-waiting"]);
 
 			release();
 			room.follower?.consider(true);
@@ -1756,6 +1760,24 @@ describe("a room's seat kept from the harness its node laid", () => {
 
 		expect(room.told).toHaveLength(2);
 		expect(room.told[1]).toContain(`${room.next} is laid`);
+	});
+
+	// 11 December: two seats that had each cut a work branch in their
+	// sprout's tree were asked to end their runs so they would follow,
+	// and nothing they left out could have let them.
+	it("tells a seat whose tree stands on a work branch how its stay ends", async () => {
+		const room = seat({ sproutHead: "ref: refs/heads/joel/a-work-branch\n" });
+
+		await until("it to tell its session", () => room.told.length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.told).toHaveLength(1);
+		expect(room.told[0]).toContain(
+			`It stays for now: its tree was cut as ${SPROUT} and stands on joel/a-work-branch, which a start made again would not take, and would begin outside it. It follows once that tree stands on the branch it was cut as again,`,
+		);
+		expect(room.told[0]).toMatch(
+			/ending a run changes nothing while the tree stands elsewhere\.$/u,
+		);
 	});
 
 	it("tells its session what its room lacks, where no start would bring its conversation back", async () => {

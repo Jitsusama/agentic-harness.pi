@@ -81,7 +81,13 @@ import {
 	whatRuns,
 } from "./lifecycle.ts";
 import { keepMcpServersAcrossReloads } from "./mcp.ts";
-import { followLaid, type RoomFollower, stopFollowingLaid } from "./room.ts";
+import {
+	followLaid,
+	LAID_ELSEWHERE,
+	laidSaid,
+	type RoomFollower,
+	stopFollowingLaid,
+} from "./room.ts";
 import {
 	COMMAND,
 	callOff,
@@ -253,6 +259,13 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 		laid = followLaid(pi, ctx, () => running, {
 			underWay: () => underWay,
 			prompting: () => prompts > 0,
+			// Read with the session's next turn, and starts none.
+			tell: (text) =>
+				pi.sendMessage({
+					customType: LAID_ELSEWHERE,
+					content: text,
+					display: false,
+				}),
 		});
 	});
 
@@ -342,6 +355,17 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 				if (!hostReloads()) throw new Error(HOSTED_RELOAD);
 				const text = requestHostedReload(ctx, params.reason, params.onto);
 				return { content: [{ type: "text", text }], details: { tree: null } };
+			}
+			// On a room a reload reads the same folder again, and only a
+			// start made again takes the harness its node laid: the seat's
+			// follower makes that start, so an ask to take up the newest
+			// harness is answered from where it stands and reloads nothing.
+			const stands = params.onto === undefined ? laid?.atRunsEnd() : undefined;
+			if (stands !== undefined) {
+				return {
+					content: [{ type: "text", text: laidSaid(stands) }],
+					details: { tree: null },
+				};
 			}
 			running = await whatRuns(settings);
 			const tree = treeToLoad(params.onto, running, ctx.cwd, homedir());

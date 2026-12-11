@@ -278,9 +278,27 @@ loads the install and the install is `main`.
     exit of 0 would end the hold and its window, where the parked
     code starts the command named. Taking it back leaves standing an
     exit a park armed before or since (`parked-exit.ts`).
-  - A node from before either ask is asked no more by that pi. Any
-    other refusal is said once, in the node's words, and asked again
-    ten minutes later.
+  - A node from before either ask is asked no more for the harness
+    then laid, and asked again for the next, since a node is laid
+    again too. Any other refusal is said in the node's words, and
+    asked again ten minutes later.
+  - A seat that stays says why, each reason once for each harness
+    laid, in a `reload-waiting` entry, and its own session is told
+    once for each harness laid: which is laid, which it runs, and
+    what keeps it. On 11 December a seat that stayed through three
+    lays had written of one, and seats asked to end their runs so
+    they would follow could not have: their sprout's tree stood on
+    a work branch, which their room's cut would not take. What a
+    start would lose now (a message waiting, a job out, a prompt
+    open, words typed, a reload, a carry or a move) is said the
+    same way; a run under way alone is not, since its own end asks
+    again. A seat kept by a moved tree is told the two roads: stand
+    the tree on the branch it was cut as, or move.
+  - The `reload` tool, asked for the newest harness on a seat whose
+    node laid another, reloads nothing and answers from the
+    follower: that the seat starts again as the run ends, or what
+    keeps it. A reload there read the folder the seat already ran
+    and said it had reloaded.
   - A `reload-restarting` entry names the harness it went for. A
     seat that finds itself started for the harness still laid, and
     not running it, stays as it is rather than start again each look.
