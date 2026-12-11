@@ -30,6 +30,10 @@ import {
 } from "../../../extensions/reload-workflow/room.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { sessionFolderOf } from "../../../lib/internal/quest/reopening/carried.ts";
+import {
+	BEGINS_ROADS,
+	BEGINS_UNTOLD,
+} from "../../../lib/internal/reload/begins-held.ts";
 import { spreadOf } from "../../../lib/internal/reload/follow.ts";
 import type { AgainAnswer } from "../../../lib/internal/reload/laid.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
@@ -282,6 +286,8 @@ function seat({
 			env: {
 				MYCELIUM_WORKER_SOCKET: SOCKET,
 				PI_ROOM_KEEPS_SESSIONS: "1",
+				// Its room says a start made again begins where it was made.
+				PI_ROOM_BEGINS_WHERE_HELD: "1",
 				...env,
 			},
 			link,
@@ -706,6 +712,62 @@ describe("a room's seat that stays on the code it runs", () => {
 		await until("it to quit as parked", () => room.quits.length === 1);
 
 		expect(room.order).toEqual(["take back", "name"]);
+	});
+
+	it("never asks where nothing says its start would begin where its conversation was made, and says why once", async () => {
+		const room = seat({ env: { PI_ROOM_BEGINS_WHERE_HELD: undefined } });
+
+		await quietFor(LOOK_MS * 3);
+
+		expect(room.order).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			`another harness is laid, and ${BEGINS_UNTOLD}, so it keeps the code it runs`,
+		]);
+		expect(room.told).toEqual([
+			`Another harness is laid for this room than this session runs: ${room.laid} is laid, ${room.was} runs. This session keeps the code it runs until that changes: ${BEGINS_UNTOLD}. ${BEGINS_ROADS}.`,
+		]);
+	});
+
+	it.each([
+		["no", "0"],
+		["yes in another word", "true"],
+		["so with more", "1 "],
+	])(
+		"never asks where its room says %s of where a start begins",
+		async (_what, said) => {
+			const room = seat({ env: { PI_ROOM_BEGINS_WHERE_HELD: said } });
+
+			await quietFor(LOOK_MS * 3);
+
+			expect(room.order).toEqual([]);
+			expect(room.quits).toEqual([]);
+		},
+	);
+
+	it("asks in its sprout's tree on a room that says nothing of where a start begins", async () => {
+		const room = seat({
+			sproutHead: `ref: refs/heads/${SPROUT}\n`,
+			env: { PI_ROOM_BEGINS_WHERE_HELD: undefined },
+		});
+
+		await until("it to quit as parked", () => room.quits.length === 1);
+
+		expect(room.order).toEqual(["take back", "name"]);
+	});
+
+	it("asks for one a carry brought on a room that says nothing of where a start begins", async () => {
+		const room = seat({
+			arrivedWhole: true,
+			env: {
+				PI_ROOM_BEGINS_CARRIED: "1",
+				PI_ROOM_BEGINS_WHERE_HELD: undefined,
+			},
+		});
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.whys()).toEqual([]);
 	});
 
 	it("asks on a room whose cut takes a tree that moved, while its sprout's branch stands", async () => {
