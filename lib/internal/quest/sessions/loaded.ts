@@ -11,6 +11,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { type Booted, machineBooted } from "../../machine/booted.ts";
 import { stateDir } from "../../paths.ts";
 import {
 	parseSessionRecord,
@@ -39,15 +40,28 @@ const SAFE_SESSION_ID = /^[A-Za-z0-9._-]+$/;
  * nobody brought back in that long is one nobody is waiting on, and
  * on 11 November 197 such sessions, lost over eight days, held 405
  * trees between them.
+ *
+ * Given it, a parked session counts too, from the later of its park
+ * and the machine's boot. While its marker stands a parked session is
+ * on the mesh, and holds its trees by that; a boot ends every marker,
+ * so until it is woken its record is the one sign of it left. On 10
+ * December a boot turned 55 parked sessions' trees from held to ended
+ * in the first sweep after it. Its park alone counts where the
+ * machine won't say when it booted. Nothing says which boot a park
+ * was in, so every later boot counts it again for as long, and a
+ * record closed for good while parked still reads parked: both keep
+ * a tree longer than they need, never shorter. With no `lostSince`
+ * a parked session isn't counted at all.
  */
 export async function sessionsNobodyClosed(
 	dir: string = sessionRegistryDir(),
 	lostSince?: number,
+	booted: Booted = machineBooted,
 ): Promise<ReadonlySet<string>> {
 	const records = await everyRecord(dir);
 	return new Set(
 		records
-			.filter((record) => nobodyClosed(record, lostSince))
+			.filter((record) => nobodyClosed(record, lostSince, booted))
 			.map((record) => record.sessionId),
 	);
 }
@@ -77,10 +91,18 @@ export async function foldersOfSessionsNobodyClosed(
 		);
 }
 
-function nobodyClosed(record: SessionRecord, lostSince?: number): boolean {
+function nobodyClosed(
+	record: SessionRecord,
+	lostSince?: number,
+	booted?: Booted,
+): boolean {
 	if (!record.closedAt) return true;
-	if (!wasLost(record)) return false;
-	return lostSince === undefined || Date.parse(record.closedAt) >= lostSince;
+	const closed = Date.parse(record.closedAt);
+	if (wasLost(record)) return lostSince === undefined || closed >= lostSince;
+	if (record.endReason !== "parked" || lostSince === undefined) return false;
+	// A park is held from the boot where that came later: the boot ended
+	// its marker, and with it the one sign the mesh had of the session.
+	return Math.max(closed, booted?.() ?? Number.NEGATIVE_INFINITY) >= lostSince;
 }
 
 /** Every session record that reads, in no order. */
