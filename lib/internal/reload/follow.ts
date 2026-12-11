@@ -235,8 +235,8 @@ export type Unwatch = () => void;
  * A version is named by its commit, so the folders' names say the move.
  *
  * A version removed from under a session is a move as well: its folder
- * is gone while the link leads on, so it is known by the folder of
- * versions it sat in, which still stands.
+ * is gone while the link leads on, so it is known by where it sat
+ * beneath the nearest folder above it that still stands.
  */
 export function missedMove(running: string, link: string): Moved | undefined {
 	if (!isLink(link)) return undefined;
@@ -250,7 +250,6 @@ export function missedMove(running: string, link: string): Moved | undefined {
 		return undefined;
 	}
 	const was = realOrRemoved(running);
-	if (was === undefined) return undefined;
 	// Both by their real paths: node names the running code so, while the
 	// settings name the link as written, through any linked folder above it.
 	if (installOfVersion(was) !== install) return undefined;
@@ -260,19 +259,21 @@ export function missedMove(running: string, link: string): Moved | undefined {
 
 /**
  * The real path of `folder`, or, where it has been removed, the path it
- * had in the folder it sat in; nothing where that is gone too.
+ * had beneath the nearest folder above it that still stands.
  */
-function realOrRemoved(folder: string): string | undefined {
-	try {
-		return realpathSync(folder);
-	} catch {
-		// Removed, or never there: named by where it sat, below.
-	}
-	try {
-		return join(realpathSync(dirname(folder)), basename(folder));
-	} catch {
-		// The folder it sat in is gone as well: nothing says whose it was.
-		return undefined;
+function realOrRemoved(folder: string): string {
+	const gone: string[] = [];
+	let standing = folder;
+	for (;;) {
+		try {
+			return join(realpathSync(standing), ...gone);
+		} catch {
+			// Removed, or never there: named by where it sat, a folder up.
+		}
+		const above = dirname(standing);
+		if (above === standing) return folder;
+		gone.unshift(basename(standing));
+		standing = above;
 	}
 }
 
