@@ -30,7 +30,16 @@ apart from every act, so nothing that trusts the person's
 nothing of its own would be lost: a background job out, a lease
 it or its hands hold, a rebase halted in a tree it holds, a
 message queued, a prompt open or words typed each refuse at
-once. So does a tree a room wouldn't take. A steer may hold
+once. So does a tree a room wouldn't take. A carry a node chose
+is refused too while a window is open on a hosted conversation,
+as its host says at that moment
+(`peer/ordered-holds.ts`): nobody asked for it, so it takes no
+conversation from under a window open as it looks. A window
+joined after its last look is carried from under, and the hold
+binds an honest node alone, since who chose a carry is the
+steer's own word.
+One the session asked of itself or an orchestrator ordered is
+held by no window. A steer may hold
 `takes`, a string: the line the room it goes to declared of
 its own pi-carry (`pi-carry takes`,
 [`lib/internal/carry/arrival-takes.ts`](../../../lib/internal/carry/arrival-takes.ts)),
@@ -50,7 +59,14 @@ minutes, and its own leases then count too. A background
 command that only waits and reads, such as a loop polling a
 log, refuses nothing: the close stops it, and a note written
 into the conversation before it is carried names each one, so
-it reads on arrival what to start again. A refusal says why
+it reads on arrival what to start again. Another names the git
+repositories under the session's folders that the carry names
+nowhere, and the peer that ordered the carry is sent the same
+lines as news in the session's name, as the carry begins and
+so also where it is refused after
+([`lib/internal/carry/stays-unnamed.ts`](../../../lib/internal/carry/stays-unnamed.ts));
+a carry a node chose or the session asked of itself tells no
+peer. A refusal says why
 on screen, takes up a run it ended, and writes
 `<session>.refused.json` beside where its done file would go,
 in this machine's handover whoever chose the carry, holding only

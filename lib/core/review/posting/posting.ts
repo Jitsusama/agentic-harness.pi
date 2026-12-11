@@ -53,6 +53,7 @@ import {
 	LANDS_A_REVIEW,
 	saysAReviewIsPosted,
 } from "./says-to-post-a-review.ts";
+import { asksWhyNotPosted } from "./why-not-posted.ts";
 
 /** A word that says to post, as a person says it to another. */
 const SAYS_TO_POST = new RegExp(
@@ -87,7 +88,8 @@ function saysNotToPost(line: string): boolean {
 
 /**
  * Whether what the person typed says to post: "post them", "yes post
- * it", "send those", "go ahead". The word alone is heard, as a whole
+ * it", "send those", "go ahead", or asks why something was not posted
+ * (why-not-posted.ts). The word alone is heard, as a whole
  * word and outside a quoted line, so that a line typed about something
  * else opens nothing; and nothing is heard where any line says not to
  * ("don't post them yet"), whatever else is said beside it, since a
@@ -99,8 +101,11 @@ export function asksToPost(typed: string): boolean {
 	const lines = typed
 		.split("\n")
 		.filter((line) => !line.trim().startsWith(">"));
+	// The no of a question why something was not posted turns nothing
+	// down: that question, read whole, holds no other.
 	return (
-		lines.some((line) => SAYS_TO_POST.test(line)) && !lines.some(saysNotToPost)
+		lines.some((line) => SAYS_TO_POST.test(line) || asksWhyNotPosted(line)) &&
+		!lines.some((line) => saysNotToPost(line) && !asksWhyNotPosted(line))
 	);
 }
 
@@ -509,6 +514,26 @@ export function isNamed(
 		page?.host === undefined ||
 		named.host === page.host
 	);
+}
+
+/**
+ * Whether the pages `one` and `other` are on one host, where both
+ * say one: what is kept for a change by {@link changeKey}, which
+ * holds no host, and lets a post go is held to this as well.
+ */
+export function onOneHost(
+	one: string | undefined,
+	other: string | undefined,
+): boolean {
+	const first = hostOf(one);
+	const second = hostOf(other);
+	return first === undefined || second === undefined || first === second;
+}
+
+/** The host a page is on, in small letters, where it is a link. */
+function hostOf(page: string | undefined): string | undefined {
+	if (page === undefined || !URL.canParse(page)) return undefined;
+	return new URL(page).hostname.toLowerCase() || undefined;
 }
 
 /** An author whose changes the person lets his sessions post on. */

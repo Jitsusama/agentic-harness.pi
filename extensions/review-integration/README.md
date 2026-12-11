@@ -178,6 +178,29 @@ for nothing that any line of them turns down. The ask is one
 the process heard itself, never one read from the session's log,
 and it lapses after a day.
 
+Once a review of a change has gone on a word they typed here, an
+ask for it or a word to post one shown, that word reaches the
+session's later reviews of the same change, a day from when they
+typed it (`Went` in `asked.ts`). On 11 December a session whose
+reviews had gone on a "post it" held its follow-up approval of one
+of those changes for a second "post it", the third time that day
+the person was rung for a word they had given. A later review
+says which line it went on; they are told in their window what is
+going, what it follows and what went; and the session is told to
+say why the verdict changed. It is held to the head the session
+read, as an ask is. It reaches no other change, no remark sent
+with `review_say`, no other session, and nothing once the change
+is merged or closed, and no change of the same name on another
+host. A newer word of theirs for the change takes its place, a
+day from that one; a review that goes on the word renews
+nothing. A send that failed ends it, since it may have landed.
+Any line of theirs that holds a post back ends it, read broadly
+(`holds-a-post-back.ts`), since here a no that is missed would
+post: one typed while a send is under way keeps nothing once it
+lands. A review written in a run another's words began goes on
+it as one written in their own run does, as on their ask.
+Nothing of it is kept while pi starts again.
+
 A typed ask outlives pi starting again (`asked-kept.ts`): the hosts
 that hold sessions start again several times a day, and each start
 cost the person a second word for a review already under way. What
@@ -323,7 +346,12 @@ verdict, and each thread it resolves or reopens and each reaction
 came after the showing or in the run that showed it, and holds a
 word that says to post (post,
 send, publish, submit, ship, go ahead, or land with a review as
-what is landed), outside a quoted line. A
+what is landed), outside a quoted line, or it asks why a review
+was not posted: on 11 December "why the fuck did you not post?"
+was read as a no, and they had to type "post it". That question
+is read whole and narrowly (`why-not-posted.ts`): the line opens
+with it, it is of the session's post and of a review, and nothing
+after it keeps the post for them. A
 later line of theirs without one closes it. Whether a line that
 holds one is a question, or says not to, is the session's to read
 as a person would: no list of words turns a line down. A remark

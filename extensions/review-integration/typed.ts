@@ -11,7 +11,9 @@
  * `review_draft` has rendered a draft in the session's window, a line
  * he then types there that says to post (lib/core/review/posting/posting.ts)
  * lets that draft be published, as it was shown and with the verdict
- * it was shown with, once. He names no change and no verdict.
+ * it was shown with, once. He names no change and no verdict. Once
+ * it has gone, that word reaches the session's later reviews of the
+ * same change for a day, unshown (`Went` in asked.ts).
  *
  * What the program holds to, since the session's own word for any of
  * it would be the model's:
@@ -126,8 +128,11 @@ import {
 	hasPersonsWindow,
 	noteAsk,
 	noteRunEnd,
+	noteSendFailed,
 	noteStartedAsk,
+	noteWentOnWord,
 	pointedAt,
+	wordsEnded,
 } from "./asked.ts";
 import {
 	begunByOthers,
@@ -526,6 +531,11 @@ export function asItStands(state: Marked, head?: string): DraftAsShown {
 	};
 }
 
+/** Whether the person has typed a line in `ctx`'s window, whatever it said. */
+export function hasTypedHere(ctx: ExtensionContext): boolean {
+	return heard(ctx).last !== undefined;
+}
+
 /**
  * The draft of this id holds something in `ctx`'s session: a line
  * typed from here on may be about it.
@@ -645,11 +655,14 @@ export function typedGrant(
 	ctx: ExtensionContext,
 	change: ChangeRef,
 	draft: DraftAsShown,
+	url?: string,
 ): TypedGrant | Lacking {
 	const line = standing(ctx, draft);
 	if ("lacks" in line) return line;
 	const what = `${called(draft.verdict)} on ${change.label}, as shown,`;
 	const typed = `"${line.text.slice(0, LINE_MOST)}"`;
+	const reviewed = { change, ...(url === undefined ? {} : { url }) };
+	const ended = wordsEnded(ctx);
 	return {
 		sending() {
 			line.used.add(draft.id);
@@ -658,6 +671,8 @@ export function typedGrant(
 		done(guard, landed) {
 			if (!line.used.has(draft.id)) return undefined;
 			if (landed === 0) {
+				// No earlier word of theirs reaches another send either.
+				noteSendFailed(ctx, reviewed);
 				return `The line the person typed is used for ${change.label}, though nothing is known to have landed: a send that failed may have. Posting here again takes another line of theirs.`;
 			}
 			reportGuard({
@@ -666,7 +681,21 @@ export function typedGrant(
 				title: `Posted ${what} on the person's typed word`,
 				body: line.text,
 			});
-			return `Posted ${what} because the person typed: ${typed}. That line is used for this draft: posting here again takes another line of theirs.`;
+			// That word reaches the session's later reviews of the change.
+			const later = noteWentOnWord(
+				ctx,
+				{
+					...reviewed,
+					...(draft.verdict === undefined ? {} : { verdict: draft.verdict }),
+				},
+				line,
+				ended,
+			);
+			const next =
+				later === undefined
+					? ": posting here again takes another line of theirs."
+					: `, and ${later}`;
+			return `Posted ${what} because the person typed: ${typed}. That line is used for this draft${next}`;
 		},
 	};
 }

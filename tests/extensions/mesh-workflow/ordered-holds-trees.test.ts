@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { orderedHolds } from "../../../extensions/mesh-workflow/ordered-carry.ts";
+import { orderedHolds } from "../../../extensions/mesh-workflow/peer/ordered-holds.ts";
 import { createBoard } from "../../../lib/mesh/lease.ts";
 
 // What reading the trees a session holds throws, or the trees it reads,

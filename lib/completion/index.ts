@@ -10,22 +10,34 @@
  * This barrel supplies pi's own: it resolves `completeSimple` from
  * pi-ai's compat subpath, so callers make the two-argument call.
  *
+ * A completion that names no model asks the one the package's config
+ * names as its side model (settings.ts), ahead of a guess by name.
+ * It also keeps the machine's memory of gone models, a file in the
+ * package's data folder, which every side completion that brings none
+ * of its own reads and adds to, so a model a provider has retired is
+ * asked once a day on the machine rather than before every completion.
+ *
  * The compat subpath holds `completeSimple` in pi 0.80.x. The
  * specifier is held in a variable so the typechecker treats the
  * dynamic import as untyped rather than trying to resolve a
  * subpath the older typecheck dependency lacks.
  */
 
+import { join } from "node:path";
+import { dataDir } from "../internal/paths.ts";
+import { type GoneModels, rememberGoneModels } from "./gone.ts";
 import {
 	type InvestigationRequest,
 	type InvestigationResult,
 	runInvestigation as runInvestigationWith,
 } from "./investigate.ts";
+import { settledSideModel, withSideModel } from "./settings.ts";
 import {
 	runSideCompletion as runSideCompletionWith,
 	type SideCompletionRequest,
 	type SideCompletionResult,
 } from "./side.ts";
+
 import type { CompatModule, CompletionRegistry } from "./types.ts";
 
 export type {
@@ -50,12 +62,24 @@ async function completeSimple(
 	return run(...args);
 }
 
+/**
+ * The machine's memory of gone models. It reads its file at each
+ * check, so one opened per completion knows what every session wrote.
+ */
+function goneOnMachine(): GoneModels {
+	return rememberGoneModels(join(dataDir("completion"), "gone-models.json"));
+}
+
 /** Run one completion off the agent's loop, through pi's own model call. */
 export async function runSideCompletion(
 	registry: CompletionRegistry,
 	request: SideCompletionRequest,
 ): Promise<SideCompletionResult> {
-	return runSideCompletionWith(registry, request, completeSimple);
+	return runSideCompletionWith(
+		registry,
+		await onMachine(request),
+		completeSimple,
+	);
 }
 
 /** Run a bounded tool-using loop off the agent's loop, through pi's own model call. */
@@ -63,5 +87,29 @@ export async function runInvestigation(
 	registry: CompletionRegistry,
 	request: InvestigationRequest,
 ): Promise<InvestigationResult> {
-	return runInvestigationWith(registry, request, completeSimple);
+	return runInvestigationWith(
+		registry,
+		await onMachine(request),
+		completeSimple,
+	);
+}
+
+/**
+ * `request` with the machine's side model and memory of gone models,
+ * and a setting that can't be read said among its notices. The
+ * caller keeps what it has said, so each is said once a session.
+ */
+async function onMachine<
+	T extends SideCompletionRequest | InvestigationRequest,
+>(request: T): Promise<T> {
+	const settled = await settledSideModel();
+	if (settled.warning !== undefined) {
+		request.onNotice?.(
+			`Side model setting not read: ${settled.warning}. The side model is guessed by name instead.`,
+		);
+	}
+	return {
+		...withSideModel(request, settled),
+		gone: request.gone ?? goneOnMachine(),
+	};
 }
