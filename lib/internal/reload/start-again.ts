@@ -52,10 +52,11 @@ export interface StartAgain {
 	 * stays, and its words are in the answer's why. Asked of a seat
 	 * already leaving, `before` runs all the same and the answer says
 	 * it is leaving. `behind` is why the carry asking found the session
-	 * too far behind its install to go as it is: a follower that reloads
-	 * a session onto what its install has now does so only when told
-	 * it, since inside that bar the carry goes on the code it runs; a
-	 * room's seat starts again whatever it is told.
+	 * too far behind its install to go as it is, or why it couldn't read
+	 * how far behind it is: a follower that reloads a session onto what
+	 * its install has now does so only when told either, since inside
+	 * that bar the carry goes on the code it runs; a room's seat starts
+	 * again whatever it is told.
 	 */
 	now(before?: () => void, behind?: string): Promise<StartAgainAnswer>;
 	/**
@@ -94,7 +95,7 @@ export interface StartAgainAsked {
 	/**
 	 * Ask it to start the session again now, `back` run just before it
 	 * leaves and `behind` how far behind its install the carry found it,
-	 * where too far; nothing where nothing follows it.
+	 * where too far or unread; nothing where nothing follows it.
 	 */
 	readonly again: (
 		back: () => void,
@@ -141,7 +142,10 @@ export interface AgainFirst {
  * is, a clause of its own, read before it asked and handed to the
  * ask: one that stays, for whatever reason, then has the carry
  * refused, for that and for why it couldn't reload, and nothing is
- * said beside it.
+ * said beside it. `unread` is why the carry couldn't read how far
+ * behind the session is, handed to the ask where `behind` is nothing
+ * so that what follows reloads it all the same; it refuses nothing,
+ * and a session that stays goes on the harness it runs.
  */
 export async function startAgainFirst(
 	again: (
@@ -151,10 +155,11 @@ export async function startAgainFirst(
 	back: () => void,
 	carry: string,
 	behind?: string,
+	unread?: string,
 ): Promise<AgainFirst> {
 	let answer: StartAgainAnswer | undefined;
 	try {
-		answer = await again(back, behind);
+		answer = await again(back, behind ?? unread);
 	} catch (error) {
 		const why = error instanceof Error ? error.message : String(error);
 		answer = { leaving: false, why };

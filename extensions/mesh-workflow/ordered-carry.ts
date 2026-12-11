@@ -68,7 +68,10 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { automatedText } from "../../lib/internal/automated.ts";
-import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
+import {
+	behindItsInstall,
+	unreadBehind,
+} from "../../lib/internal/carry/current-code.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import { writeRefused } from "../../lib/internal/carry/ordered.ts";
@@ -270,7 +273,7 @@ export interface OrderedCarryHost {
 	 * or where nothing follows any more by the time it would be asked.
 	 */
 	readonly behind?: () => string | undefined;
-	/** Why how far behind its install it is can't be read (current-code.ts). */
+	/** Why that can't be read, read with it: refuses nothing, asks a reload. */
 	readonly unread?: () => string | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
@@ -344,6 +347,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 	const lookMs = host.lookMs ?? ORDERED_LOOK_MS;
 	const refuseMs = host.refuseMs ?? REFUSE_WRITE_MS;
 	const behind = host.behind ?? (() => behindItsInstall(packageRoot()));
+	const unread = host.unread ?? (() => unreadBehind(packageRoot()));
 	const carryOf = (ordered: OrderedCarry) => {
 		const session = host.session();
 		return wordsOf(ordered, session && sessionAddress(session));
@@ -509,9 +513,11 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		// Both read once, before anything is waited on: a follower that
 		// starts or stops while the holds are read changes neither, and a
 		// bar passed since refuses nothing. Where something follows, the
-		// session is asked to reload first rather than refused here.
+		// session is asked to reload first rather than refused here, as it
+		// is where how far behind it is can't be read, which refuses nothing.
 		const follows = host.followed?.() === true;
 		const lagged = behind();
+		const doubt = lagged === undefined ? unread() : undefined;
 		const before = allOf([
 			await host.holds(false, ordered),
 			follows ? undefined : lagged,
@@ -541,13 +547,13 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			taken.held.release();
 			const put = () => back(taken.ended);
 			const carry = opening(carryOf(ordered).a);
-			const first = await startAgainFirst(host.again, put, carry, lagged);
-			if (first.say !== undefined) sayAndKeep(first.say);
+			const went = await startAgainFirst(host.again, put, carry, lagged, doubt);
+			if (went.say !== undefined) sayAndKeep(went.say);
 			// It stays on a harness its install left too long ago to go on.
-			if (first.refuse !== undefined) {
-				return refuse(taken, ordered, first.refuse);
+			if (went.refuse !== undefined) {
+				return refuse(taken, ordered, went.refuse);
 			}
-			if (first.leaving) {
+			if (went.leaving) {
 				// Its node waits on for the start, so nothing is refused or said
 				// carried; a seat whose quit didn't hold takes the order again.
 				taken.settled = true;

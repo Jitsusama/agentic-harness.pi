@@ -13,8 +13,8 @@
  * stays open. So does one still running a harness its install left long
  * ago (lib/internal/carry/current-code.ts), so it carries only once it
  * reloads onto current code. A person's Carry (pausing.ts) and an
- * ordered one (ordered-carry.ts's orderedHolds) ask the same before they
- * end or wait on its run, so a refusal costs no run, and say so
+ * ordered one (ordered-carry.ts, at its first look) read the same before
+ * they end or wait on its run, so a refusal costs no run, and say so
  * (`judged`), so the check here, kept for any caller that doesn't,
  * never refuses once the run they ended is gone.
  *
