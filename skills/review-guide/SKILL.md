@@ -404,9 +404,13 @@ merged, where that is safe, and says in one line what became of it. It
 takes the branch from origin and from the checkout only for a change a
 tool on this machine proposed, with no open change based on it or
 proposing it too, and only while origin still has it at the commit
-that merged. Anything else stays, and the line says why. Where it
-stays for a reason that has passed, confirm nothing is based on the
-branch, then delete it.
+that merged. A branch another merged change was based on or proposed
+stays too, taken for one kept beyond this change. Anything else stays,
+and the line says why. Where it stays for a reason that has passed,
+confirm nothing is based on the branch and that it is not one the
+repository keeps, then delete it. A line naming a commit says where a
+branch that went stood: `git push origin <commit>:refs/heads/<branch>`
+puts a wrong one back.
 
 Merging the bottom of a stack retargets nothing on its own. Read
 `review_see stack` afterwards and check each remaining change points at

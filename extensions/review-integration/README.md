@@ -39,8 +39,14 @@ provider says a merged branch is the merge's to end
 origin under a lease naming the commit that merged, and from the
 checkout where trunk has all of it, only for a change a tool on
 this machine proposed with no open change based on it or
-proposing it too. Anything else stays, and the answer's one line
-says why. A branch that can't be ended never fails the merge.
+proposing it too. A branch another merged change was based on
+or proposed stays as well: it is taken for one kept beyond this
+change, a staging or release line, though a first change from
+such a branch is not told from a topic's. Anything else stays,
+and the answer's one line says why; one that went is named with
+the commit it stood at, so a wrong one can be put back by it. A
+branch that can't be ended never fails the merge, and its host
+is waited on for twenty seconds a question, no longer.
 
 ## Whose Change It Is Decides What Is Posted
 

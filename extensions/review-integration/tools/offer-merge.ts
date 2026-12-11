@@ -174,7 +174,15 @@ async function endBranchOf(
 	checkout: string | undefined,
 ): Promise<BranchEnding | undefined> {
 	if (bound.capabilities.authoring?.endsMergedBranch !== true) return undefined;
-	if (!read?.head) return undefined;
+	if (!read?.head) {
+		// Not silence, which is for a host that ends no branch: this one
+		// stays, and the line is what sends its reader back for it.
+		return {
+			remote: false,
+			local: false,
+			said: "Its branch stays, since the change couldn't be read again to name it.",
+		};
+	}
 	const branch = read.head;
 	const changes = bound.provider.changes;
 	return await endMergedBranch(branchEndExec, checkout, {
@@ -198,7 +206,30 @@ async function endBranchOf(
 				return undefined;
 			}
 		},
-		kept: async () => false,
+		kept: async () => {
+			if (!changes?.list) return undefined;
+			try {
+				// One based on it is enough; of two proposing it, one is this.
+				const [based, proposed] = await Promise.all([
+					changes.list(change.repo, {
+						state: "merged",
+						base: branch,
+						limit: 1,
+					}),
+					changes.list(change.repo, {
+						state: "merged",
+						head: branch,
+						limit: 2,
+					}),
+				]);
+				return (
+					based.length > 0 || proposed.some((other) => other.url !== read.url)
+				);
+			} catch {
+				// Unread, so the branch stays: it may be one that is kept.
+				return undefined;
+			}
+		},
 	});
 }
 

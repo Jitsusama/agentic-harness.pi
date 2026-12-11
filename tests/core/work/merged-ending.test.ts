@@ -357,7 +357,7 @@ describe("the branch of a change that has just merged", () => {
 			change,
 		);
 
-		expect(ended.remote).toBe(false);
+		expect(ended.remote, "said as gone from the remote").toBe(false);
 		expect(ended.said).toContain(
 			`Its branch ${BRANCH} stays on origin, which couldn't be read (fatal: unable to access the remote)`,
 		);
@@ -419,7 +419,7 @@ describe("the branch of a change that has just merged", () => {
 		const ended = await endMergedBranch(breaking, checkout, change);
 
 		expect(ended.remote, "said as gone from the remote").toBe(true);
-		expect(ended.local).toBe(false);
+		expect(ended.local, "said as gone from the checkout").toBe(false);
 		expect(ended.said).toContain(
 			"went from origin, and stays in this checkout",
 		);
