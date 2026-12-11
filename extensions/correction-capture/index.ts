@@ -23,6 +23,7 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import { runSideCompletion } from "../../lib/completion/index.ts";
+import { sayingOnce } from "../../lib/completion/told.ts";
 import {
 	condenseTranscript,
 	distillSystemPrompt,
@@ -66,6 +67,9 @@ function sayForSkill(
 }
 
 export default function correctionCapture(pi: ExtensionAPI) {
+	// What the side model has said of a model it can't ask, said once a
+	// session however often a lesson is drafted.
+	const noticed = new Set<string>();
 	let store: RuleStore | null = null;
 	function ruleStore(): RuleStore {
 		if (!store) {
@@ -250,6 +254,7 @@ export default function correctionCapture(pi: ExtensionAPI) {
 				systemPrompt: distillSystemPrompt(),
 				prompt: distillUserPrompt(transcript, params.focus),
 				current: ctx.model,
+				onNotice: sayingOnce(noticed, (text) => ctx.ui.notify(text, "warning")),
 				signal,
 			});
 			if (!completion.ok) {
