@@ -13,6 +13,9 @@
  *
  * What is said, in order:
  *
+ * - `page`, first and once, only where the newest were asked for by
+ *   a count: the count, and where asked the entry read before and
+ *   that each entry is lean. The program says it, not `following`;
  * - `header`: the log's first line, where it is a session's;
  * - `entry`: each entry the log holds, in the order written and
  *   unchanged, the ones holding no words too. Nothing is left out and
@@ -165,10 +168,21 @@ export type RecordWindow = Pick<RecordAsk, "last" | "before" | "lean">;
 
 /**
  * The line that says an answer is a page of the newest, or nothing
- * where the ask named no count.
+ * where the ask named no count. It is said before the header, so an
+ * asker whose count never reached a reader (an older reader refuses
+ * it, but a node between may drop it) tells a page from the whole
+ * log by its first line: a `page` first means a page follows, and
+ * any other first line the whole log, oldest first. `lean` alone
+ * says none: it cuts each entry and pages nothing.
  */
-export function pageLine(_window: RecordWindow): RecordLine | undefined {
-	return undefined;
+export function pageLine(window: RecordWindow): RecordLine | undefined {
+	if (window.last === undefined) return undefined;
+	return {
+		type: "page",
+		last: window.last,
+		...(window.before === undefined ? {} : { before: window.before }),
+		...(window.lean === true ? { lean: true as const } : {}),
+	};
 }
 
 /** Why an ask is none. */
