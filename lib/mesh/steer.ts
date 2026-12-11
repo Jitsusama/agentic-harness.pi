@@ -182,7 +182,10 @@ export const NOT_THE_PERSONS_STEER =
  * outside the window, as extensions/mesh-workflow/steer.ts frames them.
  * They come under the harness's header, whose reason says so; logs
  * hold them from before they did, in frames with no header, which
- * without this read as the person's words.
+ * without this read as the person's words. So do words a program
+ * sent under the person's name that open with that header, whatever
+ * its reason: the header says no human wrote them, and a person's own
+ * words that merely quote it further in stay theirs.
  */
 export function isOthersSteerText(text: string): boolean {
 	if (automatedReasonOf(text)?.endsWith(NOT_THE_PERSONS_STEER) === true) {
@@ -193,7 +196,11 @@ export function isOthersSteerText(text: string): boolean {
 	const at = text.indexOf(ASKING_FROM_OUTSIDE);
 	const closed = text.indexOf("]");
 	if (at < 0 || (closed >= 0 && closed < at)) return false;
-	return !PERSON_ASKERS.has(text.slice(1, at).toLowerCase());
+	if (!PERSON_ASKERS.has(text.slice(1, at).toLowerCase())) return true;
+	// Under the person's name, yet opening with the harness's header: a
+	// program put them there, as a launcher reopening every session
+	// after a restart does, and nobody typed them.
+	return closed >= 0 && automatedReasonOf(text.slice(closed + 1)) !== undefined;
 }
 
 /**
