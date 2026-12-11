@@ -17,11 +17,14 @@
 import type { ConcludedEvent } from "../../lib/internal/quest/fields/concluded.ts";
 import type { LineNotice } from "../../lib/internal/session/line-notice.ts";
 import type { NoModelEvent } from "../../lib/internal/session/no-model.ts";
+import { isAddress, sessionAddress } from "../../lib/mesh/address.ts";
 import { homeOf } from "../../lib/mesh/group.ts";
 import type { Message } from "../../lib/mesh/message.ts";
 import { senderIdentity } from "../../lib/mesh/message.ts";
+import { oneLine } from "../../lib/mesh/one-line.ts";
 import type { Peer } from "../../lib/mesh/peer.ts";
 import type { Presence } from "../../lib/mesh/presence.ts";
+import type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
 import { stoppedBy } from "../../lib/mesh/stop.ts";
 import { idNamed } from "../../lib/mesh/thread.ts";
 import type { Transport } from "../../lib/mesh/transport.ts";
@@ -106,6 +109,39 @@ export function tellAsker(
 		notice.question === undefined
 			? undefined
 			: questionNamed(transport, notice.question),
+	);
+}
+
+/** An ordered carry, as far as telling whoever ordered it needs. */
+export type OrderedBy = Pick<OrderedCarry, "by" | "to" | "itself">;
+
+/**
+ * Tell the peer that ordered this session's carry what the carry says
+ * as it begins, whole, in the lines the session itself is told, so
+ * the words claim nothing of a carry that is refused after;
+ * nothing, as `tellOrchestrator`. Nothing too for a carry no peer
+ * ordered: one the session asked of itself, one a machine's node
+ * chose, or one whose `by` is no peer's address.
+ */
+export function tellOrderer(
+	peer: Peer | undefined,
+	transport: Transport,
+	ordered: OrderedBy,
+	said: string,
+	everyone: readonly Presence[],
+): Message | undefined {
+	if (!peer || ordered.itself) return undefined;
+	const own = sessionAddress(peer.session);
+	const by = ordered.by.toUpperCase();
+	// A node's own name has no address's shape, so it is told nothing.
+	if (by === own || !isAddress(by)) return undefined;
+	return told(
+		peer,
+		by,
+		transport,
+		everyone,
+		"fyi",
+		`${own}, whose carry to ${oneLine(ordered.to)} you ordered, is told this as its carry begins:\n${said}`,
 	);
 }
 
