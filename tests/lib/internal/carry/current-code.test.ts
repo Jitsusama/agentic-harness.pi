@@ -3,6 +3,7 @@
 import {
 	lutimesSync,
 	mkdirSync,
+	rmSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -354,6 +355,80 @@ describe("how far behind its install a session is, where that can't be read", ()
 		);
 		expect(behindItsInstall(running, NOW), "and a doubt refuses nothing").toBe(
 			undefined,
+		);
+	});
+
+	it("is unsaid of a version gone whose name says the commit its install has now, built again", () => {
+		const root = install({
+			versions: { [`versions/${LATEST}+1795770000`]: minutes(10) },
+			current: `versions/${LATEST}+1795770000`,
+			moved: minutes(2),
+		});
+
+		expect(
+			unreadBehind(join(root, "versions", LATEST), NOW),
+			"one commit runs the same code in each folder",
+		).toBeUndefined();
+	});
+
+	it("is unsaid of a version gone where its install's link names nothing either", () => {
+		const root = install({
+			versions: { [`versions/${OLD}`]: minutes(3000) },
+			current: `versions/${NEXT}`,
+			moved: minutes(1),
+		});
+
+		expect(
+			unreadBehind(join(root, "versions", LATEST), NOW),
+			"nothing is there to come up to",
+		).toBeUndefined();
+	});
+
+	it("is said where its install has no folder of records at all, and refuses nothing", () => {
+		const root = install({
+			versions: {
+				[`versions/${OLD}`]: minutes(3000),
+				[`versions/${LATEST}`]: minutes(3),
+			},
+			current: `versions/${LATEST}`,
+			moved: minutes(2),
+		});
+		rmSync(join(root, "retired"), { recursive: true });
+		const running = join(root, "versions", OLD);
+
+		expect(unreadBehind(running, NOW)).toBe(
+			`its install keeps no record of when it left harness ${OLD.slice(0, 12)} for ${LATEST.slice(0, 12)}, so how far behind it is can't be read`,
+		);
+		expect(behindItsInstall(running, NOW)).toBeUndefined();
+	});
+
+	it("hands over to too far behind a millisecond past the bar, where only its link's time says when it left", () => {
+		const versions = {
+			[`versions/${OLD}`]: minutes(3000),
+			[`versions/${LATEST}`]: minutes(2000),
+		};
+		const at = install({
+			versions,
+			current: `versions/${LATEST}`,
+			moved: BEHIND_FOR_MS,
+		});
+		const past = install({
+			versions,
+			current: `versions/${LATEST}`,
+			moved: BEHIND_FOR_MS + 1,
+		});
+
+		expect(
+			unreadBehind(join(at, "versions", OLD), NOW),
+			"unread at the bar itself",
+		).toBeDefined();
+		expect(behindItsInstall(join(at, "versions", OLD), NOW)).toBeUndefined();
+		expect(
+			unreadBehind(join(past, "versions", OLD), NOW),
+			"read as too far behind past it",
+		).toBeUndefined();
+		expect(behindItsInstall(join(past, "versions", OLD), NOW)).toBe(
+			refusal(OLD, 15, LATEST),
 		);
 	});
 

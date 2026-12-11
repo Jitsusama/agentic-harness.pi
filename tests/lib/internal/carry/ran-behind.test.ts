@@ -97,6 +97,12 @@ describe("the harness a session ran and the one in its place", () => {
 		expect(ranBehind(join(root, "versions", LATEST))).toBeUndefined();
 	});
 
+	it("are nothing where the version it ran is gone from its install", () => {
+		const root = install([LATEST], LATEST);
+
+		expect(ranBehind(join(root, "versions", OLD))).toBeUndefined();
+	});
+
 	it("are a room's harness it runs and the one its node laid, each by what its store folder holds", () => {
 		const ran = stored("harness-0.1.0-aaaaaaaa");
 		const laid = stored("harness-0.1.0-bbbbbbbb", ANOTHER_HASH);
