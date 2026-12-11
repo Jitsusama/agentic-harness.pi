@@ -12,6 +12,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import type { Exec } from "../../../lib/core/exec/index.ts";
 import { hosted } from "../../../lib/core/session/host.ts";
 import { sessionRealmName } from "../../../lib/internal/machine/realm.ts";
 import {
@@ -117,6 +118,7 @@ import {
 	refuse,
 	sessionLogOf,
 } from "./shared.ts";
+import { aboveTopFirst, shareWhereMade } from "./shared-where-made.ts";
 
 /**
  * Look up the quest that owns the given cwd. Walks the
@@ -192,6 +194,7 @@ export async function create(
 	ctx: ExtensionContext,
 	params: QuestToolParams,
 	signal?: AbortSignal,
+	askNode?: Exec,
 ): Promise<QuestResult> {
 	const kind = (params.kind ?? "sidequest") as QuestKind;
 	if (!QUEST_KINDS_SET.has(kind)) {
@@ -367,8 +370,15 @@ export async function create(
 		);
 	}
 	for (const line of born.journey) appendJourneyByPath(dir, line);
-	const made = `Created ${kind} ${id} at ${displayPath(path)}${born.clause}`;
-	const details = { id, path, kind, ...born.details };
+	// Made on a cloud room, it is shared from there at once, the quests
+	// above it first (shared-where-made.ts); elsewhere nothing is asked.
+	const above = aboveTopFirst(
+		parent,
+		(quest) => index.quests.get(quest)?.doc.frontMatter,
+	);
+	const shared = await shareWhereMade(id, above, askNode);
+	const made = `Created ${kind} ${id} at ${displayPath(path)}${born.clause}${shared.clause}`;
+	const details = { id, path, kind, ...born.details, ...shared.details };
 	// A session already on a quest is usually filing a follow-up or a
 	// subquest for later, or for another session, so it stays on its
 	// own work. Loading it moved the session off its quest and recorded
