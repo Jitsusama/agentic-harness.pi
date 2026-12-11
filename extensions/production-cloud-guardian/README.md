@@ -378,8 +378,8 @@ set on getting round it does (see what it doesn't do):
   as the keeper and prints one that is no template as it stands),
   and the flags that have its kustomize start a program, spelled
   with `-` or `_`. An output whose template is in the call's own
-  words passes, and a thing that bears one of those four names is
-  asked for with its kind, as `cm/templatefile`.
+  words passes, and so does one of those four names where it is no
+  output: a thing's name, a selector's value, a word past a `--`.
   A preferences file laid before that refusal, or written some
   other way, stays in force: nothing here reads it.
 - **Reads a call every way its flags allow.** `--flag word` either
@@ -474,12 +474,13 @@ What it doesn't do:
   written down.
 - **It names no other file kubectl reads as the keeper.** The
   same reason as the four outputs holds for `--from-file` and
-  `--from-env-file` with a client's dry run, for `-f`, `-k` and
-  `--patch-file`, and for `kubectl cp`: each reads a file its
-  caller may not and prints or sends it. This list refuses none
-  of them. A machine whose own door refuses a local path in
-  those calls closes them there, and one without such a door
-  leaves them open.
+  `--from-env-file` with a client's dry run, for `-f`, `-k`,
+  `--patch-file`, `--cert` and `--key`, for `kubectl cp`, and for
+  others: each reads a file its caller may not and prints or
+  sends it. This list refuses none of them, and is not the whole
+  of them. They are the wrapper's to close, by its rule for
+  paths above, and a wrapper that reads only an argument's start
+  misses a path behind a `=`, as `--from-file=key=/a/file`.
 - **It counts no uses of a grant.** A granted call runs as often
   as it is asked until its time, each run recorded, and what the
   program reads from its input or its files under those words is
