@@ -475,8 +475,22 @@ export function refusalOf(said: Pointing): string | undefined {
 	if (talk) return talk;
 	const choices = choiceRefusal(pointing.choices ?? []);
 	if (choices) return choices;
+	if (pointing.kind === "terminal" && !asksBack(pointing)) return ANNOUNCES;
 	return targetRefusal(pointing.kind, pointing.target);
 }
+
+/**
+ * Why a look that asks nothing back and opens a session's window is
+ * not laid. Joel, 11 December, of seven such rows on his list: "i go
+ * to the cells and they say they were just letting me know, but the
+ * item tells me nothing about what they are wanting to let me know".
+ * The window holds a conversation, not the news, so the row cost him
+ * a visit and told him nothing. A look that asks of him there (a
+ * choice, his own words, an act beyond seeing) is laid as before, and
+ * so is one that opens the page, file or change the news is about.
+ */
+const ANNOUNCES =
+	"This look asks nothing of him and opens only a session's window, where the news is not. Say the news whole in happened and matters and point at the page, file or change it is about; or, where it needs his answer, give it choices; or lay nothing and say it in your reply to him.";
 
 /**
  * The agents' own talk in what a look says, which the person can't place

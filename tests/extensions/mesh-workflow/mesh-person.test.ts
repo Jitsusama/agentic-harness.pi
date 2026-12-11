@@ -228,7 +228,8 @@ describe("the person's look list, from show_person", () => {
 				kind: "terminal",
 				choices: undefined,
 				follows: undefined,
-				act: "Just See",
+				// An act that asks: one that only announces is not laid.
+				act: "Answer It There",
 			};
 
 			const other = await show({ ...mine, target: "WJATIN" });
@@ -307,7 +308,8 @@ describe("the person's look list, from show_person", () => {
 			target: "7M6JKG",
 			choices: undefined,
 			follows: undefined,
-			act: "Just See",
+			// An act that asks: one that only announces is not laid.
+			act: "Answer It There",
 		});
 		expect(
 			looksIn(join(fixture.root, "looks")).map((look) => look.target),

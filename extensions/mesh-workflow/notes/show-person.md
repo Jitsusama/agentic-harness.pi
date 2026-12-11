@@ -30,7 +30,14 @@ answers within 20 seconds. Nothing here removes a look. A look
 says whether it `asks` for
 something back: it does when it has choices, wants his own words,
 or has an act other than Just See, and a look kept without the
-field counts as asking. Each names its `cell`, its session's own
+field counts as asking. A look that asks nothing back and
+opens a session's terminal is refused (`refusalOf`): Joel,
+11 December, of seven such rows, "i go to the cells and they say
+they were just letting me know, but the item tells me nothing
+about what they are wanting to let me know". The window holds a
+conversation and no news, so the session is told to say the news
+whole and point at the page, file or change it is about, to give
+choices where it needs his answer, or to say it in its reply. Each names its `cell`, its session's own
 address, which no other session on its quest shares, for the
 launcher to read the cell it leads to rather than search every
 session, which it doesn't yet; the cell stays once that session
