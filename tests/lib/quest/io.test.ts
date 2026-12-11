@@ -23,6 +23,7 @@ import { Worker } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	atomicWriteFile,
+	useOwnAccountForTests,
 	useRunFolderForTests,
 	withQuestLock,
 } from "../../../lib/internal/quest/io.ts";
@@ -69,6 +70,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	useRunFolderForTests(undefined);
+	useOwnAccountForTests(undefined);
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -658,5 +660,111 @@ describe("withQuestLock on the login's runtime folder", () => {
 		});
 		expect(readFileSync(join(questDir, "ok.txt"), "utf8")).toBe("y");
 		expect(locks()).toEqual([]);
+	});
+});
+
+/**
+ * Where the node that shares quests runs as an account of its own, it
+ * can neither see nor make a lock in a session's runtime folder, which
+ * is its owner's alone: a share's write landed between a session's read
+ * and its write, and the session wrote its older text over it. The one
+ * place both accounts can hold a lock is the quest's folder.
+ */
+describe("withQuestLock on a quest folder another account owns", () => {
+	const SEEN = ".quest.lock";
+	const ownNamespace = existsSync("/proc/self/ns/pid");
+
+	/** A quest folder, judged as though another account owned it. */
+	function shared(id: string): string {
+		const questDir = join(dir, id);
+		mkdirSync(questDir);
+		useOwnAccountForTests((process.getuid?.() ?? 0) + 1);
+		return questDir;
+	}
+
+	it("holds a lock in the folder while it reads and writes, its record the runtime lock's, and takes it away after", () => {
+		const questDir = shared("QEST-20261211-AAA111");
+
+		const during = withQuestLock(questDir, () => {
+			const lock = join(questDir, SEEN);
+			return {
+				record: JSON.parse(readFileSync(lock, "utf8")) as Record<
+					string,
+					unknown
+				>,
+				mode: statSync(lock).mode & 0o777,
+			};
+		});
+
+		expect(during.record.pid).toBe(process.pid);
+		expect(typeof during.record.startedAt).toBe("number");
+		if (ownNamespace) {
+			expect(during.record.pidns).toBe(readlinkSync("/proc/self/ns/pid"));
+		}
+		// The group reads the record, so the other account can judge it.
+		expect(during.mode).toBe(0o660);
+		expect(existsSync(join(questDir, SEEN)), "after the write").toBe(false);
+	});
+
+	it("waits on a fresh lock the other account's writer holds there, and writes nothing", () => {
+		const questDir = shared("QEST-20261211-BBB222");
+		writeFileSync(
+			join(questDir, SEEN),
+			JSON.stringify({
+				pid: process.pid,
+				startedAt: Date.now(),
+				pidns: "pid:[1]",
+			}),
+		);
+
+		expect(() =>
+			withQuestLock(questDir, () => {
+				atomicWriteFile(join(questDir, "ok.txt"), "y");
+			}),
+		).toThrow(`Timed out acquiring the lock of quest ${questDir}`);
+		expect(existsSync(join(questDir, "ok.txt")), "ok.txt not written").toBe(
+			false,
+		);
+		// The holder's lock is the holder's still.
+		expect(existsSync(join(questDir, SEEN)), "the holder's lock").toBe(true);
+	}, 15_000);
+
+	it("takes over the other account's lock once it is older than any write takes, and leaves none", () => {
+		const questDir = shared("QEST-20261211-CCC333");
+		writeFileSync(
+			join(questDir, SEEN),
+			JSON.stringify({
+				pid: process.pid,
+				startedAt: Date.now() - 60_000,
+				pidns: "pid:[1]",
+			}),
+		);
+
+		const held = withQuestLock(questDir, () => {
+			atomicWriteFile(join(questDir, "ok.txt"), "y");
+			return JSON.parse(readFileSync(join(questDir, SEEN), "utf8")) as {
+				pidns?: string;
+			};
+		});
+
+		expect(held.pidns, "the lock held is this writer's own").not.toBe(
+			"pid:[1]",
+		);
+		expect(readFileSync(join(questDir, "ok.txt"), "utf8")).toBe("y");
+		expect(
+			readdirSync(questDir).filter((name) => name.startsWith(SEEN)),
+			"neither the lock nor one moved aside",
+		).toEqual([]);
+	});
+
+	it("makes no lock in a folder that is its own account's, where a watcher would hear it", () => {
+		const questDir = join(dir, "QEST-20261211-DDD444");
+		mkdirSync(questDir);
+
+		const during = withQuestLock(questDir, () =>
+			existsSync(join(questDir, SEEN)),
+		);
+
+		expect(during, "a lock in the folder").toBe(false);
 	});
 });

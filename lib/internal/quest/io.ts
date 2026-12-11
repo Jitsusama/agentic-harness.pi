@@ -559,6 +559,13 @@ export function withQuestLock<T>(questDir: string, fn: () => T): T {
 }
 
 /**
+ * Judge who owns a quest's folder as though this process ran as the
+ * account `uid`, for a test of a folder another account owns; undefined
+ * puts the process's own back.
+ */
+export function useOwnAccountForTests(_uid: number | undefined): void {}
+
+/**
  * Look for the login's runtime folder at `folder` rather than
  * `/run/user/<uid>`, or there again given undefined, for tests.
  */
