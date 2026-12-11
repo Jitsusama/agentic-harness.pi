@@ -67,7 +67,10 @@ and its groups.
   a named group, asks each of them, and another's answer is
   never this peer's, since on 2026-10-25 a group question that
   gave each member its own part was silenced by the first
-  reply.
+  reply. Since 2026-12-11 a send refuses a question that names
+  no peer: one put to a group of seven woke each to say it was
+  not theirs. A question under a hold still goes where the hold
+  went, and each peer it parked answers.
 
 Short of an orchestrator's own sessions, an fyi or a finding
 never starts a turn, nor does a hold that

@@ -100,6 +100,25 @@ describe("a question put to a group", () => {
 	});
 });
 
+describe("a question that replaces what went to a group", () => {
+	it("is refused where what it replaces asked nobody", async () => {
+		const { tools } = await besideTwo();
+		await send(tools, "#optimus/work", "fyi", "the queue is back");
+		const [told] = sent();
+
+		const answer = await tools.get("mesh_send")?.execute("call-2", {
+			intent: "question",
+			text: "who holds the queue?",
+			supersedes: told ? shortId(told) : "",
+		});
+
+		expect(answer?.content[0]?.text).toContain(
+			"Not sent: a question starts a turn",
+		);
+		expect(sent()).toHaveLength(1);
+	});
+});
+
 describe("what a group still takes", () => {
 	it("is a hold, a finding and an fyi, each as before", async () => {
 		const { tools } = await besideTwo();
@@ -130,7 +149,7 @@ describe("what a group still takes", () => {
 		]);
 	});
 
-	it("is an answer to a question that went there", async () => {
+	it("is a question under a hold that went there, which each peer it parked answers", async () => {
 		const { tools } = await besideTwo();
 		const asked = sent().length;
 		await send(tools, "#optimus/work", "hold", "park for a reboot");

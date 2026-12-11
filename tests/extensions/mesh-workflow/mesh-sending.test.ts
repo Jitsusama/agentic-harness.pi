@@ -1275,8 +1275,8 @@ describe("sending", () => {
 		const narrowed = await send(
 			tools,
 			"orchestrator, #harness",
-			"question",
-			"Who has the stick?",
+			"finding",
+			"The stick is free.",
 		);
 		expect(transport.read(transport.ids().at(-1) ?? "")?.to).toEqual([
 			"#harness",
@@ -1598,8 +1598,8 @@ describe("sending", () => {
 		const narrowed = await send(
 			tools,
 			"#all, #harness",
-			"question",
-			"Who has the stick?",
+			"finding",
+			"The stick is free.",
 		);
 		expect(last()?.to).toEqual(["#harness"]);
 		expect(narrowed).toContain("Not written to #machine");
@@ -1666,7 +1666,7 @@ describe("a message that names no group", () => {
 			judging(undefined, [], picking("g1", 0.95)),
 		);
 
-		const sent = await unaddressed(tools, "question", "Is it throttled?");
+		const sent = await unaddressed(tools, "finding", "It is throttled.");
 
 		expect(sent.to).toEqual(["#optimus"]);
 		expect(sent.text).toContain("judged to be about the work there");

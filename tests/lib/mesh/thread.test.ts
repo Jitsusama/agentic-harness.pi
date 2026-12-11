@@ -8,6 +8,7 @@ import {
 	answeredBy,
 	answers,
 	answersQuestion,
+	askedWhole,
 	depthOf,
 	idNamed,
 	MOST_THREAD_DEPTH,
@@ -269,6 +270,38 @@ describe("an answer", () => {
 			answersQuestion(asked, read, self),
 			"the question itself answers nothing",
 		).toBe(false);
+	});
+});
+
+describe("the groups a question would ask whole", () => {
+	it("are all it goes to where it names no peer", () => {
+		expect(askedWhole("question", ["#harness", ALL], undefined)).toEqual([
+			"#harness",
+			ALL,
+		]);
+	});
+
+	it("are none where a peer is named beside them, who alone is asked", () => {
+		expect(askedWhole("question", ["#harness", "@P9R1KI"], undefined)).toEqual(
+			[],
+		);
+		expect(askedWhole("question", ["@P9R1KI"], undefined)).toEqual([]);
+	});
+
+	it("are none for any other intent", () => {
+		for (const intent of ["fyi", "finding", "hold", "pivot"]) {
+			expect(askedWhole(intent, ["#harness"], undefined), intent).toEqual([]);
+		}
+	});
+
+	it("are none for a question under a hold, which each peer it parked answers", () => {
+		const hold = message("h1", { intent: "hold" });
+
+		expect(askedWhole("question", [ALL], hold)).toEqual([]);
+		expect(
+			askedWhole("question", ["#harness"], message("q1")),
+			"under a question",
+		).toEqual(["#harness"]);
 	});
 });
 

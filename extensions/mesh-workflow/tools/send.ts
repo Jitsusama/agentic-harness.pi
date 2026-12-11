@@ -49,6 +49,7 @@ import { isAddress } from "../../../lib/mesh/steer-who.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
 import {
 	askedOf,
+	askedWhole,
 	idNamed,
 	type Self,
 	sentBy,
@@ -93,6 +94,12 @@ export interface SendDetails {
 	readonly crossed?: Crossed;
 	/** Why the node refused a crossing, as it said it. */
 	readonly crossRefused?: { readonly code: string; readonly why: string };
+}
+
+/** Why a question that names no peer is not put to these groups. */
+function askedWholeText(groups: readonly string[]): string {
+	const said = groups.map((group) => (group === ALL ? MACHINE : group));
+	return `a question starts a turn in every peer it reaches, and ${said.join(", ")} ${said.length === 1 ? "is a group" : "are groups"}, so each member would spend one to learn whether it was theirs to answer. Put it to the peer that must answer, by its address, or to \`need\` with \`about\` saying what it is about, which finds the one live cell that works on it. An fyi, a finding or a hold still goes to a group.`;
 }
 
 /**
@@ -696,6 +703,22 @@ export async function send(here: Local, params: SendParams): Promise<Answer> {
 			stopper.addresses.map(homeOf).includes(group),
 		);
 	const meantFor = aimed ?? routed?.to ?? chosen;
+	// A question starts a turn in each peer it asks, and one that names
+	// no peer asks every member of its groups: put to a group of seven
+	// on 11 December, one woke each of them to say it was not theirs.
+	// The refusal's worth is those turns; both ways out are said. A
+	// question put right goes where it went; an fyi replaced by a
+	// question would ask its group whole, and is refused as one.
+	const whole =
+		ownReplaced?.intent === "question"
+			? []
+			: askedWhole(intent.intent, meantFor, kept ?? asker);
+	if (whole.length > 0) {
+		return answer(`Not sent: ${askedWholeText(whole)}`, {
+			sent: false,
+			refused: [...whole],
+		} satisfies SendDetails);
+	}
 	// The machine's group takes only holds and the answers that end them
 	// (group.ts). What routing sent there goes to this peer's own work's
 	// groups instead; what the sender named there is left out, and with

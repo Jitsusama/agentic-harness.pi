@@ -97,6 +97,22 @@ export function askedOf(
 	return named.some((group) => addresses.includes(group.slice(1)));
 }
 
+/**
+ * The groups a question would ask every member of: all it goes to,
+ * where none is a peer's home, since a question that names no peer
+ * asks anyone who hears it (`askedOf`). Nothing for any other intent,
+ * and nothing for an answer to a hold, which goes where the hold went
+ * so that everyone it parked sees it.
+ */
+export function askedWhole(
+	intent: string,
+	to: readonly string[],
+	answered: { readonly intent: string } | undefined,
+): readonly string[] {
+	if (intent !== "question" || answered?.intent === "hold") return [];
+	return to.some((group) => group.startsWith("@")) ? [] : to;
+}
+
 /** Whether this message answers one this peer sent. */
 export function answers(message: Message, read: Reader, self: Self): boolean {
 	if (message.re === undefined) return false;
