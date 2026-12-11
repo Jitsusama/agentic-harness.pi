@@ -5,7 +5,7 @@
  * his pick could find.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -203,6 +203,123 @@ describe("a look of a session carried to another machine", () => {
 		await turn([elsewhere("S1", [look]), elsewhere("S2", [])]);
 
 		expect(states()).toEqual({ "Notes 1": "waiting", "Notes 2": "waiting" });
+	});
+});
+
+describe("a look kept under the id its session had before its log rolled over", () => {
+	/** Long enough ago that a session never heard of counts as ended. */
+	const long = () => new Date(Date.now() - UNHEARD_CELL_MS - 60_000);
+
+	/**
+	 * A look the session `S0` of the quest `Q2` pointed at long ago, its
+	 * file last written then, or now where `written` says so; nothing is
+	 * heard of `S0`, whose log rolled over into that of `S2`.
+	 */
+	function kept(written: "long ago" | "now" = "long ago"): Look {
+		const look = pointAt(
+			dir,
+			{
+				kind: "file",
+				target: "/notes-1.md",
+				title: "Notes 1",
+				why: "The plan changed overnight.",
+				ask: "Keep it or drop it.",
+			},
+			{ session: "S0", quest: "Q2", address: "AAA000" },
+			long(),
+		);
+		if (written === "long ago") {
+			utimesSync(join(dir, `${look.id}.json`), long(), long());
+		}
+		return look;
+	}
+
+	/** The session `S2` of its quest on another machine, saying `looks`. */
+	const carried = (looks: readonly Look[], over: Partial<Presence> = {}) =>
+		elsewhere("S2", looks, { quest: "Q2", ...over });
+
+	it("leaves once the session of its quest that runs elsewhere says it", async () => {
+		const look = kept();
+
+		await turn([carried([look])]);
+
+		expect(states()).toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("leaves though another session of its quest runs here", async () => {
+		const look = kept();
+
+		await turn([presence({ session: "S7", quest: "Q2" }), carried([look])]);
+
+		expect(states(), "the one that says it answers it there").toEqual({
+			"Notes 1": "resolved, its session ended",
+		});
+	});
+
+	it("stays while the session of its quest that says it runs here", async () => {
+		const look = kept();
+		const { machine: _, ...here } = carried([look]);
+
+		await turn([here]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where the session of its quest elsewhere says none, or another", async () => {
+		kept();
+		const other = pointed("S2", 2, "Q2");
+
+		await turn([carried([other])]);
+
+		expect(states()["Notes 1"]).toBe("waiting");
+	});
+
+	it("stays where a session of another quest elsewhere says a look of that name", async () => {
+		const look = kept();
+		const sibling = presence({ session: "S7", quest: "Q2" });
+
+		await turn([sibling, carried([look], { quest: "Q9" })]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where the session that says it has ended there", async () => {
+		const look = kept();
+		const ended = new Date(Date.now() + 30_000).toISOString();
+
+		await turn([carried([look], { ended })]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where that was said before its file here was last written", async () => {
+		const look = kept();
+		const at = new Date(long().getTime() - 60_000).toISOString();
+
+		await turn([carried([look], { at })]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays ten minutes from its last writing here, whoever says it", async () => {
+		const look = kept("now");
+
+		await turn([carried([look])]);
+
+		expect(states(), "its own session may be about to start").toEqual({
+			"Notes 1": "waiting",
+		});
+	});
+
+	it("stays where the census can't say that session lives there", async () => {
+		const look = kept();
+		const sibling = presence({ session: "S7", quest: "Q2" });
+
+		await turn([sibling, carried([look])], [sibling], []);
+
+		expect(states()).toEqual({ "Notes 1": "waiting" });
 	});
 });
 
