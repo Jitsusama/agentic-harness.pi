@@ -445,6 +445,29 @@ describe("the steer inbox", () => {
 		).toBeUndefined();
 	});
 
+	it("reads word that he saw a look from the person alone", () => {
+		const saw = (from: string | undefined) =>
+			steerFrom(
+				JSON.stringify({
+					act: "answer",
+					from,
+					look: "ab12",
+					value: "seen",
+					raised: 2,
+				}),
+				"f",
+			);
+
+		expect(saw("joel"), "the person's").toMatchObject({
+			act: "answer",
+			look: "ab12",
+			given: { value: "seen" },
+			raised: 2,
+		});
+		expect(saw("P9R1KI")?.act, "a peer's is no act").toBeUndefined();
+		expect(saw("machine")?.act, "nor the machine's").toBeUndefined();
+	});
+
 	it("reads an answer to a look by its id, with a choice or his words", () => {
 		expect(
 			steerFrom(
