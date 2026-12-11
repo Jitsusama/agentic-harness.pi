@@ -276,6 +276,43 @@ describe("a claimed tree whose every session no node says anything of", () => {
 		expect(outcome.kept).toEqual([{ path: tree, why: CLAIMED_BRANCH }]);
 	});
 
+	it("says what the count itself read off disk, where the machine keeps count", async () => {
+		const { sweep } = await claimedAndUnknown();
+		let read = 0;
+
+		const outcome = await sweep({
+			readBytes: () => read,
+			notEndedHere: async () => {
+				read += 7 * 1024 * 1024;
+				return new Map();
+			},
+		});
+
+		expect(outcome.node?.unknownHere).toEqual({ [HERE_WOULD_ASIDE]: 1 });
+		expect(outcome.readBytes?.counts, "the count's own reads").toBe(
+			7 * 1024 * 1024,
+		);
+		expect(outcome, "one figure times the count").not.toHaveProperty(
+			"countsMs",
+		);
+	});
+
+	it("says no count's reads where a run stood down and made none", async () => {
+		const { sweep } = await claimedAndUnknown();
+		let asked = 0;
+
+		const outcome = await sweep({
+			readBytes: () => 0,
+			standsDownFor: () => (asked++ === 0 ? undefined : "a call is on"),
+		});
+
+		expect(outcome.stoodDownFor, "it stood down part way").toBe("a call is on");
+		expect(outcome.node?.unknownHereMs, "and made no count").toBeUndefined();
+		expect(outcome.readBytes, "so says none read by one").not.toHaveProperty(
+			"counts",
+		);
+	});
+
 	it("costs the run's judging nothing, however long a sign takes", async () => {
 		const { tree, sweep } = await claimedAndUnknown();
 		let clock = 0;

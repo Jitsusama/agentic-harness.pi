@@ -198,6 +198,15 @@ describe("the key files the fence hides beside the rest", () => {
 		}
 	});
 
+	it("names what the person typed at the portal's line and sought there, where a pasted token lingers as in a shell's history", () => {
+		for (const typed of [
+			".local/state/portal/history/",
+			".local/state/portal/searches/",
+		]) {
+			expect(HIDDEN, typed).toContain(typed);
+		}
+	});
+
 	it("names the other shells' and consoles' history, where a pasted token lingers too", () => {
 		for (const history of [
 			".histfile",

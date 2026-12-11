@@ -419,6 +419,11 @@ describe("refusing to run where the fence can't hold", () => {
 			".cache/quickshell",
 			["linux", "darwin"],
 		],
+		[
+			"the state the person's portal keeps",
+			".local/state/portal",
+			["linux", "darwin"],
+		],
 	] as const) {
 		for (const platform of platforms) {
 			it(`refuses a folder inside ${what}, on ${platform}`, () => {
