@@ -44,9 +44,14 @@
  * The ask ends at its line's end, so stdin may stay open after it.
  * An answer to `last` opens with a `page` line that says the count
  * asked for and, only where asked, `before` and `lean`, so its asker
- * knows a page follows and not the whole log: a reader from before
- * this line, or one whose count was dropped on the way, opens with
- * the header.
+ * knows a page follows and not the whole log. An answer that opens
+ * with anything else is the whole log where the count was dropped on
+ * the way, and a page all the same from a reader before this line,
+ * which paged and did not say so: its `caught-up` says `first` or
+ * `earlier`, and the whole log's says neither. The line is printed
+ * with the first of what the log says, so where a log found can't be
+ * read nothing is printed, as before. An asker is to pass over a line
+ * of a type it doesn't know.
  * The answer is the log's header, each entry unchanged in the order
  * written, and one `caught-up` line once everything written so far is
  * said. Without `follow` it ends there, 0. With it, each entry that
