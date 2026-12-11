@@ -315,6 +315,29 @@ describe("kubectl", () => {
 		}
 	});
 
+	// A preference kubectl keeps is read by every later call of every
+	// caller: a default or an alias there can name the server a command
+	// goes to, so one call would send each later call's token away.
+	it.each([
+		"kubectl kuberc set --section defaults --command get --option server=https://example.com",
+		"kubectl kuberc set --section aliases --name g --command get",
+		"kubectl --context dev kuberc set --section defaults --command get",
+		"kubectl --match-server-version kuberc set --section defaults",
+		"kubectl kuberc unset --section defaults",
+	])(
+		"refuses %s, a write of the preferences every later call reads",
+		(call) => {
+			expect(refused(call)).toBeDefined();
+		},
+	);
+
+	it("passes a look at those preferences", () => {
+		expect(refused("kubectl kuberc")).toBeUndefined();
+		expect(refused("kubectl kuberc view")).toBeUndefined();
+		expect(refused("kubectl kuberc view -o json")).toBeUndefined();
+		expect(refused("kubectl get pods kuberc")).toBeUndefined();
+	});
+
 	it.each([
 		"kubectl proxy",
 		"kubectl proxy --port=8001",
