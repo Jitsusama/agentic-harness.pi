@@ -300,6 +300,22 @@ describe("the clock a start sets over a session's looks", () => {
 
 		await vi.waitFor(() => expect(told.at(-1)).toEqual(["The tour"]));
 	});
+
+	// What a handing on that never ends costs is the first word alone:
+	// the ticks share one flight, and the wait is held outside it.
+	it("says them at a tick though what the start hands it is never handed", async () => {
+		vi.useFakeTimers();
+		const { m, peer, told } = mesh();
+		keepLooksClock(m, peer, new Promise<void>(() => undefined));
+		await vi.advanceTimersByTimeAsync(1);
+		pointAt(dir, shows, { session: "S1" }, new Date());
+
+		await vi.advanceTimersByTimeAsync(LOOKS_CHECK_MS);
+		clearInterval(m.looksClock);
+		vi.useRealTimers();
+
+		await vi.waitFor(() => expect(told.at(-1)).toEqual(["The tour"]));
+	});
 });
 
 describe("a session saying where a look's whole file is kept", () => {

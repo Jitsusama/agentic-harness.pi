@@ -210,6 +210,46 @@ describe("the looks a session pointed at before its log rolled over", () => {
 		expect(takeBackThread(dir, AFTER, "parked question")).toBe(1);
 	});
 
+	// Parking lays its question with no word of what it is about.
+	it("are its to take back so where parking laid them, which says no more of them", async () => {
+		const parked = pointAt(
+			dir,
+			{
+				kind: "terminal",
+				target: BEFORE,
+				title: "A question waits for you",
+				why: "It parked a question.",
+				ask: "Answer it in its window.",
+				thread: "parked question",
+			},
+			{ session: BEFORE, address: "AAA000" },
+			new Date(ROLLED - 60_000),
+		);
+
+		expect(await handLooksOn(dir, BEFORE, AFTER, ROLLED)).toEqual(counted(1));
+
+		expect(fileOf(parked.id)).toEqual({
+			...parked,
+			session: AFTER,
+			cell: sessionAddress(AFTER),
+			target: AFTER,
+		});
+		expect(takeBackThread(dir, AFTER, "parked question")).toBe(1);
+	});
+
+	// A file any session may have written: read as saying no showing.
+	it("are handed on though a file says a showing that is no count", async () => {
+		const look = point(1);
+		writeFileSync(
+			join(dir, `${look.id}.json`),
+			JSON.stringify({ ...look, raised: 0 }),
+		);
+
+		expect(await handLooksOn(dir, BEFORE, AFTER, ROLLED)).toEqual(counted(1));
+
+		expect(fileOf(look.id)).toMatchObject({ session: AFTER, raised: 0 });
+	});
+
 	it("leave another session's as it was", async () => {
 		point(1);
 		point(2, OTHER);
@@ -324,6 +364,16 @@ describe("one look handed on", () => {
 		expect(handOn(dir, listed, AFTER), "it was written").toBe(true);
 
 		expect(fileOf(listed.id)).toMatchObject({ target: AFTER, about });
+	});
+
+	it("is left where its file holds another look than it is named for", () => {
+		const listed = point(1);
+		const another = JSON.stringify({ ...listed, id: "0000000000000000" });
+		writeFileSync(join(dir, `${listed.id}.json`), another);
+
+		expect(handOn(dir, listed, AFTER), "it was written").toBe(false);
+
+		expect(readFileSync(join(dir, `${listed.id}.json`), "utf8")).toBe(another);
 	});
 
 	it("is left where its file is gone, is no look's, or names another session by now", () => {

@@ -179,6 +179,10 @@ describe("a session started on the fresh log a rollover made of it", () => {
 		expect(told.map((one) => one.message.content)).toEqual([
 			"2 of the looks this session pointed at before its log rolled over could not be made its own, so it can't take them back, replace them or bring them along when it is carried. They are tried again when it next starts.",
 		]);
+		expect(
+			told.map((one) => one.options),
+			"and it begins no turn",
+		).toEqual([{ triggerTurn: false }]);
 	});
 
 	it("takes none where the mesh carried nothing over the roll", async () => {
