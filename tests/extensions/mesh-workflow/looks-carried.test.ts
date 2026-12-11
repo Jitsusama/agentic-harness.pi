@@ -41,13 +41,23 @@ const pointed = (session: string, at = 1, quest?: string): Look =>
 		{ session, ...(quest === undefined ? {} : { quest }) },
 	);
 
-/** The presence of `session` as another machine's node writes it here. */
-function elsewhere(session: string, looks: readonly Look[]): Presence {
+/**
+ * The presence of `session` as another machine's node writes it here,
+ * said a minute from now, after every look here was written, unless
+ * `over` says when.
+ */
+function elsewhere(
+	session: string,
+	looks: readonly Look[],
+	over: Partial<Presence> = {},
+): Presence {
 	const said = looksToSay(looks);
 	return presence({
 		session,
 		machine: "penelope",
+		at: new Date(Date.now() + 60_000).toISOString(),
 		...(said === undefined ? {} : { looks: said }),
+		...over,
 	});
 }
 
@@ -131,11 +141,43 @@ describe("a look of a session carried to another machine", () => {
 		});
 	});
 
-	it("is never the asking session's own", async () => {
-		const look = pointed("S1");
+	it("stays where its presence there says the session ended there", async () => {
+		const look = pointed("S2");
+		const ended = new Date(Date.now() + 30_000).toISOString();
 
-		await turn([elsewhere("S1", [look])]);
+		await turn([elsewhere("S2", [look], { ended })]);
+
+		expect(states(), "it left there too, perhaps for here").toEqual({
+			"Notes 1": "waiting",
+		});
+	});
+
+	it("stays where its presence there was said before the look here was written", async () => {
+		const look = pointed("S2");
+		const at = new Date(Date.now() - 60_000).toISOString();
+
+		await turn([elsewhere("S2", [look], { at })]);
+
+		expect(
+			states(),
+			"a session carried back is not ended by what it said before it came",
+		).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("stays where its presence there says no time it was said", async () => {
+		const look = pointed("S2");
+
+		await turn([elsewhere("S2", [look], { at: "" })]);
 
 		expect(states()).toEqual({ "Notes 1": "waiting" });
+	});
+
+	it("is never the asking session's own", async () => {
+		const look = pointed("S1");
+		pointed("S2", 2);
+
+		await turn([elsewhere("S1", [look]), elsewhere("S2", [])]);
+
+		expect(states()).toEqual({ "Notes 1": "waiting", "Notes 2": "waiting" });
 	});
 });

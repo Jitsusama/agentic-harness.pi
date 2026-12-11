@@ -22,13 +22,14 @@ import {
 	looksAlong,
 } from "../../../../lib/internal/carry/looks-along.ts";
 import { carryRest } from "../../../../lib/internal/carry/rest.ts";
+import { questAddress, sessionAddress } from "../../../../lib/mesh/address.ts";
 import {
 	type Look,
 	looksIn,
 	pointAt,
 	withdrawLook,
 } from "../../../../lib/mesh/looks/looks.ts";
-import { arrivals, fakeClock, SESSION } from "./support/arriving.ts";
+import { arrivals, fakeClock, QUEST, SESSION } from "./support/arriving.ts";
 import {
 	bareOrigin,
 	cloneAt,
@@ -43,7 +44,6 @@ afterEach(() => removeAll(made));
 
 const { carried, arriveAt } = arrivals(made);
 
-const QUEST = "QEST-20261211-LOOKS1";
 const T0 = Date.parse("2026-12-11T09:00:00.000Z");
 
 /** What a session says to point at the change numbered `pull`. */
@@ -330,15 +330,22 @@ describe("a carried session's standing looks, where it lands", () => {
 
 	it("pass over one whose name is a path, writing nothing outside the folder", async () => {
 		const { there, here } = folders();
+		mkdirSync(join(here, "below"), { recursive: true });
 		const { from } = await carriedLooking([
 			{ ...pointed(there, 1), id: "../escaped" },
 			{ ...pointed(there, 2), id: ".hidden" },
 			{ ...pointed(there, 3), id: "" },
+			{ ...pointed(there, 4), id: "below/named" },
+			{ ...pointed(there, 5), id: "n".repeat(201) },
+			{ ...pointed(there, 6), id: " padded " },
 		]);
 
 		await arriveKeeping(from, here);
 
-		expect(looksIn(here)).toEqual([]);
+		expect(
+			readdirSync(here, { recursive: true }),
+			"no file is written in the folder, by any name",
+		).toEqual(["below"]);
 		expect(
 			existsSync(join(here, "..", "escaped.json")),
 			"nothing lies beside the folder",
@@ -382,6 +389,104 @@ describe("a carried session's standing looks, where it lands", () => {
 			standingIn(here),
 			"what a list here draws of a look is what it says",
 		).toEqual([`${kept.id} waiting`]);
+	});
+
+	it("keep of each only what a look is made of, its quest and its cell its own", async () => {
+		const { there, here } = folders();
+		const mine = pointed(there, 1);
+		const signed = { ...pointed(there, 2), address: questAddress(QUEST) };
+		const { from } = await carriedLooking([
+			{
+				...mine,
+				quest: "QEST-20261211-OTHER1",
+				address: "OTHER1",
+				cell: "0THERCEL",
+				answer: "Keep It",
+				answeredAt: "2026-12-11T09:40:00.000Z",
+				how: "answered: Keep It",
+				text: { head: "words no look holds" },
+				about: {
+					kind: "page",
+					target: "https://example.com/elsewhere",
+					title: "Elsewhere",
+				},
+				choices: mine.choices?.map((choice) => ({ ...choice, more: "x" })),
+			},
+			signed,
+		]);
+
+		await arriveKeeping(from, here);
+
+		const { quest: _, ...own } = mine;
+		expect(
+			looksIn(here),
+			"his pick and his Go reach the session carried, and no other",
+		).toEqual([signed, own]);
+		expect(own.cell, "the cell its session's id gives").toBe(
+			sessionAddress(SESSION),
+		);
+	});
+
+	it("keep one said in the second form whole", async () => {
+		const { there, here } = folders();
+		const second = pointAt(
+			there,
+			{
+				kind: "pr",
+				target: "https://github.com/owner/repo/pull/7",
+				title: "Change 7",
+				why: "",
+				ask: "",
+				happened: "The bar keeps the model at narrow widths now.",
+				matters: "At narrow widths it showed only the folder.",
+				act: "Try the Bar",
+				choices: ["Keep It", "Roll It Back"],
+				follows: ["It stays as it is.", "The old bar goes back tonight."],
+				words: true,
+				thread: "the-bar",
+			},
+			{ session: SESSION, quest: QUEST, address: sessionAddress(SESSION) },
+			new Date(T0),
+		);
+		const { from } = await carriedLooking([second]);
+
+		await arriveKeeping(from, here);
+
+		expect(looksIn(here)).toEqual([second]);
+	});
+
+	it("pass over one that says more than a look may", async () => {
+		const { there, here } = folders();
+		const kept = pointed(there, 1);
+		const label = (words: string) => [{ value: words, label: words }];
+		const { from } = await carriedLooking([
+			{
+				...pointed(there, 2),
+				choices: ["One", "Two", "Three", "Four", "Five"].flatMap(label),
+			},
+			{ ...pointed(there, 3), choices: label("Keep It As It Is") },
+			{
+				...pointed(there, 4),
+				choices: [{ value: "Roll It Back", label: "Keep It" }],
+			},
+			{ ...pointed(there, 5), choices: ["Keep It"] },
+			{ ...pointed(there, 6), happened: "h".repeat(101) },
+			{ ...pointed(there, 7), matters: "m".repeat(201) },
+			{ ...pointed(there, 8), act: "Keep It As It Is" },
+			{ ...pointed(there, 9), ask: 7 },
+			{ ...pointed(there, 10), raised: "2" },
+			{ ...pointed(there, 11), wants: { choices: [{ label: 7 }] } },
+			{ ...pointed(there, 12), expiresAt: "soon" },
+			kept,
+		]);
+		const left: string[] = [];
+
+		await arriveKeeping(from, here, left);
+
+		expect(standingIn(here)).toEqual([`${kept.id} waiting`]);
+		expect(left[0]).toContain(
+			"1 is kept here and 11 are not: 11 read as no standing look of its own that a list here could open.",
+		);
 	});
 
 	it("pass over one longer than a look is", async () => {
