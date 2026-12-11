@@ -3,8 +3,9 @@ name: review-guide
 description: >
   Put up, read and review a change on any host with the review
   tools, councils included. Use when asked to review or comment
-  on a PR, reply to threads, approve, run a council, or open,
-  ready or merge a PR. Never `gh pr create`.
+  on a PR, reply to threads, approve, run a council, watch or
+  monitor a PR, or open, ready or merge a PR. Never
+  `gh pr create`.
 ---
 
 # Review Guide
@@ -421,6 +422,29 @@ change at all, and has to be retriggered where it lives.
 
 `review capabilities` says which of the two you are dealing with before
 you try, on the checks line.
+
+## Being Told When a Change Moves
+
+Asked to watch or monitor a PR (its checks, a review, new threads,
+its merge), set up a receptor with `mesh_sense` rather than reading
+the change again and again:
+
+```text
+mesh_sense want  changes/HOST/OWNER/NAME/NUMBER on=checks,state
+mesh_sense wait
+```
+
+`want` says what to be told of, and the answer says whether the
+machine's node took it. `wait` hands the waiting to the background,
+so the word arrives later as a message of its own and you carry on
+meanwhile. The tool's own description spells HOST for each host and
+lists the fields `on=` takes.
+
+What comes back is states and counts, never a title or a comment's
+text, so read the change with `review_see` once told. Where the
+answer says nothing senses for it, no word will come: for checks,
+`review_see checks` with `watch` still tells you when they settle,
+and anything else you look at yourself.
 
 ## Findings You Fix Rather Than Say
 

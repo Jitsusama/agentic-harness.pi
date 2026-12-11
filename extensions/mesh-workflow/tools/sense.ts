@@ -88,6 +88,7 @@ import {
 	letPass,
 	READ_AGAIN_MS,
 } from "./sense-judged.ts";
+import { slackUnsensed } from "./sense-words.ts";
 
 /** What mesh_sense is called with. */
 export interface SenseParams {
@@ -344,7 +345,7 @@ async function want(
 			const units = made.said.startsWith("changes/") ? ` ${CHANGE_UNITS}` : "";
 			return refused(
 				record.state === "refused"
-					? `Not taken: the node refused ${made.said}${why}. Nothing is wanted of it now.${units}`
+					? `Not taken: the node refused ${made.said}${why}. Nothing is wanted of it now.${units}${slackUnsensed(made.said)}`
 					: `Not taken: the node has ended ${made.said}${why}, so it says no more of it. Nothing is wanted of it now.`,
 			);
 		}

@@ -1,6 +1,7 @@
 # `mesh_sense`
 
-`mesh_sense`: ask for word of something outside the machine
+`mesh_sense`: set up a receptor that watches (monitors) a pull
+request or Slack, asking for word of something outside the machine
 rather than polling it (`lib/mesh/sense.ts`, `lib/mesh/sensed.ts`),
 as Joel asked on 4 December for "anything that we are tempted to
 poll really that is some sort of media from outside of the
@@ -65,3 +66,15 @@ on. An answer holding only watches' records spends none of a
 wait's asks, and a want refused at the cell's cap says how many
 senses are watches', which the tool doesn't drop.
 Loaded on demand.
+
+The tool loads on demand, so a session is led to it by three
+things alone: its line in the index of tools to load, the line
+`mesh_send` says of it, and what a search of tools matches, its
+description. Each carries the words a person asks in (receptor,
+watch, monitor, pull request, PR, Slack thread), after Joel wrote
+on 11 December that he found it "very hard to tell cells to setup
+receptors": a search for "monitor a PR" had loaded another tool.
+The review skill names it too, so a session handed a change loads
+it by reading the skill. A Slack want the node refuses says, in
+one line, to tell whoever asked that it can't be watched from this
+machine and to read the thread with the Slack tools instead.
