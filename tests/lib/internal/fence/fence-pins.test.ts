@@ -10,6 +10,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -138,6 +139,13 @@ describe.skipIf(bwrap === undefined)(
 			expect(fenced(`mv ${portal} ${state}/moved`), "the folder moved").toBe(
 				false,
 			);
+			// The folder's own name, which nothing but this entry closes.
+			expect(fenced(`rm -r ${portal}`), "the folder removed").toBe(false);
+			expect(
+				fenced(`ln -sfn ${home}/.ssh ${portal}`),
+				"a link laid in the folder's place",
+			).toBe(false);
+			expect(lstatSync(portal).isDirectory(), "still a folder").toBe(true);
 			expect(fenced(`cat ${history}`), "its history read").toBe(true);
 			expect(readFileSync(history, "utf8")).toBe("one\n");
 		});

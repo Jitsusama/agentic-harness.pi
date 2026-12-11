@@ -1105,6 +1105,34 @@ describe("the fence's arguments", () => {
 		).toBeGreaterThan(linked.indexOf(join(place.home, ".cache")));
 	});
 
+	// Not a close either, and a wide loss: every command's writes of
+	// state are refused from then on, so it is said, once a process.
+	it("keeps the home's whole state read-only where a link stands at the portal's state, binds nothing where it leads, and says so once", () => {
+		const portal = join(place.home, ".local/state/portal");
+		const state = join(place.home, ".local/state");
+		const warned = vi
+			.spyOn(process, "emitWarning")
+			.mockImplementation(() => undefined);
+		try {
+			const disk = diskWith(place.home, ["src", ".cache", ".local"], [portal]);
+			const linked = fenceArgs(place, disk);
+			fenceArgs(place, disk);
+			const bound = (flag: string) =>
+				linked.flatMap((arg, at) => (arg === flag ? [linked[at + 1]] : []));
+
+			expect(bound("--ro-bind")).toContain(state);
+			expect(bound("--ro-bind")).not.toContain(portal);
+			const said = warned.mock.calls
+				.map(([words]) => String(words))
+				.filter((words) => words.includes(portal));
+			expect(said, "once, naming the link and what is closed").toEqual([
+				`pi-fence: ${portal} is a link, so ${state}, the folder that holds it, is read-only to commands in its place, and what the link leads to is not kept`,
+			]);
+		} finally {
+			warned.mockRestore();
+		}
+	});
+
 	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
 		const waiting = join(place.home, ".local/state/mission/waiting");
 
