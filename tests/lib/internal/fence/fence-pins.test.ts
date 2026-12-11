@@ -36,6 +36,9 @@ const TO_DOS = ".local/state/mission/waiting";
 /** Where the desktop shell keeps its own state, in a home folder. */
 const SHELL = ".local/state/quickshell";
 
+/** Where the desktop shell caches the code it compiled, in a home folder. */
+const SHELL_CACHE = ".cache/quickshell";
+
 describe.skipIf(bwrap === undefined)(
 	"what a fenced command can move above what the fence closes",
 	() => {
@@ -76,6 +79,8 @@ describe.skipIf(bwrap === undefined)(
 			writeFileSync(join(home, ROADS, "push-from-room"), "#!/bin/sh\n");
 			mkdirSync(join(home, SHELL));
 			writeFileSync(join(home, SHELL, "started-in-boot"), "one\n");
+			mkdirSync(join(home, SHELL_CACHE, "qmlcache"), { recursive: true });
+			writeFileSync(join(home, SHELL_CACHE, "qmlcache/unit.qmlc"), "one\n");
 			mkdirSync(join(home, ".local/state/mission/verdicts"));
 			writeFileSync(
 				join(home, ".local/state/mission/verdicts/verdicts.json"),
@@ -110,6 +115,27 @@ describe.skipIf(bwrap === undefined)(
 			);
 			expect(fenced(`cat ${mark}`), "the mark read").toBe(true);
 			expect(readFileSync(mark, "utf8")).toBe("one\n");
+		});
+
+		it("writes, removes and moves nothing of the desktop shell's cache, still reads it, and still writes the caches beside it", () => {
+			const cache = join(home, SHELL_CACHE);
+			const unit = join(cache, "qmlcache/unit.qmlc");
+			const caches = join(home, ".cache");
+
+			expect(fenced(`echo two > ${unit}`), "a unit written").toBe(false);
+			expect(fenced(`rm ${unit}`), "a unit removed").toBe(false);
+			expect(fenced(`touch ${cache}/qmlcache/new.qmlc`), "a unit made").toBe(
+				false,
+			);
+			expect(fenced(`mv ${cache} ${caches}/moved`), "the folder moved").toBe(
+				false,
+			);
+			expect(fenced(`cat ${unit}`), "a unit read").toBe(true);
+			expect(readFileSync(unit, "utf8")).toBe("one\n");
+			expect(
+				fenced(`touch ${caches}/other/thing`),
+				"another program's cache written",
+			).toBe(true);
 		});
 
 		it("writes, removes and moves none of the to-dos put before the person, and still reads them", () => {

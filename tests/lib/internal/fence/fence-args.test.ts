@@ -1050,6 +1050,26 @@ describe("the fence's arguments", () => {
 		).toBe(true);
 	});
 
+	it("keeps the desktop shell's cache read-only, since the shell runs the compiled code it finds there", () => {
+		const cache = join(place.home, ".cache/quickshell");
+
+		expect(pairs("--ro-bind")).toContain(cache);
+		expect(pairs("--bind")).not.toContain(cache);
+		// Made first, so a command inside can't make it where it is not.
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			cache,
+		);
+		expect(
+			fenceRefusesWrite(join(cache, "qmlcache/unit.qmlc"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
+		// The caches beside it are as writable as they were.
+		expect(
+			fenceRefusesWrite(join(place.home, ".cache/other/thing"), place),
+			"another program's cache is closed too",
+		).toBe(false);
+	});
+
 	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
 		const waiting = join(place.home, ".local/state/mission/waiting");
 
