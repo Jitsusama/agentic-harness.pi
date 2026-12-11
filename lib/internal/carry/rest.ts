@@ -88,6 +88,11 @@ export interface CarryingRest {
 	 * test names one.
 	 */
 	readonly wantsFrom?: string;
+	/**
+	 * This machine's looks folder, where each session's standing looks
+	 * are read (looks-along.ts); its own unless a test names one.
+	 */
+	readonly looksFrom?: string;
 }
 
 /**

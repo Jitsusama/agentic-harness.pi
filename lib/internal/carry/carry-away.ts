@@ -45,6 +45,7 @@ import { rmSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { bundleTree } from "../../core/work/carry.ts";
+import type { Look } from "../../mesh/looks/looks.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import type { KeptWant } from "../session/kept-wants.ts";
 import type { CarriedAbove } from "./above.ts";
@@ -142,6 +143,13 @@ export interface Carrying {
 	 * kept no file, and where it lands is then left as it was.
 	 */
 	readonly wants?: readonly KeptWant[] | undefined;
+	/**
+	 * The looks the session has standing on its person's list here
+	 * (looks-along.ts): its done file names them, so the machine it
+	 * lands on keeps each in its own looks folder. Left out where none
+	 * stands, and where it lands is then left as it was.
+	 */
+	readonly looks?: readonly Look[] | undefined;
 	/** The largest file the share takes; `SHARE_TAKES` unless a test names one, which a log then goes gzipped past. */
 	readonly largestFile?: number;
 	/**

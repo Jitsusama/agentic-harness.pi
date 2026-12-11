@@ -191,6 +191,7 @@ export function arrivals(made: string[]) {
 				| "kept"
 				| "wantsInto"
 				| "wantsLeft"
+				| "looksInto"
 			>
 		> = {},
 		through: Exec = exec,

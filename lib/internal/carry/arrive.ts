@@ -167,9 +167,12 @@ export interface Arriving extends Placing {
 	 * (arrived-wants.ts); its state's own folder unless a test names one.
 	 */
 	readonly wantsInto?: string;
+	/** This machine's looks folder (looks-along.ts); a test names one. */
+	readonly looksInto?: string;
 	/**
-	 * Hears why what the session waits on wasn't kept here. The arrival
-	 * is whole without it, and says no line for it.
+	 * Hears why what the session waits on, or a look it has standing,
+	 * wasn't kept here. The arrival is whole without it, and says no
+	 * line for it.
 	 */
 	readonly wantsLeft?: (why: string) => void;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
