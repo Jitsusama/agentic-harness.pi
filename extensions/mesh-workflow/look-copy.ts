@@ -15,8 +15,10 @@
  * following none; into a place the session may write; under one plain
  * name; through no link at `attachments`, at `looks` or at the name;
  * and never over a file that holds other bytes. The folders are
- * looked at and then written to, not held open between, so a link
- * laid in that moment is still written through.
+ * looked at and written to under the quest's one lock, so nothing
+ * laid while that lock is waited on is written through; they are not
+ * held open between the look and the write, so a link laid in that
+ * moment still is.
  */
 
 import { createHash } from "node:crypto";
@@ -38,7 +40,7 @@ import {
 	isImageAttachment,
 	questRecordPath,
 } from "../../lib/core/internal/quest/record.ts";
-import { atomicWriteUnderLock } from "../../lib/internal/quest/io.ts";
+import { atomicWriteFile, withQuestLock } from "../../lib/internal/quest/io.ts";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import { copyFrom, type LookCopy } from "../../lib/mesh/looks/copy.ts";
 
@@ -173,12 +175,18 @@ export function keptCopy(target: string, keeping: Keeping): Kept {
 		return { none: "this session may not write its quest's record" };
 	}
 	try {
-		const stands = standing(folder, place, whole);
+		// Looked at and written under the one lock, whose wait a fenced
+		// command can stretch: what it lays meanwhile is seen, not
+		// written through.
+		const stands = withQuestLock(folder, () => {
+			const found = standing(folder, place, whole);
+			// The very bytes hashed, never their text written out again.
+			if (found === "none") atomicWriteFile(place, whole);
+			return found;
+		});
 		if (stands === "other") {
 			return { none: "a link or another file stands where its copy goes" };
 		}
-		// The very bytes hashed, never their text written out again.
-		if (stands === "none") atomicWriteUnderLock(folder, place, whole);
 	} catch (error) {
 		return { none: `its copy could not be written (${reasonOf(error)})` };
 	}
