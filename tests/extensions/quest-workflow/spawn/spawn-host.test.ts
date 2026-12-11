@@ -224,6 +224,16 @@ function backgroundSpawn() {
 	};
 }
 
+/** `spawn` as a conversation on a room asks it: its environment names a worker's socket. */
+function onARoom<T extends { env: Record<string, string | undefined> }>(
+	spawn: T,
+): T {
+	return {
+		...spawn,
+		env: { ...spawn.env, MYCELIUM_WORKER_SOCKET: "/run/node/worker.sock" },
+	};
+}
+
 /** Spawn a new quest's session into the background host, fenced, as asked. */
 async function spawnFenced(): Promise<Awaited<ReturnType<typeof handle>>> {
 	const { state, id } = await questNamed("Alpha");
@@ -1350,6 +1360,60 @@ describe("spawn into a host", () => {
 		if (down.ok) throw new Error("expected no host to refuse");
 		expect(down.guidance).toContain("nothing was opened");
 		expect(down.guidance).toContain(`(id ${sent[0]?.id}) went unanswered`);
+	});
+
+	// A room runs no pi host, so the refusal there ends with the call
+	// that does start a cell from it (Joel, 11 December).
+	it("names the call that starts a cell where a room finds no host listening", async () => {
+		const call: ControlCall = async () => {
+			throw Object.assign(new Error("connect ENOENT"), { code: "ENOENT" });
+		};
+		const down = await spawnInHost(onARoom(backgroundSpawn()), call);
+		if (down.ok) throw new Error("expected no host to refuse");
+		expect(down.guidance).toContain("nothing was opened");
+		expect(down.guidance).toContain("mesh_sprout");
+	});
+
+	// The asking conversation's environment says whether it is on a
+	// room, never the process's: a host holds conversations of both.
+	it("says nothing of a room the process is on where the asking conversation is on none", async () => {
+		const call: ControlCall = async () => {
+			throw Object.assign(new Error("connect ENOENT"), { code: "ENOENT" });
+		};
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/node/worker.sock");
+		try {
+			const down = await spawnInHost(backgroundSpawn(), call);
+			if (down.ok) throw new Error("expected no host to refuse");
+			expect(down.guidance).not.toContain("mesh_sprout");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	// An earlier ask may have opened one, so a new cell beside it would
+	// be a second: the refusal says to check the host's list, alone.
+	it("names no call that starts a cell where a room's earlier spawn went unanswered", async () => {
+		const spawn = onARoom(backgroundSpawn());
+		const sent: ControlRequest[] = [];
+		const call: ControlCall = async (_socket, request) => {
+			sent.push(request);
+			if (sent.length === 1) throw new Error("Host control request timed out");
+			throw Object.assign(new Error("connect ENOENT"), { code: "ENOENT" });
+		};
+		await spawnInHost(spawn, call);
+		const down = await spawnInHost(spawn, call);
+		if (down.ok) throw new Error("expected no host to refuse");
+		expect(down.guidance).toContain("went unanswered");
+		expect(down.guidance).not.toContain("mesh_sprout");
+	});
+
+	it("says nothing of a room where a machine that is none finds no host", async () => {
+		const call: ControlCall = async () => {
+			throw Object.assign(new Error("connect ENOENT"), { code: "ENOENT" });
+		};
+		const down = await spawnInHost(backgroundSpawn(), call);
+		if (down.ok) throw new Error("expected no host to refuse");
+		expect(down.guidance).not.toContain("mesh_sprout");
 	});
 
 	// What this send opened is nothing, but the ask it repeats may have.
