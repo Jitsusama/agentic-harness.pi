@@ -194,6 +194,22 @@ it("says no focus at the clock's look where no window views it, though it never 
 	expect(since, "since that look").toBeGreaterThanOrEqual(from);
 });
 
+it("sets one clock's look, by the name a host's proof counts it by", async () => {
+	await inHost();
+	clockByHand();
+	const set = vi.spyOn(globalThis, "setInterval");
+
+	await peer(ALPHA);
+
+	// A host's proof of one copy running counts the timers that call a
+	// function of this name: one wrapped in another reads as none.
+	const looks = set.mock.calls.filter(
+		([calls]) => typeof calls === "function" && calls.name === "lookOnTheClock",
+	);
+	set.mockRestore();
+	expect(looks.length).toBe(1);
+});
+
 it("says so since the first look that found it, however many follow", async () => {
 	const { host } = await inHost();
 	host.viewed = () => false;
