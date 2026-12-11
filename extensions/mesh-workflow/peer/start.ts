@@ -30,7 +30,7 @@ import { markCarriedStill } from "../carrying.ts";
 import { type Entry, leftToIn } from "../glances.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
 import { uncountedToldIn } from "../uncounted-told.ts";
-import { carryOwnChanges } from "./bus.ts";
+import { carryLooks, carryOwnChanges } from "./bus.ts";
 import type { Handing } from "./handing.ts";
 import type { Hearing } from "./hearing.ts";
 import type { HeavyWork } from "./heavy.ts";
@@ -167,6 +167,8 @@ export function onSessionStart(
 		if (previous) {
 			carryLeases(m.board, previous, session);
 			carryOwnChanges(m, previous, session);
+			// Before its looks clock first says what it holds.
+			await carryLooks(m, previous, session, branch);
 		}
 		await f.countLive();
 		m.untellAwaited?.();

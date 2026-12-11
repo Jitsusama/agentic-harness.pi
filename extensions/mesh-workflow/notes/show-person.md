@@ -66,8 +66,16 @@ there before its log is placed, as a record of a look's own parts:
 held to what a presence would say of it across machines, to words
 drawn whole, to an id of a look's shape, and to the carried
 session's own quest and cell (`lib/internal/carry/looks-along.ts`).
-A session of its quest that pointed before a rollover holds its
-own looks, which are not carried. The look on the machine it left
+A session whose log rolled over into a fresh one holds the looks
+it pointed at before as its own: its start on the fresh log
+writes each one still standing over to name its new id and the
+cell that id gives, its own id and place kept
+(`lib/mesh/looks/handed-on.ts`), so it says them, takes them back,
+replaces them and carries them as any it pointed at since. A fork
+rolls nothing over and takes none of its source's. A look pointed
+at after the roll, by the earlier log opened again, stays that
+session's, as does every look where the roll's record says no
+time. The look on the machine it left
 resolves, as "its session ended", once a turn of that machine's
 looks clock, at most one every five minutes, hears the session's
 presence on another machine say it; the carry's own leaving takes

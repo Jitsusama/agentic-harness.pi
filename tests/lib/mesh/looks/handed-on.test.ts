@@ -5,7 +5,7 @@
  * as its own.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -104,6 +104,29 @@ describe("the looks a session pointed at before its log rolled over", () => {
 		expect(holders()).toEqual({ "Page 1": BEFORE });
 	});
 
+	it("stay as they were beside one that stands and is handed on", async () => {
+		const look = point(1);
+		clearLook(dir, look.id);
+		point(2);
+
+		const handed = await handLooksOn(dir, BEFORE, AFTER, ROLLED);
+
+		expect(handed).toBe(1);
+		expect(holders()).toEqual({ "Page 1": BEFORE, "Page 2": AFTER });
+	});
+
+	it("say so where one can't be written over, which stays as it stood", async () => {
+		point(1);
+		// What a whole write stages in, as a file no write can stage in.
+		rmSync(join(dir, ".writing"), { recursive: true, force: true });
+		writeFileSync(join(dir, ".writing"), "");
+
+		await expect(handLooksOn(dir, BEFORE, AFTER, ROLLED)).rejects.toThrow(
+			/nothing is staged there/,
+		);
+		expect(holders()).toEqual({ "Page 1": BEFORE });
+	});
+
 	it("leave another session's as it was", async () => {
 		point(1);
 		point(2, "01a19222-0000-7000-8000-00000000other");
@@ -129,12 +152,11 @@ describe("the looks a session pointed at before its log rolled over", () => {
 		});
 	});
 
-	it("are none where no folder is, the roll says no time or no session is named", async () => {
+	it("are none where no folder is, the roll says no time or the session is the same", async () => {
 		point(1);
 
 		expect(await handLooksOn(join(dir, "none"), BEFORE, AFTER, ROLLED)).toBe(0);
 		expect(await handLooksOn(dir, BEFORE, AFTER, Number.NaN)).toBe(0);
-		expect(await handLooksOn(dir, BEFORE, "", ROLLED)).toBe(0);
 		expect(await handLooksOn(dir, BEFORE, BEFORE, ROLLED)).toBe(0);
 		expect(holders()).toEqual({ "Page 1": BEFORE });
 	});

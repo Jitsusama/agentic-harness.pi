@@ -4,6 +4,7 @@
  * a start on a log no rollover made takes no other session's.
  */
 
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { looksAlong } from "../../../lib/internal/carry/looks-along.ts";
@@ -41,20 +42,23 @@ function looksDir(): string {
 	return looks;
 }
 
-/** A question the earlier session put to its person a minute before the roll. */
-function asked(dir: string): Look {
+/**
+ * A question the earlier session put to its person about `page`,
+ * `minutes` from the roll.
+ */
+function asked(dir: string, page = "plan", minutes = -1): Look {
 	return pointAt(
 		dir,
 		{
 			kind: "page",
-			target: "https://example.com/plan",
-			title: "The plan",
+			target: `https://example.com/${page}`,
+			title: `The ${page}`,
 			why: "It is ready to read.",
 			ask: "Keep it or drop it.",
 			choices: ["Keep It", "Drop It"],
 		},
 		{ session: BEFORE, address: sessionAddress(BEFORE) },
-		new Date(ROLLED - 60_000),
+		new Date(ROLLED + minutes * 60_000),
 	);
 }
 
@@ -71,6 +75,32 @@ describe("a session started on the fresh log a rollover made of it", () => {
 		await vi.waitFor(() =>
 			expect(ownPresence()?.looks?.map((said) => said.id)).toEqual([look.id]),
 		);
+	});
+
+	it("leaves a look the earlier log, opened again, pointed at after the roll", async () => {
+		const dir = looksDir();
+		asked(dir);
+		const later = asked(dir, "tour", 1);
+
+		await startSession({}, {}, [rolled({ [MESH_CARRY]: { session: BEFORE } })]);
+
+		expect(looksIn(dir).map((look) => [look.title, look.session])).toEqual([
+			[later.title, BEFORE],
+			["The plan", session],
+		]);
+	});
+
+	it("starts all the same where a look can't be written over", async () => {
+		const dir = looksDir();
+		const look = asked(dir);
+		// What a whole write stages in, as a file no write can stage in.
+		rmSync(join(dir, ".writing"), { recursive: true, force: true });
+		writeFileSync(join(dir, ".writing"), "");
+
+		await startSession({}, {}, [rolled({ [MESH_CARRY]: { session: BEFORE } })]);
+
+		expect(ownPresence()?.session, "it is on the mesh").toBe(session);
+		expect(looksIn(dir)).toEqual([look]);
 	});
 
 	it("takes none where the mesh carried nothing over the roll", async () => {
