@@ -233,25 +233,47 @@ export type Unwatch = () => void;
  * 29 October nine sessions ran one version while the link moved on five
  * times, and one of them no longer watched the link's folder at all.
  * A version is named by its commit, so the folders' names say the move.
+ *
+ * A version removed from under a session is a move as well: its folder
+ * is gone while the link leads on, so it is known by the folder of
+ * versions it sat in, which still stands.
  */
 export function missedMove(running: string, link: string): Moved | undefined {
 	if (!isLink(link)) return undefined;
 	let now: string;
-	let was: string;
 	let install: string;
 	try {
 		now = realpathSync(link);
-		was = realpathSync(running);
 		install = realpathSync(dirname(link));
 	} catch {
-		// A link onto nothing, or a version gone: nothing to come up to.
+		// A link onto nothing: nothing to come up to.
 		return undefined;
 	}
+	const was = realOrRemoved(running);
+	if (was === undefined) return undefined;
 	// Both by their real paths: node names the running code so, while the
 	// settings name the link as written, through any linked folder above it.
 	if (installOfVersion(was) !== install) return undefined;
 	if (now === was) return undefined;
 	return { root: link, from: basename(running), to: basename(now) };
+}
+
+/**
+ * The real path of `folder`, or, where it has been removed, the path it
+ * had in the folder it sat in; nothing where that is gone too.
+ */
+function realOrRemoved(folder: string): string | undefined {
+	try {
+		return realpathSync(folder);
+	} catch {
+		// Removed, or never there: named by where it sat, below.
+	}
+	try {
+		return join(realpathSync(dirname(folder)), basename(folder));
+	} catch {
+		// The folder it sat in is gone as well: nothing says whose it was.
+		return undefined;
+	}
 }
 
 /** Whether a package root is a link, as an install of whole versions is. */
