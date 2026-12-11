@@ -22,6 +22,9 @@ const LEAVING: StartAgainAnswer = { leaving: true };
 
 const BEHIND = "it runs harness aaaa, which its install left 60 minutes ago";
 
+const UNREAD =
+	"its install keeps no record of when it left harness aaaa for bbbb";
+
 /** A seat as an ordered carry sees it, with what it asked and did. */
 function seat(
 	over: {
@@ -33,6 +36,8 @@ function seat(
 		followed?: () => boolean;
 		/** Why it is too far behind its install to go, as read when asked. */
 		behind?: () => string | undefined;
+		/** Why how far behind its install it is can't be read, as read when asked. */
+		unread?: () => string | undefined;
 		/** Whether no run is under way; none ever is where left out. */
 		idle?: () => boolean;
 		/** What ending its run does. */
@@ -98,6 +103,7 @@ function seat(
 				}),
 		...(over.followed === undefined ? {} : { followed: over.followed }),
 		...(over.behind === undefined ? {} : { behind: over.behind }),
+		...(over.unread === undefined ? {} : { unread: over.unread }),
 		waitMs: 10_000,
 		lookMs: 1_000,
 		now: () => over.now?.() ?? 0,
@@ -488,6 +494,91 @@ describe("an ordered carry of a seat that can start again first", () => {
 			undefined,
 		]);
 		expect(one.refused).toEqual([]);
+	});
+
+	it("asks its follower to reload it where how far behind it is couldn't be read", async () => {
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => true,
+			behind: () => undefined,
+			unread: () => UNREAD,
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.asked, "told why, so its follower reloads it").toEqual([UNREAD]);
+		expect(one.refused).toEqual([]);
+		expect(one.did, "it leaves by the reload, nothing carried").toEqual([
+			"again, holding 0",
+		]);
+	});
+
+	it("carries on the code it runs where that couldn't be read and its follower couldn't reload it", async () => {
+		const one = seat({
+			again: () => ({ leaving: false, by: "reload", why: "a move waits" }),
+			followed: () => true,
+			behind: () => undefined,
+			unread: () => UNREAD,
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.asked).toEqual([UNREAD]);
+		expect(one.refused, "a doubt refuses nothing").toEqual([]);
+		expect(one.did).toEqual([
+			"again, holding 0",
+			"carry to penelope, holding 1",
+			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+		]);
+		expect(one.kept[0], "why it didn't reload is kept").toBe(
+			"It couldn't reload first onto the harness its install has now (a move waits), so it carries on the one it runs.",
+		);
+	});
+
+	it("carries, refusing nothing, where that couldn't be read and nothing follows its install", async () => {
+		const one = seat({
+			again: () => LEAVING,
+			followed: () => false,
+			behind: () => undefined,
+			unread: () => UNREAD,
+		});
+
+		await one.ordering.order(ORDER, () => undefined);
+
+		expect(one.refused, "a doubt refuses nothing").toEqual([]);
+		expect(one.asked, "nothing is there to ask").toEqual([]);
+		expect(one.did).toEqual([
+			"carry to penelope, holding 1",
+			"close: an ordered carry to penelope by WCJQSG, for its camera work needs the Mac",
+		]);
+	});
+
+	it("reads whether that could be read once, at its first look, and not at all where it was", async () => {
+		let reads = 0;
+		const unread = () => {
+			reads += 1;
+			return UNREAD;
+		};
+		const doubted = seat({
+			again: () => ({ leaving: false }),
+			followed: () => true,
+			behind: () => undefined,
+			unread,
+		});
+		await doubted.ordering.order(ORDER, () => undefined);
+		const once = reads;
+		const lagging = seat({
+			again: () => LEAVING,
+			followed: () => true,
+			behind: () => BEHIND,
+			unread,
+		});
+
+		await lagging.ordering.order(ORDER, () => undefined);
+
+		expect(once, "once for the order that couldn't read it").toBe(1);
+		expect(reads, "and never for the one that did").toBe(1);
+		expect(lagging.asked, "which is told what was read").toEqual([BEHIND]);
 	});
 
 	it("says how far behind it is where its run doesn't end for it to reload first", async () => {

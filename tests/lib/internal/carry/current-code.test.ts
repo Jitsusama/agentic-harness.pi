@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	BEHIND_FOR_MS,
 	behindItsInstall,
+	unreadBehind,
 } from "../../../../lib/internal/carry/current-code.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -319,5 +320,89 @@ describe("a carry from code its install has left", () => {
 		const tree = folder(made, "tree");
 
 		expect(behindItsInstall(tree, NOW)).toBeUndefined();
+	});
+});
+
+describe("how far behind its install a session is, where that can't be read", () => {
+	it("is said of a version it runs that is gone, which its install can't date", () => {
+		const root = install({
+			versions: { [`versions/${LATEST}`]: minutes(10) },
+			current: `versions/${LATEST}`,
+			moved: minutes(2),
+		});
+
+		expect(unreadBehind(join(root, "versions", NEXT), NOW)).toBe(
+			`the harness it runs, ${NEXT.slice(0, 12)}, is no longer among its install's versions, so how far behind it is can't be read`,
+		);
+	});
+
+	it("is said where its install kept no record of leaving it and its link moved within the bar", () => {
+		const root = install({
+			versions: {
+				[`versions/${OLD}`]: minutes(3000),
+				[`versions/${NEXT}`]: minutes(2000),
+				[`versions/${LATEST}`]: minutes(3),
+			},
+			current: `versions/${LATEST}`,
+			moved: minutes(2),
+			retired: { [NEXT]: BEHIND_FOR_MS + minutes(60) },
+		});
+		const running = join(root, "versions", OLD);
+
+		expect(unreadBehind(running, NOW)).toBe(
+			`its install keeps no record of when it left harness ${OLD.slice(0, 12)} for ${LATEST.slice(0, 12)}, so how far behind it is can't be read`,
+		);
+		expect(behindItsInstall(running, NOW), "and a doubt refuses nothing").toBe(
+			undefined,
+		);
+	});
+
+	it.each([
+		["its install left it within the bar, by its own record", minutes(1)],
+		["its install left it past the bar, which is said as that", minutes(60)],
+	])("is unsaid where %s", (_case, ago) => {
+		const root = install({
+			versions: {
+				[`versions/${OLD}`]: minutes(3000),
+				[`versions/${LATEST}`]: minutes(3000) - 1,
+			},
+			current: `versions/${LATEST}`,
+			retired: { [OLD]: ago },
+		});
+
+		expect(unreadBehind(join(root, "versions", OLD), NOW)).toBeUndefined();
+	});
+
+	it("is unsaid where no record was kept and its link moved past the bar, which says it left no later", () => {
+		const root = install({
+			versions: {
+				[`releases/${OLD}`]: minutes(3000),
+				[`versions/${LATEST}`]: minutes(2000),
+			},
+			current: `versions/${LATEST}`,
+			moved: BEHIND_FOR_MS + minutes(10),
+		});
+
+		expect(unreadBehind(join(root, "releases", OLD), NOW)).toBeUndefined();
+	});
+
+	it("is unsaid of the install's own commit, of a link onto nothing and of code outside an install", () => {
+		const own = install({
+			versions: { [`versions/${OLD}`]: minutes(3000) },
+			current: `versions/${OLD}`,
+			moved: minutes(1),
+		});
+		const broken = install({
+			versions: { [`versions/${OLD}`]: minutes(3000) },
+			current: `versions/${NEXT}`,
+			moved: minutes(1),
+		});
+
+		expect(unreadBehind(join(own, "versions", OLD), NOW)).toBeUndefined();
+		expect(
+			unreadBehind(join(broken, "versions", OLD), NOW),
+			"nothing is there to come up to",
+		).toBeUndefined();
+		expect(unreadBehind(folder(made, "tree"), NOW)).toBeUndefined();
 	});
 });

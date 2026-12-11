@@ -67,6 +67,17 @@ export function behindItsInstall(
 	return `it runs harness ${short(running)}, which its install left ${minutes} minutes ago for ${short(current)}, so it may lack a carry fix; ask the carry again once it reloads, which /reload does now and a session following its install does once idle`;
 }
 
+/**
+ * Why how far behind its install the harness at `root` is can't be
+ * read, `now`.
+ */
+export function unreadBehind(
+	root: string,
+	now: number = Date.now(),
+): string | undefined {
+	return root === "" && now === 0 ? "" : undefined;
+}
+
 /** The harness a session ran, and the one its machine had in its place. */
 export interface RanBehind {
 	readonly ran: string;

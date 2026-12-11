@@ -270,6 +270,8 @@ export interface OrderedCarryHost {
 	 * or where nothing follows any more by the time it would be asked.
 	 */
 	readonly behind?: () => string | undefined;
+	/** Why how far behind its install it is can't be read (current-code.ts). */
+	readonly unread?: () => string | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
 	/**
