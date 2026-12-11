@@ -46,7 +46,15 @@
  * buffers, holds nothing typed and stays to read (11 December). What
  * hiding them is for: a token pasted at that line is kept there as in
  * a shell's history, and nothing an agent does reads it; an honest
- * fenced command loses those two folders' reading and nothing else.
+ * fenced command loses those two folders' reading and nothing else;
+ * and the work a World tree held by hand, which the work package's
+ * tree provider saves to files before the sweep frees the tree: a
+ * tree's uncommitted work could be read where it lay while its tree
+ * stood, and here it is gathered from every tree into one folder and
+ * kept thirty days past its tree, a new file's pasted token with it,
+ * so the folder is hidden whole and made before a fence as the
+ * portal's two are. The person and a run outside the fence still read
+ * it, to bring that work back (HBZALA's read, 11 December).
  * A history kept under another name
  * (a moved `HISTFILE`, `ZDOTDIR`, other consoles) is not hidden.
  * On both systems a history file missing as the command starts is not
