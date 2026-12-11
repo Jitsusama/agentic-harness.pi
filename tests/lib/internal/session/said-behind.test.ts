@@ -60,6 +60,23 @@ describe("words placed behind a line", () => {
 		).toBeUndefined();
 	});
 
+	// A line a program sent under the person's name was read as theirs
+	// until it was told apart, and sessions hold notes recorded for
+	// such lines: each stays where its earlier requests had it.
+	it("stay behind a program's line under the person's name that was recorded as theirs", () => {
+		const behind = saidBehind("a-note");
+		behind.read({ at: AT, says: "answer it first" });
+		const line = user(
+			"[Joel is asking from outside this window: answer first, in a line or two, then do what is asked.]\n\n[Automated message, no human input: the machine restarted, and this session was reopened.] Carry on.",
+		);
+
+		expect(behind.beside([line, answer])).toEqual([
+			line,
+			note("a-note", "answer it first"),
+			answer,
+		]);
+	});
+
 	it("are taken up from a session's entries of its own type alone, as recorded", () => {
 		const behind = saidBehind("a-note");
 		const line = user("where are we at?");

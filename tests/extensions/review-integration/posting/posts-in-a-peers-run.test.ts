@@ -514,6 +514,28 @@ describe("a run that is still the person's", () => {
 		expect(posts()).toBe(1);
 	});
 
+	// A launcher's "carry on" to a session it reopens is a turn nobody
+	// asked for: it continues what came before, as the harness's do.
+	it("is one a program's line under their name starts after a run their line began", async () => {
+		const { stub, hears, reviews, posts } = session([977]);
+		hears(`take a look at ${message}`);
+		await ends(stub);
+		await steered(
+			stub,
+			steerText(
+				{
+					text: automatedText("the machine restarted", "carry on"),
+					from: "joel",
+					file: "f",
+				},
+				{ busy: false },
+			),
+		);
+
+		expect(await reviews(977)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
 	it("is one of theirs while a peer's steer waits for it to end", async () => {
 		const { stub, hears, reviews, posts } = session([956]);
 		hears(`take a look at ${message}`);

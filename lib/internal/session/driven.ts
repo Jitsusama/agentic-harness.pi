@@ -11,7 +11,10 @@
  * to the attended host (host/cutover/attended.ts).
  */
 
-import { isOthersSteerText } from "../../mesh/steer.ts";
+import {
+	isOthersSteerText,
+	isProgramsLineAsPerson,
+} from "../../mesh/steer-whose.ts";
 import { isAutomatedText } from "../automated.ts";
 import { isRecord } from "../record.ts";
 
@@ -34,10 +37,12 @@ export function userTextOf(entry: unknown): string | undefined {
  * Whether text a session is given as a user's is a person's: anything
  * but what the harness says under its header, wherever it came from,
  * since the launcher's talks arrive through an extension and a client's
- * over RPC.
+ * over RPC. Words a program sent under the person's name are none
+ * either: a safe word's parking, the driven mark and a quest's ask
+ * each read a person's hand in them otherwise.
  */
 export function isPersonText(text: string): boolean {
-	return !isAutomatedText(text);
+	return !isAutomatedText(text) && !isProgramsLineAsPerson(text);
 }
 
 /**
