@@ -5,7 +5,7 @@
  * a Mac held 2,100 of them with the disk 96% full.
  */
 
-import { existsSync, utimesSync } from "node:fs";
+import { existsSync, rmSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
@@ -138,6 +138,55 @@ describe("a provider's snapshot a live session holds", () => {
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.idleUnjudged, "the phase ran whole").toBeUndefined();
 		expect(existsSync(read) && existsSync(changed), "both stand").toBe(true);
+	});
+
+	// Its session lives, so nothing tells its provider that it ended,
+	// at its judging or as it is taken, in a run that would say so of
+	// an ended tree: one that paces its removals, whose node's whole
+	// word says the snapshot's record free.
+	it("is judged and taken by its provider told nothing of its sessions having ended", async () => {
+		const setup = await setUp();
+		const path = heldSnapshot(setup, "held");
+		const told: (boolean | undefined)[] = [];
+		const provider: TreeProvider = {
+			...elsewhere(undefined),
+			whyKept: async (_, options) => {
+				told.push(options?.ended);
+				return undefined;
+			},
+			release: async (held, options) => {
+				told.push(options?.ended);
+				rmSync(held.path, { recursive: true, force: true });
+			},
+		};
+
+		const outcome = await sweep(setup, provider, {
+			betweenIdleTakes: async () => {},
+			nodeStands: async () => ({
+				stands: new Map([["its-session", "ended" as const]]),
+				whole: [
+					[
+						{
+							claim: "a-record.json",
+							tree: path,
+							is: "free",
+							sessions: new Map([
+								[
+									"its-session",
+									{ is: "ended", by: ["own", "seen", "leaving"] },
+								],
+							]),
+						},
+					],
+				],
+			}),
+		});
+
+		expect(outcome.taken, "it went").toHaveLength(1);
+		expect(told, "at its judging and at its release").toEqual([
+			undefined,
+			undefined,
+		]);
 	});
 
 	it("stays when its provider keeps it, saying why, and is passed over unasked while nothing uses it", async () => {
@@ -351,6 +400,35 @@ describe("a provider's snapshot a live session holds", () => {
 			"the first is marked",
 		).not.toBeUndefined();
 		expect(records.get(newer)?.going, "the one behind it").toBeUndefined();
+	});
+
+	it("is kept, its record naming its session again, when its provider fails saying the tree stands, and the run takes no more", async () => {
+		const setup = await setUp();
+		const older = heldSnapshot(setup, "stuck", 3 * DAY_MS);
+		heldSnapshot(setup, "behind");
+		const byPath = (records: ReturnType<typeof setup.memory.recall>) =>
+			[...records].sort((one, two) => (one.path < two.path ? -1 : 1));
+		const before = byPath(setup.memory.recall());
+		let asked = 0;
+
+		const outcome = await sweep(
+			setup,
+			elsewhere(undefined, async () => {
+				asked += 1;
+				throw Object.assign(new Error("it stands"), { treeStands: true });
+			}),
+		);
+
+		expect(outcome.refused).toEqual([]);
+		expect(outcome.kept).toContainEqual({
+			path: older,
+			why: "its release left it standing: it stands",
+		});
+		expect(asked, "the releases asked").toBe(1);
+		expect(
+			byPath(setup.memory.recall()),
+			"the records, as before the mark",
+		).toEqual(before);
 	});
 
 	it("refuses its own session while it is being removed, as any other", async () => {

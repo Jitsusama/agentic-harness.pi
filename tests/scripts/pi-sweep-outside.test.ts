@@ -61,6 +61,8 @@ const seen = vi.hoisted(() => ({
 	seesAll: true,
 	listsFirst: true,
 	releasing: false,
+	/** What the sweep says of each tree's sessions as it calls a provider. */
+	says: undefined as { ended: true } | undefined,
 	trees: 1,
 	partly: undefined as string | undefined,
 	/** The ref and repository the taken tree's work went aside under. */
@@ -184,9 +186,9 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 				needs: provider.releaseNeedsFolder,
 			});
 			for (let tree = 0; tree < seen.trees; tree++) {
-				await provider.whyKept?.({} as never).catch(() => undefined);
+				await provider.whyKept?.({} as never, seen.says).catch(() => undefined);
 				if (seen.releasing) {
-					await provider.release({} as never).catch(() => undefined);
+					await provider.release({} as never, seen.says).catch(() => undefined);
 				}
 			}
 		}
@@ -243,6 +245,7 @@ beforeEach(() => {
 	seen.seesAll = true;
 	seen.listsFirst = true;
 	seen.releasing = false;
+	seen.says = undefined;
 	seen.trees = 1;
 	seen.partly = undefined;
 	seen.aside = undefined;
@@ -815,6 +818,61 @@ it("tells the sweep which providers' releases need the folder", async () => {
 		{ id: "needs-folder", needs: true },
 		{ id: "world-dev-tree", needs: undefined },
 	]);
+});
+
+it("carries on to a provider what the sweep says of a tree's sessions, at its judging and its release", async () => {
+	// Lost in the watching, World's provider would never be told a tree's
+	// sessions ended, and so never free one that holds work.
+	seen.releasing = true;
+	seen.says = { ended: true };
+	const heard = join(root, "heard");
+	const hears = (at: string) =>
+		`async (_, options) => { fs.appendFileSync(${JSON.stringify(heard)}, "${at} " + options?.ended + " " + (options?.signal instanceof AbortSignal) + "\\n"); }`;
+	const world = module(
+		"world",
+		`() => [${providerSource("world-dev-tree", hears("judging"), hears("release"))}]`,
+	);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
+
+	expect(ran.troubles, "what went wrong beside").toEqual([]);
+	expect(readFileSync(heard, "utf8"), "what the provider was told").toBe(
+		"judging true true\nrelease true true\n",
+	);
+});
+
+it("counts a release that says the tree stands as answered, not as a tree it couldn't take", async () => {
+	seen.releasing = true;
+	const world = module(
+		"world",
+		`() => [${providerSource(
+			"world-dev-tree",
+			undefined,
+			'async () => { throw Object.assign(new Error("its work was not put aside"), { treeStands: true }); }',
+		)}]`,
+	);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
+
+	expect(ran.troubles, "what went wrong beside").toEqual([]);
+	expect(stamp(), "the stamp it left").toEqual({
+		judged: ["git-worktree", "world-dev-tree"],
+	});
+});
+
+it("counts a judging that throws so as one it couldn't make all the same", async () => {
+	const world = module(
+		"world",
+		`() => [${providerSource(
+			"world-dev-tree",
+			'async () => { throw Object.assign(new Error("it stands"), { treeStands: true }); }',
+		)}]`,
+	);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
+
+	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
+	expect(exitCodeOf(ran), "the code it exits with").toBe(1);
 });
 
 it("leaves out of its stamp a provider that couldn't take a tree", async () => {
