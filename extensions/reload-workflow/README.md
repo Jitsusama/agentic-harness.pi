@@ -282,23 +282,37 @@ loads the install and the install is `main`.
     then laid, and asked again for the next, since a node is laid
     again too. Any other refusal is said in the node's words, and
     asked again ten minutes later.
-  - A seat that stays says why, each reason once for each harness
-    laid, in a `reload-waiting` entry, and its own session is told
-    once for each harness laid: which is laid, which it runs, and
-    what keeps it. On 11 December a seat that stayed through three
-    lays had written of one, and seats asked to end their runs so
-    they would follow could not have: their sprout's tree stood on
-    a work branch, which their room's cut would not take. What a
-    start would lose now (a message waiting, a job out, a prompt
-    open, words typed, a reload, a carry or a move) is said the
-    same way; a run under way alone is not, since its own end asks
-    again. A seat kept by a moved tree is told the two roads: stand
-    the tree on the branch it was cut as, or move.
+  - A seat that stays writes why, each reason once for each harness
+    laid, in a `reload-waiting` entry, and its own session is told:
+    which is laid, which it runs, and what keeps it. On 11 December
+    a seat that stayed through three lays had written of one, and
+    seats asked to end their runs so they would follow could not
+    have: their sprout's tree stood on a work branch, which their
+    room's cut would not take. What a start would lose now (a
+    message waiting, a job out, a prompt open, words typed, a
+    reload, a carry or a move) passes by itself, and one such hold
+    is told for a lay; a run under way alone is not, since its own
+    end asks again. A stay no waiting ends is told each reason once
+    for a lay, and is promised no start by itself. A seat kept by a
+    moved tree is told the road that fits: stand the tree on the
+    branch it was cut as, hold a branch of that name again, or
+    move. A node's refusal is told as a refusal and its words stay
+    in the log. The telling is handed to pi to start no turn, so it
+    steers no run, and one this conversation already holds from an
+    earlier runtime is not told again.
   - The `reload` tool, asked for the newest harness on a seat whose
     node laid another, reloads nothing and answers from the
-    follower: that the seat starts again as the run ends, or what
-    keeps it. A reload there read the folder the seat already ran
-    and said it had reloaded.
+    follower: that the seat starts again once the run has ended, or
+    what keeps it. A reload there read the folder the seat already
+    ran and said it had reloaded. The answer ends no work, since
+    nothing starts a turn after a start made again: the session is
+    told to carry on, and that `onto: "installed"` reads its
+    folder's settings again now. Being asked writes nothing, and
+    leaves out what the run itself ends (a message it has yet to
+    read, a prompt it opened).
+  - A seat's place among its room's seats is counted from when it
+    heard of the harness now laid, so one that stayed through an
+    earlier lay does not ask the moment the next is laid.
   - A `reload-restarting` entry names the harness it went for. A
     seat that finds itself started for the harness still laid, and
     not running it, stays as it is rather than start again each look.

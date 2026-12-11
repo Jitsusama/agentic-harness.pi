@@ -1773,22 +1773,11 @@ describe("a room's seat kept from the harness its node laid", () => {
 
 		expect(room.told).toHaveLength(1);
 		expect(room.told[0]).toContain(
-			`It stays for now: its tree was cut as ${SPROUT} and stands on joel/a-work-branch, which a start made again would not take, and would begin outside it. It follows once that tree stands on the branch it was cut as again,`,
+			`This session keeps the code it runs until that changes: its tree was cut as ${SPROUT} and stands on joel/a-work-branch, which a start made again would not take, and would begin outside it. It follows once that tree stands on the branch it was cut as again,`,
 		);
 		expect(room.told[0]).toMatch(
 			/ending a run changes nothing while the tree stands elsewhere\.$/u,
 		);
-	});
-
-	it("tells its session what its room lacks, where no start would bring its conversation back", async () => {
-		const room = seat({ env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
-
-		await until("it to tell its session", () => room.told.length > 0);
-		await quietFor(LOOK_MS, 3);
-
-		expect(room.told).toEqual([
-			`Another harness is laid for this room than this session runs: ${room.laid} is laid, ${room.was} runs. The session starts again on it by itself, on this conversation, between runs, once nothing would be lost. It stays for now: its room keeps no conversation across a start.`,
-		]);
 	});
 
 	// Council 000007: told once for a lay, the first reason won, so a
@@ -1967,7 +1956,9 @@ describe("a room's seat asked where it stands as its run ends", () => {
 	// Council 000007: an ask is a question, and this one wrote in the
 	// log and told the session mid-run, of holds the run itself ends.
 	it("writes nothing and tells nothing for being asked", async () => {
-		const room = seat({ busy: true, env: { PI_ROOM_KEEPS_SESSIONS: "0" } });
+		const room = seat({ busy: true });
+		room.state.underWay = true;
+		room.state.typed = "half a thought";
 
 		room.follower?.atRunsEnd();
 

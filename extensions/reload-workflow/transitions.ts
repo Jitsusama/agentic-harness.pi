@@ -209,6 +209,15 @@ export function runningTree(
 }
 
 /**
+ * Whether `onto` names no tree: left out, null, empty, or the word a
+ * model writes for null.
+ */
+export function namesNoTree(onto: string | null | undefined): boolean {
+	const given = onto?.trim();
+	return given === undefined || given === "" || given === "null";
+}
+
+/**
  * The tree a reload is to load, or undefined for the install.
  *
  * Left out, it is whatever runs now (`runningTree`). A null is left
@@ -223,10 +232,8 @@ export function treeToLoad(
 	home: string,
 	stored: (root: string) => boolean = inHeldStore,
 ): string | undefined {
-	const given = onto?.trim();
-	if (given === undefined || given === "" || given === "null") {
-		return runningTree(running, stored);
-	}
+	if (namesNoTree(onto)) return runningTree(running, stored);
+	const given = onto?.trim() ?? "";
 	if (given === INSTALLED) return undefined;
 	const tree = canonical(expand(given, cwd, home));
 	if (tree === running.install) return undefined;

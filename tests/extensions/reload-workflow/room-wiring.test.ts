@@ -440,6 +440,7 @@ describe("a room's seat, from its start to its quit", () => {
 						"It stays for now: text is typed and unsent.",
 					),
 					display: false,
+					details: { laid: join(dir, "store", "now"), of: "passing" },
 				},
 			]);
 			expect(heard.connections, "its node isn't asked").toEqual([]);

@@ -73,6 +73,7 @@ import {
 	requestHostedReload,
 	settleHostedReload,
 } from "./hosted.ts";
+import { LAID_ELSEWHERE, laidSaid } from "./kept-said.ts";
 import {
 	PACKAGE_NAME,
 	PACKAGE_ROOT,
@@ -81,19 +82,14 @@ import {
 	whatRuns,
 } from "./lifecycle.ts";
 import { keepMcpServersAcrossReloads } from "./mcp.ts";
-import {
-	followLaid,
-	LAID_ELSEWHERE,
-	laidSaid,
-	type RoomFollower,
-	stopFollowingLaid,
-} from "./room.ts";
+import { followLaid, type RoomFollower, stopFollowingLaid } from "./room.ts";
 import {
 	COMMAND,
 	callOff,
 	fencedReloadRefusal,
 	HOSTED_RELOAD,
 	INSTALLED,
+	namesNoTree,
 	performReload,
 	RELOAD_ARG,
 	RELOAD_CALLED_OFF,
@@ -259,13 +255,21 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 		laid = followLaid(pi, ctx, () => running, {
 			underWay: () => underWay,
 			prompting: () => prompts > 0,
-			// Read with the session's next turn, and starts none.
-			tell: (text) =>
-				pi.sendMessage({
-					customType: LAID_ELSEWHERE,
-					content: text,
-					display: false,
-				}),
+			// Read with the session's next turn. Asked to start no turn, pi
+			// appends it at once where no run is under way and once the
+			// turn under way has its results where one is: handed over
+			// bare it would steer that run, and wait as a message the seat
+			// then reads as one more thing that keeps it.
+			tell: (text, details) =>
+				pi.sendMessage(
+					{
+						customType: LAID_ELSEWHERE,
+						content: text,
+						display: false,
+						details,
+					},
+					{ triggerTurn: false },
+				),
 		});
 	});
 
@@ -360,7 +364,10 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 			// start made again takes the harness its node laid: the seat's
 			// follower makes that start, so an ask to take up the newest
 			// harness is answered from where it stands and reloads nothing.
-			const stands = params.onto === undefined ? laid?.atRunsEnd() : undefined;
+			// An empty word and "null" name no tree either, as the reload
+			// itself reads them; the install asked for by name is the way
+			// through, for a seat that needs its settings read again.
+			const stands = namesNoTree(params.onto) ? laid?.atRunsEnd() : undefined;
 			if (stands !== undefined) {
 				return {
 					content: [{ type: "text", text: laidSaid(stands) }],

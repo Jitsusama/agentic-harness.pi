@@ -21,7 +21,8 @@
  * from a tree runs no harness its node laid. An idle
  * seat waits its place in the spread the install's follower keeps, so a
  * room's seats start again one after another. A seat its node can't
- * start again keeps the code it runs and says why once, in its log.
+ * start again keeps the code it runs, writes why once in its log and
+ * tells its session.
  *
  * A start that came back on another harness than the one laid is not
  * asked for again: the entry it left names what was laid, and a seat
@@ -104,6 +105,14 @@ import {
 	WAITING_ENTRY,
 } from "./follow.ts";
 import { HELD_MS } from "./held.ts";
+import {
+	type Keeps,
+	REFUSED,
+	roadsOf,
+	type Stands,
+	telling,
+	toldBefore,
+} from "./kept-said.ts";
 
 /** How often the seat reads its node's harness link. */
 const LOOK_EVERY_MS = 30_000;
@@ -135,15 +144,6 @@ const GONE = "its runtime has gone";
 const OLDER =
 	"its node is from before a seat could ask to be started again and take that back";
 
-/**
- * How a stay for a moved tree ends, told to the session that moved
- * it: on 11 December two seats that had each cut a work branch in
- * their sprout's tree were asked to end their runs so they would
- * follow, and nothing they left out could have let them.
- */
-const MOVED_ROADS =
-	"It follows once that tree stands on the branch it was cut as again, as a switch back to it before a run ends leaves it, or once its work is moved to a room whose cut takes a tree that has moved; ending a run changes nothing while the tree stands elsewhere";
-
 /** A room's seat following its node's link. */
 export interface RoomFollower extends Follower {
 	/** Whether it has ended this pi for its hold to start it again. */
@@ -154,30 +154,6 @@ export interface RoomFollower extends Follower {
 	 * keeps the seat from starting again on it, where something does.
 	 */
 	atRunsEnd(): Stands | undefined;
-}
-
-/** Another harness laid, and what keeps a seat from it, if anything. */
-export interface Stands {
-	readonly laid: string;
-	readonly why?: string;
-}
-
-/** The message a kept seat's own session is told its stay in. */
-export const LAID_ELSEWHERE = "harness-laid-elsewhere";
-
-/**
- * What a session that asks to take up the newest harness is answered
- * where its follower stands at `stands`: that nothing is reloaded,
- * and either that the seat starts again as the run ends or what keeps
- * it. Until 11 December such an ask reloaded the folder the seat
- * already ran and said "Reloaded", so the session took itself for
- * current.
- */
-export function laidSaid(stands: Stands): string {
-	const laid = `Another harness is laid for this room than this session runs (${stands.laid}).`;
-	return stands.why === undefined
-		? `${laid} Nothing is reloaded: the session starts again on it, on this conversation, when this run ends. End your turn with no further calls.`
-		: `${laid} Nothing is reloaded, and it keeps the code it runs: ${stands.why}.`;
 }
 
 /** What the follower takes from its room, each replaceable by a test. */
@@ -230,9 +206,10 @@ export interface RoomOptions {
 	readonly prompting?: () => boolean;
 	/**
 	 * Say something to the session itself, which reads it with its next
-	 * turn and is started no turn by it.
+	 * turn and is started no turn by it; `details` go with it into the
+	 * conversation, where a later runtime reads what was told.
 	 */
-	readonly tell?: (text: string) => void;
+	readonly tell?: (text: string, details: Record<string, unknown>) => void;
 }
 
 /**
@@ -289,6 +266,7 @@ export function followLaid(
 	// When this runtime first saw another harness laid, the start of an
 	// idle seat's place in the spread.
 	let heardAt: number | undefined;
+	let heardFor: string | undefined;
 	// Not asked again before this, after a refusal that may pass.
 	let retryAt = 0;
 	let asking = false;
@@ -304,16 +282,19 @@ export function followLaid(
 	// the seat didn't leave by until the node has taken it back.
 	let clear = false;
 
-	// Each reason is written once for a harness laid, and the session is
-	// told once for each: a seat that stayed through three lays on
-	// 11 December had written nothing of two of them, and nobody reading
-	// its log or asking it could say which harness it ran or why.
+	// Each reason is written once for a harness laid: a seat that stayed
+	// through three lays on 11 December had written nothing of two of
+	// them, and nobody reading its log or asking it could say which
+	// harness it ran or why. The session is told each lasting reason
+	// once for a lay and one passing hold, so a hold that came and went
+	// never silences what the session itself must mend; and what an
+	// earlier runtime told in this conversation is not told again.
 	const said = new Set<string>();
 	const told = new Set<string>();
 	const sayWhy = (
 		reason: string,
 		data: Record<string, unknown> & { laid: string },
-		keeps: string = reason,
+		keeps: Keeps,
 	) => {
 		const once = `${data.laid}\n${reason}`;
 		if (said.has(once)) return;
@@ -324,11 +305,12 @@ export function followLaid(
 				...data,
 				at: new Date().toISOString(),
 			});
-			if (told.has(data.laid)) return;
-			told.add(data.laid);
-			tell(
-				`Another harness is laid for this room than this session runs: ${data.laid} is laid, ${running().root} runs. The session starts again on it by itself, on this conversation, between runs, once nothing would be lost. It stays for now: ${keeps}.`,
-			);
+			const { of, text } = telling(keeps, data.laid, running().root);
+			const once = `${data.laid}\n${of}`;
+			if (told.has(once)) return;
+			told.add(once);
+			if (toldBefore(ctx.sessionManager.getBranch(), data.laid, of)) return;
+			tell(text, { laid: data.laid, of });
 		} catch {
 			// A stale runtime has no log to write to.
 		}
@@ -338,13 +320,14 @@ export function followLaid(
 	// not yet read, a job out, a prompt open, words typed, a reload
 	// waiting, work carried or moving. A settle is said before pi counts
 	// itself idle, so a run begun since is read from the run's own events.
-	// `afterRun` reads it as the run under way would leave it.
+	// `afterRun` reads it as the run under way would leave it: the run
+	// reads the messages that wait and answers the prompt it opened.
 	const held = (settled: boolean, afterRun = false): string | undefined =>
 		whatHolds({
 			agentIdle: afterRun || (!underWay() && (settled || ctx.isIdle())),
-			pendingMessages: ctx.hasPendingMessages(),
+			pendingMessages: !afterRun && ctx.hasPendingMessages(),
 			jobs: findJobHost(pi.events)?.pending?.() ?? 0,
-			prompting: prompting(),
+			prompting: !afterRun && prompting(),
 			typed: ctx.ui.getEditorText().trim() !== "",
 		}) ??
 		heldHere() ??
@@ -363,18 +346,30 @@ export function followLaid(
 			const unwritten = logWritten(sessionFile ?? "");
 			if (sessionFile === undefined || unwritten !== undefined) {
 				const unlogged = unwritten ?? "its conversation has no log yet";
-				sayWhy(`another harness is laid, and ${unwritten}`, { laid }, unlogged);
+				sayWhy(
+					`another harness is laid, and ${unlogged}`,
+					{ laid },
+					{ why: unlogged, passing: true },
+				);
 				return unlogged;
 			}
 			const refused = (why: string): string => {
 				if (fromBeforeAgain(why)) {
 					olderFor = laid;
-					sayWhy(`another harness is laid, and ${OLDER}`, { laid }, OLDER);
+					sayWhy(
+						`another harness is laid, and ${OLDER}`,
+						{ laid },
+						{ why: OLDER },
+					);
 					return OLDER;
 				}
 				retryAt = now() + heldMs;
 				const wont = `its node wouldn't start it again: ${why}`;
-				sayWhy(`another harness is laid, and ${wont}`, { laid }, wont);
+				sayWhy(
+					`another harness is laid, and ${wont}`,
+					{ laid },
+					{ why: REFUSED, passing: true },
+				);
 				return wont;
 			};
 			// A naming can only be asked for where it can be taken back, so
@@ -426,7 +421,7 @@ export function followLaid(
 					sayWhy(
 						`another harness is laid, and ${misses}, so it keeps the code it runs`,
 						{ laid, lies: sessionFile, reads: startReads },
-						misses,
+						{ why: misses },
 					);
 					return misses;
 				}
@@ -440,7 +435,7 @@ export function followLaid(
 					sayWhy(
 						`another harness is laid, and ${nowhere}, so it keeps the code it runs`,
 						{ laid, folder: runsIn },
-						nowhere,
+						{ why: nowhere },
 					);
 					return nowhere;
 				}
@@ -453,7 +448,7 @@ export function followLaid(
 					sayWhy(
 						`another harness is laid, and ${moved}, so it keeps the code it runs`,
 						{ laid, folder: runsIn },
-						`${moved}. ${MOVED_ROADS}`,
+						{ why: moved, roads: roadsOf(moved) },
 					);
 					return moved;
 				}
@@ -516,28 +511,38 @@ export function followLaid(
 
 	// The harness laid, where it is another than this pi runs, and what
 	// keeps the seat from starting again on it now, where something does.
+	// `asked` is a question of where it would stand as the run under
+	// way ends: it writes nothing, tells nothing and moves no clock.
 	const judge = (
 		settled: boolean,
-		afterRun = false,
+		asked = false,
 	): { laid?: string; why?: string } => {
 		const laid = laidElsewhere(running().root, link);
 		if (laid === undefined) {
-			heardAt = undefined;
+			if (!asked) heardAt = undefined;
 			return {};
 		}
-		heardAt ??= now();
-		// Said once in its log, and answered to whoever asked; `roads` is
-		// what the session is told besides, of how the stay ends.
+		// Its place is counted from when it heard of this harness: one it
+		// stayed through an earlier lay for would otherwise ask at once,
+		// and every such seat of a room with it.
+		if (!asked && (heardAt === undefined || heardFor !== laid)) {
+			heardAt = now();
+			heardFor = laid;
+		}
+		// Written once in its log and told to its session, and answered
+		// to whoever asked.
 		const keeps = (
 			why: string,
 			data: Record<string, unknown> = {},
-			roads?: string,
+			more: Omit<Keeps, "why"> = {},
 		) => {
-			sayWhy(
-				`another harness is laid, and ${why}, so it keeps the code it runs`,
-				{ laid, ...data },
-				roads === undefined ? why : `${why}. ${roads}`,
-			);
+			if (!asked) {
+				sayWhy(
+					`another harness is laid, and ${why}, so it keeps the code it runs`,
+					{ laid, ...data },
+					{ why, ...more },
+				);
+			}
 			return { laid, why };
 		};
 		if (olderFor === laid) return { laid, why: OLDER };
@@ -565,23 +570,27 @@ export function followLaid(
 			// its room would refuse to take the tree and begin outside it.
 			const moved = treeMoved(runsIn, env);
 			if (moved !== undefined) {
-				return keeps(moved, { folder: runsIn }, MOVED_ROADS);
+				return keeps(moved, { folder: runsIn }, { roads: roadsOf(moved) });
 			}
 			if (startedFor(ctx.sessionManager.getBranch(), laid)) {
 				const why =
 					"it started again for the harness laid and still runs another";
-				sayWhy(
-					`${why}, so it keeps the code it runs`,
-					{ laid, runs: running().root },
-					why,
-				);
+				if (!asked) {
+					sayWhy(
+						`${why}, so it keeps the code it runs`,
+						{ laid, runs: running().root },
+						{ why },
+					);
+				}
 				return { laid, why };
 			}
-			const holds = held(settled, afterRun);
+			const holds = held(settled, asked);
 			// A run under way is left unsaid: its own end asks again, and
 			// every look of a working seat would otherwise write of it.
 			if (holds !== undefined) {
-				return heldByRun(holds) ? { laid, why: holds } : keeps(holds);
+				return heldByRun(holds)
+					? { laid, why: holds }
+					: keeps(holds, {}, { passing: true });
 			}
 		} catch {
 			// A stale context belongs to a runtime that has gone.
