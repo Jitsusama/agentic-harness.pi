@@ -16,6 +16,7 @@ import {
 	clearTreeProviders,
 	registerBuiltinTreeProviders,
 } from "../../../../lib/core/tree/index.ts";
+import { thisMachine } from "../../../../lib/internal/machine/machine.ts";
 import { parseQuestFrontMatter } from "../../../../lib/internal/quest/documents/frontmatter.ts";
 import { addTreeToQuest } from "../../../../lib/internal/quest/workspace/trees.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
@@ -135,13 +136,11 @@ describe("tree-adopt", () => {
 		});
 
 		if (!adopted.ok) throw new Error(adopted.guidance);
-		expect(adopted.message).toContain("it will not be auto-pruned");
-		expect(adopted.message).toContain("wrote no tree record");
-		expect(adopted.message).toContain(
-			"stays here when this session is carried",
-		);
-		expect(adopted.message).toContain(
-			"`pi-carry <quest> --to <machine>`, run here, carries it",
+		// Whole, so no clause that keeps it true can go unseen: which record
+		// takes it, the machine by name, and what the quest's carry needs.
+		const here = thisMachine();
+		expect(adopted.message).toBe(
+			`Adopted tree at ${realpathSync(wt)}; it will not be auto-pruned. Adopting wrote no tree record, and a session's carry takes a tree only by one: unless a tree record on ${here} names this session on it, count on it staying on ${here} when this session is carried to another machine, so push its branch first. What stays goes only with a carry of the whole quest (\`mycelium carry ${state.questId} --to <machine>\`), after the quest's sessions have left ${here}, and only where it is on a branch and has an origin.`,
 		);
 		if (!again.ok) throw new Error(again.guidance);
 		expect(again.message, "said at the adoption alone").toBe(
