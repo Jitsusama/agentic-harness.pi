@@ -66,7 +66,8 @@ export function behindItsInstall(
 
 /**
  * Why how far behind its install the harness at `root` is can't be
- * read, `now`: the version it runs is gone from its install, or the
+ * read, `now`: the version it runs is gone from an install that is
+ * on another commit, by the folders' names, or the
  * install kept no record of leaving it and its link moved within
  * {@link BEHIND_FOR_MS}, which says only that it left no later.
  * Nothing where it was read, as too far behind or not, where the
@@ -150,7 +151,7 @@ export function ranBehind(
  * The version folder `install` runs now and the one at `root`, where
  * they hold different commits; nothing where they hold one, or the
  * install's link can't be read; and that the one at `root` is gone,
- * where it is.
+ * where it is and its name says another commit than the install's.
  */
 function movedOff(
 	install: string,
@@ -163,18 +164,16 @@ function movedOff(
 		// A link onto nothing: nothing to come up to.
 		return undefined;
 	}
-	let running: string;
+	let running: string | undefined;
 	try {
 		running = realpathSync(root);
 	} catch {
-		// The version it runs is gone, so which commit it held is unread.
-		return "gone";
+		// The version it runs is gone; its name still says its commit.
 	}
 	// One commit can sit in two folders, or be built again, and runs the
 	// same code in each.
-	return commitOf(current) === commitOf(running)
-		? undefined
-		: { current, running };
+	if (commitOf(current) === commitOf(running ?? root)) return undefined;
+	return running === undefined ? "gone" : { current, running };
 }
 
 /**

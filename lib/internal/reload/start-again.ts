@@ -145,7 +145,8 @@ export interface AgainFirst {
  * said beside it. `unread` is why the carry couldn't read how far
  * behind the session is, handed to the ask where `behind` is nothing
  * so that what follows reloads it all the same; it refuses nothing,
- * and a session that stays goes on the harness it runs.
+ * and a session that stays, or that nothing answered for, goes on
+ * the harness it runs, saying that and why its lag was unread.
  */
 export async function startAgainFirst(
 	again: (
@@ -164,11 +165,12 @@ export async function startAgainFirst(
 		const why = error instanceof Error ? error.message : String(error);
 		answer = { leaving: false, why };
 	}
+	const unreloaded =
+		unread === undefined ? {} : { say: wentUnreloaded(unread) };
 	if (answer === undefined) {
-		return {
-			leaving: false,
-			...(behind === undefined ? {} : { refuse: behind }),
-		};
+		return behind === undefined
+			? { leaving: false, ...unreloaded }
+			: { leaving: false, refuse: behind };
 	}
 	const reloads = answer.by === "reload";
 	if (answer.leaving) {
@@ -189,11 +191,22 @@ export async function startAgainFirst(
 					: `${behind}; asked to reload first, it couldn't: ${why}`,
 		};
 	}
-	if (why === undefined) return { leaving: false };
+	if (why === undefined) return { leaving: false, ...unreloaded };
+	const though = unread === undefined ? "" : `, though ${unread}`;
 	return {
 		leaving: false,
 		say: reloads
-			? `It couldn't reload first onto the harness its install has now (${why}), so it carries on the one it runs.`
-			: `It couldn't start again first on the harness its node laid (${why}), so it carries on the one it runs.`,
+			? `It couldn't reload first onto the harness its install has now (${why}), so it carries on the one it runs${though}.`
+			: `It couldn't start again first on the harness its node laid (${why}), so it carries on the one it runs${though}.`,
 	};
+}
+
+/**
+ * What a carry says of a session that goes on the harness it runs
+ * with no reload first, where `unread` is why how far behind its
+ * install that is couldn't be read: kept, so that a carry that then
+ * fails can be told from one that ran its install's code.
+ */
+export function wentUnreloaded(unread: string): string {
+	return `It carries on the harness it runs with nothing reloading it first, though ${unread}.`;
 }

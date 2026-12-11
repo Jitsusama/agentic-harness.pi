@@ -84,6 +84,7 @@ import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspac
 import {
 	type StartAgainAnswer,
 	startAgainFirst,
+	wentUnreloaded,
 } from "../../lib/internal/reload/start-again.ts";
 import { allOf } from "../../lib/internal/session/free.ts";
 import { sessionAddress } from "../../lib/mesh/address.ts";
@@ -255,7 +256,7 @@ export interface OrderedCarryHost {
 	 * Ask the seat to start again now on the harness its node laid
 	 * (lib/internal/reload/start-again.ts), `back` run just before it
 	 * quits, and `behind` how far behind its install the first look
-	 * found it, where too far; nothing where nothing follows that. It is
+	 * found it, where too far, or why that couldn't be read. It is
 	 * asked only where `followed` says something does, or isn't given.
 	 */
 	readonly again?: (
@@ -512,9 +513,8 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		taken.held = host.hold(ordered.to);
 		// Both read once, before anything is waited on: a follower that
 		// starts or stops while the holds are read changes neither, and a
-		// bar passed since refuses nothing. Where something follows, the
-		// session is asked to reload first rather than refused here, as it
-		// is where how far behind it is can't be read, which refuses nothing.
+		// bar passed since refuses nothing. Where something follows, it is
+		// asked to reload first, as it is where its lag can't be read.
 		const follows = host.followed?.() === true;
 		const lagged = behind();
 		const doubt = lagged === undefined ? unread() : undefined;
@@ -562,9 +562,9 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 			taken.held = host.hold(ordered.to);
 			const since = await host.holds(true, ordered);
 			if (since !== undefined) return refuse(taken, ordered, since);
-		} else if (lagged !== undefined) {
-			return refuse(taken, ordered, `${lagged}; ${NOTHING_FOLLOWS}`);
-		}
+		} else if (lagged === undefined) {
+			if (doubt !== undefined) sayAndKeep(wentUnreloaded(doubt));
+		} else return refuse(taken, ordered, `${lagged}; ${NOTHING_FOLLOWS}`);
 		// A fleet or a round is carried with it, not stopped, and one known
 		// only by a label cut short can't be told a wait, so neither is named.
 		const stopping = (host.stopping?.() ?? [])
