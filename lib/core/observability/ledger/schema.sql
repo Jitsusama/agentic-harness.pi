@@ -2,9 +2,12 @@
 --
 -- digest is the primary key of turns rather than the session and entry
 -- pair, which is what makes recording idempotent: a turn several logs
--- hold is billed once, to the session whose log gave it first. A ledger
--- made before 11 December also holds a sightings table, a row for each
--- session's log that held a turn; nothing writes or reads it now.
+-- hold is billed once, to the session whose log gave it first. Code
+-- before 11 December 2026 also made a sightings table and gave it a row
+-- for each session's log that held a turn, which nothing ever read.
+-- This code neither makes, writes nor reads it: a ledger holds one
+-- where older code opened it, and a session still on that code writes
+-- to it until it ends.
 --
 -- Columns added after a table's first shape are not here: migrate() in
 -- store.ts adds them to a ledger made before them.

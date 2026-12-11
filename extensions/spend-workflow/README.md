@@ -213,9 +213,11 @@ eight hours old as if they were current. So a pi also keeps it:
   `insertedCalls`, `duplicateCalls` and `insertedDropped`, the
   `bytesRead` of logs, and in `readWhole` the ten largest logs it read
   whole, each by its name alone with its bytes, and `again` where the
-  ledger had read that log before: a new session's log is read whole
-  by every pass, and one read whole again is what writes rows the
-  ledger already holds. `bytes` holds the ledger's size and its
+  ledger had read that log before. A new session's log is read whole
+  once, and where it copies another's history its turns are ones the
+  ledger holds, counted in `duplicates`: until 11 December 2026 each
+  cost a row nothing read, and the pass hundreds of MiB of writes.
+  `bytes` holds the ledger's size and its
   write-ahead log's, each as the pass began and as it ended, for a
   failed pass too, and 0 for a file that can't be read. A failed pass
   says none of its counts, though the logs it finished are in the

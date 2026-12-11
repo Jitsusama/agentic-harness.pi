@@ -237,10 +237,12 @@ class SqliteTurnStore implements TurnStore {
 		for (const t of fresh) {
 			if (known.has(t.digest)) {
 				// Seen before, so not billed again, and nothing is written for
-				// it but a fact it lacks. Until 11 December each session's log
-				// that held it was given a row of its own, which nothing read:
-				// a log copying another's history then cost a leaf of an index
-				// for every turn of it, 606 MiB written to keep 7 MB.
+				// it but a fact it lacks. Until 11 December 2026 each session's
+				// log that held it was given a row of its own, which nothing
+				// read: a log copying another's history then cost a leaf of an
+				// index for every turn of it. Two passes that each met 27,400
+				// such turns wrote 606 and 622 MiB to grow a 9.2 GB ledger by
+				// 7 MB.
 				await this.fillFacts(t);
 				continue;
 			}

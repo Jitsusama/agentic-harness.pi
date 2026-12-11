@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	openLedgerReader,
 	openTurnStore,
 	type TurnRecord,
 } from "../../../../lib/core/observability/ledger/index.ts";
@@ -185,16 +186,21 @@ describe("what recording writes to the ledger's file", () => {
 		rmSync(folder, { recursive: true, force: true });
 	});
 
-	/** How many bytes the ledger's write-ahead log holds. */
+	/**
+	 * How many bytes the ledger's write-ahead log holds. It throws where
+	 * there is none, as on a folder that can't hold one: a measure that
+	 * read that as nothing written would pass whatever the store wrote.
+	 */
 	function logged(): number {
-		try {
-			return statSync(`${db}-wal`).size;
-		} catch {
-			return 0;
-		}
+		return statSync(`${db}-wal`).size;
 	}
 
-	/** Turns a log holds, each with facts a later read would fill. */
+	/**
+	 * Turns a log holds. Each says a thinking level, so a held one still
+	 * runs the statement that fills a fact it lacks, which is the one
+	 * statement left for a held turn: the cases hold that it writes
+	 * nothing where nothing is lacking.
+	 */
 	function history(session: string): TurnRecord[] {
 		return Array.from({ length: 200 }, (_, i) =>
 			turn({
@@ -214,11 +220,11 @@ describe("what recording writes to the ledger's file", () => {
 		return await openTurnStore(db);
 	}
 
-	// On 11 December a pass over one log grew a 9.2 GB ledger by 3 to
-	// 7 MB and wrote 250 to 640 MiB to do it, eight times in a night:
-	// a session's log that copies another's history gave a row for
-	// every turn of it, each landing on a leaf of its own in an index
-	// keyed by the turn's digest.
+	// On 11 December 2026 two passes that each met 27,400 held turns
+	// wrote 606 and 622 MiB to grow a 9.2 GB ledger by 7 MB: a session's
+	// log that copies another's history gave a row for every turn of
+	// it, each landing on a leaf of its own in an index keyed by the
+	// turn's digest.
 	it("writes nothing for turns it holds that another session's log copies", async () => {
 		const store = await holding();
 		const before = logged();
@@ -242,9 +248,29 @@ describe("what recording writes to the ledger's file", () => {
 
 		const outcome = await store.recordTurns(history("s1"));
 		const after = logged();
+		await store.recordTurns([turn({ digest: "new", entryId: "new" })]);
+		const grown = logged();
 		await store.close();
 
 		expect(outcome.inserted).toBe(0);
 		expect(after - before).toBe(0);
+		// Or the measure would say nothing of a store that writes.
+		expect(grown).toBeGreaterThan(after);
+	});
+
+	it("makes a new ledger with no table of the sessions a turn was seen in", async () => {
+		const store = await openTurnStore(db);
+		await store.recordTurns(history("s1"));
+		await store.close();
+
+		const reader = await openLedgerReader(db);
+		const tables = await reader.query(
+			"SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+		);
+		await reader.close();
+
+		const names = tables.rows.map((row) => Object.values(row)[0]);
+		expect(names).toContain("turns");
+		expect(names).not.toContain("sightings");
 	});
 });

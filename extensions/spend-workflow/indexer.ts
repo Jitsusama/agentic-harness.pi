@@ -235,8 +235,8 @@ export async function indexSessionLogs(
 			else {
 				// By its name alone, as a refusal names one: its folder is
 				// named for the folder its session worked in. A log the
-				// ledger read before is marked, since reading it whole
-				// again is what writes rows the ledger already holds.
+				// ledger read before is marked: read whole again, every
+				// row it gives is one the ledger already holds.
 				readWhole.push({
 					log: name,
 					bytes: size,
