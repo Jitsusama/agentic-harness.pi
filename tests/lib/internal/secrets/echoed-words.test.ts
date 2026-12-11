@@ -94,6 +94,20 @@ describe("a word a command only prints", () => {
 		"printf -v x env; $x",
 		"printf -v cmd '%s' printenv; eval \"$cmd\"",
 		"echo env; $_",
+		// The kept word spelled in braces, and shaped there, runs as it does bare.
+		`echo "env"; ${BRACE}_}`,
+		`echo "env"; ${BRACE}_:0}`,
+		`echo "env"; ${BRACE}_:-x}`,
+		`echo "env"; ${BRACE}_#x}`,
+		`echo "env"; ${BRACE}_,,}`,
+		`echo "env"\n${BRACE}_}`,
+		`echo "env" && ${BRACE}_}`,
+		`echo x "env"; ${BRACE}_}`,
+		`echo -- "env"; ${BRACE}_}`,
+		`echo "env"; x=${BRACE}_}; $x`,
+		`printf "env"; ${BRACE}_}`,
+		`printf "%s" "env"; ${BRACE}_}`,
+		`echo "printenv"; ${BRACE}_}`,
 		// A brace that is only a word closes no group.
 		"{ : }; echo env; : {; } | sh",
 		// An exec the bare word does not spell, and an echo that is not the shell's.
