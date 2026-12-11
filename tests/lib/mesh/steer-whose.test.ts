@@ -4,7 +4,7 @@
  * from theirs by its frame and by how its words open.
  */
 import { describe, expect, it } from "vitest";
-import { isOthersSteerText } from "../../../lib/mesh/steer.ts";
+import { isOthersSteerText } from "../../../lib/mesh/steer-whose.ts";
 
 describe("whether words a session is given are a steer someone else wrote", () => {
 	it("names the machine's and a peer agent's", () => {
