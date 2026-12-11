@@ -209,6 +209,17 @@ function logsIn(
 }
 
 /**
+ * The log of `session` among those pi keeps in `folder`, found by its
+ * name alone: nothing where the session has none there, or the folder
+ * can't be listed.
+ */
+export function logOf(folder: string, session: string): string | undefined {
+	const logs = new Map<string, string>();
+	logsIn(folder, true, logs);
+	return logs.get(session);
+}
+
+/**
  * The session a rollover's record says its log carries on from: the
  * record names that log by its path, of which the name alone is read.
  */
@@ -225,7 +236,7 @@ function rolledFrom(line: string): string | undefined {
 }
 
 /** A log opened to read. */
-interface Opened {
+export interface Opened {
 	readonly fd: number;
 	/** Its size when it was opened. */
 	readonly size: number;
