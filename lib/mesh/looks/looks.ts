@@ -1026,10 +1026,14 @@ export function openLook(
  * Mark the standing look `id` opened on word that the person saw it,
  * where it asks nothing back: what {@link openLook} does for the
  * launcher that lists it, for a reader of his list with no hand on
- * the look's file. Held to the showing the word names, as an answer
- * is. Answers the look as it stands now, or nothing when it is gone,
- * no longer stands, was shown again since, or wants a pick or his
- * words, which seeing it does not give.
+ * the look's file. Held to the showing the word names, and more
+ * closely than a pick is: a pick is held to the look's choices as
+ * well, and this word says nothing else of what he read, so one
+ * that names no showing opens only a look that says none. Written
+ * over the read its checks were made on, while the file still holds
+ * that ({@link rewriteLook}). Answers the look as it stands now, or
+ * nothing when it is gone, no longer stands, was shown again since,
+ * or wants a pick or his words, which seeing it does not give.
  */
 export function seeLook(
 	dir: string,
@@ -1038,11 +1042,16 @@ export function seeLook(
 	showing?: number,
 ): Look | undefined {
 	const look = lookNow(dir, id);
-	if (!look || !stands(look) || !showsStill(look, showing)) return undefined;
+	if (!look || !stands(look) || look.raised !== showing) return undefined;
 	if ((look.choices?.length ?? 0) > 0 || look.wants?.words === true) {
 		return undefined;
 	}
-	return openLook(dir, id, now);
+	if (look.state === "opened") return look;
+	return rewriteLook(dir, look, (still) => ({
+		...still,
+		state: "opened",
+		openedAt: now.toISOString(),
+	}));
 }
 
 /**

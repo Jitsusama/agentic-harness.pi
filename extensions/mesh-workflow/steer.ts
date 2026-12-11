@@ -309,6 +309,29 @@ export const LOOK_SHOWN_AGAIN =
 export const ANSWER_SHOWN_AGAIN =
 	"it was shown again after this answer was given, so nothing took the answer: it still waits, as it now reads";
 
+/**
+ * What the window says of word that he saw a look that still waits
+ * for a pick or his words, which seeing it does not give.
+ */
+export const LOOK_SEEN_WANTS_MORE =
+	"Word came from outside this window that the person saw something on their look list that asks for a pick or their words, so nothing was answered and it still waits.";
+
+/** Why such a word's talk says it failed. */
+export const ANSWER_SEEN_WANTS_MORE =
+	"it asks for a pick or the person's words, which seeing it does not give, so nothing took the answer: it still waits";
+
+/**
+ * What the window says of word that he saw a look which names no
+ * showing of it, where the look counts them: it may have been pointed
+ * at again since, and the word says nothing of which he saw.
+ */
+export const LOOK_SEEN_UNNAMED =
+	"Word came from outside this window that the person saw something on their look list, naming no showing of it, so the look is as it was and still waits.";
+
+/** Why such a word's talk says it failed. */
+export const ANSWER_SEEN_UNNAMED =
+	"it named no showing of the look, so nothing took the answer: it still waits";
+
 /** The session a look's answer reaches, and its quest. */
 export interface Answering {
 	readonly session: string;
@@ -325,9 +348,8 @@ export interface Answering {
  * pick too, since nothing else will act on it. An answer naming a
  * showing (`raised`) is held to the one the look's record says, and
  * answers nothing, late or not, where they differ. Word that he saw a
- * look that asks nothing back opens it, as his launcher does, and is
- * said to nobody. Answers whether the answer was taken: the agent heard
- * it, or the look was opened.
+ * look is {@link seenSteered}'s. Answers whether the answer was taken:
+ * the agent heard it, or the word that he saw the look did its work.
  */
 export function answerLookSteered(
 	steer: Steer,
@@ -352,18 +374,13 @@ export function answerLookSteered(
 	if (ours && raised !== undefined && look.raised !== raised) {
 		return shownAgain();
 	}
-	// Word that he saw a look that asks nothing back, from a reader of
-	// his list with no hand on the look's file: opened as the launcher
-	// opens one, so the looks clock takes it off his list. The agent
-	// hears nothing, as it hears nothing of one opened at the launcher.
-	if (
-		ours &&
-		given !== undefined &&
-		"value" in given &&
-		given.value === SEEN &&
-		seeLook(looks, look.id, undefined, raised)
-	)
-		return true;
+	if (ours && given !== undefined && "value" in given) {
+		const seen =
+			given.value === SEEN
+				? seenSteered(looks, look, raised, tell, shownAgain)
+				: undefined;
+		if (seen !== undefined) return seen;
+	}
 	// The take reads the look again and holds the answer to its showing
 	// there too: a pointing from another session can land after the
 	// listing above, and its look is not this pick's to answer.
@@ -393,6 +410,44 @@ export function answerLookSteered(
 		return late !== undefined;
 	}
 	say(lookAnswerText(answered, steer.from));
+	return true;
+}
+
+/**
+ * Take word that he saw `look`, from a reader of his list with no hand
+ * on the look's file: one that asks nothing back is opened as the
+ * launcher opens one, so the looks clock takes it off his list, and
+ * the agent hears nothing, as it hears nothing of one opened there.
+ * A word for such a look already off his list is taken and said to
+ * nobody: he saw it, and a reader may send the word twice. One that
+ * still waits for a pick or his words is told as waiting. Answers
+ * whether the word was taken, or nothing where it is a pick's to
+ * take: a choice is so named, or the look left with choices unpicked.
+ */
+function seenSteered(
+	looks: string,
+	look: Look,
+	raised: number | undefined,
+	tell: (text: string, onHisList?: string) => void,
+	shownAgain: () => false,
+): boolean | undefined {
+	const waits = look.state === "waiting" || look.state === "opened";
+	if ((look.choices?.length ?? 0) > 0 || look.wants?.words === true) {
+		const picks = look.choices?.some((one) => one.value === SEEN) ?? false;
+		if (!waits || picks) return undefined;
+		tell(LOOK_SEEN_WANTS_MORE, ANSWER_SEEN_WANTS_MORE);
+		return false;
+	}
+	if (!waits || seeLook(looks, look.id, undefined, raised)) return true;
+	if (raised === undefined && look.raised !== undefined) {
+		tell(LOOK_SEEN_UNNAMED, ANSWER_SEEN_UNNAMED);
+		return false;
+	}
+	// Pointed at again, or taken off his list, since it was listed.
+	const now = looksIn(looks).find((one) => one.id === look.id);
+	if (now?.state === "waiting" || now?.state === "opened") {
+		return shownAgain();
+	}
 	return true;
 }
 
