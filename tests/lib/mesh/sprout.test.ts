@@ -134,6 +134,42 @@ describe("sprouting with a claim of a typed line", () => {
 		expect(asked[1]?.args.at(-1)).toBe("tea");
 	});
 
+	// Nobody else knows the claim never left: the seat it starts waits
+	// for a line in its own window, as before a session said one.
+	it("says in its answer that the claim was left out", async () => {
+		const { run } = inTurn([unknown, started]);
+
+		const answer = await sprout({ words: "tea", typed: CLAIM }, "/", run);
+
+		expect(answer).toMatchObject({ ok: true, unclaimed: true });
+	});
+
+	it("says nothing of a claim left out where it went with the ask", async () => {
+		const { run } = inTurn([started]);
+
+		const answer = await sprout({ words: "tea", typed: CLAIM }, "/", run);
+
+		expect(answer).not.toHaveProperty("unclaimed");
+	});
+
+	// Only the parser's own line counts: the same words quoted further
+	// in, as a node's refusal might, say nothing of where the ask got.
+	it("asks once where the flag's refusal is not the head of a line", async () => {
+		const { run, asked } = inTurn([
+			{
+				code: 2,
+				stdout: "",
+				stderr: "the node said: error: unexpected argument '--typed' found\n",
+			},
+			started,
+		]);
+
+		const answer = await sprout({ words: "tea", typed: CLAIM }, "/", run);
+
+		expect(answer.ok, "the first answer stands").toBe(false);
+		expect(asked).toHaveLength(1);
+	});
+
 	it.each([
 		[
 			"the node refused",

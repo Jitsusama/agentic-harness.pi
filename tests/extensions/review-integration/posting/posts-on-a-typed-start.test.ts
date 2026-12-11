@@ -354,6 +354,79 @@ describe("what the session he typed to hands on with a start", () => {
 		expect(typedClaimFor(WINDOW)).toBeUndefined();
 	});
 
+	/** A line typed while a run is going, read into it. */
+	const steers = (stub: Stub, text: string) =>
+		stub.lifecycle.get("input")?.(
+			{
+				type: "input",
+				text,
+				source: "interactive",
+				streamingBehavior: "steer",
+			},
+			WINDOW,
+		);
+
+	// He types for the review, then a word about how to do it while
+	// the run is going: the seat that run starts is still for his ask.
+	it("stands through a line read into the run that asks for none", () => {
+		const { hears, stub } = session([955]);
+		const line = `review ${link(955)}`;
+		hears(line);
+
+		steers(stub, "use the careful model for it");
+
+		expect(typedClaimFor(WINDOW)?.line).toBe(hash(line));
+	});
+
+	it("ends with a line read into the run that takes the review back", () => {
+		const { hears, stub } = session([956]);
+		hears(`review ${link(956)}`);
+
+		steers(stub, "stop the review");
+
+		expect(typedClaimFor(WINDOW)).toBeUndefined();
+	});
+
+	it("lapses a day after their line", () => {
+		const { hears } = session([957]);
+		hears(`review ${link(957)}`);
+		const typedAt = Date.now();
+		const clock = vi.spyOn(Date, "now");
+		try {
+			clock.mockReturnValue(typedAt + 23 * HOUR);
+			expect(typedClaimFor(WINDOW), "within the day").toBeDefined();
+
+			clock.mockReturnValue(typedAt + 25 * HOUR);
+			expect(typedClaimFor(WINDOW), "a day on").toBeUndefined();
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
+	// A new conversation, a resumed one and a fork heard none of it.
+	it("is nothing once the session becomes another", async () => {
+		const { hears, stub } = session([958]);
+		hears(`review ${link(958)}`);
+		expect(typedClaimFor(WINDOW), "while it is that session").toBeDefined();
+
+		await stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason: "new" },
+			WINDOW,
+		);
+
+		expect(typedClaimFor(WINDOW)).toBeUndefined();
+	});
+
+	it("names only the changes a seat would read back", () => {
+		const { hears } = session([959]);
+
+		hears(
+			`review https://git.example.com:8443/acme/world/pull/3 and ${link(959)}`,
+		);
+
+		expect(typedClaimFor(WINDOW)?.changes).toEqual([handed(959)]);
+	});
+
 	it("is nothing for words that reached the session from outside its window", () => {
 		const { hears } = session([948]);
 

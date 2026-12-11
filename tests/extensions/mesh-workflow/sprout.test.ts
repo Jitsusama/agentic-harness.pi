@@ -180,7 +180,9 @@ describe("mesh_sprout", () => {
 			typed: CLAIM,
 		});
 
-		expect(args.length, "asked at least once").toBeGreaterThan(0);
+		expect(args, "asked for a cloud machine, then as plain work").toHaveLength(
+			2,
+		);
 		for (const one of args) {
 			expect(one).toContain(`--typed=${JSON.stringify(CLAIM)}`);
 		}

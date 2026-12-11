@@ -90,4 +90,14 @@ describe("the claim a session's start hands on", () => {
 		says = undefined;
 		expect(typedClaimFor(session)).toBeUndefined();
 	});
+
+	// What says it reads a session that may have gone since it was left.
+	it("is nothing where what says it throws", () => {
+		const session = "typed-claim-throws";
+		offerTypedClaim(() => {
+			throw new Error("This extension ctx is stale.");
+		}, session);
+
+		expect(typedClaimFor(session)).toBeUndefined();
+	});
 });

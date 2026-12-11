@@ -30,6 +30,34 @@ describe("a change handed on with a start", () => {
 		expect(handedIn(named.map(handedOn))).toEqual(named);
 	});
 
+	// What a line can name is wider than what a seat reads back, and a
+	// seat reads back none of a list that holds one thing out of shape:
+	// so the writer hands on only what the reader takes.
+	it.each([
+		[
+			"a host with a port",
+			{ host: "git.example.com:8443", repo: "acme/world" },
+		],
+		[
+			"a repository with a tilde",
+			{ host: "git.example.com", repo: "~acme/world" },
+		],
+		["a repository with a percent", { repo: "acme/wor%20ld" }],
+	])("says nothing of %s, which no seat would read back", (_what, change) => {
+		expect(handedOn({ ...change, number: "3" })).toBeUndefined();
+	});
+
+	it("hands on the changes a seat reads back, beside one it would not", () => {
+		const named = reviewsAskedFor(
+			"review https://git.example.com:8443/acme/world/pull/3 and acme/tools#12",
+		);
+
+		expect(named).toHaveLength(2);
+		expect(handedIn(named.flatMap((one) => handedOn(one) ?? []))).toEqual([
+			{ repo: "acme/tools", number: "12" },
+		]);
+	});
+
 	it.each([
 		["words", "review the launcher"],
 		["a link", "https://github.com/acme/world/pull/281"],

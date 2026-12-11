@@ -635,12 +635,54 @@ describe("a pi started with a cell's words on its command line and no seed", () 
 		expect(takeStartedAsk(session, FIRST, dir, NOW)).toBeUndefined();
 	});
 
+	// A seat whose review then waits can say why: its node spoke of a
+	// cell's ask, and which bound it missed.
+	it("notes why a cell's ask its node spoke of was not kept", async () => {
+		const other = fresh();
+		const old = fresh();
+		const apart = fresh();
+		const trimmed = createHash("sha256").update(FIRST, "utf8").digest("hex");
+
+		await keepTypedStart(other, FIRST, ROOM, NOW, cells({ words: trimmed }));
+		await keepTypedStart(old, FIRST, ROOM, NOW, cells({ at: NOW - 25 * HOUR }));
+		await keepTypedStart(
+			apart,
+			FIRST,
+			ROOM,
+			NOW,
+			cells({ typed: { ...typed, at: NOW - 26 * HOUR } }),
+		);
+
+		expect(startUnasked(other)).toBe("other");
+		expect(startUnasked(old)).toBe("lapsed");
+		expect(startUnasked(apart)).toBe("lapsed");
+	});
+
+	it("notes that its node couldn't be asked, and nothing where no cell asked", async () => {
+		const unasked = fresh();
+		const plain = fresh();
+
+		await keepTypedStart(unasked, FIRST, ROOM, NOW, async () => {
+			throw new Error("no node");
+		});
+		await keepTypedStart(plain, FIRST, ROOM, NOW, async () => undefined);
+
+		expect(startUnasked(unasked)).toBe("node");
+		expect(startUnasked(plain)).toBeUndefined();
+	});
+
 	it("keeps nothing where the start was asked a day ago or is stamped ahead", async () => {
 		const old = fresh();
 		const ahead = fresh();
 
-		await keepTypedStart(old, FIRST, ROOM, NOW, cells({ at: NOW - 25 * HOUR }));
-		await keepTypedStart(ahead, FIRST, ROOM, NOW, cells({ at: NOW + HOUR }));
+		// Each line typed a minute before its start, so only the start's
+		// own age or stamp keeps it out.
+		const beside = (at: number) => ({
+			at,
+			typed: { ...typed, at: at - 60 * 1000 },
+		});
+		await keepTypedStart(old, FIRST, ROOM, NOW, cells(beside(NOW - 25 * HOUR)));
+		await keepTypedStart(ahead, FIRST, ROOM, NOW, cells(beside(NOW + HOUR)));
 
 		expect(takeStartedAsk(old, FIRST, dir, NOW)).toBeUndefined();
 		expect(takeStartedAsk(ahead, FIRST, dir, NOW)).toBeUndefined();
