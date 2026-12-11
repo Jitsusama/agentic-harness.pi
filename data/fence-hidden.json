@@ -39,7 +39,9 @@
 		".psql_history",
 		".mysql_history",
 		".sqlite_history",
-		".irb_history"
+		".irb_history",
+		".local/state/portal/history/",
+		".local/state/portal/searches/"
 	],
 	"sshKept": [
 		"^(config|known_hosts(\\.old)?|google_compute_known_hosts(\\.old)?|.*\\.pub)$"

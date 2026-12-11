@@ -37,7 +37,17 @@
  * person's shells (zsh's, the Mac Terminal's per-window sessions,
  * bash's and fish's) and of six consoles (Python, node, psql, mysql,
  * sqlite and irb), where a pasted token lingers and which no agent's
- * work reads (ISXEG8, 22 November). A history kept under another name
+ * work reads (ISXEG8, 22 November); and what the person typed at his
+ * portal's line and what he sought there, a file a realm in two
+ * folders of the portal's state, hidden whole and made before a fence
+ * (`foldersMadeFirst`), since the portal makes them at his first line,
+ * outside every fence, and a folder made after a command began isn't
+ * emptied in it. The rest of that state, where the portal was and its
+ * buffers, holds nothing typed and stays to read (11 December). What
+ * hiding them is for: a token pasted at that line is kept there as in
+ * a shell's history, and nothing an agent does reads it; an honest
+ * fenced command loses those two folders' reading and nothing else.
+ * A history kept under another name
  * (a moved `HISTFILE`, `ZDOTDIR`, other consoles) is not hidden.
  * On both systems a history file missing as the command starts is not
  * hidden, though a Mac's rule could name it. A shell saving by copy

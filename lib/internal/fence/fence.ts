@@ -494,6 +494,7 @@ function homeArgs(place: FencePlace, disk: Disk): string[] {
 		const kind = disk.kind(path);
 		if (kind === undefined) continue;
 		const kept = kind === "link" ? dirname(path) : path;
+		if (kind === "link") tellHolderKept(path, kept);
 		args.push("--ro-bind", kept, kept);
 	}
 	for (const path of cachesWithin(home)) {
@@ -897,6 +898,21 @@ const NULL_DEVICE = "/dev/null";
 
 /** The hidden links already told of in this process, as `path → target`. */
 const told = new Set<string>();
+
+/**
+ * Say, once a process, that a link stands at the read-only `path`, so
+ * `holder` is bound read-only in its place: every command's write
+ * beside it is refused from then on, and what the link leads to is
+ * as open as it was, which the generic refusal names neither of.
+ */
+function tellHolderKept(path: string, holder: string): void {
+	const key = `${path} held by ${holder}`;
+	if (told.has(key)) return;
+	told.add(key);
+	process.emitWarning(
+		`pi-fence: ${path} is a link, so ${holder}, the folder that holds it, is read-only to commands in its place, and what the link leads to is not kept`,
+	);
+}
 
 /**
  * Say, once a process, that the hidden `path` is left shown, since it
