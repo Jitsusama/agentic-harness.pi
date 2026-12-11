@@ -283,7 +283,8 @@ describe("sharing a quest from the room it was made on", () => {
 			expect(said.includes("\n"), "no line of its own is passed on").toBe(
 				false,
 			);
-			expect(said.slice(opened).length, "cut at 300 and its marks").toBe(302);
+			// 300 of its characters, the three of the cut's mark, the quote's two.
+			expect(said.slice(opened).length, "cut at 300").toBe(305);
 			expect(said.endsWith('..."'), "a cut quote says it is cut").toBe(true);
 		},
 	);

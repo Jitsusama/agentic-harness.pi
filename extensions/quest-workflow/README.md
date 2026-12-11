@@ -20,12 +20,18 @@ shipped and tested.
   A `create` on a cloud room asks the room's node to share the
   new quest, the quests above it first and the top one first
   (`mycelium share` with the id alone), so the machine that made
-  the room takes it up and a file of the quest opens there. Its
-  answer says what came of it: shared, with the node's sentence;
-  not yet, where the node was started before a session could
-  ask; or the node's refusal beside the command that asks again.
-  The quest is made whatever the node says, and off a room
-  nothing is asked (`verbs/shared-where-made.ts`).
+  the room takes it up and a file of the quest opens there. It
+  asks once the create's turn has ended, so a slow node holds no
+  other conversation's quest calls, and its answer is said after
+  the create's own: shared, with the node's sentence; not yet,
+  where the room's mycelium is from before a session could ask;
+  not known, where the node gave no answer in ten seconds or the
+  call was stopped; or what came back, quoted last and in marks,
+  beside the command that asks again. The quest is made whatever
+  the node says, off a room nothing is asked, and
+  `PI_QUEST_SHARE=off` asks nothing anywhere
+  (`verbs/shared-where-made.ts`). A quest a sprout's start makes
+  is not asked for yet.
 - **Document stage**: `think`, `draft`, `build`,
   `conclude`, `retire`, `focus`, `unfocus`. `draft` accepts a
   `kind` override to correct a document kind before its id is
