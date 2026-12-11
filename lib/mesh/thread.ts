@@ -11,6 +11,7 @@
  * the fix reached only those who went looking for it.
  */
 
+import { ALL } from "./group.ts";
 import { fromOwnProcess, type Message } from "./message.ts";
 
 /** Reads a message by id, as a transport does. */
@@ -95,6 +96,26 @@ export function askedOf(
 	if (named.length === 0) return true;
 	const addresses = replier();
 	return named.some((group) => addresses.includes(group.slice(1)));
+}
+
+/**
+ * The named groups a question may not go to: every one in `to` but
+ * the machine's, whose own refusal says what it takes, and those in
+ * `allowed`, where the hold it answers or the question it puts right
+ * went. A member of a named group is asked whoever else the question
+ * names (`asksEach`), so a peer named beside a group saves no turn.
+ * Nothing for any other intent.
+ */
+export function askedWhole(
+	intent: string,
+	to: readonly string[],
+	allowed: readonly string[],
+): readonly string[] {
+	if (intent !== "question") return [];
+	return to.filter(
+		(group) =>
+			group.startsWith("#") && group !== ALL && !allowed.includes(group),
+	);
 }
 
 /** Whether this message answers one this peer sent. */

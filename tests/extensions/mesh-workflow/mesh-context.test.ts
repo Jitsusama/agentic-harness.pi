@@ -606,7 +606,7 @@ describe("quiet", () => {
 			quietLog,
 		);
 		peer("session-w", ["WCJQSG"], []);
-		await send(tools, "#optimus", "question", "who has qemu?");
+		await send(tools, "WCJQSG", "question", "who has qemu?");
 		const [asked = ""] = folderTransport(
 			join(fixture.paths.mesh, "messages"),
 		).ids();
