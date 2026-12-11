@@ -196,3 +196,27 @@ export async function personAskedStart(
 		await delay(againMs);
 	}
 }
+
+/**
+ * Whether what a node answered `StartedOwn` says the start has no
+ * person: `unattended`, a word of its own beside who asked and never
+ * inside it, said only as `true`.
+ */
+export function unattendedIn(_answer: unknown): boolean {
+	return false;
+}
+
+/**
+ * Ask the node at `socket` whether the start of the hold this process
+ * runs in has no person. A start still going is asked of again as
+ * {@link personAskedStart} asks; no answer, or one that doesn't say
+ * so, is a start like any other.
+ */
+export async function startUnattended(
+	_socket: string,
+	_withinMs: number = STARTED_WITHIN_MS,
+	_againMs: number = STARTED_AGAIN_MS,
+	_goingMs: number = STARTED_GOING_MS,
+): Promise<boolean> {
+	return false;
+}

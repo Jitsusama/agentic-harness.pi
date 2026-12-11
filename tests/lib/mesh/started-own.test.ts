@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import {
 	personAskedIn,
 	personAskedStart,
+	startUnattended,
+	unattendedIn,
 } from "../../../lib/mesh/started-own.ts";
 import { dir, node, useStandInNode } from "../../support/worker-node.ts";
 
@@ -237,5 +239,111 @@ describe("asking a node whose ask this session's start was", () => {
 		await node(() => []);
 
 		expect(await personAskedStart(socket(), 100)).toBeUndefined();
+	});
+});
+
+/** What a node answers of a kept start it vouches has no person. */
+const alone = (unattended: unknown, asked?: unknown) => ({
+	Ok: {
+		StartedOwn: {
+			held: "hold-7",
+			by: "unknown",
+			at: AT + 40,
+			...(unattended === undefined ? {} : { unattended }),
+			...(asked === undefined ? {} : { asked }),
+		},
+	},
+});
+
+describe("whether a start has no person, as a node's answer says", () => {
+	it("has none where the node says so, in a word of its own", () => {
+		expect(unattendedIn(alone(true)), "the node's word").toBe(true);
+	});
+
+	it("has none beside a person's ask, which says who asked and no more", () => {
+		expect(unattendedIn(alone(true, persons)), "both said").toBe(true);
+	});
+
+	it.each([
+		["the node leaves it out", alone(undefined)],
+		["the node says false", alone(false)],
+		["the word is a string", alone("true")],
+		["the word is a number", alone(1)],
+		[
+			"it is said inside who asked",
+			alone(undefined, { ...persons, unattended: true }),
+		],
+		["the node refuses the ask", { Err: "not an ask of the worker socket" }],
+		["the answer is no record", "unattended"],
+		[
+			"it is said beside the answer",
+			{ unattended: true, Ok: { StartedOwn: {} } },
+		],
+	])("has a person where %s", (_why, answer) => {
+		expect(unattendedIn(answer), "a start like any other").toBe(false);
+	});
+});
+
+describe("asking a node whether this session's start has no person", () => {
+	useStandInNode();
+	const socket = () => join(dir, "worker.sock");
+
+	it("asks the start's own ask and reads the node's word", async () => {
+		const heard = await node(() => [JSON.stringify(alone(true))]);
+
+		expect(await startUnattended(socket()), "the node's word").toBe(true);
+		expect(heard.connections.map((on) => on.said)).toEqual([
+			[{ StartedOwn: {} }],
+		]);
+	});
+
+	it("asks again of a start still going, and reads the word once it is kept", async () => {
+		let asks = 0;
+		const heard = await node(() => {
+			asks += 1;
+			return [JSON.stringify(asks < 3 ? going : alone(true))];
+		});
+
+		expect(await startUnattended(socket(), 2_000, 20), "once kept").toBe(true);
+		expect(heard.connections.length).toBe(3);
+	});
+
+	it("asks once of a start still going that says the word already", async () => {
+		const heard = await node(() => [
+			JSON.stringify({
+				Ok: { StartedOwn: { held: "hold-7", by: "unknown", unattended: true } },
+			}),
+		]);
+
+		expect(await startUnattended(socket(), 2_000, 20), "said early").toBe(true);
+		expect(heard.connections.length).toBe(1);
+	});
+
+	it.each([
+		[
+			"a kept start that doesn't say so",
+			() => [JSON.stringify(alone(undefined))],
+		],
+		["a node from before it said this", () => ['{"Err":"unknown"}']],
+		["a node that answers what doesn't read", () => ["unattended: true"]],
+		["a node that doesn't answer in time", () => []],
+	])("has a person by %s", async (_why, answer) => {
+		await node(answer);
+
+		expect(await startUnattended(socket(), 150, 20), "attended").toBe(false);
+	});
+
+	it("has a person where nothing listens", async () => {
+		expect(await startUnattended(socket()), "attended").toBe(false);
+	});
+
+	it("has a person by a start that never settles, well before a slow node's time", async () => {
+		await node(() => [JSON.stringify(going)]);
+		const began = performance.now();
+
+		expect(await startUnattended(socket(), 5_000, 20, 200), "attended").toBe(
+			false,
+		);
+		expect(performance.now() - began).toBeLessThan(2_000);
 	});
 });
