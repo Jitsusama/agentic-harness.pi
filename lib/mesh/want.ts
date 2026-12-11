@@ -74,6 +74,14 @@ export interface Want {
 	 * Absent from older harnesses, whose held calls read as any approval.
 	 */
 	readonly held?: true;
+	/**
+	 * Set where it is a reply that answered a line of the person's which
+	 * no window showed them, which asks only to be read, rather than a
+	 * question waiting on their answer. Absent from older harnesses,
+	 * whose answers read as any question, their line opening "Answered
+	 * you:".
+	 */
+	readonly answer?: true;
 }
 
 /**
@@ -116,6 +124,7 @@ export function wantFrom(value: unknown): Want | undefined {
 		...(asked === undefined ? {} : { asked }),
 		...(ask ? { ask } : {}),
 		...(one.held === true ? { held: true as const } : {}),
+		...(one.answer === true ? { answer: true as const } : {}),
 	};
 }
 
@@ -126,6 +135,9 @@ export function isWantKind(value: unknown): value is WantKind {
 /**
  * The want a presence says first: the one standing longest that asks
  * the person something they can answer now; else the one standing
+ * longest that is an answer for them to read, which a launcher sounds
+ * softer, so said first it would have the session's one want sound so
+ * while an ask raised after it waited; else the one standing
  * longest that is a call held until they are back; else, where every
  * one only shows them something, the one of those standing longest. A
  * presence says one want, and a launcher takes a session whose want
@@ -135,8 +147,10 @@ export function isWantKind(value: unknown): value is WantKind {
  */
 export function shownFirst(wants: Iterable<Want>): Want | undefined {
 	const asking = [...wants].filter((one) => !onlyShows(one.kind, one.ask));
+	const open = asking.filter((one) => one.held !== true);
 	return (
-		longestStanding(asking.filter((one) => one.held !== true)) ??
+		longestStanding(open.filter((one) => one.answer !== true)) ??
+		longestStanding(open) ??
 		longestStanding(asking) ??
 		longestStanding(wants)
 	);

@@ -257,7 +257,14 @@ What counts as asking you, away or not (`here.ts`):
 - **A reply to a line you wrote, in a conversation no window shows**
   (`answered.ts`). Nothing in it is read: you wrote, the next run to
   end answered, and you were not looking, so it is listed as
-  "Answered you: ..." with the reply whole. A later reply nobody sees
+  "Answered you: ..." with the reply whole. Its want says it is an
+  answer (`answer: true`), so a launcher can tell it from an ask and
+  sound it otherwise, and a question that takes its place is a want
+  begun anew, so it sounds as a question does. A session reloaded
+  onto this code says no such mark until it is restarted, so its
+  answers sound as asks until then. A reply that asks in plain
+  statements, with no line that marks its ask, is listed this way
+  too, and so sounds as an answer. A later reply nobody sees
   is listed in its place, though never in place of a question the
   session itself asked, and a run that ends with no words changes
   nothing. A key or a click in its window takes it
