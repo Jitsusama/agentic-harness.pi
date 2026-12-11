@@ -45,7 +45,6 @@ import {
 	proposedIn,
 	proposedKey,
 } from "../../lib/mesh/looks/own-changes.ts";
-import { ownTerminal } from "../../lib/mesh/looks/target.ts";
 import { INTENTS } from "../../lib/mesh/message.ts";
 import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
 import { commandTray, WAIT_MOST_SECONDS } from "../../lib/mesh/sensed.ts";
@@ -54,9 +53,11 @@ import { leasesText } from "./leases.ts";
 import {
 	crossingRefusal,
 	LOOK_PICKED,
+	looksCross,
 	lowerLook,
 	raiseLook,
 	readableBy,
+	targetSaid,
 	tellLooksThrough,
 	whereSaid,
 } from "./look-want.ts";
@@ -102,15 +103,6 @@ import { stop } from "./tools/stop.ts";
 import { waitOnPerson } from "./wait.ts";
 
 export type { Local } from "./tools/local.ts";
-
-/**
- * Whether a look also goes as a want: on a machine whose node serves its
- * sessions through a worker socket, as a cloud room's does, no launcher
- * reads its look list, so the look crosses in presence instead.
- */
-function looksCross(env: NodeJS.ProcessEnv = process.env): boolean {
-	return workerSocket(env) !== undefined;
-}
 
 /** The slot keeping what a session's mesh_sense holds between its calls. */
 const SENSE_SLOT = "agentic-harness.mesh-workflow.sense.v1";
@@ -529,7 +521,7 @@ export function registerTools(
 			}
 			const quest = at.presences.of(at.peer.session)?.quest;
 			const { kind } = params;
-			const target = ownTerminal(kind, params.target, at.peer);
+			const target = targetSaid(kind, params.target, at.peer);
 			if (params.withdraw === true) {
 				const pointer = {
 					session: at.peer.session,
