@@ -10,7 +10,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 import {
 	type ClosedChange,
@@ -35,6 +35,10 @@ const exec: Exec = async (command, args) => {
 		};
 	}
 };
+
+// Each case runs a dozen or more real git commands, more than the
+// default five seconds allow on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
 
 const BRANCH = "lane/tidy-the-shelf";
 
@@ -252,6 +256,44 @@ describe("the branch of a change that was just closed unmerged", () => {
 		).not.toBeUndefined();
 	});
 
+	it("says the branch went where a step after the delete can't be run", async () => {
+		const change = await closed();
+		// The checkout's own view of the remote's branch is dropped only
+		// after the delete went through.
+		const after: Exec = async (command, args) => {
+			if (args.includes("-d") && args.includes("-r")) {
+				throw new Error("spawn git EAGAIN");
+			}
+			return exec(command, args);
+		};
+
+		const ended = await endClosedBranch(after, checkout, change);
+
+		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBeUndefined();
+		expect(ended.remote, "taken from the remote").toBe(true);
+		expect(ended.said).toContain(
+			`Its branch ${BRANCH} (${short(change.head)}) went from origin, which keeps its commits under ${KEPT}`,
+		);
+	});
+
+	it("says why and fails nothing where git can't be run", async () => {
+		const change = await closed();
+		const broken: Exec = async () => {
+			throw new Error("spawn git ENOENT");
+		};
+
+		const ended = await endClosedBranch(broken, checkout, change);
+
+		expect(ended).toEqual({
+			remote: false,
+			local: false,
+			said: `Its branch ${BRANCH} stays, since ending it failed (spawn git ENOENT).`,
+		});
+		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBe(
+			change.head,
+		);
+	});
+
 	it("fails nothing where the checkout is no repository", async () => {
 		const change = await closed();
 
@@ -281,7 +323,17 @@ describe("the branch of a closed change that is opened again", () => {
 		const change = await closed();
 		await endClosedBranch(exec, checkout, change);
 		const other = join(root, "other");
-		await git(root, "clone", "-q", origin, other);
+		// Cloned as over a wire: a clone of a folder beside it copies every
+		// object, held by a ref or not, and so would hold the commits.
+		await git(root, "clone", "-q", "--no-local", origin, other);
+		const held = await exec("git", [
+			"-C",
+			other,
+			"cat-file",
+			"-e",
+			change.head ?? "",
+		]);
+		expect(held.code, "the commit is not in the other checkout").not.toBe(0);
 
 		const back = await restoreClosedBranch(exec, other, change);
 
@@ -349,6 +401,49 @@ describe("the branch of a closed change that is opened again", () => {
 		}
 		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBe(
 			change.head,
+		);
+	});
+
+	it("puts nothing back where the ref its host keeps is not at the change's head", async () => {
+		const change = await closed();
+		await endClosedBranch(exec, checkout, change);
+		const trunk = (await git(origin, "rev-parse", "HEAD")).trim();
+		await git(origin, "update-ref", KEPT, trunk);
+
+		const back = await restoreClosedBranch(exec, checkout, change);
+
+		expect(back).toBe(
+			`Its branch ${BRANCH} is not on origin, which has ${KEPT} at ${short(trunk)} and not the change's head.`,
+		);
+		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBeUndefined();
+	});
+
+	it("puts nothing back through a checkout that fetches from another repository than it pushes to", async () => {
+		const change = await closed();
+		await endClosedBranch(exec, checkout, change);
+		const elsewhere = join(root, "acme", "heron");
+		await git(root, "clone", "-q", "--bare", origin, elsewhere);
+		await git(checkout, "remote", "set-url", "--push", "origin", origin);
+		await git(checkout, "remote", "set-url", "origin", elsewhere);
+
+		const back = await restoreClosedBranch(exec, checkout, change);
+
+		expect(back).toBe(
+			`Its branch ${BRANCH} was not looked for, since the checkout's origin is not acme/tern.`,
+		);
+		expect(await at(origin, `refs/heads/${BRANCH}`), "remote").toBeUndefined();
+	});
+
+	it("says why and fails nothing where git can't be run", async () => {
+		const change = await closed();
+		const broken: Exec = async () => {
+			throw new Error("spawn git ENOENT");
+		};
+
+		const back = await restoreClosedBranch(broken, checkout, change);
+
+		expect(back).toBe(
+			`Its branch ${BRANCH} couldn't be put back on origin (spawn git ENOENT).`,
 		);
 	});
 

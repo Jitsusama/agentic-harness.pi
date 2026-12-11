@@ -131,6 +131,12 @@ interface Forge {
 	readonly endsNone?: true;
 	/** It keeps a change's head under no ref of its own. */
 	readonly keepsNone?: true;
+	/** It fails when asked which ref it keeps. */
+	readonly keptThrows?: true;
+	/** It refuses to open a change again, whatever its branch. */
+	readonly opensNone?: true;
+	/** Where the change stands at first; open, unless said. */
+	readonly state?: Change["state"];
 }
 
 /**
@@ -140,7 +146,7 @@ interface Forge {
  * `opened` counts the times it was asked to.
  */
 function forge(more: Forge = {}) {
-	let state: Change["state"] = "open";
+	let state: Change["state"] = more.state ?? "open";
 	const seen = { opened: 0 };
 	const proposal = (): Change => ({
 		ref: {
@@ -190,16 +196,25 @@ function forge(more: Forge = {}) {
 				},
 				reopen: async () => {
 					seen.opened += 1;
+					if (more.opensNone) {
+						throw new Error("HTTP 403: reopening is not allowed here");
+					}
 					if (!stands(origin, `refs/heads/${BRANCH}`)) {
 						throw new Error("HTTP 422: the branch was deleted");
 					}
 					state = "open";
 				},
-				...(more.keepsNone ? {} : { keptHead: () => KEPT }),
+				...(more.keepsNone ? {} : { keptHead: () => keptBy(more) }),
 			},
 		},
 	});
 	return { provider, seen };
+}
+
+/** The ref the forge says it keeps, or its failing to say. */
+function keptBy(more: Forge): string {
+	if (more.keptThrows) throw new Error("the forge's kept ref is not known");
+	return KEPT;
 }
 
 /** Real commands, in place of the stub's empty answers. */
@@ -301,6 +316,19 @@ describe("closing a change through the tool", () => {
 	});
 });
 
+describe("closing a change whose forge can't say the ref it keeps", () => {
+	it("closes all the same, and the branch stays", async () => {
+		proposedHere();
+		registerReviewProvider(forge({ keptThrows: true }).provider);
+
+		const { said } = await did("close");
+
+		expect(said).toContain("acme/tern#7 closed.");
+		expect(said).toContain(`Its branch ${BRANCH} stays, since `);
+		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(true);
+	});
+});
+
 describe("opening a closed change again through the tool", () => {
 	it("puts its branch back on origin first, since its forge opens none whose branch is gone", async () => {
 		proposedHere();
@@ -316,6 +344,31 @@ describe("opening a closed change again through the tool", () => {
 		);
 		expect(seen.opened, "asked once, and not refused").toBe(1);
 		expect(git("-C", origin, "rev-parse", `refs/heads/${BRANCH}`)).toBe(head);
+	});
+
+	it("puts back no branch of a change that is not closed, as one that merged", async () => {
+		proposedHere();
+		registerReviewProvider(forge({ state: "merged" }).provider);
+		// The merge's own ending took it, and what merged is on the trunk.
+		git("--git-dir", origin, "update-ref", "-d", `refs/heads/${BRANCH}`);
+
+		const { said } = await did("reopen");
+
+		expect(said).not.toContain("was put back on origin");
+		expect(stands(origin, `refs/heads/${BRANCH}`), "remote").toBe(false);
+	});
+
+	it("says what became of the branch where the forge then refuses to open the change", async () => {
+		proposedHere();
+		registerReviewProvider(forge({ opensNone: true }).provider);
+		await did("close");
+
+		const { said } = await did("reopen");
+
+		expect(said).toContain("reopening is not allowed here");
+		expect(said).toContain(
+			`Its branch ${BRANCH} was put back on origin at ${head.slice(0, 12)}, from ${KEPT}.`,
+		);
 	});
 
 	it("says nothing of a branch that never went", async () => {

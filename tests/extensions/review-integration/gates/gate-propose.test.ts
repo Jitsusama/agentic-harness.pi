@@ -24,6 +24,7 @@ import {
 	closePanel,
 	editPanel,
 	proposePanel,
+	reopenPanel,
 } from "../../../../extensions/review-integration/tools/offer-gates.ts";
 import { fakeTheme } from "../../../lib/ui/fake-theme.ts";
 
@@ -205,5 +206,14 @@ describe("the close gate", () => {
 			"A reopen puts the branch back.",
 		);
 		expect(drawn(closePanel({ label }))).not.toContain("leaves origin");
+	});
+
+	it("says a reopen may put the branch back on origin, before the yes", () => {
+		// The yes covers a push to origin where a close took the branch.
+		const back = "Its branch is put back on origin first, where it went.";
+
+		expect(drawn(reopenPanel({ label, restoresBranch: true }))).toContain(back);
+		expect(drawn(reopenPanel({ label }))).not.toContain("put back");
+		expect(drawn(reopenPanel({ label }))).toContain(label);
 	});
 });

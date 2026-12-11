@@ -90,18 +90,22 @@ describe("what a sealing quest says of its open changes", () => {
 		expect(said).not.toContain(pull(100 + most + 1));
 	});
 
-	it("says it is not known where what the quest proposed can't be read", () => {
-		proposed(pull(5), "open");
-		const folder = ownerFolder(dir, QUEST);
-		chmodSync(folder, 0o000);
-		try {
-			expect(openLeftSaid(dir, QUEST)).toBe(
-				"What it proposed couldn't be read, so whether a change of its still stands open is not known.",
-			);
-		} finally {
-			chmodSync(folder, 0o700);
-		}
-	});
+	// One who may read anything reads it all the same.
+	it.skipIf(process.getuid?.() === 0)(
+		"says it is not known where what the quest proposed can't be read",
+		() => {
+			proposed(pull(5), "open");
+			const folder = ownerFolder(dir, QUEST);
+			chmodSync(folder, 0o000);
+			try {
+				expect(openLeftSaid(dir, QUEST)).toBe(
+					"What it proposed couldn't be read, so whether a change of its still stands open is not known.",
+				);
+			} finally {
+				chmodSync(folder, 0o700);
+			}
+		},
+	);
 
 	it("says nothing of another quest's open change", () => {
 		keepProposed(dir, "QEST-20261201-OTHER1", [pull(9)]);
