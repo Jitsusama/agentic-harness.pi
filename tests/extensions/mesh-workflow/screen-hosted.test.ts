@@ -31,6 +31,8 @@ afterEach(() => {
 /** The clock's looks alone are stepped by hand, from before a start. */
 const clockByHand = () =>
 	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+/** A key, as a terminal sends one. */
+const KEY = "a";
 
 const presence = () =>
 	createPresences(join(hosted.paths.mesh, "presence")).of(ALPHA);
@@ -199,10 +201,17 @@ it("says so since the first look that found it, however many follow", async () =
 	await peer(ALPHA);
 	vi.advanceTimersByTime(LOOK_MS);
 	const since = presence()?.screen?.since;
-
-	vi.advanceTimersByTime(3 * LOOK_MS);
-
 	expect(since, "the first look said it").toBeDefined();
+
+	// Three more looks, each read off a clock minutes on.
+	const now = vi.spyOn(Date, "now");
+	const first = Date.parse(since ?? "");
+	for (const minutes of [1, 2, 3]) {
+		now.mockReturnValue(first + minutes * LOOK_MS);
+		vi.advanceTimersByTime(LOOK_MS);
+	}
+	now.mockRestore();
+
 	expect(presence()?.screen).toEqual({ focused: false, since });
 });
 
@@ -239,6 +248,100 @@ it("says nothing at a look under a host that can't say what its windows view", a
 	await peer(ALPHA);
 
 	vi.advanceTimersByTime(LOOK_MS);
+
+	expect(presence(), "it is on the mesh").toBeDefined();
+	expect(presence()).not.toHaveProperty("screen");
+});
+
+it("asks its host of its own conversation at each look, and of no other", async () => {
+	const { host } = await inHost();
+	const asked: string[] = [];
+	host.viewed = (id) => {
+		asked.push(id);
+		return false;
+	};
+	clockByHand();
+	await peer(ALPHA);
+
+	vi.advanceTimersByTime(2 * LOOK_MS);
+
+	expect(asked).toEqual([ALPHA, ALPHA]);
+});
+
+it("leaves a look's no focus behind as it parks with a window on it again", async () => {
+	const { host } = await inHost();
+	host.viewed = () => false;
+	clockByHand();
+	const alpha = await peer(ALPHA);
+	vi.advanceTimersByTime(LOOK_MS);
+	expect(presence()?.screen?.focused, "no window viewed it").toBe(false);
+
+	// A window joins and says nothing; it parks before the next look.
+	host.viewed = () => true;
+	alpha.emit(PARKING, { session: ALPHA, addresses: [] });
+
+	expect(presence()?.state).toBe("parked");
+	expect(presence()).not.toHaveProperty("screen");
+});
+
+it("takes no look once its park has begun, while its host may know of no screen for it", async () => {
+	const { host } = await inHost();
+	host.viewed = () => true;
+	clockByHand();
+	const { sends, emit } = await viewedAlpha();
+	sends(FOCUS_IN);
+	emit(PARKING, { session: ALPHA, addresses: [] });
+
+	// The host has let its screen go and not yet kept it as a sleeper's.
+	host.viewed = () => false;
+	vi.advanceTimersByTime(LOOK_MS);
+
+	expect(presence()).toMatchObject({
+		state: "parked",
+		screen: { focused: true },
+	});
+});
+
+it("unsays a look's no focus at the first thing a window on it sends, and takes no key for focus", async () => {
+	const { host } = await inHost();
+	host.viewed = () => false;
+	clockByHand();
+	const { sends } = await viewedAlpha();
+	vi.advanceTimersByTime(LOOK_MS);
+	expect(presence()?.screen?.focused, "no window viewed it").toBe(false);
+
+	// A window joins; its terminal never reported focus, so a key from
+	// it says a window is there and no more.
+	host.viewed = () => true;
+	sends(KEY);
+
+	expect(presence(), "it is on the mesh").toBeDefined();
+	expect(presence()).not.toHaveProperty("screen");
+	sends(KEY);
+	expect(presence()).not.toHaveProperty("screen");
+});
+
+it("keeps a look's no focus through what is sent while its host still says no window views it", async () => {
+	const { host } = await inHost();
+	host.viewed = () => false;
+	clockByHand();
+	const { sends } = await viewedAlpha();
+	vi.advanceTimersByTime(LOOK_MS);
+
+	sends(KEY);
+
+	expect(presence()).toMatchObject({ screen: { focused: false } });
+});
+
+it("still looks for what it missed where its host's answer throws", async () => {
+	const { host } = await inHost();
+	host.viewed = () => {
+		throw new Error("no answer");
+	};
+	clockByHand();
+	await peer(ALPHA);
+
+	expect(() => vi.advanceTimersByTime(LOOK_MS)).not.toThrow();
 
 	expect(presence(), "it is on the mesh").toBeDefined();
 	expect(presence()).not.toHaveProperty("screen");

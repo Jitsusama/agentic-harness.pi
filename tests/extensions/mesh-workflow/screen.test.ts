@@ -6,7 +6,7 @@
  */
 
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	PARK_OUT_OF_SIGHT,
 	PARK_UNDONE,
@@ -84,6 +84,21 @@ function screenSaid(from: number): { focused: boolean } | undefined {
 }
 
 describe("a session drawn to a terminal", () => {
+	it("keeps the no focus its terminal reported through the clock's looks, with no host to ask", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const { sends } = await inTerminal();
+			sends(FOCUS_IN);
+			sends(FOCUS_OUT);
+
+			vi.advanceTimersByTime(3 * 60_000);
+
+			expect(presence()).toMatchObject({ screen: { focused: false } });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("says nothing of its window until the terminal reports focus, whatever is typed", async () => {
 		const { sends } = await inTerminal();
 
