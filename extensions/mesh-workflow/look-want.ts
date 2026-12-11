@@ -46,9 +46,11 @@ import {
 import type { LookCopy } from "../../lib/mesh/looks/copy.ts";
 import type { Look } from "../../lib/mesh/looks/looks.ts";
 import {
+	CALL_AGAIN,
 	outsideTargetRefusal,
 	ownTerminal,
 	type Sayer,
+	targetCall,
 } from "../../lib/mesh/looks/target.ts";
 import {
 	headOfText,
@@ -104,7 +106,7 @@ export function crossingRefusal(
 		// The door is in the words: a session is told its id nowhere else.
 		const mine =
 			look.kind === "terminal" && own ? ` This session's own is ${own}.` : "";
-		return `${refused} A look from this machine reaches the person only so.${mine}`;
+		return `${refused} A look from this machine reaches the person only so. ${targetCall(look.kind)}${mine}`;
 	}
 	const parts = {
 		kind: look.kind,
@@ -113,7 +115,7 @@ export function crossingRefusal(
 		...(look.thread === undefined ? {} : { thread: look.thread }),
 	};
 	if (lookFrom(parts) !== undefined) return undefined;
-	return `A look from this machine reaches the person only with its title, target and thread in plain characters, with no control or format marks (an emoji joined from several among them), each at most ${LOOK_PART_CHARS} characters.`;
+	return `A look from this machine reaches the person only with its title, target and thread in plain characters, with no control or format marks (an emoji joined from several among them), each at most ${LOOK_PART_CHARS} characters. ${CALL_AGAIN} title, target and thread so written.`;
 }
 
 /** The customType of the message telling a session the person's pick. */

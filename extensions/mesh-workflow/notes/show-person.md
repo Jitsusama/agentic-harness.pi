@@ -26,7 +26,16 @@ refused when the account signed in to its host wrote the change,
 which every session proposes under, so one opened with
 `gh pr create` is caught as well. It is refused when the host can't
 say who wrote it, and a pull request look is refused when nothing
-answers within 20 seconds. Nothing here removes a look. A look
+answers within 20 seconds. Nothing here removes a look. A refusal
+is answered with "Nothing was added." first and the refusal after
+it; one for running long, for naming what he can't place or for
+what it opens ends on the call that takes the look, naming the
+part to change (the other refusals still end on their rule). Each
+refusal leaves a line in its quest's `harness.log`,
+`show_person refused:` and the refusal's first clause, which holds
+the rule and no word of the look, so which are met most can be
+counted (`tools/look-refused.ts`); a session on no quest leaves
+none. A look
 says whether it `asks` for
 something back: it does when it has choices, wants his own words,
 or has an act other than Just See, and a look kept without the

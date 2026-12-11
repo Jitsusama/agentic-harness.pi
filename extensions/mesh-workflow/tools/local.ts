@@ -98,6 +98,8 @@ export interface Local {
 	readonly waiting?: Waiting;
 	/** Where what sessions point the person at is kept (lib/mesh/looks/looks.ts). */
 	readonly looks?: string;
+	/** Where the quests' folders are, for a line in a quest's harness log. */
+	readonly quests?: string;
 	/**
 	 * Whether this machine is a room, one whose node serves its sessions
 	 * through a worker socket and whose folders no launcher reads, as the

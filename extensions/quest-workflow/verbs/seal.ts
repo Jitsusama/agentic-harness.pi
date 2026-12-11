@@ -51,6 +51,7 @@ import { outsideWritesSaid, readOutsideWrites } from "../outside-writes.ts";
 import { recordBreakage } from "../record-watch.ts";
 import type { QuestState } from "../state.ts";
 import { defaultWorkspaceRoot, workspaceDirOf } from "../workspace.ts";
+import { sproutedLanesAtEnd } from "./lanes.ts";
 import { subdirForDocumentId } from "./queries.ts";
 import { scratchLeftElsewhere, scratchRemoved } from "./scratch-removal.ts";
 import {
@@ -467,6 +468,16 @@ export async function sealLoadedQuest(
 	if (woke) {
 		logHarnessEntry(state, woke);
 		message += ` ${woke}`;
+	}
+	// The lanes this session sprouted make quests of their own, so the
+	// session ending with its quest ends none of them: each whose work is
+	// over is ended here, by its starter, and the rest are named.
+	const lanes = await sproutedLanesAtEnd(state.questsRoot, {
+		...(signal ? { signal } : {}),
+	});
+	if (lanes) {
+		logHarnessEntry(state, lanes);
+		message += ` ${lanes}`;
 	}
 	return ok(message, {
 		scope: "quest",
