@@ -16,9 +16,9 @@
  * and ejecting a batch's, which is the whole reason a caller asks.
  */
 
+import { graphqlFile } from "../../../../internal/github/graphql-file.ts";
 import type { Landability } from "../../landing.ts";
 import type { QueueState } from "../../queue.ts";
-import { graphqlFile } from "./graphql-file.ts";
 
 /** The GraphQL selection this module reads. */
 export const QUEUE_QUERY = graphqlFile(

@@ -1,0 +1,40 @@
+# Every branch of a repository with its tip and the changes naming it
+# as their head, a page of a hundred at a time, and the branch its host
+# calls the default. A branch's changes come newest moved first, with
+# how many there are, so a list cut at twenty says that it was cut.
+query StandingBranches($owner: String!, $name: String!, $endCursor: String) {
+	repository(owner: $owner, name: $name) {
+		defaultBranchRef {
+			name
+		}
+		refs(refPrefix: "refs/heads/", first: 100, after: $endCursor) {
+			pageInfo {
+				hasNextPage
+				endCursor
+			}
+			nodes {
+				name
+				target {
+					... on Commit {
+						committedDate
+						oid
+					}
+				}
+				associatedPullRequests(
+					first: 20
+					orderBy: { field: UPDATED_AT, direction: DESC }
+				) {
+					totalCount
+					nodes {
+						number
+						state
+						isDraft
+						headRefOid
+						baseRefName
+						isCrossRepository
+					}
+				}
+			}
+		}
+	}
+}
