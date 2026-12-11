@@ -58,6 +58,7 @@ nothing merged it. A reopen puts the branch back on origin from
 that ref first, by a plain push, since a host opens no change
 whose branch is gone; a change no tool here proposed has no
 branch looked for.
+The close's gate says the branch may go, before the yes.
 
 ## Whose Change It Is Decides What Is Posted
 

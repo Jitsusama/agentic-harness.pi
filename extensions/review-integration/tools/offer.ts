@@ -474,6 +474,7 @@ export async function runOffer(
 					closePanel({
 						label: change.label,
 						...(params.comment ? { comment: params.comment } : {}),
+						endsBranch: bound.capabilities.authoring?.endsMergedBranch === true,
 					}),
 				);
 				if (!decision.approved) return declined(decision, "Left open.");

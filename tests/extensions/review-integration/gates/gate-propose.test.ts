@@ -195,13 +195,15 @@ describe("the close gate", () => {
 	it("says the branch leaves origin where the close may end it, reason or none", () => {
 		// What is approved is the close and what goes with it: a branch
 		// said to be gone only after the yes was not part of the yes.
-		const leaves =
-			"Its branch leaves origin where its host keeps its commits; a reopen puts it back.";
+		const leaves = "Its branch leaves origin too, where nothing is lost by it.";
 
 		expect(drawn(closePanel({ label, endsBranch: true }))).toContain(leaves);
 		expect(
 			drawn(closePanel({ label, comment: "Superseded.", endsBranch: true })),
 		).toContain(leaves);
+		expect(drawn(closePanel({ label, endsBranch: true }))).toContain(
+			"A reopen puts the branch back.",
+		);
 		expect(drawn(closePanel({ label }))).not.toContain("leaves origin");
 	});
 });

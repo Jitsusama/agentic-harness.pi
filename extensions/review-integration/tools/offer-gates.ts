@@ -73,18 +73,24 @@ export function closePanel(gate: {
 	/** Whether the close may take the change's branch from origin. */
 	endsBranch?: boolean;
 }): GatePanel {
-	return {
-		destination: gate.label,
-		...(gate.comment ? { payload: { body: gate.comment } } : {}),
+	const consequence = [
 		// Said rather than left absent: nothing on a closed change reads as
 		// abandonment to whoever finds it later.
 		...(gate.comment
-			? {}
-			: {
-					consequence: [
-						"No reason will be left on it, which reads as abandonment.",
-					],
-				}),
+			? []
+			: ["No reason will be left on it, which reads as abandonment."]),
+		// Part of what is approved, so said before the yes and not after.
+		...(gate.endsBranch
+			? [
+					"Its branch leaves origin too, where nothing is lost by it.",
+					"A reopen puts the branch back.",
+				]
+			: []),
+	];
+	return {
+		destination: gate.label,
+		...(gate.comment ? { payload: { body: gate.comment } } : {}),
+		...(consequence.length > 0 ? { consequence } : {}),
 	};
 }
 
