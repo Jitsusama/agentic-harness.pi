@@ -24,9 +24,11 @@ import {
 import { carryRest } from "../../../../lib/internal/carry/rest.ts";
 import { questAddress, sessionAddress } from "../../../../lib/mesh/address.ts";
 import {
+	keepLookCopy,
 	type Look,
 	looksIn,
 	pointAt,
+	seeLook,
 	withdrawLook,
 } from "../../../../lib/mesh/looks/looks.ts";
 import { arrivals, fakeClock, QUEST, SESSION } from "./support/arriving.ts";
@@ -110,6 +112,15 @@ describe("the looks a session's carry names", () => {
 		pointed(dir, 2, "01a19111-sibling");
 
 		expect(looksAlong(SESSION, dir)?.map((look) => look.id)).toEqual([mine.id]);
+	});
+
+	it("leave out one longer than a look is, so no file there keeps its carry back", () => {
+		// Any session can write a file into the folder that names another.
+		const dir = folder(made, "looks");
+		const mine = pointed(dir, 1);
+		rewritten(dir, pointed(dir, 2), { why: "long ".repeat(4000) });
+
+		expect(looksAlong(SESSION, dir)).toEqual([mine]);
 	});
 
 	it("are nothing where none stands, and where no folder is", () => {
@@ -458,6 +469,58 @@ describe("a carried session's standing looks, where it lands", () => {
 		);
 	});
 
+	it("hold each to the quest arrived for, whatever quest its done file says", async () => {
+		const { there, here } = folders();
+		const other = "QEST-20261211-OTHER1";
+		const mine = pointed(there, 1);
+		const { from } = await carriedLooking([
+			{ ...mine, quest: other, address: questAddress(other) },
+		]);
+		const done = doneFileOf(from, SESSION);
+		writeFileSync(done, JSON.stringify({ ...written(done), quest: other }));
+
+		await arriveKeeping(from, here);
+
+		const { quest: _, ...own } = mine;
+		expect(
+			looksIn(here),
+			"no session of the quest its done file names takes his pick",
+		).toEqual([own]);
+	});
+
+	it("keep one that only shows, opened by a word, with its file's copy, whole", async () => {
+		const { there, here } = folders();
+		const shown = pointAt(
+			there,
+			{
+				kind: "file",
+				target: "/work/notes/plan.md",
+				title: "The plan",
+				why: "",
+				ask: "",
+				happened: "The plan now names each step's owner.",
+				matters: "It said who decides nothing before.",
+				act: "Just See",
+			},
+			{ session: SESSION, quest: QUEST },
+			new Date(T0),
+		);
+		keepLookCopy(there, shown, {
+			quest: QUEST,
+			path: "attachments/plan.md",
+			sha256: "a".repeat(64),
+		});
+		const seen = seeLook(there, shown.id, new Date(T0 + 60_000), shown.raised);
+		const { from } = await carriedLooking([seen]);
+
+		await arriveKeeping(from, here);
+
+		expect(seen?.expiresAt, "it asks nothing back, so it ends").toBeDefined();
+		expect(seen?.openedBy, "a word opened it").toBe("word");
+		expect(seen?.copy?.path, "its copy is kept").toBe("attachments/plan.md");
+		expect(looksIn(here)).toEqual([seen]);
+	});
+
 	it("keep one said in the second form whole", async () => {
 		const { there, here } = folders();
 		const second = pointAt(
@@ -566,6 +629,29 @@ describe("a carried session's standing looks, where it lands", () => {
 
 		expect(looksIn(here)).toEqual([mine]);
 		expect(left).toEqual([]);
+	});
+
+	it("leave another quest's look there under the same name, though it no longer stands", async () => {
+		// A done file says any name: what he answered of another quest's
+		// is not its to write over.
+		const { there, here } = folders();
+		const mine = pointed(there, 1);
+		const theirs = rewritten(here, mine, {
+			session: "01a19111-stranger",
+			quest: "QEST-20261211-OTHER1",
+			state: "resolved",
+			answer: "Keep It",
+			how: "answered: Keep It",
+		});
+		const { from } = await carriedLooking([mine]);
+		const left: string[] = [];
+
+		await arriveKeeping(from, here, left);
+
+		expect(looksIn(here)).toEqual([theirs]);
+		expect(left).toEqual([
+			`Of the 1 look its done file says session ${SESSION} has standing on its person's list, 0 are kept here and 1 is not: 1 stood here already for another session under the same name. ${STAYS}`,
+		]);
 	});
 
 	it("are written over what an earlier stay of the session left there under the same name", async () => {
