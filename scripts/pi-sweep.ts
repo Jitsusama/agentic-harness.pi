@@ -123,9 +123,10 @@ import {
 	sweepMinutes,
 } from "../extensions/work-integration/sweep-call.ts";
 import { storeLines } from "../extensions/work-integration/sweep-stores.ts";
-import type {
-	TreeEndedOptions,
-	TreeProvider,
+import {
+	saysTreeStands,
+	type TreeEndedOptions,
+	type TreeProvider,
 } from "../lib/core/work/broker.ts";
 import {
 	isTreeProvider,
@@ -729,7 +730,12 @@ function watched(
 			return answer;
 		} catch (error) {
 			if (late) calls.hung.add(provider.id);
-			else note(calls.threw, provider.id, kind);
+			// A release told its tree's sessions ended that says the tree
+			// stands took nothing by design: the sweep keeps the tree, and
+			// its provider answered.
+			else if (options?.ended === true && saysTreeStands(error)) {
+				note(calls.answered, provider.id, kind);
+			} else note(calls.threw, provider.id, kind);
 			throw error;
 		}
 	};

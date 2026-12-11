@@ -179,9 +179,12 @@ export interface TreeProvider extends TreeProviderInfo {
 	 * Give up whatever backs this tree. Providers decide whether
 	 * that means deleting it, leaving it, or nothing at all. One that
 	 * throws leaves a sweep's removal stopped, to be finished by this
-	 * release again before anybody has the tree, unless the error says
-	 * the tree stands ({@link saysTreeStands}): then the tree is kept
-	 * as an ordinary one, and judged again by the next sweep.
+	 * release again before anybody has the tree, unless it was told the
+	 * tree's sessions ended and the error says the tree stands
+	 * ({@link saysTreeStands}): then the tree is kept as it stood, its
+	 * record as before, and judged again by the next sweep. The word is
+	 * read of no other release: one finishing a stopped removal can't
+	 * know what an earlier one took.
 	 */
 	release(held: HeldTree, options?: TreeEndedOptions): Promise<void>;
 	/**

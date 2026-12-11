@@ -25,7 +25,6 @@ import {
 	machineWithUs,
 	settleFolder,
 	setUp,
-	US_STARTED,
 } from "../support/sweep-live.ts";
 
 afterEach(disposeAll);
@@ -194,7 +193,7 @@ describe("an ended tree another provider cut", () => {
 		},
 	);
 
-	it("is told nothing of it where its record names no session the node spoke of", async () => {
+	it("is told nothing of it where its record names no session at all", async () => {
 		const setup = await setUp();
 		const tree = setup.elsewhereTree("a-tree");
 		settleFolder(tree);
@@ -240,6 +239,43 @@ describe("an ended tree another provider cut", () => {
 			setup,
 			telling(told, { judging: () => live.add(SESSION) }),
 			{ ...node([line(tree)]), liveSessions: async () => live },
+		);
+
+		expect(told).toEqual([{ at: "judging", ended: true }]);
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "a session or a process works in it",
+		});
+	});
+
+	// World files one tree under two keys, and a session that joined
+	// it is written on the one it asked under.
+	it("is kept, its release never asked, where a session only its twin record names runs again since its judging", async () => {
+		const setup = await setUp();
+		const tree = endedTree(setup);
+		const [record] = setup.memory.recall();
+		if (record === undefined) throw new Error("no record was written");
+		setup.memory.remember({
+			...record,
+			identity: { ...record.identity, key: "b-twin" },
+			sessions: [SESSION, "joined"],
+		});
+		const twin: ClaimSaid = {
+			claim: "b-record.json",
+			tree,
+			is: "free",
+			sessions: new Map([
+				[SESSION, { is: "ended", by: WATCHED }],
+				["joined", { is: "ended", by: WATCHED }],
+			]),
+		};
+		const told: Told[] = [];
+		const live = new Set<string>();
+
+		const outcome = await sweep(
+			setup,
+			telling(told, { judging: () => live.add("joined") }),
+			{ ...node([line(tree), twin]), liveSessions: async () => live },
 		);
 
 		expect(told).toEqual([{ at: "judging", ended: true }]);
@@ -300,17 +336,19 @@ describe("a removal that stopped partway", () => {
 	});
 });
 
+/** What a release throws to say its tree stands. */
+const standing = (why: string) =>
+	Object.assign(new Error(why), { treeStands: true });
+
 describe("a release that fails saying the tree stands", () => {
-	it("leaves the tree kept and unmarked, to be judged again by the next run", async () => {
+	it("leaves the tree kept as it stood before its mark, to be told ended again by the next run", async () => {
 		const setup = await setUp();
 		const tree = endedTree(setup);
+		const [before] = setup.memory.recall();
 		const told: Told[] = [];
-		const stands = Object.assign(new Error("its work was not put aside"), {
-			treeStands: true,
-		});
 		const provider = telling(told, {
 			releasing: () => {
-				throw stands;
+				throw standing("its work was not put aside");
 			},
 		});
 
@@ -319,20 +357,37 @@ describe("a release that fails saying the tree stands", () => {
 		expect(first.refused).toEqual([]);
 		expect(first.kept).toContainEqual({
 			path: tree,
-			why: "its work was not put aside",
+			why: "its release left it standing: its work was not put aside",
 		});
-		expect(setup.memory.recall().map((one) => one.going)).toEqual([undefined]);
+		expect(setup.memory.recall(), "its record, as before its mark").toEqual([
+			before,
+		]);
 		expect(existsSync(tree), `${tree} stands`).toBe(true);
 
-		// Its record names the run that marked it and its sessions no
-		// more, so once that run's process has ended a later run judges
-		// it as any tree is, told nothing of them.
-		const [left] = setup.memory.recall();
-		if (left === undefined) throw new Error("its record went");
-		expect(left.owners).toEqual([{ pid: process.pid, startedAt: US_STARTED }]);
-		setup.memory.remember({ ...left, owners: [ENDED] });
-		told.length = 0;
 		await sweep(setup, provider, node([line(tree)]));
-		expect(told[0]).toEqual({ at: "judging", ended: undefined });
+		expect(told).toEqual([...BOTH, ...BOTH]);
+	});
+
+	// What an earlier release took, this one can't know of.
+	it("is refused, its removal left stopped, where the release was finishing a removal that stopped", async () => {
+		const setup = await setUp();
+		const tree = endedTree(setup);
+		const told: Told[] = [];
+		const provider = telling(told, {
+			releasing: (ended) => {
+				if (ended === true) throw new Error("dev failed part way");
+				throw standing("it holds work");
+			},
+		});
+
+		await sweep(setup, provider, node([line(tree)]));
+		const second = await sweep(setup, provider, node([line(tree)]));
+
+		expect(told).toEqual([...BOTH, { at: "release", ended: undefined }]);
+		expect(second.refused).toEqual([{ path: tree, why: "it holds work" }]);
+		expect(
+			setup.memory.recall().map((one) => one.going === undefined),
+			"whether its record's mark went",
+		).toEqual([false]);
 	});
 });

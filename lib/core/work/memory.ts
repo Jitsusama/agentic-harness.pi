@@ -324,10 +324,12 @@ export interface TreeMemory {
 	 *
 	 * A removal that failed with the tree left `whole`, as its provider
 	 * says of a release that removed nothing of it, has its marks
-	 * cleared as {@link reopenWorked} clears them: nothing of it is half
-	 * gone, so it is an ordinary tree again, judged through every gate
-	 * by the next run, where a mark left stopped would have it released
-	 * again unjudged by every sweep and every ask.
+	 * cleared and each record written back naming whom it named before
+	 * its mark: nothing of it is half gone, so it is the tree it was,
+	 * judged through every gate by the next run, where a mark left
+	 * stopped would have it released again unjudged by every sweep and
+	 * every ask. Only a removal the caller began may be ended so: one
+	 * it is finishing may be part gone by an earlier release.
 	 *
 	 * Answers whether the marked records were `forgotten`, left `stopped`
 	 * or `cleared` of their marks, or none was marked.
@@ -705,12 +707,18 @@ function markedGoing(
 	lock: RemovalLock,
 	asked: number | undefined,
 ): HeldTree {
-	const { going: _, sessions: __, ...rest } = tree;
+	const { going: before, sessions, ...rest } = tree;
 	const at = Date.now();
+	// Whom an earlier mark replaced stands: marked over, as a stopped
+	// removal is to be finished, the record names only that remover.
+	const was = before?.was ?? {
+		owners: [...(tree.owners ?? [])],
+		...(Array.isArray(sessions) ? { sessions: [...sessions] } : {}),
+	};
 	const going: GoingMark =
 		asked === undefined
-			? { at, by, holder: us, lock }
-			: { at, by, holder: us, asked, lock };
+			? { at, by, holder: us, was, lock }
+			: { at, by, holder: us, asked, was, lock };
 	return { ...rest, owners: [us], going };
 }
 
@@ -2409,7 +2417,24 @@ export function createTreeMemory(
 					return;
 				}
 				if (whole) {
-					unmark(trees, (held) => this.remember(held));
+					// As it stood before the mark: named so, its remover
+					// would read as working in it while its run lasts, and
+					// its sessions, gone, could never be told ended again.
+					unmark(
+						trees.map((one) => {
+							const was = one.going?.was;
+							if (was === undefined) return one;
+							const { sessions: _, ...rest } = one;
+							return {
+								...rest,
+								owners: [...was.owners],
+								...(was.sessions === undefined
+									? {}
+									: { sessions: [...was.sessions] }),
+							};
+						}),
+						(held) => this.remember(held),
+					);
 					end = "cleared";
 					return;
 				}

@@ -141,10 +141,12 @@ describe("a provider's snapshot a live session holds", () => {
 	});
 
 	// Its session lives, so nothing tells its provider that it ended,
-	// at its judging or as it is taken, though the node was read.
+	// at its judging or as it is taken, in a run that would say so of
+	// an ended tree: one that paces its removals, whose node's whole
+	// word says the snapshot's record free.
 	it("is judged and taken by its provider told nothing of its sessions having ended", async () => {
 		const setup = await setUp();
-		heldSnapshot(setup, "held");
+		const path = heldSnapshot(setup, "held");
 		const told: (boolean | undefined)[] = [];
 		const provider: TreeProvider = {
 			...elsewhere(undefined),
@@ -159,7 +161,25 @@ describe("a provider's snapshot a live session holds", () => {
 		};
 
 		const outcome = await sweep(setup, provider, {
-			nodeStands: async () => ({ stands: new Map() }),
+			betweenIdleTakes: async () => {},
+			nodeStands: async () => ({
+				stands: new Map([["its-session", "ended" as const]]),
+				whole: [
+					[
+						{
+							claim: "a-record.json",
+							tree: path,
+							is: "free",
+							sessions: new Map([
+								[
+									"its-session",
+									{ is: "ended", by: ["own", "seen", "leaving"] },
+								],
+							]),
+						},
+					],
+				],
+			}),
 		});
 
 		expect(outcome.taken, "it went").toHaveLength(1);
@@ -380,6 +400,26 @@ describe("a provider's snapshot a live session holds", () => {
 			"the first is marked",
 		).not.toBeUndefined();
 		expect(records.get(newer)?.going, "the one behind it").toBeUndefined();
+	});
+
+	// Its record's mark dropped the session that holds it, so cleared
+	// it would read as nobody's.
+	it("is refused all the same when its provider fails saying the tree stands", async () => {
+		const setup = await setUp();
+		const path = heldSnapshot(setup, "stuck");
+
+		const outcome = await sweep(
+			setup,
+			elsewhere(undefined, async () => {
+				throw Object.assign(new Error("it stands"), { treeStands: true });
+			}),
+		);
+
+		expect(outcome.refused).toEqual([{ path, why: "it stands" }]);
+		expect(
+			setup.memory.recall().map((one) => one.going === undefined),
+			"whether its record's mark went",
+		).toEqual([false]);
 	});
 
 	it("refuses its own session while it is being removed, as any other", async () => {

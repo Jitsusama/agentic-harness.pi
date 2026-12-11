@@ -841,6 +841,43 @@ it("carries on to a provider what the sweep says of a tree's sessions, at its ju
 	);
 });
 
+it("counts a release told its tree's sessions ended that says the tree stands as answered, not as a tree it couldn't take", async () => {
+	seen.releasing = true;
+	seen.says = { ended: true };
+	const world = module(
+		"world",
+		`() => [${providerSource(
+			"world-dev-tree",
+			undefined,
+			'async () => { throw Object.assign(new Error("its work was not put aside"), { treeStands: true }); }',
+		)}]`,
+	);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
+
+	expect(ran.troubles, "what went wrong beside").toEqual([]);
+	expect(stamp(), "the stamp it left").toEqual({
+		judged: ["git-worktree", "world-dev-tree"],
+	});
+});
+
+it("counts a release that says the tree stands, untold of its sessions, as a tree it couldn't take", async () => {
+	seen.releasing = true;
+	const world = module(
+		"world",
+		`() => [${providerSource(
+			"world-dev-tree",
+			undefined,
+			'async () => { throw Object.assign(new Error("it stands"), { treeStands: true }); }',
+		)}]`,
+	);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_PROVIDERS: world } });
+
+	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
+	expect(exitCodeOf(ran), "the code it exits with").toBe(1);
+});
+
 it("leaves out of its stamp a provider that couldn't take a tree", async () => {
 	seen.releasing = true;
 	const world = module(
