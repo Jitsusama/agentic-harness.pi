@@ -233,11 +233,17 @@ describe("the person's look list, from show_person", () => {
 				`A terminal opens by its session's id. A look from this machine reaches the person only so. This session's own is ${session}.`,
 			);
 
-			await show({ ...mine, target: sessionAddress(session) });
+			// By the address it signs with, its quest's, and taken back by
+			// its session's own: either names the one terminal.
+			await show({ ...mine, target: "7M6JKG" });
 			expect(
 				looksIn(join(fixture.root, "looks")).map((look) => look.target),
 				"kept under the session's id",
 			).toEqual([session]);
+			expect(
+				sessionWants().stands?.("approval"),
+				"and it stands as a want, since no launcher reads this list",
+			).toBe(true);
 
 			const back = await show({
 				kind: "terminal",
@@ -247,9 +253,47 @@ describe("the person's look list, from show_person", () => {
 			expect(back?.content[0]?.text, "and taken back by it").toContain(
 				"Taken back",
 			);
+			expect(
+				sessionWants().stands?.("approval"),
+				"with the want it raised lowered",
+			).toBe(false);
 		} finally {
 			vi.unstubAllEnvs();
 		}
+	});
+
+	// Council 000026: on a machine whose launcher reads the list a
+	// terminal named by an address was kept under that name, where a
+	// later session on its quest takes it back or says it again by the
+	// same name. Kept under each session's own id, neither could.
+	it("keeps a terminal as it was named where the launcher reads the list", async () => {
+		onQuest();
+		fixture.paths = { ...fixture.paths, looks: join(fixture.root, "looks") };
+		const { tools } = await startSession();
+		const show = (params: Record<string, unknown>) =>
+			tools.get("show_person")?.execute("call-s", params);
+
+		await show({
+			...pr,
+			kind: "terminal",
+			target: "7M6JKG",
+			choices: undefined,
+			follows: undefined,
+			act: "Just See",
+		});
+		expect(
+			looksIn(join(fixture.root, "looks")).map((look) => look.target),
+			"kept under the name it was said by",
+		).toEqual(["7M6JKG"]);
+
+		const back = await show({
+			kind: "terminal",
+			target: "7M6JKG",
+			withdraw: true,
+		});
+		expect(back?.content[0]?.text, "and taken back by it").toContain(
+			"Taken back",
+		);
 	});
 
 	// Council 000047, A: a look to read waits beneath what the session
