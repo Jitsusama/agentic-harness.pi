@@ -59,6 +59,19 @@ export function focusHeard(data: string, known: boolean): boolean | undefined {
 	return focusFrom(data);
 }
 
+/**
+ * Whether the host this process runs in says a window views `session`;
+ * nothing where there is no host, it says nothing of windows, or asking
+ * it throws.
+ */
+export function hostViews(session: string): boolean | undefined {
+	try {
+		return hosted()?.viewed?.(session);
+	} catch {
+		return undefined;
+	}
+}
+
 /** What one session's presence says of its window, as it is heard. */
 export interface ScreenSaying {
 	/**
@@ -97,13 +110,7 @@ export function createScreenSaying(): ScreenSaying {
 	let beforePark: { readonly said: ScreenFocus | undefined } | undefined;
 
 	// Whether its host says a window views it; nothing where it can't.
-	const viewed = (session: string): boolean | undefined => {
-		try {
-			return hosted()?.viewed?.(session);
-		} catch {
-			return undefined;
-		}
-	};
+	const viewed = hostViews;
 	// Awake in a host, no focus is said by a look alone: what its
 	// windows send says focus or nothing.
 	const lookSaidNone = (peer: Peer) =>

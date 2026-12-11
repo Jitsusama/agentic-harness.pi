@@ -98,25 +98,23 @@ import {
 } from "../../../lib/mesh/worker-tidies.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
-import { carryNoteBy, carryThisSession, lookUnderHold } from "../carrying.ts";
+import { carryThisSession, lookUnderHold } from "../carrying.ts";
 import { HELD_ELSEWHERE, WORKER_REFUSED } from "../delivery.ts";
 import { createGlances } from "../glances.ts";
 import { handOverOf } from "../in-place.ts";
 import { createLeasing, queueKept, type TakenCall } from "../leases.ts";
 import { createMoving, holdsOf, moveNoteOf } from "../moving.ts";
-import {
-	createOrderedCarrying,
-	orderedHolds,
-	refuseInHandover,
-} from "../ordered-carry.ts";
+import { createOrderedCarrying, refuseInHandover } from "../ordered-carry.ts";
 import { createPausing, NOTHING_WAKES, resumedBy } from "../pausing.ts";
 import { createScreenSaying } from "../screen.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { uncountedTelling } from "../uncounted-told.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
+import { carryNoteBy, carryTells } from "./carry-tells.ts";
 import { handLinesSaid } from "./hand-lines.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
+import { orderedHolds } from "./ordered-holds.ts";
 import { createWaits } from "./waits.ts";
 
 /** The state one peer starts with, on the mesh at these paths. */
@@ -545,7 +543,7 @@ export function createState(
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
 				neverLeft,
-				note: carryNoteBy(pi),
+				...carryTells(pi, m, ordered),
 				...(notBefore === undefined ? {} : { notBefore }),
 			});
 		},
