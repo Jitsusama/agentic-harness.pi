@@ -97,16 +97,18 @@ afterEach(async () => {
 function activate(id: string, log: readonly unknown[] = []) {
 	const pi = fakePi();
 	const keys: ((data: string) => unknown)[] = [];
+	const written = () => [
+		...log,
+		...pi.recorded.entries.map((entry) => ({ type: "custom", ...entry })),
+	];
 	const ctx = {
 		cwd: `/${id}`,
 		hasUI: false,
 		isIdle: () => true,
 		sessionManager: {
 			getSessionId: () => id,
-			getBranch: () => [
-				...log,
-				...pi.recorded.entries.map((entry) => ({ type: "custom", ...entry })),
-			],
+			getBranch: written,
+			getEntries: written,
 		},
 		ui: {
 			notify: vi.fn(),
@@ -238,6 +240,31 @@ describe("hosted away lifecycle", () => {
 		expect(b.pi.recorded.entries.at(-1)?.data).toMatchObject({
 			goal: "B goal",
 		});
+	});
+
+	it("tells each conversation of its own absence, whoever starts its run", async () => {
+		// Started here outside any conversation's dispatch: whether they
+		// are away is read by the context the start is given.
+		const gone = activate("gone");
+		const here = activate("here");
+		await gone.fire("session_start");
+		await here.fire("session_start");
+		await gone.away("A goal");
+		const prompted = async (one: ReturnType<typeof activate>) => {
+			const sections: Record<string, string> = {};
+			const event = { messageType: "user", systemPromptOptions: { sections } };
+			for (const handler of one.pi.recorded.handlers.get(
+				"before_agent_start",
+			) ?? []) {
+				await handler(event, one.ctx);
+			}
+			return sections;
+		};
+
+		expect(await prompted(gone)).toEqual({
+			"away-stands": expect.stringContaining("The user is away"),
+		});
+		expect(await prompted(here)).toEqual({});
 	});
 
 	it("keeps Done and send-back-to-work state local, and withdraws only A's jobs", async () => {
