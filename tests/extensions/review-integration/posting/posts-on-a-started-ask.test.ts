@@ -564,6 +564,41 @@ describe("a session started with words its node calls nobody's", () => {
 		expect(posts()).toBe(0);
 	});
 
+	it("says what holds it still once a draft was shown, where nothing they typed stands", async () => {
+		const { hears, call, drafts, publishes, posts } = session([928]);
+		noteStartUnasked(WINDOW);
+		hears(FIRST, "extension");
+		await drafts(928);
+		await call("review_draft", 928, { action: "render" });
+
+		const held = await publishes(928);
+
+		expect(held).toMatch(REFUSED);
+		expect(held).toContain("The draft was shown");
+		expect(held).toContain(
+			"nobody typed for this review, so it isn't posted in their name",
+		);
+		expect(posts()).toBe(0);
+	});
+
+	it("posts the draft shown once they ask there why it was not posted", async () => {
+		const { hears, call, drafts, publishes, posts } = session([929]);
+		noteStartUnasked(WINDOW);
+		hears(FIRST, "extension");
+		await drafts(929);
+		await call("review_draft", 929, { action: "render" });
+		// Joel, 11 December, in the window of a session a cell had
+		// started for him, whose three reviews waited on his word.
+		hears("why the fuck did you not post?");
+
+		const said = await publishes(929);
+
+		expect(said).toContain(
+			'because the person typed: "why the fuck did you not post?"',
+		);
+		expect(posts()).toBe(1);
+	});
+
 	it("says nothing of a start in a session that had none", async () => {
 		const { reviews } = session([296]);
 
