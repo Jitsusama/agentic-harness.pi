@@ -368,6 +368,34 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
 	});
 
+	// A look's file outlives the session that laid it, and a start
+	// carries no memory of what the last one said on its quest.
+	it("says no look laid on the quest by a session that starts again off it", () => {
+		loaded("documents: home\n");
+		writeFileSync(join(root, "sessions", `${session}.json`), "{}");
+		const at = around();
+		const peer = localPeer(at);
+		const laid = {
+			v: 1 as const,
+			at: new Date().toISOString(),
+			session,
+			kind: "page" as const,
+			target: "https://example.test/errand",
+			why: "The errand is drawn.",
+			state: "waiting" as const,
+		};
+
+		peer.setLooks([
+			{ ...laid, id: "look-errand", title: "Robin's errand", quest: HOME },
+			{ ...laid, id: "look-own", title: "Its own" },
+		]);
+
+		expect(
+			at.presences.of(session)?.looks?.map((one) => one.id),
+			"the one laid on no quest is said",
+		).toEqual(["look-own"]);
+	});
+
 	it("says no word of the step it was on when the quest is put down mid-run", () => {
 		loaded("documents: home\n");
 		const at = around();

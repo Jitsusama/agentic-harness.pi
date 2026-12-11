@@ -2,7 +2,7 @@
  * A session's looks in its presence: said at once when they change,
  * moving nothing else, and read back by whoever reads presences.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -76,6 +76,31 @@ describe("a session's looks in its presence", () => {
 
 		expect(after).toBe(made);
 		expect(at.presences.of(session)?.looks?.[0]?.id).toBe("look-1");
+	});
+
+	it("are written once where the same looks are said again, as a clock does each minute", () => {
+		const at = surroundingsAt(root);
+		const peer = localPeer(at);
+		peer.setLooks([look()]);
+		const file = join(root, "presence", `${session}.json`);
+		const before = statSync(file, { bigint: true }).mtimeNs;
+		const inode = statSync(file).ino;
+
+		peer.setLooks([look()]);
+		peer.setLooks([look()]);
+
+		expect(statSync(file, { bigint: true }).mtimeNs).toBe(before);
+		expect(statSync(file).ino, "nor replaced").toBe(inode);
+	});
+
+	it("are none of an ended session's, whatever it last said", () => {
+		const at = surroundingsAt(root);
+		const peer = localPeer(at);
+		peer.setLooks([look()]);
+
+		peer.end();
+
+		expect(at.presences.of(session)).not.toHaveProperty("looks");
 	});
 
 	it("ring no bell: a look said so is no want, and the session reads as it did", () => {

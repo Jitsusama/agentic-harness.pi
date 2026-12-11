@@ -116,6 +116,28 @@ describe("the looks a session says in its presence", () => {
 		expect(said?.map((one) => one.id)).toEqual(["d"]);
 	});
 
+	it("says none whose target holds a credential, since a scrubbed one names something else", () => {
+		const said = looksToSay([
+			look({
+				id: "a",
+				target:
+					"https://example.test/?key=ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+			}),
+			look({ id: "d" }),
+		]);
+
+		expect(said?.map((one) => one.id)).toEqual(["d"]);
+	});
+
+	it("says the rest where one look's file holds what no look does", () => {
+		const odd = { ...look({ id: "odd" }), choices: "keep" } as unknown as Look;
+		const worse = { ...look({ id: "worse" }), wants: 5 } as unknown as Look;
+
+		const said = looksToSay([odd, worse, look({ id: "d" })]);
+
+		expect(said?.map((one) => one.id)).toContain("d");
+	});
+
 	it("says nothing where none stands", () => {
 		expect(looksToSay([])).toBeUndefined();
 		expect(looksToSay([look({ state: "cleared" })])).toBeUndefined();
@@ -178,6 +200,52 @@ describe("the looks a presence read from disk says", () => {
 		]);
 
 		expect(read.looks?.map((one) => one.id)).toEqual(["look-1"]);
+	});
+
+	// A presence is whatever another machine's session wrote, and a
+	// launcher opens what it lists: a look read from one is held to
+	// what a look that crosses as a want is held to.
+	it("leaves out one whose target its kind doesn't open, or that holds a mark a list would draw unlike what it opens", () => {
+		const good = looksToSay([look()])?.[0];
+		const read = looksSaid([
+			{ ...good, id: "a", kind: "page", target: "javascript:alert(1)" },
+			{ ...good, id: "b", kind: "page", target: "file:///etc/passwd" },
+			{ ...good, id: "c", kind: "file", target: "-c:!sh" },
+			{ ...good, id: "e", kind: "terminal", target: "anything at all" },
+			{ ...good, id: "f", kind: "diff", target: "relative/path" },
+			{ ...good, id: "g", target: "https://example.test/\u202etxt.exe" },
+			{ ...good, id: "h\u001b[31m" },
+			{ ...good, id: "i", target: "https://example.test/a\tb" },
+			{ ...good, id: "kept" },
+		]);
+
+		expect(read.looks?.map((one) => one.id)).toEqual(["kept"]);
+	});
+
+	it("reads one look for one id, the first that says it", () => {
+		const good = looksToSay([look()])?.[0];
+		const read = looksSaid([
+			{ ...good, title: "First" },
+			{ ...good, title: "Second" },
+		]);
+
+		expect(read.looks?.map((one) => one.title)).toEqual(["First"]);
+	});
+
+	it("reads no entry past four times what a presence holds, however many it is handed", () => {
+		const good = looksToSay([look()])?.[0];
+		const minute = (at: number) =>
+			new Date(Date.parse(LAID) + at * 60_000).toISOString();
+		const many = Array.from({ length: MOST_LOOKS_SAID * 4 + 6 }, (_, at) => ({
+			...good,
+			id: `look-${at}`,
+			at: minute(at),
+		}));
+
+		const read = looksSaid(many).looks ?? [];
+
+		expect(read.at(-1)?.id).toBe(`look-${MOST_LOOKS_SAID * 4 - 1}`);
+		expect(read).toHaveLength(MOST_LOOKS_SAID);
 	});
 
 	it("reads none from what is no list, or a list of none", () => {
