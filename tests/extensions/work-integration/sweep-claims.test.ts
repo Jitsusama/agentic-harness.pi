@@ -711,7 +711,7 @@ it("says what each step and share read off disk, in megabytes, and how long the 
 			afterIdle: 1465 * 1024 * 1024 + 1,
 		},
 		afterIdleMs: 49_775,
-		countsMs: 1200,
+		rootsMs: 1200,
 	};
 
 	await sweepAndLog({
@@ -722,7 +722,7 @@ it("says what each step and share read off disk, in megabytes, and how long the 
 	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
 		readMb: unknown;
 		afterIdleMs: unknown;
-		countsMs: unknown;
+		rootsMs: unknown;
 	};
 	expect(line.readMb, "megabytes by step and share").toEqual({
 		before: 0,
@@ -731,7 +731,7 @@ it("says what each step and share read off disk, in megabytes, and how long the 
 		afterIdle: 1465,
 	});
 	expect(line.afterIdleMs, "the pass after the idle phase").toBe(49_775);
-	expect(line.countsMs, "the count at the node").toBe(1200);
+	expect(line.rootsMs, "the idle roots dropped").toBe(1200);
 });
 
 it("says that who led could not be written, and why", async () => {
