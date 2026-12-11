@@ -2292,7 +2292,8 @@ async function releaseThroughProvider(
 						: Math.max(tree.usedAt ?? 0, lastAsk),
 				providerId: tree.providerId,
 			},
-			() => asks(asked),
+			// Said only here, of a tree whose every session ended.
+			() => asks(asked, { ended: true }),
 		);
 	} catch (error) {
 		why = `${tree.providerId} couldn't judge it: ${messageOf(error)}`;

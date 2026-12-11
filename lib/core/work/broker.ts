@@ -113,6 +113,18 @@ export interface TreeCallOptions {
 	signal?: AbortSignal;
 }
 
+/** How a tree's judging is asked: what may stop it, and what the asker knows of who holds the tree. */
+export interface TreeJudgingOptions extends TreeCallOptions {
+	/**
+	 * Whether every session the tree's record named has ended, by the
+	 * sweep's own test of that. Left unsaid of a snapshot a live session
+	 * holds and left unasked, so a provider that would do more for a
+	 * tree nobody holds, as put its changes aside to free it, does so
+	 * only where this is true.
+	 */
+	ended?: boolean;
+}
+
 /** Something that can cut a tree and take it back. */
 export interface TreeProvider extends TreeProviderInfo {
 	/**
@@ -144,12 +156,13 @@ export interface TreeProvider extends TreeProviderInfo {
 	 * Why a tree must stay, or nothing when releasing it loses nothing
 	 * its repository can't give back: no uncommitted change or new file,
 	 * and its commit held by a branch or a remote. It judges the tree,
-	 * never who holds it: the sweep asks it of one whose sessions ended
-	 * and of a snapshot left unasked. One without it keeps every tree.
+	 * never who holds it: the sweep asks it of one whose sessions ended,
+	 * saying so, and of a snapshot left unasked. One without it keeps
+	 * every tree.
 	 */
 	whyKept?(
 		held: HeldTree,
-		options?: TreeCallOptions,
+		options?: TreeJudgingOptions,
 	): Promise<string | undefined>;
 }
 

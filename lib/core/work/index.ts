@@ -35,6 +35,7 @@ export type {
 	HeldTree,
 	TreeBroker,
 	TreeCallOptions,
+	TreeJudgingOptions,
 	TreeProvider,
 } from "./broker.ts";
 export { createTreeBroker } from "./broker.ts";

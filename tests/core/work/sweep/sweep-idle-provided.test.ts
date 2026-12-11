@@ -140,6 +140,24 @@ describe("a provider's snapshot a live session holds", () => {
 		expect(existsSync(read) && existsSync(changed), "both stand").toBe(true);
 	});
 
+	// Its session lives, so nothing tells its provider that it ended.
+	it("is judged by its provider told nothing of its sessions having ended", async () => {
+		const setup = await setUp();
+		heldSnapshot(setup, "held");
+		const told: unknown[] = [];
+		const judging: TreeProvider = {
+			...elsewhere(undefined),
+			whyKept: async (_, options) => {
+				told.push(options);
+				return "it holds uncommitted changes";
+			},
+		};
+
+		await sweep(setup, judging);
+
+		expect(told).toEqual([undefined]);
+	});
+
 	it("stays when its provider keeps it, saying why, and is passed over unasked while nothing uses it", async () => {
 		const setup = await setUp();
 		const path = heldSnapshot(setup, "kept");
