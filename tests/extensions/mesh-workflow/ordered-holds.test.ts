@@ -12,7 +12,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { holdsOf } from "../../../extensions/mesh-workflow/moving.ts";
-import { orderedHolds } from "../../../extensions/mesh-workflow/ordered-carry.ts";
+import { orderedHolds } from "../../../extensions/mesh-workflow/peer/ordered-holds.ts";
 import { RUN_UNDER_WAY } from "../../../lib/internal/session/free.ts";
 import { announceJobHost, type JobHold } from "../../../lib/jobs/index.ts";
 import { type Board, createBoard } from "../../../lib/mesh/lease.ts";
