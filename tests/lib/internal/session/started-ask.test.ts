@@ -682,15 +682,18 @@ describe("a pi started with a cell's words on its command line and no seed", () 
 	// The words of such a start are a cell's, so where its ask is taken
 	// already they are left for no typed line to take up as the person's.
 	it("leaves a cell's words for no typed line to take up where the ask is taken", async () => {
-		const first = fresh();
-		const second = fresh();
-		await keepTypedStart(first, FIRST, ROOM, NOW, cells());
-		await keepTypedStart(second, FIRST, ROOM, NOW, cells());
-		expect(takeStartedAsk(first, FIRST, dir, NOW)?.typed).toEqual(typed);
+		const session = fresh();
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells());
+		expect(takeStartedAsk(session, FIRST, dir, NOW)?.typed).toEqual(typed);
+		// The same start's ask, kept again as a second pi on it would.
+		await keepTypedStart(session, FIRST, ROOM, NOW, cells());
 
-		expect(takeStartedAsk(second, FIRST, dir, NOW)).toBeUndefined();
+		expect(takeStartedAsk(session, FIRST, dir, NOW)).toBeUndefined();
 
-		expect(startUnasked(second)).toBe("taken");
-		expect(startWords(second), "a cell's words are not theirs").toBeUndefined();
+		expect(startUnasked(session)).toBe("taken");
+		expect(
+			startWords(session),
+			"a cell's words are not theirs",
+		).toBeUndefined();
 	});
 });

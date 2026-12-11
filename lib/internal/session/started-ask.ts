@@ -47,6 +47,7 @@
  * started with and nothing wider. A reload or a resume reads no seed.
  */
 
+import { createHash } from "node:crypto";
 import {
 	closeSync,
 	mkdirSync,
@@ -172,8 +173,10 @@ export function takeStartedAsk(
 			(error as NodeJS.ErrnoException).code === "EEXIST"
 				? "taken"
 				: "unwritten";
-		// Their words stay, for a line they type here to take up.
-		kept.words = ask.text;
+		// Their words stay, for a line they type here to take up. A
+		// cell's words are not theirs, and stay for none.
+		if (ask.typed === undefined) kept.words = ask.text;
+		else delete kept.words;
 		return undefined;
 	}
 	return ask;
@@ -258,7 +261,24 @@ export async function startAskedByPerson(
 	if (asked.words !== hash) return "other";
 	const since = now - STARTED_ASK_FOR_MS;
 	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return "lapsed";
+	if (typedApart(asked)) return "lapsed";
 	return asked;
+}
+
+/**
+ * Whether the line a cell says the person typed stands too far from
+ * the start the cell then asked to be what began it: typed a day or
+ * more before the node counted the start, or after it by more than
+ * two clocks may differ. The cell's clock said the one and a node's
+ * the other. Never so of a start no cell's word came with.
+ */
+function typedApart(asked: PersonAsked): boolean {
+	const typed = asked.typed;
+	return (
+		typed !== undefined &&
+		(typed.at <= asked.at - STARTED_ASK_FOR_MS ||
+			typed.at > asked.at + CLOCKS_APART_MS)
+	);
 }
 
 /**
@@ -287,6 +307,7 @@ export async function seatAskedByPerson(
 	if (asked === undefined) return "node";
 	if (asked.words !== hash) return "other";
 	if (asked.at > now + CLOCKS_APART_MS) return "lapsed";
+	if (typedApart(asked)) return "lapsed";
 	return asked;
 }
 
@@ -319,8 +340,33 @@ export async function keepTypedStart(
 	ask: (socket: string) => Promise<PersonAsked | undefined> = (socket) =>
 		personAskedStart(socket, TYPED_START_WITHIN_MS),
 ): Promise<void> {
-	// Stands in until the fix: keeps nothing.
-	void [session, first, env, now, ask];
+	const socket = workerSocket(env);
+	if (socket === undefined || first === undefined || first === "") return;
+	let asked: PersonAsked | undefined;
+	try {
+		asked = await ask(socket);
+	} catch {
+		// A node that can't be asked says nothing: the words are nobody's.
+		return;
+	}
+	// A start with no seed is no road a person's own ask comes by: a
+	// node that relays one hands the session its seed.
+	if (asked?.typed === undefined) return;
+	const handed = createHash("sha256")
+		.update(`${first}\n`, "utf8")
+		.digest("hex");
+	if (asked.words !== handed) return;
+	const since = now - STARTED_ASK_FOR_MS;
+	if (asked.at <= since || asked.at > now + CLOCKS_APART_MS) return;
+	if (typedApart(asked)) return;
+	keepStartedAsk(session, {
+		text: first,
+		at: asked.at,
+		from: asked.from,
+		words: asked.words,
+		firstWords: first,
+		typed: asked.typed,
+	});
 }
 
 export type SeedFrom = "handed" | "log";

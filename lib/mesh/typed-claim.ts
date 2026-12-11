@@ -72,18 +72,24 @@ export function typedClaimOf(
 	at: number,
 	changes: readonly string[],
 ): TypedClaim | undefined {
-	void createHash;
-	void line;
-	void at;
-	void kept(changes);
-	return undefined;
+	if (!kept(changes) || !Number.isSafeInteger(at) || at <= 0) return undefined;
+	return {
+		line: createHash("sha256").update(line, "utf8").digest("hex"),
+		at,
+		changes: [...changes],
+	};
 }
 
 /** The claim `value` holds, as a node says one back, or nothing where it is not one whole. */
 export function typedClaimIn(value: unknown): TypedClaim | undefined {
-	void isRecord(value);
-	void HASH;
-	return undefined;
+	if (!isRecord(value)) return undefined;
+	const { line, at, changes } = value;
+	if (typeof line !== "string" || !HASH.test(line)) return undefined;
+	if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) {
+		return undefined;
+	}
+	if (!Array.isArray(changes) || !kept(changes)) return undefined;
+	return { line, at, changes: [...changes] };
 }
 
 const CELL = "agentic-harness.mesh.typed-claim";
@@ -93,8 +99,7 @@ export function offerTypedClaim(
 	says: () => TypedClaim | undefined,
 	ref?: SessionRef,
 ): void {
-	void says;
-	void sessionCell<() => TypedClaim | undefined>(CELL, ref);
+	sessionCell<() => TypedClaim | undefined>(CELL, ref).set(says);
 }
 
 /**
@@ -103,6 +108,5 @@ export function offerTypedClaim(
  * no line of its person's.
  */
 export function typedClaimFor(ref?: SessionRef): TypedClaim | undefined {
-	void ref;
-	return undefined;
+	return sessionCell<() => TypedClaim | undefined>(CELL, ref).get()?.();
 }

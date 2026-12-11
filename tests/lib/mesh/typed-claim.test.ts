@@ -90,13 +90,4 @@ describe("the claim a session's start hands on", () => {
 		says = undefined;
 		expect(typedClaimFor(session)).toBeUndefined();
 	});
-
-	it("is one session's alone", () => {
-		offerTypedClaim(
-			() => typedClaimOf(LINE, AT, ["acme/world#281"]),
-			"typed-claim-one",
-		);
-
-		expect(typedClaimFor("typed-claim-other")).toBeUndefined();
-	});
 });

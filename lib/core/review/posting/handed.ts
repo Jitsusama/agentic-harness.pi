@@ -16,12 +16,12 @@ import type { NamedChange } from "./posting.ts";
 
 /** A change as it is handed on: `host repo#12`, or `repo#12` with no host. */
 const HANDED =
-	/^(?:([a-z0-9][a-z0-9.-]{0,252}) )?([a-z0-9][\w./-]{0,200})#(\d{1,12})$/u;
+	/^(?:([a-z0-9][a-z0-9.-]{0,252}) )?([a-z0-9][a-z0-9_./-]{0,200})#(\d{1,12})$/u;
 
 /** `change` as it is handed on with a start. */
 export function handedOn(change: NamedChange): string {
-	void change;
-	return "";
+	const name = `${change.repo}#${change.number}`;
+	return change.host === undefined ? name : `${change.host} ${name}`;
 }
 
 /**
@@ -30,7 +30,11 @@ export function handedOn(change: NamedChange): string {
  * no harness wrote is no harness's list.
  */
 export function handedIn(texts: readonly string[]): NamedChange[] {
-	void texts;
-	void HANDED;
-	return [];
+	const named: NamedChange[] = [];
+	for (const text of texts) {
+		const [, host, repo, number] = HANDED.exec(text) ?? [];
+		if (repo === undefined || number === undefined) return [];
+		named.push({ ...(host === undefined ? {} : { host }), repo, number });
+	}
+	return named;
 }

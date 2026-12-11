@@ -8,6 +8,7 @@
  * under a name so that asking again joins it.
  */
 
+import type { SessionRef } from "../../../lib/core/session/index.ts";
 import type { NodeStarted } from "../../../lib/mesh/node.ts";
 import {
 	freshName,
@@ -19,7 +20,11 @@ import {
 	shapedAsName,
 	sprout,
 } from "../../../lib/mesh/sprout.ts";
-import type { TypedClaim } from "../../../lib/mesh/typed-claim.ts";
+import {
+	type TypedClaim,
+	typedClaimFor,
+} from "../../../lib/mesh/typed-claim.ts";
+import { workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import { type Answer, answer } from "./local.ts";
 
 /** What mesh_sprout is called with. */
@@ -42,6 +47,19 @@ export interface Seat {
 	 * this call is made in follows one (lib/mesh/typed-claim.ts).
 	 */
 	readonly typed?: TypedClaim;
+}
+
+/**
+ * Where `session` sits as it calls: whether it reaches its node
+ * through the worker socket, and what it says of its person's typed
+ * line, read as the call is made (lib/mesh/typed-claim.ts).
+ */
+export function seatOf(session: SessionRef): Seat {
+	const typed = typedClaimFor(session);
+	return {
+		worker: workerSocket() !== undefined,
+		...(typed === undefined ? {} : { typed }),
+	};
 }
 
 /** A person's own machine, whose sessions ask the node itself. */
@@ -79,6 +97,7 @@ export async function sproutFrom(
 		...(address ? { from: address } : {}),
 		...(name ? { once: name } : {}),
 		...(seat.worker ? { worker: true } : {}),
+		...(seat.typed !== undefined ? { typed: seat.typed } : {}),
 	};
 	// A node weighs how new a machine's kit is only for work that needs a
 	// cloud machine, so a start it places says the need. A worker's start

@@ -24,11 +24,24 @@
  * outside its fence and drops the marks a session carries is read as
  * the person. So this is the word of `from`, never proof, and what is
  * done on it says whose word it was.
+ *
+ * A second road, for a start a cell asked after its person typed for
+ * it there: the node says which cell asked (`asked_of`: its address,
+ * when, the hash of what the start was asked with, and how many of
+ * the person's own windows were joined to that cell as it asked) and
+ * what the cell said of the typed line (`typed`, lib/mesh/typed-
+ * claim.ts). The two are taken together or not at all, and only where
+ * the person was joined: a cell nobody was looking at has no line of
+ * theirs to speak of. What that is worth is less again: the cell's
+ * word about its own window, beside the node's word about who asked
+ * and who was joined. A start taken this way says both.
  */
 
 import { setTimeout as delay } from "node:timers/promises";
 import { isRecord } from "../internal/record.ts";
 import { askStarted } from "../internal/reload/laid.ts";
+import { isAddress } from "./address.ts";
+import { typedClaimIn } from "./typed-claim.ts";
 
 /** A start the person asked, as the session's node says it. */
 export interface PersonAsked {
@@ -87,8 +100,9 @@ export const STARTED_AGAIN_MS = 200;
 export function personAskedIn(answer: unknown): PersonAsked | undefined {
 	const done = isRecord(answer) ? answer.Ok : undefined;
 	const started = isRecord(done) ? done.StartedOwn : undefined;
-	const asked = isRecord(started) ? started.asked : undefined;
-	if (!isRecord(asked) || asked.by !== "person") return undefined;
+	if (!isRecord(started)) return undefined;
+	const { asked } = started;
+	if (!isRecord(asked) || asked.by !== "person") return typedBy(started);
 	const { at, words, from } = asked;
 	if (typeof at !== "number" || !Number.isFinite(at) || at <= 0) {
 		return undefined;
@@ -96,6 +110,38 @@ export function personAskedIn(answer: unknown): PersonAsked | undefined {
 	if (typeof words !== "string" || !HASH.test(words)) return undefined;
 	if (typeof from !== "string" || !MACHINE.test(from)) return undefined;
 	return { at, words, from };
+}
+
+/** What `from` says where the session's own node counted the start. */
+const THIS_MACHINE = "this machine";
+
+/**
+ * The ask in a `StartedOwn` answer that says no ask of the person's
+ * own: a cell's, for a line it says they typed, where the node says
+ * they were joined to that cell. Nothing where either half is absent
+ * or out of shape, or nobody was joined.
+ */
+function typedBy(started: Record<string, unknown>): PersonAsked | undefined {
+	const of = started.asked_of;
+	const claim = typedClaimIn(started.typed);
+	if (!isRecord(of) || claim === undefined) return undefined;
+	const { address, at, words, joined } = of;
+	const from = of.from ?? THIS_MACHINE;
+	if (typeof address !== "string" || !isAddress(address)) return undefined;
+	if (typeof at !== "number" || !Number.isFinite(at) || at <= 0) {
+		return undefined;
+	}
+	if (typeof words !== "string" || !HASH.test(words)) return undefined;
+	if (typeof joined !== "number" || !Number.isInteger(joined) || joined < 1) {
+		return undefined;
+	}
+	if (
+		typeof from !== "string" ||
+		(of.from !== undefined && !MACHINE.test(from))
+	) {
+		return undefined;
+	}
+	return { at, words, from, typed: { cell: address, ...claim } };
 }
 
 /** A hash as a node says one: 64 small hex letters. */
@@ -115,7 +161,10 @@ function stillGoing(answer: unknown): boolean {
 	const done = isRecord(answer) ? answer.Ok : undefined;
 	const started = isRecord(done) ? done.StartedOwn : undefined;
 	return (
-		isRecord(started) && started.at === undefined && started.asked === undefined
+		isRecord(started) &&
+		started.at === undefined &&
+		started.asked === undefined &&
+		started.asked_of === undefined
 	);
 }
 

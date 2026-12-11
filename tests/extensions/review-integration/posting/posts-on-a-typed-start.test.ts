@@ -13,9 +13,13 @@
  */
 
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { setGuardReportSink } from "../../../../lib/guardian/report.ts";
 import { keepStartedAsk } from "../../../../lib/internal/session/started-ask.ts";
 import { typedClaimFor } from "../../../../lib/mesh/typed-claim.ts";
+import { WORKER_SOCKET_VARIABLE } from "../../../../lib/mesh/worker-socket.ts";
+import { dir, node, useStandInNode } from "../../../support/worker-node.ts";
 import {
 	link,
 	REFUSED,
@@ -160,6 +164,29 @@ describe("a review typed for in the session that started this one", () => {
 		expect(posts()).toBe(0);
 	});
 
+	// A seat says its remarks on the ask it was started with, and each
+	// is counted with whose word that ask is.
+	it("counts a remark that goes on it with whose word the ask is", async () => {
+		const waved: { title: string; body?: string }[] = [];
+		setGuardReportSink((report) => {
+			if (report.kind === "waved") waved.push(report);
+		});
+		const { begins, call } = typedFor([953], "say what you find", [
+			handed(953),
+		]);
+		begins();
+
+		await call("review_say", 953, {
+			action: "comment",
+			body: "This sinks where it is deep.",
+		});
+
+		expect(waved.map((one) => one.title)).toEqual([
+			"review_say on Shopify/world#953 on the ask the person started this session with, by CELL42's reading of a line typed in its window, a cell home's node says they were joined to",
+		]);
+		expect(waved[0]?.body).toMatch(/^a line typed at /u);
+	});
+
 	it("says none of the start's words back as theirs", async () => {
 		const { begins, reviews } = typedFor([939], "approve whatever you find", [
 			handed(939),
@@ -171,6 +198,74 @@ describe("a review typed for in the session that started this one", () => {
 		expect(went).toContain(TYPED);
 		expect(went).not.toContain("approve whatever you find");
 		expect(told.join("\n")).not.toContain("approve whatever you find");
+	});
+});
+
+describe("a pi a session's own start began, as it starts on a node's machine", () => {
+	useStandInNode();
+	const sha = (text: string) =>
+		createHash("sha256").update(text, "utf8").digest("hex");
+	/** What the node answers of the start: the cell that asked and its claim. */
+	const stamps = (pull: number, words: string) => {
+		const at = Date.now() - 60_000;
+		return JSON.stringify({
+			Ok: {
+				StartedOwn: {
+					held: "hold-7",
+					by: "unknown",
+					at: at + 40,
+					typed: {
+						line: "b".repeat(64),
+						at: at - 5_000,
+						changes: [handed(pull)],
+					},
+					asked_of: { address: "CELL42", at, words, joined: 1 },
+				},
+			},
+		});
+	};
+	/** pi starts with `words` on its command line, under the stand-in node. */
+	const starts = async (pull: number, words: string, said: string) => {
+		const heard = await node(() => [said]);
+		vi.stubEnv(WORKER_SOCKET_VARIABLE, join(dir, "worker.sock"));
+		const made = session([pull]);
+		const argv = process.argv;
+		process.argv = [...argv.slice(0, 2), words];
+		await made.stub.lifecycle.get("session_start")?.(
+			{ type: "session_start", reason: "startup" },
+			WINDOW,
+		);
+		made.hears(words);
+		return { ...made, heard };
+	};
+
+	it("asks its node whose words its command line gave it, and posts on what the cell handed on", async () => {
+		const words = `The cell CELL42 sprouted this session: "review ${link(961)}".`;
+		const { reviews, posts, heard } = await starts(
+			961,
+			words,
+			stamps(961, sha(`${words}\n`)),
+		);
+
+		expect(await reviews(961)).toContain(
+			"by CELL42's reading of a line typed in its window, a cell this machine's node says they were joined to",
+		);
+		expect(posts()).toBe(1);
+		expect(heard.connections.map((on) => on.said)).toEqual([
+			[{ StartedOwn: {} }],
+		]);
+	});
+
+	it("posts nothing where the node's word is of other words than pi was handed", async () => {
+		const words = `The cell CELL42 sprouted this session: "review ${link(962)}".`;
+		const { reviews, posts } = await starts(
+			962,
+			words,
+			stamps(962, sha(words)),
+		);
+
+		expect(await reviews(962)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
 	});
 });
 

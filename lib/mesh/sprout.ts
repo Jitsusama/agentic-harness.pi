@@ -230,7 +230,8 @@ function patienceFor(sprouting: Sprouting): number {
  * own, and the words after `--`, so no value a model writes that opens
  * with a dash starts an option. A
  * worker's session names no cell it comes from, and it alone names the
- * start, where it names a machine.
+ * start, where it names a machine. The session's claim of a typed
+ * line goes as JSON under a flag of its own.
  */
 export function sproutArguments(sprouting: Sprouting): string[] {
 	const named = (flag: string, value: string | undefined): string[] =>
@@ -247,6 +248,12 @@ export function sproutArguments(sprouting: Sprouting): string[] {
 		...(sprouting.worker ? [] : named("--from", sprouting.from)),
 		...named("--once", nameOf(sprouting)),
 		...(sprouting.needs ?? []).flatMap((need) => named("--need", need)),
+		...named(
+			"--typed",
+			sprouting.typed === undefined
+				? undefined
+				: JSON.stringify(sprouting.typed),
+		),
 		"--",
 		sprouting.words.trim(),
 	];
@@ -265,11 +272,20 @@ export async function sprout(
 	const unasked = refusedUnasked(sprouting);
 	if (unasked) return { ok: false, reason: unasked };
 	const patience = patienceFor(sprouting);
-	const ran = await run("mycelium", sproutArguments(sprouting), {
-		cwd,
-		timeoutMs: patience,
-		...(signal ? { signal } : {}),
-	});
+	const asks = (asked: Sprouting) =>
+		run("mycelium", sproutArguments(asked), {
+			cwd,
+			timeoutMs: patience,
+			...(signal ? { signal } : {}),
+		});
+	let ran = await asks(sprouting);
+	if (sprouting.typed !== undefined && knowsNoClaim(ran)) {
+		// Its own parser turned the flag away, so no node was asked and no
+		// lane can have begun: the same start is asked with no claim, as
+		// it would have been before a session said one.
+		const { typed: _left, ...plain } = sprouting;
+		ran = await asks(plain);
+	}
 	const never = neverRan(ran, cwd);
 	if (never) return { ok: false, reason: never };
 	const answer = answered(ran, sprouting, patience);
@@ -278,6 +294,22 @@ export async function sprout(
 	// ask would begin a second lane beside one this ask did begin.
 	const name = nameOf(sprouting);
 	return answer.ok || !name ? answer : { ...answer, under: name };
+}
+
+/**
+ * Whether `ran` is this machine's mycelium saying it knows no flag for
+ * a typed line's claim: its parser's own refusal, which ends with code
+ * 2 before anything is asked of a node. A mycelium from before the
+ * flag would otherwise refuse every start a session made after its
+ * person typed for a review, where the same start with no claim began.
+ */
+function knowsNoClaim(ran: Ran): boolean {
+	return (
+		ran.code === 2 &&
+		ran.timedOut !== true &&
+		ran.stopped !== true &&
+		/unexpected argument '--typed/u.test(ran.stderr)
+	);
 }
 
 /** Why `sprouting` is refused here before mycelium is asked, if it is. */

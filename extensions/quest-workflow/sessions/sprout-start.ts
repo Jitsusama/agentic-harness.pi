@@ -430,6 +430,8 @@ async function keepPersonsAsk(
 		from: said.from,
 		words: said.words,
 		firstWords,
+		// A cell's word that they typed for it there, where one came.
+		...(said.typed === undefined ? {} : { typed: said.typed }),
 	});
 }
 
